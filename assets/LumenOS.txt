@@ -1,0 +1,22 @@
+About Pacific OS
+
+LumenOS-Light.png and LumenOS-Dark.png are the two original posters supplied by
+the user. The window frames the sculpture above the credits in both versions.
+
+Hi-3D Geometric 039
+365POSTERS Project, 2025 series
+Designed by Oscar Sanabria
+© 2025. All rights reserved.
+
+The two landscape wallpapers were created with the built-in ImageGen tool using
+the corresponding posters as reference images. Their prompts follow.
+
+LumenOS-Wallpaper-Light.png
+Use case: compositing. Asset type: a wide 16:9 computer desktop wallpaper, high resolution, maximum width.
+Edit target: the attached porcelain-white poster.
+Reframe only the sculptural subject of the poster for a very wide desktop. Preserve the exact orthographic head-on sculpture, aspect ratio, piece count, geometry, arrangement, finish, material, colour palette, studio lighting, and shadows of the reference. Outpaint the plain, smooth soft light grey background of the reference into a beautifully quiet, wide landscape canvas. Center the entire vertical group of interlocking pieces precisely at the center of the canvas. Make the group occupy 74 percent of the image HEIGHT and about 31 percent of its WIDTH. Preserve the breathing room on ALL sides. No cutoff. Every single raised link must be intact. Same 3 vertical pieces along the top and along the bottom, same 3 rows of 3 horizontal shapes, and the same alternating rows between them. Keep the material matte white satin with soft directional white light from above left and beautiful diffuse grey shadows. The surrounding generous wide plain empty space on either side of the sculpture is important. The desktop art contains ONLY the relief sculpture. No poster typography or other elements, no words, numbers, logos, QR codes, UI, frames, or symbols.
+
+LumenOS-Wallpaper-Dark.png
+Use case: compositing. Asset type: a wide 16:9 computer desktop wallpaper, high resolution, maximum width.
+Edit target: the attached charcoal-black poster.
+Reframe only the sculptural subject of the poster for a very wide desktop. Preserve the exact orthographic head-on sculpture, aspect ratio, piece count, geometry, arrangement, finish, material, colour palette, studio lighting, and shadows of the reference. Outpaint the plain, smooth near-black graphite background of the reference into a beautifully quiet, wide landscape canvas. Center the entire vertical group of interlocking pieces precisely at the center of the canvas. Make the group occupy 74 percent of the image HEIGHT and about 31 percent of its WIDTH. Preserve the breathing room on ALL sides. No cutoff. Every single raised link must be intact. Same 3 vertical pieces along the top and along the bottom, same 3 rows of 3 horizontal shapes, and the same alternating rows between them. Keep the material matte charcoal with a delicately stippled finish, softly lit from above left with neutral grey highlights, no blue tones or colored edges. The surrounding generous wide plain empty space on either side of the sculpture is important. The desktop art contains ONLY the relief sculpture. No poster typography or other elements, no words, numbers, logos, QR codes, UI, frames, or symbols.

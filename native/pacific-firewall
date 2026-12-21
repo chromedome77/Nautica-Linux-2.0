@@ -1,0 +1,110 @@
+#!/usr/bin/python3 -I
+"""Changes this computer's firewall (ufw) for System Settings.
+
+    pacific-firewall on | off                   turn it on or off, now and at each start
+    pacific-firewall close                      block every incoming connection that no rule allows
+    pacific-firewall allow WHO NAME PORTS...    WHO is any, or networks such as 192.168.1.0/24,fe80::/10. PORTS are tcp:22 or udp:137,138
+    pacific-firewall remove RULE...             RULE is a rule as it stands in ufw's own files
+
+It runs as root through pkexec, which asks for an administrator's password each time. So it trusts nothing that it is given.
+"""
+import ipaddress
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+FILES = (Path("/etc/ufw/user.rules"),Path("/etc/ufw/user6.rules"))
+MARK = "### tuple ### "
+
+
+def run(*command):
+    done = subprocess.run(command,capture_output=True,text=True,stdin=subprocess.DEVNULL,env={"PATH":"/usr/bin:/usr/sbin","LC_ALL":"C.UTF-8"},cwd="/")
+    if done.returncode:
+        said = [l for l in (done.stderr+done.stdout).splitlines() if l.strip() and not l.startswith("WARN")]
+        sys.exit(said[-1].removeprefix("ERROR: ") if said else f"{command[0]} failed.")
+    return done.stdout
+
+
+def ports(text):
+    """("tcp", "22,80") from tcp:22,80. A range is written 27031:27036."""
+    made = re.fullmatch(r"(tcp|udp):(\d{1,5}(?::\d{1,5})?(?:,\d{1,5}(?::\d{1,5})?){0,14})",text)
+    if not made:
+        sys.exit(f"“{text}” is not a list of ports.")
+    for part in made[2].split(","):
+        first, _, last = part.partition(":")
+        if not 1 <= int(first) <= int(last or first) <= 65535:
+            sys.exit(f"“{part}” is not a port between 1 and 65535.")
+    return made[1], made[2]
+
+
+def allow(who, name, *lists):
+    try:
+        sources = ["any"] if who == "any" else [str(ipaddress.ip_network(one)) for one in who.split(",")]
+    except ValueError as problem:
+        sys.exit(str(problem))
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .,&()+/-]{0,59}",name):
+        sys.exit("A name has letters, digits and spaces, and at most 60 of them.")
+    wanted = [ports(one) for one in lists]    # all of them are checked before the first is made
+    if not wanted:
+        sys.exit("No ports were given.")
+    for source in sources:
+        for protocol, numbers in wanted:
+            run("ufw","allow","in","proto",protocol,"from",source,"to","any","port",numbers,"comment",name)
+    there = [rule.split() for rule in saved()]
+    if not all(any(rule[0] == "allow" and rule[1:3] == [protocol,numbers] for rule in there) for protocol, numbers in wanted):
+        sys.exit("ufw did not keep the new rule.")
+
+
+def saved():
+    return [line.removeprefix(MARK).strip() for path in FILES if path.is_file() for line in path.read_text().splitlines() if line.startswith(MARK)]
+
+
+def remove(*rules):
+    for rule in rules:
+        if rule not in saved():
+            continue    # it went with the one before: one rule for IPv4 and IPv6
+        words = rule.partition(" comment=")[0].split()
+        if len(words) not in (7,9) or ":" in words[0] or "!" in words[-1]:
+            sys.exit("This rule is too special to change here. Use ufw in Terminal.")
+        action, protocol, to_port, to, from_port, source = words[:6]
+        apps = [w.replace("%20"," ") for w in words[6:8]] if len(words) == 9 else ["-","-"]
+        (action, _, log), (way, _, device) = action.partition("_"), words[-1].partition("_")
+        made = ["ufw","delete",action,way,*(["on",device] if device else []),*([{"log":"log","log-all":"log-all"}[log]] if log in ("log","log-all") else [])]
+        for side, address, port, app in (("from",source,from_port,apps[1]),("to",to,to_port,apps[0])):
+            made += [side,address]+(["app",app] if app != "-" else ["port",port] if port != "any" else [])
+        run(*made,*(["proto",protocol] if protocol != "any" and apps == ["-","-"] else []))
+        if rule in saved():
+            sys.exit("ufw kept this rule. Change it with ufw in Terminal.")
+
+
+def main(words):
+    verb, given = (words[0] if words else ""), words[1:]
+    if verb == "on" and not given:
+        run("ufw","--force","enable")
+        run("systemctl","enable","--now","ufw.service")
+    elif verb == "off" and not given:
+        run("ufw","disable")
+        run("systemctl","disable","ufw.service")
+    elif verb == "close" and not given:
+        run("ufw","default","deny","incoming")
+    elif verb == "allow" and len(given) >= 3:
+        allow(*given)
+    elif verb == "remove" and given:
+        remove(*given)
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    if os.geteuid()!=0:
+        sys.exit("Administrator authorization required.")
+    # A direct root invocation is also used for recovery and isolated tests.
+    if "PKEXEC_UID" in os.environ:
+        sys.path.insert(0,"/usr/lib/pacific-native")
+        import access
+        uid=os.environ["PKEXEC_UID"]
+        if not uid.isdecimal() or len(uid)>10 or not access.admin(int(uid)):
+            sys.exit("Only an administrator may change the firewall.")
+    main(sys.argv[1:])

@@ -1,0 +1,205 @@
+import Glibc
+import PacificNativeKit
+
+typealias PrefRow=(Box)->Void
+typealias PrefSection=(String,[PrefRow])
+let generalPages=["about","update","storage","login","apps","extensions","datetime","language"]
+let loginIDs=["activity","files","pictures","weather","widgets","math","settings","about","report"]
+var loginApps=Set<String>()
+var doubleClickTime:Double {Double(number("clickDelay",460))/1000}
+func number(_ key:String,_ fallback:Int)->Int {Int(prefs[key] ?? "") ?? fallback}
+func configureInput(){
+    input_settings(Int32(number("keyRate",0)),Int32(number("keyDelay",0)),on("leftHanded") ? 1:0,on("naturalScroll") ? 1:0)
+}
+func readout(_ title:String,_ value:String,_ action:(()->Void)?=nil)->PrefRow {
+    {r in settingValue(r,gpu.fitted(title,r.w*2/3,14),value,action)}
+}
+func prefAction(_ title:String,_ label:String,enabled:Bool=true,_ perform:@escaping ()->Void)->PrefRow {
+    {r in
+        let w=gpu.measure(label,13,face:.medium)+25
+        gpu.text(gpu.fitted(title,r.w-w-44,13),r.x+13,r.cy,13,ink)
+        smallButton(r.child(r.w-w-13,(r.h-26)/2,w,26),label,enabled:enabled,perform)
+    }
+}
+func prefSwitch(_ title:String,_ enabled:Bool,_ change:@escaping ()->Void)->PrefRow {
+    {r in option(r,gpu.fitted(title,r.w-80,13),enabled,change)}
+}
+private func prefToggle(_ title:String,_ key:String)->PrefRow {
+    prefSwitch(title,on(key)){
+        toggle(key)
+        if ["leftHanded","naturalScroll"].contains(key) {configureInput()}
+        if key=="clock_seconds" {second_clock(on(key) ? 1:0)}
+    }
+}
+func prefScale(_ title:String,_ value:Int,_ low:Int,_ high:Int,_ unit:String,reserve:Bool=false,apply:(()->Void)?=nil,_ set:@escaping (Int)->Void)->PrefRow {
+    {r in
+        let w=min(220,r.w-254-(reserve ? 74:0))
+        let track=Box(r.right-w-(reserve ? 94:23),r.cy-13,w,26)
+        gpu.text(title,r.x+13,r.cy,13,ink)
+        trailing(String(value)+unit,track.x-21,r.cy,85)
+        let mark=(value-low)*w/(high-low)
+        gpu.rect(track.child(0,11,w,4),colors.track.rgb,2)
+        gpu.rect(track.child(0,11,mark,4),tint,2)
+        let knob=track.child(mark-8,5,16,16)
+        gpu.rect(knob.offset(0,1).inset(-1),0,9,0.17)
+        gpu.rect(knob,0xffffff,8)
+        slider(track){pos in set(low+((high-low)*pos+w/2)/w)}
+        if let apply=apply {smallButton(r.child(r.w-74,9,61,26),"Apply",primary:true,apply)}
+    }
+}
+private func scalar(_ title:String,_ key:String,_ def:Int,_ low:Int,_ high:Int,_ unit:String)->PrefRow {
+    prefScale(title,number(key,def),low,high,unit){
+        prefs[key]=String($0)
+        if key=="keyDelay" || key=="keyRate" {configureInput()}
+    }
+}
+func segmented(_ title:String,_ choices:[String],_ index:Int,_ change:@escaping (Int)->Void)->PrefRow {
+    {r in
+        let w=min(91,(r.w-gpu.measure(title,13)-47)/choices.count)
+        let b=Box(r.right-14-w*choices.count,r.cy-13,w*choices.count,26)
+        gpu.text(title,r.x+13,r.cy,13,ink)
+        gpu.paint(b,colors.fill,6)
+        for (i,label) in choices.enumerated(){
+            let cell=b.child(i*w,0,w,26)
+            if i==index {card(cell,6,colors.key.rgb,colors.keyline.rgb)}
+            gpu.text(label,cell.cx,cell.cy,12,ink,center:true)
+            button(cell){change(i)}
+        }
+    }
+}
+private func accentRow(_ r:Box) {
+    gpu.text("Accent color",r.x+13,r.cy,13,ink)
+    for (i,name) in accentNames.enumerated(){
+        let box=Box(r.right-246+i*29,r.cy-10,20,20)
+        gpu.rect(box,colors.accent(name),10)
+        if (prefs["accent"] ?? "blue")==name {symbol("check",box.cx,box.cy,14,0xffffff)}
+        button(box.inset(-3)){prefs["accent"]=name}
+    }
+}
+private func clockRows()->[PrefRow] {
+    [readout("Now",timeLabel()),prefToggle("Show the day of the week","clock_day"),
+     prefToggle("Show the date","clock_date"),prefToggle("24-hour clock","clock_24h"),
+     prefToggle("Show AM and PM in 12-hour time","clock_ampm"),prefToggle("Show seconds","clock_seconds")]
+}
+private func moduleRows()->[PrefRow] {
+    (optionalModules+utilityModules).map {m in
+        prefSwitch(m.rawValue,visibleModules.contains(m)){
+            if visibleModules.contains(m) {visibleModules.remove(m)} else {visibleModules.insert(m)}
+        }
+    }
+}
+private func extraSections()->[PrefSection] {
+    switch pane {
+    case "bluetooth","sound":return hostSections()
+    case "accessibility":
+        return [("Vision",[prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast"),
+                            readout("Screen size and brightness","Displays"){settingsPage("displays")}]),
+                ("Motion",[prefToggle("Reduce motion","reduceMotion")]),
+                ("Input",[readout("Key repeat and delay","Keyboard"){settingsPage("keyboard")},readout("Pointer buttons and scrolling","Mouse"){settingsPage("mouse")}])]
+    case "appearance":
+        return [("",[accentRow,prefAction("App and folder icons","Icon Preview…"){openPage("iconpreview")},prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast")]),
+                ("Finder",[prefSwitch("Color folders using tags",!on("noTagTint")){toggle("noTagTint")},readout("Desktop background","Wallpaper"){settingsPage("wallpaper")}])]
+    case "screenshots":
+        let folders=["Screenshots","Desktop","Documents","Pictures"]
+        let timers=[0,5,10]
+        return [("",[segmented("Save to",folders,folders.firstIndex(of:captureFolder) ?? 0){prefs["captureFolder"]=folders[$0]},
+                     segmented("Timer",["None","5 Seconds","10 Seconds"],timers.firstIndex(of:number("captureDelay",0)) ?? 0){prefs["captureDelay"]=String(timers[$0])},
+                     prefToggle("Show a notification after saving","captureNotice")]),
+                ("Pacific-Native",[prefAction("Entire desktop","Capture"){scheduleCapture(false)},prefAction("Front window","Capture"){scheduleCapture(true)},
+                                   prefAction("Saved pictures","Show in Finder"){navigate(captureFolder)}]),
+                ("Keyboard Shortcuts",[readout("Entire desktop","Ctrl + Shift + 3"),readout("Front window","Ctrl + Shift + 4"),readout("Options","Ctrl + Shift + 5")])]
+    case "games":
+        return [("",[prefAction("Steam and other exceptions","Applications…"){settingsPage("apps")}]),("Rendering",[readout("Graphics",String(cString:graphics_card())),readout("Desktop renderer","OpenGL ES · EGL")])]+hostSections()
+    case "privacy":
+        return hostSections()+[("",[readout("Firewall",""){settingsPage("firewall")},prefSwitch("Show recent files in Finder and Spotlight",!on("hideRecents")){toggle("hideRecents")},
+                     readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}]),
+                ("Compatibility Portal",[readout("Guest network","Off"),readout("Guest files","Temporary"),readout("Host home folder","No access"),readout("Guest windows","Separate workspace"),prefAction("Restricted applications","Open Portal"){openPage("portal")}])]
+    case "users":
+        return hostSections()+[("Sign In",[readout("Session","Pacific-Native"),readout("Login Items",""){settingsPage("login")},readout("Account changes","Host administrator")])]
+    case "keyboard":
+        return [("",[scalar("Key repeat rate","keyRate",25,5,60," /s"),scalar("Delay until repeat","keyDelay",600,150,1000," ms"),
+                     prefAction("Repeat settings","Use System Defaults"){prefs["keyRate"]=nil;prefs["keyDelay"]=nil;configureInput()}]),
+                ("Input",[readout("Keyboard layout","System (Wayland)"),readout("Shortcuts","Control or Command")]),
+                ("Shortcuts",[readout("Spotlight","Ctrl + Space"),readout("Search","Ctrl + F"),readout("Minimize","Ctrl + M"),readout("Close","Ctrl + W"),readout("Screenshots","Ctrl + Shift + 5"){settingsPage("screenshots")}])]
+    case "mouse":
+        return [("Buttons",[prefToggle("Swap left and right buttons","leftHanded"),scalar("Double-click interval","clickDelay",460,200,800," ms")]),
+                ("Scrolling",[prefToggle("Natural scrolling","naturalScroll")]),("Pointer",[readout("Tracking and acceleration","Wayland compositor")])]
+    case "update":
+        return patchSections()+hostSections()
+    case "login":
+        let rows=loginIDs.filter{id in apps.contains{$0.id==id && !$0.guest}}.map{id in
+            prefSwitch(app(id).name,loginApps.contains(id)){
+                if loginApps.contains(id) {loginApps.remove(id)} else {loginApps.insert(id)}
+            }
+        }
+        return [("Open at Login",rows),("Background Items",[readout("External autostart","Blocked")])]
+    case "apps":
+        return exceptionSections()+[("Default Apps",[readout("Folders","Finder"),segmented("Text documents",["TextEdit","Quick Look"],on("quickText") ? 1:0){prefs["quickText"]=String($0)},
+                     readout("Images","Quick Look"),readout("External handlers","Blocked")]),
+                ("More",[prefAction("Applications","Open in Finder"){navigate("Applications")}])]
+    case "extensions":
+        return [("",[readout("Third-party extensions","Blocked"),prefAction("Built-in widgets","Widget Gallery…"){showGallery(.display)}]),
+                ("Menu Bar Modules",moduleRows())]
+    case "datetime":return hostSections()+[("Clock",clockRows())]
+    case "language":
+        return [("",[readout("Interface language","English"),segmented("First day of the week",["Sunday","Monday"],on("monday") ? 1:0){prefs["monday"]=String($0)},
+                     segmented("Menu bar date",["Dec 31","31 Dec"],on("dayFirst") ? 1:0){prefs["dayFirst"]=String($0)},
+                     segmented("Temperature",["°F","°C"],weatherCelsius ? 1:0){weatherCelsius=($0==1)},
+                     readout("Time format","Date & Time"){settingsPage("datetime")}])]+hostSections()
+    case "energy":
+        return [("",[readout("Power source",powerLevel.map{"\($0)%  ·  "+powerStatus} ?? "Power Adapter"),
+                     prefToggle("Low Power Mode for Dock effects","lowPower"),prefAction("Battery widget","Preview…"){showGallery(.battery)}]),
+                ("Lock Screen",[readout("Authentication and idle locking","Host session")])]+hostSections()
+    case "dock":
+        return [("Dock",[prefScale("Size",dockSize,32,96," px"){dockSize=$0},prefSwitch("Magnification",magnify){magnify.toggle()},
+                         prefSwitch("Automatically hide and show the Dock",autoHide){autoHide.toggle()},
+                         prefSwitch("Show indicators for open applications",!on("noIndicators")){toggle("noIndicators")},
+                         segmented("Downloads",StackStyle.allCases.map{$0.rawValue},StackStyle.allCases.firstIndex(of:stackStyle) ?? 1){stackStyle=StackStyle.allCases[$0]}]),
+                ("Desktop & Stage Manager",[prefToggle("Show items on desktop","desktop_icons"),scalar("Icon size","desktop_icon_size",64,32,128," px"),
+                                           prefSwitch("Stage Manager",on("stage")){widgetAction(.stage)}]),
+                ("Apps",[readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")},prefAction("Restricted applications","Compatibility Portal…"){openPage("portal")}])]
+    case "menubar":
+        let items=barOrder.map{id in prefSwitch(id,!hidden.contains(id)){if hidden.contains(id){hidden.remove(id)}else{hidden.insert(id)}}}
+        return [("",[prefSwitch("Show the menu bar background",barBackground){barBackground.toggle()}]),
+                ("Menu Bar",items),("Clock",clockRows()),("Control Center",moduleRows()+[prefAction("Widgets","Widget Gallery…"){showGallery(.display)}])]
+    default:return []
+    }
+}
+private let descriptions=[
+    "bluetooth":"Connect to devices paired with this computer.","sound":"Choose a device, adjust its volume, or mute it.",
+    "accessibility":"Adjust the display, motion, and input controls.","screenshots":"Capture the Native session and save a PNG in Finder.",
+    "games":"Check the graphics driver and installed gaming tools.","privacy":"Control recent files and review guest access.",
+    "users":"Review local accounts and manage your login items.","keyboard":"Adjust how keys repeat in Pacific-Native.",
+    "mouse":"Change clicking and scrolling in Pacific-Native.","update":"Review Pacific-Native and system patches before approving them in Codex.",
+    "login":"Select Native apps to open when this session starts.","apps":"Allowed apps appear in Finder and Spotlight. Each launch requires confirmation.",
+    "extensions":"Choose built-in modules for the menu bar.","datetime":"Review the system clock and customize its display.",
+    "language":"Choose calendar and measurement formats.","energy":"Manage power use and review the lock screen policy."
+]
+func extraPane(_ b:Box,_ title:String) {
+    let sections=extraSections()
+    let header=descriptions[pane]
+    let offset=header != nil ? 153:pane=="appearance" ? 158:0
+    let h=sections.reduce(offset){$0+($1.0.isEmpty ? 0:32)+$1.1.count*45+14}
+    settingsScroll(b,h){p in
+        if let subtitle=header {
+            let r=p.child(0,10,p.w,129)
+            card(r,7,tile,colors.s_line.rgb)
+            let hex=panes.first{$0.first==pane}?[2] ?? ""
+            gpu.rect(Box(r.cx-26,r.y+11,52,52),Int(hex,radix:16) ?? tint,13)
+            gpu.icon("pref-"+pane,r.cx,r.y+37,33)
+            gpu.text(title,r.cx,r.y+82,19,ink,true,center:true)
+            gpu.text(gpu.fitted(subtitle,r.w-22,13),r.cx,r.y+109,13,muted,center:true)
+        } else if pane=="appearance" {appearanceChoices(p)}
+        var y=offset
+        for (heading,rows) in sections {
+            if !heading.isEmpty {gpu.text(heading,p.x+13,p.y+y+12,14,ink,true);y+=32}
+            let group=SettingsGroup(p,rows.count,pitch:45,offset:y)
+            group.draw()
+            for (i,draw) in rows.enumerated(){
+                let r=group.row(i)
+                if r.bottom>b.y && r.y<b.bottom {draw(r)}
+            }
+            y+=group.box.h+14
+        }
+    }
+}

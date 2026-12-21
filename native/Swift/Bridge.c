@@ -1,0 +1,508 @@
+// ABI glue for Wayland callbacks, EGL, FreeType and libpng. Swift owns drawing and input.
+#define _GNU_SOURCE
+#include "Bridge.h"
+#include <sys/inotify.h>
+#include <sys/resource.h>
+#include <sys/prctl.h>
+#include "xdg-shell.h"
+#include <wayland-client.h>
+#include <wayland-cursor.h>
+#include <wayland-egl.h>
+#include <EGL/egl.h>
+#include <xkbcommon/xkbcommon.h>
+#include <linux/input-event-codes.h>
+#include <sys/mman.h>
+#include <sys/eventfd.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <seccomp.h>
+#include <png.h>
+#include <math.h>
+#include <turbojpeg.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#include FT_SYNTHESIS_H
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+extern void input(int type, int a, int b);
+static struct wl_display *display;
+static struct wl_compositor *compositor;
+static struct xdg_wm_base *wm;
+static struct wl_surface *surface, *cursor_surface;
+static struct wl_shm *shm;
+static struct wl_seat *seat;
+static struct wl_cursor *arrow;
+static struct wl_egl_window *window;
+static struct xkb_context *context;
+static struct xkb_state *keys;
+static EGLDisplay egl;
+static EGLSurface framebuffer;
+static FT_Face regular, italic, medium, semibold, bold, boldItalic, heading;
+static int seconds;
+static int width=1280, height=720, changed=1, configured, closing, painting;
+static int pos_x, pos_y, last_minute=-1;
+
+static int profile;
+static double event_time;
+static double milliseconds(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC,&now);
+    return now.tv_sec*1000.0+now.tv_nsec*0.000001;
+}
+void leave(void) { closing=1; }
+void dirty(void) { changed=1; }
+static int ready_fd=-1;
+void pixels_ready(void) {
+    while (eventfd_write(ready_fd,1)<0 && errno==EINTR) {}
+}
+void command(const char *s) { puts(s); fflush(stdout); }
+void second_clock(int enabled) { seconds=enabled; }
+double frame_time(void) { return milliseconds()/1000.; }
+const char *graphics_card(void) { return (const char *)glGetString(GL_RENDERER); }
+const char *clock_text(const char *format) {
+    static char label[96];
+    time_t now=time(NULL);
+    strftime(label,sizeof label,format,localtime(&now));
+    return label;
+}
+static void ping(void *d, struct xdg_wm_base *base, uint32_t serial) {
+    xdg_wm_base_pong(base,serial);
+}
+static const struct xdg_wm_base_listener wm_events={.ping=ping};
+static void registry_add(void *d, struct wl_registry *registry, uint32_t name,
+                         const char *type, uint32_t version) {
+    #define BIND(t,object,v) if (!strcmp(type,t##_interface.name)) \
+        object=wl_registry_bind(registry,name,&t##_interface,version<v?version:v)
+    BIND(wl_compositor,compositor,6);
+    BIND(wl_shm,shm,1);
+    BIND(wl_seat,seat,4);
+    BIND(xdg_wm_base,wm,1);
+}
+static void removed(void *d, struct wl_registry *r, uint32_t n) {}
+static const struct wl_registry_listener globals={registry_add,removed};
+// Input, xdg_toplevel configure and Swift layout use surface coordinates.
+// Only the EGL buffer and glyph rasterization use physical pixels.
+static int scale=1;
+int pixel_scale(void) { return scale; }
+static void output_event(void *d, struct wl_surface *s, struct wl_output *output) {}
+static void preferred_transform(void *d, struct wl_surface *s, uint32_t transform) {}
+static void preferred_scale(void *d, struct wl_surface *s, int32_t factor) {
+    if (factor<1 || factor==scale) return;
+    scale=factor;
+    wl_surface_set_buffer_scale(s,scale);
+    if (window) wl_egl_window_resize(window,width*scale,height*scale,0,0);
+    dirty();
+}
+static const struct wl_surface_listener surface_events={
+    .enter=output_event, .leave=output_event, .preferred_buffer_scale=preferred_scale,
+    .preferred_buffer_transform=preferred_transform
+};
+static void configure(void *d, struct xdg_surface *s, uint32_t serial) {
+    xdg_surface_ack_configure(s,serial);
+    configured=changed=1;
+    if (window) wl_egl_window_resize(window,width*scale,height*scale,0,0);
+    input(0,width,height);
+}
+static void resize(void *d, struct xdg_toplevel *top, int32_t w, int32_t h, struct wl_array *states) {
+    if (w>0 && h>0) { width=w; height=h; }
+}
+static void close_view(void *d, struct xdg_toplevel *top) { input(9,0,0); }
+static const struct xdg_surface_listener configure_events={configure};
+static const struct xdg_toplevel_listener top_events={.configure=resize,.close=close_view};
+
+static void motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
+    pos_x=wl_fixed_to_int(x); pos_y=wl_fixed_to_int(y);
+    input(1,pos_x,pos_y);
+}
+static void entered(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y) {
+    if (arrow) {
+        struct wl_cursor_image *i=arrow->images[0];
+        wl_pointer_set_cursor(p,serial,cursor_surface,i->hotspot_x,i->hotspot_y);
+        wl_surface_attach(cursor_surface,wl_cursor_image_get_buffer(i),0,0);
+        wl_surface_damage(cursor_surface,0,0,i->width,i->height);
+        wl_surface_commit(cursor_surface);
+    }
+    motion(d,p,0,x,y);
+}
+static void out(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) { input(1,-1,-1); }
+static int swapped, reverse_axis, primary;
+static void button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t code, uint32_t state) {
+    if (code!=BTN_LEFT && code!=BTN_RIGHT) return;
+    if (state==WL_POINTER_BUTTON_STATE_PRESSED && code==(unsigned)(swapped ? BTN_RIGHT:BTN_LEFT)) {
+        primary=code;
+        if (profile) event_time=milliseconds();
+        input(2,pos_x,pos_y);
+    } else if (state==WL_POINTER_BUTTON_STATE_RELEASED && code==(unsigned)primary) {primary=0;input(7,pos_x,pos_y);}
+    else if (state==WL_POINTER_BUTTON_STATE_PRESSED) input(8,pos_x,pos_y);
+}
+static void axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t direction, wl_fixed_t value) {
+    if (!direction) input(3,wl_fixed_to_int(value)*(reverse_axis ? -1:1),0);
+}
+static const struct wl_pointer_listener pointer_events={
+    .enter=entered,.leave=out,.motion=motion,.button=button,.axis=axis
+};
+static void keymap(void *d, struct wl_keyboard *kb, uint32_t fmt, int fd, uint32_t size) {
+    char *data=mmap(NULL,size,PROT_READ,MAP_PRIVATE,fd,0);
+    close(fd);
+    if (data==MAP_FAILED) return;
+    struct xkb_keymap *map=xkb_keymap_new_from_string(context,data,XKB_KEYMAP_FORMAT_TEXT_V1,0);
+    munmap(data,size);
+    if (map) {
+        xkb_state_unref(keys);
+        keys=xkb_state_new(map);
+        xkb_keymap_unref(map);
+    }
+}
+int shift_pressed(void) {
+    return keys && xkb_state_mod_name_is_active(keys,XKB_MOD_NAME_SHIFT,XKB_STATE_MODS_EFFECTIVE)>0;
+}
+static uint32_t held_key;
+static int repeat_rate, repeat_delay, override_rate, override_delay;
+void input_settings(int rate,int delay,int left,int natural) {
+    override_rate=rate;override_delay=delay;swapped=left;reverse_axis=natural;
+    held_key=0;
+}
+static double next_repeat, notification_deadline;
+void notify_wakeup(double deadline) {notification_deadline=deadline;}
+static void key_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *a) {}
+static void key_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) { held_key=0; }
+static void key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uint32_t code, uint32_t state) {
+    if (state!=WL_KEYBOARD_KEY_STATE_PRESSED) {
+        if (code+8==held_key) held_key=0;
+        return;
+    }
+    held_key=0;
+    if (!keys) return;
+    int ctrl=xkb_state_mod_name_is_active(keys,XKB_MOD_NAME_CTRL,XKB_STATE_MODS_EFFECTIVE);
+    if (profile) event_time=milliseconds();
+    int command_key=xkb_state_mod_name_is_active(keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE);
+    xkb_keysym_t symbol=xkb_state_key_get_one_sym(keys,code+8);
+    if (ctrl||command_key) symbol=xkb_keysym_to_lower(symbol);
+    uint32_t scalar=xkb_state_key_get_utf32(keys,code+8);
+    if (!ctrl && !command_key && (override_rate || repeat_rate>0) &&
+        (scalar>=32 || symbol==XKB_KEY_BackSpace || symbol==XKB_KEY_Delete ||
+         (symbol>=XKB_KEY_Left && symbol<=XKB_KEY_Page_Down)) &&
+        xkb_keymap_key_repeats(xkb_state_get_keymap(keys),code+8)) {
+        held_key=code+8;
+        next_repeat=milliseconds()+(override_delay ? override_delay:repeat_delay);
+    }
+    input((ctrl||command_key)?5:4,symbol,scalar);
+}
+static void mods(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t down, uint32_t latched, uint32_t locked, uint32_t group) {
+    if (keys) xkb_state_update_mask(keys,down,latched,locked,0,0,group);
+}
+static void repeat(void *d, struct wl_keyboard *k, int32_t rate, int32_t delay) {
+    held_key=0;
+    repeat_rate=rate>120 ? 120:rate;
+    repeat_delay=delay>0 ? delay:1;
+}
+static const struct wl_keyboard_listener keyboard_events={keymap,key_enter,key_leave,key,mods,repeat};
+static void capabilities(void *d, struct wl_seat *s, uint32_t flags) {
+    static struct wl_pointer *pointer;
+    static struct wl_keyboard *keyboard;
+    if (flags & WL_SEAT_CAPABILITY_POINTER) {
+        if (!pointer) wl_pointer_add_listener(pointer=wl_seat_get_pointer(s),&pointer_events,NULL);
+    } else if (pointer) { wl_pointer_release(pointer); pointer=NULL; }
+    if (flags & WL_SEAT_CAPABILITY_KEYBOARD) {
+        if (!keyboard) wl_keyboard_add_listener(keyboard=wl_seat_get_keyboard(s),&keyboard_events,NULL);
+    } else if (keyboard) { held_key=0; wl_keyboard_release(keyboard); keyboard=NULL; }
+}
+static void seat_name(void *d,struct wl_seat *s,const char *name) {}
+static const struct wl_seat_listener seat_events={capabilities,seat_name};
+
+static int no_exec(void) {
+    scmp_filter_ctx f=seccomp_init(SCMP_ACT_ALLOW);
+    if (!f) return 0;
+    int ok=!seccomp_attr_set(f,SCMP_FLTATR_CTL_TSYNC,1)
+        && !seccomp_rule_add(f,SCMP_ACT_ERRNO(EPERM),SCMP_SYS(execve),0)
+        && !seccomp_rule_add(f,SCMP_ACT_ERRNO(EPERM),SCMP_SYS(execveat),0)
+        && !seccomp_load(f);
+    seccomp_release(f);
+    return ok;
+}
+int connect_desktop(void) {
+    struct rlimit no_core={0,0};
+    if (setrlimit(RLIMIT_CORE,&no_core)!=0 || prctl(PR_SET_DUMPABLE,0L,0L,0L,0L)!=0) return 0;
+    profile=getenv("PACIFIC_PROFILE") != NULL;
+    if (!no_exec()) return 0;
+    ready_fd=eventfd(0,EFD_CLOEXEC|EFD_NONBLOCK);
+    if (ready_fd<0) return 0;
+    FT_Library ft;
+    const char *font="/usr/share/fonts/inter/Inter.ttc";
+    if (FT_Init_FreeType(&ft) || FT_New_Face(ft,font,0,&regular) ||
+        FT_New_Face(ft,font,3,&italic) || FT_New_Face(ft,font,15,&boldItalic) ||
+        FT_New_Face(ft,font,10,&medium) || FT_New_Face(ft,font,14,&bold) ||
+        FT_New_Face(ft,font,12,&semibold) || FT_New_Face(ft,font,30,&heading)) return 0;
+    context=xkb_context_new(XKB_CONTEXT_NO_ENVIRONMENT_NAMES);
+    display=wl_display_connect(NULL);
+    if (!context || !display) return 0;
+    wl_registry_add_listener(wl_display_get_registry(display),&globals,NULL);
+    if (wl_display_roundtrip(display)<0 || !seat || !wm || !compositor || !shm) return 0;
+    xdg_wm_base_add_listener(wm,&wm_events,NULL);
+    struct wl_cursor_theme *theme=wl_cursor_theme_load(NULL,24,shm);
+    if (theme) arrow=wl_cursor_theme_get_cursor(theme,"left_ptr");
+    cursor_surface=wl_compositor_create_surface(compositor);
+    wl_seat_add_listener(seat,&seat_events,NULL);
+    surface=wl_compositor_create_surface(compositor);
+    wl_surface_add_listener(surface,&surface_events,NULL);
+    struct xdg_surface *xdg=xdg_wm_base_get_xdg_surface(wm,surface);
+    xdg_surface_add_listener(xdg,&configure_events,NULL);
+    struct xdg_toplevel *top=xdg_surface_get_toplevel(xdg);
+    xdg_toplevel_add_listener(top,&top_events,NULL);
+    xdg_toplevel_set_app_id(top,"local.pacific.Native");
+    xdg_toplevel_set_title(top,"Pacific-Native");
+    xdg_toplevel_set_maximized(top);
+    wl_surface_commit(surface);
+    while (!configured) if (wl_display_dispatch(display)<0) return 0;
+    egl=eglGetDisplay((EGLNativeDisplayType)display);
+    if (!eglInitialize(egl,NULL,NULL) || !eglBindAPI(EGL_OPENGL_ES_API)) return 0;
+    EGLint choose[]={EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT,
+                     EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,0,EGL_NONE};
+    EGLConfig config;
+    EGLint count;
+    if (!eglChooseConfig(egl,choose,&config,1,&count) || !count) return 0;
+    EGLint attrs[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};
+    EGLContext gpu=eglCreateContext(egl,config,EGL_NO_CONTEXT,attrs);
+    window=wl_egl_window_create(surface,width*scale,height*scale);
+    framebuffer=eglCreateWindowSurface(egl,config,(EGLNativeWindowType)window,NULL);
+    if (!eglMakeCurrent(egl,framebuffer,framebuffer,gpu)) return 0;
+    eglSwapInterval(egl,0);
+    fprintf(stderr,"Swift shell · %s · %s\n",glGetString(GL_RENDERER),glGetString(GL_VERSION));
+    return 1;
+}
+static void done(void *d, struct wl_callback *callback, uint32_t when) {
+    wl_callback_destroy(callback); painting=0;
+}
+static const struct wl_callback_listener frame_events={done};
+void present(void) {
+    wl_callback_add_listener(wl_surface_frame(surface),&frame_events,NULL);
+    painting=1;
+    if (!eglSwapBuffers(egl,framebuffer)) { leave(); return; }
+    if (profile) {
+        static int first=1;
+        if (first) fprintf(stderr,"first frame %.3f\n",milliseconds());
+        else if (event_time) fprintf(stderr,"input to submit %.3f\n",milliseconds()-event_time);
+        first=0; event_time=0;
+    }
+}
+int wait_for_events(void) {
+    static int forecast=-2, firewall=-1, network=-1, hardware=-1, system_info=-1, patches=-1, assistant=-1, applications=-1, activity=-1, player=-1;
+    if (forecast==-2) {
+        forecast=inotify_init1(IN_CLOEXEC|IN_NONBLOCK);
+        if (forecast>=0) {
+            inotify_add_watch(forecast,"/run/forecast",IN_MOVED_TO|IN_DELETE);
+            patches=inotify_add_watch(forecast,"/run/patch-review",IN_MOVED_TO|IN_DELETE);
+            applications=inotify_add_watch(forecast,"/run/applications",IN_MOVED_TO);
+            player=inotify_add_watch(forecast,"/run/player",IN_MOVED_TO);
+            activity=inotify_add_watch(forecast,"/run/activity",IN_MOVED_TO);
+            assistant=inotify_add_watch(forecast,"/run/assistant",IN_MOVED_TO);
+            hardware=inotify_add_watch(forecast,"/run/hardware",IN_MOVED_TO);
+            system_info=inotify_add_watch(forecast,"/run/system",IN_MOVED_TO);
+            network=inotify_add_watch(forecast,"/run/network",IN_MOVED_TO);
+            firewall=inotify_add_watch(forecast,"/run/firewall",IN_MOVED_TO);
+        }
+    }
+    while (!closing) {
+        int minute=time(NULL)/(seconds?1:60);
+        if (minute!=last_minute) { dirty(); last_minute=minute; }
+        if (changed && !painting) { changed=0; return 1; }
+        while (wl_display_prepare_read(display)) {
+            if (wl_display_dispatch_pending(display)<0) return 0;
+        }
+        if (closing || (changed && !painting)) { wl_display_cancel_read(display); continue; }
+        int write_pending=wl_display_flush(display)<0 && errno==EAGAIN;
+        struct pollfd fds[]={{wl_display_get_fd(display),POLLIN|(write_pending?POLLOUT:0),0},{0,POLLIN,0},{ready_fd,POLLIN,0},{forecast,POLLIN,0}};
+        int timeout=seconds?1000:1000*(60-time(NULL)%60);
+        if (held_key) {
+            int delay=(int)(next_repeat-milliseconds()+0.999);
+            if (delay<timeout) timeout=delay>0 ? delay:0;
+        }
+        if (notification_deadline>0) {
+            int delay=(int)((notification_deadline-frame_time())*1000.0+0.999);
+            if (delay<timeout) timeout=delay>0 ? delay:0;
+        }
+        int result=poll(fds,4,timeout);
+        if (notification_deadline>0 && frame_time()>=notification_deadline) {
+            notification_deadline=0;
+            dirty();
+        }
+        if (fds[0].revents & POLLIN) {
+            if (wl_display_read_events(display)<0 || wl_display_dispatch_pending(display)<0) return 0;
+        } else wl_display_cancel_read(display);
+        if ((result<0 && errno!=EINTR) || (fds[0].revents&(POLLERR|POLLHUP))) return 0;
+        if (held_key && keys && milliseconds()>=next_repeat) {
+            next_repeat=milliseconds()+1000.0/(override_rate ? override_rate:repeat_rate);
+            input(4,xkb_state_key_get_one_sym(keys,held_key),xkb_state_key_get_utf32(keys,held_key));
+        }
+        if (fds[3].revents & POLLIN) {
+            _Alignas(struct inotify_event) char changes[4096];
+            ssize_t length=read(forecast,changes,sizeof changes);
+            for (ssize_t pos=0;pos<length;) {
+                const struct inotify_event *event=(const struct inotify_event *)(changes+pos);
+                if (event->wd==firewall && event->len && !strcmp(event->name,"status"))
+                    input(11,0,0);
+                else if (event->wd==network && event->len && !strcmp(event->name,"status")) input(12,0,0);
+                else if (event->wd==patches && event->len && !strcmp(event->name,"Review.plist")) input(15,0,0);
+                else if (event->wd==applications && event->len && !strcmp(event->name,"status")) input(17,0,0);
+                else if (event->wd==player && event->len && !strcmp(event->name,"status")) input(19,0,0);
+                else if (event->wd==activity && event->len && !strcmp(event->name,"status")) input(18,0,0);
+                else if (event->wd==assistant && event->len && !strcmp(event->name,"status")) input(16,0,0);
+                else if (event->wd==hardware && event->len && !strcmp(event->name,"status")) input(14,0,0);
+                else if (event->wd==system_info && event->len && !strcmp(event->name,"status")) input(13,0,0);
+                else input(10,0,0);
+                pos+=sizeof *event+event->len;
+            }
+        }
+        if (fds[2].revents & POLLIN) {
+            eventfd_t completed;
+            if (eventfd_read(ready_fd,&completed)==0) dirty();
+        }
+        if (fds[1].revents) {
+            char data[128];
+            if (read(0,data,sizeof data)<=0) return 0;
+            input(6,data[0],0);
+        }
+    }
+    return 0;
+}
+unsigned char *load_png(const char *name, int *w, int *h) {
+    png_image image={.version=PNG_IMAGE_VERSION};
+    if (!png_image_begin_read_from_file(&image,name)) return NULL;
+    if (image.width>8192 || image.height>8192) { png_image_free(&image); return NULL; }
+    image.format=PNG_FORMAT_RGBA;
+    unsigned char *data=malloc(PNG_IMAGE_SIZE(image));
+    *w=image.width; *h=image.height;
+    if (!data || !png_image_finish_read(&image,NULL,data,0,NULL)) { free(data); data=NULL; }
+    png_image_free(&image);
+    return data;
+}
+Glyph glyph(uint32_t scalar, int height, int face_index) {
+    FT_Face face=face_index==3 ? italic : face_index==15 ? boldItalic : face_index==10 ? medium : face_index==12 ? semibold : face_index==14 ? bold : face_index==30 ? heading : regular;
+    FT_Set_Pixel_Sizes(face,0,height);
+    if (FT_Load_Char(face,scalar,FT_LOAD_TARGET_LIGHT)) return (Glyph){0};
+    // Retain logical advances so labels and insertion points do not reflow
+    // when the compositor changes scale. Only uncached glyphs take this path.
+    int advance=(face->glyph->advance.x+32)>>6;
+    if (scale!=1) {
+        FT_Set_Pixel_Sizes(face,0,height*scale);
+        if (FT_Load_Char(face,scalar,FT_LOAD_TARGET_LIGHT)) return (Glyph){0};
+    }
+    FT_GlyphSlot g=face->glyph;
+    if (FT_Render_Glyph(g,FT_RENDER_MODE_NORMAL)) return (Glyph){0};
+    return (Glyph){g->bitmap.width,g->bitmap.rows,g->bitmap_left,g->bitmap_top,
+                   advance,g->bitmap.buffer};
+}
+char *read_document(const char *name) {
+    if (strchr(name,'/')) return NULL;
+    int dir=open("/home/pacific/Documents",O_DIRECTORY|O_RDONLY);
+    if (dir<0) return NULL;
+    int fd=openat(dir,name,O_NOFOLLOW|O_RDONLY);
+    close(dir);
+    if (fd<0) return NULL;
+    char *text=calloc(262145,1);
+    if (text && read(fd,text,262144)<0) { free(text); text=NULL; }
+    close(fd);
+    return text;
+}
+
+// The native namespace contains a numbered read-only image library.
+unsigned char *picture(int index, int *w, int *h, int thumbnail, int fd) {
+    char path[64];
+    snprintf(path,sizeof path,"/run/desktop/art/%d",index);
+    FILE *file=index>=120 ? (fd<0 ? NULL:fdopen(fd,"rb")) : fopen(path,"rb");
+    if (!file && fd>=0) close(fd);
+    if (!file) return NULL;
+    unsigned char *data=NULL;
+    int first=fgetc(file);
+    if (first==0xff) {
+        fseek(file,0,SEEK_END);
+        long length=ftell(file);
+        rewind(file);
+        if (length<=0 || length>32*1024*1024) { fclose(file); return NULL; }
+        unsigned char *bytes=malloc(length);
+        if (!bytes || fread(bytes,1,length,file)!=(size_t)length) {
+            fclose(file); free(bytes); return NULL;
+        }
+        tjhandle decoder=tjInitDecompress();
+        int sub=0,space=0;
+        if (decoder && tjDecompressHeader3(decoder,bytes,length,w,h,&sub,&space)==0 &&
+            *w>0 && *h>0 && *w<=8192 && *h<=8192 && (uint64_t)*w*(*h)<=24000000) {
+            int divisor=1;
+            if (thumbnail) while (divisor<8 && *w/(2*divisor)>=236 && *h/(2*divisor)>=133) divisor*=2;
+            int x=(*w+divisor-1)/divisor,y=(*h+divisor-1)/divisor;
+            data=malloc((size_t)x*y*4);
+            if (data && tjDecompress2(decoder,bytes,length,data,x,0,y,TJPF_RGBA,TJFLAG_FASTDCT)!=0) {
+                free(data); data=NULL;
+            }
+            *w=x; *h=y;
+        }
+        if (decoder) tjDestroy(decoder);
+        free(bytes);
+    } else if (first==0x89) {
+        rewind(file);
+        png_image image={.version=PNG_IMAGE_VERSION};
+        if (png_image_begin_read_from_stdio(&image,file) && image.width<=8192 && image.height<=8192 && (uint64_t)image.width*image.height<=24000000) {
+            *w=image.width;*h=image.height;image.format=PNG_FORMAT_RGBA;
+            data=malloc(PNG_IMAGE_SIZE(image));
+            if (data && !png_image_finish_read(&image,NULL,data,0,NULL)) {free(data);data=NULL;}
+        }
+        png_image_free(&image);
+    }
+    fclose(file);
+    if (!thumbnail || !data) return data;
+    int tw=236, th=133;
+    if (index>=120) {
+        float scale=fminf(156.f/(*w),156.f/(*h));
+        tw=fmaxf(1,roundf(scale*(*w)));th=fmaxf(1,roundf(scale*(*h)));
+    }
+    uint32_t *tile=malloc(tw*th*4);
+    if (tile) {
+        float scale=fminf((float)*w/tw,(float)*h/th);
+        for (int y=0;y<th;y++) for (int x=0;x<tw;x++) {
+            int ox=(*w-tw*scale)/2+(x+.5f)*scale;
+            int oy=(*h-th*scale)/2+(y+.5f)*scale;
+            // Average a small footprint to avoid aliasing fine wallpaper detail.
+            int radius=scale>2.0f ? (int)(scale/2.0f):0;
+            int rgb[3]={0}, n=0;
+            for (int v=oy-radius; v<=oy+radius; v++) for (int u=ox-radius;u<=ox+radius;u++) {
+                if (v<0||v>=*h||u<0||u>=*w) continue;
+                unsigned char *sample=&data[(v*(*w)+u)*4];
+                for (int k=0;k<3;k++) rgb[k]+=sample[k];
+                n++;
+            }
+            tile[y*tw+x]=n? (uint32_t)(rgb[0]/n) | ((uint32_t)(rgb[1]/n)<<8) |
+                       ((uint32_t)(rgb[2]/n)<<16) | 0xff000000 : 0;
+        }
+    }
+    free(data);
+    if (index>=120) {*w=tw;*h=th;}
+    return (unsigned char*)tile;
+}
+
+// The framebuffer comes from the Native EGL surface. Never sample another client.
+int write_capture(const char *folder,const char *filename,const unsigned char *data,int w,int h) {
+    if (strchr(folder,'/') || folder[0]=='.' || strchr(filename,'/') || filename[0]=='.') return 0;
+    int root=open("/run/native-data",O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+    if (root<0) return 0;
+    int dir=openat(root,folder,O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+    close(root);
+    if (dir<0) return 0;
+    int fd=openat(dir,filename,O_EXCL|O_WRONLY|O_NOFOLLOW|O_CLOEXEC|O_CREAT,0600);
+    if (fd<0) {close(dir);return 0;}
+    int saved=0;
+    FILE *out=fdopen(fd,"wb");
+    if (out) {
+        png_image image={.version=PNG_IMAGE_VERSION,.format=PNG_FORMAT_RGBA,.width=w,.height=h};
+        image.flags=PNG_IMAGE_FLAG_FAST;
+        saved=png_image_write_to_stdio(&image,out,0,data,-4*w,NULL);
+        png_image_free(&image);
+        if (fclose(out)) saved=0;
+    } else close(fd);
+    if (!saved) unlinkat(dir,filename,0);
+    close(dir);
+    return saved;
+}

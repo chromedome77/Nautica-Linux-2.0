@@ -1,0 +1,151 @@
+"""Export trusted vector sources for the Swift renderer at build time."""
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent
+THEME = ROOT/"artwork"
+OUT = Path(sys.argv[1])
+
+
+def render(name, source, size=96):
+    data = source.read_bytes() if isinstance(source,Path) else source.encode()
+    subprocess.run(["rsvg-convert","-w",str(size),"-h",str(size),"-o",OUT/(name+".png")],
+                   input=data,check=True)
+
+
+# The source tree ships only the reviewed SVGs used by the renderer.
+# Assets are rendered at build time. No user icon theme is loaded at runtime.
+sources=OUT.parent/"sources"
+sources.mkdir(exist_ok=True)
+for source in THEME.glob("*.svg"):
+    (sources/source.name).write_bytes(source.read_bytes())
+    if source.name.startswith("set-"):
+        render(source.stem,source)
+        if source.name.startswith("set-WhiteSur-"):
+            (OUT/(source.stem.removeprefix("set-WhiteSur-")+".png")).write_bytes((OUT/(source.stem+".png")).read_bytes())
+for name,asset in (("care","care"),("player","player"),("mpv","mpv"),("blender","blender"),("activity","utilities-system-monitor"),("steam","steam"),("citrix","citrix-workspace"),("browser","web-browser")):
+    source=THEME/(asset+".svg")
+    render(name,source)
+render('logo',(THEME/'start-here-symbolic.svg').read_text().replace('#363636','#ffffff'),36)
+for symbol in sorted((ROOT/"symbols").glob("*/*.svg")):
+    render(symbol.stem,symbol,int(symbol.parent.name))
+panes=(ROOT/"panes.tsv").read_text()
+for row in panes.splitlines():
+    if row=="-":
+        continue
+    key,_,_=row.split("\t")
+    target=OUT/("pref-"+key+".png")
+    if key=="vpn":
+        target.write_bytes((OUT/"pk-lock.png").read_bytes())
+    elif not (ROOT/"symbols/28"/("pref-"+key+".svg")).is_file():
+        target.write_bytes((OUT/"pk-controls.png").read_bytes())
+(OUT/"panes.tsv").write_text(panes)
+
+# Export the window control outlines and marks. Only this exporter needs Cairo.
+import runpy
+import cairo
+title = runpy.run_path(str(ROOT/"window_lights.py"))
+for i, role in enumerate(title["ROLES"]):
+    for mode, options in [("on",{}),("hover",dict(hover=True)),
+                          ("restore",dict(hover=True,mark="restore")),
+                          ("dark",dict(active=False,dark=True)),("light",dict(active=False))]:
+        for size in (11,12,14,16,22,24,28,32):
+            face=cairo.ImageSurface(cairo.FORMAT_ARGB32,size,size)
+            context=cairo.Context(face)
+            context.scale(size/12,size/12)
+            title["draw_light"](context,role,**options)
+            face.write_to_png(str(OUT/f"light-{size}-{i}-{mode}.png"))
+
+# Single-colour masks, sampled by the native renderer in either theme.
+def mask(name, body, size=72):
+    render(name,f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{body}</svg>',size)
+
+def solid(path):
+    return f'<path fill="white" stroke="none" d="{path}"/>'
+
+def line(path):
+    return f'<path d="{path}"/>'
+
+def circle(x,y,r):
+    return f'<circle cx="{x}" cy="{y}" r="{r}"/>'
+
+for name,body in {
+    'wifi':solid('M.5 7.4Q12 -2 23.5 7.4L21 10Q12 2.6 3 10ZM5 12Q12 6.1 19 12L16.6 14.7Q12 10.9 7.4 14.7ZM9 16.5Q12 13.8 15 16.5L12 20Z'),
+    'bluetooth':line('M6 6L18 16L11.5 22V2L18 8L6 18'),
+    'airdrop':line('M6 18A9 9 0 1 1 18 18M8 15A6 6 0 1 1 16 15M10 12A3 3 0 1 1 14 12M12 15L8 21H16Z'),
+    'moon':line('M20.6 15A9 9 0 1 1 9 3.4Q6 18 20.6 15Z'),
+    'stage':solid('M2 9V6Q2 4 4 4H20Q22 4 22 6V9ZM2 11H11V20H4Q2 20 2 18ZM13 11H22V18Q22 20 20 20H13Z'),
+    'mirror':'<rect x="2" y="4" width="20" height="16" rx="3"/>'+line("M12 16V8M8 12L12 8L16 12"),
+    'brightness':circle(12,12,4)+line("M12 1V4M12 20V23M1 12H4M20 12H23M4 4L6 6M18 18L20 20M4 20L6 18M18 6L20 4"),
+    'speaker-2':line('M3 8H6L12 3V21L6 16H3Z M16 9Q18 12 16 15 M20 6Q23 12 20 18'),
+    'media':'<path fill="white" stroke="none" fill-rule="evenodd" d="M12 1A11 11 0 1 1 11.99 1ZM9 7V17L17 12Z"/>',
+    'accessible':circle(12,4,2)+line('M5 7Q12 10 19 7M12 9V14L8 21M12 14L16 21M4 12A8 8 0 0 0 6 19M20 12A8 8 0 0 1 18 19'),
+    'battery':line('M7 6H4Q2 6 2 9V15Q2 18 5 18H7M15 6H17Q20 6 20 9V15Q20 18 17 18H15M22.5 11V13')+solid('M13.5 3L6 13H11L9 21L16 10H12Z'),
+    'wave':line('M2 11V13M6 7V17M10 2V22M14 6V18M18 9V15M22 11V13'),
+    'hearing':line('M4 10A8 8 0 1 1 18 15L15 18Q14 23 10 22Q7 22 7 19 M8 12V9A4 4 0 0 1 16 9M9 10Q14 10 12 14L10 16'),
+    'people':circle(9,7,4)+circle(18,9,3)+line('M1 21Q1 13 9 13Q16 13 16 21M17 14Q23 14 23 20'),
+    'keyboard':'<rect x="1.5" y="4" width="21" height="16" rx="3"/>'+line('M5 8H5.3M10 8H10.3M14 8H14.3M19 8H19.3M5 12H5.3M10 12H10.3M14 12H14.3M19 12H19.3M8 16H16'),
+    'clock':circle(12,12,10)+line('M12 5V12L9 16'),
+    'search':circle(10,10,7.4)+line('M15.5 15.5L21 21'),
+    'voice':line('M2 11V13M6 7V17M10 3V21M14 5V19M18 8V16M22 11V13'),
+    'backup':line('M2 3V9H8 M2 9A10 10 0 1 1 2.5 16 M12 6V12L16 15'),
+    'vpn':line('M12 2L21 6V12Q21 19 12 22Q3 19 3 12V6ZM9 12L11 14L15 9'),
+    'conditions':line('M7 10A5 5 0 1 1 16 12M12 1V2M5 3L6 4M19 3L18 4M2 9H3M21 9H22 M6 21A4 4 0 0 1 5 13A5 5 0 0 1 14 15A3 3 0 0 1 14 21Z'),
+    'cloud':solid('M4.6 20A4.6 4.6 0 0 1 3.6 10.9A7.1 7.1 0 0 1 17.1 8.6A5.75 5.75 0 1 1 18.2 20Z'),
+    'location':solid('M1 11L23 1L14 23L11 14Z'),
+    'low':'<rect x="1.5" y="7" width="18.5" height="10" rx="2.8"/><rect x="3.8" y="9" width="4.8" height="6" rx="1" fill="white" stroke="none"/>'+line('M22.5 11V13'),
+    'dark':'<path fill="white" stroke="none" fill-rule="evenodd" d="M12 1A11 11 0 1 1 11.99 1ZM12 3A9 9 0 0 1 12 21V16.5A4.5 4.5 0 0 1 12 7.5Z"/>',
+    'night':line('M12 1V3M12 21V23M1 12H3M21 12H23M4 4L5.5 5.5M18.5 18.5L20 20M4 20L5.5 18.5M18.5 5.5L20 4')+circle(12,12,4.5)+solid('M8 10Q12 15 16 10L15 15L10 16Z'),
+    'tone':line('M12 1V3M12 21V23M1 12H3M21 12H23M4 4L5.5 5.5M18.5 18.5L20 20M4 20L5.5 18.5M18.5 5.5L20 4')+'<path stroke-width="1.1" d="M9 8H15M7.5 10H16.5M7 12H17M7.5 14H16.5M9 16H15"/>',
+    'power':solid('M13 1V10H18L10 23V14H5Z'),
+    'center':'<rect x="4" y="4" width="16" height="6" rx="3"/><rect x="4" y="14" width="16" height="6" rx="3"/><circle fill="white" cx="15" cy="7" r="1"/><circle fill="white" cx="9" cy="17" r="1"/>',
+    'rain':solid('M6 15A4 4 0 0 1 5 7A6 6 0 0 1 16 7A4 4 0 0 1 17 15Z')+line('M7 18L6 21M12 18L11 21M17 18L16 21'),
+    'snow':line('M12 2V22M3 7L21 17M3 17L21 7M9 4L12 7L15 4M9 20L12 17L15 20')
+}.items():
+    mask('control-'+name,body)
+mask('pk-more-circle',circle(12,12,9.5)+line('M8 12H8.1M12 12H12.1M16 12H16.1'))
+render('weather','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#0788f5"/><stop offset="1" stop-color="#75c3ff"/></linearGradient></defs><rect width="92" height="92" x="2" y="2" rx="21" fill="url(#bg)"/><circle cx="60" cy="35" r="18" fill="#ffcc36"/><path d="M29 73a13 13 0 0 1-3-26a20 20 0 0 1 38 3a12 12 0 0 1-1 23Z" fill="white"/></svg>')
+
+
+mask("pk-up",line("M4 16L12 8L20 16"))
+
+# Colored folder faces retain the tab, inset sheet and curved highlights at
+# small icon sizes. The renderer adds a separate recessed symbol mask.
+for color,back,top,bottom in [
+    ("Red","c32735","ff9286","f0434c"), ("Orange","c05c14","ffc462","f57c1c"),
+    ("Yellow","c28d14","ffeb85","f6bb20"), ("Green","239c51","88e994","30be60"),
+    ("Blue","0872d5","75caff","298df5"), ("Purple","8943bc","dba1ff","a657ed"),
+    ("Gray","666775","c5c6cf","858896"), ("Default","2386ce","8addff","47b5f2")]:
+    render("tag-folder-"+color, f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+    <defs>
+      <linearGradient id="face" x2="0" y2="1"><stop stop-color="#{top}"/><stop offset="1" stop-color="#{bottom}"/></linearGradient>
+      <linearGradient id="edge" x2="0" y2="1"><stop stop-color="white" stop-opacity=".68"/><stop offset="1" stop-color="#{back}" stop-opacity=".28"/></linearGradient>
+    </defs>
+    <rect x="4" y="23" width="56" height="34" rx="6" fill="#111830" opacity=".12"/>
+    <path fill="#{back}" d="M3 15Q3 9 9 9H23Q26 9 28 11L31 14Q32 15 36 15H55Q61 15 61 21V48Q61 55 54 55H10Q3 55 3 48Z"/>
+    <rect x="6" y="18" width="52" height="19" rx="4" fill="#fff" opacity=".86"/>
+    <rect x="3" y="20" width="58" height="36" rx="6" fill="url(#face)"/>
+    <rect x="3.5" y="20.5" width="57" height="35" rx="5.5" fill="none" stroke="url(#edge)" stroke-width=".85"/>
+    </svg>""",144)
+for name, path in {
+    "heart":"M12 21L3 12C-2 5 7 0 12 6C17 0 26 5 21 12Z",
+    "star":"M12 1L15.4 8.1L23 9.1L17.5 14.6L18.8 22.4L12 18.7L5.2 22.4L6.5 14.6L1 9.1L8.6 8.1Z",
+    "briefcase":"M8 6V3H16V6H20Q22 6 22 8V12H14V11H10V12H2V8Q2 6 4 6ZM10 6H14V5H10ZM2 13H10V15H14V13H22V19Q22 21 20 21H4Q2 21 2 19Z",
+    "leaf":"M22 2Q19 4 10 5Q1 7 5 17L16 9L7 19Q21 22 22 2ZM2 21L4 18L6 20L3 23Z",
+    "bolt":"M14 1L3 14H10L9 23L21 9H14Z"
+}.items():
+    render("pk-"+name, f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="white" fill-rule="evenodd" d="{path}"/></svg>',96)
+
+
+mask("pk-ethernet",line("M5 5L1.5 12 5 19M19 5L22.5 12 19 19")+solid("M6 11h2v2H6zM11 11h2v2h-2zM16 11h2v2h-2z"))
+mask("pref-network",circle(12,12,10)+line("M2 12h20M4 6.3Q12 9 20 6.3M4 17.7Q12 15 20 17.7M12 2C5.4 5 5.4 19 12 22C18.6 19 18.6 5 12 2M12 2V22"))
+mask("pref-wifi",solid("M.5 7.4Q12 -2 23.5 7.4L21 10Q12 2.6 3 10ZM5 12Q12 6.1 19 12L16.6 14.7Q12 10.9 7.4 14.7ZM9 16.5Q12 13.8 15 16.5L12 20Z"))
+
+render("disk",'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#fafbfc"/><stop offset="1" stop-color="#85888d"/></linearGradient><linearGradient id="b" x2="0" y2="1"><stop stop-color="#303235"/><stop offset=".45" stop-color="#797c7d"/><stop offset="1" stop-color="#161718"/></linearGradient></defs>
+<rect x="2" y="42" width="60" height="16" rx="4" fill="url(#b)"/>
+<path d="M9 10Q10 7 13 7H51Q54 7 55 10L62 43Q62 46 59 46H5Q2 46 2 43Z" fill="url(#a)" stroke="#6d7377"/>
+<ellipse cx="32" cy="26" rx="16" ry="13" stroke="#9ca0a3" stroke-width="1.4" fill="none"/><ellipse cx="32" cy="26" rx="4" ry="3" fill="#94999d"/>
+<path d="M9 50H43" stroke="#202324" stroke-width="2"/><circle cx="54" cy="51" r="1.6" fill="#adff6b"/>
+</svg>''',96)

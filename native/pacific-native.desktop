@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Pacific-Native
+Comment=Open the GTK-free Pacific session in a window
+Exec=/usr/bin/pacific-native window
+TryExec=/usr/bin/pacific-native
+Icon=local.pacific.Native
+StartupNotify=false
+DBusActivatable=false
+Categories=System;
+Terminal=false

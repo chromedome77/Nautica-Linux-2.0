@@ -1,0 +1,60 @@
+pkgname=pacific-native
+pkgver=0.3.8
+pkgrel=2
+pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
+arch=('x86_64')
+license=('LicenseRef-Private' 'GPL-3.0-only' 'GPL-3.0-or-later')
+depends=('polkit' 'labwc' 'python' 'wayland' 'libglvnd' 'libpng' 'libjpeg-turbo' 'freetype2' 'libxkbcommon' 'mesa' 'gcc-libs' 'inter-font' 'bubblewrap' 'dbus' 'foot' 'grim' 'libseccomp' 'vulkan-icd-loader')
+optdepends=('ffmpeg: Player audio decoding' 'steam: optional Steam exception' 'xorg-xwayland: Steam and Citrix compatibility windows'
+            'pacific-browser: optional Swift browser exception' 'ollama: local Pacific AI and TextEdit writing tools' 'pacman-contrib: scheduled package review' 'arch-audit: advisory severity for patch reviews'
+            'libnotify: host patch prompts' 'libpulse: sound devices and volume' 'bluez: Bluetooth connections' 'power-profiles-daemon: power profiles'
+            'wlr-randr: Wayland display configuration' 'networkmanager: host connection management' 'python-dbus: NetworkManager profiles and devices'
+            'ufw: firewall configuration' 'iproute2: local networks and listening programs'
+            'gnome-calculator: guest calculator' 'gnome-text-editor: guest editor'
+            'file-roller: guest archive manager' 'evince: guest document viewer'
+            'mousepad: guest text editor' 'thunar: guest file manager'
+            'loupe: guest image viewer' 'baobab: guest disk usage')
+options=('!debug' 'staticlibs')
+makedepends=('python-cairo' 'licenses' 'desktop-file-utils' 'wayland-protocols' 'librsvg' 'pkgconf')
+build() {
+    "$startdir/build.sh" "$srcdir/bin"
+}
+check() {
+    if ldd "$srcdir/bin/PacificNative" | grep -E "lib(gtk|Qt[56]|adwaita|gdk-3|pacific[.])"; then return 1; fi
+    cd "$startdir"
+    python3 -I -m unittest discover -s tests -p 'test_*.py'
+}
+package() {
+    local dest="$pkgdir/usr/lib/pacific-native"
+    cd "$startdir"
+    install -Dm644 -t "$dest" registry.py Info.plist app_service.py processes.py media_service.py assistant_service.py access.py safety.py hardware_service.py system_service.py settings_channel.py network_service.py forecast.py appearance.py isolation.py broker.py session.py restrict.py guest.conf ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png
+    install -Dm644 ufw_model.py "$dest/ufw_model.py"
+    install -Dm755 pacific-firewall "$dest/pacific-firewall"
+    install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" local.pacific.native.firewall.policy
+    install -Dm644 firewall_service.py "$dest/firewall_service.py"
+    install -Dm755 access.py "$dest/pacific-access"
+    install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" local.pacific.access.policy
+    install -Dm755 start.py "$dest/start.py"
+    install -Dm644 -t "$dest/labwc" labwc/*
+    install -Dm644 -t "$dest/updates" updates/{assessment.json,review.py,pacific-patch-review.service,pacific-patch-review.timer,install.sh}
+    install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/updates" updates/README.md
+    install -Dm644 -t "$dest/Kit" "$srcdir/bin/Kit/"{libPacificNativeKit.a,PacificNativeKit.swiftmodule,PacificNativeKit.swiftdoc} Kit/*.swift
+    install -Dm755 "$srcdir/bin/pacific-native-pilot" "$pkgdir/usr/bin/pacific-native-pilot"
+    install -Dm755 "$srcdir/bin/pacific-native-check" "$pkgdir/usr/bin/pacific-native-check"
+    install -Dm755 "$srcdir/bin/PacificNative" "$dest/PacificNative"
+    install -Dm644 -t "$dest/icons" "$srcdir/bin/icons/"*.png "$srcdir/bin/icons/panes.tsv"
+    install -Dm644 icons/portal.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/local.pacific.Native.svg"
+    install -Dm644 pacific-native-session.desktop "$pkgdir/usr/share/wayland-sessions/pacific-native.desktop"
+    install -Dm644 assistant.desktop "$pkgdir/usr/share/applications/local.pacific.Assistant.desktop"
+    install -Dm644 "$srcdir/bin/icons/assistant.png" "$pkgdir/usr/share/icons/hicolor/96x96/apps/local.pacific.Assistant.png"
+    install -Dm644 icon-preview.desktop "$pkgdir/usr/share/applications/local.pacific.IconPreview.desktop"
+    install -Dm644 "$srcdir/bin/icons/iconpreview.png" "$pkgdir/usr/share/icons/hicolor/96x96/apps/local.pacific.IconPreview.png"
+    install -Dm644 artwork/README.md "$pkgdir/usr/share/doc/$pkgname/icons/README.md"
+    install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/icons" IconThemes.md "$srcdir/bin/sources/"*.svg
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" /usr/share/licenses/spdx/GPL-3.0-{only,or-later}.txt
+    install -Dm644 pacific-native.desktop "$pkgdir/usr/share/applications/local.pacific.Native.desktop"
+    install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md ../assets/LumenOS.txt
+    "$pkgdir/usr/bin/pacific-native-check" --root "$pkgdir"
+    install -d "$pkgdir/usr/bin"
+    ln -s ../lib/pacific-native/start.py "$pkgdir/usr/bin/pacific-native"
+}

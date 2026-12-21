@@ -1,0 +1,100 @@
+import PacificNativeKit
+
+let tagColors=FolderTags.colors
+var itemTags=[String:FolderTags]()
+var folderSymbols=[String:String]()
+
+func isFolderItem(_ key:String)->Bool {
+    !key.isEmpty && !key.hasPrefix("app:") && !key.hasPrefix("snapshot:") &&
+    !key.hasPrefix("local:") && !key.hasPrefix("photo:")
+}
+func folderKey(_ path:String)->String {path.contains("/") ? "group:"+path:path}
+
+func setTag(_ key:String,_ color:String) {
+    guard !key.isEmpty else {return}
+    var value=itemTags[key] ?? FolderTags()
+    value.toggle(color)
+    itemTags[key]=value.names.isEmpty ? nil:value
+}
+func itemIcon(_ key:String,_ fallback:String,_ x:Int,_ y:Int,_ size:Int) {
+    if let index=localPhotos[key],size>=20,!on("noPreview"),gpu.localThumbnail(index,photoPath(key),x,y,size) {return}
+    let name=on("noTagTint") ? nil:itemTags[key]?.tint
+    let mark=folderSymbols[key]
+    guard isFolderItem(key),name != nil || mark != nil else {
+        gpu.icon(fallback,x,y,size)
+        return
+    }
+    gpu.icon("tag-folder-"+(name ?? "Default"),x,y,size)
+    let defaults=["Desktop":"desktop","Documents":"documents","Downloads":"downloads","Pictures":"pictures","Music":"music","Videos":"videos","Applications":"apps"]
+    if size>=24,let glyph=mark ?? defaults[key] {
+        let cy=y+size*6/64,d=size*37/100
+        gpu.icon("pk-"+glyph,x,cy+max(1,size/80),d,0xffffff,0.32)
+        gpu.icon("pk-"+glyph,x,cy,d,0x111828,0.34)
+    }
+}
+func tagDots(_ key:String,right:Int,y:Int) {
+    guard let names=itemTags[key]?.names else {return}
+    if names.count==1 && isFolderItem(key) && !on("noTagTint") {return}
+    for (i,name) in names.suffix(3).reversed().enumerated() {
+        guard let color=tagColors.first(where:{$0.0==name})?.1 else {continue}
+        let disc=Box(right-10-i*7,y-5,10,10)
+        gpu.rect(disc.inset(-1),panel,6)
+        gpu.rect(disc,color,5)
+    }
+}
+func tagPalette(_ key:String,_ b:Box,quick:Bool) {
+    let pitch=quick ? 22:b.w/7
+    for (i,color) in tagColors.enumerated() {
+        let hit=b.child((b.w-pitch*7)/2+pitch*i,0,pitch,b.h)
+        let active=itemTags[key]?.names.contains(color.0)==true
+        let size=quick ? 14:22
+        let circle=Box(hit.cx-size/2,hit.cy-size/2,size,size)
+        let over=button(hit) {
+            setTag(key,color.0)
+            if quick {overlay=""}
+        }
+        if over || active {gpu.outline(circle.inset(-3),size/2+3,color.1,active ? 1:0.65)}
+        gpu.rect(circle,color.1,size/2)
+        if active {symbol("check",hit.cx,hit.cy,size-2,i==2 ? 0x5b4400:0xffffff)}
+    }
+}
+func tagPanel() {
+    let key=selectedItem
+    let folder=isFolderItem(key)
+    let h=folder ? 376:146
+    let b=Box(max(8,min(width-336,menuX-48)),max(36,min(height-h-10,menuY)),328,h)
+    _=menuMaterial(b,15);button(b){}
+    gpu.text(folder ? "Customize Folder":"Edit Tags",b.x+18,b.y+23,14,ink,true)
+    gpu.text("Done",b.right-51,b.y+23,13,tint,true)
+    button(b.child(b.w-68,5,60,36)){overlay=""}
+    if folder {
+        fileIcon(key,b.cx,b.y+91,104)
+        gpu.text(gpu.fitted(itemTitle(key),b.w-36,13,face:.semibold),b.cx,b.y+151,13,ink,true,center:true)
+    }
+    let top=folder ? 167:39
+    tagPalette(key,b.child(13,top,b.w-26,34),quick:false)
+    let names=itemTags[key]?.names.joined(separator:", ") ?? "No tags"
+    gpu.text(gpu.fitted(names,208,12),b.x+19,b.y+top+53,12,muted)
+    if itemTags[key] != nil {
+        gpu.text("Clear Tags",b.right-79,b.y+top+53,12,tint)
+        button(b.child(b.w-89,top+37,80,32)){itemTags[key]=nil}
+    }
+    let bottom=b.bottom-22
+    gpu.rect(Box(b.x+15,bottom-20,b.w-30,1),stroke)
+    if folder {
+        gpu.rect(b.child(15,239,b.w-30,1),stroke)
+        for (i,name) in FolderTags.symbols.enumerated() {
+            let r=b.child(20+36*(i%8),249+38*(i/8),35,35)
+            let active=folderSymbols[key]==name
+            let over=button(r){folderSymbols[key]=active ? nil:name}
+            if active || over {gpu.rect(r,active ? tint:hover,9)}
+            symbol(name,r.cx,r.cy,21,active ? 0xffffff:ink)
+        }
+    }
+    let track=Box(b.right-48,bottom-8,30,16)
+    let enabled = !on("noTagTint")
+    gpu.text("Tint folders based on tags",b.x+19,bottom,13,ink)
+    gpu.rect(track,enabled ? tint:colors.track.rgb,8)
+    gpu.rect(track.child(enabled ? 15:1,1,14,14),0xffffff,7)
+    button(Box(b.x+12,bottom-16,b.w-24,32)){toggle("noTagTint")}
+}

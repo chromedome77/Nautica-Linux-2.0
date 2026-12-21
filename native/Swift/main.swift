@@ -1,0 +1,492 @@
+import PacificNativeKit
+import Glibc
+
+struct App {
+    let id,name,icon,toolkit:String
+    init(_ id:String,_ name:String,_ icon:String,_ toolkit:String="") {
+        self.id=id; self.name=name; self.icon=icon; self.toolkit=toolkit
+    }
+    var guest:Bool { !toolkit.isEmpty }
+}
+struct Hit {
+    let box:Box;let window:String;let action:()->Void
+    var pivot:(Int,Int,Float)?
+    func contains(_ x:Int,_ y:Int)->Bool {
+        guard let (cx,cy,angle)=pivot else {return box.has(x,y)}
+        let dx=Float(x-cx),dy=Float(y-cy)
+        return box.has(cx+Int((dx*cosf(angle)+dy*sinf(angle)).rounded()),
+                       cy+Int((dy*cosf(angle)-dx*sinf(angle)).rounded()))
+    }
+}
+let gpu=Renderer()
+let launcher=App("launcher","Applications","launcher")
+let exitItem=App("exit","Exit session","about")
+let filters=["All","GTK 3","GTK 4","Libadwaita"]
+var apps=[App](), docs=[String](), artwork=[(title:String,group:String)](), panes=[[String]]()
+var prefs=[String:String](), desktopFolders=[String](), hidden=Set<String>()
+var pins=["files","launcher","terminal","pictures","math"]
+var barOrder=["Screenshot","Focus","Bluetooth","Sound","Network","Search"]
+var width=1280, height=720, pointerX = -1, pointerY = -1
+var dark=true, page="", query="", filter=0, pending:App?
+var scroll=0, maxScroll=0
+var placed=Set<String>()
+var customSize=[String:Box](), resizing:(String,Int,Int)?
+var message="", cursor = -1, overlay="", menuX=8, menuY=30
+var stack=[String](), stashed=[String](), frames=[String:Box](), expanded=Set<String>()
+var drawing="", hits=[Hit](), drag:(id:String,x:Int,y:Int)?
+var slide:((Int)->Void)?
+var focusField="", selectedItem="", lastClick=0.0, history=[String]()
+var pane="wallpaper", group="", sidebarScroll=0, paneHistory=[String]()
+var dockSize=52, magnify=true, autoHide=false, barBackground=true
+var dockShown=1.0
+var dockBox=Box(0,0,0,0), scaleUp=0.0, lastFrame=0.0, showDock=true
+var colors:Palette { Palette(dark:dark) }
+var ink:Int { colors.text.rgb }
+var muted:Int { on("contrast") ? (dark ? 0xd4d4df:0x44444c):colors.dim.rgb }
+var panel:Int { colors.window.rgb }
+var tile:Int { colors.s_group.rgb }
+var stroke:Int { colors.line.rgb }
+var tint:Int { colors.accent(prefs["accent"] ?? "blue") }
+var hover:Int { dark ? 0x393b46 : 0xe6e8f0 }
+var barInk:Int { gpu.lightTop ? 0x17171b:0xffffff }
+var user:String { prefs["name"] ?? "Home" }
+var full:Box { Box(0,0,width,height) }
+var launchColumns:Int { min(7,max(3,(width-160)/170)) }
+var matches:[App] {
+    let base=results(portal:page=="portal" && overlay.isEmpty)
+    guard overlay=="spotlight" else {return base}
+    if query.isEmpty {return []}
+    var items=[App]()
+    if let number=Arithmetic.evaluate(query) {
+        var value=String(number)
+        if value.hasSuffix(".0") {value.removeLast(2)}
+        items.append(App("answer:"+value,value,"math"))
+    }
+    items+=base
+    let needle=query.lowercased()
+    if needle=="about pacific os" {items.append(app("about"))}
+    if needle.count>=2 {
+        for row in panes where row.count>2 && paneMatches(row) {
+            items.append(App("settings:"+row[0],row[1],"settings"))
+        }
+    }
+    for key in recentKeys where items.count<8 && itemTitle(key).lowercased().contains(needle) {
+        items.append(App("match:"+key,itemTitle(key),"file"))
+    }
+    return Array(items.prefix(8))
+}
+func results(portal:Bool)->[App] {
+    return apps.filter { a in
+        a.guest==portal && (!portal || filter==0 || a.toolkit.contains(filters[filter]))
+            && (query.isEmpty || (a.name+" "+a.toolkit).lowercased().contains(query.lowercased()))
+    }.sorted { $0.name.lowercased()<$1.name.lowercased() }
+}
+func app(_ id:String)->App { apps.first(where:{$0.id==appID(id) && !$0.guest}) ?? App(id,id,"folder") }
+func readRows(_ name:String)->[[String]] {
+    guard let fp=fopen(name,"r") else { return [] }
+    defer { fclose(fp) }
+    var buf=[CChar](repeating:0,count:2048), result=[[String]]()
+    while fgets(&buf,2048,fp) != nil {
+        let row=String(cString:buf).split(separator:"\n").first ?? ""
+        result.append(row.split(separator:"\t",omittingEmptySubsequences:false).map(String.init))
+    }
+    return result
+}
+func setup() {
+    for row in readRows("/run/desktop/appearance") where !row.isEmpty {
+        if row[0]=="hidden" { hidden=Set(row.dropFirst()) }
+        else if row[0]=="pins" {pins=Array(row.dropFirst())}
+        else if row[0]=="order" {
+            let defaults=barOrder
+            var order=[String]()
+            for key in row.dropFirst() where defaults.contains(key) && !order.contains(key) { order.append(key) }
+            for (i,key) in defaults.enumerated() where !order.contains(key) {
+                order.insert(key,at:i==0 ? 0:(order.firstIndex(of:defaults[i-1]) ?? -1)+1)
+            }
+            barOrder=order
+        }
+        else if row[0]=="art" && row.count==4 { artwork.append((row[1],row[2]));artKeys.append(row[3]) }
+        else if row[0]=="desktop" && row.count==2 { desktopFolders.append(row[1]) }
+        else if row.count==2 { prefs[row[0]]=row[1] }
+    }
+    panes=readRows("icons/panes.tsv")
+    refreshNativeFiles()
+    weatherSetup()
+    nativePrefs.restore()
+    dark=prefs["dark"] != "0"
+    dockSize=min(96,max(32,Int(prefs["dock_size"] ?? "") ?? 52))
+    magnify=prefs["dock_magnify"] != "0"; autoHide=prefs["dock_hide"]=="1"
+    dockShown=autoHide ? 0:1
+    barBackground=prefs["bar_background"] != "0"
+    second_clock(prefs["clock_seconds"]=="1" ? 1:0)
+    if !gpu.setWallpaper(Int(prefs["active"] ?? "") ?? 2) { gpu.setWallpaper(2) }
+    configureInput()
+    nativePrefs.start()
+    setupAssistant()
+    if prefs["openAssistant"]=="1" {openPage("assistant");return}
+    if prefs["openIcons"]=="1" {openPage("iconpreview");return}
+    for id in loginIDs where loginApps.contains(id) {
+        if let item=apps.first(where:{$0.id==id && !$0.guest}) {select(item)}
+    }
+}
+func hitIndex()->Int? { hits.lastIndex { $0.contains(pointerX,pointerY) } }
+@discardableResult func button(_ b:Box,_ action:@escaping ()->Void)->Bool {
+    let target=b.intersection(gpu.clip)
+    hits.append(Hit(box:target,window:drawing,action:action))
+    return target.has(pointerX,pointerY)
+}
+func slider(_ box:Box,_ update:@escaping (Int)->Void) {
+    button(box) {
+        slide={x in update(max(0,min(box.w,x-box.x)))}
+        slide?(pointerX)
+    }
+}
+func card(_ box:Box,_ radius:Int,_ color:Int,_ edge:Int) {
+    gpu.rect(box,edge,radius)
+    gpu.rect(box.inset(1),color,radius-1)
+}
+func shadow(_ b:Box,_ r:Int=11) {
+    gpu.rect(Box(b.x-32,b.y-27,b.w+64,b.h+64),0,r,dark ? 0.31:0.19,-1)
+}
+func sheet(_ b:Box) { shadow(b,17); card(b,17,panel,stroke) }
+func symbol(_ name:String,_ x:Int,_ y:Int,_ size:Int=16,_ color:Int?=nil) {
+    gpu.icon("pk-"+name,x,y,size,color ?? muted)
+}
+func trim(_ text:String,_ n:Int)->String { text.count<=n ? text : String(text.prefix(max(0,n-1)))+"…" }
+func clearInput() { query=""; cursor = -1; focusField=""; scroll=0; maxScroll=0; message=""; group="" }
+func popup(_ name:String,_ x:Int=8,_ y:Int=30) {
+    resetMenu()
+    overlay=overlay==name ? "" : name
+    monthDelta=0; menuX=x; menuY=y
+    if name=="spotlight" || name=="launcher" {clearInput()}
+    dirty()
+}
+func focus(_ id:String) {
+    stack.removeAll{$0==id}; stashed.removeAll{$0==id}
+    if !id.isEmpty {
+        if on("stage") {staged+=stack;stashed+=stack;stack=[]}
+        stack.append(id)
+    }
+    page=id
+    if let active=editors[id] {editor=active}
+}
+func openPage(_ id:String) {
+    if id=="player" {refreshPlayer()}
+    if id=="care" {healthCheck()}
+    if id=="iconpreview" {beginIconPreview()}
+    overlay=""; clearInput(); focus(id)
+    if id=="portal" { filter=0; focusField="portal" }
+    if id=="files" {selectedItem=""}
+    dirty()
+}
+func closePage(_ id:String,_ minimize:Bool=false) {
+    if !minimize && editors[id]?.modified==true {
+        openPage(id)
+        whenSaved {closePage(id)}
+        return
+    }
+    if !minimize && id=="player" {stopPlayer()}
+    if !minimize && id=="terminal" {clearConsole()}
+    if !minimize && id=="assistant" {closeAssistant()}
+    if !minimize && id=="iconpreview" {endIconPreview()}
+    if !minimize && isEditor(id) {
+        editors[id]=nil
+        editor=Editor()
+    }
+    if !minimize {stashed.removeAll{$0==id}}
+
+    if minimize && !stashed.contains(id) { stashed.append(id) }
+    stack.removeAll{$0==id}; page=stack.last ?? ""
+    if let active=editors[page] {editor=active}
+    if id=="settings" {firewallNavigation("");networkNavigation("")}
+    if !minimize { frames[id]=nil; customSize[id]=nil; placed.remove(id); expanded.remove(id); if id=="settings" {revealedPane=""} }
+    overlay=""; clearInput(); dirty()
+}
+func select(_ item:App) {
+    overlay=""
+    if item.id.hasPrefix("settings:") {settingsPage(String(item.id.dropFirst(9)));return}
+    if item.id.hasPrefix("match:") {enterFolder(String(item.id.dropFirst(6)));return}
+    if item.id.hasPrefix("answer:") {
+        mathText=item.name;op="";accumulator=0;fresh=true;pasteboard=item.name;openPage("math");return
+    }
+    if item.id=="textedit" {
+        if let id=frontEditor {openPage(id)} else {editDocument()}
+        return
+    }
+    if exceptionIDs.contains(item.id) {requestException(item);dirty();return}
+    if item.guest || item.id=="shell" || item.id=="exit" { pending=item }
+    else if item.id=="launcher" { popup("launcher") }
+    else { openPage(item.id) }
+    dirty()
+}
+func confirm() {
+    guard let item=pending,!exceptionIDs.contains(item.id) else {return}
+    pending=nil
+    if item.id=="exit" {exitAfterSaving();return}
+    message=""
+    command(item.id=="shell" ? "terminal" : "portal "+item.id)
+    dirty()
+}
+func back() {
+    if pending != nil { pending=nil }
+    else if !message.isEmpty { message="" }
+    else if !overlay.isEmpty {
+        if overlay=="launcher" || overlay=="spotlight" {clearInput()}
+        overlay=""
+    }
+    else if !query.isEmpty { query=""; cursor = -1; scroll=0 }
+    else { closePage(page) }
+    dirty()
+}
+func shift(_ by:Int) { scroll=min(maxScroll,max(0,scroll+by)); dirty() }
+func keyPress(_ a:Int32,_ b:Int32) {
+    if let item=pending,exceptionIDs.contains(item.id) {
+        if a==0xff1b {pending=nil;dirty()}
+        return
+    }
+    if overlay=="writing" {if a==0xff1b {closeWriting();dirty()};return}
+    if overlay=="displayPreview" {if a==0xff1b {endDisplayPreview(false)};return}
+    if overlay=="firewallSheet" {firewallKey(a,b,false);return}
+    if overlay=="networkSheet" {networkKey(a,b,false);return}
+    if overlay=="server" {serverKey(a,b,false);return}
+    if inputSheet != nil || confirmingEdit {promptKey(a,b,command:false);return}
+    if overlay=="quick" {
+        if a==0xff0d {overlay="";openPreviewItem()}
+        else if a==0xff51 || a==0xff53 {
+            let documents=shownKeys.filter(canPreview)
+            if let i=documents.firstIndex(of:quickKey) {
+                let j=min(documents.count-1,max(0,i+(a==0xff51 ? -1:1)))
+                selectedItem=documents[j]
+                quickLook(selectedItem)
+            }
+        }
+        else if a==0xff52 || a==0xff54 {quickScroll=min(quickMax,max(0,quickScroll+(a==0xff54 ? 1:-1)))}
+        else if a==32 || a==0xff1b {overlay=""}
+        dirty();return
+    }
+    if menuKey(a) {return}
+    if !overlay.isEmpty && overlay != "spotlight" && overlay != "launcher" {
+        if a==0xff1b {overlay="";dirty()}
+        return
+    }
+    if overlay.isEmpty && pending==nil && page=="terminal" {consoleKey(a,b);return}
+    if overlay.isEmpty && pending==nil && page=="assistant" {assistantKey(a,b);return}
+    if overlay.isEmpty && pending==nil && isEditor(page) {editor.key(a,b);return}
+    if a==0xff1b {
+        if overlay.isEmpty && focusField=="panes" {clearInput();revealedPane="";dirty()}
+        else if overlay.isEmpty && ["files","activity"].contains(focusField) {focusField="";query="";scroll=0;dirty()}
+        else {back()}
+        return
+    }
+    if pending != nil { if a==0xff0d { confirm() }; return }
+    if page=="iconpreview" && overlay.isEmpty && iconPreviewKey(a) {return}
+    if page=="pictures" && overlay.isEmpty && a==0xff0d,let i=pickedPhoto {choosePaper(i);return}
+    if page=="math" && overlay.isEmpty {
+        if a==0xff08 { calculate("⌫") }
+        else if a==0xff0d { calculate("=") }
+        else if let c=Unicode.Scalar(Int(b)) { calculate(String(c)) }
+        return
+    }
+    if overlay.isEmpty && page=="portal" && focusField.isEmpty {focusField="portal"}
+    let search=overlay=="launcher" || overlay=="spotlight" || (page=="portal" && overlay.isEmpty)
+    if !search && focusField.isEmpty && overlay.isEmpty && page=="files" {
+        if a==32 && canPreview(selectedItem) {quickLook(selectedItem);return}
+        if (0xff51...0xff54).contains(a) && !shownKeys.isEmpty {
+            let delta=a==0xff51 ? -1:a==0xff53 ? 1:a==0xff52 ? -fileColumns:fileColumns
+            let old=shownKeys.firstIndex(of:selectedItem)
+            let next=max(0,min(shownKeys.count-1,old.map{$0+delta} ?? 0))
+            selectedItem=shownKeys[next]
+            let visible=(shownKeys.count+fileColumns-1)/fileColumns-maxScroll
+            scroll=max(0,min(next/fileColumns,max(scroll,next/fileColumns-visible+1)))
+            dirty();return
+        }
+    }
+    if !search && focusField.isEmpty {
+        if a==0xff54 { shift(1) } else if a==0xff52 { shift(-1) }
+        else if a==0xff0d && !selectedItem.isEmpty { enterFolder(selectedItem) }
+        return
+    }
+    switch a {
+    case 0xff08: if !query.isEmpty { query.removeLast() }
+    case 0xff0d:
+        if search && !matches.isEmpty { select(matches[max(0,min(matches.count-1,cursor))]) }
+        else if focusField=="panes",let first=panes.first(where:{$0.count>=3 && paneMatches($0)}) {settingsPage(first[0])}
+        else if focusField=="wallpapers", let item=galleryItems.first { choosePaper(item) }
+        return
+    case 0xff51,0xff52,0xff53,0xff54,0xff09:
+        let columns=overlay=="launcher" ? launchColumns : overlay=="spotlight" ? 1:4
+        let delta = a==0xff51 ? -1 : a==0xff52 ? -columns : a==0xff54 ? columns : 1
+        cursor=min(matches.count-1,max(0,cursor+delta))
+        dirty(); return
+    default:
+        if b>=32 && b != 127 && query.count<48, let c=Unicode.Scalar(Int(b)) { query.unicodeScalars.append(c) }
+        else { return }
+    }
+    if focusField=="panes" {sidebarScroll=0;revealedPane=""}
+    cursor = -1; scroll=0; dirty()
+}
+
+@_cdecl("input")
+func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
+    defer {if type==2 || type==4 || type==5 || type==7 {nativePrefs.changed()}}
+    let x=Int(a), y=Int(b)
+    switch type {
+    case 0: width=x; height=y; dirty()
+    case 1:
+        let old=hitIndex(), was=dockBox.has(pointerX,pointerY)
+        pointerX=x; pointerY=y
+        menuMotion()
+        if toolbarDrag != nil || draggedTab != nil {dirty();return}
+        if trackingText {editor.point(x,y,drag:true);return}
+        if let (id,dx,dy)=resizing,let frame=frames[id] {
+            let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
+            placed.insert(id)
+            customSize[id]=DesktopLayout.resize(appID(id),frame:frame,in:work,right:x+dx,bottom:y+dy)
+            dirty();return
+        }
+        if let slide=slide {slide(x);dirty();return}
+        if let drag=drag, var r=frames[drag.id] {
+            r.x=x-drag.x; r.y=y-drag.y
+            placed.insert(drag.id)
+            frames[drag.id]=DesktopLayout.constrained(r,to:DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide))
+            dirty()
+        } else if old != hitIndex() || was || dockBox.has(x,y) || y>=height-3 || (autoHide && showDock) { dirty() }
+    case 2:
+        pointerX=x; pointerY=y
+        if let index=hitIndex() {
+            let hit=hits[index]
+            if !hit.window.isEmpty && page != hit.window { focus(hit.window); clearInput() }
+            hit.action(); dirty()
+        }
+    case 3:
+        if scrollMenu(a>0 ? 1:-1) {return}
+        if overlay=="displayActions" {scrollDisplayMenu(a>0 ? 1:-1);return}
+        if inputSheet != nil || confirmingEdit {return}
+        if overlay=="writing" || (overlay.isEmpty && page=="assistant") {scrollAssistant(a>0 ? 3:-3);return}
+        if overlay=="quick" {quickScroll=max(0,min(quickMax,quickScroll+(a>0 ? 3:-3)));dirty();return}
+        if isEditor(page) && overlay.isEmpty {editor.offset=max(0,editor.offset+(a>0 ? 3:-3));dirty();return}
+        if overlay=="notifications" || (overlay=="date" && on("date_notifications") && pointerY>Metric.widgetSize+42) {scrollNotices(a>0 ? 1:-1);return}
+        if overlay=="date" {monthDelta=max(-1200,min(1200,monthDelta+(a>0 ? 1:-1)));dirty();return}
+        if !overlay.isEmpty {return}
+        if pending==nil {
+            let frame=expanded.contains(page) ? DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide):frames[page]
+            if page=="widgets",let r=frame,pointerX>=r.x+GalleryPreview.sidebar {
+                let preview=GalleryPreview(r,galleryWidget,previewZoom,density:gpu.scale,panX:panX,panY:panY)
+                panY=max(0,min(preview.overflowY,preview.panY+(a>0 ? 48:-48)))
+                dirty()
+            } else if page=="files",let r=frame,pointerX<r.x+finderWidth {
+                sideOffset=min(maxSideOffset,max(0,sideOffset+(a>0 ? 56:-56)));dirty()
+            } else if page=="report",let r=frame,pointerX<r.x+DesktopLayout.sidebar("report") {
+                reportOffset=max(0,min(reportLimit,reportOffset+(a>0 ? 42:-42)));dirty()
+            } else if page=="settings", let r=frame, SettingsLayout(r).list.has(pointerX,pointerY) {
+                sidebarScroll=min(sidebarLimit,max(0,sidebarScroll+(a>0 ? 56:-56))); dirty()
+            } else { shift(a>0 ? 1 : -1) }
+        }
+    case 4: keyPress(a,b)
+    case 5:
+        if overlay=="displayPreview" || overlay=="writing" {return}
+        if overlay=="firewallSheet" {firewallKey(a,b,true);return}
+        if overlay=="networkSheet" {networkKey(a,b,true);return}
+        if overlay=="server" {serverKey(a,b,true);return}
+        if inputSheet != nil || confirmingEdit {promptKey(a,b,command:true);return}
+        guard pending==nil else { return }
+        if shortcut(a) {return}
+        if a==32 { popup("spotlight") }
+        if a==113 && !page.isEmpty { closePage(page) }
+        if a==119 { if overlay.isEmpty {closePage(page)} else {overlay="";dirty()} }
+        if a==102 { focusField=page=="settings" ? (pane=="wallpaper" ? "wallpapers":"panes"):page=="activity" ? "activity":"files"; query=""; dirty() }
+        if a==109 && !page.isEmpty { closePage(page,true) }
+    case 6:
+        message = a==100 ? "" : "Workspace unavailable. The application stayed closed."
+        postNotice("Compatibility Portal",a==100 ? "The temporary workspace was closed.":message,"portal")
+        dirty()
+    case 10:observedAt=0;dirty()
+    case 11:receiveFirewall();dirty()
+    case 12:receiveNetwork();dirty()
+    case 13:receiveSystem();dirty()
+    case 14:receiveHardware();dirty()
+    case 15:receivePatchReview();dirty()
+    case 16:receiveAssistant();dirty()
+    case 17:receiveApplications();dirty()
+    case 18:receiveActivity();dirty()
+    case 19:receivePlayer();dirty()
+    case 9:if inputSheet==nil && !confirmingEdit {exitAfterSaving()}
+    case 7: finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false
+    case 8:
+        guard inputSheet==nil && !confirmingEdit && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
+        if overlay=="writing" {return}
+        if noticeContext(x,y) {dirty();return}
+        contextClick(x,y)
+    default: break
+    }
+}
+func dialog(_ app:App) {
+    hits.removeAll(keepingCapacity:true)
+    gpu.rect(Box(0,0,width,height),0x000000,0,0.56)
+    if exceptionIDs.contains(app.id) {exceptionDialog(app);return}
+    let b=Box(width/2-220,height/2-108,440,216)
+    sheet(b)
+    gpu.icon(app.icon,b.x+48,b.y+48,50)
+    gpu.text(app.name,b.x+88,b.y+48,19,ink,true)
+    let exiting=app.id=="exit"
+    gpu.text(exiting ? "This closes Pacific-Native and any open workspace." : "This workspace has no network or home folder access.",b.x+23,b.y+100,14,muted)
+    gpu.text(exiting ? "Native documents and preferences are kept." : "Temporary guest files are erased on close.",b.x+23,b.y+123,14,muted)
+    let cancel=Box(b.x+157,b.y+160,90,34)
+    if button(cancel,{pending=nil}) { gpu.rect(cancel,hover,8) }
+    gpu.text("Cancel",cancel.cx,cancel.cy,14,ink,center:true)
+    let yes=Box(b.x+256,b.y+160,160,34)
+    let over=button(yes,confirm)
+    gpu.rect(yes,over ? 0x7863ee:0x6453dd,8)
+    gpu.text(exiting ? "Exit session":"Open workspace",yes.cx,yes.cy,14,0xffffff,true,center:true)
+}
+func draw() {
+    activityTick();applicationTick();assistantTick()
+    readConditions()
+    let previous=gpu.wallpaperID
+    gpu.receiveImages()
+    if previous != gpu.wallpaperID {nativePrefs.changed()}
+    nativePrefs.check();checkCapture()
+    hits.removeAll(keepingCapacity:true)
+    desktopAreas.removeAll(keepingCapacity:true);fileAreas.removeAll(keepingCapacity:true);dockItems.removeAll(keepingCapacity:true)
+    gpu.background(width,height,overlay=="launcher")
+    if overlay=="launcher" { launchpad() }
+    else {
+        drawing=""
+        button(full) { focus(""); selectedItem=""; clearInput() }
+        systemNavigation();hardwareNavigation()
+        desktopIcons()
+        maxScroll=0
+        for id in stack {
+            drawing=id
+            maxScroll=0
+            drawWindow(id)
+        }
+        drawing=""
+        dock()
+        topBar()
+        if !overlay.isEmpty {drawOverlay()}
+        else if pending==nil && inputSheet==nil && !confirmingEdit {notificationBanner()}
+    }
+    if !message.isEmpty {
+        let b=Box(width/2-249,39,498,36)
+        button(b,{message=""})
+        card(b,9,tile,stroke)
+        gpu.text(message+"   ×",b.cx,b.cy,13,ink,center:true)
+    }
+    if let item=pending { dialog(item) }
+    if inputSheet != nil || confirmingEdit {promptView()}
+    gpu.flush(width,height)
+}
+for arg in CommandLine.arguments.dropFirst() {
+    if arg.hasPrefix("document:") { docs.append(String(arg.dropFirst(9))); continue }
+    let p=arg.split(separator:"\t",omittingEmptySubsequences:false).map(String.init)
+    if p.count==4 { apps.append(App(p[0],p[1],p[2],p[3])) }
+}
+guard connect_desktop() != 0 else { exit(1) }
+gpu.prepare()
+setup()
+applicationRequest("list")
+receivePatchReview()
+while wait_for_events() != 0 { draw() }
+
+nativePrefs.finish();finishCapture()

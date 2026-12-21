@@ -1,0 +1,78 @@
+"""Private request pipe and atomic replies for each Settings service."""
+from contextlib import contextmanager
+from safety import audit
+import os
+from pathlib import Path
+import select
+import tempfile
+import threading
+
+
+def serve(directory, fd, stopping, controller):
+    try:
+        _serve(directory, fd, stopping, controller)
+    finally:
+        if hasattr(controller,"close"):
+            controller.close()
+
+
+def _serve(directory, fd, stopping, controller):
+    while not stopping.is_set():
+        timeout = controller.timeout() if hasattr(controller,"timeout") else None
+        ready = select.select([fd], [], [], timeout)[0]
+        packet = os.read(fd, 4096) if ready else b"timeout"
+        if stopping.is_set():
+            break
+        try:
+            if len(packet)>=4096 or b"\0" in packet or b"\n" in packet:
+                audit("request_rejected")
+                raise ValueError
+            text = controller.handle(packet, stopping.is_set)
+            if text is None:
+                continue
+            if len(text.encode("utf-8"))>1024*1024:
+                audit("invalid_reply")
+                raise ValueError
+        except Exception:
+            audit("service_failed")
+            if hasattr(controller, "close"):
+                controller.close()
+            else:
+                controller = type(controller)()
+            text = "error\n"
+        finally:
+            del packet
+        if not stopping.is_set():
+            try:
+                (directory/"next").write_text(text, encoding="utf-8")
+                os.replace(directory/"next", directory/"status")
+            except OSError:
+                audit("service_failed")
+                if hasattr(controller,"close"):
+                    controller.close()
+        stopping.wait(0.25)
+
+
+@contextmanager
+def channel(command, service, controller):
+    """Session-specific, no persisted requests, no guest mount or host bus."""
+    temp = "/dev/shm" if service=="assistant" else None
+    with tempfile.TemporaryDirectory(prefix=f"pacific-{service}-", dir=temp) as name:
+        folder = Path(name)
+        os.mkfifo(folder/"request", mode=0o600)
+        fd = os.open(folder/"request", os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC)
+        stopping = threading.Event()
+        worker = threading.Thread(target=serve, args=(folder, fd, stopping, controller), daemon=True)
+        index = command.index("--")
+        command[index:index] = ["--ro-bind", name, "/run/"+service]
+        worker.start()
+        try:
+            yield
+        finally:
+            stopping.set()
+            try:
+                os.write(fd, b'quit')
+            except BlockingIOError:
+                pass
+            worker.join(12 if service=='system' else 0.25)
+            os.close(fd)

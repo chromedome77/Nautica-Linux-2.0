@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Pacific-Native
+Comment=Isolated Pacific desktop with the Compatibility Portal
+TryExec=/usr/bin/pacific-native
+Exec=/usr/bin/pacific-native login
+DesktopNames=PacificNative;wlroots;

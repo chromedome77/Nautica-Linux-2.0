@@ -1,0 +1,16 @@
+/Packages/
+/native/pkg/
+/native/src/
+/native/*.pkg.tar.*
+/native/*.log
+__pycache__/
+*.py[cod]
+*.zip
+*.zip.sha256
+*.bundle
+*.bundle.sha256
+*.log
+*.core
+*.sqlite*
+.env
+.env.*

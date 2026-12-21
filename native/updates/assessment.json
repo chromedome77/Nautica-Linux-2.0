@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "first": {"type":"string","enum":["security","native","system"]},
+    "restart": {"type":"string","enum":["possible reboot","possible session restart","verify before updating"]}
+  },
+  "required":["first","restart"]
+}

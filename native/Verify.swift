@@ -1,0 +1,51 @@
+import FoundationEssentials
+import PacificNativeKit
+import Glibc
+
+// Offline diagnostics shared by the package build, installer and field checks.
+// No subprocesses, app activation, networking or privilege changes.
+struct Metadata: Decodable {
+    let CFBundleIdentifier,CFBundleExecutable,CFBundleShortVersionString:String
+    struct View: Decodable {let Identifier,DisplayName,Icon:String}
+    let PacificViews:[View]
+}
+func fail(_ reason:String)->Never {print("Check failed. "+reason);exit(1)}
+let args=Array(CommandLine.arguments.dropFirst())
+guard args.isEmpty || (args.count==2 && args[0]=="--root" && args[1].hasPrefix("/")) else {
+    fail("Use pacific-native-check [--root /path/to/extracted/system]")
+}
+let root=(args.last ?? "")+"/usr"
+let library=root+"/lib/pacific-native"
+func check(_ file:String,_ permission:Int32=R_OK) {
+    guard access(file,permission)==0 else {fail("Missing "+file)}
+}
+check(library+"/PacificNative",X_OK)
+check(library+"/start.py",X_OK)
+check(root+"/bin/pacific-native-pilot",X_OK)
+let file=URL(fileURLWithPath:library+"/Info.plist")
+guard let bytes=try? Data(contentsOf:file),bytes.count<32768,
+      let info=try? PropertyListDecoder().decode(Metadata.self,from:bytes),
+      info.CFBundleIdentifier=="org.pacific.desktop",info.CFBundleExecutable=="PacificNative" else {fail("Desktop metadata")}
+var ids=Set<String>()
+for view in info.PacificViews {
+    guard !view.Identifier.isEmpty,ids.insert(view.Identifier).inserted,
+          !view.Icon.contains("/"),!view.DisplayName.isEmpty else {fail("Duplicate or invalid view")}
+    check(library+"/icons/"+view.Icon+".png")
+    for (width,height) in [(1024,640),(1280,720),(1440,900),(3840,2160)] {
+        let work=DesktopLayout.workArea(Box(0,0,width,height),dock:52,hidden:false)
+        let window=DesktopLayout.window(view.Identifier,in:work)
+        guard work.intersection(window)==window else {fail(view.Identifier+" geometry")}
+    }
+}
+guard Set(["files","settings","care","player","terminal","activity","textedit","portal"]).isSubset(of:ids)
+      else {fail("Incomplete desktop")}
+for part in ["Kit/libPacificNativeKit.a","Kit/PacificNativeKit.swiftmodule","icons/panes.tsv",
+             "labwc/rc.xml","labwc/autostart","labwc/environment","labwc/menu.xml","labwc/shutdown",
+             "guest.conf","registry.py","processes.py","app_service.py","media_service.py","broker.py",
+             "isolation.py","session.py","restrict.py","hardware_service.py","firewall_service.py",
+             "settings_channel.py","system_service.py","network_service.py","safety.py","ufw_model.py",
+             "LumenOS-Wallpaper-Light.png","LumenOS-Wallpaper-Dark.png"] {check(library+"/"+part)}
+let session=root+"/share/wayland-sessions/pacific-native.desktop"
+guard let entry=try? String(contentsOfFile:session,encoding:.utf8),
+      entry.split(separator:"\n").contains("Exec=/usr/bin/pacific-native login") else {fail("Wayland entry")}
+print("Pacific-Native "+info.CFBundleShortVersionString+" · \(ids.count) Swift views · assets, layout, broker and Wayland files passed.")

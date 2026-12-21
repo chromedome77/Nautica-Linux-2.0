@@ -1,0 +1,28 @@
+/// The last applied tag determines the folder tint. Removing it reveals
+/// the previous tint. A single color name also reads older preference files.
+public struct FolderTags:Equatable {
+    public static let colors=[("Red",0xff453a),("Orange",0xff9f0a),("Yellow",0xffd60a),("Green",0x30d158),("Blue",0x0a84ff),("Purple",0xbf5af2),("Gray",0x8e8e93)]
+    public static let symbols=["heart","star","briefcase","leaf","bolt","camera","music","gamepad","code","cloud","lock","shared","recent","videos","home","airdrop"]
+    public private(set) var names=[String]()
+    public init(_ saved:String="") {
+        for value in saved.split(separator:"|").map(String.init) where Self.colors.contains(where:{$0.0==value}) {
+            if !names.contains(value) {names.append(value)}
+        }
+    }
+    public var saved:String {names.joined(separator:"|")}
+    public var tint:String? {names.last}
+    public mutating func toggle(_ name:String) {
+        guard Self.colors.contains(where:{$0.0==name}) else {return}
+        if let i=names.firstIndex(of:name) {names.remove(at:i)} else {names.append(name)}
+    }
+    public static func move<T>(_ values:inout [String:T],from:String,to:String) {
+        for key in Array(values.keys) {
+            guard key.hasPrefix("local:") || key.hasPrefix("group:") else {continue}
+            let path=String(key.dropFirst(6))
+            if path==from || path.hasPrefix(from+"/") {
+                let next=String(key.prefix(6))+to+String(path.dropFirst(from.count))
+                values[next]=values.removeValue(forKey:key)
+            }
+        }
+    }
+}

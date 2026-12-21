@@ -1,0 +1,99 @@
+#!/usr/bin/bash -p
+# This installer is generated with the digest for this exact release.
+set -euo pipefail
+export PATH=/usr/bin LC_ALL=C
+unset CDPATH ENV BASH_ENV
+umask 077
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+cd -- "$(dirname "$(realpath "$0")")"
+[[ $# -le 1 && $(uname -m) == x86_64 && -f /etc/arch-release ]] || fail 'Requires Arch Linux x86_64.'
+mode=check
+if (( $# )); then mode=$1; fi
+case $mode in verify|check|install|install-minimal) ;; *) fail 'Use verify, check, install or install-minimal.' ;; esac
+printf '%s  SHA256SUMS\n' '@MANIFEST@' | sha256sum --check --status - || fail 'Invalid release manifest.'
+sha256sum --check --quiet --strict SHA256SUMS || fail 'Bad or missing archive. No changes made.'
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+# No sync repositories, refresh, mirrors, AUR, installer downloads or unsigned
+# policy overrides. Arch files retain their detached signatures.
+printf '[options]\nArchitecture = auto\nSigLevel = Required DatabaseOptional\nLocalFileSigLevel = Optional\nCheckSpace\n' >"$work/offline.conf"
+mkdir -p "$work/empty/local" "$work/empty/sync"
+declare -A installed
+while read -r name version; do installed[$name]=$version; done < <(pacman -Q)
+all=()
+minimal=()
+selected=()
+while read -r group name version path; do
+    [[ $path == packages/* && -f $path && ! -L $path ]] || fail 'Unexpected package path.'
+    if [[ $group != release ]]; then
+        [[ -f $path.sig && ! -L $path.sig ]] || fail 'Missing Arch signature.'
+    fi
+    all+=("$path")
+    if [[ $group != extras ]]; then minimal+=("$path"); fi
+    if [[ $mode == install-minimal && $group == extras ]]; then continue; fi
+    if [[ $group == release ]]; then
+        if [[ -n "${installed[$name]:-}" && $(vercmp "${installed[$name]:-}" "$version") == 1 ]]; then
+            fail 'A newer Native release is installed. No downgrade.'
+        fi
+        selected+=("$path")
+    elif [[ -z "${installed[$name]:-}" ]]; then
+        # A working audio stack or JACK provider belongs to the system owner.
+        if [[ $name == pipewire-pulse && -n "${installed[pulseaudio]:-}" ]] || [[ $name == pipewire-jack && -n "${installed[jack2]:-}" ]]; then continue; fi
+        selected+=("$path")
+    fi
+done <packages.tsv
+# Both closures must resolve with no installed packages or sync databases.
+for variant in minimal complete; do
+    plan=("${all[@]}")
+    if [[ $variant == minimal ]]; then plan=("${minimal[@]}"); fi
+    pacman -Up --dbpath "$work/empty" --config "$work/offline.conf" --print-format '%n %v' "${plan[@]}" >"$work/$variant"
+    [[ $(wc -l <"$work/$variant") -eq ${#plan[@]} ]] || fail "Incomplete dependency closure for $variant"
+    echo "Verified $variant transaction with ${#plan[@]} packages and no repositories."
+done
+[[ $mode != verify ]] || exit 0
+pacman -Q base >/dev/null || fail 'Start from an installed Arch base system with a working kernel and graphics driver.'
+printf 'On this system pacman would install the following packages\n'
+pacman -Up --config "$work/offline.conf" --print-format '%n %v' "${selected[@]}"
+[[ $mode != check ]] || { echo 'Read-only check passed. Nothing installed.'; exit 0; }
+[[ -t 0 && -t 1 && -t 2 ]] || fail 'Run from a foreground terminal.'
+[[ $(ps -o tpgid= -p "$$") == "$(ps -o pgid= -p "$$")" ]] || fail 'Use a foreground terminal.'
+as_admin() {
+    if ((EUID==0)); then "$@"; else sudo -- "$@"; fi
+}
+if ((EUID!=0)); then
+    command -v sudo >/dev/null || fail 'Use the administrator account for package installation on minimal Arch.'
+    sudo -k
+    trap 'sudo -k; rm -rf -- "$work"' EXIT
+fi
+echo 'Keep your current desktop and driver. Cancel if pacman proposes any removals or conflicts.'
+read -r -p 'Type INSTALL to stage this verified offline set. ' reply
+[[ $reply == INSTALL ]] || fail 'Cancelled.'
+stage=$(as_admin /usr/bin/mktemp -d /var/cache/pacific-offline-XXXXXXXX)
+[[ $stage =~ ^/var/cache/pacific-offline-[[:alnum:]]{8}$ ]] || fail 'Invalid root staging directory.'
+echo "Root-owned verified package cache will remain at $stage"
+as_admin /usr/bin/mkdir "$stage/packages"
+stage_file() { as_admin /usr/bin/tee "$stage/$1" <"$1" >/dev/null; }
+stage_file SHA256SUMS
+printf '%s  %s\n' '@MANIFEST@' "$stage/SHA256SUMS" | as_admin /usr/bin/sha256sum --check --status -
+# Copy the manifest inputs so the exact same manifest can be verified under root.
+for path in "${all[@]}"; do
+    stage_file "$path"
+    if [[ -f $path.sig ]]; then stage_file "$path.sig"; fi
+done
+stage_file packages.tsv
+stage_file README.txt
+as_admin /usr/bin/bash -p -c 'cd "$1" && /usr/bin/sha256sum --check --quiet --strict SHA256SUMS' _ "$stage"
+as_admin /usr/bin/tee "$stage/offline.conf" >/dev/null <<'CONF'
+[options]
+Architecture = auto
+SigLevel = Required DatabaseOptional
+LocalFileSigLevel = Optional
+CheckSpace
+CONF
+targets=()
+for path in "${selected[@]}"; do targets+=("$stage/$path"); done
+as_admin /usr/bin/pacman --config "$stage/offline.conf" -U "${targets[@]}"
+pacman -Qk pacific-native
+/usr/bin/pacific-native-check
+grep -Fx 'Name=Pacific-Native' /usr/share/wayland-sessions/pacific-native.desktop
+echo 'Installed. Test as a regular user. Use pacific-native window on Wayland or pacific-native login on a local TTY.'

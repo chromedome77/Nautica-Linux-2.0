@@ -1,0 +1,114 @@
+import PacificNativeKit
+import Glibc
+
+var monthDelta=0
+
+func calendar() {
+    let size=Metric.widgetSize
+    let month=Box(width-Metric.widgetEdge-size,Metric.barHeight+Metric.widgetEdge,size,size)
+    let day=month.offset(-size-Metric.widgetGap,0)
+    let red=dark ? 0xff594d:0xeb4d3d
+    let text=dark ? 0xffffff:0x191919
+    for box in [day,month] {
+        shadow(box,20)
+        gpu.paint(box,colors.widget,20)
+        gpu.outline(box,20,colors.widget_line.rgb,colors.widget_line.opacity)
+        button(box){}
+    }
+    var t=time(nil)
+    let now=localtime(&t).pointee
+    var first=now
+    first.tm_mon+=Int32(monthDelta)
+    first.tm_mday=1
+    first.tm_hour=12
+    first.tm_isdst = -1
+    _=mktime(&first)
+    var end=first
+    end.tm_mon+=1
+    end.tm_mday=0
+    _=mktime(&end)
+    var buf=[CChar](repeating:0,count:64)
+    strftime(&buf,64,first.tm_year==now.tm_year ? "%B":"%B %Y",&first)
+    gpu.text(String(cString:clock_text("%A")).uppercased(),day.x+16,day.y+21,10,red,true)
+    gpu.text(String(now.tm_mday),day.x+15,day.y+45,35,text)
+    gpu.text(String(cString:buf).uppercased(),month.x+16,month.y+21,10,red,true)
+    let start=on("monday") ? 1:0
+    func weekend(_ n:Int)->Bool {let day=(n+start)%7;return day==0 || day==6}
+    for i in 0..<7 {
+        let letter=["S","M","T","W","T","F","S"][(i+start)%7]
+        let x=month.x+Int((Metric.widgetColumn+Double(i)*Metric.widgetStep).rounded())
+        gpu.text(letter,x,month.y+37,10,text,true,center:true,alpha:weekend(i) ? 0.55:1)
+    }
+    for n in 1...Int(end.tm_mday) {
+        let index=(Int(first.tm_wday)+7-start)%7+n-1, col=index%7
+        let x=month.x+Int((Metric.widgetColumn+Double(col)*Metric.widgetStep).rounded())
+        let y=month.y+Int((Metric.widgetWeek+Double(index/7)*Metric.widgetDown-3.5).rounded())
+        let today=monthDelta==0 && n==Int(now.tm_mday)
+        if today {gpu.rect(Box(x-9,y-9,18,18),red,9)}
+        gpu.text(String(n),x,y,10,today ? 0xffffff:text,true,center:true,alpha:!today && weekend(col) ? 0.55:1)
+    }
+}
+
+func controlPanel(_ mode:String) {
+    if mode=="date" {calendar();if on("date_notifications") {notificationCenter(calendar:true)};return}
+    let gap=Metric.controlAir, side=Metric.controlSide, small=Metric.controlSmall
+    let size=Metric.controlWide+gap*2
+    let b=Box(width-size-gap,Metric.barHeight+6,size,size)
+    if showModules {controlModules(b);return}
+    shadow(b,Metric.controlPanel)
+    gpu.frost(b,Metric.controlPanel)
+    gpu.paint(b,colors.center,Metric.controlPanel)
+    gpu.outline(b,Metric.controlPanel,colors.center_line.rgb,colors.center_line.opacity)
+    button(b){}
+    func module(_ x:Int,_ y:Int,_ w:Int,_ h:Int) -> Box {
+        let r=b.child(gap+x,gap+y,w,h)
+        gpu.rect(r.offset(0,1),0,10,0.06)
+        gpu.paint(r,colors.module,10)
+        return r
+    }
+    let pair=module(0,0,side,side)
+    let focused=prefs["do_not_disturb"]=="1"
+    let focus=module(side+gap,0,side,small)
+    func label(_ row:Box,_ icon:String,_ name:String,_ state:String,_ on:Bool) {
+        let d=Metric.controlCircle
+        gpu.rect(Box(row.x+gap,row.cy-d/2,d,d),on ? tint:muted,d/2,on ? 1:0.34)
+        symbol(icon,row.x+gap+d/2,row.cy,16,0xffffff)
+        gpu.text(name,row.x+44,row.cy-7,13,ink,true)
+        gpu.text(state,row.x+44,row.cy+9,11,ink,alpha:0.8)
+    }
+    // No host bus is exposed to this session. Never simulate device state.
+    for (i,name) in ["Wi-Fi","Bluetooth"].enumerated() {
+        let r=pair.child(0,i*side/2,side,side/2)
+        label(r,i==0 ? "wifi":"bluetooth",name,"Unavailable",false)
+        button(r){settingsPage(i==0 ? "wifi":"bluetooth")}
+    }
+    label(focus,"moon","Focus",focused ? "On":"Off",focused)
+    button(focus){prefs["do_not_disturb"]=focused ? "0":"1"}
+    for i in 0...1 {
+        let r=module(side+gap+i*(small+gap),small+gap,small,small)
+        gpu.icon(i==0 ? "control-brightness":"pk-screen",r.cx,r.y+(i==0 ? 16:23),19,ink)
+        if i==0 {
+            gpu.text("Display",r.cx,r.y+36,11,ink,center:true)
+            gpu.text("Settings",r.cx,r.y+49,11,ink,center:true)
+            button(r){openWidget(.display,r.x)}
+        } else {
+            gpu.text("Screenshot",r.cx,r.y+43,10,ink,center:true)
+            button(r){settingsPage("screenshots")}
+        }
+    }
+    let sound=module(0,side+gap,Metric.controlWide,small)
+    gpu.text("Sound",sound.x+10,sound.y+16,13,ink,true)
+    gpu.paint(sound.child(10,29,sound.w-54,22),colors.module,11)
+    symbol("speaker-off",sound.x+22,sound.y+40,14,muted)
+    gpu.text("Unavailable",sound.x+36,sound.y+40,11,muted)
+    symbol("headphones",sound.right-23,sound.y+40,16,muted)
+    button(sound){settingsPage("sound")}
+    action(Box(b.x+10,b.bottom+6,b.w-20,28),"More Controls…"){showModules=true}
+    let media=module(0,side+2*gap+small,Metric.controlWide,small)
+    gpu.paint(media.child(10,10,42,42),colors.module,5)
+    symbol("music",media.x+31,media.cy,20,muted)
+    gpu.text("Not Playing",media.x+60,media.cy,13,ink,true)
+    for (i,icon) in ["skip-left","play-solid","skip-right"].enumerated() {
+        symbol(icon,media.right-76+28*i,media.cy,18,muted)
+    }
+}

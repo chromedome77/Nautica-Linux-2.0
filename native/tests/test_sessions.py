@@ -1,0 +1,80 @@
+"""The Wayland session entry uses the Native launcher and a distinct ID."""
+import configparser
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from unittest import TestCase
+import tempfile
+import sys
+
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT/'native'))
+import ufw_model
+from appearance import appearance
+import json
+import os
+
+
+class Sessions(TestCase):
+    def test_labels_and_launchers(self):
+        entries=configparser.ConfigParser()
+        entries.read(ROOT/"native/pacific-native-session.desktop")
+        entry=entries["Desktop Entry"]
+        self.assertEqual(entry["Name"], "Pacific-Native")
+        self.assertEqual(entry["TryExec"], "/usr/bin/pacific-native")
+        self.assertEqual(entry["Exec"], "/usr/bin/pacific-native login")
+        self.assertEqual(entry["DesktopNames"], "PacificNative;wlroots;")
+        recipe=(ROOT/"native/PKGBUILD").read_text()
+        self.assertIn("wayland-sessions/pacific-native.desktop", recipe)
+        self.assertNotIn("wayland-sessions/pacific-shell.desktop", recipe)
+
+    def test_firewall_actions_require_admin_for_each_change(self):
+        policy=ET.parse(ROOT/"native/local.pacific.native.firewall.policy")
+        verbs=set()
+        for action in policy.findall("action"):
+            notes={a.get("key").split(".")[-1]:a.text for a in action.findall("annotate")}
+            self.assertEqual(notes["path"], ufw_model.TOOL)
+            self.assertEqual(notes["path"], "/usr/lib/pacific-native/pacific-firewall")
+            self.assertEqual(action.get("id"), "local.pacific.native.firewall."+notes["argv1"])
+            self.assertEqual({d.tag:d.text for d in action.find("defaults")},
+                             {"allow_any":"no","allow_inactive":"no","allow_active":"auth_admin"})
+            verbs.add(notes["argv1"])
+        self.assertEqual(verbs, {"on","off","close","allow","remove"})
+
+    def test_copy_presentation_without_launch_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home=Path(tmp)
+            folder=home/'.config/pacific-shell'
+            folder.mkdir(parents=True)
+            (folder/'settings.json').write_text(json.dumps({
+                'dock_size':44,'dock':['firefox','fake.desktop','local.pacific.Finder','pacific:apps','local.pacific.Calculator','local.pacific.Finder'],'bar_background':False,
+                'wallpaper':'/etc/passwd','bar_hidden':[]}))
+            args=appearance(home,ROOT/'assets')
+            fd=int(args[-2])
+            try:
+                data=os.read(fd,65536).decode()
+            finally:
+                os.close(fd)
+                for i,arg in enumerate(args):
+                    if arg=="--ro-bind-fd": os.close(int(args[i+1]))
+            self.assertIn("dock_size\t44",data)
+            self.assertIn("bar_background\t0",data)
+            self.assertIn("pins\tfiles\tlauncher\tmath\n",data)
+            self.assertNotIn("firefox",data)
+            self.assertNotIn("fake.desktop",data)
+            self.assertNotIn("/etc/passwd",args)
+            self.assertIn("active\t2",data)
+
+    def test_private_storage(self):
+        from isolation import native_storage
+        with tempfile.TemporaryDirectory() as tmp:
+            home=Path(tmp)
+            folder=home/'.local/share/pacific-native'
+            self.assertEqual(native_storage(home),['--bind',str(folder),'/run/native-data'])
+            self.assertEqual(folder.stat().st_mode & 0o777,0o700)
+            folder.chmod(0o755)
+            with self.assertRaises(PermissionError):
+                native_storage(home)
+            folder.rmdir()
+            folder.symlink_to(home)
+            with self.assertRaises(PermissionError):
+                native_storage(home)

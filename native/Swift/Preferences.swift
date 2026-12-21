@@ -1,0 +1,253 @@
+import Glibc
+import Dispatch
+import PacificNativeKit
+
+let volume=NativeVolume("/run/native-data")
+var artKeys=[String]()
+let accentNames=["blue","purple","pink","red","orange","yellow","green","slate"]
+private let inputRanges=["keyRate":5...60,"keyDelay":150...1000,"clickDelay":200...800]
+private let toggles=["hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","noTagTint","rightLabel","noPreview","background","itemInfo"]
+
+// Save explicit changes only. An inherited value stays linked to Hybrid until
+// this user changes that setting inside Pacific-Native.
+final class Preferences {
+    private let queue=DispatchQueue(label:"Pacific.preferences",qos:.utility)
+    private var last=[String:String]()
+    private let resultLock=DispatchSemaphore(value:1)
+    private var failed=false
+    private var database:PacificPreferences?
+    private var pending=[String:String](),deletions=Set<String>()
+    private var scheduled=false
+    private let arraySeparators:[String:Character]=["pins":",","loginApps":",","modules":",","hidden":",","collapsed":",","favorites":"|","searches":"|","servers":"|"]
+    private func domain(_ key:String)->String {
+        let name:String
+        if key.hasPrefix("icon.") {return "org.pacific.appearance"}
+        switch key {
+        case "iconTheme","dark","accent","paper","contrast","reduceTransparency":name="appearance"
+        case "stage","reduceMotion":name="windowmanager"
+        case "clock_day","clock_date","clock_24h","clock_ampm","clock_seconds","bar_background","hidden","modules","dayFirst":name="menubar"
+        case "pins","dock_size","dock_hide","dock_magnify","stack","noIndicators":name="dock"
+        case "night","tone","warmth","brightness":name="display"
+        case "keyDelay","keyRate","clickDelay","leftHanded","naturalScroll":name="input"
+        case "lowPower":name="power"
+        case "notification_size","notification_seconds","notification_corner","notification_text","notification_buttons","date_notifications","do_not_disturb":name="notifications"
+        case "quickText":name="launcher"
+        case "loginApps","lastReview":name="services"
+        case "hideRecents":name="privacy"
+        case "celsius":name="weather"
+        case "desktop_icons","desktop_icon_size","desktop_sort","desktop_folders_first","monday","captureFolder","captureDelay","captureNotice":name="desktop"
+        default:name="finder"
+        }
+        return "org.pacific."+name
+    }
+    private func typed(_ key:String,_ value:String)->PropertyValue {
+        if toggles.contains(key) || ["dark","dock_hide","dock_magnify","bar_background","preview","celsius"].contains(key) {
+            return .boolean(value=="1")
+        }
+        if let sep=arraySeparators[key] {return .array(value.split(separator:sep).map{.string(String($0))})}
+        if key.hasPrefix("opened:") || inputRanges[key] != nil || ["iconSize","desktop_icon_size","dock_size","finderView","warmth","brightness","spacing","labelFont","sidebar","inspector","captureDelay","notification_seconds"].contains(key),let n=Int(value) {return .integer(n)}
+        return .string(value)
+    }
+    private func untyped(_ key:String,_ value:PropertyValue)->String? {
+        let raw:String
+        switch value {
+        case .boolean(let b):raw=b ? "1":"0"
+        case .integer(let n):raw=String(n)
+        case .string(let s):raw=s
+        case .array(let a):
+            guard let separator=arraySeparators[key] else {return nil}
+            raw=a.compactMap{if case .string(let s)=$0 {return s};return nil}.joined(separator:String(separator))
+        default:return nil
+        }
+        return typed(key,raw)==value ? raw:nil
+    }
+    private func savedSettings()->[String:String] {
+        let legacy=parse(volume.load("Preferences.txt"))
+        var saved=[String:String]()
+        do {
+            let db=try PacificPreferences(root:"/run/native-data")
+            database=db
+            let desktop="org.pacific.desktop"
+            if try db.values(desktop)["migrated"] != .boolean(true) {
+                for (name,pairs) in Dictionary(grouping:legacy,by:{domain($0.key)}) {
+                    try db.update(name){values in
+                        for (key,value) in pairs where values[key]==nil {values[key]=typed(key,value)}
+                    }
+                }
+                try db.update(desktop){$0["migrated"] = .boolean(true)}
+            }
+            for name in PacificPreferences.domains {
+                do {
+                    for (key,value) in try db.values(name) where name=="org.pacific.global" || domain(key)==name {
+                        if let s=untyped(key,value) {saved[key]=s}
+                    }
+                } catch {failed=true}
+            }
+            return saved
+        } catch {failed=true;return legacy}
+    }
+
+    private func parse(_ raw:String?) -> [String:String] {
+        var values=[String:String]()
+        for line in (raw ?? "").split(separator:"\n") {
+            let pair=line.split(separator:"\t",maxSplits:1,omittingEmptySubsequences:false)
+            if pair.count==2 {values[String(pair[0])]=String(pair[1])}
+        }
+        return values
+    }
+    func restore() {
+        let saved=savedSettings()
+        savedIcons=IconSelection(saved)
+        systemIcons=IconPack(rawValue:prefs["systemIconTheme"] ?? "") ?? .whiteSur
+        refreshIconStyle()
+        if let value=saved["lastReview"],value.count<=40 {prefs["lastReview"]=value}
+        prefs["captureNotice"]="1"
+        for (key,range) in inputRanges {
+            if let n=Int(saved[key] ?? ""),range.contains(n){prefs[key]=String(n)}
+        }
+        if let dest=saved["captureFolder"],["Screenshots","Desktop","Pictures","Documents"].contains(dest){prefs["captureFolder"]=dest}
+        if let delay=saved["captureDelay"],["0","5","10"].contains(delay){prefs["captureDelay"]=delay}
+        loginApps=Set((saved["loginApps"] ?? "").split(separator:",").map(String.init)).intersection(loginIDs)
+        for key in NotificationLayout.choices.keys {
+            if let value=saved[key],NotificationLayout.choices[key]?.contains(where:{$0.0==value})==true {prefs[key]=value}
+        }
+        if let warmth=Int(saved["warmth"] ?? ""),(0...100).contains(warmth) {prefs["warmth"]=String(warmth)}
+        if let level=Int(saved["brightness"] ?? ""),(15...100).contains(level) {prefs["brightness"]=String(level)}
+        if let enabled=saved["modules"] {visibleModules=Set(enabled.split(separator:",").compactMap{Widget(rawValue:String($0))})}
+        else if powerLevel != nil {visibleModules.insert(.battery)}
+        weatherCelsius=saved["celsius"]=="1"
+        for key in toggles+["dark","dock_hide","dock_magnify","bar_background"] {
+            if let s=saved[key],s=="0" || s=="1" {prefs[key]=s}
+        }
+        if let size=saved["dock_size"],let n=Int(size),(32...96).contains(n) {prefs["dock_size"]=size}
+        if let key=saved["paper"],let index=artKeys.firstIndex(of:key) {prefs["active"]=String(index)}
+        if let name=saved["accent"],accentNames.contains(name) {prefs["accent"]=name}
+        if let size=Int(saved["iconSize"] ?? ""),(32...124).contains(size) {iconSize=size}
+        if let size=Int(saved["desktop_icon_size"] ?? ""),(32...128).contains(size) {prefs["desktop_icon_size"]=String(size)}
+        finderView=FinderView(rawValue:Int(saved["finderView"] ?? saved["list"] ?? "") ?? 0) ?? .icons
+        if let sort=saved["desktop_sort"],desktopSortFields.contains(sort) {prefs["desktop_sort"]=sort}
+        if let sort=saved["fileSort"],sortFields.contains(sort) {fileSort=sort}
+        if let group=saved["groupBy"],["None","Kind","Tags","Application"].contains(group) {fileGroup=group}
+        if let value=Int(saved["spacing"] ?? ""),(0...36).contains(value) {fileSpacing=value}
+        if let value=Int(saved["labelFont"] ?? ""),(10...18).contains(value) {fileFont=value}
+        if let value=Int(saved["sidebar"] ?? ""),(148...258).contains(value) {finderWidth=value}
+        if let value=Int(saved["inspector"] ?? ""),(160...360).contains(value) {inspectorWidth=value}
+        savedSearches=Array((saved["searches"] ?? "").split(separator:"|").map(String.init).prefix(24))
+        favoriteServers=Array((saved["servers"] ?? "").split(separator:"|").map(String.init).filter(serverAddress).prefix(4))
+        collapsed=Set((saved["collapsed"] ?? "").split(separator:",").compactMap{Int($0)}.filter{(0...2).contains($0)})
+        favoriteFolders=Array((saved["favorites"] ?? "").split(separator:"|").map(String.init).filter{indexByFolder[$0] != nil}.prefix(24))
+        showPreview=saved["preview"]=="1"
+        toolbar=FolderToolbar(saved["toolbar"])
+        stackStyle=StackStyle(rawValue:saved["stack"] ?? "") ?? .grid
+        for (key,value) in saved where !value.isEmpty {
+            if key.hasPrefix("tag:") {
+                let tags=FolderTags(value)
+                if !tags.names.isEmpty {itemTags[String(key.dropFirst(4))]=tags}
+            }
+            if key.hasPrefix("mark:"),FolderTags.symbols.contains(value) {folderSymbols[String(key.dropFirst(5))]=value}
+            if key.hasPrefix("comment:") {comments[String(key.dropFirst(8))]=String(value.prefix(215))}
+            if key.hasPrefix("opened:"),let seconds=Int(value) {lastOpened[String(key.dropFirst(7))]=seconds}
+        }
+        if let row=saved["hidden"] {hidden=Set(row.split(separator:",").map(String.init)).intersection(barOrder)}
+        if let row=saved["pins"] {
+            var allowed=Set(apps.filter{!$0.guest}.map{$0.id}+["launcher"])
+            let sequence=row.split(separator:",").map(String.init).filter{allowed.remove($0) != nil}
+            if sequence.contains("files") && sequence.contains("launcher") {pins=sequence}
+        }
+    }
+    private func snapshot()->[String:String] {
+        var result=savedIcons.preferences
+        for key in toggles+["desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
+        for key in Array(inputRanges.keys)+["captureDelay","captureFolder"] {result[key]=prefs[key]}
+        result["lastReview"]=prefs["lastReview"]
+        result["loginApps"]=loginApps.sorted().joined(separator:",")
+        result["spacing"]=String(fileSpacing)
+        result["labelFont"]=String(fileFont)
+        result["sidebar"]=String(finderWidth)
+        result["inspector"]=String(inspectorWidth)
+        result["preview"]=showPreview ? "1":"0"
+        result["toolbar"]=toolbar.saved
+        result["collapsed"]=collapsed.sorted().map(String.init).joined(separator:",")
+        result["searches"]=savedSearches.joined(separator:"|")
+        result["servers"]=favoriteServers.joined(separator:"|")
+        result["favorites"]=favoriteFolders.filter{!$0.contains("|")}.joined(separator:"|")
+        result["stack"]=stackStyle.rawValue
+        result["groupBy"]=fileGroup
+        for (k,v) in itemTags {result["tag:"+k]=v.saved}
+        for (k,v) in folderSymbols {result["mark:"+k]=v}
+        for (k,v) in comments {result["comment:"+k]=v}
+        for (k,v) in lastOpened {result["opened:"+k]=String(v)}
+        result["modules"]=visibleModules.map{$0.rawValue}.sorted().joined(separator:",")
+        result["celsius"]=weatherCelsius ? "1":"0"
+        for key in NotificationLayout.choices.keys {result[key]=prefs[key]}
+        result["warmth"]=prefs["warmth"] ?? "75"
+        result["brightness"]=prefs["brightness"] ?? "100"
+        result["dark"]=dark ? "1":"0"
+        result["dock_hide"]=autoHide ? "1":"0"
+        result["dock_magnify"]=magnify ? "1":"0"
+        result["dock_size"]=String(dockSize)
+        result["iconSize"]=String(iconSize)
+        result["bar_background"]=barBackground ? "1":"0"
+        result["pins"]=pins.joined(separator:",")
+        result["hidden"]=hidden.sorted().joined(separator:",")
+        result["finderView"]=String(finderView.rawValue)
+        result["fileSort"]=fileSort
+        if artKeys.indices.contains(gpu.wallpaperID) {result["paper"]=artKeys[gpu.wallpaperID]}
+        return result
+    }
+    func inspect(_ name:String)->[(String,String,String)] {
+        var rows=[(String,String,String)]()
+        for key in last.keys.sorted() where !key.contains(":") && domain(key)==name {
+            let raw=last[key]!
+            let kind:String,value:String
+            switch typed(key,raw) {
+            case .boolean(let v):kind="Boolean";value=v ? "YES":"NO"
+            case .integer:kind="Integer";value=raw
+            case .array(let a):kind="Array";value="\(a.count) items"
+            default:kind="String";value=key=="paper" ? "Selected wallpaper":raw
+            }
+            rows.append((key,kind,value))
+        }
+        return rows
+    }
+    func start() {last=snapshot()}
+    func changed() {
+        let values=snapshot()
+        if last.isEmpty || last==values {return}
+        let changes=values.filter{last[$0.key] != $0.value}
+        let removed=last.keys.filter{values[$0]==nil}
+        last=values
+        queue.async { [self] in
+            for key in removed {pending[key]=nil;deletions.insert(key)}
+            for (key,value) in changes {deletions.remove(key);pending[key]=value}
+            if !scheduled {
+                scheduled=true
+                queue.asyncAfter(deadline:.now()+0.2){[self] in flush()}
+            }
+        }
+    }
+    private func flush() {
+        scheduled=false
+        let keys=Set(pending.keys).union(deletions)
+        for (name,fields) in Dictionary(grouping:keys,by:domain) {
+            do {
+                guard let db=database else {throw PreferenceError.unavailable}
+                try db.update(name){dict in
+                    for key in fields {dict[key]=pending[key].map{typed(key,$0)}}
+                }
+                for key in fields {pending[key]=nil;deletions.remove(key)}
+            } catch {
+                resultLock.wait();failed=true;resultLock.signal()
+                pixels_ready()
+            }
+        }
+    }
+    func check() {
+        resultLock.wait()
+        let error=failed;failed=false
+        resultLock.signal()
+        if error {message="Couldn’t save Native preferences. Check the data folder."}
+    }
+    func finish() {queue.sync{flush()}}
+}
+let nativePrefs=Preferences()

@@ -1,0 +1,101 @@
+/// Native replacements for the compact system window and Settings search field.
+/// The original AboutLayout and SettingsLayout.search remain for Hybrid clients.
+public struct ComputerLayout {
+    public let bounds:Box
+    public static func window(in work:Box)->Box {
+        let w=min(395,work.w),h=min(670,work.h)
+        return work.child((work.w-w)/2,(work.h-h)/2,w,h)
+    }
+    public init(_ bounds:Box){self.bounds=bounds}
+    public func y(_ reference:Int)->Int {bounds.y+reference*bounds.h/670}
+    public var screen:Box {
+        let w=min(bounds.w-40,min(202,bounds.h*202/630))
+        return Box(bounds.cx-w/2,y(187)-w*29/100,w,w*58/100)
+    }
+    public var more:Box {Box(bounds.cx-59,y(540)-13,118,27)}
+    public var report:Box {Box(bounds.cx-78,max(more.bottom+4,y(583)-11),156,22)}
+}
+public extension SettingsLayout {
+    var categorySearch:Box {window.child(9,51,205,29)}
+}
+public struct ReportLayout {
+    public let bounds,tree,content,header,footer:Box
+    public init(_ window:Box) {
+        bounds=window
+        let w=DesktopLayout.sidebar("report")
+        tree=window.child(0,39,w-1,window.h-48)
+        header=window.child(w,0,window.w-w,41)
+        footer=window.child(w,window.h-41,window.w-w,41)
+        content=window.child(w,41,window.w-w,window.h-82)
+    }
+    public func node(_ i:Int,offset:Int)->Box {tree.child(14,i*21-offset,tree.w-28,21)}
+}
+public struct DisplayMode:Equatable {
+    public let w,h:Int,rate:Double,preferred:Bool
+    public var size:String {"\(w) × \(h)"}
+    public var hertz:String {
+        let rounded=Int((rate*100).rounded())
+        return rounded==0 ? "Automatic":String(rounded/100)+(rounded%100==0 ? "":"."+(rounded%100<10 ? "0":"")+String(rounded%100))+" Hertz"
+    }
+}
+public struct DisplayOutput {
+    public let name,title,transform:String
+    public let inches,current,x,y:Int
+    public let scale:Double
+    public var modes=[DisplayMode]()
+    public var active:DisplayMode {modes[current]}
+    public var builtIn:Bool {name.hasPrefix("eDP") || name.hasPrefix("LVDS") || name.hasPrefix("DSI")}
+    public var summary:String {(inches>0 ? "\(inches)-inch  ·  ":"")+active.size}
+    public var resolutions:[Int] {
+        var unique=[String:Int]()
+        for (i,m) in modes.enumerated() {
+            if i==current {unique[m.size]=i;continue}
+            if let previous=unique[m.size],previous==current || modes[previous].rate>=m.rate {continue}
+            unique[m.size]=i
+        }
+        return unique.values.sorted{modes[$0].w==modes[$1].w ? modes[$0].h>modes[$1].h:modes[$0].w>modes[$1].w}
+    }
+    public var rates:[Int] {
+        modes.indices.filter{modes[$0].size==active.size}.sorted{modes[$0].rate>modes[$1].rate}
+    }
+}
+
+public struct MachineInfo {
+    public let token,message:String,preview:Bool
+    public private(set) var total=0,used=0,available=0
+    public private(set) var outputs=[DisplayOutput]()
+    public private(set) var fields=[String:[(String,String)]]()
+    public subscript(_ category:String,_ key:String)->String {fields[category]?.first{$0.0==key}?.1 ?? ""}
+    public init?(_ rows:[[String]]) {
+        guard let head=rows.first,head.count==4,head[0]=="status",head[1].count==24 else {return nil}
+        token=head[1];preview=head[2]=="1";message=head[3]
+        for row in rows.dropFirst() {
+            switch row.first {
+            case "volume" where row.count==4:
+                guard let t=Int(row[1]),let u=Int(row[2]),let a=Int(row[3]),t>0,u>=0,a>=0,u<=t,a<=t-u else {return nil}
+                total=t;used=u;available=a
+            case "info" where row.count==4:fields[row[1],default:[]].append((row[2],row[3]))
+            case "screen" where row.count==9:
+                guard let inches=Int(row[3]),let index=Int(row[4]),let scale=Double(row[5]),scale.isFinite,(0.1...8).contains(scale),
+                      let x=Int(row[7]),let y=Int(row[8]) else {return nil}
+                outputs.append(DisplayOutput(name:row[1],title:row[2],transform:row[6],inches:inches,current:index,x:x,y:y,scale:scale))
+            case "mode" where row.count==5 && !outputs.isEmpty:
+                guard let w=Int(row[1]),let h=Int(row[2]),let hz=Double(row[3]),(1...65535).contains(w),(1...65535).contains(h),(0...2000).contains(hz) else {return nil}
+                outputs[outputs.count-1].modes.append(DisplayMode(w:w,h:h,rate:hz,preferred:row[4]=="1"))
+            default:return nil
+            }
+        }
+        guard total>0,outputs.allSatisfy({$0.modes.indices.contains($0.current)}) else {return nil}
+    }
+}
+
+/// One surface with a shared hit grid and inset separators.
+public struct SettingsGroup {
+    public let box:Box, count:Int, pitch:Int
+    public init(_ area:Box,_ count:Int,pitch:Int=42,offset:Int=0) {
+        self.count=count;self.pitch=pitch
+        box=area.child(0,offset,area.w,count*pitch)
+    }
+    public func row(_ i:Int)->Box {box.child(0,i*pitch,box.w,pitch)}
+    public func separator(_ i:Int)->Box {box.child(13,i*pitch,box.w-26,1)}
+}

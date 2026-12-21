@@ -1,0 +1,167 @@
+import PacificNativeKit
+
+enum FinderView:Int {
+    case icons, list, columns, gallery
+}
+var finderView=FinderView.icons
+func setView(_ index:Int) {
+    guard let value=FinderView(rawValue:index) else {return}
+    finderView=value;scroll=0
+    if page != "files" {openPage("files")}
+}
+func fileKind(_ item:(String,String))->String {
+    if imageID(item.0) != nil || localPhotos[item.0] != nil {return "Image"}
+    if item.0.hasPrefix("snapshot:") {return "Hybrid copy"}
+    if item.0.hasPrefix("app:") {return exceptionIDs.contains(String(item.0.dropFirst(4))) ? "App Exception":"Application"}
+    return item.1=="file" ? "Plain text":"Folder"
+}
+func handleFile(_ key:String,_ box:Box) {
+    fileAreas.append((box.intersection(gpu.clip),key))
+    button(box){
+        let now=frame_time()
+        if selectedItem==key && now-lastClick<doubleClickTime {enterFolder(key)}
+        else {selectedItem=key;lastClick=now}
+    }
+}
+
+private func preview(_ item:(String,String)?,_ image:Box,_ title:Box,_ kind:Box) {
+    let name=item.map{itemTitle($0.0)} ?? "Select an item"
+    gpu.text(gpu.fitted(name,title.w-20,13,face:.semibold),title.cx,title.cy,13,ink,true,center:true)
+    guard let item=item else {return}
+    var detail=fileKind(item)
+    if let size=itemInfo[item.0]?.size,size != "--" {detail+="  ·  "+size}
+    gpu.text(detail,kind.cx,kind.cy,12,muted,center:true)
+    let size=min(96,image.w,image.h)
+    if size<12 {return}
+    if let index=imageID(item.0) ?? localPhotos[item.0] {gpu.fullPreview(index,image,path:photoPath(item.0))}
+    else {itemIcon(item.0,item.1,image.cx,image.cy,size)}
+    button(image){if canPreview(item.0) {quickLook(item.0)} else {enterFolder(item.0)}}
+}
+private func columnItems(_ rect:Box,_ entries:[(String,String)],highlight:String="") {
+    for (index,item) in entries.prefix(max(0,(rect.h-4)/26)).enumerated() {
+        let row=rect.child(1,4+index*26,rect.w-2,26)
+        if highlight==item.0 {gpu.rect(row,hover)}
+        button(row){enterFolder(item.0)}
+        if itemTags[item.0] != nil || folderSymbols[item.0] != nil {
+            itemIcon(item.0,item.1,row.x+17,row.cy,16)
+        } else if item.0 != "home" {symbol("folder",row.x+17,row.cy,16,muted)}
+        let name=item.0=="home" ? "Home":itemTitle(item.0)
+        gpu.text(gpu.fitted(name,row.w-56,13),row.x+32,row.cy,13,ink)
+        if fileKind(item)=="Folder" {gpu.text("›",row.right-14,row.cy,14,muted)}
+    }
+}
+
+func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
+    let body=layout.body
+    let columns=finderView == .columns
+    let positions=layout.listEdges
+    let first=layout.nameCell(0,columns:columns)
+    let last=columns ? layout.detail.x:body.right
+    let top=first.y-4
+    let limit=max(1,(body.bottom-top)/29)
+    fileColumns=1
+    maxScroll=max(0,items.count-limit)
+    let offset=min(maxScroll,scroll)
+    if columns {
+        let parent=NativeVolume.parent(folder)
+        let ancestors=folder=="home" ? [("Applications","apps"),("home","home")]:contents(parent.isEmpty ? "home":parent)
+        columnItems(layout.parents,ancestors,highlight:parent.isEmpty ? folder:"group:"+folder)
+        gpu.rect(Box(layout.parents.right-1,body.y,1,body.h),stroke)
+        gpu.rect(Box(layout.detail.x,body.y,1,body.h),stroke)
+        let selection=items.first{$0.0==selectedItem}
+        let right=layout.detail
+        if let entry=selection,fileKind(entry)=="Folder" {
+            let destination=entry.0.hasPrefix("group:") ? String(entry.0.dropFirst(6)):entry.0
+            columnItems(right,contents(destination))
+        } else {
+            preview(selection,right.child(10,8,right.w-20,right.h-78),
+                    right.child(0,right.h-61,right.w,17),right.child(0,right.h-38,right.w,15))
+        }
+    } else {
+        let header=body.child(0,0,body.w,31)
+        gpu.paint(header,colors.window)
+        for (i,name) in ["Name","Date Modified","Size","Kind"].prefix(positions.count-1).enumerated() {
+            let b=Box(positions[i],body.y,positions[i+1]-positions[i],31)
+            button(b){fileSort=name;scroll=0}
+            gpu.text(name,b.x+12,b.cy,12,muted,true)
+            if fileSort==name {symbol("down",b.right-16,b.cy,12)}
+        }
+    }
+    for i in 0..<limit where i+offset<items.count {
+        let item=items[i+offset]
+        let cell=layout.nameCell(i,columns:columns)
+        let row=Box(first.x-2,cell.y-4,last-first.x+2,29)
+        let selected=item.0==selectedItem
+        let fg=selected ? 0xffffff:ink
+        if selected {gpu.rect(row,tint)}
+        handleFile(item.0,row)
+        let expand = !columns && fileKind(item)=="Folder" && !desktopFolders.contains(item.0)
+        let indent=min(max(0,cell.w-76),120,(listDepth[item.0] ?? 0)*16)+(expand ? 14:0)
+        if expand {
+            let arrow=Box(cell.x+indent-14,cell.cy-10,14,20)
+            symbol(expandedFolders.contains(item.0) ? "down":"forward",arrow.cx,arrow.cy,12,fg)
+            button(arrow){if !expandedFolders.insert(item.0).inserted {expandedFolders.remove(item.0)}}
+        }
+        itemIcon(item.0,item.1,cell.x+10+indent,cell.cy,18)
+        let reserve=itemTags[item.0]==nil ? 0:28
+        gpu.text(gpu.fitted(itemTitle(item.0),cell.w-32-indent-reserve,13),cell.x+24+indent,cell.cy,13,fg)
+        tagDots(item.0,right:cell.right-6,y:cell.cy)
+        if !columns {
+            let info=itemInfo[item.0]
+            if positions.count>2 {gpu.text(info?.date ?? "--",positions[1]+8,cell.cy,13,fg,limit:180)}
+            if positions.count>3 {gpu.text(info?.size ?? "--",positions[2]+8,cell.cy,13,fg,limit:75)}
+            if positions.count>4 {gpu.text(fileKind(item),positions[3]+8,cell.cy,13,fg,limit:106)}
+        }
+    }
+    if items.isEmpty {gpu.text("No items",first.cx,body.cy,13,muted,center:true)}
+}
+
+func iconView(_ layout:FinderLayout,_ items:[(String,String)]) {
+    let gallery=finderView == .gallery
+    let right=on("rightLabel") && !gallery
+    let extra=on("itemInfo") && !gallery
+    let basic=layout.grid(iconSize)
+    let grid=gallery ? layout.strip:Flow(basic.bounds,minimum:iconSize+(right ? 124:28),
+        rowHeight:iconSize+(right ? 12:30+fileFont-12+(extra ? 14:0)),gap:fileSpacing,spacing:fileSpacing)
+    let size=gallery ? 64:iconSize
+    if gallery {
+        if page=="files" && !items.contains(where:{$0.0==selectedItem}) {selectedItem=items.first?.0 ?? ""}
+        preview(items.first(where:{$0.0==selectedItem}),layout.galleryImage,layout.galleryTitle,layout.galleryKind)
+    }
+    fileColumns=grid.columns
+    let rows=gallery ? 1:max(1,(layout.window.h-116)/grid.pitch)
+    maxScroll=max(0,(items.count+grid.columns-1)/grid.columns-rows)
+    let offset=min(scroll,maxScroll)
+    let start=offset*grid.columns
+    for n in start..<min(items.count,start+grid.columns*rows) {
+        let item=items[n]
+        let box=grid.cell(n,scroll:offset*grid.pitch)
+        let selected=selectedItem==item.0
+        let cx=right ? box.x+size/2+4:box.cx
+        if selected {gpu.paint(Box(cx-size/2-4,box.y+2,size+8,size+8),colors.f_box,6)}
+        handleFile(item.0,box)
+        if let index=imageID(item.0),!on("noPreview") {
+            gpu.thumbnail(index,Box(cx-size/2,box.y+6+size*3/16,size,size*5/8),4)
+        } else {itemIcon(item.0,item.1,cx,box.y+6+size/2,size)}
+        tagDots(item.0,right:cx+size/2,y:box.y+11)
+        if item.0.hasPrefix("snapshot:") {
+            let badge=Box(cx+size/2-19,box.y+size-8,39,15)
+            gpu.rect(badge,muted,6)
+            gpu.text("Hybrid",badge.cx,badge.cy,10,panel,center:true)
+        }
+        let font=gallery ? 12:fileFont
+        let label=gpu.fitted(itemTitle(item.0),box.w-(right ? size+16:8),font)
+        let w=gpu.measure(label,font)+8
+        let tx=right ? box.x+size+12:box.cx-w/2+4
+        let ty=right ? box.cy:box.y+size+20
+        if selected {gpu.rect(Box(tx-4,ty-font/2-3,w,font+5),tint,5)}
+        gpu.text(label,tx,ty,font,selected ? 0xffffff:ink)
+        if extra {
+            let note=itemInfo[item.0]?.size ?? fileKind(item)
+            gpu.text(note,right ? tx:box.cx,ty+font+3,10,muted,center:!right)
+        }
+    }
+    if items.isEmpty && !gallery {
+        gpu.text(query.isEmpty ? "No items available in this session":"No matches",layout.body.cx,layout.body.cy,14,muted,center:true)
+    }
+}

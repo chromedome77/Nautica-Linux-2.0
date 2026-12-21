@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Pacific AI
+Comment=Ask a local model using Ollama
+Exec=/usr/bin/pacific-native assistant
+TryExec=/usr/bin/pacific-native
+Icon=local.pacific.Assistant
+StartupNotify=false
+DBusActivatable=false
+Categories=Utility;
+Terminal=false

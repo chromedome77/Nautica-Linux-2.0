@@ -1,0 +1,119 @@
+import PacificNativeKit
+
+var dockItems=[(Box,String)](),dockTarget=""
+
+func dockMenu()->[String] {
+    let id=dockTarget
+    var rows=["Open"]
+    if id=="downloads" {return ["Open in Finder","-","Fan","Grid","List"]}
+    if id=="trash" {return rows}
+    if id=="files" {rows += ["New Tab","-","Go to Folder…","Connect to Server…","-"]}
+    if let index=pins.firstIndex(of:id) {
+        if id != "files" && id != "launcher" {rows.append("Remove from Dock")}
+        if index>0 {rows.append("Move Left")}
+        if index+1<pins.count {rows.append("Move Right")}
+    } else {rows.append("Keep in Dock")}
+    let window=id=="textedit" ? frontEditor ?? id:id
+    if stack.contains(window) {rows+=["-","Minimize","Close Window"]}
+    else if stashed.contains(window) {rows+=["-","Close Window"]}
+    return rows
+}
+func dockAction(_ row:String) {
+    let id=dockTarget
+    guard dockMenu().contains(row) else {return}
+    switch row {
+    case "Open in Finder":navigate("Downloads")
+    case "New Tab":newTab(folder)
+    case "Go to Folder…":folderPrompt()
+    case "Connect to Server…":serverDialog()
+    case "Fan","Grid","List":stackStyle=StackStyle(rawValue:row) ?? .grid
+    case "Open":
+        if id=="downloads" || id=="trash" {navigate(id=="downloads" ? "Downloads":"Trash")}
+        else {select(id=="launcher" ? launcher:app(id))}
+    case "Keep in Dock":pins.append(id)
+    case "Remove from Dock":pins.removeAll{$0==id}
+    case "Move Left","Move Right":
+        if let i=pins.firstIndex(of:id) {pins.swapAt(i,i+(row=="Move Left" ? -1:1))}
+    case "Minimize","Close Window":closePage(id=="textedit" ? frontEditor ?? id:id,row=="Minimize")
+    default:break
+    }
+}
+
+func shortcut(_ key:Int32)->Bool {
+    guard overlay.isEmpty else {return false}
+    let shift=shift_pressed() != 0
+    if shift {
+        switch key {
+        case 35,51:scheduleCapture(false);return true
+        case 36,52:scheduleCapture(true);return true
+        case 37,53:settingsPage("screenshots");return true
+        default:break
+        }
+    }
+    if page=="assistant" && (key==118 || key==99 || key==110) {assistantShortcut(key);return true}
+    if isEditor(page) {
+        switch key {
+        case 98,105,117:editor.format(key==98 ? 1:key==105 ? 2:4)
+        case 115:saveEditor(as:shift)
+        case 110:editDocument()
+        case 111:navigate("Documents")
+        case 122:editor.edit(shift ? "Redo":"Undo")
+        case 121:editor.edit("Redo")
+        case 120:editor.edit("Cut")
+        case 99:editor.edit("Copy")
+        case 118:editor.edit("Paste")
+        case 97:editor.edit("Select All")
+        case 102:editor.edit("Find…")
+        case 61,43:editor.edit("Larger")
+        case 45:editor.edit("Smaller")
+        case 48:editor.edit("Actual Size")
+        default:return false
+        }
+    } else if page=="files" || page.isEmpty {
+        let destination=page.isEmpty ? "Desktop":targetFolder
+        switch key {
+        case 116:newTab(folder)
+        case 119:if page=="files" {closeTab()}
+        case 107:serverDialog()
+        case 118:pasteDocument(page.isEmpty ? "Desktop":folder)
+        case 105:inspect(selectedItem.isEmpty ? (page.isEmpty ? "Desktop":folderKey(folder)):selectedItem)
+        case 106:popup("options")
+        case 103:folderPrompt()
+        case 91:folderStep(-1)
+        case 93:folderStep(1)
+        case 0xff52:navigate(ancestors().dropLast().last ?? "home")
+        case 110:if shift {newFolder(destination)} else {editDocument(in:destination)}
+        case 100:fileAction("Duplicate",selectedItem)
+        case 0xff08:fileAction("Move to Trash",selectedItem)
+        case 111:if selectedItem.isEmpty {navigate("Documents")} else {enterFolder(selectedItem)}
+        case 49...52:setView(Int(key)-49)
+        case 121:if canPreview(selectedItem) {quickLook(selectedItem)}
+        case 114:refreshNativeFiles()
+        default:return false
+        }
+    } else {return false}
+    dirty()
+    return true
+}
+
+func disabledAction(_ menu:String,_ row:String)->Bool {
+    if menu=="sort" && ["Date Created","Date Added"].contains(row) {return true}
+    if ["App Store…","Sleep","Restart…","Shut Down…","Lock Screen"].contains(row) {return true}
+    if menu=="dockItem" || menu=="item" || menu=="recent" {return false}
+    if page.isEmpty && ["Minimize","Zoom","Close Window","Hide","Force Quit…"].contains(row) {return true}
+    if menu=="Edit" {
+        if !isEditor(page) {return true}
+        switch row {
+        case "Undo":return !editor.buffer.canUndo
+        case "Redo":return !editor.buffer.canRedo
+        case "Cut","Copy":return editor.buffer.selection.isEmpty
+        case "Select All":return editor.buffer.chars.isEmpty
+        case "Paste":return pasteboard.isEmpty
+        default:return false
+        }
+    }
+    if row=="Recent Items" {return recentKeys.isEmpty}
+    if row=="Open" {return selectedItem.isEmpty}
+    if row=="Quick Look" {return !canPreview(selectedItem)}
+    return false
+}
