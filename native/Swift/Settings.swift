@@ -85,7 +85,7 @@ func paneMatches(_ row:[String])->Bool {
     let aliases=["dock":"native only apps swift hide spotlight icons downloads stack fan grid list stage manager hot corners show all windows",
                  "accessibility":"reduce transparency contrast motion", "apps":"app exceptions compatibility swift linux steam mpv blender citrix browser photos raw editor camera capture disk utility keychain passwords console logs default handlers applications text documents open with",
                  "bluetooth":"devices bluetooth paired wireless","energy":"power lock battery","privacy":"recent files firewall security",
-                 "games":"gaming steam vulkan gamemode drivers","keyboard":"repeat layout shortcuts delay input",
+                 "ai":"assistant ollama claude codex model question memory knowledge facts","windows":"wine exe msi programs games compatibility setup install","games":"gaming steam vulkan gamemode drivers","keyboard":"repeat layout shortcuts delay input",
                  "mouse":"natural scrolling swap pointer buttons click","screenshots":"capture timer pictures save",
                  "sound":"audio speaker headset microphone input output volume mute alert effects feedback","extensions":"modules widgets control center pax add-ons helpers permissions temperature",
                  "login":"autostart startup open login","appearance":"accent color dark light theme icons icon studio preview looks","menubar":"clock control center",
@@ -158,6 +158,7 @@ func preferences(_ b:Box) {
     }
     let label=panes.first(where:{$0.first==pane})?[1] ?? "About"
     gpu.text(label,x+312,y+26,15,ink,face:.bold)
+    paneAsk(Box(right.right-paneAskWidth,y+13,paneAskWidth,26))
     if pane=="notifications" {notificationPane(right);return}
     if pane=="general" {generalPane(right);return}
     if pane=="about" {aboutPane(right);return}

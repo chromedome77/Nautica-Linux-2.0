@@ -6,7 +6,7 @@ let volume=NativeVolume("/run/native-data")
 var artKeys=[String]()
 let accentNames=["blue","purple","pink","red","orange","yellow","green","slate"]
 private let inputRanges=["terminalFont":12...28,"keyRate":5...60,"keyDelay":150...1000,"clickDelay":200...800]
-private let toggles=["hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","noTagTint","rightLabel","noPreview","background","itemInfo"]
+private let toggles=["logoStill","aiNoFacts","aiForgets","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","noTagTint","rightLabel","noPreview","background","itemInfo"]
 
 // Save explicit changes only. An inherited value stays linked to Hybrid until
 // this user changes that setting inside Pacific-Native.
@@ -30,17 +30,17 @@ final class Preferences {
         case "pins","dock_size","dock_hide","dock_magnify","stack","noIndicators":name="dock"
         case "night","tone","warmth","brightness":name="display"
         case "terminalFont","keyDelay","keyRate","clickDelay","leftHanded","naturalScroll":name="input"
-        case "lowPower":name="power"
+        case "lowPower","lockAfter":name="power"
         case "notification_size","notification_seconds","notification_corner","notification_text","notification_buttons","date_notifications","do_not_disturb":name="notifications"
         case "quickText":name="launcher"
-        case "loginApps","lastReview":name="services"
+        case "loginApps","lastReview","aiModel","aiNoFacts","aiForgets":name="services"
         case "hideRecents":name="privacy"
         case "celsius":name="weather"
         case "soundEffects","soundFeedback","soundNotices","alertSound","alertVolume":name="sound"
         case "characters_recent","characters_tone":name="input"
         case _ where activityChoices.contains(key):name="activity"
         case "camera_formats","camera_destination","camera_size":name="camera"
-        case "desktop_icons","desktop_icon_size","desktop_sort","desktop_folders_first","monday","captureFolder","captureDelay","captureNotice":name="desktop"
+        case "desktop_icons","desktop_icon_size","desktop_sort","desktop_folders_first","monday","captureFolder","captureDelay","captureNotice","logo","logoStill":name="desktop"
         default:name="finder"
         }
         return "org.pacific."+name
@@ -50,7 +50,7 @@ final class Preferences {
             return .boolean(value=="1")
         }
         if let sep=arraySeparators[key] {return .array(value.split(separator:sep).map{.string(String($0))})}
-        if key.hasPrefix("opened:") || inputRanges[key] != nil || ["iconSize","alertVolume","camera_size","desktop_icon_size","dock_size","finderView","warmth","brightness","spacing","labelFont","sidebar","inspector","captureDelay","notification_seconds"].contains(key),let n=Int(value) {return .integer(n)}
+        if key.hasPrefix("opened:") || inputRanges[key] != nil || ["iconSize","alertVolume","camera_size","desktop_icon_size","dock_size","finderView","warmth","brightness","spacing","labelFont","sidebar","inspector","captureDelay","lockAfter","notification_seconds"].contains(key),let n=Int(value) {return .integer(n)}
         return .string(value)
     }
     private func untyped(_ key:String,_ value:PropertyValue)->String? {
@@ -101,7 +101,8 @@ final class Preferences {
         return values
     }
     func restore() {
-        let saved=savedSettings()
+        // The cube took the place of an older set of marks. Icons that were chosen from it carry on as the same finish.
+        let saved=savedSettings().reduce(into:[String:String]()){$0[$1.key]=$1.key.hasPrefix("icon.") ? $1.value.split(separator:"apple-",omittingEmptySubsequences:false).joined(separator:"cube-"):$1.value}
         savedIcons=IconSelection(saved)
         favoriteIcons=Set((saved["icon.favorites"] ?? "").split(separator:",").map(String.init)).intersection(IconRole.library)
         sounds=SoundSettings(saved)
@@ -115,6 +116,9 @@ final class Preferences {
         }
         if let dest=saved["captureFolder"],["Screenshots","Desktop","Pictures","Documents"].contains(dest){prefs["captureFolder"]=dest}
         if let delay=saved["captureDelay"],["0","5","10"].contains(delay){prefs["captureDelay"]=delay}
+        if let id=saved["aiModel"],answererIDs.contains(id) {prefs["aiModel"]=id}
+        if let mark=saved["logo"] {prefs["logo"]=mark;if !logoSaved {prefs["logo"]=nil}}
+        if let minutes=saved["lockAfter"],lockMinutes.map(String.init).contains(minutes) {prefs["lockAfter"]=minutes}
         loginApps=Set((saved["loginApps"] ?? "").split(separator:",").map(String.init)).intersection(loginIDs)
         for key in NotificationLayout.choices.keys {
             if let value=saved[key],NotificationLayout.choices[key]?.contains(where:{$0.0==value})==true {prefs[key]=value}
@@ -173,7 +177,7 @@ final class Preferences {
         var result=savedIcons.preferences.merging(IconLook.preferences(iconLooks)){a,_ in a}.merging(sounds.preferences){a,_ in a}
         if !favoriteIcons.isEmpty {result["icon.favorites"]=favoriteIcons.sorted().joined(separator:",")}
         for key in toggles+["camera_size","camera_formats","camera_destination","desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
-        for key in Array(inputRanges.keys)+["captureDelay","captureFolder"]+activityChoices+characterChoices {result[key]=prefs[key]}
+        for key in Array(inputRanges.keys)+["captureDelay","captureFolder","lockAfter","logo","aiModel"]+activityChoices+characterChoices {result[key]=prefs[key]}
         result["lastReview"]=prefs["lastReview"]
         result["loginApps"]=loginApps.sorted().joined(separator:",")
         result["spacing"]=String(fileSpacing)

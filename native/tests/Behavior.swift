@@ -339,7 +339,7 @@ let maliciousIcons=IconSelection(["iconTheme":"../../etc","icon.finder":"https:/
 precondition(maliciousIcons.preferences.isEmpty && maliciousIcons==IconSelection())
 precondition(IconRole.apps.count+IconRole.files.count==IconRole.allCases.count && IconRole.files.count==10 && IconRole.inSets.count==21)
 precondition(Set(IconRole.library).count==IconRole.library.count && IconRole.library.count==21*3+2+19+18+7+5)
-precondition(IconCollection.finder.pictures().count==18 && IconCollection.apple.pictures().count==5)
+precondition(IconCollection.finder.pictures().count==18 && IconCollection.cube.pictures().count==5)
 precondition(IconCollection.files.pictures().count==39 && IconCollection.apps.pictures().count==70)
 let metalFolders=["folder-metal-graphite","folder-metal-silver","folder-metal-midnight","folder-metal-pearl",
                   "folder-metal-weave","folder-metal-violet","folder-metal-copper"]
@@ -362,9 +362,9 @@ precondition(IconSelection(["icon.extension":"extension-square","iconTheme":"Tel
 precondition(IconSelection(["icon.extension":"extension-Red"]).overrides.isEmpty)
 precondition(IconCollection.all.pictures(matching:"diagonal").count==8)
 precondition(IconCollection.finder.pictures(matching:" BLUE  glow ")==["finder-glow"])
-precondition(IconCollection.apple.pictures(matching:"finder").isEmpty)
-precondition(IconCollection.favorites.pictures(favorites:["apple-sunset","../file","pk-lock"])==["apple-sunset"])
-precondition(IconCollection.all.pictures(matching:"outline")==["finder-outline","apple-outline"])
+precondition(IconCollection.cube.pictures(matching:"finder").isEmpty)
+precondition(IconCollection.favorites.pictures(favorites:["cube-sunset","../file","pk-lock"])==["cube-sunset"])
+precondition(IconCollection.all.pictures(matching:"outline")==["finder-outline","cube-outline"])
 for name in IconRole.library {
     precondition(!name.hasPrefix("pk-") && !name.hasPrefix("control-") && !name.hasPrefix("pref-") && !name.hasPrefix("light-") && !IconRole.title(ofArtwork:name).isEmpty)
     let selection=IconSelection(["icon.finder":name,"icon.folder":name])
@@ -810,3 +810,7 @@ do {
     precondition(wrapped("",10){$0.count}.isEmpty)
     print("Passed extensions: the list, damaged rows, new permissions first and text that is never cut off.")
 }
+// The logo breathes between full strength and a third, once in five seconds.
+precondition(abs(pulse(0)-1)<1e-9 && abs(pulse(2.5)-0.34)<1e-9 && abs(pulse(5)-1)<1e-9)
+precondition((0...500).allSatisfy{abs(pulse(Double($0)/10)-pulse(Double($0+1)/10))<0.05},"the pulse jumps")
+print("The logo pulses slowly.")

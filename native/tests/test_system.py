@@ -107,7 +107,7 @@ class Devices(unittest.TestCase):
         ids={row.split("\t")[0] for row in rows if row!="-"}
         swift=root/"native/Swift"
         handlers=(swift/"Settings.swift").read_text().split("func preferences(")[1]+(swift/"ExtraSettings.swift").read_text().split("private func extraSections")[1].split("private let descriptions")[0]
-        self.assertEqual(len(ids),29)
+        self.assertEqual(len(ids),31)
         for key in ids:
             self.assertIn('"'+key+'"',handlers,key)
         self.assertNotIn("Managed outside Pacific-Native",handlers)

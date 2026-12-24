@@ -463,7 +463,8 @@ private func saveReport() {
 private func processItems()->[MenuItem] {
     let list=targets,own=past==nil && live?.mayAct==true && list.contains{$0.control}
     let allPaused=own && list.filter{$0.control}.allSatisfy{$0.paused},lower=own && list.filter{$0.control}.allSatisfy{$0.nice>0}
-    return [MenuItem("Inspect Process","⌘I",enabled:!list.isEmpty){inspectChosen()},MenuItem("Copy","⌘C",enabled:!list.isEmpty){copyRows()},.divider,
+    return [MenuItem("Inspect Process","⌘I",enabled:!list.isEmpty){inspectChosen()},MenuItem("Copy","⌘C",enabled:!list.isEmpty){copyRows()},
+            MenuItem("Ask Pacific AI",enabled:list.count==1){if let one=list.first {askAI("What is the program “"+one.name+"”, which runs on this computer? Is it normal, and can I quit it?")}},.divider,
             allPaused ? MenuItem("Resume"){ask("resume")}:MenuItem("Pause…",enabled:own){ask("pause")},
             lower ? MenuItem("Restore Normal Priority",enabled:live?.mayRaise==true){ask("normal")}:MenuItem("Lower Priority…",enabled:own){ask("lower")},.divider,
             MenuItem("Quit Process…","⌘⌫",enabled:own){ask("quit")}]

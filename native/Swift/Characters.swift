@@ -130,7 +130,7 @@ private func promptMenu()->[MenuItem] {
 }
 private var launcherTarget=""
 private func launcherMenu()->[MenuItem] {
-    let id=launcherTarget,known=apps.contains{$0.id==id} && !isException(id),pinned=pins.contains(id)
+    let id=launcherTarget,known=apps.contains{$0.id==id} && !opensOutside(id),pinned=pins.contains(id)
     return [MenuItem("Open"){settleLayer();if let item=matches.first(where:{$0.id==id}) {select(item)}},.divider,
             MenuItem(pinned ? "Remove from Dock":"Keep in Dock",enabled:known && id != "files" && id != "launcher"){
                 if pinned {pins.removeAll{$0==id};hear(.poof)} else {pins.append(id)}

@@ -134,7 +134,7 @@ func topBar() {
     let logo=Box(Metric.barInset,0,39,bar.h)
     button(logo){ popup("system") }
     if overlay=="system" { gpu.rect(logo,barInk,5,gpu.lightTop ? 0.1:0.2) }
-    gpu.icon("logo",27,15,18,barInk)
+    drawLogo(27,15,barInk)
     let front = page.isEmpty || page=="files" ? "Finder" : app(page).name
     let labels = isSticky(page) ? [front,"File","Edit","Font","Color","Window","Help"]:page=="preview" ? [front,"File","Edit","View","Photo","Window","Help"]:front=="Finder" ? ["Finder","File","Edit","View","Go","Window","Help"]:[front,"File","Edit","View","Window","Help"]
     var x=logo.right
@@ -209,7 +209,7 @@ func launchpad() {
         launcherAreas.append((hit,a.id))
         if i==cursor { gpu.rect(hit,0xffffff,13,0.16) }
         gpu.icon(a.icon,x,y,80)
-        if isException(a.id) {
+        if opensOutside(a.id) {
             gpu.rect(Box(x+20,y+21,21,21),0x36383f,11,0.96)
             gpu.text("↗",x+30,y+31,14,0xffffff,true,center:true)
         }
@@ -227,7 +227,7 @@ func spotlight() {
     button(b){}
     textAreas.append((b.child(0,0,b.w,52),"","spotlight"))
     symbol("search",b.x+21,b.y+26,17)
-    gpu.text(query.isEmpty ? "Search":query,b.x+34,b.y+26,21,query.isEmpty ? muted:ink)
+    gpu.text(query.isEmpty ? "Search or ask a question":gpu.fittedEnd(query,b.w-56,21),b.x+34,b.y+26,21,query.isEmpty ? muted:ink)
     for (i,a) in results.enumerated() {
         let row=Box(b.x+9,b.y+53+i*Metric.resultHeight,b.w-18,Metric.resultHeight)
         let selected=max(0,cursor)==i
@@ -235,7 +235,7 @@ func spotlight() {
         if selected || over { gpu.rect(row,selected ? tint:hover,6) }
         gpu.icon(a.icon,row.x+23,row.cy,28)
         gpu.text(gpu.fitted(a.name,row.w-156,13),row.x+48,row.cy,13,selected ? 0xffffff:ink)
-        gpu.text(a.id.hasPrefix("settings:") ? "Setting":a.id.hasPrefix("match:snapshot:") ? "Hybrid copy":a.id.hasPrefix("match:") ? "Document":a.id.hasPrefix("answer:") ? "Calculator":isException(a.id) ? "Exception":"Application",row.x+row.w-92,row.cy,13,selected ? 0xffffff:muted)
+        gpu.text(a.id.hasPrefix("ask:") ? "AI":a.id.hasPrefix("settings:") ? "Setting":a.id.hasPrefix("match:snapshot:") ? "Hybrid copy":a.id.hasPrefix("match:") ? "Document":a.id.hasPrefix("answer:") ? "Calculator":isException(a.id) ? "Exception":"Application",row.x+row.w-92,row.cy,13,selected ? 0xffffff:muted)
     }
 }
 func drawOverlay() {
@@ -274,7 +274,7 @@ func drawOverlay() {
     if let items=stickyMenu(current) {drawMenu(current,items);return}
     let rows:[String]
     switch current {
-    case "system": rows=["About This Computer","-","System Settings…","App Store…","-","Recent Items","-","Force Quit…","-","Sleep","Restart…","Shut Down…","-","Lock Screen","Log Out "+user+"…"]
+    case "system": rows=["About This Computer","-","System Settings…","App Store…","-","Recent Items","-","Ask Pacific AI…","Force Quit…","-","Sleep","Restart…","Shut Down…","-","Lock Screen","Log Out "+user+"…"]
     case "front": rows=["About "+(page.isEmpty ? "Finder":app(page).name),"-","Settings…","-","Hide","Close Window"]
     case "File": rows=isEditor(page) ? ["New","Open…","-","Save","Save As…","-","Close Window"]:["New Finder Window","New Tab","New Document","New Folder","-","Open","Get Info","Rename…","Duplicate","Quick Look","-","Move to Trash","Empty Trash…","-","Close Tab","Close Window"]
     case "item":drawMenu(current,fileMenu(chosenItem,contextFolder),minimum:chosenItem.isEmpty ? 201:204);return
@@ -293,7 +293,7 @@ func drawOverlay() {
     case "View": rows=isEditor(page) ? ["Larger","Smaller","Actual Size"]:!page.isEmpty && app(page).name != "Finder" ? ["Light","Dark","-","Show Desktop"]:["as Icons","as List","as Columns","as Gallery","-","Show View Options",showPreview ? "Hide Preview":"Show Preview","Customize Toolbar…","-","Light","Dark","-","Show Desktop"]
     case "Go": rows=["Go to Folder…","Connect to Server…","-","Home","Documents","Desktop","Downloads","Applications","Pictures","-","Linux Desktop…"]
     case "Window": rows=["Minimize","Zoom","Show All Windows","-"]+(stack+stashed).map(windowTitle)
-    case "Help": rows=["About This Computer","System Settings…"]
+    case "Help": rows=["Ask Pacific AI…","-","About This Computer","System Settings…"]
     case "desktop":drawMenu(current,desktopMenu(),minimum:206);return
     case "collections":rows=["All Collections"]+artwork.reduce(into:[String]()){if !$0.contains($1.group){$0.append($1.group)}}
     default: rows=[]
@@ -343,6 +343,8 @@ func activateMenu(_ menu:String,_ label:String) {
         default:openPage("settings")
         }
     case "System Settings…":openPage("settings")
+    case "Lock Screen":lockScreen()
+    case "Ask Pacific AI…":openPage("assistant")
     case "Change Wallpaper…":settingsPage("wallpaper")
     case "Desktop & Dock Settings…":settingsPage("dock")
     case "New Tab":newTab(folder)

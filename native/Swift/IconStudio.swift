@@ -421,7 +421,7 @@ private var pictures:[String] {collection.pictures(matching:libraryQuery,favorit
 
 /// A contrasting surface for transparent black artwork in the picker only.
 private func thumbnail(_ name:String,_ x:Int,_ y:Int,_ size:Int) {
-    if dark && ["apple-black","apple-outline","finder-outline"].contains(name) {
+    if dark && ["cube-black","cube-outline","finder-outline"].contains(name) {
         gpu.rect(Box(x-size/2,y-size/2,size,size),0xbfc0c6,size/5)
     }
     if !dark && name=="finder-monochrome" {

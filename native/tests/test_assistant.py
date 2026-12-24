@@ -15,7 +15,7 @@ class TestAssistant(unittest.TestCase):
     model="gpt-oss:20b"
 
     def request(self,**changes):
-        fields=dict(model=self.model,task="proof",text="an exampel",id=17,session=3)
+        fields=dict(model=self.model,task="proof",text="an exampel",id=17,session=3,facts=False,keep=False)
         fields.update(changes)
         return json.dumps(fields).encode()
 

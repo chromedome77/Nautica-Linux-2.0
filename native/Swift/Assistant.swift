@@ -2,27 +2,40 @@ import PacificNativeKit
 import FoundationEssentials
 import Glibc
 
-private let models=[("gpt-oss:20b","GPT-OSS 20B"),("mimo-v2.6:9b","MiMo 9B"),("qwen3.6:35b","Qwen 3.6 35B"),("gemma4:12b","Gemma 4 12B"),("bonsai-2:27b","Bonsai 2 27B"),("qwen3.8:27b","Qwen 3.8 27B"),("qwen3.5:2b","Qwen 3.5 2B")]
+/// The local models, and the two services that answer online. Those need their own program and a sign-in, which Pacific never touches.
+private let models=[("mimo-v2.6:9b","MiMo 9B"),("gpt-oss:20b","GPT-OSS 20B"),("qwen3.6:35b","Qwen 3.6 35B"),("gemma4:12b","Gemma 4 12B"),("bonsai-2:27b","Bonsai 2 27B"),("qwen3.8:27b","Qwen 3.8 27B"),("qwen3.5:2b","Qwen 3.5 2B"),
+                    ("claude","Claude"),("codex","Codex")]
+private func isOnline(_ i:Int)->Bool {i>=models.count-2}
+let answererIDs=models.map{$0.0}
+var answererID:String {models[model].0}
+var answererList:[(id:String,name:String)] {installedModels.map{(models[$0].0,models[$0].1+(isOnline($0) ? "  ·  online":""))}}
 private var installedModels:[Int] {
     let local=(prefs["installedModels"] ?? "").split(separator:",").map(String.init)
     return models.indices.filter{local.contains(models[$0].0)}
 }
 private var writingModel=1,rate=0
-func setupAssistant() {
+/// The chosen one while it is installed, otherwise Claude, Codex, or the first local model.
+private var model:Int {
     let choices=installedModels
-    model=choices.first ?? 0
-    if !choices.contains(writingModel) {writingModel=model}
+    return choices.first{models[$0].0==prefs["aiModel"]} ?? choices.first(where:isOnline) ?? choices.first ?? 0
+}
+/// The local model that answers when neither Claude nor Codex can be reached.
+var backupName:String? {isOnline(model) ? installedModels.first{!isOnline($0)}.map{models[$0].1} ?? "No local model":nil}
+func modelName(_ id:String)->String {models.first{$0.0==id}?.1 ?? id}
+func setupAssistant() {
+    let local=installedModels.filter{!isOnline($0)}
+    if !local.contains(writingModel) {writingModel=local.first ?? 0}
 }
 func closeAssistant() {
     clearChat()
     if busy && !writingRequest {generation+=1;busy=false}
 }
 let writingTools=[("proof","Check Spelling & Grammar"),("phrase","Improve Phrasing"),("short","Make Shorter"),("formal","Make Professional")]
-private var model=0, generation=0, conversation=0, busy=false, sentAt=0.0
+private var generation=0, conversation=0, busy=false, sentAt=0.0,answeredBy=""
 private var draft="", chatError="", chatOffset=0, chatLimit=0
 private var transcript=[(String,String)]()
-private struct Request:Encodable {let model,task,text:String;let id,session:Int}
-private struct Response:Decodable {let id,rate:Int;let text,error:String}
+private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool}
+private struct Response:Decodable {let id,rate:Int;let text,error,by:String}
 private struct Suggestion {
     let owner:Editor, revision:Int, range:Range<Int>, original:String, task:String, title:String
     var result="", error=""
@@ -31,11 +44,11 @@ private struct Suggestion {
 private var suggestion:Suggestion?
 private var reviewOffset=0,reviewLimit=0,writingRequest=false
 func modelItems()->[MenuItem] {
-    models.enumerated().map { i,item in
-        let local=installedModels.contains(i)
-        return MenuItem(item.1,local ? "":"Not installed",enabled:!busy && local,checked:i==model){
-            if model != i {model=i;conversation+=1;chatError="";rate=0}
+    installedModels.flatMap { i in
+        let item=MenuItem(models[i].1,isOnline(i) ? "Online":"",enabled:!busy,checked:i==model){
+            if model != i {prefs["aiModel"]=models[i].0;conversation+=1;chatError="";rate=0;answeredBy=""}
         }
+        return isOnline(i) && !isOnline(i-1) && installedModels.first != i ? [.divider,item]:[item]
     }
 }
 func writingItems()->[MenuItem] {
@@ -54,8 +67,8 @@ private func send(_ input:String,task:String)->String {
     guard input.contains(where:{!$0.isWhitespace}) else {return "Enter some text first."}
     generation+=1
     let choice=task=="chat" ? model:writingModel
-    guard installedModels.contains(choice) else {return "No supported local model installed."}
-    let request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation)
+    guard installedModels.contains(choice) else {return "Nothing that can answer is installed. A local model needs Ollama."}
+    let request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && task=="chat",keep:aiRemembers && task=="chat")
     guard input.utf8.count<=3500,let data=try? JSONEncoder().encode(request),data.count<4096 else {
         return "Passage too long. Use a shorter selection (up to 3,500 UTF-8 bytes)."
     }
@@ -68,13 +81,13 @@ private func failRequest(_ error:String) {
     if writingRequest {suggestion?.error=error} else {chatError=error}
 }
 func assistantTick() {
-    if busy && frame_time()-sentAt>110 {failRequest("Ollama took too long. Try a shorter request.")}
+    if busy && frame_time()-sentAt>(isOnline(model) && !writingRequest ? 200:110) {failRequest("The answer took too long. Try a shorter question or another model.")}
 }
 func receiveAssistant() {
     guard busy else {return}
     guard let fp=fopen("/run/assistant/status","r") else {failRequest("Reply unavailable.");return}
     defer {fclose(fp)}
-    var data=[UInt8](repeating:0,count:65536)
+    var data=[UInt8](repeating:0,count:131072)
     let size=data.withUnsafeMutableBytes{fread($0.baseAddress,1,$0.count,fp)}
     guard size<data.count,let reply=try? JSONDecoder().decode(Response.self,from:Data(data.prefix(size))) else {
         failRequest("The assistant could not process that request.");return
@@ -85,12 +98,32 @@ func receiveAssistant() {
     if writingRequest {suggestion?.result=reply.text;reviewOffset=0}
     else {
         rate=reply.rate
-        transcript.append((models[model].1,reply.text));chatOffset=0;chatError=""
+        transcript.append((showingFacts ? "What Pacific AI sees of this computer":modelName(reply.by),reply.text));chatError=""
+        answeredBy=showingFacts ? "":reply.by
+        if aiRemembers && !showingFacts {_=sendSetting("knowledge","show;")}
+        // The facts are read from their beginning, an answer from its end.
+        fromStart=showingFacts;chatOffset=0;showingFacts=false
         if transcript.count>12 {transcript.removeFirst(transcript.count-12)}
     }
 }
 private func clearChat() {
-    conversation+=1;rate=0;transcript=[];draft="";chatError="";chatOffset=0
+    conversation+=1;rate=0;answeredBy="";transcript=[];draft="";chatError="";chatOffset=0
+}
+private var showingFacts=false,fromStart=false
+func newConversation() {if !busy {clearChat()}}
+/// Opens Pacific AI with a question and sends it, from anywhere on the desktop.
+func askAI(_ question:String) {
+    overlay="";clearInput()
+    openPage("assistant")
+    draft=String(question.prefix(1000))
+    submitChat()
+    dirty()
+}
+func showFacts() {
+    openPage("assistant")
+    chatError=send("facts",task:"facts")
+    if chatError.isEmpty {showingFacts=true;writingRequest=false}
+    dirty()
 }
 private func submitChat() {
     guard !busy else {return}
@@ -140,23 +173,31 @@ func assistantWindow(_ b:Box) {
     gpu.icon("assistant",b.cx-46,b.y+22,23)
     gpu.text("Pacific AI",b.cx+12,b.y+22,14,ink,true,center:true)
     smallButton(Box(b.right-106,b.y+9,92,26),"New Chat",enabled:!busy){clearChat()}
+    smallButton(Box(b.right-206,b.y+9,92,26),"Settings…"){settingsPage("ai")}
     let body=b.child(0,44,b.w,b.h-181)
     gpu.paint(body,colors.pane)
     gpu.rect(body.child(0,0,b.w,1),stroke)
     gpu.rect(body.child(0,body.h-1,b.w,1),stroke)
     if transcript.isEmpty {
-        gpu.icon("assistant",body.cx,body.cy-34,58)
-        gpu.text("How can I help?",body.cx,body.cy+15,20,ink,true,center:true)
-        gpu.text("Ask a question or paste text from a Native app.",body.cx,body.cy+44,13,muted,center:true)
+        gpu.icon("assistant",body.cx,body.cy-104,58)
+        gpu.text("How can I help?",body.cx,body.cy-52,20,ink,true,center:true)
+        gpu.text(aiFacts ? "Ask about this computer, or anything else.":"Ask a question or paste text from a Native app.",body.cx,body.cy-24,13,muted,center:true)
+        let ideas=aiFacts ? ["Has anyone tried to get into this computer?","How well is this computer protected?","What happened on this computer this week?","What makes this computer busy right now?"]:[]
+        for (i,idea) in ideas.enumerated() {
+            let w=min(340,b.w-60)
+            smallButton(Box(body.cx-w/2,body.cy+4+i*34,w,28),idea,enabled:!busy){askAI(idea)}
+        }
     } else {
-        var lines=[(String,Bool)]()
+        var lines=[(String,Bool)](),last=0
         for (role,value) in transcript {
+            last=lines.count
             lines.append((role,true))
             lines+=wrap(value,b.w-56).map{($0,false)}
             lines.append(("",false))
         }
         let visible=max(1,(body.h-15)/19)
         chatLimit=max(0,lines.count-visible)
+        if fromStart {fromStart=false;chatOffset=max(0,chatLimit-last)}
         let first=max(0,chatLimit-chatOffset)
         for i in first..<min(lines.count,first+visible) {
             gpu.text(lines[i].0,b.x+24,body.y+18+(i-first)*19,13,lines[i].1 ? muted:ink,lines[i].1,limit:b.w-45)
@@ -166,8 +207,12 @@ func assistantWindow(_ b:Box) {
             gpu.rect(Box(b.right-9,body.y+(body.h-h)*first/chatLimit,5,h),muted,3,0.6)
         }
     }
-    let detail=rate>0 ? "Ollama  ·  Local generation  ·  \(rate) tokens/s":"Ollama  ·  Local model  ·  Chat stays in this session"
-    let status=busy ? "Waiting for Ollama…":chatError.isEmpty ? detail:chatError
+    let name=models[model].1,memory=aiRemembers ? "remembered on this computer":"not remembered"
+    let other=isOnline(model) && !answeredBy.isEmpty && answeredBy != models[model].0
+    let detail=other ? (answeredBy=="claude" || answeredBy=="codex" ? name+" couldn’t answer, so \(modelName(answeredBy)) did":"Claude and Codex couldn’t be reached  ·  Answered on this computer"+(rate>0 ? "  ·  \(rate) tokens/s":""))
+        :isOnline(model) ? name+"  ·  "+(aiFacts ? "The question and facts go online, without account names and addresses":"The question goes online")
+        :"Answered on this computer"+(rate>0 ? "  ·  \(rate) tokens/s":"")+"  ·  Conversations are "+memory
+    let status=busy ? (showingFacts ? "Reading the facts…":"Waiting for "+name+"…"):chatError.isEmpty ? detail:chatError
     gpu.text(gpu.fitted(status,b.w-42,12),b.x+20,body.bottom+15,12,muted)
     let input=Box(b.x+17,b.bottom-109,b.w-34,58)
     card(input,10,colors.pane.rgb,page=="assistant" ? tint:stroke)
@@ -178,7 +223,7 @@ func assistantWindow(_ b:Box) {
         for (i,line) in rows.suffix(2).enumerated() {gpu.text(line,input.x+12,input.y+18+19*i,13,ink)}
     }
     let pick=Box(b.x+18,b.bottom-40,145,27)
-    smallButton(pick,models[model].1+"   ↓",enabled:!busy){popup("assistantModel",pick.x,pick.y-(models.count*22+10))}
+    smallButton(pick,models[model].1+"   ↓",enabled:!busy){popup("assistantModel",pick.x,pick.y-(modelItems().reduce(0){$0+$1.height}+10))}
     smallButton(Box(b.right-210,pick.y,111,27),"Copy Reply",enabled:transcript.last?.0 != "You" && !transcript.isEmpty){assistantShortcut(99)}
     smallButton(Box(b.right-90,pick.y,73,27),"Send",enabled:!busy && !draft.isEmpty,primary:true){submitChat()}
 }
@@ -191,7 +236,7 @@ func writingReview() {
     gpu.icon("assistant",b.x+33,b.y+30,29)
     gpu.text(edit.title,b.x+56,b.y+30,16,ink,true)
     smallButton(Box(b.right-164,b.y+16,145,28),models[writingModel].1+"   ›",enabled:!busy && edit.result.isEmpty && installedModels.count>1){
-        let options=installedModels
+        let options=installedModels.filter{!isOnline($0)}
         if let i=options.firstIndex(of:writingModel) {writingModel=options[(i+1)%options.count]}
     }
     let half=(b.w-52)/2,visible=max(1,(b.h-184)/19)

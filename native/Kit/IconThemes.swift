@@ -83,9 +83,9 @@ public enum IconRole:String,CaseIterable,Sendable {
         ("finder-diagonal-lilac","Diagonal · Lilac"),("finder-diagonal-gold","Diagonal · Gold"),
         ("finder-diagonal-blue","Diagonal · Blue"),("finder-diagonal-coral","Diagonal · Coral")]
     // Marks are available to any role. They don't create new apps or change the system menu.
-    fileprivate static let appleMarks:[(name:String,finish:String)]=[
-        ("apple-black","Black"),("apple-inverse","White on Dark"),("apple-silver","Silver"),
-        ("apple-outline","Outline"),("apple-sunset","Sunset")]
+    fileprivate static let cubeMarks:[(name:String,finish:String)]=[
+        ("cube-black","Black"),("cube-inverse","White on Dark"),("cube-silver","Silver"),
+        ("cube-outline","Outline"),("cube-sunset","Sunset")]
     private static let metalFolders:[(name:String,finish:String)]=[
         ("folder-metal-graphite","Graphite"),("folder-metal-silver","Brushed Silver"),
         ("folder-metal-midnight","Midnight Blue"),("folder-metal-pearl","Pearl White"),
@@ -109,7 +109,7 @@ public enum IconRole:String,CaseIterable,Sendable {
         return first.contains(current) ? first:Array(first.prefix(4))+[current]
     }
     /// Every picture an icon can wear.
-    public static let library:[String]=(metalFolders+finderFaces+appleMarks+extensionShapes.dropFirst()).map{$0.name}+allCases.flatMap{$0.standardArtwork}
+    public static let library:[String]=(metalFolders+finderFaces+cubeMarks+extensionShapes.dropFirst()).map{$0.name}+allCases.flatMap{$0.standardArtwork}
     private static let known=Set(library)
     public static func artwork(named name:String,for role:IconRole)->String? {
         // Earlier versions stored the name of a set.
@@ -119,7 +119,7 @@ public enum IconRole:String,CaseIterable,Sendable {
     public static func title(ofArtwork name:String)->String {
         if let folder=metalFolders.first(where:{$0.name==name}) {return "Folder, "+folder.finish}
         if let face=finderFaces.first(where:{$0.name==name}) {return "Finder, "+face.finish}
-        if let mark=appleMarks.first(where:{$0.name==name}) {return "Apple, "+mark.finish}
+        if let mark=cubeMarks.first(where:{$0.name==name}) {return "Cube, "+mark.finish}
         if let shape=extensionShapes.first(where:{$0.name==name}) {return "Extension, "+shape.finish}
         if name=="finder-smile" {return "Finder, Raised Eyebrow"}
         for pack in IconPack.allCases where name.hasPrefix("set-"+pack.rawValue+"-") {
@@ -130,10 +130,10 @@ public enum IconRole:String,CaseIterable,Sendable {
 }
 
 public enum IconCollection:String,CaseIterable,Sendable {
-    case all="All Icons",favorites="Favorites",finder="Finder",apple="Apple",apps="Apps",files="Folders & Files"
+    case all="All Icons",favorites="Favorites",finder="Finder",cube="Cube",apps="Apps",files="Folders & Files"
 
     private static let fileNames=Set(IconRole.files.flatMap{$0.artwork})
-    private static let appleNames=Set(IconRole.appleMarks.map{$0.name})
+    private static let cubeNames=Set(IconRole.cubeMarks.map{$0.name})
     private static let finderNames=Set(IconRole.finder.artwork)
     private static let terms=Dictionary(uniqueKeysWithValues:IconRole.library.map {
         ($0,($0+" "+IconRole.title(ofArtwork:$0)).lowercased())
@@ -145,8 +145,8 @@ public enum IconCollection:String,CaseIterable,Sendable {
             case .all:break
             case .favorites:if !favorites.contains(name) {return false}
             case .finder:if !Self.finderNames.contains(name) {return false}
-            case .apple:if !Self.appleNames.contains(name) {return false}
-            case .apps:if Self.fileNames.contains(name) || Self.appleNames.contains(name) {return false}
+            case .cube:if !Self.cubeNames.contains(name) {return false}
+            case .apps:if Self.fileNames.contains(name) || Self.cubeNames.contains(name) {return false}
             case .files:if !Self.fileNames.contains(name) {return false}
             }
             return words.allSatisfy{Self.terms[name]?.contains($0)==true}

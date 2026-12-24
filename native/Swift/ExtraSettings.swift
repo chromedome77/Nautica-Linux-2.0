@@ -148,7 +148,7 @@ private func extraSections()->[PrefSection] {
     case "energy":
         return [("",[readout("Power source",powerLevel.map{"\($0)%  ·  "+powerStatus} ?? "Power Adapter"),
                      prefToggle("Low Power Mode for Dock effects","lowPower"),prefAction("Battery widget","Preview…"){showGallery(.battery)}]),
-                ("Lock Screen",[readout("Authentication and idle locking","Host session")])]+hostSections()
+                ("Lock Screen",lockRows())]+hostSections()
     case "dock":
         return [("Dock",[prefScale("Size",dockSize,32,96," px"){dockSize=$0},prefSwitch("Magnification",magnify){magnify.toggle()},
                          prefSwitch("Automatically hide and show the Dock",autoHide){autoHide.toggle()},
@@ -158,9 +158,11 @@ private func extraSections()->[PrefSection] {
                                            prefSwitch("Stage Manager",on("stage")){widgetAction(.stage)}]),
                 ("Hot Corners",cornerRows()),
                 ("Apps",[readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}])]
+    case "ai":return knowledgeSections()
+    case "windows":return windowsSections()
     case "menubar":
         let items=barOrder.map{id in prefSwitch(id,!hidden.contains(id)){if hidden.contains(id){hidden.remove(id)}else{hidden.insert(id)}}}
-        return [("",[prefSwitch("Show the menu bar background",barBackground){barBackground.toggle()}]),
+        return [("",[prefSwitch("Show the menu bar background",barBackground){barBackground.toggle()}]+logoRows()),
                 ("Menu Bar",items),("Clock",clockRows()),("Control Center",moduleRows()+[prefAction("Widgets","Widget Gallery…"){showGallery(.display)}])]
     default:return []
     }
@@ -168,12 +170,12 @@ private func extraSections()->[PrefSection] {
 private let descriptions=[
     "bluetooth":"Connect to devices paired with this computer.","sound":"Choose sound effects and devices. Mute the output to silence everything.",
     "accessibility":"Adjust the display, motion, and input controls.","screenshots":"Capture the Native session and save a PNG in Finder.",
-    "games":"Check the graphics driver and installed gaming tools.","privacy":"Control recent files and review app access.",
+    "games":"Check the graphics driver and installed gaming tools.","privacy":"Control recent files and review app access.","ai":"Ask about this computer, its security and its programs.","windows":"Programs for Windows, each in a sealed folder of its own.",
     "users":"Review local accounts and manage your login items.","keyboard":"Adjust how keys repeat in Pacific-Native.",
     "mouse":"Change clicking and scrolling in Pacific-Native.","update":"Review Pacific-Native and system patches before approving them in Codex.",
     "login":"Select Native apps to open when this session starts.","apps":"Allow an app once. Each launch asks for confirmation.",
     "extensions":"Small helpers for the menu bar. Each one runs in a protected area of its own.","datetime":"Review the system clock and customize its display.",
-    "language":"Choose calendar and measurement formats.","energy":"Manage power use and review the lock screen policy."
+    "language":"Choose calendar and measurement formats.","energy":"Manage power use and choose when the screen locks."
 ]
 func extraPane(_ b:Box,_ title:String) {
     let sections=extraSections()

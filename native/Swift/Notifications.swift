@@ -118,7 +118,8 @@ func postNotice(_ title:String,_ text:String,_ route:String,quiet:Bool=false){
 }
 private func openNotice(_ n:Notice) {
     dismissBanner()
-    if n.route.hasPrefix("settings:") {settingsPage(String(n.route.dropFirst(9)))}
+    if n.route.hasPrefix("ask:") {askAI(String(n.route.dropFirst(4)))}
+    else if n.route.hasPrefix("settings:") {settingsPage(String(n.route.dropFirst(9)))}
     else {openPage(n.route)}
 }
 private func noticeRow(_ b:Box,_ n:Notice,compact:Bool){
@@ -129,7 +130,7 @@ private func noticeRow(_ b:Box,_ n:Notice,compact:Bool){
     if show {gpu.text(gpu.fitted(n.body,b.w-70,12),b.x+49,b.cy+11,12,muted)}
     button(b){openNotice(n)}
     if compact && on("notification_buttons"){
-        gpu.text("Open",b.right-79,b.cy-10,12,tint)
+        gpu.text(n.route.hasPrefix("ask:") ? "Ask":"Open",b.right-79,b.cy-10,12,tint)
         symbol("close",b.right-17,b.cy-10,14)
         button(b.child(b.w-32,0,32,33)){dismissBanner()}
     } else {trailing(n.time,b.right-14,b.cy-(show ? 10:0),54,11)}

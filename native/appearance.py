@@ -68,8 +68,8 @@ def appearance(home, assets, icon_preview=False, assistant=False):
     put("name",user)
     from access import icon_theme
     put("systemIconTheme",icon_theme())
-    from assistant_service import installed_models
-    put("installedModels",",".join(installed_models()))
+    from assistant_service import answerers
+    put("installedModels",",".join(answerers()))
     if assistant:
         put("openAssistant",1)
     if icon_preview:

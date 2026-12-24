@@ -78,7 +78,9 @@ var matches:[App] {
     for key in recentKeys where items.count<8 && itemTitle(key).lowercased().contains(needle) {
         items.append(App("match:"+key,itemTitle(key),"file"))
     }
-    return Array(items.prefix(8))
+    // Pacific AI is always one of the results, so that every question can be asked from here.
+    let question=App("ask:"+query,"Ask Pacific AI: “"+query+"”","assistant")
+    return asksSomething(query) ? [question]+items.prefix(7):Array(items.prefix(7))+[question]
 }
 func results()->[App] {
     return apps.filter { a in
@@ -130,7 +132,9 @@ func setup() {
     if !gpu.setWallpaper(Int(prefs["active"] ?? "") ?? 2) { gpu.setWallpaper(2) }
     configureInput()
     nativePrefs.start()
+    setupLock()
     setupAssistant()
+    setupKnowledge()
     if getenv("PACIFIC_OPEN_TERMINAL") != nil {openPage("terminal");startTerminal();return}
     if prefs["openAssistant"]=="1" {openPage("assistant");return}
     if prefs["openIcons"]=="1" {openPage("iconpreview");return}
@@ -241,6 +245,7 @@ func closePage(_ id:String,_ minimize:Bool=false) {
 func select(_ item:App) {
     overlay=""
     if item.id.hasPrefix("settings:") {settingsPage(String(item.id.dropFirst(9)));return}
+    if item.id.hasPrefix("ask:") {askAI(String(item.id.dropFirst(4)));return}
     if item.id.hasPrefix("match:") {enterFolder(String(item.id.dropFirst(6)));return}
     if item.id.hasPrefix("answer:") {
         mathText=item.name;op="";accumulator=0;fresh=true;pasteboard=item.name;openPage("math");return
@@ -250,13 +255,14 @@ func select(_ item:App) {
         return
     }
     if isException(item.id) {openException(item);dirty();return}
+    if isWindowsApp(item.id) {openWindowsApp(item);dirty();return}
     if item.id=="shell" || item.id=="exit" { pending=item }
     else if item.id=="launcher" { popup("launcher") }
     else { openPage(item.id) }
     dirty()
 }
 func confirm() {
-    guard let item=pending,!isException(item.id) else {return}
+    guard let item=pending,!asksItself(item.id) else {return}
     pending=nil
     if item.id=="gnome" {openGnome();return}
     if item.id=="exit" {exitAfterSaving();return}
@@ -278,7 +284,7 @@ func back() {
 func shift(_ by:Int) { scroll=min(maxScroll,max(0,scroll+by)); dirty() }
 func keyPress(_ a:Int32,_ b:Int32) {
     if a==0xff1b && cancelFileDrag() {return}
-    if let item=pending,isException(item.id) {
+    if let item=pending,asksItself(item.id) {
         if a==0xff1b {pending=nil;dirty()}
         return
     }
@@ -373,7 +379,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
         if overlay=="launcher" {scroll=max(0,min(cursor/columns,max(scroll,cursor/columns-launchRows+1)))}
         dirty(); return
     default:
-        if b>=32 && b != 127 && query.count<48, let c=Unicode.Scalar(Int(b)) { query.unicodeScalars.append(c) }
+        if b>=32 && b != 127 && query.count<(overlay=="spotlight" ? 300:48), let c=Unicode.Scalar(Int(b)) { query.unicodeScalars.append(c) }
         else { return }
     }
     if focusField=="panes" {sidebarScroll=0;revealedPane=""}
@@ -485,12 +491,14 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 14:receiveHardware();dirty()
     case 15:receivePatchReview();dirty()
     case 16:receiveAssistant();dirty()
+    case 23:receiveKnowledge();dirty()
+    case 24:receiveWindows();dirty()
     case 17:receiveApplications();dirty()
     case 18:receiveActivity();dirty()
     case 19:receivePlayer();dirty()
     case 21:receiveCamera();dirty()
     case 22:receivePreview();dirty()
-    case 23:receiveExtensions()
+    case 25:receiveExtensions()
     case 20:terminalReply(x,y);dirty()
     case 9:if !asking {exitAfterSaving()}
     case 7: pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift()
@@ -507,6 +515,7 @@ func dialog(_ app:App) {
     hits.removeAll(keepingCapacity:true)
     gpu.rect(Box(0,0,width,height),0x000000,0,0.56)
     if isException(app.id) {exceptionDialog(app);return}
+    if app.id==windowsSetup {windowsDialog();return}
     let b=Box(width/2-220,height/2-108,440,216)
     sheet(b)
     gpu.icon(app.icon,b.x+48,b.y+48,50)
@@ -575,6 +584,7 @@ gpu.prepare()
 setup()
 restoreDrafts()
 applicationRequest("list")
+windowsRequest("list")
 receivePatchReview()
 receiveExtensions()
 while wait_for_events() != 0 { draw() }

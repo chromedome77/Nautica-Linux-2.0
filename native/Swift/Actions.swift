@@ -107,7 +107,8 @@ func shortcut(_ key:Int32)->Bool {
 
 func disabledAction(_ menu:String,_ row:String)->Bool {
     if menu=="sort" && ["Date Created","Date Added"].contains(row) {return true}
-    if ["App Store…","Sleep","Restart…","Shut Down…","Lock Screen"].contains(row) {return true}
+    if ["App Store…","Sleep","Restart…","Shut Down…"].contains(row) {return true}
+    if row=="Lock Screen" {return !canLock}
     if row=="Empty Trash…" {return !trashFull}
     if menu=="dockItem" || menu=="item" || menu=="recent" {return false}
     if page.isEmpty && ["Minimize","Zoom","Close Window","Hide","Force Quit…"].contains(row) {return true}

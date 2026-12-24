@@ -100,6 +100,7 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
         if NativeVolume.parent(path) != "Documents" {rows.append(operation("Move to Documents"))}
     }
     if canPreview(key) {rows.append(operation("Quick Look","⌘Y"))}
+    if local && canBeLogo(path) {rows.append(MenuItem("Use as Logo"){useAsLogo(path)})}
     if local {rows += [.divider,operation("Cut","⌘X"),operation("Copy","⌘C")]}
     rows += [.divider,MenuItem("Copy Name"){pasteboard=itemTitle(key)}]
     if local {rows.append(MenuItem("Copy as Pathname"){pasteboard=path})}

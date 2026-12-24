@@ -13,7 +13,7 @@ func fileKind(_ item:(String,String))->String {
     if imageID(item.0) != nil || localPhotos[item.0] != nil {return "Image"}
     if isExtension(item.0) {return "Extension"}
     if item.0.hasPrefix("snapshot:") {return "Hybrid copy"}
-    if item.0.hasPrefix("app:") {return isException(String(item.0.dropFirst(4))) ? "App Exception":"Application"}
+    if item.0.hasPrefix("app:") {let id=String(item.0.dropFirst(4));return isException(id) ? "App Exception":isWindowsApp(id) ? "Windows App":"Application"}
     return item.1=="file" ? "Plain text":"Folder"
 }
 /// grip is what drags the item. A drag that starts beside it draws a box, as in the rows of a list.
