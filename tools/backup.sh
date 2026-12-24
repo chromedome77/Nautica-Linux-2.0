@@ -26,25 +26,26 @@ snapshot() {
     if [[ $tree == "$(git rev-parse 'HEAD^{tree}')" ]]; then git rev-parse HEAD; else git commit-tree "$tree" -p HEAD -m "Work in progress on $(date +%F)"; fi
 }
 backup() { # FOLDER REPOSITORY
-    local repo=$owner/$2 url branch all private
+    local repo=$owner/$2 url branch head all private
     cd "$1" || return 1; url=https://github.com/$repo.git
     branch=$(git symbolic-ref --short HEAD) || { say "This project is on no branch."; return 1; }
-    all=$(snapshot) || return 1
+    # Exactly what was searched is sent, even if someone commits in the meantime.
+    head=$(git rev-parse HEAD) && all=$(snapshot) || return 1
     say "Looking for passwords, keys and personal details, in older versions too …"
-    python3 -I "$here/tools/private_check.py" "$PWD" "$branch" "$all" || { say "Nothing of this project was uploaded."; return 1; }
+    python3 -I "$here/tools/private_check.py" "$PWD" "$head" "$all" || { say "Nothing of this project was uploaded."; return 1; }
     if private=$(gh repo view "$repo" --json isPrivate --jq .isPrivate 2> /dev/null); then
         [[ $private == true ]] || { say "$repo is public. Nothing was uploaded."; return 1; }
     else
         gh repo create "$repo" --private --description "Pacific (private)" || return 1
     fi
     push() { git -c credential.helper= -c credential.helper='!gh auth git-credential' push "$@"; }
-    push "$url" "refs/heads/$branch:refs/heads/$branch" --follow-tags || return 1
-    if [[ $all != "$(git rev-parse HEAD)" ]]; then
+    push "$url" "$head:refs/heads/$branch" --follow-tags || return 1
+    if [[ $all != "$head" ]]; then
         # The backup branch only ever holds the latest unfinished work, so it may be replaced.
         push --force "$url" "$all:refs/heads/backup" || return 1
-        say "Unfinished work is on the branch “backup”: $(git diff --name-only HEAD "$all" | wc -l) files."
+        say "Unfinished work is on the branch “backup”: $(git diff --name-only "$head" "$all" | wc -l) files."
     fi
-    [[ $(git -c credential.helper= -c credential.helper='!gh auth git-credential' ls-remote "$url" "refs/heads/$branch" | cut -f1) == "$(git rev-parse HEAD)" ]] || { say "GitHub has something else than this computer."; return 1; }
+    [[ $(git -c credential.helper= -c credential.helper='!gh auth git-credential' ls-remote "$url" "refs/heads/$branch" | cut -f1) == "$head" ]] || { say "GitHub has something else than this computer."; return 1; }
     say "Safe: https://github.com/$repo, branch $branch"
 }
 bad=0

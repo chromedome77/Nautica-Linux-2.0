@@ -43,11 +43,28 @@ class PrivateCheck(unittest.TestCase):
 
     def test_each_kind(self):
         planted = {"a private key": "-----BEGIN OPENSSH "+"PRIVATE KEY-----\n", "an access key": "x = ghp_"+"a1B2"*9, "a password's fingerprint": "root:$6$abcdefgh$"+"Q9z/"*20,
-                   "a password": 'password = "'+"Tr0ub4dor"+'&3"', "a sign-in within an address": "https://me:"+"Tr0ub4dor@host.invalid/",
+                   "a password": 'password = "'+"Tr0ub4dor"+'&3"', "a password in a settings file": "psk="+"Tr0ub4dorAnd3\n", "a sign-in within an address": "https://me:"+"Tr0ub4dor@host.invalid/",
                    "your e-mail address": "Write to Someone@Mail.invalid.", "this computer's name": "on blue-desk:"}
         for kind, text in planted.items():
             self.put("n/"+kind.replace(" ", "")[:9]+".txt", text)
         self.assertEqual(set(self.found()), set(planted))
+
+    def test_longer_names_and_settings_files(self):
+        for text in ('DB_PASSWORD = '+'"Tr0ub4dor&3"', 'OPENAI_API_KEY='+'"abcdEFGH99887766"', '"client_secret": '+'"abcdEFGH9988"', "export DB_PASSWORD=Tr0ub4dor"+"And3"):
+            self.put("one.txt", text)
+            self.assertTrue(self.found(), text[:12])
+            self.git("commit", "-q", "--amend", "--allow-empty", "-m", "x")
+            self.git("reset", "-q", "--hard", "HEAD~1")
+        self.put("two.py", "password=getpass.getpass()\npassword=read_one()\napi_key=None\n")
+        self.assertFalse(self.found())
+
+    def test_keys_in_notes(self):
+        self.put("b.txt", "x", "the key is ghp_"+"a1B2"*9)
+        self.assertEqual(set(self.found()), {"an access key"})
+        self.git("reset", "-q", "--hard", "HEAD~1")
+        self.assertFalse(self.found())
+        self.git("tag", "-a", "v1", "-m", "for someone@mail.invalid")
+        self.assertEqual(self.found(), {"your e-mail address": {"the notes of a commit"}})
 
     def test_what_was_deleted_counts(self):
         self.put("key.txt", "-----BEGIN RSA "+"PRIVATE KEY-----\n")
