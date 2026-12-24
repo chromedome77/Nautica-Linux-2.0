@@ -27,10 +27,11 @@ out vec2 local;
 flat out vec4 spec;
 out vec4 margins;
 flat out vec2 stops;
+flat out vec4 tile;
 void main() {
     vec2 p=vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vec2 pos=bounds.xy+p*bounds.zw;
-    if (style.y!=-2. && style.w!=0.) {
+    if (style.y!=-2. && style.y!=9. && style.w!=0.) {
         pos=bounds.xy+0.5*bounds.zw+mat2(style.z,style.w,-style.w,style.z)*((p-0.5)*bounds.zw);
     }
     vec2 xy=pos/screen;
@@ -38,6 +39,7 @@ void main() {
     uv=coords.xy+p*coords.zw;
     ink=color;
     stops=style.zw;
+    tile=coords;
     local=(p-.5)*bounds.zw;
     spec=vec4(bounds.zw*.5,style.xy);
     margins=vec4(pos-clip.xy,clip.zw+clip.xy-pos);
@@ -52,15 +54,19 @@ in vec2 local;
 flat in vec4 spec;
 in vec4 margins;
 flat in vec2 stops;
+flat in vec4 tile;
 uniform sampler2D atlas;
 uniform sampler2D wallpaper;
 uniform sampler2D previews;
 uniform sampler2D glass;
 uniform sampler2D quickImage;
 uniform sampler2D localImages;
+uniform sampler2D photos;
+uniform sampler2D canvas;
 uniform vec3 displayTint;
 out vec4 result;
 void main() {
+    vec2 across=dFdx(uv),down=dFdy(uv);
     if(any(lessThan(margins,vec4(0.)))) discard;
     vec4 c=ink;
     if(spec.w==-2.) {
@@ -78,6 +84,32 @@ void main() {
     if (spec.w==2.) c*=texture(wallpaper,uv);
     if (spec.w==3.) c*=texture(previews,uv);
     if (spec.w==6.) c*=texture(localImages,uv);
+    if (spec.w==7.) {
+        vec4 sum=vec4(0.);
+        for(int i=0;i<9;i++) sum+=textureLod(photos,uv+across*(float(i%3)-1.)/3.+down*(float(i/3)-1.)/3.,0.);
+        c*=sum/9.;
+    }
+    if (spec.w==8.) {
+        // Nine samples, each of a third of the pixel: sharper than one of the whole, and without a shimmer.
+        vec4 sum=vec4(0.);
+        for(int i=0;i<9;i++) sum+=textureGrad(canvas,uv+across*(float(i%3)-1.)/3.+down*(float(i/3)-1.)/3.,across/3.,down/3.);
+        c=sum/9.;
+        // The corners belong to the place where it is shown, not to the photo, which can be turned or larger.
+        vec2 m=min(margins.xy,margins.zw);
+        if(ink.g>0. && m.x<ink.g && m.y<ink.g) c.a*=clamp(ink.g-length(vec2(ink.g)-m)+.5,0.,1.);
+    }
+    if (spec.w==9.) {
+        // An icon on a plate: its own size, nothing outside of it, and one colour from its brightness.
+        vec2 at=local/(2.*spec.xy)/stops.y+.5;
+        vec4 s=textureGrad(atlas,tile.xy+clamp(at,0.,1.)*tile.zw,across/stops.y,down/stops.y);
+        if(any(lessThan(at,vec2(0.)))||any(greaterThan(at,vec2(1.)))) s.a=0.;
+        if(stops.x>=0.) {
+            vec3 k=vec3(float((int(stops.x)>>16)&255),float((int(stops.x)>>8)&255),float(int(stops.x)&255))/255.;
+            float l=dot(s.rgb,vec3(.213,.715,.072));
+            s.rgb=l<.5 ? mix(k*.22,k,l*2.) : mix(k,vec3(1.),(l-.5)*1.8);
+        }
+        c*=s;
+    }
     if (spec.w==5.) c*=texture(quickImage,uv);
     if (spec.w==4.) c*=texture(glass,uv);
     if (spec.z!=0.) {
@@ -123,8 +155,15 @@ final class Renderer {
     }
     private let glass=GlassTexture()
     private var stream=[Quad]()
+    private var previousStack=[String](),previousStash=[String](),motionScale=1
+    var shownPlaces:[String:V]?,overviewFrom=[String:V](),overviewBegan=0.0
+    private var layers=[String:WindowLayer](),departing=[(String,WindowLayer)]()
+    private var previousDock=[String:Box]()
     private var glyphs=[UInt64:Letter]()
     private var images=[String:V]()
+    private struct EmojiKey:Hashable {let text:Character,size:Int}
+    private var pictures=[EmojiKey:Letter?]()
+    private var crowded=false,frames=0
     private var tx=1, ty=1, row=0
     private(set) var scale=1
     private let side=2048
@@ -161,6 +200,8 @@ final class Renderer {
         glUseProgram(program)
         glUniform1i(glGetUniformLocation(program,"quickImage"),8)
         glUniform1i(glGetUniformLocation(program,"localImages"),9)
+        glUniform1i(glGetUniformLocation(program,"photos"),10)
+        glUniform1i(glGetUniformLocation(program,"canvas"),11)
         glGenTextures(1,&quickTexture)
         glass.prepare(program)
         screen=glGetUniformLocation(program,"screen")
@@ -194,9 +235,13 @@ final class Renderer {
         stream.reserveCapacity(2400)
         initialized=true
     }
+    /// The atlas is full. The next frame begins with an empty one, unless this one just did.
+    private func crowd() {
+        if !crowded {crowded=true;if frames>20 {dirty()}}
+    }
     private func upload(_ w: Int,_ h: Int,_ pixels: UnsafeRawPointer) -> V {
         if tx+w+1>side { tx=1; ty+=row+2; row=0 }
-        guard ty+h+1<side else { return .zero }
+        guard ty+h+1<side else { crowd();return .zero }
         glTexSubImage2D(target,0,Int32(tx),Int32(ty),Int32(w),Int32(h),GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),pixels)
         let pos=V(Float(tx),Float(ty),Float(w),Float(h)) / Float(side)
         tx+=w+2
@@ -227,9 +272,127 @@ final class Renderer {
         let params=texture == -2 ? V(Float(radius),texture,uv.x,uv.y):V(Float(radius),texture,rotation.z,rotation.w)
         stream.append(Quad(rect:b,tint:color,uv:uv,params:params,clip:clip.vector))
     }
+    // The photo in Preview, lines of its curve. They lie between the pixels, so they take fractions.
+    private var canvasTexture:GLuint=0,canvasSize=(0,0)
+    func loadCanvas(_ path:String)->Bool {
+        glActiveTexture(GLenum(GL_TEXTURE11))
+        var w:Int32=0,h:Int32=0
+        if canvasTexture==0 {glGenTextures(1,&canvasTexture)} else {w=Int32(canvasSize.0);h=Int32(canvasSize.1)}
+        glBindTexture(target,canvasTexture)
+        let done=upload_frame(path,&w,&h) != 0
+        if done {
+            canvasSize=(Int(w),Int(h))
+            for (key,value) in [(GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR),(GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE),(GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)] {
+                glTexParameteri(target,GLenum(key),value)
+            }
+        }
+        glActiveTexture(GLenum(GL_TEXTURE0))
+        return done
+    }
+    func dropCanvas() {
+        if canvasTexture != 0 {glDeleteTextures(1,&canvasTexture);canvasTexture=0}
+    }
+    func canvas(_ cx:Double,_ cy:Double,_ w:Double,_ h:Double,_ co:Double,_ si:Double,mirrored:Bool,corner:Int=0) {
+        guard canvasTexture != 0 else {return}
+        // Single pixels are shown as squares once they are large enough.
+        glActiveTexture(GLenum(GL_TEXTURE11))
+        glTexParameteri(target,GLenum(GL_TEXTURE_MAG_FILTER),w*Double(scale)/Double(max(1,canvasSize.0))>=5 ? GL_NEAREST:GL_LINEAR)
+        glActiveTexture(GLenum(GL_TEXTURE0))
+        let turn=abs(si)<1e-6 ? (co<0 ? Float(1e-6):0):Float(si)
+        stream.append(Quad(rect:V(Float(cx-w/2),Float(cy-h/2),Float(w),Float(h)),tint:V(1,Float(corner),1,1),uv:mirrored ? V(1,0,-1,1):V(0,0,1,1),
+                           params:V(0,8,Float(co),turn),clip:clip.vector))
+    }
+    private func tone(_ rgb:Int)->V {V(Float((rgb>>16)&255)/255,Float((rgb>>8)&255)/255,Float(rgb&255)/255,1)}
+    func stroke(_ x0:Double,_ y0:Double,_ x1:Double,_ y1:Double,_ width:Double,_ rgb:Int) {
+        let long=hypot(x1-x0,y1-y0),w=Float(long+width),h=Float(width+0.25)
+        guard long>0 else {return}
+        stream.append(Quad(rect:V(Float((x0+x1)/2)-w/2,Float((y0+y1)/2)-h/2,w,h),tint:tone(rgb),uv:.zero,
+                           params:V(h/2,0,Float((x1-x0)/long),Float((y1-y0)/long)),clip:clip.vector))
+    }
+    func dot(_ x:Double,_ y:Double,_ radius:Double,_ rgb:Int) {
+        let r=Float(radius)+0.3
+        stream.append(Quad(rect:V(Float(x)-r,Float(y)-r,2*r,2*r),tint:tone(rgb),uv:.zero,params:V(r,0,0,0),clip:clip.vector))
+    }
     func changeWallpaper(_ index:Int) {
         desired=index
         if index != wallpaperID {selection.request(index)}
+    }
+    // Previews of a camera: slots of one texture, the longest unseen one goes first.
+    private struct PhotoSlot {var uv=V.zero,w=0,h=0,used=0}
+    private var photoTexture:GLuint=0,photoSide=0,photoTile=0,photoFrame=0
+    private var photoSlots=[String:PhotoSlot](),photoCells=[String:Int](),freeCells=[Int](),emptyPhotos=Set<String>()
+    private let photoLoader=PhotoLoader()
+    private var largePhoto="",largeSize=(0,0)
+    /// The size of a preview when it is ready, zero when there is none to wait for, nil when it has to be asked for.
+    func photoSize(_ path:String)->(Int,Int)? {
+        if let slot=photoSlots[path] {photoSlots[path]!.used=photoFrame;return (slot.w,slot.h)}
+        if emptyPhotos.contains(path) {return (0,0)}
+        let limit=scale>1 ? 420:210
+        if access(path,R_OK)==0 {photoLoader.request(path,limit)}
+        return nil
+    }
+    func photo(_ path:String,_ b:Box,_ radius:Int,_ alpha:Float) {
+        if let slot=photoSlots[path] {rect(b,0xffffff,radius,alpha,7,slot.uv)}
+    }
+    func photo(_ path:String,filling b:Box)->Bool {
+        guard largePhoto==path,largeSize.0>0 else {
+            if access(path,R_OK)==0 && !emptyPhotos.contains(path) {photoLoader.request(path,2048,large:true)}
+            return emptyPhotos.contains(path)
+        }
+        let r=min(Double(b.w)/Double(largeSize.0),Double(b.h)/Double(largeSize.1))
+        let w=Int(Double(largeSize.0)*r),h=Int(Double(largeSize.1)*r)
+        rect(Box(b.cx-w/2,b.cy-h/2,w,h),0xffffff,14,1,5,V(0,0,1,1))
+        return true
+    }
+    func forgetPhotos() {
+        photoSlots.removeAll();photoCells.removeAll();emptyPhotos.removeAll();largePhoto=""
+        if photoTexture != 0 {glDeleteTextures(1,&photoTexture);photoTexture=0}
+        photoLoader.forget()
+    }
+    private func receivePhotos() {
+        photoFrame+=1
+        for item in photoLoader.take() {
+            guard let data=item.bytes,item.width>0,item.height>0 else {emptyPhotos.insert(item.path);continue}
+            if item.large {
+                glActiveTexture(GLenum(GL_TEXTURE8));glBindTexture(target,quickTexture)
+                glTexParameteri(target,GLenum(GL_TEXTURE_MIN_FILTER),GL_LINEAR)
+                glTexParameteri(target,GLenum(GL_TEXTURE_MAG_FILTER),GL_LINEAR)
+                glTexImage2D(target,0,GL_RGBA,item.width,item.height,0,GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),data)
+                glActiveTexture(GLenum(GL_TEXTURE0))
+                currentQuick = -2;largePhoto=item.path;largeSize=(Int(item.width),Int(item.height))
+                continue
+            }
+            let tile=(scale>1 ? 420:210)+2
+            glActiveTexture(GLenum(GL_TEXTURE10))
+            if photoTexture==0 || tile != photoTile {
+                if photoTexture != 0 {glDeleteTextures(1,&photoTexture)}
+                var most:GLint=0
+                glGetIntegerv(GLenum(GL_MAX_TEXTURE_SIZE),&most)
+                photoTile=tile;photoSide=min(Int(most),scale>1 ? 8192:4096)
+                photoSlots.removeAll();photoCells.removeAll()
+                freeCells=Array((0..<(photoSide/tile)*(photoSide/tile)).reversed())
+                glGenTextures(1,&photoTexture);glBindTexture(target,photoTexture)
+                for (key,value) in [(GL_TEXTURE_MIN_FILTER,GL_LINEAR),(GL_TEXTURE_MAG_FILTER,GL_LINEAR),
+                                    (GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE),(GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)] {
+                    glTexParameteri(target,GLenum(key),value)
+                }
+                glTexImage2D(target,0,GL_RGBA,Int32(photoSide),Int32(photoSide),0,GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),nil)
+            }
+            guard Int(item.width)<=tile-2,Int(item.height)<=tile-2 else {glActiveTexture(GLenum(GL_TEXTURE0));continue}
+            if freeCells.isEmpty,let oldest=photoSlots.min(by:{$0.value.used<$1.value.used})?.key {
+                photoSlots[oldest]=nil
+                if let cell=photoCells.removeValue(forKey:oldest) {freeCells.append(cell)}
+            }
+            if let cell=photoCells[item.path] ?? freeCells.popLast() {
+                let n=photoSide/tile,x=cell%n*tile+1,y=cell/n*tile+1,w=Int(item.width),h=Int(item.height)
+                glTexSubImage2D(target,0,Int32(x),Int32(y),item.width,item.height,GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),data)
+                // Half a texel inside, so a neighbour never shows at the edge.
+                let uv=V(Float(x)+0.5,Float(y)+0.5,Float(w)-1,Float(h)-1)/Float(photoSide)
+                photoCells[item.path]=cell
+                photoSlots[item.path]=PhotoSlot(uv:uv,w:w,h:h,used:photoFrame)
+            }
+            glActiveTexture(GLenum(GL_TEXTURE0))
+        }
     }
     private var localAtlas:GLuint=0,localSlot=0,localCache=[Int:(V,Float)](),slots=[Int]()
     private var visibleThumbnails=Set<Int>()
@@ -280,6 +443,7 @@ final class Renderer {
         rect(Box(b.cx-rw/2,b.cy-rh/2,rw,rh),0xffffff,14,1,5,V(0,0,1,1))
     }
     func receiveImages() {
+        receivePhotos()
         visibleThumbnails.removeAll(keepingCapacity:true)
         receiveLocalImages()
         if let item=previewDecoder.take() {
@@ -292,7 +456,7 @@ final class Renderer {
                 glActiveTexture(GLenum(GL_TEXTURE0))
                 currentQuick=item.index
                 dimensions[item.index]=(Int(item.width),Int(item.height))
-            } else {overlay="";message="This image is unavailable."}
+            } else {overlay="";complain("This image is unavailable.")}
         }
         if let item=tiles.take() {
             let index=item.index
@@ -307,7 +471,7 @@ final class Renderer {
         if let item=selection.take(),let index=desired {
             if index==wallpaperID {return}
             if index != item.index {selection.request(index)}
-            else if !apply(item) {message="This picture could not be loaded."}
+            else if !apply(item) {complain("This picture could not be loaded.")}
         }
     }
     @discardableResult
@@ -340,7 +504,9 @@ final class Renderer {
     }
     func background(_ w:Int,_ h:Int,_ blurred:Bool=false) {
         let factor=Int(pixel_scale())
-        if factor != scale {
+        frames+=1
+        if factor != scale || (crowded && frames>20) {
+            crowded=false;frames=0;pictures.removeAll(keepingCapacity:true)
             // All atlas coordinates must belong to the same density.
             scale=factor
             glyphs.removeAll(keepingCapacity:true)
@@ -373,20 +539,59 @@ final class Renderer {
         icon("light-\(pixels)-\(id)-"+mode,x,y,size)
     }
     func icon(_ name: String,_ x: Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1) {
-        let name=desktopIconsStyle[name] ?? name
+        if let worn=desktopIconsStyle[name] {face(worn,x,y,size,color,alpha,dark:dark)}
+        else {picture(name,x,y,size,color,alpha)}
+    }
+    /// The icon of a role in its style. Only the 40 roles have one, never a sign or a control.
+    func face(_ worn:IconFace,_ x:Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1,dark night:Bool) {
+        let s=worn.finish.style(dark:night)
+        guard s != IconStyle(),rotation.w==0,let uv=tile(worn.asset) else {picture(worn.asset,x,y,size,color,alpha);return}
+        let side=s.hasPlate ? max(2,size*46/100*2):max(2,size*s.size/100)
+        let b=Box(x-side/2,y-side/2,side,side)
+        let radius=s.shape == .circle ? side/2:s.shape == .square ? max(1,side/16):side*225/1000
+        func art(_ box:Box,_ shade:V,_ single:Float) {
+            stream.append(Quad(rect:box.vector,tint:shade,uv:uv,
+                               params:V(s.hasPlate ? Float(radius):0,9,single,Float(size*s.size/100)/Float(side)),clip:clip.vector))
+        }
+        if s.shadow != .none && size>=20 {
+            let deep:Float=s.shadow == .strong ? 1:0.5
+            // Without a background the shape itself is empty, so the shadow is that of the artwork.
+            if s.background != "none" {rect(b.inset(-32).offset(0,max(1,size/26)),0,radius,0.3*deep*alpha,-3)}
+            else {for n in 1...3 {art(b.offset(0,n*max(1,size/48)),V(0,0,0,0.16*deep*alpha),-1)}}
+        }
+        if let plate=IconStyle.rgb(s.background,accent:tint) {rect(b,plate,radius,alpha)}
+        art(b,V(1,1,1,alpha),IconStyle.rgb(s.tint,accent:tint).map{Float($0)} ?? -1)
+    }
+    private func tile(_ name:String)->V? {
         if images[name]==nil {
             var w:Int32=0,h:Int32=0
-            if let data=load_png("icons/"+name+".png",&w,&h) {
+            if let data=load_png((isShared(name) ? "/run/applications/icons/":"icons/")+name+".png",&w,&h) {
+                // One-colour signs: what is empty must not darken the edges when the texture is made smaller.
+                if name.hasPrefix("pk-") {
+                    data.withMemoryRebound(to:UInt32.self,capacity:Int(w*h)) {p in for i in 0..<Int(w*h) where p[i]>>24==0 {p[i]=0xffffff}}
+                }
                 images[name]=upload(Int(w),Int(h),data)
                 free(data)
-            } else if name != "portal" { icon("portal",x,y,size); return }
+            }
         }
-        if let uv=images[name] { rect(Box(x-size/2,y-size/2,size,size),color,0,alpha,1,uv) }
+        return images[name]
+    }
+    /// The artwork as it is.
+    func picture(_ name:String,_ x:Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1) {
+        guard let uv=tile(name) else {
+            if name != "portal" {picture("portal",x,y,size)}
+            return
+        }
+        do { rect(Box(x-size/2,y-size/2,size,size),color,0,alpha,1,uv) }
+    }
+    /// A drawing of About, made for exactly this size at both densities.
+    func sketch(_ name:String,_ b:Box,_ color:Int=0xffffff) {
+        if let uv=tile("pk-about-"+name+"-"+String(min(2,scale))) {rect(b,color,0,1,1,uv)}
     }
     private func letter(_ c:Unicode.Scalar,_ size:Int,_ face:Typeface)->Letter {
         let key=(UInt64(size*32+Int(face.rawValue))<<32)+UInt64(c.value)
         if let cached=glyphs[key] { return cached }
-        if glyphs.count>=3000 && c.value != 63 { return letter("?",size,face) }
+        if glyphs.count>=6000 && c.value != 63 { crowd();return letter("?",size,face) }
         let g=glyph(c.value,Int32(size),face.rawValue)
         let n=Int(g.width*g.height)
         var uv=V.zero
@@ -395,22 +600,50 @@ final class Renderer {
             for i in 0..<n { data[i] |= UInt32(bitmap[i])<<24 }
             uv=data.withUnsafeBytes { upload(Int(g.width),Int(g.height),$0.baseAddress!) }
         }
-        let item=Letter(tile:uv,x:Int(g.left),y:Int(g.top),width:Int(g.width),height:Int(g.height),advance:Int(g.advance))
-        glyphs[key]=item
+        let item=Letter(tile:uv,x:Int(g.left),y:Int(g.top),width:n>0 && uv == .zero ? 0:Int(g.width),height:Int(g.height),advance:Int(g.advance))
+        if n==0 || uv != .zero {glyphs[key]=item}
         return item
+    }
+    private func picture(_ c:Character,_ size:Int)->Letter? {
+        let key=EmojiKey(text:c,size:size)
+        if let known=pictures[key] {return known}
+        let codes=c.unicodeScalars.map{$0.value},index=emoji_index(codes,Int32(codes.count))
+        let g=index==0 ? Glyph():emoji_glyph(index,Int32(size))
+        guard let pixels=g.pixels else {pictures[key]=Letter?.none;return nil}
+        defer {free(pixels)}
+        let uv=upload(Int(g.width),Int(g.height),pixels)
+        let item=Letter(tile:uv,x:Int(g.left),y:Int(g.top),width:uv == .zero ? 0:Int(g.width),height:Int(g.height),advance:Int(g.advance))
+        if uv != .zero {pictures[key]=item}
+        return item
+    }
+    func hasPicture(_ c:Character)->Bool {
+        let codes=c.unicodeScalars.map{$0.value}
+        return emoji_index(codes,Int32(codes.count)) != 0
+    }
+    /// The parts of one visible character: a single picture, or a letter with its marks.
+    private func parts(_ c:Character,_ size:Int,_ face:Typeface,_ body:(Letter,Bool)->Void) {
+        if TextCluster.isEmoji(c),let whole=picture(c,size) {body(whole,true);return}
+        for s in c.unicodeScalars where s.value != 0xfe0f && s.value != 0xfe0e && s.value != 0x200d {body(letter(s,size,face),false)}
+    }
+    private func plain(_ string:String)->Bool {string.utf8.allSatisfy{$0<0x80}}
+    private func advance(_ c:Character,_ size:Int,_ face:Typeface)->Int {
+        var n=0
+        parts(c,size,face){item,_ in n+=item.advance-(size>=40 ? 1:0)}
+        return n
     }
     func measure(_ string:String,_ size:Int,_ bold:Bool=false,face:Typeface?=nil)->Int {
         let font=face ?? (bold ? (size>=22 ? .display:.semibold):.regular)
-        return string.unicodeScalars.reduce(0) { $0+letter($1,size,font).advance-(size>=40 ? 1:0) }
+        if plain(string) {return string.unicodeScalars.reduce(0) { $0+letter($1,size,font).advance-(size>=40 ? 1:0) }}
+        return string.reduce(0) {$0+advance($1,size,font)}
     }
     func fitted(_ string:String,_ width:Int,_ size:Int,face:Typeface = .regular)->String {
         guard measure(string,size,face:face)>width else {return string}
         var room=width-measure("…",size,face:face)
         var result=""
-        for c in string.unicodeScalars {
-            room-=letter(c,size,face).advance
+        for c in string {
+            room-=advance(c,size,face)
             if room<0 {break}
-            result.unicodeScalars.append(c)
+            result.append(c)
         }
         return result+"…"
     }
@@ -419,23 +652,28 @@ final class Renderer {
         let font=face ?? (bold ? (size>=22 ? .display:.semibold):.regular)
         var left=x
         if center {
-            var width=0
-            for c in string.unicodeScalars {
-                width+=letter(c,size,font).advance
-                if width>=limit { break }
-            }
-            left-=min(width,limit)/2
+            left-=min(measure(string,size,face:font),limit)/2
         }
         let edge=left+limit
-        for c in string.unicodeScalars {
-            let item=letter(c,size,font)
-            if left+item.advance>edge { break }
+        func put(_ item:Letter,_ colored:Bool) {
             if item.width>0 {
                 let origin=V(Float(left),Float(y+size*3/8),0,0)
                 let bitmap=V(Float(item.x),Float(-item.y),Float(item.width),Float(item.height))
-                quad(origin+bitmap/Float(scale),color,0,alpha,1,item.tile)
+                quad(origin+bitmap/Float(scale),colored ? 0xffffff:color,0,alpha,1,item.tile)
             }
             left+=item.advance-(size>=40 ? 1:0)
+        }
+        if plain(string) {
+            for c in string.unicodeScalars {
+                let item=letter(c,size,font)
+                if left+item.advance>edge { break }
+                put(item,false)
+            }
+            return
+        }
+        for c in string {
+            if left+advance(c,size,font)>edge { break }
+            parts(c,size,font,put)
         }
     }
     func flush(_ w:Int,_ h:Int) {
@@ -449,5 +687,137 @@ final class Renderer {
         stream.removeAll(keepingCapacity:true)
         readCapture()
         present()
+    }
+}
+
+// Keep the last submitted window primitives for dismissal. No framebuffer
+// readback, saved pixels or extra draws of a closed app are needed.
+private struct WindowLayer {
+    let box:Box,zoomed:Bool,items:[Quad],dockID:String
+    var motion:WindowMotion?
+}
+extension Renderer {
+    private func compact(_ b:Box)->V {
+        let dx=max(1,b.w/29),dy=max(1,b.h/29)
+        return b.child(dx,dy+9,b.w-2*dx,b.h-2*dy).vector
+    }
+    private func dockTarget(_ id:String,_ b:Box)->V {
+        let tile=previousDock[id] ?? Box(width/2-20,height-45,40,40)
+        let w=Float(max(16,tile.w)),h=w*Float(b.h)/Float(max(1,b.w))
+        return V(Float(tile.cx)-w/2,Float(tile.cy)-h/2,w,h)
+    }
+    private func transform(_ range:Range<Int>,_ box:Box,_ to:V,_ alpha:Float) {
+        let sx=to.z/Float(max(1,box.w)),sy=to.w/Float(max(1,box.h))
+        let scale=V(sx,sy,sx,sy),delta=V(to.x-Float(box.x)*sx,to.y-Float(box.y)*sy,0,0)
+        for i in range {
+            let q=stream[i]
+            var tint=q.tint,params=q.params
+            tint.w*=alpha
+            params.x*=min(sx,sy)
+            stream[i]=Quad(rect:q.rect*scale+delta,tint:tint,uv:q.uv,params:params,clip:q.clip*scale+delta)
+        }
+    }
+    func rememberDock() {
+        previousDock.removeAll(keepingCapacity:true)
+        for (box,id) in dockItems {previousDock[id]=box}
+    }
+    /// All windows side by side. They are drawn live, as everywhere, and only their primitives are moved.
+    func drawOverview() {
+        let now=frame_time(),animate = !on("reduceMotion") && !on("lowPower")
+        let ids=overviewWindows(),area=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide).inset(34)
+        let boxes=ids.map{windowBox($0)!},layout=OverviewLayout(boxes,in:area)
+        let first=shownPlaces==nil
+        if first {overviewBegan=now;overviewFrom=[:];departing.removeAll()}
+        let px=pointerX,py=pointerY,oldPage=page
+        // Nothing inside a small window reacts to the pointer.
+        pointerX = -10000;pointerY = -10000
+        var shown=[String:V]()
+        for (i,id) in ids.enumerated() {
+            let b=boxes[i],start=stream.count,to=layout.places[i].vector
+            drawing=id;maxScroll=0
+            drawWindow(id)
+            let begin=overviewFrom[id] ?? (stack.contains(id) ? b.vector:dockTarget(appID(id),b))
+            overviewFrom[id]=begin
+            let original=Array(stream[start...])
+            let v=WindowMotion(begin,to,at:overviewBegan,duration:animate ? 0.26:0,fadeFrom:stack.contains(id) ? 1:0).sample(now)
+            transform(start..<stream.count,b,v.bounds,v.alpha)
+            shown[id]=v.bounds
+            if !v.done {dirty()}
+            layers[id]=WindowLayer(box:b,zoomed:expanded.contains(id),items:original,dockID:appID(id),motion:nil)
+        }
+        drawing="";pointerX=px;pointerY=py;page=oldPage;maxScroll=0
+        textAreas.removeAll(keepingCapacity:true);pictureAreas.removeAll(keepingCapacity:true)
+        fileAreas.removeAll(keepingCapacity:true);desktopAreas.removeAll(keepingCapacity:true);dropAreas.removeAll(keepingCapacity:true)
+        shownPlaces=shown
+        overviewPlaces=zip(ids,layout.places).map{($0,$1)}
+        previousStack=stack;previousStash=stashed
+    }
+    func drawWindows() {
+        let now=frame_time()
+        let animate = !on("reduceMotion") && !on("lowPower")
+        if let shown=shownPlaces {
+            for (id,place) in shown {
+                if stack.contains(id),let b=windowBox(id) {layers[id]?.motion=WindowMotion(place,b.vector,at:now,duration:0.22)}
+                else {layers[id]=nil}
+            }
+            shownPlaces=nil;overviewPlaces=[]
+        }
+        if !animate || motionScale != scale {
+            departing.removeAll()
+            layers.removeAll()
+            motionScale=scale
+        }
+        for id in previousStack where !stack.contains(id) {
+            guard var layer=layers.removeValue(forKey:id),animate else {continue}
+            let minimized=stashed.contains(id)
+            let end=minimized ? dockTarget(layer.dockID,layer.box):compact(layer.box)
+            let current=layer.motion?.sample(now)
+            layer.motion=WindowMotion(current?.bounds ?? layer.box.vector,end,at:now,
+                                      duration:minimized ? 0.24:0.15,fadeFrom:current?.alpha ?? 1,fadeTo:0)
+            departing.append((id,layer))
+        }
+        for id in stack {
+            drawing=id
+            maxScroll=0
+            let start=stream.count,firstHit=hits.count
+            drawWindow(id)
+            guard animate,let b=windowBox(id),b.w>0,b.h>0 else {continue}
+            let zoomed=expanded.contains(id),old=layers[id]
+            let bounds=b.vector
+            var motion=old?.motion
+            if old==nil {
+                let reversing=departing.first{$0.0==id}?.1.motion?.sample(now)
+                departing.removeAll{$0.0==id}
+                let restore=previousStash.contains(id)
+                let from=reversing?.bounds ?? (restore ? dockTarget(appID(id),b):compact(b))
+                motion=WindowMotion(from,bounds,at:now,duration:restore ? 0.25:0.18,
+                                    fadeFrom:reversing?.alpha ?? (restore ? 0.15:0.35))
+            } else if let old=old,old.zoomed != zoomed {
+                let current=old.motion?.sample(now)
+                motion=WindowMotion(current?.bounds ?? old.box.vector,bounds,at:now,duration:0.22,
+                                    fadeFrom:current?.alpha ?? 1)
+            } else if old?.box != b {motion=nil}
+            let range=start..<stream.count
+            let original=Array(stream[range])
+            if let value=motion?.sample(now),!value.done {
+                transform(range,b,value.bounds,value.alpha)
+                // Never activate a button at its invisible final position.
+                hits.removeSubrange(firstHit...)
+                let r=value.bounds
+                button(Box(Int(r.x),Int(r.y),Int(r.z),Int(r.w))){}
+                dirty()
+            } else {motion=nil}
+            layers[id]=WindowLayer(box:b,zoomed:zoomed,items:original,dockID:appID(id),motion:motion)
+        }
+        drawing=""
+        departing.removeAll{$0.1.motion?.sample(now).done != false}
+        for (_,layer) in departing {
+            guard let value=layer.motion?.sample(now) else {continue}
+            let start=stream.count
+            stream+=layer.items
+            transform(start..<stream.count,layer.box,value.bounds,value.alpha)
+            dirty()
+        }
+        previousStack=stack;previousStash=stashed
     }
 }

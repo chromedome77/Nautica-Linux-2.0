@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Pacific GNOME Desktop
+Type=Application
+Comment=Open a separate GNOME window with Terminal, Files and Firefox
+Exec=/usr/bin/pacific-native gnome
+TryExec=/usr/bin/gnome-shell
+Icon=org.gnome.Terminal
+Terminal=false
+Categories=System;
+Keywords=Linux;Codex;Nautilus;Firefox;

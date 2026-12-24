@@ -1,0 +1,167 @@
+#!/usr/bin/python3 -I
+"""The applications that Pacific-Hybrid shows, for Native's Applications. Nothing is copied: the launchers stay where they are.
+
+    shared_apps.py list [FOLDER]    is a short helper of its own: one line of JSON for each app, and its icon into FOLDER
+    shared_apps.py stay DIR ARGV    runs one app and waits for all that it started, as many launchers return at once
+
+app_service.py asks, keeps the approvals and starts them. The Native session only ever sees a made-up number, a title and a picture.
+"""
+import ctypes
+from dataclasses import dataclass
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+
+SHELL = "/usr/lib/pacific-shell"
+DESKTOP = "Pacific:wlroots"         # as in Hybrid: launchers are hidden, and browsers find their saved passwords, by this name
+MOST = 400
+# Native has these as views, or app_service.py knows them by name.
+KNOWN = frozenset("local.pacific."+n for n in ("About","Activity","Assistant","Calculator","Console","Disks","FilePanel","Finder",
+    "IconPreview","ImageCapture","Keychain","Pictures","Player","Preview","QuickLookFiles","Settings","Stickies","Swift",
+    "SystemInformation","Terminal","TextEdit")) | {"steam","blender","mpv","org.pacific.WebBrowser","local.swift.CitrixDesk"}
+# These act on the desktop around them, which here would be the app's own small one.
+SESSION = frozenset(("labwc","gtklock","swaylock","footclient","gammastep","gammastep-indicator","wdisplays","wslg-screenshot","wslg-launcher"))
+
+
+def search(home):
+    return ":".join(("/usr/local/bin","/usr/bin",f"{home}/.local/bin",f"{home}/.nix-profile/bin","/nix/var/nix/profiles/default/bin"))
+
+
+def words(line):
+    """The command of a launcher, without the places for files. Raises ValueError for one that can't be read."""
+    found = []
+    for word in shlex.split(line):
+        if re.fullmatch("%[a-zA-Z]",word):
+            continue
+        found.append(re.sub("%(.)",lambda m:"%" if m[1] == "%" else "",word))
+    if not found or not found[0] or any("\0" in w or "\n" in w for w in found):
+        raise ValueError
+    return found
+
+
+def offered(name, argv, terminal=False):
+    """Whether Native lists it. Commands for a terminal, session tools and whatever starts Native again are left out."""
+    if terminal or name in KNOWN or name.startswith("local.pacific.Native") or name == "local.app.OpenNative":
+        return False
+    program = Path(argv[0]).name
+    if program in SESSION or (program == "foot" and "--server" in argv):
+        return False
+    return not any(Path(w).name == "pacific-native" or w.endswith("/native/start.py") for w in argv)
+
+
+def title(text):
+    return " ".join("".join(c if c.isprintable() else " " for c in text).split())[:64]
+
+
+@dataclass(frozen=True)
+class Shared:
+    launcher: str
+    name: str
+    argv: tuple
+    folder: str
+    swift = False
+    part = ()
+    x11 = True
+
+    @property
+    def key(self):
+        return "shared-"+hashlib.sha256(self.launcher.encode()).hexdigest()[:16]
+
+    @property
+    def grant(self):
+        """An approval is for this launcher and this command. When either changes, Native asks again."""
+        return hashlib.sha256(json.dumps([self.launcher,self.argv,self.folder]).encode()).hexdigest()
+
+    @property
+    def full(self):
+        return any(w.startswith("steam://rungameid/") for w in self.argv)
+
+
+def read(data):
+    """The helper's answer. What doesn't fit is left out."""
+    found = {}
+    for line in data.decode("utf-8").splitlines()[:MOST]:
+        row = json.loads(line)
+        app = Shared(row["launcher"],row["name"],tuple(row["argv"]),row["folder"])
+        if (all(isinstance(v,str) for v in (app.launcher,app.name,app.folder,*app.argv)) and app.argv and app.name == title(app.name) != ""
+                and len(app.launcher) <= 200 and os.path.isabs(app.argv[0]) and os.path.isabs(app.folder)):
+            found.setdefault(app.key,app)
+    return found
+
+
+def scan(home, icons=None):
+    """All of them by number. Without Pacific Shell there are none."""
+    from app_service import interpreter, trusted
+    from safety import output
+    try:
+        trusted(SHELL+"/pacificshell/apps.py",False)
+        args = [interpreter(),"-I","-B",str(Path(__file__).resolve()),"list"]+([str(icons)] if icons else [])
+        env = {k:os.environ[k] for k in ("LANG","XDG_RUNTIME_DIR","WAYLAND_DISPLAY","XDG_DATA_DIRS") if k in os.environ}
+        return read(output(args,timeout=5,env={**env,"HOME":str(home),"PATH":search(home),"XDG_CURRENT_DESKTOP":DESKTOP}))
+    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
+        return {}
+
+
+def surroundings(home):
+    """What Hybrid's own session gives its apps."""
+    env = {"PATH":search(home),"XDG_CURRENT_DESKTOP":DESKTOP,"MOZ_ENABLE_WAYLAND":"1","ELECTRON_OZONE_PLATFORM_HINT":"auto",
+           "QT_QPA_PLATFORM":"wayland;xcb","QT_QPA_PLATFORMTHEME":"gtk3","XCURSOR_THEME":"Pacific","XCURSOR_SIZE":"24"}
+    env.update({k:os.environ[k] for k in ("LANG","XDG_DATA_DIRS") if k in os.environ})
+    return env
+
+
+def listing(folder):
+    sys.path.insert(0,SHELL)
+    import gi
+    gi.require_version("Gtk","3.0")
+    import pacifickit                               # noqa: F401  (picks the versions of the libraries)
+    from pacificshell import apps
+    from gi.repository import Gio, GLib, Gtk
+    theme = Gtk.IconTheme.get_default() or Gtk.IconTheme.new()
+    here = apps.Apps()
+    for shown, name, info in here.shown():
+        try:
+            argv = words(info.get_commandline() or "")
+            if not offered(name,argv,info.get_boolean("Terminal")):
+                continue
+            argv[0] = shutil.which(argv[0])
+            home = os.environ["HOME"]
+            place = info.get_string("Path") or home
+            app = Shared(name,title(shown),tuple(argv),place if os.path.isdir(place) else home)
+            if not argv[0]:
+                continue
+        except ValueError:
+            continue
+        print(json.dumps({"launcher":app.launcher,"name":app.name,"argv":app.argv,"folder":app.folder}))
+        for icon in (here.icon(name),Gio.ThemedIcon.new("application-x-executable")) if folder else ():
+            found = theme.lookup_by_gicon_for_scale(icon,96,1,Gtk.IconLookupFlags.FORCE_SIZE)
+            try:
+                picture = found.load_icon()
+                if max(picture.get_width(),picture.get_height()) <= 256:
+                    picture.savev(f"{folder}/{app.key}.part","png",[],[])
+                    os.replace(f"{folder}/{app.key}.part",f"{folder}/{app.key}.png")
+                    break
+            except (GLib.Error,AttributeError):
+                continue
+
+
+def stay(folder, argv):
+    ctypes.CDLL(None).prctl(36,1,0,0,0)             # what the app leaves behind becomes ours
+    try:
+        subprocess.Popen(argv,cwd=folder)
+        while True:
+            os.wait()
+    except ChildProcessError:
+        return 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["stay"]:
+        sys.exit(stay(sys.argv[2],sys.argv[3:]))
+    listing(sys.argv[2] if len(sys.argv) > 2 else None)

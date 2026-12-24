@@ -11,7 +11,7 @@ extension Editor {
         if next == .html {
             if sourceBuffer==nil || renderRevision != buffer.revision {
                 let markup=RichText.encode(buffer)
-                guard markup.utf8.count<=NativeVolume.limit else {message="HTML source exceeds 256 KiB.";return}
+                guard markup.utf8.count<=NativeVolume.limit else {complain("HTML source exceeds 256 KiB.");return}
                 sourceBuffer=TextBuffer(markup)
             }
             guard let source=sourceBuffer else {return}
@@ -20,7 +20,7 @@ extension Editor {
         } else if mode == .html {
             if rendered==nil || htmlRevision != buffer.revision {
                 guard let doc=RichText.decode(buffer.text) else {
-                    message="Unsupported markup. Edit the HTML source to continue.";return
+                    complain("Unsupported markup. Edit the HTML source to continue.");return
                 }
                 rendered=doc
             }

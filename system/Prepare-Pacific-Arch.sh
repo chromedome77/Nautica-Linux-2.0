@@ -81,7 +81,7 @@ for file in ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png \
             Info.plist /usr/share/fonts/inter/Inter.ttc; do
     [[ -r $file ]] || fail "Missing input $file"
 done
-pkg-config --exists wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg xkbcommon libseccomp
+pkg-config --exists wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg xkbcommon libseccomp vterm libpipewire-0.3
 python3 -IB -c 'import cairo, dbus, xml.etree.ElementTree as xml; xml.parse("labwc/rc.xml")'
 check_entry pacific-native-session.desktop
 work=$(mktemp -d)

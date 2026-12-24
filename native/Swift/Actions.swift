@@ -6,7 +6,8 @@ func dockMenu()->[String] {
     let id=dockTarget
     var rows=["Open"]
     if id=="downloads" {return ["Open in Finder","-","Fan","Grid","List"]}
-    if id=="trash" {return rows}
+    if id=="trash" {return rows+["-","Empty Trash…"]}
+    if id=="stickies" {rows += ["New Note","-"]}
     if id=="files" {rows += ["New Tab","-","Go to Folder…","Connect to Server…","-"]}
     if let index=pins.firstIndex(of:id) {
         if id != "files" && id != "launcher" {rows.append("Remove from Dock")}
@@ -16,6 +17,7 @@ func dockMenu()->[String] {
     let window=id=="textedit" ? frontEditor ?? id:id
     if stack.contains(window) {rows+=["-","Minimize","Close Window"]}
     else if stashed.contains(window) {rows+=["-","Close Window"]}
+    if id=="stickies" && (stack+stashed).contains(where:isSticky) {rows+=["-","Hide","Quit"]}
     return rows
 }
 func dockAction(_ row:String) {
@@ -23,6 +25,10 @@ func dockAction(_ row:String) {
     guard dockMenu().contains(row) else {return}
     switch row {
     case "Open in Finder":navigate("Downloads")
+    case "Empty Trash…":emptyTrash()
+    case "New Note":newSticky()
+    case "Hide":hideStickies()
+    case "Quit":quitStickies()
     case "New Tab":newTab(folder)
     case "Go to Folder…":folderPrompt()
     case "Connect to Server…":serverDialog()
@@ -31,7 +37,7 @@ func dockAction(_ row:String) {
         if id=="downloads" || id=="trash" {navigate(id=="downloads" ? "Downloads":"Trash")}
         else {select(id=="launcher" ? launcher:app(id))}
     case "Keep in Dock":pins.append(id)
-    case "Remove from Dock":pins.removeAll{$0==id}
+    case "Remove from Dock":pins.removeAll{$0==id};hear(.poof)
     case "Move Left","Move Right":
         if let i=pins.firstIndex(of:id) {pins.swapAt(i,i+(row=="Move Left" ? -1:1))}
     case "Minimize","Close Window":closePage(id=="textedit" ? frontEditor ?? id:id,row=="Minimize")
@@ -40,8 +46,12 @@ func dockAction(_ row:String) {
 }
 
 func shortcut(_ key:Int32)->Bool {
-    guard overlay.isEmpty else {return false}
     let shift=shift_pressed() != 0
+    if page=="imagecapture" && pending==nil && cameraShortcut(key,shift) {return true}
+    if iconShortcut(key,shift) {return true}
+    if page=="activity" && pending==nil && activityShortcut(key,shift) {return true}
+    if page=="preview" && pending==nil && previewShortcut(key,shift) {return true}
+    guard overlay.isEmpty else {return false}
     if shift {
         switch key {
         case 35,51:scheduleCapture(false);return true
@@ -51,6 +61,7 @@ func shortcut(_ key:Int32)->Bool {
         }
     }
     if page=="assistant" && (key==118 || key==99 || key==110) {assistantShortcut(key);return true}
+    if isSticky(page) {return stickyShortcut(key,shift)}
     if isEditor(page) {
         switch key {
         case 98,105,117:editor.format(key==98 ? 1:key==105 ? 2:4)
@@ -75,19 +86,17 @@ func shortcut(_ key:Int32)->Bool {
         case 116:newTab(folder)
         case 119:if page=="files" {closeTab()}
         case 107:serverDialog()
-        case 118:pasteDocument(page.isEmpty ? "Desktop":folder)
-        case 105:inspect(selectedItem.isEmpty ? (page.isEmpty ? "Desktop":folderKey(folder)):selectedItem)
+        case _ where fileShortcut(key,shift):break
+        case 105:inspect(chosenItem.isEmpty ? (page.isEmpty ? "Desktop":folderKey(folder)):chosenItem)
         case 106:popup("options")
         case 103:folderPrompt()
         case 91:folderStep(-1)
         case 93:folderStep(1)
         case 0xff52:navigate(ancestors().dropLast().last ?? "home")
         case 110:if shift {newFolder(destination)} else {editDocument(in:destination)}
-        case 100:fileAction("Duplicate",selectedItem)
-        case 0xff08:fileAction("Move to Trash",selectedItem)
-        case 111:if selectedItem.isEmpty {navigate("Documents")} else {enterFolder(selectedItem)}
+        case 111:if chosenKeys.isEmpty {navigate("Documents")} else {openFiles(chosenKeys)}
         case 49...52:setView(Int(key)-49)
-        case 121:if canPreview(selectedItem) {quickLook(selectedItem)}
+        case 121:if canPreview(chosenItem) {quickLook(chosenItem)}
         case 114:refreshNativeFiles()
         default:return false
         }
@@ -99,21 +108,25 @@ func shortcut(_ key:Int32)->Bool {
 func disabledAction(_ menu:String,_ row:String)->Bool {
     if menu=="sort" && ["Date Created","Date Added"].contains(row) {return true}
     if ["App Store…","Sleep","Restart…","Shut Down…","Lock Screen"].contains(row) {return true}
+    if row=="Empty Trash…" {return !trashFull}
     if menu=="dockItem" || menu=="item" || menu=="recent" {return false}
     if page.isEmpty && ["Minimize","Zoom","Close Window","Hide","Force Quit…"].contains(row) {return true}
     if menu=="Edit" {
-        if !isEditor(page) {return true}
+        if !isText(page) || stickies[page]?.note.collapsed==true {return true}
         switch row {
         case "Undo":return !editor.buffer.canUndo
         case "Redo":return !editor.buffer.canRedo
         case "Cut","Copy":return editor.buffer.selection.isEmpty
         case "Select All":return editor.buffer.chars.isEmpty
         case "Paste":return pasteboard.isEmpty
+        case "Find…":return isSticky(page)
         default:return false
         }
     }
     if row=="Recent Items" {return recentKeys.isEmpty}
-    if row=="Open" {return selectedItem.isEmpty}
-    if row=="Quick Look" {return !canPreview(selectedItem)}
+    if row=="Open" {return chosenKeys.isEmpty}
+    if row=="Rename…" {return filePaths(chosenKeys).count != 1}
+    if row=="Duplicate" || row=="Move to Trash" {return !filePaths(chosenKeys).contains{!$0.hasPrefix("Trash/")}}
+    if row=="Quick Look" {return !canPreview(chosenItem)}
     return false
 }

@@ -1,7 +1,7 @@
 import PacificNativeKit
 import Glibc
 
-private var preference=""
+private var preference="",choiceList=[(String,String)](),chosen=""
 private let controls=[("Position","notification_corner",119),("Size","notification_size",95),("Stay on the screen","notification_seconds",134)]
 private func noticeSwitch(_ row:Box,_ label:String,_ key:String){
     let track=row.child(row.w-45,(row.h-16)/2,32,16)
@@ -16,6 +16,18 @@ private func noticeSwitch(_ row:Box,_ label:String,_ key:String){
 private func noticeIcon(_ x:Int,_ y:Int,_ size:Int) {
     gpu.rect(Box(x-size/2,y-size/2,size,size),0xff3b30,size/4)
     gpu.icon("pref-notifications",x,y,size*64/100)
+}
+/// A setting with a button that opens the list of its choices.
+func choiceRow(_ title:String,_ key:String,_ w:Int,_ value:String,_ list:[(String,String)])->PrefRow {
+    {row in
+        let hit=row.child(row.w-w-13,(row.h-24)/2,w,24)
+        gpu.text(title,row.x+13,row.cy,13,ink)
+        let over=button(hit){preference=key;choiceList=list;chosen=value;popup("notificationChoice",hit.right,hit.cy)}
+        card(hit,5,colors.key.rgb,colors.keyline.rgb)
+        if over {gpu.rect(hit,ink,5,0.06)}
+        gpu.text(list.first{$0.0==value}?.1 ?? "",hit.x+12,hit.cy,13,ink)
+        symbol("down",hit.right-15,hit.cy,13,ink)
+    }
 }
 func notificationPane(_ area:Box) {
     settingsScroll(area,820){b in
@@ -52,7 +64,7 @@ func notificationPane(_ area:Box) {
                 let label=NotificationLayout.choices[key]?.first(where:{$0.0==prefs[key]})?.1 ?? "Automatic"
                 let hit=row.child(row.w-w-13,11,w,24)
                 gpu.text(title,row.x+13,row.cy,13,ink)
-                let over=button(hit){preference=key;popup("notificationChoice",hit.right,hit.cy)}
+                let over=button(hit){preference=key;choiceList=NotificationLayout.choices[key] ?? [];chosen=prefs[key] ?? "";popup("notificationChoice",hit.right,hit.cy)}
                 card(hit,5,colors.key.rgb,colors.keyline.rgb)
                 if over {gpu.rect(hit,ink,5,0.06)}
                 gpu.text(label,hit.x+12,hit.cy,13,ink)
@@ -60,11 +72,11 @@ func notificationPane(_ area:Box) {
             } else if i==3 {noticeSwitch(row,"Show the message text","notification_text")}
             else {noticeSwitch(row,"Show buttons","notification_buttons")}
         }
-        gpu.text("Right-click a notification for its settings and hidden buttons.",b.x+6,b.y+569,12,muted)
+        gpu.text("Right-click a notification for its settings, and for its buttons when they are turned off here.",b.x+6,b.y+569,12,muted)
         let calendar=b.child(0,590,b.w,46),quiet=b.child(0,671,b.w,46),center=b.child(0,752,b.w,48)
         for row in [calendar,quiet,center] {card(row,7,tile,colors.s_line.rgb)}
         noticeSwitch(calendar,"Show notifications with the calendar","date_notifications")
-        gpu.text("Click the date in the menu bar. Right-click the date to see notifications at any time.",b.x+6,b.y+650,12,muted)
+        gpu.text("When you click the date in the menu bar. You can always right-click the date to see them.",b.x+6,b.y+650,12,muted)
         noticeSwitch(quiet,"Do Not Disturb","do_not_disturb")
         gpu.text("Notifications still collect in Notification Center, but nothing pops up.",b.x+6,b.y+731,12,muted)
         gpu.text("Notification Center",center.x+13,center.cy,13,ink)
@@ -72,7 +84,7 @@ func notificationPane(_ area:Box) {
     }
 }
 func notificationChoices() {
-    let list=NotificationLayout.choices[preference] ?? []
+    let list=choiceList
     let h=list.count*28+10
     let b=Box(menuX-171,max(34,min(height-h-8,menuY-18)),171,h)
     shadow(b);card(b,9,panel,stroke)
@@ -80,7 +92,7 @@ func notificationChoices() {
         let row=b.child(4,5+i*28,b.w-8,28)
         let over=button(row){prefs[preference]=pair.0;overlay=""}
         if over {gpu.rect(row,tint,5)}
-        if pair.0==prefs[preference] {symbol("check",row.x+12,row.cy,14,over ? 0xffffff:ink)}
+        if pair.0==chosen {symbol("check",row.x+12,row.cy,14,over ? 0xffffff:ink)}
         gpu.text(pair.1,row.x+25,row.cy,13,over ? 0xffffff:ink)
     }
 }
@@ -93,11 +105,12 @@ private var historyNotes=[Notice](),noticeLimit=0
 private var banner:Notice?,expires=0.0,bannerArea=Box(0,0,0,0)
 private var contextNote:Notice?,noticeAreas=[(Box,Notice)]()
 private func dismissBanner(){banner=nil;expires=0;notify_wakeup(0)}
-func postNotice(_ title:String,_ text:String,_ route:String){
+func postNotice(_ title:String,_ text:String,_ route:String,quiet:Bool=false){
     let n=Notice(title:title,body:text,route:route,time:String(cString:clock_text("%H:%M")))
     historyNotes.insert(n,at:0)
     if historyNotes.count>50 {historyNotes.removeLast()}
     if on("do_not_disturb") {dismissBanner();return}
+    if !quiet {hear(.notice)}
     banner=n
     let seconds=Int(prefs["notification_seconds"] ?? "") ?? 0
     expires=seconds<0 ? 0:frame_time()+Double(seconds==0 ? 5:seconds)

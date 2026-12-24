@@ -11,7 +11,7 @@
 	<key>CFBundleExecutable</key>
 	<string>PacificNative</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.3.8</string>
+	<string>0.4.0</string>
 	<key>CFBundleVersion</key>
 	<string>2</string>
 	<key>CFBundleIconFile</key>
@@ -55,6 +55,22 @@
 	<array>
 		<dict>
 			<key>Identifier</key>
+			<string>imagecapture</string>
+			<key>DisplayName</key>
+			<string>Image Capture</string>
+			<key>Icon</key>
+			<string>imagecapture</string>
+		</dict>
+		<dict>
+			<key>Identifier</key>
+			<string>preview</string>
+			<key>DisplayName</key>
+			<string>Preview</string>
+			<key>Icon</key>
+			<string>preview</string>
+		</dict>
+		<dict>
+			<key>Identifier</key>
 			<string>player</string>
 			<key>DisplayName</key>
 			<string>Player</string>
@@ -87,14 +103,6 @@
 		</dict>
 		<dict>
 			<key>Identifier</key>
-			<string>portal</string>
-			<key>DisplayName</key>
-			<string>Compatibility Portal</string>
-			<key>Icon</key>
-			<string>portal</string>
-		</dict>
-		<dict>
-			<key>Identifier</key>
 			<string>terminal</string>
 			<key>DisplayName</key>
 			<string>Terminal</string>
@@ -116,6 +124,14 @@
 			<string>TextEdit</string>
 			<key>Icon</key>
 			<string>textedit</string>
+		</dict>
+		<dict>
+			<key>Identifier</key>
+			<string>stickies</string>
+			<key>DisplayName</key>
+			<string>Stickies</string>
+			<key>Icon</key>
+			<string>stickies</string>
 		</dict>
 		<dict>
 			<key>Identifier</key>
@@ -153,7 +169,7 @@
 			<key>Identifier</key>
 			<string>about</string>
 			<key>DisplayName</key>
-			<string>About LumenOS</string>
+			<string>About Pacific OS</string>
 			<key>Icon</key>
 			<string>about</string>
 		</dict>
@@ -169,7 +185,7 @@
 			<key>Identifier</key>
 			<string>iconpreview</string>
 			<key>DisplayName</key>
-			<string>Icon Preview</string>
+			<string>Icon Studio</string>
 			<key>Icon</key>
 			<string>iconpreview</string>
 		</dict>

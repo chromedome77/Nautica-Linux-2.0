@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 156 156">
+  <defs>
+    <clipPath id="light">
+      <path d="M132 12.5L65 85Q63.5 87 66 87H85Q87 87 85.5 89L22 158H158V0Z"/>
+    </clipPath>
+    <clipPath id="tile"><rect x="10" y="9" width="136" height="138" rx="27"/></clipPath>
+    <g id="face" stroke-linecap="round" fill="none">
+      <path stroke-width="10.5" d="M49 51.5V64.5M112 51.5V64.5"/>
+      <path stroke-width="7.3" d="M42 100C59 120 98 120 116 100"/>
+    </g>
+  </defs>
+  <g clip-path="url(#tile)">
+    <path d="M0 0H134V13L69 85H92L33 148H0Z" fill="#0b0b0b"/>
+    <use href="#face" stroke="#fffaf3"/>
+    <g clip-path="url(#light)">
+      <rect width="156" height="156" fill="#fffaf3"/>
+      <use href="#face" stroke="#0b0b0b"/>
+    </g>
+  </g>
+</svg>

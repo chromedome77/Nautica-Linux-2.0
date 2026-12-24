@@ -12,11 +12,13 @@ import shlex
 import stat
 import subprocess
 import tempfile
+import threading
 import time
 from types import MappingProxyType
 
 from isolation import HERE, display, stop
 from registry import REGISTRY, executable
+import shared_apps
 from safety import bounded_file, audit
 
 
@@ -26,19 +28,45 @@ class Profile:
     program: str
     x11: bool = False
     swift: bool = False
+    part: tuple = ()       # fixed arguments of Pacific's own Python apps
+    needs: str = ""        # a module that this version of Pacific Shell must have
+    bus: bool = False      # the account's session bus: passwords or cameras
+    full: bool = False     # opens full screen, so that games see the display's own size
+
+    @property
+    def grant(self):
+        return " ".join((self.program,*self.part))
 
 
-# Independent of desktop files, MIME associations, autostart and portal commands.
+HYBRID = "/usr/lib/pacific-shell/run.py"
+# Exceptions that a native app has replaced. A saved approval for one means nothing any more.
+RETIRED = frozenset(("hybrid-photoedit",))
+APPS = "/usr/lib/pacific-shell/pacificapps/"
+
+
+def hybrid(name, *part, module="", bus=False):
+    """A GTK app of Pacific Shell. It stays here until Native has a view of its own for it."""
+    return Profile(name, HYBRID, part=part, needs=APPS+(module or part[0])+".py", bus=bus)
+
+
+# Independent of desktop files, MIME associations, autostart and other requests.
 PROFILES = MappingProxyType({
-    "steam": Profile("Steam", "/usr/bin/steam", True),
+    "steam": Profile("Steam", "/usr/bin/steam", True, full=True),
     "blender": Profile("Blender", "/usr/bin/blender"),
     "mpv": Profile("mpv", "/usr/bin/mpv"),
     "browser": Profile("Pacific Browser", "/usr/lib/pacific-browser/PacificBrowser", swift=True),
     "citrix": Profile("Citrix Desk", "Citrix Desk.app/Contents/Linux/Citrix Desk", True, True),
+    "hybrid-photos": hybrid("Photos", "pictures"),
+    "hybrid-imagecapture": hybrid("Image Capture (GTK)", "imagecapture", bus=True),
+    "hybrid-player": hybrid("Video Player", "player"),
+    "hybrid-calculator": hybrid("Full Calculator", "calculator"),
+    "hybrid-disks": hybrid("Disk Utility", "disks"),
+    "hybrid-keychain": hybrid("Keychain Access", "keychain", bus=True),
+    "hybrid-console": hybrid("Console", "console"),
 })
 
 
-def trusted(path):
+def trusted(path, program=True):
     path = Path(path)
     if not path.is_relative_to("/usr") or ".." in path.parts:
         raise PermissionError
@@ -51,12 +79,20 @@ def trusted(path):
         info = parent.lstat()
         if info.st_uid != owner or info.st_mode & 0o022 or stat.S_ISLNK(info.st_mode):
             raise PermissionError
-    if not stat.S_ISREG(path.stat().st_mode) or not os.access(path, os.X_OK):
+    if not stat.S_ISREG(path.stat().st_mode) or not os.access(path, os.X_OK if program else os.R_OK):
         raise PermissionError
     return str(path)
 
 
-def available(home, identifier):
+def interpreter():
+    return trusted(os.path.realpath("/usr/bin/python3"))
+
+
+def available(home, identifier, shared=None):
+    if shared:
+        if not os.access(shared.argv[0],os.X_OK):
+            raise PermissionError
+        return Path(shared.argv[0])
     profile = PROFILES[identifier]
     if profile.x11:
         trusted("/usr/bin/Xwayland")
@@ -73,6 +109,10 @@ def available(home, identifier):
         return path
     if identifier == "steam":
         trusted("/usr/lib/steam/bin_steam.sh")
+    if profile.part:
+        interpreter()
+        trusted(profile.needs, False)
+        return Path(trusted(profile.program, False))
     return Path(trusted(profile.program))
 
 
@@ -116,9 +156,16 @@ def bundle(home, destination=None):
 
 
 class Policy:
+    file, limit = "AppExceptions.plist", 8192
+
     def __init__(self, home):
         self.directory = home/".config/pacific-native"
-        self.path = self.directory/"AppExceptions.plist"
+        self.path = self.directory/self.file
+
+    def valid(self, key, value):
+        if key not in PROFILES or not isinstance(value,str):
+            return False
+        return bool(re.fullmatch("[0-9a-f]{64}",value)) if key=="citrix" else value == PROFILES[key].grant
 
     def check(self):
         info = self.directory.lstat()
@@ -131,20 +178,16 @@ class Policy:
             info = self.path.lstat()
             if info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_nlink != 1:
                 raise PermissionError
-            doc = plistlib.loads(bounded_file(self.path,8192),fmt=plistlib.FMT_BINARY)
+            doc = plistlib.loads(bounded_file(self.path,self.limit),fmt=plistlib.FMT_BINARY)
         except FileNotFoundError:
             return {}
         if not isinstance(doc,dict) or doc.get("Version") != 1 or not isinstance(doc.get("Allowed"),dict):
             raise ValueError
-        for key,value in doc["Allowed"].items():
-            if key not in PROFILES or not isinstance(value,str):
+        allowed = {key:value for key,value in doc["Allowed"].items() if key not in RETIRED}
+        for key,value in allowed.items():
+            if not self.valid(key,value):
                 raise ValueError
-            if key=="citrix":
-                if not re.fullmatch("[0-9a-f]{64}",value):
-                    raise ValueError
-            elif value != PROFILES[key].program:
-                raise ValueError
-        return doc["Allowed"]
+        return allowed
 
     def set(self, identifier, grant):
         self.directory.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -168,23 +211,65 @@ class Policy:
             os.close(fd)
 
 
-def command(identifier, program, runtime, home):
-    profile = PROFILES[identifier]
+class SharedPolicy(Policy):
+    """Hybrid's apps, by launcher name. In a file of its own, so that an older Native can still read the other one."""
+    file, limit = "SharedApps.plist", 128*1024
+
+    def valid(self, key, value):
+        return len(key)<=200 and isinstance(value,str) and bool(re.fullmatch("[0-9a-f]{64}",value))
+
+
+def title(profile):
+    return "Pacific Exception · "+profile.name
+
+
+def fill_screen(profile, env):
+    """Best effort, on another desktop. A login of Native fills the screen already, and has no key to leave full screen."""
+    if not profile.full or os.getenv("PACIFIC_NATIVE_SEAT")=="1":
+        return False
+    try:
+        trusted("/usr/lib/pacific-shell/pacificshell/windows.py",False)
+        args = [interpreter(),"-I",str(HERE/"fullscreen.py"),title(profile)]
+    except OSError:
+        return False
+    env = {key:env[key] for key in ("PATH","HOME","LANG","XDG_RUNTIME_DIR","WAYLAND_DISPLAY")}
+    def ask():
+        try:
+            subprocess.run(args,env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL,timeout=25)
+        except (OSError,subprocess.SubprocessError):
+            pass
+    threading.Thread(target=ask,daemon=True).start()
+    return True
+
+
+def command(identifier, program, runtime, home, shared=None):
+    profile = shared or PROFILES[identifier]
     user = pwd.getpwuid(os.getuid()).pw_name
     # labwc -S starts a single session client in its own Wayland display. The
     # compositor gets no host bus. Its client gets a bus without activation.
-    args = [executable(REGISTRY["dbus"]), "--config-file="+str(HERE/"guest.conf"), "--", str(program)]
+    user_runtime = "/run/user/"+str(os.getuid())
+    start = [interpreter(),"-I",str(program),*profile.part] if profile.part else [str(program)]
+    if shared:
+        # The account's own bus, as in Hybrid: a browser that can't reach the saved keys would lose its sign-ins.
+        start = [interpreter(),"-I","-B",str(HERE/"shared_apps.py"),"stay",shared.folder,*shared.argv]
+    if shared or profile.bus:
+        # Only the app gets this address, not the compositor around it.
+        args = [trusted("/usr/bin/env"), "DBUS_SESSION_BUS_ADDRESS=unix:path="+user_runtime+"/bus", *start]
+    else:
+        args = [executable(REGISTRY["dbus"]), "--config-file="+str(HERE/"guest.conf"), "--", *start]
     if identifier=="mpv":
         args.append("--player-operation-mode=pseudo-gui")
     parent = [executable(REGISTRY["labwc"]),"-C",str(HERE/"labwc"),
-              "-t","Pacific Exception · "+profile.name,"-S",shlex.join(args)]
-    user_runtime = "/run/user/"+str(os.getuid())
+              "-t",title(profile),"-S",shlex.join(args)]
     env = dict(PATH="/usr/bin",HOME=str(home),USER=user,LOGNAME=user,LANG="C.UTF-8",
                XDG_RUNTIME_DIR=str(runtime), XDG_SESSION_TYPE="wayland",
                XDG_CURRENT_DESKTOP="PacificException", WLR_BACKENDS="wayland",
                WLR_WL_OUTPUTS="1", WAYLAND_DISPLAY=display(),
                WLR_XWAYLAND="/usr/bin/Xwayland" if profile.x11 else "/usr/bin/false",
                PIPEWIRE_RUNTIME_DIR=user_runtime,PULSE_SERVER="unix:"+user_runtime+"/pulse/native")
+    if shared:
+        env.update(shared_apps.surroundings(home))
     return parent, env
 
 
@@ -192,9 +277,28 @@ class Controller:
     def __init__(self):
         self.home = Path.home()
         self.policy = Policy(self.home)
+        self.shared_policy = SharedPolicy(self.home)
+        self.shared = {}
+        self.icons = None
         self.children = {}
         self.ticket = None
         self.next_launch = 0
+
+    def open(self, folder):
+        """The channel's folder, which Native reads."""
+        self.icons = folder/"icons"
+        self.icons.mkdir(mode=0o700)
+
+    def look(self, icons=False):
+        self.shared = shared_apps.scan(self.home,self.icons if icons else None)
+
+    def allowed(self, key):
+        """The approval that counts for this app as it is now, or None."""
+        app = self.shared.get(key)
+        if app:
+            grant = self.shared_policy.read().get(app.launcher)
+            return grant if grant == app.grant else None
+        return self.policy.read().get(key)
 
     def timeout(self):
         return 2 if self.children else None
@@ -220,23 +324,25 @@ class Controller:
         if key in self.children:
             return "running"
         self.next_launch = time.monotonic()+3
-        allowed = self.policy.read()
-        if key not in allowed:
+        shared = self.shared.get(key)
+        grant = self.allowed(key)
+        if grant is None:
             raise PermissionError
-        program = available(self.home,key)
+        program = available(self.home,key,shared)
         folder = tempfile.TemporaryDirectory(prefix="pacific-app-",dir=os.environ["XDG_RUNTIME_DIR"])
         try:
             runtime = Path(folder.name)
             if key=="citrix":
-                if allowed[key] != bundle(self.home, runtime):
+                if grant != bundle(self.home, runtime):
                     return "changed"
                 program = runtime/PROFILES[key].program
-            args,env = command(key,program,runtime,self.home)
-            if stopped() or self.policy.read().get(key) != allowed[key]:
+            args,env = command(key,program,runtime,self.home,shared)
+            if stopped() or self.allowed(key) != grant:
                 raise PermissionError
             child = subprocess.Popen(args,cwd=runtime,env=env,stdin=subprocess.DEVNULL,
                                      stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
             self.children[key] = child,folder
+            fill_screen(shared or PROFILES[key],env)
             audit("exception_started")
             return "started"
         finally:
@@ -252,7 +358,10 @@ class Controller:
                 state = "yes" if key in allowed else "no"
             except OSError:
                 state = "missing-allowed" if key in allowed else "missing"
-            rows.append("\t".join((key,profile.name,state,"Swift" if profile.swift else "Linux")))
+            rows.append("\t".join((key,profile.name,state,"Swift" if profile.swift else "Pacific" if profile.part else "Linux")))
+        allowed = self.shared_policy.read()
+        for key,app in self.shared.items():
+            rows.append("\t".join((key,app.name,"yes" if allowed.get(app.launcher) == app.grant else "no","Hybrid")))
         return "\n".join(rows)+"\n"
 
     def handle(self, packet, stopped):
@@ -262,18 +371,27 @@ class Controller:
         ticket,self.ticket = self.ticket,None
         try:
             if packet==b"list":
+                self.look(icons=True)
                 return self.status("refresh")
             fields = packet.decode("ascii").split(" ")
-            if len(fields) not in (2,3) or fields[1] not in PROFILES or stopped():
+            if len(fields) not in (2,3) or (fields[1] not in PROFILES and fields[1] not in self.shared) or stopped():
                 raise PermissionError
             verb,key = fields[:2]
+            shared = self.shared.get(key)
+            if shared and verb != "revoke":
+                self.look()                     # what the launcher says now, not when the list was made
+                if self.shared.get(key) != shared:
+                    return self.status("reviewed")
             if verb=="revoke" and len(fields)==2:
-                self.policy.set(key,None)
+                if shared:
+                    self.shared_policy.set(shared.launcher,None)
+                else:
+                    self.policy.set(key,None)
                 audit("exception_disabled")
                 return self.status("revoked")
             if verb in ("allow","open") and len(fields)==2:
-                available(self.home,key)
-                if (key in self.policy.read()) != (verb=="open"):
+                available(self.home,key,shared)
+                if (self.allowed(key) is not None) != (verb=="open"):
                     raise PermissionError
                 nonce = secrets.token_hex(16)
                 self.ticket = (key,verb,nonce,time.monotonic()+45)
@@ -282,11 +400,14 @@ class Controller:
                     or time.monotonic()>ticket[3] or fields[2]!=ticket[2]):
                 raise PermissionError
             if ticket[1]=="allow":
-                program = available(self.home,key)
-                grant = bundle(self.home) if key=="citrix" else str(program)
+                available(self.home,key,shared)
+                grant = bundle(self.home) if key=="citrix" else (shared or PROFILES[key]).grant
                 if stopped():
                     raise PermissionError
-                self.policy.set(key,grant)
+                if shared:
+                    self.shared_policy.set(shared.launcher,grant)
+                else:
+                    self.policy.set(key,grant)
                 audit("exception_enabled")
                 return self.status("allowed")
             return self.status(self.launch(key,stopped))

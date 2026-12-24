@@ -1,0 +1,633 @@
+import PacificNativeKit
+import Glibc
+
+// MARK: Selection
+
+/// The item that was chosen last. Setting it chooses only this one; choose() keeps several.
+var selectedItem="" {didSet{fileSelection=selectedItem.isEmpty ? []:[selectedItem];selectionAnchor=selectedItem}}
+private(set) var fileSelection=Set<String>()
+private var selectionAnchor="",collapseTo=""
+/// Where the present choice was made: the desktop ("") or Finder.
+var selectionHome=""
+var desktopRows=[String](),desktopPerColumn=1
+func choose(_ keys:Set<String>,lead:String="",anchor:String?=nil) {
+    let start=anchor ?? selectionAnchor
+    selectedItem=keys.contains(lead) ? lead:keys.contains(selectedItem) ? selectedItem:visibleRows.first(where:keys.contains) ?? ""
+    fileSelection=keys
+    selectionAnchor=keys.contains(start) ? start:selectedItem
+}
+private var visibleRows:[String] {page=="files" ? shownKeys:page.isEmpty ? desktopRows:[]}
+/// What an action is for: chosen, and on the screen. An item that a search hides is never moved or deleted.
+var chosenKeys:[String] {visibleRows.filter(fileSelection.contains)}
+var chosenItem:String {let keys=chosenKeys;return keys.contains(selectedItem) ? selectedItem:keys.first ?? ""}
+func targets(_ key:String)->[String] {
+    let keys=chosenKeys
+    return keys.count>1 && keys.contains(key) ? keys:key.isEmpty ? []:[key]
+}
+func selectAllFiles() {choose(Set(visibleRows))}
+func extendSelection(to key:String) {choose(Set(fileRange(visibleRows,selectionAnchor,key)),lead:key,anchor:selectionAnchor)}
+private var held:(more:Bool,range:Bool,option:Bool) {
+    let m=terminal_modifiers()
+    return (m&12 != 0,m&1 != 0,m&2 != 0)
+}
+/// A press on an item. Several that are chosen stay so until the button is let go, because they may be dragged.
+func pressItem(_ key:String) {
+    if focusField=="files" {resultFocus=true}
+    let now=frame_time(),keys=held
+    collapseTo=""
+    if keys.more {
+        var next=fileSelection
+        if next.insert(key).inserted {choose(next,lead:key,anchor:key)} else {next.remove(key);choose(next);return}
+    } else if keys.range && !fileSelection.isEmpty {
+        choose(fileSelection.union(fileRange(visibleRows,selectionAnchor,key)),lead:key,anchor:selectionAnchor)
+    } else if selectedItem==key && now-lastClick<doubleClickTime {lastClick=0;enterFolder(key);return}
+    else if fileSelection.count>1 && fileSelection.contains(key) {collapseTo=key;lastClick=now}
+    else {selectedItem=key;lastClick=now}
+    let grabbed=filePaths(chosenKeys)
+    if !grabbed.isEmpty {fileDrag=FileDrag(paths:grabbed,lead:key,x:pointerX,y:pointerY)}
+}
+
+// MARK: A question with buttons
+
+struct Question {
+    let title:String,detail:String,icon:String,buttons:[String]
+    /// The first button is the one that Return presses, and the last one is for Escape.
+    let tick:String?
+    var ticked=false
+    let answer:(Int,Bool)->Void
+    var destructive:Bool {icon=="trash"}
+}
+var alertQuestion:Question?
+/// Something in front of everything else waits for an answer.
+var asking:Bool {inputSheet != nil || confirmingEdit || alertQuestion != nil}
+func ask(_ title:String,_ detail:String,icon:String="files",_ buttons:[String],tick:String?=nil,_ answer:@escaping (Int,Bool)->Void) {
+    overlay="";alertQuestion=Question(title:title,detail:detail,icon:icon,buttons:buttons,tick:tick,answer:answer);dirty()
+}
+private func reply(_ index:Int) {
+    guard let asked=alertQuestion else {return}
+    alertQuestion=nil;asked.answer(index,asked.ticked);dirty()
+}
+func questionKey(_ key:Int32) {
+    guard let asked=alertQuestion else {return}
+    if key==0xff0d {reply(0)} else if key==0xff1b {reply(asked.buttons.count-1)}
+    else if key==32 && asked.tick != nil {alertQuestion?.ticked.toggle();dirty()}
+}
+/// Where a question belongs: over the middle of Finder, or of the screen.
+private var questionHome:Box {page=="files" ? windowBox("files") ?? full:full}
+/// The words in lines of this width. A single long word is shortened.
+private func lines(_ text:String,_ width:Int,_ size:Int,_ face:Typeface)->[String] {
+    var words=text.split(separator:" ").map(String.init)[...],out=[String]()
+    while !words.isEmpty {
+        var line=words.removeFirst()
+        while let next=words.first,gpu.measure(line+" "+next,size,face:face)<=width {line+=" "+next;words.removeFirst()}
+        out.append(gpu.fitted(line,width,size,face:face))
+    }
+    return out
+}
+private func alertSheet(_ b:Box) {
+    shadow(b,10);gpu.rect(b,colors.alert.rgb,10)
+    gpu.outline(b.inset(-1),11,colors.ring.rgb,colors.ring.opacity)
+}
+/// As in Pacific Shell and macOS 15: 260 points wide, with the symbol, the words and the buttons in the middle.
+func questionView() {
+    guard let asked=alertQuestion else {return}
+    hits.removeAll(keepingCapacity:true)
+    let title=lines(asked.title,228,13,.bold),detail=lines(asked.detail,228,11,.regular)
+    let beside=asked.buttons.count==2 && asked.buttons.allSatisfy{gpu.measure($0,13,face:.medium)+24<=110}
+    let rows=beside ? 1:asked.buttons.count
+    let h=16+64+9+title.count*17+9+detail.count*15+(asked.tick==nil ? 0:29)+15+rows*34-6+16
+    let home=questionHome
+    let b=Box(max(8,min(width-268,home.cx-130)),max(Metric.barHeight+8,min(height-h-8,home.cy-h/2)),260,h)
+    alertSheet(b)
+    let badge=Box(b.cx-32,b.y+16,64,64)
+    gpu.rect(badge,asked.destructive ? 0xff9f0a:tint,16)
+    symbol(asked.destructive ? "alert-warning":"alert-info",badge.cx,badge.cy,38,0xffffff)
+    var y=badge.bottom+9
+    for line in title {gpu.text(line,b.cx,y+8,13,ink,center:true,face:.bold);y+=17}
+    y+=9
+    for line in detail {gpu.text(line,b.cx,y+7,11,ink,center:true);y+=15}
+    if let tick=asked.tick {
+        let w=gpu.measure(tick,13)+22,row=Box(b.cx-w/2,y+9,w,20),box=row.child(0,2,16,16)
+        button(row){alertQuestion?.ticked.toggle()}
+        card(box,4,asked.ticked ? tint:colors.field.rgb,asked.ticked ? tint:colors.keyline.rgb)
+        if asked.ticked {symbol("check",box.cx,box.cy,12,0xffffff)}
+        gpu.text(tick,box.right+6,row.cy,13,ink)
+        y+=29
+    }
+    y+=15
+    for (i,name) in asked.buttons.enumerated() {
+        // Side by side, the default is on the right.
+        let r=beside ? Box(i==0 ? b.cx+4:b.x+16,y,110,28):Box(b.x+16,y+i*34,228,28)
+        let over=button(r){reply(i)},main=i==0 && !asked.destructive
+        if main {gpu.rect(r,tint,6);if over {gpu.rect(r,0xffffff,6,0.08)}}
+        else {gpu.rect(r,ink,6,over ? 0.17:0.13)}
+        gpu.text(name,r.cx,r.cy,13,main ? 0xffffff:i==0 ? (dark ? 0xfc6e67:0xc72b26):ink,center:true,face:.medium)
+    }
+}
+
+// MARK: Work on files
+
+var fileHistory=FileHistory(),trashOrigins=[String:String](),trashFull=false
+var fileClip=(paths:[String](),cut:false)
+func filePaths(_ keys:[String])->[String] {
+    outermost(keys.filter{$0.hasPrefix("local:") || $0.hasPrefix("group:")}.map{String($0.dropFirst(6))})
+}
+private func quoted(_ paths:[String])->String {paths.count==1 ? "“"+NativeVolume.name(paths[0])+"”":"\(paths.count) items"}
+private func fileKey(_ path:String)->String {(volume.isFolder(path) ? "group:":"local:")+path}
+private func inTrash(_ path:String)->Bool {path.hasPrefix("Trash/")}
+/// Files that are open for writing stay where they are.
+private func editing(_ paths:[String])->Bool {
+    guard editors.values.contains(where:{open in paths.contains{open.path==$0 || open.path.hasPrefix($0+"/")}}) else {return false}
+    complain("Close the open document before moving, replacing or renaming it.");return true
+}
+private var working:Bool {
+    if fileJob != nil {complain("Wait until the files are copied, or stop that first.")}
+    return fileJob != nil
+}
+/// The one way for a file to another place. What belongs to it, such as its tags, goes along.
+private func relocate(_ path:String,_ folder:String,_ name:String)->Bool {
+    guard volume.move(path,to:folder,name:name) else {return false}
+    let next=folder+"/"+name
+    FolderTags.move(&itemTags,from:path,to:next)
+    FolderTags.move(&folderSymbols,from:path,to:next)
+    FolderTags.move(&comments,from:path,to:next)
+    FolderTags.move(&lastOpened,from:path,to:next)
+    func moved(_ old:String)->String {old==path ? next:old.hasPrefix(path+"/") ? next+old.dropFirst(path.count):old}
+    if inTrash(next) {favoriteFolders.removeAll{moved($0) != $0}} else {favoriteFolders=favoriteFolders.map(moved)}
+    expandedFolders=Set(expandedFolders.map{$0.hasPrefix("group:") ? "group:"+moved(String($0.dropFirst(6))):$0})
+    fileClip.paths=fileClip.paths.map(moved)
+    let from=NativeVolume.parent(path)=="Trash",to=folder=="Trash"
+    if from {
+        let origin=trashOrigins.removeValue(forKey:NativeVolume.name(path))
+        if to {trashOrigins[name]=origin}
+    } else if to {trashOrigins[name]=path}
+    return true
+}
+/// Gives the place in the Trash.
+private func discard(_ path:String)->String? {
+    let name=volume.unused(NativeVolume.name(path),in:"Trash",directory:volume.isFolder(path))
+    return relocate(path,"Trash",name) ? "Trash/"+name:nil
+}
+private func settled(_ name:String,_ parts:[FilePart],select paths:[String]=[]) {
+    fileHistory.note(FileStep(name,parts))
+    showFiles(paths)
+}
+/// Looks at the folders again and chooses what is new, if it can be seen here.
+private func showFiles(_ paths:[String]) {
+    message=""
+    refreshNativeFiles()
+    if page=="files" {shownKeys=finderItems().map{$0.0}} else if page.isEmpty {desktopRows=desktopItems().map{$0.0}}
+    let keys=Set(paths.map(fileKey)).intersection(visibleRows)
+    choose(keys);dirty()
+}
+/// The folder that Finder shows can be gone after a move.
+func leaveMissingFolder() {
+    guard folder.contains("/"),isLibrary,indexByFolder[folder]==nil,!volume.isFolder(folder) else {return}
+    var up=NativeVolume.parent(folder)
+    while up.contains("/") && !volume.isFolder(up) {up=NativeVolume.parent(up)}
+    tabs.visit(up);scroll=0
+}
+func trashFiles(_ paths:[String]) {
+    let paths=paths.filter{!inTrash($0) && $0.contains("/")}
+    guard !paths.isEmpty,!working,!editing(paths) else {return}
+    var parts=[FilePart](),failed=""
+    for path in paths {
+        if let place=discard(path) {parts.append(.move(path,place))} else {failed=path;break}
+    }
+    if !parts.isEmpty {hear(.trash)}
+    settled("Move of "+quoted(paths)+" to Trash",parts)
+    if !failed.isEmpty {complain("“"+NativeVolume.name(failed)+"” can’t be moved to the Trash.")}
+}
+func putBack(_ paths:[String]) {
+    guard !working else {return}
+    var parts=[FilePart](),back=[String](),problem=""
+    for path in paths where inTrash(path) {
+        let name=NativeVolume.name(path)
+        guard NativeVolume.parent(path)=="Trash",let home=trashOrigins[name] else {
+            problem="The original folder of “"+name+"” isn’t known. Drag it to a folder instead.";break
+        }
+        if volume.exists(home) {problem="Another item named “"+NativeVolume.name(home)+"” is now in its original folder.";break}
+        guard makeFolder(NativeVolume.parent(home)),relocate(path,NativeVolume.parent(home),NativeVolume.name(home)) else {
+            problem="“"+name+"” can’t be put back.";break
+        }
+        parts.append(.move(path,home));back.append(home)
+    }
+    if !parts.isEmpty {hear(.drop)}
+    settled("Put Back of "+quoted(back.isEmpty ? paths:back),parts,select:back)
+    if !problem.isEmpty {complain(problem)}
+}
+private func makeFolder(_ path:String)->Bool {
+    if volume.isFolder(path) {return true}
+    let up=NativeVolume.parent(path)
+    return !up.isEmpty && makeFolder(up) && volume.createFolder(up,NativeVolume.name(path))
+}
+private func forget(_ path:String) {
+    fileHistory.forget(path)
+    if NativeVolume.parent(path)=="Trash" {trashOrigins[NativeVolume.name(path)]=nil}
+    func inside(_ key:String)->Bool {
+        let p=key.dropFirst(6)
+        return (key.hasPrefix("local:") || key.hasPrefix("group:")) && (p==path || p.hasPrefix(path+"/"))
+    }
+    itemTags=itemTags.filter{!inside($0.key)};folderSymbols=folderSymbols.filter{!inside($0.key)}
+    comments=comments.filter{!inside($0.key)};lastOpened=lastOpened.filter{!inside($0.key)}
+    fileClip.paths.removeAll{$0==path || $0.hasPrefix(path+"/")}
+}
+func eraseFiles(_ paths:[String]) {
+    let paths=paths.filter(inTrash)
+    guard !paths.isEmpty,!working else {return}
+    ask("Delete "+quoted(paths)+"?",paths.count==1 ? "This deletes it immediately. You can’t undo this.":"This deletes them immediately. You can’t undo this.",icon:"trash",["Delete","Cancel"]){choice,_ in
+        guard choice==0,!editing(paths) else {return}
+        var left=0
+        for path in paths {if volume.erase(path) {forget(path)} else {left+=1}}
+        hear(.trash);showFiles([])
+        if left>0 {complain("\(left) of \(paths.count) items couldn’t be deleted.")}
+    }
+}
+func emptyTrash() {
+    guard volume.trashCount>0,!working else {return}
+    ask("Empty the Trash?","The items in it will be deleted. You can’t undo this.",icon:"trash",["Empty Trash","Cancel"]){choice,_ in
+        guard choice==0,!editing(["Trash"]) else {return}
+        let left=volume.emptyTrash()
+        if left==0 {forget("Trash");trashOrigins=[:]}
+        hear(.trash);showFiles([])
+        if left>0 {complain("\(left) items couldn’t be deleted.")}
+    }
+}
+func renameFile(_ path:String) {
+    let old=NativeVolume.name(path),base=NativeVolume.parent(path),isFolder=volume.isFolder(path)
+    guard !working,!editing([path]) else {return}
+    let ext=isFolder ? "":old.lastIndex(of:".").map{String(old[$0...])} ?? ""
+    showPrompt("Rename",old,"Rename",String(old.dropLast(ext.count))){name in
+        guard NativeVolume.valid(name) else {return "Choose a valid name."}
+        let next=name.hasSuffix(ext) ? name:name+ext
+        if next==old {return nil}
+        guard relocate(path,base,next) else {return "That name can’t be used here."}
+        settled("Rename",[.move(path,base+"/"+next)],select:[base+"/"+next]);return nil
+    }
+}
+func newFolder(_ whereAt:String) {
+    showPrompt("New Folder","Pacific-Native  ›  "+whereAt,"Create",volume.unused("untitled folder",in:whereAt,directory:true)){name in
+        guard volume.createFolder(whereAt,name) else {return "Choose a valid, unused folder name."}
+        settled("New Folder",[.made(whereAt+"/"+name,nil)],select:[whereAt+"/"+name])
+        return nil
+    }
+}
+func newFile(_ path:String,_ step:String) {settled(step,[.made(path,nil)],select:[path])}
+
+// MARK: Copying and moving into a folder
+
+func copyFiles(_ paths:[String],cut:Bool=false) {
+    guard !paths.isEmpty else {return}
+    // A text field gets the names, and a folder the files.
+    pasteboard=paths.map(NativeVolume.name).joined(separator:"\n")
+    fileClip=(paths,cut)
+}
+func pasteFiles(_ place:String,move:Bool=false) {
+    let clip=fileClip
+    guard writableFolder(place) else {beep();return}
+    let paths=clip.paths.filter(volume.exists)
+    if paths.isEmpty {
+        if clip.paths.isEmpty {pasteDocument(place)} else {complain("The copied items are no longer there.")}
+        return
+    }
+    transfer(paths,to:place,move:move || clip.cut){
+        // What was moved can't be pasted again, neither as files nor by its names.
+        if move || clip.cut,fileClip.paths==clip.paths {pasteboard=""}
+    }
+}
+func duplicateFiles(_ paths:[String]) {
+    let paths=paths.filter{!inTrash($0)}
+    guard !paths.isEmpty,!working else {return}
+    fileJob=FileJob("Duplicating "+quoted(paths),"Duplicate of "+quoted(paths),paths.map{FileJob.Item(path:$0,folder:NativeVolume.parent($0),move:false,replace:false)})
+    stepFiles()
+}
+func transfer(_ list:[String],to folder:String,move:Bool,done:@escaping ()->Void={}) {
+    let paths=outermost(list).filter{!move || NativeVolume.parent($0) != folder}
+    guard !paths.isEmpty,!working else {return}
+    if folder=="Trash" && move {trashFiles(paths);return}
+    guard writableFolder(folder) else {complain("Files can’t be put here.");return}
+    if move && editing(paths) {return}
+    for path in paths {
+        if let problem=volume.obstacle(path,into:folder) {complain("“"+NativeVolume.name(path)+"”: "+problem.rawValue);return}
+    }
+    let taken=paths.filter{NativeVolume.parent($0) != folder && volume.exists(folder+"/"+NativeVolume.name($0))}
+    var items=[FileJob.Item]()
+    // All questions come first. Nothing is touched before the last one is answered.
+    func settle(_ index:Int,_ all:Bool?) {
+        for i in index..<paths.count {
+            let path=paths[i],name=NativeVolume.name(path),there=folder+"/"+name
+            func add(_ replace:Bool) {items.append(FileJob.Item(path:path,folder:folder,move:move,replace:replace))}
+            guard taken.contains(path) else {add(false);continue}
+            // An item inside the one that it would replace can't do that.
+            let inside=path.hasPrefix(there+"/")
+            if let all=all,!(all && inside) {add(all);continue}
+            let more=taken.firstIndex(of:path)!+1<taken.count
+            ask("An item named “"+gpu.fitted(name,190,13,face:.bold)+"” already exists in this location.",
+                inside ? "Both can be kept, and the new one gets a number.":"Do you want to replace it with the one you’re "+(move ? "moving":"copying")+"? The item that is there now goes to the Trash.",
+                inside ? ["Keep Both","Stop"]:["Keep Both","Replace","Stop"],tick:more ? "Apply to All":nil){choice,all in
+                let replace = !inside && choice==1
+                if choice==(inside ? 1:2) || (replace && editing([there])) {return}
+                add(replace);settle(i+1,all ? replace:nil)
+            }
+            return
+        }
+        guard !working else {return}
+        fileJob=FileJob((move ? "Moving ":"Copying ")+quoted(paths)+" to “"+NativeVolume.name(folder)+"”",(move ? "Move of ":"Copy of ")+quoted(paths),items,done)
+        stepFiles()
+    }
+    settle(0,nil)
+}
+final class FileJob {
+    struct Item {let path:String,folder:String,move:Bool,replace:Bool}
+    let words:String,name:String,began=frame_time(),total:Int
+    private let done:()->Void
+    private var items:[Item],copy:FileCopy?,ready=0,parts=[FilePart](),made=[String]()
+    init(_ words:String,_ name:String,_ items:[Item],_ done:@escaping ()->Void={}) {
+        self.words=words;self.name=name;self.items=items.reversed();self.done=done
+        total=items.filter{!$0.move}.reduce(0){$0+(volume.survey($1.path)?.bytes ?? 0)}
+    }
+    var progress:Int {ready+(copy?.done ?? 0)}
+    private func place(_ item:Item) throws(FileProblem)->String {
+        let name=NativeVolume.name(item.path),beside=NativeVolume.parent(item.path)==item.folder
+        if item.replace && volume.exists(item.folder+"/"+name) {
+            guard let kept=discard(item.folder+"/"+name) else {throw .refused}
+            parts.append(.move(item.folder+"/"+name,kept));return name
+        }
+        return volume.unused(name,in:item.folder,copy:beside,directory:volume.isFolder(item.path))
+    }
+    /// Gives false when there is nothing left to do.
+    private func step() throws(FileProblem)->Bool {
+        guard let item=items.last else {return false}
+        if item.move {
+            let name=try place(item),target=item.folder+"/"+name
+            guard relocate(item.path,item.folder,name) else {throw volume.exists(item.path) ? .failed:.missing}
+            parts.append(.move(item.path,target));made.append(target);items.removeLast()
+        } else if let copy=copy {
+            if try copy.step() {
+                let name=try place(item)
+                try copy.finish(as:name)
+                parts.append(.made(item.folder+"/"+name,nil));made.append(item.folder+"/"+name)
+                ready+=copy.total;self.copy=nil;items.removeLast()
+            }
+        } else {
+            guard total-ready<volume.free else {throw .space}
+            copy=try FileCopy(volume,item.path,into:item.folder)
+        }
+        return true
+    }
+    /// Works for a few milliseconds of a frame.
+    func work()->Bool {
+        let until=frame_time()+0.008
+        do throws(FileProblem) {
+            while frame_time()<until {if try !step() {end();return false}}
+            return true
+        } catch {
+            let failed=items.last.map{NativeVolume.name($0.path)} ?? ""
+            end(complete:false);complain("“"+failed+"”: "+error.rawValue);return false
+        }
+    }
+    func end(complete:Bool=true) {
+        copy?.discard();copy=nil;items=[]
+        settled(name,parts,select:made)
+        if !made.isEmpty {hear(.drop)}
+        if complete {done()}
+    }
+}
+var fileJob:FileJob?
+func stepFiles() {
+    guard let job=fileJob else {return}
+    if !job.work() {fileJob=nil}
+    dirty()
+}
+func stopFiles() {
+    guard let job=fileJob else {return}
+    fileJob=nil;job.end(complete:false);dirty()
+}
+private var panelShift=(x:0,y:0)
+func filePanel() {
+    guard let job=fileJob else {panelShift=(0,0);return}
+    guard frame_time()-job.began>0.7 else {return}
+    let home=questionHome
+    let b=Box(max(8,min(width-408,home.cx-200+panelShift.x)),max(Metric.barHeight+8,min(height-102,home.cy-47+panelShift.y)),400,94)
+    drawing="";alertSheet(b)
+    button(b){
+        let from=(x:pointerX-panelShift.x,y:pointerY-panelShift.y)
+        slide={_ in panelShift=(pointerX-from.x,pointerY-from.y)}
+    }
+    gpu.text(gpu.fitted(job.words,368,13,face:.semibold),b.x+16,b.y+25,13,ink,true)
+    let bar=b.child(16,46,341,5)
+    gpu.rect(bar,colors.track.rgb,2)
+    gpu.rect(bar.child(0,0,max(5,bar.w*job.progress/max(1,job.total)),5),tint,2)
+    let stop=b.child(366,39,18,18)
+    let over=button(stop.inset(-3)){stopFiles()}
+    gpu.paint(stop,over ? colors.track:colors.fill,9);symbol("close",stop.cx,stop.cy,10,over ? ink:muted)
+    func size(_ n:Int)->String {n<1_000_000 ? "\(n/1000) KB":n<1_000_000_000 ? "\(n/100_000)".tenths+" MB":"\(n/100_000_000)".tenths+" GB"}
+    var note=size(job.progress)+" of "+size(job.total)
+    let spent=frame_time()-job.began
+    if spent>2 && job.progress>0 {
+        let left=spent*Double(job.total-job.progress)/Double(job.progress)
+        note+=" – About "+(left<55 ? "\(max(5,Int(left/5+0.5)*5)) seconds":left<90 ? "1 minute":"\(Int(left/60+0.5)) minutes")
+    }
+    gpu.text(note,b.x+16,b.y+71,11,muted)
+}
+private extension String {
+    var tenths:String {count<2 ? "0."+self:String(dropLast())+"."+String(last!)}
+}
+
+// MARK: Undo
+
+func turnFiles(back:Bool) {
+    let moves=fileHistory.moves(back:back)
+    guard !moves.isEmpty else {beep();return}
+    guard !working,!editing(moves.map{$0.from}) else {return}
+    var taken=[(from:String,to:String)](),trashed=[String?](),problem=""
+    for move in moves {
+        var place:String?
+        if let to=move.to {
+            if !volume.exists(move.from) {problem="“"+NativeVolume.name(to)+"” is no longer where it was put.";break}
+            if volume.exists(to) {problem="Another item named “"+NativeVolume.name(to)+"” is there now.";break}
+            if makeFolder(NativeVolume.parent(to)),relocate(move.from,NativeVolume.parent(to),NativeVolume.name(to)) {place=to}
+        } else if volume.exists(move.from) {place=discard(move.from)}
+        guard let place=place else {problem="“"+NativeVolume.name(move.from)+"” is no longer there.";break}
+        trashed.append(move.to==nil ? place:nil);taken.append((move.from,place))
+    }
+    if !problem.isEmpty {
+        // All of a step, or nothing of it.
+        for step in taken.reversed() {_=relocate(step.to,NativeVolume.parent(step.from),NativeVolume.name(step.from))}
+        fileHistory.drop(back:back);showFiles([])
+        complain("This can’t be "+(back ? "undone":"done again")+". "+problem);return
+    }
+    fileHistory.turned(back:back,trashed:trashed)
+    let shown=taken.map{$0.to}.filter{!inTrash($0)}
+    hear(shown.isEmpty ? .trash:.drop);showFiles(shown)
+}
+
+// MARK: The menus
+
+func finderEditMenu()->[MenuItem] {
+    let keys=chosenKeys,paths=filePaths(keys),place=page.isEmpty ? "Desktop":folder
+    let back=fileHistory.undo,again=fileHistory.redo
+    let filled=writableFolder(place) && (!fileClip.paths.isEmpty || !pasteboard.isEmpty)
+    return [MenuItem(back.map{"Undo "+$0} ?? "Undo","⌘Z",enabled:back != nil){turnFiles(back:true)},
+            MenuItem(again.map{"Redo "+$0} ?? "Redo","⇧⌘Z",enabled:again != nil){turnFiles(back:false)},.divider,
+            MenuItem("Cut","⌘X",enabled:!paths.isEmpty){copyFiles(paths,cut:true)},
+            MenuItem("Copy","⌘C",enabled:!paths.isEmpty){copyFiles(paths)},
+            MenuItem(pasteTitle,"⌘V",enabled:filled){pasteFiles(place)},
+            MenuItem(fileClip.paths.count>1 ? "Move Items Here":"Move Item Here","⌥⌘V",enabled:writableFolder(place) && !fileClip.paths.isEmpty){pasteFiles(place,move:true)},
+            MenuItem("Copy as Pathname","⌥⌘C",enabled:!paths.isEmpty){pasteboard=paths.joined(separator:"\n")},.divider,
+            MenuItem("Select All","⌘A",enabled:!visibleRows.isEmpty){selectAllFiles()},
+            MenuItem("Deselect All","⌥⌘A",enabled:!keys.isEmpty){selectedItem=""}]
+}
+var pasteTitle:String {fileClip.paths.isEmpty ? "Paste":fileClip.paths.count==1 ? "Paste Item":"Paste \(fileClip.paths.count) Items"}
+/// The keys of the Edit menu, in Finder and on the desktop.
+func fileShortcut(_ key:Int32,_ shift:Bool)->Bool {
+    if searchTyping {return false}
+    let paths=filePaths(chosenKeys),place=page.isEmpty ? "Desktop":folder,option=held.option
+    switch key {
+    case 97:if option {selectedItem=""} else {selectAllFiles()}
+    case 99:if option {if !paths.isEmpty {pasteboard=paths.joined(separator:"\n")}} else {copyFiles(paths)}
+    case 120:copyFiles(paths,cut:true)
+    case 118:pasteFiles(place,move:option && !fileClip.paths.isEmpty)
+    case 122,90:turnFiles(back:!shift)
+    case 100:duplicateFiles(paths)
+    case 0xff08,0xffff:
+        if shift {emptyTrash()} else if paths.contains(where:inTrash) {eraseFiles(paths)} else {trashFiles(paths)}
+    default:return false
+    }
+    return true
+}
+
+// MARK: Dragging
+
+struct FileDrag {
+    let paths:[String],lead:String,x:Int,y:Int
+    var active=false,rest="",since=0.0
+}
+struct Marquee {
+    let x:Int,y:Int,offset:Int,before:Set<String>,finder:Bool
+    var active=false,moved=0.0
+}
+struct DropArea {let box:Box,folder:String,radius:Int,window:String,tab:Int?}
+var fileDrag:FileDrag?,marquee:Marquee?
+var dropAreas=[DropArea]()
+/// Where each item of Finder's list lies now, also one that is scrolled out of sight.
+var finderSpot:((Int)->Box)?,finderPitch=1,finderOffset=0,finderBody=Box(0,0,0,0)
+func dropPlace(_ b:Box,_ folder:String,_ radius:Int=5,window:String="files",tab:Int?=nil) {
+    if fileDrag?.active==true {dropAreas.append(DropArea(box:b.intersection(gpu.clip),folder:folder,radius:radius,window:window,tab:tab))}
+}
+private func folderOf(_ key:String)->String? {
+    if key.hasPrefix("group:") {return String(key.dropFirst(6))}
+    return NativeVolume.roots.contains(key) ? key:nil
+}
+func startMarquee(finder:Bool) {
+    let more=held.more || held.range
+    if !more {selectedItem=""}
+    marquee=Marquee(x:pointerX,y:pointerY,offset:finderOffset,before:more ? fileSelection:[],finder:finder)
+}
+private func dropTarget()->DropArea? {
+    guard let drag=fileDrag else {return nil}
+    let x=pointerX,y=pointerY,copy=held.option
+    func allowed(_ place:String)->Bool {
+        if place=="Trash" {return drag.paths.contains{!inTrash($0)}}
+        guard writableFolder(place),!drag.paths.contains(where:{place==$0 || place.hasPrefix($0+"/")}) else {return false}
+        return copy || drag.paths.contains{NativeVolume.parent($0) != place}
+    }
+    func area(_ window:String,_ items:[(Box,String)])->DropArea? {
+        let found=dropAreas.last{$0.window==window && $0.box.has(x,y)} ??
+            items.last{$0.0.has(x,y)}.flatMap{item in folderOf(item.1).map{DropArea(box:item.0,folder:$0,radius:7,window:window,tab:nil)}}
+        return found.flatMap{allowed($0.folder) ? $0:nil}
+    }
+    if showDock && dockBox.has(x,y) {return area("dock",[])}
+    if let id=stack.reversed().first(where:{windowBox($0)?.has(x,y)==true}) {
+        guard id=="files" else {return nil}
+        if let found=area(id,fileAreas) {return found}
+        // Over an item that takes nothing, the whole folder is meant.
+        return finderBody.has(x,y) && allowed(folder) ? DropArea(box:finderBody.inset(1),folder:folder,radius:3,window:id,tab:nil):nil
+    }
+    if y<Metric.barHeight {return nil}
+    return area("",desktopAreas) ?? (allowed("Desktop") ? DropArea(box:Box(0,0,0,0),folder:"Desktop",radius:0,window:"",tab:nil):nil)
+}
+/// Gives true while the pointer belongs to a drag or to the box.
+func fileMotion(_ x:Int,_ y:Int)->Bool {
+    if let drag=fileDrag {
+        if !drag.active && max(abs(x-drag.x),abs(y-drag.y))>4 {fileDrag?.active=true;collapseTo="";lastClick=0}
+        if fileDrag?.active==true {dirty();return true}
+    }
+    guard let box=marquee else {return false}
+    if !box.active && max(abs(x-box.x),abs(y-box.y))<4 {return true}
+    marquee?.active=true;stretchMarquee();dirty();return true
+}
+private func marqueeBox()->Box? {
+    guard let m=marquee,m.active else {return nil}
+    let edge=m.finder ? finderBody:Box(0,Metric.barHeight,width,height-Metric.barHeight)
+    let top=m.finder ? m.y-(finderOffset-m.offset)*finderPitch:m.y
+    let x=max(edge.x,min(edge.right,pointerX)),y=max(edge.y,min(edge.bottom,pointerY))
+    return Box(min(x,m.x),min(y,top),max(1,abs(x-m.x)),max(1,abs(y-top)))
+}
+private func stretchMarquee() {
+    guard let m=marquee,let box=marqueeBox() else {return}
+    func touched(_ b:Box)->Bool {let c=b.intersection(box);return c.w>0 && c.h>0}
+    let keys=m.finder ? shownKeys.indices.filter{i in finderSpot.map{touched($0(i))} ?? false}.map{shownKeys[$0]}
+        :desktopAreas.filter{touched($0.0.inset(6))}.map{$0.1}
+    let next=m.before.symmetricDifference(keys)
+    if next != fileSelection {choose(next)}
+}
+/// Drawn last, over everything.
+func drawFileDrag() {
+    if let m=marquee,m.active {
+        if m.finder && maxScroll>0 {
+            let by=pointerY<finderBody.y+20 ? -1:pointerY>finderBody.bottom-20 ? 1:0
+            if by != 0 {
+                if frame_time()-m.moved>0.07 {shift(by);marquee?.moved=frame_time()}
+                stretchMarquee();dirty()
+            }
+        }
+        guard let box=marqueeBox() else {return}
+        let color=dark || !m.finder ? 0xffffff:0x59595e
+        gpu.clipped(m.finder ? finderBody:full) {gpu.rect(box,color,0,0.14);gpu.outline(box,0,color,0.5)}
+        return
+    }
+    guard let drag=fileDrag,drag.active else {return}
+    let target=dropTarget()
+    if let place=target {
+        if place.box.w>0 {if place.box != finderBody.inset(1) {gpu.rect(place.box,tint,place.radius,0.16)};gpu.outline(place.box,place.radius,tint,0.9)}
+        // Resting on a folder opens it, so that a file can go deeper.
+        let springs=place.window != "dock" && place.folder != "Trash" && place.box != finderBody.inset(1) && (place.folder != folder || page != "files")
+        let id=springs ? place.folder:""
+        if drag.rest != id {fileDrag?.rest=id;fileDrag?.since=frame_time()}
+        else if springs && frame_time()-drag.since>0.75 {
+            fileDrag?.rest=""
+            if let tab=place.tab {tabs.select(tab);openPage("files")} else if place.window != "" || place.box.w>0 {navigate(place.folder)}
+        }
+        if springs && place.box.w>0 {dirty()}
+    } else {fileDrag?.rest=""}
+    let count=drag.paths.count,x=pointerX,y=pointerY
+    for (n,path) in drag.paths.filter({"local:"+$0 != drag.lead && "group:"+$0 != drag.lead}).prefix(2).enumerated().reversed() {
+        fileIcon(fileKey(path),x+7+n*6,y+7+n*6,44)
+    }
+    fileIcon(drag.lead,x,y,48)
+    let name=gpu.fitted(itemTitle(drag.lead),150,12),w=gpu.measure(name,12)+12
+    gpu.rect(Box(x-w/2,y+31,w,18),tint,5);gpu.text(name,x,y+40,12,0xffffff,center:true)
+    func badge(_ bx:Int,_ text:String,_ color:Int) {
+        let w=max(18,gpu.measure(text,11,face:.semibold)+10),b=Box(bx-w/2,y-33,w,18)
+        gpu.rect(b,color,9);gpu.text(text,b.cx,b.cy,11,0xffffff,center:true,face:.semibold)
+    }
+    if count>1 {badge(x+26,String(count),0xff3b30)}
+    if held.option,let place=target,place.folder != "Trash" {badge(x-26,"+",0x28a745)}
+}
+func fileLift() {
+    defer {collapseTo="";fileDrag=nil;marquee=nil}
+    if let drag=fileDrag,drag.active {
+        dirty()
+        guard let place=dropTarget() else {return}
+        let copy=held.option
+        fileDrag=nil
+        if place.folder=="Trash" {trashFiles(drag.paths)} else {transfer(drag.paths,to:place.folder,move:!copy)}
+    } else if !collapseTo.isEmpty {let at=lastClick;selectedItem=collapseTo;lastClick=at;dirty()}
+    else if marquee?.active==true {dirty()}
+}
+func cancelFileDrag()->Bool {
+    guard fileDrag?.active==true || marquee?.active==true else {return false}
+    if let m=marquee {choose(m.before)}
+    fileDrag=nil;marquee=nil;collapseTo="";dirty();return true
+}

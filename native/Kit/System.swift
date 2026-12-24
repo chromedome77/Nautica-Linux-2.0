@@ -3,17 +3,28 @@
 public struct ComputerLayout {
     public let bounds:Box
     public static func window(in work:Box)->Box {
-        let w=min(395,work.w),h=min(670,work.h)
+        let w=min(360,work.w),h=min(400,work.h)
         return work.child((work.w-w)/2,(work.h-h)/2,w,h)
     }
     public init(_ bounds:Box){self.bounds=bounds}
-    public func y(_ reference:Int)->Int {bounds.y+reference*bounds.h/670}
+    // Keep the text and controls at their natural sizes. On shorter desktops
+    // the illustration gives up space first.
+    public var modelY:Int {more.y-169}
+    public var typeY:Int {modelY+25}
     public var screen:Box {
-        let w=min(bounds.w-40,min(202,bounds.h*202/630))
-        return Box(bounds.cx-w/2,y(187)-w*29/100,w,w*58/100)
+        let top=bounds.y+32
+        let available=max(0,modelY-29-top)
+        let w=max(0,min(170,bounds.w-40,available*100/58))
+        let h=w*58/100
+        return Box(bounds.cx-w/2,top+(available-h)/2,w,h)
     }
-    public var more:Box {Box(bounds.cx-59,y(540)-13,118,27)}
-    public var report:Box {Box(bounds.cx-78,max(more.bottom+4,y(583)-11),156,22)}
+    public func row(_ index:Int)->Box {Box(bounds.x+15,typeY+17+22*index,bounds.w-30,22)}
+    public var more:Box {
+        let width=min(132,bounds.w/2-15)
+        return Box(bounds.cx-width-5,bounds.bottom-72,width,28)
+    }
+    public var report:Box {more.offset(more.w+10,0)}
+    public var footerY:Int {bounds.bottom-23}
 }
 public extension SettingsLayout {
     var categorySearch:Box {window.child(9,51,205,29)}

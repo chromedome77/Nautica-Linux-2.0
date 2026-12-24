@@ -9,7 +9,7 @@ Target an installed, bootable Arch Linux x86_64 machine with systemd-logind, a n
 Use the prebuilt ZIP for a compatible Arch Linux x86_64 base. The booted kernel, hardware driver, firmware, a working regular account and the initialized Arch keyring come from the target machine. There is no need for a Swift compiler, Cocoa, Nix, a login manager or a network connection.
 
 1. Check the release SHA-256 against a trusted copy before extracting. The accompanying checksum file detects accidental damage. The Pacific package is locally built. Arch packages carry their detached signatures.
-2. Extract with `bsdtar -xf Pacific-Native-0.3.8-2-Offline-x86_64.zip` and enter `Pacific-Native-0.3.8-2`.
+2. Extract with `bsdtar -xf Pacific-Native-0.4.0-1-Offline-x86_64.zip` and enter `Pacific-Native-0.4.0-1`.
 3. Run `bash Install.sh verify` to check hashes and resolve both package sets without repositories. Run `bash Install.sh check` to review this machine's changes.
 4. Run `bash Install.sh install` in a foreground terminal and enter `INSTALL` to approve staging. Review pacman's transaction. Keep the previous session and cancel if package conflicts or removals appear. The smaller `install-minimal` mode omits the optional audio, networking, Bluetooth, UFW and review packages.
 5. As the regular user run `/usr/bin/pacific-native-check` and `/usr/bin/pacific-native-pilot`. If using Wayland, open `/usr/bin/pacific-native window` and check it before logging out. Read [first login and recovery](#first-login-and-recovery) below.
@@ -18,7 +18,7 @@ See [offline instructions](../installer/Native-offline.txt) and [component cover
 
 ### Rebuilding the archive
 
-With a tested package from the source build, run `python3 -IB installer/native-offline.py Packages/from-source/pacific-native-0.3.8-2-x86_64.pkg.tar.zst Pacific-Native-0.3.8-2-Offline-x86_64.zip`. This requires synchronized core and extra package databases, Python, GnuPG, pacman, bsdtar, and the matching package archives and signatures in /var/cache/pacman/pkg. The builder verifies the cached files and aborts on missing dependencies or signature errors. Keep the ZIP and checksum outside the source tree.
+With a tested package from the source build, run `python3 -IB installer/native-offline.py Packages/from-source/pacific-native-0.4.0-1-x86_64.pkg.tar.zst Pacific-Native-0.4.0-1-Offline-x86_64.zip`. This requires synchronized core and extra package databases, Python, GnuPG, pacman, bsdtar, and the matching package archives and signatures in /var/cache/pacman/pkg. The builder verifies the cached files and aborts on missing dependencies or signature errors. Keep the ZIP and checksum outside the source tree.
 
 ## Source installation
 

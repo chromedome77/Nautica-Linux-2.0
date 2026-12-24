@@ -43,7 +43,7 @@ func weatherSetup() {
 func commitWeather(_ new:[Int],_ enabled:Bool) {
     let old=volume.load("Weather.txt")
     let text=enabled ? new.map(String.init).joined(separator:","):""
-    guard volume.save(text,at:"Weather.txt",previous:old) else {message="Couldn’t save Weather settings.";return}
+    guard volume.save(text,at:"Weather.txt",previous:old) else {complain("Couldn’t save Weather settings.");return}
     chosenPlaces=new;weatherEnabled=enabled;liveWeather=[];observedAt=0;cityIndex=0
     readConditions();dirty()
 }

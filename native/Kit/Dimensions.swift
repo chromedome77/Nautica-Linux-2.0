@@ -60,9 +60,14 @@ extension DesktopLayout {
         case "settings":minimum=(782,420)
         case "files":minimum=(710,360)
         case "textedit":minimum=(454,320)
+        case "stickies":minimum=StickyNote.least
+        case "imagecapture":minimum=(880,454)
+        case "preview":minimum=PreviewLayout.least
+        case "preview.edit":minimum=PreviewLayout.leastEditing
+        case "activity":minimum=(860,420)
         case "weather":minimum=(640,388)
         case "assistant":minimum=(505,360)
-        case "iconpreview":minimum=(708,454)
+        case "iconpreview":minimum=IconStudioLayout.least
         case "widgets":minimum=(656,380)
         default:minimum=(600,320)
         }

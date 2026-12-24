@@ -50,6 +50,7 @@ func tabBar(_ b:Box) {
         let name=item.location=="home" ? user:NativeVolume.name(item.location)
         gpu.text(gpu.fitted(name,w-34,12),row.cx,row.cy,12,ink,center:true)
         button(row){tabs.select(i);draggedTab=i;openPage("files")}
+        dropPlace(row,item.location,0,tab:i)
         if w>50 {
             gpu.text("×",row.x+12,row.cy,14,muted)
             button(row.child(1,2,23,24)){tabs.close(i);openPage("files")}
@@ -88,6 +89,7 @@ func pathBar(_ b:Box) {
         itemIcon(folderKey(path),"folder",x,y,16)
         gpu.text(text,x+12,y,11,muted)
         button(Box(x-9,b.y,w+26,b.h)){navigate(path)}
+        dropPlace(Box(x-9,b.y+3,w+26,b.h-6),path)
         if i+1<items.count {gpu.text("›",x+17+w,y,13,muted)}
         x+=w+38
     }
@@ -110,7 +112,7 @@ func finderSide(_ r:Box,_ active:String) {
                 if folder.hasPrefix("Search ") {savedSearches.removeAll{"Search "+$0==folder};navigate("home")}
                 else if let pos=favoriteFolders.firstIndex(of:folder) {favoriteFolders.remove(at:pos)}
                 else if folder.contains("/") && indexByFolder[folder] != nil {favoriteFolders.append(folder)}
-                else {message="Open a Native subfolder to add it to Favorites."}
+                else {complain("Open a Native subfolder to add it to Favorites.")}
             }
         }
         y+=30
@@ -126,6 +128,7 @@ func finderSide(_ r:Box,_ active:String) {
                 else if target=="Network" || target=="Shared" {serverDialog()}
                 else {navigate(target)}
             }
+            if i<2 {dropPlace(row.child(10,0,row.w-20,28),target)}
             if i==2 {gpu.rect(Box(r.x+20,cy-6,12,12),tagColors[j].1,6)}
             else if let name=itemTags[folderKey(target)]?.tint,!on("noTagTint"),let color=tagColors.first(where:{$0.0==name}) {symbol(entry.1,r.x+26,cy,18,color.1)}
             else {symbol(entry.1,r.x+26,cy,18,i==0 || j==0 ? (dark && tint==0x0a7aff ? 0x0091ff:tint):muted)}
@@ -134,7 +137,7 @@ func finderSide(_ r:Box,_ active:String) {
     }
 }
 func inspect(_ key:String) {
-    guard !key.isEmpty else {message="Select an item in Finder.";return}
+    guard !key.isEmpty else {complain("Select an item in Finder.");return}
     fileInfoKey=key;overlay="info";dirty()
 }
 func fileInfo() {

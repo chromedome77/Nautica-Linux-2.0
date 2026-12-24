@@ -1,0 +1,86 @@
+"""No desktop or external network required. Use temporary homes and test PTYs."""
+import json
+import os
+from pathlib import Path
+import select
+import socket
+import sys
+import tempfile
+import termios
+import time
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from isolation import guest_command
+from terminal_service import Sessions, account_env, spawn_pty
+import toolchain
+import gnome_desktop
+
+
+class Terminal(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.root = toolchain.prefix(self.home).with_name("test-runtime")
+        self.root.mkdir(mode=0o700, parents=True)
+        (self.root/"bin").mkdir()
+        (self.root/"bin/bash").symlink_to("/usr/bin/bash")
+        toolchain.prefix(self.home).symlink_to(self.root.name)
+        (self.root/"manifest.json").write_text(json.dumps({"glibc": os.confstr("CS_GNU_LIBC_VERSION")}))
+
+    def test_runtime_is_local_to_the_pty(self):
+        with patch.dict(os.environ, {"UNRELATED_SECRET":"sample", "LD_PRELOAD":"sample"}):
+            env = account_env(self.home)
+        self.assertEqual(env["PATH"].split(":")[0], str(self.root/"bin"))
+        self.assertEqual(env["LD_LIBRARY_PATH"], str(self.root/"lib"))
+        self.assertEqual(env["SSL_CERT_FILE"], str(self.root/"etc/ca-bundle.crt"))
+        self.assertFalse(set(env) & {"DISPLAY","WAYLAND_DISPLAY","DBUS_SESSION_BUS_ADDRESS",
+                                     "LD_PRELOAD","UNRELATED_SECRET","CODEX_HOME"})
+        guest = guest_command("/private/display", ["/usr/bin/true"])
+        self.assertNotIn("/run/console",guest)
+        self.assertNotIn(str(self.root),guest)
+        self.assertIn("--unshare-net",guest)
+        self.assertEqual(gnome_desktop.FAVORITES, ["firefox.desktop", "org.gnome.Terminal.desktop",
+                                                 "org.gnome.Nautilus.desktop"])
+
+    def test_no_command_strings(self):
+        session = Sessions()
+        with patch.dict(os.environ, HOME=str(self.home)), patch("terminal_service.subprocess.Popen") as launch:
+            for packet in (b"bash", b"shell -i", b"gnome\0", b"codex", b"gnome;ls", b"shell\n"):
+                left,right=socket.socketpair(type=socket.SOCK_SEQPACKET)
+                with left,right,self.assertRaises(PermissionError):
+                    left.send(packet)
+                    session.handle(right)
+            launch.assert_not_called()
+
+    def test_independent_ttys_and_resize(self):
+        for r,c in ((24,109),(34,132)):
+            child,fd=spawn_pty(self.home)
+            try:
+                termios.tcsetwinsize(fd,(r,c))
+                os.write(fd,b"test -t 0 && test -t 1 && stty size; echo ok-$TERM_PROGRAM; exit\n")
+                output=b""
+                until=time.monotonic()+5
+                while time.monotonic()<until and select.select([fd],[],[],1)[0]:
+                    try:
+                        chunk=os.read(fd,4096)
+                    except OSError:
+                        break
+                    if not chunk: break
+                    output+=chunk
+                self.assertEqual(child.wait(timeout=2),0)
+                self.assertIn(f"{r} {c}".encode(),output)
+                self.assertIn(b"ok-Pacific-Native",output)
+                self.assertNotIn(b"no job control",output)
+            finally:
+                os.close(fd)
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
+
+    def test_different_libc_requires_refresh(self):
+        (self.root/"manifest.json").write_text('{"glibc":"other"}')
+        with self.assertRaises(OSError):
+            account_env(self.home)

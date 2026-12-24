@@ -9,9 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import app_service as service
-import processes
 from broker import resolve
-from registry import authorize_guest
 
 
 class Exceptions(unittest.TestCase):
@@ -23,8 +21,9 @@ class Exceptions(unittest.TestCase):
         self.controller.home = self.root
         self.controller.policy = service.Policy(self.root)
         self.addCleanup(self.controller.close)
-        for mock in [patch.object(service,"audit"),patch.object(service,"display",return_value="/private/wayland"),
-                     patch.object(service,"trusted",side_effect=str),patch.dict(os.environ,
+        self.fill_screen = service.fill_screen
+        for mock in [patch.object(service,"audit"),patch.object(service,"fill_screen"),patch.object(service,"display",return_value="/private/wayland"),
+                     patch.object(service,"trusted",side_effect=lambda path,program=True:str(path)),patch.dict(os.environ,
                          XDG_RUNTIME_DIR=tmp.name,PACIFIC_TEST="0",LD_PRELOAD="untrusted",DISPLAY=":99")]:
             mock.start()
             self.addCleanup(mock.stop)
@@ -46,8 +45,6 @@ class Exceptions(unittest.TestCase):
                 self.assertEqual(self.ask(bad)[0],"denied")
             self.assertFalse(self.controller.policy.path.exists())
             for key in service.PROFILES:
-                with self.assertRaises(PermissionError):
-                    authorize_guest(key)
                 with self.assertRaises(PermissionError):
                     resolve("portal "+key)
             spawn.assert_not_called()
@@ -87,6 +84,20 @@ class Exceptions(unittest.TestCase):
             spawn.return_value.poll.return_value=0
             spawn.assert_called_once()
 
+    def test_only_steam_fills_the_screen(self):
+        env = service.command("steam","/usr/bin/steam",self.root,self.root)[1]
+        with patch.object(service.threading,"Thread") as thread, patch.object(service.subprocess,"run") as run:
+            self.assertFalse(self.fill_screen(service.PROFILES["mpv"],env))
+            with patch.dict(os.environ,PACIFIC_NATIVE_SEAT="1"):
+                self.assertFalse(self.fill_screen(service.PROFILES["steam"],env))
+            thread.assert_not_called()
+            self.assertTrue(self.fill_screen(service.PROFILES["steam"],env))
+            thread.call_args.kwargs["target"]()
+            self.assertEqual(run.call_args.args[0][-1],"Pacific Exception · Steam")
+            self.assertFalse(set(run.call_args.kwargs["env"])&{"LD_PRELOAD","DISPLAY","DBUS_SESSION_BUS_ADDRESS"})
+        with patch.object(service,"trusted",side_effect=PermissionError):
+            self.assertFalse(self.fill_screen(service.PROFILES["steam"],env))
+
     def test_invalid_plist_paths_and_bundle_change(self):
         root=self.root/"Applications"
         binary=root/service.PROFILES["citrix"].program
@@ -108,12 +119,43 @@ class Exceptions(unittest.TestCase):
             self.assertEqual(self.ask("allow steam")[0],"error")
             spawn.assert_not_called()
 
-    def test_process_rows_have_no_arguments(self):
-        raw = b"21 (na)me\t\nbad) S "+b" ".join(str(i).encode() for i in range(4,26))
-        self.assertEqual(processes.process(raw),("na)me??bad",22,29,24*processes.PAGE,20))
-        controller=processes.Controller()
-        data = controller.handle(b"sample",lambda:False)
-        self.assertLess(len(data),1024*1024)
-        self.assertTrue(all(len(row.split("\t"))==6 for row in data.splitlines()[1:]))
-        self.assertEqual(controller.handle(b"kill 123",lambda:False),"error\n")
-        self.assertEqual(controller.handle(b"sample",lambda:False),data)
+    def test_pacific_apps_keep_fixed_arguments(self):
+        with patch.object(service.subprocess,"Popen") as spawn:
+            spawn.return_value.poll.return_value=None
+            for key in ("hybrid-disks","hybrid-keychain"):
+                self.assertEqual(self.approve("allow",key),"allowed")
+                self.controller.next_launch=0
+                self.assertEqual(self.approve("open",key),"started")
+            photo,keys=(call.args[0][-1] for call in spawn.call_args_list)
+            self.assertTrue(photo.endswith(" -I /usr/lib/pacific-shell/run.py disks"))
+            self.assertIn("--config-file=",photo)
+            self.assertTrue(keys.endswith(" -I /usr/lib/pacific-shell/run.py keychain"))
+            self.assertIn(f"/run/user/{os.getuid()}/bus",keys)
+            for call in spawn.call_args_list:
+                self.assertNotIn("DBUS_SESSION_BUS_ADDRESS",call.kwargs["env"])
+        # Consent for one app never opens another that shares its program.
+        self.assertEqual(self.ask("open hybrid-console")[0],"denied")
+        self.assertEqual(len({p.grant for p in service.PROFILES.values()}),len(service.PROFILES))
+        self.assertEqual([k for k,p in service.PROFILES.items() if p.bus],["hybrid-imagecapture","hybrid-keychain"])
+        path=self.controller.policy.path
+        path.write_bytes(plistlib.dumps({"Version":1,"Allowed":{"hybrid-disks":service.PROFILES["hybrid-console"].grant}},
+                                        fmt=plistlib.FMT_BINARY))
+        self.assertEqual(self.ask("open hybrid-disks")[0],"error")
+
+    def test_replaced_app_does_not_block_the_others(self):
+        path=self.controller.policy.path
+        self.approve("allow","hybrid-disks")
+        saved=plistlib.loads(path.read_bytes())["Allowed"]
+        path.write_bytes(plistlib.dumps({"Version":1,"Allowed":{**saved,"hybrid-photoedit":"anything"}},fmt=plistlib.FMT_BINARY))
+        self.assertEqual(self.controller.policy.read(),saved)
+
+    def test_missing_module_is_unavailable(self):
+        def absent(path,program=True):
+            if str(path).endswith("imagecapture.py"):
+                raise FileNotFoundError
+            return str(path)
+        with patch.object(service,"trusted",side_effect=absent):
+            rows=self.controller.handle(b"list",lambda:False).splitlines()[1:]
+        states={row.split("\t")[0]:row.split("\t")[2:] for row in rows}
+        self.assertEqual(states["hybrid-imagecapture"],["missing","Pacific"])
+        self.assertEqual(states["hybrid-photos"],["no","Pacific"])

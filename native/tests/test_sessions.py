@@ -3,6 +3,7 @@ import configparser
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import TestCase
+from unittest.mock import Mock, patch
 import tempfile
 import sys
 
@@ -78,3 +79,38 @@ class Sessions(TestCase):
             folder.symlink_to(home)
             with self.assertRaises(PermissionError):
                 native_storage(home)
+
+
+class Fallback(TestCase):
+    """A card without Vulkan must not send the person back to the login screen."""
+    def starts(self, *results, software=False):
+        import session
+        asked, results = [], list(results)
+        def call(command, env, cwd, **_):
+            asked.append(("--software" in command[-1], env.get("WLR_RENDERER")))
+            result = results.pop(0)
+            if result is not None:
+                (Path(cwd)/"ended").write_text(f"{result}\n")
+            return 0
+        class Installed(type(Path())):
+            def stat(self, **_):
+                return Mock(st_uid=0)
+        with tempfile.TemporaryDirectory() as runtime, \
+                patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime, "HOME": runtime}, clear=True), \
+                patch.object(session, "HERE", Installed("/usr/lib/pacific-native")), \
+                patch.object(session, "executable", lambda entry: "/usr/bin/labwc"), \
+                patch.object(session.subprocess, "call", call):
+            session.login(software)
+        return asked
+
+    def test_works_at_once(self):
+        self.assertEqual(self.starts(0), [(False, None)])
+
+    def test_without_vulkan_the_processor_draws(self):
+        self.assertEqual(self.starts(1, 0), [(False, None), (True, None)])
+
+    def test_without_any_graphics(self):
+        self.assertEqual(self.starts(None, None, 0), [(False, None), (True, None), (True, "pixman")])
+
+    def test_safe_session(self):
+        self.assertEqual(self.starts(0, software=True), [(True, None)])

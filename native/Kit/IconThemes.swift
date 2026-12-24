@@ -1,5 +1,5 @@
-/// Stable names shared by the desktop, Finder and the picker. A preference can
-/// select a pack for a role, never a path, command or different application's role.
+/// Stable names shared by the desktop, Finder and Icon Studio. A preference can
+/// select artwork from the package for a role, never a path or a command.
 public enum IconPack:String,CaseIterable,Sendable {
     case whiteSur="WhiteSur",mojave="McMojave-circle",tela="Tela-circle"
     public var title:String {
@@ -9,12 +9,17 @@ public enum IconPack:String,CaseIterable,Sendable {
         case .tela:return "Tela Circle"
         }
     }
+    /// Only for roles that are part of the sets.
     public func asset(_ role:IconRole)->String {"set-"+rawValue+"-"+role.rawValue}
 }
 
 public enum IconRole:String,CaseIterable,Sendable {
     case finder,launcher,terminal,pictures,textedit,math,settings,weather,widgets,about,details,iconpreview
     case folder,downloads,desktop,documents,music,videos,picturesFolder="pictures-folder",file,trash
+    // These have artwork of their own only. The sets don't cover them.
+    case stickies,imagecapture,preview,player,activity,care,assistant,browser,steam,blender,mpv,citrix
+    case photosApp="hybrid-photos",imagecaptureApp="hybrid-imagecapture",playerApp="hybrid-player",calculatorApp="hybrid-calculator"
+    case disksApp="hybrid-disks",keychainApp="hybrid-keychain",consoleApp="hybrid-console"
     public var title:String {
         switch self {
         case .finder:return "Finder"
@@ -28,7 +33,7 @@ public enum IconRole:String,CaseIterable,Sendable {
         case .widgets:return "Widgets"
         case .about:return "About"
         case .details:return "System Report"
-        case .iconpreview:return "Icon Preview"
+        case .iconpreview:return "Icon Studio"
         case .folder:return "Folder"
         case .downloads:return "Downloads"
         case .desktop:return "Desktop"
@@ -38,44 +43,261 @@ public enum IconRole:String,CaseIterable,Sendable {
         case .picturesFolder:return "Pictures"
         case .file:return "Document"
         case .trash:return "Trash"
+        case .stickies:return "Stickies"
+        case .imagecapture:return "Image Capture"
+        case .preview:return "Preview"
+        case .player:return "Player"
+        case .activity:return "Activity Monitor"
+        case .care:return "Pacific Care"
+        case .assistant:return "Pacific AI"
+        case .browser:return "Pacific Browser"
+        case .steam:return "Steam"
+        case .blender:return "Blender"
+        case .mpv:return "mpv"
+        case .citrix:return "Citrix Desk"
+        case .photosApp:return "Photos"
+        case .imagecaptureApp:return "Image Capture (GTK)"
+        case .playerApp:return "Video Player"
+        case .calculatorApp:return "Full Calculator"
+        case .disksApp:return "Disk Utility"
+        case .keychainApp:return "Keychain Access"
+        case .consoleApp:return "Console"
         }
     }
-    public static let apps=Array(allCases.prefix(12)),files=Array(allCases.dropFirst(12))
+    public static let files:[IconRole]=[.folder,.downloads,.desktop,.documents,.music,.videos,.picturesFolder,.file,.trash]
+    public static let apps:[IconRole]=allCases.filter{!files.contains($0)}
+    /// The first 21 are drawn in every set.
+    public static let inSets=Set(allCases.prefix(21))
+    /// Finder has a face of its own. The sets replace it only if one was chosen for Finder itself.
+    public var hasOwnArt:Bool {self == .finder || !IconRole.inSets.contains(self)}
+    private var standardArtwork:[String] {
+        (hasOwnArt ? [rawValue]:[])+(self == .finder ? ["finder-smile"]:[])+(IconRole.inSets.contains(self) ? IconPack.allCases.map{$0.asset(self)}:[])
+    }
+    private static let finderFaces:[(name:String,finish:String)]=[
+        ("finder-blue","Blue"),("finder-monochrome","Black & White"),("finder-graphite","Graphite"),
+        ("finder-outline","Outline"),("finder-glow","Blue Glow"),
+        ("finder-diagonal-ink","Diagonal · Ink"),("finder-diagonal-cyan","Diagonal · Cyan"),
+        ("finder-diagonal-mint","Diagonal · Mint"),("finder-diagonal-rose","Diagonal · Rose"),
+        ("finder-diagonal-lilac","Diagonal · Lilac"),("finder-diagonal-gold","Diagonal · Gold"),
+        ("finder-diagonal-blue","Diagonal · Blue"),("finder-diagonal-coral","Diagonal · Coral")]
+    // Marks are available to any role. They don't create new apps or change the system menu.
+    fileprivate static let appleMarks:[(name:String,finish:String)]=[
+        ("apple-black","Black"),("apple-inverse","White on Dark"),("apple-silver","Silver"),
+        ("apple-outline","Outline"),("apple-sunset","Sunset")]
+    private static let metalFolders:[(name:String,finish:String)]=[
+        ("folder-metal-graphite","Graphite"),("folder-metal-silver","Brushed Silver"),
+        ("folder-metal-midnight","Midnight Blue"),("folder-metal-pearl","Pearl White"),
+        ("folder-metal-weave","Black Weave"),("folder-metal-violet","Frosted Violet"),
+        ("folder-metal-copper","Copper")]
+    public var artwork:[String] {
+        switch self {
+        case .folder:return Self.metalFolders.map{$0.name}+standardArtwork
+        case .finder:return standardArtwork+Self.finderFaces.map{$0.name}
+        default:return standardArtwork
+        }
+    }
+    /// The inspector keeps the current choice visible, including a picture borrowed from another role.
+    public func thumbnails(current:String)->[String] {
+        let first=Array(artwork.prefix(5))
+        return first.contains(current) ? first:Array(first.prefix(4))+[current]
+    }
+    /// Every picture an icon can wear.
+    public static let library:[String]=(metalFolders+finderFaces+appleMarks).map{$0.name}+allCases.flatMap{$0.standardArtwork}
+    private static let known=Set(library)
+    public static func artwork(named name:String,for role:IconRole)->String? {
+        // Earlier versions stored the name of a set.
+        if let pack=IconPack(rawValue:name) {return inSets.contains(role) ? pack.asset(role):nil}
+        return known.contains(name) ? name:nil
+    }
+    public static func title(ofArtwork name:String)->String {
+        if let folder=metalFolders.first(where:{$0.name==name}) {return "Folder, "+folder.finish}
+        if let face=finderFaces.first(where:{$0.name==name}) {return "Finder, "+face.finish}
+        if let mark=appleMarks.first(where:{$0.name==name}) {return "Apple, "+mark.finish}
+        if name=="finder-smile" {return "Finder, Raised Eyebrow"}
+        for pack in IconPack.allCases where name.hasPrefix("set-"+pack.rawValue+"-") {
+            return (IconRole(rawValue:String(name.dropFirst(pack.rawValue.count+5)))?.title ?? "")+", "+pack.title
+        }
+        return IconRole(rawValue:name)?.title ?? ""
+    }
+}
+
+public enum IconCollection:String,CaseIterable,Sendable {
+    case all="All Icons",favorites="Favorites",finder="Finder",apple="Apple",apps="Apps",files="Folders & Files"
+
+    private static let fileNames=Set(IconRole.files.flatMap{$0.artwork})
+    private static let appleNames=Set(IconRole.appleMarks.map{$0.name})
+    private static let finderNames=Set(IconRole.finder.artwork)
+    private static let terms=Dictionary(uniqueKeysWithValues:IconRole.library.map {
+        ($0,($0+" "+IconRole.title(ofArtwork:$0)).lowercased())
+    })
+    public func pictures(matching text:String="",favorites:Set<String>=[])->[String] {
+        let words=text.lowercased().split(whereSeparator:{$0.isWhitespace}).map(String.init)
+        return IconRole.library.filter { name in
+            switch self {
+            case .all:break
+            case .favorites:if !favorites.contains(name) {return false}
+            case .finder:if !Self.finderNames.contains(name) {return false}
+            case .apple:if !Self.appleNames.contains(name) {return false}
+            case .apps:if Self.fileNames.contains(name) || Self.appleNames.contains(name) {return false}
+            case .files:if !Self.fileNames.contains(name) {return false}
+            }
+            return words.allSatisfy{Self.terms[name]?.contains($0)==true}
+        }
+    }
+}
+
+public enum IconShape:String,CaseIterable,Sendable {case original,rounded,circle,square}
+public enum IconShadow:String,CaseIterable,Sendable {case none,soft,strong}
+
+/// What is done to the artwork. Drawn by the renderer, so no new picture is made.
+public struct IconStyle:Equatable,Sendable {
+    public static let sizes=60...110
+    /// "none" and "accent" have no colour of their own.
+    public static let colors:[(name:String,title:String,rgb:Int)]=[
+        ("none","None",0),("accent","Accent",0),("white","White",0xfafafc),("silver","Silver",0xc9cbd1),("graphite","Graphite",0x3a3b42),("black","Black",0x121216),
+        ("red","Red",0xf0443f),("orange","Orange",0xf78420),("yellow","Yellow",0xf6c02a),("green","Green",0x33b65b),("teal","Teal",0x1fa9b8),
+        ("blue","Blue",0x1d7df2),("purple","Purple",0x8a55e6),("pink","Pink",0xec4a8f)]
+    public var shape=IconShape.original,size=100,background="none",tint="none",shadow=IconShadow.none
+    public init() {}
+    public init(shape:IconShape,size:Int=100,background:String="none",tint:String="none",shadow:IconShadow = .none) {
+        self.shape=shape;self.size=size;self.background=background;self.tint=tint;self.shadow=shadow
+    }
+    public init?(_ text:String) {
+        let part=text.split(separator:",",omittingEmptySubsequences:false).map(String.init)
+        guard part.count==5,let shape=IconShape(rawValue:part[0]),let size=Int(part[1]),IconStyle.sizes.contains(size),
+              IconStyle.isColor(part[2]),IconStyle.isColor(part[3]),let shadow=IconShadow(rawValue:part[4]) else {return nil}
+        self.init(shape:shape,size:size,background:part[2],tint:part[3],shadow:shadow)
+    }
+    public var text:String {[shape.rawValue,String(size),background,tint,shadow.rawValue].joined(separator:",")}
+    static func isColor(_ name:String)->Bool {colors.contains{$0.name==name}}
+    public static func rgb(_ name:String,accent:Int)->Int? {
+        name=="none" ? nil:name=="accent" ? accent:colors.first{$0.name==name}?.rgb
+    }
+    /// Whether the icon stands on a plate or is cut to one.
+    public var hasPlate:Bool {shape != .original || background != "none"}
+}
+
+/// A style, and another one for the dark appearance if the person wants that.
+public struct IconFinish:Equatable,Sendable {
+    public var light=IconStyle(),dark:IconStyle?
+    public init(_ light:IconStyle=IconStyle(),dark:IconStyle?=nil) {self.light=light;self.dark=dark}
+    public init?(_ text:String) {
+        let parts=text.split(separator:"|",omittingEmptySubsequences:false).map{IconStyle(String($0))}
+        guard (1...2).contains(parts.count),!parts.contains(where:{$0==nil}) else {return nil}
+        self.init(parts[0]!,dark:parts.count==2 ? parts[1]:nil)
+    }
+    public var text:String {light.text+(dark.map{"|"+$0.text} ?? "")}
+    public func style(dark night:Bool)->IconStyle {night ? dark ?? light:light}
+}
+public struct IconFace:Equatable,Sendable {
+    public let asset:String,finish:IconFinish
+    public init(asset:String,finish:IconFinish) {self.asset=asset;self.finish=finish}
 }
 
 public struct IconSelection:Equatable,Sendable {
     public var pack:IconPack?
-    public var overrides=[IconRole:IconPack]()
+    /// Artwork chosen for one icon, by its name in the library.
+    public var overrides=[IconRole:String]()
+    /// The style of all apps, and of single icons.
+    public var base=IconFinish(),finishes=[IconRole:IconFinish]()
     public init(_ values:[String:String]=[:]) {
         pack=values["iconTheme"].flatMap(IconPack.init(rawValue:))
+        base=values["icon.all.style"].flatMap{IconFinish($0)} ?? IconFinish()
         for role in IconRole.allCases {
-            overrides[role]=values["icon."+role.rawValue].flatMap(IconPack.init(rawValue:))
+            overrides[role]=values["icon."+role.rawValue].flatMap{IconRole.artwork(named:$0,for:role)}
+            finishes[role]=values["icon.style."+role.rawValue].flatMap{IconFinish($0)}
         }
     }
     public var preferences:[String:String] {
         var values=[String:String]()
         values["iconTheme"]=pack?.rawValue
-        for (key,value) in overrides {values["icon."+key.rawValue]=value.rawValue}
+        if base != IconFinish() {values["icon.all.style"]=base.text}
+        for (key,value) in overrides {values["icon."+key.rawValue]=value}
+        for (key,value) in finishes {values["icon.style."+key.rawValue]=value.text}
         return values
     }
-    public func theme(_ role:IconRole,system:IconPack)->IconPack {overrides[role] ?? pack ?? system}
-    public func assets(system:IconPack)->[String:String] {
-        Dictionary(uniqueKeysWithValues:IconRole.allCases.map {($0.rawValue,theme($0,system:system).asset($0))})
+    /// The artwork without a choice for this icon.
+    public func usual(_ role:IconRole,system:IconPack)->String {
+        role.hasOwnArt ? role.rawValue:(pack ?? system).asset(role)
+    }
+    public func asset(_ role:IconRole,system:IconPack)->String {overrides[role] ?? usual(role,system:system)}
+    public func finish(_ role:IconRole)->IconFinish {
+        finishes[role] ?? (IconRole.files.contains(role) ? IconFinish():base)
+    }
+    public func face(_ role:IconRole,system:IconPack)->IconFace {IconFace(asset:asset(role,system:system),finish:finish(role))}
+    public func faces(system:IconPack)->[String:IconFace] {
+        Dictionary(uniqueKeysWithValues:IconRole.allCases.map {($0.rawValue,face($0,system:system))})
+    }
+    public func isChanged(_ role:IconRole)->Bool {overrides[role] != nil || finishes[role] != nil}
+    public mutating func reset(_ role:IconRole) {overrides[role]=nil;finishes[role]=nil}
+
+    public static let styles:[(title:String,finish:IconFinish)]=[
+        ("Original",IconFinish()),
+        ("Round",IconFinish(IconStyle(shape:.circle,size:104,background:"white"))),
+        ("Tinted",IconFinish(IconStyle(shape:.rounded,background:"white",tint:"accent"),dark:IconStyle(shape:.rounded,background:"graphite",tint:"accent"))),
+        ("Graphite",IconFinish(IconStyle(shape:.rounded,background:"silver",tint:"graphite"),dark:IconStyle(shape:.rounded,background:"black",tint:"silver")))]
+}
+
+/// All choices under a name, as one line of the preferences.
+public struct IconLook:Equatable,Sendable {
+    public static let limit=24
+    public let name:String,selection:IconSelection
+    public init(_ name:String,_ selection:IconSelection) {self.name=IconLook.clean(name);self.selection=selection}
+    public static func clean(_ name:String)->String {
+        let kept=name.unicodeScalars.filter{$0.value>=32 && $0.value != 127 && !";=".unicodeScalars.contains($0) && !(0x80...0x9f).contains($0.value) && !(0x2028...0x202e).contains($0.value) && !(0x2066...0x2069).contains($0.value)}
+        let words=String(String.UnicodeScalarView(kept)).split(separator:" ").joined(separator:" ")
+        return String(words.prefix(32))
+    }
+    public init?(_ text:String) {
+        guard text.utf8.count<=8192 else {return nil}
+        let parts=text.split(separator:";",omittingEmptySubsequences:false).map(String.init)
+        guard let name=parts.first,!name.isEmpty,IconLook.clean(name)==name else {return nil}
+        var values=[String:String]()
+        for part in parts.dropFirst() {
+            let pair=part.split(separator:"=",maxSplits:1).map(String.init)
+            if pair.count==2 {values[pair[0]]=pair[1]}
+        }
+        self.init(name,IconSelection(values))
+    }
+    public var text:String {([name]+selection.preferences.sorted{$0.key<$1.key}.map{$0.key+"="+$0.value}).joined(separator:";")}
+    public static func read(_ values:[String:String])->[IconLook] {
+        (0..<limit).compactMap{values["icon.look.\($0)"].flatMap{IconLook($0)}}
+    }
+    public static func preferences(_ looks:[IconLook])->[String:String] {
+        Dictionary(uniqueKeysWithValues:looks.prefix(limit).enumerated().map{("icon.look.\($0.offset)",$0.element.text)})
     }
 }
 
-public struct IconPreviewLayout {
-    public let window:Box,sidebar:Box,grid:Box,inspector:Box,footer:Box
+public struct IconStudioLayout {
+    public static let least=(870,540)
+    public let window:Box,sidebar:Box,list:Box,grid:Box,dock:Box,inspector:Box,page:Box,footer:Box
     public init(_ b:Box) {
         window=b
-        let left=min(210,max(176,b.w/4)),width=b.w-left
+        let left=200,right=250,bar=52,foot=54,strip=88
         sidebar=b.child(0,0,left,b.h)
-        footer=b.child(left,b.h-56,width,56)
-        inspector=b.child(left+16,b.h-133,width-32,76)
-        grid=b.child(left+16,62,width-32,b.h-203)
+        list=b.child(0,58,left-1,b.h-58-176)
+        inspector=b.child(b.w-right,0,right,b.h-foot)
+        page=inspector.child(1,bar,right-1,inspector.h-bar)
+        footer=b.child(left,b.h-foot,b.w-left,foot)
+        dock=b.child(left,b.h-foot-strip,b.w-left-right,strip)
+        grid=b.child(left,bar,b.w-left-right,b.h-bar-foot-strip)
     }
-    public func cell(_ index:Int)->Box {
-        let x=index%4,y=index/4
-        return grid.child(x*grid.w/4,y*grid.h/3,(x+1)*grid.w/4-x*grid.w/4,(y+1)*grid.h/3-y*grid.h/3)
+    private func flow(_ area:Box)->Flow {Flow(area.child(14,12,area.w-28,area.h-24),minimum:108,rowHeight:110,gap:4,spacing:4)}
+    public var columns:Int {flow(grid).columns}
+    public func cell(_ index:Int,scroll:Int=0)->Box {flow(grid).cell(index,scroll:scroll)}
+    public func overflow(_ count:Int)->Int {flow(grid).overflow(count)}
+    /// Two rows of discs.
+    public static func swatch(_ index:Int,_ x:Int,_ y:Int)->Box {Box(x+index%7*32,y+index/7*29,24,24)}
+
+    /// The pictures of every icon, over the window.
+    public var library:Box {
+        let w=min(732,window.w-60),h=min(492,window.h-48)
+        return window.child((window.w-w)/2,(window.h-h)/2,w,h)
     }
+    public var shelf:Box {library.child(20,96,library.w-40,library.h-150)}
+    public static let picturePitch=110
+    private var pictures:Flow {Flow(shelf.child(8,8,shelf.w-24,shelf.h-16),minimum:106,rowHeight:Self.picturePitch-4,gap:4,spacing:4)}
+    public var libraryColumns:Int {pictures.columns}
+    public func picture(_ index:Int,scroll:Int=0)->Box {pictures.cell(index,scroll:scroll)}
+    public func libraryOverflow(_ count:Int)->Int {pictures.overflow(count)}
 }

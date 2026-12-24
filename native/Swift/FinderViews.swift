@@ -12,15 +12,17 @@ func setView(_ index:Int) {
 func fileKind(_ item:(String,String))->String {
     if imageID(item.0) != nil || localPhotos[item.0] != nil {return "Image"}
     if item.0.hasPrefix("snapshot:") {return "Hybrid copy"}
-    if item.0.hasPrefix("app:") {return exceptionIDs.contains(String(item.0.dropFirst(4))) ? "App Exception":"Application"}
+    if item.0.hasPrefix("app:") {return isException(String(item.0.dropFirst(4))) ? "App Exception":"Application"}
     return item.1=="file" ? "Plain text":"Folder"
 }
-func handleFile(_ key:String,_ box:Box) {
+/// grip is what drags the item. A drag that starts beside it draws a box, as in the rows of a list.
+func handleFile(_ key:String,_ box:Box,grip:Int?=nil) {
     fileAreas.append((box.intersection(gpu.clip),key))
     button(box){
-        let now=frame_time()
-        if selectedItem==key && now-lastClick<doubleClickTime {enterFolder(key)}
-        else {selectedItem=key;lastClick=now}
+        focusField=focusField=="files" && query.isEmpty ? "":focusField
+        let fresh = !fileSelection.contains(key)
+        pressItem(key)
+        if let grip=grip,pointerX>grip,fresh,page=="files" {fileDrag=nil;let row=fileSelection;startMarquee(finder:true);choose(row,lead:key)}
     }
 }
 
@@ -37,14 +39,17 @@ private func preview(_ item:(String,String)?,_ image:Box,_ title:Box,_ kind:Box)
     else {itemIcon(item.0,item.1,image.cx,image.cy,size)}
     button(image){if canPreview(item.0) {quickLook(item.0)} else {enterFolder(item.0)}}
 }
-private func columnItems(_ rect:Box,_ entries:[(String,String)],highlight:String="") {
+private func columnItems(_ rect:Box,_ entries:[(String,String)],highlight:String="",place:String="") {
+    // Each column stands for its own folder, also when something is dropped on it.
+    dropPlace(rect.inset(1),place,3)
     for (index,item) in entries.prefix(max(0,(rect.h-4)/26)).enumerated() {
         let row=rect.child(1,4+index*26,rect.w-2,26)
         if highlight==item.0 {gpu.rect(row,hover)}
         button(row){enterFolder(item.0)}
+        if fileKind(item)=="Folder" {dropPlace(row,item.0.hasPrefix("group:") ? String(item.0.dropFirst(6)):item.0)}
         if itemTags[item.0] != nil || folderSymbols[item.0] != nil {
             itemIcon(item.0,item.1,row.x+17,row.cy,16)
-        } else if item.0 != "home" {symbol("folder",row.x+17,row.cy,16,muted)}
+        } else if item.0 != "home" {symbol(fileKind(item)=="Folder" ? "folder":"documents",row.x+17,row.cy,16,muted)}
         let name=item.0=="home" ? "Home":itemTitle(item.0)
         gpu.text(gpu.fitted(name,row.w-56,13),row.x+32,row.cy,13,ink)
         if fileKind(item)=="Folder" {gpu.text("›",row.right-14,row.cy,14,muted)}
@@ -62,17 +67,19 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
     fileColumns=1
     maxScroll=max(0,items.count-limit)
     let offset=min(maxScroll,scroll)
+    finderPitch=29;finderOffset=offset
+    finderSpot={i in Box(first.x-2,first.y-4+(i-offset)*29,last-first.x+2,29)}
     if columns {
         let parent=NativeVolume.parent(folder)
         let ancestors=folder=="home" ? [("Applications","apps"),("home","home")]:contents(parent.isEmpty ? "home":parent)
-        columnItems(layout.parents,ancestors,highlight:parent.isEmpty ? folder:"group:"+folder)
+        columnItems(layout.parents,ancestors,highlight:parent.isEmpty ? folder:"group:"+folder,place:parent.isEmpty ? "home":parent)
         gpu.rect(Box(layout.parents.right-1,body.y,1,body.h),stroke)
         gpu.rect(Box(layout.detail.x,body.y,1,body.h),stroke)
         let selection=items.first{$0.0==selectedItem}
         let right=layout.detail
         if let entry=selection,fileKind(entry)=="Folder" {
             let destination=entry.0.hasPrefix("group:") ? String(entry.0.dropFirst(6)):entry.0
-            columnItems(right,contents(destination))
+            columnItems(right,contents(destination),place:destination)
         } else {
             preview(selection,right.child(10,8,right.w-20,right.h-78),
                     right.child(0,right.h-61,right.w,17),right.child(0,right.h-38,right.w,15))
@@ -91,10 +98,10 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
         let item=items[i+offset]
         let cell=layout.nameCell(i,columns:columns)
         let row=Box(first.x-2,cell.y-4,last-first.x+2,29)
-        let selected=item.0==selectedItem
+        let selected = !page.isEmpty && fileSelection.contains(item.0)
         let fg=selected ? 0xffffff:ink
         if selected {gpu.rect(row,tint)}
-        handleFile(item.0,row)
+        handleFile(item.0,row,grip:columns ? nil:cell.x+30+min(max(0,cell.w-76),120,(listDepth[item.0] ?? 0)*16)+gpu.measure(itemTitle(item.0),13)+14)
         let expand = !columns && fileKind(item)=="Folder" && !desktopFolders.contains(item.0)
         let indent=min(max(0,cell.w-76),120,(listDepth[item.0] ?? 0)*16)+(expand ? 14:0)
         if expand {
@@ -133,10 +140,12 @@ func iconView(_ layout:FinderLayout,_ items:[(String,String)]) {
     maxScroll=max(0,(items.count+grid.columns-1)/grid.columns-rows)
     let offset=min(scroll,maxScroll)
     let start=offset*grid.columns
+    finderPitch=gallery ? 0:grid.pitch;finderOffset=offset
+    finderSpot={i in grid.cell(i,scroll:offset*grid.pitch).inset(6)}
     for n in start..<min(items.count,start+grid.columns*rows) {
         let item=items[n]
         let box=grid.cell(n,scroll:offset*grid.pitch)
-        let selected=selectedItem==item.0
+        let selected = !page.isEmpty && fileSelection.contains(item.0)
         let cx=right ? box.x+size/2+4:box.cx
         if selected {gpu.paint(Box(cx-size/2-4,box.y+2,size+8,size+8),colors.f_box,6)}
         handleFile(item.0,box)

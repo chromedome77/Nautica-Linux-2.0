@@ -5,6 +5,7 @@ var iconSize=64
 var mathText="0", op="", accumulator:Double=0, fresh=true
 
 func zoom(_ id:String) {
+    if let note=stickies[id] {note.fit();return}
     if expanded.contains(id) { expanded.remove(id) }
     else if !["about","math",""].contains(id) { expanded.insert(id) }
 }
@@ -25,8 +26,10 @@ func lights(_ id:String,_ b:Box) {
     }
 }
 func drawWindow(_ id:String) {
+    if isSticky(id) {stickies[id]?.draw();return}
+    if id=="preview" {previewFlight()}
     let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
-    let initial=id=="about" ? ComputerLayout.window(in:work):DesktopLayout.window(appID(id),in:work)
+    let initial=DesktopLayout.window(appID(id),in:work)
     var b=placed.contains(id) ? (frames[id] ?? initial):initial
     let tiled=expanded.contains(id)
     if tiled { b=work }
@@ -35,19 +38,19 @@ func drawWindow(_ id:String) {
         b=DesktopLayout.constrained(b,to:work)
         frames[id]=b
     }
-    let radius=tiled ? 0 : id=="about" || id=="math" ? Metric.calcRadius:Metric.windowRadius
+    let radius=tiled ? 0 : id=="about" ? 20:id=="math" ? Metric.calcRadius:id=="preview" ? PreviewLayout.corner:Metric.windowRadius
     if !tiled {shadow(b,radius)}
     button(b){focusField=""}
-    button(Box(b.x,b.y,b.w,isEditor(id) ? 34:Metric.titleUnified)){
+    button(Box(b.x,b.y,b.w,isEditor(id) ? 34:id=="preview" ? PreviewLayout.bar:Metric.titleUnified)){
         if !tiled {drag=(id,pointerX-b.x,pointerY-b.y)}
     }
     gpu.clipped(b) {
         let side=id=="files" ? finderWidth:DesktopLayout.sidebar(id)
         if side>0 {
-            let color=id=="files" || id=="pictures" || id=="report" ? colors.pane:colors.s_page
+            let color=["files","pictures","report","imagecapture"].contains(id) ? colors.pane:colors.s_page
             gpu.frost(b,radius)
-            let material=Color(dark ? 0x1e2023:0xe7e8ea,id=="report" ? 0.96:0.89)
-            gpu.paint(b,id=="files" ? colors.f_side:["settings","report"].contains(id) ? material:colors.side,radius)
+            let material=Color(dark ? 0x1e2023:0xe7e8ea,0.96)
+            gpu.paint(b,id=="files" ? colors.f_side:id=="report" ? material:colors.side,radius)
             gpu.paint(Box(b.x+side,b.y,b.w-side,b.h),color,radius)
             gpu.paint(Box(b.x+side,b.y,12,b.h),color)
             gpu.paint(Box(b.x+side-1,b.y,1,b.h),id=="files" ? colors.f_edge:colors.line)
@@ -55,10 +58,11 @@ func drawWindow(_ id:String) {
             else if id=="settings" { preferences(b) }
             else if id=="report" { systemReport(b) }
             else if id=="pictures" { pictures(b) }
-            else { portal(b) }
+            else if id=="imagecapture" { cameraWindow(b) }
         } else {
-            if id=="about" {about(b)} else {gpu.rect(b,id=="math" ? colors.wide.rgb:panel,radius)}
+            if id=="about" {about(b)} else if id != "preview" {gpu.rect(b,id=="math" ? colors.wide.rgb:panel,radius)}
             if id=="weather" {weatherWindow(b)}
+            if id=="preview" {previewWindow(b)}
             if id=="player" {playerWindow(b)}
             if id=="care" {careWindow(b)}
             if id=="terminal" {terminalWindow(b)}
@@ -69,13 +73,13 @@ func drawWindow(_ id:String) {
             if id=="math" {calculator(b)}
             editors[id]?.draw(b)
         }
-        lights(id,b)
+        if id != "preview" {lights(id,b)}
         if editors[id]?.modified==true {gpu.rect(b.child(15,14,4,4),0x6c1617,2)}
         if !tiled && !["math","about"].contains(id) {
             button(b.child(b.w-12,b.h-12,12,12)) {resizing=(id,b.right-pointerX,b.bottom-pointerY)}
         }
     }
-    if !tiled {
+    if !tiled && id != "preview" {
         gpu.outline(b,radius,0xffffff,dark ? 0.13:0.5)
         gpu.outline(b.inset(-1),radius+1,colors.ring.rgb,colors.ring.opacity)
     }
@@ -85,12 +89,14 @@ func searchBox(_ b:Box,_ field:String,_ hint:String="Search") {
     let edge=field=="files" ? colors.f_rule:colors.s_line
     let fill=field=="files" ? colors.f_search:colors.s_search
     gpu.paint(b,fill,6)
-    gpu.outline(b,6,active ? tint:edge.rgb)
-    if active {gpu.outline(b.inset(-1),7,tint,0.35)}
+    gpu.outline(b,6,active && !resultFocus ? tint:edge.rgb)
+    let typing=active && !resultFocus
+    if typing {gpu.outline(b.inset(-1),7,tint,0.35)}
+    textAreas.append((b.intersection(gpu.clip),drawing,field))
     symbol("search",b.x+17,b.cy,16,muted)
     let text=active && !query.isEmpty ? query:hint
     gpu.text(text,b.x+31,b.cy,13,active && !query.isEmpty ? ink:0x88888b,limit:b.w-(field=="panes" ? 59:36))
-    if active {
+    if typing {
         let x=min(b.right-5,b.x+31+gpu.measure(query,13))
         gpu.rect(Box(x,b.cy-8,1,16),tint)
     }
@@ -129,7 +135,7 @@ func finder(_ r:Box) {
     for (i,s) in ["grid","list","columns","gallery","arrange","share","tag","ellipsis"].enumerated() {
         let px=right-[517,477,437,397,345,280,245,210][i]
         if px<left+180 {continue}
-        symbol(i==7 ? "more-circle":s,px,y+28,19,i==finderView.rawValue ? tint:(i==5 || i==6) && selectedItem.isEmpty ? (dark ? 0x505052:0xb4b4b8):colors.f_tool.rgb)
+        symbol(i==7 ? "more-circle":s,px,y+28,19,i==finderView.rawValue ? tint:(i==5 || i==6) && fileSelection.isEmpty ? (dark ? 0x505052:0xb4b4b8):colors.f_tool.rgb)
         if i<3 {gpu.paint(Box(px+20,y+19,1,17),colors.f_rule)}
         if i==4 || i==7 {symbol("down",px+19,y+28,13,colors.f_tool.rgb)}
         if i<4 {button(Box(px-17,y+11,34,34)){setView(i)}}
@@ -168,7 +174,11 @@ func finder(_ r:Box) {
     if tabHeight>0 {tabBar(content.child(0,56,content.w,28))}
     let pw=showPreview && (finderView == .icons || finderView == .list) ? layout.inspector(inspectorWidth):0
     let view=FinderLayout(r.child(0,tabHeight,r.w-pw,r.h-tabHeight),sidebar:finderWidth)
-    button(view.body){selectedItem="";focusField=""}
+    button(view.body){
+        if focusField=="files" && !query.isEmpty {resultFocus=true} else {focusField=""}
+        startMarquee(finder:true)
+    }
+    finderBody=view.body
     if on("background"){gpu.rect(view.body,tint,0,0.08)}
     gpu.clipped(view.body) {
         if finderView == .list || finderView == .columns {tableView(view,items)}
@@ -206,48 +216,18 @@ func finder(_ r:Box) {
     }
     if focusField=="files" && !query.isEmpty {
         action(Box(left+9,bottom-26,76,24),"Save…"){
-            if query.contains("|") {message="Choose a search without a vertical bar.";return}
+            if query.contains("|") {complain("Choose a search without a vertical bar.");return}
             if !savedSearches.contains(query) {savedSearches.append(query)}
             navigate("Search "+query)
         }
     }
-    let selection=items.contains(where:{$0.0==selectedItem}) ? "1 of ":""
-    gpu.text(selection+"\(items.count) "+(items.count==1 ? "item":"items")+", "+(prefs["free"] ?? "")+" GB available",content.cx,bottom-13,11,muted,center:true)
+    let chosen=page.isEmpty ? 0:items.filter{fileSelection.contains($0.0)}.count
+    gpu.text((chosen>0 ? "\(chosen) of \(items.count) selected":"\(items.count) "+(items.count==1 ? "item":"items"))+", "+(prefs["free"] ?? "")+" GB available",content.cx,bottom-13,11,muted,center:true)
     if finderView != .icons {return}
     let rail=layout.sizeSlider
     gpu.rect(Box(rail.x+2,rail.cy-1,92,3),colors.track.rgb,2)
     gpu.rect(Box(rail.x+(iconSize-32)-7,rail.cy-7,14,14),0xffffff,7)
     slider(rail){position in iconSize=min(124,position+32);scroll=0}
-}
-func portal(_ r:Box) {
-    let left=r.x+224
-    gpu.text("Compatibility Portal",left+23,r.y+27,15,ink,true)
-    searchBox(Box(r.x+r.w-211,r.y+12,190,29),"portal")
-    gpu.text("Linux Compatibility",r.x+20,r.y+81,13,muted,true)
-    for (i,title) in filters.enumerated() {
-        let b=Box(r.x+10,r.y+98+29*i,204,28)
-        if i==filter {gpu.rect(b,0x0a7aff,6)}
-        gpu.icon("portal",b.x+18,b.cy,20)
-        gpu.text(title,b.x+36,b.cy,13,i==filter ? 0xffffff:ink)
-        button(b){filter=i;query="";cursor = -1}
-    }
-    gpu.text("Temporary, offline workspaces",left+22,r.y+73,14,ink,true)
-    gpu.text("Files and settings are erased when the workspace closes.",left+22,r.y+97,13,muted)
-    let items=results(portal:true)
-    let rows=max(1,(r.h-119)/51)
-    maxScroll=max(0,items.count-rows)
-    for (i,a) in items.enumerated() {
-        let row=i-min(maxScroll,scroll)
-        if row<0 {continue}
-        let b=Box(left+22,r.y+119+row*51,r.w-268,49)
-        guard b.y+b.h<r.y+r.h else {continue}
-        let over=button(b){select(a)}
-        gpu.rect(b,over || cursor==i ? hover:tile,8)
-        gpu.icon(a.icon,b.x+28,b.cy,36)
-        gpu.text(a.name,b.x+55,b.cy,14,ink)
-        gpu.text(a.toolkit,b.x+b.w-162,b.cy,12,muted)
-        symbol("forward",b.x+b.w-15,b.cy,14)
-    }
 }
 func calculate(_ key:String) {
     let k=["/":"÷","*":"×","-":"−"][key] ?? key

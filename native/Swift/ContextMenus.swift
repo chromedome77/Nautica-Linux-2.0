@@ -31,12 +31,12 @@ func pasteDocument(_ place:String) {
     showPrompt("Paste Text","Pacific-Native  ›  "+place,"Save","Pasted Text"){name in
         let next=name.lowercased().hasSuffix(".txt") ? name:name+".txt"
         guard NativeVolume.valid(name),NativeVolume.valid(next),volume.save(text,at:place+"/"+next) else {return "Choose a valid, unused name."}
-        refreshNativeFiles();selectedItem="local:"+place+"/"+next
+        newFile(place+"/"+next,"Paste")
         return nil
     }
 }
 private func pasteItem(_ place:String)->MenuItem {
-    MenuItem("Paste","⌘V",enabled:writableFolder(place) && !pasteboard.isEmpty){pasteDocument(place)}
+    MenuItem(pasteTitle,"⌘V",enabled:writableFolder(place) && (!fileClip.paths.isEmpty || !pasteboard.isEmpty)){pasteFiles(place)}
 }
 private func openIn(_ place:String)->[MenuItem] {
     [MenuItem("Finder"){navigate(place)},MenuItem("New Tab"){newTab(place)}]
@@ -68,7 +68,7 @@ private func favoriteItem(_ path:String)->MenuItem {
 }
 func fileMenu(_ key:String,_ place:String)->[MenuItem] {
     if key.isEmpty {
-        var rows:[MenuItem]=[favoriteItem(place),.divider]
+        var rows:[MenuItem]=place=="Trash" ? [MenuItem("Empty Trash…","⇧⌘⌫",enabled:trashFull){emptyTrash()},.divider]:[favoriteItem(place),.divider]
         rows+=creationItems(place)
         rows += [.divider,MenuItem("Get Info","⌘I"){inspect(folderKey(place))},pasteItem(place),.divider,
                  MenuItem("View",children:commandMenu("viewMode",["as Icons","as List","as Columns","as Gallery"])),
@@ -81,17 +81,26 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
     let path=local ? String(key.dropFirst(6)):key
     let directory=isFolderItem(key)
     let navigable=directory && (local || !desktopFolders.contains(key) || homeFolders.contains(where:{$0.0==key}))
+    let several=targets(key)
+    if several.count>1 {return severalMenu(key,several)}
+    if local && path.hasPrefix("Trash/") {
+        var rows=[MenuItem("Put Back",enabled:trashOrigins[String(path.dropFirst(6))] != nil){fileAction("Put Back",key)},operation("Delete Immediately…","⌘⌫"),.divider]
+        if canPreview(key) {rows.append(operation("Quick Look","⌘Y"))}
+        if directory {rows.append(operation("Open","⌘O"))}
+        return rows+[operation("Get Info","⌘I"),operation("Copy","⌘C"),.divider,MenuItem("Empty Trash…","⇧⌘⌫"){emptyTrash()}]
+    }
     var rows=[operation("Open","⌘O")]
     if navigable {rows.append(MenuItem("Open in New Tab"){newTab(path)})}
     if local && !path.hasPrefix("Trash/") {rows += [.divider,operation("Move to Trash","⌘⌫")]}
     rows += [.divider,operation("Get Info","⌘I")]
     if local {
         rows.append(operation("Rename…"))
-        if !directory && !NativeVolume.image(path) && !path.hasPrefix("Trash/") {rows.append(operation("Duplicate","⌘D"))}
+        rows.append(operation("Duplicate","⌘D"))
         if !path.hasPrefix("Desktop/") {rows.append(operation("Move to Desktop"))}
         if NativeVolume.parent(path) != "Documents" {rows.append(operation("Move to Documents"))}
     }
     if canPreview(key) {rows.append(operation("Quick Look","⌘Y"))}
+    if local {rows += [.divider,operation("Cut","⌘X"),operation("Copy","⌘C")]}
     rows += [.divider,MenuItem("Copy Name"){pasteboard=itemTitle(key)}]
     if local {rows.append(MenuItem("Copy as Pathname"){pasteboard=path})}
     rows += [.divider,.tags,operation(directory ? "Customize Folder…":"Edit Tags…")]
@@ -102,10 +111,27 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
     }
     return rows
 }
+/// The menu for several items at once.
+private func severalMenu(_ key:String,_ keys:[String])->[MenuItem] {
+    let paths=filePaths(keys),local = !paths.isEmpty
+    func operation(_ label:String,_ hint:String="")->MenuItem {MenuItem(label,hint,enabled:local){fileAction(label,key)}}
+    if local && paths.allSatisfy({$0.hasPrefix("Trash/")}) {
+        return [operation("Put Back"),operation("Delete Immediately…","⌘⌫"),.divider,operation("Copy","⌘C"),.divider,MenuItem("Empty Trash…","⇧⌘⌫"){emptyTrash()}]
+    }
+    var rows:[MenuItem]=[MenuItem("Open \(keys.count) Items","⌘O"){openFiles(keys)},.divider,operation("Move to Trash","⌘⌫"),.divider,operation("Duplicate","⌘D")]
+    for place in ["Desktop","Documents"] where !paths.allSatisfy({NativeVolume.parent($0)==place}) {rows.append(operation("Move to "+place))}
+    rows += [.divider,operation("Cut","⌘X"),operation("Copy","⌘C"),MenuItem("Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")},.divider,.tags]
+    return rows
+}
 func contextClick(_ x:Int,_ y:Int) {
     guard y>=Metric.barHeight && (overlay.isEmpty || overlay==currentMenuName) else {return}
     pointerX=x;pointerY=y
     func show(_ name:String) {overlay="";popup(name,x+1,y+1)}
+    // Several chosen items stay chosen when the click is on one of them.
+    func contextChoose(_ areas:[(Box,String)]) {
+        let key=areas.last(where:{$0.0.has(x,y)})?.1 ?? ""
+        if key.isEmpty || !chosenKeys.contains(key) {selectedItem=key} else {choose(fileSelection,lead:key)}
+    }
     if let item=dockItems.last(where:{$0.0.has(x,y)}) {
         dockTarget=item.1;show("dockItem");return
     }
@@ -113,13 +139,17 @@ func contextClick(_ x:Int,_ y:Int) {
         if id != page {focus(id);clearInput()}
         if id=="files" {
             if y<frame.y+Metric.titleUnified {show("tools");return}
-            selectedItem=fileAreas.last(where:{$0.0.has(x,y)})?.1 ?? ""
+            contextChoose(fileAreas)
             contextFolder=folder;show("item")
         } else if isEditor(id) {show("contextEdit")}
+        else if isSticky(id) {show("sticky")}
+        else if id=="imagecapture" && cameraContext(x,y) {show("cameraItem")}
+        else if id=="activity",let menu=activityContext(x,y) {show(menu)}
+        else if let menu=windowContext(id,x,y) {show(menu)}
         else {overlay="";dirty()}
         return
     }
     focus("")
-    selectedItem=desktopAreas.last(where:{$0.0.has(x,y)})?.1 ?? ""
+    contextChoose(desktopAreas)
     contextFolder="Desktop";show(selectedItem.isEmpty ? "desktop":"item")
 }

@@ -51,6 +51,9 @@ def machine():
     yield "hardware","Model Identifier",model
     yield "hardware","Manufacturer",vendor
     yield "hardware","Computer Type",desktop
+    maker=read(dmi/"board_vendor")
+    if board and not re.search(r"to be filled|default string|not specified|o\.e\.m\.",maker+board,re.I):
+        yield "hardware","Main Board",(maker+" "+board).strip()
     yield "hardware","Architecture",os.uname().machine
     cores=set()
     for path in Path("/sys/devices/system/cpu").glob("cpu[0-9]*/topology"):
@@ -63,6 +66,7 @@ def machine():
     yield "hardware","Firmware Date",read(dmi/"bios_date")
     yield "hardware","Boot Mode","UEFI" if Path("/sys/firmware/efi").is_dir() else "Legacy / unavailable"
     yield "software","Kernel",os.uname().release
+    yield "software","Computer Name",os.uname().nodename
     try:
         name=next(s.split("=",1)[1].strip('"') for s in Path("/etc/os-release").read_text().splitlines()
                   if s.startswith("PRETTY_NAME="))

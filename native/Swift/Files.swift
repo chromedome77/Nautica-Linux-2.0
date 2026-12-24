@@ -59,6 +59,8 @@ func refreshNativeFiles() {
             else if !name.hasPrefix("Trash") {recent.append(("local:"+path,item.modified))}
         }
     }
+    trashFull=volume.trashCount>0
+    leaveMissingFolder()
     recentFileList=recent.sorted{$0.1>$1.1}.map{$0.0}+docs.map{"snapshot:"+$0}
 }
 func localItems(_ folder:String)->[(String,String)] {
@@ -75,7 +77,7 @@ func contents(_ folder:String)->[(String,String)] {
     case "Documents":items+=docs.map{("snapshot:"+$0,"file")}
     case "Desktop":items+=desktopFolders.map{($0,"folder")}
     case "Pictures":items.append(("Wallpapers","pictures-folder"))
-    case "Applications":items=apps.filter{!$0.guest}.map{("app:"+$0.id,$0.icon)}
+    case "Applications":items=apps.map{("app:"+$0.id,$0.icon)}
     case "Computer":items=[("home","folder")]
     case "Wallpapers":items=artwork.indices.map{("photo:"+String($0),"pictures")}
     default:break
@@ -108,70 +110,48 @@ func enterFolder(_ key:String) {
     lastOpened[key]=time(nil)
     if localPhotos[key] != nil || imageID(key) != nil || (canPreview(key) && on("quickText")) {quickLook(key);return}
     if key.hasPrefix("app:") {
-        if let view=apps.first(where:{!$0.guest && $0.id==String(key.dropFirst(4))}) { select(view) }
+        if let view=apps.first(where:{$0.id==String(key.dropFirst(4))}) { select(view) }
     } else if key.hasPrefix("group:") {navigate(String(key.dropFirst(6)))}
     else if canPreview(key) {editDocument(key)}
-    else if key=="Compatibility Portal" {openPage("portal")}
     else if desktopFolders.contains(key) && !homeFolders.contains(where:{$0.0==key}) {
-        message="Hybrid folder. Open Pacific-Hybrid to see its contents."
+        complain("Hybrid folder. Open Pacific-Hybrid to see its contents.")
     } else {navigate(key)}
 }
-func newFolder(_ whereAt:String) {
-    showPrompt("New Folder","Pacific-Native  ›  "+whereAt,"Create","untitled folder"){name in
-        guard volume.createFolder(whereAt,name) else {return "Choose a valid, unused folder name."}
-        refreshNativeFiles()
-        selectedItem="group:"+whereAt+"/"+name
-        return nil
+/// Several documents open together. Of several folders, each gets a tab.
+func openFiles(_ keys:[String]) {
+    if keys.count<2 {enterFolder(keys.first ?? "");return}
+    for key in keys.prefix(12) {
+        if key.hasPrefix("group:") {newTab(String(key.dropFirst(6)))}
+        else if key.hasPrefix("local:") && localPhotos[key]==nil {editDocument(key)}
+        else if key.hasPrefix("app:") {enterFolder(key)}
     }
 }
 func fileAction(_ label:String,_ key:String) {
-    let path=String(key.dropFirst(6))
-    let isFolder=key.hasPrefix("group:")
-    let oldName=NativeVolume.name(path),base=NativeVolume.parent(path)
     if label=="Get Info" {inspect(key);return}
     if label=="Edit Tags…" || label=="Customize Folder…" {popup("tags",menuX,menuY);return}
-    if label=="Open" {enterFolder(key);return}
+    if label=="Open" {openFiles(targets(key));return}
     if label=="Quick Look" {quickLook(key);return}
-    guard isFolder || key.hasPrefix("local:") else {return}
-    if editors.values.contains(where:{$0.path==path || $0.path.hasPrefix(path+"/")}) {
-        message="Close the open document before moving or renaming it.";return
-    }
-    func move(_ dest:String,_ name:String)->Bool {
-        if !volume.move(path,to:dest,name:name) {return false}
-        let next=dest+"/"+name
-        FolderTags.move(&itemTags,from:path,to:next)
-        FolderTags.move(&folderSymbols,from:path,to:next)
-        FolderTags.move(&comments,from:path,to:next)
-        FolderTags.move(&lastOpened,from:path,to:next)
-        refreshNativeFiles()
-        selectedItem=dest==base ? (isFolder ? "group:":"local:")+dest+"/"+name:""
-        return true
+    // Several that are chosen together are all meant.
+    let paths=filePaths(targets(key))
+    guard !paths.isEmpty else {
+        if !targets(key).isEmpty {complain("This item belongs to the system or to Hybrid. It can’t be changed here.")}
+        return
     }
     switch label {
-    case "Rename…":
-        let ext=isFolder ? "":"."+(oldName.split(separator:".").last.map(String.init) ?? "txt")
-        showPrompt("Rename",oldName,"Rename",String(oldName.dropLast(ext.count))){name in
-            guard NativeVolume.valid(name) else {return "Choose a valid name."}
-            let next=isFolder || name.hasSuffix(ext) ? name:name+ext
-            return next==oldName || move(base,next) ? nil:"That name can’t be used here."
-        }
-    case "Duplicate":
-        guard !isFolder,let text=volume.load(path) else {return}
-        let ext="."+String(oldName.split(separator:".").last ?? "txt")
-        showPrompt("Duplicate","Pacific-Native  ›  "+base,"Duplicate",String(oldName.dropLast(ext.count))+" copy"){name in
-            let next=name.hasSuffix(ext) ? name:name+ext
-            guard volume.save(text,at:base+"/"+next) else {return "Choose a valid, unused name."}
-            refreshNativeFiles();selectedItem="local:"+base+"/"+next;return nil
-        }
-    case "Move to Trash","Move to Documents","Move to Desktop":
-        let dest=String(label.dropFirst(8))
-        if !move(dest,oldName) {message="Can’t move this item. Check for a name conflict."}
+    case "Rename…":renameFile(paths[0])
+    case "Duplicate":duplicateFiles(paths)
+    case "Cut":copyFiles(paths,cut:true)
+    case "Copy":copyFiles(paths)
+    case "Put Back":putBack(paths)
+    case "Delete Immediately…":eraseFiles(paths)
+    case "Move to Trash":trashFiles(paths)
+    case "Move to Documents","Move to Desktop":transfer(paths,to:String(label.dropFirst(8)),move:true)
     default:break
     }
 }
 func quickLook(_ key:String) {
     if localPhotos[key] != nil || imageID(key) != nil {quickKey=key;overlay="quick";dirty();return}
-    guard let text=documentText(key) else {message="No text preview available.";return}
+    guard let text=documentText(key) else {complain("No text preview available.");return}
     quickKey=key;quickScroll=0;quickRows=[]
     let columns=max(18,(min(width-40,680)-60)/10)
     for part in text.split(omittingEmptySubsequences:false,whereSeparator:{$0.isNewline}) {

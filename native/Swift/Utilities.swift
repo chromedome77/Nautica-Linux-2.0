@@ -58,7 +58,7 @@ private var diagnostics=[(String,Bool)](),checkTime=""
 func healthCheck() {
     var s=stat()
     let privateVolume=stat("/run/native-data",&s)==0 && s.st_uid==geteuid() && s.st_mode & 0o077==0
-    let builtins=apps.filter{!$0.guest && !exceptionIDs.contains($0.id)}
+    let builtins=apps.filter{!isException($0.id)}
     let assets=builtins.allSatisfy{access("icons/"+$0.icon+".png",R_OK)==0}
     let channels=["system","hardware","network","applications","player","activity"].allSatisfy{
         lstat("/run/"+$0+"/request",&s)==0 && s.st_mode & S_IFMT == S_IFIFO
@@ -93,65 +93,4 @@ func careWindow(_ b:Box) {
         frames.removeAll();placed.removeAll();customSize.removeAll();expanded.removeAll()
         healthCheck();message="Window positions and sizes restored."
     }
-}
-
-private var consoleLines=[String](),line="",path="",commands=[String](),historyStep=0
-func clearConsole() {consoleLines=[];line="";path="";commands=[];historyStep=0}
-private func consoleRun() {
-    let parts=line.split(separator:" ",maxSplits:1).map(String.init)
-    guard let verb=parts.first else {return}
-    let arg=parts.count>1 ? parts[1]:""
-    let sub=path.isEmpty ? arg:path+"/"+arg
-    commands=Array((commands+[line]).suffix(30));historyStep=commands.count
-    consoleLines.append("› "+line);line=""
-    switch verb {
-    case "clear":consoleLines=[]
-    case "pwd":consoleLines.append("/"+path)
-    case "ls":
-        if path.isEmpty {consoleLines+=NativeVolume.roots.map{$0+"/"}}
-        else {consoleLines+=volume.list(path).prefix(80).map{$0.name+($0.directory ? "/":"")}}
-    case "cd":
-        if arg.isEmpty || arg=="/" {path=""}
-        else if arg==".." {path=NativeVolume.parent(path)}
-        else if path.isEmpty ? NativeVolume.roots.contains(arg):volume.list(path).contains(where:{$0.directory && $0.name==arg}) {path=sub}
-        else {consoleLines.append("No such folder")}
-    case "cat":
-        if !path.isEmpty,NativeVolume.valid(arg),let text=volume.load(sub) {
-            consoleLines+=text.prefix(8192).split(separator:"\n",omittingEmptySubsequences:false).prefix(100).map{String($0.prefix(200))}
-        } else {consoleLines.append("Choose a text document in the current folder.")}
-    case "whoami":consoleLines.append(user)
-    case "date":consoleLines.append(String(cString:clock_text("%Y-%m-%d %H:%M:%S")))
-    case "apps":consoleLines+=apps.filter{!$0.guest}.map{$0.name}.sorted()
-    case "shell":select(App("shell","Isolated Bash","terminal"))
-    case "exit":closePage("terminal")
-    default:consoleLines.append("Commands    pwd   cd   ls   cat   whoami   date   apps   clear   shell   exit")
-    }
-    consoleLines=Array(consoleLines.suffix(200));scroll=0
-}
-func consoleKey(_ key:Int32,_ scalar:Int32) {
-    if key==0xff1b {line=""}
-    else if key==0xff08 {if !line.isEmpty {line.removeLast()}}
-    else if key==0xff0d {consoleRun()}
-    else if key==0xff52 || key==0xff54 {
-        historyStep=min(commands.count,max(0,historyStep+(key==0xff52 ? -1:1)))
-        line=historyStep==commands.count ? "":commands[historyStep]
-    } else if scalar>=32,scalar != 127,line.count<160,let c=Unicode.Scalar(Int(scalar)) {line.unicodeScalars.append(c)}
-    dirty()
-}
-func terminalWindow(_ b:Box) {
-    gpu.text("Terminal",b.cx,b.y+24,15,ink,true,center:true)
-    smallButton(b.child(b.w-147,10,132,28),"Isolated Bash…"){select(App("shell","Isolated Bash","terminal"))}
-    let body=b.child(1,49,b.w-2,b.h-60)
-    gpu.paint(body,colors.pane)
-    let rows=max(1,(body.h-47)/20)
-    let lines=["Pacific Native   /   Read-only console","Type help for commands or shell to open a temporary Linux terminal."]+consoleLines
-    maxScroll=max(0,lines.count-rows)
-    let end=lines.count-min(maxScroll,scroll)
-    for (i,text) in lines.prefix(end).suffix(rows).enumerated() {
-        gpu.text(gpu.fitted(text,b.w-38,13),body.x+16,body.y+18+i*20,13,i<2 && consoleLines.isEmpty ? muted:ink)
-    }
-    gpu.rect(body.child(14,body.h-33,body.w-28,1),stroke)
-    let prompt="/"+path+"  ›  "+line
-    gpu.text(gpu.fitted(prompt,b.w-46,14),body.x+16,body.bottom-13,14,ink)
-    gpu.rect(Box(min(body.right-18,body.x+18+gpu.measure(prompt,14)),body.bottom-21,2,17),tint)
 }

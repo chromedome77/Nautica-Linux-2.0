@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 
 from isolation import HERE
 from registry import REGISTRY, executable
@@ -23,6 +24,24 @@ def login(software):
                    XDG_CONFIG_HOME=seat, XDG_DATA_HOME=seat, XDG_CONFIG_DIRS=seat,
                    XDG_CACHE_HOME=seat, WLR_XWAYLAND="/usr/bin/false",
                    DBUS_SESSION_BUS_ADDRESS="unix:path="+seat+"/no-session-bus")
-        start = "/usr/bin/pacific-native window" + (" --software" if software else "")
-        return subprocess.call([executable(REGISTRY["labwc"]), "-C", str(HERE/"labwc"),
-                                "-S", start], env=env, cwd=seat,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        def attempt(software, **extra):
+            """Whether the desktop came up at all, and the seat server's status."""
+            ended = Path(seat)/"ended"
+            ended.unlink(missing_ok=True)
+            start = "/bin/sh -c '/usr/bin/pacific-native window"+(" --software" if software else "")+f"; echo $? > {ended}'"
+            began = time.monotonic()
+            status = subprocess.call([executable(REGISTRY["labwc"]), "-C", str(HERE/"labwc"), "-S", start],
+                                     env=env | extra, cwd=seat, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if time.monotonic()-began > 20:
+                return True, status
+            result = ended.read_text().strip() if ended.is_file() else ""
+            return result=="0", status or 1
+
+        # A card without a Vulkan driver ends the desktop at once. Then the
+        # processor draws, instead of sending the person back to the login screen.
+        came_up, status = attempt(software)
+        if not came_up and not software:
+            came_up, status = attempt(True)
+        if not came_up:
+            status = attempt(True, WLR_RENDERER="pixman")[1]
+        return status

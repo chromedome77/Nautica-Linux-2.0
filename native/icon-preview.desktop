@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Icon Preview
+Name=Icon Studio
 Comment=Preview Pacific icons and personalize apps and folders
 Exec=/usr/bin/pacific-native icons
 TryExec=/usr/bin/pacific-native

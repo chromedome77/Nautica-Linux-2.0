@@ -3,7 +3,7 @@ import Glibc
 // The Native session has exactly one writable data volume. Traverse relative to
 // directory descriptors so a symlink can never redirect a read, save or move.
 @_silgen_name("renameat2")
-private func renameNoReplace(_ from:Int32,_ old:UnsafePointer<CChar>,_ to:Int32,
+func renameNoReplace(_ from:Int32,_ old:UnsafePointer<CChar>,_ to:Int32,
                              _ new:UnsafePointer<CChar>,_ flags:UInt32)->Int32
 
 public struct NativeItem {
@@ -16,8 +16,8 @@ public struct NativeItem {
 public final class NativeVolume {
     public static let limit=256*1024
     public static let roots=["Desktop","Documents","Downloads","Music","Pictures","Videos","Screenshots","Trash"]
-    private let root:Int32
-    private static let flags=O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW
+    let root:Int32
+    static let flags=O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW
 
     public init(_ path:String) {
         root=open(path,Self.flags)
@@ -38,10 +38,10 @@ public final class NativeVolume {
     public static func name(_ path:String)->String {
         path.lastIndex(of:"/").map{String(path[path.index(after:$0)...])} ?? path
     }
-    private func directory(_ path:String)->Int32 {
+    func directory(_ path:String)->Int32 {
         guard root>=0 else {return -1}
         let parts=path.split(separator:"/",omittingEmptySubsequences:false).map(String.init)
-        guard parts.count<=12,let first=parts.first,Self.roots.contains(first),parts.allSatisfy(Self.valid) else {return -1}
+        guard parts.count<=Self.levels,let first=parts.first,Self.roots.contains(first),parts.allSatisfy(Self.valid) else {return -1}
         var fd=dup(root)
         for part in parts {
             let next=openat(fd,part,Self.flags)
@@ -118,7 +118,7 @@ public final class NativeVolume {
         return names.sorted()
     }
     public func createFolder(_ folder:String,_ name:String)->Bool {
-        guard Self.valid(name),!folder.hasPrefix("Trash"),folder.split(separator:"/").count<12 else {return false}
+        guard Self.valid(name),!folder.hasPrefix("Trash"),folder.split(separator:"/").count<Self.levels else {return false}
         let fd=directory(folder)
         guard fd>=0 else {return false}
         defer {close(fd)}
@@ -128,7 +128,10 @@ public final class NativeVolume {
         guard Self.valid(name) else {return false}
         let old=Self.name(path),src=directory(Self.parent(path)),dst=directory(folder)
         defer {if src>=0 {close(src)}; if dst>=0 {close(dst)}}
-        guard src>=0,dst>=0,let item=entry(src,old), item.directory || (Self.image(old) ? Self.image(name):Self.document(name)) else {return false}
+        guard src>=0,dst>=0,let sort=Self.sort(src,old),sort != .other else {return false}
+        // A file keeps its kind. A folder may only go where everything in it can still be reached.
+        if sort == .file {guard Self.image(old)==Self.image(name),Self.document(old)==Self.document(name) else {return false}}
+        else {guard let size=survey(path),Self.depth(folder)+1+size.depth<=Self.levels else {return false}}
         return old.withCString { a in name.withCString { b in renameNoReplace(src,a,dst,b,1)==0 } }
     }
     private func read(_ fd:Int32,_ name:String)->String? {

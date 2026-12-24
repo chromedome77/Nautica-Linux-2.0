@@ -80,6 +80,13 @@ class Devices(unittest.TestCase):
         with patch.dict(os.environ,PACIFIC_TEST="1"):
             with self.assertRaises(PermissionError):
                 hardware.apply(self.device,"mute")
+        with patch.dict(os.environ,PACIFIC_TEST="1",PACIFIC_SOUNDS="1"):
+            with self.assertRaises(PermissionError):
+                hardware.apply(hardware.Device("power","balanced","A",False),"select")
+            run.assert_not_called()
+            hardware.apply(self.device,"mute")
+            run.assert_called_once_with("pactl","set-sink-mute","speaker","1")
+            run.reset_mock()
         with patch.dict(os.environ,PACIFIC_TEST="0"):
             for value in ("-10","101","toggle","1;echo 2","select /tmp"):
                 with self.assertRaises(ValueError):
@@ -87,6 +94,12 @@ class Devices(unittest.TestCase):
             run.assert_not_called()
             hardware.apply(self.device,"44")
             run.assert_called_once_with("pactl","set-sink-volume","speaker","44%")
+            # Turning the volume up ends Mute, as on a Mac. Turning it down to nothing doesn't.
+            run.reset_mock()
+            hardware.apply(hardware.Device("sink","speaker","A",True,0,True),"0")
+            self.assertEqual(run.call_count,1)
+            hardware.apply(hardware.Device("sink","speaker","A",True,0,True),"30")
+            run.assert_called_with("pactl","set-sink-mute","speaker","0")
 
     def test_catalogue(self):
         root=Path(__file__).resolve().parents[2]

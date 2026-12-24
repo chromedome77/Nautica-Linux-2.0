@@ -5,7 +5,7 @@ import PacificNativeKit
 let volume=NativeVolume("/run/native-data")
 var artKeys=[String]()
 let accentNames=["blue","purple","pink","red","orange","yellow","green","slate"]
-private let inputRanges=["keyRate":5...60,"keyDelay":150...1000,"clickDelay":200...800]
+private let inputRanges=["terminalFont":12...28,"keyRate":5...60,"keyDelay":150...1000,"clickDelay":200...800]
 private let toggles=["hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","noTagTint","rightLabel","noPreview","background","itemInfo"]
 
 // Save explicit changes only. An inherited value stays linked to Hybrid until
@@ -18,34 +18,39 @@ final class Preferences {
     private var database:PacificPreferences?
     private var pending=[String:String](),deletions=Set<String>()
     private var scheduled=false
-    private let arraySeparators:[String:Character]=["pins":",","loginApps":",","modules":",","hidden":",","collapsed":",","favorites":"|","searches":"|","servers":"|"]
+    private let arraySeparators:[String:Character]=["pins":",","loginApps":",","modules":",","hidden":",","collapsed":",","favorites":"|","searches":"|","servers":"|","icon.favorites":","]
     private func domain(_ key:String)->String {
         let name:String
         if key.hasPrefix("icon.") {return "org.pacific.appearance"}
         switch key {
         case "iconTheme","dark","accent","paper","contrast","reduceTransparency":name="appearance"
         case "stage","reduceMotion":name="windowmanager"
+        case _ where HotCorners.keys.contains(key):name="windowmanager"
         case "clock_day","clock_date","clock_24h","clock_ampm","clock_seconds","bar_background","hidden","modules","dayFirst":name="menubar"
         case "pins","dock_size","dock_hide","dock_magnify","stack","noIndicators":name="dock"
         case "night","tone","warmth","brightness":name="display"
-        case "keyDelay","keyRate","clickDelay","leftHanded","naturalScroll":name="input"
+        case "terminalFont","keyDelay","keyRate","clickDelay","leftHanded","naturalScroll":name="input"
         case "lowPower":name="power"
         case "notification_size","notification_seconds","notification_corner","notification_text","notification_buttons","date_notifications","do_not_disturb":name="notifications"
         case "quickText":name="launcher"
         case "loginApps","lastReview":name="services"
         case "hideRecents":name="privacy"
         case "celsius":name="weather"
+        case "soundEffects","soundFeedback","soundNotices","alertSound","alertVolume":name="sound"
+        case "characters_recent","characters_tone":name="input"
+        case _ where activityChoices.contains(key):name="activity"
+        case "camera_formats","camera_destination","camera_size":name="camera"
         case "desktop_icons","desktop_icon_size","desktop_sort","desktop_folders_first","monday","captureFolder","captureDelay","captureNotice":name="desktop"
         default:name="finder"
         }
         return "org.pacific."+name
     }
     private func typed(_ key:String,_ value:String)->PropertyValue {
-        if toggles.contains(key) || ["dark","dock_hide","dock_magnify","bar_background","preview","celsius"].contains(key) {
+        if toggles.contains(key) || ["dark","dock_hide","dock_magnify","bar_background","preview","celsius","soundEffects","soundFeedback","soundNotices"].contains(key) {
             return .boolean(value=="1")
         }
         if let sep=arraySeparators[key] {return .array(value.split(separator:sep).map{.string(String($0))})}
-        if key.hasPrefix("opened:") || inputRanges[key] != nil || ["iconSize","desktop_icon_size","dock_size","finderView","warmth","brightness","spacing","labelFont","sidebar","inspector","captureDelay","notification_seconds"].contains(key),let n=Int(value) {return .integer(n)}
+        if key.hasPrefix("opened:") || inputRanges[key] != nil || ["iconSize","alertVolume","camera_size","desktop_icon_size","dock_size","finderView","warmth","brightness","spacing","labelFont","sidebar","inspector","captureDelay","notification_seconds"].contains(key),let n=Int(value) {return .integer(n)}
         return .string(value)
     }
     private func untyped(_ key:String,_ value:PropertyValue)->String? {
@@ -98,6 +103,9 @@ final class Preferences {
     func restore() {
         let saved=savedSettings()
         savedIcons=IconSelection(saved)
+        favoriteIcons=Set((saved["icon.favorites"] ?? "").split(separator:",").map(String.init)).intersection(IconRole.library)
+        sounds=SoundSettings(saved)
+        iconLooks=IconLook.read(saved)
         systemIcons=IconPack(rawValue:prefs["systemIconTheme"] ?? "") ?? .whiteSur
         refreshIconStyle()
         if let value=saved["lastReview"],value.count<=40 {prefs["lastReview"]=value}
@@ -115,6 +123,7 @@ final class Preferences {
         if let level=Int(saved["brightness"] ?? ""),(15...100).contains(level) {prefs["brightness"]=String(level)}
         if let enabled=saved["modules"] {visibleModules=Set(enabled.split(separator:",").compactMap{Widget(rawValue:String($0))})}
         else if powerLevel != nil {visibleModules.insert(.battery)}
+        for key in HotCorners.keys {if let value=saved[key],CornerAction(rawValue:value) != nil {prefs[key]=value}}
         weatherCelsius=saved["celsius"]=="1"
         for key in toggles+["dark","dock_hide","dock_magnify","bar_background"] {
             if let s=saved[key],s=="0" || s=="1" {prefs[key]=s}
@@ -123,6 +132,10 @@ final class Preferences {
         if let key=saved["paper"],let index=artKeys.firstIndex(of:key) {prefs["active"]=String(index)}
         if let name=saved["accent"],accentNames.contains(name) {prefs["accent"]=name}
         if let size=Int(saved["iconSize"] ?? ""),(32...124).contains(size) {iconSize=size}
+        if let size=Int(saved["camera_size"] ?? ""),(92...210).contains(size) {prefs["camera_size"]=String(size)}
+        if let choice=saved["camera_formats"],["both","raw","jpeg"].contains(choice) {prefs["camera_formats"]=choice}
+        if let place=saved["camera_destination"],["dated","flat"].contains(place) {prefs["camera_destination"]=place}
+        for key in activityChoices+characterChoices {if let value=saved[key],value.utf8.count<=4096 {prefs[key]=value}}
         if let size=Int(saved["desktop_icon_size"] ?? ""),(32...128).contains(size) {prefs["desktop_icon_size"]=String(size)}
         finderView=FinderView(rawValue:Int(saved["finderView"] ?? saved["list"] ?? "") ?? 0) ?? .icons
         if let sort=saved["desktop_sort"],desktopSortFields.contains(sort) {prefs["desktop_sort"]=sort}
@@ -146,19 +159,21 @@ final class Preferences {
             }
             if key.hasPrefix("mark:"),FolderTags.symbols.contains(value) {folderSymbols[String(key.dropFirst(5))]=value}
             if key.hasPrefix("comment:") {comments[String(key.dropFirst(8))]=String(value.prefix(215))}
+            if key.hasPrefix("origin:"),value.contains("/") {trashOrigins[String(key.dropFirst(7))]=value}
             if key.hasPrefix("opened:"),let seconds=Int(value) {lastOpened[String(key.dropFirst(7))]=seconds}
         }
         if let row=saved["hidden"] {hidden=Set(row.split(separator:",").map(String.init)).intersection(barOrder)}
         if let row=saved["pins"] {
-            var allowed=Set(apps.filter{!$0.guest}.map{$0.id}+["launcher"])
+            var allowed=Set(apps.map{$0.id}+["launcher"])
             let sequence=row.split(separator:",").map(String.init).filter{allowed.remove($0) != nil}
             if sequence.contains("files") && sequence.contains("launcher") {pins=sequence}
         }
     }
     private func snapshot()->[String:String] {
-        var result=savedIcons.preferences
-        for key in toggles+["desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
-        for key in Array(inputRanges.keys)+["captureDelay","captureFolder"] {result[key]=prefs[key]}
+        var result=savedIcons.preferences.merging(IconLook.preferences(iconLooks)){a,_ in a}.merging(sounds.preferences){a,_ in a}
+        if !favoriteIcons.isEmpty {result["icon.favorites"]=favoriteIcons.sorted().joined(separator:",")}
+        for key in toggles+["camera_size","camera_formats","camera_destination","desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
+        for key in Array(inputRanges.keys)+["captureDelay","captureFolder"]+activityChoices+characterChoices {result[key]=prefs[key]}
         result["lastReview"]=prefs["lastReview"]
         result["loginApps"]=loginApps.sorted().joined(separator:",")
         result["spacing"]=String(fileSpacing)
@@ -176,10 +191,11 @@ final class Preferences {
         for (k,v) in itemTags {result["tag:"+k]=v.saved}
         for (k,v) in folderSymbols {result["mark:"+k]=v}
         for (k,v) in comments {result["comment:"+k]=v}
+        for (k,v) in trashOrigins {result["origin:"+k]=v}
         for (k,v) in lastOpened {result["opened:"+k]=String(v)}
         result["modules"]=visibleModules.map{$0.rawValue}.sorted().joined(separator:",")
         result["celsius"]=weatherCelsius ? "1":"0"
-        for key in NotificationLayout.choices.keys {result[key]=prefs[key]}
+        for key in Array(NotificationLayout.choices.keys)+HotCorners.keys {result[key]=prefs[key]}
         result["warmth"]=prefs["warmth"] ?? "75"
         result["brightness"]=prefs["brightness"] ?? "100"
         result["dark"]=dark ? "1":"0"
@@ -245,9 +261,59 @@ final class Preferences {
     func check() {
         resultLock.wait()
         let error=failed;failed=false
+        let unsaved=notesFailed;notesFailed=false
         resultLock.signal()
-        if error {message="Couldn’t save Native preferences. Check the data folder."}
+        if unsaved {complain("Couldn’t save Stickies. Copy your last changes before you log out.")}
+        if error {complain("Couldn’t save Native preferences. Check the data folder.")}
     }
-    func finish() {queue.sync{flush()}}
+    // Notes share this queue and descriptor, so their writes never compete for the directory lock.
+    // Only notes that changed are written. Another session keeps its own.
+    private var notes=[String:PropertyValue?](),notesScheduled=false,attempts=0
+    private var notesFailed=false
+    func loadNotes()->PacificPreferences.Values? {
+        queue.sync {
+            guard let db=database else {return nil}
+            return try? db.values(StickyNote.domain)
+        }
+    }
+    func saveNotes(_ changes:[String:PropertyValue?]) {
+        queue.async { [self] in
+            for (key,value) in changes {notes.updateValue(value,forKey:key)}
+            attempts=0
+            scheduleNotes(0.5)
+        }
+    }
+    private func scheduleNotes(_ delay:Double) {
+        if notesScheduled {return}
+        notesScheduled=true
+        queue.asyncAfter(deadline:.now()+delay) { [self] in
+            notesScheduled=false
+            if writeNotes() {return}
+            attempts+=1
+            if attempts<4 {scheduleNotes(1);return}
+            resultLock.wait();notesFailed=true;resultLock.signal()
+            pixels_ready()
+        }
+    }
+    private func writeNotes()->Bool {
+        if notes.isEmpty {return true}
+        do {
+            guard let db=database else {throw PreferenceError.unavailable}
+            try db.update(StickyNote.domain){values in
+                for (key,value) in notes {values[key]=value}
+            }
+            notes=[:]
+            return true
+        } catch {return false}
+    }
+    func finish() {
+        queue.sync {
+            flush()
+            for _ in 0..<5 {
+                if writeNotes() {return}
+                usleep(40000)
+            }
+        }
+    }
 }
 let nativePrefs=Preferences()

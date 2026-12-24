@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Pacific Native Terminal
+Type=Application
+Comment=Use the Pacific shell, Codex and Claude with your Linux account
+Exec=/usr/bin/pacific-native terminal
+TryExec=/usr/bin/pacific-native
+Icon=local.pacific.Native.Terminal
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=Codex;Claude;Bash;

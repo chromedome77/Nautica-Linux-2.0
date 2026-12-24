@@ -1,4 +1,4 @@
-"""Last stage for an approved portal executable, inside the guest only.
+"""Last stage for an approved executable, inside the guest only.
 
 Arch x86-64 uses Linux syscall numbers 444 through 446 for Landlock. Restrict
 normal exec transitions to the selected ELF and its interpreter. The namespace,

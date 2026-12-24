@@ -12,7 +12,6 @@ from safety import bounded_file
 
 class Kind(StrEnum):
     NATIVE = "Pacific Native"
-    GUEST = "Restricted Compatibility"
     INTERNAL = "System Internal"
     UNKNOWN = "Unclassified"
 
@@ -24,12 +23,11 @@ class Entry:
     kind: Kind
     icon: str = ""
     program: str = ""
-    toolkit: str = ""
 
 
 # The package declares labels and image keys only. This independent list
 # defines which Swift views exist. No user preferences confer launch authority.
-_BUILTINS=frozenset(("care","player","activity","assistant","iconpreview","files","portal","terminal","pictures","textedit","weather","widgets","math","settings","about","report"))
+_BUILTINS=frozenset(("imagecapture","preview","care","player","activity","assistant","iconpreview","files","terminal","pictures","textedit","stickies","weather","widgets","math","settings","about","report"))
 
 
 def bundled_views():
@@ -51,14 +49,6 @@ def bundled_views():
 
 _MANIFESTS = (
     *bundled_views(),
-    Entry("calculator", "Calculator", Kind.GUEST, "org.gnome.Calculator", "gnome-calculator", "GTK 4 · Libadwaita"),
-    Entry("editor", "Text Editor", Kind.GUEST, "org.gnome.TextEditor", "gnome-text-editor", "GTK 4 · Libadwaita"),
-    Entry("archives", "Archive Manager", Kind.GUEST, "org.gnome.FileRoller", "file-roller", "GTK 4 · Libadwaita"),
-    Entry("documents", "Document Viewer", Kind.GUEST, "org.gnome.Evince", "evince", "GTK 3"),
-    Entry("mousepad", "Mousepad", Kind.GUEST, "org.xfce.mousepad", "mousepad", "GTK 3"),
-    Entry("thunar", "Thunar", Kind.GUEST, "org.xfce.thunar", "thunar", "GTK 3"),
-    Entry("images", "Image Viewer", Kind.GUEST, "org.gnome.Loupe", "loupe", "GTK 4 · Libadwaita"),
-    Entry("usage", "Disk Usage Analyzer", Kind.GUEST, "org.gnome.baobab", "baobab", "GTK 4 · Libadwaita"),
     Entry("labwc", "Wayland compositor", Kind.INTERNAL, program="labwc"),
     Entry("bwrap", "Namespace supervisor", Kind.INTERNAL, program="bwrap"),
     Entry("dbus", "Private bus", Kind.INTERNAL, program="dbus-run-session"),
@@ -95,22 +85,6 @@ def executable(item):
     if not stat.S_ISREG(info.st_mode) or not os.access(binary, os.X_OK):
         raise PermissionError("Program unavailable")
     return str(binary)
-
-
-def guests():
-    for item in _MANIFESTS:
-        if item.kind == Kind.GUEST:
-            try:
-                executable(item)
-            except OSError:
-                continue
-            yield item
-
-
-def authorize_guest(identifier):
-    if classify(identifier) != Kind.GUEST:
-        raise PermissionError("Not a registered compatibility app")
-    return [executable(REGISTRY[identifier])]
 
 
 def terminal():

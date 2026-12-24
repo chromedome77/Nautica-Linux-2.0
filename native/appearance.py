@@ -107,7 +107,7 @@ def appearance(home, assets, icon_preview=False, assistant=False):
     if isinstance(order,list):
         put("order",*[entry for entry in order if isinstance(entry,str)][:8])
     # Only reviewed views can occupy a saved slot. Pass no external identifiers to Swift.
-    views={"local.pacific.TextEdit":"textedit","local.pacific.Finder":"files","pacific:apps":"launcher","local.pacific.Terminal":"terminal",
+    views={"local.pacific.TextEdit":"textedit","local.pacific.ImageCapture":"imagecapture","local.pacific.Preview":"preview","local.pacific.Stickies":"stickies","local.pacific.Finder":"files","pacific:apps":"launcher","local.pacific.Terminal":"terminal",
            "local.pacific.Calculator":"math","local.pacific.Pictures":"pictures","local.pacific.Settings":"settings"}
     dock=data.get("dock")
     if isinstance(dock,list):

@@ -60,6 +60,8 @@ def channel(command, service, controller):
     with tempfile.TemporaryDirectory(prefix=f"pacific-{service}-", dir=temp) as name:
         folder = Path(name)
         os.mkfifo(folder/"request", mode=0o600)
+        if hasattr(controller,"open"):
+            controller.open(folder)
         fd = os.open(folder/"request", os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC)
         stopping = threading.Event()
         worker = threading.Thread(target=serve, args=(folder, fd, stopping, controller), daemon=True)
@@ -74,5 +76,5 @@ def channel(command, service, controller):
                 os.write(fd, b'quit')
             except BlockingIOError:
                 pass
-            worker.join(12 if service=='system' else 0.25)
+            worker.join({'system':12,'camera':9,'preview':9}.get(service,0.25))
             os.close(fd)

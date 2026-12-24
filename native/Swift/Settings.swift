@@ -82,13 +82,13 @@ func gallery(_ b:Box) {
 }
 func paneMatches(_ row:[String])->Bool {
     let needle=query.lowercased()
-    let aliases=["dock":"native only apps swift hide spotlight icons downloads stack fan grid list stage manager",
-                 "accessibility":"reduce transparency contrast motion", "apps":"app exceptions compatibility swift linux steam mpv blender citrix browser default handlers applications text documents open with",
-                 "bluetooth":"devices bluetooth paired wireless","energy":"power lock battery","privacy":"recent files portal firewall security",
+    let aliases=["dock":"native only apps swift hide spotlight icons downloads stack fan grid list stage manager hot corners show all windows",
+                 "accessibility":"reduce transparency contrast motion", "apps":"app exceptions compatibility swift linux steam mpv blender citrix browser photos raw editor camera capture disk utility keychain passwords console logs default handlers applications text documents open with",
+                 "bluetooth":"devices bluetooth paired wireless","energy":"power lock battery","privacy":"recent files firewall security",
                  "games":"gaming steam vulkan gamemode drivers","keyboard":"repeat layout shortcuts delay input",
                  "mouse":"natural scrolling swap pointer buttons click","screenshots":"capture timer pictures save",
-                 "sound":"audio speaker headset microphone input output volume mute","extensions":"modules widgets control center",
-                 "login":"autostart startup open login","appearance":"accent color dark light theme icons icon preview","menubar":"clock control center",
+                 "sound":"audio speaker headset microphone input output volume mute alert effects feedback","extensions":"modules widgets control center",
+                 "login":"autostart startup open login","appearance":"accent color dark light theme icons icon studio preview looks","menubar":"clock control center",
                  "datetime":"clock zone time","users":"local accounts","language":"week temperature region locale","update":"packages version updates",
                  "notifications":"focus do not disturb notification center message buttons banners position", "about":"system report hardware processor model lumenos memory", "displays":"display monitor refresh rate resolution rotation scale night shift","storage":"disk space capacity available trash documents", "firewall":"ufw network ports rules incoming connections block allow ssh",
                  "network":"ethernet ip address ipv4 ipv6 tcp/ip dns router dhcp mtu proxy proxies bridge vlan hardware 802.1x wins",

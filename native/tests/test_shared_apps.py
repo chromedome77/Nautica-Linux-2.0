@@ -1,0 +1,123 @@
+"""Hybrid's apps in Native. The launchers here are invented, in a temporary home, and none is started but /usr/bin/true-like ones."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import app_service as service
+import shared_apps
+
+PRESENT = Path("/usr/lib/pacific-shell/pacificshell/apps.py").is_file()
+
+
+class Rules(unittest.TestCase):
+    def test_words(self):
+        self.assertEqual(shared_apps.words('one "two three" %U --at=%f 100%% %i'),["one","two three","--at=","100%"])
+        self.assertEqual(shared_apps.words("a;b $(c) `d`"),["a;b","$(c)","`d`"])        # never a shell
+        for bad in ("","%U",'"open','"" x',"a 'b\nc'"):
+            with self.assertRaises(ValueError):
+                shared_apps.words(bad)
+
+    def test_offered(self):
+        for name, argv in (("steam",["steam"]),("local.pacific.Finder",["x"]),("local.pacific.Native.GNOME",["x"]),("x",["/home/a/.local/bin/pacific-native","window"]),
+                           ("x",["/a/native/start.py","icons"]),("x",["labwc","--exit"]),("x",["foot","--server"]),("x",["/usr/bin/gtklock","-d"])):
+            self.assertFalse(shared_apps.offered(name,argv),name)
+        self.assertFalse(shared_apps.offered("x",["htop"],True))
+        self.assertTrue(shared_apps.offered("Game",["steam","steam://rungameid/1"]))
+        self.assertTrue(shared_apps.offered("x",["foot"]))
+
+    def test_answers_from_the_helper(self):
+        good = '{"launcher":"a","name":"A","argv":["/bin/a"],"folder":"/"}'
+        self.assertEqual([a.name for a in shared_apps.read(good.encode()).values()],["A"])
+        for bad in ('{"launcher":"a","name":"A\\tyes","argv":["/bin/a"],"folder":"/"}','{"launcher":"a","name":"","argv":["/bin/a"],"folder":"/"}',
+                    '{"launcher":"a","name":"A","argv":["a"],"folder":"/"}','{"launcher":"a","name":"A","argv":[],"folder":"/"}',
+                    '{"launcher":"a","name":"A","argv":["/bin/a",1],"folder":"/"}'):
+            self.assertEqual(shared_apps.read(bad.encode()),{})
+
+    def test_stay_waits_for_what_was_left_behind(self):
+        with tempfile.TemporaryDirectory() as folder:
+            subprocess.run([sys.executable,"-I",shared_apps.__file__,"stay",folder,"/bin/sh","-c","(sleep .4; touch late) & exit 0"],timeout=5,check=True)
+            self.assertTrue(Path(folder,"late").exists())
+
+
+@unittest.skipUnless(PRESENT,"needs Pacific Shell")
+class Service(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.home, self.channel, runtime = self.root/"home", self.root/"channel", self.root/"run"
+        self.launchers = self.home/".local/share/applications"
+        self.launchers.mkdir(parents=True); self.channel.mkdir(); runtime.mkdir()
+        self.write("one.Garden",Name="Garden\tyes",Exec='/usr/bin/true --file=%f "two words" %U',Icon="../../../etc/passwd")
+        self.write("one.Shell",Name="Shell; rm",Exec="/usr/bin/true ; touch /tmp/x")
+        self.write("one.Top",Name="Top",Exec="/usr/bin/true",Terminal="true")
+        self.write("one.Hidden",Name="Hidden",Exec="/usr/bin/true",NoDisplay="true")
+        self.write("one.Gone",Name="Gone",Exec="/nowhere/at-all")
+        self.write("one.Damaged",Name="Damaged",Exec='/usr/bin/true "open')
+        self.write("steam",Name="Another Steam",Exec="/usr/bin/true")
+        (self.root/"none").mkdir()
+        for part in ("icons","mime","glycin-loaders"):                  # pictures, but no launchers of this computer
+            (self.root/"none"/part).symlink_to("/usr/share/"+part)
+        for mock in (patch.object(service,"audit"),patch.object(service,"fill_screen"),patch.object(service,"display",return_value="/private/wayland"),
+                     patch.dict(os.environ,HOME=str(self.home),XDG_DATA_DIRS=str(self.root/"none"),XDG_RUNTIME_DIR=str(runtime),PACIFIC_TEST="0")):
+            mock.start()
+            self.addCleanup(mock.stop)
+        self.controller = service.Controller()
+        self.controller.open(self.channel)
+        self.addCleanup(self.controller.close)
+
+    def write(self, name, **values):
+        (self.launchers/(name+".desktop")).write_text("[Desktop Entry]\nType=Application\n"+"".join(f"{k}={v}\n" for k,v in values.items()))
+
+    def ask(self, packet):
+        rows = [r.split("\t") for r in self.controller.handle(packet.encode(),lambda:False).splitlines()]
+        return rows[0], {r[1]:r for r in rows[1:] if r[3:] == ["Hybrid"]}
+
+    def approve(self, verb, key):
+        first, _ = self.ask(f"{verb} {key}")
+        self.assertEqual(first[0],verb)
+        return self.ask(f"confirm {key} {first[1]}")
+
+    def test_the_whole_way(self):
+        _, apps = self.ask("list")
+        self.assertEqual(sorted(apps),["Garden yes","Shell; rm"])
+        key = apps["Garden yes"][0]
+        self.assertEqual(apps["Garden yes"][2],"no")
+        self.assertRegex(key,"^shared-[0-9a-f]{16}$")
+        self.assertEqual({p.name for p in (self.channel/"icons").iterdir()},{a[0]+".png" for a in apps.values()})
+        self.assertTrue((self.channel/"icons"/(key+".png")).read_bytes().startswith(b"\x89PNG"))
+        for bad in ("open "+key,"allow shared-0000000000000000","allow one.Garden","confirm "+key+" x"):
+            self.assertEqual(self.ask(bad)[0][0],"denied")
+        first, apps = self.approve("allow",key)
+        self.assertEqual((first[0],apps["Garden yes"][2]),("allowed","yes"))
+        self.assertEqual(service.Policy(self.home).read(),{})                   # older versions find nothing new in theirs
+        with patch.object(service.subprocess,"Popen") as spawn:
+            spawn.return_value.poll.return_value = None
+            with patch.object(shared_apps,"scan",return_value=self.controller.shared), patch.object(service,"stop"):
+                self.assertEqual(self.approve("open",key)[0][0],"started")
+                args, more = spawn.call_args
+                self.controller.close()
+        self.assertIn("stay "+str(self.home)+" /usr/bin/true --file= 'two words'",args[0][-1])
+        self.assertIn("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/",args[0][-1])
+        self.assertEqual((more["env"]["XDG_CURRENT_DESKTOP"],more["env"]["WAYLAND_DISPLAY"]),("Pacific:wlroots","/private/wayland"))
+        # The launcher runs something else now: the approval is void, also between the question and the answer.
+        nonce = self.ask("open "+key)[0][1]
+        self.write("one.Garden",Name="Garden\tyes",Exec="/usr/bin/false")
+        first, apps = self.ask(f"confirm {key} {nonce}")
+        self.assertEqual((first[0],apps["Garden yes"][2]),("reviewed","no"))
+        self.assertEqual(self.ask("open "+key)[0][0],"denied")
+        self.assertEqual(self.approve("allow",key)[0][0],"allowed")
+        self.assertEqual(self.ask("revoke "+key)[1]["Garden yes"][2],"no")
+
+    def test_without_pacific_shell(self):
+        with patch.object(shared_apps,"SHELL",str(self.root/"none")):
+            self.assertEqual(self.ask("list")[1],{})
+
+
+if __name__ == "__main__":
+    unittest.main()

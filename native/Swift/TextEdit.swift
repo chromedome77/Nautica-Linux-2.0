@@ -2,14 +2,17 @@ import PacificNativeKit
 import Glibc
 
 // The clipboard is shared only by Native views. No host or guest clipboard channel.
-var pasteboard=""
+/// New text takes the place of copied files.
+var pasteboard="" {didSet{fileClip=([],false)}}
 var editors=[String:Editor]()
 var editor=Editor()
 private var nextDocument=0
 func isEditor(_ id:String)->Bool {editors[id] != nil}
-func appID(_ id:String)->String {isEditor(id) ? "textedit":id}
+func appID(_ id:String)->String {isEditor(id) ? "textedit":isSticky(id) ? "stickies":id}
 var frontEditor:String? {stack.last(where:isEditor) ?? stashed.last(where:isEditor)}
 func exitAfterSaving() {
+    stopFiles()
+    if cameraBusy() {_=closeCamera();return}
     if let key=editors.first(where:{$0.value.modified})?.key {
         openPage(key)
         whenSaved {closePage(key);exitAfterSaving()}
@@ -31,7 +34,7 @@ func showPrompt(_ title:String,_ detail:String,_ action:String,_ initial:String,
     inputSheet=NameSheet(title:title,detail:detail,action:action,value:initial,commit:commit)
     dirty()
 }
-func cancelPrompt() {inputSheet=nil;confirmingEdit=false;afterEdit=nil;dirty()}
+func cancelPrompt() {deletingSticky="";inputSheet=nil;confirmingEdit=false;afterEdit=nil;dirty()}
 func acceptName() {
     guard let sheet=inputSheet else {return}
     inputSheet=nil
@@ -39,6 +42,7 @@ func acceptName() {
         inputSheet=sheet
         inputSheet?.selected=false
         inputSheet?.error=problem
+        beep()
     }
     dirty()
 }
@@ -56,9 +60,11 @@ func finishEdit() {
     dirty()
 }
 func promptKey(_ key:Int32,_ code:Int32,command:Bool) {
+    if alertQuestion != nil {questionKey(key);return}
     if key==0xff1b {cancelPrompt();return}
     if key==0xff0d {
-        if confirmingEdit {saveEditor()} else {acceptName()}
+        if !deletingSticky.isEmpty {exportSticky(deletingSticky,thenDelete:true)}
+        else if confirmingEdit {saveEditor()} else {acceptName()}
         return
     }
     guard var sheet=inputSheet else {return}
@@ -79,6 +85,7 @@ func promptKey(_ key:Int32,_ code:Int32,command:Bool) {
     dirty()
 }
 func promptView() {
+    if alertQuestion != nil {questionView();return}
     hits.removeAll(keepingCapacity:true)
     gpu.rect(full,0,0,0.32)
     let b=Box(width/2-213,height/2-92,426,184)
@@ -102,9 +109,20 @@ func promptView() {
             else {gpu.rect(Box(x+w,field.cy-9,1,18),tint)}
             gpu.text(form.value,x,field.cy,13,form.selected ? 0xffffff:ink)
         }
+        promptArea=field
         button(field){inputSheet?.selected=false}
         gpu.text(form.error,b.x+20,b.y+115,12,0xff5548,limit:386)
         primary(form.action,acceptName)
+    } else if let note=stickies[deletingSticky]?.note {
+        gpu.icon("stickies",b.x+45,b.y+46,50)
+        gpu.text("Do you want to save this note?",b.x+84,b.y+32,15,ink,true)
+        gpu.text(gpu.fitted(note.title,310,13),b.x+84,b.y+57,13,muted)
+        gpu.text("Save it as a text document, or delete it now for good.",b.x+22,b.y+99,13,ink)
+        action(b.child(20,137,99,28),"Delete Note"){
+            let id=deletingSticky
+            cancelPrompt();dropSticky(id)
+        }
+        primary("Save…"){exportSticky(deletingSticky,thenDelete:true)}
     } else {
         gpu.icon("textedit",b.x+45,b.y+46,50)
         gpu.text("Save changes to this document?",b.x+84,b.y+32,15,ink,true)
@@ -117,7 +135,7 @@ func promptView() {
 func saveEditor(as copy:Bool=false) {
     confirmingEdit=false
     let body=editor.serialized
-    guard body.utf8.count<=NativeVolume.limit else {message="Formatted text exceeds 256 KiB. Shorten it or save as Text.";return}
+    guard body.utf8.count<=NativeVolume.limit else {complain("Formatted text exceeds 256 KiB. Shorten it or save as Text.");return}
     let html=editor.mode != .text
     if !copy && !editor.path.isEmpty && html==htmlName(editor.path) {
         if volume.save(body,at:editor.path,previous:editor.saved) {
@@ -126,7 +144,7 @@ func saveEditor(as copy:Bool=false) {
             finishEdit()
             return
         }
-        message="Save failed or the original changed. Save a copy."
+        complain("Save failed or the original changed. Save a copy.")
     }
     let folder=editor.location
     let ext=html ? ".html":".txt"
@@ -153,10 +171,10 @@ func editDocument(_ key:String="",in location:String="Documents") {
     let body:String
     if key.isEmpty {body=""}
     else if let contents=documentText(key) {body=contents}
-    else {message="This text document is unavailable.";return}
+    else {complain("This text document is unavailable.");return}
     if !key.isEmpty,let id=frontEditor,let unused=editors[id],
        unused.source.isEmpty && !unused.modified && !unused.buffer.canRedo {closePage(id)}
-    if editors.count>=16 {message="Close a TextEdit window before opening another.";return}
+    if editors.count>=16 {complain("Close a TextEdit window before opening another.");return}
     let document=Editor(body)
     document.location=location
     document.source=key
@@ -198,6 +216,7 @@ final class Editor {
     var rows=[Range<Int>](),advances=[Int]()
     var area=Box(0,0,0,0),revision = -1,lastWidth=0
     var reveal=true,lastDown=0.0
+    var admits:((String)->Bool)?
     var rowHeight:Int {size+4}
     var visible:Int {max(1,area.h/rowHeight)}
     var checkedRevision=0,changed=false
@@ -277,7 +296,8 @@ final class Editor {
         reveal=true;dirty()
     }
     func insert(_ text:String) {
-        if !buffer.insert(text) {message="TextEdit supports documents up to 256 KiB."}
+        if let admits=admits,!admits(text) {return}
+        if !buffer.insert(text) {complain("TextEdit supports documents up to 256 KiB.")}
     }
     func edit(_ label:String) {
         switch label {
@@ -299,6 +319,10 @@ final class Editor {
         default:return
         }
         reveal=true;dirty()
+    }
+    func addTerm(_ text:String) {
+        for c in text where !c.isNewline && term.count<100 {term.append(c)}
+        locate(0)
     }
     func key(_ key:Int32,_ code:Int32) {
         defer {reveal=true;dirty()}
@@ -359,6 +383,15 @@ final class Editor {
         let top=find ? 56:12
         area=body.child(16,top,body.w-32,body.h-top-12)
         button(area){trackingText=true;self.find=false;self.point(pointerX,pointerY,drag:false)}
+        drawText(focused:editors[page]===self,ink:ink,selected:0xffffff,mark:Color(tint))
+        if rows.count>visible {
+            let h=max(28,area.h*visible/rows.count)
+            let y=area.y+offset*(area.h-h)/(rows.count-visible)
+            gpu.rect(Box(b.right-10,y,6,h),muted,3,0.5)
+        }
+    }
+    /// The visible lines, selection and cursor in the area. TextEdit and Stickies share it.
+    func drawText(focused:Bool,ink:Int,selected:Int,mark:Color) {
         layout()
         let active=line(at:buffer.caret)
         if reveal {
@@ -373,24 +406,19 @@ final class Editor {
                 let x=area.x-advances[row.lowerBound]
                 let range=buffer.selection.clamped(to:row)
                 if !range.isEmpty {
-                    gpu.rect(Box(x+advances[range.lowerBound],y,advances[range.upperBound]-advances[range.lowerBound],rowHeight),tint)
+                    gpu.rect(Box(x+advances[range.lowerBound],y,advances[range.upperBound]-advances[range.lowerBound],rowHeight),mark.rgb,0,mark.opacity)
                 }
                 for at in row where buffer.chars[at] != "\t" {
                     let base=tokens.indices.contains(at) ? tokens[at].ink(dark:dark,normal:ink):ink
-                    let color=range.contains(at) ? 0xffffff:base
+                    let color=range.contains(at) ? selected:base
                     gpu.text(String(buffer.chars[at]),x+advances[at],y+rowHeight/2,size,color,face:fontAt(at))
                     if mode == .rich && buffer.styles[at] & 4 != 0 {gpu.rect(Box(x+advances[at],y+rowHeight-2,advances[at+1]-advances[at],1),color)}
+                    if mode == .rich && buffer.styles[at] & 8 != 0 {gpu.rect(Box(x+advances[at],y+rowHeight/2,advances[at+1]-advances[at],1),color)}
                 }
-                if i==active && editors[page]===self && buffer.selection.isEmpty && !find {
-                    gpu.rect(Box(x+advances[buffer.caret],y,1,rowHeight),tint)
+                if i==active && focused && buffer.selection.isEmpty && !find {
+                    gpu.rect(Box(x+advances[buffer.caret],y,1,rowHeight),mark.opacity<1 ? ink:mark.rgb)
                 }
             }
         }
-        if rows.count>visible {
-            let h=max(28,area.h*visible/rows.count)
-            let y=area.y+offset*(area.h-h)/(rows.count-visible)
-            gpu.rect(Box(b.right-10,y,6,h),muted,3,0.5)
-        }
-
     }
 }

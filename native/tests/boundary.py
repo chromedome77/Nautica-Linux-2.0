@@ -21,7 +21,7 @@ assert not P('/home/pacific/Documents').exists()
 assert not P('/run/native-data').exists()
 assert not P('/run/hardware').exists() and not P('/run/system').exists()
 assert not P('/run/forecast').exists()
-assert not any(P('/run',item).exists() for item in ('player','applications','activity','assistant','patch-review','network','firewall'))
+assert not any(P('/run',item).exists() for item in ('console','player','applications','activity','assistant','patch-review','network','firewall'))
 assert P('/etc/passwd').read_text().split(':')[0]=='pacific'
 assert P('/etc/group').read_text().split(':')[0]=='pacific'
 assert set(os.listdir('/run'))=={'pacific','display'}

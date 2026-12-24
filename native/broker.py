@@ -10,16 +10,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from safety import no_dumps, report
 from isolation import HERE, Workspace, stop
-from registry import REGISTRY, authorize_guest, terminal, native_views, guests
+from registry import REGISTRY, terminal, native_views
 
 
 def resolve(request):
     if request == "terminal":
         return REGISTRY["terminal"], terminal()
-    if request.startswith("portal "):
-        identifier = request.removeprefix("portal ")
-        program = authorize_guest(identifier)
-        return REGISTRY[identifier], program
     raise PermissionError("Launch denied")
 
 
@@ -40,7 +36,7 @@ def main():
     no_dumps()
     budget=LaunchBudget()
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_SOCKET")}
-    apps = ["\t".join((a.id, a.name, a.icon, a.toolkit)) for a in (*native_views(), *guests())]
+    apps = ["\t".join((a.id, a.name, a.icon)) for a in native_views()]
     docs = ["document:"+p.name for p in sorted((Path.home()/"Documents").glob("*.txt"))]
     ui = subprocess.Popen([str(HERE/"PacificNative"), *apps, *docs], cwd=HERE,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)

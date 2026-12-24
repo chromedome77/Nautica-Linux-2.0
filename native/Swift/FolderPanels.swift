@@ -4,12 +4,14 @@ import Glibc
 var toolbarFromRow=false
 let toolGlyphs=["Path":"list","Group":"arrange","Action":"more-circle","Eject":"up","Burn":"disk","New Folder":"folder","Delete":"trash","Connect":"computer","Get Info":"more-circle","Search":"search","Quick Look":"eye","Share":"share","Edit Tags":"tag","Preview":"columns","AirDrop":"airdrop","iCloud":"cloud"]
 func runTool(_ name:String,_ r:Box) {
+    // A search may have hidden what was chosen before. Only what can be seen is meant.
+    choose(Set(chosenKeys))
     switch name {
     case "Path":popup("path",r.x,r.bottom)
     case "Group":popup("sort",r.x,r.bottom)
     case "Action":contextFolder=folder;popup("item",r.x,r.bottom)
     case "New Folder":newFolder(targetFolder)
-    case "Delete":fileAction("Move to Trash",selectedItem)
+    case "Delete":fileAction(folder.hasPrefix("Trash") ? "Delete Immediately…":"Move to Trash",chosenItem)
     case "Connect":serverDialog()
     case "Get Info":inspect(selectedItem)
     case "Search":focusField="files";query="";scroll=0

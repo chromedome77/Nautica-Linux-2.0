@@ -76,7 +76,7 @@ func controlPanel(_ mode:String) {
         gpu.text(name,row.x+44,row.cy-7,13,ink,true)
         gpu.text(state,row.x+44,row.cy+9,11,ink,alpha:0.8)
     }
-    // No host bus is exposed to this session. Never simulate device state.
+    // The host’s Wi-Fi and Bluetooth are not exposed to this panel. Never simulate device state.
     for (i,name) in ["Wi-Fi","Bluetooth"].enumerated() {
         let r=pair.child(0,i*side/2,side,side/2)
         label(r,i==0 ? "wifi":"bluetooth",name,"Unavailable",false)
@@ -98,11 +98,13 @@ func controlPanel(_ mode:String) {
     }
     let sound=module(0,side+gap,Metric.controlWide,small)
     gpu.text("Sound",sound.x+10,sound.y+16,13,ink,true)
-    gpu.paint(sound.child(10,29,sound.w-54,22),colors.module,11)
-    symbol("speaker-off",sound.x+22,sound.y+40,14,muted)
-    gpu.text("Unavailable",sound.x+36,sound.y+40,11,muted)
-    symbol("headphones",sound.right-23,sound.y+40,16,muted)
     button(sound){settingsPage("sound")}
+    let rail=sound.child(10,29,sound.w-54,22)
+    volumeBar(rail,ink)
+    if soundDevice()==nil {gpu.text(soundTrouble.isEmpty ? "Looking for devices…":"Unavailable",sound.x+36,sound.y+40,11,muted)}
+    let output=Box(sound.right-34,sound.y+29,22,22)
+    if button(output,{openWidget(.sound,b.x)}) {gpu.rect(output,ink,11,0.12)}
+    symbol("headphones",output.cx,output.cy,16,soundDevice()==nil ? muted:ink)
     action(Box(b.x+10,b.bottom+6,b.w-20,28),"More Controls…"){showModules=true}
     let media=module(0,side+2*gap+small,Metric.controlWide,small)
     gpu.paint(media.child(10,10,42,42),colors.module,5)

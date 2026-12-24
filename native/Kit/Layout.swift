@@ -26,7 +26,7 @@ public struct Color: Equatable {
     public init(_ rgb:Int,_ opacity:Float=1) { self.rgb=rgb; self.opacity=opacity }
 }
 
-public enum Typeface: Int32 { case regular=0, italic=3, medium=10, semibold=12, bold=14, boldItalic=15, display=30 }
+public enum Typeface: Int32 { case regular=0, italic=3, medium=10, button=11, semibold=12, bold=14, boldItalic=15, mono=20, monoBold=21, display=30 }
 
 /// A FlowBox gives leftover pixels to the first columns, keeping the trailing edge flush.
 public struct Flow {
@@ -63,19 +63,21 @@ public enum DesktopLayout {
         case "report": size=(932,670)
         case "settings": size=(850,660)
         case "files": size=(960,580)
-        case "portal": size=(850,550)
         case "care": size=(646,493)
-        case "terminal": size=(704,465)
+        case "terminal": size=(max(1080,work.w*88/100),max(606,work.h*92/100))
         case "player": size=(658,460)
-        case "activity": size=(836,540)
+        case "activity": size=(1000,620)
         case "assistant": size=(692,546)
-        case "iconpreview": size=(844,576)
+        case "iconpreview": size=(990,780)
         case "widgets": size=(954,708)
         case "weather": size=(800,562)
         case "textedit": size=(640,480)
+        case "stickies": size=(240,200)
         case "math": size=(378,388)
         case "about": size=(Metric.aboutWidth,Metric.aboutHeight)
         case "pictures": size=(1080,700)
+        case "imagecapture": size=(1064,650)
+        case "preview": size=(640,460)
         default: size=(600,440)
         }
         let w=min(work.w,size.0), h=min(work.h,size.1)
@@ -92,10 +94,11 @@ public enum DesktopLayout {
     }
     public static func sidebar(_ id:String) -> Int {
         switch id {
-        case "settings","portal": return 224
+        case "settings": return 224
         case "files": return 176
         case "report": return 282
         case "pictures": return 196
+        case "imagecapture": return CameraLayout.side
         default: return 0
         }
     }

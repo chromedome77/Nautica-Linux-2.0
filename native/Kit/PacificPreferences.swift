@@ -54,7 +54,7 @@ public enum PropertyValue:Codable,Equatable,Sendable {
 /// Notifications contain changed keys only. Call reload when another process commits.
 public final class PacificPreferences {
     public typealias Values=[String:PropertyValue]
-    public static let domains=["global","desktop","appearance","windowmanager","menubar","dock","display","input","power","network","compositor","notifications","launcher","services","privacy","finder","weather"].map{"org.pacific."+$0}
+    public static let domains=["global","desktop","appearance","windowmanager","menubar","dock","display","input","power","network","compositor","notifications","launcher","services","privacy","finder","weather","camera","sound","activity"].map{"org.pacific."+$0}
     public static let limit=262144
     private let directory:Int32
     private var cache=[String:Values]()

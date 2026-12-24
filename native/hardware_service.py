@@ -97,7 +97,9 @@ def devices(pane):
 
 
 def apply(device, action):
-    if os.environ.get("PACIFIC_TEST") == "1":
+    # A trial that plays sounds must also be able to turn them down.
+    audible = device.kind in ("sink","source") and os.environ.get("PACIFIC_SOUNDS") == "1"
+    if os.environ.get("PACIFIC_TEST") == "1" and not audible:
         raise PermissionError
     if device.kind=="icons":
         if not device.active or not access.change_icons(action):
@@ -112,6 +114,8 @@ def apply(device, action):
             run("pactl","set-"+device.kind+"-mute",device.key,"0" if device.muted else "1")
         elif action.isdecimal() and 0 <= int(action) <= 100:
             run("pactl","set-"+device.kind+"-volume",device.key,str(int(action))+"%")
+            if device.muted and int(action):
+                run("pactl","set-"+device.kind+"-mute",device.key,"0")
         else:
             raise ValueError
     elif device.kind == "power" and action == "select":

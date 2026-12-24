@@ -13,17 +13,42 @@ char *read_document(const char *name);
 const char *clock_text(const char *format);
 const char *graphics_card(void);
 unsigned char *picture(int index, int *w, int *h, int thumbnail, int fd);
+unsigned char *photo(const char *path, int limit, int *w, int *h);
 void second_clock(int enabled);
 double frame_time(void);
 void notify_wakeup(double deadline);
+void wake_at(double deadline);
+void pointer_shape(const char *name);
+int upload_frame(const char *path, int *w, int *h);
 unsigned char *load_png(const char *name, int *w, int *h);
 typedef struct {
     int width, height, left, top, advance;
     unsigned char *pixels;
 } Glyph;
 Glyph glyph(uint32_t scalar, int height, int face_index);
+int emoji_index(const uint32_t *chars, int count);
+Glyph emoji_glyph(int index, int height);
 
 int shift_pressed(void);
 
 void input_settings(int rate,int delay,int left,int natural);
 int write_capture(const char *folder, const char *filename, const unsigned char *data, int w, int h);
+
+typedef struct {
+    uint32_t chars[6];
+    int foreground, background, bold, underline, width;
+} TerminalCell;
+int terminal_request(int desktop);
+void terminal_close(void);
+int terminal_running(void);
+void terminal_size(int rows, int cols);
+void terminal_key(uint32_t symbol, uint32_t scalar, int modifiers);
+int terminal_paste(const char *text);
+int terminal_modifiers(void);
+int terminal_scroll(int change);
+int terminal_history(void);
+int terminal_cursor(void);
+TerminalCell terminal_cell(int row, int col);
+struct pollfd;
+void terminal_watch(struct pollfd *fds);
+void terminal_dispatch(struct pollfd *fds);

@@ -13,7 +13,7 @@ private var graphics:String {String(cString:graphics_card()).split(separator:"/"
 private var memory:String {(prefs["ram"] ?? "—")+" GB"}
 private var computerName:String {
     let board=machine?["hardware","Model Name"] ?? ""
-    if board.isEmpty {return "LumenOS"}
+    if board.isEmpty {return "Pacific OS"}
     return String(board.prefix(while:{$0 != "("}).reversed().drop(while:{$0==" "}).reversed())
 }
 private var laptop:Bool {machine?["hardware","Computer Type"]=="Notebook"}
@@ -107,42 +107,63 @@ func machineArtwork(_ b:Box,portable:Bool){
     gpu.outline(device,radius,0,0.7)
     if portable && b.w>72 {gpu.rect(Box(b.cx-b.w/16,b.y,b.w/8,bevel+d),0x141418,d)}
 }
-func about(_ b:Box) {
-    let l=ComputerLayout(b)
-    gpu.frost(b,13)
-    gpu.rect(b,dark ? 0x17191c:0xf5f3eb,13,dark ? 0.68:0.62)
-    machineArtwork(l.screen,portable:laptop)
-    let name=computerName
-    let font=min(b.h>540 ? 29:24,gpu.measure(name,29,face:.display)>b.w-36 ? 22:29)
-    gpu.text(gpu.fitted(name,b.w-28,font,face:.display),b.cx,l.y(329),font,ink,center:true,face:.display)
-    gpu.text(laptop ? "Notebook":"Desktop",b.cx,l.y(359),13,muted,center:true)
-    let data=[("Processor",processor),("Memory",memory),("Graphics",graphics),("Startup disk","Pacific HD"),("LumenOS",versionDetail ? "Kernel "+(prefs["kernel"] ?? "—"):"Pacific-Native "+Metric.nativeVersion)]
-    let size=b.h<540 ? 12:14
-    let labelWidth=data.map{gpu.measure($0.0,size)}.max() ?? 0
-    let valueWidth=min(b.w-40-labelWidth,data.map{gpu.measure($0.1,size)}.max() ?? 0)
-    let split=b.cx+(labelWidth-valueWidth)/2
-    for (i,row) in data.enumerated(){
-        let y=l.y(404+22*i)
-        trailing(row.0,split-6,y,labelWidth+2,size,ink)
-        gpu.text(gpu.fitted(row.1,valueWidth,size),split+7,y,size,ink)
-    }
-    button(Box(b.x+15,l.y(492)-8,b.w-30,16)){versionDetail.toggle()}
-    let over=button(l.more){settingsPage("about")}
-    gpu.rect(l.more,ink,7,over ? 0.18:0.10)
-    gpu.text("More Info…",b.cx,l.more.cy,14,ink,center:true)
-    let text="System Report…",w=gpu.measure(text,13)
-    let hover=button(l.report){openPage("report")}
-    gpu.text(text,b.cx,l.report.cy,13,hover ? ink:muted,center:true)
-    gpu.rect(Box(b.cx-w/2,l.report.cy+8,w,1),muted,0,0.75)
-    if b.h>=510 {gpu.text("Pacific-Native  ·  "+Metric.nativeVersion,b.cx,l.y(608),12,muted,center:true)}
-    gpu.text("Swift  ·  PacificKit  ·  Wayland",b.cx,l.y(628),12,muted,center:true)
+private var distribution:String {machine?["software","Operating System"] ?? "Linux"}
+private var kernel:String {"Kernel "+(prefs["kernel"] ?? "—")}
+private var display:String {
+    guard let first=machine?.outputs.first else {return "\(width*gpu.scale) × \(height*gpu.scale)"}
+    return (9..<100).contains(first.inches) ? "\(first.inches)-inch":first.summary
 }
+/// Hybrid's About, with the facts of this session. The colours are those of its style sheet.
+func about(_ b:Box) {
+    let l=AboutLayout(b),left=b.x+Metric.aboutInset,right=b.right-Metric.aboutInset,value=left+Metric.aboutValue
+    let strong=dark ? 0xeceeef:0x1b2732,soft=on("contrast") ? strong:dark ? 0xa6abb2:0x56646f,accent=dark ? 0x7bd8e4:0x0a7587
+    let rule=dark ? 0x34383e:0xcfdbe2,faint=dark ? 0x2b2f35:0xdee7ec
+    gpu.gradient(b,20,Color(dark ? 0x202226:0xf6f9fa),Color(dark ? 0x222529:0xf2f6f8),Color(dark ? 0x232c31:0xe6f1f3))
+    gpu.clipped(b.child(0,0,b.w,43)){gpu.rect(b,dark ? 0x202428:0xf9fdfd,20)}
+    gpu.rect(b.child(0,43,b.w,1),faint)
+    gpu.text("About Pacific OS",b.x+88,b.y+21,14,strong,face:.semibold)
+    gpu.text(laptop ? "Pacific Laptop":"Pacific Desktop",left,l.title.cy-1,44,dark ? 0xf6f7f9:0x14202c,face:.display)
+    let release=Box(left,b.y+126,right-left,26)
+    if button(release,{versionDetail.toggle()}) {gpu.rect(release.child(-4,0,gpu.measure(releaseText,18)+8,26),accent,6,0.08)}
+    gpu.text(releaseText,left+1,release.cy,18,accent)
+    let rows=[("processor","Processor",processor,""),("graphics","Graphics",graphics,""),("memory","Memory",memory,""),
+              ("system","Operating system",distribution,kernel),("display","Display",display,"")]
+    for (i,row) in rows.enumerated() {
+        let r=l.key(i)
+        if i>0 {gpu.rect(Box(r.x,r.y-1,right-r.x,1),faint)}
+        gpu.sketch(row.0,Box(left,r.cy-13,27,27),dark ? 0xe4e9eb:0x33424f)
+        gpu.text(row.1,r.x,r.cy,14,soft)
+        gpu.text(gpu.fitted(row.2,right-value,14),value,r.cy-(row.3.isEmpty ? 0:8),14,strong)
+        if !row.3.isEmpty {gpu.text(gpu.fitted(row.3,right-value,11),value,r.cy+10,11,soft)}
+    }
+    if b.h>=560 {
+        let tone=dark ? "dark":"light"
+        gpu.rect(b.child(27,358,b.w-54,1),rule)
+        gpu.text("PacificKit",left,b.y+387,23,accent,face:.display)
+        for (i,part) in [("layers","Swift desktop and apps"),("box","Linux apps in windows of their own")].enumerated() {
+            let y=b.y+411+i*47
+            gpu.sketch("kit-"+part.0+"-"+tone,Box(left+2,y+1,33,33))
+            gpu.rect(Box(left+62,y+1,1,33),rule)
+            gpu.text(part.1,left+88,y+18,15,strong)
+        }
+    }
+    gpu.rect(Box(left,l.details.y-14,right-left,1),rule)
+    let more=Box(right-169,l.details.y,169,38)
+    let over=button(more){closePage("about");settingsPage("about")}
+    gpu.rect(more,dark ? 0x24586a:0x93cbd6,11)
+    gpu.gradient(more.inset(1),10,Color(dark ? 0x133543:0xc5e7ed),Color(dark ? 0x194552:0xb3dfe7),Color(dark ? 0x11303d:0xc9e8ee))
+    if over {gpu.rect(more,accent,11,0.14)}
+    let press=dark ? 0xeef6f7:0x0d4451,label=gpu.measure("System details",15,face:.medium)
+    gpu.text("System details",more.cx-(label+29)/2,more.cy,15,press,face:.medium)
+    gpu.sketch("forward",Box(more.cx+(label+29)/2-18,more.cy-9,18,18),press)
+}
+private var releaseText:String {versionDetail ? "Pacific-Native "+Metric.nativeVersion:Metric.nativeVersion}
 
 func generalPane(_ b:Box) {
     settingsScroll(b,680){p in
         let summary=SettingsGroup(p,7,pitch:41)
         summary.draw()
-        settingValue(summary.row(0),"About","LumenOS"){settingsPage("about")}
+        settingValue(summary.row(0),"About","Pacific OS"){settingsPage("about")}
         settingValue(summary.row(1),"Desktop","Pacific-Native")
         settingValue(summary.row(2),"Processor",processor)
         settingValue(summary.row(3),"Memory",memory)
@@ -164,41 +185,48 @@ func generalPane(_ b:Box) {
         }
     }
 }
+/// The first page of Settings, laid out like Hybrid's.
 func aboutPane(_ b:Box) {
-    let displays=machine?.outputs ?? []
-    let count=max(1,displays.count)
-    settingsScroll(b,521+52*(count-1)){p in
-        func title(_ name:String,_ y:Int){gpu.text(name,p.x+10,p.y+y,14,ink,true)}
-        title("LumenOS",15)
-        let osBox=p.child(0,33,p.w,54)
-        card(osBox,7,tile,colors.s_line.rgb)
-        gpu.icon("about",osBox.x+28,osBox.cy,32)
-        gpu.text("LumenOS",osBox.x+55,osBox.cy,14,ink)
-        trailing("Pacific-Native "+Metric.nativeVersion,osBox.right-13,osBox.cy,230)
-        button(osBox){openPage("about")}
-        title("Displays",126)
-        let monitor=p.child(0,145,p.w,52*count+43)
-        card(monitor,7,tile,colors.s_line.rgb)
-        for i in 0..<count {
-            let r=monitor.child(12,i*52,p.w-24,52)
-            let output=displays.isEmpty ? nil:displays[i]
-            machineArtwork(r.child(0,15,31,21),portable:output?.builtIn ?? false)
-            gpu.text(gpu.fitted(output?.title ?? "Native session",r.w-258,13),r.x+42,r.cy,13,ink)
-            trailing(output?.summary ?? "\(width*gpu.scale) × \(height*gpu.scale)",r.right,r.cy,213)
-            gpu.rect(Box(r.x,r.bottom,r.w,1),colors.s_line.rgb)
+    let year=machine?["hardware","Firmware Date"].suffix(4) ?? ""
+    let inches=machine?.outputs.first.map{(9..<100).contains($0.inches) ? "\($0.inches)-inch":""} ?? ""
+    let detail=[laptop ? "Laptop":"Desktop",inches,year.allSatisfy{$0.isNumber} ? String(year):""].filter{!$0.isEmpty}.joined(separator:", ")
+    let facts=[("Processor",processor),("Graphics",graphics),("Memory",memory),("Startup disk","Pacific HD"),
+               ("Motherboard",machine?["hardware","Main Board"] ?? ""),("Cores",machine?["hardware","Logical Processors"] ?? "")].filter{!$0.1.isEmpty}
+    settingsScroll(b,10+282+14+facts.count*45+14+199+14){p in
+        let head=p.child(0,10,p.w,282)
+        card(head,7,tile,colors.s_line.rgb)
+        gpu.text("Pacific OS",head.x+20,head.y+30,24,ink,face:.semibold)
+        gpu.text(Metric.nativeVersion,head.x+30+gpu.measure("Pacific OS",24,face:.semibold),head.y+30,15,dark ? 0x449bfc:0x0861c1,face:.medium)
+        trailing(detail,head.right-20,head.y+30,head.w-260,12)
+        let words=head.x+head.w/2+6
+        gpu.sketch("layers-"+(dark ? "dark":"light"),Box(max(head.x+4,words-272),head.y+51,262,216))
+        for (i,layer) in [("Pacific-Native","Desktop, menu bar and Dock"),("PacificKit","App framework and Swift runtime"),
+                          ("Wayland / labwc","Display and window management"),(distribution,kernel)].enumerated() {
+            let y=head.y+87+i*48
+            gpu.text(gpu.fitted(layer.0,head.right-words-12,14,face:.semibold),words,y-8,14,ink,face:.semibold)
+            gpu.text(gpu.fitted(layer.1,head.right-words-12,12),words,y+11,12,muted)
         }
-        smallButton(Box(monitor.right-151,monitor.bottom-33,140,23),"Display Settings…"){settingsPage("displays")}
-        title("Storage",monitor.bottom-p.y+40)
-        let drive=Box(p.x,monitor.bottom+58,p.w,96)
-        card(drive,7,tile,colors.s_line.rgb)
-        gpu.icon("disk",drive.x+28,drive.y+26,31)
-        gpu.text("Pacific HD",drive.x+54,drive.y+26,13,ink)
-        trailing(machine.map{capacity($0.available)+" available of "+capacity($0.total)} ?? "Checking…",drive.right-12,drive.y+26,p.w-190)
-        gpu.rect(drive.child(12,52,p.w-24,1),colors.s_line.rgb)
-        smallButton(drive.child(p.w-155,62,144,23),"Storage Settings…"){settingsPage("storage")}
-        smallButton(Box(p.cx-64,drive.bottom+19,128,24),"System Report…"){openPage("report")}
-        gpu.text("Swift  ·  PacificKit  ·  "+(machine?["software","Operating System"] ?? "Linux"),p.cx,drive.bottom+68,12,muted,center:true)
-        gpu.text("Kernel "+(prefs["kernel"] ?? "—"),p.cx,drive.bottom+87,12,muted,center:true)
+        let group=SettingsGroup(p,facts.count,pitch:45,offset:306)
+        group.draw()
+        for (i,row) in facts.enumerated() {
+            let r=group.row(i)
+            gpu.text(row.0,r.x+13,r.cy,13,ink)
+            trailing(row.1,r.right-13,r.cy,r.w-gpu.measure(row.0,13)-50)
+        }
+        let links=p.child(0,306+group.box.h+14,p.w,199)
+        card(links,7,tile,colors.s_line.rgb)
+        func link(_ i:Int,_ title:String,_ label:String,_ act:@escaping ()->Void) {
+            let w=gpu.measure(label,13,face:.medium)+26,h=i==3 ? 58:47,r=links.child(0,i*47,links.w,h)
+            if i>0 {gpu.rect(r.child(13,0,r.w-26,1),colors.s_line.rgb)}
+            gpu.text(title,r.x+13,r.cy-(i==3 ? 9:0),13,ink)
+            if i==3 {gpu.text("Every device, driver and package",r.x+13,r.cy+9,12,muted)}
+            smallButton(Box(r.right-13-w,r.cy-14,w,28),label,act)
+        }
+        gpu.text("Name",links.x+13,links.y+23,13,ink)
+        trailing(machine?["software","Computer Name"] ?? "",links.right-13,links.y+23,links.w-120)
+        link(1,"Displays","Display Settings…"){settingsPage("displays")}
+        link(2,"Storage","Storage Settings…"){settingsPage("storage")}
+        link(3,"System report","Open System Report…"){openPage("report")}
     }
 }
 

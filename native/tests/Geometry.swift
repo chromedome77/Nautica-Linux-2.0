@@ -54,6 +54,32 @@ actual["about.System details"]=about.details
 for (i,name) in ["Processor","Graphics","Memory","Operating system","Display"].enumerated() {
     actual["about."+name]=about.key(i)
 }
+let camera=CameraLayout(recordWindow("imagecapture"))
+actual["imagecapture.device"]=camera.device(0)
+actual["imagecapture.choose"]=camera.chooseFolder
+actual["imagecapture.pane"]=camera.pane
+actual["imagecapture.refresh"]=camera.refresh
+actual["imagecapture.options"]=camera.options
+for i in 0..<3 {actual["imagecapture.segment\(i)"]=camera.segment(i,review:true)}
+for (i,name) in ["import","none","dates"].enumerated() {actual["imagecapture."+name]=camera.trailing([98,78,59])[i]}
+for i in [0,1,5] {actual["imagecapture.cell\(i)"]=camera.cell(i,140,review:true)}
+let photo=Box(0,0,1376,794),preview=PreviewLayout(photo)
+actual["preview"]=photo
+// The glass panel, measured on a screen of 1600 x 1000 with a photo of 1616 x 1080.
+let seen=PreviewLayout.viewer(1616,1080,screen:(1600,1000),density:1),open=PreviewLayout.editor(seen,screen:(1600,1000))
+let glass=Box(212,78,seen.0,seen.1),wide=Box(88,78,open.0,open.1)
+actual["preview.glass"]=glass;actual["preview.glass.photo"]=PreviewLayout(glass:glass,viewing:true).canvas
+actual["preview.glass.edit"]=wide;actual["preview.glass.canvas"]=PreviewLayout(glass:wide,viewing:false).canvas
+actual["preview.glass.more"]=PreviewLayout(glass:wide,viewing:false).more
+actual["preview.glass.pill"]=PreviewLayout.pill(glass,99)
+for i in 0..<2 {actual["preview.segment\(i)"]=preview.segment(i)}
+for i in 0..<14 {actual["preview.control\(i)"]=preview.control(i)}
+for i in 0..<5 {actual["preview.sign\(i)"]=preview.sign(i)}
+for i in 0..<3 {actual["preview.tool\(i)"]=preview.tool(i)}
+for (name,box) in [("canvas",preview.canvas),("curve",preview.curve),("straighten",preview.straighten),("look",preview.popup(199,87)),("shape",preview.popup(82,96)),
+                   ("dropper",preview.dropper),("auto",preview.auto),("resetCrop",preview.resetCrop),("reset",preview.reset),("more",preview.more),("save",preview.save)] {
+    actual["preview."+name]=box
+}
 let count=actual.count
 let file=fopen(CommandLine.arguments[1],"r")!
 var line=[CChar](repeating:0,count:512)
@@ -75,3 +101,22 @@ for w in 300...2560 {
     for i in 1..<flow.columns {precondition(flow.cell(i).x==flow.cell(i-1).right+10)}
 }
 print("Matched all \(count) Hybrid allocations. Checked 2261 grid widths.")
+
+let a=SIMD4<Float>(1,3,100,54),b=SIMD4<Float>(42,30,1080,600)
+let transition=WindowMotion(a,b,at:2,duration:0.2,fadeFrom:0)
+precondition(transition.sample(1).bounds==a && transition.sample(2).alpha==0)
+for rate in [30,60,90,120,144] {
+    var last:Float=0
+    for n in 0...rate {
+        let value=transition.sample(2+Double(n)/Double(rate))
+        precondition(value.alpha>=last && value.alpha<=1 && value.bounds.z<=1080)
+        if value.done {precondition(value.bounds==b && value.alpha==1)}
+        last=value.alpha
+    }
+}
+for w in [640,1024,1280,1920,2560] {
+    let work=DesktopLayout.workArea(Box(0,0,w,w*9/16),dock:52,hidden:false)
+    let t=DesktopLayout.window("terminal",in:work)
+    precondition(t.intersection(work)==t && t.w>=work.w*85/100 && t.h>=work.h*89/100)
+}
+print("Terminal sizing and window timing passed.")

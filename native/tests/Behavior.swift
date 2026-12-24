@@ -174,7 +174,7 @@ for size in [(800,500),(1024,600),(1280,720),(1920,1080),(3840,2160)] {
     let output=Box(0,0,size.0,size.1)
     for dock in [32,44,52,96] {
         let work=DesktopLayout.workArea(output,dock:dock,hidden:false)
-        for id in ["settings","files","weather","widgets","textedit","pictures","portal"] {
+        for id in ["settings","files","weather","widgets","textedit","pictures"] {
             let initial=DesktopLayout.window(id,in:work)
             let moved=DesktopLayout.constrained(initial.offset(1500,1500),to:work)
             precondition(moved.intersection(work)==moved)
@@ -240,10 +240,15 @@ for size in [(720,480),(800,450),(1024,600),(1280,720),(1920,1080)] {
 }
 print("Passed folder tint, nested moves, firewall forms, NetworkManager drafts and sheet bounds.")
 
-for work in [Box(0,30,720,390),Box(12,45,850,495),Box(0,30,1280,615),Box(0,30,1440,800)] {
+for work in [Box(0,30,720,337),Box(0,30,720,390),Box(12,45,850,495),Box(0,30,1280,615),Box(0,30,1440,800)] {
     let panel=ComputerLayout(ComputerLayout.window(in:work))
-    precondition(panel.bounds.intersection(work)==panel.bounds && panel.screen.bottom<panel.y(329)-10)
-    precondition(panel.more.bottom<panel.report.y && panel.report.bottom<panel.bounds.bottom)
+    precondition(panel.bounds.intersection(work)==panel.bounds && panel.bounds.h==min(400,work.h))
+    precondition(panel.screen.y-panel.bounds.y<=36 && panel.screen.bottom<=panel.modelY-24)
+    precondition(panel.modelY<panel.typeY && panel.typeY+10<panel.row(0).y)
+    for i in 1..<5 {precondition(panel.row(i-1).bottom==panel.row(i).y)}
+    precondition(panel.row(4).bottom<panel.more.y && panel.more.cy==panel.report.cy)
+    precondition(panel.more.right<panel.report.x && panel.report.right<panel.bounds.right)
+    precondition(panel.report.bottom+10<panel.footerY && panel.footerY+8<panel.bounds.bottom)
     let report=ReportLayout(DesktopLayout.window("report",in:work))
     precondition(report.header.bottom==report.content.y && report.content.bottom==report.footer.y)
     let settings=SettingsLayout(work)
@@ -303,28 +308,82 @@ precondition(symlink("../Desktop/New.txt",root+"/Downloads/link.png")==0)
 precondition(storage.openImage("Downloads/link.png")==(-1))
 print("Passed fan, grid, notifications, plist formats, preference domains, merge, events and file safety checks.")
 
-let maliciousIcons=IconSelection(["iconTheme":"../../etc","icon.finder":"https://example.org","icon.portal":"Tela-circle"])
-precondition(maliciousIcons.preferences.isEmpty)
-precondition(IconRole.allCases.count==21 && IconPack.allCases.count==3)
+let maliciousIcons=IconSelection(["iconTheme":"../../etc","icon.finder":"https://example.org","icon.portal":"Tela-circle","icon.terminal":"../finder",
+    "icon.folder":"pk-lock","icon.stickies":"Tela-circle","icon.all.style":"circle,900,white,none,none","icon.style.finder":"circle,90,#ffffff,none,none",
+    "icon.style.trash":"circle,90,white,none","icon.style.math":"rounded,90,white,none,none|","icon.style.portal":"circle,90,white,none,none"])
+precondition(maliciousIcons.preferences.isEmpty && maliciousIcons==IconSelection())
+precondition(IconRole.apps.count+IconRole.files.count==IconRole.allCases.count && IconRole.files.count==9 && IconRole.inSets.count==21)
+precondition(Set(IconRole.library).count==IconRole.library.count && IconRole.library.count==21*3+2+19+18+7)
+precondition(IconCollection.finder.pictures().count==18 && IconCollection.apple.pictures().count==5)
+precondition(IconCollection.files.pictures().count==34 && IconCollection.apps.pictures().count==70)
+let metalFolders=["folder-metal-graphite","folder-metal-silver","folder-metal-midnight","folder-metal-pearl",
+                  "folder-metal-weave","folder-metal-violet","folder-metal-copper"]
+precondition(IconCollection.files.pictures(matching:"metal")==metalFolders && IconCollection.apps.pictures(matching:"metal").isEmpty)
+precondition(IconCollection.all.pictures(matching:"folder midnight blue")==["folder-metal-midnight"])
+precondition(IconCollection.files.pictures(matching:"silver brushed")==["folder-metal-silver"])
+for pack in IconPack.allCases {
+    let usual=IconSelection().asset(.folder,system:pack)
+    precondition(usual==pack.asset(.folder) && IconRole.folder.thumbnails(current:usual).contains(usual))
+    for name in metalFolders {
+        let choice=IconSelection(["icon.folder":name])
+        precondition(choice.asset(.folder,system:pack)==name && IconRole.folder.thumbnails(current:name).contains(name))
+    }
+}
+precondition(IconCollection.all.pictures(matching:"diagonal").count==8)
+precondition(IconCollection.finder.pictures(matching:" BLUE  glow ")==["finder-glow"])
+precondition(IconCollection.apple.pictures(matching:"finder").isEmpty)
+precondition(IconCollection.favorites.pictures(favorites:["apple-sunset","../file","pk-lock"])==["apple-sunset"])
+precondition(IconCollection.all.pictures(matching:"outline")==["finder-outline","apple-outline"])
+for name in IconRole.library {
+    precondition(!name.hasPrefix("pk-") && !name.hasPrefix("control-") && !name.hasPrefix("pref-") && !name.hasPrefix("light-") && !IconRole.title(ofArtwork:name).isEmpty)
+    let selection=IconSelection(["icon.finder":name,"icon.folder":name])
+    precondition(selection.overrides[.finder]==name && selection.overrides[.folder]==name)
+    precondition(IconLook(IconLook("Test",selection).text)?.selection==selection)
+    let choices=IconRole.finder.thumbnails(current:name)
+    precondition(choices.count==5 && choices.contains(name))
+}
 for pack in IconPack.allCases {
     var choice=IconSelection()
-    precondition(choice.theme(.finder,system:pack)==pack)
+    precondition(choice.asset(.pictures,system:pack)==pack.asset(.pictures) && choice.asset(.stickies,system:pack)=="stickies")
     choice.pack=pack
-    choice.overrides[.folder] = .tela
+    choice.overrides[.folder]=IconPack.tela.asset(.folder)
+    choice.overrides[.player]="mpv"
+    choice.overrides[.finder]="finder-smile"
+    choice.base=IconSelection.styles[2].finish
+    choice.finishes[.folder]=IconFinish(IconStyle(shape:.circle,size:60,background:"blue",tint:"white",shadow:.strong))
     let restored=IconSelection(choice.preferences)
-    precondition(restored==choice && restored.theme(.folder,system:.whiteSur) == .tela)
-    let textures=restored.assets(system:.whiteSur)
-    precondition(textures["finder"]==pack.asset(.finder) && textures["portal"]==nil && textures["pk-lock"]==nil)
+    precondition(restored==choice && choice.preferences.count==6)
+    let faces=restored.faces(system:.whiteSur)
+    precondition(faces.count==IconRole.allCases.count && faces["folder"]?.asset==IconPack.tela.asset(.folder) && faces["pictures"]?.asset==pack.asset(.pictures))
+    precondition(faces["finder"]?.asset=="finder-smile" && faces["player"]?.asset=="mpv" && faces["care"]?.asset=="care")
+    // A style for all apps leaves folders alone, and one of an icon wins.
+    precondition(faces["care"]?.finish==choice.base && faces["file"]?.finish==IconFinish() && faces["folder"]?.finish.light.size==60)
+    precondition(faces["portal"]==nil && faces["pk-lock"]==nil)
+    // The name of a set is what earlier versions stored.
+    precondition(IconSelection(["icon.finder":pack.rawValue]).asset(.finder,system:.whiteSur)==pack.asset(.finder))
+    choice.reset(.finder)
+    precondition(choice.asset(.finder,system:.whiteSur)=="finder" && !choice.isChanged(.finder) && choice.isChanged(.player))
+    let look=IconLook("  Night;=  look\n ",choice)
+    precondition(look.name=="Night look" && IconLook(look.text)==look)
+    precondition(IconLook.read(IconLook.preferences([look,IconLook("B",IconSelection())])).map{$0.name}==["Night look","B"])
 }
-for w in [636,708,844,1366] { for h in [425,454,576,790] {
-    let layout=IconPreviewLayout(Box(7,11,w,h))
-    for i in IconRole.apps.indices {
-        let cell=layout.cell(i)
-        precondition(cell.intersection(layout.grid)==cell && cell.w>=100 && cell.h>=70)
-        precondition(cell.bottom<=layout.inspector.y && layout.inspector.bottom<=layout.footer.y)
-    }
+precondition(IconLook("")==nil && IconLook(";icon.finder=mpv")==nil && IconLook("a\u{202e}b")==nil && IconLook("A;junk;icon.finder=../x")?.selection==IconSelection())
+precondition(IconLook(String(repeating:"x",count:9000))==nil && IconLook(String(repeating:"x",count:90),IconSelection()).name.count==32)
+for entry in IconSelection.styles {precondition(IconFinish(entry.finish.text)==entry.finish)}
+let twoSided=IconFinish(IconStyle(shape:.square),dark:IconStyle(shape:.circle))
+precondition(twoSided.style(dark:true).shape == .circle && twoSided.style(dark:false).shape == .square && IconFinish(twoSided.text)==twoSided)
+for w in stride(from:IconStudioLayout.least.0,through:1500,by:7) { for h in [540,576,690,900] {
+    let l=IconStudioLayout(Box(7,11,w,h))
+    precondition(l.sidebar.right==l.grid.x && l.grid.right==l.inspector.x && l.inspector.right==7+w && l.grid.bottom==l.dock.y && l.dock.bottom==l.footer.y && l.footer.bottom==11+h)
+    precondition(l.list.h>=290 && l.columns>=3)
+    let last=l.cell(IconRole.apps.count-1,scroll:l.overflow(IconRole.apps.count))
+    precondition(last.bottom<=l.grid.bottom && l.cell(0).x>=l.grid.x+14 && l.cell(l.columns-1).right<=l.grid.right-14)
+    let shelfEnd=l.picture(IconRole.library.count-1,scroll:l.libraryOverflow(IconRole.library.count))
+    precondition(l.libraryColumns==6 && l.picture(17).bottom<=l.shelf.bottom-8)
+    precondition(l.window.intersection(l.library)==l.library && shelfEnd.bottom<=l.shelf.bottom && l.picture(l.libraryColumns-1).right<l.shelf.right-10)
 }}
-print("Passed icon set, per-role override, protected glyph and picker bounds checks.")
+for i in IconStyle.colors.indices {precondition(IconStudioLayout.swatch(i,14,0).right<=14+218)}
+print("Passed icon choices, styles, looks, damaged values, protected signs and studio layout.")
 
 // Desktop, Finder, TextEdit and submenus share dimensions, clipping and navigation.
 let menuScreen=Box(4,30,1272,686)
@@ -375,14 +434,302 @@ correction.select(0..<9);precondition(correction.replaceSelection("a better end"
 precondition(correction.styles.suffix(3)==[2,2,2])
 correction.undo()
 precondition(correction.text=="a bad end" && correction.styles.suffix(3)==[2,2,2])
-let monitor=ActivitySample([["10","2048","400","0"],["2","service","System","30","1024","4"],["1","App","Me","40","100","1"]])!
-precondition(monitor.used==1648 && monitor.processes.count==2)
-precondition(monitor.list(search:"APP",column:1,descending:true).first?.pid==1)
-precondition(monitor.list(search:"",column:4,descending:true).first?.pid==2)
-precondition(monitor.list(search:"",column:2,descending:true).first?.owner=="System")
-precondition(ActivitySample([["0","0","42","0"]])==nil)
-print("Activity Monitor search, sorting and sample validation passed.")
+func activityRow(_ pid:Int,_ parent:Int,_ group:Int,_ name:String,_ app:String,_ kind:String,cpu:Double,memory:Int,state:String="S")->[String] {
+    ["p",String(pid),"70",String(parent),String(group),name,app,kind=="mine" ? "me":"root",kind,state,kind=="mine" ? "1":"0","0","0",
+     "2",String(cpu),"3725.5","4",String(memory),"9","1","0.5","-1","100","0","0","5","6","7","8","0","0","-1"]
+}
+let activityHead=[["sample","1000","2.0","0","1","1"],["cpu","10","5","0.5","0.6","0.7","9000","41"],["core","10","5","1"],
+    ["mem","4000","1000","2500","700","0","0","1500","900","100","0","0","0","0","0","0","0"],
+    ["disk","1","2","3","4","5","6","7","8"],["net","1","2","3","4","5","6","7","8"]]
+let activityRows=[activityRow(1,0,0,"init","-","system",cpu:0,memory:10),activityRow(20,1,20,"Web","Web","mine",cpu:3,memory:300),
+    activityRow(21,20,20,"Web Helper","Web","mine",cpu:9,memory:200),activityRow(30,1,0,"shell","-","mine",cpu:4,memory:50,state:"T"),
+    activityRow(0,0,0,"kernel_task","-","system",cpu:1,memory:-1)]
+let monitor=ActivitySample(activityHead+activityRows)!
+precondition(monitor.processes.count==5 && monitor.idle==85 && monitor.pressure==0.75 && monitor.cores.count==1 && monitor.disk.bytesOutRate==8)
+let cpuColumns=ActivityColumn.all(.cpu),cpuColumn=cpuColumns[1],nameColumn=cpuColumns[0],memoryColumn=ActivityColumn.all(.memory)[1]
+func order(_ f:ActivityFilter,_ s:String="",_ c:ActivityColumn,_ up:Bool=false,_ t:Set<Int>=[])->[Int] {
+    monitor.rows(f,search:s,column:c,ascending:up,chosen:[30],toggled:t).map{$0.process.pid}
+}
+precondition(order(.all,"",cpuColumn)==[21,30,20,0,1])
+precondition(order(.all,"",nameColumn,true)==[1,0,30,20,21])
+precondition(order(.all,"WEB",cpuColumn)==[21,20] && order(.tree,"3",cpuColumn)==[30])
+precondition(order(.tree,"",cpuColumn)==[0,1,30,20,21] && order(.tree,"",cpuColumn,false,[20])==[0,1,30,20] && order(.tree,"",cpuColumn,false,[0])==[0])
+precondition(order(.mine,"",memoryColumn)==[20,21,30] && order(.system,"",cpuColumn)==[0,1] && order(.selected,"",cpuColumn)==[30])
+let grouped=monitor.rows(.apps,search:"",column:memoryColumn,ascending:false,toggled:[-20])
+precondition(grouped.map{$0.process.pid}==[-20,20,21,30,1,0] && grouped[0].process[.memory]==500 && grouped[0].process[.cpu]==12)
+precondition(grouped[0].process[.read] == -1 && grouped[1].depth==1 && cpuColumns.first{$0.id=="pid"}!.text(grouped[0].process).isEmpty)
+precondition(order(.apps,"",memoryColumn)==[-20,30,1,0])
+precondition(memoryColumn.text(monitor.processes[4])=="–" && monitor.processes[3].paused)
+typealias AF=ActivityFormat
+precondition(AF.time(3725.5)=="1:02:05.50" && AF.time(65)=="1:05.00" && AF.time(6.5)=="6.50" && AF.count(1234567)=="1,234,567")
+precondition(AF.memory(1536*1024)=="1.5 MB" && AF.data(1)=="1 byte" && AF.data(2_500_000_000)=="2.50 GB" && AF.percent(-1)=="–" && AF.memory(1048575)=="1.0 MB")
+for width in [700,960,2000] {
+    let plan=ActivityColumn.layout(cpuColumns,["pid":120],width)
+    precondition(plan[0].x==0 && plan[0].width>=150 && plan.last!.x+plan.last!.width<=width && zip(plan,plan.dropFirst()).allSatisfy{$0.x+$0.width==$1.x})
+}
+precondition(ActivitySample(activityHead.dropLast(3)+activityRows)==nil && ActivitySample([["error"]])==nil && ActivitySample([])==nil)
+precondition(ActivitySample(activityHead+[["p","1"]]+activityRows)!.processes.count==5)
+let inspected=ActivitySample(activityHead+[["detail","20","70","20","20","990","/usr/bin/web","/home"]+(1...9).map(String.init),["open","3","socket:[5]"],
+    ["act","4","quit","0","No."],["drive","Disk","NVMe","1000","5","100","40","1","1","50","3","2","0","-1","0"]])!
+precondition(inspected.detail?.open.count==1 && inspected.act?.trouble=="No." && inspected.drives[0].verdict == .watch)
+precondition(ActivityDetail.kind("socket:[5]")=="Socket" && ActivityDetail.kind("/etc/hosts")=="File")
+print("Activity Monitor columns, filters, tree, app groups, formats and sample validation passed.")
 let musicURL=URL(fileURLWithPath:root+"/Music/Track.wav")
 try! Data([0x41,0x42]).write(to:musicURL)
 precondition(storage.tracks()==["Track.wav"] && storage.load("Music/Track.wav")==nil)
 print("Audio track listing and text isolation passed.")
+
+var note=StickyNote(id:"1a",now:1000)
+note.text="Héllo 👩‍💻\n-\tMilk";note.styles=Array(repeating:0,count:note.text.count)
+for i in 0..<5 {note.styles[i]=9}
+note.color = .pink;note.frame=Box(-40,50,300,120);note.floating=true;note.size=16
+precondition(StickyNote(key:note.key,note.property,now:5)==note)
+precondition(note.title=="Héllo 👩‍💻" && NativeVolume.valid(note.filename))
+note.text="  \n../.x/y";precondition(NativeVolume.valid(note.filename))
+for (key,value) in [("other",note.property),("note.",note.property),("note.../a",note.property),("note.1a",.string("x")),
+                    ("note.1a",.dictionary(["text":.integer(4)])),("note.1a",.dictionary(["text":.string("a\0")]))] as [(String,PropertyValue)] {
+    precondition(StickyNote(key:key,value,now:0)==nil)
+}
+let odd=StickyNote(key:"note.2",.dictionary(["text":.string("abc"),"styles":.string("1:9999999999:3;-1:2:1;0:1:99;x;2:9223372036854775807:4"),
+    "width":.integer(1),"height":.integer(Int.max),"color":.string("../x"),"size":.integer(13000)]),now:7)!
+precondition(odd.styles==[0,3,4] && odd.frame.w==110 && odd.frame.h==8000 && odd.color == .yellow && odd.size==36 && odd.made==7)
+let noteStore=try! PacificPreferences(root:root),otherSession=try! PacificPreferences(root:root)
+try! noteStore.update(StickyNote.domain){$0[note.key]=note.property;$0["order"] = .array([.string("2"),.string("1a")])}
+try! otherSession.update(StickyNote.domain){$0[odd.key]=odd.property}
+try! noteStore.update(StickyNote.domain){$0["note.zz"] = .string("newer format")}
+let kept=try! PacificPreferences(root:root).values(StickyNote.domain)
+precondition(StickyNote.restore(kept,now:0).map{$0.id}==["2","1a"] && kept["note.zz"] != nil)
+precondition(!PacificPreferences.domains.contains(StickyNote.domain))
+precondition(StickyNote.list(Array("a\n-"),caret:3,space:true)! == (2..<3,"-\t"))
+precondition(StickyNote.list(Array("a -"),caret:3,space:true)==nil)
+precondition(StickyNote.list(Array("-\tMilk"),caret:6,space:false)! == (6..<6,"\n-\t"))
+precondition(StickyNote.list(Array("-\t"),caret:2,space:false)! == (0..<2,""))
+var fullest=note;fullest.text=String(repeating:"é",count:StickyNote.capacity/2);fullest.styles=Array(repeating:1,count:StickyNote.capacity/2)
+precondition(StickyNote.weight(fullest.text)==StickyNote.capacity)
+try! noteStore.update(StickyNote.domain){$0[fullest.key]=fullest.property}
+print("Passed sticky notes: styles, damaged values, two sessions, lists and capacity.")
+
+let camera=CameraList([["list","3","7"],["shot","DSC1","9:21 AM","20261220","Sunday, December 20, 2026","9","0"],
+    ["shot","DSC2","1:14 PM","20261220","Sunday, December 20, 2026","13","1"],["shot","C7","11:59 PM","20261221","Monday, December 21, 2026","23","0"],
+    ["file","0","DSC1.ARW","Sony RAW","raw","x","458266","0"],["file","0","DSC1.JPG","JPG","jpeg","x","56489","0"],
+    ["file","1","DSC2.JPG","JPG","jpeg","x","1000","0"],["file","2","C7.MP4","Movie","movie","x","900000","0"]])!
+precondition(camera.offered("both",earlier:false)==[0,2] && camera.offered("both",earlier:true)==[0,1,2])
+precondition(camera.offered("raw",earlier:true)==[0,2] && camera.chosen(0,"jpeg")==[1] && camera.face(0)==0)
+precondition(camera.filtered("jpeg")==[1,2] && camera.filtered("movies")==[3] && camera.bytes([0,1])==514755)
+precondition(CameraList([["list","1","1"],["file","0","a","b","raw","x","1","0"]])==nil && CameraList([["error"]])==nil && CameraList([])==nil)
+precondition(CameraList.mask([0,5,6,12],13)=="hBB" && CameraList.mask([],0)=="" && CameraList.mask([99],6)=="A")
+precondition([1,999,1000,458266,10_400_000,2_500_000_000].map(CameraList.amount)==["1 byte","999 bytes","1.0 kB","458.3 kB","10.4 MB","2.5 GB"])
+precondition([0,11,12,23].map(CameraList.span)==["12 AM – 1 AM","11 AM – 12 PM","12 PM – 1 PM","11 PM – 12 AM"])
+precondition([5,999,1000,1234567].map(CameraList.grouped)==["5","999","1,000","1,234,567"])
+let cameraState=CameraState([["state","3","copying","7","2","9"],["source","Sony","camera","1","480"],["progress","4000"],["note","n"],["fault",""]])!
+precondition(cameraState.busy && cameraState.progress==1000 && cameraState.sources[0].speed==480 && CameraState([["state","1","other","1","1","1"]])==nil)
+for w in stride(from:880,through:2560,by:7) {
+    let l=CameraLayout(Box(0,0,w,700))
+    for size in stride(from:92,through:210,by:4) {
+        let n=CameraLayout.columns(l.pane.w,size)
+        precondition(l.cell(n-1,size,review:true).right<=l.pane.right && l.cell(n,size,review:false).x==l.pane.x+20)
+        precondition(CameraLayout.zoomValue(CameraLayout.zoomPosition(size,l.zoom.w),l.zoom.w)-size<=4)
+    }
+    precondition(l.columnText[1]-l.columnText[0]>=200 && l.zoom.right<l.largeGlyph.x)
+}
+precondition(CameraLayout.fit(Box(0,0,140,106),1616,1080)==Box(2,7,136,91) && CameraLayout.zoomValue(-5,97)==92 && CameraLayout.zoomValue(999,97)==210)
+print("Passed the camera list, choices, damaged replies, sizes and grid at 241 widths.")
+
+var photo=PhotoRecipe()
+precondition(photo.text=="0,0,0,0,0,0,0,0,0,0,0,0,0,0;none;0:0,1000:1000;0;0;0;0,0,1000000,1000000" && PhotoRecipe(photo.text)==photo)
+photo.values[0]=100;photo.look="noir";photo.quarters=1;photo.flip=true;photo.angle=7500;photo.crop=[0.1,0.2,0.900001,0.8]
+photo.curve=[PhotoRecipe.Point(0,0.1),PhotoRecipe.Point(0.3,0.2),PhotoRecipe.Point(0.5,0.7),PhotoRecipe.Point(1,0.9)]
+precondition(PhotoRecipe(photo.text)==photo)
+for bad in ["","0;none;0:0,1000:1000;0;0;0;0,0,1,1",photo.text+";1",PhotoRecipe().text.replacing("none",with:"evil"),PhotoRecipe().text.replacing("0:0,",with:"1000:0,")] {precondition(PhotoRecipe(bad)==nil,bad)}
+// The numbers of the host's engine, which makes the pixels.
+func near(_ a:[Double],_ b:[Double]) {precondition(a.count==b.count && zip(a,b).allSatisfy{abs($0-$1)<2e-6},"\(a) \(b)")}
+near(photo.matrix(3000,2000),[-0.109941,0.835088,357.309571,0.835088,0.109941,0])
+near(photo.curve(9),[0.1,0.133922,0.174483,0.363314,0.7,0.770366,0.818103,0.856789,0.9])
+near(PhotoRecipe().curve(5),[0,0.25,0.5,0.75,1])
+// Where a pixel of the photo is drawn, against the engine's matrix, for every way to lie.
+for q in 0..<4 {for flip in [false,true] {for angle in [-45000,-3000,0,20000] {
+    var r=PhotoRecipe();r.quarters=q;r.flip=flip;r.angle=angle
+    let (w,h)=(3000.0,2000.0),(fw,fh)=r.frame(w,h),m=r.matrix(w,h),p=r.placement(w,h)
+    let fx=fw*0.3,fy=fh*0.8,sx=m[0]*fx+m[1]*fy+m[2]-w/2,sy=m[3]*fx+m[4]*fy+m[5]-h/2,x=(p.mirrored ? -sx:sx)*p.scale,y=sy*p.scale
+    near([fw/2+x*p.cos-y*p.sin,fh/2+x*p.sin+y*p.cos].map{$0/1000},[fx/1000,fy/1000])
+}}}
+var round=photo
+for _ in 0..<4 {round.turn(1)}
+precondition(round==photo)
+round.mirror(down:true);round.mirror(down:true);round.turn(1);round.turn(-1);precondition(round==photo)
+var cut=PhotoRecipe();cut.shape(1,3000,2000);near(cut.crop,[1.0/6,0,5.0/6,1].map{($0*1e6).rounded()/1e6})
+cut.pull(cut.crop,1,1,0.9,0.9,ratio:1,3000,2000);precondition(cut.crop[2]<=1 && cut.crop[3]<=1 && abs((cut.crop[2]-cut.crop[0])*3000-(cut.crop[3]-cut.crop[1])*2000)<0.01)
+cut.pull([0.2,0.2,0.6,0.6],-1,0,0.9,0,ratio:nil,3000,2000);near(cut.crop,[0.56,0.2,0.6,0.6])
+cut.pull([0.2,0.2,0.6,0.6],0,0,-1,1,ratio:nil,3000,2000);near(cut.crop,[0,0.6,0.4,1])
+var bend=PhotoRecipe();precondition(bend.addPoint(0.5,0.7)==1 && bend.addPoint(0.51,0.1)==nil)
+bend.movePoint(1,2,-1);precondition(bend.curve[1]==PhotoRecipe.Point(0.97,0) && PhotoRecipe(bend.text)==bend)
+precondition(!bend.sameColors(PhotoRecipe()));var tilted=PhotoRecipe();tilted.angle=100;precondition(tilted.sameColors(PhotoRecipe()));tilted.values[13]=5;precondition(!tilted.sameColors(PhotoRecipe()))
+var tone=PhotoRecipe();tone.values[0]=100;tone.values[1]=250;tone.values[11]=300;tone.values[2] = -40;tone.angle = -1250
+precondition([0,1,2,3,11].map(tone.number)==["+0.25","+25","-4","0","30"] && tone.degrees=="-1.2°" && PhotoRecipe().degrees=="0°")
+var undo=PhotoHistory(saved:PhotoRecipe(),loose:tone);precondition(undo.current==tone && !undo.add(tone) && undo.go(-1)==PhotoRecipe() && undo.go(-1)==nil && undo.redo && undo.add(bend) && !undo.redo)
+for i in 1...300 {var r=PhotoRecipe();r.values[1]=i;_=undo.add(r)};precondition(undo.steps.count==200 && undo.current.values[1]==300)
+let tall=[String](repeating:"5000",count:128).joined(separator:",")
+let opened=PreviewState([["state","9","ready","2","4","1"],["photo","a.jpg","300","200","0","1","1"],["saved",tone.text],["loose",""],["frame","2/7s","7","1"],["bars",tall],["bars",tall],["bars",tall],["offer","3",""],["trouble","a","b"]])!
+precondition(opened.busy && opened.width==300 && opened.inplace && opened.saved==tone && opened.loose==nil && opened.frame=="2/7s" && opened.sharp && opened.bars[2][127]==1000 && opened.offerSerial==3 && opened.offer==nil && opened.trouble.1=="b")
+precondition(PreviewState([["error"]])==nil && PreviewState([])==nil && PreviewState([["state","1","ready","1","1","0"],["photo","a","0","9","0","0","0"]])==nil)
+for (w,h) in [(6000.0,4000.0),(4000,6000),(90,60),(9000,300)] {
+    let v=PreviewLayout.viewer(w,h,screen:(1600,1000),density:1),b=PreviewLayout.shaped(Box(5,5,900,700),w,h),e=PreviewLayout.editor(v,screen:(1600,1000))
+    precondition(v.0>=330 && v.0<=1280 && v.1>=150 && v.1<=815 && b.w<=901 && b.h<=701 && e.0>=770 && e.1>=556)
+    var none=(0.0,0.0);let at=PreviewLayout(glass:Box(0,0,v.0,v.1),viewing:true).place((w,h),PhotoRecipe(),cropping:false,zoom:1,shift:&none)
+    precondition(at.x > -1 && at.y > -1)
+}
+for w in stride(from:PreviewLayout.leastEditing.0,through:2560,by:9) {
+    let l=PreviewLayout(Box(10,40,w,PreviewLayout.leastEditing.1+w/3)),area=Box(0,0,w-100,400)
+    precondition(l.save.right==l.window.right-14 && l.page.bottom<=l.note.y && l.canvas.right==l.panel.x)
+    for v in stride(from:-1000,through:1000,by:50) {
+        let c=l.control(3),x=PreviewLayout.knob(c,Double(v+1000)/2000).cx
+        precondition(abs(PreviewLayout.value(c,x,low:-1000,high:1000)-v)<=12)
+    }
+    let columns=(area.w-12)/142
+    precondition(PreviewLayout.chooserCell(columns-1,area,scroll:0).right<=area.right && PreviewLayout.chooserCell(columns,area,scroll:0).y>PreviewLayout.chooserCell(0,area,scroll:0).bottom)
+    var shift=(1e6,-1e6)
+    let at=l.place((3000,2000),PhotoRecipe(),cropping:false,zoom:3,shift:&shift)
+    precondition(abs(at.x-14)<1e-6 && abs(at.y+2000*at.by-Double(l.canvas.h-14))<1e-6)
+}
+precondition(PreviewLayout.grip(100,100,100,100,300,300)! == (-1,-1) && PreviewLayout.grip(200,295,100,100,300,300)! == (0,1) && PreviewLayout.grip(200,200,100,100,300,300)! == (0,0) && PreviewLayout.grip(80,200,100,100,300,300)==nil)
+print("Passed Preview: recipes, damaged replies, shape and curve against the engine, crop, undo and layout at 201 widths.")
+
+var quiet=SoundSettings(["alertVolume":"900","alertSound":"../x","soundEffects":"yes"])
+precondition(quiet==SoundSettings() && SoundSettings(quiet.preferences)==quiet && PacificPreferences.domains.contains("org.pacific.sound"))
+precondition(quiet.request(.trash,focus:true)=="trash\t75;" && quiet.request(.notice,focus:true)==nil && quiet.request(.notice,focus:false) != nil)
+precondition(quiet.request(.volume,focus:false)==nil && quiet.alertRequest=="pebble\t75;")
+quiet.effects=false;quiet.alert = .harbor
+precondition(quiet.request(.trash,focus:false)==nil && quiet.request(.shutter,focus:false)==nil && quiet.alertRequest=="harbor\t75;")
+quiet.level=0;quiet.effects=true;quiet.feedback=true
+precondition(InterfaceSound.allCases.allSatisfy{quiet.request($0,focus:false)==nil} && quiet.alertRequest==nil && SoundSettings(quiet.preferences)==quiet)
+print("Passed sound effects: choices, damaged values, Focus and silence.")
+for text in ["😀","☺️","👍🏽","👨‍👩‍👧","🇩🇪","1️⃣","❤️","🏴󠁧󠁢󠁷󠁬󠁳󠁿","👁️‍🗨️","☝🏻"] {precondition(text.count==1 && TextCluster.isEmoji(Character(text)),text)}
+for text in "123 #*Aé€©™☺❤→⌘\n" {precondition(!TextCluster.isEmoji(text),String(text))}
+precondition(!TextCluster.isEmoji("❤\u{fe0e}"))
+let wave=SpecialCharacter(["People","e","1F44B T","waving hand","hello bye"])!,point=SpecialCharacter(["People","e","261D T","index pointing up",""])!
+precondition(wave.text()=="👋" && wave.text(tone:5)=="👋🏿" && point.text()=="☝️" && point.text(tone:1)=="☝🏻" && wave.toned)
+let scissors=SpecialCharacter(["Objects","e","2702","scissors","cut"])!,cent=SpecialCharacter(["Currency","s","A2","cent sign",""])!
+precondition(scissors.text()=="✂️" && cent.text()=="¢" && SpecialCharacter(["x","e","T","a",""])==nil && SpecialCharacter(["x","e","ZZ","a",""])==nil)
+precondition(SpecialCharacter.search([scissors,cent,wave],"cent")==[1] && SpecialCharacter.search([scissors,cent,wave],"hel wav")==[2] && SpecialCharacter.search([scissors,cent],"  ")==[])
+var option=OptionKeys()
+precondition(option.typed("e",option:true)=="" && option.typed("e",option:false)=="é" && option.typed("e",option:false)==nil)
+precondition(option.typed("n",option:true)=="" && option.typed("x",option:false)=="˜x" && option.typed("2",option:true)=="™" && option.typed("@",option:true)=="€")
+precondition(option.typed("u",option:true)=="" && option.typed(" ",option:false)=="¨" && option.typed("-",option:true)=="–" && option.typed("_",option:true)=="—")
+let mixed=TextBuffer("a👨‍👩‍👧b🇩🇪")
+precondition(mixed.chars.count==4);mixed.move(2);mixed.delete();precondition(mixed.text=="ab🇩🇪");mixed.undo();precondition(mixed.text=="a👨‍👩‍👧b🇩🇪")
+print("Emoji presentation, skin tones, character search and Option keys passed.")
+
+// Files: copies, names, the Trash and what ⌘Z takes back.
+func write(_ path:String,_ bytes:[UInt8]) {
+    let fd=open(root+"/"+path,O_WRONLY|O_CREAT|O_TRUNC,0o600)
+    precondition(fd>=0 && bytes.withUnsafeBytes{Glibc.write(fd,$0.baseAddress,$0.count)}==bytes.count);close(fd)
+}
+func bytes(_ path:String)->[UInt8]? {
+    let fd=open(root+"/"+path,O_RDONLY)
+    guard fd>=0 else {return nil}
+    defer {close(fd)}
+    var all=[UInt8](),part=[UInt8](repeating:0,count:65536)
+    while true {
+        let n=part.withUnsafeMutableBytes{Glibc.read(fd,$0.baseAddress,$0.count)}
+        if n<=0 {return all}
+        all+=part.prefix(n)
+    }
+}
+@discardableResult func copyAll(_ path:String,_ folder:String,_ name:String)->FileProblem? {
+    do throws(FileProblem) {
+        let job=try FileCopy(storage,path,into:folder)
+        while try !job.step() {}
+        precondition(job.done==job.total)
+        try job.finish(as:name);return nil
+    } catch {return error}
+}
+func raw(_ folder:String)->[String] {
+    guard let d=opendir(root+"/"+folder) else {return []}
+    defer {closedir(d)}
+    var names=[String]()
+    while let e=readdir(d) {names.append(withUnsafePointer(to:&e.pointee.d_name){$0.withMemoryRebound(to:CChar.self,capacity:256){String(cString:$0)}})}
+    return names.filter{$0 != "." && $0 != ".."}.sorted()
+}
+precondition(storage.emptyTrash()==0 && storage.trashCount==0)
+precondition(storage.createFolder("Pictures","Trip") && storage.createFolder("Pictures/Trip","Raw") && storage.createFolder("Pictures/Trip","Empty"))
+let shot=(0..<(3<<20)+17).map{UInt8(truncatingIfNeeded:$0 &* 31)}
+write("Pictures/Trip/Raw/A.dng",shot);write("Pictures/Trip/.hidden",[1]);write("Pictures/Trip/a.png",[2,3])
+precondition(storage.list("Pictures/Trip/Raw").isEmpty,"RAW is not shown, and must be copied all the same")
+let trip=storage.survey("Pictures/Trip")!
+precondition(trip.bytes==shot.count+3 && trip.items==6 && trip.depth==1)
+precondition(copyAll("Pictures/Trip","Documents","Trip")==nil)
+precondition(raw("Documents/Trip")==[".hidden","Empty","Raw","a.png"] && bytes("Documents/Trip/Raw/A.dng")==shot && bytes("Pictures/Trip/Raw/A.dng")==shot)
+precondition(copyAll("Pictures/Trip","Documents","Trip") == .taken && !raw("Documents").contains{$0.hasPrefix(".copy-")})
+precondition(copyAll("Pictures/Trip","Pictures/Trip/Raw","Trip") == .inside && copyAll("Pictures/Trip","Pictures/Trip","Trip") == .inside)
+precondition(copyAll("Pictures/None","Documents","None") == .missing && copyAll("Pictures/Trip","Trash","Trip") == .refused)
+precondition(copyAll("Documents/Link.txt","Desktop","Link.txt") == .unsupported)
+precondition(symlink("../../Desktop/New.txt",root+"/Pictures/Trip/Link.txt")==0)
+precondition(copyAll("Pictures/Trip","Documents","Other") == .unsupported && !raw("Documents").contains("Other"))
+do {
+    let job=try FileCopy(storage,"Documents/Trip",into:"Desktop")
+    for _ in 0..<5 {_=try job.step()}
+    precondition(raw("Desktop").contains{$0.hasPrefix(".copy-")});job.discard()
+    precondition(!raw("Desktop").contains{$0.hasPrefix(".copy-")},"Nothing half done stays")
+}
+func next(_ name:String,_ there:Set<String>,copy:Bool=false,directory:Bool=false)->String {NativeVolume.unused(name,copy:copy,directory:directory){there.contains($0)}}
+precondition(next("a.txt",[])=="a.txt" && next("a.txt",["a.txt"])=="a 2.txt" && next("a 2.txt",["a 2.txt"])=="a 3.txt")
+precondition(next("a.txt",["a.txt"],copy:true)=="a copy.txt" && next("a.txt",["a.txt","a copy.txt"],copy:true)=="a copy 2.txt")
+precondition(next("a copy.txt",["a copy.txt"],copy:true)=="a copy 2.txt" && next("a copy 2.txt",["a copy 2.txt"],copy:true)=="a copy 3.txt")
+precondition(next("v1.2",["v1.2"],directory:true)=="v1.2 2" && next("Trip 2",["Trip 2"],copy:true,directory:true)=="Trip 2 copy")
+let long=String(repeating:"é",count:108)+".txt"
+precondition(next("copy",["copy"],copy:true,directory:true)=="copy copy" && next("copy.txt",["copy.txt"],copy:true)=="copy copy.txt")
+precondition(next("copy 2",["copy 2"],copy:true,directory:true)=="copy 2 copy" && next("copy",["copy"])=="copy 2")
+for odd in ["a."+String(repeating:"x",count:215)," b",String(repeating:"é",count:108)+".txt"] {
+    for copy in [false,true] {let name=next(odd,[odd],copy:copy);precondition(NativeVolume.valid(name) && name != odd,name)}
+}
+for copy in [false,true] {let name=next(long,[long],copy:copy);precondition(NativeVolume.valid(name) && name != long && name.hasSuffix(copy ? " copy.txt":" 2.txt"))}
+var deepPath="Music"
+for i in 1..<NativeVolume.levels {precondition(storage.createFolder(deepPath,"d\(i)"));deepPath+="/d\(i)"}
+precondition(!storage.createFolder(deepPath,"more") && storage.obstacle("Documents/Trip",into:deepPath) == .deep)
+precondition(!storage.move("Documents/Trip",to:deepPath,name:"Trip") && storage.obstacle("Desktop/New.txt",into:deepPath)==nil)
+precondition(!storage.erase("Documents/Trip") && !storage.erase("Trash") && !storage.erase("Trash/") && !storage.erase("Trash/../Documents/Trip") && raw("Documents").contains("Trip"))
+precondition(storage.move("Pictures/Trip",to:"Trash",name:"Trip") && storage.trashCount==1)
+write("Trash/unseen.bin",[9]);precondition(storage.trashCount==2 && storage.erase("Trash/unseen.bin"))
+precondition(storage.emptyTrash()==0 && raw("Trash").isEmpty && storage.load("Desktop/New.txt")=="new","A link in the Trash never leads out of it")
+write("Documents/B.dng",[1,2]);precondition(storage.move("Documents/B.dng",to:"Trash",name:"B.dng") && !storage.move("Trash/B.dng",to:"Documents",name:"B.txt"))
+precondition(storage.move("Trash/B.dng",to:"Documents",name:"B.dng"))
+var steps=FileHistory()
+precondition(steps.undo==nil && steps.redo==nil && steps.moves(back:true).isEmpty)
+steps.note(FileStep("Copy",[.move("Desktop/a","Trash/a"),.made("Desktop/b",nil)]))
+steps.note(FileStep("Move",[.move("Desktop/c","Documents/c")]))
+precondition(steps.undo=="Move" && steps.moves(back:true).map{$0.from}==["Documents/c"] && steps.moves(back:true)[0].to=="Desktop/c")
+steps.turned(back:true,trashed:[nil])
+let undone=steps.moves(back:true)
+precondition(steps.redo=="Move" && undone.map{$0.from}==["Desktop/b","Trash/a"] && undone[0].to==nil && undone[1].to=="Desktop/a")
+steps.turned(back:true,trashed:["Trash/b 2",nil])
+let again=steps.moves(back:false)
+precondition(again.map{$0.from}==["Desktop/a","Trash/b 2"] && again[1].to=="Desktop/b" && steps.undo==nil)
+steps.turned(back:false,trashed:[]);steps.forget("Desktop/c")
+precondition(steps.undo=="Copy" && steps.redo==nil && steps.steps.count==1)
+steps.forget("Trash");precondition(steps.steps.isEmpty && steps.at==0)
+for i in 0..<50 {steps.note(FileStep(String(i),[.made("Desktop/"+String(i),nil)]))}
+precondition(steps.steps.count==FileHistory.limit && steps.undo=="49");steps.drop(back:true);precondition(steps.undo=="48" && steps.redo==nil)
+precondition(fileRange(["a","b","c","d"],"c","a")==["a","b","c"] && fileRange(["a","b"],"gone","b")==["b"] && fileRange(["a"],"a","gone").isEmpty)
+precondition(outermost(["A/b","A","B/c","Ab/x"])==["A","B/c","Ab/x"])
+print("Copies, names, the Trash and Undo passed.")
+
+var hot=HotCorners()
+precondition(hot.move(500,400,1280,720,busy:false)==nil && hot.move(0,719,1280,720,busy:false)==2)
+precondition(hot.move(1,718,1280,720,busy:false)==nil && hot.move(10,705,1280,720,busy:false)==nil && hot.move(0,719,1280,720,busy:false)==nil)
+precondition(hot.move(60,600,1280,720,busy:false)==nil && hot.move(0,719,1280,720,busy:false)==2)
+precondition(hot.move(1279,719,1280,720,busy:true)==nil && hot.move(1279,718,1280,720,busy:false)==nil)
+precondition(hot.move(640,0,1280,720,busy:false)==nil && hot.move(1279,0,1280,720,busy:false)==1 && hot.move(0,0,1280,720,busy:false)==0)
+precondition(HotCorners.usual.count==4 && HotCorners.keys.count==4 && CornerAction.allCases.allSatisfy{!$0.title.isEmpty})
+for area in [Box(34,64,1212,540),Box(34,64,650,250),Box(34,64,3772,1960)] {
+    precondition(OverviewLayout([],in:area).places.isEmpty)
+    for count in [1,2,3,5,9,24] {
+        let windows=(0..<count).map{Box(40+$0*37%500,40+$0*91%300,300+$0*131%700,220+$0*77%500)}
+        let layout=OverviewLayout(windows,in:area)
+        precondition(layout.scale<=0.92 && layout.places.count==count)
+        for (i,p) in layout.places.enumerated() {
+            precondition(p.intersection(area)==p,"window outside")
+            for q in layout.places[(i+1)...] {let both=p.intersection(q);precondition(both.w<=0 || both.h<=0,"windows overlap")}
+        }
+    }
+}
+print("Hot corners and the window overview passed.")

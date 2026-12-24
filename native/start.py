@@ -1,61 +1,47 @@
 #!/usr/bin/python3 -I
-"""Start a private Pacific desktop, or authorize one guest from a foreground TTY."""
+"""Start a private Pacific desktop."""
 import argparse
-import os
 from pathlib import Path
 import sys
-import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from safety import audit, finish, no_dumps
-from isolation import HERE, Workspace, native_command
-from registry import REGISTRY, authorize_guest, guests
+from isolation import HERE, native_command
 
 
 def main():
     no_dumps()
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", nargs="?", choices=("window", "icons", "assistant", "list", "run", "login"), default="window")
-    parser.add_argument("identifier", nargs="?")
+    parser.add_argument("command", nargs="?", choices=("window", "terminal", "gnome", "tools", "icons", "assistant", "login"), default="window")
     parser.add_argument("--software", action="store_true")
     options = parser.parse_args()
-    if (options.command == "run") != bool(options.identifier):
-        parser.error("run requires exactly one registered ID")
+    if options.command == "tools":
+        from toolchain import build
+        print("Pacific CLI runtime", build(Path.home()))
+        return 0
+    if options.command == "gnome":
+        from gnome_desktop import launch
+        return launch()
     if options.command == "login":
         from session import login
         return login(options.software)
-    if options.command == "list":
-        for app in guests():
-            print(f"{app.id:12} {app.name:24} {app.toolkit}")
-        return 0
-    if options.command == "run":
-        if not sys.stdin.isatty() or os.tcgetpgrp(0) != os.getpgrp():
-            raise SystemExit("Use a foreground terminal or the Compatibility Portal")
-        try:
-            args = authorize_guest(options.identifier)
-        except OSError:
-            audit("launch_denied")
-            raise SystemExit("Launch denied.") from None
-        workspace = Workspace(REGISTRY[options.identifier], args)
-        try:
-            deadline = time.monotonic() + 8
-            while (status := workspace.poll()) is None:
-                if workspace.client is None and time.monotonic() > deadline:
-                    raise TimeoutError("Guest compositor did not start")
-                time.sleep(.1)
-            return status
-        finally:
-            workspace.close()
     assets = HERE if (HERE/"LumenOS-Wallpaper-Dark.png").is_file() else HERE.parent/"assets"
     audit("session_started")
     command = native_command(assets, options.software, options.command=="icons", options.command=="assistant")
+    if options.command=="terminal":
+        i=command.index("--")
+        command[i:i]=["--setenv", "PACIFIC_OPEN_TERMINAL", "1"]
     from forecast import supervise
+    import terminal_service
     import firewall_service
     import network_service
     import system_service
     import hardware_service
-    import assistant_service, app_service, processes, media_service
+    import assistant_service, app_service, processes, media_service, camera_service, photo_service, sound_service
     from settings_channel import channel
-    with channel(command, "player", media_service.Controller()), \
+    with terminal_service.channel(command), channel(command, "player", media_service.Controller()), \
+            channel(command, "sound", sound_service.Controller()), \
+            channel(command, "camera", camera_service.Controller()), \
+            channel(command, "preview", photo_service.Controller()), \
             channel(command, "applications", app_service.Controller()), \
             channel(command, "activity", processes.Controller()), \
             channel(command, "assistant", assistant_service.Controller()), \

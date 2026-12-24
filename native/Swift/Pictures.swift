@@ -30,6 +30,7 @@ func pictures(_ b:Box) {
             if r.bottom<grid.bounds.y || r.y>=grid.bounds.bottom {continue}
             let selected=pickedPhoto==idx
             if selected {gpu.paint(r,colors.fill,9)}
+            pictureAreas.append((r.intersection(gpu.clip),idx))
             button(r){
                 let now=frame_time()
                 if selected && now-lastClick<doubleClickTime { choosePaper(idx) }

@@ -1,7 +1,6 @@
 """Checks that require no running display."""
 import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -10,21 +9,21 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from registry import Entry, Kind, REGISTRY, classify, executable, guests, native_views
+from registry import Entry, Kind, classify, executable, native_views
 from broker import resolve
 from isolation import guest_command, snapshots
 
 
 class Policy(unittest.TestCase):
-    def test_four_classes_and_single_native_catalogue(self):
-        self.assertEqual(len(Kind), 4)
-        self.assertEqual(classify("calculator"), Kind.GUEST)
-        self.assertEqual(classify("portal"), Kind.NATIVE)
+    def test_three_classes_and_single_native_catalogue(self):
+        self.assertEqual(len(Kind), 3)
+        self.assertEqual(classify("files"), Kind.NATIVE)
+        self.assertEqual(classify("portal"), Kind.UNKNOWN)
         self.assertEqual(classify("foot"), Kind.INTERNAL)
         self.assertEqual(classify("local.pacific.Browser"), Kind.UNKNOWN)
-        self.assertEqual({item.id for item in native_views()}, {"care","player","activity","assistant","iconpreview","portal","terminal","about","settings","files","pictures","math","textedit","widgets","weather","report"})
+        self.assertEqual({item.id for item in native_views()}, {"imagecapture","preview","care","player","activity","assistant","iconpreview","terminal","about","settings","files","pictures","math","textedit","stickies","widgets","weather","report"})
         for app in native_views():
-            self.assertFalse(app.program or app.toolkit)
+            self.assertFalse(app.program)
 
     def test_info_plist_has_no_launch_authority(self):
         import registry,plistlib
@@ -40,28 +39,21 @@ class Policy(unittest.TestCase):
                 list(registry.bundled_views())
 
     def test_no_arbitrary_command_or_origin(self):
-        for request in ("", "portal", "calculator", "app calculator", "terminal calculator",
-                        "autostart calculator", "portal calculator --version", "portal /usr/bin/true",
-                        "portal calculator\n", "portal labwc", "portal bwrap", "portal foot",
+        for request in ("", "portal", "editor", "portal calculator", "portal images", "app editor", "terminal editor",
+                        "autostart editor", "portal editor --version", "portal /usr/bin/true",
+                        "portal editor\n", "portal labwc", "portal bwrap", "portal foot",
                         "portal files", "portal terminal", "portal org.gnome.Calculator.desktop",
-                        "portal local.pacific.Fake", "portal calculator;echo", "portal ../labwc"):
+                        "portal local.pacific.Fake", "portal editor;echo", "portal ../labwc"):
             with self.subTest(request=request), self.assertRaises(PermissionError):
                 resolve(request)
 
-    def test_approved_guest_has_a_fixed_command(self):
-        for app in guests():
-            self.assertEqual(resolve("portal "+app.id),(app,["/usr/bin/"+app.program]))
-            self.assertNotIn(app,native_views())
+    def test_only_the_isolated_shell_has_a_command(self):
         self.assertEqual(resolve("terminal")[1][0],"/usr/bin/foot")
 
     def test_missing_or_impersonated_program(self):
-        forged=Entry("calculator","Calculator",Kind.GUEST,program="true")
+        forged=Entry("foot","Terminal host",Kind.INTERNAL,program="true")
         with self.assertRaises(PermissionError):
             executable(forged)
-        with patch("registry.executable",side_effect=PermissionError):
-            self.assertFalse(list(guests()))
-            with self.assertRaises(PermissionError):
-                resolve("portal calculator")
 
     def test_desktop_and_mime_records_are_not_inputs(self):
         before=tuple(native_views())
@@ -90,12 +82,6 @@ class Policy(unittest.TestCase):
             fd=files["note.txt"]
             self.assertEqual(os.read(fd,30),b"Selected")
             os.close(fd)
-
-    def test_cli_needs_terminal(self):
-        p=subprocess.run([sys.executable,"-I",ROOT/"start.py","run","calculator"],
-                         stdin=subprocess.DEVNULL,capture_output=True)
-        self.assertNotEqual(p.returncode,0)
-        self.assertIn(b"foreground terminal",p.stderr)
 
     def test_no_ambient_activation(self):
         root=ET.parse(ROOT/"labwc/rc.xml")

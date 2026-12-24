@@ -4,7 +4,7 @@ import PacificNativeKit
 typealias PrefRow=(Box)->Void
 typealias PrefSection=(String,[PrefRow])
 let generalPages=["about","update","storage","login","apps","extensions","datetime","language"]
-let loginIDs=["activity","files","pictures","weather","widgets","math","settings","about","report"]
+let loginIDs=["activity","files","pictures","imagecapture","preview","weather","widgets","stickies","math","settings","about","report"]
 var loginApps=Set<String>()
 var doubleClickTime:Double {Double(number("clickDelay",460))/1000}
 func number(_ key:String,_ fallback:Int)->Int {Int(prefs[key] ?? "") ?? fallback}
@@ -90,14 +90,15 @@ private func moduleRows()->[PrefRow] {
 }
 private func extraSections()->[PrefSection] {
     switch pane {
-    case "bluetooth","sound":return hostSections()
+    case "bluetooth":return hostSections()
+    case "sound":return soundEffectRows()+hostSections()
     case "accessibility":
         return [("Vision",[prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast"),
                             readout("Screen size and brightness","Displays"){settingsPage("displays")}]),
                 ("Motion",[prefToggle("Reduce motion","reduceMotion")]),
                 ("Input",[readout("Key repeat and delay","Keyboard"){settingsPage("keyboard")},readout("Pointer buttons and scrolling","Mouse"){settingsPage("mouse")}])]
     case "appearance":
-        return [("",[accentRow,prefAction("App and folder icons","Icon Preview…"){openPage("iconpreview")},prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast")]),
+        return [("",[accentRow,prefAction("App and folder icons","Icon Studio…"){openPage("iconpreview")},prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast")]),
                 ("Finder",[prefSwitch("Color folders using tags",!on("noTagTint")){toggle("noTagTint")},readout("Desktop background","Wallpaper"){settingsPage("wallpaper")}])]
     case "screenshots":
         let folders=["Screenshots","Desktop","Documents","Pictures"]
@@ -112,8 +113,7 @@ private func extraSections()->[PrefSection] {
         return [("",[prefAction("Steam and other exceptions","Applications…"){settingsPage("apps")}]),("Rendering",[readout("Graphics",String(cString:graphics_card())),readout("Desktop renderer","OpenGL ES · EGL")])]+hostSections()
     case "privacy":
         return hostSections()+[("",[readout("Firewall",""){settingsPage("firewall")},prefSwitch("Show recent files in Finder and Spotlight",!on("hideRecents")){toggle("hideRecents")},
-                     readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}]),
-                ("Compatibility Portal",[readout("Guest network","Off"),readout("Guest files","Temporary"),readout("Host home folder","No access"),readout("Guest windows","Separate workspace"),prefAction("Restricted applications","Open Portal"){openPage("portal")}])]
+                     readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}])]
     case "users":
         return hostSections()+[("Sign In",[readout("Session","Pacific-Native"),readout("Login Items",""){settingsPage("login")},readout("Account changes","Host administrator")])]
     case "keyboard":
@@ -127,7 +127,7 @@ private func extraSections()->[PrefSection] {
     case "update":
         return patchSections()+hostSections()
     case "login":
-        let rows=loginIDs.filter{id in apps.contains{$0.id==id && !$0.guest}}.map{id in
+        let rows=loginIDs.filter{id in apps.contains{$0.id==id}}.map{id in
             prefSwitch(app(id).name,loginApps.contains(id)){
                 if loginApps.contains(id) {loginApps.remove(id)} else {loginApps.insert(id)}
             }
@@ -157,7 +157,8 @@ private func extraSections()->[PrefSection] {
                          segmented("Downloads",StackStyle.allCases.map{$0.rawValue},StackStyle.allCases.firstIndex(of:stackStyle) ?? 1){stackStyle=StackStyle.allCases[$0]}]),
                 ("Desktop & Stage Manager",[prefToggle("Show items on desktop","desktop_icons"),scalar("Icon size","desktop_icon_size",64,32,128," px"),
                                            prefSwitch("Stage Manager",on("stage")){widgetAction(.stage)}]),
-                ("Apps",[readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")},prefAction("Restricted applications","Compatibility Portal…"){openPage("portal")}])]
+                ("Hot Corners",cornerRows()),
+                ("Apps",[readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}])]
     case "menubar":
         let items=barOrder.map{id in prefSwitch(id,!hidden.contains(id)){if hidden.contains(id){hidden.remove(id)}else{hidden.insert(id)}}}
         return [("",[prefSwitch("Show the menu bar background",barBackground){barBackground.toggle()}]),
@@ -166,12 +167,12 @@ private func extraSections()->[PrefSection] {
     }
 }
 private let descriptions=[
-    "bluetooth":"Connect to devices paired with this computer.","sound":"Choose a device, adjust its volume, or mute it.",
+    "bluetooth":"Connect to devices paired with this computer.","sound":"Choose sound effects and devices. Mute the output to silence everything.",
     "accessibility":"Adjust the display, motion, and input controls.","screenshots":"Capture the Native session and save a PNG in Finder.",
-    "games":"Check the graphics driver and installed gaming tools.","privacy":"Control recent files and review guest access.",
+    "games":"Check the graphics driver and installed gaming tools.","privacy":"Control recent files and review app access.",
     "users":"Review local accounts and manage your login items.","keyboard":"Adjust how keys repeat in Pacific-Native.",
     "mouse":"Change clicking and scrolling in Pacific-Native.","update":"Review Pacific-Native and system patches before approving them in Codex.",
-    "login":"Select Native apps to open when this session starts.","apps":"Allowed apps appear in Finder and Spotlight. Each launch requires confirmation.",
+    "login":"Select Native apps to open when this session starts.","apps":"Allow an app once. Each launch asks for confirmation.",
     "extensions":"Choose built-in modules for the menu bar.","datetime":"Review the system clock and customize its display.",
     "language":"Choose calendar and measurement formats.","energy":"Manage power use and review the lock screen policy."
 ]

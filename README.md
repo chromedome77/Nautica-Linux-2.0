@@ -30,6 +30,10 @@ After installation, use a regular account.
 
 The last command needs a running Wayland display. For a machine with no graphical login manager, use `/usr/bin/pacific-native login` at the local TTY.
 
+## Terminal and GNOME
+
+Run `pacific-native terminal` for the Swift terminal and `pacific-native gnome` for a separate GNOME desktop with Firefox, GNOME Terminal and Files. Both use your Linux account. Run `codex` independently in each. See [setup and access](native/README.md#terminal-and-the-gnome-desktop) for CLI installation, private tools, networking and shortcuts.
+
 ## Inside the source tree
 
 * [Swift](native/Swift/) contains the shell, apps, renderer and a C bridge to Linux graphics and input APIs.

@@ -30,6 +30,7 @@ func openWidget(_ widget:Widget,_ x:Int) {
     }
 }
 func menuWidget() {
+    if activeWidget == .sound {soundPanel(menuX,menuY);return}
     let w=activeWidget.panelSize.0/2
     let x=max(6,min(menuX,width-w-8))
     WidgetSurface(activeWidget,x,menuY).draw()

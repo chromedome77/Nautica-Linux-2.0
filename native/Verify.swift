@@ -37,12 +37,14 @@ for view in info.PacificViews {
         guard work.intersection(window)==window else {fail(view.Identifier+" geometry")}
     }
 }
-guard Set(["files","settings","care","player","terminal","activity","textedit","portal"]).isSubset(of:ids)
+guard Set(["files","settings","care","player","terminal","activity","textedit","stickies"]).isSubset(of:ids)
       else {fail("Incomplete desktop")}
-for part in ["Kit/libPacificNativeKit.a","Kit/PacificNativeKit.swiftmodule","icons/panes.tsv",
+for name in IconRole.library {check(library+"/icons/"+name+".png")}
+for part in ["Kit/libPacificNativeKit.a","Kit/PacificNativeKit.swiftmodule","icons/panes.tsv","icons/characters.tsv",
              "labwc/rc.xml","labwc/autostart","labwc/environment","labwc/menu.xml","labwc/shutdown",
-             "guest.conf","registry.py","processes.py","app_service.py","media_service.py","broker.py",
-             "isolation.py","session.py","restrict.py","hardware_service.py","firewall_service.py",
+             "terminal_service.py","toolchain.py","gnome_desktop.py","GnomeDisplay.so",
+             "guest.conf","registry.py","processes.py","process_apps.py","process_control.py","process_devices.py","app_service.py","shared_apps.py","fullscreen.py","media_service.py","sound_service.py","sounds/pebble.wav","broker.py",
+             "photo_gpu.py","isolation.py","session.py","restrict.py","hardware_service.py","firewall_service.py",
              "settings_channel.py","system_service.py","network_service.py","safety.py","ufw_model.py",
              "LumenOS-Wallpaper-Light.png","LumenOS-Wallpaper-Dark.png"] {check(library+"/"+part)}
 let session=root+"/share/wayland-sessions/pacific-native.desktop"

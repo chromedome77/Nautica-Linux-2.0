@@ -20,13 +20,43 @@ sources=OUT.parent/"sources"
 sources.mkdir(exist_ok=True)
 for source in THEME.glob("*.svg"):
     (sources/source.name).write_bytes(source.read_bytes())
-    if source.name.startswith("set-"):
+    if source.name.startswith(("finder-", "apple-")):
+        render(source.stem,source)
+    elif source.name.startswith("set-"):
         render(source.stem,source)
         if source.name.startswith("set-WhiteSur-"):
             (OUT/(source.stem.removeprefix("set-WhiteSur-")+".png")).write_bytes((OUT/(source.stem+".png")).read_bytes())
-for name,asset in (("care","care"),("player","player"),("mpv","mpv"),("blender","blender"),("activity","utilities-system-monitor"),("steam","steam"),("citrix","citrix-workspace"),("browser","web-browser")):
+# Export the diagonal faces from one drawing, including a standalone vector for each palette.
+diagonal=(THEME/"finder-diagonal-ink.svg").read_text()
+for palette,deep,bright in [
+    ("cyan","001c59","00dbfa"), ("mint","09492a","a1fbd0"), ("rose","71032c","ffc1d2"),
+    ("lilac","401152","dcb1ff"), ("gold","2c2b2c","ffc400"), ("blue","053ad9","cfeefe"),
+    ("coral","00474c","ff6a43")]:
+    name="finder-diagonal-"+palette
+    svg=diagonal.replace("#0b0b0b","#"+deep).replace("#fffaf3","#"+bright)
+    (sources/(name+".svg")).write_text(svg)
+    render(name,svg)
+
+# The metal folders share the same profile, polished rim and shadow.
+folder=(THEME/"folder-metal-graphite.svg").read_text()
+for finish in ("graphite","silver","midnight","pearl","weave","violet","copper"):
+    name="folder-metal-"+finish
+    svg=folder.replace('href="#graphite"',f'href="#{finish}"')
+    if f'id="{finish}-rim"' in folder:
+        svg=svg.replace('id="edge" href="#rim"',f'id="edge" href="#{finish}-rim"')
+    (sources/(name+".svg")).write_text(svg)
+    render(name,svg)
+
+# Finder wears its own face. The sets stay available in Icon Studio.
+for name,asset in (("finder","finder"),("hybrid-imagecapture","imagecapture"),("stickies","stickies"),("imagecapture","imagecapture"),("preview","preview"),("care","care"),("player","player"),("mpv","mpv"),("blender","blender"),("activity","utilities-system-monitor"),("steam","steam"),("citrix","citrix-workspace"),("browser","web-browser"),
+                   *((p.stem,p.stem) for p in sorted(THEME.glob("hybrid-*.svg")))):
     source=THEME/(asset+".svg")
     render(name,source)
+# About: drawn for both densities, so that nothing is made smaller while it runs. The white symbols take the colour of the text.
+for source in sorted(THEME.glob("about-*.svg")):
+    wide, high = (262,216) if source.stem.startswith("about-layers") else (33,33) if "-kit-" in source.stem else (18,18) if source.stem == "about-forward" else (27,27)
+    for density in (1,2):
+        subprocess.run(["rsvg-convert","-w",str(wide*density),"-h",str(high*density),"-o",OUT/f"pk-{source.stem}-{density}.png",source],check=True)
 render('logo',(THEME/'start-here-symbolic.svg').read_text().replace('#363636','#ffffff'),36)
 for symbol in sorted((ROOT/"symbols").glob("*/*.svg")):
     render(symbol.stem,symbol,int(symbol.parent.name))
@@ -108,6 +138,26 @@ mask('pk-more-circle',circle(12,12,9.5)+line('M8 12H8.1M12 12H12.1M16 12H16.1'))
 render('weather','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#0788f5"/><stop offset="1" stop-color="#75c3ff"/></linearGradient></defs><rect width="92" height="92" x="2" y="2" rx="21" fill="url(#bg)"/><circle cx="60" cy="35" r="18" fill="#ffcc36"/><path d="M29 73a13 13 0 0 1-3-26a20 20 0 0 1 38 3a12 12 0 0 1-1 23Z" fill="white"/></svg>')
 
 
+# Image Capture. Drawn on the pixel grid, at twice the size, so thin lines stay sharp.
+def fine(name, body, size=16, stroke=1):
+    render("pk-"+name,f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" fill="none" stroke="white" stroke-width="{stroke}">{body}</svg>',size*2)
+
+def squares(*boxes):
+    return "".join(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="white" stroke="none"/>' for x,y,w,h in boxes)
+
+fine("fine-list",squares(*[(x,y,w,1) for y in (4,8,12) for x,w in ((2,1),(4,9))]))
+fine("fine-grid","".join(f'<rect x="{x}" y="{y}" width="5" height="5"/>' for x in (1.5,8.5) for y in (2.5,9.5)))
+fine("fine-small","".join(f'<rect x="{x}" y="{y}" width="4" height="4"/>' for x in (.5,6.5) for y in (.5,6.5)),12)
+fine("fine-tick",line("M3.6 8.6L6.8 11.7L12.6 5"),stroke=2)
+fine("fine-cross",line("M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5"),stroke=2)
+fine("fine-dots",squares(*[(x,y,2,2) for x in (2,7,12) for y in (2,7,12)]))
+fine("fine-check",line("M2.6 8.4L6.8 12.3L14.6 4.4"),stroke=1.2)
+fine("fine-refresh",line("M13.5 9A5.5 5.5 0 1 1 8 3.5H11M8.7 1.2L11 3.5L8.7 5.8"),stroke=1.1)
+fine("fine-more",squares((2,7,2,2),(7,7,2,2),(12,7,2,2)))
+fine("fine-folder",line("M.5 13.5V2.5H5.2L6.2 3.5H15.5V13.5ZM.5 9.5H15.5"))
+render("pk-fine-camera",'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18"><path fill="white" fill-rule="evenodd" d="M6.6 3.3h4.8c.4 0 .7.2.9.5l.8 1.3h1.7c.9 0 1.6.7 1.6 1.6v6.1c0 .9-.7 1.6-1.6 1.6H3.2c-.9 0-1.6-.7-1.6-1.6V6.7c0-.9.7-1.6 1.6-1.6h1.7l.8-1.3c.2-.3.5-.5.9-.5z M9 6.2a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6z M9 7.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg>',40)
+fine("fine-drop",'<path d="M2.2 2H7.8L5 8Z" fill="white" stroke="none"/>',10)
+fine("fine-arrow",'<path d="M0 3H10L5 8Z" fill="white" stroke="none"/>',10)
 mask("pk-up",line("M4 16L12 8L20 16"))
 
 # Colored folder faces retain the tab, inset sheet and curved highlights at
@@ -149,3 +199,30 @@ render("disk",'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
 <ellipse cx="32" cy="26" rx="16" ry="13" stroke="#9ca0a3" stroke-width="1.4" fill="none"/><ellipse cx="32" cy="26" rx="4" ry="3" fill="#94999d"/>
 <path d="M9 50H43" stroke="#202324" stroke-width="2"/><circle cx="54" cy="51" r="1.6" fill="#adff6b"/>
 </svg>''',96)
+
+# Preview. The same signs as in Pacific Shell, on its own grid of 60.
+def tool(name, body, width, scale=14/57, x=8):
+    fine("fine-"+name,f'<g transform="translate({x} 8) scale({scale:.5f}) translate(-30 -29.5)" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round">{body}</g>')
+
+fill='fill="white"'
+turned='<rect x="3.3" y="20" width="36" height="36" rx="4"/><path d="M30 7.6L41.5 .4V14.8Z" fill="white" stroke="none"/><path d="M41 7.8C50 7.8 54 15 51.5 25.5" stroke-width="4"/>'
+bent='<path d="M20 6L7 19L20 32M8 19H37C59 19 59 51 37 51H22"/>'
+halves=f'<path d="M30 3V56M21 12V47H3Z"/><path d="M39 12V47H57Z" {fill}/>'
+other=lambda body:f'<g transform="translate(60 0) scale(-1 1)">{body}</g>'
+tool("turn-left",turned,4.6)
+# The bar of the viewer: the same signs at ten points.
+def small(name, body, width, x=8.5): tool("look-"+name,body,width,10/57,x)     # the middle of 33 points is half a point
+small("turn",turned,4.6)
+small("edit",'<path d="M4 11H33M47 11H56M4 29.5H12M26 29.5H56M4 48H29M43 48H56"/><circle cx="40" cy="11" r="6.4"/><circle cx="19" cy="29.5" r="6.4"/><circle cx="36" cy="48" r="6.4"/>',4.4)
+small("share",'<path d="M20 18.5H12C9 18.5 7.5 20 7.5 23V52C7.5 55 9 56.5 12 56.5H48C51 56.5 52.5 55 52.5 52V23C52.5 20 51 18.5 48 18.5H40M30 36V3M20.5 12L30 2.6L39.5 12"/>',4.6)
+round='<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="60" height="60"><rect width="60" height="60" fill="white"/>%s</mask><circle cx="30" cy="29.5" r="28.5" fill="white" stroke="none" mask="url(#m)"/>'
+small("close",round%'<path d="M20.5 20L39.5 39M39.5 20L20.5 39" stroke="black" stroke-width="5.6"/>',5,8)
+small("full",round%'<path d="M17 16H37.5L17 36.5ZM43.5 22.5V43H23Z" fill="black" stroke="none"/>',5,8)
+tool("turn-right",other(turned),4.6)
+tool("undo",bent,5)
+tool("redo",other(bent),5)
+tool("compare",f'<rect x="5" y="7" width="50" height="45" rx="6"/><path d="M30 7H53V52H30Z" {fill} stroke="none"/>',4.4)
+tool("mirror",halves,4)
+tool("topple",f'<g transform="rotate(90 30 29.5)">{halves}</g>',4)
+tool("reshape",'<rect x="5" y="4" width="27" height="40" rx="4"/><path d="M39 27H55V54H15V51"/>',4.4)
+tool("dropper",'<path d="M34 20L9 45L6 54L15 51L40 26"/><path d="M29 15L45 31" stroke-width="6"/><path d="M39 21L48 12" stroke-width="14"/>',4.4)

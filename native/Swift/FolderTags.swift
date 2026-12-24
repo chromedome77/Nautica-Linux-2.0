@@ -12,9 +12,13 @@ func folderKey(_ path:String)->String {path.contains("/") ? "group:"+path:path}
 
 func setTag(_ key:String,_ color:String) {
     guard !key.isEmpty else {return}
-    var value=itemTags[key] ?? FolderTags()
-    value.toggle(color)
-    itemTags[key]=value.names.isEmpty ? nil:value
+    // All that are chosen get the tag, or lose it when every one has it.
+    let keys=targets(key),remove=keys.allSatisfy{itemTags[$0]?.names.contains(color)==true}
+    for key in keys {
+        var value=itemTags[key] ?? FolderTags()
+        if value.names.contains(color)==remove {value.toggle(color)}
+        itemTags[key]=value.names.isEmpty ? nil:value
+    }
 }
 func itemIcon(_ key:String,_ fallback:String,_ x:Int,_ y:Int,_ size:Int) {
     if let index=localPhotos[key],size>=20,!on("noPreview"),gpu.localThumbnail(index,photoPath(key),x,y,size) {return}
@@ -97,4 +101,10 @@ func tagPanel() {
     gpu.rect(track,enabled ? tint:colors.track.rgb,8)
     gpu.rect(track.child(enabled ? 15:1,1,14,14),0xffffff,7)
     button(Box(b.x+12,bottom-16,b.w-24,32)){toggle("noTagTint")}
+}
+/// The bin of the chosen set, full or empty, in its style. Artwork from elsewhere has no full version and stays as it is.
+func trashIcon(_ x:Int,_ y:Int,_ size:Int) {
+    let worn=desktopIconsStyle["trash"],asset=worn?.asset ?? "trash"
+    guard trashFull,asset.hasSuffix("trash") else {gpu.icon("trash",x,y,size);return}
+    gpu.face(IconFace(asset:asset+"-full",finish:worn?.finish ?? IconFinish()),x,y,size,dark:dark)
 }

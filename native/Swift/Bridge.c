@@ -10,8 +10,11 @@
 #include <wayland-egl.h>
 #include <EGL/egl.h>
 #include <xkbcommon/xkbcommon.h>
+#include <xkbcommon/xkbcommon-compose.h>
+#include <hb.h>
 #include <linux/input-event-codes.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/eventfd.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -39,9 +42,12 @@ static struct wl_cursor *arrow;
 static struct wl_egl_window *window;
 static struct xkb_context *context;
 static struct xkb_state *keys;
+static struct xkb_compose_state *accents;
 static EGLDisplay egl;
 static EGLSurface framebuffer;
-static FT_Face regular, italic, medium, semibold, bold, boldItalic, heading;
+static FT_Face emoji, others[4];
+static hb_font_t *emoji_shapes;
+static FT_Face mono, mono_bold, regular, italic, medium, semibold, bold, boldItalic, heading;
 static int seconds;
 static int width=1280, height=720, changed=1, configured, closing, painting;
 static int pos_x, pos_y, last_minute=-1;
@@ -118,14 +124,25 @@ static void motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_f
     pos_x=wl_fixed_to_int(x); pos_y=wl_fixed_to_int(y);
     input(1,pos_x,pos_y);
 }
+static uint32_t entered_with;
+static struct wl_pointer *pointing;
+static struct wl_cursor_theme *shapes;
+static void show_pointer(void) {
+    if (!arrow || !pointing) return;
+    struct wl_cursor_image *i=arrow->images[0];
+    wl_pointer_set_cursor(pointing,entered_with,cursor_surface,i->hotspot_x,i->hotspot_y);
+    wl_surface_attach(cursor_surface,wl_cursor_image_get_buffer(i),0,0);
+    wl_surface_damage(cursor_surface,0,0,i->width,i->height);
+    wl_surface_commit(cursor_surface);
+}
+// A name of the pointer theme. A theme without it keeps the present shape.
+void pointer_shape(const char *name) {
+    struct wl_cursor *next=shapes ? wl_cursor_theme_get_cursor(shapes,name):NULL;
+    if (next && next!=arrow) { arrow=next; show_pointer(); }
+}
 static void entered(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y) {
-    if (arrow) {
-        struct wl_cursor_image *i=arrow->images[0];
-        wl_pointer_set_cursor(p,serial,cursor_surface,i->hotspot_x,i->hotspot_y);
-        wl_surface_attach(cursor_surface,wl_cursor_image_get_buffer(i),0,0);
-        wl_surface_damage(cursor_surface,0,0,i->width,i->height);
-        wl_surface_commit(cursor_surface);
-    }
+    entered_with=serial; pointing=p;
+    show_pointer();
     motion(d,p,0,x,y);
 }
 static void out(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) { input(1,-1,-1); }
@@ -160,13 +177,22 @@ static void keymap(void *d, struct wl_keyboard *kb, uint32_t fmt, int fd, uint32
 int shift_pressed(void) {
     return keys && xkb_state_mod_name_is_active(keys,XKB_MOD_NAME_SHIFT,XKB_STATE_MODS_EFFECTIVE)>0;
 }
+int terminal_modifiers(void) {
+    if (!keys) return 0;
+    return shift_pressed()
+        | ((xkb_state_mod_name_is_active(keys,XKB_MOD_NAME_ALT,XKB_STATE_MODS_EFFECTIVE)>0)<<1)
+        | ((xkb_state_mod_name_is_active(keys,XKB_MOD_NAME_CTRL,XKB_STATE_MODS_EFFECTIVE)>0)<<2)
+        | ((xkb_state_mod_name_is_active(keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)>0)<<3);
+}
 static uint32_t held_key;
 static int repeat_rate, repeat_delay, override_rate, override_delay;
 void input_settings(int rate,int delay,int left,int natural) {
     override_rate=rate;override_delay=delay;swapped=left;reverse_axis=natural;
     held_key=0;
 }
-static double next_repeat, notification_deadline;
+static double next_repeat, notification_deadline, wake_deadline;
+// A second moment to draw again, beside the one of the notifications.
+void wake_at(double deadline) {wake_deadline=deadline;}
 void notify_wakeup(double deadline) {notification_deadline=deadline;}
 static void key_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *a) {}
 static void key_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) { held_key=0; }
@@ -183,6 +209,19 @@ static void key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uin
     xkb_keysym_t symbol=xkb_state_key_get_one_sym(keys,code+8);
     if (ctrl||command_key) symbol=xkb_keysym_to_lower(symbol);
     uint32_t scalar=xkb_state_key_get_utf32(keys,code+8);
+    // Dead keys of layouts such as US International wait for the letter under them.
+    if (accents && !ctrl && !command_key && xkb_compose_state_feed(accents,symbol)==XKB_COMPOSE_FEED_ACCEPTED) {
+        enum xkb_compose_status status=xkb_compose_state_get_status(accents);
+        if (status==XKB_COMPOSE_COMPOSING) return;
+        if (status==XKB_COMPOSE_COMPOSED) {
+            xkb_keysym_t made=xkb_compose_state_get_one_sym(accents);
+            scalar=xkb_keysym_to_utf32(made);
+            xkb_compose_state_reset(accents);
+            if (scalar) input(4,0,scalar);
+            return;
+        }
+        if (status==XKB_COMPOSE_CANCELLED) { xkb_compose_state_reset(accents); return; }
+    }
     if (!ctrl && !command_key && (override_rate || repeat_rate>0) &&
         (scalar>=32 || symbol==XKB_KEY_BackSpace || symbol==XKB_KEY_Delete ||
          (symbol>=XKB_KEY_Left && symbol<=XKB_KEY_Page_Down)) &&
@@ -237,13 +276,30 @@ int connect_desktop(void) {
         FT_New_Face(ft,font,3,&italic) || FT_New_Face(ft,font,15,&boldItalic) ||
         FT_New_Face(ft,font,10,&medium) || FT_New_Face(ft,font,14,&bold) ||
         FT_New_Face(ft,font,12,&semibold) || FT_New_Face(ft,font,30,&heading)) return 0;
+    // Characters that Inter lacks, and emoji. Native also starts without these fonts.
+    const char *more[]={"/usr/share/fonts/TTF/DejaVuSans.ttf","/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf",
+                        "/usr/share/fonts/noto/NotoSansMath-Regular.ttf","/usr/share/fonts/noto/NotoSansSymbols-Regular.ttf"};
+    for (int i=0;i<4;i++) if (FT_New_Face(ft,more[i],0,&others[i])) others[i]=NULL;
+    const char *color="/usr/share/fonts/noto/NotoColorEmoji.ttf";
+    if (FT_New_Face(ft,color,0,&emoji) || !emoji->num_fixed_sizes || FT_Select_Size(emoji,0)) emoji=NULL;
+    if (emoji) {
+        hb_blob_t *blob=hb_blob_create_from_file(color);
+        hb_face_t *shapes=hb_face_create(blob,0);
+        emoji_shapes=hb_font_create(shapes);
+        hb_face_destroy(shapes);hb_blob_destroy(blob);
+    }
+    if (FT_New_Face(ft,"/usr/share/fonts/TTF/JetBrainsMono-Regular.ttf",0,&mono)) mono=regular;
+    if (FT_New_Face(ft,"/usr/share/fonts/TTF/JetBrainsMono-Bold.ttf",0,&mono_bold)) mono_bold=mono;
     context=xkb_context_new(XKB_CONTEXT_NO_ENVIRONMENT_NAMES);
+    struct xkb_compose_table *table=context ? xkb_compose_table_new_from_locale(context,"en_US.UTF-8",XKB_COMPOSE_COMPILE_NO_FLAGS):NULL;
+    if (table) { accents=xkb_compose_state_new(table,XKB_COMPOSE_STATE_NO_FLAGS); xkb_compose_table_unref(table); }
     display=wl_display_connect(NULL);
     if (!context || !display) return 0;
     wl_registry_add_listener(wl_display_get_registry(display),&globals,NULL);
     if (wl_display_roundtrip(display)<0 || !seat || !wm || !compositor || !shm) return 0;
     xdg_wm_base_add_listener(wm,&wm_events,NULL);
     struct wl_cursor_theme *theme=wl_cursor_theme_load(NULL,24,shm);
+    shapes=theme;
     if (theme) arrow=wl_cursor_theme_get_cursor(theme,"left_ptr");
     cursor_surface=wl_compositor_create_surface(compositor);
     wl_seat_add_listener(seat,&seat_events,NULL);
@@ -290,7 +346,7 @@ void present(void) {
     }
 }
 int wait_for_events(void) {
-    static int forecast=-2, firewall=-1, network=-1, hardware=-1, system_info=-1, patches=-1, assistant=-1, applications=-1, activity=-1, player=-1;
+    static int forecast=-2, firewall=-1, network=-1, hardware=-1, system_info=-1, patches=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1;
     if (forecast==-2) {
         forecast=inotify_init1(IN_CLOEXEC|IN_NONBLOCK);
         if (forecast>=0) {
@@ -298,6 +354,8 @@ int wait_for_events(void) {
             patches=inotify_add_watch(forecast,"/run/patch-review",IN_MOVED_TO|IN_DELETE);
             applications=inotify_add_watch(forecast,"/run/applications",IN_MOVED_TO);
             player=inotify_add_watch(forecast,"/run/player",IN_MOVED_TO);
+            camera=inotify_add_watch(forecast,"/run/camera",IN_MOVED_TO);
+            preview=inotify_add_watch(forecast,"/run/preview",IN_MOVED_TO);
             activity=inotify_add_watch(forecast,"/run/activity",IN_MOVED_TO);
             assistant=inotify_add_watch(forecast,"/run/assistant",IN_MOVED_TO);
             hardware=inotify_add_watch(forecast,"/run/hardware",IN_MOVED_TO);
@@ -315,7 +373,7 @@ int wait_for_events(void) {
         }
         if (closing || (changed && !painting)) { wl_display_cancel_read(display); continue; }
         int write_pending=wl_display_flush(display)<0 && errno==EAGAIN;
-        struct pollfd fds[]={{wl_display_get_fd(display),POLLIN|(write_pending?POLLOUT:0),0},{0,POLLIN,0},{ready_fd,POLLIN,0},{forecast,POLLIN,0}};
+        struct pollfd fds[6]={{wl_display_get_fd(display),POLLIN|(write_pending?POLLOUT:0),0},{0,POLLIN,0},{ready_fd,POLLIN,0},{forecast,POLLIN,0}};
         int timeout=seconds?1000:1000*(60-time(NULL)%60);
         if (held_key) {
             int delay=(int)(next_repeat-milliseconds()+0.999);
@@ -325,15 +383,22 @@ int wait_for_events(void) {
             int delay=(int)((notification_deadline-frame_time())*1000.0+0.999);
             if (delay<timeout) timeout=delay>0 ? delay:0;
         }
-        int result=poll(fds,4,timeout);
+        if (wake_deadline>0) {
+            int delay=(int)((wake_deadline-frame_time())*1000.0+0.999);
+            if (delay<timeout) timeout=delay>0 ? delay:0;
+        }
+        terminal_watch(fds+4);
+        int result=poll(fds,6,timeout);
         if (notification_deadline>0 && frame_time()>=notification_deadline) {
             notification_deadline=0;
             dirty();
         }
+        if (wake_deadline>0 && frame_time()>=wake_deadline) { wake_deadline=0; dirty(); }
         if (fds[0].revents & POLLIN) {
             if (wl_display_read_events(display)<0 || wl_display_dispatch_pending(display)<0) return 0;
         } else wl_display_cancel_read(display);
         if ((result<0 && errno!=EINTR) || (fds[0].revents&(POLLERR|POLLHUP))) return 0;
+        if (result>0) terminal_dispatch(fds+4);
         if (held_key && keys && milliseconds()>=next_repeat) {
             next_repeat=milliseconds()+1000.0/(override_rate ? override_rate:repeat_rate);
             input(4,xkb_state_key_get_one_sym(keys,held_key),xkb_state_key_get_utf32(keys,held_key));
@@ -349,6 +414,12 @@ int wait_for_events(void) {
                 else if (event->wd==patches && event->len && !strcmp(event->name,"Review.plist")) input(15,0,0);
                 else if (event->wd==applications && event->len && !strcmp(event->name,"status")) input(17,0,0);
                 else if (event->wd==player && event->len && !strcmp(event->name,"status")) input(19,0,0);
+                else if (event->wd==camera) {
+                    if (event->len && (!strcmp(event->name,"status") || !strcmp(event->name,"folders"))) input(21,0,0);
+                }
+                else if (event->wd==preview) {
+                    if (event->len && (!strcmp(event->name,"status") || !strcmp(event->name,"folders"))) input(22,0,0);
+                }
                 else if (event->wd==activity && event->len && !strcmp(event->name,"status")) input(18,0,0);
                 else if (event->wd==assistant && event->len && !strcmp(event->name,"status")) input(16,0,0);
                 else if (event->wd==hardware && event->len && !strcmp(event->name,"status")) input(14,0,0);
@@ -381,20 +452,69 @@ unsigned char *load_png(const char *name, int *w, int *h) {
     return data;
 }
 Glyph glyph(uint32_t scalar, int height, int face_index) {
-    FT_Face face=face_index==3 ? italic : face_index==15 ? boldItalic : face_index==10 ? medium : face_index==12 ? semibold : face_index==14 ? bold : face_index==30 ? heading : regular;
-    FT_Set_Pixel_Sizes(face,0,height);
+    FT_Face face=face_index==20 ? mono:face_index==21 ? mono_bold:face_index==3 ? italic : face_index==15 ? boldItalic : (face_index==10 || face_index==11) ? medium : face_index==12 ? semibold : face_index==14 ? bold : face_index==30 ? heading : regular;
+    if (!FT_Get_Char_Index(face,scalar)) {
+        if (FT_Get_Char_Index(regular,scalar)) face=regular;
+        else for (int i=0;i<4;i++) if (others[i] && FT_Get_Char_Index(others[i],scalar)) { face=others[i]; break; }
+    }
+    // Small buttons are half a pixel smaller than the size that is asked for.
+    if (face_index==11) FT_Set_Char_Size(face,0,height*64-32,72,72);
+    else FT_Set_Pixel_Sizes(face,0,height);
     if (FT_Load_Char(face,scalar,FT_LOAD_TARGET_LIGHT)) return (Glyph){0};
     // Retain logical advances so labels and insertion points do not reflow
     // when the compositor changes scale. Only uncached glyphs take this path.
     int advance=(face->glyph->advance.x+32)>>6;
     if (scale!=1) {
-        FT_Set_Pixel_Sizes(face,0,height*scale);
+        if (face_index==11) FT_Set_Char_Size(face,0,(height*64-32)*scale,72,72);
+        else FT_Set_Pixel_Sizes(face,0,height*scale);
         if (FT_Load_Char(face,scalar,FT_LOAD_TARGET_LIGHT)) return (Glyph){0};
     }
     FT_GlyphSlot g=face->glyph;
     if (FT_Render_Glyph(g,FT_RENDER_MODE_NORMAL)) return (Glyph){0};
     return (Glyph){g->bitmap.width,g->bitmap.rows,g->bitmap_left,g->bitmap_top,
                    advance,g->bitmap.buffer};
+}
+// The one glyph of a whole emoji, such as a family or a flag. 0 if the font has none.
+int emoji_index(const uint32_t *chars, int count) {
+    if (!emoji) return 0;
+    hb_buffer_t *text=hb_buffer_create();
+    hb_buffer_add_utf32(text,chars,count,0,count);
+    hb_buffer_guess_segment_properties(text);
+    hb_buffer_set_flags(text,HB_BUFFER_FLAG_REMOVE_DEFAULT_IGNORABLES);
+    hb_shape(emoji_shapes,text,NULL,0);
+    unsigned int n=0;
+    hb_glyph_info_t *found=hb_buffer_get_glyph_infos(text,&n);
+    int index=n==1 ? (int)found[0].codepoint:0;
+    hb_buffer_destroy(text);
+    return index;
+}
+// RGBA pixels that the caller frees. The font has one large picture for each, which is averaged down.
+Glyph emoji_glyph(int index, int height) {
+    if (!emoji || FT_Load_Glyph(emoji,index,FT_LOAD_COLOR)) return (Glyph){0};
+    FT_GlyphSlot g=emoji->glyph;
+    if (g->bitmap.pixel_mode!=FT_PIXEL_MODE_BGRA || !g->bitmap.width || !g->bitmap.rows) return (Glyph){0};
+    double shrink=(double)height*scale/emoji->available_sizes[0].x_ppem*64;
+    int w=(int)lround(g->bitmap.width*shrink), h=(int)lround(g->bitmap.rows*shrink);
+    if (w<1) w=1;
+    if (h<1) h=1;
+    unsigned char *out=malloc((size_t)w*h*4);
+    if (!out) return (Glyph){0};
+    double sx=(double)g->bitmap.width/w, sy=(double)g->bitmap.rows/h;
+    for (int y=0;y<h;y++) for (int x=0;x<w;x++) {
+        double sum[4]={0}, area=0, x0=x*sx, x1=x0+sx, y0=y*sy, y1=y0+sy;
+        for (int v=(int)y0;v<y1 && v<(int)g->bitmap.rows;v++) for (int u=(int)x0;u<x1 && u<(int)g->bitmap.width;u++) {
+            double part=(fmin(x1,u+1)-fmax(x0,u))*(fmin(y1,v+1)-fmax(y0,v));
+            const unsigned char *p=g->bitmap.buffer+v*g->bitmap.pitch+u*4;
+            for (int c=0;c<4;c++) sum[c]+=part*p[c];
+            area+=part;
+        }
+        unsigned char *q=out+(y*w+x)*4;
+        double alpha=area>0 ? sum[3]/area:0;    // FreeType multiplies the colours by alpha, the shader does not expect that
+        for (int c=0;c<3;c++) q[c]=sum[3]>0 ? (unsigned char)lround(fmin(255,255*sum[2-c]/sum[3])):0;
+        q[3]=(unsigned char)lround(alpha);
+    }
+    return (Glyph){w,h,(int)lround(g->bitmap_left*shrink),(int)lround(g->bitmap_top*shrink),
+                   (int)lround((g->bitmap.width+2*g->bitmap_left)*shrink/scale),out};
 }
 char *read_document(const char *name) {
     if (strchr(name,'/')) return NULL;
@@ -409,30 +529,25 @@ char *read_document(const char *name) {
     return text;
 }
 
-// The native namespace contains a numbered read-only image library.
-unsigned char *picture(int index, int *w, int *h, int thumbnail, int fd) {
-    char path[64];
-    snprintf(path,sizeof path,"/run/desktop/art/%d",index);
-    FILE *file=index>=120 ? (fd<0 ? NULL:fdopen(fd,"rb")) : fopen(path,"rb");
-    if (!file && fd>=0) close(fd);
-    if (!file) return NULL;
+// JPEG or PNG pixels, never larger than 24 megapixels. A thumbnail may use the reduced sizes of JPEG.
+static unsigned char *decode_image(FILE *file, int *w, int *h, int least_w, int least_h) {
     unsigned char *data=NULL;
     int first=fgetc(file);
     if (first==0xff) {
         fseek(file,0,SEEK_END);
         long length=ftell(file);
         rewind(file);
-        if (length<=0 || length>32*1024*1024) { fclose(file); return NULL; }
+        if (length<=0 || length>32*1024*1024) return NULL;
         unsigned char *bytes=malloc(length);
         if (!bytes || fread(bytes,1,length,file)!=(size_t)length) {
-            fclose(file); free(bytes); return NULL;
+            free(bytes); return NULL;
         }
         tjhandle decoder=tjInitDecompress();
         int sub=0,space=0;
         if (decoder && tjDecompressHeader3(decoder,bytes,length,w,h,&sub,&space)==0 &&
             *w>0 && *h>0 && *w<=8192 && *h<=8192 && (uint64_t)*w*(*h)<=24000000) {
             int divisor=1;
-            if (thumbnail) while (divisor<8 && *w/(2*divisor)>=236 && *h/(2*divisor)>=133) divisor*=2;
+            if (least_w) while (divisor<8 && *w/(2*divisor)>=least_w && *h/(2*divisor)>=least_h) divisor*=2;
             int x=(*w+divisor-1)/divisor,y=(*h+divisor-1)/divisor;
             data=malloc((size_t)x*y*4);
             if (data && tjDecompress2(decoder,bytes,length,data,x,0,y,TJPF_RGBA,TJFLAG_FASTDCT)!=0) {
@@ -452,6 +567,78 @@ unsigned char *picture(int index, int *w, int *h, int thumbnail, int fd) {
         }
         png_image_free(&image);
     }
+    return data;
+}
+// Average every source pixel that a target pixel covers.
+static unsigned char *reduce(unsigned char *data, int w, int h, int tw, int th) {
+    unsigned char *out=malloc((size_t)tw*th*4);
+    for (int y=0;out && y<th;y++) {
+        int y0=(int64_t)y*h/th,y1=(int64_t)(y+1)*h/th;
+        if (y1<=y0) y1=y0+1;
+        for (int x=0;x<tw;x++) {
+            int x0=(int64_t)x*w/tw,x1=(int64_t)(x+1)*w/tw;
+            if (x1<=x0) x1=x0+1;
+            uint32_t sum[4]={0},n=(uint32_t)(x1-x0)*(y1-y0);
+            for (int v=y0;v<y1;v++) for (int u=x0;u<x1;u++)
+                for (int k=0;k<4;k++) sum[k]+=data[((size_t)v*w+u)*4+k];
+            for (int k=0;k<4;k++) out[((size_t)y*tw+x)*4+k]=sum[k]/n;
+        }
+    }
+    free(data);
+    return out;
+}
+unsigned char *photo(const char *path, int limit, int *w, int *h) {
+    int fd=open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
+    FILE *file=fd<0 ? NULL:fdopen(fd,"rb");
+    if (!file) { if (fd>=0) close(fd); return NULL; }
+    unsigned char *data=decode_image(file,w,h,0,0);
+    fclose(file);
+    int edge=*w>*h ? *w:*h;
+    if (!data || edge<=limit) return data;
+    int tw=(int64_t)*w*limit/edge,th=(int64_t)*h*limit/edge;
+    if (tw<1) tw=1;
+    if (th<1) th=1;
+    data=reduce(data,*w,*h,tw,th);
+    *w=tw; *h=th;
+    return data;
+}
+
+// A finished picture of Preview, straight from the shared memory into the bound texture. w and h: the texture's size before, or 0.
+int upload_frame(const char *path, int *w, int *h) {
+    int fd=open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
+    struct stat info;
+    if (fd<0) return 0;
+    int ok=0;
+    if (!fstat(fd,&info) && S_ISREG(info.st_mode) && info.st_size>16 && info.st_size<=INT64_C(16)+4*INT64_C(16384)*16384) {
+        unsigned char *data=mmap(NULL,info.st_size,PROT_READ,MAP_PRIVATE,fd,0);
+        if (data!=MAP_FAILED) {
+            uint32_t head[4];
+            GLint most=0;
+            memcpy(head,data,16);
+            glGetIntegerv(GL_MAX_TEXTURE_SIZE,&most);
+            if (!memcmp(head,"PXF1",4) && head[1] && head[2] && head[1]<=(uint32_t)most && head[2]<=(uint32_t)most &&
+                16+4*(int64_t)head[1]*head[2]==info.st_size) {
+                // The same texture again while the size stays: the card needs no new memory for each step of a slider.
+                if (*w==(int)head[1] && *h==(int)head[2]) glTexSubImage2D(GL_TEXTURE_2D,0,0,0,head[1],head[2],GL_RGBA,GL_UNSIGNED_BYTE,data+16);
+                else glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,head[1],head[2],0,GL_RGBA,GL_UNSIGNED_BYTE,data+16);
+                glGenerateMipmap(GL_TEXTURE_2D);
+                *w=head[1]; *h=head[2]; ok=1;
+            }
+            munmap(data,info.st_size);
+        }
+    }
+    close(fd);
+    return ok;
+}
+
+// The native namespace contains a numbered read-only image library.
+unsigned char *picture(int index, int *w, int *h, int thumbnail, int fd) {
+    char path[64];
+    snprintf(path,sizeof path,"/run/desktop/art/%d",index);
+    FILE *file=index>=120 ? (fd<0 ? NULL:fdopen(fd,"rb")) : fopen(path,"rb");
+    if (!file && fd>=0) close(fd);
+    if (!file) return NULL;
+    unsigned char *data=decode_image(file,w,h,thumbnail ? 236:0,133);
     fclose(file);
     if (!thumbnail || !data) return data;
     int tw=236, th=133;

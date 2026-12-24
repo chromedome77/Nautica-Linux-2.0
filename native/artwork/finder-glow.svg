@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 156 156">
+  <defs>
+    <linearGradient id="navy" x1="0" y1=".65" x2="1" y2=".35">
+      <stop stop-color="#000a2b"/>
+      <stop offset=".68" stop-color="#001540"/>
+      <stop offset="1" stop-color="#003581"/>
+    </linearGradient>
+    <linearGradient id="azure" x1=".62" y1="0" x2=".38" y2="1">
+      <stop stop-color="#00d6ff"/>
+      <stop offset=".13" stop-color="#00bcff"/>
+      <stop offset=".55" stop-color="#0093ff"/>
+      <stop offset="1" stop-color="#004fff"/>
+    </linearGradient>
+    <path id="seam" d="M93 9C82 23 72 54 68 81Q68 84 71 84H84Q86 84 85.5 86C81 109 79 132 86 147"/>
+    <clipPath id="tile"><rect x="10" y="9" width="136" height="138" rx="30"/></clipPath>
+    <filter id="glow" x="-1" y="-.5" width="3" height="2"><feGaussianBlur stdDeviation="2.9"/></filter>
+    <g id="face" stroke-linecap="round" fill="none">
+      <path stroke-width="9" d="M45.5 53V65M110 53V65"/>
+      <path stroke-width="6.5" d="M41 100C59 121 96 121 115 100"/>
+    </g>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="156" height="156" fill="url(#navy)"/>
+    <path fill="url(#azure)" d="M93 9C82 23 72 54 68 81Q68 84 71 84H84Q86 84 85.5 86C81 109 79 132 86 147H146V9Z"/>
+    <use href="#seam" stroke="#1ed9ff" stroke-width="3.6" fill="none" filter="url(#glow)"/>
+    <use href="#seam" stroke="#98eeff" stroke-width="1.2" stroke-opacity=".54" fill="none"/>
+    <use href="#face" stroke="#44baff" filter="url(#glow)" opacity=".76"/>
+    <use href="#face" stroke="#d6f3ff"/>
+    <rect x="10" y="9" width="136" height="138" rx="30" fill="none" stroke="#5facff" stroke-opacity=".34"/>
+  </g>
+</svg>
