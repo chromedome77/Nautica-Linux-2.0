@@ -339,6 +339,7 @@ func activateMenu(_ menu:String,_ label:String) {
         default:openPage("settings")
         }
     case "System Settings…":openPage("settings")
+    case "Lock Screen":lockScreen()
     case "Change Wallpaper…":settingsPage("wallpaper")
     case "Desktop & Dock Settings…":settingsPage("dock")
     case "New Tab":newTab(folder)

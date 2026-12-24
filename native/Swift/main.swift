@@ -130,6 +130,7 @@ func setup() {
     if !gpu.setWallpaper(Int(prefs["active"] ?? "") ?? 2) { gpu.setWallpaper(2) }
     configureInput()
     nativePrefs.start()
+    setupLock()
     setupAssistant()
     if getenv("PACIFIC_OPEN_TERMINAL") != nil {openPage("terminal");startTerminal();return}
     if prefs["openAssistant"]=="1" {openPage("assistant");return}

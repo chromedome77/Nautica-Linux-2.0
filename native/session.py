@@ -9,6 +9,21 @@ from isolation import HERE
 from registry import REGISTRY, executable
 
 
+def seat_settings(seat):
+    """The window server's settings for a login session: those of every window, and one key that locks the screen even
+    if the desktop hangs. The shared file starts no programs, because the sandbox uses it too."""
+    folder = Path(seat)/"labwc"
+    folder.mkdir(mode=0o700)
+    for file in (HERE/"labwc").iterdir():
+        (folder/file.name).write_bytes(file.read_bytes())
+    text, end = (folder/"rc.xml").read_text(), "  </keyboard>\n"
+    if text.count(end) != 1:
+        raise ValueError("The window server's settings have changed")
+    key = f'    <keybind key="C-W-q"><action name="Execute" command="/usr/bin/python3 -I {HERE}/lock_service.py lock"/></keybind>\n'
+    (folder/"rc.xml").write_text(text.replace(end, key+end))
+    return folder
+
+
 def login(software):
     if os.getenv("WAYLAND_DISPLAY") or os.getenv("DISPLAY"):
         raise PermissionError("Start this session at login, or use window mode")
@@ -24,13 +39,14 @@ def login(software):
                    XDG_CONFIG_HOME=seat, XDG_DATA_HOME=seat, XDG_CONFIG_DIRS=seat,
                    XDG_CACHE_HOME=seat, WLR_XWAYLAND="/usr/bin/false",
                    DBUS_SESSION_BUS_ADDRESS="unix:path="+seat+"/no-session-bus")
+        settings = seat_settings(seat)
         def attempt(software, **extra):
             """Whether the desktop came up at all, and the seat server's status."""
             ended = Path(seat)/"ended"
             ended.unlink(missing_ok=True)
             start = "/bin/sh -c '/usr/bin/pacific-native window"+(" --software" if software else "")+f"; echo $? > {ended}'"
             began = time.monotonic()
-            status = subprocess.call([executable(REGISTRY["labwc"]), "-C", str(HERE/"labwc"), "-S", start],
+            status = subprocess.call([executable(REGISTRY["labwc"]), "-C", str(settings), "-S", start],
                                      env=env | extra, cwd=seat, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if time.monotonic()-began > 20:
                 return True, status

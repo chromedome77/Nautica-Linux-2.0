@@ -30,7 +30,7 @@ final class Preferences {
         case "pins","dock_size","dock_hide","dock_magnify","stack","noIndicators":name="dock"
         case "night","tone","warmth","brightness":name="display"
         case "terminalFont","keyDelay","keyRate","clickDelay","leftHanded","naturalScroll":name="input"
-        case "lowPower":name="power"
+        case "lowPower","lockAfter":name="power"
         case "notification_size","notification_seconds","notification_corner","notification_text","notification_buttons","date_notifications","do_not_disturb":name="notifications"
         case "quickText":name="launcher"
         case "loginApps","lastReview":name="services"
@@ -50,7 +50,7 @@ final class Preferences {
             return .boolean(value=="1")
         }
         if let sep=arraySeparators[key] {return .array(value.split(separator:sep).map{.string(String($0))})}
-        if key.hasPrefix("opened:") || inputRanges[key] != nil || ["iconSize","alertVolume","camera_size","desktop_icon_size","dock_size","finderView","warmth","brightness","spacing","labelFont","sidebar","inspector","captureDelay","notification_seconds"].contains(key),let n=Int(value) {return .integer(n)}
+        if key.hasPrefix("opened:") || inputRanges[key] != nil || ["iconSize","alertVolume","camera_size","desktop_icon_size","dock_size","finderView","warmth","brightness","spacing","labelFont","sidebar","inspector","captureDelay","lockAfter","notification_seconds"].contains(key),let n=Int(value) {return .integer(n)}
         return .string(value)
     }
     private func untyped(_ key:String,_ value:PropertyValue)->String? {
@@ -115,6 +115,7 @@ final class Preferences {
         }
         if let dest=saved["captureFolder"],["Screenshots","Desktop","Pictures","Documents"].contains(dest){prefs["captureFolder"]=dest}
         if let delay=saved["captureDelay"],["0","5","10"].contains(delay){prefs["captureDelay"]=delay}
+        if let minutes=saved["lockAfter"],lockMinutes.map(String.init).contains(minutes) {prefs["lockAfter"]=minutes}
         loginApps=Set((saved["loginApps"] ?? "").split(separator:",").map(String.init)).intersection(loginIDs)
         for key in NotificationLayout.choices.keys {
             if let value=saved[key],NotificationLayout.choices[key]?.contains(where:{$0.0==value})==true {prefs[key]=value}
@@ -173,7 +174,7 @@ final class Preferences {
         var result=savedIcons.preferences.merging(IconLook.preferences(iconLooks)){a,_ in a}.merging(sounds.preferences){a,_ in a}
         if !favoriteIcons.isEmpty {result["icon.favorites"]=favoriteIcons.sorted().joined(separator:",")}
         for key in toggles+["camera_size","camera_formats","camera_destination","desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
-        for key in Array(inputRanges.keys)+["captureDelay","captureFolder"]+activityChoices+characterChoices {result[key]=prefs[key]}
+        for key in Array(inputRanges.keys)+["captureDelay","captureFolder","lockAfter"]+activityChoices+characterChoices {result[key]=prefs[key]}
         result["lastReview"]=prefs["lastReview"]
         result["loginApps"]=loginApps.sorted().joined(separator:",")
         result["spacing"]=String(fileSpacing)

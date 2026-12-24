@@ -36,10 +36,11 @@ def main():
     import network_service
     import system_service
     import hardware_service
-    import assistant_service, app_service, processes, media_service, camera_service, photo_service, sound_service
+    import assistant_service, app_service, processes, media_service, camera_service, photo_service, sound_service, lock_service
     from settings_channel import channel
     with terminal_service.channel(command), channel(command, "player", media_service.Controller()), \
             channel(command, "sound", sound_service.Controller()), \
+            channel(command, "lock", lock_service.Controller()), \
             channel(command, "camera", camera_service.Controller()), \
             channel(command, "preview", photo_service.Controller()), \
             channel(command, "applications", app_service.Controller()), \
