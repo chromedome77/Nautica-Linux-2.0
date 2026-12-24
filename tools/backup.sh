@@ -9,7 +9,8 @@ conf=${GH_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/gh}; mkdir -p "$conf" 2>
 [[ -w $conf ]] || { say "This terminal belongs to the Claude app and can't keep a GitHub sign-in."; say "Please double-click “Back Up Pacific” on the desktop. Nothing was uploaded."; exit 1; }
 echo; say "Back up Pacific to GitHub"; echo
 for p in "${projects[@]}"; do say "${p%=*}"; say "    to your private repository “${p##*=}”"; done
-echo; say "Only you can see them, and people that you invite. A public repository is refused."
+echo; say "Before that, everything is searched for passwords, keys and personal details. If there is one, nothing is sent."
+say "Only you can see them, and people that you invite. A public repository is refused."
 say "This is the copy that is left if the disk of this computer fails."; echo
 read -rp "  Press Return to go on, or close this window to cancel. " || exit 1; echo
 if ! gh auth status > /dev/null 2>&1; then
@@ -24,13 +25,13 @@ snapshot() {
     rm -f "$index"
     if [[ $tree == "$(git rev-parse 'HEAD^{tree}')" ]]; then git rev-parse HEAD; else git commit-tree "$tree" -p HEAD -m "Work in progress on $(date +%F)"; fi
 }
-keys='BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|sk-(ant|proj)-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}'
 backup() { # FOLDER REPOSITORY
     local repo=$owner/$2 url branch all private
     cd "$1" || return 1; url=https://github.com/$repo.git
     branch=$(git symbolic-ref --short HEAD) || { say "This project is on no branch."; return 1; }
     all=$(snapshot) || return 1
-    if git diff HEAD "$all" | grep -aE "^\+.*($keys)" > /dev/null; then say "New files seem to contain a password or key. Nothing of this project was uploaded."; return 1; fi
+    say "Looking for passwords, keys and personal details, in older versions too …"
+    python3 -I "$here/tools/private_check.py" "$PWD" "$branch" "$all" || { say "Nothing of this project was uploaded."; return 1; }
     if private=$(gh repo view "$repo" --json isPrivate --jq .isPrivate 2> /dev/null); then
         [[ $private == true ]] || { say "$repo is public. Nothing was uploaded."; return 1; }
     else
