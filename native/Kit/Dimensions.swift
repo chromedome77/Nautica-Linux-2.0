@@ -54,26 +54,74 @@ extension DesktopLayout {
         let w=min(box.w,work.w),h=min(box.h,work.h)
         return Box(max(work.x,min(work.right-w,box.x)),max(work.y,min(work.bottom-h,box.y)),w,h)
     }
-    public static func resize(_ id:String,frame:Box,in work:Box,right:Int,bottom:Int)->Box {
-        let minimum:(Int,Int)
+    /// The smallest size of an app's window.
+    public static func least(_ id:String)->(Int,Int) {
         switch id {
-        case "settings":minimum=(782,420)
-        case "files":minimum=(710,360)
-        case "textedit":minimum=(454,320)
-        case "stickies":minimum=StickyNote.least
-        case "imagecapture":minimum=(880,454)
-        case "preview":minimum=PreviewLayout.least
-        case "preview.edit":minimum=PreviewLayout.leastEditing
-        case "activity":minimum=(860,420)
-        case "weather":minimum=(640,388)
-        case "assistant":minimum=(505,360)
-        case "iconpreview":minimum=IconStudioLayout.least
-        case "widgets":minimum=(656,380)
-        default:minimum=(600,320)
+        case "settings":return (782,420)
+        case "files":return (710,360)
+        case "textedit":return (454,320)
+        case "stickies":return StickyNote.least
+        case "imagecapture":return (880,454)
+        case "preview":return PreviewLayout.least
+        case "preview.edit":return PreviewLayout.leastEditing
+        case "activity":return (860,420)
+        case "weather":return (640,388)
+        case "assistant":return (505,360)
+        case "iconpreview":return IconStudioLayout.least
+        case "widgets":return (656,380)
+        default:return (600,320)
         }
-        let w=min(work.right-frame.x,max(minimum.0,right-frame.x))
-        let h=min(work.bottom-frame.y,max(minimum.1,bottom-frame.y))
-        return Box(frame.x,frame.y,w,h)
+    }
+    public static func resize(_ id:String,frame:Box,in work:Box,right:Int,bottom:Int)->Box {
+        resize(id,from:frame,edges:[.right,.bottom],dx:right-frame.right,dy:bottom-frame.bottom,in:work)
+    }
+    /// The frame after the grabbed edges have moved by dx and dy since the drag began.
+    /// An edge stops where the window would become smaller than the app allows, and at the work area, which wins on a small screen.
+    /// The edges that are not grabbed stay where they are.
+    public static func resize(_ id:String,from start:Box,edges:WindowEdges,dx:Int,dy:Int,in work:Box)->Box {
+        let (wide,high)=least(id)
+        var left=start.x,top=start.y,right=start.right,bottom=start.bottom
+        if edges.contains(.right) {right=min(work.right,max(left+wide,start.right+dx))}
+        if edges.contains(.left) {left=max(work.x,min(right-wide,start.x+dx))}
+        if edges.contains(.bottom) {bottom=min(work.bottom,max(top+high,start.bottom+dy))}
+        if edges.contains(.top) {top=max(work.y,min(bottom-high,start.y+dy))}
+        return Box(left,top,right-left,bottom-top)
+    }
+    /// How far past its frame a window's border can be grabbed, how far into the frame, and how far a corner reaches along each side.
+    /// As on a Mac, the border lies mostly outside the window, so that the controls at its edges keep their clicks.
+    public static let gripOutside=5, gripInside=2, gripCorner=16
+    /// The places that resize a frame. Each corner is an L of two thin strips along its sides, and comes after the sides so that it wins where they meet.
+    public static func grips(_ b:Box)->[(Box,WindowEdges)] {
+        let o=gripOutside,i=gripInside,c=gripCorner,band=o+i
+        let sides:[(Box,WindowEdges)]=[(Box(b.x-o,b.y,band,b.h),.left),(Box(b.right-i,b.y,band,b.h),.right),
+                                       (Box(b.x,b.y-o,b.w,band),.top),(Box(b.x,b.bottom-i,b.w,band),.bottom)]
+        var corners=[(Box,WindowEdges)]()
+        let ends:[(Int,Int,WindowEdges)]=[(b.x,b.y,[.left,.top]),(b.right,b.y,[.right,.top]),(b.x,b.bottom,[.left,.bottom]),(b.right,b.bottom,[.right,.bottom])]
+        for (x,y,edges) in ends {
+            let across=edges.contains(.left) ? x-o:x-c, down=edges.contains(.top) ? y-o:y-c
+            let upright=edges.contains(.left) ? x-o:x-i, level=edges.contains(.top) ? y-o:y-i
+            corners.append((Box(upright,down,band,c+o),edges))
+            corners.append((Box(across,level,c+o,band),edges))
+        }
+        return sides+corners
+    }
+}
+
+/// The edges of a window that a drag at its border moves.
+public struct WindowEdges:OptionSet,Hashable {
+    public let rawValue:Int
+    public init(rawValue:Int) {self.rawValue=rawValue}
+    public static let left=WindowEdges(rawValue:1), right=WindowEdges(rawValue:2), top=WindowEdges(rawValue:4), bottom=WindowEdges(rawValue:8)
+    public static let all:WindowEdges=[.left,.right,.top,.bottom]
+    /// The pointer of the theme that shows the directions.
+    public var pointer:String {
+        switch self {
+        case [.left,.top],[.right,.bottom]:return "nwse-resize"
+        case [.right,.top],[.left,.bottom]:return "nesw-resize"
+        case .left,.right:return "ew-resize"
+        case .top,.bottom:return "ns-resize"
+        default:return ""
+        }
     }
 }
 

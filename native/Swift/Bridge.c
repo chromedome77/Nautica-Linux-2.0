@@ -299,7 +299,10 @@ int connect_desktop(void) {
     wl_registry_add_listener(wl_display_get_registry(display),&globals,NULL);
     if (wl_display_roundtrip(display)<0 || !seat || !wm || !compositor || !shm) return 0;
     xdg_wm_base_add_listener(wm,&wm_events,NULL);
-    struct wl_cursor_theme *theme=wl_cursor_theme_load(NULL,24,shm);
+    // Pacific's own pointers, measured from Apple's. Without them, the theme of the system.
+    struct wl_cursor_theme *theme=wl_cursor_theme_load("Pacific",24,shm);
+    if (theme && !wl_cursor_theme_get_cursor(theme,"nwse-resize")) {wl_cursor_theme_destroy(theme);theme=NULL;}
+    if (!theme) theme=wl_cursor_theme_load(NULL,24,shm);
     shapes=theme;
     if (theme) arrow=wl_cursor_theme_get_cursor(theme,"left_ptr");
     cursor_surface=wl_compositor_create_surface(compositor);

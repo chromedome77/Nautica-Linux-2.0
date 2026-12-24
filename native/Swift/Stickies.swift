@@ -121,11 +121,10 @@ final class Sticky {
                 gpu.text(label,b.cx,strip.cy,9,0,center:true,alpha:0.8)
             }
             if active || note.text.isEmpty {controls(b,color)}
-            button(b.child(b.w-10,note.collapsed ? 0:b.h-10,10,strip.h)) { [self] in
-                resizing=(id,b.right-pointerX,b.bottom-pointerY)
-            }
         }
         gpu.outline(b.inset(-1),1,0,0.13)
+        // A collapsed note only gets wider or narrower.
+        grips(id,b,note.collapsed ? [.left,.right]:.all)
     }
     private func controls(_ b:Box,_ color:StickyColor) {
         func outline(_ r:Box) {

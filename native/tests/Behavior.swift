@@ -171,6 +171,20 @@ for items in [FolderToolbar.standard,FolderToolbar.available] {
 let stack=DownloadLayout(mode:.grid,items:5,anchorX:753,dockTop:645,screen:screen)
 precondition(stack.bounds==Box(502,393,334,237) && stack.tipX==753 && stack.tipY==640)
 precondition(stack.cell(0).cx==567 && stack.cell(5).cx==771 && stack.cell(5).y==522)
+// Every border resizes. Left and top move the frame. Nothing gets smaller than the app allows or leaves the work area.
+do {
+    let work=Box(0,30,1440,800),start=Box(300,200,800,500)
+    precondition(DesktopLayout.resize("files",from:start,edges:.left,dx:-100,dy:0,in:work)==Box(200,200,900,500))
+    precondition(DesktopLayout.resize("files",from:start,edges:[.left,.top],dx:500,dy:400,in:work)==Box(390,340,710,360))
+    precondition(DesktopLayout.resize("files",from:start,edges:[.right,.bottom],dx:5000,dy:5000,in:work)==Box(300,200,1140,630))
+    precondition(DesktopLayout.resize("files",from:start,edges:.top,dx:0,dy:-5000,in:work)==Box(300,30,800,670))
+    // Corners win over sides, the controls near the corners keep their clicks, and the border reaches past the frame.
+    func edges(_ x:Int,_ y:Int)->WindowEdges? {DesktopLayout.grips(start).last{$0.0.has(x,y)}?.1}
+    precondition(edges(296,400) == .left && edges(1103,400) == .right && edges(600,196) == .top && edges(600,702) == .bottom)
+    precondition(edges(296,197) == [.left,.top] && edges(1102,701) == [.right,.bottom] && edges(310,201) == [.left,.top])
+    precondition(edges(320,220)==nil && edges(305,205)==nil)
+    precondition(WindowEdges([.left,.bottom]).pointer=="nesw-resize" && WindowEdges.top.pointer=="ns-resize")
+}
 for size in [(800,500),(1024,600),(1280,720),(1920,1080),(3840,2160)] {
     let output=Box(0,0,size.0,size.1)
     for dock in [32,44,52,96] {

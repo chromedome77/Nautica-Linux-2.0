@@ -641,7 +641,7 @@ func previewLift() {
     if let end=end {end();dirty()}
 }
 private func point(_ name:String) {
-    if name != pointer {pointer=name;pointer_shape(name.isEmpty ? "left_ptr":name)}
+    pointer=name;pointerWish=name;settlePointer()
 }
 /// The pointer says what a drag would do.
 func previewPointer() {

@@ -75,14 +75,13 @@ func drawWindow(_ id:String) {
         }
         if id != "preview" {lights(id,b)}
         if editors[id]?.modified==true {gpu.rect(b.child(15,14,4,4),0x6c1617,2)}
-        if !tiled && !["math","about"].contains(id) {
-            button(b.child(b.w-12,b.h-12,12,12)) {resizing=(id,b.right-pointerX,b.bottom-pointerY)}
-        }
     }
     if !tiled && id != "preview" {
         gpu.outline(b,radius,0xffffff,dark ? 0.13:0.5)
         gpu.outline(b.inset(-1),radius+1,colors.ring.rgb,colors.ring.opacity)
     }
+    // Every edge and corner resizes, from a little outside the frame, as on a Mac.
+    if !tiled && !["math","about"].contains(id) {grips(id,b)}
 }
 func searchBox(_ b:Box,_ field:String,_ hint:String="Search") {
     let active=field==focusField && drawing==page && overlay.isEmpty

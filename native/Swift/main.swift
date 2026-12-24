@@ -10,6 +10,8 @@ struct App {
 struct Hit {
     let box:Box;let window:String;let action:()->Void
     var pivot:(Int,Int,Float)?
+    /// A window border: the edges that a drag from here moves.
+    var edges=WindowEdges()
     func contains(_ x:Int,_ y:Int)->Bool {
         guard let (cx,cy,angle)=pivot else {return box.has(x,y)}
         let dx=Float(x-cx),dy=Float(y-cy)
@@ -28,7 +30,9 @@ var width=1280, height=720, pointerX = -1, pointerY = -1
 var dark=true, page="", pending:App?
 var scroll=0, maxScroll=0
 var placed=Set<String>()
-var customSize=[String:Box](), resizing:(String,Int,Int)?
+var customSize=[String:Box]()
+/// A resize in progress: the window, the edges it moves, its frame and the pointer when it began.
+var resizing:(id:String,edges:WindowEdges,start:Box,x:Int,y:Int)?
 var message="", cursor = -1, overlay="", menuX=8, menuY=30
 var stack=[String](), stashed=[String](), frames=[String:Box](), expanded=Set<String>()
 var drawing="", hits=[Hit](), drag:(id:String,x:Int,y:Int)?
@@ -143,6 +147,28 @@ func setup() {
     }
 }
 func hitIndex()->Int? { hits.lastIndex { $0.contains(pointerX,pointerY) } }
+/// A border of the window being drawn that resizes it when dragged.
+func grip(_ id:String,_ area:Box,_ edges:WindowEdges) {
+    var hit=Hit(box:area.intersection(gpu.clip),window:drawing){
+        resizing=(id,edges,frames[id] ?? area,pointerX,pointerY);settlePointer()
+    }
+    hit.edges=edges
+    hits.append(hit)
+}
+/// The borders of a window. A window that can't grow upwards or sideways passes fewer edges.
+func grips(_ id:String,_ b:Box,_ allowed:WindowEdges = .all) {
+    for (area,edges) in DesktopLayout.grips(b) where allowed.isSuperset(of:edges) {grip(id,area,edges)}
+}
+/// What Preview wants the pointer to say when nothing else does.
+var pointerWish=""
+private var shownPointer=""
+/// One place decides the pointer: a resize in progress, then a window border under it, then Preview's wish.
+func settlePointer() {
+    var name=pointerWish
+    if let r=resizing {name=r.edges.pointer}
+    else if drag==nil && slide==nil,let i=hitIndex(),!hits[i].edges.isEmpty {name=hits[i].edges.pointer}
+    if name != shownPointer {shownPointer=name;pointer_shape(name.isEmpty ? "left_ptr":name)}
+}
 @discardableResult func button(_ b:Box,_ action:@escaping ()->Void)->Bool {
     let target=b.intersection(gpu.clip)
     hits.append(Hit(box:target,window:drawing,action:action))
@@ -409,16 +435,22 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         pointerX=x; pointerY=y
         menuMotion()
         cornerMotion(x,y)
+        settlePointer()
         if fileMotion(x,y) {return}
         previewPointer()
         if toolbarDrag != nil || draggedTab != nil {dirty();return}
         if terminalSelecting {terminalPoint(x,y);return}
         if trackingText {editor.point(x,y,drag:true);return}
-        if let (id,dx,dy)=resizing,let frame=frames[id] {
+        if let r=resizing {
             let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
-            placed.insert(id)
-            customSize[id]=DesktopLayout.resize(id=="preview" ? previewKind():appID(id),frame:frame,in:work,right:x+dx,bottom:y+dy)
-            if id=="preview",let size=customSize[id] {customSize[id]=previewShaped(size)}
+            placed.insert(r.id)
+            var next=DesktopLayout.resize(r.id=="preview" ? previewKind():appID(r.id),from:r.start,edges:r.edges,dx:x-r.x,dy:y-r.y,in:work)
+            if r.id=="preview" {
+                // The panel keeps the shape of its photo. The edges that were not grabbed stay put.
+                let shaped=previewShaped(next)
+                next=Box(r.edges.contains(.left) ? next.right-shaped.w:next.x,r.edges.contains(.top) ? next.bottom-shaped.h:next.y,shaped.w,shaped.h)
+            }
+            customSize[r.id]=next;frames[r.id]=next
             dirty();return
         }
         if let slide=slide {slide(x);dirty();return}
@@ -501,7 +533,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 25:receiveExtensions()
     case 20:terminalReply(x,y);dirty()
     case 9:if !asking {exitAfterSaving()}
-    case 7: pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift()
+    case 7: pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
     case 8:
         guard !asking && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
         if overlay=="writing" {return}
