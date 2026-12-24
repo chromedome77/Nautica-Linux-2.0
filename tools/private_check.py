@@ -14,11 +14,15 @@ import subprocess
 import sys
 
 HOME = Path.home()
+# Also as the end of a longer name, such as DB_PASSWORD or OPENAI_API_KEY.
+SECRET = rb"(?:password|passwd|passphrase|psk|api_?key|auth_?token|access_?token|secret_?key|client_?secret)"
 KEYS = {
     "a private key": rb"-----BEGIN [A-Z ]*PRIVATE KEY",
     "an access key": rb"gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|sk-(?:ant|proj)-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[abp]-[0-9A-Za-z-]{10,}",
     "a password's fingerprint": rb"\$(?:5|6|y|2[aby]|argon2id?)\$[A-Za-z0-9./$=,+]{30,}",
-    "a password": rb"(?i)\b(?:password|passwd|passphrase|wpa-psk|psk|api_?key|auth_?token)[\"']?[ \t]*[=:][ \t]*[\"']([^\"'\s{}$%<>]{6,})[\"']",
+    "a password": rb"(?i)" + SECRET + rb"[\"']?[ \t]*[=:][ \t]*[\"']([^\"'\s{}$%<>]{6,})[\"']",
+    # Settings files have no quotes. There a digit tells a password from a name in a program.
+    "a password in a settings file": rb"(?im)^[ \t]*(?:export[ \t]+)?[a-z0-9_.-]*" + SECRET + rb"[ \t]*=[ \t]*(?=\S*[0-9])([^\s\"'(){}\[\]$%<>,;]{8,})[ \t\r]*$",
     "a sign-in within an address": rb"https?://[^/\s:@\"'<{]+:([^/\s@\"'<{$%]+)@",
 }
 # Values that only tests and examples have. Anything else that looks like a password stops the backup.
@@ -85,9 +89,16 @@ def check(folder, commits, terms):
     rules = {kind: re.compile(rule) for kind, rule in KEYS.items()}
     word = {kind: re.compile(b"|".join(rb"(?<![a-z0-9])"+re.escape(v)+rb"(?![a-z0-9])" for v in values)) for kind, values in terms.items() if values}
     found, count = collections.defaultdict(set), 0
-    said = subprocess.run([*git, "log", "--format=%an%n%ae%n%cn%n%ce%n%B", *commits], capture_output=True, check=True).stdout.lower()
+    said = subprocess.run([*git, "log", "--format=%an%n%ae%n%cn%n%ce%n%B", *commits], capture_output=True, check=True).stdout
+    # Tags go along with the commits that they mark.
+    for commit in commits:
+        said += subprocess.run([*git, "for-each-ref", "--merged", commit, "--format=%(refname)%0a%(taggername)%0a%(taggeremail)%0a%(contents)", "refs/tags"],
+                               capture_output=True, check=True).stdout
     for kind, rule in word.items():
-        if rule.search(said):
+        if rule.search(said.lower()):
+            found[kind].add("the notes of a commit")
+    for kind, rule in rules.items():
+        if any(not (hit.lastindex and SAMPLE.search(hit[1])) for hit in rule.finditer(said)):
             found[kind].add("the notes of a commit")
     with subprocess.Popen([*git, "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as reader:
         for number, name in paths.items():
