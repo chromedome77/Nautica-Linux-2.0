@@ -36,6 +36,7 @@ def login(software):
                "XDG_VTNR", "XDG_SESSION_ID", "XDG_SESSION_CLASS") if k in os.environ}
         env.update(PATH="/usr/bin", LANG="C.UTF-8", XDG_SESSION_TYPE="wayland",
                    XDG_RUNTIME_DIR=seat, XDG_CURRENT_DESKTOP="PacificNative", PACIFIC_NATIVE_SEAT="1",
+                   __GL_4718a5="0",  # as in isolation.py: the driver would keep memory for each picture
                    XDG_CONFIG_HOME=seat, XDG_DATA_HOME=seat, XDG_CONFIG_DIRS=seat,
                    XDG_CACHE_HOME=seat, WLR_XWAYLAND="/usr/bin/false",
                    DBUS_SESSION_BUS_ADDRESS="unix:path="+seat+"/no-session-bus")

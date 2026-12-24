@@ -19,6 +19,9 @@ BASE = dict(PATH="/usr/bin", LANG="C.UTF-8", HOME=HOME, XDG_RUNTIME_DIR=RUNTIME,
 NATIVE = dict(BASE, XDG_CURRENT_DESKTOP="PacificNative",
               DBUS_SESSION_BUS_ADDRESS="unix:path=/run/no-session-bus",
               DBUS_SYSTEM_BUS_ADDRESS="unix:path=/run/no-system-bus",
+              # NVIDIA's driver keeps 16 bytes of each job for the card forever, unless this is 0.
+              # Not documented by NVIDIA. Measured with 620.85.02 in PacificKit/compositor/README.md.
+              __GL_4718a5="0",
               WLR_BACKENDS="wayland", WLR_WL_OUTPUTS="1", WLR_RENDERER="pixman",
               WLR_XWAYLAND="/usr/bin/false")
 
