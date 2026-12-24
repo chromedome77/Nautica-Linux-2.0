@@ -159,9 +159,10 @@ private func extraSections()->[PrefSection] {
                                            prefSwitch("Stage Manager",on("stage")){widgetAction(.stage)}]),
                 ("Hot Corners",cornerRows()),
                 ("Apps",[readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}])]
+    case "ai":return knowledgeSections()
     case "menubar":
         let items=barOrder.map{id in prefSwitch(id,!hidden.contains(id)){if hidden.contains(id){hidden.remove(id)}else{hidden.insert(id)}}}
-        return [("",[prefSwitch("Show the menu bar background",barBackground){barBackground.toggle()}]),
+        return [("",[prefSwitch("Show the menu bar background",barBackground){barBackground.toggle()}]+logoRows()),
                 ("Menu Bar",items),("Clock",clockRows()),("Control Center",moduleRows()+[prefAction("Widgets","Widget Gallery…"){showGallery(.display)}])]
     default:return []
     }
@@ -169,7 +170,7 @@ private func extraSections()->[PrefSection] {
 private let descriptions=[
     "bluetooth":"Connect to devices paired with this computer.","sound":"Choose sound effects and devices. Mute the output to silence everything.",
     "accessibility":"Adjust the display, motion, and input controls.","screenshots":"Capture the Native session and save a PNG in Finder.",
-    "games":"Check the graphics driver and installed gaming tools.","privacy":"Control recent files and review app access.",
+    "games":"Check the graphics driver and installed gaming tools.","privacy":"Control recent files and review app access.","ai":"Ask about this computer, its security and its programs.",
     "users":"Review local accounts and manage your login items.","keyboard":"Adjust how keys repeat in Pacific-Native.",
     "mouse":"Change clicking and scrolling in Pacific-Native.","update":"Review Pacific-Native and system patches before approving them in Codex.",
     "login":"Select Native apps to open when this session starts.","apps":"Allow an app once. Each launch asks for confirmation.",

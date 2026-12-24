@@ -8,7 +8,7 @@ This subset of the original SVG artwork by [vinceliuice](https://github.com/vinc
 
 `finder.svg`, `finder-smile.svg` and `stickies.svg` were drawn for Pacific and are not part of these sets. Both Finder faces follow pictures supplied by the user.
 
-The additional Finder faces and Apple marks are vector renditions of user-supplied references. The eight diagonal faces share the geometry of `finder-diagonal-ink.svg`. The palette table in `art.py` exports each variant as a separate SVG and PNG. These optional pictures are for the private Icon Studio library and are separate from the upstream themes.
+The additional Finder faces are vector renditions of user-supplied references. The cube with the N is Pacific's own mark, drawn by `cube.py`. The eight diagonal faces share the geometry of `finder-diagonal-ink.svg`. The palette table in `art.py` exports each variant as a separate SVG and PNG. These optional pictures are for the private Icon Studio library and are separate from the upstream themes.
 
 The seven folders with metal rims follow user-supplied references. `folder-metal-graphite.svg` defines their shared profile, surface textures and rims. The build exports a standalone SVG and PNG for each finish.
 

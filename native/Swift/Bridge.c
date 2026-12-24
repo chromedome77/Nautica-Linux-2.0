@@ -190,9 +190,10 @@ void input_settings(int rate,int delay,int left,int natural) {
     override_rate=rate;override_delay=delay;swapped=left;reverse_axis=natural;
     held_key=0;
 }
-static double next_repeat, notification_deadline, wake_deadline;
+static double next_repeat, notification_deadline, wake_deadline, pulse_deadline;
 // A second moment to draw again, beside the one of the notifications.
 void wake_at(double deadline) {wake_deadline=deadline;}
+void pulse_at(double deadline) {pulse_deadline=deadline;}
 void notify_wakeup(double deadline) {notification_deadline=deadline;}
 static void key_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *a) {}
 static void key_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) { held_key=0; }
@@ -346,7 +347,7 @@ void present(void) {
     }
 }
 int wait_for_events(void) {
-    static int forecast=-2, firewall=-1, network=-1, hardware=-1, system_info=-1, patches=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1;
+    static int forecast=-2, firewall=-1, network=-1, hardware=-1, system_info=-1, patches=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1;
     if (forecast==-2) {
         forecast=inotify_init1(IN_CLOEXEC|IN_NONBLOCK);
         if (forecast>=0) {
@@ -358,6 +359,7 @@ int wait_for_events(void) {
             preview=inotify_add_watch(forecast,"/run/preview",IN_MOVED_TO);
             activity=inotify_add_watch(forecast,"/run/activity",IN_MOVED_TO);
             assistant=inotify_add_watch(forecast,"/run/assistant",IN_MOVED_TO);
+            knowledge=inotify_add_watch(forecast,"/run/knowledge",IN_MOVED_TO);
             hardware=inotify_add_watch(forecast,"/run/hardware",IN_MOVED_TO);
             system_info=inotify_add_watch(forecast,"/run/system",IN_MOVED_TO);
             network=inotify_add_watch(forecast,"/run/network",IN_MOVED_TO);
@@ -387,8 +389,13 @@ int wait_for_events(void) {
             int delay=(int)((wake_deadline-frame_time())*1000.0+0.999);
             if (delay<timeout) timeout=delay>0 ? delay:0;
         }
+        if (pulse_deadline>0) {
+            int delay=(int)((pulse_deadline-frame_time())*1000.0+0.999);
+            if (delay<timeout) timeout=delay>0 ? delay:0;
+        }
         terminal_watch(fds+4);
         int result=poll(fds,6,timeout);
+        if (pulse_deadline>0 && frame_time()>=pulse_deadline) { pulse_deadline=0; dirty(); }
         if (notification_deadline>0 && frame_time()>=notification_deadline) {
             notification_deadline=0;
             dirty();
@@ -422,6 +429,7 @@ int wait_for_events(void) {
                 }
                 else if (event->wd==activity && event->len && !strcmp(event->name,"status")) input(18,0,0);
                 else if (event->wd==assistant && event->len && !strcmp(event->name,"status")) input(16,0,0);
+                else if (event->wd==knowledge && event->len && !strcmp(event->name,"status")) input(23,0,0);
                 else if (event->wd==hardware && event->len && !strcmp(event->name,"status")) input(14,0,0);
                 else if (event->wd==system_info && event->len && !strcmp(event->name,"status")) input(13,0,0);
                 else input(10,0,0);

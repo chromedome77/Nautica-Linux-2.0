@@ -1,0 +1,87 @@
+import Glibc
+import PacificNativeKit
+
+/// What Pacific AI remembers. The host keeps it, see knowledge.py. This program only sees a summary and the last entries.
+private struct Memory {var on=false,size=0,events=0,notes=0,talks=0,first=0}
+private struct Remembered {let kind,id,source,title:String;let time:Int}
+private var memory:Memory?,remembered=[Remembered](),lastAlert="",armed="",armedAt=0.0
+
+var aiFacts:Bool {!on("aiNoFacts")}
+var aiRemembers:Bool {!on("aiForgets")}
+func setupKnowledge() {_=sendSetting("knowledge",aiFacts ? "collect;":"pause;")}
+func receiveKnowledge() {
+    let rows=readRows("/run/knowledge/status")
+    guard let row=rows.first,row.count==7,row[0]=="state" else {return}
+    let n=row.dropFirst(2).map{Int($0) ?? 0}
+    memory=Memory(on:row[1]=="on",size:n[0],events:n[1],notes:n[2],talks:n[3],first:n[4])
+    remembered=rows.dropFirst().filter{$0.count==5 && ($0[0]=="note" || $0[0]=="talk")}.map{Remembered(kind:$0[0],id:$0[1],source:$0[3],title:$0[4],time:Int($0[2]) ?? 0)}
+    if let alert=rows.first(where:{$0[0]=="alert" && $0.count==5}),alert[1] != lastAlert {
+        lastAlert=alert[1]
+        postNotice(alert[2],alert[3],"ask:"+alert[4])
+    }
+}
+/// Something that can't be undone needs a second click within a few seconds.
+private func twice(_ title:String,_ label:String,_ name:String,enabled:Bool=true,_ perform:@escaping ()->Void)->PrefRow {
+    let ready=armed==name && frame_time()-armedAt<5
+    return prefAction(title,ready ? "Click Again to Forget":label,enabled:enabled) {
+        if ready {armed="";perform()} else {armed=name;armedAt=frame_time()}
+    }
+}
+private func fact(_ title:String,_ value:String)->PrefRow {
+    {r in gpu.text(gpu.fitted(title,r.w*2/3,13),r.x+13,r.cy,13,ink);trailing(value,r.right-13,r.cy,r.w/3,13)}
+}
+private func forget(_ what:String) {
+    if !sendSetting("knowledge","forget "+what+";") {complain("The memory of Pacific AI couldn’t be changed.")}
+    if what=="all" || what=="talks" {newConversation()}
+}
+private func day(_ time:Int)->String {
+    guard time>0 else {return "today"}
+    var t=time_t(time),parts=tm(),text=[CChar](repeating:0,count:32)
+    localtime_r(&t,&parts)
+    return strftime(&text,text.count,"%d %b %Y",&parts)>0 ? String(cString:text):"today"
+}
+func knowledgeSections()->[PrefSection] {
+    let m=memory ?? Memory()
+    let size=m.size>=1_000_000 ? "\(m.size/1_000_000) MB":"\(max(1,m.size/1000)) KB"
+    var rows:[PrefSection]=[
+        ("",[choiceRow("Answers come from","aiModel",171,answererID,answererList.map{($0.id,$0.name)}),
+             backupName.map{fact("When Claude and Codex can’t be reached",$0)} ?? fact("Nothing goes online","Only this computer"),
+             prefSwitch("Answers may use facts about this computer",aiFacts){toggle("aiNoFacts");setupKnowledge()},
+             prefSwitch("Remember conversations",aiRemembers){toggle("aiForgets")},
+             prefAction("Everything that Pacific AI sees of this computer","Show Facts",enabled:aiFacts){showFacts()}]),
+        ("Memory",[fact("On this computer only, since "+day(m.first),memory==nil ? "Not available":size),
+             fact("Sign-ins, updates, crashes and new open ports","\(m.events)"),
+             twice("Conversations  ·  \(m.talks)","Forget…","talks",enabled:m.talks>0){forget("talks")},
+             twice("Everything, also notes and measurements","Forget Everything…","all",enabled:memory != nil){forget("all")}])]
+    if !remembered.isEmpty {
+        rows.append(("Remembered last",remembered.prefix(8).map{item in
+            twice((item.kind=="note" ? "Note: ":"")+item.title+"  ·  "+(item.kind=="note" ? day(item.time):modelName(item.source)+", "+day(item.time)),"Forget",item.id){forget(item.id)}
+        }))
+    }
+    return rows
+}
+
+/// A question that fits the page of System Settings.
+let paneQuestions=[
+    "firewall":"Has anyone tried to connect to this computer lately, and is that a danger?",
+    "privacy":"How well is this computer protected, and what should I improve first?",
+    "users":"Who signed in to this computer lately, and were there wrong passwords?",
+    "network":"How is this computer connected, and which programs can be reached from the network?",
+    "wifi":"How is this computer connected, and is that connection protected by the firewall?",
+    "update":"What was updated last, and is anything important waiting?",
+    "storage":"How full is the disk, and do I have to do something about it?",
+    "energy":"How warm is this computer, and how hard does it work right now?",
+    "displays":"What is the graphics card doing right now?",
+    "about":"Describe this computer in a few sentences. What is it good at?",
+    "login":"Which background services have a problem right now, and what do they do?"]
+let paneAskWidth=76
+func paneAsk(_ b:Box) {
+    guard let question=paneQuestions[pane] else {return}
+    smallButton(b,"Ask AI"){askAI(question)}
+}
+/// Search: a question goes to Pacific AI. It comes first when nothing else fits or when it reads like a question.
+func asksSomething(_ text:String)->Bool {
+    let words=text.lowercased().split(separator:" ")
+    guard words.count>1 else {return text.hasSuffix("?")}
+    return text.hasSuffix("?") || ["what","why","who","how","when","where","which","is","are","did","does","do","can","has","have","was","were","should","explain","remember","was","wer","wie","warum","wann","wo","welche","ist","hat"].contains(String(words[0]))
+}

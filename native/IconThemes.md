@@ -3,7 +3,7 @@
 Open **Icon Studio** from Applications, Spotlight or System Settings → Appearance. Run `pacific-native icons` with this version installed, or `./native/start.py icons` from a built checkout. The sidebar has the icon sets, styles for all apps and your own looks. The grid shows every app, or every folder and file. The inspector on the right changes the selected icon, or all apps at once.
 
 - **Picture** shows a few choices for the selected app, folder or file. Open **Icon Library** with the toolbar button, the dots beside the pictures, or ⌘F. Click any picture to try it in the draft. Finder keeps its original green face until you choose a replacement.
-- **Search** by name, color or set. Try `glow`, `diagonal` or `apple silver`. Search for `metal` under **Folders & Files** to see all seven metal-rimmed folders. Use the arrow keys and Return to choose a picture, or Escape to cancel.
+- **Search** by name, color or set. Try `glow`, `diagonal` or `cube silver`. Search for `metal` under **Folders & Files** to see all seven metal-rimmed folders. Use the arrow keys and Return to choose a picture, or Escape to cancel.
 - **Favorites** keeps pictures for later. Hover over a picture and click its heart to add or remove it. Favorites are saved independently of Apply and saved looks.
 - **Style:** shape, size, background, tint and shadow, with separate values for dark mode if you want them. A style for all apps leaves folders and files alone, and icons with a style of their own keep it. The Compatibility Portal keeps its icon.
 - **Looks:** Save Look keeps the set, all choices and all styles under a name, up to 24.

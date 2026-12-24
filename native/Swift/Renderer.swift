@@ -511,6 +511,7 @@ final class Renderer {
             scale=factor
             glyphs.removeAll(keepingCapacity:true)
             images.removeAll(keepingCapacity:true)
+            ownPictures.removeAll(keepingCapacity:true)
             tx=1;ty=1;row=0
         }
         let ratio=Float(w)/Float(max(1,h))/aspect
@@ -576,6 +577,26 @@ final class Renderer {
         }
         return images[name]
     }
+    /// A PNG out of the person's own folders, kept in the size of the menu bar.
+    private var ownPictures=[String:V]()
+    func forgetOwnPictures() {ownPictures.removeAll()}
+    func ownPicture(_ path:String,_ x:Int,_ y:Int,_ size:Int)->Bool {
+        if ownPictures[path]==nil {
+            ownPictures[path] = .zero
+            let fd=volume.openImage(path)
+            guard fd>=0 else {return false}
+            defer {close(fd)}
+            var w:Int32=0,h:Int32=0
+            guard let data=load_png("/proc/self/fd/\(fd)",&w,&h) else {return false}
+            defer {free(data)}
+            guard w>0,h>0,w<=4096,h<=4096 else {return false}
+            let side=size*max(2,scale)
+            ownPictures[path]=reduced(data,Int(w),Int(h),side).withUnsafeBytes{upload(side,side,$0.baseAddress!)}
+        }
+        guard let uv=ownPictures[path],uv != .zero else {return false}
+        rect(Box(x-size/2,y-size/2,size,size),0xffffff,0,1,1,uv)
+        return true
+    }
     /// The artwork as it is.
     func picture(_ name:String,_ x:Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1) {
         guard let uv=tile(name) else {
@@ -635,6 +656,17 @@ final class Renderer {
         let font=face ?? (bold ? (size>=22 ? .display:.semibold):.regular)
         if plain(string) {return string.unicodeScalars.reduce(0) { $0+letter($1,size,font).advance-(size>=40 ? 1:0) }}
         return string.reduce(0) {$0+advance($1,size,font)}
+    }
+    /// The end of a text that is still being typed.
+    func fittedEnd(_ string:String,_ width:Int,_ size:Int)->String {
+        guard measure(string,size)>width else {return string}
+        var room=width-measure("…",size),result=[Character]()
+        for c in string.reversed() {
+            room-=advance(c,size,.regular)
+            if room<0 {break}
+            result.append(c)
+        }
+        return "…"+String(result.reversed())
     }
     func fitted(_ string:String,_ width:Int,_ size:Int,face:Typeface = .regular)->String {
         guard measure(string,size,face:face)>width else {return string}

@@ -20,7 +20,7 @@ sources=OUT.parent/"sources"
 sources.mkdir(exist_ok=True)
 for source in THEME.glob("*.svg"):
     (sources/source.name).write_bytes(source.read_bytes())
-    if source.name.startswith(("finder-", "apple-")):
+    if source.name.startswith(("finder-", "cube-")) and not source.stem.endswith("-symbolic"):
         render(source.stem,source)
     elif source.name.startswith("set-"):
         render(source.stem,source)
@@ -57,7 +57,8 @@ for source in sorted(THEME.glob("about-*.svg")):
     wide, high = (262,216) if source.stem.startswith("about-layers") else (33,33) if "-kit-" in source.stem else (18,18) if source.stem == "about-forward" else (27,27)
     for density in (1,2):
         subprocess.run(["rsvg-convert","-w",str(wide*density),"-h",str(high*density),"-o",OUT/f"pk-{source.stem}-{density}.png",source],check=True)
-render('logo',(THEME/'start-here-symbolic.svg').read_text().replace('#363636','#ffffff'),36)
+for name,source in (('logo-frame','logo-frame-symbolic'),('logo-letter','logo-letter-symbolic'),('logo-cube','cube-symbolic'),('logo-outline','cube-outline-symbolic')):
+    render(name,(THEME/(source+'.svg')).read_text().replace('#363636','#ffffff'),40)
 for symbol in sorted((ROOT/"symbols").glob("*/*.svg")):
     render(symbol.stem,symbol,int(symbol.parent.name))
 panes=(ROOT/"panes.tsv").read_text()
