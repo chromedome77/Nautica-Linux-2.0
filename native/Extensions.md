@@ -98,10 +98,10 @@ More `.py`, `.md` and `.txt` files may lie beside `Main.py`. All together may ha
 | `Symbol` | The sign on the icon. It may be left out. |
 | `Color` | The colour of the icon. It may be left out. |
 
-Every extension has a plain piece of a puzzle as its icon. You choose its colour and the white sign on it; Pacific has the drawings.
+Every extension has a small right triangle as its icon. You choose its colour and the white sign that stands on it where there is room; Pacific has the drawings. The user can change the shape for all extensions in Icon Studio, under Folders & Files.
 
 - **Colours:** Blue, Red, Orange, Yellow, Green, Teal, Purple, Pink, Gray
-- **Signs:** Puzzle (no sign), Thermometer, Clock, Calendar, Cloud, Sun, Moon, Drop, Leaf, Bolt, Battery, Chart, Memory, Globe, Bell, Music, Camera, Folder, Document, List, Check, Star, Heart, Tag, Gamepad
+- **Signs:** None, Thermometer, Clock, Calendar, Cloud, Sun, Moon, Drop, Leaf, Bolt, Battery, Chart, Memory, Globe, Bell, Music, Camera, Folder, Document, List, Check, Star, Heart, Tag, Gamepad
 
 ### Permissions.plist
 

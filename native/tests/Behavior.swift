@@ -336,10 +336,10 @@ let maliciousIcons=IconSelection(["iconTheme":"../../etc","icon.finder":"https:/
     "icon.folder":"pk-lock","icon.stickies":"Tela-circle","icon.all.style":"circle,900,white,none,none","icon.style.finder":"circle,90,#ffffff,none,none",
     "icon.style.trash":"circle,90,white,none","icon.style.math":"rounded,90,white,none,none|","icon.style.portal":"circle,90,white,none,none"])
 precondition(maliciousIcons.preferences.isEmpty && maliciousIcons==IconSelection())
-precondition(IconRole.apps.count+IconRole.files.count==IconRole.allCases.count && IconRole.files.count==9 && IconRole.inSets.count==21)
-precondition(Set(IconRole.library).count==IconRole.library.count && IconRole.library.count==21*3+2+19+18+7)
+precondition(IconRole.apps.count+IconRole.files.count==IconRole.allCases.count && IconRole.files.count==10 && IconRole.inSets.count==21)
+precondition(Set(IconRole.library).count==IconRole.library.count && IconRole.library.count==21*3+2+19+18+7+5)
 precondition(IconCollection.finder.pictures().count==18 && IconCollection.apple.pictures().count==5)
-precondition(IconCollection.files.pictures().count==34 && IconCollection.apps.pictures().count==70)
+precondition(IconCollection.files.pictures().count==39 && IconCollection.apps.pictures().count==70)
 let metalFolders=["folder-metal-graphite","folder-metal-silver","folder-metal-midnight","folder-metal-pearl",
                   "folder-metal-weave","folder-metal-violet","folder-metal-copper"]
 precondition(IconCollection.files.pictures(matching:"metal")==metalFolders && IconCollection.apps.pictures(matching:"metal").isEmpty)
@@ -353,6 +353,12 @@ for pack in IconPack.allCases {
         precondition(choice.asset(.folder,system:pack)==name && IconRole.folder.thumbnails(current:name).contains(name))
     }
 }
+let shapes=IconRole.extensionShapes.map{$0.name}
+precondition(IconSelection().asset(.extensionFile,system:.tela)=="extension" && IconRole.extensionFile.thumbnails(current:"extension")==shapes)
+precondition(shapes.allSatisfy{ExtensionReport.Face.place(on:$0) != nil} && ExtensionReport.Face.place(on:"finder")==nil)
+precondition(IconCollection.files.pictures(matching:"extension circle")==["extension-circle"])
+precondition(IconSelection(["icon.extension":"extension-square","iconTheme":"Tela-circle"]).asset(.extensionFile,system:.whiteSur)=="extension-square")
+precondition(IconSelection(["icon.extension":"extension-Red"]).overrides.isEmpty)
 precondition(IconCollection.all.pictures(matching:"diagonal").count==8)
 precondition(IconCollection.finder.pictures(matching:" BLUE  glow ")==["finder-glow"])
 precondition(IconCollection.apple.pictures(matching:"finder").isEmpty)
@@ -770,7 +776,7 @@ do {
     let slider=["setting","Limit","Number","Limit","90","50","105","°C"],pick=["setting","Unit","Choice","Unit","°C","0","0","","°C","°F"]
     let full=ExtensionReport(head+[item,["permission","Show notifications","Says something."],slider,pick,["setting","Town","Text","Town","","0","0",""],
         ["folder","home:Documents","Documents","1"],["menu","42 °C"],["line","One"],["button","Again"],
-        ["found","k","B","","Downloads","problem","Info.plist is missing.","Puzzle","Gray"],["found","m","A","1.2","Downloads","update","","Sun","Teal"],
+        ["found","k","B","","Downloads","problem","Info.plist is missing.","None","Gray"],["found","m","A","1.2","Downloads","update","","Sun","Teal"],
         ["ask","n","A","1.2","1.1","1","Somebody","","Sun","Teal"],["file","Downloads/A.pax","Star","Pink"],["grant","Show notifications","","Says something.","0"],["grant","Load pages from a.example","It could send.","Loads.","1"],
         ["notice","4","A","Text"]])!
     precondition(full.serial==3 && full.said=="Hello" && full.items.count==1 && full.notices[0].serial==4)
@@ -790,10 +796,10 @@ do {
         head+[item,["setting","U","Choice","U","K","0","0","","°C"]],head+[item,["setting","S","Switch","S","yes","0","0",""]],head+[item,["setting","S","Other","S","1","0","0",""]],
         head+[["ask","","A","1","","0","","","",""]],head+[["ask","n","A","1","","0","","","",""],["ask","m","A","1","","0","","","",""]]]
     for rows in damaged {precondition(ExtensionReport(rows)==nil,"\(rows)")}
-    precondition(a.face.piece=="pax-Red" && a.face.sign=="control-clock" && full.files["Downloads/A.pax"]!.sign=="pk-star")
+    precondition(a.face.color=="Red" && a.face.sign=="control-clock" && full.files["Downloads/A.pax"]!.sign=="pk-star")
     // A name that isn't in the list never becomes the name of a file.
     let odd=ExtensionReport.Face("../../secret","../Blue")
-    precondition(odd.piece=="pax-Blue" && odd.sign.isEmpty)
+    precondition(odd.color=="Blue" && odd.sign.isEmpty)
     let long="Load pages from "+String(repeating:"a",count:60)+".example.com"
     for width in 8...90 {
         let lines=wrapped(long+" and more",width){$0.count}

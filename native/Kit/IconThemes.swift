@@ -19,6 +19,7 @@ public enum IconRole:String,CaseIterable,Sendable {
     // These have artwork of their own only. The sets don't cover them.
     case stickies,imagecapture,preview,player,activity,care,assistant,browser,steam,blender,mpv,citrix
     case photosApp="hybrid-photos",imagecaptureApp="hybrid-imagecapture",playerApp="hybrid-player",calculatorApp="hybrid-calculator"
+    case extensionFile="extension"
     case disksApp="hybrid-disks",keychainApp="hybrid-keychain",consoleApp="hybrid-console"
     public var title:String {
         switch self {
@@ -43,6 +44,7 @@ public enum IconRole:String,CaseIterable,Sendable {
         case .picturesFolder:return "Pictures"
         case .file:return "Document"
         case .trash:return "Trash"
+        case .extensionFile:return "Extension"
         case .stickies:return "Stickies"
         case .imagecapture:return "Image Capture"
         case .preview:return "Preview"
@@ -64,7 +66,7 @@ public enum IconRole:String,CaseIterable,Sendable {
         case .consoleApp:return "Console"
         }
     }
-    public static let files:[IconRole]=[.folder,.downloads,.desktop,.documents,.music,.videos,.picturesFolder,.file,.trash]
+    public static let files:[IconRole]=[.folder,.downloads,.desktop,.documents,.music,.videos,.picturesFolder,.file,.extensionFile,.trash]
     public static let apps:[IconRole]=allCases.filter{!files.contains($0)}
     /// The first 21 are drawn in every set.
     public static let inSets=Set(allCases.prefix(21))
@@ -89,8 +91,13 @@ public enum IconRole:String,CaseIterable,Sendable {
         ("folder-metal-midnight","Midnight Blue"),("folder-metal-pearl","Pearl White"),
         ("folder-metal-weave","Black Weave"),("folder-metal-violet","Frosted Violet"),
         ("folder-metal-copper","Copper")]
+    /// Each of them exists in every colour that an extension can have.
+    public static let extensionShapes:[(name:String,finish:String)]=[
+        ("extension","Right Triangle"),("extension-large","Large Triangle"),("extension-pointer","Pointing Right"),
+        ("extension-square","Square"),("extension-circle","Circle")]
     public var artwork:[String] {
         switch self {
+        case .extensionFile:return Self.extensionShapes.map{$0.name}
         case .folder:return Self.metalFolders.map{$0.name}+standardArtwork
         case .finder:return standardArtwork+Self.finderFaces.map{$0.name}
         default:return standardArtwork
@@ -102,7 +109,7 @@ public enum IconRole:String,CaseIterable,Sendable {
         return first.contains(current) ? first:Array(first.prefix(4))+[current]
     }
     /// Every picture an icon can wear.
-    public static let library:[String]=(metalFolders+finderFaces+appleMarks).map{$0.name}+allCases.flatMap{$0.standardArtwork}
+    public static let library:[String]=(metalFolders+finderFaces+appleMarks+extensionShapes.dropFirst()).map{$0.name}+allCases.flatMap{$0.standardArtwork}
     private static let known=Set(library)
     public static func artwork(named name:String,for role:IconRole)->String? {
         // Earlier versions stored the name of a set.
@@ -113,6 +120,7 @@ public enum IconRole:String,CaseIterable,Sendable {
         if let folder=metalFolders.first(where:{$0.name==name}) {return "Folder, "+folder.finish}
         if let face=finderFaces.first(where:{$0.name==name}) {return "Finder, "+face.finish}
         if let mark=appleMarks.first(where:{$0.name==name}) {return "Apple, "+mark.finish}
+        if let shape=extensionShapes.first(where:{$0.name==name}) {return "Extension, "+shape.finish}
         if name=="finder-smile" {return "Finder, Raised Eyebrow"}
         for pack in IconPack.allCases where name.hasPrefix("set-"+pack.rawValue+"-") {
             return (IconRole(rawValue:String(name.dropFirst(pack.rawValue.count+5)))?.title ?? "")+", "+pack.title

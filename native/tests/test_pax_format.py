@@ -130,7 +130,7 @@ class Format(unittest.TestCase):
 
     def test_looks(self):
         plain, chosen = self.made(), self.made(Symbol="Thermometer", Color="Orange")
-        self.assertEqual(pax.face(plain), ("Puzzle", "Blue"))
+        self.assertEqual(pax.face(plain), ("None", "Blue"))
         self.assertEqual(pax.face(chosen), ("Thermometer", "Orange"))
         for path in (plain, chosen):
             made = pax.read(path, "0.4.0", False)
@@ -143,7 +143,7 @@ class Format(unittest.TestCase):
 
     def test_looks_of_hostile_files(self):
         """Finder asks this before anybody has opened the file."""
-        usual = ("Puzzle", "Blue")
+        usual = ("None", "Blue")
         self.assertEqual(pax.face(self.made(Symbol=["Clock"], Color={"a": 1})), usual)
         chosen = self.made(Symbol="Clock", Color="Red")
         link = self.root/"link.pax"

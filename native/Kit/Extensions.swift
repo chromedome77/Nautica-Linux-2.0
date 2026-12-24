@@ -1,18 +1,29 @@
 /// What the service for extensions tells the desktop: one row for each fact, in the order in which it is shown.
 /// Nothing in here comes from an extension unchecked. The service has already shortened and cleaned every text.
 public struct ExtensionReport: Equatable {
-    /// How an extension looks: a piece of a puzzle in a colour, with a sign on it. All of them are drawings of Pacific's own.
+    /// How an extension looks: a colour and a sign. All of them are drawings of Pacific's own. The shape is chosen in Icon Studio.
     public struct Face: Equatable {
         public static let colors=["Blue","Red","Orange","Yellow","Green","Teal","Purple","Pink","Gray"]
-        public static let signs=["Puzzle":"","Thermometer":"pk-pax-thermometer","Clock":"control-clock","Calendar":"pk-pax-calendar",
+        public static let signs=["None":"","Thermometer":"pk-pax-thermometer","Clock":"control-clock","Calendar":"pk-pax-calendar",
             "Cloud":"control-cloud","Sun":"pk-pax-sun","Moon":"pk-moon","Drop":"pk-pax-drop","Leaf":"pk-leaf","Bolt":"pk-bolt","Battery":"control-battery",
             "Chart":"pk-pax-chart","Memory":"pk-pax-memory","Globe":"pk-pax-globe","Bell":"pk-pax-bell","Music":"pk-music","Camera":"pk-camera",
             "Folder":"pk-folder","Document":"pk-pax-document","List":"pk-list","Check":"pk-check","Star":"pk-star","Heart":"pk-heart",
             "Tag":"pk-tag","Gamepad":"pk-gamepad"]
-        public let piece:String,sign:String
+        public let color:String,sign:String
         public init(_ symbol:String="",_ color:String="") {
             sign=Self.signs[symbol] ?? ""
-            piece="pax-"+(Self.colors.contains(color) ? color:Self.colors[0])
+            self.color=Self.colors.contains(color) ? color:Self.colors[0]
+        }
+        /// Where the sign stands on a shape, in parts of 128: its middle and its size. Other pictures have none.
+        public static func place(on shape:String)->(x:Int,y:Int,size:Int)? {
+            switch shape {
+            case "extension":return (47,83,30)
+            case "extension-large":return (43,87,38)
+            case "extension-pointer":return (56,64,28)
+            case "extension-square":return (64,64,52)
+            case "extension-circle":return (64,64,48)
+            default:return nil
+            }
         }
     }
     public struct Permission: Equatable {public let title,reason:String}

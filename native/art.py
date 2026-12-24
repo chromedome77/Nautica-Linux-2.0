@@ -188,12 +188,19 @@ for name, path in {
     render("pk-"+name, f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="white" fill-rule="evenodd" d="{path}"/></svg>',96)
 
 
-# Extensions: one plain piece of a puzzle in one calm colour. The maker of an extension chooses the colour and one of the signs,
-# and the desktop puts them together, so it never has to open a picture that comes from a stranger.
-for color,fill in [
-    ("Red","d45b5a"), ("Orange","cc7434"), ("Yellow","b88a22"), ("Green","4a9a67"), ("Teal","3d95a0"),
-    ("Blue","4a86d8"), ("Purple","8f72cf"), ("Pink","c9649a"), ("Gray","7b7f8a")]:
-    render("pax-"+color,f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="#{fill}" d="M16 10H40A10 10 0 0 1 50 20V25.6A7 7 0 1 1 50 38.4V44A10 10 0 0 1 40 54H16A10 10 0 0 1 6 44V20A10 10 0 0 1 16 10Z"/></svg>''',144)
+# Extensions: one plain shape in one calm colour. The maker of an extension chooses the colour and one of the signs, and the
+# person chooses the shape for all of them in Icon Studio. The desktop puts them together, so it never opens a picture that
+# comes from a stranger. The names are those of IconRole.extensionShapes.
+for shape,path in {
+    "":"M17.12 17.12A3 3 0 0 0 12 19.24V49A3 3 0 0 0 15 52H44.76A3 3 0 0 0 46.88 46.88Z",
+    "-large":"M12.97 12.97A3.5 3.5 0 0 0 7 15.45V53.5A3.5 3.5 0 0 0 10.5 57H48.55A3.5 3.5 0 0 0 51.03 51.03Z",
+    "-pointer":"M18 17.41A3 3 0 0 1 22.59 14.87L45.93 29.46A3 3 0 0 1 45.93 34.54L22.59 49.13A3 3 0 0 1 18 46.59Z",
+    "-square":"M20 11H44A9 9 0 0 1 53 20V44A9 9 0 0 1 44 53H20A9 9 0 0 1 11 44V20A9 9 0 0 1 20 11Z",
+    "-circle":"M32 10A22 22 0 1 1 31.99 10Z"}.items():
+    for color,fill in [("","4a86d8"),
+        ("-Blue","4a86d8"), ("-Red","d45b5a"), ("-Orange","cc7434"), ("-Yellow","b88a22"), ("-Green","4a9a67"),
+        ("-Teal","3d95a0"), ("-Purple","8f72cf"), ("-Pink","c9649a"), ("-Gray","7b7f8a")]:
+        render("extension"+shape+color,f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="#{fill}" d="{path}"/></svg>',144)
 for name,body in {
     "thermometer":line("M9 5A3 3 0 0 1 15 5V12.6A5 5 0 1 1 9 12.6Z")+line("M12 9V16")+solid("M12 13.9A2.7 2.7 0 1 1 11.99 13.9Z"),
     "calendar":'<rect x="3" y="4.5" width="18" height="16.5" rx="3"/>'+line("M8 2.5V6M16 2.5V6")+solid("M3 7Q3 4.5 6 4.5H18Q21 4.5 21 7V10.5H3ZM7 13H10V16H7ZM14 13H17V16H14Z"),

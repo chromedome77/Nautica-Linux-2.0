@@ -542,7 +542,7 @@ final class Renderer {
         if let worn=desktopIconsStyle[name] {face(worn,x,y,size,color,alpha,dark:dark)}
         else {picture(name,x,y,size,color,alpha)}
     }
-    /// The icon of a role in its style. Only the 40 roles have one, never a sign or a control.
+    /// The icon of a role in its style. Only the roles have one, never a sign or a control.
     func face(_ worn:IconFace,_ x:Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1,dark night:Bool) {
         let s=worn.finish.style(dark:night)
         guard s != IconStyle(),rotation.w==0,let uv=tile(worn.asset) else {picture(worn.asset,x,y,size,color,alpha);return}

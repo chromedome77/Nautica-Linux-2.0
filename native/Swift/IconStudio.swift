@@ -83,6 +83,12 @@ private func pick(_ role:IconRole) {
     if forAll {forAll=false}
     reveal();dirty()
 }
+/// From a page that shows this kind of icon.
+func openIcons(for role:IconRole) {
+    openPage("iconpreview")
+    if IconRole.files.contains(role) != showFiles {switchTab(!showFiles)}
+    pick(role)
+}
 private func reveal() {
     guard let frame=windowBox("iconpreview"),let i=roles.firstIndex(of:selectedRole) else {return}
     let l=IconStudioLayout(frame),cell=l.cell(i,scroll:gridOffset),area=l.grid

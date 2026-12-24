@@ -21,7 +21,7 @@ HOST = r"(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z
 PRIVATE = ("local", "localhost", "internal", "lan", "home", "arpa", "test", "invalid", "onion")
 KINDS = ("Switch", "Number", "Choice", "Text")
 # How it looks. The desktop has a drawing for each of these and never opens a picture that comes with an extension.
-SYMBOLS = ("Puzzle", "Thermometer", "Clock", "Calendar", "Cloud", "Sun", "Moon", "Drop", "Leaf", "Bolt", "Battery", "Chart", "Memory",
+SYMBOLS = ("None", "Thermometer", "Clock", "Calendar", "Cloud", "Sun", "Moon", "Drop", "Leaf", "Bolt", "Battery", "Chart", "Memory",
            "Globe", "Bell", "Music", "Camera", "Folder", "Document", "List", "Check", "Star", "Heart", "Tag", "Gamepad")
 COLORS = ("Blue", "Red", "Orange", "Yellow", "Green", "Teal", "Purple", "Pink", "Gray")
 

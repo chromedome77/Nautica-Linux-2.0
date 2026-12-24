@@ -100,11 +100,14 @@ func extensionMenu() {
 // MARK: System Settings > Extensions
 
 private var alarm:Int {dark ? 0xfc6e67:0xc72b26}
-/// The sign sits in the middle of the square, which is a little to the left of the middle of the picture.
+/// The shape and the style that were chosen for extensions in Icon Studio, in the colour of this one.
 private func emblem(_ face:ExtensionReport.Face,_ x:Int,_ y:Int,_ size:Int) {
-    gpu.picture(face.piece,x,y,size)
-    let sign=size*28/64
-    if !face.sign.isEmpty && sign>=9 {gpu.picture(face.sign,x-size*4/64,y,sign)}
+    let worn=desktopIconsStyle["extension"] ?? IconFace(asset:"extension",finish:IconFinish())
+    guard let place=ExtensionReport.Face.place(on:worn.asset) else {gpu.face(worn,x,y,size,dark:dark);return}
+    gpu.face(IconFace(asset:worn.asset+"-"+face.color,finish:worn.finish),x,y,size,dark:dark)
+    let style=worn.finish.style(dark:dark),side=size*style.size/100,sign=side*place.size/128
+    guard !face.sign.isEmpty && sign>=9 else {return}
+    gpu.picture(face.sign,x+side*(place.x-64)/128,y+side*(place.y-64)/128,sign,["white","silver"].contains(style.tint) ? 0x3a3b42:0xffffff)
 }
 func extensionIcon(_ key:String,_ x:Int,_ y:Int,_ size:Int) {
     emblem(report?.files[String(key.dropFirst(6))] ?? ExtensionReport.Face(),x,y,size)
@@ -139,7 +142,8 @@ func extensionSections()->[PrefSection] {
         if offer.usable {smallButton(Box(r.right-109,r.cy-13,96,26),offer.label){tell("ask",offer.key)}}
     }}
     return [("Installed",installed.isEmpty ? [readout("No extensions yet","")]:installed),
-            ("Ready to Install",offers+[prefAction("Looks in Downloads, Desktop and Documents","Look Again"){tell("list")}])]
+            ("Ready to Install",offers+[prefAction("Looks in Downloads, Desktop and Documents","Look Again"){tell("list")}]),
+            ("Icons",[prefAction("Shape and style for all extensions","Icon Studio…"){openIcons(for:.extensionFile)}])]
 }
 
 /// Rows of different heights, because reasons and warnings are shown in full.

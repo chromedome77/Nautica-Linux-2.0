@@ -40,7 +40,7 @@ for view in info.PacificViews {
 guard Set(["files","settings","care","player","terminal","activity","textedit","stickies"]).isSubset(of:ids)
       else {fail("Incomplete desktop")}
 for name in IconRole.library {check(library+"/icons/"+name+".png")}
-for name in ExtensionReport.Face.colors.map({"pax-"+$0})+ExtensionReport.Face.signs.values.filter({!$0.isEmpty}) {check(library+"/icons/"+name+".png")}
+for name in IconRole.extensionShapes.flatMap({s in ExtensionReport.Face.colors.map{s.name+"-"+$0}})+ExtensionReport.Face.signs.values.filter({!$0.isEmpty}) {check(library+"/icons/"+name+".png")}
 for part in ["Kit/libPacificNativeKit.a","Kit/PacificNativeKit.swiftmodule","icons/panes.tsv","icons/characters.tsv",
              "labwc/rc.xml","labwc/autostart","labwc/environment","labwc/menu.xml","labwc/shutdown",
              "terminal_service.py","toolchain.py","gnome_desktop.py","GnomeDisplay.so",
