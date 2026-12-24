@@ -434,6 +434,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if scrollMenu(a>0 ? 1:-1) {return}
         if overlay=="displayActions" {scrollDisplayMenu(a>0 ? 1:-1);return}
         if asking {return}
+        if overlay=="extensionAsk" {scrollExtensionQuestion(a>0 ? 1:-1);return}
         if overlay=="writing" || (overlay.isEmpty && page=="assistant") {scrollAssistant(a>0 ? 3:-3);return}
         if showingOverview {return}
         if overlay=="quick" {quickScroll=max(0,min(quickMax,quickScroll+(a>0 ? 3:-3)));dirty();return}
@@ -489,9 +490,10 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 19:receivePlayer();dirty()
     case 21:receiveCamera();dirty()
     case 22:receivePreview();dirty()
+    case 23:receiveExtensions()
     case 20:terminalReply(x,y);dirty()
     case 9:if !asking {exitAfterSaving()}
-    case 7: pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift()
+    case 7: pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift()
     case 8:
         guard !asking && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
         if overlay=="writing" {return}
@@ -527,7 +529,7 @@ func draw() {
     gpu.flush(width,height)
 }
 private func drawDesktop() {
-    activityTick();applicationTick();assistantTick()
+    activityTick();applicationTick();assistantTick();extensionTick()
     readConditions()
     collectStickies();keepDrafts()
     let previous=gpu.wallpaperID
@@ -574,6 +576,7 @@ setup()
 restoreDrafts()
 applicationRequest("list")
 receivePatchReview()
+receiveExtensions()
 while wait_for_events() != 0 { draw() }
 
 endTerminal();collectStickies();keepDrafts(now:true);nativePrefs.finish();finishCapture()

@@ -188,6 +188,25 @@ for name, path in {
     render("pk-"+name, f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="white" fill-rule="evenodd" d="{path}"/></svg>',96)
 
 
+# Extensions: one plain piece of a puzzle in one calm colour. The maker of an extension chooses the colour and one of the signs,
+# and the desktop puts them together, so it never has to open a picture that comes from a stranger.
+for color,fill in [
+    ("Red","d45b5a"), ("Orange","cc7434"), ("Yellow","b88a22"), ("Green","4a9a67"), ("Teal","3d95a0"),
+    ("Blue","4a86d8"), ("Purple","8f72cf"), ("Pink","c9649a"), ("Gray","7b7f8a")]:
+    render("pax-"+color,f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="#{fill}" d="M16 10H40A10 10 0 0 1 50 20V25.6A7 7 0 1 1 50 38.4V44A10 10 0 0 1 40 54H16A10 10 0 0 1 6 44V20A10 10 0 0 1 16 10Z"/></svg>''',144)
+for name,body in {
+    "thermometer":line("M9 5A3 3 0 0 1 15 5V12.6A5 5 0 1 1 9 12.6Z")+line("M12 9V16")+solid("M12 13.9A2.7 2.7 0 1 1 11.99 13.9Z"),
+    "calendar":'<rect x="3" y="4.5" width="18" height="16.5" rx="3"/>'+line("M8 2.5V6M16 2.5V6")+solid("M3 7Q3 4.5 6 4.5H18Q21 4.5 21 7V10.5H3ZM7 13H10V16H7ZM14 13H17V16H14Z"),
+    "sun":solid("M12 6.8A5.2 5.2 0 1 1 11.99 6.8Z")+line("M12 1.6V3.4M12 20.6V22.4M1.6 12H3.4M20.6 12H22.4M4.7 4.7L5.9 5.9M18.1 18.1L19.3 19.3M4.7 19.3L5.9 18.1M18.1 5.9L19.3 4.7"),
+    "drop":solid("M12 1.5C8.5 7 4.8 11 4.8 15.2A7.2 7.2 0 0 0 19.2 15.2C19.2 11 15.5 7 12 1.5Z"),
+    "chart":''.join(f'<rect x="{x}" y="{y}" width="5" height="{21-y}" rx="1.4" fill="white" stroke="none"/>' for x,y in ((2.5,13),(9.5,8),(16.5,3))),
+    "memory":'<path fill="white" stroke="none" fill-rule="evenodd" d="M8 5.5H16Q18.5 5.5 18.5 8V16Q18.5 18.5 16 18.5H8Q5.5 18.5 5.5 16V8Q5.5 5.5 8 5.5ZM9.5 9.5V14.5H14.5V9.5Z"/>'+line("M9 2.4V5M15 2.4V5M9 19V21.6M15 19V21.6M2.4 9H5M2.4 15H5M19 9H21.6M19 15H21.6"),
+    "globe":circle(12,12,9.6)+line("M2.6 12H21.4M12 2.4C7.4 7 7.4 17 12 21.6C16.6 17 16.6 7 12 2.4"),
+    "bell":solid("M12 2A6.4 6.4 0 0 1 18.4 8.4V12.6L20.6 16.4Q21 17.8 19.6 17.8H4.4Q3 17.8 3.4 16.4L5.6 12.6V8.4A6.4 6.4 0 0 1 12 2ZM9 19.4H15A3 3 0 0 1 9 19.4Z"),
+    "document":'<path fill="white" stroke="none" fill-rule="evenodd" d="M6.5 1.8H13.6L19.5 7.7V20Q19.5 22.2 17.3 22.2H6.5Q4.5 22.2 4.5 20V4Q4.5 1.8 6.5 1.8ZM8 11.4V13.2H16V11.4ZM8 15.6V17.4H16V15.6Z"/>'
+}.items():
+    mask("pk-pax-"+name,body)
+
 mask("pk-ethernet",line("M5 5L1.5 12 5 19M19 5L22.5 12 19 19")+solid("M6 11h2v2H6zM11 11h2v2h-2zM16 11h2v2h-2z"))
 mask("pref-network",circle(12,12,10)+line("M2 12h20M4 6.3Q12 9 20 6.3M4 17.7Q12 15 20 17.7M12 2C5.4 5 5.4 19 12 22C18.6 19 18.6 5 12 2M12 2V22"))
 mask("pref-wifi",solid("M.5 7.4Q12 -2 23.5 7.4L21 10Q12 2.6 3 10ZM5 12Q12 6.1 19 12L16.6 14.7Q12 10.9 7.4 14.7ZM9 16.5Q12 13.8 15 16.5L12 20Z"))

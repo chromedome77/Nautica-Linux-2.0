@@ -210,14 +210,19 @@ class Box:
         code = self.process.poll()
         if not code:
             return ""
+        ask = [trusted("/usr/bin/systemctl"), "--user", "show", "-p", "Result,ActiveState", self.unit]
+        killed = code in (-signal.SIGKILL, 128+signal.SIGKILL)
         try:
-            told = subprocess.run([trusted("/usr/bin/systemctl"), "--user", "show", "-p", "Result", "--value", self.unit],
-                                  capture_output=True, text=True, timeout=2, env=surroundings()).stdout.strip()
+            for _ in range(10):                  # after a kill, the service manager may need a moment to notice why
+                told = subprocess.run(ask, capture_output=True, text=True, timeout=2, env=surroundings()).stdout
+                if not killed or "oom-kill" in told or "ActiveState=active" not in told:
+                    break
+                time.sleep(0.03)
             subprocess.run([trusted("/usr/bin/systemctl"), "--user", "reset-failed", self.unit], stdin=subprocess.DEVNULL,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2, env=surroundings())
         except (OSError, subprocess.SubprocessError):
             told = ""
-        if told == "oom-kill":
+        if "Result=oom-kill" in told:
             return f"It needed more than {MEMORY} MB of memory"
         words = self.listen().strip().splitlines()
         if words and words[-1].startswith(("bwrap:", "Failed to")):

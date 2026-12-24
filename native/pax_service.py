@@ -34,6 +34,20 @@ CHIPS = {"coretemp": "processor", "k10temp": "processor", "zenpower": "processor
          "amdgpu": "graphics", "nouveau": "graphics", "i915": "graphics", "xe": "graphics", "nvme": "disk", "drivetemp": "disk"}
 
 
+def looks(extension):
+    return (extension.symbol, extension.color) if extension else (pax.SYMBOLS[0], "Gray")
+
+
+def line(row):
+    """One row for the desktop, which reads lines of 2048 bytes. Every field stays, and if there is too much, the longest one
+    gets shorter. What the user agrees to is never that long: the format allows five addresses of 100 characters each."""
+    fields = [pax.clean(value, 600).encode() for value in row]
+    while (over := sum(map(len, fields))+len(fields)-1900) > 0:
+        longest = max(range(len(fields)), key=lambda n: len(fields[n]))
+        fields[longest] = fields[longest][:-over].decode("utf-8", "ignore").encode()
+    return b"\t".join(fields).decode()
+
+
 class Refused(Exception):
     def __init__(self, kind, text):
         super().__init__(text)
@@ -135,7 +149,7 @@ class Service:
         self.start_box = start
         self.store = Store(self.home, self.pacific)
         self.running, self.crashes, self.again, self.ended = {}, {}, {}, {}
-        self.found, self.ticket, self.watching = {}, None, False
+        self.found, self.faces, self.looked, self.ticket, self.watching = {}, {}, 0, None, False
         self.notices, self.serial, self.said = deque(maxlen=5), 0, (0, "")
         self.state, self.trouble = "ready", ""
         self.written, self.write_at, self.save_at, self.last = None, 0, 0, 0
@@ -462,7 +476,8 @@ class Service:
 
     def note(self, name, title, text):
         self.serial += 1
-        self.notices.append((self.serial, name+(": "+title if title else ""), text))
+        # The name stands alone, so everybody can see who is speaking.
+        self.notices.append((self.serial, name, " – ".join(filter(None, (title, text)))))
         self.changed(0)
 
     # -------------------------------------------------------------- what the desktop asks for
@@ -486,8 +501,8 @@ class Service:
     def request(self, verb, *more):
         actions = {"list": self.look, "watch": self.watch, "ask": self.ask, "open": self.open_file, "cancel": self.cancel,
                    "confirm": self.confirm, "on": self.turn_on, "off": self.turn_off, "set": self.set, "folder": self.choose,
-                   "restore": self.restore, "remove": self.remove, "button": self.press}
-        if self.state != "ready" and verb not in ("list", "watch"):
+                   "restore": self.restore, "remove": self.remove, "button": self.press, "files": self.files}
+        if self.state != "ready" and verb not in ("list", "watch", "files"):
             return self.say(self.trouble)
         actions[verb](*more)
 
@@ -530,8 +545,8 @@ class Service:
     def ask(self, key):
         self.offer(self.found[key][0])
 
-    def open_file(self, path):
-        """From Finder, which only knows Pacific-Native's own folders."""
+    def own(self, path):
+        """A name from Finder, which only knows Pacific-Native's own folders."""
         parts = path.split("/")
         if len(parts) < 2 or not parts[-1].lower().endswith(".pax") or any(not p or p.startswith(".") for p in parts):
             raise ValueError("That isn't an extension.")
@@ -539,7 +554,29 @@ class Service:
         target = root.joinpath(*parts)
         if target.parent.resolve() != root.resolve().joinpath(*parts[:-1]):
             raise ValueError("That isn't an extension.")
-        self.offer(target)
+        return target
+
+    def open_file(self, path):
+        self.offer(self.own(path))
+
+    def files(self, *paths):
+        """Finder shows these and would like to know how they look."""
+        self.looked += 1
+        turn = self.looked
+        def work():
+            found, end = {}, time.monotonic()+3
+            for path in paths[:60]:
+                try:
+                    if time.monotonic() < end:
+                        found[path] = pax.face(self.own(path))
+                except (OSError, ValueError):
+                    pass
+            return found
+        def done(result):
+            if turn == self.looked:              # a later question may have been answered first
+                self.faces = result if isinstance(result, dict) else {}
+                self.changed(0)
+        self.later(work, done)
 
     def offer(self, path):
         def done(result):
@@ -649,7 +686,7 @@ class Service:
             yield ("extension", identifier, now["Name"], now["Version"], state, self.ended.get(identifier) or item["Note"],
                    *use, before["Version"] if before else "", "1" if extension and extension.login else "0",
                    extension.description if extension else "", extension.author if extension else "",
-                   "paused" if runner and runner.box.paused else "")
+                   "paused" if runner and runner.box.paused else "", *looks(extension))
             if not extension:
                 continue
             for permission in extension.permissions:
@@ -671,7 +708,7 @@ class Service:
                     yield "button", text
         for key, (path, label, made) in self.found.items():
             if isinstance(made, pax.Problems):
-                yield "found", key, pax.clean(path.name, 60), "", label, "problem", made.found[0]
+                yield "found", key, pax.clean(path.name, 60), "", label, "problem", made.found[0], *looks(None)
                 continue
             item = self.store.items.get(made.identifier)
             if item and item["Current"] == made.digest:
@@ -679,23 +716,23 @@ class Service:
             action = "install"
             if item:
                 action = "update" if pax.number(made.version) > pax.number(item["Versions"][item["Current"]]["Version"]) else "replace"
-            yield "found", key, made.name, made.version, label, action, made.description
+            yield "found", key, made.name, made.version, label, action, made.description, *looks(made)
         if self.ticket:
             nonce, made, _ = self.ticket
             item = self.store.items.get(made.identifier)
             old = item["Versions"][item["Current"]] if item else None
             yield ("ask", nonce, made.name, made.version, old["Version"] if old else "", "1" if made.login else "0",
-                   made.author, made.description)
+                   made.author, made.description, *looks(made))
             for permission in made.permissions:
                 new = bool(old) and not permission.grants <= set(old["Allowed"])
                 yield "grant", *permission.words, permission.reason, "1" if new else "0"
+        for path, face in self.faces.items():
+            yield "file", path, *face
         for number, title, text in self.notices:
             yield "notice", number, title, text
 
     def text(self):
-        # Every field is one clean line already, except for those that come from file names or the system.
-        rows = ("\t".join(pax.clean(value, 400) for value in row).encode() for row in self.rows())
-        return "".join(row[:1900].decode("utf-8", "ignore")+"\n" for row in rows)      # the desktop reads lines of 2048 bytes
+        return "".join(line(row)+"\n" for row in self.rows())
 
     def write(self):
         self.write_at, self.last = 0, time.monotonic()

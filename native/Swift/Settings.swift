@@ -87,7 +87,7 @@ func paneMatches(_ row:[String])->Bool {
                  "bluetooth":"devices bluetooth paired wireless","energy":"power lock battery","privacy":"recent files firewall security",
                  "games":"gaming steam vulkan gamemode drivers","keyboard":"repeat layout shortcuts delay input",
                  "mouse":"natural scrolling swap pointer buttons click","screenshots":"capture timer pictures save",
-                 "sound":"audio speaker headset microphone input output volume mute alert effects feedback","extensions":"modules widgets control center",
+                 "sound":"audio speaker headset microphone input output volume mute alert effects feedback","extensions":"modules widgets control center pax add-ons helpers permissions temperature",
                  "login":"autostart startup open login","appearance":"accent color dark light theme icons icon studio preview looks","menubar":"clock control center",
                  "datetime":"clock zone time","users":"local accounts","language":"week temperature region locale","update":"packages version updates",
                  "notifications":"focus do not disturb notification center message buttons banners position", "about":"system report hardware processor model lumenos memory", "displays":"display monitor refresh rate resolution rotation scale night shift","storage":"disk space capacity available trash documents", "firewall":"ufw network ports rules incoming connections block allow ssh",
@@ -166,6 +166,7 @@ func preferences(_ b:Box) {
     if pane=="wallpaper" {gallery(right);return}
     if pane=="firewall" {firewallPane(right);return}
     if ["network","wifi","vpn"].contains(pane) {networkPane(right);return}
+    if pane=="extensions" && extensionDetails(right) {return}
     extraPane(right,label)
 }
 func appearanceChoices(_ right:Box) {

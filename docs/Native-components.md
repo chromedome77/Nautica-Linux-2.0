@@ -13,7 +13,7 @@ Cocoa, AppKit, Argon and Nix are unnecessary for this desktop. They remain separ
 | Linux desktop | A separate local GNOME Shell window offers Firefox, GNOME Terminal and Files with account access. Its GTK viewer and GNOME apps run outside the Swift process. |
 | pacifickit | [PacificNativeKit](../native/Kit/) supplies layout, input, preferences, menus, widgets, workspace and application models. |
 | pacificpilot, plugins | [Swift Pilot](../native/Pilot.swift) starts a private headless Wayland desktop and checks a rendered frame. The full remote input and agent plugins remain separate. |
-| extensions | [Workspace](../native/Kit/Workspace.swift) and the [broker](../native/broker.py) handle file access. No third-party extension loader is included. |
+| extensions | [Workspace](../native/Kit/Workspace.swift) and the [broker](../native/broker.py) handle file access. `.pax` extensions run outside the Swift process, each in [a sandbox](../native/pax_box.py) with checked permissions, and are managed in System Settings. The [guide](../native/Extensions.md) covers use, making one and the limits. |
 | menus | [Native menus](../native/Swift/Menus.swift) and [context menus](../native/Swift/ContextMenus.swift) use built-in actions. GTK and Firefox menu import is excluded. |
 | glass, gpu | [Glass](../native/Swift/Glass.swift) and the [renderer](../native/Swift/Renderer.swift) use OpenGL ES and a [C bridge](../native/Swift/Bridge.c). CUDA is optional and only for Preview's colours. |
 | shell, compositor | [Arch recipe](../native/PKGBUILD), [session entry](../native/pacific-native-session.desktop) and [Wayland bindings](../native/labwc/rc.xml). Uses the Arch Labwc package. The Hybrid SceneFX patches are separate. |

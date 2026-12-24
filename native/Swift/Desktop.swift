@@ -184,6 +184,7 @@ func topBar() {
             gpu.icon("control-"+key,b.cx,15,18,barInk)
         } else {symbol(glyph,b.cx,15,18,barInk)}
     }
+    extensionBar(from:x,to:right)
 }
 func launchpad() {
     button(full){overlay=""; clearInput()}
@@ -259,6 +260,9 @@ func drawOverlay() {
     case "options":folderOptions();return
     case "server":serverPanel();return
     case "info":fileInfo();return
+    case "extensionAsk":extensionQuestion();return
+    case "extensionMenu":extensionMenu();return
+    case "extensionChoice":extensionChoices();return
     default:break
     }
     if current=="widget" {menuWidget();return}

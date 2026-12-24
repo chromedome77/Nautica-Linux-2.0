@@ -109,6 +109,63 @@ class Base(unittest.TestCase):
         return self.service.store.items["org.example.sample"]
 
 
+
+class Places(Base):
+    def test_the_desktops_own_files_are_never_offered(self):
+        own = self.home/".local/share/pacific-native"
+        for name in ("Documents", "Preferences", "Unsaved", "Trash", "Later"):
+            (own/name).mkdir(parents=True)
+        for name in ("Pictures", "Trash", "bin", ".ssh", "Desktop"):
+            (self.home/name).mkdir()
+        self.assertEqual(set(self.service.store.places(True)), {"home:Pictures", "home:Trash", "native:Documents"})
+        self.assertEqual(set(self.service.store.places()), {"home:Pictures", "home:Trash", "home:Desktop", "native:Documents"})
+        self.install(permissions={"Folders": {"Reason": "Sorts your files.", "Access": "ReadWrite"}})
+        self.ask("folder", "org.example.sample", "add", "native:Preferences")
+        self.assertEqual(self.item()["Folders"], [])
+
+
+class Looks(Base):
+    def test_finder_only_learns_about_its_own_files(self):
+        downloads = self.home/".local/share/pacific-native/Downloads"
+        downloads.mkdir(parents=True)
+        make(downloads, name="A.pax", Symbol="Sun", Color="Teal")
+        make(self.home, name="B.pax", Symbol="Moon", Color="Red")
+        (downloads/"Up").symlink_to(self.home)
+        self.ask("files", "Downloads/A.pax", "Downloads/Up/B.pax", "../../../B.pax", "/etc/passwd", "Downloads/../A.pax", "Downloads/None.txt")
+        self.turn(lambda: self.service.faces, 3)
+        self.assertEqual(self.rows("file"), [["Downloads/A.pax", "Sun", "Teal"]])
+        self.assertFalse(FakeBox.made)
+        self.ask("files")
+        self.turn(lambda: not self.service.faces, 3)
+        self.assertEqual(self.rows("file"), [])
+
+
+class Longest(Base):
+    def test_nothing_that_is_agreed_to_is_cut_off(self):
+        """The longest texts that the format allows, in letters of four bytes."""
+        hosts = [f"{n}{'a'*60}.{'b'*30}.example"[:100].strip(".") for n in range(5)]
+        hosts = [host+"x"*(100-len(host)) for host in hosts]
+        wide = "\U00020000"
+        permissions = {"Network": {"Reason": wide*160, "Hosts": hosts}, "Folders": {"Reason": wide*160, "Access": "ReadWrite"},
+                       "Notifications": wide*160}
+        settings = [{"Key": "K"+"k"*31, "Title": wide*60, "Type": "Choice", "Default": f"{wide*39}0", "Choices": [f"{wide*39}{n}" for n in range(8)]}]
+        path = make(self.sources, permissions=permissions, settings=settings, Name=wide*40, Description=wide*160, Author=wide*60)
+        asked = self.offer(path)
+        self.assertTrue(asked, self.service.said)
+        grants = self.rows("grant")
+        self.assertEqual(len(grants), 3)
+        self.assertTrue(all(len(row) == 4 and row[2] == wide*160 for row in grants))
+        self.assertTrue(any(row[0].endswith(", ".join(hosts)) for row in grants))
+        self.ask("confirm", asked[0][0])
+        (self.home/"Downloads").mkdir()
+        self.item()["Note"] = wide*260
+        rows = [row.split("\t") for row in self.service.text().splitlines()]
+        self.assertLess(max(len("\t".join(row).encode()) for row in rows), 2000)
+        self.assertEqual({row[0]: len(row) for row in rows}, {"state": 3, "say": 3, "extension": 15, "permission": 3, "setting": 16, "folder": 4})
+        setting = next(row for row in rows if row[0] == "setting")
+        self.assertIn(setting[4], setting[8:])
+
+
 class Consent(Base):
     def test_nothing_runs_before_the_answer(self):
         path = make(self.sources, permissions={"Sensors": "Reads the temperature."})
@@ -252,7 +309,7 @@ class Wishes(Base):
             self.turn(seconds=0.03)
             answers.append(box.hear().get("error"))
         self.assertEqual(answers, [None, None, None, "often", "often"])
-        self.assertEqual(self.rows("notice")[0][1:], ["Sample: Hot", "Very"])
+        self.assertEqual(self.rows("notice")[0][1:], ["Sample", "Hot – Very"])
 
     def test_a_flood_waits_and_nonsense_is_refused(self):
         box = self.install()

@@ -21,6 +21,7 @@ func setTag(_ key:String,_ color:String) {
     }
 }
 func itemIcon(_ key:String,_ fallback:String,_ x:Int,_ y:Int,_ size:Int) {
+    if isExtension(key) {extensionIcon(key,x,y,size);return}
     if let index=localPhotos[key],size>=20,!on("noPreview"),gpu.localThumbnail(index,photoPath(key),x,y,size) {return}
     let name=on("noTagTint") ? nil:itemTags[key]?.tint
     let mark=folderSymbols[key]

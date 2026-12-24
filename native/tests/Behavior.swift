@@ -763,3 +763,43 @@ for area in [Box(34,64,1212,540),Box(34,64,650,250),Box(34,64,3772,1960)] {
     }
 }
 print("Hot corners and the window overview passed.")
+
+do {
+    let head=[["state","ready",""],["say","3","Hello"]]
+    let item=["extension","org.example.a","A","1.1","running","","2","6","1.0","1","What it does.","Somebody","","Clock","Red"]
+    let slider=["setting","Limit","Number","Limit","90","50","105","°C"],pick=["setting","Unit","Choice","Unit","°C","0","0","","°C","°F"]
+    let full=ExtensionReport(head+[item,["permission","Show notifications","Says something."],slider,pick,["setting","Town","Text","Town","","0","0",""],
+        ["folder","home:Documents","Documents","1"],["menu","42 °C"],["line","One"],["button","Again"],
+        ["found","k","B","","Downloads","problem","Info.plist is missing.","Puzzle","Gray"],["found","m","A","1.2","Downloads","update","","Sun","Teal"],
+        ["ask","n","A","1.2","1.1","1","Somebody","","Sun","Teal"],["file","Downloads/A.pax","Star","Pink"],["grant","Show notifications","","Says something.","0"],["grant","Load pages from a.example","It could send.","Loads.","1"],
+        ["notice","4","A","Text"]])!
+    precondition(full.serial==3 && full.said=="Hello" && full.items.count==1 && full.notices[0].serial==4)
+    let a=full.items[0]
+    precondition(a.on && a.atLogin && a.previous=="1.0" && a.menu=="42 °C" && a.lines==["One"] && a.buttons==["Again"] && a.folders[0].shared)
+    precondition(a.settings.map{$0.kind}==["Number","Choice","Text"] && a.settings[1].choices==["°C","°F"])
+    precondition(a.summary=="Version 1.1  ·  2% of a processor core  ·  6 MB")
+    precondition(!full.offers[0].usable && full.offers[1].label=="Update…")
+    // What is new comes first, and the title says that this is a change.
+    precondition(full.question!.ordered.map{$0.new}==[true,false] && full.question!.title=="Change “A” from 1.1 to 1.2?" && full.question!.wants.contains("more"))
+    precondition(full != ExtensionReport(head)! && ExtensionReport(head)==ExtensionReport(head))
+    // Nothing is used of a list that isn't what the service writes.
+    var short=item;short.removeLast()
+    var state=item;state[4]="maybe"
+    let damaged:[[[String]]]=[[],[["say","1",""]],[["state","fine",""]],head+[short],head+[state],head+[slider],head+[["menu","x"]],head+[["grant","a","b","c","1"]],
+        head+[["unknown"]],head+[["say","-1",""]],head+[item,["setting","L","Number","L","200","50","105",""]],head+[item,["setting","L","Number","L","5","5","5",""]],
+        head+[item,["setting","U","Choice","U","K","0","0","","°C"]],head+[item,["setting","S","Switch","S","yes","0","0",""]],head+[item,["setting","S","Other","S","1","0","0",""]],
+        head+[["ask","","A","1","","0","","","",""]],head+[["ask","n","A","1","","0","","","",""],["ask","m","A","1","","0","","","",""]]]
+    for rows in damaged {precondition(ExtensionReport(rows)==nil,"\(rows)")}
+    precondition(a.face.piece=="pax-Red" && a.face.sign=="control-clock" && full.files["Downloads/A.pax"]!.sign=="pk-star")
+    // A name that isn't in the list never becomes the name of a file.
+    let odd=ExtensionReport.Face("../../secret","../Blue")
+    precondition(odd.piece=="pax-Blue" && odd.sign.isEmpty)
+    let long="Load pages from "+String(repeating:"a",count:60)+".example.com"
+    for width in 8...90 {
+        let lines=wrapped(long+" and more",width){$0.count}
+        precondition(lines.allSatisfy{$0.count<=width && !$0.isEmpty})
+        precondition(lines.joined().filter{$0 != " "}==(long+" and more").filter{$0 != " "},"nothing is cut off")
+    }
+    precondition(wrapped("",10){$0.count}.isEmpty)
+    print("Passed extensions: the list, damaged rows, new permissions first and text that is never cut off.")
+}

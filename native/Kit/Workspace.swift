@@ -78,7 +78,8 @@ public final class NativeVolume {
         guard fstatat(fd,name,&meta,AT_SYMLINK_NOFOLLOW)==0 else {return nil}
         let folder=meta.st_mode & S_IFMT == S_IFDIR
         guard folder || (meta.st_mode & S_IFMT == S_IFREG && meta.st_nlink==1 &&
-                         ((Self.document(name) && meta.st_size<=Self.limit) || (Self.image(name) && meta.st_size<=48*1024*1024))) else {return nil}
+                         ((Self.document(name) && meta.st_size<=Self.limit) || (Self.image(name) && meta.st_size<=48*1024*1024) ||
+                          (name.lowercased().hasSuffix(".pax") && meta.st_size<=48*1024*1024))) else {return nil}
         return NativeItem(name:name,directory:folder,bytes:meta.st_size,modified:meta.st_mtim.tv_sec)
     }
     public func list(_ path:String)->[NativeItem] {listing(path).items}

@@ -20,6 +20,10 @@ IDENTIFIER = r"[a-z][a-z0-9-]{0,30}(\.[a-z0-9][a-z0-9-]{0,30}){1,4}"
 HOST = r"(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]"
 PRIVATE = ("local", "localhost", "internal", "lan", "home", "arpa", "test", "invalid", "onion")
 KINDS = ("Switch", "Number", "Choice", "Text")
+# How it looks. The desktop has a drawing for each of these and never opens a picture that comes with an extension.
+SYMBOLS = ("Puzzle", "Thermometer", "Clock", "Calendar", "Cloud", "Sun", "Moon", "Drop", "Leaf", "Bolt", "Battery", "Chart", "Memory",
+           "Globe", "Bell", "Music", "Camera", "Folder", "Document", "List", "Check", "Star", "Heart", "Tag", "Gamepad")
+COLORS = ("Blue", "Red", "Orange", "Yellow", "Green", "Teal", "Purple", "Pink", "Gray")
 
 # The words of the question that the user is asked. They are Pacific's own, so an extension can't make them sound harmless.
 WORDS = {
@@ -108,6 +112,8 @@ class Extension:
     login: bool
     description: str = ""
     author: str = ""
+    symbol: str = SYMBOLS[0]
+    color: str = COLORS[0]
     permissions: tuple = ()
     settings: tuple = ()
     remarks: tuple = ()
@@ -316,7 +322,9 @@ def read_info(files, found, pacific):
                     "the Python file that runs, such as Main.py"),
         login=r.get("RunsAtLogin", bool, form="<true/> or <false/>"),
         description=r.get("Description", str, line(0, 160), "one line of up to 160 characters", ""),
-        author=r.get("Author", str, line(0, 60), "one line of up to 60 characters", ""))
+        author=r.get("Author", str, line(0, 60), "one line of up to 60 characters", ""),
+        symbol=r.get("Symbol", str, lambda t: t in SYMBOLS, "one of these: "+", ".join(SYMBOLS), SYMBOLS[0]),
+        color=r.get("Color", str, lambda t: t in COLORS, "one of these: "+", ".join(COLORS), COLORS[0]))
     needs = r.get("NeedsPacific", str, lambda t: re.fullmatch(r"\d{1,4}(\.\d{1,4}){0,2}", t),
                   "the oldest version of Pacific-Native that this works with, such as 0.4")
     r.end()
@@ -435,6 +443,30 @@ def understand(files, pacific, code=False):
 
 def read(path, pacific, code=False):
     return understand(collect(path), pacific, code)
+
+
+def face(path):
+    """The symbol and the colour, for Finder. Nothing else in it is looked at. What is wrong with it is said when it is opened."""
+    try:
+        info = os.lstat(path)
+        folder = stat.S_ISDIR(info.st_mode)
+        fd = os.open(os.path.join(path, INFO) if folder else path, os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
+        with open(fd, "rb") as file:
+            real = os.fstat(fd)
+            if not stat.S_ISREG(real.st_mode) or real.st_size > BYTES:
+                raise ValueError
+            if folder:
+                data = file.read(PLIST+1)
+            else:
+                with zipfile.ZipFile(file) as archive:
+                    name = min((n for n in archive.namelist() if n.rpartition("/")[2] == INFO and n.count("/") < 2), key=len)
+                    with archive.open(name) as inner:
+                        data = inner.read(PLIST+1)
+        values = plistlib.loads(data) if len(data) <= PLIST else {}
+        symbol, color = values.get("Symbol"), values.get("Color")
+    except Exception:                    # it comes from a stranger
+        symbol = color = None
+    return symbol if symbol in SYMBOLS else SYMBOLS[0], color if color in COLORS else COLORS[0]
 
 
 def pacific_version(folder=Path(__file__).resolve().parent):

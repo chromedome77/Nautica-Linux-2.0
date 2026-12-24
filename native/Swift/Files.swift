@@ -40,7 +40,7 @@ func refreshNativeFiles() {
     localPhotos=[:]
     var queue=NativeVolume.roots
     indexByFolder=[:];itemInfo=[:];unshown=[:]
-    var recent=[(String,Int)]()
+    var recent=[(String,Int)](),packages=[(path:String,mark:String)]()
     var index=0
     while index<queue.count && index<240 {
         let name=queue[index]
@@ -56,7 +56,8 @@ func refreshNativeFiles() {
             strftime(&stamp,stamp.count,"%b %-d, %Y at %-I:%M %p",&local)
             let size=item.directory ? "--":item.bytes<1024 ? "\(item.bytes) bytes":"\((item.bytes+512)/1024) KB"
             itemInfo[(item.directory ? "group:":"local:")+path]=(size,String(cString:stamp),item.bytes,item.modified)
-            if item.directory {queue.append(path)}
+            if item.name.lowercased().hasSuffix(".pax") {packages.append((path,"\(item.bytes) \(item.modified)"))}
+            else if item.directory {queue.append(path)}
             else if NativeVolume.image(item.name) {
                 let k="local:"+path
                 if let index=oldPhotos[k],oldInfo[k]?.bytes==item.bytes && oldInfo[k]?.time==seconds {localPhotos[k]=index}
@@ -65,6 +66,7 @@ func refreshNativeFiles() {
             else if !name.hasPrefix("Trash") {recent.append(("local:"+path,item.modified))}
         }
     }
+    extensionFiles(packages)
     trashFull=volume.trashCount>0
     leaveMissingFolder()
     recentFileList=recent.sorted{$0.1>$1.1}.map{$0.0}+docs.map{"snapshot:"+$0}
@@ -114,6 +116,7 @@ func finderItems()->[(String,String)] {
 func enterFolder(_ key:String) {
     guard !key.isEmpty else {return}
     lastOpened[key]=time(nil)
+    if isExtension(key) {openExtension(String(key.dropFirst(6)));return}
     if localPhotos[key] != nil || imageID(key) != nil || (canPreview(key) && on("quickText")) {quickLook(key);return}
     if key.hasPrefix("app:") {
         if let view=apps.first(where:{$0.id==String(key.dropFirst(4))}) { select(view) }
@@ -128,7 +131,7 @@ func openFiles(_ keys:[String]) {
     if keys.count<2 {enterFolder(keys.first ?? "");return}
     for key in keys.prefix(12) {
         if key.hasPrefix("group:") {newTab(String(key.dropFirst(6)))}
-        else if key.hasPrefix("local:") && localPhotos[key]==nil {editDocument(key)}
+        else if key.hasPrefix("local:") && localPhotos[key]==nil && !isExtension(key) {editDocument(key)}
         else if key.hasPrefix("app:") {enterFolder(key)}
     }
 }

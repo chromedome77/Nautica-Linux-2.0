@@ -128,6 +128,44 @@ class Format(unittest.TestCase):
         self.wrong(self.made(Name="Pacific\u202e"), "“Name” must be")
         self.wrong(self.made(Name="a\nb"), "“Name” must be")
 
+    def test_looks(self):
+        plain, chosen = self.made(), self.made(Symbol="Thermometer", Color="Orange")
+        self.assertEqual(pax.face(plain), ("Puzzle", "Blue"))
+        self.assertEqual(pax.face(chosen), ("Thermometer", "Orange"))
+        for path in (plain, chosen):
+            made = pax.read(path, "0.4.0", False)
+            self.assertEqual((made.symbol, made.color), pax.face(path))
+        self.wrong(self.made(Symbol="../x"), "“Symbol”", "Thermometer")
+        self.wrong(self.made(Color="Black"), "“Color”", "Orange")
+        packed = self.root/"packed.pax"
+        pax.pack(pax.collect(chosen), packed, "Sample")
+        self.assertEqual(pax.face(packed), ("Thermometer", "Orange"))
+
+    def test_looks_of_hostile_files(self):
+        """Finder asks this before anybody has opened the file."""
+        usual = ("Puzzle", "Blue")
+        self.assertEqual(pax.face(self.made(Symbol=["Clock"], Color={"a": 1})), usual)
+        chosen = self.made(Symbol="Clock", Color="Red")
+        link = self.root/"link.pax"
+        link.symlink_to(chosen/"Info.plist")
+        self.assertEqual(pax.face(link), usual)
+        inside = self.made(Symbol="Clock")
+        (inside/"Info.plist").rename(self.root/"secret")
+        (inside/"Info.plist").symlink_to(self.root/"secret")
+        self.assertEqual(pax.face(inside), usual)
+        pipe = self.root/"pipe.pax"
+        os.mkfifo(pipe)
+        self.assertEqual(pax.face(pipe), usual)          # and it doesn't wait for somebody to write
+        for data in (b"", b"PK\x03\x04 no archive", b"\0"*4096):
+            wrong = self.root/"wrong.pax"
+            wrong.write_bytes(data)
+            self.assertEqual(pax.face(wrong), usual)
+        bomb = self.root/"bomb.pax"
+        with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as file:
+            file.writestr("Info.plist", b" "*(64*1024*1024))
+        self.assertEqual(pax.face(bomb), usual)
+        self.assertEqual(pax.face(self.root/"missing.pax"), usual)
+
     def test_more_is_more(self):
         read = pax.Permission("Folders", "Reads them.")
         write = pax.Permission("Folders", "Reads them.", write=True)

@@ -138,8 +138,7 @@ private func extraSections()->[PrefSection] {
                      readout("Images","Quick Look"),readout("External handlers","Blocked")]),
                 ("More",[prefAction("Applications","Open in Finder"){navigate("Applications")}])]
     case "extensions":
-        return [("",[readout("Third-party extensions","Blocked"),prefAction("Built-in widgets","Widget Gallery…"){showGallery(.display)}]),
-                ("Menu Bar Modules",moduleRows())]
+        return extensionSections()+[("Menu Bar Modules",moduleRows()+[prefAction("Built-in widgets","Widget Gallery…"){showGallery(.display)}])]
     case "datetime":return hostSections()+[("Clock",clockRows())]
     case "language":
         return [("",[readout("Interface language","English"),segmented("First day of the week",["Sunday","Monday"],on("monday") ? 1:0){prefs["monday"]=String($0)},
@@ -173,7 +172,7 @@ private let descriptions=[
     "users":"Review local accounts and manage your login items.","keyboard":"Adjust how keys repeat in Pacific-Native.",
     "mouse":"Change clicking and scrolling in Pacific-Native.","update":"Review Pacific-Native and system patches before approving them in Codex.",
     "login":"Select Native apps to open when this session starts.","apps":"Allow an app once. Each launch asks for confirmation.",
-    "extensions":"Choose built-in modules for the menu bar.","datetime":"Review the system clock and customize its display.",
+    "extensions":"Small helpers for the menu bar. Each one runs in a protected area of its own.","datetime":"Review the system clock and customize its display.",
     "language":"Choose calendar and measurement formats.","energy":"Manage power use and review the lock screen policy."
 ]
 func extraPane(_ b:Box,_ title:String) {

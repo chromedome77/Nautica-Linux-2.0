@@ -27,7 +27,7 @@ check() {
 package() {
     local dest="$pkgdir/usr/lib/pacific-native"
     cd "$startdir"
-    install -Dm644 -t "$dest" registry.py Info.plist app_service.py shared_apps.py fullscreen.py processes.py process_apps.py process_control.py process_devices.py media_service.py sound_service.py camera_service.py camera_files.py camera_decoder.py photo_service.py photo_engine.py photo_gpu.py assistant_service.py access.py safety.py hardware_service.py system_service.py settings_channel.py network_service.py forecast.py appearance.py isolation.py broker.py session.py restrict.py guest.conf ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png
+    install -Dm644 -t "$dest" registry.py Info.plist app_service.py shared_apps.py fullscreen.py processes.py process_apps.py process_control.py process_devices.py media_service.py sound_service.py camera_service.py camera_files.py camera_decoder.py photo_service.py photo_engine.py photo_gpu.py assistant_service.py access.py safety.py hardware_service.py system_service.py settings_channel.py network_service.py forecast.py pax_format.py pax_store.py pax_box.py pax_client.py pax_service.py pax_tool.py appearance.py isolation.py broker.py session.py restrict.py guest.conf ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png
     install -Dm644 -t "$dest" toolchain.py terminal_service.py gnome_desktop.py "$srcdir/bin/GnomeDisplay.so"
     install -Dm644 terminal.desktop "$pkgdir/usr/share/applications/local.pacific.Native.Terminal.desktop"
     install -Dm644 gnome.desktop "$pkgdir/usr/share/applications/local.pacific.Native.GNOME.desktop"
@@ -36,6 +36,8 @@ package() {
     install -Dm755 pacific-firewall "$dest/pacific-firewall"
     install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" local.pacific.native.firewall.policy
     install -Dm644 firewall_service.py "$dest/firewall_service.py"
+    install -Dm644 -t "$dest/extensions/Temperature.pax" extensions/Temperature.pax/*
+    install -Dm644 Extensions.md "$pkgdir/usr/share/doc/$pkgname/Extensions.md"
     install -Dm755 access.py "$dest/pacific-access"
     install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" local.pacific.access.policy
     install -Dm755 start.py "$dest/start.py"

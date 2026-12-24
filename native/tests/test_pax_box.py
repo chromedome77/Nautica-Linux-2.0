@@ -321,7 +321,7 @@ class Whole(unittest.TestCase):
             line.recv(9999)
         ''', permissions={"Notifications": "Tells you."})
         self.turn(lambda: self.rows("notice"))
-        self.assertEqual(self.rows("notice")[0][1], "Sample: permission")
+        self.assertEqual(self.rows("notice")[0][1:], ["Sample", "permission"])
 
     def test_a_crash_is_explained(self):
         self.install(code="raise RuntimeError('no luck today')")

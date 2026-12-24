@@ -18,6 +18,8 @@ LIMIT = 512*1024
 # Places that start programs or hold keys. The user can't hand them over by mistake.
 NEVER = frozenset(("applications", "bin", "snap", "games"))
 NOT_WRITTEN = frozenset(("desktop",))
+# What Finder shows of Pacific-Native's own folder. Beside it are the settings of the desktop and texts that aren't saved yet.
+OWN = frozenset(("Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos", "Screenshots"))
 
 
 class Store:
@@ -176,7 +178,7 @@ class Store:
     # -------------------------------------------------------------- folders that the user can hand over
 
     def places(self, write=False):
-        """Only visible folders right in the home folder, and Pacific-Native's own."""
+        """Only visible folders right in the home folder, and those that Finder shows in Pacific-Native."""
         found = {}
         for prefix, root, label in (("home", self.home, "{}"), ("native", self.home/".local/share/pacific-native", "{} in Pacific-Native")):
             try:
@@ -185,7 +187,7 @@ class Store:
             except OSError:
                 continue
             for name in names:
-                if (name.startswith(".") or pax.clean(name, 60) != name or name.lower() in NEVER or name == "Trash"
+                if (name.startswith(".") or pax.clean(name, 60) != name or name.lower() in NEVER or prefix == "native" and name not in OWN
                         or write and name.lower() in NOT_WRITTEN):
                     continue
                 found[f"{prefix}:{name}"] = root/name, label.format(name)
