@@ -92,6 +92,7 @@ for bad in ["smb://","file:///usr","smb://user:secret@nas","smb://host/../etc","
 precondition(Widget.allCases.count==21)
 precondition(Widget.allCases.filter{$0.group == .optional}.count==6)
 precondition(Set(Widget.allCases.map{$0.symbol}).count==21)
+precondition(Set(Widget.allCases.filter{$0.works}.map{$0.rawValue})==["Wi-Fi","Bluetooth","Focus","Stage Manager","Display","Sound","Accessibility Shortcuts","Battery","Fast User Switching","Clock","Spotlight","VPN","Weather"])
 let display=WidgetLayout(.display,x:21,y:20,scale:2)
 precondition(display.bounds==Box(21,20,598,428))
 precondition(display.brightness==Box(50,121,540,44))

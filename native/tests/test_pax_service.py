@@ -7,6 +7,7 @@ import socket
 import sys
 import tempfile
 import time
+import types
 import unittest
 from unittest.mock import patch
 
@@ -268,14 +269,31 @@ class Wishes(Base):
 
     def test_sensors_and_memory(self):
         box = self.install(permissions={"Sensors": "Reads the temperature.", "Memory": "Reads the memory."})
-        with patch.object(service, "temperatures", return_value=[{"name": "x", "kind": "processor", "celsius": 50.0}]):
+        with (patch.object(service, "temperatures", return_value=[{"name": "x", "kind": "processor", "celsius": 50.0}]),
+              patch.object(service, "graphics", return_value=[{"name": "nvidia", "kind": "graphics", "celsius": 41.0}])):
             box.say("temperatures")
             self.turn(seconds=0.2)
-        self.assertEqual(box.hear()["value"][0]["celsius"], 50.0)
+        self.assertEqual({t["kind"]: t["celsius"] for t in box.hear()["value"]}, {"processor": 50.0, "graphics": 41.0})
         box.say("memory")
         self.turn(seconds=0.05)
         value = box.hear()["value"]
         self.assertTrue(0 < value["available"] < value["total"])
+
+    def test_the_temperature_of_nvidias_cards(self):
+        cards = self.home/"cards"
+        self.assertEqual(service.graphics(cards), [])
+        state = cards/"0000:02:00.0/power/runtime_status"
+        state.parent.mkdir(parents=True)
+        for text, told, seen in (("active", 41, [41.0]), ("suspended", 41, []), ("active", -1, [])):
+            state.write_text(text+"\n")
+            asked = []
+            fake = types.SimpleNamespace(lib=True, number=lambda *which: asked.append(which) or told)
+            with patch.object(service, "card", return_value=fake):
+                self.assertEqual([t["celsius"] for t in service.graphics(cards)], seen)
+            self.assertEqual(bool(asked), text == "active")
+        with patch.object(service, "card", return_value=types.SimpleNamespace(lib=None)):
+            state.write_text("active\n")
+            self.assertEqual(service.graphics(cards), [])
 
     def test_addresses(self):
         hosts = ("api.example.org",)

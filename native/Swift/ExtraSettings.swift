@@ -82,7 +82,7 @@ private func clockRows()->[PrefRow] {
      prefToggle("Show AM and PM in 12-hour time","clock_ampm"),prefToggle("Show seconds","clock_seconds")]
 }
 private func moduleRows()->[PrefRow] {
-    (optionalModules+utilityModules).map {m in
+    (optionalModules+utilityModules).filter(offered).map {m in
         prefSwitch(m.rawValue,visibleModules.contains(m)){
             if visibleModules.contains(m) {visibleModules.remove(m)} else {visibleModules.insert(m)}
         }

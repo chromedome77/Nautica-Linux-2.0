@@ -4,9 +4,11 @@ import Glibc
 var activeWidget=Widget.display,galleryWidget=Widget.weather
 var previewDark=true,previewMode=[false,false,true],previewLow=true,previewLevel=373
 var showModules=false
-let optionalModules=Widget.allCases.filter{$0.group == .optional}
-let utilityModules=Widget.allCases.filter{$0.group == .bar && $0 != .clock && $0 != .search}
+let optionalModules=Widget.allCases.filter{$0.group == .optional && $0.works}
+let utilityModules=Widget.allCases.filter{$0.group == .bar && $0.works && $0 != .clock && $0 != .search}
 var visibleModules=Set<Widget>([.weather])
+/// A battery is only offered where there is one.
+func offered(_ widget:Widget)->Bool {widget.works && (widget != .battery || powerLevel != nil)}
 func on(_ name:String)->Bool {prefs[name]=="1"}
 func toggle(_ name:String){prefs[name]=on(name) ? "0":"1"}
 func displayAdjustments()->(Float,Float,Float) {

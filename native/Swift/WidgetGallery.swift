@@ -16,6 +16,7 @@ func widgetDetail(_ w:Widget)->(String,String,String) {
     case .mirror:return ("No external displays available","Mirroring is managed by the host.","Display Settings…")
     case .vpn:return ("VPN & Filters","Review host VPN connections.","VPN Settings…")
     case .wifi:return ("Wi-Fi","View known networks and connection details.","Wi-Fi Settings…")
+    case .bluetooth:return ("Bluetooth","See your devices and connect them.","Bluetooth Settings…")
     case .recognition:return ("Music recognition unavailable","No Shazam service is connected.","Sound Settings…")
     default:return ("Unavailable in this session","Hardware controls are managed by the host.",w == .keyboard ? "Keyboard Settings…":w == .bluetooth ? "Bluetooth Settings…":w == .wifi ? "Wi-Fi Settings…":"Sound Settings…")
     }
@@ -83,14 +84,15 @@ func widgetGallery(_ b:Box) {
     action(Box(b.right-184,options.y,60,25),previewDark ? "Dark":"Light"){previewDark.toggle()}
     action(Box(b.right-117,options.y,104,25),"Open Control"){openWidget(galleryWidget,width-326)}
     let list=b.child(0,52,side,b.h-54)
-    let total=Widget.allCases.count*27+WidgetGroup.allCases.count*32
+    let shown=Widget.allCases.filter{$0.works}
+    let total=shown.count*27+WidgetGroup.allCases.count*32
     maxScroll=max(0,(total+26-list.h)/27)
     var y=list.y-min(maxScroll,scroll)*27
     gpu.clipped(list) {
         for group in WidgetGroup.allCases {
             gpu.text(group.rawValue,b.x+18,y+17,11,muted,face:.bold)
             y+=32
-            for entry in Widget.allCases where entry.group==group {
+            for entry in shown where entry.group==group {
                 let row=Box(b.x+10,y,side-20,27)
                 let picked=entry==galleryWidget
                 if picked {gpu.rect(row,tint,6)}
@@ -162,7 +164,7 @@ func utilityBar(_ title:String,_ b:Box)->Bool {
 }
 
 func controlModules(_ origin:Box) {
-    let widgets=Widget.allCases.filter{$0.group == .core || ($0.group == .optional && visibleModules.contains($0))}
+    let widgets=Widget.allCases.filter{offered($0) && ($0.group == .core || ($0.group == .optional && visibleModules.contains($0)))}
     let b=Box(origin.x,origin.y,origin.w,min(height-origin.y-8,68+((widgets.count+1)/2)*52))
     shadow(b,16);gpu.frost(b,16);gpu.paint(b,colors.center,16);rim(b,16);button(b){}
     gpu.text("Control Center",b.x+15,b.y+21,14,ink,true)

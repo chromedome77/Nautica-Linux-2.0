@@ -157,7 +157,7 @@ func topBar() {
     right-=8
     let icons=["Control Center":"controls","Search":"search","Network":"wifi","Sound":"speaker-3",
                "Bluetooth":"bluetooth","Focus":"moon","Screenshot":"camera"]
-    let extra=(optionalModules+utilityModules).filter{visibleModules.contains($0)}.map{$0.rawValue}
+    let extra=(optionalModules+utilityModules).filter{visibleModules.contains($0) && offered($0)}.map{$0.rawValue}
     for title in (extra+barOrder+["Control Center"]).reversed() {
         if extra.contains(title) {
             let span=title=="Battery" ? 80:title=="Weather" ? 75:35

@@ -15,6 +15,13 @@ public enum Widget:String,CaseIterable {
         default:return .core
         }
     }
+    /// Whether something is behind it. The others only say that a service is missing, so no list offers them.
+    public var works:Bool {
+        switch self {
+        case .airdrop,.mirror,.media,.recognition,.hearing,.keyboard,.assistant,.backup:return false
+        default:return true
+        }
+    }
     public var glyph:String {
         switch self {
         case .wifi:return "wifi"

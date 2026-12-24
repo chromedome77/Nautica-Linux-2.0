@@ -3,6 +3,7 @@ extension ends it. One thread does everything: it starts and watches the extensi
 agreed to, and tells the desktop what to draw. The desktop reads the file “status” and writes requests, one per line."""
 from collections import deque
 from contextlib import contextmanager
+from functools import cache
 import hashlib
 import json
 import os
@@ -76,6 +77,28 @@ def temperatures(root=Path("/sys/class/hwmon")):
             if -40 < value < 150:
                 found.append({"name": (name+" "+label).strip(), "kind": CHIPS.get(name, "other"), "celsius": round(value, 1)})
     return found[:128]
+
+
+@cache
+def card():
+    from process_devices import Card            # NVIDIA's library is only loaded when somebody asks
+    return Card()
+
+
+def graphics(cards=Path("/sys/bus/pci/drivers/nvidia")):
+    """NVIDIA's cards tell their temperature only through NVIDIA's own library. One that sleeps isn't woken up for this."""
+    try:
+        states = [file.read_text().strip() for file in cards.glob("*:*/power/runtime_status")]
+    except OSError:
+        states = []
+    if not states or "suspended" in states or not card().lib:
+        return []
+    value = card().number("nvmlDeviceGetTemperature", 0)
+    return [{"name": "nvidia", "kind": "graphics", "celsius": float(value)}] if 0 < value < 150 else []
+
+
+def sensors():
+    return graphics()+temperatures()
 
 
 def memory(file=Path("/proc/meminfo")):
@@ -448,7 +471,7 @@ class Service:
             return None
         if do == "temperatures":
             runner.may("Sensors")
-            return self.slowly(runner, number, temperatures)
+            return self.slowly(runner, number, sensors)
         if do == "memory":
             runner.may("Memory")
             return memory()
