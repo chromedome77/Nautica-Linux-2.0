@@ -327,7 +327,19 @@ func activateMenu(_ menu:String,_ label:String) {
     if label.hasPrefix("About ") { openPage("about"); return }
     if label.hasPrefix("Log Out ") { select(exitItem); return }
     switch label {
-    case "Settings…","System Settings…","Change Wallpaper…": settingsPage("wallpaper")
+    case "Settings…":
+        // The page that has to do with the app in front.
+        switch isEditor(page) ? "textedit":isSticky(page) ? "stickies":page {
+        case "","files":settingsPage("dock")
+        case "textedit","stickies","terminal":settingsPage("keyboard")
+        case "player":settingsPage("sound")
+        case "pictures":settingsPage("wallpaper")
+        case "imagecapture","preview":settingsPage("storage")
+        case "iconpreview":settingsPage("appearance")
+        default:openPage("settings")
+        }
+    case "System Settings…":openPage("settings")
+    case "Change Wallpaper…":settingsPage("wallpaper")
     case "Desktop & Dock Settings…":settingsPage("dock")
     case "New Tab":newTab(folder)
     case "Close Tab":closeTab()

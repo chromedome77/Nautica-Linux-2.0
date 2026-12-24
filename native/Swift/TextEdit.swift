@@ -191,6 +191,10 @@ func editDocument(_ key:String="",in location:String="Documents") {
         while editors.values.contains(where:{$0.title=="Untitled "+String(index)}) {index+=1}
         document.title="Untitled "+String(index)
     }
+    _=showEditor(document)
+}
+/// Opens a window for the document, a little below the one in front.
+func showEditor(_ document:Editor)->String {
     nextDocument+=1
     let id="textedit-"+String(nextDocument)
     if let previous=frontEditor,let frame=frames[previous] {
@@ -199,6 +203,7 @@ func editDocument(_ key:String="",in location:String="Documents") {
     }
     editors[id]=document
     openPage(id)
+    return id
 }
 
 final class Editor {
@@ -234,6 +239,8 @@ final class Editor {
         if !path.isEmpty {source="local:"+path}
         buffer.breakGroup()
     }
+    /// The document has been changed since this was saved.
+    func restoreSaved(_ text:String) {saved=text;checkedRevision = -1}
     init(_ body:String="") {buffer=TextBuffer(body);saved=body;savedCount=buffer.chars.count}
     func locate(_ step:Int) {
         if step==0 {

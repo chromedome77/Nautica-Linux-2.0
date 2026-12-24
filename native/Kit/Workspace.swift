@@ -81,19 +81,40 @@ public final class NativeVolume {
                          ((Self.document(name) && meta.st_size<=Self.limit) || (Self.image(name) && meta.st_size<=48*1024*1024))) else {return nil}
         return NativeItem(name:name,directory:folder,bytes:meta.st_size,modified:meta.st_mtim.tv_sec)
     }
-    public func list(_ path:String)->[NativeItem] {
+    public func list(_ path:String)->[NativeItem] {listing(path).items}
+    /// What can be shown, and how many files are in the folder that can't. Files with a dot in front are hidden on purpose.
+    public func listing(_ path:String)->(items:[NativeItem],others:Int) {
         let fd=directory(path)
-        guard fd>=0 else {return []}
-        guard let d=fdopendir(fd) else {close(fd);return []}
+        guard fd>=0 else {return ([],0)}
+        guard let d=fdopendir(fd) else {close(fd);return ([],0)}
         defer { closedir(d) }
-        var result=[NativeItem]()
-        while let record=readdir(d), result.count<1000 {
+        var result=[NativeItem](),others=0,seen=0
+        while seen<20000,let record=readdir(d) {
+            seen+=1
             let name=withUnsafePointer(to:&record.pointee.d_name) {
                 $0.withMemoryRebound(to:CChar.self,capacity:256){String(validatingCString:$0)}
             }
-            if let name=name,let item=entry(fd,name) {result.append(item)}
+            if name?.hasPrefix(".")==true {continue}
+            if result.count<1000,let name=name,let item=entry(fd,name) {result.append(item)} else {others+=1}
         }
-        return result.sorted{$0.name.lowercased()<$1.name.lowercased()}
+        return (result.sorted{$0.name.lowercased()<$1.name.lowercased()},others)
+    }
+    /// Who may do what with an item, as the disk has it: whether it is the person's own, and the permission bits.
+    public func permissions(_ path:String)->(mine:Bool,bits:UInt32)? {
+        let above=Self.parent(path),fd=above.isEmpty ? directory(path):directory(above)
+        guard fd>=0 else {return nil}
+        defer {close(fd)}
+        var meta=stat()
+        guard above.isEmpty ? fstat(fd,&meta)==0:Self.valid(Self.name(path)) && fstatat(fd,Self.name(path),&meta,AT_SYMLINK_NOFOLLOW)==0 else {return nil}
+        return (meta.st_uid==geteuid(),UInt32(meta.st_mode & 0o777))
+    }
+    public static func privilege(_ bits:UInt32)->String {
+        switch bits & 6 {
+        case 6:return "Read & Write"
+        case 4:return "Read only"
+        case 2:return "Write only"
+        default:return "No access"
+        }
     }
     /// Playback has its own list. Audio must never reach the text loader.
     public func tracks()->[String] {

@@ -182,9 +182,11 @@ func fileInfo() {
             fileIcon(key,b.cx,y+69,115)
             if canPreview(key){button(Box(b.x,y,b.w,144)){quickLook(key)}}
         default:
-            let writable=key.hasPrefix("local:") || key.hasPrefix("group:")
-            gpu.text(writable ? "You can read and write":"You can read only",b.x+15,y+15,13,ink)
-            for (j,item) in [("Name","Privilege"),(user+" (Me)",writable ? "Read & Write":"Read only"),("Other users","No access"),("Guests","No access")].enumerated() {
+            // Pictures and texts that come with Native have no permissions of their own.
+            let own=key.hasPrefix("local:") || key.hasPrefix("group:") ? volume.permissions(String(key.dropFirst(6))):nil
+            let bits=own?.bits ?? 0o444,mine=NativeVolume.privilege(own?.mine==false ? bits:bits>>6)
+            gpu.text(["Read & Write":"You can read and write","Read only":"You can only read","Write only":"You can only write"][mine] ?? "You have no access",b.x+15,y+15,13,ink)
+            for (j,item) in [("Name","Privilege"),(user+" (Me)",mine),("Group",NativeVolume.privilege(bits>>3)),("Everyone",NativeVolume.privilege(bits))].enumerated() {
                 let row=Box(b.x+16,y+31+24*j,b.w-32,24)
                 gpu.rect(row,j%2==0 ? tile:panel)
                 gpu.text(gpu.fitted(item.0,126,12),row.x+10,row.cy,12,ink)

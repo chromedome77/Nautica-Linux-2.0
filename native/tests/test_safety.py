@@ -10,7 +10,8 @@ import unittest
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import safety
-from broker import LaunchBudget
+import broker
+from broker import LaunchBudget,Revival
 
 
 class Safeguards(unittest.TestCase):
@@ -73,6 +74,34 @@ class Safeguards(unittest.TestCase):
             self.assertTrue(budget.allow(1))
         self.assertFalse(budget.allow(10))
         self.assertTrue(budget.allow(11))
+
+    def test_a_crash_starts_the_program_again(self):
+        revival=Revival()
+        self.assertFalse(revival.allow(0,2),"it never came up: the login tries safe graphics")
+        revival=Revival()
+        self.assertTrue(revival.allow(100,95))
+        self.assertTrue(revival.allow(101,1),"a second crash right away")
+        self.assertTrue(revival.allow(102,1))
+        self.assertFalse(revival.allow(103,1),"it keeps crashing")
+        self.assertTrue(revival.allow(170,60))
+
+    def run_program(self,script,settled):
+        import pathlib,tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            program=pathlib.Path(folder)/"PacificNative"
+            program.write_text("#!/bin/sh\ncd "+folder+"\necho \"$PACIFIC_RESTARTED.\" >> runs\n"+script)
+            program.chmod(0o700)
+            with patch.object(broker,"HERE",pathlib.Path(folder)),patch.object(broker,"no_dumps"),patch.object(broker,"report") as report, \
+                 patch.object(broker,"native_views",return_value=[]),patch.object(Revival,"SETTLED",settled):
+                status=broker.main()
+            return status,(pathlib.Path(folder)/"runs").read_text().split(),[c.args[0] for c in report.call_args_list]
+
+    def test_the_session_goes_on_after_a_crash(self):
+        crash="[ $(wc -l < runs) -gt 1 ] || kill -SEGV $$\n"
+        self.assertEqual(self.run_program(crash+"exit 0\n",0),(0,[".","1."],[b"S",b"C",b"S"]))
+        self.assertEqual(self.run_program("kill -SEGV $$\n",0),(1,[".","1.","1.","1."],[b"S",b"C"]*4))
+        self.assertEqual(self.run_program("exit 1\n",10),(1,["."],[b"S",b"C"]))
+        self.assertEqual(self.run_program("exit 0\n",10),(0,["."],[b"S"]))
 
     def test_core_policy_in_subprocess_only(self):
         script="""import sys,ctypes,resource

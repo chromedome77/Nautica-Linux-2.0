@@ -32,14 +32,41 @@ class LaunchBudget:
         return True
 
 
+class Revival:
+    """A crash of the program must not end the session. The window server and the services go on, so it starts again.
+    It ends if the program never came up, because then the login tries safe graphics, or if it keeps crashing."""
+    SETTLED=10
+    def __init__(self):
+        self.crashes=deque()
+        self.came_up=False
+
+    def allow(self,now,ran):
+        self.came_up=self.came_up or ran>=self.SETTLED
+        while self.crashes and now-self.crashes[0]>=60:
+            self.crashes.popleft()
+        self.crashes.append(now)
+        return self.came_up and len(self.crashes)<=3
+
+
 def main():
     no_dumps()
-    budget=LaunchBudget()
+    revival=Revival()
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_SOCKET")}
     apps = ["\t".join((a.id, a.name, a.icon)) for a in native_views()]
     docs = ["document:"+p.name for p in sorted((Path.home()/"Documents").glob("*.txt"))]
-    ui = subprocess.Popen([str(HERE/"PacificNative"), *apps, *docs], cwd=HERE,
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+    while True:
+        began=time.monotonic()
+        status=session([str(HERE/"PacificNative"), *apps, *docs],env)
+        if status in (0,-15): return 0
+        report(b"C")
+        if not revival.allow(time.monotonic(),time.monotonic()-began): return 1
+        env["PACIFIC_RESTARTED"]="1"
+
+
+def session(command,env):
+    """Runs the program until it ends, and gives its status."""
+    budget=LaunchBudget()
+    ui = subprocess.Popen(command, cwd=HERE, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
     report(b"S")
     active = None
     with selectors.DefaultSelector() as events:
@@ -88,8 +115,10 @@ def main():
             if active:
                 active.close()
             stop(ui)
-    if ui.returncode not in (0,-15): report(b"C")
-    return 0 if ui.returncode in (0, -15) else 1
+            for pipe in (ui.stdin,ui.stdout):
+                try: pipe.close()
+                except OSError: pass
+    return ui.returncode
 
 
 if __name__ == "__main__":

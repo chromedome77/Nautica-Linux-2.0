@@ -119,6 +119,10 @@ System Report → Software → Diagnostics shows counters for the current sessio
 
 The launcher, broker and renderer set the soft and hard core limits to zero and disable dumpability. [Linux core handling](https://man7.org/linux/man-pages/man5/core.5.html) can bypass the resource limit for piped crashes. A new [execve](https://man7.org/linux/man-pages/man2/execve.2.html) can reset dumpability, so arbitrary guest executables and third-party processes still depend on host policy. No global crash service or kernel setting changes. Guests see a synthetic user record and temporary home. Denied requests get generic responses. The launch broker limits attempts to five per ten seconds.
 
+A crash of `PacificNative` doesn't end the session. The window server and the services go on, and the broker starts the program again. It stops after more than three crashes within a minute, or if the program never stayed up for ten seconds. Then the login falls back to safe graphics.
+
+TextEdit writes unsaved text to `Unsaved` in the private data folder, at most once per second, in files that only the account can read. The text opens again after a crash. If the desktop ends while it opens such a text, the next start puts it into Documents as "(Recovered)" and leaves it closed. Saving or discarding a text deletes its file. One session at a time keeps unsaved texts.
+
 ### Network and Firewall
 
 Use Ctrl+Space to find **Network**, **Wi-Fi**, **VPN & Filters** or **Firewall**. Settings reads the host state on entry. Refresh reloads it. Each service uses a private session pipe and an atomic status file. The Native compositor and the isolated shell receive no host bus or network socket. Only the trusted shell receives the two request pipes. Closing a sheet before the final action discards the draft.

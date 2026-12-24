@@ -222,7 +222,7 @@ func finder(_ r:Box) {
         }
     }
     let chosen=page.isEmpty ? 0:items.filter{fileSelection.contains($0.0)}.count
-    gpu.text((chosen>0 ? "\(chosen) of \(items.count) selected":"\(items.count) "+(items.count==1 ? "item":"items"))+", "+(prefs["free"] ?? "")+" GB available",content.cx,bottom-13,11,muted,center:true)
+    gpu.text((chosen>0 ? "\(chosen) of \(items.count) selected":"\(items.count) "+(items.count==1 ? "item":"items"))+(unshown[folder].map{", \($0) not shown"} ?? "")+", "+(prefs["free"] ?? "")+" GB available",content.cx,bottom-13,11,muted,center:true)
     if finderView != .icons {return}
     let rail=layout.sizeSlider
     gpu.rect(Box(rail.x+2,rail.cy-1,92,3),colors.track.rgb,2)

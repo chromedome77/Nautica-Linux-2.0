@@ -529,7 +529,7 @@ func draw() {
 private func drawDesktop() {
     activityTick();applicationTick();assistantTick()
     readConditions()
-    collectStickies()
+    collectStickies();keepDrafts()
     let previous=gpu.wallpaperID
     gpu.receiveImages()
     if previous != gpu.wallpaperID {nativePrefs.changed()}
@@ -571,8 +571,9 @@ for arg in CommandLine.arguments.dropFirst() {
 guard connect_desktop() != 0 else { exit(1) }
 gpu.prepare()
 setup()
+restoreDrafts()
 applicationRequest("list")
 receivePatchReview()
 while wait_for_events() != 0 { draw() }
 
-endTerminal();collectStickies();nativePrefs.finish();finishCapture()
+endTerminal();collectStickies();keepDrafts(now:true);nativePrefs.finish();finishCapture()

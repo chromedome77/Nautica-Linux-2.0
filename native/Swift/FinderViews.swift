@@ -120,7 +120,7 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
             if positions.count>4 {gpu.text(fileKind(item),positions[3]+8,cell.cy,13,fg,limit:106)}
         }
     }
-    if items.isEmpty {gpu.text("No items",first.cx,body.cy,13,muted,center:true)}
+    if items.isEmpty {gpu.text(emptyFolder,first.cx,body.cy,13,muted,center:true)}
 }
 
 func iconView(_ layout:FinderLayout,_ items:[(String,String)]) {
@@ -171,6 +171,6 @@ func iconView(_ layout:FinderLayout,_ items:[(String,String)]) {
         }
     }
     if items.isEmpty && !gallery {
-        gpu.text(query.isEmpty ? "No items available in this session":"No matches",layout.body.cx,layout.body.cy,14,muted,center:true)
+        gpu.text(query.isEmpty ? emptyFolder:"No matches",layout.body.cx,layout.body.cy,14,muted,center:true)
     }
 }

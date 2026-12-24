@@ -3,6 +3,11 @@ import Glibc
 
 var itemInfo=[String:(size:String,date:String,bytes:Int,time:Int)]()
 var indexByFolder=[String:[NativeItem]]()
+/// How many files of a folder Native can't show, such as PDFs and videos.
+var unshown=[String:Int]()
+var emptyFolder:String {
+    unshown[folder].map{$0==1 ? "There is 1 file here that Pacific-Native can’t show yet":"There are \($0) files here that Pacific-Native can’t show yet"} ?? "No items"
+}
 var fileAreas=[(Box,String)]()
 var shownKeys=[String](),fileColumns=1
 var fileGroup="None",fileSort="Name",contextFolder=""
@@ -34,14 +39,15 @@ func refreshNativeFiles() {
     let oldPhotos=localPhotos,oldInfo=itemInfo
     localPhotos=[:]
     var queue=NativeVolume.roots
-    indexByFolder=[:];itemInfo=[:]
+    indexByFolder=[:];itemInfo=[:];unshown=[:]
     var recent=[(String,Int)]()
     var index=0
     while index<queue.count && index<240 {
         let name=queue[index]
         index+=1
-        let rows=volume.list(name)
+        let (rows,others)=volume.listing(name)
         indexByFolder[name]=rows
+        if others>0 {unshown[name]=others}
         for item in rows {
             let path=name+"/"+item.name
             var seconds=item.modified

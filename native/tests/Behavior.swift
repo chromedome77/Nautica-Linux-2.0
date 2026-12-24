@@ -277,6 +277,30 @@ precondition(notice.screen.w==248 && notice.screen.h==155 && notice.row(4).botto
 for corner in ["top left","top right","bottom left","bottom right"] {
     precondition(notice.sample(corner,size:"regular").intersection(notice.screen)==notice.sample(corner,size:"regular"))
 }
+do {
+    let first=TextDrafts(root)!
+    precondition(TextDrafts(root)==nil,"one session at a time has the unsaved texts")
+    let draft=TextDraft(title:"Notes.txt",path:"Documents/Notes.txt",location:"Documents",source:"local:Documents/Notes.txt",html:false,saved:"old\n",text:"new\tand\nmore 👋")
+    precondition(first.write(draft,1) && first.read(1)!.draft==draft && first.read(1)!.tries==0)
+    precondition(first.write(draft,1,tries:1) && first.read(1)!.tries==1 && first.read(2)==nil)
+    let empty=TextDraft(title:"Untitled",path:"",location:"Documents",source:"",html:true,saved:"",text:"")
+    precondition(first.write(empty,16) && first.read(16)!.draft==empty)
+    precondition(!first.write(draft,0) && !first.write(draft,17) && first.read(17)==nil)
+    var bad=draft;bad.title="a\tb"
+    precondition(!first.write(bad,2) && first.read(2)==nil)
+    bad.title="a";bad.text=String(repeating:"x",count:4*NativeVolume.limit)
+    precondition(!first.write(bad,2) && first.read(2)==nil)
+    for damage in ["","1\t0\ttext\t9999\t1\ta\t\t\t\nx","2\t0\ttext\t0\t1\ta\t\t\t\nx","1\t0\ttext\t-1\t2\ta\t\t\t\nx","no line"] {
+        let fd=open(root+"/Unsaved/3",O_WRONLY|O_CREAT|O_TRUNC,0o600)
+        _=damage.withCString{Glibc.write(fd,$0,strlen($0))};close(fd)
+        precondition(first.read(3)==nil)
+    }
+    first.clear(1);first.clear(3)
+    precondition(first.read(1)==nil && first.read(16) != nil)
+    first.clear(16)
+}
+precondition(TextDrafts(root) != nil,"the lock ends with its owner")
+print("Unsaved texts come back, for one session at a time.")
 let domain="org.pacific.finder",preferences=try PacificPreferences(root:root)
 let sample:PacificPreferences.Values=["Config":.dictionary(["text":.string("Pacific"),"number":.integer(42),"flag":.boolean(true),"ratio":.real(1.25),
     "data":.data(Data([0,1,2])),"when":.date(Date(timeIntervalSince1970:1700000000)),"paths":.array([.string("Documents"),.real(1.0),.integer(1)])])]
@@ -655,6 +679,12 @@ precondition(storage.createFolder("Pictures","Trip") && storage.createFolder("Pi
 let shot=(0..<(3<<20)+17).map{UInt8(truncatingIfNeeded:$0 &* 31)}
 write("Pictures/Trip/Raw/A.dng",shot);write("Pictures/Trip/.hidden",[1]);write("Pictures/Trip/a.png",[2,3])
 precondition(storage.list("Pictures/Trip/Raw").isEmpty,"RAW is not shown, and must be copied all the same")
+precondition(storage.listing("Pictures/Trip/Raw").others==1,"Finder tells that a file is not shown")
+precondition(storage.listing("Pictures/Trip").others==0 && storage.listing("Pictures/Trip").items.map{$0.name}==["a.png","Empty","Raw"],"a hidden file is hidden on purpose")
+precondition(storage.listing("Pictures/Missing").items.isEmpty && storage.listing("../etc").others==0)
+precondition(chmod(root+"/Pictures/Trip/a.png",0o640)==0 && storage.permissions("Pictures/Trip/a.png")! == (true,0o640))
+precondition(storage.permissions("Pictures")!.mine && storage.permissions("Pictures/../a.png")==nil && storage.permissions("Pictures/none")==nil)
+precondition([0o6,0o4,0o2,0o1].map{NativeVolume.privilege($0)}==["Read & Write","Read only","Write only","No access"] && NativeVolume.privilege(0o640>>3)=="Read only")
 let trip=storage.survey("Pictures/Trip")!
 precondition(trip.bytes==shot.count+3 && trip.items==6 && trip.depth==1)
 precondition(copyAll("Pictures/Trip","Documents","Trip")==nil)
