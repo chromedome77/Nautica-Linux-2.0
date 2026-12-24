@@ -30,7 +30,7 @@ while True:
             told = False
         if above >= 2 and not told and pacific.settings["Warn"]:
             told = True
-            pacific.notify("It is getting hot", f"{NAMES[kind]}: {written(now[kind])}. Your limit is {written(limit)}.")
+            pacific.notify("It is getting hot", f"{NAMES[kind]}: {written(now[kind])}, limit {written(limit)}.")
     else:
         pacific.menu("– °", ["This computer doesn't tell this temperature."])
 

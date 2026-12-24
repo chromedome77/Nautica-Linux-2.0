@@ -57,7 +57,7 @@ class Example(unittest.TestCase):
     def test_one_message_until_it_has_cooled_down(self):
         heat = lambda *values: [{"processor": value} for value in values]
         self.assertEqual(self.play(heat(95, 60, 95, 60))[1], [])                 # short peaks
-        self.assertEqual(self.play(heat(95, 96, 97, 88, 95, 96))[1], [("It is getting hot", "Processor: 96 °C. Your limit is 90 °C.")])
+        self.assertEqual(self.play(heat(95, 96, 97, 88, 95, 96))[1], [("It is getting hot", "Processor: 96 °C, limit 90 °C.")])
         self.assertEqual(len(self.play(heat(95, 96, 84, 95, 96))[1]), 2)
         self.assertEqual(self.play(heat(95, 96, 97), Warn=False)[1], [])
 
