@@ -93,7 +93,7 @@ public enum IconRole:String,CaseIterable,Sendable {
         ("folder-metal-copper","Copper")]
     /// Each of them exists in every colour that an extension can have.
     public static let extensionShapes:[(name:String,finish:String)]=[
-        ("extension","Right Triangle"),("extension-large","Large Triangle"),("extension-pointer","Pointing Right"),
+        ("extension","Box with Triangle"),("extension-triangle","Right Triangle"),("extension-pointer","Pointing Right"),
         ("extension-square","Square"),("extension-circle","Circle")]
     public var artwork:[String] {
         switch self {

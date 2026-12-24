@@ -192,8 +192,9 @@ for name, path in {
 # person chooses the shape for all of them in Icon Studio. The desktop puts them together, so it never opens a picture that
 # comes from a stranger. The names are those of IconRole.extensionShapes.
 for shape,path in {
-    "":"M17.12 17.12A3 3 0 0 0 12 19.24V49A3 3 0 0 0 15 52H44.76A3 3 0 0 0 46.88 46.88Z",
-    "-large":"M12.97 12.97A3.5 3.5 0 0 0 7 15.45V53.5A3.5 3.5 0 0 0 10.5 57H48.55A3.5 3.5 0 0 0 51.03 51.03Z",
+    # A box with rounded corners and a small triangle on its right edge that points to the right.
+    "":"M16 10H40A10 10 0 0 1 50 20V23L59.77 30.99A1.3 1.3 0 0 1 59.77 33.01L50 41V44A10 10 0 0 1 40 54H16A10 10 0 0 1 6 44V20A10 10 0 0 1 16 10Z",
+    "-triangle":"M12.97 12.97A3.5 3.5 0 0 0 7 15.45V53.5A3.5 3.5 0 0 0 10.5 57H48.55A3.5 3.5 0 0 0 51.03 51.03Z",
     "-pointer":"M18 17.41A3 3 0 0 1 22.59 14.87L45.93 29.46A3 3 0 0 1 45.93 34.54L22.59 49.13A3 3 0 0 1 18 46.59Z",
     "-square":"M20 11H44A9 9 0 0 1 53 20V44A9 9 0 0 1 44 53H20A9 9 0 0 1 11 44V20A9 9 0 0 1 20 11Z",
     "-circle":"M32 10A22 22 0 1 1 31.99 10Z"}.items():

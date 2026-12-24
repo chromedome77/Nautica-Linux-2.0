@@ -17,8 +17,8 @@ public struct ExtensionReport: Equatable {
         /// Where the sign stands on a shape, in parts of 128: its middle and its size. Other pictures have none.
         public static func place(on shape:String)->(x:Int,y:Int,size:Int)? {
             switch shape {
-            case "extension":return (47,83,30)
-            case "extension-large":return (43,87,38)
+            case "extension":return (56,64,56)
+            case "extension-triangle":return (43,87,38)
             case "extension-pointer":return (56,64,28)
             case "extension-square":return (64,64,52)
             case "extension-circle":return (64,64,48)
