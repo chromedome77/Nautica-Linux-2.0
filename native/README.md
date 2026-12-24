@@ -39,6 +39,16 @@ Open **System Settings → General → Applications** or search for **App Except
 * For the built-in exceptions, the host broker checks paths under /usr and ignores desktop launch commands. Citrix Desk is the only user bundle among them. The expected location is ~/Applications/Citrix Desk.app. Inspect the bundle before allowing it. Approval records a digest of its code and resources. Each launch uses a matching temporary copy. Revoke and reapprove after reviewing a new build. Citrix Workspace and its helpers are installed separately and can access your account. No credentials, personal bundles, Steam library or browser profile are transferred by this package.
 * Grants are stored separately in ~/.config/pacific-native/AppExceptions.plist with owner-only permissions; those of apps from Hybrid are in SharedApps.plist beside it. Remove approvals with the switches. If one of the two is malformed, no app exception starts: close all Native sessions and move it aside for inspection. Subsequent sessions start with no exceptions. No CLI inventory feeds into the graphical allowlist. These controls never stop, remove, enable, mask or reconfigure host services.
 
+### Windows apps
+
+**System Settings → Windows Apps** lists the .exe and .msi files in Downloads (and in the folders directly inside it). **Set Up…** asks once, then opens the setup in a window of its own. What it installs appears in Applications, in Search and on this page. Wine does the work; the package `wine` is optional.
+
+**Each app is sealed.** windows_service.py gives every app its own Windows folder below ~/.local/share/pacific-windows and runs it with bubblewrap. The app sees /usr read-only, its own folder and one folder to share files, ~/Windows Files/NAME, which is drive D. It does not see the home folder, other apps, the session bus, or the account's name. Internet is off until it is allowed for that app. With internet, Landlock still keeps it away from the services that listen on this computer itself at that moment, such as Ollama, and from abstract sockets. Sound can be switched off; it includes the microphone.
+
+**Which programs run.** A setup needs the ticket that the question received, for the very file that was shown: a file that changed meanwhile is refused. Shortcuts of the setup name the programs; links that lead out of the app's folder are ignored. **Remove…** needs a second click and moves the folder of the app to the Trash. The shared files stay.
+
+**Limits.** There is no .NET (Mono), no built-in web view (Gecko), no DXVK, no drivers and no anti-cheat. Direct3D works through Wine's own OpenGL translation, which is slower than DXVK. Nothing scans a file for viruses: the walls limit what a bad program reaches, they do not make it good. Every app shares the kernel and the graphics driver with the computer, and with sound on, the sound server of the account.
+
 ## Terminal and the GNOME desktop
 
 Open **Terminal** from the Dock or Search. Choose **Open Shell**, **Codex** or **Claude**. The last two start the selected CLI in a new Bash session. From a shell, change to any project with `cd` and run `codex` or `claude`. The **Pacific Native Terminal** launcher and `pacific-native terminal` go directly to Bash. From a checkout use `native/start.py` in place of `pacific-native`.

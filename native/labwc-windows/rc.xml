@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core>
+    <xwaylandPersistence>no</xwaylandPersistence>
+    <primarySelection>no</primarySelection>
+    <promptCommand>/usr/bin/false</promptCommand>
+    <errorCommand>/usr/bin/false</errorCommand>
+  </core>
+  <theme>
+    <cornerRadius>10</cornerRadius>
+    <font name="Inter" size="10"/>
+    <titlebar><layout>close:max</layout></titlebar>
+  </theme>
+  <keyboard>
+    <keybind key="A-F4"><action name="Close"/></keybind>
+    <keybind key="A-Tab"><action name="NextWindow"/></keybind>
+    <keybind key="C-A-BackSpace"><action name="Exit"/></keybind>
+  </keyboard>
+  <mouse>
+    <context name="Client">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Right" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+    </context>
+    <context name="TitleBar">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
+      <mousebind button="Left" action="DoubleClick"><action name="ToggleMaximize"/></mousebind>
+    </context>
+    <context name="Close">
+      <mousebind button="Left" action="Click"><action name="Close"/></mousebind>
+    </context>
+    <context name="Maximize">
+      <mousebind button="Left" action="Click"><action name="ToggleMaximize"/></mousebind>
+    </context>
+  </mouse>
+  <windowRules>
+    <!-- Many Windows programs open in the corner of a screen that they think is theirs. -->
+    <windowRule identifier="*"><action name="AutoPlace" policy="center"/></windowRule>
+  </windowRules>
+</labwc_config>

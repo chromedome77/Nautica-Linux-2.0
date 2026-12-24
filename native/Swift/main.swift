@@ -255,13 +255,14 @@ func select(_ item:App) {
         return
     }
     if isException(item.id) {openException(item);dirty();return}
+    if isWindowsApp(item.id) {openWindowsApp(item);dirty();return}
     if item.id=="shell" || item.id=="exit" { pending=item }
     else if item.id=="launcher" { popup("launcher") }
     else { openPage(item.id) }
     dirty()
 }
 func confirm() {
-    guard let item=pending,!isException(item.id) else {return}
+    guard let item=pending,!asksItself(item.id) else {return}
     pending=nil
     if item.id=="gnome" {openGnome();return}
     if item.id=="exit" {exitAfterSaving();return}
@@ -283,7 +284,7 @@ func back() {
 func shift(_ by:Int) { scroll=min(maxScroll,max(0,scroll+by)); dirty() }
 func keyPress(_ a:Int32,_ b:Int32) {
     if a==0xff1b && cancelFileDrag() {return}
-    if let item=pending,isException(item.id) {
+    if let item=pending,asksItself(item.id) {
         if a==0xff1b {pending=nil;dirty()}
         return
     }
@@ -490,6 +491,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 15:receivePatchReview();dirty()
     case 16:receiveAssistant();dirty()
     case 23:receiveKnowledge();dirty()
+    case 24:receiveWindows();dirty()
     case 17:receiveApplications();dirty()
     case 18:receiveActivity();dirty()
     case 19:receivePlayer();dirty()
@@ -511,6 +513,7 @@ func dialog(_ app:App) {
     hits.removeAll(keepingCapacity:true)
     gpu.rect(Box(0,0,width,height),0x000000,0,0.56)
     if isException(app.id) {exceptionDialog(app);return}
+    if app.id==windowsSetup {windowsDialog();return}
     let b=Box(width/2-220,height/2-108,440,216)
     sheet(b)
     gpu.icon(app.icon,b.x+48,b.y+48,50)
@@ -579,6 +582,7 @@ gpu.prepare()
 setup()
 restoreDrafts()
 applicationRequest("list")
+windowsRequest("list")
 receivePatchReview()
 while wait_for_events() != 0 { draw() }
 

@@ -127,6 +127,25 @@ def battery_inputs(folder):
     return []
 
 
+def graphics(render):
+    """What a program in a namespace needs to draw with this card."""
+    args = ["--dev-bind", str(render), str(render)]
+    device = Path("/sys/class/drm") / render.name
+    # DRM discovery needs the character-device link and its PCI metadata.
+    if device.exists():
+        target = device.resolve().parent.parent
+        args += ["--ro-bind", str(target), str(target), "--dir", "/sys/class/drm",
+                 "--symlink", str(device.resolve()), str(device),
+                 "--symlink", str(device.resolve()), "/sys/dev/char/226:"+render.name[7:]]
+        if (device/"device/vendor").read_text().strip() == "0x10de":
+            args += ["--symlink", str(target), "/sys/bus/pci/devices/"+target.name]
+            for module in ("/sys/module/nvidia", "/sys/module/nvidia_drm"):
+                args += ["--ro-bind-try", module, module]
+            for node in ("/dev/nvidiactl", "/dev/nvidia0", "/dev/nvidia-uvm"):
+                args += ["--dev-bind-try", node, node]
+    return args
+
+
 def native_command(assets, software, icon_preview=False, assistant=False):
     from appearance import appearance
     env = NATIVE.copy()
@@ -141,20 +160,7 @@ def native_command(assets, software, icon_preview=False, assistant=False):
         env.update(LIBGL_ALWAYS_SOFTWARE="1", __EGL_VENDOR_LIBRARY_FILENAMES="/usr/share/glvnd/egl_vendor.d/50_mesa.json")
     args = namespace(env, display(), guest=False)
     if render and not software:
-        args += ["--dev-bind", str(render), str(render)]
-        device = Path("/sys/class/drm") / render.name
-        # DRM discovery needs the character-device link and its PCI metadata.
-        if device.exists():
-            target = device.resolve().parent.parent
-            args += ["--ro-bind", str(target), str(target), "--dir", "/sys/class/drm",
-                     "--symlink", str(device.resolve()), str(device),
-                     "--symlink", str(device.resolve()), "/sys/dev/char/226:"+render.name[7:]]
-            if (device/"device/vendor").read_text().strip() == "0x10de":
-                args += ["--symlink", str(target), "/sys/bus/pci/devices/"+target.name]
-                for module in ("/sys/module/nvidia", "/sys/module/nvidia_drm"):
-                    args += ["--ro-bind-try", module, module]
-                for node in ("/dev/nvidiactl", "/dev/nvidia0", "/dev/nvidia-uvm"):
-                    args += ["--dev-bind-try", node, node]
+        args += graphics(render)
     # Keep the launcher, package build directory and audit outside the namespace.
     binaries = HERE if (HERE/"PacificNative").is_file() else HERE.parent/"Packages/native-build"
     for name in ("PacificNative", "icons"):

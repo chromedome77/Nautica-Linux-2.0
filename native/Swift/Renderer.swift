@@ -566,7 +566,7 @@ final class Renderer {
     private func tile(_ name:String)->V? {
         if images[name]==nil {
             var w:Int32=0,h:Int32=0
-            if let data=load_png((isShared(name) ? "/run/applications/icons/":"icons/")+name+".png",&w,&h) {
+            if let data=load_png((isShared(name) ? "/run/applications/icons/":isWindowsApp(name) ? "/run/windows/icons/":"icons/")+name+".png",&w,&h) {
                 // One-colour signs: what is empty must not darken the edges when the texture is made smaller.
                 if name.hasPrefix("pk-") {
                     data.withMemoryRebound(to:UInt32.self,capacity:Int(w*h)) {p in for i in 0..<Int(w*h) where p[i]>>24==0 {p[i]=0xffffff}}

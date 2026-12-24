@@ -208,7 +208,7 @@ func launchpad() {
         launcherAreas.append((hit,a.id))
         if i==cursor { gpu.rect(hit,0xffffff,13,0.16) }
         gpu.icon(a.icon,x,y,80)
-        if isException(a.id) {
+        if opensOutside(a.id) {
             gpu.rect(Box(x+20,y+21,21,21),0x36383f,11,0.96)
             gpu.text("↗",x+30,y+31,14,0xffffff,true,center:true)
         }

@@ -58,9 +58,9 @@ private var diagnostics=[(String,Bool)](),checkTime=""
 func healthCheck() {
     var s=stat()
     let privateVolume=stat("/run/native-data",&s)==0 && s.st_uid==geteuid() && s.st_mode & 0o077==0
-    let builtins=apps.filter{!isException($0.id)}
+    let builtins=apps.filter{!opensOutside($0.id)}
     let assets=builtins.allSatisfy{access("icons/"+$0.icon+".png",R_OK)==0}
-    let channels=["system","hardware","network","applications","player","activity"].allSatisfy{
+    let channels=["system","hardware","network","applications","player","activity","windows"].allSatisfy{
         lstat("/run/"+$0+"/request",&s)==0 && s.st_mode & S_IFMT == S_IFIFO
     }
     diagnostics=[("Wayland display",getenv("WAYLAND_DISPLAY") != nil),
