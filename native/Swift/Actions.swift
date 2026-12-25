@@ -23,7 +23,7 @@ func bringForward(_ target:App) {
         stashed.removeAll(where:ids.contains)
         stack=stack.filter{!ids.contains($0)}+ids.filter{$0 != front}
     }
-    frontChosen();openPage(front)
+    frontChosen();openPage(front);raisePanes(ids.isEmpty ? 1:ids.count)
 }
 /// The app's open windows at the top of its Dock menu, so that each can be found again.
 func dockWindows()->[MenuItem] {

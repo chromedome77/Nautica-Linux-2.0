@@ -1,11 +1,12 @@
 """The optional display-manager entry. Never import a user's shell environment."""
 import os
 from pathlib import Path
+import stat
 import subprocess
 import tempfile
 import time
 
-from front_service import binding
+from front_service import binding, panes
 from isolation import HERE
 from registry import REGISTRY, executable
 
@@ -31,6 +32,46 @@ def seat_settings(seat):
     return folder
 
 
+PATCHED = HERE/"windowserver/labwc"
+
+
+def crashed(home):
+    """Where a crash of the patched window server is remembered, with the build that did it."""
+    return Path(home)/".local/state/pacific-native/windowserver-crashed"
+
+
+def build_of(program):
+    info = program.stat()
+    return f"{info.st_size} {info.st_mtime_ns}"
+
+
+def window_server(home, seat):
+    """The copy that gives every window its place among those of other apps, and the pipe that it needs for that. None: the
+    ordinary one, as before. A copy that has crashed is not tried again until there is a new build of it."""
+    try:
+        info = PATCHED.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != HERE.stat().st_uid or info.st_mode & 0o022:
+            return None
+        note = crashed(home)
+        if note.is_file() and note.read_text().strip() == build_of(PATCHED):
+            return None
+        subprocess.run([PATCHED, "--version"], check=True, timeout=5, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)     # after an update of its libraries it may not start
+        os.mkfifo(panes(seat), mode=0o600)
+        return str(PATCHED)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def remember_crash(home):
+    try:
+        note = crashed(home)
+        note.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        note.write_text(build_of(PATCHED)+"\n")
+    except OSError:
+        pass
+
+
 def login(software):
     if os.getenv("WAYLAND_DISPLAY") or os.getenv("DISPLAY"):
         raise PermissionError("Start this session at login, or use window mode")
@@ -48,13 +89,15 @@ def login(software):
                    XDG_CACHE_HOME=seat, WLR_XWAYLAND="/usr/bin/false",
                    DBUS_SESSION_BUS_ADDRESS="unix:path="+seat+"/no-session-bus")
         settings = seat_settings(seat)
-        def attempt(software, **extra):
+        ordinary = executable(REGISTRY["labwc"])
+
+        def attempt(software, server=ordinary, **extra):
             """Whether the desktop came up at all, and the seat server's status."""
             ended = Path(seat)/"ended"
             ended.unlink(missing_ok=True)
             start = "/bin/sh -c '/usr/bin/pacific-native window"+(" --software" if software else "")+f"; echo $? > {ended}'"
             began = time.monotonic()
-            status = subprocess.call([executable(REGISTRY["labwc"]), "-C", str(settings), "-S", start],
+            status = subprocess.call([server, "-C", str(settings), "-S", start],
                                      env=env | extra, cwd=seat, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if time.monotonic()-began > 20:
                 return True, status
@@ -63,7 +106,15 @@ def login(software):
 
         # A card without a Vulkan driver ends the desktop at once. Then the
         # processor draws, instead of sending the person back to the login screen.
-        came_up, status = attempt(software)
+        came_up, patched = False, window_server(env["HOME"], seat)
+        if patched:
+            came_up, status = attempt(software, patched, PACIFIC_PANES=str(panes(seat)))
+            if status < 0 or not came_up:
+                remember_crash(env["HOME"])
+            if not came_up:
+                panes(seat).unlink(missing_ok=True)
+        if not came_up:
+            came_up, status = attempt(software)
         if not came_up and not software:
             came_up, status = attempt(True)
         if not came_up:

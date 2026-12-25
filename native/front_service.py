@@ -36,6 +36,14 @@ def pipe(seat):
     return Path(seat)/"front-key"
 
 
+def panes(seat):
+    """Where the window server hears about the places of Native's windows. Only its patched copy has it, see session.py."""
+    return Path(seat)/"panes"
+
+
+PANES = re.compile(rb"panes( \d{1,9}){5}(\|\d{1,6}(,-?\d{1,6}){4},\d{1,4})*")
+
+
 def binding(seat):
     """⌘Space for the window server. The shell opens the pipe for both directions, so it never waits for a reader."""
     return ('    <keybind key="W-space">\n'
@@ -49,7 +57,7 @@ class Controller:
     """Native may ask for two things: room for its Dock, and the app that was in front."""
     def __init__(self):
         seat = Path(os.environ.get("XDG_RUNTIME_DIR", "/nonexistent"))
-        self.pipe, self.rules = pipe(seat), seat/"labwc/rc.xml"
+        self.pipe, self.layers, self.rules = pipe(seat), panes(seat), seat/"labwc/rc.xml"
         self.place = self.helper = None
         self.count = 0
 
@@ -106,13 +114,31 @@ class Controller:
                 except OSError:
                     return              # the session has ended
 
+    def arrange(self, places):
+        try:
+            fd = os.open(self.layers, os.O_WRONLY|os.O_NONBLOCK|os.O_NOFOLLOW|os.O_CLOEXEC)
+        except OSError:
+            return              # the ordinary window server, which doesn't know panes
+        try:
+            if stat.S_ISFIFO(os.fstat(fd).st_mode):
+                os.write(fd, places[len(b"panes "):]+b"\n")
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
+
     def close(self):
         """Also called after a request that makes no sense. The key must go on working."""
 
     def handle(self, packet, stopped):
         if stopped() or not self.rules.is_file():
             return None
-        for request in packet.split(b";")[:8]:
+        requests = packet.split(b";")
+        # Several may have come together. The last one counts.
+        places = [r for r in requests if PANES.fullmatch(r)]
+        if places:
+            self.arrange(places[-1])
+        for request in [r for r in requests if not r.startswith(b"panes")][:8]:
             if request == b"back":
                 self.tell(b"back")
             elif re.fullmatch(rb"room \d{1,3}", request):

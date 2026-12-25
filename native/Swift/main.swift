@@ -225,6 +225,7 @@ func focus(_ id:String) {
         }
         stack.append(id)
         raiseFloating()
+        raisePanes()
     }
     // The desktop and Finder never share what is chosen.
     if (id.isEmpty || id=="files") && id != selectionHome {selectionHome=id;selectedItem=""}
@@ -473,6 +474,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if let index=hitIndex() {
             let hit=hits[index]
             if !hit.window.isEmpty && page != hit.window { focus(hit.window); clearInput() }
+            else if !hit.window.isEmpty && overlay.isEmpty {raisePanes()}
             hit.action(); dirty()
         } else if asking || pending != nil {beep()}
     case 3:
@@ -574,10 +576,13 @@ func dialog(_ app:App) {
     gpu.rect(yes,over ? 0x7863ee:0x6453dd,8)
     gpu.text("Exit session",yes.cx,yes.cy,14,0xffffff,true,center:true)
 }
+private var windowsDrawn=0
 func draw() {
     settleLayer()
     drawBeneath(drawDesktop)
     drawLayer()
+    gpu.collectPanes("",since:windowsDrawn,from:10)
+    sendPanes()
     gpu.flush(width,height)
 }
 private func drawDesktop() {
@@ -592,6 +597,7 @@ private func drawDesktop() {
     hits.removeAll(keepingCapacity:true)
     textAreas.removeAll(keepingCapacity:true);launcherAreas.removeAll(keepingCapacity:true);pictureAreas.removeAll(keepingCapacity:true);desktopAreas.removeAll(keepingCapacity:true);fileAreas.removeAll(keepingCapacity:true);dockItems.removeAll(keepingCapacity:true)
     gpu.background(width,height,overlay=="launcher")
+    windowsDrawn=gpu.drawn
     if overlay=="launcher" { launchpad() }
     else {
         drawing=""
@@ -600,6 +606,7 @@ private func drawDesktop() {
         if !showingOverview {desktopIcons()}
         maxScroll=0
         if showingOverview {gpu.drawOverview()} else {gpu.drawWindows()}
+        windowsDrawn=gpu.drawn
         dock()
         gpu.rememberDock()
         topBar()

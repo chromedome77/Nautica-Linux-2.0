@@ -806,6 +806,28 @@ extension Renderer {
         desktopAreas.removeSubrange(areas.3...);dropAreas.removeSubrange(areas.4...)
         pointerX=px;pointerY=py;page=oldPage;maxScroll=oldLimit;drawing=oldDrawing
     }
+    /// How much was drawn so far.
+    var drawn:Int {stream.count}
+    /// The solid boxes among what was drawn since `start`, without shadows, thin veils and whatever lies inside another box.
+    /// So a window, the Dock or a menu tells its place by itself, also while it moves.
+    func collectPanes(_ window:String,since start:Int,from smallest:Float) {
+        var found=[(box:Box,radius:Int)]()
+        let id=paneNumber(window)
+        for q in stream[start...] {
+            let kind=q.params.y
+            guard q.rect.z>=smallest,q.rect.w>=smallest,q.params.x>=0,kind != -1,kind != -3,q.tint.w>=0.8 || kind==4 else {continue}
+            let l=max(q.rect.x,q.clip.x),t=max(q.rect.y,q.clip.y)
+            let r=min(q.rect.x+q.rect.z,q.clip.x+q.clip.z),b=min(q.rect.y+q.rect.w,q.clip.y+q.clip.w)
+            guard r-l>=smallest,b-t>=smallest else {continue}
+            let box=Box(Int(l.rounded()),Int(t.rounded()),Int((r-l).rounded()),Int((b-t).rounded()))
+            // An icon is a picture with round corners of its own.
+            let radius=kind==1 && q.params.x==0 ? min(box.w,box.h)*22/100:Int(q.params.x)
+            if found.contains(where:{box.x>=$0.box.x-1 && box.y>=$0.box.y-1 && box.right<=$0.box.right+1 && box.bottom<=$0.box.bottom+1}) {continue}
+            found.removeAll{$0.box.x>=box.x-1 && $0.box.y>=box.y-1 && $0.box.right<=box.right+1 && $0.box.bottom<=box.bottom+1}
+            found.append((box,radius))
+        }
+        for f in found.prefix(24) {paneBoxes.append(Pane(id:id,box:f.box,radius:f.radius))}
+    }
     func rememberDock() {
         previousDock.removeAll(keepingCapacity:true)
         for (box,id) in dockItems {previousDock[id]=box}
@@ -870,6 +892,7 @@ extension Renderer {
             maxScroll=0
             let start=stream.count,firstHit=hits.count
             drawWindow(id)
+            defer {collectPanes(id,since:start,from:24)}
             guard animate,let b=windowBox(id),b.w>0,b.h>0 else {continue}
             let zoomed=expanded.contains(id),old=layers[id]
             let bounds=b.vector
@@ -900,11 +923,15 @@ extension Renderer {
         }
         drawing=""
         departing.removeAll{$0.1.motion?.sample(now).done != false}
-        for (_,layer) in departing {
+        for (id,layer) in departing {
             guard let value=layer.motion?.sample(now) else {continue}
             let start=stream.count
             stream+=layer.items
             transform(start..<stream.count,layer.box,value.bounds,value.alpha)
+            if value.alpha>0.3 {
+                let r=value.bounds
+                paneBoxes.append(Pane(id:paneNumber(id),box:Box(Int(r.x),Int(r.y),Int(r.z),Int(r.w)),radius:8))
+            }
             dirty()
         }
         previousStack=stack;previousStash=stashed
