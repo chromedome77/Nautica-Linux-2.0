@@ -234,7 +234,7 @@ func spotlight() {
         if selected || over { gpu.rect(row,selected ? tint:hover,6) }
         gpu.icon(a.icon,row.x+23,row.cy,28)
         gpu.text(gpu.fitted(a.name,row.w-156,13),row.x+48,row.cy,13,selected ? 0xffffff:ink)
-        gpu.text(a.id.hasPrefix("ask:") ? "AI":a.id.hasPrefix("settings:") ? "Setting":a.id.hasPrefix("match:snapshot:") ? "Hybrid copy":a.id.hasPrefix("match:") ? "Document":a.id.hasPrefix("answer:") ? "Calculator":isException(a.id) ? "Exception":"Application",row.x+row.w-92,row.cy,13,selected ? 0xffffff:muted)
+        gpu.text(a.id.hasPrefix("ask:") ? "AI":a.id.hasPrefix("settings:") ? "Setting":a.id.hasPrefix("match:snapshot:") ? "Hybrid copy":a.id.hasPrefix("match:") ? "Document":a.id.hasPrefix("answer:") ? "Calculator":isException(a.id) ? outsideKind(a.id):"Application",row.x+row.w-92,row.cy,13,selected ? 0xffffff:muted)
     }
 }
 func drawOverlay() {
@@ -294,7 +294,7 @@ func drawOverlay() {
     case "Edit" where (page=="files" || page.isEmpty) && !searchTyping:drawMenu(current,finderEditMenu()+[.divider,symbolsItem]);return
     case "Edit","contextEdit":rows=editRows
     case "View": rows=isEditor(page) ? ["Larger","Smaller","Actual Size"]:!page.isEmpty && app(page).name != "Finder" ? ["Light","Dark","-","Show Desktop"]:["as Icons","as List","as Columns","as Gallery","-","Show View Options",showPreview ? "Hide Preview":"Show Preview","Customize Toolbar…","-","Light","Dark","-","Show Desktop"]
-    case "Go": rows=["Go to Folder…","Connect to Server…","-","Home","Documents","Desktop","Downloads","Applications","Utilities","Pictures","-","Linux Desktop…"]
+    case "Go": rows=["Go to Folder…","Connect to Server…","-","Home","Documents","Desktop","Downloads","Applications","Utilities","Non-Native Apps","Pictures","-","Linux Desktop…"]
     case "Window": rows=["Minimize","Zoom","Show All Windows","-"]+(stack+stashed).map(windowTitle)
     case "Help": rows=["Ask Pacific AI…","-","About This Computer","System Settings…"]
     case "desktop":drawMenu(current,desktopMenu(),minimum:206);return
@@ -346,6 +346,7 @@ func activateMenu(_ menu:String,_ label:String) {
         default:openPage("settings")
         }
     case "Utilities" where menu=="Go":navigate(utilityFolder)
+    case "Non-Native Apps" where menu=="Go":navigate(outsideFolder)
     case "System Settings…":openPage("settings")
     case "Lock Screen":lockScreen()
     case "Ask Pacific AI…":openPage("assistant")

@@ -83,10 +83,10 @@ func contents(_ folder:String)->[(String,String)] {
     case "home":items=homeFolders
     case "Recents":items=recentKeys.map{($0,"file")}
     case "Documents":items+=docs.map{("snapshot:"+$0,"file")}
-    case "Desktop":items+=desktopFolders.map{($0,"folder")}
     case "Pictures":items.append(("Wallpapers","pictures-folder"))
-    case "Applications":items=[("group:"+utilityFolder,"folder")]+apps.filter{!isTool($0.id)}.map{("app:"+$0.id,$0.icon)}
-    case utilityFolder:items=apps.filter{isTool($0.id)}.map{("app:"+$0.id,$0.icon)}
+    case "Applications":items=[("group:"+outsideFolder,"folder"),("group:"+utilityFolder,"folder")]+apps.filter{!isTool($0.id) && !opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
+    case utilityFolder:items=apps.filter{isTool($0.id) && !opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
+    case outsideFolder:items=apps.filter{opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
     case "Computer":items=[("home","folder")]
     case "Wallpapers":items=artwork.indices.map{("photo:"+String($0),"pictures")}
     default:break

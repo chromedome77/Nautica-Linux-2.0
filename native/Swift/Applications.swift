@@ -23,6 +23,8 @@ var exceptionSummary:String {
 var runningOutside:[String] {profiles.filter{$0.running}.map{$0.app.id}}
 /// The Utilities folder in Applications: Native's own tools, and those that Hybrid's Finder keeps there too.
 let utilityFolder="Applications/Utilities"
+/// Everything that isn't built into Native: Linux, Hybrid and Windows apps. The kind of app decides, so a new one always lands here.
+let outsideFolder="Applications/Non-Native Apps"
 private let nativeTools:Set<String>=["terminal","shell","activity","care","screenshot"]
 func isTool(_ id:String)->Bool {nativeTools.contains(id) || profiles.contains{$0.app.id==id && $0.tool}}
 func outsideKind(_ id:String)->String {

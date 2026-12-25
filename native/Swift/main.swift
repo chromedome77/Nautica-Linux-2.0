@@ -63,7 +63,10 @@ var launchRows:Int { max(1,(height-145)/141) }
 var launchColumns:Int { min(7,max(3,(width-160)/170)) }
 var matches:[App] {
     let base=results()
-    guard overlay=="spotlight" else {return base}
+    // Launchpad shows Native's own apps, and one folder for all others. A search finds both.
+    guard overlay=="spotlight" else {
+        return query.isEmpty ? base.filter{!opensOutside($0.id)}+[App("match:group:"+outsideFolder,"Non-Native Apps","folder")]:base
+    }
     if query.isEmpty {return []}
     var items=[App]()
     if let number=Arithmetic.evaluate(query) {
