@@ -6,6 +6,7 @@ import resource
 import selectors
 import stat
 import subprocess
+import sys
 import time
 
 
@@ -190,8 +191,72 @@ class EventLog:
 _log=None
 
 
+FAULTS = frozenset(("service_failed","service_timeout","invalid_reply","extension_failed","session_failed","display_revert_failed","preferences_failed"))
+
+
+def places(error):
+    """Where in Pacific's own files something went wrong: file, function and line, and the kind of fault. Never a message
+    or a value, because those can hold what the person typed."""
+    here, rows = Path(__file__).resolve().parent, []
+    step = error.__traceback__
+    while step:
+        code = step.tb_frame.f_code
+        if Path(code.co_filename).parent == here:
+            rows.append([Path(code.co_filename).name, code.co_name, step.tb_lineno])
+        step = step.tb_next
+    return {"kind": type(error).__name__, "places": rows[-6:]}
+
+
+def note_fault(event, error, home=None):
+    """Counts the same fault at the same place in faults.json, for updates/heal.py. At most 40 different ones."""
+    import json
+    import plistlib
+    try:
+        found = places(error)
+        if not found["places"]:
+            return
+        folder = state_directory(home or Path.home())
+        try:
+            def opener(name, flags):
+                return os.open(name, flags | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=folder)
+            try:
+                with open("faults.json", opener=opener) as file:
+                    known = json.loads(file.read(65536))
+            except (OSError, ValueError):
+                known = {}
+            try:
+                info = plistlib.loads((Path(__file__).resolve().parent/"Info.plist").read_bytes())
+                version = info["CFBundleShortVersionString"]+"-"+info["CFBundleVersion"]
+            except (OSError, ValueError, KeyError):
+                version = ""
+            now = int(time.time())
+            name = found["kind"]+" "+" ".join(f"{a}:{b}" for a, b, _ in found["places"])
+            old = known.get(name) or {"first": now, "count": 0}
+            if old.get("version") != version:
+                old = {"first": now, "count": 0}
+            known[name] = {**old, **found, "event": event, "version": version, "count": min(9999, old["count"]+1), "last": now}
+            kept = dict(sorted(known.items(), key=lambda row: row[1]["last"])[-40:])
+            with open("faults.new", "w", opener=opener) as file:
+                json.dump(kept, file)
+            os.replace("faults.new", "faults.json", src_dir_fd=folder, dst_dir_fd=folder)
+        finally:
+            os.close(folder)
+    except Exception:
+        pass            # a note about a fault must never become one
+
+
+def testing():
+    """Tests cause faults on purpose. Those don't belong into the person's own log."""
+    import pwd
+    return "unittest" in sys.modules and Path.home() == Path(pwd.getpwuid(os.getuid()).pw_dir)
+
+
 def audit(event):
     global _log
+    if testing():
+        return
+    if event in FAULTS and (error := sys.exception()):
+        note_fault(event, error)
     if _log is None:
         _log=EventLog(Path.home())
     _log.record(event)
