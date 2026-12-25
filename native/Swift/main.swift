@@ -215,6 +215,8 @@ func popup(_ name:String,_ x:Int=8,_ y:Int=30) {
     dirty()
 }
 func focus(_ id:String) {
+    outsideLeft()
+    appFocused(id)
     stack.removeAll{$0==id}; stashed.removeAll{$0==id}
     forgetAside(id)
     if !id.isEmpty {
@@ -247,6 +249,7 @@ func openPage(_ id:String) {
     dirty()
 }
 func closePage(_ id:String,_ minimize:Bool=false) {
+    let app=appID(id)       // unknown once the window is gone
     if !minimize && isSticky(id) {deleteSticky(id);return}
     if !minimize && id=="imagecapture" && !closeCamera() {return}
     if !minimize && id=="preview" {closePreview()}
@@ -267,12 +270,13 @@ func closePage(_ id:String,_ minimize:Bool=false) {
     forgetAside(id)
 
     if minimize && !stashed.contains(id) { stashed.append(id) }
-    stack.removeAll{$0==id}; page=stack.last ?? ""
-    if let active=editors[page] {editor=active}
-    focusedSticky(page)
+    let wasFront=page==id
+    stack.removeAll{$0==id}
     if id=="settings" {firewallNavigation("");networkNavigation("")}
-    if !minimize { frames[id]=nil; customSize[id]=nil; placed.remove(id); expanded.remove(id); if id=="settings" {revealedPane=""} }
+    // An app with a single window opens it again where it was.
+    if !minimize { if app != id || id=="preview" {frames[id]=nil; customSize[id]=nil; placed.remove(id); expanded.remove(id)}; if id=="settings" {revealedPane=""} }
     overlay=""; clearInput(); dirty()
+    windowLeft(app,wasFront:wasFront,minimized:minimize)
 }
 func select(_ item:App) {
     overlay="";frontChosen()
@@ -282,6 +286,7 @@ func select(_ item:App) {
     if item.id.hasPrefix("answer:") {
         mathText=item.name;op="";accumulator=0;fresh=true;pasteboard=item.name;openPage("math");return
     }
+    if hasWindows(item.id) {activateApp(item.id);return}
     if item.id=="textedit" {
         if let id=frontEditor {openPage(id)} else {editDocument()}
         return
@@ -308,7 +313,6 @@ func back() {
         overlay=""
     }
     else if !query.isEmpty { query=""; cursor = -1; scroll=0 }
-    else { closePage(page) }
     dirty()
 }
 func shift(_ by:Int) { scroll=min(maxScroll,max(0,scroll+by)); dirty() }
@@ -474,7 +478,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if let index=hitIndex() {
             let hit=hits[index]
             if !hit.window.isEmpty && page != hit.window { focus(hit.window); clearInput() }
-            else if !hit.window.isEmpty && overlay.isEmpty {raisePanes()}
+            else if !hit.window.isEmpty && overlay.isEmpty {outsideLeft();raisePanes()}
             hit.action(); dirty()
         } else if asking || pending != nil {beep()}
     case 3:
@@ -514,11 +518,12 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if overlay=="server" {serverKey(a,b,true);return}
         if asking {promptKey(a,b,command:true);return}
         guard pending==nil else { return }
+        if appShortcut(a) {return}
         if isTerminal(page) && overlay.isEmpty && terminalShortcut(a,b) {return}
         if queryShortcut(a) || shortcut(a) {return}
         if a==32 { popup("spotlight") }
         if a==113 && !page.isEmpty { if isSticky(page) {quitStickies()} else {closePage(page)} }
-        if a==119 { if overlay.isEmpty {closePage(page)} else {overlay="";dirty()} }
+        if a==119 { if overlay.isEmpty {if !page.isEmpty {closePage(page)}} else {overlay="";dirty()} }
         if a==102 { focusField=page=="settings" ? (pane=="wallpaper" ? "wallpapers":"panes"):page=="activity" ? "activity":"files"; query=""; dirty() }
         if a==109 && !page.isEmpty { closePage(page,true) }
     case 6:
@@ -545,6 +550,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 29:receiveOutsideWindows()
     case 30:receiveVariants()
     case 31:receivePilot();dirty()
+    case 27:commandReleased(a != 0)
     case 20:terminalReply(x,y);dirty()
     case 9:if !asking {exitAfterSaving()}
     case 7: captureRelease(x,y);pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
@@ -586,7 +592,7 @@ func draw() {
     gpu.flush(width,height)
 }
 private func drawDesktop() {
-    activityTick();applicationTick();assistantTick();extensionTick();frontTick();clipboardTick();outsideTick();variantsTick();accessTick()
+    activityTick();applicationTick();assistantTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick()
     readConditions()
     collectStickies();keepDrafts()
     let previous=gpu.wallpaperID

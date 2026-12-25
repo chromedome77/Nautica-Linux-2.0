@@ -503,7 +503,7 @@ private func barMenu(_ name:String)->[MenuItem]? {
     case "View":
         return ActivityTab.allCases.map{t in MenuItem(t.title,"⌘\(t.rawValue+1)",checked:t==tab){if tab != t {tab=t}}}+[.divider]+Array(more[..<5])+[.divider]+processItems()
     case "Window":
-        var rows=commandMenu("Window",["Minimize","Zoom","-"]+(stack+stashed).map(windowTitle))
+        var rows=commandMenu("Window",["Minimize","Zoom","-"]+menuWindows().map(windowTitle))
         rows.insert(contentsOf:Array(more[panels])+[.divider],at:3)
         return rows
     default:return nil

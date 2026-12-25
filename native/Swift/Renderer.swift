@@ -880,7 +880,7 @@ extension Renderer {
         }
         for id in previousStack where !stack.contains(id) {
             guard var layer=layers.removeValue(forKey:id),animate else {continue}
-            let minimized=stashed.contains(id)
+            let minimized=stashed.contains(id) && !isHidden(id)
             let end=minimized ? dockPlace(id,layer.box):compact(layer.box)
             let current=layer.motion?.sample(now)
             layer.motion=WindowMotion(current?.bounds ?? layer.box.vector,end,at:now,

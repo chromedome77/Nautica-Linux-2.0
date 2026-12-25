@@ -45,12 +45,12 @@ PANES = re.compile(rb"panes( \d{1,9}){5}(\|\d{1,6}(,-?\d{1,6}){4},\d{1,4})*")
 
 
 def binding(seat):
-    """⌘Space for the window server. The shell opens the pipe for both directions, so it never waits for a reader."""
-    return ('    <keybind key="W-space">\n'
-            '      <action name="ForEach"><query identifier="labwc" title="Pacific-Native"/>'
-            '<then><action name="Focus"/><action name="Raise"/></then></action>\n'
-            f'''      <action name="Execute" command="/bin/sh -c 'echo spotlight 1&lt;&gt;{pipe(seat)}'"/>\n'''
-            '    </keybind>\n')
+    """⌘Space and ⌘Tab for the window server. The shell opens the pipe for both directions, so it never waits for a reader."""
+    return "".join(f'    <keybind key="{key}">\n'
+                   '      <action name="ForEach"><query identifier="labwc" title="Pacific-Native"/>'
+                   '<then><action name="Focus"/><action name="Raise"/></then></action>\n'
+                   f'''      <action name="Execute" command="/bin/sh -c 'echo {word} 1&lt;&gt;{pipe(seat)}'"/>\n'''
+                   '    </keybind>\n' for key, word in (("W-space", "spotlight"), ("W-Tab", "switcher")))
 
 
 class Controller:
@@ -105,11 +105,13 @@ class Controller:
 
     def listen(self, fd):
         while True:
-            if b"spotlight" in os.read(fd, 4096):
+            said = os.read(fd, 4096)
+            word = "switcher" if b"switcher" in said else "spotlight" if b"spotlight" in said else None
+            if word:
                 self.count += 1
                 app = "app" if self.behind() else "native"
                 try:
-                    (self.place/"key").write_text(f"spotlight\t{app}\t{self.count}\n")
+                    (self.place/"key").write_text(f"{word}\t{app}\t{self.count}\n")
                     os.replace(self.place/"key", self.place/"status")
                 except OSError:
                     return              # the session has ended

@@ -56,7 +56,7 @@ func showOverview(_ kind:String) {
 /// Minimized windows stay in the Dock, but those of one app are shown with it.
 func overviewWindows()->[String] {
     if overlay=="overviewApp" {
-        let front=appID(page.isEmpty ? stack.last ?? "files":page)
+        let front=frontID
         return (stashed+stack).filter{appID($0)==front && windowBox($0) != nil}
     }
     return (staged.filter{stashed.contains($0)}+stack).filter{windowBox($0) != nil}

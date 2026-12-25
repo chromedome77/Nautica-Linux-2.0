@@ -81,8 +81,7 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175) {
         if !nested && ["dockItem","dockBar"].contains(name) {
             let icon=name=="dockItem" ? dockItems.first{$0.1==dockTarget}?.0:nil
             let top=min(icon?.y ?? height,height-Metric.dockFloor-dockHeight)
-            x=(icon?.cx ?? menuX)-min(362,w)/2
-            y=top-6-heights.reduce(2*MenuLayout.padding,+)
+            (x,y)=MenuLayout.overDock(center:icon?.cx ?? menuX,top:top,width:min(362,w),heights:heights)
         }
         func layout()->MenuLayout {
             MenuLayout(screen:screen,x:x,y:y,width:min(362,w),heights:heights,parent:parent,scroll:nested ? 0:menuScroll)
@@ -143,13 +142,13 @@ let editRows=["Undo","Redo","-","Cut","Copy","Paste","-","Select All","Find…"]
 func commandMenu(_ current:String,_ rows:[String])->[MenuItem] {
     let menu=current=="contextEdit" ? "Edit":current
     let keys=["Undo":"⌘Z","Redo":"⇧⌘Z","Cut":"⌘X","Copy":"⌘C","Paste":"⌘V","Select All":"⌘A","Find…":"⌘F",
-              "New":"⌘N","New Document":"⌘N","New Folder":"⇧⌘N","Open…":"⌘O","Open":"⌘O","Get Info":"⌘I","Quick Look":"⌘Y","Duplicate":"⌘D","Move to Trash":"⌘⌫","Empty Trash…":"⇧⌘⌫",
-              "Save":"⌘S","Save As…":"⇧⌘S","New Tab":"⌘T","Connect to Server…":"⌘K","Go to Folder…":"⌘G","Show View Options":"⌘J",
-              "as Icons":"⌘1","as List":"⌘2","as Columns":"⌘3","as Gallery":"⌘4","Minimize":"⌘M","Show All Windows":"F3","Show Desktop":"F11"]
-    let windows=stack+stashed
+              "New":"⌘N","New Finder Window":"⌘N","New Document":"⌥⌘N","New Folder":"⇧⌘N","Open…":"⌘O","Open":"⌘O","Get Info":"⌘I","Quick Look":"⌘Y","Duplicate":"⌘D","Move to Trash":"⌘⌫","Empty Trash…":"⇧⌘⌫",
+              "Save":"⌘S","Save As…":"⇧⌘S","New Tab":"⌘T","Connect to Server…":"⌘K","Go to Folder…":"⇧⌘G","Home":"⇧⌘H","Documents":"⇧⌘O","Desktop":"⇧⌘D","Downloads":"⌥⌘L","Applications":"⇧⌘A","Utilities":"⇧⌘U","Show View Options":"⌘J",
+              "as Icons":"⌘1","as List":"⌘2","as Columns":"⌘3","as Gallery":"⌘4","Minimize":"⌘M","Close Window":"⌘W","Close":"⌘W","Show All Windows":"F3","Show Desktop":"F11"]
+    let windows=menuWindows(),fixed=rows.count-windows.count
     return rows.enumerated().map { index,row in
-        if current=="Window" && index>=4 {
-            let id=windows[index-4]
+        if current=="Window" && index>=fixed {
+            let id=windows[index-fixed]
             return MenuItem(row,checked:id==page){openPage(id)}
         }
         if current=="recent" {let key=recentKeys[index];return MenuItem(row){enterFolder(key)}}

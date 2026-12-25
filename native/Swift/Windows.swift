@@ -16,11 +16,12 @@ func lights(_ id:String,_ b:Box) {
         let enabled=i==0 || (id != "about" && (id != "math" || i==1))
         let r=DesktopLayout.light(b,appID(id),i)
         button(r.inset(-3)){
-            if i==0 {closePage(id)}
-            else if i==1 && enabled {closePage(id,true)}
+            let all=terminal_modifiers()&2 != 0     // with ⌥ for all windows of the app
+            if i==0 {if all {closeAll()} else {closePage(id)}}
+            else if i==1 && enabled {if all {minimizeAll()} else {closePage(id,true)}}
             else if enabled {zoom(id)}
         }
-        let mode = !enabled || (id != page && !hovered) ? (dark ? "dark":"light")
+        let mode = !enabled || ((id != page || outsideFront != nil) && !hovered) ? (dark ? "dark":"light")
                      : hovered ? (expanded.contains(id) ? "restore":"hover"):"on"
         gpu.light(i,mode,r.cx,r.cy,r.w)
     }

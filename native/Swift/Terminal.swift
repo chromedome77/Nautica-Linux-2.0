@@ -84,9 +84,10 @@ func quitTerminal() {
     quitting=true
     while let id=frontTerminal {
         closePage(id)
-        if isTerminal(id) {return}
+        if isTerminal(id) && windowsOf("terminal").contains(id) {return}
     }
     quitting=false
+    appEnded("terminal")
 }
 func endTerminals() {for id in Array(shells.keys) {dropTerminal(id)}}
 

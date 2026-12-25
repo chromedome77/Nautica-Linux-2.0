@@ -34,7 +34,7 @@ func showPrompt(_ title:String,_ detail:String,_ action:String,_ initial:String,
     inputSheet=NameSheet(title:title,detail:detail,action:action,value:initial,commit:commit)
     dirty()
 }
-func cancelPrompt() {deletingSticky="";inputSheet=nil;confirmingEdit=false;afterEdit=nil;dirty()}
+func cancelPrompt() {cancelQuit();deletingSticky="";inputSheet=nil;confirmingEdit=false;afterEdit=nil;dirty()}
 func acceptName() {
     guard let sheet=inputSheet else {return}
     inputSheet=nil

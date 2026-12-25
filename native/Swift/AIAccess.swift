@@ -14,6 +14,14 @@ private func tell(_ packet:String) {if !sendSetting("pilot",packet) {complain("T
 /// The service may have spoken before this program listened, so it is asked once.
 private var greeted=false
 func accessTick() {if !greeted {greeted=true;_=sendSetting("pilot","list")}}
+/// The button for a review: Claude clicks through a hidden copy of the desktop and lists what is wrong. It runs in a Terminal
+/// window of its own, where it can be watched and stopped. What it is told stands in desktop-check.md.
+func checkDesktop() {
+    ask("Check the desktop with Claude?","Claude clicks through a hidden copy of this desktop and lists what does not work or look right. It opens in a Terminal window and changes nothing without your answer. This uses your Claude plan.",
+        icon:"assistant",["Check","Cancel"]) {answer,_ in
+        if answer==0 {newTerminal("claude \"$(cat /usr/lib/pacific-native/desktop-check.md)\"")}
+    }
+}
 func receivePilot() {
     let rows=readRows("/run/pilot/status")
     guard let first=rows.first,first.count==2,first[0]=="state" else {return}

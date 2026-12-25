@@ -20,6 +20,10 @@ public struct MenuLayout {
             return Box(b.x+Self.inset,top,w-2*Self.inset,height)
         }
     }
+    /// Where a menu of the Dock starts: above its icon, in the middle of it, clear of the Dock.
+    public static func overDock(center:Int, top:Int, width:Int, heights:[Int], gap:Int=6)->(x:Int,y:Int) {
+        (center-width/2,top-gap-heights.reduce(2*padding,+))
+    }
     public static func next(_ active:Int, by step:Int, enabled:[Bool])->Int {
         guard !enabled.isEmpty else {return -1}
         var index=active<0 && step<0 ? 0:active
