@@ -98,6 +98,8 @@ def command(code, entry, unit, filt, folders=()):
     program, library, needed = python()
     args = [trusted("/usr/bin/systemd-run"), "--user", "--scope", "--quiet", "--unit="+unit,
             *(x for key, value in LIMITS.items() for x in ("-p", f"{key}={value}")), "--",
+            # Some logins may raise their own priority. An extension may not.
+            trusted("/usr/bin/prlimit"), "--nice=0:0", "--rtprio=0:0",
             trusted("/usr/bin/nice"), "-n", "10", trusted("/usr/bin/taskset"), "-c", cores(),
             executable(REGISTRY["bwrap"]), "--unshare-all", "--unshare-user", "--disable-userns", "--new-session",
             "--die-with-parent", "--cap-drop", "ALL", "--clearenv", "--hostname", "pacific",
