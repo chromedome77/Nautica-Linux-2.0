@@ -67,6 +67,7 @@ extension DesktopLayout {
         case "preview.edit":return PreviewLayout.leastEditing
         case "activity":return (860,420)
         case "weather":return (640,388)
+        case "math.graph":return (800,520)
         case "assistant":return (505,360)
         case "iconpreview":return IconStudioLayout.least
         case "widgets":return (656,380)

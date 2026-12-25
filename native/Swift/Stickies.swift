@@ -148,7 +148,6 @@ final class Sticky {
 }
 
 var stickies=[String:Sticky]()
-var deletingSticky=""
 private var stickyOrder=[String](),usualNote:StickyNote?,restored=false
 func isSticky(_ id:String)->Bool {id.hasPrefix("sticky-")}
 func isText(_ id:String)->Bool {isEditor(id) || isSticky(id)}
@@ -254,14 +253,14 @@ func deleteSticky(_ id:String) {
     guard let s=stickies[id] else {return}
     if s.note.title.isEmpty {dropSticky(id);return}
     openPage(id)
-    deletingSticky=id;confirmingEdit=true
-    dirty()
+    ask("Do you want to save this note?","Save it as a text document, or delete it now for good.",over:id,["Save…","Delete Note","Cancel"]) {answer,_ in
+        if answer==0 {exportSticky(id,thenDelete:true)} else if answer==1 {dropSticky(id)}
+    }
 }
 func exportSticky(_ id:String,thenDelete:Bool=false) {
     collectStickies()
     guard let s=stickies[id] else {return}
-    confirmingEdit=false;deletingSticky=""
-    showPrompt("Export Text","Pacific-Native  ›  Documents","Save",s.note.filename+".txt"){ raw in
+    showPrompt("Export Text","Pacific-Native  ›  Documents","Save",s.note.filename+".txt",over:id){ raw in
         let name=raw.lowercased().hasSuffix(".txt") ? raw:raw+".txt"
         guard NativeVolume.valid(raw),NativeVolume.valid(name) else {return "Choose a valid document name."}
         guard volume.save(s.note.text+"\n",at:"Documents/"+name) else {return "Can’t save here. Try a different name."}

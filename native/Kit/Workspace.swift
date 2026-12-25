@@ -79,7 +79,7 @@ public final class NativeVolume {
         let folder=meta.st_mode & S_IFMT == S_IFDIR
         guard folder || (meta.st_mode & S_IFMT == S_IFREG && meta.st_nlink==1 &&
                          ((Self.document(name) && meta.st_size<=Self.limit) || (Self.image(name) && meta.st_size<=48*1024*1024) ||
-                          (name.lowercased().hasSuffix(".pax") && meta.st_size<=48*1024*1024))) else {return nil}
+                          ((name.lowercased().hasSuffix(".pax") || Self.paper(name)) && meta.st_size<=48*1024*1024))) else {return nil}
         return NativeItem(name:name,directory:folder,bytes:meta.st_size,modified:meta.st_mtim.tv_sec)
     }
     public func list(_ path:String)->[NativeItem] {listing(path).items}
@@ -180,8 +180,17 @@ public final class NativeVolume {
     public func save(_ text:String,at path:String,previous:String?=nil)->Bool {
         let dir=Self.parent(path),name=Self.name(path)
         guard Self.valid(name),Self.document(name),text.utf8.count<=Self.limit,
-              !text.utf8.contains(0),dir.split(separator:"/").first != "Trash" else {return false}
-        let fd=dir.isEmpty && ["Preferences.txt","Weather.txt"].contains(path) ? openat(root,".",Self.flags):directory(dir)
+              !text.utf8.contains(0) else {return false}
+        return write(Array(text.utf8),dir,name,previous)
+    }
+    /// A finished PDF. It never replaces another one.
+    public func savePaper(_ data:[UInt8],at path:String)->Bool {
+        Self.valid(Self.name(path)) && Self.paper(path) && data.count<=48*1024*1024 && write(data,Self.parent(path),Self.name(path),nil)
+    }
+    public static func paper(_ name:String)->Bool {name.lowercased().hasSuffix(".pdf")}
+    private func write(_ bytes:[UInt8],_ dir:String,_ name:String,_ previous:String?)->Bool {
+        guard dir.split(separator:"/").first != "Trash" else {return false}
+        let fd=dir.isEmpty && ["Preferences.txt","Weather.txt"].contains(name) ? openat(root,".",Self.flags):directory(dir)
         guard fd>=0 else {return false}
         defer {close(fd)}
         guard lockfForDirectory(fd) else {return false}
@@ -190,7 +199,6 @@ public final class NativeVolume {
         let file=openat(fd,tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0o600)
         guard file>=0 else {return false}
         defer {close(file);unlinkat(fd,tmp,0)}
-        let bytes=Array(text.utf8)
         let complete=bytes.withUnsafeBytes { buffer -> Bool in
             var i=0
             while i<buffer.count {

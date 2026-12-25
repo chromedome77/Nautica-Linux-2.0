@@ -257,7 +257,7 @@ func closePage(_ id:String,_ minimize:Bool=false) {
     if !minimize && isTerminal(id) && !closeTerminal(id,{closePage(id)}) {return}
     if !minimize && editors[id]?.modified==true {
         openPage(id)
-        whenSaved {closePage(id)}
+        whenSaved(id) {closePage(id)}
         return
     }
     if !minimize && id=="player" {stopPlayer()}
@@ -285,7 +285,7 @@ func select(_ item:App) {
     if item.id.hasPrefix("ask:") {askAI(String(item.id.dropFirst(4)));return}
     if item.id.hasPrefix("match:") {enterFolder(String(item.id.dropFirst(6)));return}
     if item.id.hasPrefix("answer:") {
-        mathText=item.name;op="";accumulator=0;fresh=true;pasteboard=item.name;openPage("math");return
+        calculatorTakes(item.name);pasteboard=item.name;openPage("math");return
     }
     if hasWindows(item.id) {activateApp(item.id);return}
     if item.id=="textedit" {
@@ -316,7 +316,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if leavingNow {return}
     if captureKeyPress(a) {return}
     // Print Screen opens the capture bar, for keyboards without ⌘.
-    if a==0xff61 && pending==nil && !asking {openCaptureBar();return}
+    if a==0xff61 && pending==nil && !alerting {openCaptureBar();return}
     if a==0xff1b && (cancelFileDrag() || cancelDockDrag()) {return}
     if let item=pending,asksItself(item.id) {
         if a==0xff1b {pending=nil;dirty()}
@@ -327,7 +327,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if overlay=="firewallSheet" {firewallKey(a,b,false);return}
     if overlay=="networkSheet" {networkKey(a,b,false);return}
     if overlay=="server" {serverKey(a,b,false);return}
-    if asking {promptKey(a,b,command:false);return}
+    if asking && overlay.isEmpty {questionKey(a,b);return}
     if overlay=="iconLibrary" {iconLibraryKey(a,b);return}
     if overlay=="quick" {
         if a==0xff0d {overlay="";openPreviewItem()}
@@ -344,6 +344,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
         dirty();return
     }
     if overviewKey(a) {return}
+    if calculatorKey(a,b) {return}
     if activityKey(a) {return}
     if (overlay=="cameraPeek" || (page=="imagecapture" && pending==nil)) && cameraKey(a) {return}
     if (overlay=="previewOpen" || (page=="preview" && pending==nil)) && previewKey(a) {return}
@@ -365,12 +366,6 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if pending != nil {return}
     if page=="iconpreview" && overlay.isEmpty && iconPreviewKey(a) {return}
     if page=="pictures" && overlay.isEmpty && a==0xff0d,let i=pickedPhoto {choosePaper(i);return}
-    if page=="math" && overlay.isEmpty {
-        if a==0xff08 { calculate("⌫") }
-        else if a==0xff0d { calculate("=") }
-        else if let c=Unicode.Scalar(Int(b)) { calculate(String(c)) }
-        return
-    }
     let search=overlay=="launcher" || overlay=="spotlight"
     if !search && !searchTyping && overlay.isEmpty && page=="files" {
         if a==32 && canPreview(chosenItem) {quickLook(chosenItem);return}
@@ -446,6 +441,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         settlePointer()
         if dockMotion(x,y) {return}
         if captureMotion(x,y) {return}
+        if calculatorMotion(x,y) {return}
         if fileMotion(x,y) {return}
         previewPointer()
         if toolbarDrag != nil || draggedTab != nil {dirty();return}
@@ -454,7 +450,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if let r=resizing {
             let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
             placed.insert(r.id)
-            var next=DesktopLayout.resize(r.id=="preview" ? previewKind():appID(r.id),from:r.start,edges:r.edges,dx:x-r.x,dy:y-r.y,in:work)
+            var next=DesktopLayout.resize(r.id=="preview" ? previewKind():r.id=="math" ? calculatorKind:appID(r.id),from:r.start,edges:r.edges,dx:x-r.x,dy:y-r.y,in:work)
             if r.id=="preview" {
                 // The panel keeps the shape of its photo. The edges that were not grabbed stay put.
                 let shaped=previewShaped(next)
@@ -478,14 +474,15 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
             if !hit.window.isEmpty && page != hit.window { focus(hit.window); clearInput() }
             else if !hit.window.isEmpty && overlay.isEmpty {outsideLeft();raisePanes()}
             hit.action(); dirty()
-        } else if asking || pending != nil {beep()}
+        } else if alerting || pending != nil {beep()}
     case 3:
         if scrollMenu(a>0 ? 1:-1) {return}
         if overlay=="displayActions" {scrollDisplayMenu(a>0 ? 1:-1);return}
-        if asking {return}
+        if asking && overlay.isEmpty {return}
         if overlay=="extensionAsk" {scrollExtensionQuestion(a>0 ? 1:-1);return}
         if overlay=="writing" || (overlay.isEmpty && page=="assistant") {scrollAssistant(a>0 ? 3:-3);return}
         if showingOverview {return}
+        if calculatorScroll(a>0 ? 1:-1) {return}
         if overlay=="quick" {quickScroll=max(0,min(quickMax,quickScroll+(a>0 ? 3:-3)));dirty();return}
         if isTerminal(page) && overlay.isEmpty && pending==nil {scrollTerminal(a>0 ? -3:3);return}
         if isText(page) && overlay.isEmpty {editor.offset=max(0,editor.offset+(a>0 ? 3:-3));dirty();return}
@@ -514,7 +511,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if overlay=="firewallSheet" {firewallKey(a,b,true);return}
         if overlay=="networkSheet" {networkKey(a,b,true);return}
         if overlay=="server" {serverKey(a,b,true);return}
-        if asking {promptKey(a,b,command:true);return}
+        if asking && overlay.isEmpty && !questionPasses(a) {questionKey(a,b,command:true);return}
         guard pending==nil else { return }
         if appShortcut(a) {return}
         if isTerminal(page) && overlay.isEmpty && terminalShortcut(a,b) {return}
@@ -550,10 +547,11 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 31:receivePilot();dirty()
     case 27:commandReleased(a != 0)
     case 20:terminalReply(x,y);dirty()
-    case 9:if !asking {exitAfterSaving(leave)}
-    case 7: dockLift();captureRelease(x,y);pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
+    case 9:if !alerting {exitAfterSaving(leave)}
+    case 7: calculatorLift();dockLift();captureRelease(x,y);pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
     case 8:
-        guard !asking && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
+        if let i=hitIndex(),!hits[i].window.isEmpty,questions[hits[i].window] != nil {return}
+        guard !alerting && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
         if overlay=="writing" {return}
         if showingOverview {overlay="";dirty();return}
         if noticeContext(x,y) {dirty();return}
@@ -577,6 +575,8 @@ func draw() {
     gpu.flush(width,height)
 }
 private func drawDesktop() {
+    // The window went away by itself, for example because the program in it ended.
+    for id in questions.keys where !id.isEmpty && !stack.contains(id) && !stashed.contains(id) {questions[id]=nil}
     activityTick();applicationTick();assistantTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick()
     readConditions()
     collectStickies();keepDrafts()
@@ -604,7 +604,7 @@ private func drawDesktop() {
         // The capture tools lie over the windows and the bar, under their own menus.
         drawCapture()
         if !overlay.isEmpty {drawOverlay()}
-        else if pending==nil && !asking {notificationBanner()}
+        else if pending==nil && !alerting {notificationBanner()}
     }
     if !message.isEmpty {
         let b=Box(width/2-249,39,498,36)
@@ -615,7 +615,7 @@ private func drawDesktop() {
     if let item=pending { dialog(item) }
     filePanel()
     drawFileDrag()
-    if asking {promptView()}
+    alertView()
     leaveView()
 }
 for arg in CommandLine.arguments.dropFirst() {

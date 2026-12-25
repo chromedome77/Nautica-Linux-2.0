@@ -2,18 +2,17 @@ import PacificNativeKit
 import Glibc
 
 var iconSize=64
-var mathText="0", op="", accumulator:Double=0, fresh=true
 
 func zoom(_ id:String) {
     if let note=stickies[id] {note.fit();return}
     if expanded.contains(id) { expanded.remove(id) }
-    else if !["about","math",""].contains(id) { expanded.insert(id) }
+    else if id != "" && id != "about" && (id != "math" || calculatorGraph) { expanded.insert(id) }
 }
 func lights(_ id:String,_ b:Box) {
     let over=DesktopLayout.light(b,appID(id),0).inset(-4)
     let hovered=Box(over.x,over.y,60,over.h).has(pointerX,pointerY)
     for i in 0..<3 {
-        let enabled=i==0 || (id != "about" && (id != "math" || i==1))
+        let enabled=i==0 || (id != "about" && (id != "math" || i==1 || calculatorGraph))
         let r=DesktopLayout.light(b,appID(id),i)
         button(r.inset(-3)){
             let all=terminal_modifiers()&2 != 0     // with ⌥ for all windows of the app
@@ -30,7 +29,7 @@ func drawWindow(_ id:String) {
     if isSticky(id) {stickies[id]?.draw();return}
     if id=="preview" {previewFlight()}
     let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
-    let initial=DesktopLayout.window(appID(id),in:work)
+    let initial=DesktopLayout.window(id=="math" ? calculatorKind:appID(id),in:work)
     var b=placed.contains(id) ? (frames[id] ?? initial):initial
     let tiled=expanded.contains(id)
     if tiled { b=work }
@@ -71,7 +70,7 @@ func drawWindow(_ id:String) {
             if id=="assistant" {assistantWindow(b)}
             if id=="iconpreview" {iconPreview(b)}
             if id=="widgets" {widgetGallery(b)}
-            if id=="math" {calculator(b)}
+            if id=="math" {calculatorWindow(b)}
             editors[id]?.draw(b)
         }
         if id != "preview" {lights(id,b)}
@@ -82,7 +81,7 @@ func drawWindow(_ id:String) {
         gpu.outline(b.inset(-1),radius+1,colors.ring.rgb,colors.ring.opacity)
     }
     // Every edge and corner resizes, from a little outside the frame, as on a Mac.
-    if !tiled && !["math","about"].contains(id) {grips(id,b)}
+    if !tiled && id != "about" && (id != "math" || calculatorGraph) {grips(id,b)}
 }
 func searchBox(_ b:Box,_ field:String,_ hint:String="Search") {
     let active=field==focusField && drawing==page && overlay.isEmpty
@@ -228,50 +227,4 @@ func finder(_ r:Box) {
     gpu.rect(Box(rail.x+2,rail.cy-1,92,3),colors.track.rgb,2)
     gpu.rect(Box(rail.x+(iconSize-32)-7,rail.cy-7,14,14),0xffffff,7)
     slider(rail){position in iconSize=min(124,position+32);scroll=0}
-}
-func calculate(_ key:String) {
-    let k=["/":"÷","*":"×","-":"−"][key] ?? key
-    let value=Double(mathText) ?? 0
-    func display(_ n:Double) {
-        var formatted=String(n)
-        if formatted.hasSuffix(".0") {formatted.removeLast(2)}
-        mathText=n.isFinite ? formatted:"Error"
-    }
-    switch k {
-    case "0"..."9",".":
-        if fresh || mathText=="Error" {mathText="0";fresh=false}
-        if k=="." && mathText.contains(".") {return}
-        if mathText=="0" && k != "." {mathText=""}
-        if mathText.count<17 {mathText+=k}
-    case "⌫": if mathText.count>1 && mathText != "Error" {mathText.removeLast()} else {mathText="0"}
-    case "AC","c":mathText="0"; op=""; fresh=true; accumulator=0
-    case "%":display(value/100)
-    case "±":display(-value)
-    case "+","−","×","÷","=":
-        if !fresh {
-            switch op {
-            case "+":display(accumulator+value)
-            case "−":display(accumulator-value)
-            case "×":display(accumulator*value)
-            case "÷":display(accumulator/value)
-            default:break
-            }
-        }
-        accumulator=Double(mathText) ?? 0
-        op=k=="=" ? "":k; fresh=true
-    default:return
-    }
-    dirty()
-}
-func calculator(_ b:Box) {
-    gpu.text("Calculator",b.x+307,b.y+19,12,colors.wide_dim.rgb)
-    gpu.text(mathText,b.x+b.w-gpu.measure(mathText,24)-16,b.y+100,24,colors.wide_ink.rgb)
-    for (i,k) in ["AC","±","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","⌫","0",".","="].enumerated() {
-        let r=DesktopLayout.key(b,i)
-        let over=button(r){ calculate(k) }
-        let color=i%4==3 ? 0xff9500:i<3 ? colors.wide_tool.rgb:colors.wide_digit.rgb
-        gpu.rect(r,color,Metric.keyRadius)
-        if over {gpu.rect(r,0xffffff,12,0.16)}
-        gpu.text(k,r.cx,r.cy+1,18,i%4==3 ? 0xffffff:colors.wide_ink.rgb,center:true)
-    }
 }

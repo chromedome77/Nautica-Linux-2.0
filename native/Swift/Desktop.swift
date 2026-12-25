@@ -149,7 +149,7 @@ func topBar() {
     if overlay=="system" { gpu.rect(logo,barInk,5,gpu.lightTop ? 0.1:0.2) }
     drawLogo(27,15,barInk)
     let front = outsideFront != nil ? outsideFront!.name:frontID=="files" ? "Finder" : app(frontID).name
-    let ownView=isEditor(page) || ["activity","imagecapture","iconpreview"].contains(page)
+    let ownView=isEditor(page) || ["activity","imagecapture","iconpreview","math"].contains(page)
     let labels = outsideFront != nil ? [front,"Window","Help"]:windowless ? [front,barApp=="terminal" ? "Shell":"File","Window","Help"]:isSticky(page) ? [front,"File","Edit","Font","Color","Window","Help"]:page=="preview" ? [front,"File","Edit","View","Photo","Window","Help"]:isTerminal(page) ? [front,"Shell","Edit","View","Window","Help"]:front=="Finder" ? ["Finder","File","Edit","View","Go","Window","Help"]:isEditor(page) ? [front,"File","Edit","Format","View","Window","Help"]:ownView ? [front,"File","Edit","View","Window","Help"]:[front,"File","Edit","Window","Help"]
     var x=logo.right
     for (i,label) in labels.enumerated() {
@@ -281,7 +281,7 @@ func drawOverlay() {
     if current=="quick" {quickView();return}
     if current=="spotlight" { spotlight(); return }
     if current=="date" || current=="controls" { controlPanel(current); return }
-    if captureOverlay(current) || cameraOverlay(current) || previewOverlay(current) || iconOverlay(current) || activityOverlay(current) || windowMenu(current) {return}
+    if calculatorOverlay(current) || captureOverlay(current) || cameraOverlay(current) || previewOverlay(current) || iconOverlay(current) || activityOverlay(current) || windowMenu(current) {return}
     if current=="alertSounds" {alertSoundMenu();return}
     if let items=stickyMenu(current) {drawMenu(current,items);return}
     if let items=windowlessMenu(current) {drawMenu(current,items,minimum:200);return}

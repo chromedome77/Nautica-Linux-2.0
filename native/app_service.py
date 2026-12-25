@@ -305,6 +305,21 @@ class Controller:
         raise_window([*names,title(shared or PROFILES[key])])
         return "shown"
 
+    def paper(self, name):
+        """A PDF of Native's own folders opens in the person's usual program for it, outside of Native, as from any other desktop."""
+        root = self.home/".local/share/pacific-native"
+        path = root/name
+        info = path.lstat()
+        if (os.getenv("PACIFIC_TEST")=="1" or not name.lower().endswith(".pdf") or path.resolve()!=root.resolve()/name
+                or not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or time.monotonic()<self.next_launch):
+            raise PermissionError
+        self.next_launch = time.monotonic()+.5
+        runtime = os.environ["XDG_RUNTIME_DIR"]
+        env = dict(HOME=str(self.home),LANG="C.UTF-8",XDG_RUNTIME_DIR=runtime,WAYLAND_DISPLAY=display(),XDG_SESSION_TYPE="wayland",
+                   DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/"+str(os.getuid())+"/bus") | shared_apps.surroundings(self.home)
+        self.spawn([trusted("/usr/bin/gio"),"open",str(path)],env,"/")
+        return "refresh"
+
     def close(self):
         # Only the private compositors we started. Never signal services by name.
         for child,folder in self.children.values():
@@ -364,7 +379,9 @@ class Controller:
             if packet==b"list":
                 self.look(icons=True)
                 return self.status("refresh")
-            verb,key = packet.decode("ascii").split(" ")
+            verb,key = packet.decode().split(" ",1)
+            if verb=="paper":
+                return self.status(self.paper(key))
             if verb in ("copy","drop"):
                 try:
                     return self.status(self.carry(verb,key))

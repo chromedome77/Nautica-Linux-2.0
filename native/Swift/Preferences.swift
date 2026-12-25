@@ -33,7 +33,7 @@ final class Preferences {
         case "lowPower","lockAfter":name="power"
         case "notification_size","notification_seconds","notification_corner","notification_text","notification_buttons","date_notifications","do_not_disturb":name="notifications"
         case "quickText":name="launcher"
-        case "loginApps","reopen","noReopen","lastReview","lastPatch","noSelfRepair","aiModel","aiNoFacts","aiForgets":name="services"
+        case "loginApps","reopen","noReopen","lastReview","lastPatch","noSelfRepair","calculator","aiModel","aiNoFacts","aiForgets":name="services"
         case "hideRecents","otherFiles":name="privacy"
         case "celsius":name="weather"
         case "soundEffects","soundFeedback","soundNotices","alertSound","alertVolume":name="sound"
@@ -119,6 +119,7 @@ final class Preferences {
         if let delay=saved["captureDelay"],["0","5","10"].contains(delay){prefs["captureDelay"]=delay}
         if let mode=saved["captureMode"],CaptureMode(rawValue:mode) != nil {prefs["captureMode"]=mode}
         if let id=saved["aiModel"],answererIDs.contains(id) {prefs["aiModel"]=id}
+        if let text=saved["calculator"] {restoreCalculator(text)}
         if let mark=saved["logo"] {prefs["logo"]=mark;if !logoSaved {prefs["logo"]=nil}}
         if let minutes=saved["lockAfter"],lockMinutes.map(String.init).contains(minutes) {prefs["lockAfter"]=minutes}
         if let list=saved["reopen"],!list.isEmpty,list.utf8.count<=2048 {prefs["reopen"]=list}
@@ -181,7 +182,7 @@ final class Preferences {
         var result=savedIcons.preferences.merging(IconLook.preferences(iconLooks)){a,_ in a}.merging(sounds.preferences){a,_ in a}
         if !favoriteIcons.isEmpty {result["icon.favorites"]=favoriteIcons.sorted().joined(separator:",")}
         for key in toggles+["camera_size","camera_formats","camera_destination","desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
-        for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","logo","aiModel","otherFiles"]+activityChoices+characterChoices {result[key]=prefs[key]}
+        for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","logo","aiModel","otherFiles","calculator"]+activityChoices+characterChoices {result[key]=prefs[key]}
         result["lastReview"]=prefs["lastReview"]
         result["lastPatch"]=prefs["lastPatch"]
         result["reopen"]=prefs["reopen"]

@@ -872,3 +872,64 @@ do {
     precondition(items.map{$0.name}==["Letters","a.txt"] && items[0].directory && items[1].bytes==12)
 }
 print("The folders of the other variant passed.")
+
+// Calculator: formulas, keys, graphs and the PDF
+func f(_ s:String,_ deg:Bool=false,x:Double=0,y:Double=0,_ k:[String:Double]=[:])->String { do {return Formula.text(try Formula(s,known:k,degrees:deg)(x,y))} catch {return (error as! FormulaError).text} }
+func eq(_ a:String,_ b:String,_ l:Int=#line) {precondition(a==b,"line \(l): got \(a), want \(b)")}
+eq(f("1+2*3"),"7");eq(f("2^3^2"),"512");eq(f("-3^2"),"-9");eq(f("2x^2",x:3),"18");eq(f("sin 2x",x:.pi/4),"1");eq(f("sin x cos x",x:.pi/4),"0.5")
+eq(f("sin^2 x + cos²x",x:1.3),"1");eq(f("sin^-1(1)",true),"90");eq(f("sin(180)",true),"0");eq(f("sin(210)",true),"-0.5");eq(f("cos(60)",true),"0.5");eq(f("cos(-60)",true),"0.5");eq(f("cos 90",true),"0");eq(f("tan 45",true),"1");eq(f("tan 135",true),"-1");eq(f("tan(-45)",true),"-1");eq(f("tan 90",true),"Undefined");eq(f("sin pi"),"0");eq(f("sin(17)",true),Formula.text(sin(17*Double.pi/180)))
+eq(f("200+10%"),"220");eq(f("200-10%"),"180");eq(f("200*10%"),"20");eq(f("50+20%*3"),"50.6");eq(f("5!"),"120");eq(f("√16+∛27"),"7");eq(f("(-8)^(1/3)"),"-2");eq(f("root(3,-27)"),"-3");eq(f("log(8,2)"),"3");eq(f("log 1000"),"3");eq(f("ln e"),"1")
+eq(f("xy",x:3,y:4),"12");eq(f("2pix",x:1),Formula.text(2*Double.pi));eq(f("|x-5|",x:1),"4");eq(f("a x + b",x:2,["a":3,"b":1]),"7");eq(f("1.5E3+1e-3"),"1500.001");eq(f("2e"),Formula.text(2*M_E));eq(f("min(3,1,2)"),"1");eq(f("mod(-1,3)"),"2");eq(f("x**2",x:5),"25")
+eq(f(String(repeating:"(",count:300)),"Too many brackets.");eq(f(String(repeating:"-",count:400)+"1"),"Too many signs.")
+func c(_ keys:String...)->String {var k=Calculator();keys.forEach{k.press($0)};return k.display}
+eq(c("1","2","+","3","×","4","="),"24");eq(c("1","2","3","4",".","5"),"1,234.5");eq(c("5","+","3","=","="),"11");eq(c("5","±","²","="),"25");eq(c("9","√(",),"9√(");eq(c("√(","9","="),"3");eq(c("0",".","1","+","0",".","2","="),"0.3");eq(c("1","÷","0","="),"∞");eq(c("0","÷","0","="),"Undefined")
+eq(c("2","^","1","0","="),"1,024");eq(c("8","ʸ√","3","="),"2");eq(c("5","+","×","2","="),"10");eq(c("1","E","5","="),"100,000");eq(c("sin(","3","0","="),"0.5");eq(c("1","2","⌫","⌫","⌫"),"0");eq(c("4","⁻¹","="),"0.25");eq(c("8","=","m+","AC","mr","×","2","="),"16");eq(c("1","0","0","+","5","%","="),"105");eq(c("3","=","7"),"7");eq(c("π"),"π");eq(c("5","+","±"),"5+");eq(c("²"),"0²")
+eq(c("2","^","3","+","1","="),"9");eq(c("2","e","3","="),Formula.text(6*M_E));eq(c("5","10^","2","="),"500");eq(c("sin⁻¹(","1","="),"90");eq(f("sin(1,2)"),"sin takes one number.");eq(f("|x"),"A “|” is missing.");eq(f("2)"),"One “)” too many.")
+do {
+    func kind(_ s:String)->String {
+        guard case .success(let p)=Plot.read([s])[0] else {return "bad"}
+        return String(String(describing:p.kind).prefix{$0 != "("})
+    }
+    for (s,k) in [("y=sin x","function"),("sin x","function"),("f(x)=x^2","function"),("x=y^2","sideways"),("x=3","sideways"),("x^2+y^2=25","implicit"),("y=x+y^2","implicit"),("r=4cos(3θ)","polar"),("r=2","polar"),
+                  ("(cos t,sin t)","curve"),("(2,3)","curve"),("(cos t,sin t,t)","wire"),("z=x y","surface"),("x y","surface"),("x^2+y^2+z^2=4","solid"),("a=2","number"),
+                  ("y=t","bad"),("1=1","bad"),("a=x","bad"),("x=y=z","bad"),("(x,2)","bad"),("","bad"),("θ+x=1","bad")] {precondition(kind(s)==k,s+" is "+kind(s))}
+    let parts=Plot.read(["y=a x","a=b+1","b=2"]);guard case .success(let line)=parts[0],case .function(let slope)=line.kind else {preconditionFailure()}
+    precondition(slope(2)==6)
+    func flat(_ s:String)->[Sketch.Line] {guard case .success(let p)=Plot.read([s])[0] else {preconditionFailure(s)};return GraphView().flat([(p,7)],600,400,.print).lines.filter{$0.rgb==7}}
+    precondition(flat("sin x").count==1 && flat("floor(x)").count>=20 && flat("1/x").count==2)
+    // √x begins at 0, in the middle of the picture, and tan has no line through its poles.
+    let root=flat("√x");precondition(root.count==1 && abs(root[0].points[0].x-300)<0.01 && abs(root[0].points[0].y-200)<0.3)
+    for l in flat("tan x") {for (p,q) in zip(l.points,l.points.dropFirst()) {precondition(q.y<=p.y+1e-6)}}
+    for l in flat("x^2+y^2=25") {for p in l.points {precondition(abs(((p-[300,200])*(p-[300,200])).sum().squareRoot()-150)<0.2)}}
+    guard case .success(let ball)=Plot.read(["x^2+y^2+z^2=49"])[0] else {preconditionFailure()}
+    let v=GraphView(),seen=v.seen(v.scene([(ball,0x0a84ff)]),600,400,.print)
+    precondition(seen.faces.count>5000 && seen.pixels(600,400,factor:1,paper:0xffffff)[200*600+300] != 0xffffffff)
+    var paper=Paper();paper.text("Grüße (π)",20,bold:true);precondition(!paper.missing)
+    paper.sketch(seen,600,400);for _ in 0..<80 {paper.text("line")};paper.text("日")
+    let pdf=paper.file(title:"T"),text=String(decoding:pdf,as:UTF8.self)
+    precondition(paper.missing && text.hasPrefix("%PDF-1.4") && text.hasSuffix("%%EOF\n") && text.contains("/Count 3"))
+    precondition(storage.savePaper(pdf,at:"Documents/T.pdf") && !storage.savePaper(pdf,at:"Documents/T.pdf") && !storage.savePaper(pdf,at:"Documents/T.txt") && !storage.savePaper(pdf,at:"Trash/U.pdf"))
+    precondition(storage.list("Documents").contains{$0.name=="T.pdf"} && storage.load("Documents/T.pdf")==nil)
+}
+print("Passed Calculator: formulas, keys, graphs and the PDF.")
+// Questions: they belong to their window, stay on the screen, and the keys do what they do on a Mac
+do {
+    let wide:QuestionLayout.Measure={t,size,_ in t.count*size/2},screen=Box(0,0,1440,900),home=Box(300,200,640,400)
+    func q(_ names:[String],_ over:Box?,tick:String?=nil)->QuestionLayout {QuestionLayout(title:"Do you want to terminate running processes in this window?",detail:"Closing this window will terminate the running process: sleep.",tick:tick,buttons:names,over:over,in:screen,top:28,measure:wide)}
+    let a=q(["Terminate","Cancel"],home)
+    precondition(a.panel.cx==home.cx && abs(a.panel.cy-home.cy)<=1 && a.panel.w==260 && a.title.count>1)
+    precondition(a.buttons[0].x>a.buttons[1].right && a.buttons[0].y==a.buttons[1].y && a.buttons[0].bottom+16==a.panel.bottom)
+    let three=q(["Save","Don’t Save","Cancel"],home,tick:"Apply to All")
+    precondition(three.buttons.map(\.w)==[228,228,228] && three.buttons[0].y<three.buttons[1].y && three.buttons[2].bottom+16==three.panel.bottom && three.tick!.row.bottom<three.buttons[0].y)
+    precondition(q(["OK"],nil).panel.cy<screen.cy && q(["OK"],nil).panel.cx==screen.cx)
+    for corner in [Box(-500,-300,640,400),Box(1400,880,640,400)] {let p=q(["OK","Cancel"],corner).panel;precondition(p.x>=8 && p.y>=36 && p.right<=1432 && p.bottom<=892)}
+    let f=QuestionLayout(form:"Save As",detail:String(repeating:"x",count:300),label:"Save As:",action:"Save",extra:"Delete",over:home,in:screen,top:28,measure:wide)
+    precondition(f.detail.count==1 && f.detail[0].text.hasSuffix("…") && f.field.right==f.panel.right-20 && f.buttons[2].x==f.panel.x+20 && f.buttons[1].right+8==f.buttons[0].x && f.error.y<f.buttons[0].y)
+    var e=NameEntry("Untitled.txt"),board="new\tname"
+    precondition(e.press(118,0,command:true,clipboard:&board) == .typing && e.value=="")          // tabs never get into a name
+    for c in "añ" {_=e.press(0,Int32(c.unicodeScalars.first!.value),clipboard:&board)}
+    precondition(e.value=="añ");_=e.press(0xff08,clipboard:&board);precondition(e.value=="a")
+    _=e.press(97,97,command:true,clipboard:&board);_=e.press(120,120,command:true,clipboard:&board);precondition(e.value=="" && board=="a")
+    precondition(e.press(0xff0d,clipboard:&board) == .accept && e.press(46,46,command:true,clipboard:&board) == .cancel && e.press(46,46,clipboard:&board) == .typing && e.value==".")
+}
+print("Questions stay with their window.")

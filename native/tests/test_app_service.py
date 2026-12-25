@@ -131,6 +131,18 @@ class Exceptions(unittest.TestCase):
                 self.assertEqual(call.kwargs["env"]["WAYLAND_DISPLAY"],"/private/wayland")
         self.assertEqual([k for k,p in service.PROFILES.items() if p.bus],["hybrid-imagecapture","hybrid-keychain"])
 
+    def test_a_pdf_opens_only_from_natives_folders(self):
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ,{"XDG_RUNTIME_DIR":home,"PACIFIC_TEST":"0"}):
+            root=Path(home).resolve()/".local/share/pacific-native/Documents";root.mkdir(parents=True)
+            (root/"My note.pdf").write_bytes(b"%PDF");(root/"a.txt").write_text("x");(root/"link.pdf").symlink_to(root/"a.txt");(Path(home)/"out.pdf").write_bytes(b"%PDF")
+            c=service.Controller();c.home=Path(home).resolve()
+            with patch.object(service,"display",return_value="wayland-9"),patch.object(c,"spawn") as spawn:
+                for name in ("Documents/a.txt","Documents/link.pdf","../../../out.pdf","/etc/x.pdf","Documents/none.pdf"):
+                    c.next_launch=0;self.assertTrue(c.handle(("paper "+name).encode(),lambda:False).startswith("denied"),name)
+                spawn.assert_not_called()
+                c.next_launch=0;c.handle("paper Documents/My note.pdf".encode(),lambda:False)
+                self.assertEqual(spawn.call_args.args[0],["/usr/bin/gio","open",str(root/"My note.pdf")])
+
     def test_missing_module_is_unavailable(self):
         def absent(path,program=True):
             if str(path).endswith("imagecapture.py"):

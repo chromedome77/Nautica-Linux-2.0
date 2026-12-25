@@ -77,7 +77,7 @@ private func ended(_ app:String) {
     dirty()
 }
 func appEnded(_ app:String) {ended(app)}
-func cancelQuit() {quittingApp=""}
+func cancelQuit(_ app:String) {if quittingApp==app {quittingApp=""}}
 /// Closes one window after the other. A question about unsaved text holds it up, and Cancel ends it.
 private func continueQuit() {
     guard !quittingApp.isEmpty,!quitLoop else {return}

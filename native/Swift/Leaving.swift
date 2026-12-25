@@ -9,14 +9,14 @@ private let countdown=60.0,patience=1.6,fadeTime=0.7
 private var again=[String]()
 
 func askToLeave() {
-    guard case .none=stage,!asking else {return}
+    guard case .none=stage,!alerting else {return}
     stage = .asking(until:frame_time()+countdown)
-    ask("Are you sure you want to quit all applications and log out now?",remaining(countdown),icon:"logo",["Log Out","Cancel"],
+    ask("Are you sure you want to quit all applications and log out now?",remaining(countdown),over:"",icon:"logo",["Log Out","Cancel"],
         tick:"Reopen windows when logging back in") {index,ticked in
         stage = .none
         if index==0 {frontChosen();beginLeaving(ticked)}
     }
-    alertQuestion?.ticked = !on("noReopen")
+    questions[""]?.ticked = !on("noReopen")
 }
 private func remaining(_ seconds:Double)->String {
     let n=max(0,Int(seconds.rounded(.up)))
@@ -34,7 +34,7 @@ private func beginLeaving(_ reopen:Bool) {
 }
 /// ⌥⇧⌘Q asks nothing. Unsaved documents still do.
 func leaveAtOnce() {
-    guard case .none=stage,!asking else {return}
+    guard case .none=stage,!alerting else {return}
     beginLeaving(!on("noReopen"))
 }
 /// In a window on another desktop, the other windows belong to that desktop and stay.
@@ -59,8 +59,8 @@ func leaveView() {
     switch stage {
     case .none:return
     case .asking(let until):
-        guard alertQuestion?.icon=="logo" else {stage = .none;return}
-        alertQuestion?.detail=remaining(until-now)
+        guard questions[""]?.icon=="logo" else {stage = .none;return}
+        questions[""]?.detail=remaining(until-now)
         if until<=now {questionKey(0xff0d)} else {pulse_at(now+0.2)}
     case .closing(let since):
         if outsideWindows.isEmpty {fade();return}

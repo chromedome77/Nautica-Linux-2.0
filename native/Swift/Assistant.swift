@@ -28,7 +28,7 @@ func setupAssistant() {
 }
 func closeAssistant() {
     clearChat()
-    if busy && !writingRequest {generation+=1;busy=false}
+    if busy && !writingRequest && taker==nil {generation+=1;busy=false}
 }
 let writingTools=[("proof","Check Spelling & Grammar"),("phrase","Improve Phrasing"),("short","Make Shorter"),("formal","Make Professional")]
 private var generation=0, conversation=0, busy=false, sentAt=0.0,answeredBy=""
@@ -66,7 +66,7 @@ private func send(_ input:String,task:String)->String {
     guard !busy else {return "Wait for the current reply."}
     guard input.contains(where:{!$0.isWhitespace}) else {return "Enter some text first."}
     generation+=1
-    let choice=task=="chat" ? model:writingModel
+    let choice=task=="chat" || task=="graph" ? model:writingModel
     guard installedModels.contains(choice) else {return "Nothing that can answer is installed. A local model needs Ollama."}
     let request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && task=="chat",keep:aiRemembers && task=="chat")
     guard input.utf8.count<=3500,let data=try? JSONEncoder().encode(request),data.count<4096 else {
@@ -76,8 +76,18 @@ private func send(_ input:String,task:String)->String {
     busy=true;writingRequest=task != "chat";sentAt=frame_time()
     return ""
 }
+/// A question of another app to the chosen model. The answer comes once: the text, or an error.
+private var taker:((String,String)->Void)?
+func askModel(_ text:String,task:String,_ done:@escaping (String,String)->Void)->String {
+    let problem=send(text,task:task)
+    if problem.isEmpty {writingRequest=false;taker=done}
+    return problem
+}
+var answererName:String {modelName(answererID)}
+var answererOnline:Bool {isOnline(model)}
 private func failRequest(_ error:String) {
     busy=false
+    if let t=taker {taker=nil;t("",error);return}
     if writingRequest {suggestion?.error=error} else {chatError=error}
 }
 func assistantTick() {
@@ -95,6 +105,7 @@ func receiveAssistant() {
     guard reply.id==generation else {return}
     busy=false
     if !reply.error.isEmpty {failRequest(reply.error);return}
+    if let t=taker {taker=nil;t(reply.text,"");return}
     if writingRequest {suggestion?.result=reply.text;reviewOffset=0}
     else {
         rate=reply.rate

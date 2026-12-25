@@ -49,81 +49,151 @@ func pressItem(_ key:String) {
 
 // MARK: A question with buttons
 
+/// A question stays with the window it is about, as a sheet on a Mac: only that window waits, everything else goes on.
+/// One about the whole computer has no window. It stands in the middle of the screen and comes first.
 struct Question {
     let title:String,icon:String,buttons:[String]
     var detail:String
     /// The first button is the one that Return presses, and the last one is for Escape.
     let tick:String?
     var ticked=false
+    let destroys:Bool
+    var form:NameSheet?=nil
     let answer:(Int,Bool)->Void
-    var destructive:Bool {icon=="trash"}
 }
-var alertQuestion:Question?
-/// Something in front of everything else waits for an answer.
-var asking:Bool {inputSheet != nil || confirmingEdit || alertQuestion != nil}
-func ask(_ title:String,_ detail:String,icon:String="files",_ buttons:[String],tick:String?=nil,_ answer:@escaping (Int,Bool)->Void) {
-    overlay="";alertQuestion=Question(title:title,icon:icon,buttons:buttons,detail:detail,tick:tick,answer:answer);dirty()
+struct NameSheet {
+    let title:String,detail:String,action:String
+    var entry:NameEntry,label="",extra:(name:String,run:()->Void)?=nil
+    let commit:(String)->String?
+}
+/// By window, and "" for the computer. The desktop has no window either.
+var questions=[String:Question]()
+private var facingKey:String? {questions[""] != nil ? "":questions[page] != nil ? page:nil}
+/// The question that the keyboard answers.
+var facing:Question? {facingKey.flatMap{questions[$0]}}
+var asking:Bool {facingKey != nil}
+/// Nothing else can be used until this is answered.
+var alerting:Bool {questions[""] != nil}
+var inputSheet:NameSheet? {
+    get {facing?.form}
+    set {if let key=facingKey,let form=newValue {questions[key]!.form=form}}
+}
+/// `over` is the window that asks, by default the one in front. The icon is that of its app.
+func ask(_ title:String,_ detail:String,over:String?=nil,icon:String?=nil,_ buttons:[String],destroys:Bool=false,tick:String?=nil,_ answer:@escaping (Int,Bool)->Void) {
+    let window=over ?? page
+    overlay=""
+    questions[window]=Question(title:title,icon:icon ?? (window.isEmpty ? "files":appID(window)),buttons:buttons,detail:detail,tick:tick,destroys:destroys,answer:answer)
+    dirty()
+}
+func showPrompt(_ title:String,_ detail:String,_ action:String,_ initial:String,over:String?=nil,label:String="",
+                extra:(name:String,run:()->Void)?=nil,_ commit:@escaping (String)->String?) {
+    overlay=""
+    questions[over ?? page]=Question(title:title,icon:"",buttons:[],detail:detail,tick:nil,destroys:false,
+        form:NameSheet(title:title,detail:detail,action:action,entry:NameEntry(initial),label:label,extra:extra,commit:commit),answer:{_,_ in})
+    dirty()
+}
+private func take()->Question? {
+    guard let key=facingKey else {return nil}
+    dirty()
+    return questions.removeValue(forKey:key)
 }
 private func reply(_ index:Int) {
-    guard let asked=alertQuestion else {return}
-    alertQuestion=nil;asked.answer(index,asked.ticked);dirty()
+    guard let window=facingKey,let asked=take() else {return}
+    if index==asked.buttons.count-1 {cancelQuit(appID(window))}
+    asked.answer(index,asked.ticked)
 }
-func questionKey(_ key:Int32) {
-    guard let asked=alertQuestion else {return}
-    if key==0xff0d {reply(0)} else if key==0xff1b {reply(asked.buttons.count-1)}
-    else if key==32 && asked.tick != nil {alertQuestion?.ticked.toggle();dirty()}
-}
-/// Where a question belongs: over the middle of Finder, or of the screen.
-private var questionHome:Box {alertQuestion?.icon=="logo" ? Box(0,0,width,height*21/25):page=="files" ? windowBox("files") ?? full:full}
-/// The words in lines of this width. A single long word is shortened.
-private func lines(_ text:String,_ width:Int,_ size:Int,_ face:Typeface)->[String] {
-    var words=text.split(separator:" ").map(String.init)[...],out=[String]()
-    while !words.isEmpty {
-        var line=words.removeFirst()
-        while let next=words.first,gpu.measure(line+" "+next,size,face:face)<=width {line+=" "+next;words.removeFirst()}
-        out.append(gpu.fitted(line,width,size,face:face))
+private func cancelForm() {if let window=facingKey {cancelQuit(appID(window));_=take()}}
+private func acceptForm() {
+    guard let key=facingKey,var asked=take(),let form=asked.form else {return}
+    if let problem=form.commit(form.entry.value) {
+        asked.form!.entry.selected=false;asked.form!.entry.error=problem
+        questions[key]=asked;beep()
     }
-    return out
 }
+func questionKey(_ key:Int32,_ code:Int32=0,command:Bool=false) {
+    guard let asked=facing else {return}
+    if var form=asked.form {
+        var held=pasteboard
+        let step=form.entry.press(key,code,command:command,clipboard:&held)
+        if held != pasteboard {pasteboard=held}
+        inputSheet=form;dirty()
+        if step == .accept {acceptForm()} else if step == .cancel {cancelForm()}
+    } else if key==0xff0d {reply(0)}
+    else if key==0xff1b || (command && key==46) {reply(asked.buttons.count-1)}
+    else if key==32 && !command && asked.tick != nil,let k=facingKey {questions[k]!.ticked.toggle();dirty()}
+}
+/// ⌘ and a key while a sheet waits: its own window does nothing, but other apps and windows stay in reach.
+func questionPasses(_ key:Int32)->Bool {
+    !alerting && [0xff09,0xfe20,96,126,104,109,32].contains(key)
+}
+private func measured(_ text:String,_ size:Int,_ face:QuestionFace)->Int {gpu.measure(text,size,face:face == .bold ? .bold:face == .medium ? .medium:.regular)}
 func alertPanel(_ b:Box) {
     shadow(b,10);gpu.rect(b,colors.alert.rgb,10)
     gpu.outline(b.inset(-1),11,colors.ring.rgb,colors.ring.opacity)
 }
-/// As in Pacific Shell and macOS 15: 260 points wide, with the symbol, the words and the buttons in the middle.
-func questionView() {
-    guard let asked=alertQuestion else {return}
+/// Drawn right after its window, so that windows in front of it cover the sheet too. The window can still be moved,
+/// resized and minimized, as on a Mac, and does nothing else.
+func windowQuestion(_ id:String,from firstHit:Int) {
+    guard let asked=questions[id],let b=windowBox(id) else {return}
+    let edges=hits[firstHit...].filter{!$0.edges.isEmpty},whole=expanded.contains(id)
+    hits.removeSubrange(firstHit...)
+    textAreas.removeAll{$0.window==id}
+    gpu.rect(b,0,whole ? 0:Metric.windowRadius,dark ? 0.3:0.16)
+    button(b){beep()}
+    if !whole {button(Box(b.x,b.y,b.w,isSticky(id) ? StickyNote.strip:Metric.titleHeight)){drag=(id,pointerX-b.x,pointerY-b.y)}}
+    hits+=edges
+    if !isSticky(id) {button(DesktopLayout.light(b,appID(id),1).inset(-3)){closePage(id,true)}}
+    questionBox(asked,id)
+}
+func alertView() {
+    guard let asked=questions[""] else {return}
     hits.removeAll(keepingCapacity:true)
-    let title=lines(asked.title,228,13,.bold),detail=lines(asked.detail,228,11,.regular)
-    let beside=asked.buttons.count==2 && asked.buttons.allSatisfy{gpu.measure($0,13,face:.medium)+24<=110}
-    let rows=beside ? 1:asked.buttons.count
-    let h=16+64+9+title.count*17+9+detail.count*15+(asked.tick==nil ? 0:29)+15+rows*34-6+16
-    let home=questionHome
-    let b=Box(max(8,min(width-268,home.cx-130)),max(Metric.barHeight+8,min(height-h-8,home.cy-h/2)),260,h)
-    alertPanel(b)
-    let badge=Box(b.cx-32,b.y+16,64,64)
+    questionBox(asked,"")
+}
+private func questionBox(_ asked:Question,_ window:String) {
+    let home=window.isEmpty ? nil:windowBox(window)
+    if let form=asked.form {formBox(form,window,home);return}
+    let l=QuestionLayout(title:asked.title,detail:asked.detail,tick:asked.tick,buttons:asked.buttons,over:home,in:full,top:Metric.barHeight,measure:measured)
+    alertPanel(l.panel);button(l.panel){}
+    let badge=l.badge
     if asked.icon=="logo" {gpu.icon("logo-frame-large",badge.cx,badge.cy,64,ink);gpu.icon("logo-letter-large",badge.cx,badge.cy,64,ink)}
-    else {gpu.rect(badge,asked.destructive ? 0xff9f0a:tint,16);symbol(asked.destructive ? "alert-warning":"alert-info",badge.cx,badge.cy,38,0xffffff)}
-    var y=badge.bottom+9
-    for line in title {gpu.text(line,b.cx,y+8,13,ink,center:true,face:.bold);y+=17}
-    y+=9
-    for line in detail {gpu.text(line,b.cx,y+7,11,ink,center:true);y+=15}
-    if let tick=asked.tick {
-        let size=gpu.measure(tick,13)+22>236 ? 12:13,w=gpu.measure(tick,size)+22,row=Box(b.cx-w/2,y+9,w,20),box=row.child(0,2,16,16)
-        button(row){alertQuestion?.ticked.toggle()}
-        card(box,4,asked.ticked ? tint:colors.field.rgb,asked.ticked ? tint:colors.keyline.rgb)
-        if asked.ticked {symbol("check",box.cx,box.cy,12,0xffffff)}
-        gpu.text(tick,box.right+6,row.cy,size,ink)
-        y+=29
+    else {gpu.icon(app(asked.icon).icon,badge.cx,badge.cy,64)}
+    for t in l.title {gpu.text(t.text,t.x,t.y,13,ink,center:true,face:.bold)}
+    for t in l.detail {gpu.text(t.text,t.x,t.y,11,ink,center:true)}
+    if let tick=l.tick {
+        button(tick.row){questions[window]?.ticked.toggle()}
+        card(tick.box,4,asked.ticked ? tint:colors.field.rgb,asked.ticked ? tint:colors.keyline.rgb)
+        if asked.ticked {symbol("check",tick.box.cx,tick.box.cy,12,0xffffff)}
+        gpu.text(asked.tick!,tick.box.right+6,tick.row.cy,tick.size,ink)
     }
-    y+=15
-    for (i,name) in asked.buttons.enumerated() {
-        // Side by side, the default is on the right.
-        let r=beside ? Box(i==0 ? b.cx+4:b.x+16,y,110,28):Box(b.x+16,y+i*34,228,28)
-        let over=button(r){reply(i)},main=i==0 && !asked.destructive
-        if main {gpu.rect(r,tint,6);if over {gpu.rect(r,0xffffff,6,0.08)}}
-        else {gpu.rect(r,ink,6,over ? 0.17:0.13)}
-        gpu.text(name,r.cx,r.cy,13,main ? 0xffffff:i==0 ? (dark ? 0xfc6e67:0xc72b26):ink,center:true,face:.medium)
+    for (i,r) in l.buttons.enumerated() {alertButton(r,asked.buttons[i],main:i==0 && !asked.destroys,red:i==0 && asked.destroys){reply(i)}}
+}
+private func alertButton(_ r:Box,_ name:String,main:Bool=false,red:Bool=false,_ action:@escaping ()->Void) {
+    let over=button(r,action)
+    if main {gpu.rect(r,tint,6);if over {gpu.rect(r,0xffffff,6,0.08)}}
+    else {gpu.rect(r,ink,6,over ? 0.17:0.13)}
+    gpu.text(name,r.cx,r.cy,13,main ? 0xffffff:red ? (dark ? 0xfc6e67:0xc72b26):ink,center:true,face:.medium)
+}
+private func formBox(_ form:NameSheet,_ window:String,_ home:Box?) {
+    let l=QuestionLayout(form:form.title,detail:form.detail,label:form.label,action:form.action,extra:form.extra?.name,over:home,in:full,top:Metric.barHeight,measure:measured)
+    alertPanel(l.panel);button(l.panel){}
+    for t in l.title {gpu.text(t.text,t.x,t.y,13,ink,face:.bold)}
+    for t in l.detail {gpu.text(t.text,t.x,t.y,11,muted)}
+    gpu.text(form.label,l.label.x,l.label.y,13,ink)
+    let field=l.field,mine=facingKey==window,entry=form.entry
+    card(field,6,colors.field.rgb,mine ? tint:colors.keyline.rgb)
+    gpu.clipped(field.inset(4)) {
+        let w=gpu.measure(entry.value,13),x=min(field.x+9,field.right-w-9)
+        if entry.selected {gpu.rect(Box(x,field.cy-9,w,18),tint,2)}
+        else if mine {gpu.rect(Box(x+w,field.cy-9,1,18),tint)}
+        gpu.text(entry.value,x,field.cy,13,entry.selected ? 0xffffff:ink)
     }
+    if mine {promptArea=field}
+    button(field){inputSheet?.entry.selected=false}
+    gpu.text(entry.error,l.error.x,l.error.y,11,0xff5548,limit:386)
+    alertButton(l.buttons[0],form.action,main:true,acceptForm)
+    alertButton(l.buttons[1],"Cancel",cancelForm)
+    if let extra=form.extra {alertButton(l.buttons[2],extra.name){if take() != nil {extra.run()}}}
 }
 
 // MARK: Work on files
@@ -239,7 +309,7 @@ private func forget(_ path:String) {
 func eraseFiles(_ paths:[String]) {
     let paths=paths.filter(inTrash)
     guard !paths.isEmpty,!working else {return}
-    ask("Delete "+quoted(paths)+"?",paths.count==1 ? "This deletes it immediately. You can’t undo this.":"This deletes them immediately. You can’t undo this.",icon:"trash",["Delete","Cancel"]){choice,_ in
+    ask("Delete "+quoted(paths)+"?",paths.count==1 ? "This deletes it immediately. You can’t undo this.":"This deletes them immediately. You can’t undo this.",["Delete","Cancel"],destroys:true){choice,_ in
         guard choice==0,!editing(paths) else {return}
         var left=0
         for path in paths {if volume.erase(path) {forget(path)} else {left+=1}}
@@ -249,7 +319,7 @@ func eraseFiles(_ paths:[String]) {
 }
 func emptyTrash() {
     guard volume.trashCount>0,!working else {return}
-    ask("Empty the Trash?","The items in it will be deleted. You can’t undo this.",icon:"trash",["Empty Trash","Cancel"]){choice,_ in
+    ask("Empty the Trash?","The items in it will be deleted. You can’t undo this.",["Empty Trash","Cancel"],destroys:true){choice,_ in
         guard choice==0,!editing(["Trash"]) else {return}
         let left=volume.emptyTrash()
         if left==0 {forget("Trash");trashOrigins=[:]}
@@ -416,7 +486,7 @@ private var panelShift=(x:0,y:0)
 func filePanel() {
     guard let job=fileJob.map({FileProgress(words:$0.words,began:$0.began,progress:$0.progress,total:$0.total,stop:stopFiles)}) ?? otherProgress else {panelShift=(0,0);return}
     guard frame_time()-job.began>0.7 else {return}
-    let home=questionHome
+    let home=windowBox("files") ?? full
     let b=Box(max(8,min(width-408,home.cx-200+panelShift.x)),max(Metric.barHeight+8,min(height-102,home.cy-47+panelShift.y)),400,94)
     drawing="";alertPanel(b)
     button(b){

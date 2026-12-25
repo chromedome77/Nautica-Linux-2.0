@@ -56,6 +56,22 @@ class TestAssistant(unittest.TestCase):
             self.assertTrue(result["error"])
             api.assert_called_once_with()
 
+    def test_graph_is_a_question_of_its_own(self):
+        """It neither sees nor joins the conversation, and x**2 stays what it is."""
+        ctrl=a.Controller();ctrl.history.append(("secret question","secret answer"))
+        answer='{"formulas":["y = x**2 + 2**x"],"note":"A parabola"}'
+        with patch.object(a,"api",side_effect=[{"models":[]},self.reply(answer)]) as api,patch.object(a,"local_weights",return_value=True):
+            result=json.loads(ctrl.handle(self.request(task="graph",text="a parabola"),lambda:False))
+        self.assertEqual((result["text"],result["error"]),(answer,""))
+        self.assertNotIn("secret",json.dumps(api.call_args_list[1].args));self.assertEqual(len(ctrl.history),1)
+        with patch.object(a,"program",return_value="/usr/bin/claude"),patch.object(a,"reachable",return_value={"claude"}),patch.object(a,"ask_online",return_value=answer) as online:
+            result=json.loads(a.Controller().handle(self.request(model="claude",task="graph",text="a parabola"),lambda:False))
+        self.assertEqual((result["text"],result["by"]),(answer,"claude"));self.assertNotIn("secret",str(online.call_args))
+
+    def test_the_end_of_a_session_is_quiet(self):
+        """settings_channel calls finish() of every service that has one, without arguments."""
+        self.assertFalse(hasattr(a.Controller(),"finish"))
+
     def test_separate_editor_and_chat(self):
         ctrl=a.Controller()
         with patch.object(a,"local_weights",return_value=True),patch.object(a,"api",side_effect=[

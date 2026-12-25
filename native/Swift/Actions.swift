@@ -109,6 +109,7 @@ func shortcut(_ key:Int32)->Bool {
     if key==0xff61 {openCaptureBar();return true}
     if shift,let number=[35:3,51:3,36:4,52:4,37:5,53:5][key] {captureKey(number,clipboard:clipboard);return true}
     if page=="preview" && pending==nil && previewShortcut(key,shift) {return true}
+    if pending==nil && calculatorShortcut(key,shift) {return true}
     guard overlay.isEmpty else {return false}
     if page=="assistant" && (key==118 || key==99 || key==110) {assistantShortcut(key);return true}
     if isSticky(page) {return stickyShortcut(key,shift)}

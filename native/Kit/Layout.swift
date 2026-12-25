@@ -74,6 +74,8 @@ public enum DesktopLayout {
         case "textedit": size=(640,480)
         case "stickies": size=(240,200)
         case "math": size=(378,388)
+        case "math.science": size=(738,388)
+        case "math.graph": size=(1020,660)
         case "about": size=(Metric.aboutWidth,Metric.aboutHeight)
         case "pictures": size=(1080,700)
         case "imagecapture": size=(1064,650)

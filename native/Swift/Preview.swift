@@ -580,7 +580,7 @@ private func footer(_ l:PreviewLayout) {
     key(l.more,"More ▾",enabled:live){popup("previewMore",l.more.x,l.more.y-moreItems().reduce(10){$0+$1.height})}
     key(l.save,"Save",enabled:canSave,primary:true){save()}
 }
-private func wrapped(_ text:String,_ width:Int,_ size:Int)->[String] {
+func wrapped(_ text:String,_ width:Int,_ size:Int)->[String] {
     var rows=[""]
     for word in text.split(separator:" ") {
         let longer=rows[rows.count-1].isEmpty ? String(word):rows[rows.count-1]+" "+word

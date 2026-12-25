@@ -29,7 +29,7 @@ func itemTitle(_ key:String)->String {
 }
 func canPreview(_ key:String)->Bool {
     if isOtherFile(key) {return NativeVolume.image(key) || NativeVolume.document(key)}
-    return imageID(key) != nil || key.hasPrefix("local:") || key.hasPrefix("snapshot:")
+    return imageID(key) != nil || (key.hasPrefix("local:") && !isPaper(key)) || key.hasPrefix("snapshot:")
 }
 func documentText(_ key:String)->String? {
     if isOtherFile(key) {return otherText(key)}
@@ -134,6 +134,7 @@ func enterFolder(_ key:String) {
     if isOtherFile(key) {fetchOther(key,open:!on("quickText"));return}
     if !isOther(key) {lastOpened[key]=time(nil)}
     if isExtension(key) {openExtension(String(key.dropFirst(6)));return}
+    if isPaper(key) {openPaper(key);return}
     if localPhotos[key] != nil || imageID(key) != nil || (canPreview(key) && on("quickText")) {quickLook(key);return}
     if key.hasPrefix("app:") {
         if let view=apps.first(where:{$0.id==String(key.dropFirst(4))}) { select(view) }
@@ -150,7 +151,7 @@ func openFiles(_ keys:[String]) {
         if key.hasPrefix("group:") {newTab(String(key.dropFirst(6)))}
         else if OtherPlace.has(key) {newTab(key)}
         else if isOtherFile(key) && canPreview(key) {fetchOther(key,open:true)}
-        else if key.hasPrefix("local:") && localPhotos[key]==nil && !isExtension(key) {editDocument(key)}
+        else if key.hasPrefix("local:") && localPhotos[key]==nil && !isExtension(key) && !isPaper(key) {editDocument(key)}
         else if key.hasPrefix("app:") {enterFolder(key)}
     }
 }

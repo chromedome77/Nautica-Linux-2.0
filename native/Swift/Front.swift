@@ -20,7 +20,7 @@ func frontTick() {
 func receiveFront() {
     guard let row=readRows("/run/front/status").first,row.count==3 else {return}
     if row[0]=="switcher" {
-        guard !asking && pending==nil else {return}
+        guard !alerting && pending==nil else {return}
         switchApps(false);summoned=row[1]=="app"
         // ⌘ may have been let go before Native had the keyboard.
         if terminal_modifiers()&8==0 {commandReleased(false)}

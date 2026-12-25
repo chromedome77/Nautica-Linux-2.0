@@ -15,125 +15,21 @@ func exitAfterSaving(_ end:@escaping ()->Void) {
     if cameraBusy() {_=closeCamera();return}
     if let key=editors.first(where:{$0.value.modified})?.key {
         openPage(key)
-        whenSaved {closePage(key);exitAfterSaving(end)}
+        whenSaved(key) {closePage(key);exitAfterSaving(end)}
     } else {end()}
 }
 var trackingText=false
-var inputSheet:NameSheet?
-var afterEdit:(()->Void)?
-var confirmingEdit=false
-
-struct NameSheet {
-    let title:String, detail:String, action:String
-    var value:String, error="", selected=true
-    let commit:(String)->String?
-}
-func showPrompt(_ title:String,_ detail:String,_ action:String,_ initial:String,
-                _ commit:@escaping (String)->String?) {
-    overlay=""
-    inputSheet=NameSheet(title:title,detail:detail,action:action,value:initial,commit:commit)
-    dirty()
-}
-func cancelPrompt() {cancelQuit();deletingSticky="";inputSheet=nil;confirmingEdit=false;afterEdit=nil;dirty()}
-func acceptName() {
-    guard let sheet=inputSheet else {return}
-    inputSheet=nil
-    if let problem=sheet.commit(sheet.value) {
-        inputSheet=sheet
-        inputSheet?.selected=false
-        inputSheet?.error=problem
-        beep()
-    }
-    dirty()
-}
-func whenSaved(_ next:@escaping ()->Void) {
-    if !editor.modified {next();return}
-    afterEdit=next
-    confirmingEdit=true
-    dirty()
-}
-func finishEdit() {
-    let next=afterEdit
-    afterEdit=nil
-    confirmingEdit=false
-    next?()
-    dirty()
-}
-func promptKey(_ key:Int32,_ code:Int32,command:Bool) {
-    if alertQuestion != nil {questionKey(key);return}
-    if key==0xff1b {cancelPrompt();return}
-    if key==0xff0d {
-        if !deletingSticky.isEmpty {exportSticky(deletingSticky,thenDelete:true)}
-        else if confirmingEdit {saveEditor()} else {acceptName()}
-        return
-    }
-    guard var sheet=inputSheet else {return}
-    if command && key==97 {sheet.selected=true}
-    else if key==0xff08 {
-        if sheet.selected {sheet.value=""}
-        else if !sheet.value.isEmpty {sheet.value.removeLast()}
-        sheet.selected=false
-    } else if key==0xff51 || key==0xff53 {sheet.selected=false}
-    else if (command && key==118) || (!command && code>=32 && code != 127) {
-        let add=command ? pasteboard:Unicode.Scalar(Int(code)).map(String.init) ?? ""
-        if sheet.selected {sheet.value=""}
-        sheet.selected=false
-        if sheet.value.utf8.count+add.utf8.count<=215 && !add.contains(where:{$0.isNewline || $0=="\t"}) {sheet.value+=add}
-    }
-    sheet.error=""
-    inputSheet=sheet
-    dirty()
-}
-func promptView() {
-    if alertQuestion != nil {questionView();return}
-    hits.removeAll(keepingCapacity:true)
-    gpu.rect(full,0,0,0.32)
-    let b=Box(width/2-213,height/2-92,426,184)
-    sheet(b)
-    func primary(_ title:String,_ action:@escaping ()->Void) {
-        let r=b.child(310,137,96,28)
-        let over=button(r,action)
-        gpu.rect(r,tint,6,over ? 0.85:1)
-        gpu.text(title,r.cx,r.cy,13,0xffffff,center:true,face:.medium)
-    }
-    action(b.child(211,137,90,28),"Cancel",cancelPrompt)
-    if let form=inputSheet {
-        gpu.text(form.title,b.x+20,b.y+24,15,ink,true)
-        gpu.text(gpu.fitted(form.detail,386,12),b.x+20,b.y+50,12,muted)
-        let field=b.child(20,69,386,30)
-        card(field,7,colors.field.rgb,tint)
-        gpu.clipped(field.inset(4)){
-            let w=gpu.measure(form.value,13)
-            let x=min(field.x+9,field.right-w-9)
-            if form.selected {gpu.rect(Box(x,field.cy-9,w,18),tint,2)}
-            else {gpu.rect(Box(x+w,field.cy-9,1,18),tint)}
-            gpu.text(form.value,x,field.cy,13,form.selected ? 0xffffff:ink)
-        }
-        promptArea=field
-        button(field){inputSheet?.selected=false}
-        gpu.text(form.error,b.x+20,b.y+115,12,0xff5548,limit:386)
-        primary(form.action,acceptName)
-    } else if let note=stickies[deletingSticky]?.note {
-        gpu.icon("stickies",b.x+45,b.y+46,50)
-        gpu.text("Do you want to save this note?",b.x+84,b.y+32,15,ink,true)
-        gpu.text(gpu.fitted(note.title,310,13),b.x+84,b.y+57,13,muted)
-        gpu.text("Save it as a text document, or delete it now for good.",b.x+22,b.y+99,13,ink)
-        action(b.child(20,137,99,28),"Delete Note"){
-            let id=deletingSticky
-            cancelPrompt();dropSticky(id)
-        }
-        primary("Save…"){exportSticky(deletingSticky,thenDelete:true)}
-    } else {
-        gpu.icon("textedit",b.x+45,b.y+46,50)
-        gpu.text("Save changes to this document?",b.x+84,b.y+32,15,ink,true)
-        gpu.text(gpu.fitted(editor.title,310,13),b.x+84,b.y+57,13,muted)
-        gpu.text("Unsaved edits will be lost if you discard them.",b.x+22,b.y+99,13,ink)
-        action(b.child(20,137,99,28),"Don’t Save"){editor.markSaved(editor.buffer.text);finishEdit()}
-        primary("Save"){saveEditor()}
+/// Asks as TextEdit does: a new document can get its name right in the question.
+func whenSaved(_ id:String,_ next:@escaping ()->Void) {
+    guard let document=editors[id],document.modified else {next();return}
+    func drop() {document.markSaved(document.serialized);next()}
+    if document.path.isEmpty {saveEditor(closing:drop,then:next);return}
+    ask("Do you want to save the changes made to the document “"+gpu.fitted(document.title,200,13,face:.bold)+"”?",
+        "Your changes will be lost if you don’t save them.",over:id,["Save","Don’t Save","Cancel"]) {answer,_ in
+        if answer==0 {saveEditor(then:next)} else if answer==1 {drop()}
     }
 }
-func saveEditor(as copy:Bool=false) {
-    confirmingEdit=false
+func saveEditor(as copy:Bool=false,closing drop:(()->Void)?=nil,then next:@escaping ()->Void={}) {
     let body=editor.serialized
     guard body.utf8.count<=NativeVolume.limit else {complain("Formatted text exceeds 256 KiB. Shorten it or save as Text.");return}
     let html=editor.mode != .text
@@ -141,7 +37,7 @@ func saveEditor(as copy:Bool=false) {
         if volume.save(body,at:editor.path,previous:editor.saved) {
             editor.markSaved(body)
             refreshNativeFiles()
-            finishEdit()
+            next()
             return
         }
         complain("Save failed or the original changed. Save a copy.")
@@ -151,7 +47,9 @@ func saveEditor(as copy:Bool=false) {
     var name=editor.title
     if NativeVolume.document(name),htmlName(name) != html,let split=name.lastIndex(of:".") {name=String(name[..<split])}
     if !NativeVolume.document(name) {name+=ext}
-    showPrompt("Save As","Pacific-Native  ›  "+folder,"Save",name){ raw in
+    showPrompt(drop==nil ? "Save As":"Do you want to keep this new document “"+gpu.fitted(editor.title,150,13,face:.bold)+"”?",
+               drop==nil ? "Pacific-Native  ›  "+folder:"You can choose to save your changes in "+folder+", or delete this document immediately. You can’t undo this action.",
+               "Save",name,label:"Save As:",extra:drop.map{("Delete",$0)}){ raw in
         let file=NativeVolume.document(raw) ? raw:raw+ext
         guard htmlName(file)==html else {return html ? "Save as HTML or switch to Text first.":"Switch to HTML first or choose a text filename."}
         guard NativeVolume.valid(raw),NativeVolume.valid(file) else {return "Choose a valid document name."}
@@ -159,7 +57,7 @@ func saveEditor(as copy:Bool=false) {
         guard volume.save(body,at:path) else {return "Can’t save here. Check the folder or try a different name."}
         editor.path=path;editor.title=file;editor.copyOnly=false;editor.markSaved(body)
         refreshNativeFiles()
-        finishEdit()
+        next()
         return nil
     }
 }

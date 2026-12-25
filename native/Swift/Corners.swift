@@ -13,7 +13,7 @@ func cornerMotion(_ x:Int,_ y:Int) {
     if overviewIndex>=0 {overviewIndex = -1;dirty()}
     // Never interrupts a held button, a question or a sheet.
     let free=["","overview","overviewApp","launcher","notifications","controls"].contains(overlay)
-    let busy=pointerDown || asking || pending != nil || !free
+    let busy=pointerDown || alerting || pending != nil || !free
     guard let i=corners.move(x,y,width,height,busy:busy) else {return}
     let was=overlay
     switch cornerAction(i) {
@@ -86,7 +86,7 @@ func overviewChoices() {
     }
 }
 func overviewKey(_ key:Int32)->Bool {
-    let free=pending==nil && !asking
+    let free=pending==nil && !alerting
     if free && (key==0xffc0 || key==0xffc8) && (showingOverview || overlay.isEmpty) {
         if key==0xffc0 {showOverview("overview")} else {showDesktop()}
         return true

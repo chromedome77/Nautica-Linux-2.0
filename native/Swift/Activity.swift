@@ -10,7 +10,6 @@ private var chosen=Set<Int>(),anchor:Int?,picked=Set<Int>(),toggled=[ActivityFil
 private var clicked=(pid:-1,time:0.0),offset=0,visibleRows=1
 private var lastRequest = -10.0,active=false,fault=false,paused=false,lastAct=0
 private var inspected:(pid:Int,start:Int,name:String)?,inspectorTab=0,sheetOffset=0,sheetLimit=0
-private var question:(action:String,targets:[ActivityProcess],title:String)?
 private var driveIndex=0,askedDrives = -100.0,coresOfCard=false
 private let kept=600
 
@@ -76,7 +75,7 @@ private var live:ActivitySample? {samples.last}
 private var shown:ActivitySample? {past.flatMap{t in samples.first{$0.time==t}} ?? live}
 func activityTick() {
     // Open files cost time, so they are only read while somebody looks at them.
-    let looking=["activityInspect","activityQuit"].contains(overlay) ? inspected:nil
+    let looking=overlay=="activityInspect" ? inspected:nil
     let visible=stack.contains("activity") && !paused
     if active != visible {
         active=visible
@@ -297,7 +296,7 @@ func activityWindow(_ b:Box) {
     gpu.text("Activity Monitor",b.x+92,b.y+18,14,ink,face:.bold)
     gpu.text(gpu.fitted(paused ? "Paused":showing == .tree ? "Hierarchically":showing.title,142,11),b.x+92,b.y+36,11,muted)
     let own=past==nil && live?.mayAct==true && targets.contains{$0.control}
-    tool(b.x+250,b.y+27,own,{c in symbol("ring-stop",b.x+250,b.y+27,18,c)}){ask("quit")}
+    tool(b.x+250,b.y+27,own,{c in symbol("ring-stop",b.x+250,b.y+27,18,c)}){request("quit")}
     tool(b.x+282,b.y+27,!chosen.isEmpty,{c in symbol("ring-info",b.x+282,b.y+27,18,c)}){inspectChosen()}
     tool(b.x+318,b.y+27,true,{c in symbol("ring-more",b.x+314,b.y+27,18,c);symbol("down",b.x+328,b.y+27,8,c)}){popup("activityMore",b.x+300,b.y+45)}
     let w=min(68,(b.w-356-150)/6),strip=Box(max(b.x+346,b.cx-3*w),b.y+14,6*w,26)
@@ -423,14 +422,21 @@ private func inspectChosen() {
     inspected=(p.pid,p.start,p.name);sheetOffset=0
     overlay="";popup("activityInspect");lastRequest = -10
 }
-private func ask(_ action:String,_ list:[ActivityProcess]?=nil) {
+private func request(_ action:String,_ list:[ActivityProcess]?=nil) {
     let all=(list ?? targets).filter{$0.control}
     guard past==nil,live?.mayAct==true,!all.isEmpty else {beep();return}
     let head=all.count>1 && Set(all.map{$0.group}).count==1 && all[0].group>0 && !all[0].app.isEmpty
     let title=head ? all[0].app:all.count==1 ? all[0].name:"\(all.count) processes"
     if action=="resume" || action=="normal" {act(action,all);return}
-    question=(action,all,title)
-    overlay="";popup("activityQuit")
+    let quits=action=="quit",many=all.count>1 && !head,named=many ? title:"“"+title+"”"
+    let names=many ? all.prefix(6).map{$0.name}.joined(separator:", ")+(all.count>6 ? " and \(all.count-6) more. ":". "):""
+    let text=quits ? "Force Quit ends \(many ? "them":"it") at once. Unsaved changes are lost."
+        :action=="pause" ? (many ? "They stop where they are, keep their memory and don’t answer.":"It stops where it is, keeps its memory and doesn’t answer.")+" Choose Resume to continue."
+        :"Other programs go first when the computer is busy. "+(live?.mayRaise==true ? "You can restore the normal priority later.":"This lasts until it is started again.")
+    ask(quits ? "Are you sure you want to quit \(many ? "these ":"")\(named)?":action=="pause" ? "Pause \(named)?":"Lower the priority of \(named)?",names+text,over:"activity",
+        quits ? ["Quit","Force Quit","Cancel"]:[action=="pause" ? "Pause":"Lower","Cancel"]) {answer,_ in
+        if answer==0 {act(action,all)} else if quits && answer==1 {act("force",all)}
+    }
 }
 private func act(_ action:String,_ all:[ActivityProcess]) {
     // An app that is asked to quit ends its helpers itself.
@@ -438,7 +444,7 @@ private func act(_ action:String,_ all:[ActivityProcess]) {
     let ids=list.map{"\($0.pid):\($0.start)"}
     let packet=stride(from:0,to:min(ids.count,256),by:64).map{action+"\t"+ids[$0..<min(ids.count,$0+64)].joined(separator:",")+";"}.joined()
     if !sendSetting("activity",packet) {complain("Process information is unavailable.")}
-    question=nil;soon()
+    soon()
 }
 private func copyRows() {
     let list=columns(tab),chosenRows=rows.filter{chosen.contains($0.process.pid)}
@@ -464,9 +470,9 @@ private func processItems()->[MenuItem] {
     let allPaused=own && list.filter{$0.control}.allSatisfy{$0.paused},lower=own && list.filter{$0.control}.allSatisfy{$0.nice>0}
     return [MenuItem("Inspect Process","⌘I",enabled:!list.isEmpty){inspectChosen()},MenuItem("Copy","⌘C",enabled:!list.isEmpty){copyRows()},
             MenuItem("Ask Pacific AI",enabled:list.count==1){if let one=list.first {askAI("What is the program “"+one.name+"”, which runs on this computer? Is it normal, and can I quit it?")}},.divider,
-            allPaused ? MenuItem("Resume"){ask("resume")}:MenuItem("Pause…",enabled:own){ask("pause")},
-            lower ? MenuItem("Restore Normal Priority",enabled:live?.mayRaise==true){ask("normal")}:MenuItem("Lower Priority…",enabled:own){ask("lower")},.divider,
-            MenuItem("Quit Process…","⌘⌫",enabled:own){ask("quit")}]
+            allPaused ? MenuItem("Resume"){request("resume")}:MenuItem("Pause…",enabled:own){request("pause")},
+            lower ? MenuItem("Restore Normal Priority",enabled:live?.mayRaise==true){request("normal")}:MenuItem("Lower Priority…",enabled:own){request("lower")},.divider,
+            MenuItem("Quit Process…","⌘⌫",enabled:own){request("quit")}]
 }
 private func columnItems()->[MenuItem] {
     let now=Set(columns(tab).map{$0.id}),t=tab
@@ -519,7 +525,6 @@ func activityOverlay(_ name:String)->Bool {
         let t=tab,data=showsData(t)
         drawMenu(name,[MenuItem(t == .disk ? "IO":"Packets",checked:!data){keep("activity_graphs",t.key,0)},MenuItem("Data",checked:data){keep("activity_graphs",t.key,1)}],minimum:110)
     case "activityInspect":inspector()
-    case "activityQuit":quitSheet()
     case "activityCores":corePanel()
     case "activityPressure":pressurePanel()
     case "activityDrives":drivePanel()
@@ -614,30 +619,11 @@ private func inspector() {
     scrollIndicator(area.inset(1),sheetOffset,sheetLimit,inside:true){sheetOffset=$0}
     let own=now?.control==true && live?.mayAct==true && past==nil
     if let p=now {
-        smallButton(Box(b.x+16,b.bottom-41,92,28),p.paused ? "Resume":"Pause…",enabled:own){ask(p.paused ? "resume":"pause",[p])}
+        smallButton(Box(b.x+16,b.bottom-41,92,28),p.paused ? "Resume":"Pause…",enabled:own){request(p.paused ? "resume":"pause",[p])}
         let lower=p.nice>0
-        smallButton(Box(b.x+116,b.bottom-41,lower ? 170:130,28),lower ? "Restore Normal Priority":"Lower Priority…",enabled:own && (!lower || live?.mayRaise==true)){ask(lower ? "normal":"lower",[p])}
-        smallButton(Box(b.right-108,b.bottom-41,92,28),"Quit…",enabled:own){ask("quit",[p])}
+        smallButton(Box(b.x+116,b.bottom-41,lower ? 170:130,28),lower ? "Restore Normal Priority":"Lower Priority…",enabled:own && (!lower || live?.mayRaise==true)){request(lower ? "normal":"lower",[p])}
+        smallButton(Box(b.right-108,b.bottom-41,92,28),"Quit…",enabled:own){request("quit",[p])}
     }
-}
-private func quitSheet() {
-    guard let q=question else {overlay="";return}
-    let many=q.targets.count>1 && q.title.hasSuffix("processes"),quits=q.action=="quit"
-    let title=quits ? "Are you sure you want to quit "+(many ? "these ":"“")+q.title+(many ? "?":"”?"):q.action=="pause" ? "Pause "+(many ? q.title:"“"+q.title+"”")+"?":"Lower the priority of "+(many ? q.title:"“"+q.title+"”")+"?"
-    var text=quits ? ["Force Quit ends \(many ? "them":"it") at once. Unsaved changes are lost."]
-        :q.action=="pause" ? [many ? "They stop where they are, keep their memory and don’t answer.":"It stops where it is, keeps its memory and doesn’t answer.","Choose Resume to continue."]
-        :["Other programs go first when the computer is busy.",live?.mayRaise==true ? "You can restore the normal priority later.":"This lasts until it is started again."]
-    if many {text.insert(gpu.fitted(q.targets.prefix(6).map{$0.name}.joined(separator:", ")+(q.targets.count>6 ? " and \(q.targets.count-6) more":""),380,12),at:0)}
-    gpu.rect(full,0,0,0.12)
-    button(full){beep()}
-    let h=118+text.count*18,b=Box(width/2-220,max(40,height/2-h/2-30),440,h)
-    sheet(b)
-    gpu.text(gpu.fitted(title,392,14,face:.bold),b.x+24,b.y+30,14,ink,face:.bold)
-    for (i,t) in text.enumerated() {gpu.text(t,b.x+24,b.y+56+i*18,12,muted)}
-    let y=b.bottom-44
-    smallButton(Box(b.x+24,y,92,28),"Cancel"){question=nil;overlay=""}
-    if quits {smallButton(Box(b.right-232,y,104,28),"Force Quit"){overlay="";act("force",q.targets)}}
-    smallButton(Box(b.right-120,y,96,28),quits ? "Quit":q.action=="pause" ? "Pause":"Lower",primary:true){overlay="";act(q.action,q.targets)}
 }
 /// Bars of small lights on black for each core, or for the parts of the graphics card.
 private func corePanel() {
@@ -738,11 +724,6 @@ private func move(_ by:Int) {
     if next<offset {offset=next} else if next>=offset+visibleRows {offset=next-visibleRows+1}
 }
 func activityKey(_ key:Int32)->Bool {
-    if overlay=="activityQuit" {
-        if key==0xff0d,let q=question {overlay="";act(q.action,q.targets)}
-        else if key==0xff1b {question=nil;overlay=""}
-        dirty();return true
-    }
     guard page=="activity",overlay.isEmpty,pending==nil else {return false}
     if focusField=="activity" {
         guard key==0xff1b || key==0xff54 || key==0xff0d else {return false}
@@ -774,7 +755,7 @@ func activityShortcut(_ key:Int32,_ shift:Bool)->Bool {
     case 97:chosen=Set(rows.map{$0.process.pid})
     case 99:copyRows()
     case 105:inspectChosen()
-    case 0xff08:ask("quit")
+    case 0xff08:request("quit")
     default:return false
     }
     dirty();return true

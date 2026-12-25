@@ -18,7 +18,7 @@ func accessTick() {if !greeted {greeted=true;_=sendSetting("pilot","list")}}
 /// window of its own, where it can be watched and stopped. What it is told stands in desktop-check.md.
 func checkDesktop() {
     ask("Check the desktop with Claude?","Claude clicks through a hidden copy of this desktop and lists what does not work or look right. It opens in a Terminal window and changes nothing without your answer. This uses your Claude plan.",
-        icon:"assistant",["Check","Cancel"]) {answer,_ in
+        over:"",icon:"assistant",["Check","Cancel"]) {answer,_ in
         if answer==0 {newTerminal("claude \"$(cat /usr/lib/pacific-native/desktop-check.md)\"")}
     }
 }

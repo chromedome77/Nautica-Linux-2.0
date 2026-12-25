@@ -253,7 +253,7 @@ func extensionDetails(_ b:Box)->Bool {
         })
     }
     last.append(prefAction("Remove this extension and its settings","Remove…"){
-        ask("Remove “"+item.name+"”?","Its settings are deleted too. The file that it came from isn’t touched.",icon:"trash",["Remove","Cancel"]){n,_ in
+        ask("Remove “"+item.name+"”?","Its settings are deleted too. The file that it came from isn’t touched.",["Remove","Cancel"],destroys:true){n,_ in
             if n==0 {tell("remove",item.id)}
         }
     })

@@ -20,7 +20,7 @@ func receiveOutsideWindows() {
     }
     if let now=outsideWindows.last(where:\.active) {outsideFront=now;touch(now.owner)}
     // A click on its name in the menu bar brings Native forward, but the menu is still that of the app.
-    else if overlay.isEmpty && !asking && pending==nil {outsideFront=nil}
+    else if overlay.isEmpty && !alerting && pending==nil {outsideFront=nil}
     dirty()
 }
 /// The other app that is in front of Native. The menu bar shows its name, and no window of Native looks active.
@@ -43,7 +43,7 @@ func outsideMenu(_ menu:String)->[MenuItem]? {
 }
 /// A menu of the app in front was left without a choice: the app gets the keyboard back.
 func outsideFrontTick() {
-    guard let front=outsideFront,overlay.isEmpty,!asking,pending==nil,returning else {
+    guard let front=outsideFront,overlay.isEmpty,!alerting,pending==nil,returning else {
         if outsideFront != nil && ["front","Window","system","Help","controls","date","widget"].contains(overlay) {returning=true}
         return
     }

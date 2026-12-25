@@ -82,8 +82,8 @@ private func addQuery(_ text:String) {
     defer {pasteboard=held;fileClip=files;dirty()}
     if overlay=="networkSheet" {networkKey(118,0,true);return true}
     if ["firewallSheet","server"].contains(overlay) {return false}
-    if inputSheet != nil {promptKey(118,0,command:true);return true}
-    guard pending==nil,!confirmingEdit,alertQuestion==nil else {return false}
+    if inputSheet != nil {questionKey(118,0,command:true);return true}
+    guard pending==nil,!asking else {return false}
     if overlay.isEmpty {
         if isTerminal(page) {return terminalPaste(text)}
         if page=="assistant" {assistantShortcut(118);return true}
@@ -122,11 +122,11 @@ private func queryMenu()->[MenuItem] {
             MenuItem("Clear",enabled:!query.isEmpty){settleLayer();query="";addQuery("")},.divider,symbolsItem]
 }
 private func promptMenu()->[MenuItem] {
-    let value=inputSheet?.value ?? ""
-    func take(_ cut:Bool) {settleLayer();pasteboard=value;if cut {inputSheet?.value="";inputSheet?.selected=false}}
+    let value=inputSheet?.entry.value ?? ""
+    func take(_ cut:Bool) {settleLayer();pasteboard=value;if cut {inputSheet?.entry.value="";inputSheet?.entry.selected=false}}
     return [MenuItem("Cut","⌘X",enabled:!value.isEmpty){take(true)},MenuItem("Copy","⌘C",enabled:!value.isEmpty){take(false)},
-            MenuItem("Paste","⌘V",enabled:!pasteboard.isEmpty){settleLayer();promptKey(118,0,command:true)},
-            MenuItem("Select All","⌘A",enabled:!value.isEmpty){settleLayer();promptKey(97,0,command:true)},.divider,symbolsItem]
+            MenuItem("Paste","⌘V",enabled:!pasteboard.isEmpty){settleLayer();questionKey(118,0,command:true)},
+            MenuItem("Select All","⌘A",enabled:!value.isEmpty){settleLayer();questionKey(97,0,command:true)},.divider,symbolsItem]
 }
 private var launcherTarget=""
 private func launcherMenu()->[MenuItem] {
@@ -149,10 +149,10 @@ func textContext(_ x:Int,_ y:Int)->Bool {
     settleLayer()
     if layered {overlay="";settleLayer()}
     if inputSheet != nil {
-        if promptArea.has(x,y) {inputSheet?.selected=false;lay("promptField",x+1,y+1)}
+        if promptArea.has(x,y) {inputSheet?.entry.selected=false;lay("promptField",x+1,y+1)}
         return true
     }
-    guard pending==nil,!confirmingEdit,alertQuestion==nil else {return false}
+    guard pending==nil,!asking else {return false}
     if overlay=="launcher",let hit=launcherAreas.last(where:{$0.0.has(x,y)}) {launcherTarget=hit.1;lay("launcherItem",x+1,y+1);return true}
     guard let area=textAreas.last(where:{$0.box.has(x,y)}) else {return false}
     if area.window.isEmpty {
@@ -170,7 +170,7 @@ func textContext(_ x:Int,_ y:Int)->Bool {
 func openCharacters() {
     settleLayer()
     if overlay=="characters" {overlay="";settleLayer();dirty();return}
-    guard pending==nil,!confirmingEdit,alertQuestion==nil else {beep();return}
+    guard pending==nil,!asking else {beep();return}
     if !loaded {
         loaded=true
         table=readRows("icons/characters.tsv").compactMap(SpecialCharacter.init).filter{!$0.emoji || gpu.hasPicture(Character($0.text()))}
@@ -350,8 +350,7 @@ func characterScroll(_ direction:Int) {
 private var windowMenus:[String:()->[MenuItem]] {[
     "terminalMenu":terminalMenu,
     "assistantMenu":{[MenuItem("Paste","⌘V",enabled:!pasteboard.isEmpty){assistantShortcut(118)},MenuItem("Copy Last Reply","⌘C"){assistantShortcut(99)},.divider,symbolsItem]},
-    "mathMenu":{[MenuItem("Copy Result"){pasteboard=mathText},MenuItem("Paste",enabled:Double(pasteboard.filter{$0 != ","}) != nil){
-        mathText=pasteboard.filter{$0 != ","};fresh=true},.divider,MenuItem("Clear"){calculate("AC")}]},
+    "mathMenu":calculatorContext,
     "pictureMenu":{
         guard let i=pickedPhoto,artwork.indices.contains(i) else {return []}
         return [MenuItem("Quick Look"){quickLook("photo:\(i)")},MenuItem("Set as Wallpaper"){choosePaper(i)},.divider,MenuItem("Copy Name"){pasteboard=artwork[i].title}]

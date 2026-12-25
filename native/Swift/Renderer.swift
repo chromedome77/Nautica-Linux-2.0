@@ -63,6 +63,7 @@ uniform sampler2D quickImage;
 uniform sampler2D localImages;
 uniform sampler2D photos;
 uniform sampler2D canvas;
+uniform sampler2D plot;
 uniform vec3 displayTint;
 out vec4 result;
 void main() {
@@ -110,6 +111,7 @@ void main() {
         }
         c*=s;
     }
+    if (spec.w==10.) c*=texture(plot,uv);
     if (spec.w==5.) c*=texture(quickImage,uv);
     if (spec.w==4.) c*=texture(glass,uv);
     if (spec.z!=0.) {
@@ -202,6 +204,7 @@ final class Renderer {
         glUniform1i(glGetUniformLocation(program,"localImages"),9)
         glUniform1i(glGetUniformLocation(program,"photos"),10)
         glUniform1i(glGetUniformLocation(program,"canvas"),11)
+        glUniform1i(glGetUniformLocation(program,"plot"),12)
         glGenTextures(1,&quickTexture)
         glass.prepare(program)
         screen=glGetUniformLocation(program,"screen")
@@ -289,6 +292,21 @@ final class Renderer {
         glActiveTexture(GLenum(GL_TEXTURE0))
         return done
     }
+    // Calculator's 3D drawing.
+    private var plotTexture:GLuint=0,plotSize=(0,0)
+    var hasPlot:Bool {plotTexture != 0}
+    func loadPlot(_ pixels:[UInt32],_ w:Int,_ h:Int) {
+        guard w>0,h>0,pixels.count==w*h else {return}
+        glActiveTexture(GLenum(GL_TEXTURE12))
+        if plotTexture==0 {
+            glGenTextures(1,&plotTexture);glBindTexture(target,plotTexture)
+            for (key,value) in [(GL_TEXTURE_MIN_FILTER,GL_LINEAR),(GL_TEXTURE_MAG_FILTER,GL_LINEAR),(GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE),(GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)] {glTexParameteri(target,GLenum(key),value)}
+        }
+        if plotSize==(w,h) {glTexSubImage2D(target,0,0,0,Int32(w),Int32(h),GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),pixels)}
+        else {glTexImage2D(target,0,GL_RGBA,Int32(w),Int32(h),0,GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),pixels);plotSize=(w,h)}
+        glActiveTexture(GLenum(GL_TEXTURE0))
+    }
+    func plot(_ b:Box) {if hasPlot {rect(b,0xffffff,0,1,10,V(0,0,1,1))}}
     func dropCanvas() {
         if canvasTexture != 0 {glDeleteTextures(1,&canvasTexture);canvasTexture=0}
     }
@@ -891,7 +909,7 @@ extension Renderer {
             drawing=id
             maxScroll=0
             let start=stream.count,firstHit=hits.count
-            drawWindow(id)
+            drawWindow(id);windowQuestion(id,from:firstHit)
             defer {collectPanes(id,since:start,from:24)}
             guard animate,let b=windowBox(id),b.w>0,b.h>0 else {continue}
             let zoomed=expanded.contains(id),old=layers[id]

@@ -62,7 +62,7 @@ func closeTerminal(_ id:String,_ then:@escaping ()->Void)->Bool {
         openPage(id)
         let program=String(cString:terminal_program())
         ask("Do you want to terminate running processes in this window?",
-            "Closing this window will terminate the running process"+(program.isEmpty ? ".":": "+program+"."),icon:"terminal",["Terminate","Cancel"]) { answer,_ in
+            "Closing this window will terminate the running process"+(program.isEmpty ? ".":": "+program+"."),over:id,["Terminate","Cancel"]) { answer,_ in
             let more=quitting
             quitting=false
             guard answer==0 else {return}

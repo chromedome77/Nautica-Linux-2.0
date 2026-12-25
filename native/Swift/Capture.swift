@@ -118,7 +118,7 @@ func checkCapture(){
 func readCapture(){
     guard !saving,let (box,window,folder,at)=target,frame_time()>=at else {return}
     // A sheet that may hold a password, or a question, is never captured.
-    guard window.isEmpty || page==window,overlay != "networkSheet",overlay != "firewallSheet",pending==nil,inputSheet==nil,alertQuestion==nil else {
+    guard window.isEmpty || page==window,overlay != "networkSheet",overlay != "firewallSheet",pending==nil,!alerting else {
         target=nil;message="Capture cancelled.";dirty();return
     }
     let scale=gpu.scale,w=box.w*scale,h=box.h*scale
