@@ -148,6 +148,7 @@ func setup() {
     for id in loginIDs where loginApps.contains(id) {
         if let item=apps.first(where:{$0.id==id}) {select(item)}
     }
+    reopenApps()
 }
 func hitIndex()->Int? { hits.lastIndex { $0.contains(pointerX,pointerY) } }
 /// A border of the window being drawn that resizes it when dragged.
@@ -294,16 +295,11 @@ func select(_ item:App) {
     if isOutsideWindow(item.id) {showOutside(item.id);return}
     if isException(item.id) {openException(item);dirty();return}
     if isWindowsApp(item.id) {openWindowsApp(item);dirty();return}
-    if item.id=="exit" { pending=item }
+    if item.id=="exit" {askToLeave()}
     else if item.id=="shell" { message="";command("terminal") }
     else if item.id=="launcher" { popup("launcher") }
     else { openPage(item.id) }
     dirty()
-}
-func confirm() {
-    guard let item=pending,!asksItself(item.id) else {return}
-    pending=nil
-    if item.id=="exit" {exitAfterSaving()}
 }
 func back() {
     if pending != nil { pending=nil }
@@ -317,6 +313,7 @@ func back() {
 }
 func shift(_ by:Int) { scroll=min(maxScroll,max(0,scroll+by)); dirty() }
 func keyPress(_ a:Int32,_ b:Int32) {
+    if leavingNow {return}
     if captureKeyPress(a) {return}
     // Print Screen opens the capture bar, for keyboards without ⌘.
     if a==0xff61 && pending==nil && !asking {openCaptureBar();return}
@@ -365,7 +362,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
         else {back()}
         return
     }
-    if pending != nil { if a==0xff0d { confirm() }; return }
+    if pending != nil {return}
     if page=="iconpreview" && overlay.isEmpty && iconPreviewKey(a) {return}
     if page=="pictures" && overlay.isEmpty && a==0xff0d,let i=pickedPhoto {choosePaper(i);return}
     if page=="math" && overlay.isEmpty {
@@ -553,7 +550,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 31:receivePilot();dirty()
     case 27:commandReleased(a != 0)
     case 20:terminalReply(x,y);dirty()
-    case 9:if !asking {exitAfterSaving()}
+    case 9:if !asking {exitAfterSaving(leave)}
     case 7: dockLift();captureRelease(x,y);pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
     case 8:
         guard !asking && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
@@ -568,20 +565,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
 func dialog(_ app:App) {
     hits.removeAll(keepingCapacity:true)
     gpu.rect(Box(0,0,width,height),0x000000,0,0.56)
-    if app.id==windowsSetup {windowsDialog();return}
-    let b=Box(width/2-220,height/2-108,440,216)
-    sheet(b)
-    gpu.icon(app.icon,b.x+48,b.y+48,50)
-    gpu.text(app.name,b.x+88,b.y+48,19,ink,true)
-    gpu.text("This closes Pacific-Native and any open workspace.",b.x+23,b.y+100,14,muted)
-    gpu.text("Native documents and preferences are kept.",b.x+23,b.y+123,14,muted)
-    let cancel=Box(b.x+157,b.y+160,90,34)
-    if button(cancel,{pending=nil}) { gpu.rect(cancel,hover,8) }
-    gpu.text("Cancel",cancel.cx,cancel.cy,14,ink,center:true)
-    let yes=Box(b.x+256,b.y+160,160,34)
-    let over=button(yes,confirm)
-    gpu.rect(yes,over ? 0x7863ee:0x6453dd,8)
-    gpu.text("Exit session",yes.cx,yes.cy,14,0xffffff,true,center:true)
+    windowsDialog()
 }
 private var windowsDrawn=0
 func draw() {
@@ -593,7 +577,7 @@ func draw() {
     gpu.flush(width,height)
 }
 private func drawDesktop() {
-    activityTick();applicationTick();assistantTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick()
+    activityTick();applicationTick();assistantTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick()
     readConditions()
     collectStickies();keepDrafts()
     let previous=gpu.wallpaperID
@@ -632,6 +616,7 @@ private func drawDesktop() {
     filePanel()
     drawFileDrag()
     if asking {promptView()}
+    leaveView()
 }
 for arg in CommandLine.arguments.dropFirst() {
     if arg.hasPrefix("document:") { docs.append(String(arg.dropFirst(9))); continue }

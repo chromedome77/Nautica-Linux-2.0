@@ -75,6 +75,8 @@ for source in sorted(THEME.glob("about-*.svg")):
         subprocess.run(["rsvg-convert","-w",str(wide*density),"-h",str(high*density),"-o",OUT/f"pk-{source.stem}-{density}.png",source],check=True)
 for name,source in (('logo-frame','logo-frame-symbolic'),('logo-letter','logo-letter-symbolic'),('logo-cube','cube-symbolic'),('logo-outline','cube-outline-symbolic')):
     render(name,(THEME/(source+'.svg')).read_text().replace('#363636','#ffffff'),40)
+    if name in ('logo-frame','logo-letter'):
+        render(name+'-large',(THEME/(source+'.svg')).read_text().replace('#363636','#ffffff'),128)
 for symbol in sorted((ROOT/"symbols").glob("*/*.svg")):
     # The bar's symbols are drawn at 18 points. Their large picture is only for unusual sizes.
     sign(symbol.stem,symbol,max(72,int(symbol.parent.name)))

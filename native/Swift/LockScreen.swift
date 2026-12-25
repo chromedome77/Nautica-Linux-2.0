@@ -4,6 +4,8 @@ import PacificNativeKit
 let lockMinutes=[5,10,15,30,60]
 private var lockState="host"
 var canLock:Bool {lockState=="ready"}
+/// A login session, and not a window on another desktop.
+var ownsSeat:Bool {lockState != "host"}
 
 func setupLock() {
     if let row=readRows("/run/lock/status").first,row.count==3,row[0]=="lock" {lockState=row[1]}

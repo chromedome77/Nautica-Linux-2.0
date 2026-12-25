@@ -188,7 +188,7 @@ func appShortcut(_ key:Int32)->Bool {
     if command {
         switch key {
         case 104:if option {hideOthers()} else {hideApp(frontID)};return true
-        case 113 where shift:select(exitItem);return true
+        case 113 where shift:if option {leaveAtOnce()} else {select(exitItem)};return true
         case 113:quitApp(frontID);return true
         case 119 where option:closeAll();return true
         case 96,126:nextWindow(shift);return true

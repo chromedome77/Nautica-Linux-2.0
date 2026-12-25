@@ -62,6 +62,11 @@ class Service(TestCase):
         self.service(b"app\n")
         self.assertEqual(self.press("W-Tab"), "switcher\tapp\t1\n")
 
+    def test_logging_out_is_asked_from_every_program(self):
+        session.seat_settings(self.run)
+        self.service(b"app\n")
+        self.assertEqual(self.press("W-S-q"), "logout\tapp\t1\n")
+
     def test_places_reach_the_window_server(self):
         session.seat_settings(self.run)
         c = self.service()

@@ -50,7 +50,8 @@ func pressItem(_ key:String) {
 // MARK: A question with buttons
 
 struct Question {
-    let title:String,detail:String,icon:String,buttons:[String]
+    let title:String,icon:String,buttons:[String]
+    var detail:String
     /// The first button is the one that Return presses, and the last one is for Escape.
     let tick:String?
     var ticked=false
@@ -61,7 +62,7 @@ var alertQuestion:Question?
 /// Something in front of everything else waits for an answer.
 var asking:Bool {inputSheet != nil || confirmingEdit || alertQuestion != nil}
 func ask(_ title:String,_ detail:String,icon:String="files",_ buttons:[String],tick:String?=nil,_ answer:@escaping (Int,Bool)->Void) {
-    overlay="";alertQuestion=Question(title:title,detail:detail,icon:icon,buttons:buttons,tick:tick,answer:answer);dirty()
+    overlay="";alertQuestion=Question(title:title,icon:icon,buttons:buttons,detail:detail,tick:tick,answer:answer);dirty()
 }
 private func reply(_ index:Int) {
     guard let asked=alertQuestion else {return}
@@ -73,7 +74,7 @@ func questionKey(_ key:Int32) {
     else if key==32 && asked.tick != nil {alertQuestion?.ticked.toggle();dirty()}
 }
 /// Where a question belongs: over the middle of Finder, or of the screen.
-private var questionHome:Box {page=="files" ? windowBox("files") ?? full:full}
+private var questionHome:Box {alertQuestion?.icon=="logo" ? Box(0,0,width,height*21/25):page=="files" ? windowBox("files") ?? full:full}
 /// The words in lines of this width. A single long word is shortened.
 private func lines(_ text:String,_ width:Int,_ size:Int,_ face:Typeface)->[String] {
     var words=text.split(separator:" ").map(String.init)[...],out=[String]()
@@ -84,7 +85,7 @@ private func lines(_ text:String,_ width:Int,_ size:Int,_ face:Typeface)->[Strin
     }
     return out
 }
-private func alertSheet(_ b:Box) {
+func alertPanel(_ b:Box) {
     shadow(b,10);gpu.rect(b,colors.alert.rgb,10)
     gpu.outline(b.inset(-1),11,colors.ring.rgb,colors.ring.opacity)
 }
@@ -98,20 +99,20 @@ func questionView() {
     let h=16+64+9+title.count*17+9+detail.count*15+(asked.tick==nil ? 0:29)+15+rows*34-6+16
     let home=questionHome
     let b=Box(max(8,min(width-268,home.cx-130)),max(Metric.barHeight+8,min(height-h-8,home.cy-h/2)),260,h)
-    alertSheet(b)
+    alertPanel(b)
     let badge=Box(b.cx-32,b.y+16,64,64)
-    gpu.rect(badge,asked.destructive ? 0xff9f0a:tint,16)
-    symbol(asked.destructive ? "alert-warning":"alert-info",badge.cx,badge.cy,38,0xffffff)
+    if asked.icon=="logo" {gpu.icon("logo-frame-large",badge.cx,badge.cy,64,ink);gpu.icon("logo-letter-large",badge.cx,badge.cy,64,ink)}
+    else {gpu.rect(badge,asked.destructive ? 0xff9f0a:tint,16);symbol(asked.destructive ? "alert-warning":"alert-info",badge.cx,badge.cy,38,0xffffff)}
     var y=badge.bottom+9
     for line in title {gpu.text(line,b.cx,y+8,13,ink,center:true,face:.bold);y+=17}
     y+=9
     for line in detail {gpu.text(line,b.cx,y+7,11,ink,center:true);y+=15}
     if let tick=asked.tick {
-        let w=gpu.measure(tick,13)+22,row=Box(b.cx-w/2,y+9,w,20),box=row.child(0,2,16,16)
+        let size=gpu.measure(tick,13)+22>236 ? 12:13,w=gpu.measure(tick,size)+22,row=Box(b.cx-w/2,y+9,w,20),box=row.child(0,2,16,16)
         button(row){alertQuestion?.ticked.toggle()}
         card(box,4,asked.ticked ? tint:colors.field.rgb,asked.ticked ? tint:colors.keyline.rgb)
         if asked.ticked {symbol("check",box.cx,box.cy,12,0xffffff)}
-        gpu.text(tick,box.right+6,row.cy,13,ink)
+        gpu.text(tick,box.right+6,row.cy,size,ink)
         y+=29
     }
     y+=15
@@ -417,7 +418,7 @@ func filePanel() {
     guard frame_time()-job.began>0.7 else {return}
     let home=questionHome
     let b=Box(max(8,min(width-408,home.cx-200+panelShift.x)),max(Metric.barHeight+8,min(height-102,home.cy-47+panelShift.y)),400,94)
-    drawing="";alertSheet(b)
+    drawing="";alertPanel(b)
     button(b){
         let from=(x:pointerX-panelShift.x,y:pointerY-panelShift.y)
         slide={_ in panelShift=(pointerX-from.x,pointerY-from.y)}

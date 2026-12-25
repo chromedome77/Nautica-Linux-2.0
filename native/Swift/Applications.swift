@@ -61,6 +61,7 @@ func applicationTick() {
     }
 }
 /// From Applications, Finder, Spotlight or the Dock. An app from outside opens without a question.
+func exceptionAllowed(_ id:String)->Bool {profiles.contains{$0.app.id==id && $0.state=="yes"}}
 func openException(_ item:App) {
     guard let profile=profiles.first(where:{$0.app.id==item.id}),profile.state=="yes" else {return}
     if showOutside(item.id) {return}

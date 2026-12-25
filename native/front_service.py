@@ -32,6 +32,10 @@ ANSWER = .4                 # seconds that the helper has for its answer
 SOON = .5                   # seconds in which the window server's change of focus belongs to the key
 
 
+# These belong to the desktop, whichever program is in front.
+KEYS = (("W-space", "spotlight"), ("W-Tab", "switcher"), ("W-S-q", "logout"), ("W-A-S-q", "leave"))
+
+
 def pipe(seat):
     return Path(seat)/"front-key"
 
@@ -50,7 +54,7 @@ def binding(seat):
                    '      <action name="ForEach"><query identifier="labwc" title="Pacific-Native"/>'
                    '<then><action name="Focus"/><action name="Raise"/></then></action>\n'
                    f'''      <action name="Execute" command="/bin/sh -c 'echo {word} 1&lt;&gt;{pipe(seat)}'"/>\n'''
-                   '    </keybind>\n' for key, word in (("W-space", "spotlight"), ("W-Tab", "switcher")))
+                   '    </keybind>\n' for key, word in KEYS)
 
 
 class Controller:
@@ -106,7 +110,7 @@ class Controller:
     def listen(self, fd):
         while True:
             said = os.read(fd, 4096)
-            word = "switcher" if b"switcher" in said else "spotlight" if b"spotlight" in said else None
+            word = next((word for _, word in reversed(KEYS) if word.encode() in said), None)
             if word:
                 self.count += 1
                 app = "app" if self.behind() else "native"

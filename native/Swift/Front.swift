@@ -11,7 +11,7 @@ func frontTick() {
     let needed=max(0,full.bottom-work.bottom)
     // Not while the size is being dragged: the window server reads all its settings again each time.
     if needed != room && !pointerDown && sendSetting("front","room \(needed);") {room=needed}
-    guard summoned && overlay != "spotlight" && overlay != "apps" else {return}
+    guard summoned && overlay != "spotlight" && overlay != "apps" && !asking else {return}
     summoned=false
     // Left without a choice: the app that had the keyboard before comes back.
     if overlay.isEmpty && pending==nil {_=sendSetting("front","back;")}
@@ -25,6 +25,10 @@ func receiveFront() {
         // ⌘ may have been let go before Native had the keyboard.
         if terminal_modifiers()&8==0 {commandReleased(false)}
         return
+    }
+    if row[0]=="logout" || row[0]=="leave" {
+        if row[0]=="leave" {leaveAtOnce()} else {askToLeave()}
+        summoned=row[1]=="app";return
     }
     guard row[0]=="spotlight" else {return}
     // One that was left open behind an app is shown again. In front of everything, the key closes it.

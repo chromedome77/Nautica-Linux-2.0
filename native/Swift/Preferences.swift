@@ -6,7 +6,7 @@ let volume=NativeVolume("/run/native-data")
 var artKeys=[String]()
 let accentNames=["blue","purple","pink","red","orange","yellow","green","slate"]
 private let inputRanges=["terminalFont":9...28,"keyRate":5...60,"keyDelay":150...1000,"clickDelay":200...800]
-private let toggles=["logoStill","noSelfRepair","aiNoFacts","aiForgets","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","noTagTint","rightLabel","noPreview","background","itemInfo","captureNoThumb","captureForget"]
+private let toggles=["noReopen","logoStill","noSelfRepair","aiNoFacts","aiForgets","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","noTagTint","rightLabel","noPreview","background","itemInfo","captureNoThumb","captureForget"]
 
 // Save explicit changes only. An inherited value stays linked to Hybrid until
 // this user changes that setting inside Pacific-Native.
@@ -18,7 +18,7 @@ final class Preferences {
     private var database:PacificPreferences?
     private var pending=[String:String](),deletions=Set<String>()
     private var scheduled=false
-    private let arraySeparators:[String:Character]=["pins":",","loginApps":",","modules":",","hidden":",","collapsed":",","favorites":"|","searches":"|","servers":"|","icon.favorites":","]
+    private let arraySeparators:[String:Character]=["pins":",","reopen":",","loginApps":",","modules":",","hidden":",","collapsed":",","favorites":"|","searches":"|","servers":"|","icon.favorites":","]
     private func domain(_ key:String)->String {
         let name:String
         if key.hasPrefix("icon.") {return "org.pacific.appearance"}
@@ -33,7 +33,7 @@ final class Preferences {
         case "lowPower","lockAfter":name="power"
         case "notification_size","notification_seconds","notification_corner","notification_text","notification_buttons","date_notifications","do_not_disturb":name="notifications"
         case "quickText":name="launcher"
-        case "loginApps","lastReview","lastPatch","noSelfRepair","aiModel","aiNoFacts","aiForgets":name="services"
+        case "loginApps","reopen","noReopen","lastReview","lastPatch","noSelfRepair","aiModel","aiNoFacts","aiForgets":name="services"
         case "hideRecents","otherFiles":name="privacy"
         case "celsius":name="weather"
         case "soundEffects","soundFeedback","soundNotices","alertSound","alertVolume":name="sound"
@@ -121,6 +121,7 @@ final class Preferences {
         if let id=saved["aiModel"],answererIDs.contains(id) {prefs["aiModel"]=id}
         if let mark=saved["logo"] {prefs["logo"]=mark;if !logoSaved {prefs["logo"]=nil}}
         if let minutes=saved["lockAfter"],lockMinutes.map(String.init).contains(minutes) {prefs["lockAfter"]=minutes}
+        if let list=saved["reopen"],!list.isEmpty,list.utf8.count<=2048 {prefs["reopen"]=list}
         loginApps=Set((saved["loginApps"] ?? "").split(separator:",").map(String.init)).intersection(loginIDs)
         for key in NotificationLayout.choices.keys {
             if let value=saved[key],NotificationLayout.choices[key]?.contains(where:{$0.0==value})==true {prefs[key]=value}
@@ -183,6 +184,7 @@ final class Preferences {
         for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","logo","aiModel","otherFiles"]+activityChoices+characterChoices {result[key]=prefs[key]}
         result["lastReview"]=prefs["lastReview"]
         result["lastPatch"]=prefs["lastPatch"]
+        result["reopen"]=prefs["reopen"]
         result["loginApps"]=loginApps.sorted().joined(separator:",")
         result["spacing"]=String(fileSpacing)
         result["labelFont"]=String(fileFont)
