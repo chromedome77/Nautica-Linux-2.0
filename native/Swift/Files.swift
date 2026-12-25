@@ -6,34 +6,48 @@ var indexByFolder=[String:[NativeItem]]()
 /// How many files of a folder Native can't show, such as PDFs and videos.
 var unshown=[String:Int]()
 var emptyFolder:String {
-    unshown[folder].map{$0==1 ? "There is 1 file here that Pacific-Native can’t show yet":"There are \($0) files here that Pacific-Native can’t show yet"} ?? "No items"
+    if OtherPlace.has(folder) {return otherNote(folder)}
+    return unshown[folder].map{$0==1 ? "There is 1 file here that Pacific-Native can’t show yet":"There are \($0) files here that Pacific-Native can’t show yet"} ?? "No items"
 }
 var fileAreas=[(Box,String)]()
 var shownKeys=[String](),fileColumns=1
 var fileGroup="None",fileSort="Name",contextFolder=""
 var quickKey="",quickRows=[String](),quickScroll=0,quickMax=0
 private var recentFileList=[String]()
-var recentKeys:[String] {on("hideRecents") ? []:recentFileList}
+var recentKeys:[String] {on("hideRecents") ? []:otherMode=="off" ? recentFileList.filter{!$0.hasPrefix("snapshot:")}:recentFileList}
 var localPhotos=[String:Int]()
-private var nextPhoto=120
-func photoPath(_ key:String)->String {String(key.dropFirst(6))}
+var nextPhoto=120
+func photoPath(_ key:String)->String {otherPicture(key) ?? String(key.dropFirst(6))}
 var isLibrary:Bool {NativeVolume.roots.contains(String(folder.split(separator:"/").first ?? ""))}
 var targetFolder:String {isLibrary && !folder.hasPrefix("Trash") ? folder:"Documents"}
 func itemTitle(_ key:String)->String {
     if let i=imageID(key) {return artwork[i].title}
     if key.hasPrefix("app:") {return app(String(key.dropFirst(4))).name}
     if key.hasPrefix("snapshot:") {return String(key.dropFirst(9))}
-    if key.hasPrefix("local:") || key.hasPrefix("group:") {return NativeVolume.name(String(key.dropFirst(6)))}
+    if key.hasPrefix("local:") || key.hasPrefix("group:") || isOther(key) {return NativeVolume.name(key)}
     return key
 }
-func canPreview(_ key:String)->Bool {imageID(key) != nil || key.hasPrefix("local:") || key.hasPrefix("snapshot:")}
+func canPreview(_ key:String)->Bool {
+    if isOtherFile(key) {return NativeVolume.image(key) || NativeVolume.document(key)}
+    return imageID(key) != nil || key.hasPrefix("local:") || key.hasPrefix("snapshot:")
+}
 func documentText(_ key:String)->String? {
+    if isOtherFile(key) {return otherText(key)}
     if key.hasPrefix("local:") {return volume.load(String(key.dropFirst(6)))}
     if key.hasPrefix("snapshot:"),docs.contains(itemTitle(key)),let bytes=read_document(itemTitle(key)) {
         defer {free(bytes)}
         return String(validatingCString:bytes)
     }
     return nil
+}
+/// The words for the size and the time of an item.
+func fileFacts(_ item:NativeItem)->(size:String,date:String,bytes:Int,time:Int) {
+    var seconds=item.modified
+    var local=tm(),stamp=[CChar](repeating:0,count:64)
+    localtime_r(&seconds,&local)
+    strftime(&stamp,stamp.count,"%b %-d, %Y at %-I:%M %p",&local)
+    let size=item.directory ? "--":item.bytes<1024 ? "\(item.bytes) bytes":"\((item.bytes+512)/1024) KB"
+    return (size,String(cString:stamp),item.bytes,item.modified)
 }
 func refreshNativeFiles() {
     let oldPhotos=localPhotos,oldInfo=itemInfo
@@ -50,22 +64,18 @@ func refreshNativeFiles() {
         if others>0 {unshown[name]=others}
         for item in rows {
             let path=name+"/"+item.name
-            var seconds=item.modified
-            var local=tm(),stamp=[CChar](repeating:0,count:64)
-            localtime_r(&seconds,&local)
-            strftime(&stamp,stamp.count,"%b %-d, %Y at %-I:%M %p",&local)
-            let size=item.directory ? "--":item.bytes<1024 ? "\(item.bytes) bytes":"\((item.bytes+512)/1024) KB"
-            itemInfo[(item.directory ? "group:":"local:")+path]=(size,String(cString:stamp),item.bytes,item.modified)
+            itemInfo[(item.directory ? "group:":"local:")+path]=fileFacts(item)
             if item.name.lowercased().hasSuffix(".pax") {packages.append((path,"\(item.bytes) \(item.modified)"))}
             else if item.directory {queue.append(path)}
             else if NativeVolume.image(item.name) {
                 let k="local:"+path
-                if let index=oldPhotos[k],oldInfo[k]?.bytes==item.bytes && oldInfo[k]?.time==seconds {localPhotos[k]=index}
+                if let index=oldPhotos[k],oldInfo[k]?.bytes==item.bytes && oldInfo[k]?.time==item.modified {localPhotos[k]=index}
                 else {localPhotos[k]=nextPhoto;nextPhoto+=1}
             }
             else if !name.hasPrefix("Trash") {recent.append(("local:"+path,item.modified))}
         }
     }
+    mergeOther()
     extensionFiles(packages)
     trashFull=volume.trashCount>0
     leaveMissingFolder()
@@ -78,16 +88,17 @@ func localItems(_ folder:String)->[(String,String)] {
     }
 }
 func contents(_ folder:String)->[(String,String)] {
+    if OtherPlace.has(folder) {return otherItems(folder)}
     var items=localItems(folder)
     switch folder {
     case "home":items=homeFolders
     case "Recents":items=recentKeys.map{($0,"file")}
-    case "Documents":items+=docs.map{("snapshot:"+$0,"file")}
+    case "Documents" where otherMode != "off":items+=docs.map{("snapshot:"+$0,"file")}
     case "Pictures":items.append(("Wallpapers","pictures-folder"))
     case "Applications":items=[("group:"+outsideFolder,"folder"),("group:"+utilityFolder,"folder")]+apps.filter{!isTool($0.id) && !opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
     case utilityFolder:items=apps.filter{isTool($0.id) && !opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
     case outsideFolder:items=apps.filter{opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
-    case "Computer":items=[("home","folder")]
+    case "Computer":items=[("home","folder")]+(otherShown ? [(OtherPlace.name,"about")]:[])
     case "Wallpapers":items=artwork.indices.map{("photo:"+String($0),"pictures")}
     default:break
     }
@@ -103,7 +114,11 @@ func contents(_ folder:String)->[(String,String)] {
 }
 func finderItems()->[(String,String)] {
     var items=contents(folder)
-    if focusField=="files" && !query.isEmpty {items=contents("Search "+query)}
+    if focusField=="files" && !query.isEmpty {
+        // A search in Pacific-Hybrid looks through the folder that is open.
+        let term=query.lowercased()
+        items=OtherPlace.has(folder) ? items.filter{itemTitle($0.0).lowercased().contains(term)}:contents("Search "+query)
+    }
     if fileSort=="Size" {items.sort{(itemInfo[$0.0]?.bytes ?? 0)>(itemInfo[$1.0]?.bytes ?? 0)}}
     if fileSort=="Date Modified" {items.sort{(itemInfo[$0.0]?.time ?? 0)>(itemInfo[$1.0]?.time ?? 0)}}
     if fileSort=="Kind" || fileSort=="Application" {items.sort{fileKind($0)<fileKind($1)}}
@@ -116,7 +131,8 @@ func finderItems()->[(String,String)] {
 }
 func enterFolder(_ key:String) {
     guard !key.isEmpty else {return}
-    lastOpened[key]=time(nil)
+    if isOtherFile(key) {fetchOther(key,open:!on("quickText"));return}
+    if !isOther(key) {lastOpened[key]=time(nil)}
     if isExtension(key) {openExtension(String(key.dropFirst(6)));return}
     if localPhotos[key] != nil || imageID(key) != nil || (canPreview(key) && on("quickText")) {quickLook(key);return}
     if key.hasPrefix("app:") {
@@ -132,6 +148,8 @@ func openFiles(_ keys:[String]) {
     if keys.count<2 {enterFolder(keys.first ?? "");return}
     for key in keys.prefix(12) {
         if key.hasPrefix("group:") {newTab(String(key.dropFirst(6)))}
+        else if OtherPlace.has(key) {newTab(key)}
+        else if isOtherFile(key) && canPreview(key) {fetchOther(key,open:true)}
         else if key.hasPrefix("local:") && localPhotos[key]==nil && !isExtension(key) {editDocument(key)}
         else if key.hasPrefix("app:") {enterFolder(key)}
     }
@@ -142,6 +160,7 @@ func fileAction(_ label:String,_ key:String) {
     if label=="Open" {openFiles(targets(key));return}
     if label=="Quick Look" {quickLook(key);return}
     // Several that are chosen together are all meant.
+    if label=="Copy" {copyFiles(filePaths(targets(key))+otherPaths(targets(key)));return}
     let paths=filePaths(targets(key))
     guard !paths.isEmpty else {
         if !targets(key).isEmpty {complain("This item belongs to the system or to Hybrid. It can’t be changed here.")}
@@ -151,7 +170,6 @@ func fileAction(_ label:String,_ key:String) {
     case "Rename…":renameFile(paths[0])
     case "Duplicate":duplicateFiles(paths)
     case "Cut":copyFiles(paths,cut:true)
-    case "Copy":copyFiles(paths)
     case "Put Back":putBack(paths)
     case "Delete Immediately…":eraseFiles(paths)
     case "Move to Trash":trashFiles(paths)
@@ -160,6 +178,7 @@ func fileAction(_ label:String,_ key:String) {
     }
 }
 func quickLook(_ key:String) {
+    if isOtherFile(key),otherText(key)==nil,otherPicture(key)==nil {fetchOther(key,open:false);return}
     if overlay != "quick" {quickWhole=true}
     if localPhotos[key] != nil || imageID(key) != nil {quickKey=key;overlay="quick";dirty();return}
     guard let text=documentText(key) else {complain("No text preview available.");return}
@@ -175,6 +194,7 @@ func quickLook(_ key:String) {
     overlay="quick";dirty()
 }
 func openPreviewItem() {
+    if isOtherFile(quickKey) && localPhotos[quickKey] != nil {navigate(NativeVolume.parent(String(quickKey.dropFirst(6))));return}
     if localPhotos[quickKey] != nil {navigate(NativeVolume.parent(photoPath(quickKey)));return}
     if let i=imageID(quickKey) {pickedPhoto=i;album=artwork[i].group;openPage("pictures")}
     else {editDocument(quickKey)}

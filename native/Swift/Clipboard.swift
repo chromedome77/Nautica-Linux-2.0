@@ -7,7 +7,8 @@ private let mostText=1024*1024
 
 /// Called with every picture, so texts that are only lent for a moment, as in typeText, never leave Native.
 func clipboardTick() {
-    let files=fileClip.paths
+    // Other apps have the files of Pacific-Hybrid themselves. They get the names.
+    let files=fileClip.paths.contains(where:OtherPlace.has) ? []:fileClip.paths
     guard pasteboard != known.text || files != known.files else {return}
     known=(pasteboard,files)
     let body=files.isEmpty ? pasteboard:files.joined(separator:"\n")

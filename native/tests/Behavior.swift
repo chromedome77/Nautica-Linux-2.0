@@ -850,3 +850,19 @@ do {
     precondition(square[3]==0 && square[(10*20+10)*4+3]==255 && square[(19*20+19)*4+3]==0,"window corners")
 }
 print("Screenshots keep their bar, area and thumbnail in place.")
+// The folders of the other variant.
+do {
+    precondition(OtherPlace.has("Pacific-Hybrid") && OtherPlace.has("Pacific-Hybrid/Documents") && !OtherPlace.has("Pacific-Hybrids") && !OtherPlace.has("Documents"))
+    precondition(OtherPlace.inner("Pacific-Hybrid/Documents/Letters")=="Documents/Letters" && OtherPlace.inner("Pacific-Hybrid")=="" && OtherPlace.path("")=="Pacific-Hybrid")
+    precondition(OtherPlace.packets("take",to:"Desktop",["Documents/a.txt","Documents/b.txt","Music/c.txt"])==["take\tmore\tDesktop\tDocuments\ta.txt\tb.txt","take\tlast\tDesktop\tMusic\tc.txt"])
+    let many=(0..<900).map{"Documents/"+String(repeating:"é",count:100)+String($0)}
+    let packets=OtherPlace.packets("give",to:"Documents/Letters",many)
+    precondition(packets.count>40 && packets.allSatisfy{$0.utf8.count<=3910} && packets.filter{$0.hasPrefix("give\tlast\t")}.count==1 && packets.last!.hasPrefix("give\tlast\t"))
+    precondition(packets.flatMap{$0.split(separator:"\t").dropFirst(4)}.count==900)
+    precondition(VariantReport([])==nil && VariantReport([["error"]])==nil && VariantReport([["state","1","all","1"]])==nil)
+    let r=VariantReport([["state","4","write","1"],["folder","Documents","","2"],["look","3","Documents/a.txt","3.txt",""],["job","2","done","5","5","1 hidden file"],["made","a 2.txt"],["made","../x"],["look","4","a","../../etc/passwd",""]])!
+    precondition(r.answered==4 && r.there && r.folder?.others==2 && r.look?.file=="3.txt" && r.job?.running==false && r.made==["a 2.txt"])
+    let items=VariantReport.items([["folder","Letters","0","5"],["file","a.txt","12","6"],["file",".secret","1","1"],["file","x"],["file","../y","1","1"]])
+    precondition(items.map{$0.name}==["Letters","a.txt"] && items[0].directory && items[1].bytes==12)
+}
+print("The folders of the other variant passed.")

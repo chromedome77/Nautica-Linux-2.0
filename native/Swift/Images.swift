@@ -10,7 +10,7 @@ final class ImageDecoder: @unchecked Sendable {
         init(_ index:Int, thumbnail:Bool, path:String="") {
             self.index=index
             var w:Int32=0,h:Int32=0
-            bytes=picture(Int32(index),&w,&h,thumbnail ? 1:0,index>=120 ? volume.openImage(path):-1)
+            bytes=picture(Int32(index),&w,&h,thumbnail ? 1:0,index<120 ? -1:path.hasPrefix(lookFolder) ? open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC):volume.openImage(path))
             width=w; height=h
         }
         deinit { free(bytes) }

@@ -43,7 +43,7 @@ func pressItem(_ key:String) {
     } else if selectedItem==key && now-lastClick<doubleClickTime {lastClick=0;enterFolder(key);return}
     else if fileSelection.count>1 && fileSelection.contains(key) {collapseTo=key;lastClick=now}
     else {selectedItem=key;lastClick=now}
-    let grabbed=filePaths(chosenKeys)
+    let grabbed=filePaths(chosenKeys)+otherPaths(chosenKeys)
     if !grabbed.isEmpty {fileDrag=FileDrag(paths:grabbed,lead:key,x:pointerX,y:pointerY)}
 }
 
@@ -133,16 +133,17 @@ func filePaths(_ keys:[String])->[String] {
     outermost(keys.filter{$0.hasPrefix("local:") || $0.hasPrefix("group:")}.map{String($0.dropFirst(6))})
 }
 private func quoted(_ paths:[String])->String {paths.count==1 ? "“"+NativeVolume.name(paths[0])+"”":"\(paths.count) items"}
-private func fileKey(_ path:String)->String {(volume.isFolder(path) ? "group:":"local:")+path}
+private func fileKey(_ path:String)->String {OtherPlace.has(path) ? otherKey(path):(volume.isFolder(path) ? "group:":"local:")+path}
 private func inTrash(_ path:String)->Bool {path.hasPrefix("Trash/")}
 /// Files that are open for writing stay where they are.
 private func editing(_ paths:[String])->Bool {
     guard editors.values.contains(where:{open in paths.contains{open.path==$0 || open.path.hasPrefix($0+"/")}}) else {return false}
     complain("Close the open document before moving, replacing or renaming it.");return true
 }
-private var working:Bool {
-    if fileJob != nil {complain("Wait until the files are copied, or stop that first.")}
-    return fileJob != nil
+var working:Bool {
+    let busy=fileJob != nil || otherBusy
+    if busy {complain("Wait until the files are copied, or stop that first.")}
+    return busy
 }
 /// The one way for a file to another place. What belongs to it, such as its tags, goes along.
 private func relocate(_ path:String,_ folder:String,_ name:String)->Bool {
@@ -172,6 +173,8 @@ private func settled(_ name:String,_ parts:[FilePart],select paths:[String]=[]) 
     fileHistory.note(FileStep(name,parts))
     showFiles(paths)
 }
+/// Files that the host has put into a folder of Native.
+func filesArrived(_ name:String,_ paths:[String]) {settled(name,paths.map{.made($0,nil)},select:paths)}
 /// Looks at the folders again and chooses what is new, if it can be seen here.
 private func showFiles(_ paths:[String]) {
     message=""
@@ -284,6 +287,7 @@ func copyFiles(_ paths:[String],cut:Bool=false) {
 }
 func pasteFiles(_ place:String,move:Bool=false) {
     let clip=fileClip
+    if !clip.paths.isEmpty,OtherPlace.has(place) || clip.paths.contains(where:OtherPlace.has) {carry(clip.paths,to:place);return}
     guard writableFolder(place) else {beep();return}
     let paths=clip.paths.filter(volume.exists)
     if paths.isEmpty {
@@ -302,6 +306,7 @@ func duplicateFiles(_ paths:[String]) {
     stepFiles()
 }
 func transfer(_ list:[String],to folder:String,move:Bool,done:@escaping ()->Void={}) {
+    if OtherPlace.has(folder) || list.contains(where:OtherPlace.has) {carry(list,to:folder);return}
     let paths=outermost(list).filter{!move || NativeVolume.parent($0) != folder}
     guard !paths.isEmpty,!working else {return}
     if folder=="Trash" && move {trashFiles(paths);return}
@@ -400,12 +405,15 @@ func stepFiles() {
     dirty()
 }
 func stopFiles() {
+    stopOther()
     guard let job=fileJob else {return}
     fileJob=nil;job.end(complete:false);dirty()
 }
+/// A copy under way, by Native itself or by the host.
+struct FileProgress {let words:String,began:Double,progress:Int,total:Int,stop:()->Void}
 private var panelShift=(x:0,y:0)
 func filePanel() {
-    guard let job=fileJob else {panelShift=(0,0);return}
+    guard let job=fileJob.map({FileProgress(words:$0.words,began:$0.began,progress:$0.progress,total:$0.total,stop:stopFiles)}) ?? otherProgress else {panelShift=(0,0);return}
     guard frame_time()-job.began>0.7 else {return}
     let home=questionHome
     let b=Box(max(8,min(width-408,home.cx-200+panelShift.x)),max(Metric.barHeight+8,min(height-102,home.cy-47+panelShift.y)),400,94)
@@ -419,7 +427,7 @@ func filePanel() {
     gpu.rect(bar,colors.track.rgb,2)
     gpu.rect(bar.child(0,0,max(5,bar.w*job.progress/max(1,job.total)),5),tint,2)
     let stop=b.child(366,39,18,18)
-    let over=button(stop.inset(-3)){stopFiles()}
+    let over=button(stop.inset(-3),job.stop)
     gpu.paint(stop,over ? colors.track:colors.fill,9);symbol("close",stop.cx,stop.cy,10,over ? ink:muted)
     func size(_ n:Int)->String {n<1_000_000 ? "\(n/1000) KB":n<1_000_000_000 ? "\(n/100_000)".tenths+" MB":"\(n/100_000_000)".tenths+" GB"}
     var note=size(job.progress)+" of "+size(job.total)
@@ -467,13 +475,14 @@ func turnFiles(back:Bool) {
 func finderEditMenu()->[MenuItem] {
     let keys=chosenKeys,paths=filePaths(keys),place=page.isEmpty ? "Desktop":folder
     let back=fileHistory.undo,again=fileHistory.redo
-    let filled=writableFolder(place) && (!fileClip.paths.isEmpty || !pasteboard.isEmpty)
+    let filled=fileClip.paths.isEmpty ? writableFolder(place) && !pasteboard.isEmpty:receives(place,fileClip.paths)
+    let copied=paths+otherPaths(keys)
     return [MenuItem(back.map{"Undo "+$0} ?? "Undo","⌘Z",enabled:back != nil){turnFiles(back:true)},
             MenuItem(again.map{"Redo "+$0} ?? "Redo","⇧⌘Z",enabled:again != nil){turnFiles(back:false)},.divider,
             MenuItem("Cut","⌘X",enabled:!paths.isEmpty){copyFiles(paths,cut:true)},
-            MenuItem("Copy","⌘C",enabled:!paths.isEmpty){copyFiles(paths)},
+            MenuItem("Copy","⌘C",enabled:!copied.isEmpty){copyFiles(copied)},
             MenuItem(pasteTitle,"⌘V",enabled:filled){pasteFiles(place)},
-            MenuItem(fileClip.paths.count>1 ? "Move Items Here":"Move Item Here","⌥⌘V",enabled:writableFolder(place) && !fileClip.paths.isEmpty){pasteFiles(place,move:true)},
+            MenuItem(fileClip.paths.count>1 ? "Move Items Here":"Move Item Here","⌥⌘V",enabled:writableFolder(place) && !fileClip.paths.isEmpty && !fileClip.paths.contains(where:OtherPlace.has)){pasteFiles(place,move:true)},
             MenuItem("Copy as Pathname","⌥⌘C",enabled:!paths.isEmpty){pasteboard=paths.joined(separator:"\n")},.divider,
             MenuItem("Select All","⌘A",enabled:!visibleRows.isEmpty){selectAllFiles()},
             MenuItem("Deselect All","⌥⌘A",enabled:!keys.isEmpty){selectedItem=""}]
@@ -485,7 +494,7 @@ func fileShortcut(_ key:Int32,_ shift:Bool)->Bool {
     let paths=filePaths(chosenKeys),place=page.isEmpty ? "Desktop":folder,option=held.option
     switch key {
     case 97:if option {selectedItem=""} else {selectAllFiles()}
-    case 99:if option {if !paths.isEmpty {pasteboard=paths.joined(separator:"\n")}} else {copyFiles(paths)}
+    case 99:if option {if !paths.isEmpty {pasteboard=paths.joined(separator:"\n")}} else {copyFiles(paths+otherPaths(chosenKeys))}
     case 120:copyFiles(paths,cut:true)
     case 118:pasteFiles(place,move:option && !fileClip.paths.isEmpty)
     case 122,90:turnFiles(back:!shift)
@@ -502,6 +511,8 @@ func fileShortcut(_ key:Int32,_ shift:Bool)->Bool {
 struct FileDrag {
     let paths:[String],lead:String,x:Int,y:Int
     var active=false,rest="",since=0.0
+    /// Between the variants a drag always copies.
+    func crosses(_ place:String)->Bool {OtherPlace.has(place) || paths.contains(where:OtherPlace.has)}
 }
 struct Marquee {
     let x:Int,y:Int,offset:Int,before:Set<String>,finder:Bool
@@ -517,7 +528,7 @@ func dropPlace(_ b:Box,_ folder:String,_ radius:Int=5,window:String="files",tab:
 }
 private func folderOf(_ key:String)->String? {
     if key.hasPrefix("group:") {return String(key.dropFirst(6))}
-    return NativeVolume.roots.contains(key) ? key:nil
+    return NativeVolume.roots.contains(key) || OtherPlace.has(key) ? key:nil
 }
 func startMarquee(finder:Bool) {
     let more=held.more || held.range
@@ -528,6 +539,7 @@ private func dropTarget()->DropArea? {
     guard let drag=fileDrag else {return nil}
     let x=pointerX,y=pointerY,copy=held.option
     func allowed(_ place:String)->Bool {
+        if drag.crosses(place) {return receives(place,drag.paths)}
         if place=="Trash" {return drag.paths.contains{!inTrash($0)}}
         guard writableFolder(place),!drag.paths.contains(where:{place==$0 || place.hasPrefix($0+"/")}) else {return false}
         return copy || drag.paths.contains{NativeVolume.parent($0) != place}
@@ -602,7 +614,7 @@ func drawFileDrag() {
         if springs && place.box.w>0 {dirty()}
     } else {fileDrag?.rest=""}
     let count=drag.paths.count,x=pointerX,y=pointerY
-    for (n,path) in drag.paths.filter({"local:"+$0 != drag.lead && "group:"+$0 != drag.lead}).prefix(2).enumerated().reversed() {
+    for (n,path) in drag.paths.filter({"local:"+$0 != drag.lead && "group:"+$0 != drag.lead && otherKey($0) != drag.lead}).prefix(2).enumerated().reversed() {
         fileIcon(fileKey(path),x+7+n*6,y+7+n*6,44)
     }
     fileIcon(drag.lead,x,y,48)
@@ -613,7 +625,7 @@ func drawFileDrag() {
         gpu.rect(b,color,9);gpu.text(text,b.cx,b.cy,11,0xffffff,center:true,face:.semibold)
     }
     if count>1 {badge(x+26,String(count),0xff3b30)}
-    if held.option,let place=target,place.folder != "Trash" {badge(x-26,"+",0x28a745)}
+    if let place=target,held.option || drag.crosses(place.folder),place.folder != "Trash" {badge(x-26,"+",0x28a745)}
 }
 func fileLift() {
     defer {collapseTo="";fileDrag=nil;marquee=nil}

@@ -160,7 +160,7 @@ func about(_ b:Box) {
 private var releaseText:String {versionDetail ? "Pacific-Native "+Metric.nativeVersion:Metric.nativeVersion}
 
 func generalPane(_ b:Box) {
-    settingsScroll(b,680){p in
+    settingsScroll(b,722){p in
         let summary=SettingsGroup(p,7,pitch:41)
         summary.draw()
         settingValue(summary.row(0),"About","Pacific OS"){settingsPage("about")}
@@ -175,7 +175,7 @@ func generalPane(_ b:Box) {
         settingValue(links.row(0),"Storage",machine.map{capacity($0.available)+" available"} ?? ""){settingsPage("storage")}
         settingValue(links.row(1),"System Report",""){openPage("report")}
         settingValue(links.row(2),"Software Update",""){settingsPage("update")}
-        for (offset,ids) in [(441,["login","apps","extensions"]),(581,["datetime","language"])] {
+        for (offset,ids) in [(441,["login","apps","extensions"]),(581,["datetime","language","sharing"])] {
             let block=SettingsGroup(p,ids.count,pitch:42,offset:offset)
             block.draw()
             for (i,id) in ids.enumerated(){

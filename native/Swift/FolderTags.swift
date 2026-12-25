@@ -6,9 +6,9 @@ var folderSymbols=[String:String]()
 
 func isFolderItem(_ key:String)->Bool {
     !key.isEmpty && !key.hasPrefix("app:") && !key.hasPrefix("snapshot:") &&
-    !key.hasPrefix("local:") && !key.hasPrefix("photo:")
+    !key.hasPrefix("local:") && !key.hasPrefix("photo:") && !isOtherFile(key)
 }
-func folderKey(_ path:String)->String {path.contains("/") ? "group:"+path:path}
+func folderKey(_ path:String)->String {path.contains("/") && !OtherPlace.has(path) ? "group:"+path:path}
 
 func setTag(_ key:String,_ color:String) {
     guard !key.isEmpty else {return}
@@ -22,7 +22,7 @@ func setTag(_ key:String,_ color:String) {
 }
 func itemIcon(_ key:String,_ fallback:String,_ x:Int,_ y:Int,_ size:Int) {
     if isExtension(key) {extensionIcon(key,x,y,size);return}
-    if let index=localPhotos[key],size>=20,!on("noPreview"),gpu.localThumbnail(index,photoPath(key),x,y,size) {return}
+    if let index=localPhotos[key],!isOtherFile(key),size>=20,!on("noPreview"),gpu.localThumbnail(index,photoPath(key),x,y,size) {return}
     let name=on("noTagTint") ? nil:itemTags[key]?.tint
     let mark=folderSymbols[key]
     guard isFolderItem(key),name != nil || mark != nil else {
