@@ -314,6 +314,18 @@ for name,path in sorted(chosen,key=lambda row:row[0] not in LEAD.values()):
         print("new symbol:",name)
     sign(name,placed(svg,24,*fit)[0],kit.items[name]["large"] if name in kit.items else 72)
 
+# The round buttons of a toolbar. All three share the circle of the original information symbol, and the sign inside it is an
+# original too, so they have one size, one line and one centre.
+def ringed(name,path="",scale=1):
+    info=original("src/status/symbolic/dialog-information-symbolic.svg")
+    parts=re.search(r'\sd=["\']([^"\']+)["\']',info)[1]
+    circle=parts[:parts.index("m 0,2.75")] if path else parts
+    inside=f'<g transform="translate({8-8*scale:.3f} {8-8*scale:.3f}) scale({scale})">{original(path)}</g>' if path else ""
+    sign(name,f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><defs>{WHITE}</defs><g filter="url(#white)"><path d="{circle}" fill="#363636"/>{inside}</g></svg>',72)
+ringed("pk-ring-info")
+ringed("pk-ring-stop","src/actions/symbolic/window-close-symbolic.svg",0.8)
+ringed("pk-ring-more","src/actions/symbolic/view-more-symbolic.svg",0.75)
+
 panes=(ROOT/"panes.tsv").read_text()
 for row in panes.splitlines():
     if row=="-":

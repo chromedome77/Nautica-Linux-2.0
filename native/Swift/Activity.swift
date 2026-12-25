@@ -291,16 +291,15 @@ private func tool(_ x:Int,_ y:Int,_ enabled:Bool,_ draw:(Int)->Void,_ action:@es
     if enabled,button(r,action) {gpu.rect(r,ink,6,0.08)}
     draw(enabled ? colors.f_tool.rgb:(dark ? 0x606064:0xb4b4b8))
 }
-private func ring(_ x:Int,_ y:Int,_ color:Int) {gpu.outline(Box(x-8,y-8,16,16),8,color)}
 func activityWindow(_ b:Box) {
     let focused=page=="activity" && focusField=="activity"
     if focused && needle != query {needle=query;offset=0;updateList()}
     gpu.text("Activity Monitor",b.x+92,b.y+18,14,ink,face:.bold)
     gpu.text(gpu.fitted(paused ? "Paused":showing == .tree ? "Hierarchically":showing.title,142,11),b.x+92,b.y+36,11,muted)
     let own=past==nil && live?.mayAct==true && targets.contains{$0.control}
-    tool(b.x+250,b.y+27,own,{c in ring(b.x+250,b.y+27,c);symbol("fine-cross",b.x+250,b.y+27,13,c)}){ask("quit")}
-    tool(b.x+282,b.y+27,!chosen.isEmpty,{c in ring(b.x+282,b.y+27,c);gpu.text("i",b.x+282,b.y+27,12,c,center:true,face:.bold)}){inspectChosen()}
-    tool(b.x+316,b.y+27,true,{c in symbol("more-circle",b.x+313,b.y+27,18,c);symbol("down",b.x+327,b.y+28,10,c)}){popup("activityMore",b.x+300,b.y+45)}
+    tool(b.x+250,b.y+27,own,{c in symbol("ring-stop",b.x+250,b.y+27,18,c)}){ask("quit")}
+    tool(b.x+282,b.y+27,!chosen.isEmpty,{c in symbol("ring-info",b.x+282,b.y+27,18,c)}){inspectChosen()}
+    tool(b.x+318,b.y+27,true,{c in symbol("ring-more",b.x+314,b.y+27,18,c);symbol("down",b.x+328,b.y+27,8,c)}){popup("activityMore",b.x+300,b.y+45)}
     let w=min(68,(b.w-356-150)/6),strip=Box(max(b.x+346,b.cx-3*w),b.y+14,6*w,26)
     gpu.paint(strip,colors.fill,6)
     for t in ActivityTab.allCases {
