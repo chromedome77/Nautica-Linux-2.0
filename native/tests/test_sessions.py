@@ -16,6 +16,32 @@ import os
 
 
 class Sessions(TestCase):
+    def test_the_patched_window_server_is_only_used_when_it_can_be_trusted(self):
+        import session
+        with tempfile.TemporaryDirectory() as folder:
+            home, program = Path(folder)/"home", Path(folder)/"labwc"
+            home.mkdir()
+            with patch.object(session, "PATCHED", program), patch.object(session, "HERE", Path(folder)):
+                def used(name):
+                    seat = Path(folder)/name
+                    seat.mkdir()
+                    return session.window_server(home, seat), session.panes(seat)
+                self.assertIsNone(used("none")[0])                  # not there
+                program.write_text("#!/bin/sh\nexit 0\n")
+                program.chmod(0o755)
+                server, pipe = used("good")
+                self.assertEqual(server, str(program))
+                self.assertTrue(pipe.is_fifo())
+                program.chmod(0o777)
+                self.assertIsNone(used("open")[0])                  # others could change it
+                program.chmod(0o755)
+                session.remember_crash(home)
+                self.assertIsNone(used("crashed")[0])               # not again until there is a new build
+                program.write_text("#!/bin/sh\nexit 0 # newer\n")
+                self.assertEqual(used("newer")[0], str(program))
+                program.write_text("#!/bin/sh\nexit 127\n")
+                self.assertIsNone(used("broken")[0])                # a library is missing
+
     def test_labels_and_launchers(self):
         entries=configparser.ConfigParser()
         entries.read(ROOT/"native/pacific-native-session.desktop")
