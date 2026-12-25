@@ -135,10 +135,16 @@ static void show_pointer(void) {
     wl_surface_damage(cursor_surface,0,0,i->width,i->height);
     wl_surface_commit(cursor_surface);
 }
-// A name of the pointer theme. A theme without it keeps the present shape.
+// A name of the pointer theme. A theme without it keeps the present shape. "none" hides the pointer, for a shape that Native draws itself.
+static int pointer_hidden;
 void pointer_shape(const char *name) {
+    if (!strcmp(name,"none")) {
+        if (pointing && !pointer_hidden) wl_pointer_set_cursor(pointing,entered_with,NULL,0,0);
+        pointer_hidden=1;
+        return;
+    }
     struct wl_cursor *next=shapes ? wl_cursor_theme_get_cursor(shapes,name):NULL;
-    if (next && next!=arrow) { arrow=next; show_pointer(); }
+    if (next && (next!=arrow || pointer_hidden)) { arrow=next; pointer_hidden=0; show_pointer(); }
 }
 static void entered(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y) {
     entered_with=serial; pointing=p;
@@ -690,6 +696,8 @@ int write_capture(const char *folder,const char *filename,const unsigned char *d
     if (strchr(folder,'/') || folder[0]=='.' || strchr(filename,'/') || filename[0]=='.') return 0;
     int root=open("/run/native-data",O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
     if (root<0) return 0;
+    // Native's clipboard keeps its pictures in a folder of its own, made when it is first needed.
+    if (!strcmp(folder,"Clipboard")) mkdirat(root,folder,0700);
     int dir=openat(root,folder,O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
     close(root);
     if (dir<0) return 0;

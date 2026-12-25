@@ -6,7 +6,7 @@ let volume=NativeVolume("/run/native-data")
 var artKeys=[String]()
 let accentNames=["blue","purple","pink","red","orange","yellow","green","slate"]
 private let inputRanges=["terminalFont":12...28,"keyRate":5...60,"keyDelay":150...1000,"clickDelay":200...800]
-private let toggles=["logoStill","aiNoFacts","aiForgets","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","noTagTint","rightLabel","noPreview","background","itemInfo"]
+private let toggles=["logoStill","aiNoFacts","aiForgets","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","noTagTint","rightLabel","noPreview","background","itemInfo","captureNoThumb","captureForget"]
 
 // Save explicit changes only. An inherited value stays linked to Hybrid until
 // this user changes that setting inside Pacific-Native.
@@ -40,7 +40,7 @@ final class Preferences {
         case "characters_recent","characters_tone":name="input"
         case _ where activityChoices.contains(key):name="activity"
         case "camera_formats","camera_destination","camera_size":name="camera"
-        case "desktop_icons","desktop_icon_size","desktop_sort","desktop_folders_first","monday","captureFolder","captureDelay","captureNotice","logo","logoStill":name="desktop"
+        case "desktop_icons","desktop_icon_size","desktop_sort","desktop_folders_first","monday","captureFolder","captureDelay","captureNotice","captureNoThumb","captureForget","captureMode","logo","logoStill":name="desktop"
         default:name="finder"
         }
         return "org.pacific."+name
@@ -116,6 +116,7 @@ final class Preferences {
         }
         if let dest=saved["captureFolder"],["Screenshots","Desktop","Pictures","Documents"].contains(dest){prefs["captureFolder"]=dest}
         if let delay=saved["captureDelay"],["0","5","10"].contains(delay){prefs["captureDelay"]=delay}
+        if let mode=saved["captureMode"],CaptureMode(rawValue:mode) != nil {prefs["captureMode"]=mode}
         if let id=saved["aiModel"],answererIDs.contains(id) {prefs["aiModel"]=id}
         if let mark=saved["logo"] {prefs["logo"]=mark;if !logoSaved {prefs["logo"]=nil}}
         if let minutes=saved["lockAfter"],lockMinutes.map(String.init).contains(minutes) {prefs["lockAfter"]=minutes}
@@ -177,7 +178,7 @@ final class Preferences {
         var result=savedIcons.preferences.merging(IconLook.preferences(iconLooks)){a,_ in a}.merging(sounds.preferences){a,_ in a}
         if !favoriteIcons.isEmpty {result["icon.favorites"]=favoriteIcons.sorted().joined(separator:",")}
         for key in toggles+["camera_size","camera_formats","camera_destination","desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
-        for key in Array(inputRanges.keys)+["captureDelay","captureFolder","lockAfter","logo","aiModel"]+activityChoices+characterChoices {result[key]=prefs[key]}
+        for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","logo","aiModel"]+activityChoices+characterChoices {result[key]=prefs[key]}
         result["lastReview"]=prefs["lastReview"]
         result["loginApps"]=loginApps.sorted().joined(separator:",")
         result["spacing"]=String(fileSpacing)

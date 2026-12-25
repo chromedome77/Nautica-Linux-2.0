@@ -176,6 +176,7 @@ func topBar() {
             case "Bluetooth":openWidget(.bluetooth,b.x)
             case "Focus":openWidget(.focus,b.x)
             case "Sound":openWidget(.sound,b.x)
+            case "Screenshot":openCaptureBar()
             default: settingsPage(["Network":"wifi","Sound":"sound","Bluetooth":"bluetooth","Focus":"notifications","Screenshot":"screenshots"][title] ?? "menubar")
             }
         }
@@ -269,7 +270,7 @@ func drawOverlay() {
     if current=="quick" {quickView();return}
     if current=="spotlight" { spotlight(); return }
     if current=="date" || current=="controls" { controlPanel(current); return }
-    if cameraOverlay(current) || previewOverlay(current) || iconOverlay(current) || activityOverlay(current) || windowMenu(current) {return}
+    if captureOverlay(current) || cameraOverlay(current) || previewOverlay(current) || iconOverlay(current) || activityOverlay(current) || windowMenu(current) {return}
     if current=="alertSounds" {alertSoundMenu();return}
     if let items=stickyMenu(current) {drawMenu(current,items);return}
     let rows:[String]

@@ -50,16 +50,12 @@ func shortcut(_ key:Int32)->Bool {
     if page=="imagecapture" && pending==nil && cameraShortcut(key,shift) {return true}
     if iconShortcut(key,shift) {return true}
     if page=="activity" && pending==nil && activityShortcut(key,shift) {return true}
+    // Screenshots work with a menu open too, as on a Mac. ⌃ with ⌘ puts the picture on the clipboard.
+    let held=terminal_modifiers(),clipboard=held&4 != 0 && held&8 != 0
+    if key==0xff61 {openCaptureBar();return true}
+    if shift,let number=[35:3,51:3,36:4,52:4,37:5,53:5][key] {captureKey(number,clipboard:clipboard);return true}
     if page=="preview" && pending==nil && previewShortcut(key,shift) {return true}
     guard overlay.isEmpty else {return false}
-    if shift {
-        switch key {
-        case 35,51:scheduleCapture(false);return true
-        case 36,52:scheduleCapture(true);return true
-        case 37,53:settingsPage("screenshots");return true
-        default:break
-        }
-    }
     if page=="assistant" && (key==118 || key==99 || key==110) {assistantShortcut(key);return true}
     if isSticky(page) {return stickyShortcut(key,shift)}
     if isEditor(page) {

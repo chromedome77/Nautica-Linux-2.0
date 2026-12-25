@@ -164,7 +164,7 @@ var pointerWish=""
 private var shownPointer=""
 /// One place decides the pointer: a resize in progress, then a window border under it, then Preview's wish.
 func settlePointer() {
-    var name=pointerWish
+    var name=capturePointer.isEmpty ? pointerWish:capturePointer
     if let r=resizing {name=r.edges.pointer}
     else if drag==nil && slide==nil,let i=hitIndex(),!hits[i].edges.isEmpty {name=hits[i].edges.pointer}
     if name != shownPointer {shownPointer=name;pointer_shape(name.isEmpty ? "left_ptr":name)}
@@ -309,6 +309,9 @@ func back() {
 }
 func shift(_ by:Int) { scroll=min(maxScroll,max(0,scroll+by)); dirty() }
 func keyPress(_ a:Int32,_ b:Int32) {
+    if captureKeyPress(a) {return}
+    // Print Screen opens the capture bar, for keyboards without ⌘.
+    if a==0xff61 && pending==nil && !asking {openCaptureBar();return}
     if a==0xff1b && cancelFileDrag() {return}
     if let item=pending,asksItself(item.id) {
         if a==0xff1b {pending=nil;dirty()}
@@ -436,6 +439,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         menuMotion()
         cornerMotion(x,y)
         settlePointer()
+        if captureMotion(x,y) {return}
         if fileMotion(x,y) {return}
         previewPointer()
         if toolbarDrag != nil || draggedTab != nil {dirty();return}
@@ -533,12 +537,13 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 25:receiveExtensions()
     case 20:terminalReply(x,y);dirty()
     case 9:if !asking {exitAfterSaving()}
-    case 7: pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
+    case 7: captureRelease(x,y);pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
     case 8:
         guard !asking && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
         if overlay=="writing" {return}
         if showingOverview {overlay="";dirty();return}
         if noticeContext(x,y) {dirty();return}
+        if thumbContext(x,y) {dirty();return}
         contextClick(x,y)
     default: break
     }
@@ -592,6 +597,8 @@ private func drawDesktop() {
         dock()
         gpu.rememberDock()
         topBar()
+        // The capture tools lie over the windows and the bar, under their own menus.
+        drawCapture()
         if !overlay.isEmpty {drawOverlay()}
         else if pending==nil && !asking {notificationBanner()}
     }

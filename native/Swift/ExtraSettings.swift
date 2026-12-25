@@ -105,10 +105,13 @@ private func extraSections()->[PrefSection] {
         let timers=[0,5,10]
         return [("",[segmented("Save to",folders,folders.firstIndex(of:captureFolder) ?? 0){prefs["captureFolder"]=folders[$0]},
                      segmented("Timer",["None","5 Seconds","10 Seconds"],timers.firstIndex(of:number("captureDelay",0)) ?? 0){prefs["captureDelay"]=String(timers[$0])},
+                     prefSwitch("Show Floating Thumbnail",!on("captureNoThumb")){toggle("captureNoThumb")},
+                     prefSwitch("Remember Last Selection",!on("captureForget")){toggle("captureForget")},
                      prefToggle("Show a notification after saving","captureNotice")]),
-                ("Pacific-Native",[prefAction("Entire desktop","Capture"){scheduleCapture(false)},prefAction("Front window","Capture"){scheduleCapture(true)},
+                ("Pacific-Native",[prefAction("Screenshot tools","Open"){openCaptureBar()},
                                    prefAction("Saved pictures","Show in Finder"){navigate(captureFolder)}]),
-                ("Keyboard Shortcuts",[readout("Entire desktop","Ctrl + Shift + 3"),readout("Front window","Ctrl + Shift + 4"),readout("Options","Ctrl + Shift + 5")])]
+                ("Keyboard Shortcuts",[readout("Entire screen","Ctrl + Shift + 3"),readout("Selected portion (Space: a window)","Ctrl + Shift + 4"),
+                                       readout("Screenshot tools","Ctrl + Shift + 5 or Print Screen"),readout("To the clipboard","add Ctrl + ⌘")])]
     case "games":
         return [("",[prefAction("Steam and other exceptions","Applications…"){settingsPage("apps")}]),("Rendering",[readout("Graphics",String(cString:graphics_card())),readout("Desktop renderer","OpenGL ES · EGL")])]+hostSections()
     case "privacy":
@@ -120,7 +123,7 @@ private func extraSections()->[PrefSection] {
         return [("",[scalar("Key repeat rate","keyRate",25,5,60," /s"),scalar("Delay until repeat","keyDelay",600,150,1000," ms"),
                      prefAction("Repeat settings","Use System Defaults"){prefs["keyRate"]=nil;prefs["keyDelay"]=nil;configureInput()}]),
                 ("Input",[readout("Keyboard layout","System (Wayland)"),readout("Shortcuts","Control or Command")]),
-                ("Shortcuts",[readout("Spotlight","Ctrl + Space"),readout("Search","Ctrl + F"),readout("Minimize","Ctrl + M"),readout("Close","Ctrl + W"),readout("Screenshots","Ctrl + Shift + 5"){settingsPage("screenshots")}])]
+                ("Shortcuts",[readout("Spotlight","Ctrl + Space"),readout("Search","Ctrl + F"),readout("Minimize","Ctrl + M"),readout("Close","Ctrl + W"),readout("Screenshots","Ctrl + Shift + 5 or Print Screen"){settingsPage("screenshots")}])]
     case "mouse":
         return [("Buttons",[prefToggle("Swap left and right buttons","leftHanded"),scalar("Double-click interval","clickDelay",460,200,800," ms")]),
                 ("Scrolling",[prefToggle("Natural scrolling","naturalScroll")]),("Pointer",[readout("Tracking and acceleration","Wayland compositor")])]

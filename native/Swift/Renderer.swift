@@ -577,6 +577,15 @@ final class Renderer {
         }
         return images[name]
     }
+    /// A picture that Native made itself, such as a screenshot's thumbnail, by a name of its own.
+    /// The atlas forgets it when it starts over, and it is made again from the same pixels.
+    func made(_ name:String,_ w:Int,_ h:Int,_ pixels:[UInt8])->V {
+        if let uv=images[name] {return uv}
+        guard w>0,h>0,pixels.count>=w*h*4 else {return .zero}
+        let uv=pixels.withUnsafeBytes{upload(w,h,$0.baseAddress!)}
+        images[name]=uv
+        return uv
+    }
     /// A PNG out of the person's own folders, kept in the size of the menu bar.
     private var ownPictures=[String:V]()
     func forgetOwnPictures() {ownPictures.removeAll()}

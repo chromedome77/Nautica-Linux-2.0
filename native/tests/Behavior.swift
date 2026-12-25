@@ -828,3 +828,25 @@ do {
 precondition(abs(pulse(0)-1)<1e-9 && abs(pulse(2.5)-0.34)<1e-9 && abs(pulse(5)-1)<1e-9)
 precondition((0...500).allSatisfy{abs(pulse(Double($0)/10)-pulse(Double($0+1)/10))<0.05},"the pulse jumps")
 print("The logo pulses slowly.")
+// Screenshots: the bar's parts follow each other without overlapping, and the area and corner picture stay on the screen.
+do {
+    let l=CaptureBarLayout(in:Box(0,30,1280,700),options:46,capture:48)
+    precondition(l.bounds.cx==640 && l.bounds.bottom==704 && l.bounds.h==40)
+    let parts=[l.close]+(0..<3).map{l.tool($0)}+[l.separators[0],l.options,l.separators[1],l.capture]
+    for (a,b) in zip(parts,parts.dropFirst()) {precondition(a.right<=b.x,"the capture bar's parts overlap")}
+    precondition(l.capture.right<=l.bounds.right && l.optionsText+46+6+CaptureBarLayout.chevron<=l.separators[1].x)
+    precondition(captureArea(from:(700,450),to:(300,200),in:Box(0,0,1280,800))==Box(300,200,400,250))
+    precondition(captureArea(from:(-20,700),to:(100,900),in:Box(0,0,1280,800))==Box(0,700,100,100))
+    let t=CaptureThumbLayout(screen:Box(0,0,1280,800),picture:(1280,800))
+    precondition(t.bounds==Box(1280-14-200,800-14-125,200,125))
+    precondition(CaptureThumbLayout(screen:Box(0,0,1280,800),picture:(1280,800),slide:1).bounds.x==1280)
+    precondition(captureName("Screenshot 2026-12-24 at 6.10.23 PM",1)=="Screenshot 2026-12-24 at 6.10.23 PM.png")
+    precondition(captureName("Screenshot 2026-12-24 at 6.10.23 PM",2)=="Screenshot 2026-12-24 at 6.10.23 PM 2.png")
+    // Two rows, the bottom one red and the top one blue, made smaller to one pixel each and turned the right way up.
+    let rows:[UInt8]=[255,0,0,255, 255,0,0,255, 0,0,255,255, 0,0,255,255]
+    precondition(captureThumbnail(rows,2,2,1,2)==[0,0,255,255, 255,0,0,255])
+    var square=[UInt8](repeating:255,count:20*20*4)
+    captureCorners(&square,20,20,radius:6)
+    precondition(square[3]==0 && square[(10*20+10)*4+3]==255 && square[(19*20+19)*4+3]==0,"window corners")
+}
+print("Screenshots keep their bar, area and thumbnail in place.")

@@ -93,7 +93,7 @@ func controlPanel(_ mode:String) {
             button(r){openWidget(.display,r.x)}
         } else {
             gpu.text("Screenshot",r.cx,r.y+43,10,ink,center:true)
-            button(r){settingsPage("screenshots")}
+            button(r){overlay="";openCaptureBar()}
         }
     }
     let sound=module(0,side+gap,Metric.controlWide,small)
