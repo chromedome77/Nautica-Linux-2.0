@@ -76,8 +76,16 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175) {
             w=max(w,MenuLayout.label+gpu.measure(item.title,13)+suffix+MenuLayout.trailing)
         }
         let heights=items.map{$0.height}
+        // A menu of the Dock stands above its icon, in the middle of it, and stays there while the icons get smaller again.
+        var x=menuX,y=y
+        if !nested && ["dockItem","dockBar"].contains(name) {
+            let icon=name=="dockItem" ? dockItems.first{$0.1==dockTarget}?.0:nil
+            let top=min(icon?.y ?? height,height-Metric.dockFloor-dockHeight)
+            x=(icon?.cx ?? menuX)-min(362,w)/2
+            y=top-6-heights.reduce(2*MenuLayout.padding,+)
+        }
         func layout()->MenuLayout {
-            MenuLayout(screen:screen,x:menuX,y:y,width:min(362,w),heights:heights,parent:parent,scroll:nested ? 0:menuScroll)
+            MenuLayout(screen:screen,x:x,y:y,width:min(362,w),heights:heights,parent:parent,scroll:nested ? 0:menuScroll)
         }
         var plan=layout()
         if !nested {

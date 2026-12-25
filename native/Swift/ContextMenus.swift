@@ -144,6 +144,7 @@ func contextClick(_ x:Int,_ y:Int) {
     if let item=dockItems.last(where:{$0.0.has(x,y)}) {
         dockTarget=item.1;show("dockItem");return
     }
+    if dockBox.has(x,y) && y>=height-Metric.dockFloor-dockHeight {show("dockBar");return}
     if let id=stack.reversed().first(where:{windowBox($0)?.has(x,y)==true}),let frame=windowBox(id) {
         if id != page {focus(id);clearInput()}
         if id=="files" {

@@ -1,6 +1,6 @@
 import PacificNativeKit
 
-var dockItems=[(Box,String)](),dockTarget=""
+var dockItems=[(Box,String)](),dockTarget="",dockHeight=0
 
 /// The window that a Dock icon stands for: the front one of apps that have several.
 private func dockWindow(_ id:String)->String {(id=="textedit" ? frontEditor:id=="terminal" ? frontTerminal:nil) ?? id}
@@ -30,6 +30,31 @@ func dockWindows()->[MenuItem] {
     let ids=isOutsideWindow(dockTarget) ? []:windowsOf(dockTarget)
     guard !ids.isEmpty else {return []}
     return ids.map{id in MenuItem(windowTitle(id)+(isMinimized(id) ? " (minimized)":""),checked:id==page){openPage(id)}}+[.divider]
+}
+/// The menu of a Dock icon, grouped as on a Mac: windows, what the app offers, Options, and what ends or opens it.
+func dockEntries()->[MenuItem] {
+    let options=["Remove from Dock","Keep in Dock","Move Left","Move Right"],rows=dockMenu(),windows=dockWindows()
+    var entries=windows
+    func divide() {if let last=entries.last,last.title != "-" {entries.append(.divider)}}
+    let own=rows.filter{!options.contains($0) && !["Open","Minimize","Close Window"].contains($0)}
+    for item in commandMenu("dockItem",own) {if item.title=="-" {divide()} else {entries.append(item)}}
+    divide()
+    let kept=commandMenu("dockItem",rows.filter(options.contains))
+    if !kept.isEmpty {entries.append(MenuItem("Options",children:kept));divide()}
+    if windows.count>1 {
+        let app=dockTarget
+        entries.append(MenuItem("Show All Windows"){bringForward(PacificNative.app(app));showOverview("overviewApp")})
+    }
+    // An app with windows is open already.
+    entries += commandMenu("dockItem",rows.filter{["Minimize","Close Window"].contains($0) || ($0=="Open" && windows.isEmpty)})
+    while entries.last?.title=="-" {entries.removeLast()}
+    return entries
+}
+/// The menu of the Dock itself, beside its icons.
+func dockBarMenu()->[MenuItem] {
+    [MenuItem(autoHide ? "Turn Hiding Off":"Turn Hiding On"){autoHide.toggle();dirty()},
+     MenuItem(magnify ? "Turn Magnification Off":"Turn Magnification On"){magnify.toggle();dirty()},.divider,
+     MenuItem("Dock Settings…"){settingsPage("dock")}]
 }
 func dockMenu()->[String] {
     let id=dockTarget

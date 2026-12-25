@@ -41,6 +41,7 @@ func dock() {
     let ids=pins+running+["divider","downloads"]+stashed.filter(isMinimized).map{"min:"+$0}+["trash"]
     let size=min(dockSize,max(24,(width-60)/(ids.count-1)-gap))
     let plate=size+2*pad+5
+    dockHeight=plate
     let rest=Double((size+gap)*(ids.count-1)+10)
     let start=(Double(width)-rest)/2
     let now=frame_time()
@@ -281,7 +282,8 @@ func drawOverlay() {
         if isTerminal(page) {rows += ["-","Quit Terminal"]}
     case "File": rows=isEditor(page) ? ["New","Open…","-","Save","Save As…","-","Close Window"]:["New Finder Window","New Tab","New Document","New Folder","-","Open","Get Info","Rename…","Duplicate","Quick Look","-","Move to Trash","Empty Trash…","-","Close Tab","Close Window"]
     case "item":drawMenu(current,fileMenu(chosenItem,contextFolder),minimum:chosenItem.isEmpty ? 201:204);return
-    case "dockItem":drawMenu(current,dockWindows()+commandMenu(current,dockMenu()));return
+    case "dockItem":drawMenu(current,dockEntries(),minimum:120);return
+    case "dockBar":drawMenu(current,dockBarMenu(),minimum:120);return
     case "sort":rows=sortFields
     case "groupBy":rows=["None","Kind","Application","Tags"]
     case "share":rows=["Copy Name","Copy Path","AirDrop"]

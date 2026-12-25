@@ -1,0 +1,899 @@
+diff --git a/include/panes.h b/include/panes.h
+new file mode 100644
+index 0000000..2e15b5f
+--- /dev/null
++++ b/include/panes.h
+@@ -0,0 +1,55 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_PANES_H
++#define LABWC_PANES_H
++#include <stdbool.h>
++
++struct cursor_context;
++struct view;
++
++/*
++ * Pacific-Native draws its wallpaper, Dock, menu bar and all of its windows
++ * into one full-screen surface. It says where each of its windows is, and the
++ * same surface is shown once more, clipped to that place, among the windows of
++ * other programs. So all windows share one order, the wallpaper stays below
++ * them, and the Dock, the menu bar and menus stay above.
++ *
++ * One line per change comes through the named pipe in $PACIFIC_PANES:
++ *   WIDTH HEIGHT GRAB COUNTER COUNT|ID,X,Y,W,H,RADIUS|...
++ * From the back to the front. A window may have several boxes. ID 0 stands for
++ * what lies above all windows. When COUNTER changes, the last COUNT windows
++ * come to the front of all. While GRAB is 1, every click goes to the surface.
++ */
++void panes_init(void);
++void panes_finish(void);
++
++/* Whether panes are shown at all */
++bool panes_active(void);
++
++/* Views that are destroyed or unmapped must not be used any longer */
++void panes_view_gone(struct view *view);
++
++/* A fullscreen window in front covers the Dock and the menu bar */
++void panes_update_top(void);
++
++/* The view that belongs to the topmost window, or NULL without panes */
++struct view *panes_topmost_view(void);
++
++/*
++ * wlroots takes a surface for hidden as soon as one of the nodes that show it
++ * is, and then sends it no more frame events. Call this before each frame.
++ */
++void panes_keep_drawing(void);
++
++/*
++ * Tell Native when the pointer goes to another program and when it is back.
++ * Its own window server passes on movements only, so without this its Dock
++ * stays enlarged. Call these before and after the change of focus.
++ */
++struct wlr_surface;
++void panes_pointer_leaves(struct wlr_surface *next);
++void panes_pointer_entered(struct wlr_surface *before, double sx, double sy);
++
++/* The pointer is over a pane: use the place in the whole surface */
++void panes_fix_cursor_context(struct cursor_context *ctx);
++
++#endif
+diff --git a/src/desktop.c b/src/desktop.c
+index 57ef9e3..48d8e46 100644
+--- a/src/desktop.c
++++ b/src/desktop.c
+@@ -15,6 +15,7 @@
+ #include "layers.h"
+ #include "node.h"
+ #include "output.h"
++#include "panes.h"
+ #include "show-desktop.h"
+ #include "ssd.h"
+ #include "view.h"
+@@ -167,6 +168,7 @@ desktop_focus_view_internal(struct view *view, bool raise, bool allow_delay)
+ 	 */
+ 	struct view *dialog = view_get_modal_dialog(view);
+ 	set_or_offer_focus(dialog ? dialog : view);
++	panes_update_top();
+ 
+ 	show_desktop_reset();
+ }
+@@ -199,7 +201,10 @@ desktop_focus_view_or_surface(struct seat *seat, struct view *view,
+ static struct view *
+ desktop_topmost_focusable_view(void)
+ {
+-	struct view *view;
++	struct view *view = panes_topmost_view();
++	if (view) {
++		return view;
++	}
+ 	for_each_view(view, &server.views,
+ 			LAB_VIEW_CRITERIA_CURRENT_WORKSPACE) {
+ 		if (!view->minimized) {
+@@ -285,6 +290,7 @@ desktop_update_top_layer_visibility(void)
+ 		}
+ 		outputs_covered |= view->outputs;
+ 	}
++	panes_update_top();
+ }
+ 
+ /*
+@@ -346,6 +352,8 @@ get_cursor_context(void)
+ 	}
+ 	ret.node = node;
+ 	ret.surface = lab_wlr_surface_from_node(node);
++	panes_fix_cursor_context(&ret);
++	node = ret.node;
+ 
+ 	avoid_edge_rounding_issues(&ret);
+ 
+diff --git a/src/input/cursor.c b/src/input/cursor.c
+index 5a169bd..8cfc85b 100644
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -32,6 +32,7 @@
+ #include "layers.h"
+ #include "menu/menu.h"
+ #include "output.h"
++#include "panes.h"
+ #include "resistance.h"
+ #include "resize-outlines.h"
+ #include "ssd.h"
+@@ -585,8 +586,12 @@ cursor_update_common(const struct cursor_context *ctx,
+ 		 * cursor image will be set by request_cursor_notify()
+ 		 * in response to the enter event.
+ 		 */
++		struct wlr_surface *before =
++			wlr_seat->pointer_state.focused_surface;
++		panes_pointer_leaves(ctx->surface);
+ 		wlr_seat_pointer_notify_enter(wlr_seat, ctx->surface,
+ 			ctx->sx, ctx->sy);
++		panes_pointer_entered(before, ctx->sx, ctx->sy);
+ 		seat->server_cursor = LAB_CURSOR_CLIENT;
+ 	} else {
+ 		/*
+@@ -595,6 +600,7 @@ cursor_update_common(const struct cursor_context *ctx,
+ 		 * set the cursor image ourselves when not currently in
+ 		 * a drag operation.
+ 		 */
++		panes_pointer_leaves(NULL);
+ 		wlr_seat_pointer_notify_clear_focus(wlr_seat);
+ 		if (!seat->drag.active) {
+ 			enum lab_cursors cursor = cursor_get_from_ssd(ctx->type);
+diff --git a/src/meson.build b/src/meson.build
+index 05163cf..53f10e2 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -15,6 +15,7 @@ labwc_sources = files(
+   'output-state.c',
+   'output-virtual.c',
+   'overlay.c',
++  'panes.c',
+   'placement.c',
+   'regions.c',
+   'resistance.c',
+diff --git a/src/output.c b/src/output.c
+index 1308f56..5c2a19e 100644
+--- a/src/output.c
++++ b/src/output.c
+@@ -8,6 +8,7 @@
+ 
+ #define _POSIX_C_SOURCE 200809L
+ #include "output.h"
++#include "panes.h"
+ #include <assert.h>
+ #include <drm_fourcc.h>
+ #include <glib.h>
+@@ -274,6 +275,7 @@ handle_output_frame(struct wl_listener *listener, void *data)
+ 
+ 	pending->tearing_page_flip = output_get_tearing_allowance(output);
+ 
++	panes_keep_drawing();
+ 	lab_wlr_scene_output_commit(scene_output, pending);
+ 
+ 	struct timespec now = { 0 };
+diff --git a/src/panes.c b/src/panes.c
+new file mode 100644
+index 0000000..38c61c1
+--- /dev/null
++++ b/src/panes.c
+@@ -0,0 +1,649 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#define _POSIX_C_SOURCE 200809L
++#include "panes.h"
++#include <fcntl.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <time.h>
++#include <unistd.h>
++#include <wlr/types/wlr_compositor.h>
++#include <wlr/types/wlr_cursor.h>
++#include <wlr/types/wlr_output.h>
++#include <wlr/types/wlr_scene.h>
++#include <wlr/types/wlr_seat.h>
++#include <wlr/util/box.h>
++#include <wlr/util/log.h>
++#include "common/mem.h"
++#include "common/scene-helpers.h"
++#include "input/cursor.h"
++#include "labwc.h"
++#include "node.h"
++#include "output.h"
++#include "view.h"
++#include "workspaces.h"
++
++static void keep_drawing_soon(void);
++
++#define MAX_PANES 80
++#define MAX_BOXES 160
++#define MAX_RADIUS 40
++#define LINE_SIZE 8192
++/* The boxes wait for the picture that they belong to, but not for ever */
++#define PATIENCE_MS 40
++
++struct pane_box {
++	int id;
++	struct wlr_box box;
++	int radius;
++};
++
++struct layout {
++	int width, height, grab, counter, count;
++	int nr_boxes;
++	struct pane_box boxes[MAX_BOXES];
++};
++
++struct pane {
++	int id;
++	struct wlr_scene_tree *tree;
++	/* Trees that show the surface, each clipped to one strip */
++	struct wlr_scene_tree **strips;
++	struct wlr_box *clips;
++	int nr_strips;
++};
++
++static struct {
++	int fd;
++	struct wl_event_source *source, *timer;
++	char line[LINE_SIZE];
++	size_t used;
++	bool skipping;
++
++	struct layout next, now;
++	bool waiting;
++	int counter;
++
++	struct view *view;
++	struct wlr_surface *surface;
++	struct wl_listener commit;
++	struct wlr_scene_tree *top_tree;
++	struct wlr_scene_rect *grab;
++	struct pane *top;
++	/* From the back to the front */
++	struct pane *panes[MAX_PANES];
++	int nr_panes;
++} self = { .fd = -1 };
++
++bool
++panes_active(void)
++{
++	return self.view != NULL;
++}
++
++static struct view *
++find_native(void)
++{
++	struct view *view;
++	wl_list_for_each(view, &server.views, link) {
++		if (view->mapped && view->surface && view->fullscreen
++				&& !strcmp(view->app_id, "labwc")
++				&& !strcmp(view->title, "Pacific-Native")) {
++			return view;
++		}
++	}
++	return NULL;
++}
++
++static struct pane *
++pane_create(int id, struct wlr_scene_tree *parent)
++{
++	struct pane *pane = znew(*pane);
++	pane->id = id;
++	pane->tree = lab_wlr_scene_tree_create(parent);
++	node_descriptor_create(&pane->tree->node, LAB_NODE_VIEW, self.view, NULL);
++	return pane;
++}
++
++static void
++pane_destroy(struct pane *pane)
++{
++	if (pane) {
++		wlr_scene_node_destroy(&pane->tree->node);
++		free(pane->strips);
++		free(pane->clips);
++		free(pane);
++	}
++}
++
++static void
++forget_everything(void)
++{
++	if (!self.view) {
++		return;
++	}
++	for (int i = 0; i < self.nr_panes; i++) {
++		pane_destroy(self.panes[i]);
++	}
++	self.nr_panes = 0;
++	pane_destroy(self.top);
++	self.top = NULL;
++	wlr_scene_node_set_enabled(&self.grab->node, false);
++	wl_list_remove(&self.commit.link);
++	self.view = NULL;
++	self.surface = NULL;
++	self.now.width = 0;
++}
++
++void
++panes_view_gone(struct view *view)
++{
++	if (view == self.view) {
++		forget_everything();
++	}
++}
++
++static int
++isqrt(int n)
++{
++	int root = 0;
++	while ((root + 1) * (root + 1) <= n) {
++		root++;
++	}
++	return root;
++}
++
++static void
++add_strip(struct pane *pane, int *used, struct wlr_box clip)
++{
++	if (clip.width <= 0 || clip.height <= 0) {
++		return;
++	}
++	if (*used == pane->nr_strips) {
++		pane->nr_strips++;
++		pane->strips = xrealloc(pane->strips,
++			pane->nr_strips * sizeof(*pane->strips));
++		pane->clips = xrealloc(pane->clips,
++			pane->nr_strips * sizeof(*pane->clips));
++		pane->strips[*used] = wlr_scene_subsurface_tree_create(
++			pane->tree, self.surface);
++		die_if_null(pane->strips[*used]);
++		pane->clips[*used] = (struct wlr_box){0};
++	}
++	if (!wlr_box_equal(&pane->clips[*used], &clip)) {
++		pane->clips[*used] = clip;
++		wlr_scene_subsurface_tree_set_clip(
++			&pane->strips[*used]->node, &clip);
++	}
++	(*used)++;
++}
++
++/* A box with round corners: strips of the same width, from top to bottom */
++static void
++add_box(struct pane *pane, int *used, struct wlr_box box, int radius)
++{
++	int most = (box.width < box.height ? box.width : box.height) / 2;
++	radius = radius < most ? radius : most;
++	int start = 0;
++	int last = -1;
++	for (int row = 0; row <= radius; row++) {
++		/* The middle of this row of pixels, in halves */
++		int up = 2 * (radius - row) - 1;
++		int in = row == radius ? 0
++			: radius - (isqrt(4 * radius * radius - up * up) + 1) / 2;
++		if (row > 0 && in == last) {
++			continue;
++		}
++		if (row > 0) {
++			struct wlr_box clip = { box.x + last, box.y + start,
++				box.width - 2 * last, row - start };
++			add_strip(pane, used, clip);
++			clip.y = box.y + box.height - row;
++			add_strip(pane, used, clip);
++		}
++		start = row;
++		last = in;
++	}
++	add_strip(pane, used, (struct wlr_box){ box.x + last, box.y + start,
++		box.width - 2 * last, box.height - 2 * start });
++}
++
++static void
++show_pane(struct pane *pane, const struct layout *l)
++{
++	struct wlr_box whole = { 0, 0, self.surface->current.width,
++		self.surface->current.height };
++	int used = 0;
++	for (int i = 0; i < l->nr_boxes; i++) {
++		if (l->boxes[i].id != pane->id) {
++			continue;
++		}
++		/* Native may count in larger points than its window server */
++		const struct wlr_box *b = &l->boxes[i].box;
++		int x = b->x * whole.width / l->width;
++		int y = b->y * whole.height / l->height;
++		struct wlr_box box = { x, y,
++			(b->x + b->width) * whole.width / l->width - x,
++			(b->y + b->height) * whole.height / l->height - y };
++		int radius = l->boxes[i].radius * whole.width / l->width;
++		if (wlr_box_intersection(&box, &box, &whole)) {
++			add_box(pane, &used, box, radius);
++		}
++	}
++	for (int i = used; i < pane->nr_strips; i++) {
++		wlr_scene_node_destroy(&pane->strips[i]->node);
++	}
++	pane->nr_strips = used;
++	wlr_scene_node_set_position(&pane->tree->node,
++		self.view->current.x, self.view->current.y);
++}
++
++/* The windows in the order of the layout, each once */
++static int
++wanted_panes(const struct layout *l, int *ids)
++{
++	int nr = 0;
++	for (int i = 0; i < l->nr_boxes; i++) {
++		int id = l->boxes[i].id;
++		bool known = id == 0;
++		for (int k = 0; k < nr && !known; k++) {
++			known = ids[k] == id;
++		}
++		if (!known && nr < MAX_PANES) {
++			ids[nr++] = id;
++		}
++	}
++	return nr;
++}
++
++static int
++position(int id)
++{
++	for (int i = 0; i < self.nr_panes; i++) {
++		if (self.panes[i]->id == id) {
++			return i;
++		}
++	}
++	return -1;
++}
++
++static void
++apply(void)
++{
++	self.waiting = false;
++	const struct layout *l = &self.next;
++	struct view *view = find_native();
++	if (view != self.view || (view && view->surface != self.surface)) {
++		forget_everything();
++		if (view) {
++			self.view = view;
++			self.surface = view->surface;
++			wl_signal_add(&self.surface->events.commit, &self.commit);
++			self.counter = l->counter;
++		}
++	}
++	if (!view || l->width <= 0 || l->height <= 0) {
++		return;
++	}
++	if (view->layer != VIEW_LAYER_ALWAYS_ON_BOTTOM) {
++		view_set_layer(view, VIEW_LAYER_ALWAYS_ON_BOTTOM);
++	}
++	struct wlr_scene_tree *home =
++		view->workspace->view_trees[VIEW_LAYER_NORMAL];
++
++	int ids[MAX_PANES];
++	int nr = wanted_panes(l, ids);
++
++	/* Windows that are gone */
++	for (int i = 0; i < self.nr_panes; i++) {
++		bool stays = false;
++		for (int k = 0; k < nr; k++) {
++			stays |= ids[k] == self.panes[i]->id;
++		}
++		if (!stays) {
++			pane_destroy(self.panes[i]);
++			memmove(&self.panes[i], &self.panes[i + 1],
++				(self.nr_panes - i - 1) * sizeof(self.panes[0]));
++			self.nr_panes--;
++			i--;
++		}
++	}
++
++	/*
++	 * Windows whose order is still the same keep their place among those
++	 * of other programs. From the first other one on, all come to the front.
++	 */
++	int same = 0;
++	for (int before = -1; same < nr; same++) {
++		int place = position(ids[same]);
++		if (place <= before) {
++			break;
++		}
++		before = place;
++	}
++	if (l->counter != self.counter) {
++		int first = nr - l->count;
++		same = first < same ? (first < 0 ? 0 : first) : same;
++		self.counter = l->counter;
++	}
++	struct pane *sorted[MAX_PANES];
++	for (int i = 0; i < nr; i++) {
++		int place = position(ids[i]);
++		sorted[i] = place < 0 ? pane_create(ids[i], home)
++			: self.panes[place];
++		if (i >= same) {
++			wlr_scene_node_raise_to_top(&sorted[i]->tree->node);
++		}
++	}
++	memcpy(self.panes, sorted, nr * sizeof(sorted[0]));
++	self.nr_panes = nr;
++
++	if (!self.top) {
++		self.top = pane_create(0, self.top_tree);
++	}
++	for (int i = 0; i < nr; i++) {
++		show_pane(self.panes[i], l);
++	}
++	show_pane(self.top, l);
++
++	wlr_scene_node_set_position(&self.grab->node,
++		view->current.x, view->current.y);
++	wlr_scene_rect_set_size(self.grab,
++		view->current.width, view->current.height);
++	wlr_scene_node_set_enabled(&self.grab->node, l->grab);
++
++	self.now = *l;
++	panes_update_top();
++	cursor_update_focus();
++	keep_drawing_soon();
++}
++
++static void
++note_visible(struct wlr_scene_buffer *buffer, int sx, int sy, void *data)
++{
++	struct wlr_scene_surface *shown =
++		wlr_scene_surface_try_from_buffer(buffer);
++	if (shown && shown->surface == self.surface && buffer->primary_output) {
++		*(bool *)data = true;
++	}
++}
++
++void
++panes_keep_drawing(void)
++{
++	if (!self.view) {
++		return;
++	}
++	bool visible = false;
++	wlr_scene_node_for_each_buffer(&self.view->content_tree->node,
++		note_visible, &visible);
++	for (int i = 0; i < self.nr_panes && !visible; i++) {
++		wlr_scene_node_for_each_buffer(&self.panes[i]->tree->node,
++			note_visible, &visible);
++	}
++	if (self.top && !visible) {
++		wlr_scene_node_for_each_buffer(&self.top->tree->node,
++			note_visible, &visible);
++	}
++	struct wlr_surface_output *on;
++	wl_list_for_each(on, &self.surface->current_outputs, link) {
++		/* Private in wlroots, which has no other way (0.20) */
++		on->WLR_PRIVATE.suspended = !visible;
++	}
++}
++
++/* The surface may wait for an event that no frame is planned for */
++static void
++keep_drawing_soon(void)
++{
++	panes_keep_drawing();
++	if (!self.view || wl_list_empty(
++			&self.surface->current.frame_callback_list)) {
++		return;
++	}
++	struct wlr_surface_output *on;
++	wl_list_for_each(on, &self.surface->current_outputs, link) {
++		if (!on->WLR_PRIVATE.suspended) {
++			wlr_output_schedule_frame(on->output);
++		}
++	}
++}
++
++static void
++handle_commit(struct wl_listener *listener, void *data)
++{
++	if (self.waiting) {
++		wl_event_source_timer_update(self.timer, 0);
++		apply();
++	}
++	keep_drawing_soon();
++}
++
++static int
++handle_timer(void *data)
++{
++	if (self.waiting) {
++		apply();
++	}
++	return 0;
++}
++
++static bool
++parse(char *line, struct layout *l)
++{
++	memset(l, 0, sizeof(*l));
++	char *rest = NULL;
++	char *part = strtok_r(line, "|", &rest);
++	int end = 0;
++	if (!part || sscanf(part, "%5d %5d %1d %9d %3d%n", &l->width, &l->height,
++			&l->grab, &l->counter, &l->count, &end) != 5
++			|| part[end] || l->width <= 0 || l->height <= 0
++			|| l->count < 0) {
++		return false;
++	}
++	while ((part = strtok_r(NULL, "|", &rest))) {
++		if (l->nr_boxes == MAX_BOXES) {
++			break;
++		}
++		struct pane_box *b = &l->boxes[l->nr_boxes];
++		end = 0;
++		if (sscanf(part, "%6d,%6d,%6d,%6d,%6d,%4d%n", &b->id, &b->box.x,
++				&b->box.y, &b->box.width, &b->box.height,
++				&b->radius, &end) != 6 || part[end] || b->id < 0) {
++			return false;
++		}
++		if (b->radius < 0) {
++			b->radius = 0;
++		} else if (b->radius > MAX_RADIUS) {
++			b->radius = MAX_RADIUS;
++		}
++		if (b->box.width > 0 && b->box.height > 0) {
++			l->nr_boxes++;
++		}
++	}
++	return true;
++}
++
++static int
++handle_input(int fd, uint32_t mask, void *data)
++{
++	char bytes[4096];
++	ssize_t length;
++	while ((length = read(fd, bytes, sizeof(bytes))) > 0) {
++		for (ssize_t i = 0; i < length; i++) {
++			if (bytes[i] != '\n') {
++				if (self.used < sizeof(self.line) - 1) {
++					self.line[self.used++] = bytes[i];
++				} else {
++					self.skipping = true;
++				}
++				continue;
++			}
++			self.line[self.used] = '\0';
++			struct layout l;
++			if (!self.skipping && parse(self.line, &l)) {
++				/* One that was not shown yet may have raised something */
++				if (self.waiting && self.next.counter != self.counter
++						&& l.counter == self.next.counter
++						&& l.count < self.next.count) {
++					l.count = self.next.count;
++				}
++				self.next = l;
++				if (!self.waiting) {
++					self.waiting = true;
++					wl_event_source_timer_update(self.timer,
++						PATIENCE_MS);
++				}
++			} else {
++				wlr_log(WLR_ERROR, "ignored a line about panes");
++			}
++			self.used = 0;
++			self.skipping = false;
++		}
++	}
++	if (self.waiting && !self.view) {
++		/* There is no picture to wait for yet */
++		apply();
++	}
++	return 0;
++}
++
++void
++panes_update_top(void)
++{
++	if (!self.view) {
++		return;
++	}
++	struct view *front = panes_topmost_view();
++	bool covered = front && front != self.view && front->fullscreen
++		&& server.active_view != self.view;
++	wlr_scene_node_set_enabled(&self.top_tree->node, !covered);
++}
++
++struct view *
++panes_topmost_view(void)
++{
++	if (!self.view) {
++		return NULL;
++	}
++	struct wlr_scene_tree *home =
++		self.view->workspace->view_trees[VIEW_LAYER_NORMAL];
++	struct wlr_scene_node *node;
++	wl_list_for_each_reverse(node, &home->children, link) {
++		struct node_descriptor *desc = node->data;
++		if (node->enabled && desc && desc->type == LAB_NODE_VIEW
++				&& desc->view && desc->view->mapped) {
++			return desc->view;
++		}
++	}
++	return self.view;
++}
++
++void
++panes_fix_cursor_context(struct cursor_context *ctx)
++{
++	if (!self.view || !ctx->node) {
++		return;
++	}
++	bool ours = ctx->node == &self.grab->node;
++	for (struct wlr_scene_node *node = ctx->node; node && !ours;
++			node = node->parent ? &node->parent->node : NULL) {
++		ours = self.top && node == &self.top->tree->node;
++		for (int i = 0; i < self.nr_panes && !ours; i++) {
++			ours = node == &self.panes[i]->tree->node;
++		}
++	}
++	if (!ours) {
++		return;
++	}
++	/*
++	 * A pane can go while a button is held, so nobody keeps its node.
++	 * The surface itself stays, below everything.
++	 */
++	ctx->node = &self.view->content_tree->node;
++	ctx->view = self.view;
++	ctx->surface = self.surface;
++	ctx->type = LAB_NODE_CLIENT;
++	int lx, ly;
++	wlr_scene_node_coords(ctx->node, &lx, &ly);
++	ctx->sx = server.seat.cursor->x - lx;
++	ctx->sy = server.seat.cursor->y - ly;
++}
++
++void
++panes_init(void)
++{
++	/* The order of creation: above the windows, below menus of programs */
++	self.top_tree = lab_wlr_scene_tree_create(&server.scene->tree);
++	self.grab = lab_wlr_scene_rect_create(self.top_tree, 1, 1,
++		(float[4]){0, 0, 0, 0});
++	wlr_scene_node_set_enabled(&self.grab->node, false);
++	self.commit.notify = handle_commit;
++
++	const char *path = getenv("PACIFIC_PANES");
++	if (!path) {
++		return;
++	}
++	self.fd = open(path, O_RDWR | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
++	struct stat info;
++	if (self.fd < 0 || fstat(self.fd, &info) || !S_ISFIFO(info.st_mode)
++			|| info.st_uid != getuid()) {
++		wlr_log(WLR_ERROR, "cannot use the pipe for panes");
++		if (self.fd >= 0) {
++			close(self.fd);
++			self.fd = -1;
++		}
++		return;
++	}
++	self.timer = wl_event_loop_add_timer(server.wl_event_loop,
++		handle_timer, NULL);
++	self.source = wl_event_loop_add_fd(server.wl_event_loop, self.fd,
++		WL_EVENT_READABLE, handle_input, NULL);
++}
++
++void
++panes_finish(void)
++{
++	forget_everything();
++	if (self.fd >= 0) {
++		wl_event_source_remove(self.source);
++		wl_event_source_remove(self.timer);
++		close(self.fd);
++		self.fd = -1;
++	}
++}
++
++static void
++send_motion(double sx, double sy)
++{
++	struct wlr_seat *seat = server.seat.wlr_seat;
++	struct timespec now;
++	clock_gettime(CLOCK_MONOTONIC, &now);
++	uint32_t time = now.tv_sec * 1000 + now.tv_nsec / 1000000;
++	/* wlroots leaves out a motion to the place that it knows already */
++	wlr_seat_pointer_warp(seat, sx + 1, sy);
++	wlr_seat_pointer_notify_motion(seat, time, sx, sy);
++	wlr_seat_pointer_notify_frame(seat);
++}
++
++void
++panes_pointer_leaves(struct wlr_surface *next)
++{
++	struct wlr_seat *seat = server.seat.wlr_seat;
++	if (self.view && next != self.surface
++			&& seat->pointer_state.focused_surface == self.surface
++			&& seat->pointer_state.button_count == 0) {
++		/* The middle of the left edge: no Dock, menu bar or hot corner */
++		send_motion(0, self.surface->current.height / 2);
++	}
++}
++
++void
++panes_pointer_entered(struct wlr_surface *before, double sx, double sy)
++{
++	if (self.view && before != self.surface && server.seat.wlr_seat
++			->pointer_state.focused_surface == self.surface) {
++		send_motion(sx, sy);
++	}
++}
+diff --git a/src/server.c b/src/server.c
+index e1a91ec..3ae4e0f 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -67,6 +67,7 @@
+ #include "magnifier.h"
+ #include "menu/menu.h"
+ #include "output.h"
++#include "panes.h"
+ #include "output-virtual.h"
+ #include "regions.h"
+ #include "resize-indicator.h"
+@@ -682,6 +683,7 @@ server_init(void)
+ 		server.wl_display, 1, server.renderer);
+ 
+ 	server.workspace_tree = lab_wlr_scene_tree_create(&server.scene->tree);
++	panes_init();
+ 	server.xdg_popup_tree = lab_wlr_scene_tree_create(&server.scene->tree);
+ #if HAVE_XWAYLAND
+ 	// Creating/setting this is harmless when xwayland support is built-in
+@@ -887,6 +889,7 @@ server_finish(void)
+ 	wl_event_source_remove(server.sigterm_source);
+ 	wl_event_source_remove(server.sigchld_source);
+ 
++	panes_finish();
+ 	wl_display_destroy_clients(server.wl_display);
+ 
+ 	nag_finish();
+diff --git a/src/view-impl-common.c b/src/view-impl-common.c
+index 092ca55..7f4f0e3 100644
+--- a/src/view-impl-common.c
++++ b/src/view-impl-common.c
+@@ -3,6 +3,7 @@
+ #include "view-impl-common.h"
+ #include "foreign-toplevel/foreign.h"
+ #include "labwc.h"
++#include "panes.h"
+ #include "view.h"
+ #include "window-rules.h"
+ 
+@@ -45,6 +46,7 @@ void
+ view_impl_unmap(struct view *view)
+ {
+ 	view_update_visibility(view);
++	panes_view_gone(view);
+ 
+ 	/*
+ 	 * When exiting an xwayland application with multiple views
+diff --git a/src/view.c b/src/view.c
+index 21005f2..3d5ab6d 100644
+--- a/src/view.c
++++ b/src/view.c
+@@ -22,6 +22,7 @@
+ #include "labwc.h"
+ #include "menu/menu.h"
+ #include "output.h"
++#include "panes.h"
+ #include "placement.h"
+ #include "regions.h"
+ #include "resize-indicator.h"
+@@ -2198,7 +2199,7 @@ view_move_to_front(struct view *view)
+ 	 * raise it in front of its sub-view).
+ 	 */
+ 	struct view *front = wl_container_of(server.views.next, front, link);
+-	if (view == front || view == view_get_root(front)) {
++	if (!panes_active() && (view == front || view == view_get_root(front))) {
+ 		return;
+ 	}
+ 
