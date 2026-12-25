@@ -5,13 +5,14 @@ import subprocess
 import tempfile
 import time
 
+from front_service import binding
 from isolation import HERE
 from registry import REGISTRY, executable
 
 
 def seat_settings(seat):
-    """The window server's settings for a login session: those of every window, and one key that locks the screen even
-    if the desktop hangs. The shared file starts no programs, because the sandbox uses it too."""
+    """The window server's settings for a login session: those of every window, one key that locks the screen even
+    if the desktop hangs, and one for Spotlight. The shared file starts no programs, because the sandbox uses it too."""
     folder = Path(seat)/"labwc"
     folder.mkdir(mode=0o700)
     for file in (HERE/"labwc").iterdir():
@@ -19,13 +20,14 @@ def seat_settings(seat):
     text, end = (folder/"rc.xml").read_text(), "  </keyboard>\n"
     if text.count(end) != 1:
         raise ValueError("The window server's settings have changed")
-    # A zoomed app leaves Native's menu bar free. Native itself is full screen, which this doesn't touch.
+    # A zoomed app leaves the menu bar free. front_service.py keeps the Dock's place.
+    # Native itself is full screen, which this doesn't touch.
     core = "  </core>\n"
     if text.count(core) != 1:
         raise ValueError("The window server's settings have changed")
     text = text.replace(core, core+'  <margin top="30"/>\n')
     key = f'    <keybind key="C-W-q"><action name="Execute" command="/usr/bin/python3 -I {HERE}/lock_service.py lock"/></keybind>\n'
-    (folder/"rc.xml").write_text(text.replace(end, key+end))
+    (folder/"rc.xml").write_text(text.replace(end, key+binding(seat)+end))
     return folder
 
 

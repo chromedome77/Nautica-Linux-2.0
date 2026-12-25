@@ -141,6 +141,33 @@ def is_swift(argv):
     return False
 
 
+def originals(Gtk, Gio, GLib):
+    """Finds an app's own artwork: what it installed itself, whatever icon theme the account has. WhiteSur, Native's own
+    set, only stands in for launchers that bring none, and the account's theme for names that nobody else knows."""
+    def themed(name):
+        theme = Gtk.IconTheme.new()
+        theme.set_custom_theme(name)
+        return theme
+    # GTK also looks into Adwaita on its own. So the place of the file decides whether it counts.
+    order = ((themed("hicolor"),("/hicolor/","/pixmaps/")),(themed("WhiteSur"),("/WhiteSur/",)),
+             (Gtk.IconTheme.get_default() or Gtk.IconTheme.new(),("/",)))
+
+    def find(icon):
+        for theme, places in order if icon else ():
+            found = theme.lookup_by_gicon_for_scale(icon,96,1,Gtk.IconLookupFlags.FORCE_SIZE)
+            file = found and found.get_filename()
+            if not file or not (isinstance(icon,Gio.FileIcon) or any(p in file for p in places)) or file.endswith("-symbolic.svg"):
+                continue
+            try:
+                picture = found.load_icon()
+            except GLib.Error:
+                continue
+            if max(picture.get_width(),picture.get_height()) <= 256:
+                return picture
+        return None
+    return find
+
+
 def listing(folder):
     sys.path.insert(0,SHELL)
     import gi
@@ -148,7 +175,7 @@ def listing(folder):
     import pacifickit                               # noqa: F401  (picks the versions of the libraries)
     from pacificshell import apps
     from gi.repository import Gio, GLib, Gtk
-    theme = Gtk.IconTheme.get_default() or Gtk.IconTheme.new()
+    original = originals(Gtk,Gio,GLib)
     here = apps.Apps()
     for shown, name, info in here.shown():
         try:
@@ -165,14 +192,11 @@ def listing(folder):
             continue
         print(json.dumps({"launcher":app.launcher,"name":app.name,"argv":app.argv,"folder":app.folder,
                           "tool":apps.utility(name,info),"swift":is_swift(argv)}))
-        for icon in (here.icon(name),Gio.ThemedIcon.new("application-x-executable")) if folder else ():
-            found = theme.lookup_by_gicon_for_scale(icon,96,1,Gtk.IconLookupFlags.FORCE_SIZE)
+        if folder:
+            picture = original(info.get_icon()) or original(here.icon(name)) or original(Gio.ThemedIcon.new("application-x-executable"))
             try:
-                picture = found.load_icon()
-                if max(picture.get_width(),picture.get_height()) <= 256:
-                    picture.savev(f"{folder}/{app.key}.part","png",[],[])
-                    os.replace(f"{folder}/{app.key}.part",f"{folder}/{app.key}.png")
-                    break
+                picture.savev(f"{folder}/{app.key}.part","png",[],[])
+                os.replace(f"{folder}/{app.key}.part",f"{folder}/{app.key}.png")
             except (GLib.Error,AttributeError):
                 continue
 

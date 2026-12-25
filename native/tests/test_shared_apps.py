@@ -120,5 +120,39 @@ class Service(unittest.TestCase):
             self.assertEqual(self.ask("list")[1],{})
 
 
+@unittest.skipUnless(PRESENT and Path("/usr/share/icons/hicolor").is_dir(),"needs Pacific Shell and icons")
+class Icons(unittest.TestCase):
+    def test_an_app_shows_its_own_artwork(self):
+        """Not that of the account's icon theme, which may draw every app as the same plain sign."""
+        import gi
+        gi.require_version("Gtk","3.0")
+        gi.require_version("GdkPixbuf","2.0")
+        from gi.repository import GdkPixbuf, Gio, GLib, Gtk
+        with tempfile.TemporaryDirectory() as root:
+            for theme, colour in (("hicolor",0xff0000ff),("Plain",0x0000ffff)):
+                folder = Path(root)/"icons"/theme/"96x96/apps"
+                folder.mkdir(parents=True)
+                (folder.parents[1]/"index.theme").write_text(f"[Icon Theme]\nName={theme}\nDirectories=96x96/apps\n[96x96/apps]\nSize=96\nType=Fixed\n")
+                for name in ("own-artwork","only-plain") if theme == "Plain" else ("own-artwork",):
+                    picture = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB,True,8,96,96)
+                    picture.fill(colour)
+                    picture.savev(str(folder/(name+".png")),"png",[],[])
+            plain = Gtk.IconTheme.new()
+            plain.set_custom_theme("Plain")
+            plain.prepend_search_path(root+"/icons")
+            make = Gtk.IconTheme.new
+            def new():
+                theme = make()
+                theme.prepend_search_path(root+"/icons")
+                return theme
+            with patch.object(Gtk.IconTheme,"new",new), patch.object(Gtk.IconTheme,"get_default",lambda:plain):
+                find = shared_apps.originals(Gtk,Gio,GLib)
+                first = lambda name:tuple(find(Gio.ThemedIcon.new(name)).get_pixels()[:3])
+                self.assertEqual(first("own-artwork"),(255,0,0))
+                self.assertEqual(first("only-plain"),(0,0,255))         # better than nothing
+                self.assertIsNone(find(Gio.ThemedIcon.new("nobody-has-this-icon")))
+                self.assertIsNone(find(None))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -270,7 +270,7 @@ func closePage(_ id:String,_ minimize:Bool=false) {
     overlay=""; clearInput(); dirty()
 }
 func select(_ item:App) {
-    overlay=""
+    overlay="";frontChosen()
     if item.id.hasPrefix("settings:") {settingsPage(String(item.id.dropFirst(9)));return}
     if item.id.hasPrefix("ask:") {askAI(String(item.id.dropFirst(4)));return}
     if item.id.hasPrefix("match:") {enterFolder(String(item.id.dropFirst(6)));return}
@@ -536,6 +536,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 21:receiveCamera();dirty()
     case 22:receivePreview();dirty()
     case 25:receiveExtensions()
+    case 26:receiveFront()
     case 20:terminalReply(x,y);dirty()
     case 9:if !asking {exitAfterSaving()}
     case 7: captureRelease(x,y);pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
@@ -576,7 +577,7 @@ func draw() {
     gpu.flush(width,height)
 }
 private func drawDesktop() {
-    activityTick();applicationTick();assistantTick();extensionTick()
+    activityTick();applicationTick();assistantTick();extensionTick();frontTick()
     readConditions()
     collectStickies();keepDrafts()
     let previous=gpu.wallpaperID

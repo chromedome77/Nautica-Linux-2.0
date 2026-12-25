@@ -104,8 +104,8 @@ func dock() {
         else if id=="trash" {trashIcon(cx,base-dim/2,dim)}
         else {
             gpu.icon(target.icon,cx,base-dim/2,dim)
-            // A blue stroke marks what isn't Native's own.
-            if opensOutside(id) {
+            // A blue stroke marks Windows apps. Apps from Linux and Hybrid look as they do everywhere else.
+            if isWindowsApp(id) {
                 let edge=Box(cx-dim/2,base-dim,dim,dim),round=dim*225/1000
                 for n in 0..<3 {gpu.outline(edge.inset(n-2),round+2-n,0x0a84ff)}
             }
@@ -217,7 +217,7 @@ func launchpad() {
         launcherAreas.append((hit,a.id))
         if i==cursor { gpu.rect(hit,0xffffff,13,0.16) }
         gpu.icon(a.icon,x,y,80)
-        if opensOutside(a.id) {
+        if isWindowsApp(a.id) {
             gpu.rect(Box(x+20,y+21,21,21),0x36383f,11,0.96)
             gpu.text("↗",x+30,y+31,14,0xffffff,true,center:true)
         }
