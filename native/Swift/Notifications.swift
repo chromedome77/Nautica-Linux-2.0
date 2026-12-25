@@ -105,7 +105,10 @@ private var historyNotes=[Notice](),noticeLimit=0
 private var banner:Notice?,expires=0.0,bannerArea=Box(0,0,0,0)
 private var contextNote:Notice?,noticeAreas=[(Box,Notice)]()
 private func dismissBanner(){banner=nil;expires=0;notify_wakeup(0)}
-func postNotice(_ title:String,_ text:String,_ route:String,quiet:Bool=false){
+/// Takes a notice away whose question is answered.
+func withdrawNotice(_ title:String,_ text:String) {if banner?.title==title && banner?.body==text {dismissBanner();dirty()}}
+/// A notice that `waits` stays until somebody clicks it or closes it.
+func postNotice(_ title:String,_ text:String,_ route:String,quiet:Bool=false,waits:Bool=false){
     let n=Notice(title:title,body:text,route:route,time:String(cString:clock_text("%H:%M")))
     historyNotes.insert(n,at:0)
     if historyNotes.count>50 {historyNotes.removeLast()}
@@ -113,7 +116,7 @@ func postNotice(_ title:String,_ text:String,_ route:String,quiet:Bool=false){
     if !quiet {hear(.notice)}
     banner=n
     let seconds=Int(prefs["notification_seconds"] ?? "") ?? 0
-    expires=seconds<0 ? 0:frame_time()+Double(seconds==0 ? 5:seconds)
+    expires=seconds<0 || waits ? 0:frame_time()+Double(seconds==0 ? 5:seconds)
     notify_wakeup(expires);dirty()
 }
 private func openNotice(_ n:Notice) {

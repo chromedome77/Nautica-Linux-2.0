@@ -9,12 +9,7 @@ private struct PatchLog:Decodable {
         let state,severity,title,detail,version,before,fault:String
         var used:Bool {["installed","update","undone"].contains(state)}
         var critical:Bool {severity=="critical"}
-        var day:String {
-            var t=time,local=tm(),buffer=[CChar](repeating:0,count:48)
-            localtime_r(&t,&local)
-            strftime(&buffer,buffer.count,on("dayFirst") ? "%d %b %Y, %H:%M":"%b %d, %Y, %H:%M",&local)
-            return String(cString:buffer)
-        }
+        var day:String {dayAndTime(time)}
     }
     let schema:Int
     let patches:[Row]
@@ -47,8 +42,14 @@ func receivePatchLog(){
     prefs["lastPatch"]=String(newest)
     nativePrefs.changed()
 }
+func dayAndTime(_ time:Int)->String {
+    var t=time,local=tm(),buffer=[CChar](repeating:0,count:48)
+    localtime_r(&t,&local)
+    strftime(&buffer,buffer.count,on("dayFirst") ? "%d %b %Y, %H:%M":"%b %d, %Y, %H:%M",&local)
+    return String(cString:buffer)
+}
 /// Cuts a text into lines that fit.
-private func wrapped(_ text:String,_ width:Int,_ size:Int)->[String] {
+func textLines(_ text:String,_ width:Int,_ size:Int)->[String] {
     var lines=[String](),line=""
     for word in text.split(separator:" ") {
         let longer=line.isEmpty ? String(word):line+" "+word
@@ -81,7 +82,7 @@ func patchLogSections()->[PrefSection] {
             symbol(openPatch==i ? "down":"forward",r.right-18,r.cy,13)
         }
         if openPatch==i {
-            var lines=wrapped(p.detail,420,12)
+            var lines=textLines(p.detail,420,12)
             if !p.version.isEmpty {lines.append("Version "+(p.before.isEmpty ? "":p.before+" → ")+p.version)}
             for pair in stride(from:0,to:lines.count,by:2) {
                 rows.append{r in
@@ -96,6 +97,7 @@ func patchLogSections()->[PrefSection] {
     if allPatches || patchLog.contains(where:{!$0.used}) || patchLog.count>8 {
         rows.append(prefAction(allPatches ? "Everything that was tried":"Repairs that weren't used are hidden",allPatches ? "Show Less":"Show All"){allPatches.toggle();openPatch = -1;dirty()})
     }
+    groups+=accessSections()
     groups.append(("Installed Updates",rows))
     return groups
 }

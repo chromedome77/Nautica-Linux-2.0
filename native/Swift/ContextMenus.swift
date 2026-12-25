@@ -102,6 +102,10 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
         if !path.hasPrefix("Desktop/") {rows.append(operation("Move to Desktop"))}
         if NativeVolume.parent(path) != "Documents" {rows.append(operation("Move to Documents"))}
     }
+    if key.hasPrefix("app:") {
+        let own=ownAppItems(String(key.dropFirst(4)))
+        if !own.isEmpty {rows += [.divider]+own}
+    }
     if canPreview(key) {rows.append(operation("Quick Look","⌘Y"))}
     if local && canBeLogo(path) {rows.append(MenuItem("Use as Logo"){useAsLogo(path)})}
     if local {rows += [.divider,operation("Cut","⌘X"),operation("Copy","⌘C")]}

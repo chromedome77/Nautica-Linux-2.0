@@ -14,6 +14,8 @@ private var opening=[String:Bool]()
 private var carrying:(words:String,step:String,folder:String,began:Double,after:Int,running:Bool)?
 private var chosenLater=(folder:"",names:[String]())
 
+/// Not a folder on the disk: the person's own apps there, which can be copied.
+let otherApplications=OtherPlace.name+"/Applications"
 let lookFolder="/run/variants/look/"
 var otherMode:String {prefs["otherFiles"] ?? "write"}
 var otherShown:Bool {report.there && otherMode != "off"}
@@ -92,20 +94,23 @@ func otherKey(_ path:String)->String {
 }
 func otherItems(_ path:String)->[(String,String)] {
     guard otherShown else {return []}
+    if path==otherApplications {return hybridApps}
     let list=lists[path],inner=OtherPlace.inner(path)
     // What is on the screen is asked for again now and then. Another program can have changed it.
     if list==nil || frame_time()-list!.time>3,asked.insert(inner).inserted {ask("list\t"+inner)}
-    return (list?.items ?? []).map{item in
+    let own=path==OtherPlace.name && !hybridApps.isEmpty ? [(otherApplications,"folder")]:[]
+    return own+(list?.items ?? []).map{item in
         (otherKey(path,item),item.directory ? inner.isEmpty ? homeFolders.first{$0.0==item.name}?.1 ?? "folder":"folder":"file")
     }
 }
 func otherNote(_ path:String)->String {
     if !otherShown {return report.there ? "File sharing with Pacific-Hybrid is off":"Pacific-Hybrid isn’t available"}
+    if path==otherApplications {return "No apps of your own"}
     guard let list=lists[path] else {return "Loading…"}
     return list.problem.isEmpty ? "No items":list.problem
 }
 /// The folders that are known, for Go to Folder.
-var otherFolders:[String] {otherShown ? [OtherPlace.name]+homeFolders.dropFirst().map{OtherPlace.name+"/"+$0.0}+lists.keys.filter{$0.split(separator:"/").count>2}:[]}
+var otherFolders:[String] {otherShown ? [OtherPlace.name]+homeFolders.map{OtherPlace.name+"/"+$0.0}+lists.keys.filter{$0.split(separator:"/").count>2}:[]}
 func otherKind(_ key:String)->String {
     if NativeVolume.image(key) {return "Image"}
     if NativeVolume.document(key) {return "Plain text"}
@@ -151,7 +156,7 @@ private func readText(_ path:String)->String? {
 // MARK: Copying
 
 func otherPaths(_ keys:[String])->[String] {
-    outermost(keys.filter(isOther).map{isOtherFile($0) ? String($0.dropFirst(6)):$0}.filter{$0 != OtherPlace.name})
+    outermost(keys.filter(isOther).map{isOtherFile($0) ? String($0.dropFirst(6)):$0}.filter{$0 != OtherPlace.name && $0 != otherApplications})
 }
 /// Whether files of Native can be put there.
 func otherWritable(_ place:String)->Bool {

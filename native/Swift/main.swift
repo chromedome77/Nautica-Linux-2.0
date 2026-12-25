@@ -542,6 +542,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 28:receiveClipboard()
     case 29:receiveOutsideWindows()
     case 30:receiveVariants()
+    case 31:receivePilot();dirty()
     case 20:terminalReply(x,y);dirty()
     case 9:if !asking {exitAfterSaving()}
     case 7: captureRelease(x,y);pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
@@ -580,7 +581,7 @@ func draw() {
     gpu.flush(width,height)
 }
 private func drawDesktop() {
-    activityTick();applicationTick();assistantTick();extensionTick();frontTick();clipboardTick();outsideTick();variantsTick()
+    activityTick();applicationTick();assistantTick();extensionTick();frontTick();clipboardTick();outsideTick();variantsTick();accessTick()
     readConditions()
     collectStickies();keepDrafts()
     let previous=gpu.wallpaperID

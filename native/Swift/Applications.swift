@@ -3,7 +3,7 @@ import PacificNativeKit
 // A profile can only become visible from the private host reply. It cannot
 // select a built-in page, join Login Items, or supply a command line.
 private struct Profile {
-    let app:App,state:String,toolkit:String,running:Bool,tool:Bool
+    let app:App,state:String,toolkit:String,running:Bool,tool:Bool,own:String
 }
 private var profiles=[Profile]()
 private var requestTime=0.0
@@ -44,6 +44,17 @@ func applicationRequest(_ verb:String,_ id:String="") {
     checking=sendSetting("applications",packet)
     if !checking {complain("Application service unavailable.")}
 }
+/// The person's own standalone apps in Pacific-Hybrid, for its Applications folder in Finder.
+var hybridApps:[(String,String)] {profiles.filter{["original","both"].contains($0.own)}.map{("app:"+$0.app.id,$0.app.icon)}}
+/// What can be done with one of them. Empty for every other app.
+func ownAppItems(_ id:String)->[MenuItem] {
+    guard let profile=profiles.first(where:{$0.app.id==id}),!profile.own.isEmpty else {return []}
+    let free = !profile.running && !checking
+    var rows=[MenuItem]()
+    if profile.own != "copy" {rows.append(MenuItem(profile.own=="both" ? "Copy Again to Pacific-Native":"Copy to Pacific-Native",enabled:free){applicationRequest("copy",id)})}
+    if profile.own != "original" {rows.append(MenuItem("Move Pacific-Native’s Copy to Trash",enabled:free){applicationRequest("drop",id)})}
+    return rows
+}
 func applicationTick() {
     if checking && frame_time()-requestTime>6 {
         checking=false;complain("Application request timed out.")
@@ -59,8 +70,8 @@ func receiveApplications() {
     let data=readRows("/run/applications/status")
     let status=data.first?.first ?? "error"
     let rows=data.dropFirst().compactMap { row -> Profile? in
-        guard row.count==6,isException(row[0]) else {return nil}
-        return Profile(app:App(row[0],row[1],row[0]),state:row[2],toolkit:row[3],running:row[4]=="1",tool:row[5]=="1")
+        guard row.count==7,isException(row[0]) else {return nil}
+        return Profile(app:App(row[0],row[1],row[0]),state:row[2],toolkit:row[3],running:row[4]=="1",tool:row[5]=="1",own:row[6])
     }
     profiles=rows
     apps.removeAll{isException($0.id)}
@@ -69,6 +80,9 @@ func receiveApplications() {
     switch status {
     case "denied":complain("This app couldn’t be opened. It may have been removed.")
     case "error":complain("The list of apps is unavailable.")
+    case "copied":message="Copied. You find it in Non-Native Apps."
+    case "removed":message="The copy is in the Trash of your Linux account."
+    case "uncopied":complain("That didn’t work. Quit the app first, and check the free space.")
     default:break
     }
 }

@@ -13,6 +13,7 @@ from types import MappingProxyType
 
 from isolation import HERE, display, stop
 from registry import REGISTRY, executable
+import own_apps
 import shared_apps
 from safety import bounded_file, audit
 
@@ -226,7 +227,9 @@ def command(identifier, program, runtime, home, shared=None, boxed=None):
 class Controller:
     def __init__(self):
         self.home = Path.home()
-        self.shared = {}
+        self.shared = {}        # what opens: the copy, where there is one
+        self.originals = {}     # Hybrid's own, by the same number
+        self.copied = set()
         self.icons = None
         self.children = {}
         self.started = {}       # when, and what starts it with X11 if it fails at once
@@ -238,7 +241,34 @@ class Controller:
         self.icons.mkdir(mode=0o700)
 
     def look(self, icons=False):
-        self.shared = shared_apps.scan(self.home,self.icons if icons else None)
+        self.originals = shared_apps.scan(self.home,self.icons if icons else None)
+        copies = {app.key:app for app in own_apps.copies(self.home).values()}
+        self.shared, self.copied = self.originals | copies, set(copies)
+        for app in copies.values() if icons and self.icons else ():
+            picture = own_apps.store(self.home)/app.launcher/"icon.png"
+            if app.key not in self.originals and picture.is_file() and not picture.is_symlink():
+                (self.icons/(app.key+".png")).write_bytes(bounded_file(picture,1024*1024))
+
+    def own(self, key):
+        """What Native may do with it: “original” can be copied, “both” is copied, “copy” is only here. Empty for all others."""
+        original = self.originals.get(key)
+        original = original if original and own_apps.source(self.home,original) else None
+        return ("both" if original else "copy") if key in self.copied else "original" if original else ""
+
+    def carry(self, verb, key):
+        """Copies one of the person's own apps here, or puts the copy into the Trash."""
+        self.look()
+        if key in self.children or not self.own(key):
+            raise PermissionError
+        if verb=="copy":
+            own_apps.copy(self.home,self.originals[key],self.icons/(key+".png") if self.icons else None)
+        elif key in self.copied:
+            own_apps.remove(self.home,self.shared[key].launcher)
+        else:
+            raise PermissionError
+        self.look(icons=True)
+        audit("app_copied" if verb=="copy" else "app_copy_removed")
+        return "copied" if verb=="copy" else "removed"
 
     def timeout(self):
         return 2 if self.children else None
@@ -322,10 +352,10 @@ class Controller:
             except OSError:
                 state = "missing"
             rows.append("\t".join((key,profile.name,state,"Swift" if profile.swift else "Pacific" if profile.part else "Linux",
-                                   str(int(key in self.children)),str(int(profile.tool)))))
+                                   str(int(key in self.children)),str(int(profile.tool)),"")))
         for key,app in self.shared.items():
             rows.append("\t".join((key,app.name,"yes","Hybrid Swift" if app.native else "Hybrid",
-                                   str(int(key in self.children)),str(int(app.tool)))))
+                                   str(int(key in self.children)),str(int(app.tool)),self.own(key))))
         return "\n".join(rows)+"\n"
 
     def handle(self, packet, stopped):
@@ -337,6 +367,12 @@ class Controller:
                 self.look(icons=True)
                 return self.status("refresh")
             verb,key = packet.decode("ascii").split(" ")
+            if verb in ("copy","drop"):
+                try:
+                    return self.status(self.carry(verb,key))
+                except (OSError,ValueError,KeyError):
+                    audit("app_copy_failed")
+                    return self.status("uncopied")
             if verb not in ("open","show") or (key not in PROFILES and key not in self.shared) or stopped():
                 raise PermissionError
             if verb=="show":
