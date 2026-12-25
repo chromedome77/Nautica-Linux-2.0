@@ -98,7 +98,7 @@ func results()->[App] {
         return q.isEmpty || a.hasPrefix(q)==b.hasPrefix(q) ? a<b:a.hasPrefix(q)
     }
 }
-func app(_ id:String)->App { apps.first(where:{$0.id==appID(id)}) ?? App(id,id,"folder") }
+func app(_ id:String)->App { isOutsideWindow(id) ? outsideApp(id):apps.first(where:{$0.id==appID(id)}) ?? App(id,id,"folder") }
 func readRows(_ name:String)->[[String]] {
     guard let fp=fopen(name,"r") else { return [] }
     defer { fclose(fp) }
@@ -285,6 +285,7 @@ func select(_ item:App) {
         if let id=frontEditor {openPage(id)} else {editDocument()}
         return
     }
+    if isOutsideWindow(item.id) {showOutside(item.id);return}
     if isException(item.id) {openException(item);dirty();return}
     if isWindowsApp(item.id) {openWindowsApp(item);dirty();return}
     if item.id=="exit" { pending=item }
@@ -539,6 +540,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 25:receiveExtensions()
     case 26:receiveFront()
     case 28:receiveClipboard()
+    case 29:receiveOutsideWindows()
     case 20:terminalReply(x,y);dirty()
     case 9:if !asking {exitAfterSaving()}
     case 7: captureRelease(x,y);pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
@@ -577,7 +579,7 @@ func draw() {
     gpu.flush(width,height)
 }
 private func drawDesktop() {
-    activityTick();applicationTick();assistantTick();extensionTick();frontTick();clipboardTick()
+    activityTick();applicationTick();assistantTick();extensionTick();frontTick();clipboardTick();outsideTick()
     readConditions()
     collectStickies();keepDrafts()
     let previous=gpu.wallpaperID

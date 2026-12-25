@@ -441,6 +441,7 @@ int wait_for_events(void) {
                     if (event->len && (!strcmp(event->name,"status") || !strcmp(event->name,"folders"))) input(22,0,0);
                 }
                 else if (event->wd==front && event->len && !strcmp(event->name,"status")) input(26,0,0);
+                else if (event->wd==front && event->len && !strcmp(event->name,"windows")) input(29,0,0);
                 else if (event->wd==clipboard && event->len && !strcmp(event->name,"status")) input(28,0,0);
                 else if (event->wd==extensions && event->len && !strcmp(event->name,"status")) input(25,0,0);
                 else if (event->wd==activity && event->len && !strcmp(event->name,"status")) input(18,0,0);

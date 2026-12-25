@@ -20,7 +20,13 @@ var exceptionSummary:String {
     return count==0 ? "Native only":"Native + \(count) from Linux"
 }
 /// Apps from outside that are open now. The Dock shows them.
-var runningOutside:[String] {profiles.filter{$0.running}.map{$0.app.id}}
+var runningOutside:[String] {
+    var ids=profiles.filter{$0.running}.map{$0.app.id}
+    for w in outsideWindows.sorted(by:{$0.number<$1.number}) where !ids.contains(w.owner) {ids.append(w.owner)}
+    return ids
+}
+/// The app of this name, if Native can open it itself.
+func profileNamed(_ name:String)->String? {profiles.first{$0.app.name==name && $0.state=="yes"}?.app.id}
 /// The Utilities folder in Applications: Native's own tools, and those that Hybrid's Finder keeps there too.
 let utilityFolder="Applications/Utilities"
 /// Everything that isn't built into Native: Linux, Hybrid and Windows apps. The kind of app decides, so a new one always lands here.
@@ -46,6 +52,7 @@ func applicationTick() {
 /// From Applications, Finder, Spotlight or the Dock. An app from outside opens without a question.
 func openException(_ item:App) {
     guard let profile=profiles.first(where:{$0.app.id==item.id}),profile.state=="yes" else {return}
+    if showOutside(item.id) {return}
     applicationRequest(profile.running ? "show":"open",item.id)
 }
 func receiveApplications() {

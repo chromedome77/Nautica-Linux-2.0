@@ -563,6 +563,18 @@ final class Renderer {
         if let plate=IconStyle.rgb(s.background,accent:tint) {rect(b,plate,radius,alpha)}
         art(b,V(1,1,1,alpha),IconStyle.rgb(s.tint,accent:tint).map{Float($0)} ?? -1)
     }
+    /// A picture of another app's window. False while there is none.
+    func windowPicture(_ path:String,_ b:Box)->Bool {
+        if images[path]==nil {
+            var w:Int32=0,h:Int32=0
+            guard let data=load_png(path,&w,&h) else {return false}
+            images[path]=upload(Int(w),Int(h),data)
+            free(data)
+        }
+        guard let uv=images[path],uv.z>0 else {return false}
+        rect(b,0xffffff,10,1,1,uv)
+        return true
+    }
     /// Apps from outside show the picture they installed. Native's own drawing only stands in where there is none.
     private func outside(_ name:String)->Bool {
         isShared(name) || (exceptionIDs.contains(name) && access("/run/applications/icons/"+name+".png",R_OK)==0)
@@ -570,7 +582,7 @@ final class Renderer {
     private func tile(_ name:String)->V? {
         if images[name]==nil {
             var w:Int32=0,h:Int32=0
-            if let data=load_png((outside(name) ? "/run/applications/icons/":isWindowsApp(name) ? "/run/windows/icons/":"icons/")+name+".png",&w,&h) {
+            if let data=load_png((isOutsideWindow(name) ? "/run/front/icons/":outside(name) ? "/run/applications/icons/":isWindowsApp(name) ? "/run/windows/icons/":"icons/")+name+".png",&w,&h) {
                 // One-colour signs: what is empty must not darken the edges when the texture is made smaller.
                 if Self.isSign(name) {
                     data.withMemoryRebound(to:UInt32.self,capacity:Int(w*h)) {p in for i in 0..<Int(w*h) where p[i]>>24==0 {p[i]=0xffffff}}
@@ -780,8 +792,8 @@ extension Renderer {
     /// All windows side by side. They are drawn live, as everywhere, and only their primitives are moved.
     func drawOverview() {
         let now=frame_time(),animate = !on("reduceMotion") && !on("lowPower")
-        let ids=overviewWindows(),area=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide).inset(34)
-        let boxes=ids.map{windowBox($0)!},layout=OverviewLayout(boxes,in:area)
+        let ids=overviewWindows()+overviewOutside(),area=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide).inset(34)
+        let boxes=ids.map{windowBox($0) ?? outsideBox($0)},layout=OverviewLayout(boxes,in:area)
         let first=shownPlaces==nil
         if first {overviewBegan=now;overviewFrom=[:];departing.removeAll()}
         let px=pointerX,py=pointerY,oldPage=page
@@ -791,15 +803,15 @@ extension Renderer {
         for (i,id) in ids.enumerated() {
             let b=boxes[i],start=stream.count,to=layout.places[i].vector
             drawing=id;maxScroll=0
-            drawWindow(id)
-            let begin=overviewFrom[id] ?? (stack.contains(id) ? b.vector:dockTarget(appID(id),b))
+            if isOutsideTile(id) {drawOutside(id,b)} else {drawWindow(id)}
+            let begin=overviewFrom[id] ?? (stack.contains(id) || isOutsideTile(id) ? b.vector:dockTarget(appID(id),b))
             overviewFrom[id]=begin
             let original=Array(stream[start...])
-            let v=WindowMotion(begin,to,at:overviewBegan,duration:animate ? 0.26:0,fadeFrom:stack.contains(id) ? 1:0).sample(now)
+            let v=WindowMotion(begin,to,at:overviewBegan,duration:animate ? 0.26:0,fadeFrom:stack.contains(id) || isOutsideTile(id) ? 1:0).sample(now)
             transform(start..<stream.count,b,v.bounds,v.alpha)
             shown[id]=v.bounds
             if !v.done {dirty()}
-            layers[id]=WindowLayer(box:b,zoomed:expanded.contains(id),items:original,dockID:appID(id),motion:nil)
+            if !isOutsideTile(id) {layers[id]=WindowLayer(box:b,zoomed:expanded.contains(id),items:original,dockID:appID(id),motion:nil)}
         }
         drawing="";pointerX=px;pointerY=py;page=oldPage;maxScroll=0
         textAreas.removeAll(keepingCapacity:true);pictureAreas.removeAll(keepingCapacity:true)

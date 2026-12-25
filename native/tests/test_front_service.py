@@ -73,6 +73,8 @@ class Service(TestCase):
         c.handle(b"room 83;back;", lambda: False)
         c.handle(b"room 999;room -1;room 1 2;quit;back now;", lambda: False)
         self.assertEqual(self.said, [b"room83", b"back", b"room200"])
+        c.handle(b"show 12;close 3;overview;done;show;show x;close 1234567;", lambda: False)
+        self.assertEqual(self.said[3:], [b"show12", b"close3", b"overview", b"done"])
 
     def test_nothing_in_a_window_on_another_desktop(self):
         c = self.service()
@@ -100,3 +102,64 @@ class Fronts(TestCase):
         order, app = f.Order(), object()
         order.changed(app, False, 0)
         self.assertIs(order.key(5), app)
+
+
+class Window:
+    def __init__(self, app, title, active=False, minimized=False):
+        self.app, self.title, self.active, self.minimized, self.done = app, title, active, minimized, []
+
+    def activate(self):
+        self.done.append("activate")
+
+    def close(self):
+        self.done.append("close")
+
+
+class Outside(TestCase):
+    """The windows of other apps, for the Dock and the overview."""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.place = Path(folder.name)
+        self.native, self.qemu, self.fox = Window("labwc", "Pacific-Native", True), Window("qemu", "FreeBSD\tTest\n"), Window("firefox", "News")
+        self.list = mock.Mock(windows=[self.native, self.qemu, self.fox], front=self.native)
+        self.outside = f.Outside(self.list, self.place)
+        self.outside.launcher = lambda app, key: {"firefox": "Firefox"}.get(app)
+
+    def rows(self):
+        self.outside.tell()
+        return [r.split("\t") for r in (self.place/"windows").read_text().splitlines()]
+
+    def test_every_window_but_natives_own(self):
+        rows = self.rows()
+        self.assertEqual([(r[0], r[2], r[3]) for r in rows], [("1", "Qemu", "FreeBSD Test"), ("2", "Firefox", "News")])
+        self.assertTrue(all(len(r) == 9 and len(r[1]) == 16 for r in rows))
+
+    def test_the_last_used_stands_at_the_end_and_keeps_its_number(self):
+        self.rows()
+        self.list.front = self.qemu
+        self.assertEqual([r[0] for r in self.rows()], ["2", "1"])
+        self.list.windows.remove(self.fox)
+        self.assertEqual([r[0] for r in self.rows()], ["1"])
+
+    def test_an_app_in_a_window_server_of_its_own(self):
+        self.list.windows.append(Window("labwc", "Pacific Exception · Steam"))
+        self.assertEqual(self.rows()[-1][2], "Steam")
+
+    def test_show_close_and_native(self):
+        self.rows()
+        self.outside.show(1)
+        self.outside.close(2)
+        self.outside.close(9)
+        self.outside.native()
+        self.assertEqual((self.qemu.done, self.fox.done, self.native.done), (["activate"], ["close"], ["activate"]))
+
+    def test_pictures_are_gone_afterwards(self):
+        self.rows()
+        (self.place/"shots/1-1.png").write_bytes(b"x")
+        self.outside.wanted = True
+        self.outside.taken({self.qemu: ("1-1.png", 640, 400)})
+        self.assertEqual(self.rows()[0][6:], ["1-1.png", "640", "400"])
+        self.outside.forget()
+        self.assertEqual(self.rows()[0][6:], ["", "0", "0"])
+        self.assertEqual(list((self.place/"shots").iterdir()), [])

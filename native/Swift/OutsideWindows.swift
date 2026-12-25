@@ -1,0 +1,73 @@
+import PacificNativeKit
+import Glibc
+
+/// The windows of other apps, whoever started them. See front_service.py. The Dock shows their apps, and the overview the windows.
+struct OutsideWindow {
+    let number:Int,key:String,name:String,title:String,active:Bool,minimized:Bool,shot:String,w:Int,h:Int
+    /// The Dock's icon for it: the app from Applications, or one that only exists while the window is open.
+    var owner:String {profileNamed(name) ?? "window-"+key}
+}
+/// The one used last stands at the end.
+private(set) var outsideWindows=[OutsideWindow]()
+func isOutsideWindow(_ id:String)->Bool {id.hasPrefix("window-")}
+func outsideApp(_ id:String)->App {App(id,outsideWindows.last{"window-"+$0.key==id}?.name ?? "App",id)}
+func hasOutside(_ id:String)->Bool {outsideWindows.contains{$0.owner==id}}
+
+func receiveOutsideWindows() {
+    outsideWindows=readRows("/run/front/windows").compactMap {r in
+        guard r.count==9,let n=Int(r[0]),let w=Int(r[7]),let h=Int(r[8]),r[1].count==16,r[1].allSatisfy(\.isHexDigit),!r[6].contains("/") else {return nil}
+        return OutsideWindow(number:n,key:r[1],name:r[2],title:r[3],active:r[4]=="1",minimized:r[5]=="1",shot:r[6],w:w,h:h)
+    }
+    dirty()
+}
+/// Brings the app's last window to the front, or the one before it if that is there already. False: it has none.
+@discardableResult func showOutside(_ id:String)->Bool {
+    let mine=outsideWindows.filter{$0.owner==id}
+    guard let last=mine.last else {return false}
+    overlay="";clearInput();frontChosen()
+    _=sendSetting("front","show \((last.active ? mine.first:last)!.number);")
+    dirty();return true
+}
+func closeOutside(_ id:String)->Bool {
+    guard let last=outsideWindows.last(where:{$0.owner==id}) else {return false}
+    _=sendSetting("front","close \(last.number);");return true
+}
+
+// MARK: The overview of all windows
+
+private var shownThen=false,chosen=false
+func isOutsideTile(_ id:String)->Bool {id.hasPrefix("tile-")}
+private func tile(_ id:String)->OutsideWindow? {outsideWindows.first{"tile-\($0.number)"==id}}
+func overviewOutside()->[String] {overlay=="overview" ? outsideWindows.filter{!$0.minimized}.map{"tile-\($0.number)"}:[]}
+func outsideTitle(_ id:String)->String {
+    guard let w=tile(id) else {return ""}
+    return w.title.isEmpty ? w.name:w.title
+}
+func outsideBox(_ id:String)->Box {
+    guard let w=tile(id),w.w>0,w.h>0 else {return Box(width/2-360,height/2-225,720,450)}
+    return Box(width/2-w.w,height/2-w.h,2*w.w,2*w.h)
+}
+func showTile(_ id:String) {
+    if let w=tile(id) {chosen=true;frontChosen();_=sendSetting("front","show \(w.number);")}
+    dirty()
+}
+func drawOutside(_ id:String,_ b:Box) {
+    guard let w=tile(id) else {return}
+    shadow(b,10)
+    if !w.shot.isEmpty && gpu.windowPicture("/run/front/shots/"+w.shot,b) {return}
+    gpu.rect(b,dark ? 0x2a2a2e:0xf2f2f5,10)
+    gpu.icon(app(w.owner).icon,b.cx,b.cy,min(128,b.h/2))
+}
+/// Native comes to the front for the overview, and the pictures are taken only while it is open.
+func outsideTick() {
+    let now=overlay=="overview"
+    guard now != shownThen else {return}
+    shownThen=now
+    if now {chosen=false;_=sendSetting("front","overview;")}
+    else {
+        // Left without a choice: the app that was in front comes back.
+        _=sendSetting("front",(chosen || !overlay.isEmpty || !overviewPicked.isEmpty ? "":"back;")+"done;")
+        overviewPicked=""
+    }
+}
+var overviewPicked=""

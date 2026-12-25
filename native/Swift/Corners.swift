@@ -62,6 +62,8 @@ func overviewWindows()->[String] {
 }
 private func pick(_ id:String) {
     overlay=""
+    if isOutsideTile(id) {showTile(id);return}
+    overviewPicked=id
     if id==page {dirty();return}
     clearInput()
     if stack.contains(id) {focus(id)} else {openPage(id)}
@@ -76,7 +78,7 @@ func overviewChoices() {
         let over=button(b){pick(id)}
         guard i==overviewIndex || (overviewIndex<0 && over) else {continue}
         gpu.outline(b.inset(-3),9,tint);gpu.outline(b.inset(-4),10,tint);gpu.outline(b.inset(-5),11,tint)
-        let title=gpu.fitted(windowTitle(id),260,13),w=gpu.measure(title,13)+24
+        let title=gpu.fitted(isOutsideTile(id) ? outsideTitle(id):windowTitle(id),260,13),w=gpu.measure(title,13)+24
         let label=Box(max(6,min(width-w-6,b.cx-w/2)),b.bottom+7,w,24)
         gpu.rect(label,0x1c1c1e,7,0.82)
         gpu.text(title,label.cx,label.cy,13,0xffffff,center:true)
@@ -84,7 +86,7 @@ func overviewChoices() {
 }
 func overviewKey(_ key:Int32)->Bool {
     let free=pending==nil && !asking
-    if free && (key==0xffc0 || key==0xffc8) && (showingOverview || (overlay.isEmpty && !isTerminal(page))) {
+    if free && (key==0xffc0 || key==0xffc8) && (showingOverview || overlay.isEmpty) {
         if key==0xffc0 {showOverview("overview")} else {showDesktop()}
         return true
     }

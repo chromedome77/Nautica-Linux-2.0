@@ -34,8 +34,8 @@ private func clearSelection() {shells[page]?.anchor=nil;shells[page]?.end=nil;te
 private func frame(_ columns:Int,_ rows:Int)->(w:Int,h:Int) {(columns*advance+2*edge,Metric.titleHeight+rows*pitch+2*edge)}
 
 /// A new window, a little below the one in front. The command is typed into its shell.
-func newTerminal(_ command:String="") {
-    let number=terminal_open(24,80)
+func newTerminal(_ command:String="",at folder:String="") {
+    let number=terminal_open(24,80,folder)
     guard number>=0 else {complain(shells.count>=16 ? "Close a Terminal window before opening another.":"Terminal service unavailable.");return}
     let id="terminal-"+String(number),size=frame(80,24)
     let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)

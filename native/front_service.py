@@ -5,9 +5,13 @@ There, Native is one window among others for the window server around it. So tha
 large windows, and it takes ⌘Space while another app has the keyboard: it brings Native to the front, and this service
 tells Native to open Spotlight. Leaving Spotlight without a choice brings the app back.
 
-    front_service.py watch      a helper of its own that knows the open windows; it needs Pacific Shell and is optional
+    front_service.py watch FOLDER      a helper of its own that knows the open windows; it needs Pacific Shell and is optional
+
+It also tells Native which windows other apps have, whoever started them, for the Dock and the overview of all windows.
+While that overview is open, there is a picture of each window, only in memory.
 
 In a window on another desktop, that desktop arranges the windows, and nothing here does anything."""
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -70,7 +74,7 @@ class Controller:
         try:
             from app_service import interpreter, trusted
             trusted(SHELL+"/pacificshell/windows.py", False)
-            self.helper = subprocess.Popen([interpreter(), "-I", "-B", str(HERE/"front_service.py"), "watch"], stdin=subprocess.PIPE,
+            self.helper = subprocess.Popen([interpreter(), "-I", "-B", str(HERE/"front_service.py"), "watch", str(self.place)], stdin=subprocess.PIPE,
                                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         except OSError:
             self.helper = None      # then no app comes back by itself
@@ -113,6 +117,8 @@ class Controller:
                 self.tell(b"back")
             elif re.fullmatch(rb"room \d{1,3}", request):
                 self.tell(b"room%d" % min(MOST, int(request[5:])))
+            elif re.fullmatch(rb"(show|close) \d{1,6}|overview|done", request):
+                self.tell(request.replace(b" ", b""))
         return None
 
 
@@ -168,7 +174,187 @@ class Order:
         return window
 
 
-def watch():
+def plain(text):
+    """One field of a line for Native, whose lines are short."""
+    return " ".join("".join(c if c.isprintable() else " " for c in text or "").split())[:200]
+
+
+class Outside:
+    """The windows of all other apps, as a list for Native. The one used last stands at the end."""
+    def __init__(self, windows, place):
+        self.windows, self.place = windows, place
+        self.numbers, self.used, self.names, self.shots = {}, [], {}, {}
+        self.count = self.round = 0
+        self.last = None
+        self.taking = self.wanted = False
+        (place/"icons").mkdir(mode=0o700, exist_ok=True)
+        (place/"shots").mkdir(mode=0o700, exist_ok=True)
+
+    def ours(self, window):
+        return window.app == "labwc" and window.title == "Pacific-Native"
+
+    def others(self):
+        found = [w for w in self.windows.windows if (w.app or w.title) and not self.ours(w)]
+        self.used = [w for w in self.used if w in found]+[w for w in found if w not in self.used]
+        front = self.windows.front
+        if front in self.used:
+            self.used.remove(front)
+            self.used.append(front)
+        for window in found:
+            if window not in self.numbers:
+                self.count += 1
+                self.numbers[window] = self.count
+        self.numbers = {w: n for w, n in self.numbers.items() if w in found}
+        return self.used
+
+    def name(self, window):
+        """What Native calls the app, and the name of its picture. A window server around one app is named after that."""
+        app = window.app
+        if app == "labwc" and " · " in window.title:
+            return hashlib.sha256(window.title.encode()).hexdigest()[:16], plain(window.title.split(" · ", 1)[1])
+        if app not in self.names:
+            key = hashlib.sha256(app.encode()).hexdigest()[:16]
+            self.names[app] = key, self.launcher(app, key) or plain(app.rsplit(".", 1)[-1].capitalize()) or plain(window.title)
+        return self.names[app]
+
+    def launcher(self, app, key):
+        """The name and the picture that the app has installed."""
+        import gi
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import Gio, GLib, Gtk
+        from shared_apps import originals
+        info = None
+        for entry in Gio.AppInfo.get_all():
+            launcher = (entry.get_id() or "").removesuffix(".desktop").lower()
+            if app.lower() in (launcher, launcher.rsplit(".", 1)[-1], (entry.get_startup_wm_class() or "").lower()):
+                info = entry
+                if launcher == app.lower():
+                    break
+        original = originals(Gtk, Gio, GLib)
+        picture = original(info.get_icon()) if info else original(Gio.ThemedIcon.new(app.lower()))
+        picture = picture or original(Gio.ThemedIcon.new("application-x-executable"))
+        try:
+            picture.savev(str(self.place/"icons"/f"window-{key}.png"), "png", [], [])
+        except (GLib.Error, AttributeError):
+            pass
+        return plain(info.get_display_name()) if info else None
+
+    def tell(self):
+        rows = []
+        for window in self.others():
+            key, name = self.name(window)
+            shot, w, h = self.shots.get(window, ("", 0, 0))
+            rows.append("\t".join(map(str, (self.numbers[window], key, name, plain(window.title), int(window.active), int(window.minimized), shot, w, h))))
+        text = "".join(row+"\n" for row in rows)
+        if text != self.last:
+            self.last = text
+            (self.place/"next").write_text(text, encoding="utf-8")
+            os.replace(self.place/"next", self.place/"windows")
+
+    def find(self, number):
+        return next((w for w, n in self.numbers.items() if n == number), None)
+
+    def show(self, number):
+        window = self.find(number)
+        if window:
+            window.activate()
+
+    def close(self, number):
+        window = self.find(number)
+        if window:
+            window.close()
+
+    def native(self):
+        window = next((w for w in self.windows.windows if self.ours(w)), None)
+        if window:
+            window.activate()
+
+    # ---- pictures
+    def pictures(self, later):
+        """Takes one of each window. `later` runs something back in the main loop."""
+        self.wanted = True
+        if self.taking:
+            return
+        self.taking, self.round = True, self.round+1
+        wanted = [(w, w.app, w.title, self.place/"shots"/f"{self.numbers[w]}-{self.round}.png") for w in self.others() if not w.minimized]
+
+        def work():
+            made = {}
+            try:
+                names = identifiers()
+                jobs = []
+                for window, app, title, path in wanted:
+                    same = names.get((app, title), [])
+                    if same:
+                        jobs.append((window, path, subprocess.Popen(["/usr/bin/grim", "-T", same.pop(0), "-s", ".5", "-l", "1", str(path)],
+                                                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
+                end = time.monotonic()+3
+                for window, path, job in jobs:
+                    try:
+                        if job.wait(max(.05, end-time.monotonic())) == 0:
+                            head = path.open("rb").read(24)
+                            made[window] = path.name, int.from_bytes(head[16:20]), int.from_bytes(head[20:24])
+                    except subprocess.TimeoutExpired:
+                        job.kill()
+                        job.wait()
+            except (OSError, RuntimeError, ImportError):
+                pass
+            later(self.taken, made)
+        threading.Thread(target=work, daemon=True).start()
+
+    def taken(self, made):
+        self.taking = False
+        if self.wanted:
+            self.shots = made
+            self.tell()
+        else:
+            self.forget()       # the overview was closed in the meantime
+
+    def forget(self):
+        self.shots, self.wanted = {}, False
+        if not self.taking:
+            for file in (self.place/"shots").iterdir():
+                file.unlink(missing_ok=True)
+        self.tell()
+
+
+def identifiers():
+    """The window server's own names of the windows, which a picture is asked for by."""
+    from pywayland.client import Display
+    from toplevel_list import ExtForeignToplevelListV1
+    display, handles, found = Display(), [], {}
+    display.connect()
+    registry = display.get_registry()
+    lists = []
+
+    def added(_, handle):
+        told = {}
+        handles.append((handle, told))
+        handle.dispatcher["identifier"] = lambda _, text: told.update(id=text)
+        handle.dispatcher["app_id"] = lambda _, text: told.update(app=text)
+        handle.dispatcher["title"] = lambda _, text: told.update(title=text)
+
+    def offered(reg, number, interface, version):
+        if interface == "ext_foreign_toplevel_list_v1":
+            lists.append(reg.bind(number, ExtForeignToplevelListV1, 1))
+            lists[0].dispatcher["toplevel"] = added
+    registry.dispatcher["global"] = offered
+    for _ in range(3):
+        display.roundtrip()
+    for _, told in handles:
+        if "id" in told:
+            found.setdefault((told.get("app", ""), told.get("title", "")), []).append(told["id"])
+    for handle, _ in handles:
+        handle.destroy()
+    for one in lists:
+        one.destroy()
+    display.roundtrip()
+    registry._destroy()
+    display.disconnect()
+    return found
+
+
+def watch(place):
     sys.path.insert(0, SHELL)
     from gi.repository import GLib
     from pacificshell.windows import Windows
@@ -177,10 +363,18 @@ def watch():
         room = Room()
     except (ImportError, ValueError, RuntimeError, AttributeError):
         room = None         # large windows then cover the Dock
+    outside = Outside(windows, Path(place))
+
+    def later(do, *what):
+        GLib.idle_add(lambda: do(*what) and False)
 
     def changed():
         window = windows.front
         order.changed(window, window is not None and window.app == "labwc" and window.title == "Pacific-Native", time.monotonic())
+        try:
+            outside.tell()
+        except OSError:
+            loop.quit()
 
     def asked(fd, _):
         words = os.read(fd, 4096)
@@ -194,6 +388,14 @@ def watch():
                 window = order.back()
                 if window in windows.windows:
                     window.activate()
+            elif word == b"overview":
+                order.key(time.monotonic())
+                outside.pictures(later)
+                outside.native()
+            elif word == b"done":
+                outside.forget()
+            elif word.startswith((b"show", b"close")):
+                (outside.show if word.startswith(b"show") else outside.close)(int(word.lstrip(b"showcle")))
             elif room and re.fullmatch(rb"room\d{1,3}", word):
                 room.keep(int(word[4:]))
         return True
@@ -206,6 +408,6 @@ def watch():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] != ["watch"]:
+    if len(sys.argv) != 3 or sys.argv[1] != "watch":
         sys.exit(2)
-    watch()
+    watch(sys.argv[2])

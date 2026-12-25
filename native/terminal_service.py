@@ -38,7 +38,16 @@ def account_env(home):
                 PS1=PROMPT, PS0=BEFORE, **environment(home))
 
 
-def spawn_pty(home):
+def folder_of(home, words):
+    """The folder that Finder asked for. Finder only knows what lies in Native's own, so nothing else is taken."""
+    root = (home/".local/share/pacific-native").resolve()
+    folder = (root/words.decode()).resolve(strict=True)
+    if not folder.is_relative_to(root) or not folder.is_dir():
+        raise ValueError
+    return folder
+
+
+def spawn_pty(home, folder=None):
     if not prefix(home).exists():
         build(home)
     master, slave = os.openpty()
@@ -49,7 +58,7 @@ def spawn_pty(home):
         # preexec_fn in the multithreaded desktop supervisor.
         child = subprocess.Popen(["/usr/bin/python3", "-I", str(HERE/"terminal_service.py"), "--child"],
                                  stdin=slave, stdout=slave, stderr=slave, env=env,
-                                 cwd=home, start_new_session=True)
+                                 cwd=folder or home, start_new_session=True)
         return child, master
     except BaseException:
         os.close(master)
@@ -64,7 +73,9 @@ class Sessions:
 
     def handle(self, client):
         client.settimeout(1)
-        op = client.recv(32)
+        op, folder, words = client.recv(4096).partition(b"\n")
+        if folder and (op != b"shell" or not words):
+            raise PermissionError
         if os.geteuid()==0:
             raise PermissionError
         if os.getenv("PACIFIC_TEST")=="1" and Path.home()==Path(pwd.getpwuid(os.getuid()).pw_dir):
@@ -86,7 +97,7 @@ class Sessions:
             if len(self.shells) >= SHELLS:
                 client.send(b"full")
                 return
-            shell, master = spawn_pty(Path.home())
+            shell, master = spawn_pty(Path.home(), *([folder_of(Path.home(), words)] if words else []))
             self.shells.append(shell)
             try:
                 socket.send_fds(client, [b"pty"], [master])

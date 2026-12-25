@@ -7,6 +7,7 @@ private func dockWindow(_ id:String)->String {(id=="textedit" ? frontEditor:id==
 func dockMenu()->[String] {
     let id=dockTarget
     var rows=["Open"]
+    if isOutsideWindow(id) {return rows+["-","Close Window"]}
     if id=="downloads" {return ["Open in Finder","-","Fan","Grid","List"]}
     if id=="trash" {return rows+["-","Empty Trash…"]}
     if id=="stickies" {rows += ["New Note","-"]}
@@ -20,12 +21,14 @@ func dockMenu()->[String] {
     let window=dockWindow(id)
     if stack.contains(window) {rows+=["-","Minimize","Close Window"]}
     else if stashed.contains(window) {rows+=["-","Close Window"]}
+    if isException(id) && hasOutside(id) {rows+=["-","Close Window"]}
     if id=="stickies" && (stack+stashed).contains(where:isSticky) {rows+=["-","Hide","Quit"]}
     return rows
 }
 func dockAction(_ row:String) {
     let id=dockTarget
     guard dockMenu().contains(row) else {return}
+    if row=="Close Window" && closeOutside(id) {return}
     switch row {
     case "Open in Finder":navigate("Downloads")
     case "Empty Trash…":emptyTrash()

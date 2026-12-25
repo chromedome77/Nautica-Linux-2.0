@@ -125,7 +125,7 @@ static int ask(const char *what) {
     int fd=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC|SOCK_NONBLOCK,0);
     struct sockaddr_un address={.sun_family=AF_UNIX,.sun_path="/run/console/control"};
     if (fd<0) return -1;
-    if (connect(fd,(struct sockaddr *)&address,sizeof address) || send(fd,what,5,MSG_NOSIGNAL)!=5) {
+    if (connect(fd,(struct sockaddr *)&address,sizeof address) || send(fd,what,strlen(what),MSG_NOSIGNAL)!=(ssize_t)strlen(what)) {
         close(fd);return -1;
     }
     return fd;
@@ -147,13 +147,17 @@ static void screen_for(Session *t) {
     vterm_output_set_callback(t->term,output,t);
 }
 // A new window with a shell of its own. Returns its number, or -1. It is the selected one then.
-int terminal_open(int r,int c) {
+// folder: where the shell begins, seen from Native's folder. Empty: the home folder.
+int terminal_open(int r,int c,const char *folder) {
+    char what[4096];
+    int length=snprintf(what,sizeof what,*folder ? "shell\n%s":"shell",folder);
+    if (length<0 || length>=(int)sizeof what) return -1;
     for (int i=0;i<TERMINALS;i++) {
         if (sessions[i]) continue;
         Session *t=calloc(1,sizeof *t);
         if (!t) return -1;
         t->master=-1;t->rows=r;t->cols=c;
-        t->request=ask("shell");
+        t->request=ask(what);
         if (t->request<0) {free(t);return -1;}
         screen_for(t);
         sessions[i]=cur=t;

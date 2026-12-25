@@ -1,6 +1,6 @@
 pkgname=pacific-native
 pkgver=0.4.0
-pkgrel=13
+pkgrel=14
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
 license=('LicenseRef-Private' 'GPL-3.0-only' 'GPL-3.0-or-later')
@@ -27,7 +27,7 @@ check() {
 package() {
     local dest="$pkgdir/usr/lib/pacific-native"
     cd "$startdir"
-    install -Dm644 -t "$dest" registry.py Info.plist app_service.py shared_apps.py fullscreen.py processes.py process_apps.py process_control.py process_devices.py media_service.py sound_service.py lock_service.py front_service.py clipboard_service.py knowledge.py knowledge_service.py computer_facts.py windows_service.py windows_inside.py camera_service.py camera_files.py camera_decoder.py photo_service.py photo_engine.py photo_gpu.py assistant_service.py access.py safety.py hardware_service.py system_service.py settings_channel.py network_service.py forecast.py pax_format.py pax_store.py pax_box.py pax_client.py pax_service.py pax_tool.py appearance.py isolation.py broker.py session.py restrict.py guest.conf ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png
+    install -Dm644 -t "$dest" registry.py Info.plist app_service.py shared_apps.py fullscreen.py processes.py process_apps.py process_control.py process_devices.py media_service.py sound_service.py lock_service.py front_service.py clipboard_service.py toplevel_list.py knowledge.py knowledge_service.py computer_facts.py windows_service.py windows_inside.py camera_service.py camera_files.py camera_decoder.py photo_service.py photo_engine.py photo_gpu.py assistant_service.py access.py safety.py hardware_service.py system_service.py settings_channel.py network_service.py forecast.py pax_format.py pax_store.py pax_box.py pax_client.py pax_service.py pax_tool.py appearance.py isolation.py broker.py session.py restrict.py guest.conf ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png
     install -Dm644 -t "$dest" toolchain.py terminal_service.py gnome_desktop.py "$srcdir/bin/GnomeDisplay.so"
     install -Dm644 terminal.desktop "$pkgdir/usr/share/applications/local.pacific.Native.Terminal.desktop"
     install -Dm644 gnome.desktop "$pkgdir/usr/share/applications/local.pacific.Native.GNOME.desktop"

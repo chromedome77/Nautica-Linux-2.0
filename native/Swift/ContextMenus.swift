@@ -41,6 +41,8 @@ private func pasteItem(_ place:String)->MenuItem {
 private func openIn(_ place:String)->[MenuItem] {
     [MenuItem("Finder"){navigate(place)},MenuItem("New Tab"){newTab(place)}]
 }
+/// A Terminal window that begins in this folder.
+func terminalItem(_ place:String)->MenuItem {MenuItem("New Terminal at Folder",enabled:writableFolder(place)){newTerminal(at:place)}}
 func desktopMenu()->[MenuItem] {
     var items=creationItems("Desktop")
     items += [pasteItem("Desktop"),.divider,MenuItem("Get Info","⌘I"){inspect("Desktop")},
@@ -55,7 +57,7 @@ func desktopMenu()->[MenuItem] {
         items += [MenuItem("Sort By",children:sorts),MenuItem("Icon Size",children:sizes)]
     }
     items += [MenuItem("Show Desktop Items",checked:visible){prefs["desktop_icons"]=visible ? "0":"1"},
-              .divider,MenuItem("Open Desktop In",children:openIn("Desktop")),.divider,
+              .divider,MenuItem("Open Desktop In",children:openIn("Desktop")),terminalItem("Desktop"),.divider,
               MenuItem("Desktop & Dock Settings…"){settingsPage("dock")},MenuItem("Display Settings…"){settingsPage("displays")}]
     return items
 }
@@ -73,7 +75,7 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
         rows += [.divider,MenuItem("Get Info","⌘I"){inspect(folderKey(place))},pasteItem(place),.divider,
                  MenuItem("View",children:commandMenu("viewMode",["as Icons","as List","as Columns","as Gallery"])),
                  MenuItem("Sort By",children:commandMenu("sort",sortFields)),MenuItem("Show View Options","⌘J"){popup("options")},
-                 .divider,MenuItem("Open In",children:openIn(place))]
+                 .divider,MenuItem("Open In",children:openIn(place)),terminalItem(place)]
         return rows
     }
     func operation(_ label:String,_ hint:String="")->MenuItem {MenuItem(label,hint){fileAction(label,key)}}
@@ -109,6 +111,7 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
         rows.append(.divider)
         if local {rows.append(favoriteItem(path))}
         rows.append(MenuItem("Open In",children:openIn(path)))
+        rows.append(terminalItem(path))
     }
     return rows
 }

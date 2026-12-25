@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from isolation import guest_command
-from terminal_service import Sessions, account_env, spawn_pty
+from terminal_service import Sessions, account_env, folder_of, spawn_pty
 import toolchain
 import gnome_desktop
 
@@ -119,6 +119,16 @@ class Terminal(unittest.TestCase):
             made[4].poll=lambda:0
             self.assertEqual(ask(),b"pty")
         self.assertEqual((len(made),len(session.shells)),(17,16))
+
+    def test_a_folder_from_finder(self):
+        root = self.home/".local/share/pacific-native"
+        (root/"Documents/My Work").mkdir(parents=True)
+        (root/"Documents/file.txt").write_text("x")
+        (root/"out").symlink_to("/etc")
+        self.assertEqual(folder_of(self.home, b"Documents/My Work"), (root/"Documents/My Work").resolve())
+        for wrong in (b"../..", b"/etc", b"out", b"Documents/file.txt", b"missing"):
+            with self.assertRaises((OSError, ValueError)):
+                folder_of(self.home, wrong)
 
     def test_different_libc_requires_refresh(self):
         (self.root/"manifest.json").write_text('{"glibc":"other"}')
