@@ -3,7 +3,7 @@ import PacificNativeKit
 
 typealias PrefRow=(Box)->Void
 typealias PrefSection=(String,[PrefRow])
-let generalPages=["about","update","storage","login","apps","extensions","datetime","language"]
+let generalPages=["about","update","storage","login","apps","extensions","datetime","language","sharing"]
 let loginIDs=["activity","files","pictures","imagecapture","preview","weather","widgets","stickies","math","settings","about","report"]
 var loginApps=Set<String>()
 var doubleClickTime:Double {Double(number("clickDelay",460))/1000}
@@ -162,6 +162,7 @@ private func extraSections()->[PrefSection] {
                 ("Hot Corners",cornerRows()),
                 ("Apps",[readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}])]
     case "ai":return knowledgeSections()
+    case "sharing":return sharingSections()
     case "windows":return windowsSections()
     case "menubar":
         let items=barOrder.map{id in prefSwitch(id,!hidden.contains(id)){if hidden.contains(id){hidden.remove(id)}else{hidden.insert(id)}}}
@@ -178,7 +179,7 @@ private let descriptions=[
     "mouse":"Change clicking and scrolling in Pacific-Native.","update":"Updates install themselves and are used after the next login.",
     "login":"Select Native apps to open when this session starts.","apps":"Allow an app once. Each launch asks for confirmation.",
     "extensions":"Small helpers for the menu bar. Each one runs in a protected area of its own.","datetime":"Review the system clock and customize its display.",
-    "language":"Choose calendar and measurement formats.","energy":"Manage power use and choose when the screen locks."
+    "sharing":"Finder shows the folders of Pacific-Hybrid like those of another computer.","language":"Choose calendar and measurement formats.","energy":"Manage power use and choose when the screen locks."
 ]
 func extraPane(_ b:Box,_ title:String) {
     let sections=extraSections()

@@ -10,6 +10,8 @@ func setView(_ index:Int) {
     if page != "files" {openPage("files")}
 }
 func fileKind(_ item:(String,String))->String {
+    if isOtherFile(item.0) {return otherKind(item.0)}
+    if item.0==OtherPlace.name {return "Computer"}
     if imageID(item.0) != nil || localPhotos[item.0] != nil {return "Image"}
     if isExtension(item.0) {return "Extension"}
     if item.0.hasPrefix("snapshot:") {return "Hybrid copy"}
@@ -72,8 +74,8 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
     finderSpot={i in Box(first.x-2,first.y-4+(i-offset)*29,last-first.x+2,29)}
     if columns {
         let parent=NativeVolume.parent(folder)
-        let ancestors=folder=="home" ? [("Applications","apps"),("home","home")]:contents(parent.isEmpty ? "home":parent)
-        columnItems(layout.parents,ancestors,highlight:parent.isEmpty ? folder:"group:"+folder,place:parent.isEmpty ? "home":parent)
+        let ancestors=folder=="home" ? [("Applications","apps"),("home","home")]:folder==OtherPlace.name ? contents("Computer"):contents(parent.isEmpty ? "home":parent)
+        columnItems(layout.parents,ancestors,highlight:folderKey(folder),place:parent.isEmpty ? "home":parent)
         gpu.rect(Box(layout.parents.right-1,body.y,1,body.h),stroke)
         gpu.rect(Box(layout.detail.x,body.y,1,body.h),stroke)
         let selection=items.first{$0.0==selectedItem}

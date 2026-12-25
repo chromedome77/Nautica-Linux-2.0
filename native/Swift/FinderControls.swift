@@ -20,7 +20,7 @@ func closeTab() {
 }
 func folderStep(_ dir:Int) {tabs.step(dir);openPage("files")}
 func ancestors()->[String] {
-    var list=["home"]
+    var list=OtherPlace.has(folder) ? []:["home"]
     if folder != "home" {
         var path=""
         for part in folder.split(separator:"/") {
@@ -33,7 +33,7 @@ func ancestors()->[String] {
 func folderPrompt() {
     showPrompt("Go to Folder","Pacific-Native","Go",folder){raw in
         let value=raw.hasPrefix("~/") ? String(raw.dropFirst(2)):raw
-        let all=Array(indexByFolder.keys)+["Applications",utilityFolder,outsideFolder,"Computer","Recents","Wallpapers","home"]
+        let all=Array(indexByFolder.keys)+["Applications",utilityFolder,outsideFolder,"Computer","Recents","Wallpapers","home"]+otherFolders
         let found=all.filter{$0.lowercased().hasPrefix(value.lowercased())}
         guard let dir=found.first(where:{$0.lowercased()==value.lowercased()}) ?? (found.count==1 ? found[0]:nil) else {return "Enter a folder name or a unique prefix."}
         navigate(dir);return nil
@@ -78,15 +78,18 @@ func pathBar(_ b:Box) {
     let y=b.cy
     let items=ancestors()
     var x=b.x+110
-    symbol("disk",b.x+22,y,14)
-    gpu.text("Pacific HD  ›",b.x+33,y,11,muted)
-    button(b.child(8,0,90,b.h)){navigate("Computer")}
+    if OtherPlace.has(folder) {x=b.x+22}
+    else {
+        symbol("disk",b.x+22,y,14)
+        gpu.text("Pacific HD  ›",b.x+33,y,11,muted)
+        button(b.child(8,0,90,b.h)){navigate("Computer")}
+    }
     for (i,path) in items.enumerated() {
         let name=path=="home" ? user:NativeVolume.name(path)
         let text=gpu.fitted(name,max(28,min(140,(b.w-118)/items.count-31)),11)
         if x+32>=b.right {break}
         let w=gpu.measure(text,11)
-        itemIcon(folderKey(path),"folder",x,y,16)
+        if path==OtherPlace.name {symbol("computer",x,y,14)} else {itemIcon(folderKey(path),"folder",x,y,16)}
         gpu.text(text,x+12,y,11,muted)
         button(Box(x-9,b.y,w+26,b.h)){navigate(path)}
         dropPlace(Box(x-9,b.y+3,w+26,b.h-6),path)
@@ -96,7 +99,7 @@ func pathBar(_ b:Box) {
 }
 func finderSide(_ r:Box,_ active:String) {
     let links=[("AirDrop","airdrop"),("Recents","recent"),("Applications","apps"),("Desktop","desktop"),("Documents","documents"),("Screenshots","folder"),("Downloads","downloads"),("Pictures","pictures"),("Music","music"),("Videos","videos")]+favoriteFolders.map{($0,"folder")}+savedSearches.map{("Search "+$0,"search")}
-    let locations=[("Shared","shared"),(user,"home"),("Computer","computer"),("Network","network"),("Trash","trash")]
+    let locations=[("Shared","shared"),(user,"home"),("Computer","computer")]+(otherShown ? [(OtherPlace.name,"computer")]:[])+[("Network","network"),("Trash","trash")]
     let groups=[links,locations,tagColors.map{($0.0,"")}]
     let rows=groups.indices.reduce(0){$0+(collapsed.contains($1) ? 0:groups[$1].count)}
     maxSideOffset=max(0,52+groups.count*30+rows*28+8-r.h)
@@ -155,12 +158,12 @@ func fileInfo() {
     gpu.text(gpu.fitted(name,155,14,face:.semibold),b.x+56,b.y+56,14,ink,true)
     let size=info?.size ?? "—"
     gpu.text(size,b.right-10-gpu.measure(size,14),b.y+56,14,ink)
-    let modified=info.map{"Modified: "+$0.date} ?? (key.hasPrefix("snapshot:") ? "Hybrid copy":"Pacific-Native")
+    let modified=info.map{"Modified: "+$0.date} ?? (key.hasPrefix("snapshot:") ? "Hybrid copy":isOther(key) ? OtherPlace.name:"Pacific-Native")
     gpu.text(gpu.fitted(modified,228,12),b.x+56,b.y+77,12,muted)
     let tags=b.child(5,95,b.w-10,38)
     gpu.outline(tags,1,stroke)
-    gpu.text(gpu.fitted(itemTags[key]?.names.joined(separator:", ") ?? "Add Tags…",tags.w-6,13),tags.x+2,tags.y+10,13,muted)
-    button(tags){selectedItem=key;popup("tags",b.x,b.y+118)}
+    gpu.text(gpu.fitted(itemTags[key]?.names.joined(separator:", ") ?? (isOther(key) ? "No Tags":"Add Tags…"),tags.w-6,13),tags.x+2,tags.y+10,13,muted)
+    if !isOther(key) {button(tags){selectedItem=key;popup("tags",b.x,b.y+118)}}
     var y=b.y+137
     for (i,title) in ["General","More Info","Name & Extension","Comments","Preview","Sharing & Permissions"].enumerated() {
         let row=Box(b.x+7,y,b.w-14,23)
@@ -200,7 +203,7 @@ func fileInfo() {
 var comments=[String:String]()
 func fileIcon(_ key:String,_ x:Int,_ y:Int,_ size:Int) {
     if let index=imageID(key) {gpu.thumbnail(index,Box(x-size/2,y-size*5/16,size,size*5/8),4)}
-    else {itemIcon(key,key.hasPrefix("app:") ? app(String(key.dropFirst(4))).icon:canPreview(key) ? "file":"folder",x,y,size)}
+    else {itemIcon(key,key.hasPrefix("app:") ? app(String(key.dropFirst(4))).icon:key==OtherPlace.name ? "about":canPreview(key) || isOtherFile(key) ? "file":"folder",x,y,size)}
 }
 func imageID(_ key:String)->Int? {
     guard key.hasPrefix("photo:"),let index=Int(key.dropFirst(6)),artwork.indices.contains(index) else {return nil}

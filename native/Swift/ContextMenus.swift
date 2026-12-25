@@ -69,6 +69,7 @@ private func favoriteItem(_ path:String)->MenuItem {
     }
 }
 func fileMenu(_ key:String,_ place:String)->[MenuItem] {
+    if isOther(key) || (key.isEmpty && OtherPlace.has(place)) {return otherMenu(key,place)}
     if key.isEmpty {
         var rows:[MenuItem]=place=="Trash" ? [MenuItem("Empty Trash…","⇧⌘⌫",enabled:trashFull){emptyTrash()},.divider]:[favoriteItem(place),.divider]
         rows+=creationItems(place)

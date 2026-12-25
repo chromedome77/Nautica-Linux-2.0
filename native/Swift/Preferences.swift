@@ -34,7 +34,7 @@ final class Preferences {
         case "notification_size","notification_seconds","notification_corner","notification_text","notification_buttons","date_notifications","do_not_disturb":name="notifications"
         case "quickText":name="launcher"
         case "loginApps","lastReview","lastPatch","noSelfRepair","aiModel","aiNoFacts","aiForgets":name="services"
-        case "hideRecents":name="privacy"
+        case "hideRecents","otherFiles":name="privacy"
         case "celsius":name="weather"
         case "soundEffects","soundFeedback","soundNotices","alertSound","alertVolume":name="sound"
         case "characters_recent","characters_tone":name="input"
@@ -129,6 +129,7 @@ final class Preferences {
         if let level=Int(saved["brightness"] ?? ""),(15...100).contains(level) {prefs["brightness"]=String(level)}
         if let enabled=saved["modules"] {visibleModules=Set(enabled.split(separator:",").compactMap{Widget(rawValue:String($0))})}
         else if powerLevel != nil {visibleModules.insert(.battery)}
+        if let mode=saved["otherFiles"],OtherPlace.modes.contains(mode) {prefs["otherFiles"]=mode}
         for key in HotCorners.keys {if let value=saved[key],CornerAction(rawValue:value) != nil {prefs[key]=value}}
         weatherCelsius=saved["celsius"]=="1"
         for key in toggles+["dark","dock_hide","dock_magnify","bar_background"] {
@@ -179,7 +180,7 @@ final class Preferences {
         var result=savedIcons.preferences.merging(IconLook.preferences(iconLooks)){a,_ in a}.merging(sounds.preferences){a,_ in a}
         if !favoriteIcons.isEmpty {result["icon.favorites"]=favoriteIcons.sorted().joined(separator:",")}
         for key in toggles+["camera_size","camera_formats","camera_destination","desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
-        for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","logo","aiModel"]+activityChoices+characterChoices {result[key]=prefs[key]}
+        for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","logo","aiModel","otherFiles"]+activityChoices+characterChoices {result[key]=prefs[key]}
         result["lastReview"]=prefs["lastReview"]
         result["lastPatch"]=prefs["lastPatch"]
         result["loginApps"]=loginApps.sorted().joined(separator:",")

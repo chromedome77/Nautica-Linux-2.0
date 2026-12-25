@@ -1,0 +1,211 @@
+"""The folders of the other variant: what can be reached, what is copied, and what never happens there."""
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+from unittest import TestCase, mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import variants_service as v
+
+
+class Variants(TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home, self.run = Path(folder.name)/"home", Path(folder.name)/"run"
+        self.own = self.home/".local/share/pacific-native"
+        for place in (self.home, self.own):
+            for name in v.NAMES:
+                (place/name).mkdir(parents=True)
+        self.run.mkdir()
+        (self.home/".ssh").mkdir()
+        (self.home/".ssh/id").write_text("secret")
+        (self.home/"Projects").mkdir()
+        (self.home/"Documents/Letter.txt").write_text("Dear all")
+        self.c = v.Controller(self.home, there=True)
+        self.c.open(self.run)
+        self.addCleanup(self.c.finish)
+        self.ask("mode", "write")
+
+    def ask(self, *words):
+        return self.rows(self.c.handle("\t".join(words).encode(), lambda: False))
+
+    @staticmethod
+    def rows(text):
+        found = {}
+        for line in text.splitlines():
+            key, *row = line.split("\t")
+            found.setdefault(key, []).append(row)
+        return found
+
+    def names(self, path):
+        answer = self.ask("list", path)
+        rows = [line.split("\t") for line in (self.run/"list").read_text().splitlines()]
+        return [row[1] for row in rows], answer["folder"][0]
+
+    def copied(self, *words):
+        self.ask(*words)
+        self.c.job.thread.join(5)
+        return self.rows(self.c.status())
+
+    def test_only_the_personal_folders_are_there(self):
+        self.assertEqual(self.names("")[0], sorted(v.NAMES))
+        for path in (".ssh", "Projects", "Documents/..", "Documents/../.ssh", "/etc", "Documents//", ".", "Documents/./x"):
+            names, (shown, problem, left) = self.names(path)
+            self.assertEqual((names, shown, problem), ([], "", v.REFUSED), path)
+
+    def test_links_hidden_files_and_second_names_are_left_out(self):
+        docs = self.home/"Documents"
+        (docs/"Out").symlink_to(self.home/".ssh")
+        (docs/"id.txt").symlink_to(self.home/".ssh/id")
+        os.link(self.home/".ssh/id", docs/"Second.txt")
+        (docs/".hidden.txt").write_text("x")
+        os.mkfifo(docs/"Pipe.txt")
+        (docs/"Tab\there.txt").write_text("x")
+        names, (_, problem, left) = self.names("Documents")
+        self.assertEqual((names, problem, left), (["Letter.txt"], "", "5"))
+        self.assertEqual(self.names("Documents/Out")[0], [])
+        for name in ("id.txt", "Second.txt", ".hidden.txt", "Pipe.txt", "Out/id"):
+            row = self.ask("look", "Documents/"+name)["look"][0]
+            self.assertEqual(row[2], "", name)
+            self.assertTrue(row[3], name)
+            answer = self.copied("take", "last", "Documents", "Documents", name)
+            self.assertNotIn("made", answer, name)
+        self.assertEqual(list((self.own/"Documents").iterdir()), [])
+        self.assertEqual(list((self.run/"look").iterdir()), [])
+
+    def test_a_folder_of_the_six_that_is_a_link_stays_closed(self):
+        (self.home/"Music").rmdir()
+        (self.home/"Music").symlink_to(self.home/".ssh")
+        self.assertNotIn("Music", self.names("")[0])
+        self.assertEqual(self.names("Music")[0], [])
+
+    def test_a_look_is_a_private_copy(self):
+        row = self.ask("look", "Documents/Letter.txt")["look"][0]
+        self.assertEqual(row, ["1", "Documents/Letter.txt", "1.txt", ""])
+        self.assertEqual((self.run/"look/1.txt").read_text(), "Dear all")
+        (self.home/"Documents/Big.txt").write_bytes(b"x"*(v.TEXT+1))
+        self.assertIn("too large", self.ask("look", "Documents/Big.txt")["look"][0][3])
+        (self.home/"Documents/Film.mkv").write_bytes(b"x")
+        self.assertTrue(self.ask("look", "Documents/Film.mkv")["look"][0][3])
+        self.assertEqual(list((self.run/"look").iterdir()), [], "only the last one is kept")
+
+    def test_take_copies_a_folder_without_what_is_hidden(self):
+        folder = self.home/"Pictures/Trip"
+        (folder/"Day 1").mkdir(parents=True)
+        (folder/"Day 1/a.png").write_bytes(b"\x89PNG"*400000)
+        (folder/".git").mkdir()
+        (folder/"link").symlink_to(self.home/".ssh")
+        os.utime(folder/"Day 1/a.png", (1000, 1000))
+        answer = self.copied("take", "last", "Pictures", "Pictures", "Trip")
+        self.assertEqual(answer["made"], [["Trip"]])
+        self.assertEqual(answer["job"][0][1:4], ["done", "1600000", "1600000"])
+        self.assertIn("2 hidden", answer["job"][0][4])
+        new = self.own/"Pictures/Trip"
+        self.assertEqual(sorted(str(p.relative_to(new)) for p in new.rglob("*")), ["Day 1", "Day 1/a.png"])
+        self.assertEqual((new/"Day 1/a.png").read_bytes(), (folder/"Day 1/a.png").read_bytes())
+        self.assertEqual((new/"Day 1/a.png").stat().st_mtime, 1000)
+        self.assertEqual((new/"Day 1/a.png").stat().st_mode & 0o777, 0o600)
+
+    def test_give_never_replaces(self):
+        (self.own/"Documents/Letter.txt").write_text("from Native")
+        for expected in ("Letter 2.txt", "Letter 3.txt"):
+            answer = self.copied("give", "last", "Documents", "Documents", "Letter.txt")
+            self.assertEqual(answer["made"], [[expected]])
+            self.assertEqual((self.home/"Documents"/expected).read_text(), "from Native")
+        self.assertEqual((self.home/"Documents/Letter.txt").read_text(), "Dear all")
+        self.assertEqual(sorted(p.name for p in (self.home/"Documents").iterdir()), ["Letter 2.txt", "Letter 3.txt", "Letter.txt"])
+
+    def test_an_empty_folder_with_the_name_stays(self):
+        (self.own/"Documents/Box").mkdir()
+        (self.own/"Documents/Box/in.txt").write_text("x")
+        (self.home/"Documents/Box").mkdir()
+        self.assertEqual(self.copied("give", "last", "Documents", "Documents", "Box")["made"], [["Box 2"]])
+        self.assertEqual(list((self.home/"Documents/Box").iterdir()), [])
+
+    def test_what_is_given_must_be_natives_and_go_to_the_six(self):
+        (self.own/"Preferences.txt").write_text("private")
+        (self.own/"Documents/a.txt").write_text("a")
+        for target, source, name in (("Documents", "", "Preferences.txt"), ("Documents", "Preferences", "a"), (".ssh", "Documents", "a.txt"),
+                                     ("Projects", "Documents", "a.txt"), ("Documents/..", "Documents", "a.txt"), ("Documents", "Documents", "../Preferences.txt")):
+            answer = self.copied("give", "last", target, source, name)
+            self.assertNotIn("made", answer, (target, source, name))
+            self.assertTrue(answer["job"][0][4])
+        self.assertEqual([p.name for p in (self.home/"Documents").iterdir()], ["Letter.txt"])
+
+    def test_the_switch(self):
+        (self.own/"Documents/a.txt").write_text("a")
+        self.ask("mode", "read")
+        self.ask("give", "last", "Documents", "Documents", "a.txt")
+        self.assertFalse((self.home/"Documents/a.txt").exists())
+        self.assertEqual(self.copied("take", "last", "Documents", "Documents", "Letter.txt")["made"], [["Letter.txt"]])
+        self.ask("look", "Documents/Letter.txt")
+        self.ask("mode", "off")
+        self.assertEqual(list((self.run/"look").iterdir()), [])
+        self.assertEqual(self.names("Documents")[0], [])
+        self.assertEqual(self.ask("look", "Documents/Letter.txt")["look"][0][2], "")
+        self.ask("take", "last", "Desktop", "Documents", "Letter.txt")
+        self.assertFalse((self.own/"Desktop/Letter.txt").exists())
+        self.assertEqual(self.ask("mode", "everything")["state"][0][1], "off")
+
+    def test_it_is_off_until_native_speaks(self):
+        c = v.Controller(self.home, there=True)
+        self.assertEqual(self.rows(c.status())["state"], [["0", "off", "1"]])
+
+    def test_names_can_come_in_several_requests(self):
+        for name in ("a.txt", "b.txt"):
+            (self.home/"Desktop"/name).write_text(name)
+        self.assertNotIn("job", self.ask("take", "more", "Desktop", "Desktop", "a.txt"))
+        answer = self.copied("take", "last", "Desktop", "Desktop", "b.txt")
+        self.assertEqual(answer["made"], [["a.txt"], ["b.txt"]])
+
+    def test_a_copy_that_is_stopped_or_fails_leaves_nothing(self):
+        (self.own/"Documents/Big.txt").write_bytes(b"x"*(3*v.PIECE))
+        whole = os.write
+
+        def slow(fd, data):
+            self.c.job.stopped.set()
+            return whole(fd, data)
+        with mock.patch.object(v.os, "write", slow):
+            self.assertNotIn("made", self.copied("give", "last", "Documents", "Documents", "Big.txt"))
+        with mock.patch.object(v.os, "write", side_effect=OSError(28, "full")):
+            answer = self.copied("give", "last", "Documents", "Documents", "Big.txt")
+        self.assertIn(v.SPACE, answer["job"][0][4])
+        self.assertEqual([p.name for p in (self.home/"Documents").iterdir()], ["Letter.txt"])
+
+    def test_damaged_requests_change_nothing(self):
+        for packet in (b"", b"\xff", b"list", b"delete\tDocuments/Letter.txt", b"give\tlast\tDocuments", b"take\tnow\tDocuments\tDocuments\tLetter.txt"):
+            self.assertIn("state", self.rows(self.c.handle(packet, lambda: False)))
+        self.assertEqual((self.home/"Documents/Letter.txt").read_text(), "Dear all")
+        self.assertIsNone(self.c.handle(b"timeout", lambda: False))
+
+    def test_a_large_folder_gives_a_bounded_list(self):
+        with mock.patch.object(v, "ROWS", 10):
+            for n in range(15):
+                (self.home/"Downloads"/f"{n:02}.txt").touch()
+            names, (_, _, left) = self.names("Downloads")
+        self.assertEqual((len(names), left), (10, "5"))
+
+    def test_long_names_keep_their_ending(self):
+        name = "é"*108+".txt"
+        self.assertTrue(v.valid(name))
+        new = v.numbered(name, 2, False)
+        self.assertTrue(v.valid(new) and new.endswith(" 2.txt"))
+
+    def test_through_the_channel(self):
+        """The same as Native does it: a line into the pipe, and the answer appears as a file."""
+        import settings_channel
+        c, command = v.Controller(self.home, there=True), ["--"]
+        with settings_channel.channel(command, "variants", c):
+            place = Path(command[command.index("/run/variants")-1])
+            for n, words in enumerate(("mode\tread", "list\tDocuments"), 1):
+                fd = os.open(place/"request", os.O_WRONLY | os.O_NONBLOCK)
+                os.write(fd, words.encode())
+                os.close(fd)
+                until = time.monotonic()+5
+                while time.monotonic() < until and not (place/"status").exists() or f"state\t{n}\t" not in (place/"status").read_text():
+                    time.sleep(.02)
+            self.assertIn("Letter.txt", (place/"list").read_text())
+        self.assertFalse(place.exists())

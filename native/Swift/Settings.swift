@@ -88,7 +88,7 @@ func paneMatches(_ row:[String])->Bool {
                  "ai":"assistant ollama claude codex model question memory knowledge facts","windows":"wine exe msi programs games compatibility setup install","games":"gaming steam vulkan gamemode drivers","keyboard":"repeat layout shortcuts delay input",
                  "mouse":"natural scrolling swap pointer buttons click","screenshots":"capture timer pictures save",
                  "sound":"audio speaker headset microphone input output volume mute alert effects feedback","extensions":"modules widgets control center pax add-ons helpers permissions temperature",
-                 "login":"autostart startup open login","appearance":"accent color dark light theme icons icon studio preview looks","menubar":"clock control center",
+                 "login":"autostart startup open login","sharing":"pacific-hybrid files folders finder network share read write variants","appearance":"accent color dark light theme icons icon studio preview looks","menubar":"clock control center",
                  "datetime":"clock zone time","users":"local accounts","language":"week temperature region locale","update":"packages version updates",
                  "notifications":"focus do not disturb notification center message buttons banners position", "about":"system report hardware processor model lumenos memory", "displays":"display monitor refresh rate resolution rotation scale night shift","storage":"disk space capacity available trash documents", "firewall":"ufw network ports rules incoming connections block allow ssh",
                  "network":"ethernet ip address ipv4 ipv6 tcp/ip dns router dhcp mtu proxy proxies bridge vlan hardware 802.1x wins",
