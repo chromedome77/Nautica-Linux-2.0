@@ -1,5 +1,6 @@
 """Export trusted vector sources for the Swift renderer at build time."""
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -256,6 +257,62 @@ tool("mirror",halves,4)
 tool("topple",f'<g transform="rotate(90 30 29.5)">{halves}</g>',4)
 tool("reshape",'<rect x="5" y="4" width="27" height="40" rx="4"/><path d="M39 27H55V54H15V51"/>',4.4)
 tool("dropper",'<path d="M34 20L9 45L6 54L15 51L40 26"/><path d="M29 15L45 31" stroke-width="6"/><path d="M39 21L48 12" stroke-width="14"/>',4.4)
+
+# The original artwork of WhiteSur replaces the drawings above that share its names. originals/originals.tsv says which file
+# each one is. The files are kept as they came; only their colour becomes white, and faint parts stay faint.
+from symbolkit import FINE, ink, render as picture
+WHITE='<filter id="white" filterUnits="userSpaceOnUse" x="-99" y="-99" width="299" height="299"><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0"/></filter>'
+
+def original(path):
+    svg=(ROOT/"originals"/path).read_text()
+    svg=svg[svg.index("<svg"):]
+    head=svg[:svg.index(">")+1]
+    if not re.search(r'\sxmlns=',head):
+        svg=svg.replace("<svg",'<svg xmlns="http://www.w3.org/2000/svg"',1)
+    return svg
+
+def placed(svg, box, x, y, scale):
+    """The original at a place of a square box."""
+    head=svg[:svg.index(">")+1]
+    size=[re.search(rf'\s{side}=["\']([\d.]+)(?:px)?["\']',head) for side in ("width","height")]
+    if all(size):
+        size=[float(m[1]) for m in size]
+    else:                                                   # without a size of its own it would fill the whole box
+        size=[float(v) for v in re.search(r'viewBox=["\']([^"\']+)',head)[1].replace(","," ").split()[2:]]
+        svg=re.sub(r'\s(?:width|height)=["\'][^"\']*["\']',"",head).replace("<svg",f'<svg width="{size[0]}" height="{size[1]}"',1)+svg[len(head):]
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {box} {box}"><defs>{WHITE}</defs><g filter="url(#white)">'
+            f'<g transform="translate({x:.4f} {y:.4f}) scale({scale:.5f})">{svg}</g></g></svg>'), size
+
+def measured(svg):
+    return [v*24/FINE for v in ink(picture(svg,FINE))]
+
+LEAD={"pk-speaker":"pk-speaker-3","pk-wifi":"pk-wifi"}      # the levels take the size and place of this one
+fits={}
+chosen=[row.split("\t") for row in (ROOT/"originals/originals.tsv").read_text().splitlines()]
+for name,path in sorted(chosen,key=lambda row:row[0] not in LEAD.values()):
+    (sources/("original-"+path.replace("/","-"))).write_bytes((ROOT/"originals"/path).read_bytes())
+    if "/scalable/" in path:
+        render(name,ROOT/"originals"/path)
+        continue
+    svg=original(path)
+    raw,size=placed(svg,24,0,0,1)
+    if name.startswith("pk-bar-"):
+        # One unit is one point in the bar, as its maker drew it, so the edges stay on whole pixels.
+        a,b=((18-side)//2 for side in size)
+        sign(name,placed(svg,18,a,b,1)[0],72,True)
+        continue
+    group=next((g for g in GROUPS if name.startswith(g)),None)
+    if group not in fits or group is None:
+        old=measured(kit.items[name]["svg"]) if name in kit.items else [3,3,21,21]
+        new=measured(raw)
+        scale=min((old[2]-old[0])/(new[2]-new[0]),(old[3]-old[1])/(new[3]-new[1]))
+        fit=((old[0]+old[2]-(new[0]+new[2])*scale)/2,(old[1]+old[3]-(new[1]+new[3])*scale)/2,scale)
+        if group: fits[group]=fit
+    else:
+        fit=fits[group]
+    if name not in kit.items:
+        print("new symbol:",name)
+    sign(name,placed(svg,24,*fit)[0],kit.items[name]["large"] if name in kit.items else 72)
 
 panes=(ROOT/"panes.tsv").read_text()
 for row in panes.splitlines():
