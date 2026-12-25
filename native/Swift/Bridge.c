@@ -202,7 +202,7 @@ void wake_at(double deadline) {wake_deadline=deadline;}
 void pulse_at(double deadline) {pulse_deadline=deadline;}
 void notify_wakeup(double deadline) {notification_deadline=deadline;}
 static void key_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *a) {}
-static void key_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) { held_key=0; }
+static void key_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) { held_key=0; input(27,1,0); }
 static void key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uint32_t code, uint32_t state) {
     if (state!=WL_KEYBOARD_KEY_STATE_PRESSED) {
         if (code+8==held_key) held_key=0;
@@ -239,7 +239,10 @@ static void key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uin
     input((ctrl||command_key)?5:4,symbol,scalar);
 }
 static void mods(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t down, uint32_t latched, uint32_t locked, uint32_t group) {
-    if (keys) xkb_state_update_mask(keys,down,latched,locked,0,0,group);
+    if (!keys) return;
+    int before=xkb_state_mod_name_is_active(keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)>0;
+    xkb_state_update_mask(keys,down,latched,locked,0,0,group);
+    if (before && xkb_state_mod_name_is_active(keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)<=0) input(27,0,0);
 }
 static void repeat(void *d, struct wl_keyboard *k, int32_t rate, int32_t delay) {
     held_key=0;

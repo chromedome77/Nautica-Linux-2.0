@@ -41,10 +41,10 @@ class Service(TestCase):
         c.open(self.place)
         return c
 
-    def press(self):
+    def press(self, key="W-space"):
         """What the window server runs for the key."""
         made = ET.parse(self.run/"labwc/rc.xml")
-        command = made.find(".//keybind[@key='W-space']/action[@name='Execute']").get("command")
+        command = made.find(".//keybind[@key='"+key+"']/action[@name='Execute']").get("command")
         subprocess.run(command, shell=True, check=True, timeout=5)
         for _ in range(200):
             if (self.place/"status").exists():
@@ -56,6 +56,23 @@ class Service(TestCase):
         session.seat_settings(self.run)
         self.service(b"app\n")
         self.assertEqual(self.press(), "spotlight\tapp\t1\n")
+
+    def test_command_tab_reaches_native_too(self):
+        session.seat_settings(self.run)
+        self.service(b"app\n")
+        self.assertEqual(self.press("W-Tab"), "switcher\tapp\t1\n")
+
+    def test_places_reach_the_window_server(self):
+        session.seat_settings(self.run)
+        c = self.service()
+        os.mkfifo(f.panes(self.run))
+        fd = os.open(f.panes(self.run), os.O_RDWR|os.O_NONBLOCK)
+        self.addCleanup(os.close, fd)
+        c.handle(b"panes 1440 900 0 1 1|2,-5,30,700,400,10|0,0,0,1440,30,0;", lambda: False)
+        self.assertEqual(os.read(fd, 4096), b"1440 900 0 1 1|2,-5,30,700,400,10|0,0,0,1440,30,0\n")
+        c.handle(b"panes 1 2;panes 1440 900 0 1 1|2,x;", lambda: False)
+        with self.assertRaises(BlockingIOError):
+            os.read(fd, 4096)
 
     def test_without_the_helper_the_key_still_works(self):
         session.seat_settings(self.run)

@@ -84,9 +84,10 @@ func quitTerminal() {
     quitting=true
     while let id=frontTerminal {
         closePage(id)
-        if isTerminal(id) {return}
+        if isTerminal(id) && windowsOf("terminal").contains(id) {return}
     }
     quitting=false
+    appEnded("terminal")
 }
 func endTerminals() {for id in Array(shells.keys) {dropTerminal(id)}}
 
@@ -241,7 +242,7 @@ private func drawGrid(_ id:String,_ body:Box) {
         terminalPoint(pointerX,pointerY)
     }
     let grid=shell.grid,cursor=Int(terminal_cursor()),range=shell.selection
-    let inFront=page==id && overlay.isEmpty && pending==nil && !asking
+    let inFront=page==id && outsideFront==nil && overlay.isEmpty && pending==nil && !asking
     for r in 0..<lines {
         let top=grid.y+r*ch
         var c=0
@@ -279,6 +280,6 @@ func terminalWindow(_ id:String,_ b:Box) {
     gpu.paint(b.child(0,Metric.titleHeight-1,b.w,1),colors.line)
     let body=b.child(0,Metric.titleHeight,b.w,b.h-Metric.titleHeight)
     gpu.clipped(body){drawGrid(id,body)}
-    let front=page==id
+    let front=page==id && outsideFront==nil
     gpu.text(gpu.fitted(terminalTitle(id),max(0,b.w-160),13,face:.semibold),b.cx,bar.cy,13,front ? ink:muted,center:true,face:.semibold)
 }

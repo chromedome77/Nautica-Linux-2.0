@@ -3,7 +3,7 @@ pkgver=0.4.0
 pkgrel=17
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
-license=('LicenseRef-Private' 'GPL-3.0-only' 'GPL-3.0-or-later')
+license=('LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')
 depends=('polkit' 'labwc' 'python' 'wayland' 'libglvnd' 'libpng' 'libjpeg-turbo' 'freetype2' 'harfbuzz' 'noto-fonts-emoji' 'libxkbcommon' 'mesa' 'gcc-libs' 'inter-font' 'bubblewrap' 'dbus' 'foot' 'grim' 'libseccomp' 'vulkan-icd-loader'
          'libvterm>=0.3' 'ttf-jetbrains-mono' 'binutils' 'git' 'ripgrep' 'curl' 'openssl' 'ca-certificates' 'iproute2' 'iputils' 'openssh' 'gtklock' 'swayidle' 'wl-clipboard')
 optdepends=('ffmpeg: Player audio decoding' 'steam: optional Steam exception' 'xorg-xwayland: windows of Steam, Citrix and Windows apps' 'wine: Windows apps'
@@ -18,6 +18,7 @@ options=('!debug' 'staticlibs')
 makedepends=('libpipewire' 'python-numpy' 'python-cairo' 'licenses' 'desktop-file-utils' 'wayland-protocols' 'librsvg' 'pkgconf')
 build() {
     "$startdir/build.sh" "$srcdir/bin"
+    "$startdir/windowserver/build.sh"
 }
 check() {
     if ldd "$srcdir/bin/PacificNative" | grep -E "lib(gtk|Qt[56]|adwaita|gdk-3|pacific[.])"; then return 1; fi
@@ -42,6 +43,9 @@ package() {
     install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" local.pacific.access.policy
     install -Dm755 start.py "$dest/start.py"
     install -Dm644 -t "$dest/labwc" labwc/*
+    install -Dm755 windowserver/labwc "$dest/windowserver/labwc"
+    install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/windowserver" windowserver/{README.md,panes.patch,build.sh}
+    install -Dm644 desktop-check.md "$dest/desktop-check.md"
     install -Dm644 -t "$dest/labwc-windows" labwc-windows/*
     install -Dm644 -t "$dest/updates" updates/{assessment.json,review.py,pacific-patch-review.service,pacific-patch-review.timer,pacific-heal.service,pacific-heal.timer,install.sh}
     install -Dm755 updates/heal.py "$dest/updates/heal.py"
@@ -61,7 +65,7 @@ package() {
     install -Dm644 "$srcdir/bin/icons/iconpreview.png" "$pkgdir/usr/share/icons/hicolor/96x96/apps/local.pacific.IconPreview.png"
     install -Dm644 artwork/README.md "$pkgdir/usr/share/doc/$pkgname/icons/README.md"
     install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/icons" IconThemes.md "$srcdir/bin/sources/"*.svg
-    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" /usr/share/licenses/spdx/GPL-3.0-{only,or-later}.txt
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" /usr/share/licenses/spdx/GPL-{2.0-only,3.0-only,3.0-or-later}.txt
     install -Dm644 pacific-native.desktop "$pkgdir/usr/share/applications/local.pacific.Native.desktop"
     install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md ../assets/LumenOS.txt
     "$pkgdir/usr/bin/pacific-native-check" --root "$pkgdir"

@@ -1,12 +1,60 @@
 import PacificNativeKit
 
-var dockItems=[(Box,String)](),dockTarget=""
+var dockItems=[(Box,String)](),dockTarget="",dockHeight=0
 
-/// The window that a Dock icon stands for: the front one of apps that have several.
-private func dockWindow(_ id:String)->String {(id=="textedit" ? frontEditor:id=="terminal" ? frontTerminal:nil) ?? id}
+/// Minimized windows have a picture of their own in the Dock, beside the Trash. The Dock knows them as "min:" and the window.
+/// Notes come back together through their app, and windows put aside by Show Desktop or Stage Manager aren't minimized.
+func isMinimized(_ id:String)->Bool {stashed.contains(id) && !isAside(id) && !isHidden(id) && !isSticky(id)}
+func minimizedWindow(_ item:String)->String? {
+    guard item.hasPrefix("min:") else {return nil}
+    let id=String(item.dropFirst(4))
+    return stashed.contains(id) ? id:nil
+}
+/// A click on an app in the Dock, as on a Mac: its windows come forward together, or its last minimized one when no other is
+/// open. It never hides a window.
+func bringForward(_ target:App) {
+    let all=windowsOf(target.id),ids=all.filter{!isMinimized($0)}
+    guard !isSticky(all.last ?? ""),let front=stack.last(where:ids.contains) ?? ids.last ?? all.last else {select(target);return}
+    if ids.count>1 {
+        for id in ids where id != front {forgetAside(id);staged.removeAll{$0==id}}
+        stashed.removeAll(where:ids.contains)
+        stack=stack.filter{!ids.contains($0)}+ids.filter{$0 != front}
+    }
+    frontChosen();openPage(front);raisePanes(ids.isEmpty ? 1:ids.count)
+}
+/// The app's open windows at the top of its Dock menu, so that each can be found again.
+func dockWindows()->[MenuItem] {
+    let ids=isOutsideWindow(dockTarget) ? []:windowsOf(dockTarget)
+    guard !ids.isEmpty else {return []}
+    return ids.map{id in MenuItem(windowTitle(id)+(isMinimized(id) ? " (minimized)":""),checked:id==page){openPage(id)}}+[.divider]
+}
+/// The menu of a Dock icon, grouped as on a Mac: windows, what the app offers, Options, and what ends or opens it.
+func dockEntries()->[MenuItem] {
+    let options=["Remove from Dock","Keep in Dock","Move Left","Move Right"],last=["Open","Show All Windows","Hide","Close Window","Quit"]
+    let rows=dockMenu(),windows=dockWindows()
+    var entries=windows
+    func divide() {if let row=entries.last,row.title != "-" {entries.append(.divider)}}
+    for item in commandMenu("dockItem",rows.filter{!options.contains($0) && !last.contains($0)}) {
+        if item.title=="-" {divide()} else {entries.append(item)}
+    }
+    divide()
+    let kept=commandMenu("dockItem",rows.filter(options.contains))
+    if !kept.isEmpty {entries.append(MenuItem("Options",children:kept));divide()}
+    // An app with windows is open already.
+    entries += commandMenu("dockItem",last.filter{rows.contains($0) && ($0 != "Open" || windows.isEmpty)})
+    while entries.last?.title=="-" {entries.removeLast()}
+    return entries
+}
+/// The menu of the Dock itself, beside its icons.
+func dockBarMenu()->[MenuItem] {
+    [MenuItem(autoHide ? "Turn Hiding Off":"Turn Hiding On"){autoHide.toggle();dirty()},
+     MenuItem(magnify ? "Turn Magnification Off":"Turn Magnification On"){magnify.toggle();dirty()},.divider,
+     MenuItem("Dock Settings…"){settingsPage("dock")}]
+}
 func dockMenu()->[String] {
     let id=dockTarget
     var rows=["Open"]
+    if id.hasPrefix("min:") {return rows+["-","Close Window"]}
     if isOutsideWindow(id) {return rows+["-","Close Window"]}
     if id=="downloads" {return ["Open in Finder","-","Fan","Grid","List"]}
     if id=="trash" {return rows+["-","Empty Trash…"]}
@@ -18,24 +66,27 @@ func dockMenu()->[String] {
         if index>0 {rows.append("Move Left")}
         if index+1<pins.count {rows.append("Move Right")}
     } else {rows.append("Keep in Dock")}
-    let window=dockWindow(id)
-    if stack.contains(window) {rows+=["-","Minimize","Close Window"]}
-    else if stashed.contains(window) {rows+=["-","Close Window"]}
     if isException(id) && hasOutside(id) {rows+=["-","Close Window"]}
-    if id=="stickies" && (stack+stashed).contains(where:isSticky) {rows+=["-","Hide","Quit"]}
+    if !windowsOf(id).isEmpty {rows+=["-","Show All Windows","Hide"]}
+    if id != "files" && (!windowsOf(id).isEmpty || lingering.contains(id)) {rows+=["Quit"]}
     return rows
 }
 func dockAction(_ row:String) {
     let id=dockTarget
     guard dockMenu().contains(row) else {return}
     if row=="Close Window" && closeOutside(id) {return}
+    if id.hasPrefix("min:") {
+        if let window=minimizedWindow(id) {if row=="Open" {openPage(window)} else {closePage(window)}}
+        return
+    }
     switch row {
     case "Open in Finder":navigate("Downloads")
     case "Empty Trash…":emptyTrash()
     case "New Note":newSticky()
     case "New Window":newTerminal()
-    case "Hide":hideStickies()
-    case "Quit":quitStickies()
+    case "Show All Windows":activateApp(id);showOverview("overviewApp")
+    case "Hide":hideApp(id)
+    case "Quit":quitApp(id)
     case "New Tab":newTab(folder)
     case "Go to Folder…":folderPrompt()
     case "Connect to Server…":serverDialog()
@@ -47,7 +98,7 @@ func dockAction(_ row:String) {
     case "Remove from Dock":pins.removeAll{$0==id};hear(.poof)
     case "Move Left","Move Right":
         if let i=pins.firstIndex(of:id) {pins.swapAt(i,i+(row=="Move Left" ? -1:1))}
-    case "Minimize","Close Window":closePage(dockWindow(id),row=="Minimize")
+    case "Close Window":closePage(id)
     default:break
     }
 }
@@ -85,7 +136,12 @@ func shortcut(_ key:Int32)->Bool {
         }
     } else if page=="files" || page.isEmpty {
         let destination=page.isEmpty ? "Desktop":targetFolder
+        let option=terminal_modifiers()&2 != 0
+        // ⇧⌘ and a letter goes to a folder, as in the menu Go.
+        if shift && !option,let place=[104:"home",111:"Documents",100:"Desktop",97:"Applications",117:utilityFolder][key] {navigate(place);return true}
         switch key {
+        case 108 where option:navigate("Downloads")
+        case 103 where !shift:return true
         case 116:newTab(folder)
         case 119:if page=="files" {closeTab()}
         case 107:serverDialog()
@@ -96,7 +152,7 @@ func shortcut(_ key:Int32)->Bool {
         case 91:folderStep(-1)
         case 93:folderStep(1)
         case 0xff52:navigate(ancestors().dropLast().last ?? "home")
-        case 110:if shift {newFolder(destination)} else {editDocument(in:destination)}
+        case 110:if shift {newFolder(destination)} else if option {editDocument(in:destination)} else {navigate("home")}
         case 111:if chosenKeys.isEmpty {navigate("Documents")} else {openFiles(chosenKeys)}
         case 49...52:setView(Int(key)-49)
         case 121:if canPreview(chosenItem) {quickLook(chosenItem)}
@@ -114,7 +170,10 @@ func disabledAction(_ menu:String,_ row:String)->Bool {
     if row=="Lock Screen" {return !canLock}
     if row=="Empty Trash…" {return !trashFull}
     if menu=="dockItem" || menu=="item" || menu=="recent" {return false}
-    if page.isEmpty && ["Minimize","Zoom","Close Window","Hide","Force Quit…"].contains(row) {return true}
+    if page.isEmpty && ["Minimize","Zoom","Close Window","Close"].contains(row) {return true}
+    if row=="Close Tab" {return page != "files"}
+    if row=="Force Quit…" {return frontID=="files"}
+    if row=="Bring All to Front" {return menuWindows().isEmpty}
     if menu=="Edit" {
         if !isText(page) || stickies[page]?.note.collapsed==true {return true}
         switch row {

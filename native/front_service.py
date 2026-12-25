@@ -36,20 +36,28 @@ def pipe(seat):
     return Path(seat)/"front-key"
 
 
+def panes(seat):
+    """Where the window server hears about the places of Native's windows. Only its patched copy has it, see session.py."""
+    return Path(seat)/"panes"
+
+
+PANES = re.compile(rb"panes( \d{1,9}){5}(\|\d{1,6}(,-?\d{1,6}){4},\d{1,4})*")
+
+
 def binding(seat):
-    """⌘Space for the window server. The shell opens the pipe for both directions, so it never waits for a reader."""
-    return ('    <keybind key="W-space">\n'
-            '      <action name="ForEach"><query identifier="labwc" title="Pacific-Native"/>'
-            '<then><action name="Focus"/><action name="Raise"/></then></action>\n'
-            f'''      <action name="Execute" command="/bin/sh -c 'echo spotlight 1&lt;&gt;{pipe(seat)}'"/>\n'''
-            '    </keybind>\n')
+    """⌘Space and ⌘Tab for the window server. The shell opens the pipe for both directions, so it never waits for a reader."""
+    return "".join(f'    <keybind key="{key}">\n'
+                   '      <action name="ForEach"><query identifier="labwc" title="Pacific-Native"/>'
+                   '<then><action name="Focus"/><action name="Raise"/></then></action>\n'
+                   f'''      <action name="Execute" command="/bin/sh -c 'echo {word} 1&lt;&gt;{pipe(seat)}'"/>\n'''
+                   '    </keybind>\n' for key, word in (("W-space", "spotlight"), ("W-Tab", "switcher")))
 
 
 class Controller:
     """Native may ask for two things: room for its Dock, and the app that was in front."""
     def __init__(self):
         seat = Path(os.environ.get("XDG_RUNTIME_DIR", "/nonexistent"))
-        self.pipe, self.rules = pipe(seat), seat/"labwc/rc.xml"
+        self.pipe, self.layers, self.rules = pipe(seat), panes(seat), seat/"labwc/rc.xml"
         self.place = self.helper = None
         self.count = 0
 
@@ -97,14 +105,29 @@ class Controller:
 
     def listen(self, fd):
         while True:
-            if b"spotlight" in os.read(fd, 4096):
+            said = os.read(fd, 4096)
+            word = "switcher" if b"switcher" in said else "spotlight" if b"spotlight" in said else None
+            if word:
                 self.count += 1
                 app = "app" if self.behind() else "native"
                 try:
-                    (self.place/"key").write_text(f"spotlight\t{app}\t{self.count}\n")
+                    (self.place/"key").write_text(f"{word}\t{app}\t{self.count}\n")
                     os.replace(self.place/"key", self.place/"status")
                 except OSError:
                     return              # the session has ended
+
+    def arrange(self, places):
+        try:
+            fd = os.open(self.layers, os.O_WRONLY|os.O_NONBLOCK|os.O_NOFOLLOW|os.O_CLOEXEC)
+        except OSError:
+            return              # the ordinary window server, which doesn't know panes
+        try:
+            if stat.S_ISFIFO(os.fstat(fd).st_mode):
+                os.write(fd, places[len(b"panes "):]+b"\n")
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
 
     def close(self):
         """Also called after a request that makes no sense. The key must go on working."""
@@ -112,7 +135,12 @@ class Controller:
     def handle(self, packet, stopped):
         if stopped() or not self.rules.is_file():
             return None
-        for request in packet.split(b";")[:8]:
+        requests = packet.split(b";")
+        # Several may have come together. The last one counts.
+        places = [r for r in requests if PANES.fullmatch(r)]
+        if places:
+            self.arrange(places[-1])
+        for request in [r for r in requests if not r.startswith(b"panes")][:8]:
             if request == b"back":
                 self.tell(b"back")
             elif re.fullmatch(rb"room \d{1,3}", request):

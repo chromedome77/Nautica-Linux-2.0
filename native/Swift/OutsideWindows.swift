@@ -18,8 +18,39 @@ func receiveOutsideWindows() {
         guard r.count==9,let n=Int(r[0]),let w=Int(r[7]),let h=Int(r[8]),r[1].count==16,r[1].allSatisfy(\.isHexDigit),!r[6].contains("/") else {return nil}
         return OutsideWindow(number:n,key:r[1],name:r[2],title:r[3],active:r[4]=="1",minimized:r[5]=="1",shot:r[6],w:w,h:h)
     }
+    if let now=outsideWindows.last(where:\.active) {outsideFront=now;touch(now.owner)}
+    // A click on its name in the menu bar brings Native forward, but the menu is still that of the app.
+    else if overlay.isEmpty && !asking && pending==nil {outsideFront=nil}
     dirty()
 }
+/// The other app that is in front of Native. The menu bar shows its name, and no window of Native looks active.
+private(set) var outsideFront:OutsideWindow?
+func outsideLeft() {outsideFront=nil}
+/// The menus of another app. Its own ones stay in its window.
+func outsideMenu(_ menu:String)->[MenuItem]? {
+    guard let front=outsideFront else {return nil}
+    let mine=outsideWindows.filter{$0.owner==front.owner}
+    func show(_ n:Int) {frontChosen();_=sendSetting("front","show \(n);")}
+    switch menu {
+    case "front":
+        return [MenuItem("Hide Others","⌥⌘H"){hideOthers();show(front.number)},MenuItem("Show All",action:showAllApps),.divider,
+                MenuItem("Close Window"){frontChosen();_=sendSetting("front","close \(front.number);")}]
+    case "Window":
+        let rows:[MenuItem]=[MenuItem("Show All Windows","F3"){showOverview("overview")},.divider]
+        return rows+mine.map{w in MenuItem(gpu.fitted(w.title.isEmpty ? w.name:w.title,240,13),checked:w.number==front.number){show(w.number)}}
+    default:return nil
+    }
+}
+/// A menu of the app in front was left without a choice: the app gets the keyboard back.
+func outsideFrontTick() {
+    guard let front=outsideFront,overlay.isEmpty,!asking,pending==nil,returning else {
+        if outsideFront != nil && ["front","Window","system","Help","controls","date","widget"].contains(overlay) {returning=true}
+        return
+    }
+    returning=false
+    if outsideWindows.contains(where:{$0.number==front.number}) {_=sendSetting("front","show \(front.number);")} else {outsideFront=nil}
+}
+private var returning=false
 /// Brings the app's last window to the front, or the one before it if that is there already. False: it has none.
 @discardableResult func showOutside(_ id:String)->Bool {
     let mine=outsideWindows.filter{$0.owner==id}

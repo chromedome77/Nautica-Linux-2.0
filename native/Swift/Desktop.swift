@@ -16,7 +16,7 @@ func desktopIcons() {
         let b=Box(x-cell/2+8,y-size/2-4,cell-16,pitch)
         desktopAreas.append((b,key))
         button(b){
-            if !page.isEmpty {focus("");clearInput()}
+            if !page.isEmpty || windowless {focus("");clearInput()}
             pressItem(key)
         }
         let chosen=page.isEmpty && fileSelection.contains(key)
@@ -36,11 +36,12 @@ func dock() {
     // A pinned app from outside waits until the host has named it.
     let pins=pins.filter{id in !isException(id) || apps.contains{$0.id==id}}
     var seen=Set(pins)
-    let activeIDs=(stack+stashed).map(appID)+runningOutside
+    let activeIDs=(stack+stashed).map(appID)+lingering+runningOutside
     let running=activeIDs.filter{seen.insert($0).inserted}
-    let ids=pins+running+["divider","downloads","trash"]
+    let ids=pins+running+["divider","downloads"]+stashed.filter(isMinimized).map{"min:"+$0}+["trash"]
     let size=min(dockSize,max(24,(width-60)/(ids.count-1)-gap))
     let plate=size+2*pad+5
+    dockHeight=plate
     let rest=Double((size+gap)*(ids.count-1)+10)
     let start=(Double(width)-rest)/2
     let now=frame_time()
@@ -82,18 +83,18 @@ func dock() {
         let dim=Int(sizes[n].rounded()), cx=Int((x+sizes[n]/2).rounded())
         x+=sizes[n]+Double(gap)
         if id=="divider" { gpu.rect(Box(cx,b.y+12,1,b.h-24),0xffffff,0,0.32); continue }
-        let target = id=="launcher" ? launcher:app(id)
+        let window=minimizedWindow(id)
+        let target = id=="launcher" ? launcher:app(window.map(appID) ?? id)
         let special=id=="downloads" || id=="trash"
-        let name=special ? (id=="downloads" ? "Downloads":"Trash"):target.name
+        let name=special ? (id=="downloads" ? "Downloads":"Trash"):window.map(windowTitle) ?? target.name
         let hit=Box(cx-dim/2-4,base-dim-9,dim+8,dim+23)
         dockItems.append((hit,id))
         if special {dropPlace(hit,name,9,window:"dock")}
         let isOver=button(hit){
             if id=="downloads" {refreshNativeFiles();popup("downloads",cx,b.y)}
             else if special { navigate(name) }
-            else if id=="stickies" && isSticky(page) { hideStickies() }
-            else if id==appID(page) { closePage(page,true) }
-            else { select(target) }
+            else if let window=window {openPage(window)}
+            else { bringForward(target) }
         }
         if id=="downloads" && overlay=="downloads" {
             menuX=cx;menuY=b.y
@@ -102,7 +103,10 @@ func dock() {
             symbol("down",cx,glyph.cy,dim*2/3,barInk)
         } else if id=="downloads" {itemIcon("Downloads",id,cx,base-dim/2,dim)}
         else if id=="trash" {trashIcon(cx,base-dim/2,dim)}
-        else {
+        else if let window=window {
+            gpu.drawMinimized(window,Box(cx-dim/2,base-dim,dim,dim))
+            gpu.icon(target.icon,cx+dim/3,base-dim/5,max(12,dim*2/5))
+        } else {
             gpu.icon(target.icon,cx,base-dim/2,dim)
         }
         if !on("noIndicators") && activeIDs.contains(id) { gpu.rect(Box(cx-2,bottom-8,4,4),0xffffff,2,0.92) }
@@ -139,8 +143,9 @@ func topBar() {
     button(logo){ popup("system") }
     if overlay=="system" { gpu.rect(logo,barInk,5,gpu.lightTop ? 0.1:0.2) }
     drawLogo(27,15,barInk)
-    let front = page.isEmpty || page=="files" ? "Finder" : app(page).name
-    let labels = isSticky(page) ? [front,"File","Edit","Font","Color","Window","Help"]:page=="preview" ? [front,"File","Edit","View","Photo","Window","Help"]:isTerminal(page) ? [front,"Shell","Edit","View","Window","Help"]:front=="Finder" ? ["Finder","File","Edit","View","Go","Window","Help"]:[front,"File","Edit","View","Window","Help"]
+    let front = outsideFront != nil ? outsideFront!.name:frontID=="files" ? "Finder" : app(frontID).name
+    let ownView=isEditor(page) || ["activity","imagecapture","iconpreview"].contains(page)
+    let labels = outsideFront != nil ? [front,"Window","Help"]:windowless ? [front,barApp=="terminal" ? "Shell":"File","Window","Help"]:isSticky(page) ? [front,"File","Edit","Font","Color","Window","Help"]:page=="preview" ? [front,"File","Edit","View","Photo","Window","Help"]:isTerminal(page) ? [front,"Shell","Edit","View","Window","Help"]:front=="Finder" ? ["Finder","File","Edit","View","Go","Window","Help"]:isEditor(page) ? [front,"File","Edit","Format","View","Window","Help"]:ownView ? [front,"File","Edit","View","Window","Help"]:[front,"File","Edit","Window","Help"]
     var x=logo.right
     for (i,label) in labels.enumerated() {
         let font:Typeface=i==0 ? .bold:.medium
@@ -164,7 +169,7 @@ func topBar() {
     let extra=(optionalModules+utilityModules).filter{visibleModules.contains($0) && offered($0)}.map{$0.rawValue}
     for title in (extra+barOrder+["Control Center"]).reversed() {
         if extra.contains(title) {
-            let span=title=="Battery" ? 80:title=="Weather" ? 75:35
+            let span=title=="Battery" ? 80:title=="Weather" ? weatherBarWidth:35
             if right-span>=x && utilityBar(title,Box(right-span,0,span,30)) {right-=span}
             continue
         }
@@ -249,6 +254,9 @@ func drawOverlay() {
     case "notificationChoice":notificationChoices();return
     case "notifications":notificationCenter();return
     case "overview","overviewApp":overviewChoices();return
+    case "apps":appSwitcher();return
+    case "front":drawMenu(current,outsideMenu(current) ?? appMenu(),minimum:200);return
+    case "Window" where outsideFront != nil:drawMenu(current,outsideMenu(current) ?? [],minimum:200);return
     case "notificationMenu":notificationMenu();return
     case "displayActions","displayPreview","displayArrange":displayOverlay(current);return
     case "networkSheet":networkSheet();return
@@ -271,14 +279,15 @@ func drawOverlay() {
     if captureOverlay(current) || cameraOverlay(current) || previewOverlay(current) || iconOverlay(current) || activityOverlay(current) || windowMenu(current) {return}
     if current=="alertSounds" {alertSoundMenu();return}
     if let items=stickyMenu(current) {drawMenu(current,items);return}
+    if let items=windowlessMenu(current) {drawMenu(current,items,minimum:200);return}
     var rows:[String]
     switch current {
     case "system": rows=["About This Computer","-","System Settings…","App Store…","-","Recent Items","-","Ask Pacific AI…","Force Quit…","-","Sleep","Restart…","Shut Down…","-","Lock Screen","Log Out "+user+"…"]
-    case "front": rows=["About "+(page.isEmpty ? "Finder":app(page).name),"-","Settings…","-","Hide","Close Window"]
-        if isTerminal(page) {rows += ["-","Quit Terminal"]}
-    case "File": rows=isEditor(page) ? ["New","Open…","-","Save","Save As…","-","Close Window"]:["New Finder Window","New Tab","New Document","New Folder","-","Open","Get Info","Rename…","Duplicate","Quick Look","-","Move to Trash","Empty Trash…","-","Close Tab","Close Window"]
+    case "File" where !isEditor(page) && frontID != "files":rows=["Close"]
+    case "File": rows=isEditor(page) ? ["New","Open…","-","Close","Save","Save As…"]:["New Finder Window","New Folder","New Tab","New Document","-","Open","Get Info","Rename…","Duplicate","Quick Look","-","Move to Trash","Empty Trash…","-","Close Tab","Close Window"]
     case "item":drawMenu(current,fileMenu(chosenItem,contextFolder),minimum:chosenItem.isEmpty ? 201:204);return
-    case "dockItem":rows=dockMenu()
+    case "dockItem":drawMenu(current,dockEntries(),minimum:120);return
+    case "dockBar":drawMenu(current,dockBarMenu(),minimum:120);return
     case "sort":rows=sortFields
     case "groupBy":rows=["None","Kind","Application","Tags"]
     case "share":rows=["Copy Name","Copy Path","AirDrop"]
@@ -294,9 +303,12 @@ func drawOverlay() {
     case "Edit" where (page=="files" || page.isEmpty) && !searchTyping:drawMenu(current,finderEditMenu()+[.divider,symbolsItem]);return
     case "Edit","contextEdit":rows=editRows
     case "View": rows=isEditor(page) ? ["Larger","Smaller","Actual Size"]:!page.isEmpty && app(page).name != "Finder" ? ["Light","Dark","-","Show Desktop"]:["as Icons","as List","as Columns","as Gallery","-","Show View Options",showPreview ? "Hide Preview":"Show Preview","Customize Toolbar…","-","Light","Dark","-","Show Desktop"]
-    case "Go": rows=["Go to Folder…","Connect to Server…","-","Home","Documents","Desktop","Downloads","Applications","Utilities","Non-Native Apps","Pictures","-","Linux Desktop…"]
-    case "Window": rows=["Minimize","Zoom","Show All Windows","-"]+(stack+stashed).map(windowTitle)
-    case "Help": rows=["Ask Pacific AI…","-","About This Computer","System Settings…"]
+    case "Go": rows=["Documents","Desktop","Downloads","Home","Pictures","Applications","Utilities","Non-Native Apps","-","Go to Folder…","Connect to Server…","-","Linux Desktop…"]
+    case "Window": rows=["Minimize","Zoom","Show All Windows","-","Bring All to Front"]+(menuWindows().isEmpty ? []:["-"])+menuWindows().map(windowTitle)
+    case "Format":
+        drawMenu(current,[MenuItem("Font",children:[MenuItem("Bold","⌘B"){editor.format(1)},MenuItem("Italic","⌘I"){editor.format(2)},MenuItem("Underline","⌘U"){editor.format(4)}])],minimum:160)
+        return
+    case "Help": rows=["Ask Pacific AI…","Check Desktop…","-","About This Computer","System Settings…"]
     case "desktop":drawMenu(current,desktopMenu(),minimum:206);return
     case "collections":rows=["All Collections"]+artwork.reduce(into:[String]()){if !$0.contains($1.group){$0.append($1.group)}}
     default: rows=[]
@@ -350,6 +362,7 @@ func activateMenu(_ menu:String,_ label:String) {
     case "System Settings…":openPage("settings")
     case "Lock Screen":lockScreen()
     case "Ask Pacific AI…":openPage("assistant")
+    case "Check Desktop…":checkDesktop()
     case "Change Wallpaper…":settingsPage("wallpaper")
     case "Desktop & Dock Settings…":settingsPage("dock")
     case "New Tab":newTab(folder)
@@ -367,10 +380,10 @@ func activateMenu(_ menu:String,_ label:String) {
     case "Save":saveEditor()
     case "Save As…":saveEditor(as:true)
     case "New Finder Window","Home":navigate("home")
-    case "Force Quit…" where isSticky(page):quitStickies()
-    case "Quit Terminal","Force Quit…" where isTerminal(page):quitTerminal()
-    case "Close Window","Force Quit…":closePage(page)
-    case "Minimize","Hide":closePage(page,true)
+    case "Force Quit…":quitApp(frontID)
+    case "Bring All to Front":activateApp(frontID)
+    case "Close Window","Close":closePage(page)
+    case "Minimize":closePage(page,true)
     case "Zoom":zoom(page)
     case "Light","Dark":dark=label=="Dark"
     case "Show Desktop":showDesktop()

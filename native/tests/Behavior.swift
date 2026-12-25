@@ -441,6 +441,9 @@ let finderMenuLayout=MenuLayout(screen:menuScreen,x:1279,y:710,width:201,
 precondition(finderMenuLayout.frame==Box(1075,464,201,252))
 let childMenu=MenuLayout(screen:menuScreen,x:0,y:660,width:170,heights:[22,22,22,22],parent:finderMenuLayout.frame)
 precondition(childMenu.frame.right==finderMenuLayout.frame.x+1 && childMenu.frame.bottom==716)
+let overDock=MenuLayout.overDock(center:640,top:640,width:200,heights:[22,11,22])
+let dockMenuFrame=MenuLayout(screen:menuScreen,x:overDock.x,y:overDock.y,width:200,heights:[22,11,22]).frame
+precondition(dockMenuFrame.cx==640 && dockMenuFrame.bottom==634)
 precondition(MenuLayout.next(-1,by:-1,enabled:[false,true,false])==1)
 precondition(MenuLayout.next(1,by:1,enabled:[false,true,false,true])==3)
 precondition(MenuLayout.next(0,by:1,enabled:[false,false]) == -1)

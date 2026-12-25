@@ -28,6 +28,7 @@ func cornerMotion(_ x:Int,_ y:Int) {
     }
     dirty()
 }
+func isAside(_ id:String)->Bool {desktopAside.contains(id) || staged.contains(id)}
 func forgetAside(_ id:String) {desktopAside.removeAll{$0==id}}
 /// Puts every window aside, and the second time brings the same ones back.
 func showDesktop() {
@@ -55,7 +56,7 @@ func showOverview(_ kind:String) {
 /// Minimized windows stay in the Dock, but those of one app are shown with it.
 func overviewWindows()->[String] {
     if overlay=="overviewApp" {
-        let front=appID(page.isEmpty ? stack.last ?? "files":page)
+        let front=frontID
         return (stashed+stack).filter{appID($0)==front && windowBox($0) != nil}
     }
     return (staged.filter{stashed.contains($0)}+stack).filter{windowBox($0) != nil}

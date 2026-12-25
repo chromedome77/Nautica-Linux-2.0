@@ -154,6 +154,7 @@ func isSticky(_ id:String)->Bool {id.hasPrefix("sticky-")}
 func isText(_ id:String)->Bool {isEditor(id) || isSticky(id)}
 func windowTitle(_ id:String)->String {
     if let s=stickies[id] {return s.note.title.isEmpty ? "New Note":gpu.fitted(s.note.title,240,13)}
+    if id=="files" {return folder=="home" ? user:NativeVolume.name(folder)}
     return editors[id]?.title ?? (isTerminal(id) ? terminalTitle(id):app(id).name)
 }
 private func restoreStickies()->Bool {
@@ -222,11 +223,7 @@ private func leaveStickies() {
     focusedSticky(page)
     overlay="";clearInput();dirty()
 }
-func hideStickies() {
-    let ids=stack.filter(isSticky)
-    stack.removeAll(where:isSticky);stashed+=ids
-    leaveStickies()
-}
+func hideStickies() {hideApp("stickies")}
 func quitStickies() {
     collectStickies()
     for id in stickyOrder {frames[id]=nil}
@@ -290,7 +287,6 @@ func stickyMenu(_ name:String)->[MenuItem]? {
     let delete=MenuItem("Delete Note…","⌘W"){deleteSticky(id)}
     let new=MenuItem("New Note","⌘N",action:newSticky)
     switch name {
-    case "front":return [MenuItem("Hide Stickies",action:hideStickies),MenuItem("Quit Stickies","⌘Q",action:quitStickies)]
     case "File":return [new,.divider,MenuItem("Export Text…","⇧⌘S"){exportSticky(id)},.divider,delete]
     case "Font":
         let range=s.editor.buffer.selection,styles=s.editor.buffer.styles
@@ -312,7 +308,7 @@ func stickyMenu(_ name:String)->[MenuItem]? {
                   MenuItem(s.note.collapsed ? "Expand":"Collapse"){s.collapse()},.divider]
         rows += looks
         rows += [usual,.divider]
-        rows += (stack+stashed).map{key in MenuItem(windowTitle(key),checked:key==id){openPage(key)}}
+        rows += menuWindows().map{key in MenuItem(windowTitle(key),checked:key==id){openPage(key)}}
         return rows
     case "sticky":
         let edit=s.note.collapsed ? []:commandMenu("contextEdit",["Cut","Copy","Paste"])+[symbolsItem,.divider]
