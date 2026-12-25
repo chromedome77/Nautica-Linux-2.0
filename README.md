@@ -2,7 +2,7 @@
 
 Pacific-Native is a Swift desktop for Arch Linux x86_64. It starts its own Wayland session with Labwc. It can also run in a window while you keep another desktop open.
 
-[Installation and recovery](docs/Native-install.md) · [Desktop guide](native/README.md) · [Component coverage](docs/Native-components.md) · [Update review](native/updates/README.md)
+[Structure and goals](docs/Pacific-OS.md) · [Installation and recovery](docs/Native-install.md) · [Desktop guide](native/README.md) · [Component coverage](docs/Native-components.md) · [Update review](native/updates/README.md)
 
 ## Try it
 
