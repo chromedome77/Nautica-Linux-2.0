@@ -41,7 +41,7 @@ flowchart TB
 | Shared Swift controls, geometry and models | `native/Kit` |
 | Login screen, earlier desktop (Hybrid), test tools, list of changes | repository `pacific` |
 | Parts that replace NetworkManager and BlueZ | this repository, branch `bridges` |
-| FreeBSD | this repository, branch `freebsd` |
+| FreeBSD | repository `pacific`, branch `pacific-freebsd` |
 
 ## 2. Proposal: Pacific on FreeBSD
 
@@ -99,7 +99,7 @@ flowchart LR
 | Beside another system | only free space, with an EFI partition of its own | the other system's partitions stay as they are. Shrinking them isn't offered |
 | If something fails | LightDM and Xfce stay installed | Native hasn't run on a real graphics card there yet |
 
-**State:** the USB image with Native in a window and the login screen work in a virtual machine. The installer is being written and has never run. Nothing has been tried on a real computer. Until the FreeBSD services exist, these are empty or without effect in Native: Activity Monitor, network, firewall, Bluetooth, sound, hardware, Software Update. Details: `docs/STATUS.md` on the branch `freebsd`.
+**State:** the USB image with Native in a window and the login screen work in a virtual machine. The installer is being written and has never run. Nothing has been tried on a real computer. Until the FreeBSD services exist, these are empty or without effect in Native: Activity Monitor, network, firewall, Bluetooth, sound, hardware, Software Update. Details: `docs/STATUS.md` in the repository `pacific`, branch `pacific-freebsd`.
 
 ## 3. Goals
 
