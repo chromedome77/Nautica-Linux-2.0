@@ -5,7 +5,7 @@ import PacificNativeKit
 let volume=NativeVolume("/run/native-data")
 var artKeys=[String]()
 let accentNames=["blue","purple","pink","red","orange","yellow","green","slate"]
-private let inputRanges=["terminalFont":12...28,"keyRate":5...60,"keyDelay":150...1000,"clickDelay":200...800]
+private let inputRanges=["terminalFont":9...28,"keyRate":5...60,"keyDelay":150...1000,"clickDelay":200...800]
 private let toggles=["logoStill","aiNoFacts","aiForgets","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","noTagTint","rightLabel","noPreview","background","itemInfo","captureNoThumb","captureForget"]
 
 // Save explicit changes only. An inherited value stays linked to Hybrid until

@@ -9,6 +9,7 @@ import tempfile
 import termios
 import time
 import unittest
+import unittest.mock
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -79,6 +80,45 @@ class Terminal(unittest.TestCase):
                 if child.poll() is None:
                     child.kill()
                     child.wait()
+
+    def test_prompt_tells_what_runs(self):
+        """The window's title and the question before closing go by these marks."""
+        child,fd=spawn_pty(self.home)
+        try:
+            output=b""
+            for line,end in ((b"/usr/bin/true  'a b'; :\n",b"133;C;true\x07"),(b"cd /usr\n",b"]2;usr\x07"),(b"exit\n",b"133;C;exit\x07")):
+                os.write(fd,line)
+                until=time.monotonic()+5
+                while end not in output and time.monotonic()<until and select.select([fd],[],[],1)[0]:
+                    output+=os.read(fd,4096)
+                self.assertIn(end,output)
+            self.assertIn(b"]133;A\x07",output)
+        finally:
+            os.close(fd)
+            child.kill()
+            child.wait()
+
+    def test_every_window_gets_a_shell(self):
+        session=Sessions()
+        made=[]
+        def shell(home):
+            child=unittest.mock.Mock(poll=lambda:None)
+            made.append(child)
+            return child,os.open("/dev/null",os.O_RDONLY)
+        def ask():
+            left,right=socket.socketpair(type=socket.SOCK_SEQPACKET)
+            with left,right:
+                left.send(b"shell")
+                session.handle(right)
+                data,fds,_,_=socket.recv_fds(left,32,1)
+                for fd in fds: os.close(fd)
+                return data
+        with patch.dict(os.environ,HOME=str(self.home)),patch("terminal_service.spawn_pty",shell):
+            self.assertEqual({ask() for _ in range(16)},{b"pty"})
+            self.assertEqual(ask(),b"full")
+            made[4].poll=lambda:0
+            self.assertEqual(ask(),b"pty")
+        self.assertEqual((len(made),len(session.shells)),(17,16))
 
     def test_different_libc_requires_refresh(self):
         (self.root/"manifest.json").write_text('{"glibc":"other"}')

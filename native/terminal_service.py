@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import termios
 import threading
+import time
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -22,11 +23,19 @@ from app_service import trusted
 from toolchain import environment, prefix, build
 
 
+# Marks around every command, as shells tell terminals (OSC 133): the prompt begins (A), a command begins (C) with its
+# program's name. The window's title and the question before closing go by them. OSC 2 is the title, the folder's name.
+PROMPT = r"\[\e]133;A\a\e]2;\W\a\]\[\e[1;36m\]\w\[\e[0m\] \$ "
+BEFORE = ("$(c=$(HISTTIMEFORMAT= builtin history 1); c=${c#*[0-9]  }; c=${c%%[[:space:]]*}; c=${c##*/}; "
+          r"""printf '\033]133;C;%s\007' "${c//[^[:alnum:]._+-]/}")""")
+SHELLS = 16
+
+
 def account_env(home):
     user = pwd.getpwuid(os.getuid()).pw_name
     return dict(HOME=str(home), USER=user, LOGNAME=user, LANG="C.UTF-8", TERM="xterm-256color",
                 COLORTERM="truecolor", TERM_PROGRAM="Pacific-Native",
-                PS1=r"\[\e[1;36m\]\w\[\e[0m\] \$ ", **environment(home))
+                PS1=PROMPT, PS0=BEFORE, **environment(home))
 
 
 def spawn_pty(home):
@@ -34,7 +43,7 @@ def spawn_pty(home):
         build(home)
     master, slave = os.openpty()
     try:
-        termios.tcsetwinsize(slave, (30, 100))
+        termios.tcsetwinsize(slave, (24, 80))
         env = account_env(home)
         # Claim the slave after setsid so job control and ^C work. Avoid
         # preexec_fn in the multithreaded desktop supervisor.
@@ -51,7 +60,7 @@ def spawn_pty(home):
 
 class Sessions:
     def __init__(self):
-        self.shell = self.desktop = None
+        self.shells, self.desktop = [], None
 
     def handle(self, client):
         client.settimeout(1)
@@ -73,10 +82,12 @@ class Sessions:
                                             stderr=subprocess.DEVNULL, start_new_session=True)
             client.send(b"started")
         elif op == b"shell":
-            if self.shell and self.shell.poll() is None:
-                client.send(b"running")
+            self.shells = [shell for shell in self.shells if shell.poll() is None]
+            if len(self.shells) >= SHELLS:
+                client.send(b"full")
                 return
-            self.shell, master = spawn_pty(Path.home())
+            shell, master = spawn_pty(Path.home())
+            self.shells.append(shell)
             try:
                 socket.send_fds(client, [b"pty"], [master])
             finally:
@@ -86,7 +97,7 @@ class Sessions:
 
     def serve(self, listener, stopped):
         while not stopped.is_set():
-            for proc in (self.shell, self.desktop):
+            for proc in (*self.shells, self.desktop):
                 if proc:
                     proc.poll()
             try:
@@ -100,13 +111,16 @@ class Sessions:
                     pass
         # The last master closes with Swift. GNOME is a separate desktop
         # window and may outlive the terminal that opened it.
-        if self.shell and self.shell.poll() is None:
-            self.shell.terminate()
+        left = [shell for shell in self.shells if shell.poll() is None]
+        for shell in left:
+            shell.terminate()
+        until = time.monotonic()+.5
+        for shell in left:
             try:
-                self.shell.wait(timeout=.5)
+                shell.wait(timeout=max(0, until-time.monotonic()))
             except subprocess.TimeoutExpired:
-                self.shell.kill()
-                self.shell.wait()
+                shell.kill()
+                shell.wait()
 
 
 @contextmanager

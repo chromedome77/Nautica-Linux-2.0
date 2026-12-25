@@ -39,7 +39,17 @@ typedef struct {
     uint32_t chars[6];
     int foreground, background, bold, underline, width;
 } TerminalCell;
-int terminal_request(int desktop);
+// Every call is about the window chosen with terminal_select, or the one that was opened last.
+enum { TERMINALS=16 };
+int terminal_open(int rows, int cols);
+int terminal_select(int window);
+int terminal_gnome(void);
+void terminal_light(int on);
+int terminal_busy(void);
+const char *terminal_title(void);
+const char *terminal_program(void);
+void terminal_say(const char *text);
+void terminal_clear(void);
 void terminal_close(void);
 int terminal_running(void);
 void terminal_size(int rows, int cols);
@@ -51,5 +61,6 @@ int terminal_history(void);
 int terminal_cursor(void);
 TerminalCell terminal_cell(int row, int col);
 struct pollfd;
+// Both take 1+2*TERMINALS entries.
 void terminal_watch(struct pollfd *fds);
 void terminal_dispatch(struct pollfd *fds);

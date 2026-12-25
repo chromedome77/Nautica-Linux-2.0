@@ -41,7 +41,7 @@ func drawWindow(_ id:String) {
     let radius=tiled ? 0 : id=="about" ? 20:id=="math" ? Metric.calcRadius:id=="preview" ? PreviewLayout.corner:Metric.windowRadius
     if !tiled {shadow(b,radius)}
     button(b){focusField=""}
-    button(Box(b.x,b.y,b.w,isEditor(id) ? 34:id=="preview" ? PreviewLayout.bar:Metric.titleUnified)){
+    button(Box(b.x,b.y,b.w,isEditor(id) || isTerminal(id) ? Metric.titleHeight:id=="preview" ? PreviewLayout.bar:Metric.titleUnified)){
         if !tiled {drag=(id,pointerX-b.x,pointerY-b.y)}
     }
     gpu.clipped(b) {
@@ -65,7 +65,7 @@ func drawWindow(_ id:String) {
             if id=="preview" {previewWindow(b)}
             if id=="player" {playerWindow(b)}
             if id=="care" {careWindow(b)}
-            if id=="terminal" {terminalWindow(b)}
+            if isTerminal(id) {terminalWindow(id,b)}
             if id=="activity" {activityWindow(b)}
             if id=="assistant" {assistantWindow(b)}
             if id=="iconpreview" {iconPreview(b)}

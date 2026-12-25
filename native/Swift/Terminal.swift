@@ -1,26 +1,102 @@
 import Glibc
 import PacificNativeKit
 
-private enum Phase { case idle, starting, running, finished }
-private var phase=Phase.idle
-private var initialCommand=""
-private var grid=Box(0,0,0,0),columns=100,rows=30
-private var anchor:Int?,end:Int?
-var terminalSelecting=false
-private var terminalFont:Int {Int(prefs["terminalFont"] ?? "") ?? 16}
-private var advance:Int {max(7,(terminalFont*6+5)/10)}
-private var pitch:Int {terminalFont+5}
-private var selection:ClosedRange<Int>? {
-    guard let a=anchor,let b=end else {return nil}
-    return min(a,b)...max(a,b)
+// Terminal windows as on a Mac: each opens straight into a shell of its own, 80 by 24 characters.
+// Terminal.c keeps the shells and their screens by number; the window "terminal-3" shows number 3.
+private enum Phase { case starting, running, finished }
+private struct Shell {
+    var phase=Phase.starting,command=""
+    var grid=Box(0,0,0,0),columns=80,rows=24
+    var anchor:Int?,end:Int?
+    var selection:ClosedRange<Int>? {
+        guard let a=anchor,let b=end else {return nil}
+        return min(a,b)...max(a,b)
+    }
 }
-private func clearSelection() {anchor=nil;end=nil;terminalSelecting=false}
+private var shells=[String:Shell]()
+var terminalSelecting=false
+private let usualFont=13
+private var terminalFont:Int {Int(prefs["terminalFont"] ?? "") ?? usualFont}
+private var advance:Int {max(5,(terminalFont*6+5)/10)}
+private var pitch:Int {terminalFont+3}
+/// Room around the characters.
+private let edge=5
+private var paper:Int {dark ? 0x1b1b1f:0xffffff}
+
+func isTerminal(_ id:String)->Bool {shells[id] != nil}
+var frontTerminal:String? {stack.last(where:isTerminal) ?? stashed.last(where:isTerminal)}
+/// The calls to Terminal.c that follow are about this window.
+@discardableResult private func use(_ id:String)->Bool {
+    terminal_light(dark ? 0:1)
+    return terminal_select(Int32(id.split(separator:"-").last.flatMap{Int($0)} ?? -1)) != 0
+}
+private func clearSelection() {shells[page]?.anchor=nil;shells[page]?.end=nil;terminalSelecting=false}
+private func frame(_ columns:Int,_ rows:Int)->(w:Int,h:Int) {(columns*advance+2*edge,Metric.titleHeight+rows*pitch+2*edge)}
+
+/// A new window, a little below the one in front. The command is typed into its shell.
+func newTerminal(_ command:String="") {
+    let number=terminal_open(24,80)
+    guard number>=0 else {complain(shells.count>=16 ? "Close a Terminal window before opening another.":"Terminal service unavailable.");return}
+    let id="terminal-"+String(number),size=frame(80,24)
+    let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
+    var place=Box(work.cx-size.w/2,work.cy-size.h/2,size.w,size.h)
+    if let front=frontTerminal,let old=frames[front] {
+        let next=Box(old.x+22,old.y+22,size.w,size.h)
+        place=next.right<work.right && next.bottom<work.bottom ? next:Box(work.x+22,work.y+22,size.w,size.h)
+    }
+    frames[id]=DesktopLayout.constrained(place,to:work);customSize[id]=place;placed.insert(id)
+    shells[id]=Shell(command:command)
+    openPage(id)
+}
+/// What the title bar and the Window menu say: the folder or what a program calls itself, the program, and the size.
+func terminalTitle(_ id:String)->String {
+    guard let shell=shells[id],use(id) else {return "Terminal"}
+    let title=String(cString:terminal_title()),program=String(cString:terminal_program())
+    let folder=title.isEmpty || title=="~" ? user:title
+    return folder+" — "+(program.isEmpty ? "bash":program)+" — \(shell.columns)×\(shell.rows)"
+}
+/// Closes the window, or asks first while a program runs in it. Returns whether it is closed.
+func closeTerminal(_ id:String,_ then:@escaping ()->Void)->Bool {
+    guard use(id) else {return true}
+    if terminal_busy() != 0 {
+        openPage(id)
+        let program=String(cString:terminal_program())
+        ask("Do you want to terminate running processes in this window?",
+            "Closing this window will terminate the running process"+(program.isEmpty ? ".":": "+program+"."),icon:"terminal",["Terminate","Cancel"]) { answer,_ in
+            let more=quitting
+            quitting=false
+            guard answer==0 else {return}
+            dropTerminal(id);then()
+            if more {quitTerminal()}
+        }
+        return false
+    }
+    dropTerminal(id)
+    return true
+}
+private func dropTerminal(_ id:String) {
+    if use(id) {terminal_close()}
+    shells[id]=nil;terminalSelecting=false
+}
+private var quitting=false
+/// Closes one window after the other. A question on the way holds it up, and Cancel ends it.
+func quitTerminal() {
+    quitting=true
+    while let id=frontTerminal {
+        closePage(id)
+        if isTerminal(id) {return}
+    }
+    quitting=false
+}
+func endTerminals() {for id in Array(shells.keys) {dropTerminal(id)}}
+
 func terminalPoint(_ x:Int,_ y:Int) {
-    let column=max(0,min(columns-1,(x-grid.x)/advance))
-    let row=max(0,min(rows-1,(y-grid.y)/pitch))
-    let cell=row*columns+column
-    if anchor==nil {anchor=cell}
-    end=cell
+    guard let shell=shells[page] else {return}
+    let column=max(0,min(shell.columns-1,(x-shell.grid.x)/advance))
+    let row=max(0,min(shell.rows-1,(y-shell.grid.y)/pitch))
+    let cell=row*shell.columns+column
+    if shell.anchor==nil {shells[page]?.anchor=cell}
+    shells[page]?.end=cell
     dirty()
 }
 private func characters(_ cell:TerminalCell)->String {
@@ -33,7 +109,8 @@ private func characters(_ cell:TerminalCell)->String {
     return text
 }
 private func copySelection() {
-    guard let range=selection else {return}
+    guard let shell=shells[page],let range=shell.selection,use(page) else {return}
+    let columns=shell.columns
     var result="",line=""
     for i in range {
         let cell=terminal_cell(Int32(i/columns),Int32(i%columns))
@@ -47,69 +124,74 @@ private func copySelection() {
     }
     pasteboard=result
 }
+private func pasteText() {
+    clearSelection();use(page)
+    if terminal_paste(pasteboard)==0 {complain("Paste unavailable or selection too large.")}
+}
+func terminalPaste(_ text:String)->Bool {use(page) && terminal_paste(text) != 0}
+private func selectAll() {
+    guard let shell=shells[page] else {return}
+    shells[page]?.anchor=0;shells[page]?.end=shell.columns*shell.rows-1
+}
+private func clearScreen() {clearSelection();use(page);terminal_clear()}
+private func fontSize(_ size:Int) {
+    prefs["terminalFont"]=String(min(28,max(9,size)))
+    // As on a Mac the window grows with its characters, and keeps the number of them.
+    let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
+    for (id,shell) in shells where !expanded.contains(id) {
+        guard let old=frames[id] else {continue}
+        let size=frame(shell.columns,shell.rows),next=DesktopLayout.constrained(Box(old.x,old.y,size.w,size.h),to:work)
+        frames[id]=next;customSize[id]=next
+    }
+    dirty()
+}
+private var running:Bool {shells[page]?.phase == .running}
 func terminalMenu()->[MenuItem] {
-    [MenuItem("Copy","⌘C",enabled:selection != nil){copySelection()},MenuItem("Paste","⌘V",enabled:phase == .running && !pasteboard.isEmpty){
-        clearSelection()
-        if terminal_paste(pasteboard)==0 {complain("Paste unavailable or selection too large.")}
-    },.divider,MenuItem("Bigger","⌘+"){_=terminalShortcut(43,0)},MenuItem("Smaller","⌘−"){_=terminalShortcut(45,0)},.divider,symbolsItem]
+    [MenuItem("Copy","⌘C",enabled:shells[page]?.selection != nil,action:copySelection),MenuItem("Paste","⌘V",enabled:running && !pasteboard.isEmpty,action:pasteText),
+     MenuItem("Select All","⌘A",action:selectAll),.divider,MenuItem("Clear to Start","⌘K",enabled:running,action:clearScreen),.divider,symbolsItem]
+}
+func shellMenu()->[MenuItem] {
+    [MenuItem("New Window","⌘N"){newTerminal()},MenuItem("New Window with Claude"){newTerminal("claude")},MenuItem("New Window with Codex"){newTerminal("codex")},.divider,
+     MenuItem("Isolated Bash"){select(App("shell","Isolated Bash","terminal"))},MenuItem("Linux Desktop"){openGnome()},.divider,
+     MenuItem("Close Window","⌘W"){closePage(page)}]
+}
+func terminalViewMenu()->[MenuItem] {
+    [MenuItem("Default Font Size","⌘0"){fontSize(usualFont)},MenuItem("Bigger","⌘+"){fontSize(terminalFont+1)},MenuItem("Smaller","⌘−"){fontSize(terminalFont-1)},.divider,
+     MenuItem("Scroll to Top","⌘↖"){scrollTerminal(Int(use(page) ? terminal_history():0))},MenuItem("Scroll to Bottom","⌘↘"){scrollTerminal(-1_000_000)}]
 }
 func scrollTerminal(_ delta:Int) {
-    clearSelection()
+    clearSelection();use(page)
     _=terminal_scroll(Int32(delta))
     dirty()
 }
-func askGnome() {
-    pending=App("gnome","Linux Desktop","terminal")
-    dirty()
-}
 func openGnome() {
-    message=terminal_request(1)==0 ? "Linux desktop service unavailable.":"Starting GNOME…"
+    message=terminal_gnome()==0 ? "Linux desktop service unavailable.":"Starting GNOME…"
     dirty()
 }
-func startTerminal(_ cmd:String="") {
-    guard phase != .running && phase != .starting else {return}
-    terminal_close()
-    clearSelection()
-    phase = .idle
-    if terminal_request(0)==0 {complain("Terminal service unavailable.");return}
-    initialCommand=cmd
-    phase = .starting
-    dirty()
-}
-func endTerminal() {
-    clearSelection()
-    terminal_close()
-    initialCommand=""
-    phase = .idle
-}
-func terminalReply(_ desktop:Int,_ status:Int) {
-    if desktop==1 {
+func terminalReply(_ number:Int,_ status:Int) {
+    if number<0 {
         message=status==1 ? "":status==2 ? "GNOME is open in a separate window.":"Check GNOME Shell, Terminal, Files and Firefox."
         return
     }
+    let id="terminal-"+String(number)
+    guard let shell=shells[id],use(id) else {return}
     switch status {
     case 1:
-        phase = .running
-        if !initialCommand.isEmpty {
-            _=terminal_paste(initialCommand)
+        shells[id]?.phase = .running
+        if !shell.command.isEmpty {
+            _=terminal_paste(shell.command)
             terminal_key(0xff0d,0,0)
         }
-    case 3:phase = .finished
+    case 3:shells[id]?.phase = .finished
     default:
-        phase = .idle
-        message=status==2 ? "The last shell is still closing. Try again.":"Run pacific-native tools to refresh the CLI runtime."
+        shells[id]?.phase = .finished
+        terminal_say("The shell could not be started. Run “pacific-native tools” to refresh the CLI runtime.\r\n")
     }
-    initialCommand=""
 }
 func terminalKey(_ key:Int32,_ scalar:Int32) {
-    if phase == .idle || phase == .finished {
-        if key==0xff0d {startTerminal()}
-        else if key==0xff1b {closePage("terminal")}
-        return
-    }
-    guard phase == .running else {return}
+    guard running,use(page) else {return}
     if shift_pressed() != 0 && (key==0xff55 || key==0xff56) {
-        scrollTerminal((key==0xff55 ? 1 : -1)*(rows-1))
+        scrollTerminal((key==0xff55 ? 1 : -1)*((shells[page]?.rows ?? 24)-1))
         return
     }
     clearSelection()
@@ -121,52 +203,45 @@ func terminalShortcut(_ key:Int32,_ scalar:Int32)->Bool {
     let command=modifiers&8 != 0
     if command || modifiers&1 != 0 {
         if key==99 {copySelection();return true}
-        if key==118 {
-            clearSelection()
-            if terminal_paste(pasteboard)==0 {complain("Paste unavailable or selection too large.")}
-            dirty()
-            return true
-        }
+        if key==118 {pasteText();dirty();return true}
     }
-    if [43,61,45,48].contains(key) {
-        let size=key==48 ? 16:terminalFont+(key==45 ? -1:1)
-        prefs["terminalFont"]=String(min(28,max(12,size)))
+    if command {
+        switch key {
+        case 97:selectAll()
+        case 107:clearScreen()
+        case 110:newTerminal()
+        case 113:quitTerminal()
+        case 0xff50:scrollTerminal(Int(use(page) ? terminal_history():0))
+        case 0xff57:scrollTerminal(-1_000_000)
+        case 43,61:fontSize(terminalFont+1)
+        case 45:fontSize(terminalFont-1)
+        case 48:fontSize(usualFont)
+        default:return false
+        }
         dirty()
         return true
     }
-    if command || key==32 || phase != .running {return false}
+    if [43,61,45].contains(key) {fontSize(terminalFont+(key==45 ? -1:1));return true}
+    if key==32 || !running {return false}
     terminalKey(key,scalar)
     return true
 }
 
-private func drawGrid(_ body:Box) {
+private func drawGrid(_ id:String,_ body:Box) {
+    guard var shell=shells[id] else {return}
     let size=terminalFont,cw=advance,ch=pitch
-    let cols=max(4,min(480,(body.w-32)/cw)),lines=max(2,min(200,(body.h-16)/ch))
-    if columns != cols || rows != lines {clearSelection()}
-    columns=cols;rows=lines
-    grid=Box(body.cx-cols*cw/2,body.cy-lines*ch/2,cols*cw,lines*ch)
+    let cols=max(4,min(480,(body.w-2*edge)/cw)),lines=max(2,min(200,(body.h-2*edge)/ch))
+    if shell.columns != cols || shell.rows != lines {shell.anchor=nil;shell.end=nil}
+    shell.columns=cols;shell.rows=lines
+    shell.grid=Box(body.x+edge,body.y+edge,cols*cw,lines*ch)
+    shells[id]=shell
     terminal_size(Int32(lines),Int32(cols))
-    if phase == .idle || phase == .starting {
-        let y=body.cy
-        gpu.icon("terminal",body.cx,y-83,64)
-        gpu.text(phase == .starting ? "Starting shell…":"Pacific Terminal",body.cx,y-19,24,0xf2f5ff,true,center:true)
-        gpu.text("Run commands with your Linux account, files and network.",body.cx,y+17,15,0xb4bfd3,center:true)
-        if phase == .idle {
-            for (i,label) in ["Open Shell","Codex","Claude"].enumerated() {
-                let buttonBox=Box(body.cx-192+132*i,y+51,120,39)
-                let over=button(buttonBox) {startTerminal(["","codex","claude"][i])}
-                gpu.rect(buttonBox,i==0 ? 0x286de4:0x2a3345,9)
-                if over {gpu.rect(buttonBox,0xffffff,9,0.14)}
-                gpu.text(label,buttonBox.cx,buttonBox.cy,15,0xffffff,true,center:true)
-            }
-        }
-        return
-    }
     button(body){
         clearSelection();terminalSelecting=true
         terminalPoint(pointerX,pointerY)
     }
-    let cursor=Int(terminal_cursor()),range=selection
+    let grid=shell.grid,cursor=Int(terminal_cursor()),range=shell.selection
+    let inFront=page==id && overlay.isEmpty && pending==nil && !asking
     for r in 0..<lines {
         let top=grid.y+r*ch
         var c=0
@@ -174,56 +249,36 @@ private func drawGrid(_ body:Box) {
             let i=r*cols+c
             let cell=terminal_cell(Int32(r),Int32(c))
             let x=grid.x+c*cw,w=max(1,Int(cell.width))*cw
-            let selected=range?.contains(i)==true
-            let bg=selected ? 0x385883:Int(cell.background)
-            if bg != 0x10141d {gpu.rect(Box(x,top,w,ch),bg)}
-            let fg=selected ? 0xffffff:Int(cell.foreground)
+            let bg=range?.contains(i)==true ? (dark ? 0x3f638b:0xb3d7ff):Int(cell.background)
+            if bg != paper {gpu.rect(Box(x,top,w,ch),bg)}
+            // A block, as on a Mac: filled in the window that takes the keys, an outline in the others.
+            if i==cursor {
+                if inFront {gpu.rect(Box(x,top,w,ch),0x8a8a92)} else {gpu.outline(Box(x,top,w,ch),0,0x8a8a92)}
+            }
+            let fg=Int(cell.foreground)
             if cell.chars.0>32 {
                 let text=cell.chars.1==0 ? String(Unicode.Scalar(cell.chars.0) ?? "?"):characters(cell)
                 gpu.text(text,x,top+ch/2,size,fg,face:cell.bold != 0 ? .monoBold:.mono)
             }
             if cell.underline != 0 {gpu.rect(Box(x,top+ch-2,w,1),fg)}
-            if i==cursor {
-                if page=="terminal" && overlay.isEmpty && pending==nil {
-                    gpu.rect(Box(x,top+1,2,ch-2),0x8edbff)
-                } else {gpu.outline(Box(x,top+1,cw,ch-2),1,0x8293ab)}
-            }
             c+=max(1,Int(cell.width))
         }
     }
     let offset=Int(terminal_scroll(0)),total=Int(terminal_history())
     if offset>0 {
         let h=max(30,grid.h*lines/(lines+total))
-        gpu.rect(Box(body.right-8,grid.y+(grid.h-h)*(total-offset)/max(1,total),4,h),0x8598b3,2)
+        gpu.rect(Box(body.right-9,grid.y+(grid.h-h)*(total-offset)/max(1,total),6,h),0x8a8a92,3,0.8)
     }
 }
-func terminalWindow(_ b:Box) {
-    let radius=expanded.contains("terminal") ? 0:Metric.windowRadius
-    gpu.rect(b,0x10141d,radius)
-    gpu.clipped(b.child(0,0,b.w,52)){gpu.rect(b,panel,radius)}
-    gpu.rect(b.child(0,51,b.w,1),stroke)
-    gpu.text("Terminal",b.x+94,b.y+26,16,ink,true)
-    if b.w>=780 {
-        gpu.text("Pacific Native",b.x+178,b.y+27,13,muted)
-    }
-    smallButton(b.child(b.w-277,11,119,30),"Isolated Bash…"){select(App("shell","Isolated Bash","terminal"))}
-    smallButton(b.child(b.w-147,11,131,30),"GNOME Desktop…"){askGnome()}
-    let body=b.child(1,52,b.w-2,b.h-86)
-    gpu.clipped(body){drawGrid(body)}
-    let y=b.bottom-17
-    gpu.rect(b.child(1,b.h-34,b.w-2,1),0x263043)
-    let live=phase == .running
-    gpu.rect(Box(b.x+18,y-4,8,8),live ? 0x60dca6:0x8995ac,4)
-    gpu.text(live ? "Bash":phase == .finished ? "Session ended":"Terminal",b.x+34,y,13,0xdce4f4,true)
-    if phase == .finished {
-        smallButton(Box(b.x+150,y-12,112,24),"New Shell"){startTerminal()}
-    } else if live && b.w>740 {
-        gpu.text("Ctrl+Shift+C   Copy     Ctrl+Shift+V   Paste",b.x+94,y,12,0x97a6bf)
-    }
-    gpu.text("\(columns) × \(rows)",b.right-210,y,12,0xacb9d0,face:.mono)
-    for (i,label) in ["−","\(terminalFont)","+"].enumerated() {
-        let r=Box(b.right-114+i*33,y-12,32,24)
-        if button(r,{_=terminalShortcut([45,48,43][i],0)}) {gpu.rect(r,0x2c3546,5)}
-        gpu.text(label,r.cx,r.cy,i==1 ? 13:18,0xdce4f4,center:true)
-    }
+func terminalWindow(_ id:String,_ b:Box) {
+    let radius=expanded.contains(id) ? 0:Metric.windowRadius
+    guard use(id) else {return}
+    gpu.rect(b,paper,radius)
+    let bar=b.child(0,0,b.w,Metric.titleHeight)
+    gpu.clipped(bar){gpu.rect(b,panel,radius)}
+    gpu.paint(b.child(0,Metric.titleHeight-1,b.w,1),colors.line)
+    let body=b.child(0,Metric.titleHeight,b.w,b.h-Metric.titleHeight)
+    gpu.clipped(body){drawGrid(id,body)}
+    let front=page==id
+    gpu.text(gpu.fitted(terminalTitle(id),max(0,b.w-160),13,face:.semibold),b.cx,bar.cy,13,front ? ink:muted,center:true,face:.semibold)
 }

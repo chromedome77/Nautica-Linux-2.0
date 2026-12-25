@@ -160,6 +160,7 @@ func fileAction(_ label:String,_ key:String) {
     }
 }
 func quickLook(_ key:String) {
+    if overlay != "quick" {quickWhole=true}
     if localPhotos[key] != nil || imageID(key) != nil {quickKey=key;overlay="quick";dirty();return}
     guard let text=documentText(key) else {complain("No text preview available.");return}
     quickKey=key;quickScroll=0;quickRows=[]
@@ -178,11 +179,34 @@ func openPreviewItem() {
     if let i=imageID(quickKey) {pickedPhoto=i;album=artwork[i].group;openPage("pictures")}
     else {editDocument(quickKey)}
 }
+/// How far the Quick Look panel was dragged from the middle of the screen. It stays there for the next file.
+private var quickShift=(x:0,y:0),quickWhole=false
+/// The panel's frame. Its bar always stays within reach, also after the screen has become smaller.
+private func quickFrame(_ w:Int,_ h:Int)->Box {
+    let x=(width-w)/2,y=(height-h)/2,reach=160,bar=44
+    // Opened anew, it is all on the screen, wherever it was pushed before.
+    if quickWhole {
+        quickWhole=false
+        quickShift=(max(-x,min(x,quickShift.x)),max(min(0,Metric.barHeight-y),min(y,quickShift.y)))
+    }
+    return Box(max(reach-w,min(width-reach,x+quickShift.x)),max(min(y,Metric.barHeight),min(height-bar,y+quickShift.y)),w,h)
+}
+/// A drag from anywhere on the panel that isn't a button moves it.
+private func quickGrab(_ b:Box) {
+    button(b){
+        let x0=pointerX-b.x,y0=pointerY-b.y
+        slide={_ in
+            quickShift=(pointerX-x0-(width-b.w)/2,pointerY-y0-(height-b.h)/2)
+            let held=quickFrame(b.w,b.h)
+            quickShift=(held.x-(width-b.w)/2,held.y-(height-b.h)/2)
+        }
+    }
+}
 func quickView() {
     if let i=imageID(quickKey) ?? localPhotos[quickKey] {
         let w=min(width-62,920),h=min(height-78,656)
-        let b=Box((width-w)/2,(height-h)/2,w,h)
-        shadow(b,19);gpu.frost(b,19);gpu.paint(b,colors.menu,19);button(b){}
+        let b=quickFrame(w,h)
+        shadow(b,19);gpu.frost(b,19);gpu.paint(b,colors.menu,19);quickGrab(b)
         gpu.rect(b.child(14,13,16,16),muted,8)
         gpu.text("×",b.x+22,b.y+21,14,panel,center:true)
         button(b.child(8,7,29,29)){overlay=""}
@@ -192,10 +216,10 @@ func quickView() {
         return
     }
     let w=min(width-40,680),h=min(height-68,510)
-    let b=Box((width-w)/2,(height-h)/2,w,h)
+    let b=quickFrame(w,h)
     shadow(b,12)
     card(b,12,panel,stroke)
-    button(b){}
+    quickGrab(b)
     gpu.light(0,"on",b.x+20,b.y+22,12)
     button(b.child(10,12,20,20)){overlay=""}
     gpu.text(gpu.fitted(itemTitle(quickKey),w-248,14,face:.semibold),b.x+42,b.y+22,14,ink,true)

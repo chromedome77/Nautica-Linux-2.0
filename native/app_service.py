@@ -1,13 +1,8 @@
-"""Opt-in account applications. Never grant this broker to a guest."""
+"""Account applications: a fixed list, and those of Hybrid. They open without a question. Never grant this broker to a guest."""
 from dataclasses import dataclass
-import fcntl
-import hashlib
 import os
 from pathlib import Path
-import plistlib
 import pwd
-import re
-import secrets
 import shlex
 import stat
 import subprocess
@@ -34,14 +29,8 @@ class Profile:
     full: bool = False     # opens full screen, so that games see the display's own size
     tool: bool = False     # belongs into the Utilities folder
 
-    @property
-    def grant(self):
-        return " ".join((self.program,*self.part))
-
 
 HYBRID = "/usr/lib/pacific-shell/run.py"
-# Exceptions that a native app has replaced. A saved approval for one means nothing any more.
-RETIRED = frozenset(("hybrid-photoedit",))
 APPS = "/usr/lib/pacific-shell/pacificapps/"
 BOXED = frozenset(("steam",))
 QUICK = 5       # seconds: an app that fails this soon is tried once more with X11
@@ -119,10 +108,9 @@ def available(home, identifier, shared=None):
     return Path(trusted(profile.program))
 
 
-def bundle(home, destination=None):
-    """Pin all code and resources at consent. Launch only a matching private copy."""
+def bundle(home, destination):
+    """A private copy of all code and resources. Refuses files that somebody else could have changed."""
     root = home/"Applications/Citrix Desk.app"
-    digest = hashlib.sha256()
     budget = 192*1024*1024
     count = 0
 
@@ -148,78 +136,11 @@ def bundle(home, destination=None):
     for key in sorted(visit(root)):
         data = bounded_file(root/key, min(budget, 64*1024*1024))
         budget -= len(data)
-        digest.update(os.fsencode(key)+b"\0"+len(data).to_bytes(8,"big")+data)
-        if destination:
-            target = destination/"Citrix Desk.app"/key
-            target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            with target.open("xb") as fp:
-                fp.write(data)
-            target.chmod(0o700 if key == Path("Contents/Linux/Citrix Desk") else 0o600)
-    return digest.hexdigest()
-
-
-class Policy:
-    file, limit = "AppExceptions.plist", 8192
-
-    def __init__(self, home):
-        self.directory = home/".config/pacific-native"
-        self.path = self.directory/self.file
-
-    def valid(self, key, value):
-        if key not in PROFILES or not isinstance(value,str):
-            return False
-        return bool(re.fullmatch("[0-9a-f]{64}",value)) if key=="citrix" else value == PROFILES[key].grant
-
-    def check(self):
-        info = self.directory.lstat()
-        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-            raise PermissionError
-
-    def read(self):
-        try:
-            self.check()
-            info = self.path.lstat()
-            if info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_nlink != 1:
-                raise PermissionError
-            doc = plistlib.loads(bounded_file(self.path,self.limit),fmt=plistlib.FMT_BINARY)
-        except FileNotFoundError:
-            return {}
-        if not isinstance(doc,dict) or doc.get("Version") != 1 or not isinstance(doc.get("Allowed"),dict):
-            raise ValueError
-        allowed = {key:value for key,value in doc["Allowed"].items() if key not in RETIRED}
-        for key,value in allowed.items():
-            if not self.valid(key,value):
-                raise ValueError
-        return allowed
-
-    def set(self, identifier, grant):
-        self.directory.mkdir(mode=0o700,parents=True,exist_ok=True)
-        self.check()
-        fd = os.open(self.directory,os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
-        try:
-            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            allowed = self.read()
-            if grant is None:
-                allowed.pop(identifier,None)
-            else:
-                allowed[identifier] = grant
-            data = plistlib.dumps({"Version":1,"Allowed":allowed},fmt=plistlib.FMT_BINARY)
-            with tempfile.NamedTemporaryFile(dir=self.directory,delete=False) as tmp:
-                tmp.write(data)
-                tmp.flush()
-                os.fsync(tmp.fileno())
-            os.replace(tmp.name,self.path)
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-
-
-class SharedPolicy(Policy):
-    """Hybrid's apps, by launcher name. In a file of its own, so that an older Native can still read the other one."""
-    file, limit = "SharedApps.plist", 128*1024
-
-    def valid(self, key, value):
-        return len(key)<=200 and isinstance(value,str) and bool(re.fullmatch("[0-9a-f]{64}",value))
+        target = destination/"Citrix Desk.app"/key
+        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with target.open("xb") as fp:
+            fp.write(data)
+        target.chmod(0o700 if key == Path("Contents/Linux/Citrix Desk") else 0o600)
 
 
 def title(profile):
@@ -281,7 +202,7 @@ def command(identifier, program, runtime, home, shared=None, boxed=None):
     if identifier=="mpv":
         args.append("--player-operation-mode=pseudo-gui")
     if not boxed:
-        # The app's own window and nothing around it. It has the account's rights either way, as the question says.
+        # The app's own window and nothing around it. It has the account's rights either way.
         env = dict(PATH="/usr/bin",HOME=str(home),USER=user,LOGNAME=user,LANG="C.UTF-8",
                    XDG_RUNTIME_DIR=str(runtime),XDG_SESSION_TYPE="wayland",XDG_CURRENT_DESKTOP="PacificException",
                    XCURSOR_THEME="Pacific",XCURSOR_SIZE="24",WAYLAND_DISPLAY=display(),
@@ -305,13 +226,10 @@ def command(identifier, program, runtime, home, shared=None, boxed=None):
 class Controller:
     def __init__(self):
         self.home = Path.home()
-        self.policy = Policy(self.home)
-        self.shared_policy = SharedPolicy(self.home)
         self.shared = {}
         self.icons = None
         self.children = {}
         self.started = {}       # when, and what starts it with X11 if it fails at once
-        self.ticket = None
         self.next_launch = 0
 
     def open(self, folder):
@@ -321,14 +239,6 @@ class Controller:
 
     def look(self, icons=False):
         self.shared = shared_apps.scan(self.home,self.icons if icons else None)
-
-    def allowed(self, key):
-        """The approval that counts for this app as it is now, or None."""
-        app = self.shared.get(key)
-        if app:
-            grant = self.shared_policy.read().get(app.launcher)
-            return grant if grant == app.grant else None
-        return self.policy.read().get(key)
 
     def timeout(self):
         return 2 if self.children else None
@@ -369,7 +279,6 @@ class Controller:
 
     def close(self):
         # Only the private compositors we started. Never signal services by name.
-        self.ticket = None
         for child,folder in self.children.values():
             if child.poll() is None:
                 stop(child)
@@ -382,21 +291,17 @@ class Controller:
         if key in self.children:
             self.show(key)
             return "running"
-        self.next_launch = time.monotonic()+3
+        self.next_launch = time.monotonic()+.5
         shared = self.shared.get(key)
-        grant = self.allowed(key)
-        if grant is None:
-            raise PermissionError
         program = available(self.home,key,shared)
         folder = tempfile.TemporaryDirectory(prefix="pacific-app-",dir=os.environ["XDG_RUNTIME_DIR"])
         try:
             runtime = Path(folder.name)
             if key=="citrix":
-                if grant != bundle(self.home, runtime):
-                    return "changed"
+                bundle(self.home,runtime)
                 program = runtime/PROFILES[key].program
             args,env = command(key,program,runtime,self.home,shared)
-            if stopped() or self.allowed(key) != grant:
+            if stopped():
                 raise PermissionError
             self.children[key] = self.spawn(args,env,runtime),folder
             again = None if needs_box(key,shared) else (*command(key,program,runtime,self.home,shared,True),runtime)
@@ -408,20 +313,18 @@ class Controller:
             if key not in self.children:
                 folder.cleanup()
 
-    def status(self, result, nonce=""):
-        allowed = self.policy.read()
-        rows = [result+"\t"+nonce]
+    def status(self, result):
+        rows = [result]
         for key,profile in PROFILES.items():
             try:
                 available(self.home,key)
-                state = "yes" if key in allowed else "no"
+                state = "yes"
             except OSError:
-                state = "missing-allowed" if key in allowed else "missing"
+                state = "missing"
             rows.append("\t".join((key,profile.name,state,"Swift" if profile.swift else "Pacific" if profile.part else "Linux",
                                    str(int(key in self.children)),str(int(profile.tool)))))
-        allowed = self.shared_policy.read()
         for key,app in self.shared.items():
-            rows.append("\t".join((key,app.name,"yes" if allowed.get(app.launcher) == app.grant else "no","Hybrid Swift" if app.native else "Hybrid",
+            rows.append("\t".join((key,app.name,"yes","Hybrid Swift" if app.native else "Hybrid",
                                    str(int(key in self.children)),str(int(app.tool)))))
         return "\n".join(rows)+"\n"
 
@@ -429,54 +332,18 @@ class Controller:
         changed = self.reap()
         if packet==b"timeout":
             return self.status("refresh") if changed else None
-        ticket,self.ticket = self.ticket,None
         try:
             if packet==b"list":
                 self.look(icons=True)
                 return self.status("refresh")
-            fields = packet.decode("ascii").split(" ")
-            if len(fields) not in (2,3) or (fields[1] not in PROFILES and fields[1] not in self.shared) or stopped():
+            verb,key = packet.decode("ascii").split(" ")
+            if verb not in ("open","show") or (key not in PROFILES and key not in self.shared) or stopped():
                 raise PermissionError
-            verb,key = fields[:2]
-            if verb=="show" and len(fields)==2:
+            if verb=="show":
                 return self.status(self.show(key))
-            shared = self.shared.get(key)
-            if shared and verb != "revoke":
+            if key in self.shared:
                 self.look()                     # what the launcher says now, not when the list was made
-                if self.shared.get(key) != shared:
-                    return self.status("reviewed")
-            if verb=="revoke" and len(fields)==2:
-                if shared:
-                    self.shared_policy.set(shared.launcher,None)
-                else:
-                    self.policy.set(key,None)
-                audit("exception_disabled")
-                return self.status("revoked")
-            if verb in ("allow","open") and len(fields)==2:
-                available(self.home,key,shared)
-                if (self.allowed(key) is not None) != (verb=="open"):
-                    raise PermissionError
-                nonce = secrets.token_hex(16)
-                self.ticket = (key,verb,nonce,time.monotonic()+45)
-                return self.status(verb,nonce)
-            if (verb!="confirm" or len(fields)!=3 or not ticket or key!=ticket[0]
-                    or time.monotonic()>ticket[3] or fields[2]!=ticket[2]):
-                raise PermissionError
-            if ticket[1]=="allow":
-                available(self.home,key,shared)
-                grant = bundle(self.home) if key=="citrix" else (shared or PROFILES[key]).grant
-                if stopped():
-                    raise PermissionError
-                if shared:
-                    self.shared_policy.set(shared.launcher,grant)
-                else:
-                    self.policy.set(key,grant)
-                audit("exception_enabled")
-                return self.status("allowed")
             return self.status(self.launch(key,stopped))
-        except (OSError, ValueError, plistlib.InvalidFileException):
+        except (OSError,ValueError,KeyError):
             audit("launch_denied")
-            try:
-                return self.status("denied")
-            except (OSError, ValueError, plistlib.InvalidFileException):
-                return "error\n"
+            return self.status("denied")

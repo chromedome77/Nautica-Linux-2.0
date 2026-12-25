@@ -387,7 +387,7 @@ int wait_for_events(void) {
         }
         if (closing || (changed && !painting)) { wl_display_cancel_read(display); continue; }
         int write_pending=wl_display_flush(display)<0 && errno==EAGAIN;
-        struct pollfd fds[6]={{wl_display_get_fd(display),POLLIN|(write_pending?POLLOUT:0),0},{0,POLLIN,0},{ready_fd,POLLIN,0},{forecast,POLLIN,0}};
+        struct pollfd fds[5+2*TERMINALS]={{wl_display_get_fd(display),POLLIN|(write_pending?POLLOUT:0),0},{0,POLLIN,0},{ready_fd,POLLIN,0},{forecast,POLLIN,0}};
         int timeout=seconds?1000:1000*(60-time(NULL)%60);
         if (held_key) {
             int delay=(int)(next_repeat-milliseconds()+0.999);
@@ -406,7 +406,7 @@ int wait_for_events(void) {
             if (delay<timeout) timeout=delay>0 ? delay:0;
         }
         terminal_watch(fds+4);
-        int result=poll(fds,6,timeout);
+        int result=poll(fds,5+2*TERMINALS,timeout);
         if (pulse_deadline>0 && frame_time()>=pulse_deadline) { pulse_deadline=0; dirty(); }
         if (notification_deadline>0 && frame_time()>=notification_deadline) {
             notification_deadline=0;

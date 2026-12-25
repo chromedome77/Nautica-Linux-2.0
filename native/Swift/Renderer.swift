@@ -563,10 +563,14 @@ final class Renderer {
         if let plate=IconStyle.rgb(s.background,accent:tint) {rect(b,plate,radius,alpha)}
         art(b,V(1,1,1,alpha),IconStyle.rgb(s.tint,accent:tint).map{Float($0)} ?? -1)
     }
+    /// Apps from outside show the picture they installed. Native's own drawing only stands in where there is none.
+    private func outside(_ name:String)->Bool {
+        isShared(name) || (exceptionIDs.contains(name) && access("/run/applications/icons/"+name+".png",R_OK)==0)
+    }
     private func tile(_ name:String)->V? {
         if images[name]==nil {
             var w:Int32=0,h:Int32=0
-            if let data=load_png((isShared(name) ? "/run/applications/icons/":isWindowsApp(name) ? "/run/windows/icons/":"icons/")+name+".png",&w,&h) {
+            if let data=load_png((outside(name) ? "/run/applications/icons/":isWindowsApp(name) ? "/run/windows/icons/":"icons/")+name+".png",&w,&h) {
                 // One-colour signs: what is empty must not darken the edges when the texture is made smaller.
                 if Self.isSign(name) {
                     data.withMemoryRebound(to:UInt32.self,capacity:Int(w*h)) {p in for i in 0..<Int(w*h) where p[i]>>24==0 {p[i]=0xffffff}}

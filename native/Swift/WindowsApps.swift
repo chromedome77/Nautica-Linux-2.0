@@ -11,8 +11,8 @@ let windowsSetup="windows-setup"
 func isWindowsApp(_ id:String)->Bool {id.hasPrefix("win-")}
 /// Apps that are not a view of Native: they open in a window of their own.
 func opensOutside(_ id:String)->Bool {isException(id) || isWindowsApp(id)}
-/// The question of such an app has buttons of its own.
-func asksItself(_ id:String)->Bool {isException(id) || id==windowsSetup}
+/// This page has buttons of its own.
+func asksItself(_ id:String)->Bool {id==windowsSetup}
 
 @discardableResult func windowsRequest(_ packet:String)->Bool {
     guard waiting.isEmpty || frame_time()-waitingSince>12 else {return false}

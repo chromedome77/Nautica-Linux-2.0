@@ -84,7 +84,7 @@ func overviewChoices() {
 }
 func overviewKey(_ key:Int32)->Bool {
     let free=pending==nil && !asking
-    if free && (key==0xffc0 || key==0xffc8) && (showingOverview || (overlay.isEmpty && page != "terminal")) {
+    if free && (key==0xffc0 || key==0xffc8) && (showingOverview || (overlay.isEmpty && !isTerminal(page))) {
         if key==0xffc0 {showOverview("overview")} else {showDesktop()}
         return true
     }

@@ -8,7 +8,7 @@ var editors=[String:Editor]()
 var editor=Editor()
 private var nextDocument=0
 func isEditor(_ id:String)->Bool {editors[id] != nil}
-func appID(_ id:String)->String {isEditor(id) ? "textedit":isSticky(id) ? "stickies":id}
+func appID(_ id:String)->String {isEditor(id) ? "textedit":isSticky(id) ? "stickies":isTerminal(id) ? "terminal":id}
 var frontEditor:String? {stack.last(where:isEditor) ?? stashed.last(where:isEditor)}
 func exitAfterSaving() {
     stopFiles()

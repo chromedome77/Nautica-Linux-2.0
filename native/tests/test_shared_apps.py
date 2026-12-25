@@ -79,41 +79,38 @@ class Service(unittest.TestCase):
         rows = [r.split("\t") for r in self.controller.handle(packet.encode(),lambda:False).splitlines()]
         return rows[0], {r[1]:r for r in rows[1:] if r[3:4] == ["Hybrid"]}
 
-    def approve(self, verb, key):
-        first, _ = self.ask(f"{verb} {key}")
-        self.assertEqual(first[0],verb)
-        return self.ask(f"confirm {key} {first[1]}")
-
     def test_the_whole_way(self):
         _, apps = self.ask("list")
         self.assertEqual(sorted(apps),["Garden yes","Shell; rm"])
         key = apps["Garden yes"][0]
-        self.assertEqual(apps["Garden yes"][2],"no")
+        self.assertEqual(apps["Garden yes"][2],"yes")
         self.assertRegex(key,"^shared-[0-9a-f]{16}$")
         self.assertEqual({p.name for p in (self.channel/"icons").iterdir()},{a[0]+".png" for a in apps.values()})
         self.assertTrue((self.channel/"icons"/(key+".png")).read_bytes().startswith(b"\x89PNG"))
-        for bad in ("open "+key,"allow shared-0000000000000000","allow one.Garden","confirm "+key+" x"):
+        for bad in ("open shared-0000000000000000","open one.Garden","open "+key+" x","allow "+key):
             self.assertEqual(self.ask(bad)[0][0],"denied")
-        first, apps = self.approve("allow",key)
-        self.assertEqual((first[0],apps["Garden yes"][2]),("allowed","yes"))
-        self.assertEqual(service.Policy(self.home).read(),{})                   # older versions find nothing new in theirs
         with patch.object(service.subprocess,"Popen") as spawn:
             spawn.return_value.poll.return_value = None
             with patch.object(shared_apps,"scan",return_value=self.controller.shared), patch.object(service,"stop"):
-                self.assertEqual(self.approve("open",key)[0][0],"started")
+                self.assertEqual(self.ask("open "+key)[0][0],"started")
                 args, more = spawn.call_args
                 self.controller.close()
         self.assertIn("stay "+str(self.home)+" /usr/bin/true --file= 'two words'",shlex.join(args[0]))
         self.assertIn("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/"," ".join(args[0]))
         self.assertEqual((more["env"]["XDG_CURRENT_DESKTOP"],more["env"]["WAYLAND_DISPLAY"]),("Pacific:wlroots","/private/wayland"))
-        # The launcher runs something else now: the approval is void, also between the question and the answer.
-        nonce = self.ask("open "+key)[0][1]
-        self.write("one.Garden",Name="Garden\tyes",Exec="/usr/bin/false")
-        first, apps = self.ask(f"confirm {key} {nonce}")
-        self.assertEqual((first[0],apps["Garden yes"][2]),("reviewed","no"))
-        self.assertEqual(self.ask("open "+key)[0][0],"denied")
-        self.assertEqual(self.approve("allow",key)[0][0],"allowed")
-        self.assertEqual(self.ask("revoke "+key)[1]["Garden yes"][2],"no")
+        # What the launcher says now counts, not what it said when the list was made. A removed one doesn't open.
+        with patch.object(self.controller,"spawn") as spawn, patch.object(service,"stop"):
+            spawn.return_value.poll.return_value = None
+            self.controller.next_launch = 0
+            self.write("one.Garden",Name="Garden\tyes",Exec="/usr/bin/false")
+            self.assertEqual(self.ask("open "+key)[0][0],"started")
+            self.assertTrue(shlex.join(spawn.call_args.args[0]).endswith("/usr/bin/false"))
+            self.controller.close()
+            self.controller.next_launch = 0
+            spawn.reset_mock()
+            (self.launchers/"one.Garden.desktop").unlink()
+            self.assertEqual(self.ask("open "+key)[0][0],"denied")
+            spawn.assert_not_called()
 
     def test_without_pacific_shell(self):
         with patch.object(shared_apps,"SHELL",str(self.root/"none")):

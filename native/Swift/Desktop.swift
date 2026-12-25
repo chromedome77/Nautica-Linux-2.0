@@ -104,11 +104,6 @@ func dock() {
         else if id=="trash" {trashIcon(cx,base-dim/2,dim)}
         else {
             gpu.icon(target.icon,cx,base-dim/2,dim)
-            // A blue stroke marks Windows apps. Apps from Linux and Hybrid look as they do everywhere else.
-            if isWindowsApp(id) {
-                let edge=Box(cx-dim/2,base-dim,dim,dim),round=dim*225/1000
-                for n in 0..<3 {gpu.outline(edge.inset(n-2),round+2-n,0x0a84ff)}
-            }
         }
         if !on("noIndicators") && activeIDs.contains(id) { gpu.rect(Box(cx-2,bottom-8,4,4),0xffffff,2,0.92) }
         if isOver && near && overlay != "downloads" {
@@ -145,7 +140,7 @@ func topBar() {
     if overlay=="system" { gpu.rect(logo,barInk,5,gpu.lightTop ? 0.1:0.2) }
     drawLogo(27,15,barInk)
     let front = page.isEmpty || page=="files" ? "Finder" : app(page).name
-    let labels = isSticky(page) ? [front,"File","Edit","Font","Color","Window","Help"]:page=="preview" ? [front,"File","Edit","View","Photo","Window","Help"]:front=="Finder" ? ["Finder","File","Edit","View","Go","Window","Help"]:[front,"File","Edit","View","Window","Help"]
+    let labels = isSticky(page) ? [front,"File","Edit","Font","Color","Window","Help"]:page=="preview" ? [front,"File","Edit","View","Photo","Window","Help"]:isTerminal(page) ? [front,"Shell","Edit","View","Window","Help"]:front=="Finder" ? ["Finder","File","Edit","View","Go","Window","Help"]:[front,"File","Edit","View","Window","Help"]
     var x=logo.right
     for (i,label) in labels.enumerated() {
         let font:Typeface=i==0 ? .bold:.medium
@@ -217,10 +212,6 @@ func launchpad() {
         launcherAreas.append((hit,a.id))
         if i==cursor { gpu.rect(hit,0xffffff,13,0.16) }
         gpu.icon(a.icon,x,y,80)
-        if isWindowsApp(a.id) {
-            gpu.rect(Box(x+20,y+21,21,21),0x36383f,11,0.96)
-            gpu.text("↗",x+30,y+31,14,0xffffff,true,center:true)
-        }
         let label=trim(a.name,17)
         gpu.text(label,x,y+57,13,0x18181d,center:true,alpha:0.50)
         gpu.text(label,x,y+56,13,0xffffff,center:true)
@@ -280,10 +271,11 @@ func drawOverlay() {
     if captureOverlay(current) || cameraOverlay(current) || previewOverlay(current) || iconOverlay(current) || activityOverlay(current) || windowMenu(current) {return}
     if current=="alertSounds" {alertSoundMenu();return}
     if let items=stickyMenu(current) {drawMenu(current,items);return}
-    let rows:[String]
+    var rows:[String]
     switch current {
     case "system": rows=["About This Computer","-","System Settings…","App Store…","-","Recent Items","-","Ask Pacific AI…","Force Quit…","-","Sleep","Restart…","Shut Down…","-","Lock Screen","Log Out "+user+"…"]
     case "front": rows=["About "+(page.isEmpty ? "Finder":app(page).name),"-","Settings…","-","Hide","Close Window"]
+        if isTerminal(page) {rows += ["-","Quit Terminal"]}
     case "File": rows=isEditor(page) ? ["New","Open…","-","Save","Save As…","-","Close Window"]:["New Finder Window","New Tab","New Document","New Folder","-","Open","Get Info","Rename…","Duplicate","Quick Look","-","Move to Trash","Empty Trash…","-","Close Tab","Close Window"]
     case "item":drawMenu(current,fileMenu(chosenItem,contextFolder),minimum:chosenItem.isEmpty ? 201:204);return
     case "dockItem":rows=dockMenu()
@@ -296,6 +288,9 @@ func drawOverlay() {
     case "path":rows=ancestors()
     case "location":rows=locations
     case "recent":rows=recentKeys.prefix(10).map{itemTitle($0)}
+    case "Shell":drawMenu(current,shellMenu());return
+    case "Edit" where isTerminal(page):drawMenu(current,terminalMenu());return
+    case "View" where isTerminal(page):drawMenu(current,terminalViewMenu());return
     case "Edit" where (page=="files" || page.isEmpty) && !searchTyping:drawMenu(current,finderEditMenu()+[.divider,symbolsItem]);return
     case "Edit","contextEdit":rows=editRows
     case "View": rows=isEditor(page) ? ["Larger","Smaller","Actual Size"]:!page.isEmpty && app(page).name != "Finder" ? ["Light","Dark","-","Show Desktop"]:["as Icons","as List","as Columns","as Gallery","-","Show View Options",showPreview ? "Hide Preview":"Show Preview","Customize Toolbar…","-","Light","Dark","-","Show Desktop"]
@@ -341,7 +336,7 @@ func activateMenu(_ menu:String,_ label:String) {
     switch label {
     case "Settings…":
         // The page that has to do with the app in front.
-        switch isEditor(page) ? "textedit":isSticky(page) ? "stickies":page {
+        switch appID(page) {
         case "","files":settingsPage("dock")
         case "textedit","stickies","terminal":settingsPage("keyboard")
         case "player":settingsPage("sound")
@@ -372,6 +367,7 @@ func activateMenu(_ menu:String,_ label:String) {
     case "Save As…":saveEditor(as:true)
     case "New Finder Window","Home":navigate("home")
     case "Force Quit…" where isSticky(page):quitStickies()
+    case "Quit Terminal","Force Quit…" where isTerminal(page):quitTerminal()
     case "Close Window","Force Quit…":closePage(page)
     case "Minimize","Hide":closePage(page,true)
     case "Zoom":zoom(page)
@@ -382,7 +378,7 @@ func activateMenu(_ menu:String,_ label:String) {
     case "as List":setView(1)
     case "as Columns":setView(2)
     case "as Gallery":setView(3)
-    case "Linux Desktop…":askGnome()
+    case "Linux Desktop…":openGnome()
     default:
         if menu=="Window",let a=apps.first(where:{$0.name==label}) { select(a) }
         else { navigate(label) }

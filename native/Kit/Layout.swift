@@ -64,7 +64,7 @@ public enum DesktopLayout {
         case "settings": size=(850,660)
         case "files": size=(960,580)
         case "care": size=(646,493)
-        case "terminal": size=(max(1080,work.w*88/100),max(606,work.h*92/100))
+        case "terminal": size=(650,428)
         case "player": size=(658,460)
         case "activity": size=(1000,620)
         case "assistant": size=(692,546)
@@ -84,7 +84,7 @@ public enum DesktopLayout {
         return work.child((work.w-w)/2,(work.h-h)/2,w,h)
     }
     public static func light(_ window:Box,_ id:String,_ index:Int) -> Box {
-        if id=="textedit" {return window.child(Metric.titleInset+index*Metric.titlePitch,10,Metric.titleLight,Metric.titleLight)}
+        if id=="textedit" || id=="terminal" {return window.child(Metric.titleInset+index*Metric.titlePitch,10,Metric.titleLight,Metric.titleLight)}
         if id=="math" {return window.child(12+index*19,15,11,11)}
         return window.child((id=="about" ? 16:20)+index*Metric.titlePitch,id=="about" ? 15:20,
                             Metric.titleLight,Metric.titleLight)

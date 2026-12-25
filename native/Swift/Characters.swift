@@ -56,7 +56,7 @@ func drawLayer() {
 
 /// The Option layer of a Mac keyboard. Terminal programs get Option as Meta instead.
 func optionTyped(_ key:Int32,_ code:Int32)->Bool {
-    let typing=terminal_modifiers(),terminal=page=="terminal" && overlay.isEmpty && inputSheet==nil && pending==nil
+    let typing=terminal_modifiers(),terminal=isTerminal(page) && overlay.isEmpty && inputSheet==nil && pending==nil
     guard code>=32,code != 127,!terminal,let scalar=Unicode.Scalar(Int(code)) else {
         if (0xff00...0xff9f).contains(key) {keys.forget()}
         return false
@@ -85,7 +85,7 @@ private func addQuery(_ text:String) {
     if inputSheet != nil {promptKey(118,0,command:true);return true}
     guard pending==nil,!confirmingEdit,alertQuestion==nil else {return false}
     if overlay.isEmpty {
-        if page=="terminal" {return terminal_running() != 0 && terminal_paste(text) != 0}
+        if isTerminal(page) {return terminalPaste(text)}
         if page=="assistant" {assistantShortcut(118);return true}
         if isEditor(page) {
             if editor.find {editor.addTerm(text)} else {editor.edit("Paste")}
@@ -101,7 +101,7 @@ private func addQuery(_ text:String) {
 }
 /// Copy, cut and paste for the search fields, which have no selection.
 func queryShortcut(_ key:Int32)->Bool {
-    guard searching,!["terminal","assistant"].contains(page) || !overlay.isEmpty,!(overlay.isEmpty && isText(page)) else {return false}
+    guard searching,!(page=="assistant" || isTerminal(page)) || !overlay.isEmpty,!(overlay.isEmpty && isText(page)) else {return false}
     switch key {
     case 118:addQuery(pasteboard)
     case 99,120:
@@ -365,7 +365,7 @@ func windowMenu(_ name:String)->Bool {
 var pictureAreas=[(Box,Int)]()
 func windowContext(_ id:String,_ x:Int,_ y:Int)->String? {
     switch id {
-    case "terminal":return "terminalMenu"
+    case _ where isTerminal(id):return "terminalMenu"
     case "assistant":return "assistantMenu"
     case "math":return "mathMenu"
     case "preview":return "previewMenu"

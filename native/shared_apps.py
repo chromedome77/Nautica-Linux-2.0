@@ -4,7 +4,7 @@
     shared_apps.py list [FOLDER]    is a short helper of its own: one line of JSON for each app, and its icon into FOLDER
     shared_apps.py stay DIR ARGV    runs one app and waits for all that it started, as many launchers return at once
 
-app_service.py asks, keeps the approvals and starts them. The Native session only ever sees a made-up number, a title and a picture.
+app_service.py starts them, without a question. The Native session only ever sees a made-up number, a title and a picture.
 """
 import ctypes
 from dataclasses import dataclass
@@ -26,6 +26,12 @@ MOST = 400
 KNOWN = frozenset("local.pacific."+n for n in ("About","Activity","Assistant","Calculator","Console","Disks","FilePanel","Finder",
     "IconPreview","ImageCapture","Keychain","Pictures","Player","Preview","QuickLookFiles","Settings","Stickies","Swift",
     "SystemInformation","Terminal","TextEdit")) | {"steam","blender","mpv","org.pacific.WebBrowser","local.swift.CitrixDesk"}
+# Apps that app_service.py knows by name, and their launchers. Native shows their own pictures as well.
+NAMED = {"steam":"steam","blender":"blender","mpv":"mpv","browser":"org.pacific.WebBrowser","citrix":"local.swift.CitrixDesk"}
+# The launchers of the old desktop only name a white sign of its theme. These say the same in WhiteSur.
+SAME = {"wslg-"+a:b for a,b in {"terminal":"utilities-terminal","documents":"libreoffice-writer","sheets":"libreoffice-calc","music":"multimedia-audio-player",
+        "photon":"applications-graphics","pictures":"image-viewer","settings":"preferences-system","taskman":"utilities-system-monitor",
+        "themes":"preferences-desktop-theme","updates":"system-software-update","browser":"web-browser"}.items()}
 # These act on the desktop around them, which here would be the app's own small one.
 SESSION = frozenset(("labwc","gtklock","swaylock","footclient","gammastep","gammastep-indicator","wdisplays","wslg-screenshot","wslg-launcher"))
 
@@ -75,11 +81,6 @@ class Shared:
     @property
     def key(self):
         return "shared-"+hashlib.sha256(self.launcher.encode()).hexdigest()[:16]
-
-    @property
-    def grant(self):
-        """An approval is for this launcher and this command. When either changes, Native asks again."""
-        return hashlib.sha256(json.dumps([self.launcher,self.argv,self.folder]).encode()).hexdigest()
 
     @property
     def full(self):
@@ -153,6 +154,8 @@ def originals(Gtk, Gio, GLib):
              (Gtk.IconTheme.get_default() or Gtk.IconTheme.new(),("/",)))
 
     def find(icon):
+        if isinstance(icon,Gio.ThemedIcon) and icon.get_names()[0] in SAME:
+            icon = Gio.ThemedIcon.new(SAME[icon.get_names()[0]])
         for theme, places in order if icon else ():
             found = theme.lookup_by_gicon_for_scale(icon,96,1,Gtk.IconLookupFlags.FORCE_SIZE)
             file = found and found.get_filename()
@@ -177,6 +180,19 @@ def listing(folder):
     from gi.repository import Gio, GLib, Gtk
     original = originals(Gtk,Gio,GLib)
     here = apps.Apps()
+
+    def save(picture, key):
+        try:
+            picture.savev(f"{folder}/{key}.part","png",[],[])
+            os.replace(f"{folder}/{key}.part",f"{folder}/{key}.png")
+        except (GLib.Error,AttributeError):
+            pass
+
+    for key, name in NAMED.items() if folder else ():
+        try:
+            save(original(Gio.DesktopAppInfo.new(name+".desktop").get_icon()),key)
+        except TypeError:                           # not installed
+            continue
     for shown, name, info in here.shown():
         try:
             argv = words(info.get_commandline() or "")
@@ -194,11 +210,7 @@ def listing(folder):
                           "tool":apps.utility(name,info),"swift":is_swift(argv)}))
         if folder:
             picture = original(info.get_icon()) or original(here.icon(name)) or original(Gio.ThemedIcon.new("application-x-executable"))
-            try:
-                picture.savev(f"{folder}/{app.key}.part","png",[],[])
-                os.replace(f"{folder}/{app.key}.part",f"{folder}/{app.key}.png")
-            except (GLib.Error,AttributeError):
-                continue
+            save(picture,app.key)
 
 
 def stay(folder, argv):

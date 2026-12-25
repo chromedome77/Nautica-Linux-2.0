@@ -139,7 +139,7 @@ func setup() {
     setupLock()
     setupAssistant()
     setupKnowledge()
-    if getenv("PACIFIC_OPEN_TERMINAL") != nil {openPage("terminal");startTerminal();return}
+    if getenv("PACIFIC_OPEN_TERMINAL") != nil {openPage("terminal");return}
     if prefs["openAssistant"]=="1" {openPage("assistant");return}
     if prefs["openIcons"]=="1" {openPage("iconpreview");return}
     for id in loginIDs where loginApps.contains(id) {
@@ -232,6 +232,7 @@ func focus(_ id:String) {
 func openPage(_ id:String) {
     if id=="stickies" {openStickies();return}
     if id=="screenshot" {openCaptureBar();return}
+    if id=="terminal" {if let front=frontTerminal {openPage(front)} else {newTerminal()};return}
     if id=="player" {refreshPlayer()}
     if id=="imagecapture" {openCamera()}
     if id=="preview" {overlay="";clearInput();focus(id);openPreview();dirty();return}
@@ -245,13 +246,13 @@ func closePage(_ id:String,_ minimize:Bool=false) {
     if !minimize && isSticky(id) {deleteSticky(id);return}
     if !minimize && id=="imagecapture" && !closeCamera() {return}
     if !minimize && id=="preview" {closePreview()}
+    if !minimize && isTerminal(id) && !closeTerminal(id,{closePage(id)}) {return}
     if !minimize && editors[id]?.modified==true {
         openPage(id)
         whenSaved {closePage(id)}
         return
     }
     if !minimize && id=="player" {stopPlayer()}
-    if !minimize && id=="terminal" {endTerminal()}
     if !minimize && id=="assistant" {closeAssistant()}
     if !minimize && id=="iconpreview" {endIconPreview()}
     if !minimize && isEditor(id) {
@@ -283,7 +284,8 @@ func select(_ item:App) {
     }
     if isException(item.id) {openException(item);dirty();return}
     if isWindowsApp(item.id) {openWindowsApp(item);dirty();return}
-    if item.id=="shell" || item.id=="exit" { pending=item }
+    if item.id=="exit" { pending=item }
+    else if item.id=="shell" { message="";command("terminal") }
     else if item.id=="launcher" { popup("launcher") }
     else { openPage(item.id) }
     dirty()
@@ -291,11 +293,7 @@ func select(_ item:App) {
 func confirm() {
     guard let item=pending,!asksItself(item.id) else {return}
     pending=nil
-    if item.id=="gnome" {openGnome();return}
-    if item.id=="exit" {exitAfterSaving();return}
-    message=""
-    command("terminal")
-    dirty()
+    if item.id=="exit" {exitAfterSaving()}
 }
 func back() {
     if pending != nil { pending=nil }
@@ -348,7 +346,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
         if a==0xff1b {overlay="";dirty()}
         return
     }
-    if overlay.isEmpty && pending==nil && page=="terminal" {terminalKey(a,b);return}
+    if overlay.isEmpty && pending==nil && isTerminal(page) {terminalKey(a,b);return}
     if overlay.isEmpty && pending==nil && page=="assistant" {assistantKey(a,b);return}
     if overlay.isEmpty && pending==nil && isEditor(page) {editor.key(a,b);return}
     if overlay.isEmpty && pending==nil,let note=stickies[page] {note.key(a,b);return}
@@ -481,7 +479,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if overlay=="writing" || (overlay.isEmpty && page=="assistant") {scrollAssistant(a>0 ? 3:-3);return}
         if showingOverview {return}
         if overlay=="quick" {quickScroll=max(0,min(quickMax,quickScroll+(a>0 ? 3:-3)));dirty();return}
-        if page=="terminal" && overlay.isEmpty && pending==nil {scrollTerminal(a>0 ? -3:3);return}
+        if isTerminal(page) && overlay.isEmpty && pending==nil {scrollTerminal(a>0 ? -3:3);return}
         if isText(page) && overlay.isEmpty {editor.offset=max(0,editor.offset+(a>0 ? 3:-3));dirty();return}
         if overlay=="notifications" || (overlay=="date" && on("date_notifications") && pointerY>Metric.widgetSize+42) {scrollNotices(a>0 ? 1:-1);return}
         if cameraScroll(a>0 ? 1:-1) || previewScroll(a>0 ? 1:-1) || iconScroll(a>0 ? 1:-1) || activityScroll(a>0 ? 1:-1) {return}
@@ -510,7 +508,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if overlay=="server" {serverKey(a,b,true);return}
         if asking {promptKey(a,b,command:true);return}
         guard pending==nil else { return }
-        if page=="terminal" && overlay.isEmpty && terminalShortcut(a,b) {return}
+        if isTerminal(page) && overlay.isEmpty && terminalShortcut(a,b) {return}
         if queryShortcut(a) || shortcut(a) {return}
         if a==32 { popup("spotlight") }
         if a==113 && !page.isEmpty { if isSticky(page) {quitStickies()} else {closePage(page)} }
@@ -553,22 +551,20 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
 func dialog(_ app:App) {
     hits.removeAll(keepingCapacity:true)
     gpu.rect(Box(0,0,width,height),0x000000,0,0.56)
-    if isException(app.id) {exceptionDialog(app);return}
     if app.id==windowsSetup {windowsDialog();return}
     let b=Box(width/2-220,height/2-108,440,216)
     sheet(b)
     gpu.icon(app.icon,b.x+48,b.y+48,50)
     gpu.text(app.name,b.x+88,b.y+48,19,ink,true)
-    let exiting=app.id=="exit", gnome=app.id=="gnome"
-    gpu.text(gnome ? "Firefox, Terminal and Files run as your Linux account.":exiting ? "This closes Pacific-Native and any open workspace." : "This workspace has no network or home folder access.",b.x+23,b.y+100,14,muted)
-    gpu.text(gnome ? "This desktop can access your files and the network.":exiting ? "Native documents and preferences are kept." : "Temporary guest files are erased on close.",b.x+23,b.y+123,14,muted)
+    gpu.text("This closes Pacific-Native and any open workspace.",b.x+23,b.y+100,14,muted)
+    gpu.text("Native documents and preferences are kept.",b.x+23,b.y+123,14,muted)
     let cancel=Box(b.x+157,b.y+160,90,34)
     if button(cancel,{pending=nil}) { gpu.rect(cancel,hover,8) }
     gpu.text("Cancel",cancel.cx,cancel.cy,14,ink,center:true)
     let yes=Box(b.x+256,b.y+160,160,34)
     let over=button(yes,confirm)
     gpu.rect(yes,over ? 0x7863ee:0x6453dd,8)
-    gpu.text(gnome ? "Open GNOME":exiting ? "Exit session":"Open workspace",yes.cx,yes.cy,14,0xffffff,true,center:true)
+    gpu.text("Exit session",yes.cx,yes.cy,14,0xffffff,true,center:true)
 }
 func draw() {
     settleLayer()
@@ -630,4 +626,4 @@ receivePatchReview()
 receiveExtensions()
 while wait_for_events() != 0 { draw() }
 
-endTerminal();collectStickies();keepDrafts(now:true);nativePrefs.finish();finishCapture()
+endTerminals();collectStickies();keepDrafts(now:true);nativePrefs.finish();finishCapture()

@@ -117,6 +117,6 @@ for rate in [30,60,90,120,144] {
 for w in [640,1024,1280,1920,2560] {
     let work=DesktopLayout.workArea(Box(0,0,w,w*9/16),dock:52,hidden:false)
     let t=DesktopLayout.window("terminal",in:work)
-    precondition(t.intersection(work)==t && t.w>=work.w*85/100 && t.h>=work.h*89/100)
+    precondition(t.intersection(work)==t && t.w==min(work.w,650) && t.h==min(work.h,428))
 }
 print("Terminal sizing and window timing passed.")

@@ -9,187 +9,276 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 extern void input(int type, int a, int b);
-static int request=-1, desktop_request, master=-1, rows=30, cols=100;
-static VTerm *term;
-static VTermScreen *screen;
-static int visible, alternate, offset;
 enum { HISTORY=2000 };
-static struct { int cols; VTermScreenCell *cells; } lines[HISTORY];
-static int head, count;
-static char queue[131072];
-static size_t pending;
+// One window: its shell, its screen and what has scrolled away. The window number is the place in the list.
+typedef struct {
+    int request, master, rows, cols;
+    VTerm *term;
+    VTermScreen *screen;
+    int visible, alternate, offset, head, count, busy;
+    struct { int cols; VTermScreenCell *cells; } lines[HISTORY];
+    char queue[131072], title[256], program[64], mark[80];
+    size_t pending;
+} Session;
+static Session *sessions[TERMINALS];
+static Session *cur;            // the one that the calls below are about
+static int desktop=-1, light;
 
+static int ink(void) {return light ? 0x1d1d22:0xeeeef2;}
+static int paper(void) {return light ? 0xffffff:0x1b1b1f;}
 static int push(int n, const VTermScreenCell *cells, void *user) {
+    Session *t=user;
     VTermScreenCell *copy=malloc(n*sizeof(*copy));
     if (!copy) return 0;
     memcpy(copy,cells,n*sizeof(*copy));
-    free(lines[head].cells);
-    lines[head].cells=copy; lines[head].cols=n;
-    head=(head+1)%HISTORY;
-    if (count<HISTORY) ++count;
-    if (offset && offset<count) ++offset;
+    free(t->lines[t->head].cells);
+    t->lines[t->head].cells=copy; t->lines[t->head].cols=n;
+    t->head=(t->head+1)%HISTORY;
+    if (t->count<HISTORY) ++t->count;
+    if (t->offset && t->offset<t->count) ++t->offset;
     return 1;
 }
 static int pop(int n, VTermScreenCell *cells, void *user) {
-    if (!count) return 0;
-    head=(head+HISTORY-1)%HISTORY;
-    --count;
-    if (offset>count) offset=count;
-    int used=lines[head].cols<n ? lines[head].cols:n;
-    memcpy(cells,lines[head].cells,used*sizeof(*cells));
+    Session *t=user;
+    if (!t->count) return 0;
+    t->head=(t->head+HISTORY-1)%HISTORY;
+    --t->count;
+    if (t->offset>t->count) t->offset=t->count;
+    int used=t->lines[t->head].cols<n ? t->lines[t->head].cols:n;
+    memcpy(cells,t->lines[t->head].cells,used*sizeof(*cells));
     for (int i=used;i<n;i++) cells[i]=(VTermScreenCell){.width=1,
         .fg.type=VTERM_COLOR_DEFAULT_FG,.bg.type=VTERM_COLOR_DEFAULT_BG};
-    free(lines[head].cells); lines[head].cells=NULL;
+    free(t->lines[t->head].cells); t->lines[t->head].cells=NULL;
     return 1;
 }
 static int clear_history(void *user) {
-    for (int i=0;i<HISTORY;i++) {free(lines[i].cells); lines[i].cells=NULL;}
-    head=count=offset=0;
+    Session *t=user;
+    for (int i=0;i<HISTORY;i++) {free(t->lines[i].cells); t->lines[i].cells=NULL;}
+    t->head=t->count=t->offset=0;
     return 1;
 }
+static void piece(char *into,size_t size,VTermStringFragment frag) {
+    if (frag.initial) *into=0;
+    size_t used=strlen(into),n=frag.len<size-1-used ? frag.len:size-1-used;
+    memcpy(into+used,frag.str,n);
+    into[used+n]=0;
+}
 static int property(VTermProp prop, VTermValue *value, void *user) {
-    if (prop==VTERM_PROP_CURSORVISIBLE) visible=value->boolean;
-    if (prop==VTERM_PROP_ALTSCREEN) {alternate=value->boolean;offset=0;}
+    Session *t=user;
+    if (prop==VTERM_PROP_TITLE) piece(t->title,sizeof t->title,value->string);
+    if (prop==VTERM_PROP_CURSORVISIBLE) t->visible=value->boolean;
+    if (prop==VTERM_PROP_ALTSCREEN) {t->alternate=value->boolean;t->offset=0;}
     return 1;
 }
 static void output(const char *bytes, size_t len, void *user) {
-    if (len>sizeof(queue)-pending) return;
-    memcpy(queue+pending,bytes,len);
-    pending+=len;
+    Session *t=user;
+    if (len>sizeof(t->queue)-t->pending) return;
+    memcpy(t->queue+t->pending,bytes,len);
+    t->pending+=len;
 }
 static int query(int code,VTermStringFragment frag,void *user) {
+    Session *t=user;
+    if (code==133) {            // the prompt says where a command begins and ends, see terminal_service.py
+        piece(t->mark,sizeof t->mark,frag);
+        if (!frag.final) return 1;
+        t->busy=*t->mark=='C';
+        snprintf(t->program,sizeof t->program,"%s",t->busy && t->mark[1]==';' ? t->mark+2:"");
+        return 1;
+    }
     if (!frag.initial || !frag.final || frag.len!=1 || *frag.str!='?') return 0;
     if (code!=10 && code!=11) return 0;
-    const char *reply=code==10 ? "\033]10;rgb:e4e4/e9e9/f3f3\033\\" : "\033]11;rgb:1010/1414/1d1d\033\\";
-    output(reply,strlen(reply),NULL);
+    int c=code==10 ? ink():paper();
+    char reply[48];
+    snprintf(reply,sizeof reply,"\033]%d;rgb:%02x%02x/%02x%02x/%02x%02x\033\\",code,c>>16,c>>16,c>>8&255,c>>8&255,c&255,c&255);
+    output(reply,strlen(reply),t);
     return 1;
 }
 static const VTermScreenCallbacks callbacks={.settermprop=property,.sb_pushline=push,.sb_popline=pop,.sb_clear=clear_history};
 static const VTermStateFallbacks fallbacks={.osc=query};
 
-int terminal_running(void) {return master>=0;}
-void terminal_close(void) {
-    if (request>=0 && !desktop_request) {close(request); request=-1;}
-    if (master>=0) close(master);
-    master=-1;
-    if (term) vterm_free(term);
-    screen=NULL;term=NULL;
-    pending=alternate=0;
-    clear_history(NULL);
+int terminal_select(int id) {
+    cur=id>=0 && id<TERMINALS ? sessions[id]:NULL;
+    return cur!=NULL;
 }
-int terminal_request(int desktop) {
-    if (request>=0 || (!desktop && master>=0)) return 0;
+void terminal_light(int on) {light=on;}
+int terminal_running(void) {return cur && cur->master>=0;}
+int terminal_busy(void) {return terminal_running() && cur->busy;}
+const char *terminal_title(void) {return cur ? cur->title:"";}
+const char *terminal_program(void) {return cur ? cur->program:"";}
+void terminal_close(void) {
+    if (!cur) return;
+    if (cur->request>=0) close(cur->request);
+    if (cur->master>=0) close(cur->master);
+    if (cur->term) vterm_free(cur->term);
+    clear_history(cur);
+    for (int i=0;i<TERMINALS;i++) if (sessions[i]==cur) sessions[i]=NULL;
+    free(cur);
+    cur=NULL;
+}
+static int ask(const char *what) {
     int fd=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC|SOCK_NONBLOCK,0);
     struct sockaddr_un address={.sun_family=AF_UNIX,.sun_path="/run/console/control"};
-    if (fd<0) return 0;
-    if (connect(fd,(struct sockaddr *)&address,sizeof address) || send(fd,desktop?"gnome":"shell",5,MSG_NOSIGNAL)!=5) {
-        close(fd);return 0;
+    if (fd<0) return -1;
+    if (connect(fd,(struct sockaddr *)&address,sizeof address) || send(fd,what,5,MSG_NOSIGNAL)!=5) {
+        close(fd);return -1;
     }
-    request=fd;
-    desktop_request=desktop;
-    return 1;
+    return fd;
+}
+int terminal_gnome(void) {
+    if (desktop>=0) return 0;
+    desktop=ask("gnome");
+    return desktop>=0;
+}
+static void screen_for(Session *t) {
+    t->visible=1;
+    t->term=vterm_new(t->rows,t->cols);
+    vterm_set_utf8(t->term,1);
+    t->screen=vterm_obtain_screen(t->term);
+    vterm_screen_enable_altscreen(t->screen,1);
+    vterm_screen_set_callbacks(t->screen,&callbacks,t);
+    vterm_screen_set_unrecognised_fallbacks(t->screen,&fallbacks,t);
+    vterm_screen_reset(t->screen,1);
+    vterm_output_set_callback(t->term,output,t);
+}
+// A new window with a shell of its own. Returns its number, or -1. It is the selected one then.
+int terminal_open(int r,int c) {
+    for (int i=0;i<TERMINALS;i++) {
+        if (sessions[i]) continue;
+        Session *t=calloc(1,sizeof *t);
+        if (!t) return -1;
+        t->master=-1;t->rows=r;t->cols=c;
+        t->request=ask("shell");
+        if (t->request<0) {free(t);return -1;}
+        screen_for(t);
+        sessions[i]=cur=t;
+        return i;
+    }
+    return -1;
 }
 void terminal_size(int r,int c) {
-    if (r<2 || r>200 || c<4 || c>480) return;
-    if (r==rows && c==cols) return;
-    rows=r; cols=c;
-    if (term) {
-        vterm_set_size(term,rows,cols);
-        ioctl(master,TIOCSWINSZ,&(struct winsize){.ws_row=rows,.ws_col=cols});
-    }
+    if (!cur || r<2 || r>200 || c<4 || c>480) return;
+    if (r==cur->rows && c==cur->cols) return;
+    cur->rows=r; cur->cols=c;
+    vterm_set_size(cur->term,r,c);
+    if (cur->master>=0) ioctl(cur->master,TIOCSWINSZ,&(struct winsize){.ws_row=r,.ws_col=c});
 }
-static void reply(void) {
-    char data[16]={0};
-    struct iovec vec={data,sizeof(data)-1};
+static int answer(int *from,char data[16]) {
+    struct iovec vec={data,15};
     union { struct cmsghdr header; char bytes[CMSG_SPACE(sizeof(int))]; } control;
     struct msghdr msg={.msg_iov=&vec,.msg_iovlen=1,.msg_control=&control,.msg_controllen=sizeof(control)};
-    ssize_t n=recvmsg(request,&msg,MSG_CMSG_CLOEXEC);
-    close(request);request=-1;
+    ssize_t n=recvmsg(*from,&msg,MSG_CMSG_CLOEXEC);
+    close(*from);*from=-1;
     struct cmsghdr *h=n>0 ? CMSG_FIRSTHDR(&msg):NULL;
-    if (h && h->cmsg_level==SOL_SOCKET && h->cmsg_type==SCM_RIGHTS && h->cmsg_len==CMSG_LEN(sizeof(int))) {
-        int fd;
-        memcpy(&fd,CMSG_DATA(h),sizeof fd);
-        if (!desktop_request && !strcmp(data,"pty") && isatty(fd) && fcntl(fd,F_SETFL,O_NONBLOCK)==0) {
-            master=fd; visible=1;
-            term=vterm_new(rows,cols);
-            vterm_set_utf8(term,1);
-            screen=vterm_obtain_screen(term);
-            vterm_screen_enable_altscreen(screen,1);
-            vterm_screen_set_callbacks(screen,&callbacks,NULL);
-            vterm_screen_set_unrecognised_fallbacks(screen,&fallbacks,NULL);
-            vterm_screen_reset(screen,1);
-            vterm_output_set_callback(term,output,NULL);
-            ioctl(master,TIOCSWINSZ,&(struct winsize){.ws_row=rows,.ws_col=cols});
-            input(20,0,1);
-            return;
-        }
-        close(fd);
+    if (!h || h->cmsg_level!=SOL_SOCKET || h->cmsg_type!=SCM_RIGHTS || h->cmsg_len!=CMSG_LEN(sizeof(int))) return -1;
+    int fd;
+    memcpy(&fd,CMSG_DATA(h),sizeof fd);
+    return fd;
+}
+static void reply(int id) {
+    Session *t=sessions[id];
+    char data[16]={0};
+    int fd=answer(&t->request,data);
+    if (fd>=0 && !strcmp(data,"pty") && isatty(fd) && fcntl(fd,F_SETFL,O_NONBLOCK)==0) {
+        t->master=fd;
+        ioctl(fd,TIOCSWINSZ,&(struct winsize){.ws_row=t->rows,.ws_col=t->cols});
+        input(20,id,1);
+        return;
     }
-    input(20,desktop_request,!strcmp(data,"started") ? 1:!strcmp(data,"running") ? 2:0);
+    if (fd>=0) close(fd);
+    input(20,id,0);
 }
+static void say(Session *t,const char *text) {
+    vterm_input_write(t->term,text,strlen(text));
+    vterm_screen_flush_damage(t->screen);
+}
+void terminal_say(const char *text) {if (cur) say(cur,text);}
 void terminal_watch(struct pollfd *fds) {
-    fds[0]=(struct pollfd){.fd=request,.events=POLLIN};
-    fds[1]=(struct pollfd){.fd=master,.events=POLLIN|(pending ? POLLOUT:0)};
+    fds[0]=(struct pollfd){.fd=desktop,.events=POLLIN};
+    for (int i=0;i<TERMINALS;i++) {
+        Session *t=sessions[i];
+        fds[1+2*i]=(struct pollfd){.fd=t ? t->request:-1,.events=POLLIN};
+        fds[2+2*i]=(struct pollfd){.fd=t ? t->master:-1,.events=POLLIN|(t && t->pending ? POLLOUT:0)};
+    }
 }
-void terminal_dispatch(struct pollfd *fds) {
-    if (request>=0 && fds[0].fd==request && fds[0].revents) reply();
-    if (master<0 || fds[1].fd!=master || !fds[1].revents) return;
-    if (pending && (fds[1].revents&POLLOUT)) {
-        ssize_t n=write(master,queue,pending);
-        if (n>0) {pending-=n; memmove(queue,queue+n,pending);}
+static void serve(int id,struct pollfd *fds) {
+    Session *t=sessions[id];
+    if (t && t->request>=0 && fds[0].fd==t->request && fds[0].revents) {reply(id);return;}
+    if (!t || t->master<0 || fds[1].fd!=t->master || !fds[1].revents) return;
+    if (t->pending && (fds[1].revents&POLLOUT)) {
+        ssize_t n=write(t->master,t->queue,t->pending);
+        if (n>0) {t->pending-=n; memmove(t->queue,t->queue+n,t->pending);}
     }
     if (fds[1].revents & (POLLIN|POLLHUP|POLLERR)) {
         // Bound the work between frames even for a continuous output stream.
         char bytes[16384];
         for (int i=0;i<4;i++) {
-            ssize_t n=read(master,bytes,sizeof bytes);
-            if (n>0) {vterm_input_write(term,bytes,n);dirty();continue;}
+            ssize_t n=read(t->master,bytes,sizeof bytes);
+            if (n>0) {vterm_input_write(t->term,bytes,n);dirty();continue;}
             if (n<0 && (errno==EAGAIN || errno==EINTR)) break;
-            close(master);master=-1;
-            input(20,0,3);
-            break;
+            close(t->master);t->master=-1;t->busy=0;t->pending=0;
+            say(t,"\r\n[Process completed]\r\n");
+            input(20,id,3);
+            return;
         }
-        if (screen) vterm_screen_flush_damage(screen);
+        vterm_screen_flush_damage(t->screen);
     }
 }
-int terminal_history(void) {return alternate ? 0:count;}
+void terminal_dispatch(struct pollfd *fds) {
+    if (desktop>=0 && fds[0].fd==desktop && fds[0].revents) {
+        char data[16]={0};
+        int fd=answer(&desktop,data);
+        if (fd>=0) close(fd);
+        input(20,-1,!strcmp(data,"started") ? 1:!strcmp(data,"running") ? 2:0);
+    }
+    for (int i=0;i<TERMINALS;i++) serve(i,fds+1+2*i);
+}
+int terminal_history(void) {return !cur || cur->alternate ? 0:cur->count;}
 int terminal_scroll(int change) {
-    offset+=change;
-    if (offset<0) offset=0;
-    if (offset>terminal_history()) offset=terminal_history();
-    return offset;
+    if (!cur) return 0;
+    cur->offset+=change;
+    if (cur->offset<0) cur->offset=0;
+    if (cur->offset>terminal_history()) cur->offset=terminal_history();
+    return cur->offset;
+}
+void terminal_clear(void) {
+    if (!terminal_running() || cur->alternate) return;
+    clear_history(cur);
+    output("\014",1,cur);       // the shell draws its prompt again at the top
 }
 int terminal_cursor(void) {
-    if (!term || !visible || master<0 || offset) return -1;
+    if (!terminal_running() || !cur->visible || cur->offset) return -1;
     VTermPos pos;
-    vterm_state_get_cursorpos(vterm_obtain_state(term),&pos);
-    return pos.row*cols+pos.col;
+    vterm_state_get_cursorpos(vterm_obtain_state(cur->term),&pos);
+    return pos.row*cur->cols+pos.col;
 }
 static int rgb(VTermColor c) {
-    if (VTERM_COLOR_IS_DEFAULT_FG(&c)) return 0xe4e9f3;
-    if (VTERM_COLOR_IS_DEFAULT_BG(&c)) return 0x10141d;
+    if (VTERM_COLOR_IS_DEFAULT_FG(&c)) return ink();
+    if (VTERM_COLOR_IS_DEFAULT_BG(&c)) return paper();
     if (VTERM_COLOR_IS_INDEXED(&c) && c.indexed.idx<16) {
-        static const int palette[]={0x262b36,0xff777c,0x82dfa5,0xfbd186,0x7db5ff,0xcd9afc,0x63d9e3,0xd1d6e3,
-                                    0x818ba2,0xff9798,0x9ff1bd,0xffdf97,0x94caff,0xdfb2ff,0x89f1fc,0xffffff};
-        return palette[c.indexed.idx];
+        // The colours of Pacific Shell's Terminal, for a dark and a light window.
+        static const int palette[2][16]={
+            {0x2c2c31,0xff6b62,0x4cd964,0xffcc47,0x5aa9ff,0xd98cf0,0x5fd7e8,0xdcdce2,0x7b7b84,0xff8a83,0x7fe892,0xffdb7d,0x85c1ff,0xe6b0f7,0x8fe6f2,0xffffff},
+            {0x1d1d22,0xc4281c,0x1f8a34,0xa87400,0x0a5fd1,0xa0359e,0x0e7f96,0xc9c9cf,0x6c6c74,0xe2463f,0x28a745,0xc68a00,0x2f80ff,0xbf52bd,0x1a9fb8,0xffffff}};
+        return palette[light][c.indexed.idx];
     }
-    vterm_screen_convert_color_to_rgb(screen,&c);
+    vterm_screen_convert_color_to_rgb(cur->screen,&c);
     return c.rgb.red<<16 | c.rgb.green<<8 | c.rgb.blue;
 }
 TerminalCell terminal_cell(int row,int col) {
-    TerminalCell result={.background=0x10141d,.width=1};
-    if (!screen || row<0 || row>=rows || col<0 || col>=cols) return result;
+    TerminalCell result={.background=paper(),.width=1};
+    if (!cur || row<0 || row>=cur->rows || col<0 || col>=cur->cols) return result;
     VTermScreenCell cell={0};
-    if (row<offset) {
-        int i=(head+HISTORY+row-offset)%HISTORY;
-        if (col>=lines[i].cols || !lines[i].cells) return result;
-        cell=lines[i].cells[col];
-    } else if (!vterm_screen_get_cell(screen,(VTermPos){row-offset,col},&cell)) return result;
+    if (row<cur->offset) {
+        int i=(cur->head+HISTORY+row-cur->offset)%HISTORY;
+        if (col>=cur->lines[i].cols || !cur->lines[i].cells) return result;
+        cell=cur->lines[i].cells[col];
+    } else if (!vterm_screen_get_cell(cur->screen,(VTermPos){row-cur->offset,col},&cell)) return result;
     if (!cell.attrs.conceal && cell.chars[0]!=UINT32_MAX) memcpy(result.chars,cell.chars,sizeof result.chars);
     result.foreground=rgb(cell.attrs.reverse ? cell.bg:cell.fg);
     result.background=rgb(cell.attrs.reverse ? cell.fg:cell.bg);
@@ -198,15 +287,15 @@ TerminalCell terminal_cell(int row,int col) {
     return result;
 }
 int terminal_paste(const char *text) {
-    if (!term || master<0 || strlen(text)+16>sizeof(queue)-pending) return 0;
-    offset=0;
-    vterm_keyboard_start_paste(term);
-    output(text,strlen(text),NULL);
-    vterm_keyboard_end_paste(term);
+    if (!terminal_running() || strlen(text)+16>sizeof(cur->queue)-cur->pending) return 0;
+    cur->offset=0;
+    vterm_keyboard_start_paste(cur->term);
+    output(text,strlen(text),cur);
+    vterm_keyboard_end_paste(cur->term);
     return 1;
 }
 void terminal_key(uint32_t sym,uint32_t scalar,int mods) {
-    if (!term || master<0) return;
+    if (!terminal_running()) return;
     VTermKey key=VTERM_KEY_NONE;
     switch(sym) {
         case XKB_KEY_Return:case XKB_KEY_KP_Enter:key=VTERM_KEY_ENTER;break;
@@ -225,9 +314,9 @@ void terminal_key(uint32_t sym,uint32_t scalar,int mods) {
         case XKB_KEY_Page_Down:key=VTERM_KEY_PAGEDOWN;break;
         case XKB_KEY_F1 ... XKB_KEY_F12:key=VTERM_KEY_FUNCTION(1+sym-XKB_KEY_F1);break;
     }
-    if (key) vterm_keyboard_key(term,key,mods&7);
-    else if ((mods&4) && sym>=32 && sym<=126) vterm_keyboard_unichar(term,sym,mods&7);
-    else if (scalar>=32) vterm_keyboard_unichar(term,scalar,mods&VTERM_MOD_ALT);
+    if (key) vterm_keyboard_key(cur->term,key,mods&7);
+    else if ((mods&4) && sym>=32 && sym<=126) vterm_keyboard_unichar(cur->term,sym,mods&7);
+    else if (scalar>=32) vterm_keyboard_unichar(cur->term,scalar,mods&VTERM_MOD_ALT);
     else return;
-    offset=0;
+    cur->offset=0;
 }

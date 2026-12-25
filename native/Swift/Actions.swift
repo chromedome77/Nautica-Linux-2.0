@@ -2,19 +2,22 @@ import PacificNativeKit
 
 var dockItems=[(Box,String)](),dockTarget=""
 
+/// The window that a Dock icon stands for: the front one of apps that have several.
+private func dockWindow(_ id:String)->String {(id=="textedit" ? frontEditor:id=="terminal" ? frontTerminal:nil) ?? id}
 func dockMenu()->[String] {
     let id=dockTarget
     var rows=["Open"]
     if id=="downloads" {return ["Open in Finder","-","Fan","Grid","List"]}
     if id=="trash" {return rows+["-","Empty Trash…"]}
     if id=="stickies" {rows += ["New Note","-"]}
+    if id=="terminal" {rows += ["New Window","-"]}
     if id=="files" {rows += ["New Tab","-","Go to Folder…","Connect to Server…","-"]}
     if let index=pins.firstIndex(of:id) {
         if id != "files" && id != "launcher" {rows.append("Remove from Dock")}
         if index>0 {rows.append("Move Left")}
         if index+1<pins.count {rows.append("Move Right")}
     } else {rows.append("Keep in Dock")}
-    let window=id=="textedit" ? frontEditor ?? id:id
+    let window=dockWindow(id)
     if stack.contains(window) {rows+=["-","Minimize","Close Window"]}
     else if stashed.contains(window) {rows+=["-","Close Window"]}
     if id=="stickies" && (stack+stashed).contains(where:isSticky) {rows+=["-","Hide","Quit"]}
@@ -27,6 +30,7 @@ func dockAction(_ row:String) {
     case "Open in Finder":navigate("Downloads")
     case "Empty Trash…":emptyTrash()
     case "New Note":newSticky()
+    case "New Window":newTerminal()
     case "Hide":hideStickies()
     case "Quit":quitStickies()
     case "New Tab":newTab(folder)
@@ -40,7 +44,7 @@ func dockAction(_ row:String) {
     case "Remove from Dock":pins.removeAll{$0==id};hear(.poof)
     case "Move Left","Move Right":
         if let i=pins.firstIndex(of:id) {pins.swapAt(i,i+(row=="Move Left" ? -1:1))}
-    case "Minimize","Close Window":closePage(id=="textedit" ? frontEditor ?? id:id,row=="Minimize")
+    case "Minimize","Close Window":closePage(dockWindow(id),row=="Minimize")
     default:break
     }
 }
