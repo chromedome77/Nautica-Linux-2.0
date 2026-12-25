@@ -4,9 +4,37 @@ var dockItems=[(Box,String)](),dockTarget=""
 
 /// The window that a Dock icon stands for: the front one of apps that have several.
 private func dockWindow(_ id:String)->String {(id=="textedit" ? frontEditor:id=="terminal" ? frontTerminal:nil) ?? id}
+func windowsOf(_ app:String)->[String] {(stashed+stack).filter{appID($0)==app}}
+/// Minimized windows have a picture of their own in the Dock, beside the Trash. The Dock knows them as "min:" and the window.
+/// Notes come back together through their app, and windows put aside by Show Desktop or Stage Manager aren't minimized.
+func isMinimized(_ id:String)->Bool {stashed.contains(id) && !isAside(id) && !isSticky(id)}
+func minimizedWindow(_ item:String)->String? {
+    guard item.hasPrefix("min:") else {return nil}
+    let id=String(item.dropFirst(4))
+    return stashed.contains(id) ? id:nil
+}
+/// A click on an app in the Dock, as on a Mac: its windows come forward together, or its last minimized one when no other is
+/// open. It never hides a window.
+func bringForward(_ target:App) {
+    let all=windowsOf(target.id),ids=all.filter{!isMinimized($0)}
+    guard !isSticky(all.last ?? ""),let front=stack.last(where:ids.contains) ?? ids.last ?? all.last else {select(target);return}
+    if ids.count>1 {
+        for id in ids where id != front {forgetAside(id);staged.removeAll{$0==id}}
+        stashed.removeAll(where:ids.contains)
+        stack=stack.filter{!ids.contains($0)}+ids.filter{$0 != front}
+    }
+    frontChosen();openPage(front)
+}
+/// The app's open windows at the top of its Dock menu, so that each can be found again.
+func dockWindows()->[MenuItem] {
+    let ids=isOutsideWindow(dockTarget) ? []:windowsOf(dockTarget)
+    guard !ids.isEmpty else {return []}
+    return ids.map{id in MenuItem(windowTitle(id)+(isMinimized(id) ? " (minimized)":""),checked:id==page){openPage(id)}}+[.divider]
+}
 func dockMenu()->[String] {
     let id=dockTarget
     var rows=["Open"]
+    if id.hasPrefix("min:") {return rows+["-","Close Window"]}
     if isOutsideWindow(id) {return rows+["-","Close Window"]}
     if id=="downloads" {return ["Open in Finder","-","Fan","Grid","List"]}
     if id=="trash" {return rows+["-","Empty Trash…"]}
@@ -29,6 +57,10 @@ func dockAction(_ row:String) {
     let id=dockTarget
     guard dockMenu().contains(row) else {return}
     if row=="Close Window" && closeOutside(id) {return}
+    if id.hasPrefix("min:") {
+        if let window=minimizedWindow(id) {if row=="Open" {openPage(window)} else {closePage(window)}}
+        return
+    }
     switch row {
     case "Open in Finder":navigate("Downloads")
     case "Empty Trash…":emptyTrash()

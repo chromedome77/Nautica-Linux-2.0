@@ -785,6 +785,27 @@ extension Renderer {
             stream[i]=Quad(rect:q.rect*scale+delta,tint:tint,uv:q.uv,params:params,clip:q.clip*scale+delta)
         }
     }
+    /// Where a window flies when it leaves the screen, and where it comes back from.
+    private func dockPlace(_ window:String,_ b:Box)->V {
+        if previousDock["min:"+window] != nil {return dockTarget("min:"+window,b)}
+        // The picture isn't there yet. It appears just before the Trash.
+        return dockTarget(isMinimized(window) ? "trash":appID(window),b)
+    }
+    /// A minimized window in the Dock, drawn live and small. Nothing in it reacts to the pointer.
+    func drawMinimized(_ id:String,_ place:Box) {
+        guard let b=windowBox(id),b.w>0,b.h>0 else {return}
+        let px=pointerX,py=pointerY,oldPage=page,oldLimit=maxScroll,oldDrawing=drawing
+        let start=stream.count,buttons=hits.count
+        let areas=(textAreas.count,pictureAreas.count,fileAreas.count,desktopAreas.count,dropAreas.count)
+        pointerX = -10000;pointerY = -10000;drawing=id
+        drawWindow(id)
+        let part=min(Float(place.w)/Float(b.w),Float(place.h)/Float(b.h)),w=Float(b.w)*part,h=Float(b.h)*part
+        transform(start..<stream.count,b,V(Float(place.cx)-w/2,Float(place.cy)-h/2,w,h),1)
+        hits.removeSubrange(buttons...)
+        textAreas.removeSubrange(areas.0...);pictureAreas.removeSubrange(areas.1...);fileAreas.removeSubrange(areas.2...)
+        desktopAreas.removeSubrange(areas.3...);dropAreas.removeSubrange(areas.4...)
+        pointerX=px;pointerY=py;page=oldPage;maxScroll=oldLimit;drawing=oldDrawing
+    }
     func rememberDock() {
         previousDock.removeAll(keepingCapacity:true)
         for (box,id) in dockItems {previousDock[id]=box}
@@ -838,7 +859,7 @@ extension Renderer {
         for id in previousStack where !stack.contains(id) {
             guard var layer=layers.removeValue(forKey:id),animate else {continue}
             let minimized=stashed.contains(id)
-            let end=minimized ? dockTarget(layer.dockID,layer.box):compact(layer.box)
+            let end=minimized ? dockPlace(id,layer.box):compact(layer.box)
             let current=layer.motion?.sample(now)
             layer.motion=WindowMotion(current?.bounds ?? layer.box.vector,end,at:now,
                                       duration:minimized ? 0.24:0.15,fadeFrom:current?.alpha ?? 1,fadeTo:0)
@@ -857,7 +878,7 @@ extension Renderer {
                 let reversing=departing.first{$0.0==id}?.1.motion?.sample(now)
                 departing.removeAll{$0.0==id}
                 let restore=previousStash.contains(id)
-                let from=reversing?.bounds ?? (restore ? dockTarget(appID(id),b):compact(b))
+                let from=reversing?.bounds ?? (restore ? dockPlace(id,b):compact(b))
                 motion=WindowMotion(from,bounds,at:now,duration:restore ? 0.25:0.18,
                                     fadeFrom:reversing?.alpha ?? (restore ? 0.15:0.35))
             } else if let old=old,old.zoomed != zoomed {

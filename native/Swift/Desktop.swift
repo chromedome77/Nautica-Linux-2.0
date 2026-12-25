@@ -38,7 +38,7 @@ func dock() {
     var seen=Set(pins)
     let activeIDs=(stack+stashed).map(appID)+runningOutside
     let running=activeIDs.filter{seen.insert($0).inserted}
-    let ids=pins+running+["divider","downloads","trash"]
+    let ids=pins+running+["divider","downloads"]+stashed.filter(isMinimized).map{"min:"+$0}+["trash"]
     let size=min(dockSize,max(24,(width-60)/(ids.count-1)-gap))
     let plate=size+2*pad+5
     let rest=Double((size+gap)*(ids.count-1)+10)
@@ -82,18 +82,18 @@ func dock() {
         let dim=Int(sizes[n].rounded()), cx=Int((x+sizes[n]/2).rounded())
         x+=sizes[n]+Double(gap)
         if id=="divider" { gpu.rect(Box(cx,b.y+12,1,b.h-24),0xffffff,0,0.32); continue }
-        let target = id=="launcher" ? launcher:app(id)
+        let window=minimizedWindow(id)
+        let target = id=="launcher" ? launcher:app(window.map(appID) ?? id)
         let special=id=="downloads" || id=="trash"
-        let name=special ? (id=="downloads" ? "Downloads":"Trash"):target.name
+        let name=special ? (id=="downloads" ? "Downloads":"Trash"):window.map(windowTitle) ?? target.name
         let hit=Box(cx-dim/2-4,base-dim-9,dim+8,dim+23)
         dockItems.append((hit,id))
         if special {dropPlace(hit,name,9,window:"dock")}
         let isOver=button(hit){
             if id=="downloads" {refreshNativeFiles();popup("downloads",cx,b.y)}
             else if special { navigate(name) }
-            else if id=="stickies" && isSticky(page) { hideStickies() }
-            else if id==appID(page) { closePage(page,true) }
-            else { select(target) }
+            else if let window=window {openPage(window)}
+            else { bringForward(target) }
         }
         if id=="downloads" && overlay=="downloads" {
             menuX=cx;menuY=b.y
@@ -102,7 +102,10 @@ func dock() {
             symbol("down",cx,glyph.cy,dim*2/3,barInk)
         } else if id=="downloads" {itemIcon("Downloads",id,cx,base-dim/2,dim)}
         else if id=="trash" {trashIcon(cx,base-dim/2,dim)}
-        else {
+        else if let window=window {
+            gpu.drawMinimized(window,Box(cx-dim/2,base-dim,dim,dim))
+            gpu.icon(target.icon,cx+dim/3,base-dim/5,max(12,dim*2/5))
+        } else {
             gpu.icon(target.icon,cx,base-dim/2,dim)
         }
         if !on("noIndicators") && activeIDs.contains(id) { gpu.rect(Box(cx-2,bottom-8,4,4),0xffffff,2,0.92) }
@@ -278,7 +281,7 @@ func drawOverlay() {
         if isTerminal(page) {rows += ["-","Quit Terminal"]}
     case "File": rows=isEditor(page) ? ["New","Open…","-","Save","Save As…","-","Close Window"]:["New Finder Window","New Tab","New Document","New Folder","-","Open","Get Info","Rename…","Duplicate","Quick Look","-","Move to Trash","Empty Trash…","-","Close Tab","Close Window"]
     case "item":drawMenu(current,fileMenu(chosenItem,contextFolder),minimum:chosenItem.isEmpty ? 201:204);return
-    case "dockItem":rows=dockMenu()
+    case "dockItem":drawMenu(current,dockWindows()+commandMenu(current,dockMenu()));return
     case "sort":rows=sortFields
     case "groupBy":rows=["None","Kind","Application","Tags"]
     case "share":rows=["Copy Name","Copy Path","AirDrop"]

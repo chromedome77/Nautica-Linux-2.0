@@ -28,6 +28,7 @@ func cornerMotion(_ x:Int,_ y:Int) {
     }
     dirty()
 }
+func isAside(_ id:String)->Bool {desktopAside.contains(id) || staged.contains(id)}
 func forgetAside(_ id:String) {desktopAside.removeAll{$0==id}}
 /// Puts every window aside, and the second time brings the same ones back.
 func showDesktop() {
