@@ -10,14 +10,13 @@ from pathlib import Path
 import sys
 import time
 
-SHELL = Path("/usr/lib/pacific-shell")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 PATIENCE = 15       # seconds until the window has to be there
 
 
 def fill(title):
-    sys.path.insert(0, str(SHELL))
     from gi.repository import GLib
-    from pacificshell.windows import Windows
+    from toplevels import Windows
     windows = Windows()
     end, asked = time.monotonic()+PATIENCE, 0
     while time.monotonic() < end:
@@ -28,16 +27,15 @@ def fill(title):
             return 0
         if window and time.monotonic()-asked > .5:
             asked = time.monotonic()
-            window._send("set_fullscreen", None)    # its full() leaves out the display, which the protocol needs
+            window.full()
         time.sleep(.05)
     return 1
 
 
 def bring(names):
     """An app's window says its name in its own way, so the closest one counts. With no match, all windows beside Native come."""
-    sys.path.insert(0, str(SHELL))
     from gi.repository import GLib
-    from pacificshell.windows import Windows
+    from toplevels import Windows
     windows = Windows()
     end = time.monotonic()+.4
     while time.monotonic() < end:

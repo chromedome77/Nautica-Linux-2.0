@@ -26,7 +26,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from safety import audit
 
-SHELL = "/usr/lib/pacific-shell"
 MOST = 200                  # the most room that a Dock may ask for
 ANSWER = .4                 # seconds that the helper has for its answer
 SOON = .5                   # seconds in which the window server's change of focus belongs to the key
@@ -84,8 +83,7 @@ class Controller:
 
     def watch(self):
         try:
-            from app_service import interpreter, trusted
-            trusted(SHELL+"/pacificshell/windows.py", False)
+            from app_service import interpreter
             self.helper = subprocess.Popen([interpreter(), "-I", "-B", str(HERE/"front_service.py"), "watch", str(self.place)], stdin=subprocess.PIPE,
                                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         except OSError:
@@ -387,9 +385,8 @@ def identifiers():
 
 
 def watch(place):
-    sys.path.insert(0, SHELL)
     from gi.repository import GLib
-    from pacificshell.windows import Windows
+    from toplevels import Windows
     windows, order, loop = Windows(), Order(), GLib.MainLoop()
     try:
         room = Room()

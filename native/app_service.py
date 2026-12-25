@@ -153,7 +153,6 @@ def fill_screen(profile, env):
     if not profile.full or os.getenv("PACIFIC_NATIVE_SEAT")=="1":
         return False
     try:
-        trusted("/usr/lib/pacific-shell/pacificshell/windows.py",False)
         args = [interpreter(),"-I",str(HERE/"fullscreen.py"),title(profile)]
     except OSError:
         return False
@@ -171,7 +170,6 @@ def fill_screen(profile, env):
 def raise_window(names):
     """Best effort: the window of an app that is open comes in front of Native."""
     try:
-        trusted("/usr/lib/pacific-shell/pacificshell/windows.py",False)
         args = [interpreter(),"-I",str(HERE/"fullscreen.py"),"raise",*names]
         env = dict(PATH="/usr/bin",HOME=str(Path.home()),LANG="C.UTF-8",XDG_RUNTIME_DIR=os.environ["XDG_RUNTIME_DIR"],WAYLAND_DISPLAY=display())
         subprocess.Popen(args,env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
