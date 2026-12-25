@@ -64,6 +64,7 @@ func applicationTick() {
 func openException(_ item:App) {
     guard let profile=profiles.first(where:{$0.app.id==item.id}),profile.state=="yes" else {return}
     if showOutside(item.id) {return}
+    if !profile.running {startBounce(item.id)}
     applicationRequest(profile.running ? "show":"open",item.id)
 }
 func receiveApplications() {

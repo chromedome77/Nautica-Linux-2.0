@@ -30,7 +30,7 @@ func dockWindows()->[MenuItem] {
 }
 /// The menu of a Dock icon, grouped as on a Mac: windows, what the app offers, Options, and what ends or opens it.
 func dockEntries()->[MenuItem] {
-    let options=["Remove from Dock","Keep in Dock","Move Left","Move Right"],last=["Open","Show All Windows","Hide","Close Window","Quit"]
+    let options=["Remove from Dock","Keep in Dock"],last=["Open","Show All Windows","Hide","Close Window","Quit"]
     let rows=dockMenu(),windows=dockWindows()
     var entries=windows
     func divide() {if let row=entries.last,row.title != "-" {entries.append(.divider)}}
@@ -61,10 +61,8 @@ func dockMenu()->[String] {
     if id=="stickies" {rows += ["New Note","-"]}
     if id=="terminal" {rows += ["New Window","-"]}
     if id=="files" {rows += ["New Tab","-","Go to Folder…","Connect to Server…","-"]}
-    if let index=pins.firstIndex(of:id) {
+    if pins.contains(id) {
         if id != "files" && id != "launcher" {rows.append("Remove from Dock")}
-        if index>0 {rows.append("Move Left")}
-        if index+1<pins.count {rows.append("Move Right")}
     } else {rows.append("Keep in Dock")}
     if isException(id) && hasOutside(id) {rows+=["-","Close Window"]}
     if !windowsOf(id).isEmpty {rows+=["-","Show All Windows","Hide"]}
@@ -96,8 +94,6 @@ func dockAction(_ row:String) {
         else {select(id=="launcher" ? launcher:app(id))}
     case "Keep in Dock":pins.append(id)
     case "Remove from Dock":pins.removeAll{$0==id};hear(.poof)
-    case "Move Left","Move Right":
-        if let i=pins.firstIndex(of:id) {pins.swapAt(i,i+(row=="Move Left" ? -1:1))}
     case "Close Window":closePage(id)
     default:break
     }

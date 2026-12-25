@@ -441,6 +441,9 @@ let finderMenuLayout=MenuLayout(screen:menuScreen,x:1279,y:710,width:201,
 precondition(finderMenuLayout.frame==Box(1075,464,201,252))
 let childMenu=MenuLayout(screen:menuScreen,x:0,y:660,width:170,heights:[22,22,22,22],parent:finderMenuLayout.frame)
 precondition(childMenu.frame.right==finderMenuLayout.frame.x+1 && childMenu.frame.bottom==716)
+precondition(DockIcons.slot(x:5,centers:[20,80,140],fixed:1)==1 && DockIcons.slot(x:90,centers:[20,80,140])==2 && DockIcons.slot(x:900,centers:[20,80])==2)
+precondition(DockIcons.placed(["a","b","c"],"c",at:1)==["a","c","b"] && DockIcons.placed(["a","b"],"b",at:nil)==["a"] && DockIcons.placed(["a"],"z",at:9)==["a","z"])
+precondition(DockIcons.bounce(0.31,open:true)==1 && DockIcons.bounce(0.7,open:true)==nil && DockIcons.bounce(0.7,open:false) != nil && DockIcons.bounce(12,open:false)==nil)
 let overDock=MenuLayout.overDock(center:640,top:640,width:200,heights:[22,11,22])
 let dockMenuFrame=MenuLayout(screen:menuScreen,x:overDock.x,y:overDock.y,width:200,heights:[22,11,22]).frame
 precondition(dockMenuFrame.cx==640 && dockMenuFrame.bottom==634)

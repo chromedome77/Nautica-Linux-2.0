@@ -34,10 +34,10 @@ func desktopIcons() {
 func dock() {
     let gap=Metric.dockGap, pad=Metric.dockPad, floor=Metric.dockFloor
     // A pinned app from outside waits until the host has named it.
-    let pins=pins.filter{id in !isException(id) || apps.contains{$0.id==id}}
+    let pins=dockPins(pins.filter{id in !isException(id) || apps.contains{$0.id==id}})
     var seen=Set(pins)
     let activeIDs=(stack+stashed).map(appID)+lingering+runningOutside
-    let running=activeIDs.filter{seen.insert($0).inserted}
+    let running=activeIDs.filter{seen.insert($0).inserted && $0 != movedIcon}
     let ids=pins+running+["divider","downloads"]+stashed.filter(isMinimized).map{"min:"+$0}+["trash"]
     let size=min(dockSize,max(24,(width-60)/(ids.count-1)-gap))
     let plate=size+2*pad+5
@@ -47,7 +47,7 @@ func dock() {
     let now=frame_time()
     let near=(dockBox.has(pointerX,pointerY) || (pointerY>=height-3 && pointerY<height && abs(pointerX-width/2)<Int(rest/2))) && overlay.isEmpty && pending==nil
     let visibility:Double = !autoHide || near || overlay=="downloads" || overlay=="dockItem" ? 1:0
-    let target:Double=near && magnify && !on("reduceMotion") && !on("lowPower") ? 1:0
+    let target:Double=near && magnify && movedIcon==nil && !on("reduceMotion") && !on("lowPower") ? 1:0
     let dt=lastFrame==0 ? 0.016 : min(0.033,now-lastFrame)
     lastFrame=now
     scaleUp=scaleUp<target ? min(target,scaleUp+dt*7):max(target,scaleUp-dt*6)
@@ -83,6 +83,8 @@ func dock() {
         let dim=Int(sizes[n].rounded()), cx=Int((x+sizes[n]/2).rounded())
         x+=sizes[n]+Double(gap)
         if id=="divider" { gpu.rect(Box(cx,b.y+12,1,b.h-24),0xffffff,0,0.32); continue }
+        if id==movedIcon {continue}
+        var hopping=false
         let window=minimizedWindow(id)
         let target = id=="launcher" ? launcher:app(window.map(appID) ?? id)
         let special=id=="downloads" || id=="trash"
@@ -94,7 +96,7 @@ func dock() {
             if id=="downloads" {refreshNativeFiles();popup("downloads",cx,b.y)}
             else if special { navigate(name) }
             else if let window=window {openPage(window)}
-            else { bringForward(target) }
+            else {dockPress(id) {if !activeIDs.contains(id) && id != "launcher" {startBounce(id)};bringForward(target)}}
         }
         if id=="downloads" && overlay=="downloads" {
             menuX=cx;menuY=b.y
@@ -107,16 +109,19 @@ func dock() {
             gpu.drawMinimized(window,Box(cx-dim/2,base-dim,dim,dim))
             gpu.icon(target.icon,cx+dim/3,base-dim/5,max(12,dim*2/5))
         } else {
-            gpu.icon(target.icon,cx,base-dim/2,dim)
+            let up=bounceHeight(id,dim,open:activeIDs.contains(id))
+            gpu.icon(target.icon,cx,base-dim/2-up,dim)
+            hopping=up>0
         }
         if !on("noIndicators") && activeIDs.contains(id) { gpu.rect(Box(cx-2,bottom-8,4,4),0xffffff,2,0.92) }
-        if isOver && near && overlay != "downloads" {
+        if isOver && near && overlay != "downloads" && movedIcon==nil && !hopping {
             let w=gpu.measure(name,13)+24
             let hint=Box(cx-w/2,base-dim-39,w,27)
             card(hint,7,tile,stroke)
             gpu.text(name,hint.cx,hint.cy,13,ink,center:true)
         }
     }
+    drawMovedIcon(size)
 }
 // One physical pixel along the outside of Pacific's glass panels.
 func rim(_ b:Box,_ radius:Int) { gpu.outline(b,radius,dark ? 0xffffff:0x15151e,dark ? 0.26:0.18) }

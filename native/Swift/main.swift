@@ -320,7 +320,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if captureKeyPress(a) {return}
     // Print Screen opens the capture bar, for keyboards without ⌘.
     if a==0xff61 && pending==nil && !asking {openCaptureBar();return}
-    if a==0xff1b && cancelFileDrag() {return}
+    if a==0xff1b && (cancelFileDrag() || cancelDockDrag()) {return}
     if let item=pending,asksItself(item.id) {
         if a==0xff1b {pending=nil;dirty()}
         return
@@ -447,6 +447,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         menuMotion()
         cornerMotion(x,y)
         settlePointer()
+        if dockMotion(x,y) {return}
         if captureMotion(x,y) {return}
         if fileMotion(x,y) {return}
         previewPointer()
@@ -553,7 +554,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 27:commandReleased(a != 0)
     case 20:terminalReply(x,y);dirty()
     case 9:if !asking {exitAfterSaving()}
-    case 7: captureRelease(x,y);pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
+    case 7: dockLift();captureRelease(x,y);pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
     case 8:
         guard !asking && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
         if overlay=="writing" {return}
