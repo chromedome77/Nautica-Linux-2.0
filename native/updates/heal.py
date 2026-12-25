@@ -28,8 +28,9 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import safety
-from assistant_service import CODEX_MODEL, program
+from assistant_service import program
 
+MODEL, EFFORT = "gpt-6.3-astra", "xhigh"       # chosen by the person, for the repair and for the review
 DAY = 86400
 A_DAY = 2                       # tries
 OFTEN = 3                       # times that a fault has to come before it counts
@@ -71,7 +72,8 @@ def run(command, cwd=None, timeout=60, env=None, text=None):
 
 
 def git(folder, *words):
-    done = run(["/usr/bin/git", "-C", folder, "-c", "core.hooksPath=/dev/null", *words], timeout=120)
+    done = run(["/usr/bin/git", "-C", folder, "-c", "core.hooksPath=/dev/null", *words], timeout=120,
+               env={"PATH": "/usr/bin", "HOME": str(Path.home()), "LANG": "C.UTF-8"})      # no GIT_ variables from outside
     if done.returncode:
         raise Stopped("git "+words[0]+" failed")
     return done.stdout.strip("\n")
@@ -215,7 +217,7 @@ def boxed(folder, home, *command, codex=False, inside="/home/build/src"):
         words += ["--ro-bind", str(toolchain.resolve()), "/home/build/.local/share/pacific-swift"]
     if codex:
         tool = Path(program("codex", home)).resolve()
-        words += ["--ro-bind", str(tool.parent), "/home/build/codex", "--bind", str(home/".codex/auth.json"), "/home/build/.codex/auth.json"]
+        words += ["--ro-bind", str(tool.parent.parent), "/home/build/codex", "--bind", str(home/".codex/auth.json"), "/home/build/.codex/auth.json"]
         if Path("/run/systemd/resolve").exists():
             words += ["--ro-bind", "/run/systemd/resolve", "/run/systemd/resolve"]
     else:
@@ -228,8 +230,8 @@ def ask_codex(folder, home, prompt, schema, write, minutes):
         raise Stopped("Codex isn't signed in")
     with tempfile.TemporaryDirectory(dir=folder.parent) as temp:
         (Path(temp)/"schema.json").write_text(json.dumps(schema))
-        box = boxed(folder, home, "/home/build/codex/"+Path(program("codex", home)).resolve().name, "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "--color", "never",
-                    "-s", "workspace-write" if write else "read-only", "-m", CODEX_MODEL, "-c", 'model_reasoning_effort="high"',
+        box = boxed(folder, home, "/home/build/codex/bin/codex", "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "--color", "never",
+                    "-s", "workspace-write" if write else "read-only", "-m", MODEL, "-c", f'model_reasoning_effort="{EFFORT}"',
                     "-c", "sandbox_workspace_write.network_access=false", "-c", 'web_search="disabled"',
                     "--output-schema", "/home/build/answer/schema.json", "-o", "/home/build/answer/answer.json", "-", codex=True)
         at = box.index("--chdir")
@@ -291,6 +293,9 @@ def install(path):
 
 
 def announce(title, text):
+    # Pacific-Native reads the log and tells it itself. This is for the other desktops.
+    if run(["/usr/bin/pgrep", "-u", str(os.getuid()), "-x", "PacificNative"]).returncode == 0:
+        return
     run(["/usr/bin/notify-send", "-a", "Software Update", "-i", "software-update-available", "-u", "critical", title, text], timeout=10)
 
 
@@ -301,10 +306,10 @@ def copy(folder, commit):
     cache.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=cache) as temp:
         clone = Path(temp)/"source"
-        git(folder, "clone", "-q", "--no-local", "--no-tags", str(folder), str(clone))
-        git(clone, "fetch", "-q", str(folder), commit)
+        clone.mkdir()
+        git(clone, "init", "-q")
+        git(clone, "fetch", "-q", "--no-tags", str(folder), commit)
         git(clone, "checkout", "-q", "--detach", commit)
-        git(clone, "remote", "remove", "origin")
         for key in ("user.name", "user.email"):
             git(clone, "config", key, git(folder, "config", key))
         yield clone
@@ -327,13 +332,13 @@ def repair(home, log, name, fault, version):
     try:
         with copy(folder, commit_of(folder, version)) as clone:
             before, count = failing(clone, home)
-            answer = ask_codex(clone, home, ASK.format(fault=told, files=FILES, lines=LINES, guarded=", ".join(sorted(GUARDED))), PATCH, True, 25)
+            answer = ask_codex(clone, home, ASK.format(fault=told, files=FILES, lines=LINES, guarded=", ".join(sorted(GUARDED))), PATCH, True, 50)
             if answer["fixed"] is not True:
                 return log.add(**row, state="none", detail="Codex found nothing that has to be repaired. "+answer["explanation"])
             row.update(title=answer["title"], detail=answer["explanation"])
             patch = measured(clone)
             git(clone, "stash", "-q")
-            verdict = ask_codex(clone, home, CHECK.format(fault=told, patch=patch), VERDICT, False, 12)
+            verdict = ask_codex(clone, home, CHECK.format(fault=told, patch=patch), VERDICT, False, 25)
             git(clone, "stash", "pop", "-q", "--index")
             if verdict["good"] is not True:
                 raise Stopped("the second review said no: "+verdict["reason"])
@@ -372,6 +377,25 @@ def undo(home, log, row, why):
     return log.add(state="undone", severity="critical", before=version, version=new, title="Taken back: "+row["title"], detail=why)
 
 
+def updates(log, path=Path("/var/lib/pacific-updates/log")):
+    """Ordinary versions that the updater installed stand in the same log."""
+    try:
+        lines = path.read_text(errors="replace").splitlines()[-40:]
+    except OSError:
+        return
+    rows = log.read()
+    known = {r["version"] for r in rows}
+    new = []
+    for line in lines:
+        found = re.fullmatch(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) .* installed (\d[\d.]*-\d+)", line)
+        if found and found[2] not in known:
+            known.add(found[2])
+            new.append({"time": int(time.mktime(time.strptime(found[1], "%Y-%m-%d %H:%M:%S"))), "state": "update", "severity": "small", "title": "Pacific-Native "+found[2],
+                        "detail": "A new version.", "version": found[2], "before": "", "fault": ""})
+    if new:
+        log.write(sorted([*rows, *new], key=lambda r: r["time"]))
+
+
 def worse(row, found):
     """A patch made it worse when its own fault goes on with it, or a new one came with it that keeps coming."""
     mine = [k for k, v in found.items() if v.get("version") == row["version"] and v["count"] >= OFTEN]
@@ -381,11 +405,12 @@ def worse(row, found):
 def round_(home, now=None):
     now = int(now or time.time())
     log = Log(home)
+    updates(log)
     rows, version, found = log.read(), installed(), faults(home)
     last = next((r for r in reversed(rows) if r["state"] == "installed"), None)
     if last and last["version"] == version and (why := worse(last, found)):
         return undo(home, log, last, why)
-    if not wanted(home) or sum(now-r["time"] < DAY and r["state"] != "undone" for r in rows) >= A_DAY:
+    if not wanted(home) or sum(now-r["time"] < DAY and r["state"] not in ("undone", "update") for r in rows) >= A_DAY:
         return None
     name = choose(found, rows, version, now)
     return repair(home, log, name, found[name], version) if name else None

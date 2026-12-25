@@ -128,7 +128,7 @@ private func extraSections()->[PrefSection] {
         return [("Buttons",[prefToggle("Swap left and right buttons","leftHanded"),scalar("Double-click interval","clickDelay",460,200,800," ms")]),
                 ("Scrolling",[prefToggle("Natural scrolling","naturalScroll")]),("Pointer",[readout("Tracking and acceleration","Wayland compositor")])]
     case "update":
-        return patchSections()+hostSections()
+        return patchLogSections()+patchSections()+hostSections()
     case "login":
         let rows=loginIDs.filter{id in apps.contains{$0.id==id}}.map{id in
             prefSwitch(app(id).name,loginApps.contains(id)){
@@ -175,7 +175,7 @@ private let descriptions=[
     "accessibility":"Adjust the display, motion, and input controls.","screenshots":"Capture the Native session and save a PNG in Finder.",
     "games":"Check the graphics driver and installed gaming tools.","privacy":"Control recent files and review app access.","ai":"Ask about this computer, its security and its programs.","windows":"Programs for Windows, each in a sealed folder of its own.",
     "users":"Review local accounts and manage your login items.","keyboard":"Adjust how keys repeat in Pacific-Native.",
-    "mouse":"Change clicking and scrolling in Pacific-Native.","update":"Review Pacific-Native and system patches before approving them in Codex.",
+    "mouse":"Change clicking and scrolling in Pacific-Native.","update":"Updates install themselves and are used after the next login.",
     "login":"Select Native apps to open when this session starts.","apps":"Allow an app once. Each launch asks for confirmation.",
     "extensions":"Small helpers for the menu bar. Each one runs in a protected area of its own.","datetime":"Review the system clock and customize its display.",
     "language":"Choose calendar and measurement formats.","energy":"Manage power use and choose when the screen locks."

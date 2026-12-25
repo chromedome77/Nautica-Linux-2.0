@@ -1,0 +1,9 @@
+[Unit]
+Description=Look for faults of Pacific-Native that keep coming
+
+[Timer]
+OnStartupSec=20min
+OnUnitActiveSec=3h
+
+[Install]
+WantedBy=timers.target

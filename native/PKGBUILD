@@ -1,6 +1,6 @@
 pkgname=pacific-native
 pkgver=0.4.0
-pkgrel=15
+pkgrel=16
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
 license=('LicenseRef-Private' 'GPL-3.0-only' 'GPL-3.0-or-later')
@@ -43,7 +43,8 @@ package() {
     install -Dm755 start.py "$dest/start.py"
     install -Dm644 -t "$dest/labwc" labwc/*
     install -Dm644 -t "$dest/labwc-windows" labwc-windows/*
-    install -Dm644 -t "$dest/updates" updates/{assessment.json,review.py,pacific-patch-review.service,pacific-patch-review.timer,install.sh}
+    install -Dm644 -t "$dest/updates" updates/{assessment.json,review.py,pacific-patch-review.service,pacific-patch-review.timer,pacific-heal.service,pacific-heal.timer,install.sh}
+    install -Dm755 updates/heal.py "$dest/updates/heal.py"
     install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/updates" updates/README.md
     install -Dm644 -t "$dest/Kit" "$srcdir/bin/Kit/"{libPacificNativeKit.a,PacificNativeKit.swiftmodule,PacificNativeKit.swiftdoc} Kit/*.swift
     install -Dm755 "$srcdir/bin/pacific-native-pilot" "$pkgdir/usr/bin/pacific-native-pilot"

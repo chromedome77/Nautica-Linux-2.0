@@ -528,7 +528,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 12:receiveNetwork();dirty()
     case 13:receiveSystem();dirty()
     case 14:receiveHardware();dirty()
-    case 15:receivePatchReview();dirty()
+    case 15:receivePatchReview();receivePatchLog();dirty()
     case 16:receiveAssistant();dirty()
     case 23:receiveKnowledge();dirty()
     case 24:receiveWindows();dirty()
@@ -629,6 +629,7 @@ restoreDrafts()
 applicationRequest("list")
 windowsRequest("list")
 receivePatchReview()
+receivePatchLog()
 receiveExtensions()
 while wait_for_events() != 0 { draw() }
 

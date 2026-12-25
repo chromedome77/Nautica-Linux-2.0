@@ -1,0 +1,13 @@
+[Unit]
+Description=Repair faults of Pacific-Native with Codex, test the patch and hand it to the updater
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /usr/lib/pacific-native/updates/heal.py
+Environment=PATH=/usr/bin LANG=C.UTF-8
+UMask=0077
+LimitCORE=0
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=150min
+MemoryMax=12G

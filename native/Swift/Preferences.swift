@@ -6,7 +6,7 @@ let volume=NativeVolume("/run/native-data")
 var artKeys=[String]()
 let accentNames=["blue","purple","pink","red","orange","yellow","green","slate"]
 private let inputRanges=["terminalFont":9...28,"keyRate":5...60,"keyDelay":150...1000,"clickDelay":200...800]
-private let toggles=["logoStill","aiNoFacts","aiForgets","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","noTagTint","rightLabel","noPreview","background","itemInfo","captureNoThumb","captureForget"]
+private let toggles=["logoStill","noSelfRepair","aiNoFacts","aiForgets","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","noTagTint","rightLabel","noPreview","background","itemInfo","captureNoThumb","captureForget"]
 
 // Save explicit changes only. An inherited value stays linked to Hybrid until
 // this user changes that setting inside Pacific-Native.
@@ -33,7 +33,7 @@ final class Preferences {
         case "lowPower","lockAfter":name="power"
         case "notification_size","notification_seconds","notification_corner","notification_text","notification_buttons","date_notifications","do_not_disturb":name="notifications"
         case "quickText":name="launcher"
-        case "loginApps","lastReview","aiModel","aiNoFacts","aiForgets":name="services"
+        case "loginApps","lastReview","lastPatch","noSelfRepair","aiModel","aiNoFacts","aiForgets":name="services"
         case "hideRecents":name="privacy"
         case "celsius":name="weather"
         case "soundEffects","soundFeedback","soundNotices","alertSound","alertVolume":name="sound"
@@ -110,6 +110,7 @@ final class Preferences {
         systemIcons=IconPack(rawValue:prefs["systemIconTheme"] ?? "") ?? .whiteSur
         refreshIconStyle()
         if let value=saved["lastReview"],value.count<=40 {prefs["lastReview"]=value}
+        if let value=saved["lastPatch"],Int(value) != nil,value.count<=12 {prefs["lastPatch"]=value}
         prefs["captureNotice"]="1"
         for (key,range) in inputRanges {
             if let n=Int(saved[key] ?? ""),range.contains(n){prefs[key]=String(n)}
@@ -180,6 +181,7 @@ final class Preferences {
         for key in toggles+["camera_size","camera_formats","camera_destination","desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
         for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","logo","aiModel"]+activityChoices+characterChoices {result[key]=prefs[key]}
         result["lastReview"]=prefs["lastReview"]
+        result["lastPatch"]=prefs["lastPatch"]
         result["loginApps"]=loginApps.sorted().joined(separator:",")
         result["spacing"]=String(fileSpacing)
         result["labelFont"]=String(fileFont)
