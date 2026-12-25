@@ -3,7 +3,7 @@ import PacificNativeKit
 // A profile can only become visible from the private host reply. It cannot
 // select a built-in page, join Login Items, or supply a command line.
 private struct Profile {
-    let app:App,state:String,toolkit:String
+    let app:App,state:String,toolkit:String,running:Bool,tool:Bool
     var allowed:Bool {state=="yes" || state=="missing-allowed"}
 }
 private var profiles=[Profile]()
@@ -22,6 +22,16 @@ private var following:App?
 var exceptionSummary:String {
     let count=profiles.filter{$0.state=="yes"}.count
     return count==0 ? "Native only":"Native + \(count) allowed"
+}
+/// Apps from outside that are open now. The Dock shows them.
+var runningOutside:[String] {profiles.filter{$0.running}.map{$0.app.id}}
+/// The Utilities folder in Applications: Native's own tools, and those that Hybrid's Finder keeps there too.
+let utilityFolder="Applications/Utilities"
+private let nativeTools:Set<String>=["terminal","shell","activity","care","screenshot"]
+func isTool(_ id:String)->Bool {nativeTools.contains(id) || profiles.contains{$0.app.id==id && $0.tool}}
+func outsideKind(_ id:String)->String {
+    let toolkit=profiles.first{$0.app.id==id}?.toolkit ?? ""
+    return toolkit.hasSuffix("Swift") ? "Swift App":toolkit=="Pacific" ? "Pacific App":"Linux App"
 }
 func applicationRequest(_ verb:String,_ id:String="") {
     guard !checking else {return}
@@ -46,6 +56,7 @@ func requestException(_ item:App,allow:Bool=false) {
 /// From Applications, Finder or Spotlight.
 func openException(_ item:App) {
     guard let profile=profiles.first(where:{$0.app.id==item.id}) else {return}
+    if profile.running {applicationRequest("show",item.id);return}
     requestException(item,allow:profile.state=="no")
     following=profile.state=="no" ? item:nil
 }
@@ -53,8 +64,8 @@ func receiveApplications() {
     let data=readRows("/run/applications/status")
     let status=data.first?.first ?? "error"
     let rows=data.dropFirst().compactMap { row -> Profile? in
-        guard row.count==4,isException(row[0]) else {return nil}
-        return Profile(app:App(row[0],row[1],row[0]),state:row[2],toolkit:row[3])
+        guard row.count==6,isException(row[0]) else {return nil}
+        return Profile(app:App(row[0],row[1],row[0]),state:row[2],toolkit:row[3],running:row[4]=="1",tool:row[5]=="1")
     }
     profiles=rows
     apps.removeAll{isException($0.id)}
@@ -73,7 +84,7 @@ func receiveApplications() {
     case "reviewed":complain("This app changed. Open it again to review it.")
     case "denied":complain("Request denied or expired. Check the app and try again.")
     case "changed":complain("Citrix Desk changed. Review it before allowing it again.")
-    case "running":message="Already open in a separate window."
+    case "running","shown":break
     case "revoked":message="New launches blocked. Running apps stay open."
     case "error":complain("Application permissions unavailable.")
     default:break
@@ -85,7 +96,7 @@ func exceptionDialog(_ item:App) {
     sheet(box)
     gpu.icon(item.icon,box.x+48,box.y+48,52)
     gpu.text((grant ? "Allow ":"Open ")+item.name+"?",box.x+90,box.y+39,18,ink,true)
-    gpu.text("Account access  ·  Separate window",box.x+90,box.y+62,13,muted)
+    gpu.text("Account access",box.x+90,box.y+62,13,muted)
     let lines=[
         "This app can use your files, network, GPU and services.",
         "It can start other programs with your account permissions.",
@@ -123,7 +134,7 @@ func exceptionSections()->[PrefSection] {
         }
     }
     func rows(_ toolkit:String)->[PrefRow] {profiles.filter{$0.toolkit==toolkit}.map(row)}
-    let shared=profiles.filter{$0.toolkit=="Hybrid" && $0.allowed}
+    let shared=profiles.filter{$0.toolkit.hasPrefix("Hybrid") && $0.allowed}
     return [("From Hybrid",shared.isEmpty ? [readout("Open one in Applications to allow it","None allowed")]:shared.map(row)),
             ("Pacific Apps Not Yet Native",rows("Pacific")),
             ("App Exceptions",rows("Linux")),

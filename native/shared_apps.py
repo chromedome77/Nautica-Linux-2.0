@@ -10,6 +10,7 @@ import ctypes
 from dataclasses import dataclass
 import hashlib
 import json
+import mmap
 import os
 from pathlib import Path
 import re
@@ -65,6 +66,8 @@ class Shared:
     name: str
     argv: tuple
     folder: str
+    tool: bool = False              # belongs into the Utilities folder, by the same rule as in Hybrid's Finder
+    native: bool = False            # written in Swift
     swift = False
     part = ()
     x11 = True
@@ -88,7 +91,7 @@ def read(data):
     found = {}
     for line in data.decode("utf-8").splitlines()[:MOST]:
         row = json.loads(line)
-        app = Shared(row["launcher"],row["name"],tuple(row["argv"]),row["folder"])
+        app = Shared(row["launcher"],row["name"],tuple(row["argv"]),row["folder"],row.get("tool") is True,row.get("swift") is True)
         if (all(isinstance(v,str) for v in (app.launcher,app.name,app.folder,*app.argv)) and app.argv and app.name == title(app.name) != ""
                 and len(app.launcher) <= 200 and os.path.isabs(app.argv[0]) and os.path.isabs(app.folder)):
             found.setdefault(app.key,app)
@@ -116,6 +119,28 @@ def surroundings(home):
     return env
 
 
+def is_swift(argv):
+    """Whether the program that opens in the end is compiled Swift. Only looks into the person's own apps and Pacific's."""
+    found = [Path(argv[0])]
+    for word in argv[1:]:
+        if word.endswith(".app"):
+            found = [p for part in ("Linux","MacOS") for p in sorted((Path(word)/"Contents"/part).glob("*"))]
+            break
+    for path in found:
+        try:
+            if not path.is_relative_to(Path.home()) and not str(path).startswith("/usr/lib/pacific-"):
+                continue
+            with path.open("rb") as fp:
+                if fp.read(4) != b"\x7fELF":
+                    continue
+                with mmap.mmap(fp.fileno(),0,access=mmap.ACCESS_READ) as data:
+                    if data.find(b"swift5_") >= 0 or data.find(b"swift_retain") >= 0:
+                        return True
+        except (OSError,ValueError):
+            continue
+    return False
+
+
 def listing(folder):
     sys.path.insert(0,SHELL)
     import gi
@@ -138,7 +163,8 @@ def listing(folder):
                 continue
         except ValueError:
             continue
-        print(json.dumps({"launcher":app.launcher,"name":app.name,"argv":app.argv,"folder":app.folder}))
+        print(json.dumps({"launcher":app.launcher,"name":app.name,"argv":app.argv,"folder":app.folder,
+                          "tool":apps.utility(name,info),"swift":is_swift(argv)}))
         for icon in (here.icon(name),Gio.ThemedIcon.new("application-x-executable")) if folder else ():
             found = theme.lookup_by_gicon_for_scale(icon,96,1,Gtk.IconLookupFlags.FORCE_SIZE)
             try:
@@ -154,11 +180,13 @@ def listing(folder):
 def stay(folder, argv):
     ctypes.CDLL(None).prctl(36,1,0,0,0)             # what the app leaves behind becomes ours
     try:
-        subprocess.Popen(argv,cwd=folder)
+        first,result = subprocess.Popen(argv,cwd=folder).pid,0
         while True:
-            os.wait()
+            pid,status = os.wait()
+            if pid == first:
+                result = os.waitstatus_to_exitcode(status)
     except ChildProcessError:
-        return 0
+        return min(abs(result),125)
 
 
 if __name__ == "__main__":

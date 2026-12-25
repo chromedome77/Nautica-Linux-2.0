@@ -33,8 +33,10 @@ func desktopIcons() {
 }
 func dock() {
     let gap=Metric.dockGap, pad=Metric.dockPad, floor=Metric.dockFloor
+    // A pinned app from outside waits until the host has named it.
+    let pins=pins.filter{id in !isException(id) || apps.contains{$0.id==id}}
     var seen=Set(pins)
-    let activeIDs=(stack+stashed).map(appID)
+    let activeIDs=(stack+stashed).map(appID)+runningOutside
     let running=activeIDs.filter{seen.insert($0).inserted}
     let ids=pins+running+["divider","downloads","trash"]
     let size=min(dockSize,max(24,(width-60)/(ids.count-1)-gap))
@@ -100,7 +102,14 @@ func dock() {
             symbol("down",cx,glyph.cy,dim*2/3,barInk)
         } else if id=="downloads" {itemIcon("Downloads",id,cx,base-dim/2,dim)}
         else if id=="trash" {trashIcon(cx,base-dim/2,dim)}
-        else {gpu.icon(target.icon,cx,base-dim/2,dim)}
+        else {
+            gpu.icon(target.icon,cx,base-dim/2,dim)
+            // A blue stroke marks what isn't Native's own.
+            if opensOutside(id) {
+                let edge=Box(cx-dim/2,base-dim,dim,dim),round=dim*225/1000
+                for n in 0..<3 {gpu.outline(edge.inset(n-2),round+2-n,0x0a84ff)}
+            }
+        }
         if !on("noIndicators") && activeIDs.contains(id) { gpu.rect(Box(cx-2,bottom-8,4,4),0xffffff,2,0.92) }
         if isOver && near && overlay != "downloads" {
             let w=gpu.measure(name,13)+24
@@ -155,7 +164,7 @@ func topBar() {
     dateArea=Box(right-7,0,tw+20,30)
     button(dateArea){popup("date",width-326);noticeOffset=0}
     right-=8
-    let icons=["Control Center":"controls","Search":"search","Network":"wifi","Sound":"speaker-3",
+    let icons=["Control Center":"controls","Search":"search","Network":"wifi","Sound":"speaker",
                "Bluetooth":"bluetooth","Focus":"moon","Screenshot":"camera"]
     let extra=(optionalModules+utilityModules).filter{visibleModules.contains($0) && offered($0)}.map{$0.rawValue}
     for title in (extra+barOrder+["Control Center"]).reversed() {
@@ -181,9 +190,7 @@ func topBar() {
             }
         }
         if overlay=="controls" && title=="Control Center" {gpu.rect(Box(b.x-4,0,b.w+8,b.h),barInk,5,gpu.lightTop ? 0.1:0.2)}
-        if let key=["Control Center":"center","Search":"search","Bluetooth":"bluetooth","Network":"wifi"][title] {
-            gpu.icon("control-"+key,b.cx,15,18,barInk)
-        } else {symbol(glyph,b.cx,15,18,barInk)}
+        symbol("bar-"+glyph,b.cx,15,18,barInk)
     }
     extensionBar(from:x,to:right)
 }
@@ -292,7 +299,7 @@ func drawOverlay() {
     case "Edit" where (page=="files" || page.isEmpty) && !searchTyping:drawMenu(current,finderEditMenu()+[.divider,symbolsItem]);return
     case "Edit","contextEdit":rows=editRows
     case "View": rows=isEditor(page) ? ["Larger","Smaller","Actual Size"]:!page.isEmpty && app(page).name != "Finder" ? ["Light","Dark","-","Show Desktop"]:["as Icons","as List","as Columns","as Gallery","-","Show View Options",showPreview ? "Hide Preview":"Show Preview","Customize Toolbar…","-","Light","Dark","-","Show Desktop"]
-    case "Go": rows=["Go to Folder…","Connect to Server…","-","Home","Documents","Desktop","Downloads","Applications","Pictures","-","Linux Desktop…"]
+    case "Go": rows=["Go to Folder…","Connect to Server…","-","Home","Documents","Desktop","Downloads","Applications","Utilities","Pictures","-","Linux Desktop…"]
     case "Window": rows=["Minimize","Zoom","Show All Windows","-"]+(stack+stashed).map(windowTitle)
     case "Help": rows=["Ask Pacific AI…","-","About This Computer","System Settings…"]
     case "desktop":drawMenu(current,desktopMenu(),minimum:206);return
@@ -343,6 +350,7 @@ func activateMenu(_ menu:String,_ label:String) {
         case "iconpreview":settingsPage("appearance")
         default:openPage("settings")
         }
+    case "Utilities" where menu=="Go":navigate(utilityFolder)
     case "System Settings…":openPage("settings")
     case "Lock Screen":lockScreen()
     case "Ask Pacific AI…":openPage("assistant")

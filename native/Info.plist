@@ -87,6 +87,14 @@
 		</dict>
 		<dict>
 			<key>Identifier</key>
+			<string>screenshot</string>
+			<key>DisplayName</key>
+			<string>Screenshot</string>
+			<key>Icon</key>
+			<string>screenshot</string>
+		</dict>
+		<dict>
+			<key>Identifier</key>
 			<string>activity</string>
 			<key>DisplayName</key>
 			<string>Activity Monitor</string>

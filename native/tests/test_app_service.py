@@ -84,6 +84,26 @@ class Exceptions(unittest.TestCase):
             spawn.return_value.poll.return_value=0
             spawn.assert_called_once()
 
+    def test_running_apps_and_the_second_try(self):
+        with patch.object(service.subprocess,"Popen") as spawn, patch.object(service,"raise_window") as front, patch.object(service,"stop"):
+            spawn.return_value.poll.return_value=None
+            self.assertEqual(self.ask("show mpv")[0],"refresh")
+            front.assert_not_called()
+            self.assertEqual(self.approve("allow","mpv"),"allowed")
+            self.assertEqual(self.approve("open","mpv"),"started")
+            rows={r.split("\t")[0]:r.split("\t") for r in self.controller.handle(b"show mpv",lambda:False).splitlines()[1:]}
+            self.assertEqual((rows["mpv"][4],rows["blender"][4]),("1","0"))
+            self.assertEqual((rows["hybrid-disks"][5],rows["mpv"][5]),("1","0"))
+            self.assertIn("mpv",front.call_args.args[0])
+            self.assertIsNone(self.controller.handle(b"timeout",lambda:False))
+            # It fails at once: once more, now with X11 around it. A second failure ends it.
+            spawn.return_value.poll.return_value=spawn.return_value.returncode=1
+            self.assertIsNone(self.controller.handle(b"timeout",lambda:False))
+            self.assertEqual(spawn.call_count,2)
+            self.assertEqual(spawn.call_args.args[0][0],"/usr/bin/labwc")
+            self.assertTrue(self.controller.handle(b"timeout",lambda:False).startswith("refresh"))
+            self.assertEqual((spawn.call_count,self.controller.children),(2,{}))
+
     def test_only_steam_fills_the_screen(self):
         env = service.command("steam","/usr/bin/steam",self.root,self.root)[1]
         with patch.object(service.threading,"Thread") as thread, patch.object(service.subprocess,"run") as run:
@@ -126,13 +146,16 @@ class Exceptions(unittest.TestCase):
                 self.assertEqual(self.approve("allow",key),"allowed")
                 self.controller.next_launch=0
                 self.assertEqual(self.approve("open",key),"started")
-            photo,keys=(call.args[0][-1] for call in spawn.call_args_list)
+            # They open directly: no window server, and so no black window, around them.
+            self.assertFalse(any("labwc" in word for call in spawn.call_args_list for word in call.args[0]))
+            photo,keys=(" ".join(call.args[0]) for call in spawn.call_args_list)
             self.assertTrue(photo.endswith(" -I /usr/lib/pacific-shell/run.py disks"))
             self.assertIn("--config-file=",photo)
             self.assertTrue(keys.endswith(" -I /usr/lib/pacific-shell/run.py keychain"))
             self.assertIn(f"/run/user/{os.getuid()}/bus",keys)
             for call in spawn.call_args_list:
                 self.assertNotIn("DBUS_SESSION_BUS_ADDRESS",call.kwargs["env"])
+                self.assertEqual(call.kwargs["env"]["WAYLAND_DISPLAY"],"/private/wayland")
         # Consent for one app never opens another that shares its program.
         self.assertEqual(self.ask("open hybrid-console")[0],"denied")
         self.assertEqual(len({p.grant for p in service.PROFILES.values()}),len(service.PROFILES))
@@ -157,5 +180,5 @@ class Exceptions(unittest.TestCase):
         with patch.object(service,"trusted",side_effect=absent):
             rows=self.controller.handle(b"list",lambda:False).splitlines()[1:]
         states={row.split("\t")[0]:row.split("\t")[2:] for row in rows}
-        self.assertEqual(states["hybrid-imagecapture"],["missing","Pacific"])
-        self.assertEqual(states["hybrid-photos"],["no","Pacific"])
+        self.assertEqual(states["hybrid-imagecapture"][:2],["missing","Pacific"])
+        self.assertEqual(states["hybrid-photos"][:2],["no","Pacific"])

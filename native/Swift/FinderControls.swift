@@ -33,7 +33,7 @@ func ancestors()->[String] {
 func folderPrompt() {
     showPrompt("Go to Folder","Pacific-Native","Go",folder){raw in
         let value=raw.hasPrefix("~/") ? String(raw.dropFirst(2)):raw
-        let all=Array(indexByFolder.keys)+["Applications","Computer","Recents","Wallpapers","home"]
+        let all=Array(indexByFolder.keys)+["Applications",utilityFolder,"Computer","Recents","Wallpapers","home"]
         let found=all.filter{$0.lowercased().hasPrefix(value.lowercased())}
         guard let dir=found.first(where:{$0.lowercased()==value.lowercased()}) ?? (found.count==1 ? found[0]:nil) else {return "Enter a folder name or a unique prefix."}
         navigate(dir);return nil

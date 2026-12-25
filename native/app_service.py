@@ -32,6 +32,7 @@ class Profile:
     needs: str = ""        # a module that this version of Pacific Shell must have
     bus: bool = False      # the account's session bus: passwords or cameras
     full: bool = False     # opens full screen, so that games see the display's own size
+    tool: bool = False     # belongs into the Utilities folder
 
     @property
     def grant(self):
@@ -42,11 +43,13 @@ HYBRID = "/usr/lib/pacific-shell/run.py"
 # Exceptions that a native app has replaced. A saved approval for one means nothing any more.
 RETIRED = frozenset(("hybrid-photoedit",))
 APPS = "/usr/lib/pacific-shell/pacificapps/"
+BOXED = frozenset(("steam",))
+QUICK = 5       # seconds: an app that fails this soon is tried once more with X11
 
 
-def hybrid(name, *part, module="", bus=False):
+def hybrid(name, *part, module="", bus=False, tool=False):
     """A GTK app of Pacific Shell. It stays here until Native has a view of its own for it."""
-    return Profile(name, HYBRID, part=part, needs=APPS+(module or part[0])+".py", bus=bus)
+    return Profile(name, HYBRID, part=part, needs=APPS+(module or part[0])+".py", bus=bus, tool=tool)
 
 
 # Independent of desktop files, MIME associations, autostart and other requests.
@@ -60,9 +63,9 @@ PROFILES = MappingProxyType({
     "hybrid-imagecapture": hybrid("Image Capture (GTK)", "imagecapture", bus=True),
     "hybrid-player": hybrid("Video Player", "player"),
     "hybrid-calculator": hybrid("Full Calculator", "calculator"),
-    "hybrid-disks": hybrid("Disk Utility", "disks"),
-    "hybrid-keychain": hybrid("Keychain Access", "keychain", bus=True),
-    "hybrid-console": hybrid("Console", "console"),
+    "hybrid-disks": hybrid("Disk Utility", "disks", tool=True),
+    "hybrid-keychain": hybrid("Keychain Access", "keychain", bus=True, tool=True),
+    "hybrid-console": hybrid("Console", "console", tool=True),
 })
 
 
@@ -243,8 +246,25 @@ def fill_screen(profile, env):
     return True
 
 
-def command(identifier, program, runtime, home, shared=None):
+def raise_window(names):
+    """Best effort: the window of an app that is open comes in front of Native."""
+    try:
+        trusted("/usr/lib/pacific-shell/pacificshell/windows.py",False)
+        args = [interpreter(),"-I",str(HERE/"fullscreen.py"),"raise",*names]
+        env = dict(PATH="/usr/bin",HOME=str(Path.home()),LANG="C.UTF-8",XDG_RUNTIME_DIR=os.environ["XDG_RUNTIME_DIR"],WAYLAND_DISPLAY=display())
+        subprocess.Popen(args,env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def needs_box(identifier, shared):
+    """Apps for X11 get a window server of their own around them, because Native's has no X11. All others open directly."""
+    return Path(shared.argv[0]).name in BOXED if shared else PROFILES[identifier].x11
+
+
+def command(identifier, program, runtime, home, shared=None, boxed=None):
     profile = shared or PROFILES[identifier]
+    boxed = needs_box(identifier,shared) if boxed is None else boxed
     user = pwd.getpwuid(os.getuid()).pw_name
     # labwc -S starts a single session client in its own Wayland display. The
     # compositor gets no host bus. Its client gets a bus without activation.
@@ -260,6 +280,15 @@ def command(identifier, program, runtime, home, shared=None):
         args = [executable(REGISTRY["dbus"]), "--config-file="+str(HERE/"guest.conf"), "--", *start]
     if identifier=="mpv":
         args.append("--player-operation-mode=pseudo-gui")
+    if not boxed:
+        # The app's own window and nothing around it. It has the account's rights either way, as the question says.
+        env = dict(PATH="/usr/bin",HOME=str(home),USER=user,LOGNAME=user,LANG="C.UTF-8",
+                   XDG_RUNTIME_DIR=str(runtime),XDG_SESSION_TYPE="wayland",XDG_CURRENT_DESKTOP="PacificException",
+                   XCURSOR_THEME="Pacific",XCURSOR_SIZE="24",WAYLAND_DISPLAY=display(),
+                   PIPEWIRE_RUNTIME_DIR=user_runtime,PULSE_SERVER="unix:"+user_runtime+"/pulse/native")
+        if shared:
+            env.update(shared_apps.surroundings(home))
+        return args, env
     parent = [executable(REGISTRY["labwc"]),"-C",str(HERE/"labwc"),
               "-t",title(profile),"-S",shlex.join(args)]
     env = dict(PATH="/usr/bin",HOME=str(home),USER=user,LOGNAME=user,LANG="C.UTF-8",
@@ -281,6 +310,7 @@ class Controller:
         self.shared = {}
         self.icons = None
         self.children = {}
+        self.started = {}       # when, and what starts it with X11 if it fails at once
         self.ticket = None
         self.next_launch = 0
 
@@ -304,10 +334,38 @@ class Controller:
         return 2 if self.children else None
 
     def reap(self):
+        """Whether the list of open apps has changed."""
+        changed = False
         for key,(child,folder) in list(self.children.items()):
-            if child.poll() is not None:
-                del self.children[key]
-                folder.cleanup()
+            if child.poll() is None:
+                continue
+            when,again = self.started.pop(key,(0,None))
+            if child.returncode and again and time.monotonic()-when < QUICK:
+                try:
+                    self.children[key] = self.spawn(*again),folder
+                    continue
+                except OSError:
+                    pass
+            del self.children[key]
+            folder.cleanup()
+            changed = True
+        return changed
+
+    def spawn(self, args, env, cwd):
+        return subprocess.Popen(args,cwd=cwd,env=env,stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+
+    def show(self, key):
+        shared = self.shared.get(key)
+        if key not in self.children:
+            return "refresh"
+        if shared:
+            names = [shared.launcher,shared.name,Path(shared.argv[0]).name]
+        else:
+            profile = PROFILES[key]
+            names = [profile.name,Path(profile.program).name,*("local.pacific."+p for p in profile.part)]
+        raise_window([*names,title(shared or PROFILES[key])])
+        return "shown"
 
     def close(self):
         # Only the private compositors we started. Never signal services by name.
@@ -322,6 +380,7 @@ class Controller:
         if os.getenv("PACIFIC_TEST")=="1" or os.geteuid()==0 or time.monotonic()<self.next_launch:
             raise PermissionError
         if key in self.children:
+            self.show(key)
             return "running"
         self.next_launch = time.monotonic()+3
         shared = self.shared.get(key)
@@ -339,9 +398,9 @@ class Controller:
             args,env = command(key,program,runtime,self.home,shared)
             if stopped() or self.allowed(key) != grant:
                 raise PermissionError
-            child = subprocess.Popen(args,cwd=runtime,env=env,stdin=subprocess.DEVNULL,
-                                     stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
-            self.children[key] = child,folder
+            self.children[key] = self.spawn(args,env,runtime),folder
+            again = None if needs_box(key,shared) else (*command(key,program,runtime,self.home,shared,True),runtime)
+            self.started[key] = time.monotonic(),again
             fill_screen(shared or PROFILES[key],env)
             audit("exception_started")
             return "started"
@@ -358,16 +417,18 @@ class Controller:
                 state = "yes" if key in allowed else "no"
             except OSError:
                 state = "missing-allowed" if key in allowed else "missing"
-            rows.append("\t".join((key,profile.name,state,"Swift" if profile.swift else "Pacific" if profile.part else "Linux")))
+            rows.append("\t".join((key,profile.name,state,"Swift" if profile.swift else "Pacific" if profile.part else "Linux",
+                                   str(int(key in self.children)),str(int(profile.tool)))))
         allowed = self.shared_policy.read()
         for key,app in self.shared.items():
-            rows.append("\t".join((key,app.name,"yes" if allowed.get(app.launcher) == app.grant else "no","Hybrid")))
+            rows.append("\t".join((key,app.name,"yes" if allowed.get(app.launcher) == app.grant else "no","Hybrid Swift" if app.native else "Hybrid",
+                                   str(int(key in self.children)),str(int(app.tool)))))
         return "\n".join(rows)+"\n"
 
     def handle(self, packet, stopped):
-        self.reap()
+        changed = self.reap()
         if packet==b"timeout":
-            return None
+            return self.status("refresh") if changed else None
         ticket,self.ticket = self.ticket,None
         try:
             if packet==b"list":
@@ -377,6 +438,8 @@ class Controller:
             if len(fields) not in (2,3) or (fields[1] not in PROFILES and fields[1] not in self.shared) or stopped():
                 raise PermissionError
             verb,key = fields[:2]
+            if verb=="show" and len(fields)==2:
+                return self.status(self.show(key))
             shared = self.shared.get(key)
             if shared and verb != "revoke":
                 self.look()                     # what the launcher says now, not when the list was made

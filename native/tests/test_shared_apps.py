@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import subprocess
+import shlex
 import sys
 import tempfile
 import unittest
@@ -76,7 +77,7 @@ class Service(unittest.TestCase):
 
     def ask(self, packet):
         rows = [r.split("\t") for r in self.controller.handle(packet.encode(),lambda:False).splitlines()]
-        return rows[0], {r[1]:r for r in rows[1:] if r[3:] == ["Hybrid"]}
+        return rows[0], {r[1]:r for r in rows[1:] if r[3:4] == ["Hybrid"]}
 
     def approve(self, verb, key):
         first, _ = self.ask(f"{verb} {key}")
@@ -102,8 +103,8 @@ class Service(unittest.TestCase):
                 self.assertEqual(self.approve("open",key)[0][0],"started")
                 args, more = spawn.call_args
                 self.controller.close()
-        self.assertIn("stay "+str(self.home)+" /usr/bin/true --file= 'two words'",args[0][-1])
-        self.assertIn("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/",args[0][-1])
+        self.assertIn("stay "+str(self.home)+" /usr/bin/true --file= 'two words'",shlex.join(args[0]))
+        self.assertIn("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/"," ".join(args[0]))
         self.assertEqual((more["env"]["XDG_CURRENT_DESKTOP"],more["env"]["WAYLAND_DISPLAY"]),("Pacific:wlroots","/private/wayland"))
         # The launcher runs something else now: the approval is void, also between the question and the answer.
         nonce = self.ask("open "+key)[0][1]

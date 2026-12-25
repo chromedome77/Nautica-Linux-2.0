@@ -568,7 +568,7 @@ final class Renderer {
             var w:Int32=0,h:Int32=0
             if let data=load_png((isShared(name) ? "/run/applications/icons/":isWindowsApp(name) ? "/run/windows/icons/":"icons/")+name+".png",&w,&h) {
                 // One-colour signs: what is empty must not darken the edges when the texture is made smaller.
-                if name.hasPrefix("pk-") {
+                if Self.isSign(name) {
                     data.withMemoryRebound(to:UInt32.self,capacity:Int(w*h)) {p in for i in 0..<Int(w*h) where p[i]>>24==0 {p[i]=0xffffff}}
                 }
                 images[name]=upload(Int(w),Int(h),data)
@@ -576,6 +576,17 @@ final class Renderer {
             }
         }
         return images[name]
+    }
+    static func isSign(_ name:String)->Bool {name.hasPrefix("pk-") || name.hasPrefix("control-") || name.hasPrefix("pref-")}
+    /// A sign made for exactly this many pixels, see symbolkit.py. Others are made smaller from the large picture.
+    private var noSmall=Set<String>()
+    private func small(_ name:String,_ pixels:Int)->V? {
+        guard pixels<=48,Self.isSign(name) else {return nil}
+        let exact=name+"@"+String(pixels)
+        if noSmall.contains(exact) {return nil}
+        let uv=tile(exact)
+        if uv==nil {noSmall.insert(exact)}
+        return uv
     }
     /// A picture that Native made itself, such as a screenshot's thumbnail, by a name of its own.
     /// The atlas forgets it when it starts over, and it is made again from the same pixels.
@@ -608,7 +619,7 @@ final class Renderer {
     }
     /// The artwork as it is.
     func picture(_ name:String,_ x:Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1) {
-        guard let uv=tile(name) else {
+        guard let uv=small(name,size*scale) ?? tile(name) else {
             if name != "portal" {picture("portal",x,y,size)}
             return
         }

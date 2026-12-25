@@ -6,6 +6,21 @@ import sys
 ROOT = Path(__file__).resolve().parent
 THEME = ROOT/"artwork"
 OUT = Path(sys.argv[1])
+sys.path.insert(0,str(ROOT))
+from symbolkit import Kit
+for old in OUT.glob("*@*.png"):
+    old.unlink()
+kit = Kit(OUT)
+# Levels of the same thing move together. A play triangle sits a little to the right on purpose, and the signs of the
+# viewer's bar are drawn half a point aside because their boxes have odd widths.
+GROUPS = ("pk-speaker","pk-wifi")
+KEEP = {"pk-play":"x","pk-play-solid":"x"}
+
+
+def sign(name, svg, size=96, grid=False):
+    """A small one-colour symbol. The kit centres it and makes every small size at the end."""
+    kit.add(name,svg,size,next((g for g in GROUPS if name.startswith(g)),None),grid,
+            "xy" if name.startswith("pk-fine-look-") else KEEP.get(name,""))
 
 
 def render(name, source, size=96):
@@ -48,7 +63,7 @@ for finish in ("graphite","silver","midnight","pearl","weave","violet","copper")
     render(name,svg)
 
 # Finder wears its own face. The sets stay available in Icon Studio.
-for name,asset in (("finder","finder"),("hybrid-imagecapture","imagecapture"),("stickies","stickies"),("imagecapture","imagecapture"),("preview","preview"),("care","care"),("player","player"),("mpv","mpv"),("blender","blender"),("activity","utilities-system-monitor"),("steam","steam"),("citrix","citrix-workspace"),("browser","web-browser"),("windowsapp","windowsapp"),
+for name,asset in (("finder","finder"),("hybrid-imagecapture","imagecapture"),("stickies","stickies"),("imagecapture","imagecapture"),("preview","preview"),("care","care"),("screenshot","screenshot"),("player","player"),("mpv","mpv"),("blender","blender"),("activity","utilities-system-monitor"),("steam","steam"),("citrix","citrix-workspace"),("browser","web-browser"),("windowsapp","windowsapp"),
                    *((p.stem,p.stem) for p in sorted(THEME.glob("hybrid-*.svg")))):
     source=THEME/(asset+".svg")
     render(name,source)
@@ -60,19 +75,12 @@ for source in sorted(THEME.glob("about-*.svg")):
 for name,source in (('logo-frame','logo-frame-symbolic'),('logo-letter','logo-letter-symbolic'),('logo-cube','cube-symbolic'),('logo-outline','cube-outline-symbolic')):
     render(name,(THEME/(source+'.svg')).read_text().replace('#363636','#ffffff'),40)
 for symbol in sorted((ROOT/"symbols").glob("*/*.svg")):
-    render(symbol.stem,symbol,int(symbol.parent.name))
-panes=(ROOT/"panes.tsv").read_text()
-for row in panes.splitlines():
-    if row=="-":
-        continue
-    key,_,_=row.split("\t")
-    target=OUT/("pref-"+key+".png")
-    if key=="vpn":
-        target.write_bytes((OUT/"pk-lock.png").read_bytes())
-    elif not (ROOT/"symbols/28"/("pref-"+key+".svg")).is_file():
-        target.write_bytes((OUT/"pk-controls.png").read_bytes())
-(OUT/"panes.tsv").write_text(panes)
-
+    # The bar's symbols are drawn at 18 points. Their large picture is only for unusual sizes.
+    sign(symbol.stem,symbol,max(72,int(symbol.parent.name)))
+# The same drawings in the bar and in Control Center.
+for name,drawing in (("wifi","wifi"),("bluetooth","bluetooth"),("moon","moon"),("search","search"),("center","controls")):
+    kit.copy("control-"+name,"pk-bar-"+drawing)
+kit.copy("pref-wifi","pk-bar-wifi")
 # Export the window control outlines and marks. Only this exporter needs Cairo.
 import runpy
 import cairo
@@ -90,7 +98,7 @@ for i, role in enumerate(title["ROLES"]):
 
 # Single-colour masks, sampled by the native renderer in either theme.
 def mask(name, body, size=72):
-    render(name,f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{body}</svg>',size)
+    sign(name,f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{body}</svg>',size)
 
 def solid(path):
     return f'<path fill="white" stroke="none" d="{path}"/>'
@@ -102,10 +110,7 @@ def circle(x,y,r):
     return f'<circle cx="{x}" cy="{y}" r="{r}"/>'
 
 for name,body in {
-    'wifi':solid('M.5 7.4Q12 -2 23.5 7.4L21 10Q12 2.6 3 10ZM5 12Q12 6.1 19 12L16.6 14.7Q12 10.9 7.4 14.7ZM9 16.5Q12 13.8 15 16.5L12 20Z'),
-    'bluetooth':line('M6 6L18 16L11.5 22V2L18 8L6 18'),
     'airdrop':line('M6 18A9 9 0 1 1 18 18M8 15A6 6 0 1 1 16 15M10 12A3 3 0 1 1 14 12M12 15L8 21H16Z'),
-    'moon':line('M20.6 15A9 9 0 1 1 9 3.4Q6 18 20.6 15Z'),
     'stage':solid('M2 9V6Q2 4 4 4H20Q22 4 22 6V9ZM2 11H11V20H4Q2 20 2 18ZM13 11H22V18Q22 20 20 20H13Z'),
     'mirror':'<rect x="2" y="4" width="20" height="16" rx="3"/>'+line("M12 16V8M8 12L12 8L16 12"),
     'brightness':circle(12,12,4)+line("M12 1V4M12 20V23M1 12H4M20 12H23M4 4L6 6M18 18L20 20M4 20L6 18M18 6L20 4"),
@@ -118,7 +123,6 @@ for name,body in {
     'people':circle(9,7,4)+circle(18,9,3)+line('M1 21Q1 13 9 13Q16 13 16 21M17 14Q23 14 23 20'),
     'keyboard':'<rect x="1.5" y="4" width="21" height="16" rx="3"/>'+line('M5 8H5.3M10 8H10.3M14 8H14.3M19 8H19.3M5 12H5.3M10 12H10.3M14 12H14.3M19 12H19.3M8 16H16'),
     'clock':circle(12,12,10)+line('M12 5V12L9 16'),
-    'search':circle(10,10,7.4)+line('M15.5 15.5L21 21'),
     'voice':line('M2 11V13M6 7V17M10 3V21M14 5V19M18 8V16M22 11V13'),
     'backup':line('M2 3V9H8 M2 9A10 10 0 1 1 2.5 16 M12 6V12L16 15'),
     'vpn':line('M12 2L21 6V12Q21 19 12 22Q3 19 3 12V6ZM9 12L11 14L15 9'),
@@ -130,7 +134,6 @@ for name,body in {
     'night':line('M12 1V3M12 21V23M1 12H3M21 12H23M4 4L5.5 5.5M18.5 18.5L20 20M4 20L5.5 18.5M18.5 5.5L20 4')+circle(12,12,4.5)+solid('M8 10Q12 15 16 10L15 15L10 16Z'),
     'tone':line('M12 1V3M12 21V23M1 12H3M21 12H23M4 4L5.5 5.5M18.5 18.5L20 20M4 20L5.5 18.5M18.5 5.5L20 4')+'<path stroke-width="1.1" d="M9 8H15M7.5 10H16.5M7 12H17M7.5 14H16.5M9 16H15"/>',
     'power':solid('M13 1V10H18L10 23V14H5Z'),
-    'center':'<rect x="4" y="4" width="16" height="6" rx="3"/><rect x="4" y="14" width="16" height="6" rx="3"/><circle fill="white" cx="15" cy="7" r="1"/><circle fill="white" cx="9" cy="17" r="1"/>',
     'rain':solid('M6 15A4 4 0 0 1 5 7A6 6 0 0 1 16 7A4 4 0 0 1 17 15Z')+line('M7 18L6 21M12 18L11 21M17 18L16 21'),
     'snow':line('M12 2V22M3 7L21 17M3 17L21 7M9 4L12 7L15 4M9 20L12 17L15 20')
 }.items():
@@ -140,8 +143,8 @@ render('weather','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><d
 
 
 # Image Capture. Drawn on the pixel grid, at twice the size, so thin lines stay sharp.
-def fine(name, body, size=16, stroke=1):
-    render("pk-"+name,f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" fill="none" stroke="white" stroke-width="{stroke}">{body}</svg>',size*2)
+def fine(name, body, size=16, stroke=1, grid=True):
+    sign("pk-"+name,f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" fill="none" stroke="white" stroke-width="{stroke}">{body}</svg>',size*2,grid)
 
 def squares(*boxes):
     return "".join(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="white" stroke="none"/>' for x,y,w,h in boxes)
@@ -156,7 +159,7 @@ fine("fine-check",line("M2.6 8.4L6.8 12.3L14.6 4.4"),stroke=1.2)
 fine("fine-refresh",line("M13.5 9A5.5 5.5 0 1 1 8 3.5H11M8.7 1.2L11 3.5L8.7 5.8"),stroke=1.1)
 fine("fine-more",squares((2,7,2,2),(7,7,2,2),(12,7,2,2)))
 fine("fine-folder",line("M.5 13.5V2.5H5.2L6.2 3.5H15.5V13.5ZM.5 9.5H15.5"))
-render("pk-fine-camera",'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18"><path fill="white" fill-rule="evenodd" d="M6.6 3.3h4.8c.4 0 .7.2.9.5l.8 1.3h1.7c.9 0 1.6.7 1.6 1.6v6.1c0 .9-.7 1.6-1.6 1.6H3.2c-.9 0-1.6-.7-1.6-1.6V6.7c0-.9.7-1.6 1.6-1.6h1.7l.8-1.3c.2-.3.5-.5.9-.5z M9 6.2a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6z M9 7.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg>',40)
+sign("pk-fine-camera",'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18"><path fill="white" fill-rule="evenodd" d="M6.6 3.3h4.8c.4 0 .7.2.9.5l.8 1.3h1.7c.9 0 1.6.7 1.6 1.6v6.1c0 .9-.7 1.6-1.6 1.6H3.2c-.9 0-1.6-.7-1.6-1.6V6.7c0-.9.7-1.6 1.6-1.6h1.7l.8-1.3c.2-.3.5-.5.9-.5z M9 6.2a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6z M9 7.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg>',40)
 fine("fine-drop",'<path d="M2.2 2H7.8L5 8Z" fill="white" stroke="none"/>',10)
 fine("fine-arrow",'<path d="M0 3H10L5 8Z" fill="white" stroke="none"/>',10)
 mask("pk-up",line("M4 16L12 8L20 16"))
@@ -186,7 +189,7 @@ for name, path in {
     "leaf":"M22 2Q19 4 10 5Q1 7 5 17L16 9L7 19Q21 22 22 2ZM2 21L4 18L6 20L3 23Z",
     "bolt":"M14 1L3 14H10L9 23L21 9H14Z"
 }.items():
-    render("pk-"+name, f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="white" fill-rule="evenodd" d="{path}"/></svg>',96)
+    sign("pk-"+name, f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="white" fill-rule="evenodd" d="{path}"/></svg>',96)
 
 
 # Extensions: one plain shape in one calm colour. The maker of an extension chooses the colour and one of the signs, and the
@@ -218,7 +221,6 @@ for name,body in {
 
 mask("pk-ethernet",line("M5 5L1.5 12 5 19M19 5L22.5 12 19 19")+solid("M6 11h2v2H6zM11 11h2v2h-2zM16 11h2v2h-2z"))
 mask("pref-network",circle(12,12,10)+line("M2 12h20M4 6.3Q12 9 20 6.3M4 17.7Q12 15 20 17.7M12 2C5.4 5 5.4 19 12 22C18.6 19 18.6 5 12 2M12 2V22"))
-mask("pref-wifi",solid("M.5 7.4Q12 -2 23.5 7.4L21 10Q12 2.6 3 10ZM5 12Q12 6.1 19 12L16.6 14.7Q12 10.9 7.4 14.7ZM9 16.5Q12 13.8 15 16.5L12 20Z"))
 
 render("disk",'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
 <defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#fafbfc"/><stop offset="1" stop-color="#85888d"/></linearGradient><linearGradient id="b" x2="0" y2="1"><stop stop-color="#303235"/><stop offset=".45" stop-color="#797c7d"/><stop offset="1" stop-color="#161718"/></linearGradient></defs>
@@ -230,7 +232,7 @@ render("disk",'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
 
 # Preview. The same signs as in Pacific Shell, on its own grid of 60.
 def tool(name, body, width, scale=14/57, x=8):
-    fine("fine-"+name,f'<g transform="translate({x} 8) scale({scale:.5f}) translate(-30 -29.5)" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round">{body}</g>')
+    fine("fine-"+name,f'<g transform="translate({x} 8) scale({scale:.5f}) translate(-30 -29.5)" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round">{body}</g>',grid=False)
 
 fill='fill="white"'
 turned='<rect x="3.3" y="20" width="36" height="36" rx="4"/><path d="M30 7.6L41.5 .4V14.8Z" fill="white" stroke="none"/><path d="M41 7.8C50 7.8 54 15 51.5 25.5" stroke-width="4"/>'
@@ -254,3 +256,13 @@ tool("mirror",halves,4)
 tool("topple",f'<g transform="rotate(90 30 29.5)">{halves}</g>',4)
 tool("reshape",'<rect x="5" y="4" width="27" height="40" rx="4"/><path d="M39 27H55V54H15V51"/>',4.4)
 tool("dropper",'<path d="M34 20L9 45L6 54L15 51L40 26"/><path d="M29 15L45 31" stroke-width="6"/><path d="M39 21L48 12" stroke-width="14"/>',4.4)
+
+panes=(ROOT/"panes.tsv").read_text()
+for row in panes.splitlines():
+    if row=="-":
+        continue
+    key="pref-"+row.split("\t")[0]
+    if key=="pref-vpn" or key not in kit.items:
+        kit.copy(key,"pk-lock" if key=="pref-vpn" else "pk-controls")
+(OUT/"panes.tsv").write_text(panes)
+kit.export()

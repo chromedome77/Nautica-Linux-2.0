@@ -19,6 +19,11 @@ def seat_settings(seat):
     text, end = (folder/"rc.xml").read_text(), "  </keyboard>\n"
     if text.count(end) != 1:
         raise ValueError("The window server's settings have changed")
+    # A zoomed app leaves Native's menu bar free. Native itself is full screen, which this doesn't touch.
+    core = "  </core>\n"
+    if text.count(core) != 1:
+        raise ValueError("The window server's settings have changed")
+    text = text.replace(core, core+'  <margin top="30"/>\n')
     key = f'    <keybind key="C-W-q"><action name="Execute" command="/usr/bin/python3 -I {HERE}/lock_service.py lock"/></keybind>\n'
     (folder/"rc.xml").write_text(text.replace(end, key+end))
     return folder
