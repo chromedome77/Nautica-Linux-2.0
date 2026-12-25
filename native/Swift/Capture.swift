@@ -8,7 +8,7 @@ import Glibc
 // A new picture waits in the lower right corner for a few seconds. A click opens it in Quick Look.
 
 var captureFolder:String {prefs["captureFolder"] ?? "Screenshots"}
-/// The folder that Native's clipboard keeps pictures in. Nothing but Native can paste them.
+/// The folder that Native's clipboard keeps pictures in.
 private let clipFolder="Clipboard"
 private let encoder=DispatchQueue(label:"Pacific.capture",qos:.utility)
 private let captureLock=DispatchSemaphore(value:1)
@@ -107,7 +107,7 @@ func checkCapture(){
     refreshNativeFiles()
     if done.folder==clipFolder {
         let path=done.folder+"/"+done.name
-        copyFiles([path]);message="The screenshot is on the Native clipboard. Paste it in Finder or on the desktop."
+        copyFiles([path]);message="The screenshot is on the clipboard. Paste it in Finder, on the desktop or in another app."
     } else if showThumb {
         thumbSerial+=1
         thumb=(done.name,done.folder,done.w,done.h,done.thumb,frame_time(),nil)

@@ -56,7 +56,7 @@ def _serve(directory, fd, stopping, controller):
 @contextmanager
 def channel(command, service, controller):
     """Session-specific, no persisted requests, no guest mount or host bus."""
-    temp = "/dev/shm" if service=="assistant" else None
+    temp = "/dev/shm" if service in ("assistant", "clipboard") else None
     with tempfile.TemporaryDirectory(prefix=f"pacific-{service}-", dir=temp) as name:
         folder = Path(name)
         os.mkfifo(folder/"request", mode=0o600)
@@ -78,3 +78,5 @@ def channel(command, service, controller):
                 pass
             worker.join({'system':12,'camera':9,'preview':9}.get(service,0.25))
             os.close(fd)
+            if hasattr(controller,"finish"):
+                controller.finish()

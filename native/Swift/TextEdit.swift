@@ -1,7 +1,7 @@
 import PacificNativeKit
 import Glibc
 
-// The clipboard is shared only by Native views. No host or guest clipboard channel.
+// The clipboard. Clipboard.swift shares it with the other apps.
 /// New text takes the place of copied files.
 var pasteboard="" {didSet{fileClip=([],false)}}
 var editors=[String:Editor]()

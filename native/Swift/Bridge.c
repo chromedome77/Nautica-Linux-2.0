@@ -356,7 +356,7 @@ void present(void) {
     }
 }
 int wait_for_events(void) {
-    static int forecast=-2, firewall=-1, network=-1, hardware=-1, system_info=-1, patches=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1;
+    static int forecast=-2, firewall=-1, network=-1, hardware=-1, system_info=-1, patches=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1;
     if (forecast==-2) {
         forecast=inotify_init1(IN_CLOEXEC|IN_NONBLOCK);
         if (forecast>=0) {
@@ -372,6 +372,7 @@ int wait_for_events(void) {
             knowledge=inotify_add_watch(forecast,"/run/knowledge",IN_MOVED_TO);
             windows=inotify_add_watch(forecast,"/run/windows",IN_MOVED_TO);
             front=inotify_add_watch(forecast,"/run/front",IN_MOVED_TO);
+            clipboard=inotify_add_watch(forecast,"/run/clipboard",IN_MOVED_TO);
             hardware=inotify_add_watch(forecast,"/run/hardware",IN_MOVED_TO);
             system_info=inotify_add_watch(forecast,"/run/system",IN_MOVED_TO);
             network=inotify_add_watch(forecast,"/run/network",IN_MOVED_TO);
@@ -440,6 +441,7 @@ int wait_for_events(void) {
                     if (event->len && (!strcmp(event->name,"status") || !strcmp(event->name,"folders"))) input(22,0,0);
                 }
                 else if (event->wd==front && event->len && !strcmp(event->name,"status")) input(26,0,0);
+                else if (event->wd==clipboard && event->len && !strcmp(event->name,"status")) input(28,0,0);
                 else if (event->wd==extensions && event->len && !strcmp(event->name,"status")) input(25,0,0);
                 else if (event->wd==activity && event->len && !strcmp(event->name,"status")) input(18,0,0);
                 else if (event->wd==assistant && event->len && !strcmp(event->name,"status")) input(16,0,0);

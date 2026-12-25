@@ -320,7 +320,7 @@ func activateMenu(_ menu:String,_ label:String) {
     if menu=="groupBy" {fileGroup=label;scroll=0;overlay="options";return}
     if menu=="share" {
         if label=="AirDrop" {openWidget(.airdrop,menuX)}
-        else {pasteboard=label=="Copy Name" ? itemTitle(selectedItem):String(selectedItem.split(separator:":").last ?? "");message="Copied to the Native clipboard."}
+        else {pasteboard=label=="Copy Name" ? itemTitle(selectedItem):String(selectedItem.split(separator:":").last ?? "");message="Copied."}
         return
     }
     if menu=="sort" {fileSort=label;scroll=0;return}
