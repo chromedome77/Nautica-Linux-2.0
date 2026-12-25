@@ -169,7 +169,7 @@ func topBar() {
     let extra=(optionalModules+utilityModules).filter{visibleModules.contains($0) && offered($0)}.map{$0.rawValue}
     for title in (extra+barOrder+["Control Center"]).reversed() {
         if extra.contains(title) {
-            let span=title=="Battery" ? 80:title=="Weather" ? 75:35
+            let span=title=="Battery" ? 80:title=="Weather" ? weatherBarWidth:35
             if right-span>=x && utilityBar(title,Box(right-span,0,span,30)) {right-=span}
             continue
         }

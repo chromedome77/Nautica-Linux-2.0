@@ -147,6 +147,9 @@ func batteryLabel(_ b:Box,_ level:Int,_ low:Bool,_ charging:Bool,_ color:Int,_ s
     }
     if charging || level<0 {gpu.icon("control-power",cell.cx,cell.cy,length(14),level<0 ? color:panel)}
 }
+private var weatherBarText:String {liveWeather.first.map{degrees($0.temperature)+(weatherCelsius ? "C":"F")} ?? "—"}
+/// As wide as what stands there, so that no gap is left beside it.
+var weatherBarWidth:Int {32+gpu.measure(weatherBarText,13,face:.medium)+8}
 func utilityBar(_ title:String,_ b:Box)->Bool {
     guard let widget=Widget(rawValue:title),visibleModules.contains(widget) else {return false}
     let selected=overlay=="widget" && activeWidget==widget
@@ -155,7 +158,7 @@ func utilityBar(_ title:String,_ b:Box)->Bool {
         batteryLabel(b,powerLevel ?? -1,on("lowPower"),powerStatus=="Charging",barInk)
     } else if widget == .weather {
         let f=liveWeather.first
-        let temp=f.map{degrees($0.temperature)+(weatherCelsius ? "C":"F")} ?? "—"
+        let temp=weatherBarText
         gpu.icon("control-"+Forecast.icon(f?.code ?? 3),b.x+19,b.cy,16,barInk)
         gpu.text(temp,b.x+32,b.cy,13,barInk,face:.medium)
     } else {gpu.icon(widget.symbol,b.cx,b.cy,18,barInk)}
