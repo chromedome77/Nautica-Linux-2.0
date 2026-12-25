@@ -431,7 +431,7 @@ int wait_for_events(void) {
                 if (event->wd==firewall && event->len && !strcmp(event->name,"status"))
                     input(11,0,0);
                 else if (event->wd==network && event->len && !strcmp(event->name,"status")) input(12,0,0);
-                else if (event->wd==patches && event->len && !strcmp(event->name,"Review.plist")) input(15,0,0);
+                else if (event->wd==patches && event->len && (!strcmp(event->name,"Review.plist") || !strcmp(event->name,"Patches.plist"))) input(15,0,0);
                 else if (event->wd==applications && event->len && !strcmp(event->name,"status")) input(17,0,0);
                 else if (event->wd==player && event->len && !strcmp(event->name,"status")) input(19,0,0);
                 else if (event->wd==camera) {

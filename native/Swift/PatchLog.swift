@@ -36,6 +36,7 @@ private var patchLog=[PatchLog.Row](),openPatch = -1,allPatches=false
 private let sessionStart=Glibc.time(nil)
 
 func receivePatchLog(){
+    _=sessionStart          // a global is only set when it is first used
     patchLog=PatchLog.read()
     let seen=Int(prefs["lastPatch"] ?? "") ?? 0
     guard let newest=patchLog.map({$0.time}).max(),newest>seen else {return}

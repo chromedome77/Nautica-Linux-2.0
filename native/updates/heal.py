@@ -279,7 +279,7 @@ def starts(folder, home):
     shutil.copytree(folder/"native/src/bin", build, symlinks=True)
     code = ("import sys,time; sys.path.insert(0,sys.argv[1]); from pacificpilot.native import NativeSandbox\n"
             "d=NativeSandbox(sys.argv[2],width=1280,height=800)\n"
-            "try:\n for app in ('files','settings','terminal','activity'):\n  d.app(app); time.sleep(2)\n time.sleep(8)\n"
+            "try:\n for app in ('finder','settings','terminal','activity'):\n  d.app(app); time.sleep(2)\n time.sleep(8)\n"
             " sys.exit(0 if d.process.poll() is None and any(w.get('title')=='Pacific-Native' for w in d('windows')['windows']) else 1)\nfinally: d.stop()")
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "USER", "XDG_RUNTIME_DIR")}
     if run(["/usr/bin/python3", "-I", "-c", code, pilot, folder], timeout=180, env={**env, "PACIFIC_PILOT_VIEW": "0"}).returncode:
