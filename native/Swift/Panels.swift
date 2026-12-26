@@ -76,11 +76,18 @@ func controlPanel(_ mode:String) {
         gpu.text(name,row.x+44,row.cy-7,13,ink,true)
         gpu.text(state,row.x+44,row.cy+9,11,ink,alpha:0.8)
     }
-    // The host’s Wi-Fi and Bluetooth are not exposed to this panel. Never simulate device state.
+    // The host’s Bluetooth is not exposed to this panel. Never simulate device state.
     for (i,name) in ["Wi-Fi","Bluetooth"].enumerated() {
         let r=pair.child(0,i*side/2,side,side/2)
-        label(r,i==0 ? "wifi":"bluetooth",name,"Unavailable",false)
-        button(r){settingsPage(i==0 ? "wifi":"bluetooth")}
+        if i==0 {
+            label(r,wifiOn ? "wifi":"wifi-off",name,gpu.fitted(wifiWords,r.w-50,11),wifiOn)
+            button(r){openWidget(.wifi,b.x)}
+            // As on a Mac, the disc switches and the name opens the list.
+            button(Box(r.x,r.y,gap+Metric.controlCircle+4,r.h)){switchWifi()}
+        } else {
+            label(r,"bluetooth",name,"Unavailable",false)
+            button(r){settingsPage("bluetooth")}
+        }
     }
     label(focus,"moon","Focus",focused ? "On":"Off",focused)
     button(focus){prefs["do_not_disturb"]=focused ? "0":"1"}

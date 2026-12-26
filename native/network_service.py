@@ -10,6 +10,7 @@ import re
 import secrets
 import struct
 import subprocess
+import time
 from urllib.parse import urlsplit
 
 try:
@@ -46,6 +47,7 @@ class Network:
     nearby: dict = field(default_factory=dict)
     managed: bool = True
     notice: str = ""
+    adapter: str = ""
 
     def encode(self, token, message):
         yield ("status", token, self.radio, int(self.managed), message or self.notice)
@@ -209,6 +211,14 @@ class Manager:
     def __init__(self):
         self.bus = dbus.SystemBus(private=True)
 
+    def scan(self, state):
+        """Ask the adapter to look around. Its answer is in a later snapshot."""
+        if state.adapter and state.radio == "on":
+            try:
+                self.obj(state.adapter).RequestScan({}, signature="a{sv}", dbus_interface=NM+".Device.Wireless", timeout=3)
+            except dbus.DBusException:
+                pass        # NetworkManager refuses while it is scanning already
+
     def obj(self, path):
         return self.bus.get_object(NM, path, introspect=False)
 
@@ -260,6 +270,7 @@ class Manager:
                     if v == "4":
                         service["wins"] = ", ".join(data.get("WinsServerData", ()))
             if kind == "Wi-Fi":
+                state.adapter = str(path)
                 state.radio = ("blocked" if not base.get("WirelessHardwareEnabled") else
                                "on" if base.get("WirelessEnabled") else "off")
                 if state.radio == "on":
@@ -274,7 +285,7 @@ class Manager:
                 if not name or not name.isprintable() or len(name.encode()) > 32:
                     continue
                 flags = ap["RsnFlags"] | ap["WpaFlags"]
-                security = ("WPA2" if flags & 0x100 else "WPA3" if flags & 0x400 else
+                security = ("WPA2/WPA3" if flags & 0x500 == 0x500 else "WPA2" if flags & 0x100 else "WPA3" if flags & 0x400 else
                             "Secured" if flags or ap["Flags"] & 1 else "Open")
                 state.nearby[str(path)] = dict(name=name, security=security, strength=int(ap["Strength"]),
                                                device=str(device), bssid=str(ap["HwAddress"]))
@@ -285,25 +296,64 @@ class Manager:
         self.obj(ROOT+"/Settings").AddConnection(settings, signature="a{sa{sv}}",
                                                  dbus_interface=NM+".Settings", timeout=30)
 
-    def join(self, path, ap, password):
+    def join(self, path, ap, password, hidden=False):
         # Let NetworkManager complete an infrastructure profile for this AP.
         # Never put a passphrase on a command line or in the reply.
         wifi = {"ssid": dbus.ByteArray(ap["name"].encode()), "mode": "infrastructure"}
-        settings = {WIRELESS: wifi, "connection": {"type": WIRELESS, "autoconnect": dbus.Boolean(False)}}
+        if hidden:
+            wifi["hidden"] = dbus.Boolean(True)
+        settings = {WIRELESS: wifi, "connection": {"type": WIRELESS, "id": ap["name"], "autoconnect": dbus.Boolean(True)}}
         if password:
             settings["802-11-wireless-security"] = {
                 "key-mgmt": "sae" if ap["security"] == "WPA3" else "wpa-psk", "psk": password}
-        self.obj(ROOT).AddAndActivateConnection(settings, ap["device"], path, signature="a{sa{sv}}oo",
-                                               dbus_interface=NM, timeout=30)
+        profile, active = self.obj(ROOT).AddAndActivateConnection(settings, ap["device"], path, signature="a{sa{sv}}oo",
+                                                                  dbus_interface=NM, timeout=30)
+        problem = self.outcome(active, ap["device"])
+        if problem:
+            # A network that was never joined isn't a known one, and would be tried again by itself.
+            try:
+                self.obj(profile).Delete(dbus_interface=NM+".Settings.Connection", timeout=5)
+            except dbus.DBusException:
+                pass
+        return problem
+
+    def outcome(self, active, device, patience=40):
+        """Empty once connected, "password" when the network refused it, or "failed"."""
+        until, reason = time.monotonic()+patience, 0
+        while time.monotonic() < until:
+            # The device forgets its reason soon after a failure: 7 no secrets, 8 to 11 the supplicant gave up.
+            reason = int(self.properties(device, ".Device")["StateReason"][1]) or reason
+            try:
+                state = int(self.properties(active, ".Connection.Active")["State"])
+            except dbus.DBusException:
+                break
+            if state == 2:
+                return ""
+            if state == 4:
+                break
+            time.sleep(0.2)
+        return "password" if reason in (7, 8, 9, 10, 11) else "failed"
 
 
-def snapshot():
+def refuses_wpa2(folder=Path("/etc/NetworkManager/conf.d")):
+    """Whether this computer demands protected management frames, which networks with only WPA2 lack."""
+    try:
+        text = "\n".join(p.read_text(errors="replace") for p in sorted(folder.glob("*.conf")))
+    except OSError:
+        return False
+    return bool(re.search(r"(?m)^\s*(?:wifi-sec|802-11-wireless-security)\.pmf\s*=\s*3\s*$", text))
+
+
+def snapshot(scan=False):
     if dbus is None:
         return fallback()
     manager = None
     try:
         manager = Manager()
-        return manager.read()
+        state = manager.read()
+        if scan:
+            manager.scan(state)
+        return state
     except (dbus.DBusException, OSError, ValueError, TypeError, KeyError):
         return fallback()
     finally:
@@ -441,6 +491,11 @@ def create_profile(state, kind, values):
     return settings
 
 
+def joinable(security, password):
+    return (security == "Open" and password == "" or
+            security in ("WPA2", "WPA3", "WPA2/WPA3") and bool(re.fullmatch("[ -~]{8,63}", password)))
+
+
 def action(previous, current, fields):
     if not previous or not previous.managed or not current.managed:
         raise ValueError
@@ -454,13 +509,19 @@ def action(previous, current, fields):
         ap = current.nearby[key]
         if any(ap[k]!=previous.nearby[key][k] for k in ("name", "security", "device", "bssid")):
             raise ValueError
-        password = values[0]
-        if ap["security"] == "Open" and password == "" or ap["security"] in ("WPA2","WPA3") and re.fullmatch("[ -~]{8,63}", password):
-            return ["join", key, ap, password]
+        if joinable(ap["security"], values[0]):
+            return ["join", key, ap, values[0]]
         raise ValueError
+    if op == "hidden" and len(values) == 2:
+        security, password = values
+        if not re.fullmatch("[ -~]{1,32}", key) or current.radio != "on" or not joinable(security, password):
+            raise ValueError
+        return ["join", "/", dict(name=key, security=security, device=current.adapter), password, True]
     if not UUID.fullmatch(key) or current.services[key] != previous.services[key]:
         raise ValueError
     service = current.services[key]
+    if op == "forget" and not values and service["kind"] == "Wi-Fi":
+        return ["connection", "delete", "uuid", key]
     if op == "save":
         return ["connection", "modify", "uuid", key, *modify(service, values)]
     if not values and ((op=="up" and service["state"]=="Disconnected") or
@@ -483,8 +544,10 @@ def apply(args):
             if args[0]=="create":
                 manager.create(args[1])
                 return "Profile saved. Use Connect to activate it."
-            manager.join(*args[1:])
-            return "Connection requested. Refresh to check its status."
+            if args[2]["security"] == "WPA2" and refuses_wpa2():
+                return f"“{args[2]['name']}” only offers WPA2, and this computer is set to join WPA3 networks only."
+            problem = manager.join(*args[1:])
+            return problem if problem != "failed" else f"The Wi-Fi network “{args[2]['name']}” could not be joined."
         except dbus.DBusException:
             return "NetworkManager could not save this connection. Check settings and permissions."
         finally:
@@ -497,8 +560,8 @@ def apply(args):
         return "Change unconfirmed. Refresh to check the host connection."
     if proc.returncode:
         return "NetworkManager could not apply the change. Check permissions and settings."
-    return ("Profile saved. Reconnect to use the changes." if args[1]=="modify" else
-            "Request completed. Refresh to check the connection.")
+    # The reply carries the new state, so success needs words only when nothing seems to happen.
+    return "Profile saved. Reconnect to use the changes." if args[1]=="modify" and args[4::2]!=["connection.autoconnect"] else ""
 
 
 class Controller:
@@ -507,9 +570,9 @@ class Controller:
         self.current = None
 
     def handle(self, packet, stopped=lambda:False):
-        state = snapshot()
+        state = snapshot(True) if packet == b"scan" else snapshot()
         message = ""
-        if packet != b"refresh":
+        if packet not in (b"refresh", b"scan"):
             try:
                 token, *fields = packet.decode("ascii").split("\t")
                 if not token or token != self.token:
@@ -525,3 +588,12 @@ class Controller:
         self.current = state
         self.token = secrets.token_hex(12)
         return "".join("\t".join(map(clean, row))+"\n" for row in state.encode(self.token,message))
+
+
+def controller():
+    """The hidden test desktop gets sample networks. They are in the source only, never in the package."""
+    samples = Path(__file__).resolve().parent/"tests/network_samples.py"
+    if os.getenv("PACIFIC_TEST") == os.getenv("PACIFIC_SAMPLES") == "1" and samples.is_file():
+        import runpy
+        return runpy.run_path(str(samples))["Samples"]()
+    return Controller()

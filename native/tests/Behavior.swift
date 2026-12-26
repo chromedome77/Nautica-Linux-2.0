@@ -240,6 +240,9 @@ precondition(FirewallReport([["status",token,"unknown","yes","DROP","yes","1","1
 let networkHeader=["status",token,"on","1",""]
 let network=NetworkReport([networkHeader,["service","42","USB-C","Ethernet"],["value","active4","192.0.2.10/24"],["value","method4","auto"],["value","gateway4","192.0.2.1"],["access","p","Guest","Open","2"],["access","q","Guest","Open","10"]])!
 precondition(network.nearby.count==1 && network.nearby[0].id=="q")
+let radios=NetworkReport([networkHeader]+["Zoo","attic","Far"].enumerated().flatMap{i,name in [["service","\(i)",name,"Wi-Fi"],["value","ssid",name],["value","state",i==0 ? "Connected":"Disconnected"]]}+[["access","a","attic","WPA3","70"],["access","b","Studio","WPA3","40"],["access","c","bakery","Open","20"]])!
+precondition(radios.saved.map{$0.name}==["attic","Far","Zoo"] && radios.known.map{$0.name}==["attic","Zoo"] && radios.wifi?.name=="Zoo")
+precondition(radios.nearby.map{$0.name}==["bakery","Studio"] && radios.nearby.map{$0.arcs}==[1,2] && radios.signal(radios.known[0])?.arcs==3)
 var config=NetworkDraft(network.services[0])
 config.method("4","manual")
 precondition(config["mask"]=="255.255.255.0" && config["router4"]=="192.0.2.1" && config.problem==nil)

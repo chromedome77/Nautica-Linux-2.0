@@ -27,11 +27,20 @@ public struct NetworkService {
 public struct AccessPoint {
     public let id,name,security:String
     public let strength:Int
+    /// The fan that shows it: 1 to 3 arcs.
+    public var arcs:Int {strength>66 ? 3:strength>32 ? 2:1}
 }
 public struct NetworkReport {
     public let token,radio,message:String
     public let managed:Bool
     public private(set) var services=[NetworkService](),nearby=[AccessPoint]()
+    /// The strongest access point of each name.
+    private var air=[String:AccessPoint]()
+    public func signal(_ service:NetworkService)->AccessPoint? {air[service["ssid"]]}
+    public var wifi:NetworkService? {services.first{$0.wireless && $0.connected}}
+    public var saved:[NetworkService] {services.filter{$0.wireless && $0.profile}.sorted{($0.name.lowercased(),$0.id)<($1.name.lowercased(),$1.id)}}
+    /// Saved networks that are in range, as on a Mac. The others are under Advanced.
+    public var known:[NetworkService] {saved.filter{$0.connected || $0["state"]=="Connecting" || signal($0) != nil}}
     public init?(_ rows:[[String]]) {
         guard let first=rows.first,first.count==5,first[0]=="status",first[1].count==24 else {return nil}
         token=first[1];radio=first[2];managed=first[3]=="1";message=first[4]
@@ -48,7 +57,8 @@ public struct NetworkReport {
             }
         }
         services.sort{$0.connected != $1.connected ? $0.connected:$0.name.lowercased()<$1.name.lowercased()}
-        nearby=found.values.filter { ap in !services.contains{$0["ssid"]==ap.name} }.sorted{$0.strength>$1.strength}
+        air=found.values.reduce(into:[:]) {if $1.strength>($0[$1.name]?.strength ?? -1) {$0[$1.name]=$1}}
+        nearby=found.values.filter { ap in !services.contains{$0["ssid"]==ap.name} }.sorted{($0.name.lowercased(),$0.id)<($1.name.lowercased(),$1.id)}
     }
 }
 

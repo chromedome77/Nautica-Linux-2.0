@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import firewall_service as f
@@ -161,6 +161,41 @@ class Network(unittest.TestCase):
         changed.nearby["/ap"]["security"]="Open"
         with self.assertRaises(ValueError):
             n.action(self.state,changed,["join","/ap",""])
+
+    def test_joining_hidden_networks_and_forgetting(self):
+        self.state.adapter="/wifi"
+        self.assertEqual(n.action(self.state,self.state,["hidden","Attic","WPA3","long enough"]),
+                         ["join","/",dict(name="Attic",security="WPA3",device="/wifi"),"long enough",True])
+        for bad in (["Attic","WPA3","short"],["Attic","Open","password"],["Attic","Secured","long enough"],["","Open",""],["é","Open",""]):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                n.action(self.state,self.state,["hidden",*bad])
+        with self.assertRaises(ValueError):
+            n.action(self.state,self.state,["forget",self.id])          # a cable isn't a network to forget
+        self.profile["kind"]="Wi-Fi"
+        self.assertEqual(n.action(self.state,self.state,["forget",self.id]),["connection","delete","uuid",self.id])
+
+    @unittest.skipIf(n.dbus is None,"Optional python-dbus unavailable")
+    def test_a_refused_password_leaves_no_known_network(self):
+        for state,reason,answer in ((2,0,""),(4,7,"password"),(4,53,"failed")):
+            with self.subTest(reason=reason),patch.object(n.Manager,"__init__",return_value=None):
+                manager,remote=n.Manager(),MagicMock()
+                remote.AddAndActivateConnection.return_value=("/profile","/active")
+                with patch.object(manager,"obj",return_value=remote),\
+                     patch.object(manager,"properties",side_effect=lambda path,suffix="":{"StateReason":(120,reason)} if suffix==".Device" else {"State":state}):
+                    self.assertEqual(manager.join("/ap",dict(name="Example",security="WPA3",device="/wifi"),"test-password"),answer)
+                self.assertEqual(remote.Delete.called,bool(answer))
+
+    def test_wpa2_rule_is_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertFalse(n.refuses_wpa2(Path(tmp)))
+            Path(tmp,"a.conf").write_text("[connection-x]\n# wifi-sec.pmf=3\nwifi-sec.pmf=2\n")
+            self.assertFalse(n.refuses_wpa2(Path(tmp)))
+            Path(tmp,"b.conf").write_text("[connection-x]\nwifi-sec.pmf=3\n")
+            self.assertTrue(n.refuses_wpa2(Path(tmp)))
+
+    def test_samples_only_in_hidden_tests(self):
+        with patch.dict(os.environ,PACIFIC_TEST="0",PACIFIC_SAMPLES="1"):
+            self.assertIs(type(n.controller()),n.Controller)
 
     def test_disposable_pilot_has_no_host_writes(self):
         with patch.dict(os.environ,PACIFIC_TEST="1"),patch.object(n.subprocess,"run") as run,patch.object(n,"Manager") as manager:

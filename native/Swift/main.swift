@@ -485,6 +485,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         } else if alerting || pending != nil {beep()}
     case 3:
         if scrollMenu(a>0 ? 1:-1) {return}
+        if scrollWifi(a>0 ? 1:-1) {return}
         if overlay=="displayActions" {scrollDisplayMenu(a>0 ? 1:-1);return}
         if asking && overlay.isEmpty {return}
         if overlay=="extensionAsk" {scrollExtensionQuestion(a>0 ? 1:-1);return}
@@ -593,7 +594,7 @@ func draw() {
 private func drawDesktop() {
     // The window went away by itself, for example because the program in it ended.
     for id in questions.keys where !id.isEmpty && !stack.contains(id) && !stashed.contains(id) {questions[id]=nil}
-    activityTick();applicationTick();assistantTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick()
+    activityTick();applicationTick();assistantTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick();networkTick()
     readConditions()
     collectStickies();keepDrafts()
     let previous=gpu.wallpaperID

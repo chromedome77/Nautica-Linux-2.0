@@ -1,40 +1,73 @@
 import PacificNativeKit
+import Dispatch
 import Glibc
 
-private var network:NetworkReport?,lastNetworkPane="",waiting=false,networkFault=""
+private(set) var network:NetworkReport?
+private var lastNetworkPane=""
+private(set) var networkBusy=false,networkFault=""
 private var started=0.0
-private var draft:NetworkDraft?,section=0,field="",replaceField=false,chooser=""
-private var review:[String]=[],reviewTitle="",reviewText="",secret="",joining:AccessPoint?
-private let networkTabs=["TCP/IP","DNS","WINS","802.1X","Proxies","Hardware"]
+private var draft:NetworkDraft?,section="TCP/IP",field="",replaceField=false,chooser=""
+private var review:[String]=[],reviewTitle="",reviewText=""
 
 func networkNavigation(_ name:String) {
     if name==lastNetworkPane {return}
     lastNetworkPane=name
-    if ["network","wifi","vpn"].contains(name) {request()}
+    if ["network","vpn"].contains(name) {request()}
 }
-private func request(_ fields:[String]=[]) {
-    guard !waiting else {return}
-    let packet=fields.isEmpty ? "refresh":([network?.token ?? ""]+fields).joined(separator:"\t")
-    waiting=sendSetting("network",packet)
-    networkFault=waiting ? "":"Network service unavailable."
+/// A look at the networks in the background. It never blocks the controls: what is clicked meanwhile follows its answer.
+private var looking=false,queued:[String]?
+private var looked = -1.0,scanned = -60.0,wakeAt=0.0
+private let alarm=DispatchQueue(label:"Pacific.network")
+var scanning:Bool {frame_time()-scanned<4}
+func networkWake(_ seconds:Double) {
+    let at=frame_time()+seconds
+    guard wakeAt<=frame_time() || at<wakeAt-0.02 else {return}
+    wakeAt=at
+    alarm.asyncAfter(deadline:.now()+seconds){pixels_ready()}
+}
+/// Keeps the menu bar's symbol right, and what is on the screen fresh. Sheets are left alone, because they show one state.
+func networkTick() {
+    let now=frame_time(),pace=wifiShown ? 3.0:30.0
+    if looking && now-looked>65 {looking=false}
+    guard !networkBusy,!looking,overlay != "networkSheet" else {return}
+    if looked<0 || now-looked>=pace {
+        let scan=wifiShown && now-scanned>15
+        looked=now
+        looking=sendSetting("network",scan ? "scan":"refresh")
+        networkFault=looking ? networkFault:"Network service unavailable."
+        if looking && scan {scanned=now}
+    }
+    networkWake(max(0.1,looked+pace-now))
+}
+func request(_ fields:[String]=[]) {
+    guard !networkBusy else {return}
     started=frame_time()
+    if looking {queued=fields;networkBusy=true;return}
+    let packet=fields.isEmpty ? "refresh":([network?.token ?? ""]+fields).joined(separator:"\t")
+    networkBusy=sendSetting("network",packet)
+    networkFault=networkBusy ? "":"Network service unavailable."
 }
 func receiveNetwork() {
-    waiting=false
+    let quiet=looking
+    looking=false;networkBusy=false;looked=frame_time()
     network=NetworkReport(readRows("/run/network/status"))
-    if let note=network?.message,!note.isEmpty && network?.managed==true {postNotice("Network",note,"settings:network")}
     networkFault=network==nil ? "Couldn’t read network settings.":""
+    if let next=queued {queued=nil;request(next);return}
+    if quiet {return}
     if overlay=="networkSheet" {dismissNetwork()}
+    if wifiAnswered(network?.message ?? networkFault) {return}
+    if let note=network?.message,!note.isEmpty && network?.managed==true {postNotice("Network",note,"settings:network")}
 }
-private func dismissNetwork() {
-    overlay="";field="";chooser="";secret="";joining=nil;draft=nil;review=[];creation=nil;replaceField=false
+func dismissNetwork() {
+    overlay="";field="";chooser="";draft=nil;review=[];creation=nil;replaceField=false;wifiSheet=nil
 }
-private func details(_ item:NetworkService) {
-    guard !waiting else {return}
-    dismissNetwork();draft=NetworkDraft(item);section=0;overlay="networkSheet"
+private func tabs(_ item:NetworkService)->[String] {(item.wireless ? ["Wi-Fi"]:[])+["TCP/IP","DNS","WINS","802.1X","Proxies","Hardware"]}
+func details(_ item:NetworkService) {
+    guard !networkBusy else {return}
+    dismissNetwork();draft=NetworkDraft(item);section=tabs(item)[0];overlay="networkSheet"
 }
 private func confirm(_ title:String,_ note:String,_ fields:[String]) {
-    guard !waiting else {return}
+    guard !networkBusy else {return}
     field="";chooser="";review=fields;reviewTitle=title;reviewText=note;overlay="networkSheet"
 }
 private func changeConnection(_ s:NetworkService,renew:Bool=false) {
@@ -43,100 +76,51 @@ private func changeConnection(_ s:NetworkService,renew:Bool=false) {
         "This changes the host network and may interrupt active connections."
     confirm(verb+" “"+s.name+"”?",note,[renew ? "renew":s.connected ? "down":"up",s.id])
 }
-private func networkBadge(_ icon:String,_ x:Int,_ y:Int) {
+func networkBadge(_ icon:String,_ x:Int,_ y:Int) {
     gpu.rect(Box(x-14,y-14,28,28),icon=="wired" ? 0x929397:0x1678f8,6)
     symbol(icon=="wired" ? "ethernet":icon,x,y,22,0xffffff)
 }
-private func networkStatus(_ text:String,_ x:Int,_ y:Int,online:Bool=false) {
+func networkStatus(_ text:String,_ x:Int,_ y:Int,online:Bool=false) {
     let color=online || ["Connected","Link up","Enabled"].contains(text) ? 0x54c44e:text=="Connecting" ? 0xff9f0a:0x96969a
     gpu.rect(Box(x,y-4,9,9),color,5)
     gpu.text(text,x+14,y,12,muted)
 }
-private func switchControl(_ x:Int,_ y:Int,_ on:Bool,_ enabled:Bool,_ action:@escaping ()->Void) {
+func switchControl(_ x:Int,_ y:Int,_ on:Bool,_ enabled:Bool,_ action:@escaping ()->Void) {
     let b=Box(x-38,y-11,38,22)
     gpu.rect(b,on ? tint:colors.track.rgb,11)
     gpu.rect(b.child(on ? 17:1,1,20,20),0xffffff,10)
     if enabled {button(b.inset(-6),action)}
 }
-private func rightText(_ text:String,_ edge:Int,_ y:Int,_ maxWidth:Int,_ color:Int?=nil) {
+func rightText(_ text:String,_ edge:Int,_ y:Int,_ maxWidth:Int,_ color:Int?=nil) {
     let value=gpu.fitted(text,maxWidth,13)
     gpu.text(value,edge-gpu.measure(value,13),y,13,color ?? muted)
 }
-private struct ListGroup {
+struct ListGroup {
     let name:String
+    /// Drawn at the right end of the title.
+    var beside:((Int,Int)->Void)?
     var entries=[(Int,(Box)->Void)]()
     init(_ title:String=""){name=title}
     mutating func add(_ height:Int=44,_ draw:@escaping (Box)->Void) {entries.append((height,draw))}
     mutating func empty(_ text:String) {
         add {r in gpu.text(gpu.fitted(text,r.w-22,13),r.x+11,r.cy,13,muted)}
     }
-    mutating func service(_ item:NetworkService,compact:Bool=false) {
-        add(compact ? 42:56) {r in
-            let x=r.x+42
-            if compact {
-                if item.connected {symbol("check",r.x+21,r.cy,17,ink)}
-                if item["locked"]=="yes" {symbol("lock",r.right-78,r.cy,17,ink)}
-                symbol("wifi",r.right-52,r.cy,16,ink)
-                symbol("more-circle",r.right-23,r.cy,19,muted)
-                gpu.text(gpu.fitted(item.name,r.w-146,13),x,r.cy,13,ink)
-            } else {
-                if !item.wireless {networkBadge(item.icon,r.x+24,r.cy)}
-                let start=r.x+(item.wireless ? 11:49)
-                let type=item.kind==item.name || item.wireless ? "":"  ·  "+item.kind
-                let end=item.tunnel ? 142:item.wireless ? 165:112
-                gpu.text(gpu.fitted(item.name+type,r.w-48-end,14),start,r.cy-10,14,ink)
-                networkStatus(item["state"],start+1,r.cy+10)
-                if item.wireless {
-                    if item["locked"]=="yes" {symbol("lock",r.right-122,r.cy-2,16,ink)}
-                    symbol("wifi",r.right-98,r.cy-2,17,ink)
-                }
-            }
-            if !waiting {button(r){details(item)}}
-            if !compact {
-                smallButton(r.child(r.w-82,(r.h-24)/2,71,24),"Details…",enabled:!waiting){details(item)}
-                if item.tunnel && item.profile {
-                    switchControl(r.right-96,r.cy,item.connected,!waiting){changeConnection(item)}
-                }
+    mutating func service(_ item:NetworkService) {
+        add(56) {r in
+            networkBadge(item.icon,r.x+24,r.cy)
+            let type=item.kind==item.name ? "":"  ·  "+item.kind
+            gpu.text(gpu.fitted(item.name+type,r.w-48-(item.tunnel ? 142:112),14),r.x+49,r.cy-10,14,ink)
+            networkStatus(item["state"],r.x+50,r.cy+10)
+            if !networkBusy {button(r){details(item)}}
+            smallButton(r.child(r.w-82,(r.h-24)/2,71,24),"Details…",enabled:!networkBusy){details(item)}
+            if item.tunnel && item.profile {
+                switchControl(r.right-96,r.cy,item.connected,!networkBusy){changeConnection(item)}
             }
         }
     }
-}
-
-private func wirelessGroups(_ data:NetworkReport)->[ListGroup] {
-    var main=ListGroup(),known=ListGroup("Known Networks"),others=ListGroup("Other Networks")
-    main.add(51) {r in
-        networkBadge("wifi",r.x+25,r.cy)
-        gpu.text("Wi-Fi",r.x+50,r.cy,14,ink)
-        if ["on","off"].contains(data.radio) {
-            let active=data.radio=="on"
-            switchControl(r.right-12,r.cy,active,!waiting) {
-                confirm(active ? "Turn off Wi-Fi?":"Turn on Wi-Fi?","The host Wi-Fi radio will change for all applications.",["radio",active ? "off":"on"])
-            }
-        } else {rightText(data.radio=="blocked" ? "Disabled by hardware":"No managed adapter",r.right-12,r.cy,240)}
-    }
-    for item in data.services where item.wireless {
-        if item.connected || !data.managed {main.service(item)}
-        if item.profile {known.service(item,compact:true)}
-    }
-    for ap in data.nearby {
-        others.add {r in
-            gpu.text(gpu.fitted(ap.name,r.w-185,13),r.x+42,r.cy,13,ink)
-            let secured=ap.security != "Open"
-            if secured {symbol("lock",r.right-121,r.cy,17,ink)}
-            symbol(ap.strength>66 ? "wifi":ap.strength>32 ? "wifi-2":"wifi-1",r.right-98,r.cy,17,ink)
-            if ap.security=="Secured" {rightText("Managed",r.right-12,r.cy,73)}
-            else {smallButton(r.child(r.w-81,10,69,24),"Join…",enabled:!waiting){
-                dismissNetwork();joining=ap
-                confirm("Join “"+ap.name+"”?",secured ? "Enter the Wi-Fi password. NetworkManager will save this profile.":"This is an open network. Traffic may be visible to other devices.",["join",ap.id])
-            }}
-        }
-    }
-    if known.entries.isEmpty {known.empty("No saved Wi-Fi networks")}
-    if others.entries.isEmpty && data.radio=="on" {others.empty("No other networks detected")}
-    return [main,known,others]
 }
 private func networkGroups(_ data:NetworkReport?)->[ListGroup] {
-    if pane=="wifi" {return data.map(wirelessGroups) ?? []}
+    if pane=="wifi" {return wifiGroups(data)}
     let items=data?.services ?? []
     if pane=="vpn" {
         var vpns=ListGroup(),filters=ListGroup("Filters & Proxies")
@@ -144,7 +128,7 @@ private func networkGroups(_ data:NetworkReport?)->[ListGroup] {
         if vpns.entries.isEmpty {vpns.empty("No saved VPN profiles")}
         if data?.managed==true {
             vpns.add {r in
-                smallButton(r.child(r.w-195,10,184,25),"Add WireGuard VPN…",enabled:!waiting){createService(true)}
+                smallButton(r.child(r.w-195,10,184,25),"Add WireGuard VPN…",enabled:!networkBusy){createService(true)}
             }
         }
         filters.add(33){r in
@@ -157,7 +141,7 @@ private func networkGroups(_ data:NetworkReport?)->[ListGroup] {
                 gpu.text(gpu.fitted(item.name,r.w/2-30,13),r.x+12,r.cy,13,ink)
                 gpu.text(["http","https","socks"].contains(where:{!item[$0].isEmpty}) ? "Manual Proxy":"Auto Proxy",r.cx-7,r.cy,13,muted)
                 networkStatus(item.connected ? "Enabled":"Inactive",r.right-130,r.cy)
-                symbol("forward",r.right-18,r.cy);button(r){details(item);section=4}
+                symbol("forward",r.right-18,r.cy);button(r){details(item);section="Proxies"}
             }
         }
         if filters.entries.count==1 {filters.empty("No automatic proxies configured in NetworkManager")}
@@ -184,32 +168,33 @@ private func networkGroups(_ data:NetworkReport?)->[ListGroup] {
     security.add(50){r in firewallLink(r,0,grouped:true)}
     if data?.managed==true {
         virtual.add {r in
-            smallButton(r.child(r.w-140,10,128,25),"Add Service…",enabled:!waiting){createService(false)}
+            smallButton(r.child(r.w-140,10,128,25),"Add Service…",enabled:!networkBusy){createService(false)}
         }
     }
     return [services,security,virtual,saved]
 }
 func networkPane(_ b:Box) {
-    if waiting && frame_time()-started>65 {waiting=false;networkFault="No response from NetworkManager."}
+    if networkBusy && frame_time()-started>65 {networkBusy=false;networkFault="No response from NetworkManager."}
     let groups=networkGroups(network).filter{!$0.entries.isEmpty}
-    var required=44
+    var required=pane=="wifi" ? 0:44
     for group in groups {
-        required+=group.entries.reduce(0){$0+$1.0}+(group.name.isEmpty ? 11:54)
+        required+=group.entries.reduce(0){$0+$1.0}+(group.name.isEmpty ? 11:56)
     }
     let extra=max(0,required-b.h)
     maxScroll=(extra+23)/24
     let offset=min(extra,max(0,scroll*24))
     gpu.clipped(b) {
         var y=b.y-offset
-        let status=waiting ? "Checking NetworkManager…":!networkFault.isEmpty ? networkFault:network?.message ?? ""
-        let first=extra>0 && !status.isEmpty
+        let status=networkBusy ? "Checking NetworkManager…":!networkFault.isEmpty ? networkFault:network?.message ?? ""
+        let first=pane != "wifi" && extra>0 && !status.isEmpty
         func tools(_ top:Int) {
+            if pane=="wifi" {return}
             gpu.text(gpu.fitted(status,b.w-106,12),b.x+7,top+16,12,muted)
-            smallButton(Box(b.right-85,top+3,85,26),"Refresh",enabled:!waiting){request()}
+            smallButton(Box(b.right-85,top+3,85,26),"Refresh",enabled:!networkBusy){request()}
         }
         if first {tools(y);y+=39}
         for group in groups {
-            if !group.name.isEmpty {gpu.text(group.name,b.x+10,y+23,14,ink,true);y+=43}
+            if !group.name.isEmpty {gpu.text(group.name,b.x+10,y+28,13,ink,face:.bold);group.beside?(b.right-20,y+28);y+=45}
             let height=group.entries.reduce(0){$0+$1.0}
             if y<b.bottom && y+height>b.y {card(Box(b.x,y,b.w,height),8,tile,stroke)}
             for (index,entry) in group.entries.enumerated() {
@@ -234,52 +219,47 @@ private let names=["auto":"Connect automatically","method4":"Configure IPv4","ip
 private var shownFields=[String]()
 func networkKey(_ key:Int32,_ code:Int32,_ command:Bool) {
     defer {dirty()}
+    if wifiSheet != nil {wifiKey(key,code,command);return}
     if key==0xff1b {
         if !chooser.isEmpty {chooser="";return}
         if !review.isEmpty && draft != nil {review=[];return}
         dismissNetwork();return
     }
     if creation != nil {creationKey(key,code,command);return}
-    let password=joining != nil && joining?.security != "Open"
-    if !review.isEmpty && !password {return}
-    if key==0xff09 && !shownFields.isEmpty && !password {
+    if !review.isEmpty {return}
+    if key==0xff09 && !shownFields.isEmpty {
         field=shownFields[((shownFields.firstIndex(of:field) ?? -1)+1)%shownFields.count]
         replaceField=true;return
     }
-    guard password || !field.isEmpty else {return}
+    guard !field.isEmpty else {return}
     if command && key==97 {replaceField=true;return}
-    var text=password ? secret:draft?[field] ?? ""
+    var text=draft?[field] ?? ""
     if key==0xff08 || key==0xffff {
         if replaceField {text=""} else if !text.isEmpty {text.removeLast()}
     } else {
-        let more=command && key==118 && !password ? pasteboard:
+        let more=command && key==118 ? pasteboard:
             !command && code>=32 && code<127 ? Unicode.Scalar(Int(code)).map(String.init) ?? "":""
         guard !more.isEmpty && more.utf8.allSatisfy({$0>=32 && $0<127}) else {return}
         if replaceField {text=""}
-        guard text.count+more.count <= (password ? 63:192) else {return}
+        guard text.count+more.count <= 192 else {return}
         text+=more
     }
-    if password {secret=text} else {draft?[field]=text}
+    draft?[field]=text
     replaceField=false
 }
 private func networkConfirm() {
-    let password=joining != nil && joining?.security != "Open"
-    let h=password ? 222:180
+    let h=180
     let r=Box(width/2-245,(height-h)/2,490,h)
     sheet(r);button(r){}
-    networkBadge(joining==nil ? "wired":"wifi",r.x+33,r.y+34)
+    networkBadge(draft?.source.icon ?? "wired",r.x+33,r.y+34)
     gpu.text(gpu.fitted(reviewTitle,408,15,face:.bold),r.x+58,r.y+34,15,ink,true)
     gpu.text(gpu.fitted(reviewText,446,12),r.x+22,r.y+77,12,muted)
-    if password {
-        let b=r.child(22,101,r.w-44,30)
-        gpu.rect(b.inset(-2),tint,8,0.4);card(b,6,colors.field.rgb,tint)
-        gpu.text(secret.isEmpty ? "Wi-Fi password (8–63 characters)":String(repeating:"•",count:secret.count),b.x+9,b.cy,13,secret.isEmpty ? muted:ink,limit:b.w-18)
-    } else if review.first=="save",let d=draft {
+    if review.first=="save",let d=draft {
         gpu.text(gpu.fitted(d.changed.compactMap{names[$0]}.joined(separator:", "),446,12),r.x+22,r.y+103,12,ink)
     }
     smallButton(r.child(271,h-47,90,26),draft==nil ? "Cancel":"Back"){if draft==nil {dismissNetwork()} else {review=[]}}
-    smallButton(r.child(371,h-47,97,26),joining==nil ? "Apply":"Join",enabled:!password || secret.count>=8,primary:true){
-        request(joining==nil ? review:review+[secret]);dismissNetwork();scroll=0
+    smallButton(r.child(371,h-47,97,26),"Apply",primary:true){
+        request(review);dismissNetwork();scroll=0
     }
 }
 
@@ -291,7 +271,7 @@ private struct EditorRows {
     var editable:Bool {source["edit"]=="yes"}
     init(_ body:Box,_ data:NetworkDraft) {
         area=body;model=data;y=body.y
-        let rows=section==0 && data["method4"]=="auto" && data["method6"]=="manual" ? 9:8
+        let rows=section=="TCP/IP" && data["method4"]=="auto" && data["method6"]=="manual" ? 9:8
         pitch=min(38,(body.h-22)/rows)
     }
     mutating func group(_ count:Int){
@@ -308,8 +288,8 @@ private struct EditorRows {
         let r=row(title,line)
         rightText(text.isEmpty ? "—":text,r.right,r.cy,r.w-20-gpu.measure(title,13))
     }
-    mutating func toggleRow(_ key:String,_ line:Bool=true) {
-        let r=row(names[key]!,line),on=model[key]=="yes"
+    mutating func toggleRow(_ key:String,_ line:Bool=true,_ title:String?=nil) {
+        let r=row(title ?? names[key]!,line),on=model[key]=="yes"
         switchControl(r.right,r.cy,on,editable){draft?[key]=on ? "no":"yes";field=""}
     }
     mutating func edit(_ key:String,_ placeholder:String="",_ line:Bool=true) {
@@ -369,19 +349,24 @@ private struct EditorRows {
     }
     mutating func content() {
         switch section {
-        case 0:tcp()
-        case 1:
+        case "Wi-Fi":
+            group(1);toggleRow("auto",false,"Automatically join this network")
+            group(1);value("Wi-Fi address",source["mac"],false)
+            group(2);value("IP address",source["active4"].split(separator:"/").first.map(String.init) ?? "",false)
+            value("Router",source["gateway4"])
+        case "TCP/IP":tcp()
+        case "DNS":
             group(3);edit("dns4","From the network",false);toggleRow("override4");edit("domains","example.org")
             group(2);edit("dns6","From the network",false);toggleRow("override6")
             group(2);value("Active IPv4 DNS",source["given4"],false);value("Active IPv6 DNS",source["given6"])
             gpu.text("Separate servers and domains with commas.",area.x+8,y+19,12,muted)
-        case 2:
+        case "WINS":
             group(1);value("WINS servers",source["wins"],false)
             gpu.text("NetBIOS and workgroup settings are managed by Samba.",area.x+8,y+20,12,muted)
-        case 3:
+        case "802.1X":
             group(1);value("Authentication",source["eap"].isEmpty ? "Not configured":source["eap"],false)
             gpu.text("Enterprise credentials are managed on the host.",area.x+8,y+20,12,muted)
-        case 4:
+        case "Proxies":
             group(1)
             if source["proxyLocked"].isEmpty {
                 edit("proxy","https://example.org/proxy.pac",false)
@@ -396,10 +381,10 @@ private struct EditorRows {
             value("MAC address",source["mac"])
             value("Speed",source["speed"].isEmpty ? "":source["speed"]+" Mb/s")
             value("Duplex",source["duplex"])
-            group(3)
+            group(source.wireless ? 2:3)
             if ["Ethernet","Wi-Fi"].contains(source.kind) && editable {edit("mtu","0 for automatic",false)}
             else {value("MTU",source["actualMTU"],false)}
-            edit("metric","−1 for automatic");toggleRow("auto")
+            edit("metric","−1 for automatic");if !source.wireless {toggleRow("auto")}
             gpu.text("MTU 0 and metric −1 select automatic values.",area.x+6,y+18,12,muted)
         }
     }
@@ -408,6 +393,7 @@ private func methodName(_ method:String,_ v:String)->String {
     ["auto":v=="4" ? "Using DHCP":"Automatically","manual":"Manually","disabled":"Off","ignore":"Unmanaged","link-local":"Link-local only","dhcp":"DHCPv6"][method] ?? (method.isEmpty ? "Unavailable":method)
 }
 func networkSheet() {
+    if wifiSheet != nil {drawWifiSheet();return}
     button(full){dismissNetwork()}
     gpu.rect(full,0,0,0.22)
     if creation != nil {creationSheet();return}
@@ -422,13 +408,13 @@ func networkSheet() {
     networkBadge(s.icon,left.x+31,left.y+35)
     gpu.text(gpu.fitted(s.name,left.w-58,13),left.x+52,left.y+27,13,ink)
     networkStatus(s["state"],left.x+52,left.y+44)
-    for (i,title) in networkTabs.enumerated() {
+    for (i,title) in tabs(s).enumerated() {
         let row=layout.row(i)
-        if section==i {gpu.rect(row,tint,5)}
-        gpu.text(title,row.x+7,row.cy,13,i==section ? 0xffffff:ink)
-        button(row){section=i;field=""}
+        if section==title {gpu.rect(row,tint,5)}
+        gpu.text(title,row.x+7,row.cy,13,title==section ? 0xffffff:ink)
+        button(row){section=title;field=""}
     }
-    if s.profile && network?.managed==true {
+    if s.profile && !s.wireless && network?.managed==true {
         smallButton(left.child(16,left.h-42,left.w-32,24),s.connected ? "Disconnect…":"Connect…",enabled:model.changed.isEmpty){changeConnection(s)}
     }
     shownFields=[]
@@ -438,10 +424,13 @@ func networkSheet() {
     let changed = !model.changed.isEmpty
     let issue=changed ? model.problem:nil
     let text=issue ?? (s["edit"] != "yes" ? "Read only":changed ? "Applies on reconnect":"")
-    gpu.text(gpu.fitted(text,foot.w-194,12),foot.x+16,foot.cy,12,muted)
+    if s.wireless && s.profile && issue==nil {
+        smallButton(foot.child(20,21,158,22),"Forget This Network…"){dismissNetwork();forgetNetwork(s)}
+    } else {gpu.text(gpu.fitted(text,foot.w-194,12),foot.x+16,foot.cy,12,muted)}
     smallButton(foot.child(foot.w-161,21,68,22),"Cancel"){dismissNetwork()}
     smallButton(foot.child(foot.w-87,21,67,22),"OK",enabled:issue==nil,primary:true){
-        if changed {
+        if model.changed==["auto"] {let save=model.request;dismissNetwork();request(save)}
+        else if changed {
             confirm("Save changes to “"+s.name+"”?","The host profile will be updated for the next connection.",model.request)
         } else {dismissNetwork()}
     }

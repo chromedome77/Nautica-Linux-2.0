@@ -72,7 +72,7 @@ def main():
             ("system",system_service.Controller()),
             ("hardware",hardware_service.Controller()),
             ("firewall",firewall_service.Controller()),
-            ("network",network_service.Controller()),
+            ("network",network_service.controller()),
         ):
             services.enter_context(channel(command,name,controller))
         status=supervise(command,Path.home()/".local/share/pacific-native")

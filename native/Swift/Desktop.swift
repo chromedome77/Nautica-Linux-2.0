@@ -201,8 +201,9 @@ func topBar() {
             default: settingsPage(["Network":"wifi","Sound":"sound","Bluetooth":"bluetooth","Focus":"notifications","Screenshot":"screenshots"][title] ?? "menubar")
             }
         }
-        if overlay=="controls" && title=="Control Center" {gpu.rect(Box(b.x-4,0,b.w+8,b.h),barInk,5,gpu.lightTop ? 0.1:0.2)}
-        symbol("bar-"+glyph,b.cx,15,18,barInk)
+        let opens=["Network":Widget.wifi,"Sound":.sound,"Bluetooth":.bluetooth,"Focus":.focus][title]
+        if overlay=="controls" ? title=="Control Center":overlay=="widget" && opens==activeWidget {gpu.rect(Box(b.x-4,0,b.w+8,b.h),barInk,5,gpu.lightTop ? 0.1:0.2)}
+        symbol(title=="Network" ? wifiBarSymbol:"bar-"+glyph,b.cx,15,18,barInk)
     }
     extensionBar(from:x,to:right)
 }
@@ -293,6 +294,7 @@ func drawOverlay() {
     if calculatorOverlay(current) || captureOverlay(current) || cameraOverlay(current) || previewOverlay(current) || iconOverlay(current) || activityOverlay(current) || windowMenu(current) {return}
     if current=="alertSounds" {alertSoundMenu();return}
     if let items=stickyMenu(current) {drawMenu(current,items);return}
+    if let items=wifiRowMenu() {drawMenu(current,items,minimum:190);return}
     if let items=windowlessMenu(current) {drawMenu(current,items,minimum:200);return}
     var rows:[String]
     switch current {
