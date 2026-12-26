@@ -447,6 +447,7 @@ int wait_for_events(void) {
                 }
                 else if (event->wd==front && event->len && !strcmp(event->name,"status")) input(26,0,0);
                 else if (event->wd==front && event->len && !strcmp(event->name,"windows")) input(29,0,0);
+                else if (event->wd==front && event->len && !strcmp(event->name,"screen")) input(32,0,0);
                 else if (event->wd==clipboard && event->len && !strcmp(event->name,"status")) input(28,0,0);
                 else if (event->wd==variants) {
                     if (event->len && !strcmp(event->name,"status")) input(30,0,0);

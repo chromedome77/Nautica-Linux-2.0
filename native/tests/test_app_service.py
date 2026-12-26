@@ -42,13 +42,13 @@ class Exceptions(unittest.TestCase):
                 self.assertEqual(self.ask("open steam")[0],"denied")
             spawn.assert_not_called()
 
-    def test_only_fixed_commands_and_private_compositor(self):
+    def test_only_fixed_commands_and_a_private_x_server(self):
         with patch.object(service.subprocess,"Popen") as spawn:
             spawn.return_value.poll.return_value=None
             self.assertEqual(self.ask("open steam")[0],"started")
             args = spawn.call_args.args[0]
-            self.assertEqual(args[0],"/usr/bin/labwc")
-            self.assertTrue(args[-1].endswith(" -- /usr/bin/steam"))
+            self.assertEqual(args[1:4],["-I",str(service.HERE/"x11_app.py"),str(service.HERE/"labwc")])
+            self.assertEqual(args[-2:],["--","/usr/bin/steam"])
             self.assertNotIn("shell",spawn.call_args.kwargs)
             env = spawn.call_args.kwargs["env"]
             self.assertFalse(set(env)&{"LD_PRELOAD","DISPLAY","DBUS_SESSION_BUS_ADDRESS","WAYLAND_SOCKET"})
@@ -73,7 +73,7 @@ class Exceptions(unittest.TestCase):
             spawn.return_value.poll.return_value=spawn.return_value.returncode=1
             self.assertIsNone(self.controller.handle(b"timeout",lambda:False))
             self.assertEqual(spawn.call_count,2)
-            self.assertEqual(spawn.call_args.args[0][0],"/usr/bin/labwc")
+            self.assertIn(str(service.HERE/"x11_app.py"),spawn.call_args.args[0])
             self.assertTrue(self.controller.handle(b"timeout",lambda:False).startswith("refresh"))
             self.assertEqual((spawn.call_count,self.controller.children),(2,{}))
 

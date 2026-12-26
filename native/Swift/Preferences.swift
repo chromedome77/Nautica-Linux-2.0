@@ -195,7 +195,7 @@ final class Preferences {
         result["preview"]=showPreview ? "1":"0"
         result["toolbar"]=toolbar.saved
         result["collapsed"]=collapsed.sorted().map(String.init).joined(separator:",")
-        result["searches"]=favorites.searches.joined(separator:"|")   // this and "favorites" for going back to 0.4.0-20
+        result["searches"]=favorites.searches.joined(separator:"|")   // this and "favorites" for going back to an older version
         result["servers"]=favoriteServers.joined(separator:"|")
         result["favorites"]=favorites.folders.joined(separator:"|")
         result["sidebarItems"]=favorites.saved

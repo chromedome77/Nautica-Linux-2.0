@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Windows apps for Pacific-Native. Wine runs them, each in a sealed Windows folder of its own.
 
-    windows_service.py run ID NUMBER|setup    is what the small window server of one app starts, outside the sandbox
+    windows_service.py run ID NUMBER|setup    is what x11_app.py starts for one app, outside the sandbox
 
 A Windows app sees its own Windows folder and one folder for files, ~/Windows Files/NAME, as drive D. It has no home folder, no
 session bus, no other app and no connection to this computer's own services. Internet and sound are choices of the person.
@@ -14,7 +14,6 @@ from pathlib import Path
 import plistlib
 import re
 import secrets
-import shlex
 import shutil
 import signal
 import stat
@@ -215,7 +214,7 @@ def names():
             "hosts": "127.0.0.1 localhost\n::1 localhost\n127.0.1.1 windows\n"}
 
 
-def sandbox(etc, folder, exchange, *, internet=False, sound=False, screen=None, x11=None, render=None):
+def sandbox(etc, folder, exchange, *, internet=False, sound=False, x11=None, render=None):
     """Explicit mounts only, as for the guests of Native."""
     args = [executable(REGISTRY["bwrap"]), "--unshare-all", *(["--share-net"] if internet else []), "--unshare-user", "--disable-userns", "--die-with-parent",
             "--new-session", "--cap-drop", "ALL", "--clearenv", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib", "/lib64",
@@ -238,9 +237,6 @@ def sandbox(etc, folder, exchange, *, internet=False, sound=False, screen=None, 
         args += ["--ro-bind", "/tmp/.X11-unix/X"+x11, "/tmp/.X11-unix/X"+x11]
         # The socket by its path: the abstract one of the same name is behind the wall, and the library would stop there.
         env["DISPLAY"] = "unix:/tmp/.X11-unix/X"+x11
-    elif screen:
-        args += ["--ro-bind", screen, "/run/display"]
-        env["WAYLAND_DISPLAY"] = "/run/display"
     pulse = Path(f"/run/user/{os.getuid()}/pulse/native")
     if sound and pulse.exists():
         args += ["--ro-bind", str(pulse), "/run/sound"]
@@ -353,8 +349,8 @@ def discover(prefix):
 
 
 def run(identifier, what):
-    """Inside the app's small window server, outside its sandbox."""
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)       # the window server ends with its window. See inside()
+    """Beside the app's own X server, outside its sandbox."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)       # the X server may end first. See inside()
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
     shelf, server = Shelf(Path.home()), os.getppid()
     app = shelf.load(identifier)
@@ -363,9 +359,11 @@ def run(identifier, what):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         render = next((p for p in sorted(Path("/dev/dri").glob("renderD*")) if os.access(p, os.R_OK | os.W_OK)), None)
         blocked = ",".join(map(str, sorted(listening()))) if app.internet else ""
-        screen = str(Path(os.environ["XDG_RUNTIME_DIR"])/os.environ["WAYLAND_DISPLAY"])
+        # Its X server is its own. The desktop's display would show it all other windows, so it never gets that one.
         x11 = os.getenv("DISPLAY", "").lstrip(":").partition(".")[0]
-        place = dict(internet=app.internet, sound=app.sound, screen=screen, x11=x11 if x11.isdigit() else None, render=render)
+        if not x11.isdigit():
+            return 1
+        place = dict(internet=app.internet, sound=app.sound, x11=x11, render=render)
         if what != "setup":
             return inside(sandbox(shelf.etc, folder, exchange, **place), "run", blocked, app.programs[int(what)][1])
         prefix = folder/"prefix"
@@ -526,10 +524,11 @@ class Controller:
         self.next_launch = time.monotonic()+1
         folder = tempfile.TemporaryDirectory(prefix="pacific-windows-", dir=os.environ["XDG_RUNTIME_DIR"])
         env = {"PATH": "/usr/bin", "HOME": str(self.shelf.home), "LANG": os.getenv("LANG", "C.UTF-8"), "XDG_RUNTIME_DIR": folder.name, "XDG_SESSION_TYPE": "wayland",
-               "WLR_BACKENDS": "wayland", "WLR_WL_OUTPUTS": "1", "WAYLAND_DISPLAY": display(), "WLR_XWAYLAND": "/usr/bin/Xwayland", "XCURSOR_THEME": "Pacific", "XCURSOR_SIZE": "24"}
-        command = shlex.join(["/usr/bin/python3", "-I", str(HERE/"windows_service.py"), "run", app.id, what])
+               "WLR_BACKENDS": "wayland", "WLR_WL_OUTPUTS": "1", "WAYLAND_DISPLAY": display(), "WLR_XWAYLAND": "/usr/bin/Xwayland",
+               "XCURSOR_THEME": "Pacific", "XCURSOR_SIZE": "24"}
         try:
-            child = subprocess.Popen([executable(REGISTRY["labwc"]), "-C", str(HERE/"labwc-windows"), "-t", "Windows · "+app.name, "-S", command], cwd="/", env=env,
+            child = subprocess.Popen(["/usr/bin/python3", "-I", str(HERE/"x11_app.py"), str(HERE/"labwc-windows"), "Windows · "+app.name,
+                                      "/usr/bin/python3", "-I", str(HERE/"windows_service.py"), "run", app.id, what], cwd="/", env=env,
                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         except BaseException:
             folder.cleanup()

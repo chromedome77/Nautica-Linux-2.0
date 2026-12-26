@@ -4,7 +4,7 @@ public struct Favorites: Equatable {
     public static let standard=["AirDrop","Recents","Applications","Desktop","Documents","Screenshots","Downloads","Pictures","Music","Videos"]
     public static let limit=64
     public private(set) var items:[String]
-    /// `older` are the folders and searches of versions before 0.4.0-21, which came after ten fixed rows.
+    /// `older` are the folders and searches of versions before 0.4.0-23, which came after ten fixed rows.
     public init(_ saved:String?=nil,older:[String]=[],keep:(String)->Bool={_ in true}) {
         var seen=Set<String>()
         let list=saved.map{$0.split(separator:"|").map(String.init)} ?? Self.standard+older

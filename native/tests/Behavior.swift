@@ -871,6 +871,10 @@ do {
     // Two rows, the bottom one red and the top one blue, made smaller to one pixel each and turned the right way up.
     let rows:[UInt8]=[255,0,0,255, 255,0,0,255, 0,0,255,255, 0,0,255,255]
     precondition(captureThumbnail(rows,2,2,1,2)==[0,0,255,255, 255,0,0,255])
+    // Three by two pixels, numbered. The right two columns, bottom row first.
+    let numbered:[UInt8]=(0..<18).map{UInt8($0)}
+    precondition(capturePart(numbered,3,2,Box(1,0,2,2))==[12,13,14,255, 15,16,17,255, 3,4,5,255, 6,7,8,255])
+    precondition(capturePart(numbered,3,2,Box(2,0,2,2)).isEmpty,"a part outside of the picture")
     var square=[UInt8](repeating:255,count:20*20*4)
     captureCorners(&square,20,20,radius:6)
     precondition(square[3]==0 && square[(10*20+10)*4+3]==255 && square[(19*20+19)*4+3]==0,"window corners")

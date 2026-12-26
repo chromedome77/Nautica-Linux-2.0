@@ -1,9 +1,9 @@
 diff --git a/include/panes.h b/include/panes.h
 new file mode 100644
-index 0000000..2e15b5f
+index 0000000..f6194cf
 --- /dev/null
 +++ b/include/panes.h
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,61 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#ifndef LABWC_PANES_H
 +#define LABWC_PANES_H
@@ -24,6 +24,12 @@ index 0000000..2e15b5f
 + * From the back to the front. A window may have several boxes. ID 0 stands for
 + * what lies above all windows. When COUNTER changes, the last COUNT windows
 + * come to the front of all. While GRAB is 1, every click goes to the surface.
++ *
++ * The line "list" asks where all windows are. The answer is the new file
++ * $PACIFIC_PANES-list, from the front to the back:
++ *   native X Y W H         the surface; the other places count from there
++ *   pane ID                one of its windows
++ *   window X Y W H<tab>APP<tab>TITLE
 + */
 +void panes_init(void);
 +void panes_finish(void);
@@ -175,10 +181,10 @@ index 1308f56..5c2a19e 100644
  	struct timespec now = { 0 };
 diff --git a/src/panes.c b/src/panes.c
 new file mode 100644
-index 0000000..38c61c1
+index 0000000..27f86eb
 --- /dev/null
 +++ b/src/panes.c
-@@ -0,0 +1,649 @@
+@@ -0,0 +1,715 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +#define _POSIX_C_SOURCE 200809L
 +#include "panes.h"
@@ -196,12 +202,14 @@ index 0000000..38c61c1
 +#include <wlr/types/wlr_seat.h>
 +#include <wlr/util/box.h>
 +#include <wlr/util/log.h>
++#include "common/macros.h"
 +#include "common/mem.h"
 +#include "common/scene-helpers.h"
 +#include "input/cursor.h"
 +#include "labwc.h"
 +#include "node.h"
 +#include "output.h"
++#include "ssd.h"
 +#include "view.h"
 +#include "workspaces.h"
 +
@@ -646,6 +654,68 @@ index 0000000..38c61c1
 +	return true;
 +}
 +
++static void
++write_text(FILE *file, const char *text)
++{
++	fputc('\t', file);
++	for (; text && *text; text++) {
++		fputc((unsigned char)*text < ' ' || *text == 127 ? ' ' : *text, file);
++	}
++}
++
++/* Where all windows are, from the front to the back, for a picture of one */
++static void
++write_list(void)
++{
++	const char *path = getenv("PACIFIC_PANES");
++	char name[4096], next[4096];
++	if (!self.view || snprintf(name, sizeof(name), "%s-list", path) >= (int)sizeof(name)
++			|| snprintf(next, sizeof(next), "%s-next", path) >= (int)sizeof(next)) {
++		return;
++	}
++	unlink(next);
++	int fd = open(next, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
++	FILE *file = fd < 0 ? NULL : fdopen(fd, "w");
++	if (!file) {
++		if (fd >= 0) {
++			close(fd);
++		}
++		return;
++	}
++	struct wlr_box *all = &self.view->current;
++	fprintf(file, "native %d %d %d %d\n", all->x, all->y, all->width, all->height);
++	const enum view_layer layers[] = { VIEW_LAYER_ALWAYS_ON_TOP, VIEW_LAYER_NORMAL };
++	for (size_t i = 0; i < ARRAY_SIZE(layers); i++) {
++		struct wlr_scene_node *node;
++		wl_list_for_each_reverse(node, &self.view->workspace
++				->view_trees[layers[i]]->children, link) {
++			struct node_descriptor *desc = node->data;
++			if (!node->enabled || !desc || desc->type != LAB_NODE_VIEW
++					|| !desc->view || !desc->view->mapped) {
++				continue;
++			}
++			if (desc->view != self.view) {
++				/* With its title bar and border, if they are drawn here */
++				struct wlr_box box = ssd_max_extents(desc->view);
++				fprintf(file, "window %d %d %d %d", box.x - all->x,
++					box.y - all->y, box.width, box.height);
++				write_text(file, desc->view->app_id);
++				write_text(file, desc->view->title);
++				fputc('\n', file);
++				continue;
++			}
++			for (int k = 0; k < self.nr_panes; k++) {
++				if (node == &self.panes[k]->tree->node) {
++					fprintf(file, "pane %d\n", self.panes[k]->id);
++				}
++			}
++		}
++	}
++	if (fclose(file) || rename(next, name)) {
++		unlink(next);
++	}
++}
++
 +static int
 +handle_input(int fd, uint32_t mask, void *data)
 +{
@@ -663,7 +733,9 @@ index 0000000..38c61c1
 +			}
 +			self.line[self.used] = '\0';
 +			struct layout l;
-+			if (!self.skipping && parse(self.line, &l)) {
++			if (!self.skipping && !strcmp(self.line, "list")) {
++				write_list();
++			} else if (!self.skipping && parse(self.line, &l)) {
 +				/* One that was not shown yet may have raised something */
 +				if (self.waiting && self.next.counter != self.counter
 +						&& l.counter == self.next.counter

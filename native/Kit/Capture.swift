@@ -95,6 +95,23 @@ public func captureThumbnail(_ pixels:[UInt8],_ width:Int,_ height:Int,_ w:Int,_
     return out
 }
 
+/// A part of a picture with three bytes for each pixel and the top row first, as the window server gives it, in the form of
+/// glReadPixels. `area` is in pixels and lies inside.
+public func capturePart(_ rgb:UnsafePointer<UInt8>,_ width:Int,_ height:Int,_ area:Box)->[UInt8] {
+    guard area.x>=0,area.y>=0,area.w>0,area.h>0,area.right<=width,area.bottom<=height else {return []}
+    return [UInt8](unsafeUninitializedCapacity:area.w*area.h*4) {out,count in
+        var o=0
+        for y in stride(from:area.bottom-1,through:area.y,by:-1) {
+            var i=(y*width+area.x)*3
+            for _ in 0..<area.w {
+                out[o]=rgb[i];out[o+1]=rgb[i+1];out[o+2]=rgb[i+2];out[o+3]=255
+                i+=3;o+=4
+            }
+        }
+        count=o
+    }
+}
+
 /// A window's picture has see-through corners, as on a Mac. `radius` is in pixels. The rows are bottom first.
 public func captureCorners(_ pixels:inout [UInt8],_ width:Int,_ height:Int,radius:Int) {
     guard radius>0,width>=2*radius,height>=2*radius,pixels.count>=width*height*4 else {return}

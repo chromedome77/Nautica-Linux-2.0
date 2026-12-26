@@ -193,7 +193,7 @@ class Walls(Case):
 
     def test_nothing_of_the_person(self):
         self.shelf.open()
-        for options in ({}, {"internet": True, "sound": True, "x11": "7"}, {"screen": "/x/wayland-0"}):
+        for options in ({}, {"internet": True, "sound": True, "x11": "7"}):
             args = self.words(**options)
             self.assertEqual("--share-net" in args, bool(options.get("internet")))
             self.assertIn("--unshare-all", args)
@@ -201,10 +201,21 @@ class Walls(Case):
             shown = [args[i+1] for i, word in enumerate(args) if word in ("--bind", "--ro-bind", "--dev-bind")]
             for path in shown:
                 self.assertTrue(path.startswith(("/usr", "/etc/", str(self.shelf.etc), str(self.home/"bottle"), str(self.home/"files"), str(w.HERE/"windows_inside.py"),
-                                                 "/tmp/.X11-unix/X7", "/x/wayland-0", "/run/user/", "/run/systemd/resolve", "/run/NetworkManager")) or path == str(Path("/etc/resolv.conf").resolve()), path)
+                                                 "/tmp/.X11-unix/X7", "/run/user/", "/run/systemd/resolve", "/run/NetworkManager")) or path == str(Path("/etc/resolv.conf").resolve()), path)
             self.assertFalse([path for path in shown if path.endswith(("/bus", "wayland-1"))])
             self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", args)
+            self.assertNotIn("WAYLAND_DISPLAY", args)       # the desktop's own display shows all windows
         self.assertNotIn(os.environ.get("USER", "nobody"), (self.shelf.etc/"passwd").read_text().split(":")[0])
+
+    def test_without_an_x_server_of_its_own_nothing_starts(self):
+        self.shelf.open()
+        key = "0"*16
+        self.shelf.folder(key).mkdir()
+        self.shelf.save(w.App(key, "Tool", [("Tool", "C:\\Tool.exe")], ready=True))
+        with mock.patch.dict(os.environ, {"DISPLAY": "", "WAYLAND_DISPLAY": "/x/wayland-0"}), mock.patch.object(w.Path, "home", return_value=self.home), \
+                mock.patch.object(w.signal, "signal"), mock.patch.object(w, "inside") as inside:
+            self.assertEqual(w.run(key, "0"), 1)
+            inside.assert_not_called()
 
     def test_landlock_holds_back_local_services(self):
         program = """

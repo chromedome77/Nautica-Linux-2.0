@@ -10,6 +10,9 @@ tells Native to open Spotlight. Leaving Spotlight without a choice brings the ap
 It also tells Native which windows other apps have, whoever started them, for the Dock and the overview of all windows.
 While that overview is open, there is a picture of each window, only in memory.
 
+Screenshots come from here as well: Native can only read back what it drew itself. “shoot” makes a picture of the whole
+screen in memory, with a list of what lies where, and “seen” removes it.
+
 In a window on another desktop, that desktop arranges the windows, and nothing here does anything."""
 import hashlib
 import os
@@ -32,7 +35,10 @@ SOON = .5                   # seconds in which the window server's change of foc
 
 
 # These belong to the desktop, whichever program is in front.
-KEYS = (("W-space", "spotlight"), ("W-Tab", "switcher"), ("W-S-q", "logout"), ("W-A-S-q", "leave"))
+KEYS = (("W-space", "spotlight"), ("W-Tab", "switcher"), ("W-S-q", "logout"), ("W-A-S-q", "leave"),
+        *((mark+"W-S-"+n, word+n) for mark, word in (("", "shot"), ("C-", "clip")) for n in "345"), ("Print", "shot5"))
+# A picture of the whole screen needs no choice, so the program in front keeps the keyboard.
+QUIET = ("shot3", "clip3")
 
 
 def pipe(seat):
@@ -50,8 +56,8 @@ PANES = re.compile(rb"panes( \d{1,9}){5}(\|\d{1,6}(,-?\d{1,6}){4},\d{1,4})*")
 def binding(seat):
     """⌘Space and ⌘Tab for the window server. The shell opens the pipe for both directions, so it never waits for a reader."""
     return "".join(f'    <keybind key="{key}">\n'
-                   '      <action name="ForEach"><query identifier="labwc" title="Pacific-Native"/>'
-                   '<then><action name="Focus"/><action name="Raise"/></then></action>\n'
+                   +('' if word in QUIET else '      <action name="ForEach"><query identifier="labwc" title="Pacific-Native"/>'
+                     '<then><action name="Focus"/><action name="Raise"/></then></action>\n')+
                    f'''      <action name="Execute" command="/bin/sh -c 'echo {word} 1&lt;&gt;{pipe(seat)}'"/>\n'''
                    '    </keybind>\n' for key, word in KEYS)
 
@@ -111,7 +117,7 @@ class Controller:
             word = next((word for _, word in reversed(KEYS) if word.encode() in said), None)
             if word:
                 self.count += 1
-                app = "app" if self.behind() else "native"
+                app = "native" if word in QUIET else "app" if self.behind() else "native"
                 try:
                     (self.place/"key").write_text(f"{word}\t{app}\t{self.count}\n")
                     os.replace(self.place/"key", self.place/"status")
@@ -147,7 +153,7 @@ class Controller:
                 self.tell(b"back")
             elif re.fullmatch(rb"room \d{1,3}", request):
                 self.tell(b"room%d" % min(MOST, int(request[5:])))
-            elif re.fullmatch(rb"(show|close) \d{1,6}|overview|done", request):
+            elif re.fullmatch(rb"(show|close) \d{1,6}|overview|done|shoot|seen", request):
                 self.tell(request.replace(b" ", b""))
         return None
 
@@ -216,7 +222,7 @@ class Outside:
         self.numbers, self.used, self.names, self.shots = {}, [], {}, {}
         self.count = self.round = 0
         self.last = None
-        self.taking = self.wanted = False
+        self.taking = self.wanted = self.shooting = False
         (place/"icons").mkdir(mode=0o700, exist_ok=True)
         (place/"shots").mkdir(mode=0o700, exist_ok=True)
 
@@ -242,6 +248,8 @@ class Outside:
         app = window.app
         if app == "labwc" and " · " in window.title:
             return hashlib.sha256(window.title.encode()).hexdigest()[:16], plain(window.title.split(" · ", 1)[1])
+        if not app:         # some X11 programs say nothing but a title
+            return hashlib.sha256(window.title.encode()).hexdigest()[:16], plain(window.title)
         if app not in self.names:
             key = hashlib.sha256(app.encode()).hexdigest()[:16]
             self.names[app] = key, self.launcher(app, key) or plain(app.rsplit(".", 1)[-1].capitalize()) or plain(window.title)
@@ -260,6 +268,8 @@ class Outside:
                 info = entry
                 if launcher == app.lower():
                     break
+        if app.lower().endswith(".exe"):
+            return self.program(app.lower())
         original = originals(Gtk, Gio, GLib)
         picture = original(info.get_icon()) if info else original(Gio.ThemedIcon.new(app.lower()))
         picture = picture or original(Gio.ThemedIcon.new("application-x-executable"))
@@ -268,6 +278,15 @@ class Outside:
         except (GLib.Error, AttributeError):
             pass
         return plain(info.get_display_name()) if info else None
+
+    def program(self, program):
+        """Windows programs are only known by their file. The list of Windows apps has the name that Native shows."""
+        from windows_service import Shelf
+        for app in Shelf(Path.home()).all():
+            for name, path in app.programs:
+                if path.lower().rpartition("\\")[2] == program:
+                    return plain(name)
+        return plain(program.removesuffix(".exe").capitalize())
 
     def tell(self):
         rows = []
@@ -340,10 +359,54 @@ class Outside:
         else:
             self.forget()       # the overview was closed in the meantime
 
+    # ---- the whole screen
+    def shoot(self, later):
+        """Takes it as the window server shows it. Without the patched one there is no list of the windows, only the picture."""
+        if self.shooting:
+            return
+        self.shooting, self.round = True, self.round+1
+        path = self.place/"shots"/f"screen-{self.round}.ppm"
+
+        def work():
+            places = where(Path(os.environ["XDG_RUNTIME_DIR"]))
+            area = re.match(r"native (-?\d+) (-?\d+) (\d+) (\d+)\n", places)
+            try:
+                subprocess.run(["/usr/bin/grim", "-t", "ppm", *(["-g", "{},{} {}x{}".format(*area.groups())] if area else []), str(path)], check=True, timeout=4,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                with path.open("rb") as file:
+                    size = re.match(rb"P6\s(\d+)\s(\d+)\s255\s", file.read(64))
+                made = path.name, int(size[1]), int(size[2])
+            except (OSError, TypeError, subprocess.SubprocessError):
+                made = "", 0, 0
+            later(self.shot, made, places)
+        threading.Thread(target=work, daemon=True).start()
+
+    def shot(self, made, places):
+        self.shooting = False
+        self.seen(but=made[0])
+        rows, left = ["\t".join(map(str, (self.round, *made)))], self.others()[:]
+        for line in places.splitlines():
+            kind, *fields = line.split("\t")
+            words = kind.split(" ")
+            if words[0] in ("native", "pane"):
+                rows.append("\t".join(words))
+            elif words[0] == "window" and len(fields) == 2:
+                window = next((w for w in left if (plain(w.app), plain(w.title)) == (plain(fields[0]), plain(fields[1]))), None)
+                if window:
+                    left.remove(window)
+                    rows.append("\t".join(("window", str(self.numbers[window]), *words[1:])))
+        (self.place/"next").write_text("".join(row+"\n" for row in rows))
+        os.replace(self.place/"next", self.place/"screen")
+
+    def seen(self, but=""):
+        for file in (self.place/"shots").glob("screen-*.ppm"):
+            if file.name != but:
+                file.unlink(missing_ok=True)
+
     def forget(self):
         self.shots, self.wanted = {}, False
         if not self.taking:
-            for file in (self.place/"shots").iterdir():
+            for file in (self.place/"shots").glob("*.png"):
                 file.unlink(missing_ok=True)
         self.tell()
 
@@ -382,6 +445,25 @@ def identifiers():
     registry._destroy()
     display.disconnect()
     return found
+
+
+def where(seat):
+    """The window server's list of what lies where, or nothing from one that has none. See windowserver/panes.patch."""
+    answer = Path(f"{panes(seat)}-list")
+    try:
+        answer.unlink(missing_ok=True)
+        fd = os.open(panes(seat), os.O_WRONLY|os.O_NONBLOCK|os.O_NOFOLLOW|os.O_CLOEXEC)
+        try:
+            os.write(fd, b"list\n")
+        finally:
+            os.close(fd)
+        for _ in range(60):
+            if answer.exists():
+                return answer.read_text(errors="replace")
+            time.sleep(.005)
+    except OSError:
+        pass
+    return ""
 
 
 def watch(place):
@@ -423,6 +505,10 @@ def watch(place):
                 outside.native()
             elif word == b"done":
                 outside.forget()
+            elif word == b"shoot":
+                outside.shoot(later)
+            elif word == b"seen":
+                outside.seen()
             elif word.startswith((b"show", b"close")):
                 (outside.show if word.startswith(b"show") else outside.close)(int(word.lstrip(b"showcle")))
             elif room and re.fullmatch(rb"room\d{1,3}", word):
