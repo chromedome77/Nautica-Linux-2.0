@@ -93,13 +93,16 @@ func dockThemePane(_ b:Box) {
     settingsScroll(b,554){r in
         let preview=r.child(0,5,r.w,131)
         gpu.thumbnail(max(0,gpu.wallpaperID),preview,12)
-        let icons=Array(([IconRole.finder,.launcher,.textedit,.pictures,.weather,.math,.terminal,.settings,.iconpreview]).prefix(max(2,(r.w-44)/50-2)))+[.downloads,.trash]
-        let w=icons.count*50+24,plate=Box(preview.cx-w/2,preview.cy-31,w,62)
-        dockPlate(plate,19,draft)
+        let size=46,pitch=size+Metric.dockGap,depth=Metric.dockDepth(size)
+        let divider=Metric.dockDivider+Metric.dockGap
+        let icons=Array(([IconRole.finder,.launcher,.textedit,.pictures,.weather,.math,.terminal,.settings,.iconpreview]).prefix(max(2,(r.w-44)/pitch-2)))+[.downloads,.trash]
+        let w=icons.count*pitch+Metric.dockDivider+2*Metric.dockPad
+        let plate=Box(preview.cx-w/2,preview.cy-depth/2,w,depth)
+        dockPlate(plate,Metric.dockPad+size/4,draft)
         for (i,role) in icons.enumerated() {
-            let offset=i>=icons.count-2 ? 10:0
-            if i==icons.count-2 {gpu.rect(plate.child(12+i*50,10,1,42),ink,0,0.36)}
-            gpu.icon(role.rawValue,plate.x+32+i*50+offset,plate.cy-2,46)
+            let x=Metric.dockPad+i*pitch
+            if i==icons.count-2 {gpu.rect(plate.child(x+Metric.dockDivider/2,8,1,depth-16),ink,0,0.36)}
+            gpu.icon(role.rawValue,plate.x+x+size/2+(i>=icons.count-2 ? divider:0),plate.y+Metric.dockPad+size/2,size)
         }
         let group=SettingsGroup(r,5,pitch:45,offset:148);group.draw()
         let first=group.row(0)

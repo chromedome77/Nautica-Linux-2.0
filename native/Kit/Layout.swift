@@ -53,8 +53,8 @@ public struct Flow {
 
 /// Geometry common to the display-manager session and the windowed preview.
 public enum DesktopLayout {
-    public static func workArea(_ screen:Box, dock:Int, hidden:Bool, edge:DockEdge = .bottom, acrylic:Bool=false) -> Box {
-        let reserved=hidden ? 0 : dock+(acrylic ? 16:2*Metric.dockPad+5)+Metric.dockFloor
+    public static func workArea(_ screen:Box, dock:Int, hidden:Bool, edge:DockEdge = .bottom, acrylic _:Bool=false) -> Box {
+        let reserved=hidden ? 0 : Metric.dockDepth(dock)+Metric.dockFloor
         let side=edge == .bottom ? 0:reserved
         return screen.child(edge == .left ? side:0,Metric.barHeight,max(0,screen.w-side),max(0,screen.h-Metric.barHeight-reserved+side))
     }

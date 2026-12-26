@@ -3,12 +3,12 @@ import Glibc
 
 var dockEdge=DockEdge.preferred(nil)
 private var fittedSize:Int?
-var desktopWork:Box {DesktopLayout.workArea(full,dock:min(fittedSize ?? dockSize,dockSize),hidden:autoHide,edge:dockEdge,acrylic:dockLook != .standard)}
+var desktopWork:Box {DesktopLayout.workArea(full,dock:min(fittedSize ?? dockSize,dockSize),hidden:autoHide,edge:dockEdge)}
 var folderStrip=Box(0,0,0,0)
 
 func dock() {
-    let acrylic=dockLook != .standard,divider=acrylic ? 16:10
-    let gap=acrylic ? 4:Metric.dockGap,pad=acrylic ? 8:Metric.dockPad,floor=Metric.dockFloor
+    let acrylic=dockLook != .standard,divider=Metric.dockDivider
+    let gap=Metric.dockGap,pad=Metric.dockPad,floor=Metric.dockFloor
     let pins=dockPins(pins.filter{id in !isException(id) || apps.contains{$0.id==id}})
     var seen=Set(pins)
     let activeIDs=(stack+stashed).map(appID)+lingering+runningOutside
@@ -19,7 +19,7 @@ func dock() {
     let span=edge.axis(width,height)-top,axis=edge.axis(pointerX,pointerY)
     let size=min(dockSize,max(8,(span-2*pad-divider-8)/(ids.count-1)-gap))
     if size != fittedSize {fittedSize=size;dirty()}
-    let plate=size+(acrylic ? 16:2*pad+5)
+    let plate=Metric.dockDepth(size)
     dockHeight=plate
     let rest=Double((size+gap)*(ids.count-1)+divider)
     let start=Double(top)+(Double(span)-rest)/2
@@ -34,7 +34,7 @@ func dock() {
     showDock=dockShown>0
     if scaleUp != target || dockShown != visibility {dirty()}
     let inset=floor-Int(pow(1-dockShown,3)*Double(plate+floor+4))
-    let base=inset+(acrylic ? 10:pad+5)
+    let base=inset+pad+Metric.dockMarker
     let at=min(start+rest,max(start,Double(axis)))
     var cursor=start,left=at,sizes=[Double]()
     let growth=min(acrylic ? 0.35:Metric.dockGrow-1,max(0,(Double(span-2*pad)-rest)/Double(4*size)))
@@ -54,7 +54,7 @@ func dock() {
     let grow=Int(Double(size)*growth*scaleUp)
     dockBox=place(begin-pad,inset-floor,total+2*pad,plate+grow+floor)
     guard showDock else {return}
-    let radius=Int((Double(size)*(acrylic ? 0.4:0.42)).rounded())
+    let radius=pad+size/4
     dockPlate(b,radius)
     var x=left
     for (n,id) in ids.enumerated() {
@@ -62,12 +62,12 @@ func dock() {
         x+=sizes[n]+Double(gap)
         if id=="divider" {
             folderStrip=place(u-5,inset-floor,max(0,begin+total-u+5),plate+grow+floor)
-            let grip=place(u-6,inset,12,plate)
+            let grip=place(u-divider/2,inset,divider,plate)
             button(grip){
                 let initial=dockSize,depth=edge.distance(pointerX,pointerY,in:full)
                 slide={_ in dockSize=max(32,min(96,initial+edge.distance(pointerX,pointerY,in:full)-depth))}
             }
-            gpu.rect(place(u,inset+12,1,plate-24),dockInk,0,0.38)
+            gpu.rect(place(u,inset+8,1,max(1,plate-16)),dockInk,0,0.38)
             continue
         }
         if id==movedIcon {continue}
@@ -104,7 +104,7 @@ func dock() {
         }
         if !on("noIndicators") && activeIDs.contains(id) {
             let front=id==frontID && outsideFront==nil && !page.isEmpty && acrylic
-            gpu.rect(place(u-(front ? 6:2),inset+4,front ? 12:4,4),front ? (dark ? 0x85c9ff:0x0561d7):dockInk,2,0.92)
+            gpu.rect(place(u-(front ? 5:2),inset+2,front ? 10:4,Metric.dockMarker),front ? (dark ? 0x85c9ff:0x0561d7):dockInk,2,0.92)
         }
         if isOver && near && movedIcon==nil && !hopping {
             let label=gpu.fittedMiddle(name,240,13),w=gpu.measure(label,13)+24

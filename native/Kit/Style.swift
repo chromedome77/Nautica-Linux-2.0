@@ -108,9 +108,12 @@ public enum Metric {
   public static let titleHeight = 34
   public static let titleUnified = 52
   public static let titleRadius = 10
-  public static let dockGap = 8
-  public static let dockPad = 9
-  public static let dockFloor = 8
+  public static let dockGap = 2
+  public static let dockPad = 3
+  public static let dockFloor = 6
+  public static let dockDivider = 12
+  public static let dockMarker = 3
+  public static func dockDepth(_ size:Int)->Int {size+2*dockPad+dockMarker}
   public static let dockLabel = 38
   public static let dockGrow = 1.62
   public static let dockReach = 2.6
