@@ -22,6 +22,12 @@ func paneWindow(_ number:Int)->String? {numbers.first{$0.value==number}?.key}
 private var whole:Bool {showingOverview || ["launcher","displayPreview"].contains(overlay) || captureCovers}
 /// Called after everything was drawn. Only a change is sent.
 func sendPanes() {
+    // The windows behind one that has the screen keep their places: the server takes a window that comes back for a new one and
+    // puts it in front of the program that was just asked for. The pane of the front window covers them meanwhile.
+    if let front=fullPage,!whole {
+        paneBoxes.insert(contentsOf:stack.filter{!isFull($0) && $0 != front}.compactMap{id in
+            windowBox(id).map{Pane(id:paneNumber(id),box:$0,radius:Metric.windowRadius)}},at:0)
+    }
     if whole {paneBoxes.append(Pane(id:0,box:full,radius:0))}
     else if barDrop>0 {paneBoxes.append(Pane(id:0,box:Box(0,0,width,Metric.barHeight),radius:0))}
     // A click beside an open menu or a question belongs to Native, wherever it is.

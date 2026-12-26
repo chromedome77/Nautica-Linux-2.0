@@ -31,7 +31,9 @@ class Window:
     def minimize(self): self._send("set_minimized")
     def close(self): self._send("close")
     def zoom(self): self._send("unset_maximized" if self.maximized else "set_maximized")
-    def full(self): self._send(*(["unset_fullscreen"] if self.fullscreen else ["set_fullscreen", None]))     # None: the display it is on
+    def full(self):
+        self._send(*(["unset_fullscreen"] if self.fullscreen else ["set_fullscreen", None]))     # None: the display it is on
+        self.activate()     # chosen in Native's menu bar, which has the keyboard then and would stay in front
 
 
 class Windows:

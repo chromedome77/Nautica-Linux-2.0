@@ -85,7 +85,7 @@ class Service(TestCase):
         made = ET.parse(self.run/"labwc/rc.xml")
         self.assertEqual({k.get("key") for k in made.iter("otherbind")}, {"W-h", "W-A-h", "W-q", "W-C-f", "F3", "F11"})
         self.assertFalse({"W-h", "W-A-h", "W-q", "W-C-f", "F3", "F11"} & {k.get("key") for k in made.iter("keybind")})
-        for n, (key, word) in enumerate((("W-h", "hide\tnative"), ("W-A-h", "hideothers\tnative"), ("W-q", "quit\tnative"),
+        for n, (key, word) in enumerate((("W-h", "hide\tnative"), ("W-A-h", "hideothers\tnative"), ("W-q", "quit\tnative"), ("W-C-f", "full\tnative"),
                                          ("F3", "overview\tapp"), ("F11", "desktop\tnative")), 1):
             self.assertEqual(self.press(key, "otherbind"), f"{word}\t{n}\n")
             (self.place/"status").unlink()

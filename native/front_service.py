@@ -40,7 +40,7 @@ SOON = .5                   # seconds in which the window server's change of foc
 KEYS = (("W-space", "spotlight"), ("W-Tab", "switcher"), ("W-S-q", "logout"), ("W-A-S-q", "leave"),
         *((mark+"W-S-"+n, word+n) for mark, word in (("", "shot"), ("C-", "clip")) for n in "345"), ("Print", "shot5"))
 # A picture of the whole screen needs no choice, so the program in front keeps the keyboard.
-QUIET = ("shot3", "clip3", "hide", "hideothers", "quit", "desktop")
+QUIET = ("shot3", "clip3", "hide", "hideothers", "quit", "full", "desktop")
 # Native has these keys itself. The patched window server takes them only while another program is in front, and the
 # function keys not from one in full screen. The ordinary one doesn't know them.
 OTHERS = (("W-h", "hide"), ("W-A-h", "hideothers"), ("W-q", "quit"), ("W-C-f", "full"), ("F3", "overview"), ("F11", "desktop"))
