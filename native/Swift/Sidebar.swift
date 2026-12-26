@@ -10,8 +10,10 @@ private var target=(item:"",group:0)
 private struct Hold {let item:String,x:Int,y:Int;var moving=false}
 private var hold:Hold?
 
+/// A folder of Hybrid counts until its list says that it is a file: at sign-in, when the favorites are read, no list is there yet.
 func canBeFavorite(_ path:String)->Bool {
-    Favorites.standard.contains(path) || [utilityFolder,outsideFolder,"Wallpapers"].contains(path) ||
+    if OtherPlace.has(path) {return !path.contains("|") && otherKey(path)==path}
+    return Favorites.standard.contains(path) || [utilityFolder,outsideFolder,"Wallpapers"].contains(path) ||
         (indexByFolder[path] != nil && path != "Trash" && !path.hasPrefix("Trash/") && !path.contains("|"))
 }
 func sidebarItem(_ path:String)->MenuItem {

@@ -44,7 +44,7 @@ func pressItem(_ key:String) {
     else if fileSelection.count>1 && fileSelection.contains(key) {collapseTo=key;lastClick=now}
     else {selectedItem=key;lastClick=now}
     let grabbed=filePaths(chosenKeys)+otherPaths(chosenKeys),path=key.hasPrefix("group:") ? String(key.dropFirst(6)):key
-    if chosenKeys.count==1,canBeFavorite(path),!path.contains("/") || indexByFolder[path]==nil {
+    if chosenKeys.count==1,canBeFavorite(path),OtherPlace.has(path) ? grabbed.isEmpty:!path.contains("/") || indexByFolder[path]==nil {
         fileDrag=FileDrag(paths:[path],lead:key,x:pointerX,y:pointerY,fixed:true)
     } else if !grabbed.isEmpty {fileDrag=FileDrag(paths:grabbed,lead:key,x:pointerX,y:pointerY)}
 }
