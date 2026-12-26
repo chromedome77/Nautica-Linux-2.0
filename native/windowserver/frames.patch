@@ -70,7 +70,7 @@
  	}
 +	/* Zero button spacing keeps hit targets contiguous. Keep text clear of the group. */
 +	if (*offset_left > padding_width) {
-+		*offset_left += padding_width;
++		*offset_left += MAX(padding_width, 5);
 +	}
  }
  
@@ -144,3 +144,36 @@
  		last_button = button;
  		last_view = ctx->view;
  		last_type = ctx->type;
+--- a/include/common/font.h
++++ b/include/common/font.h
+@@ -15,2 +15,3 @@
+-	PangoWeight weight;
++	PangoWeight weight;
++	bool window_title;
+ };
+--- a/src/scaled-buffer/scaled-font-buffer.c
++++ b/src/scaled-buffer/scaled-font-buffer.c
+@@ -131,1 +131,2 @@
+-	self->font.weight = font->weight;
++	self->font.weight = font->weight;
++	self->font.window_title = font->window_title;
+--- a/src/common/font.c
++++ b/src/common/font.c
+@@ -141,1 +141,3 @@
+-	pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
++	pango_layout_set_single_paragraph_mode(layout, TRUE);
++	pango_layout_set_ellipsize(layout, font->window_title
++		? PANGO_ELLIPSIZE_MIDDLE : PANGO_ELLIPSIZE_END);
+--- a/src/ssd/ssd-titlebar.c
++++ b/src/ssd/ssd-titlebar.c
+@@ -379,1 +379,2 @@
+-		y = (theme->titlebar_height - title->height) / 2;
++		/* Centre in the full frame, including its top rim. */
++		y = (theme->titlebar_height - title->height - theme->border_width) / 2;
+@@ -424,1 +425,1 @@
+-	*offset_right = padding_width;
++	*offset_right = MAX(8, padding_width);
+@@ -479,1 +480,2 @@
+-		scaled_font_buffer_update(subtree->title, view->title,
++		font->window_title = true;
++		scaled_font_buffer_update(subtree->title, view->title,

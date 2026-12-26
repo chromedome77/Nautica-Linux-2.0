@@ -1132,3 +1132,97 @@ do {
     precondition(Arrival.address("# x\r\nhttps://me@example.org:80/a?b\r\n")!.host=="example.org:80" && Arrival.address("file:///etc/passwd") == nil)
 }
 print("Drops from other programs get safe names.")
+
+do {
+    let ids=TitleBarTheme.catalog.map{$0.id}
+    precondition(Set(ids).count==ids.count && TitleBarTheme.resolve(nil)==nil && TitleBarTheme.resolve("../foo")==nil)
+    let gray=TitleBarTheme.resolve("GrayAcrylic")!
+    precondition(gray.preferred == .monochrome && WindowControls(saved:"stale")==gray.preferred)
+    for dark in [false,true] {
+        let m=gray.material(dark:dark)
+        precondition(m.tint==Color(dark ? 0x27292d:0xe4e4e4,dark ? 0.73:0.68))
+        for contrast in [false,true] {for reduce in [false,true] {for wallpaper in [false,true] {
+            let background=m.background(contrast:contrast,reduceTransparency:reduce,backdrop:wallpaper)
+            precondition(background==(contrast || reduce || !wallpaper ? Color(m.fallback):m.tint))
+        }}}
+    }
+    for width in stride(from:150,through:1100,by:7) {
+        for label in [nil,28,90,980] {
+            let b=Box(-13,25,width,300)
+            let bar=DiminutiveTitleBar(b,threeControls:true,tools:8,actionWidth:label)
+            let lights=[bar.close,bar.minimize!,bar.zoom!]
+            for (i,r) in lights.enumerated() {
+                precondition(r==b.child(6+22*i,3,22,25))
+                for scale in [1,2] {
+                    let x=(r.right-b.x)*scale
+                    if i<2 {precondition(x==(lights[i+1].x-b.x)*scale && !r.has(r.right,r.cy))}
+                }
+            }
+            precondition(bar.title.x==b.x+77 && bar.title.w>=32 && bar.content==b.child(5,31,width-10,264))
+            for r in bar.tools {precondition(r.w==30 && r.h==25 && r.y==b.y+3)}
+            let row=lights+[bar.title]+bar.tools.reversed()+[bar.actionHit].compactMap{$0}
+            for (a,z) in zip(row,row.dropFirst()) {precondition(a.right<=z.x && z.intersection(b)==z)}
+            if width>=600 && (label ?? 0)<150 {precondition(bar.tools.count==8)}
+        }
+    }
+    let entries=["Search","Share","Back","Forward"]
+    var order=TitleToolOrder(entries,saved:"!Share|Back|Missing|Back")
+    precondition(order.visible==["Back","Search","Forward"])
+    order.move("Forward",to:0)
+    precondition(TitleToolOrder(entries,saved:order.saved).visible==["Forward","Back","Search"])
+    precondition(TitleToolOrder(entries,saved:nil).visible==entries)
+    precondition(FrameAction.expansion(fullScreen:true,inFullScreen:false,zoomable:true,zoomed:false,option:false) == .enter)
+    precondition(FrameAction.expansion(fullScreen:true,inFullScreen:true,zoomable:true,zoomed:false,option:false) == .exit)
+    precondition(FrameAction.expansion(fullScreen:true,inFullScreen:false,zoomable:true,zoomed:true,option:true) == .restore)
+    precondition(FrameAction.expansion(fullScreen:false,inFullScreen:false,zoomable:true,zoomed:false,option:false) == .zoom)
+    precondition(FrameAction.expansion(fullScreen:false,inFullScreen:false,zoomable:false,zoomed:false,option:false)==nil)
+    let viewport=Box(10,16,560,258)
+    precondition(PreviewLayout(glass:viewport,viewing:true,borderless:true).canvas==viewport)
+    precondition(PreviewLayout(glass:viewport,viewing:false,borderless:true).canvas.y==47)
+    print("Title bar presets, actions, compact geometry, saved order and borderless previews passed.")
+}
+
+do {
+    let defaults=IconSelection.desktop()
+    precondition(defaults.letters == .deep && defaults.face(.finder,system:.whiteSur).asset=="letters-dark-finder")
+    precondition(IconSelection.desktop(IconSelection().desktopPreferences).letters==nil)
+    precondition(IconSelection.desktop(["iconTheme":"Tela-circle"]).letters==nil)
+    precondition(IconSelection.desktop(["icon.letters":"invalid"]).letters==nil)
+    for set in LetterSet.allCases {
+        var chosen=defaults
+        chosen.letters=set
+        precondition(IconSelection.desktop(chosen.desktopPreferences)==chosen)
+        precondition(chosen.face(.folder,system:.whiteSur)==IconSelection().face(.folder,system:.whiteSur))
+    }
+    for kind in [ArtworkKind.icon,.dock] {
+        let pixels=[UInt8](repeating:88,count:kind.width*kind.height*4)
+        precondition(storage.storeArtwork(kind,[0])==nil)
+        let id=storage.storeArtwork(kind,pixels)!
+        precondition(kind.accepts(id) && !kind.accepts(id+"/..") && storage.artwork(kind,id)==pixels)
+        precondition(storage.artwork(kind == .icon ? .dock:.icon,id)==nil)
+        if kind == .icon {
+            let custom=IconSelection.desktop(["icon.finder":id])
+            precondition(custom.face(.finder,system:.whiteSur).asset==id && IconSelection.desktop(custom.desktopPreferences)==custom)
+        }
+    }
+    precondition(DockEdge.preferred(nil) == .left && DockEdge.preferred("Bottom") == .bottom)
+    let pinned=DockFolder.unique(["Downloads","Documents/Work","Downloads","Trash","Documents/..","Desktop/.private","/home"].map{DockFolder($0)})
+    precondition(pinned.map(\.path)==["Downloads","Documents/Work"])
+    let screen=Box(0,0,1024,768)
+    for edge in DockEdge.allCases {
+        let slot=edge.box(245,6,52,52,in:screen)
+        precondition(edge.axis(slot.x,slot.y)==245 && edge.distance(slot.cx,slot.cy,in:screen)==32)
+        let work=DesktopLayout.workArea(screen,dock:52,hidden:false,edge:edge,acrylic:true)
+        let hidden=DesktopLayout.workArea(screen,dock:52,hidden:true,edge:edge,acrylic:true)
+        precondition(!work.has(slot.cx,slot.cy) && hidden.has(slot.cx,slot.cy))
+        for n in [2,90] {
+            let layout=DownloadLayout(mode:.automatic,items:n,anchorX:slot.cx,dockTop:690,screen:screen,edge:edge,anchorY:slot.cy)
+            precondition(layout.mode==(n==2 ? .fan:.grid))
+            for i in 0..<layout.count {
+                let cell=layout.cell(i)
+                precondition(cell.x>=work.x && cell.right<=work.right && cell.y>=work.y && cell.bottom<=work.bottom)
+            }
+        }
+    }
+}
+print("Dark Pastels, saved icon overrides, PNG storage, Dock edges and folder layouts passed.")

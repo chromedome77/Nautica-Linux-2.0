@@ -98,6 +98,13 @@ class TestAssistant(unittest.TestCase):
                 self.assertTrue(result["error"])
                 self.assertFalse(result["text"])
 
+    def test_dock_palette(self):
+        answer=json.dumps(dict(tint="345678",opacity=71,radius=30,border=True))
+        with patch.object(a,"local_weights",return_value=True),patch.object(a,"api",side_effect=[{},self.reply(answer)]) as api:
+            result=json.loads(a.Controller().handle(self.request(task="dock",text="#17558e, #eac2ad"),lambda:False))
+            self.assertEqual(result["text"],answer)
+            self.assertIn("Design a readable Dock",str(api.call_args))
+
     def test_fixed_priority_only(self):
         for output,expected in [({"priority":"security"},"security"),({"priority":"run"},"unavailable"),
                                 ({"priority":"native","extra":"secret"},"unavailable")]:

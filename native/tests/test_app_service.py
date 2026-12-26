@@ -34,6 +34,7 @@ class Exceptions(unittest.TestCase):
             args, env = service.command("browser","/usr/bin/browser",self.root,self.root)
         self.assertIn("DBUS_SESSION_BUS_ADDRESS=unix:path="+str(self.root/"panel-bus"),args)
         self.assertIn("GTK_USE_PORTAL=1",args)
+        self.assertIn("GTK_CSD=0",args)
         self.assertIn("PACIFIC_NATIVE_PANEL=1",args)
         self.assertNotIn("DBUS_SESSION_BUS_ADDRESS",env)
 

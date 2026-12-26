@@ -4,8 +4,6 @@ import PacificNativeKit
 /// another window in front the desktop is back. The menu bar and the Dock come when the pointer touches their edge.
 private var fullScreen=Set<String>(),barShown=0.0,barFrame=0.0
 func isFull(_ id:String)->Bool {fullScreen.contains(id)}
-/// Fills its space, so it has no round corners, no shadow and no edges to pull.
-func filled(_ id:String)->Bool {expanded.contains(id) || isFull(id)}
 /// The window that has the screen now.
 var fullPage:String? {isFull(page) && outsideFront==nil && !showingOverview ? page:nil}
 /// The windows that can be seen, from back to front.

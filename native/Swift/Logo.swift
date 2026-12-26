@@ -45,10 +45,10 @@ func useAsLogo(_ path:String) {
 }
 
 /// A picture made smaller to at most `side` points, in the middle of a square. Empty parts stay empty.
-func reduced(_ data:UnsafePointer<UInt8>,_ w:Int,_ h:Int,_ side:Int)->[UInt8] {
-    var out=[UInt8](repeating:0,count:side*side*4)
-    let long=max(w,h),wide=max(1,w*side/long),high=max(1,h*side/long)
-    let left=(side-wide)/2,top=(side-high)/2
+func reduced(_ data:UnsafePointer<UInt8>,_ w:Int,_ h:Int,_ side:Int,strip:Int?=nil)->[UInt8] {
+    var out=[UInt8](repeating:0,count:side*(strip ?? side)*4)
+    let long=max(w,h),wide=strip==nil ? max(1,w*side/long):side,high=strip ?? max(1,h*side/long)
+    let left=(side-wide)/2,top=((strip ?? side)-high)/2
     for y in 0..<high {
         let y0=y*h/high,y1=max(y0+1,(y+1)*h/high)
         for x in 0..<wide {

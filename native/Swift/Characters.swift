@@ -158,7 +158,7 @@ func textContext(_ x:Int,_ y:Int)->Bool {
         guard overlay=="spotlight" || overlay=="launcher" else {return false}
     } else {
         guard overlay.isEmpty,shownStack.reversed().first(where:{windowBox($0)?.has(x,y)==true})==area.window else {return false}
-        if area.window != page {focus(area.window);clearInput()}
+        if area.window != page {clearInput();focus(area.window)}
         if focusField != area.field {focusField=area.field;query=area.field=="activity" ? activitySearch:""}
     }
     lay("textField",x+1,y+1);return true

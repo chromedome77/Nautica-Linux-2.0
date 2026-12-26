@@ -82,23 +82,60 @@ def draw_light(cr, role, x=0, y=0, *, active=True, hover=False, pressed=False,
     cr.restore()
 
 
+def compact_light(cr, role, cx, cy, material, *, hover=False, active=True, restore=False):
+    _, fill, symbol, color, contrast, scale = material
+    cr.save()
+    cr.translate(cx,cy)
+    cr.scale(scale/100,scale/100)
+    if color or (hover and active):
+        fill = {"close":0xff6059, "minimize":0xffbe2e, "zoom":0x28c941}[role]
+        symbol = 0x151719
+    cr.set_source_rgba(*rgb(f"#{fill:06x}"), 1 if active or hover or contrast else .58)
+    cr.arc(0,0,5.7,0,2*math.pi)
+    cr.fill()
+    if not color or hover or contrast:
+        cr.set_source_rgb(*rgb(f"#{symbol:06x}"))
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_width(1.2)
+        if role=="close":
+            for x in (-1.95,1.95):
+                cr.move_to(x,-1.95)
+                cr.line_to(-x,1.95)
+            cr.stroke()
+        elif role=="minimize":
+            cr.move_to(-2.65,0)
+            cr.line_to(2.65,0)
+            cr.stroke()
+        else:
+            a,b=(-.4,-3.35) if restore else (-2.5,1.15)
+            for _ in range(2):
+                cr.move_to(a,a)
+                cr.line_to(a,b)
+                cr.line_to(b,a)
+                cr.close_path()
+                cr.fill()
+                cr.rotate(math.pi)
+    cr.restore()
+
+
 def export_theme(root, row):
     name, *values = row.split()
-    dark, height, diameter, pitch, inset, top, bar, text, dim, edge, idle = map(int, values)
+    dark, height, diameter, pitch, inset, top, bar, text, dim, edge, idle, *material = map(int, values)
     assert diameter == LIGHT and pitch >= diameter
     folder = root/name/"labwc"
     folder.mkdir(parents=True, exist_ok=True)
-    # Leave the full pitch clickable. A one-pixel border surrounds the title and content.
-    pad = (height - 1 - pitch)//2
-    button_height = height - 1 - 2*pad
-    (folder/"themerc").write_text(f"""border.width: 1
-window.titlebar.padding.width: {inset-1}
+    # Leave the full pitch clickable. The border contributes to the height above the content.
+    border = material[0] if material else 1
+    pad = 0 if material else (height - 1 - pitch)//2
+    button_height = height - border - 2*pad
+    (folder/"themerc").write_text(f"""border.width: {border}
+window.titlebar.padding.width: {inset-border}
 window.titlebar.padding.height: {pad}
 window.button.width: {pitch}
 window.button.height: {button_height}
 window.button.spacing: 0
 window.button.hover.bg.color: #00000000
-window.label.text.justify: center
+window.label.text.justify: {"left" if material else "center"}
 window.active.title.bg: Solid
 window.inactive.title.bg: Solid
 window.active.title.bg.color: #{bar:06x}
@@ -112,12 +149,27 @@ window.inactive.shadow.size: 26
 window.active.shadow.color: #00000070
 window.inactive.shadow.color: #0000003c
 """)
+    if material:
+        # Native and server frames use the same marks. Half-point center at both densities.
+        icons=root.parent/"icons"
+        icons.mkdir(exist_ok=True)
+        for i,role in enumerate(ROLES):
+            for mode in ("idle","marked","restore"):
+                image=cairo.ImageSurface(cairo.FORMAT_ARGB32,48,52)
+                cr=cairo.Context(image)
+                cr.scale(4,4)
+                compact_light(cr,role,6,6.5,material,hover=bool(material[3]) and mode!="idle",restore=mode=="restore")
+                image.write_to_png(str(icons/f"{name}-{i}-{mode}.png"))
     for part, role in (("close","close"), ("iconify","minimize"), ("max","zoom"), ("max_toggled","zoom")):
         for state in ("active","inactive"):
             for hover in ("","_hover"):
                 path = folder/f"{part}{hover}-{state}.svg"
                 with cairo.SVGSurface(str(path),pitch,button_height) as surface:
                     surface.set_document_unit(cairo.SVGUnit.PX)
+                    if material:
+                        compact_light(cairo.Context(surface),role,pitch/2,height/2-border,material,
+                                      active=state=="active",hover=bool(hover),restore=part=="max_toggled")
+                        continue
                     draw_light(cairo.Context(surface), role, (pitch-diameter)/2, top-1-pad,
                                active=state=="active", hover=bool(hover), dark=bool(dark),
                                mark="restore" if part=="max_toggled" else "full")

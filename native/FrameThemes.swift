@@ -16,3 +16,18 @@ for dark in [true,false] {
               palette.bar.rgb, palette.text.rgb, secondary.rgb, edge.rgb, idleEdge.rgb)
     }
 }
+for theme in TitleBarTheme.catalog {
+    let frame=Box(0,0,800,DiminutiveTitleBar.height)
+    let hit=DiminutiveTitleBar(frame,threeControls:true).close
+    for controls in WindowControls.allCases {
+        for dark in [false,true] {
+            let m=theme.material(dark:dark)
+            for contrast in [false,true] {
+                let name=theme.frame(dark:dark,contrast:contrast,controls:controls)
+                print(name,dark ? 1:0,frame.h,12,hit.w,hit.x,hit.y,m.fallback,m.text,m.tools,
+                      contrast ? m.tools:m.fallback,contrast ? m.tools:m.fallback,
+                      DiminutiveTitleBar.rim,m.fill,m.symbol,controls == .color ? 1:0,contrast ? 1:0,Int((theme.controlScale*100).rounded()))
+            }
+        }
+    }
+}

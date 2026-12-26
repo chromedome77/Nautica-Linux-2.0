@@ -159,9 +159,11 @@ func soundPanel(_ left:Int,_ top:Int) {
     let outputs=soundOutputs,known=soundDevice(),fg=dark ? 0xf6f6f8:0x19191c
     let rows=max(1,outputs.count),w=299,h=74+27+rows*30+8+36+37
     let b=Box(max(6,min(left,width-w-8)),top,w,h)
-    shadow(b,13);gpu.frost(b,13)
-    gpu.rect(b,dark ? 0x18191d:0xf3f3f6,13,dark ? 0.68:0.65)
-    gpu.outline(b,13,dark ? 0xffffff:0,0.23)
+    if let theme=titleTheme {titleShadow(b,13);gpu.titleMaterial(b,13,theme,panel:true)} else {
+        shadow(b,13);gpu.frost(b,13)
+        gpu.rect(b,dark ? 0x18191d:0xf3f3f6,13,dark ? 0.68:0.65)
+        gpu.outline(b,13,dark ? 0xffffff:0,0.23)
+    }
     button(b){}
     func line(_ y:Int) {gpu.rect(Box(b.x+14,b.y+y,w-28,1),dark ? 0xffffff:0,0,dark ? 0.13:0.12)}
     gpu.text("Sound",b.x+14,b.y+21,13,fg,face:.bold)

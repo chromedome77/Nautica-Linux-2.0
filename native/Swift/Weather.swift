@@ -70,10 +70,12 @@ func readConditions() {
 func weatherWindow(_ b:Box) {
     let side=min(227,b.w/3)
     gpu.paint(b,colors.pane,10)
-    gpu.clipped(b.child(0,0,side,b.h)){gpu.frost(b,10);gpu.paint(b,colors.side,10)}
+    gpu.clipped(b.child(0,0,side,b.h)){if compactFrames {gpu.rect(b,dark ? 0x2b2c30:0xe8e9ed)} else {gpu.frost(b,10);gpu.paint(b,colors.side,10)}}
+    if !compactFrames {
     gpu.text("Weather",b.x+85,b.y+26,15,ink,true)
     let unit=b.child(b.w-93,14,72,28)
     action(unit,weatherCelsius ? "°C / °F":"°F / °C"){weatherCelsius.toggle()}
+    }
     for (i,id) in chosenPlaces.enumerated() {
         let row=b.child(10,60+58*i,side-20,52)
         let on=cityIndex==i

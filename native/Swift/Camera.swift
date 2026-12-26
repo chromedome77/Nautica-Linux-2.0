@@ -559,7 +559,7 @@ private func folderSheet() {
 private func peekPanel() {
     guard list.files.indices.contains(peeked) else {overlay="";return}
     let w=min(width-62,920),h=min(height-78,656),b=Box((width-w)/2,(height-h)/2,w,h),file=path(peeked,2048)
-    shadow(b,DiminutiveTitleBar.corner);button(b){}
+    titleShadow(b,DiminutiveTitleBar.corner);button(b){}
     let area=DiminutiveTitleBar.draw(b,list.files[peeked].name,close:{overlay=""},background:colors.pane)
     if !gpu.photo(file,filling:area,corner:DiminutiveTitleBar.inner) {
         // The small preview holds the place until the sharp one is there.

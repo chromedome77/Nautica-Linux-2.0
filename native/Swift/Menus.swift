@@ -52,7 +52,7 @@ func menuKey(_ key:Int32)->Bool {
 func windowBox(_ id:String)->Box? {
     // One that has the screen is nowhere while another window is in front.
     if isFull(id) {return showingOverview ? full:id==fullPage ? full.offset(0,barDrop):nil}
-    return expanded.contains(id) ? DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide):frames[id]
+    return tiledFrame(id) ?? frames[id]
 }
 func menuMaterial(_ b:Box,_ radius:Int,child:Bool=false)->MenuColors {
     let covered=child || shownStack.contains { id in
@@ -61,6 +61,7 @@ func menuMaterial(_ b:Box,_ radius:Int,child:Bool=false)->MenuColors {
     } || (dockBox.intersection(b).w>0 && dockBox.intersection(b).h>0)
     let palette=MenuColors(dark:dark,accent:tint,overWindow:covered,opaque:on("reduceTransparency"),contrast:on("contrast"))
     gpu.rect(Box(b.x-32,b.y-30,b.w+64,b.h+64),0,radius,dark ? 0.26:0.14,-3)
+    if let theme=titleTheme {gpu.titleMaterial(b,radius,theme,panel:true);return palette}
     if palette.useWallpaper {gpu.frost(b,radius)}
     gpu.paint(b,palette.background,radius)
     gpu.outline(b,radius,colors.menuline.rgb,on("contrast") ? 0.52:colors.menuline.opacity)
@@ -82,8 +83,13 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175) {
         var x=menuX,y=y
         if !nested && ["dockItem","dockBar"].contains(name) {
             let icon=name=="dockItem" ? dockItems.first{$0.1==dockTarget}?.0:nil
-            let top=min(icon?.y ?? height,height-Metric.dockFloor-dockHeight)
-            (x,y)=MenuLayout.overDock(center:icon?.cx ?? menuX,top:top,width:min(362,w),heights:heights)
+            let depth=Metric.dockFloor+dockHeight
+            if dockEdge == .bottom {
+                (x,y)=MenuLayout.overDock(center:icon?.cx ?? menuX,top:min(icon?.y ?? height,height-depth),width:min(362,w),heights:heights)
+            } else {
+                x=dockEdge == .left ? depth+6:width-depth-min(362,w)-6
+                y=(icon?.cy ?? menuY)-heights.reduce(10,+)/2
+            }
         }
         func layout()->MenuLayout {
             MenuLayout(screen:screen,x:x,y:y,width:min(362,w),heights:heights,parent:parent,scroll:nested ? 0:menuScroll)
@@ -158,7 +164,7 @@ func commandMenu(_ current:String,_ rows:[String])->[MenuItem] {
         if current=="system" && row=="Recent Items" {
             return MenuItem(row,enabled:!recentKeys.isEmpty,children:recentKeys.prefix(10).map { key in MenuItem(itemTitle(key)){enterFolder(key)} })
         }
-        let checked=(menu=="dockItem" && row==stackStyle.rawValue) || (menu=="sort" && row==fileSort) || (menu=="groupBy" && row==fileGroup) || (menu=="viewMode" && index==finderView.rawValue)
+        let checked=(menu=="sort" && row==fileSort) || (menu=="groupBy" && row==fileGroup) || (menu=="viewMode" && index==finderView.rawValue)
         let hint=["Edit","File","Go","View","viewMode","tools","Window"].contains(menu) ? keys[row] ?? "":""
         return MenuItem(row,hint,enabled:!disabledAction(menu,row),checked:checked){activateMenu(menu,row)}
     }

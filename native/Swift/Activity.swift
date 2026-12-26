@@ -239,7 +239,7 @@ private func pressureGraph(_ r:Box,step w:Int=2) {
 }
 /// The lower corners follow those of the window.
 private func panelGround(_ b:Box) {
-    gpu.clipped(b){gpu.rect(Box(b.x,b.y-24,b.w,b.h+24),both(0xf6f6f6,0x2c2c2c),filled("activity") ? 0:Metric.windowRadius)}
+    gpu.clipped(b){gpu.rect(Box(b.x,b.y-24,b.w,b.h+24),both(0xf6f6f6,0x2c2c2c),isTiled("activity") ? 0:Metric.windowRadius)}
     gpu.rect(Box(b.x,b.y,b.w,1),boxLine)
 }
 private func bottomPanel(_ b:Box,_ s:ActivitySample) {
@@ -296,9 +296,11 @@ func activityWindow(_ b:Box) {
     gpu.text("Activity Monitor",b.x+92,b.y+18,14,ink,face:.bold)
     gpu.text(gpu.fitted(paused ? "Paused":showing == .tree ? "Hierarchically":showing.title,142,11),b.x+92,b.y+36,11,muted)
     let own=past==nil && live?.mayAct==true && targets.contains{$0.control}
+    if !compactFrames {
     tool(b.x+250,b.y+27,own,{c in symbol("ring-stop",b.x+250,b.y+27,18,c)}){request("quit")}
     tool(b.x+282,b.y+27,!chosen.isEmpty,{c in symbol("ring-info",b.x+282,b.y+27,18,c)}){inspectChosen()}
     tool(b.x+318,b.y+27,true,{c in symbol("ring-more",b.x+314,b.y+27,18,c);symbol("down",b.x+328,b.y+27,8,c)}){popup("activityMore",b.x+300,b.y+45)}
+    }
     let w=min(68,(b.w-356-150)/6),strip=Box(max(b.x+346,b.cx-3*w),b.y+14,6*w,26)
     gpu.paint(strip,colors.fill,6)
     for t in ActivityTab.allCases {
@@ -307,6 +309,7 @@ func activityWindow(_ b:Box) {
         gpu.text(t.title,c.cx,c.cy,12,ink,center:true,face:t==tab ? .medium:.regular)
         button(c){if tab != t {tab=t}}
     }
+    if !compactFrames {
     let left=strip.right+14
     let find=Box(max(left,b.right-215),b.y+13,b.right-14-max(left,b.right-215),28)
     let typing=focused && overlay.isEmpty
@@ -318,6 +321,7 @@ func activityWindow(_ b:Box) {
         symbol("fine-cross",clear.cx,clear.cy,12,muted)
     }
 
+    }
     var top=b.y+Metric.titleUnified
     if let t=past {
         let bar=Box(b.x,top,b.w,30);top+=30
@@ -539,7 +543,9 @@ private func floating(_ w:Int,_ h:Int,_ title:String)->Box {
     let area=Box(8,Metric.barHeight+6,width-16,height-Metric.barHeight-14),home=windowBox("activity") ?? area
     let ww=min(w,area.w),hh=min(h,area.h)
     let b=Box(min(area.right-ww,max(area.x,home.cx-ww/2)),min(area.bottom-hh,max(area.y,home.cy-hh/2)),ww,hh)
-    shadow(b,11);gpu.paint(b,colors.window,11);gpu.outline(b,11,dark ? 0xffffff:0,dark ? 0.16:0.14)
+    if compactFrames {alertPanel(b)} else {
+        shadow(b,11);gpu.paint(b,colors.window,11);gpu.outline(b,11,dark ? 0xffffff:0,dark ? 0.16:0.14)
+    }
     button(b){}
     gpu.text(gpu.fitted(title,b.w-90,14,face:.bold),b.cx,b.y+21,14,ink,center:true,face:.bold)
     let close=Box(b.x+12,b.y+10,22,22)
@@ -774,4 +780,13 @@ func activityContext(_ x:Int,_ y:Int)->String? {
     }
     if !chosen.contains(hit.1) {chosen=[hit.1];anchor=hit.1}
     return "activityItem"
+}
+
+func activityHeader(_ search:TitleTool)->WindowHeader {
+    let own=past==nil && live?.mayAct==true && targets.contains{$0.control}
+    return WindowHeader(title:tab.title,tools:[
+        TitleTool("pk-ring-stop","Stop process",enabled:own){_ in request("quit")},
+        TitleTool("pk-ring-info","Inspect",enabled:!chosen.isEmpty){_ in inspectChosen()},
+        TitleTool("pk-pax-chart","Graphs"){r in titlePopup(r,ActivityTab.allCases.map{t in MenuItem(t.title,checked:t==tab){tab=t}})},
+        TitleTool("pk-ellipsis","More"){r in popup("activityMore",r.x,r.bottom)},search])
 }

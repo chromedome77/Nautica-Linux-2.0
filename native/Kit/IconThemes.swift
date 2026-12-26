@@ -114,7 +114,7 @@ public enum IconRole:String,CaseIterable,Sendable {
     public static func artwork(named name:String,for role:IconRole)->String? {
         // Earlier versions stored the name of a set.
         if let pack=IconPack(rawValue:name) {return inSets.contains(role) ? pack.asset(role):nil}
-        return known.contains(name) ? name:nil
+        return known.contains(name) || ArtworkKind.icon.accepts(name) ? name:nil
     }
     public static func title(ofArtwork name:String)->String {
         if let folder=metalFolders.first(where:{$0.name==name}) {return "Folder, "+folder.finish}
@@ -198,17 +198,20 @@ public struct IconFinish:Equatable,Sendable {
     public func style(dark night:Bool)->IconStyle {night ? dark ?? light:light}
 }
 public struct IconFace:Equatable,Sendable {
+    public var letter:LetterSet?,role:IconRole?
     public let asset:String,finish:IconFinish
     public init(asset:String,finish:IconFinish) {self.asset=asset;self.finish=finish}
 }
 
 public struct IconSelection:Equatable,Sendable {
+    public var letters:LetterSet?
     public var pack:IconPack?
     /// Artwork chosen for one icon, by its name in the library.
     public var overrides=[IconRole:String]()
     /// The style of all apps, and of single icons.
     public var base=IconFinish(),finishes=[IconRole:IconFinish]()
     public init(_ values:[String:String]=[:]) {
+        letters=values["icon.letters"].flatMap(LetterSet.init(rawValue:))
         pack=values["iconTheme"].flatMap(IconPack.init(rawValue:))
         base=values["icon.all.style"].flatMap{IconFinish($0)} ?? IconFinish()
         for role in IconRole.allCases {
@@ -216,8 +219,19 @@ public struct IconSelection:Equatable,Sendable {
             finishes[role]=values["icon.style."+role.rawValue].flatMap{IconFinish($0)}
         }
     }
+    public static func desktop(_ values:[String:String]=[:])->Self {
+        var icons=Self(values)
+        if values["icon.letters"]==nil,icons.pack==nil,icons.base==IconFinish() {icons.letters = .deep}
+        return icons
+    }
+    public var desktopPreferences:[String:String] {
+        var values=preferences
+        if letters==nil {values["icon.letters"]="System"}
+        return values
+    }
     public var preferences:[String:String] {
         var values=[String:String]()
+        values["icon.letters"]=letters?.rawValue
         values["iconTheme"]=pack?.rawValue
         if base != IconFinish() {values["icon.all.style"]=base.text}
         for (key,value) in overrides {values["icon."+key.rawValue]=value}
@@ -232,7 +246,14 @@ public struct IconSelection:Equatable,Sendable {
     public func finish(_ role:IconRole)->IconFinish {
         finishes[role] ?? (IconRole.files.contains(role) ? IconFinish():base)
     }
-    public func face(_ role:IconRole,system:IconPack)->IconFace {IconFace(asset:asset(role,system:system),finish:finish(role))}
+    public func face(_ role:IconRole,system:IconPack)->IconFace {
+        var face=IconFace(asset:asset(role,system:system),finish:finish(role))
+        if let letters,overrides[role]==nil,IconRole.apps.contains(role) {
+            if let asset=letters.asset(role) {return IconFace(asset:asset,finish:face.finish)}
+            face.letter=letters;face.role=role
+        }
+        return face
+    }
     public func faces(system:IconPack)->[String:IconFace] {
         Dictionary(uniqueKeysWithValues:IconRole.allCases.map {($0.rawValue,face($0,system:system))})
     }

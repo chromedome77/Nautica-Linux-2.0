@@ -30,6 +30,8 @@ func windowDrop(_ id:String,_ drag:FileDrag)->DropArea? {
     if let v=drag.visitor,appID(id) != "preview" {return visitorDrag(v,appID(id)).flatMap{windowDrop(id,$0)}}
     func whole(_ take:@escaping ()->Void)->DropArea {DropArea(box:frame.inset(2),folder:"",radius:Metric.windowRadius-2,window:id,tab:nil,take:{openPage(id);take()})}
     switch appID(id) {
+    case "iconpreview":return iconArtworkDrop(drag)
+    case "settings":return dockArtworkDrop(drag)
     case "textedit" where drag.text.isEmpty:
         let files=texts(drag)
         return files.isEmpty ? nil:whole{for file in files {editDocument(file)}}

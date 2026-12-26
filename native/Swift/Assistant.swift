@@ -456,3 +456,10 @@ func assignProvider(_ id:String) {
     if !installedModels.contains(where:{models[$0].0==id}) {prefs["installedModels"]=(prefs["installedModels"] ?? "")+","+id}
     prefs["aiModel"]=id;answeredBy="";chatError="";rate=0
 }
+
+func assistantHeader()->WindowHeader {
+    WindowHeader(title:"Nautica AI",tools:[
+        TitleTool(browsingChats ? "pk-back":"pk-recent","History",enabled:!busy){_ in if browsingChats {stopBrowsing()} else {browse()}},
+        TitleTool("pk-controls","Settings"){_ in settingsPage("ai")},
+        TitleTool("pk-plus","New Chat",enabled:!busy){_ in clearChat()}])
+}

@@ -13,7 +13,7 @@ if [[ -n $evidence ]]; then
     dest="$work/usr/lib/pacific-native"
     mkdir -p "$dest/windowserver"
     cp -r *.py Info.plist labwc "$dest"
-    cp windowserver/{build.sh,*.patch} "$dest/windowserver/"
+    cp windowserver/{build.sh,*.patch,file-drag.c} "$dest/windowserver/"
     "$dest/windowserver/build.sh" "${LABWC_SOURCE:-}" > "$work/build.log" || { cat "$work/build.log"; exit 1; }
     python3 -IB tests/frames.py "$work" "$evidence"
 fi

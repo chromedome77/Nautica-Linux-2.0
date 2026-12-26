@@ -132,6 +132,7 @@ func questionPasses(_ key:Int32)->Bool {
 }
 private func measured(_ text:String,_ size:Int,_ face:QuestionFace)->Int {gpu.measure(text,size,face:face == .bold ? .bold:face == .medium ? .medium:.regular)}
 func alertPanel(_ b:Box) {
+    if let theme=titleTheme {titleShadow(b,11);gpu.titleMaterial(b,11,theme,panel:true);return}
     shadow(b,10);gpu.rect(b,colors.alert.rgb,10)
     gpu.outline(b.inset(-1),11,colors.ring.rgb,colors.ring.opacity)
 }
@@ -139,14 +140,20 @@ func alertPanel(_ b:Box) {
 /// resized and minimized, as on a Mac, and does nothing else.
 func windowQuestion(_ id:String,from firstHit:Int) {
     guard let asked=questions[id],let b=windowBox(id) else {return}
-    let edges=hits[firstHit...].filter{!$0.edges.isEmpty},whole=filled(id)
+    let edges=hits[firstHit...].filter{!$0.edges.isEmpty},whole=isTiled(id)
     hits.removeSubrange(firstHit...)
     textAreas.removeAll{$0.window==id}
     gpu.rect(b,0,whole ? 0:Metric.windowRadius,dark ? 0.3:0.16)
     button(b){beep()}
-    if !whole {button(Box(b.x,b.y,b.w,isSticky(id) ? StickyNote.strip:Metric.titleHeight)){drag=(id,pointerX-b.x,pointerY-b.y)}}
+    if compactFrames {
+        let bar=DiminutiveTitleBar(b,threeControls:true)
+        if !whole {button(bar.title){drag=(id,pointerX-b.x,pointerY-b.y)}}
+        if id != "about" {button(bar.minimize!){closePage(id,true)}}
+    } else {
+        if !whole {button(Box(b.x,b.y,b.w,isSticky(id) ? StickyNote.strip:Metric.titleHeight)){drag=(id,pointerX-b.x,pointerY-b.y)}}
+        if !isSticky(id) {button(DesktopLayout.lightTarget(DesktopLayout.light(b,appID(id),1))){closePage(id,true)}}
+    }
     hits+=edges
-    if !isSticky(id) {button(DesktopLayout.lightTarget(DesktopLayout.light(b,appID(id),1))){closePage(id,true)}}
     questionBox(asked,id)
 }
 func alertView() {
@@ -170,11 +177,11 @@ private func questionBox(_ asked:Question,_ window:String) {
         if asked.ticked {symbol("check",tick.box.cx,tick.box.cy,12,0xffffff)}
         gpu.text(asked.tick!,tick.box.right+6,tick.row.cy,tick.size,ink)
     }
-    for (i,r) in l.buttons.enumerated() {alertButton(r,asked.buttons[i],main:i==0 && !asked.destroys,red:i==0 && asked.destroys){reply(i)}}
+    for (i,r) in l.buttons.enumerated() {alertButton(r,asked.buttons[i],main:i==0 && !asked.destroys,red:(i==0 && asked.destroys) || asked.buttons[i]=="Don’t Save"){reply(i)}}
 }
 private func alertButton(_ r:Box,_ name:String,main:Bool=false,red:Bool=false,_ action:@escaping ()->Void) {
     let over=button(r,action)
-    if main {gpu.rect(r,tint,6);if over {gpu.rect(r,0xffffff,6,0.08)}}
+    if main {gpu.rect(r,titleTheme?.primary ?? tint,6);if over {gpu.rect(r,0xffffff,6,0.08)}}
     else {gpu.rect(r,ink,6,over ? 0.17:0.13)}
     gpu.text(name,r.cx,r.cy,13,main ? 0xffffff:red ? (dark ? 0xfc6e67:0xc72b26):ink,center:true,face:.medium)
 }
@@ -192,7 +199,7 @@ private func formBox(_ form:NameSheet,_ window:String,_ home:Box?) {
     gpu.text(entry.error,l.error.x,l.error.y,11,0xff5548,limit:386)
     alertButton(l.buttons[0],form.action,main:true,acceptForm)
     alertButton(l.buttons[1],"Cancel",cancelForm)
-    if let extra=form.extra {alertButton(l.buttons[2],extra.name){if take() != nil {extra.run()}}}
+    if let extra=form.extra {alertButton(l.buttons[2],extra.name,red:extra.name=="Delete"){if take() != nil {extra.run()}}}
 }
 
 // MARK: Work on files
@@ -223,6 +230,7 @@ private func relocate(_ path:String,_ folder:String,_ name:String)->Bool {
     FolderTags.move(&comments,from:path,to:next)
     FolderTags.move(&lastOpened,from:path,to:next)
     func moved(_ old:String)->String {old==path ? next:old.hasPrefix(path+"/") ? next+old.dropFirst(path.count):old}
+    moveDockFolders(moved)
     favorites.follow{old in let new=moved(old);return new != old && inTrash(next) ? nil:new}
     expandedFolders=Set(expandedFolders.map{$0.hasPrefix("group:") ? "group:"+moved(String($0.dropFirst(6))):$0})
     updateCopiedFiles(moved)
@@ -625,7 +633,7 @@ func dropTarget()->DropArea? {
             items.last{$0.2==window && $0.0.has(x,y)}.flatMap{item in folderOf(item.1).map{DropArea(box:item.0,folder:$0,radius:7,window:window,tab:nil)}}
         return found.flatMap{allowed($0.folder) ? $0:nil}
     }
-    if showDock && dockBox.has(x,y) {return area("dock",[]) ?? dockDrop(drag)}
+    if showDock && dockBox.has(x,y) {return (drag.visitor==nil ? folderPinDrop(drag.paths):nil) ?? area("dock",[]) ?? dockDrop(drag)}
     if let id=shownStack.reversed().first(where:{windowBox($0)?.has(x,y)==true}) {
         guard isFinder(id) else {return windowDrop(id,drag)}
         return asFinder(id) {

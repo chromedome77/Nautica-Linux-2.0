@@ -91,6 +91,35 @@ def run(stack, seat):
         assert lights(image)==(x,y)
         assert image.getpixel((x+80,y))==((244,244,246) if mode.startswith("Light") else (44,44,49))
         state(active=True)
+    def compact(scale):
+        def switch(mode):
+            front.handle(f"frame PacificNative{mode} 460;".encode(),lambda:False)
+            time.sleep(.25)
+            return snap(f"{mode}-{scale}")
+        mono=switch("GrayAcrylicMonochromeLight")
+        color=switch("GrayAcrylicColorDark")
+        rgb=np.asarray(color)
+        points=[]
+        for c in [(255,96,89),(255,190,46),(40,201,65)]:
+            yy,xx=np.where((rgb==c).all(axis=2))
+            assert len(xx)>30,c
+            points.append((round(xx.mean()/scale),round(yy.mean()/scale)))
+        (a,b),second,third=points
+        assert second==(a+22,b) and third==(a+44,b),points
+        assert mono.getpixel(((a+100)*scale,(b-10)*scale))==(213,214,215)
+        assert not ((np.asarray(mono)==(255,96,89)).all(axis=2)).any()
+        switch("GrayAcrylicMonochromeDarkContrast")
+        hand=desk if scale==1 else high
+        hand("move",x=a,y=b)
+        rgb=np.asarray(snap(f"accent-hover-{scale}"))
+        assert ((rgb==(255,96,89)).all(axis=2)).any()
+        hand("click",x=a+44,y=b)
+        state(fullscreen=True)
+        hand("key",keys="ctrl+super+f")
+        state(fullscreen=False)
+        hand("move",x=20,y=40)
+        switch("Light")
+    compact(1)
     desk("drag",x=x+150,y=y,to_x=x+240,to_y=y+60,seconds=.24)
     moved=snap("moved")
     a,b=lights(moved)
@@ -162,6 +191,7 @@ def run(stack, seat):
     env.update(QT_QPA_PLATFORM="wayland",QT_QUICK_BACKEND="software")
     editor=start(sys.executable,"-IB","-c",EDITOR)
     high("wait",window="Draft",seconds=5)
+    compact(2)
     image=snap("editor")
     x,y=lights(image,2)
     l,t,r,d=image.getbbox()
@@ -206,12 +236,15 @@ def run(stack, seat):
         desktop("key",keys="enter")
         desktop("wait",seconds=2)
         before=snap("terminal")
-        desktop("drag",x=410,y=255,to_x=485,to_y=255,seconds=.22)
+        # The work area and centered terminal move with the Dock.
+        x,y=lights(before)
+        row_y=y+30
+        desktop("drag",x=x,y=row_y,to_x=x+75,to_y=row_y,seconds=.22)
         selected=snap("selected")
-        assert selected.getpixel((421,249))!=before.getpixel((421,249))
+        assert selected.getpixel((x+11,row_y-6))!=before.getpixel((x+11,row_y-6))
         assert selected.getpixel((370,320))==before.getpixel((370,320))
         for row,name in enumerate(("opened","raw","markdown")):
-            desktop("click",x=430,y=255+16*row)
+            desktop("click",x=x+20,y=row_y+16*row)
             desktop("wait",seconds=3,quiet=.5)
             opened=snap(name)
             assert opened.getpixel((370,320))==(0,0,0), (name,opened.getpixel((370,320)))
@@ -247,7 +280,7 @@ class Editor(QPlainTextEdit):
             event.accept()
 editor=Editor()
 editor.resize(310,180)
-editor.setWindowTitle("Draft — Field observations from a long afternoon walk through the park")
+editor.setWindowTitle("Draft — Field observations from a long afternoon walk through the park.rtf")
 editor.insertPlainText("Unsaved text")
 editor.show()
 app.exec()

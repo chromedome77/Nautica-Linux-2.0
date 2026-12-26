@@ -10,15 +10,17 @@ Open **Icon Studio** from Applications, Spotlight or System Settings → Appeara
 - **Looks:** Save Look keeps the set, all choices and all styles under a name, up to 24.
 - ⌘Z and ⇧⌘Z undo and redo. The arrow keys move in the grid, Tab switches sections, Delete resets the selected icon and Return applies.
 
-**Preview on Desktop** temporarily changes the live Native session. Space toggles it. Revert or close to discard. **Apply** saves the changes in the appearance plist. Reset All Icons in the Edit menu followed by Apply returns to the computer default. Custom folder tags keep their own colors.
+**Preview on Desktop** temporarily changes the live Native session. Space toggles it. Revert or close to discard. **Apply** saves the changes in the appearance plist. Reset All Icons in the Edit menu followed by Apply returns to Dark Pastels. Select Computer Default to follow the installed icon pack. Custom folder tags keep their own colors.
 
 **Set for All Users** changes the computer default for Pacific accounts. It applies only the selected set, not pictures or styles. Personal choices take precedence. An active local administrator must confirm and authenticate through the installed host helper. Other sessions and Hybrid pick up changes at sign-in. Icon Studio never changes application launch targets, authorization graphics, compatibility guests or unrelated desktops.
 
-Preferences hold names from fixed lists only: the picture from the package, the shape, the colors. Anything else is ignored. Styles are drawn by the renderer, so no new picture files are made. Your own pictures can't be imported yet.
+**Letters** includes Dark Pastels, Light Pastels, Ink, Paper, Color and Graphite. Dark Pastels is the initial app set. Existing personal packs and individual pictures take precedence. Drag a PNG from Finder into the inspector for a single icon, then preview or apply the result. The desktop saves a normalized 192 × 192 image under a generated identifier. The original file can move or be deleted.
 
 ## Artwork
 
-The default WhiteSur set and the two alternatives come from vinceliuice. Only the selected upstream SVG files from system packages are converted at build time. The package includes their original sources beside this file, named by set and role, and the GPL texts in /usr/share/licenses/pacific-native. The Swift renderer loads local PNG textures with fixed keys. It accepts no external icon files, installer scripts or arbitrary paths.
+Dark and Light Pastels ship with source SVGs and rendered PNGs for the app roles in the Letters collection. The other four letter styles use the desktop typeface.
+
+The WhiteSur set and the two alternatives come from vinceliuice. Only the selected upstream SVG files from system packages are converted at build time. The package includes their original sources beside this file, named by set and role, and the GPL texts in /usr/share/licenses/pacific-native. The Swift renderer loads local PNG textures with fixed keys.
 
 - [WhiteSur](https://github.com/vinceliuice/WhiteSur-icon-theme) from whitesur-icon-theme, GPL-3.0-only.
 - [McMojave Circle](https://github.com/vinceliuice/McMojave-circle) from mcmojave-circle-icon-theme-git, GPL-3.0.

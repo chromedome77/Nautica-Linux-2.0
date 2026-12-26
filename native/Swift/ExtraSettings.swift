@@ -98,7 +98,7 @@ private func extraSections()->[PrefSection] {
                 ("Motion",[prefToggle("Reduce motion","reduceMotion")]),
                 ("Input",[readout("Key repeat and delay","Keyboard"){settingsPage("keyboard")},readout("Pointer buttons and scrolling","Mouse"){settingsPage("mouse")}])]
     case "appearance":
-        return [("",[accentRow,prefAction("App and folder icons","Icon Studio…"){openPage("iconpreview")},prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast")]),
+        return [("",[prefAction("App and folder icons","Icon Studio…"){openPage("iconpreview")},dockAppearanceRow()] + themeOptions()+[accentRow,prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast")]),
                 ("Finder",[prefSwitch("Color folders using tags",!on("noTagTint")){toggle("noTagTint")},readout("Desktop background","Wallpaper"){settingsPage("wallpaper")}])]
     case "screenshots":
         let folders=["Screenshots","Desktop","Documents","Pictures"]
@@ -154,10 +154,13 @@ private func extraSections()->[PrefSection] {
                      prefToggle("Low Power Mode for Dock effects","lowPower"),prefAction("Battery widget","Preview…"){showGallery(.battery)}]),
                 ("Lock Screen",lockRows())]+hostSections()
     case "dock":
-        return [("Dock",[prefScale("Size",dockSize,32,96," px"){dockSize=$0},prefSwitch("Magnification",magnify){magnify.toggle()},
+        return [("Dock",[dockAppearanceRow(),prefScale("Size",dockSize,32,96," pt"){dockSize=$0},
+                         segmented("Position on screen",DockEdge.allCases.map{$0.rawValue},DockEdge.allCases.firstIndex(of:dockEdge) ?? 1){dockEdge=DockEdge.allCases[$0]},
+                         prefSwitch("Magnification",magnify){magnify.toggle()},
                          prefSwitch("Automatically hide and show the Dock",autoHide){autoHide.toggle()},
                          prefSwitch("Show indicators for open applications",!on("noIndicators")){toggle("noIndicators")},
-                         segmented("Downloads",StackStyle.allCases.map{$0.rawValue},StackStyle.allCases.firstIndex(of:stackStyle) ?? 1){stackStyle=StackStyle.allCases[$0]}]),
+                         prefSwitch("Window previews on hover",on("dockPreviews")){toggle("dockPreviews")},
+                         downloadsPreference()]),("",[iconStudioRow()]),
                 ("Desktop & Stage Manager",[prefToggle("Show items on desktop","desktop_icons"),scalar("Icon size","desktop_icon_size",64,32,128," px"),
                                            prefSwitch("Stage Manager",on("stage")){widgetAction(.stage)}]),
                 ("Hot Corners",cornerRows()),
@@ -185,7 +188,7 @@ private let descriptions=[
 func extraPane(_ b:Box,_ title:String) {
     let sections=extraSections()
     let header=descriptions[pane]
-    let offset=header != nil ? 153:pane=="appearance" ? 158:0
+    let offset=header != nil ? 153:pane=="appearance" ? 334:0
     let h=sections.reduce(offset){$0+($1.0.isEmpty ? 0:32)+$1.1.count*45+14}
     settingsScroll(b,h){p in
         if let subtitle=header {

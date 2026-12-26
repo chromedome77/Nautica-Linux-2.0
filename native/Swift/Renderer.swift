@@ -56,7 +56,7 @@ flat in vec4 tile;
 uniform sampler2D atlas;
 uniform sampler2D wallpaper;
 uniform sampler2D previews;
-uniform sampler2D glass;
+uniform sampler2D glass, acrylic;
 uniform sampler2D quickImage;
 uniform sampler2D localImages;
 uniform sampler2D photos;
@@ -105,8 +105,21 @@ void main() {
     } else if(spec.w<0.) {
         vec2 q=abs(local)-spec.xy+spec.z+32.;
         float d=max(0.,length(max(q,0.))+min(max(q.x,q.y),0.)-spec.z);
-        result=vec4(0.,0.,0.,ink.a*exp((spec.w==-3. ? -0.043 : -0.004)*d*d));
+        result=vec4(0.,0.,0.,ink.a*exp((spec.w==-3. ? -0.043 : spec.w==-4. ? -0.0078125 : -0.004)*d*d));
         return;
+    }
+    if (spec.w==14.) c.rgb=mix(texture(acrylic,uv).rgb,ink.rgb,stops.x);
+    if (spec.w==12. || spec.w==13.) {
+        // Draw the rim over the clipped client. Its cutout shares the client's logical bounds.
+        float scale=spec.z>0. ? spec.z/\(DiminutiveTitleBar.corner). : 1.;
+        float rim=spec.z>0. ? \(DiminutiveTitleBar.rim).*scale : 0., top=\(DiminutiveTitleBar.height).*scale;
+        float r=spec.z>0. ? \(DiminutiveTitleBar.inner).*scale : 0.;
+        vec2 inset=vec2(rim,(top+rim)*.5);
+        vec2 q=abs(local-vec2(0.,(top-rim)*.5))-spec.xy+inset+r;
+        float inside=length(max(q,0.))+min(max(q.x,q.y),0.)-r;
+        if(inside<-.5*pixel) discard;
+        c.a*=clamp(.5+inside/pixel,0.,1.);
+        if(spec.w==12.) c.rgb=mix(texture(acrylic,uv).rgb,ink.rgb,stops.x);
     }
     if (spec.w==1.) c*=artwork(uv,across,down);
     if (spec.w==2.) c*=texture(wallpaper,uv);
@@ -597,6 +610,25 @@ final class Renderer {
         glass.update(w,h,wallpaperID,visibleUV)
         rect(Box(0,0,w,h),0xffffff,0,1,blurred ? 4:2,blurred ? V(0,0,1,1):visibleUV)
     }
+    func titleMaterial(_ b:Box,_ radius:Int,_ theme:TitleBarTheme,panel:Bool=false,dock:Bool=false) {
+        let contrast=on("contrast"),reduce=on("reduceTransparency")
+        let source=titleTheme.flatMap{$0.sigma>0 ? $0:nil} ?? theme
+        let ready = theme.sigma>0 && !contrast && !reduce && glass.backdrop(width,height,wallpaperID,visibleUV,source.sigma+Float(frameAdjustment("blur")),source.saturation)
+        let palette=panel && !dock && theme.id=="Graphite" && !dark ? TitleBarTheme.catalog[0].light:theme.material(dark:dark)
+        let base=palette.background(contrast:contrast,reduceTransparency:reduce,backdrop:ready)
+        let shade=frameAdjustment("shade")
+        let bg=Color(blend(base.rgb,shade>0 ? 0xffffff:0,Double(abs(shade))/100),ready ? max(0.42,min(1,base.opacity-Float(frameAdjustment("transparency"))/100)):1)
+        let v=b.vector/V(Float(width),Float(height),Float(width),Float(height))
+        let kind:Float=panel ? (ready ? 14:0):(ready ? 12:13)
+        stream.append(Quad(rect:b.vector,tint:tone(bg.rgb),uv:v,params:V(Float(radius),kind,bg.opacity,0),clip:clip.vector))
+        if radius>0 && (theme.rimmed || contrast) {
+            outline(b,radius,0,contrast ? 1:0.24)
+            outline(b.inset(1),radius-1,0xffffff,contrast ? 1:dark ? 0.15:0.55)
+        }
+    }
+    func frameMark(_ name:String,_ target:Box,_ alpha:Float) {
+        if let uv=tile(name) {rect(Box(target.cx-6,target.cy-6,12,13),0xffffff,0,alpha,1,uv)}
+    }
     func frost(_ b:Box,_ radius:Int) {
         if on("reduceTransparency") {rect(b,panel,radius);return}
         rect(b,0xffffff,radius,1,4,b.vector/V(Float(width),Float(height),Float(width),Float(height)))
@@ -622,6 +654,17 @@ final class Renderer {
     }
     /// The icon of a role in its style. Only the roles have one, never a sign or a control.
     func face(_ worn:IconFace,_ x:Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1,dark night:Bool) {
+        if let set=worn.letter,let role=worn.role {
+            let mark=set.mark(role),d=max(4,size*9/10)
+            let b=Box(x-d/2,y-d/2,d,d),r=max(1,d/4)
+            if let bg=mark.bg {
+                rect(b.offset(0,1),0,r,0.18*alpha)
+                rect(b,bg,r,alpha);outline(b,r,0xffffff,0.25*alpha)
+            }
+            let fg=mark.bg==nil && night ? 0xf1f2f4:mark.fg
+            text(mark.text,x,y,max(6,d*(mark.text.count==1 ? 58:45)/100),fg,center:true,alpha:alpha,face:.bold)
+            return
+        }
         let s=worn.finish.style(dark:night)
         guard s != IconStyle(),rotation.w==0,let uv=tile(worn.asset) else {picture(worn.asset,x,y,size,color,alpha);return}
         let side=s.hasPlate ? max(2,size*46/100*2):max(2,size*s.size/100)
@@ -656,7 +699,13 @@ final class Renderer {
     private func outside(_ name:String)->Bool {
         isShared(name) || (exceptionIDs.contains(name) && access("/run/applications/icons/"+name+".png",R_OK)==0)
     }
+    func artwork(_ name:String,_ kind:ArtworkKind)->V? {
+        if let uv=images[name] {return uv == .zero ? nil:uv}
+        guard let pixels=volume.artwork(kind,name) else {images[name] = .zero;return nil}
+        return made(name,kind.width,kind.height,pixels)
+    }
     private func tile(_ name:String)->V? {
+        if ArtworkKind.icon.accepts(name) {return artwork(name,.icon)}
         if images[name]==nil {
             var w:Int32=0,h:Int32=0
             if let data=load_png((isOutsideWindow(name) ? "/run/front/icons/":outside(name) ? "/run/applications/icons/":isWindowsApp(name) ? "/run/windows/icons/":"icons/")+name+".png",&w,&h) {
@@ -775,6 +824,10 @@ final class Renderer {
         guard measure(text,size,face:face)>width else {return text}
         var room=width-measure("…",size,face:face),rest=text[...],turn=0
         guard room>=0 else {return ""}
+        if let dot=text.lastIndex(of:"."),dot != text.startIndex {
+            let ext=text[dot...],needed=measure(String(ext),size,face:face)
+            if needed<=room {room-=needed;rest=text[..<dot]}
+        }
         while !rest.isEmpty {
             let front=turn%(tail+1)==0
             room-=advance(front ? rest.first!:rest.last!,size,face)
@@ -915,7 +968,7 @@ extension Renderer {
         let start=stream.count,buttons=hits.count
         let areas=(textAreas.count,pictureAreas.count,fileAreas.count,desktopAreas.count,dropAreas.count)
         pointerX = -10000;pointerY = -10000;drawing=id
-        drawWindow(id)
+        drawWithNavigation(id)
         let part=min(Float(place.w)/Float(b.w),Float(place.h)/Float(b.h)),w=Float(b.w)*part,h=Float(b.h)*part
         transform(start..<stream.count,b,V(Float(place.cx)-w/2,Float(place.cy)-h/2,w,h),1)
         hits.removeSubrange(buttons...)
@@ -932,7 +985,7 @@ extension Renderer {
         let id=paneNumber(window)
         for q in stream[start...] {
             let kind=q.params.y
-            guard q.rect.z>=smallest,q.rect.w>=smallest,q.params.x>=0,kind != -1,kind != -3,q.tint.w>=0.8 || kind==4 else {continue}
+            guard q.rect.z>=smallest,q.rect.w>=smallest,q.params.x>=0,kind != -1,kind != -3,kind != -4,q.tint.w>=0.8 || kind==4 else {continue}
             let l=max(q.rect.x,q.clip.x),t=max(q.rect.y,q.clip.y)
             let r=min(q.rect.x+q.rect.z,q.clip.x+q.clip.z),b=min(q.rect.y+q.rect.w,q.clip.y+q.clip.w)
             guard r-l>=smallest,b-t>=smallest else {continue}
@@ -952,7 +1005,7 @@ extension Renderer {
     /// All windows side by side. They are drawn live, as everywhere, and only their primitives are moved.
     func drawOverview() {
         let now=frame_time(),animate = !on("reduceMotion") && !on("lowPower")
-        let ids=overviewWindows()+overviewOutside(),area=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide).inset(34)
+        let ids=overviewWindows()+overviewOutside(),area=desktopWork.inset(34)
         let boxes=ids.map{windowBox($0) ?? outsideBox($0)},layout=OverviewLayout(boxes,in:area)
         let first=shownPlaces==nil
         if first {overviewBegan=now;overviewFrom=[:];departing.removeAll()}
@@ -971,7 +1024,7 @@ extension Renderer {
             transform(start..<stream.count,b,v.bounds,v.alpha)
             shown[id]=v.bounds
             if !v.done {dirty()}
-            if !isOutsideTile(id) {layers[id]=WindowLayer(box:b,zoomed:filled(id),items:original,dockID:appID(id),motion:nil)}
+            if !isOutsideTile(id) {layers[id]=WindowLayer(box:b,zoomed:isTiled(id),items:original,dockID:appID(id),motion:nil)}
         }
         drawing="";pointerX=px;pointerY=py;page=oldPage;maxScroll=0
         textAreas.removeAll(keepingCapacity:true);pictureAreas.removeAll(keepingCapacity:true)
@@ -1008,10 +1061,10 @@ extension Renderer {
             drawing=id
             maxScroll=0
             let start=stream.count,firstHit=hits.count
-            drawWindow(id);windowQuestion(id,from:firstHit)
+            drawWithNavigation(id);windowQuestion(id,from:firstHit)
             defer {collectPanes(id,since:start,from:24)}
             guard animate,let b=windowBox(id),b.w>0,b.h>0 else {continue}
-            let zoomed=filled(id),old=layers[id]
+            let zoomed=isTiled(id),old=layers[id]
             let bounds=b.vector
             var motion=old?.motion
             if old==nil {

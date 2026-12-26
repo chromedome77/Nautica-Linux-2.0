@@ -67,15 +67,15 @@ final class Sticky {
             (note.frame.w,note.frame.h)=old;smaller=nil
         } else {
             smaller=(note.frame.w,note.frame.h)
-            let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
+            let work=desktopWork
             let widest=note.text.split(whereSeparator:{$0.isNewline}).map{gpu.measure(String($0),note.size,face:.bold)}.max() ?? 0
             note.frame.w=min(work.w*3/5,max(note.frame.w,widest+34))
             editor.area=body(Box(0,0,note.frame.w,note.frame.h));editor.layout()
-            note.frame.h=min(work.h*4/5,max(note.frame.h,editor.rows.count*editor.rowHeight+StickyNote.strip+14))
+            note.frame.h=min(work.h*4/5,max(note.frame.h,editor.rows.count*editor.rowHeight+(compactFrames ? 36:StickyNote.strip)+14))
         }
         save();dirty()
     }
-    func body(_ b:Box)->Box {b.child(7,StickyNote.strip+5,b.w-14,b.h-StickyNote.strip-9)}
+    func body(_ b:Box)->Box {compactFrames ? DiminutiveTitleBar.content(b).inset(5):b.child(7,StickyNote.strip+5,b.w-14,b.h-StickyNote.strip-9)}
     func draw() {
         // A drag or resize wrote a new frame. A smaller screen only moves what is shown.
         if placed.remove(id) != nil,let moved=frames[id] {
@@ -86,12 +86,36 @@ final class Sticky {
             }
             save()
         }
-        let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
+        let work=desktopWork
         var b=note.frame
-        if note.collapsed {b.h=StickyNote.strip}
+        if note.collapsed {b.h=compactFrames ? 36:StickyNote.strip}
         b=DesktopLayout.constrained(b,to:work)
         frames[id]=b
         let active=page==id,alpha:Float=note.translucent ? 0.5:1,color=note.color
+        if let theme=titleTheme {
+            titleShadow(b,DiminutiveTitleBar.corner,active:active)
+            button(b){focusField=""}
+            button(b.child(0,0,b.w,DiminutiveTitleBar.height)){[self] in
+                let now=frame_time()
+                if now-lastStrip<doubleClickTime {lastStrip=0;collapse();return}
+                lastStrip=now;drag=(id,pointerX-b.x,pointerY-b.y)
+            }
+            let area=DiminutiveTitleBar.content(b)
+            if !note.collapsed {
+                gpu.clipped(area) {
+                    gpu.rect(area,color.paper,0,alpha)
+                    editor.area=body(b)
+                    button(area){[self] in
+                        if editor.lift(id) {return}
+                        typing=nil;trackingText=true;editor.point(pointerX,pointerY,drag:false)
+                    }
+                    editor.drawText(focused:active,ink:0,selected:0,mark:Color(0,0.2))
+                }
+            }
+            windowHeader(id).draw(b,theme,id:id,active:active)
+            grips(id,b,note.collapsed ? [.left,.right]:.all)
+            return
+        }
         gpu.rect(Box(b.x-32,b.y-29,b.w+64,b.h+64),0,1,(active ? 0.36:0.22)*alpha,-3)
         let strip=b.child(0,0,b.w,StickyNote.strip)
         button(b){focusField=""}

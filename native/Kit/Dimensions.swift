@@ -182,37 +182,50 @@ public struct DownloadLayout {
     public let bounds:Box
     public let count,tipX,tipY:Int
     public let mode:StackStyle
-    private let pitch,columns,bend:Int
-    public init(mode:StackStyle,items:Int,anchorX:Int,dockTop:Int,screen:Box) {
+    private let pitch,bend:Int
+    public let columns:Int
+    private let edge:DockEdge
+    public init(mode requested:StackStyle,items:Int,anchorX:Int,dockTop:Int,screen:Box,edge:DockEdge = .bottom,anchorY:Int=0) {
+        self.edge=edge
+        let side=edge != .bottom,depth=screen.bottom-dockTop
+        let base=side ? screen.bottom-16:dockTop-5
+        let safe=screen.y+Metric.barHeight+6
+        let mode:StackStyle=requested == .automatic ? (items>0 && items<8 && (items+1)*71<=base-safe ? .fan:.grid):requested
         self.mode=mode
-        let fan=mode == .fan
-        let grid=mode == .grid
+        let fan=mode == .fan,grid=mode == .grid
         pitch=grid ? 110:fan ? 65:32
-        tipY=dockTop-5
-        let bottom=tipY-(fan ? 0:10)
+        let bottom=base-(fan ? 0:10)
         let title=grid ? 17:fan ? 0:40
-        let rows=max(1,(bottom-screen.y-Metric.barHeight-title-6)/pitch)
-        columns=grid ? min(3,items+1):1
-        // The tilted label at the top must clear the menu bar.
+        let rows=max(1,(bottom-safe-title)/pitch)
+        let space=screen.w-(side ? depth+20:0)
+        columns=grid ? max(1,min(items+1,max(3,min(6,(items+rows)/rows)),(space-40)/102)):1
         var capacity=rows*columns
         if fan {
             capacity=min(12,capacity)
-            while capacity>1 && bottom-capacity*pitch-6*(capacity-1)<screen.y+Metric.barHeight {capacity-=1}
+            while capacity>1 && bottom-capacity*pitch-6*(capacity-1)<safe-6 {capacity-=1}
         }
         count=min(items+1,capacity)
         let w=grid ? 28+102*columns:286
         let h=title+((count+columns-1)/columns)*pitch
-        bend=fan ? (81*(count-1)*(count-1)+50)/100:0
-        let offset=grid ? w-83:fan ? w-31:w-46
-        let left=max(screen.x+6,min(screen.right-w-bend-6,anchorX-offset))
-        bounds=Box(left,bottom-h,w,h)
-        tipX=max(left+16,min(left+w-16,anchorX))
+        bend=fan ? min(max(0,space-w-12),(81*(count-1)*(count-1)+50)/100):0
+        if side {
+            let left=edge == .left ? screen.x+depth+15:screen.right-depth-15-w-bend
+            let top=max(safe+(fan ? (count-1)*6:0),min(bottom-h,anchorY-(fan ? h-32:h/2)))
+            bounds=Box(left,top,w,h)
+            tipX=edge == .left ? left-10:left+w+10
+            tipY=max(top+16,min(top+h-16,anchorY))
+        } else {
+            let offset=grid ? w-83:fan ? w-31:w-46
+            let left=max(screen.x+6,min(screen.right-w-bend-6,anchorX-offset))
+            bounds=Box(left,bottom-h,w,h)
+            tipX=max(left+16,min(left+w-16,anchorX));tipY=base
+        }
     }
-    public func angle(_ index:Int)->Float {mode == .fan ? Float(index)*0.025:0}
+    public func angle(_ index:Int)->Float {mode == .fan ? Float(index)*(edge == .left ? -0.025:0.025):0}
     public func cell(_ index:Int)->Box {
         if mode == .fan {
             let dx=bend*index*index/max(1,(count-1)*(count-1))
-            return bounds.child(dx,bounds.h-pitch*(index+1),bounds.w,pitch)
+            return bounds.child(edge == .right ? bend-dx:dx,bounds.h-pitch*(index+1),bounds.w,pitch)
         }
         if mode == .list {return bounds.child(8,34+pitch*index,bounds.w-16,pitch)}
         return bounds.child(14+102*(index%columns),19+pitch*(index/columns),102,pitch-2)

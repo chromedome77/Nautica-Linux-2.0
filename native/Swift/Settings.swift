@@ -88,7 +88,7 @@ func paneMatches(_ row:[String])->Bool {
                  "ai":"assistant ollama claude codex model question memory knowledge facts","windows":"wine exe msi programs games compatibility setup install","games":"gaming steam vulkan gamemode drivers","keyboard":"repeat layout shortcuts delay input",
                  "mouse":"natural scrolling swap pointer buttons click","screenshots":"capture timer pictures save",
                  "sound":"audio speaker headset microphone input output volume mute alert effects feedback","extensions":"modules widgets control center pax add-ons helpers permissions temperature",
-                 "login":"autostart startup open login","sharing":"pacific-hybrid files folders finder network share read write variants","appearance":"accent color dark light theme icons icon studio preview looks","menubar":"clock control center",
+                 "login":"autostart startup open login","sharing":"pacific-hybrid files folders finder network share read write variants","appearance":"dock theme letter icons accent color dark light theme title bar theme window controls gray acrylic graphite crystal solid minimal classic monochrome icons icon studio icon manager preview looks","menubar":"clock control center",
                  "datetime":"clock zone time","users":"local accounts","language":"week temperature region locale","update":"ai claude codex assistant access allow control desktop packages version updates",
                  "notifications":"focus do not disturb notification center message buttons banners position", "about":"system report hardware processor model lumenos memory", "displays":"display monitor refresh rate resolution rotation scale night shift","storage":"disk space capacity available trash documents", "firewall":"ufw network ports rules incoming connections block allow ssh",
                  "network":"ethernet ip address ipv4 ipv6 tcp/ip dns router dhcp mtu proxy proxies bridge vlan hardware 802.1x wins",
@@ -99,10 +99,10 @@ func preferences(_ b:Box) {
     let x=b.x,y=b.y
     let layout=SettingsLayout(b)
     let right=layout.content
-    searchBox(layout.categorySearch,"panes")
+    if !compactFrames {searchBox(layout.categorySearch,"panes")}
     let searching=focusField=="panes" && !query.isEmpty
     if drawing==page {firewallNavigation(pane);networkNavigation(pane)}
-    let selected=pane=="firewall" ? "network":generalPages.contains(pane) ? "general":pane
+    let selected=pane=="docktheme" ? "appearance":pane=="firewall" ? "network":generalPages.contains(pane) ? "general":pane
     let visible=panes.filter{row in
         searching ? (row.count>=3 && paneMatches(row)):row[0] != "firewall" && !generalPages.contains(row[0])
     }
@@ -142,23 +142,23 @@ func preferences(_ b:Box) {
     }
     if visible.isEmpty {gpu.text("No matching settings",layout.list.cx,layout.list.y+31,13,muted,center:true)}
     scrollIndicator(layout.list,sidebarScroll,sidebarLimit,inside:true){sidebarScroll=$0}
-    if dark {
-        let nav=layout.navigation(0)
-        card(Box(nav.x-2,y+9,73,34),17,0x2b2d30,0x444649)
-        gpu.rect(Box(nav.x+34,y+16,1,20),0x454649)
-    }
-    for i in 0...1 {
-        let nav=layout.navigation(i)
-        let enabled=i==0 ? !paneHistory.isEmpty:!paneForward.isEmpty
-        symbol(i==0 ? "back":"forward",nav.cx,nav.cy,17,enabled ? ink:dark ? 0x686868:0xaaaaaa)
-        button(nav){
-            if i==0,let past=paneHistory.popLast() {paneForward.append(pane);pane=past;clearInput()}
-            if i==1,let next=paneForward.popLast() {paneHistory.append(pane);pane=next;clearInput()}
+    let label=pane=="docktheme" ? "Dock Theme":panes.first(where:{$0.first==pane})?[1] ?? "About"
+    if !compactFrames {
+        if dark {
+            let nav=layout.navigation(0)
+            card(Box(nav.x-2,y+9,73,34),17,0x2b2d30,0x444649)
+            gpu.rect(Box(nav.x+34,y+16,1,20),0x454649)
         }
+        for i in 0...1 {
+            let nav=layout.navigation(i)
+            let enabled=i==0 ? !paneHistory.isEmpty:!paneForward.isEmpty
+            symbol(i==0 ? "back":"forward",nav.cx,nav.cy,17,enabled ? ink:dark ? 0x686868:0xaaaaaa)
+            button(nav){stepSettings(i)}
+        }
+        gpu.text(label,x+312,y+26,15,ink,face:.bold)
+        paneAsk(Box(right.right-paneAskWidth,y+13,paneAskWidth,26))
     }
-    let label=panes.first(where:{$0.first==pane})?[1] ?? "About"
-    gpu.text(label,x+312,y+26,15,ink,face:.bold)
-    paneAsk(Box(right.right-paneAskWidth,y+13,paneAskWidth,26))
+    if pane=="docktheme" {dockThemePane(right);return}
     if pane=="notifications" {notificationPane(right);return}
     if pane=="general" {generalPane(right);return}
     if pane=="about" {aboutPane(right);return}
@@ -170,22 +170,15 @@ func preferences(_ b:Box) {
     if pane=="extensions" && extensionDetails(right) {return}
     extraPane(right,label)
 }
-func appearanceChoices(_ right:Box) {
-        card(Box(right.x,right.y,right.w,143),10,tile,stroke)
-        gpu.text("Appearance",right.x+16,right.y+28,14,ink)
-        for (i,name) in ["Light","Dark"].enumerated() {
-            let t=Box(right.x+right.w-364+i*178,right.y+14,164,89)
-            let active=(i==1)==dark
-            if active {gpu.rect(t.inset(-3),tint,11)}
-            gpu.thumbnail(i,t)
-            gpu.text(name,t.cx,t.y+110,13,ink,center:true)
-            button(t){dark=(i==1)}
-        }
-}
 func option(_ r:Box,_ title:String,_ state:Bool,_ change:@escaping ()->Void) {
     gpu.text(title,r.x+13,r.cy,13,ink)
     let track=r.child(r.w-13-Metric.switchWidth,(r.h-Metric.switchHeight)/2,Metric.switchWidth,Metric.switchHeight)
     gpu.rect(track,state ? tint:colors.track.rgb,8)
     gpu.rect(Box(state ? track.right-14:track.x+1,track.y+1,13,13),0xffffff,7)
     button(r,change)
+}
+
+func stepSettings(_ i:Int) {
+    if i==0,let past=paneHistory.popLast() {paneForward.append(pane);pane=past;clearInput()}
+    if i==1,let next=paneForward.popLast() {paneHistory.append(pane);pane=next;clearInput()}
 }

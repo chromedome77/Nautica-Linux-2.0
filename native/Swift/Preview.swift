@@ -5,6 +5,8 @@ import Glibc
 /// The host opens, calculates and saves. This view keeps the recipe, and shows the newest picture that has arrived.
 private var state=PreviewState(),recipe=PhotoRecipe(),steps=PhotoHistory()
 private var outbox=[String](),waiting=0.0,running=false,answered = -1
+enum PhotoTool {case edit,rotate}
+private var nextTool:(name:String,tool:PhotoTool,after:Int)?
 private var editing=false,flight:(from:Box,to:Box,since:Double)?,turnSaves=0.0
 private var tab="adjust",panelOffset=0,sideLimit=0
 private var serial=0,shownSerial = -1,shownFrame="",asked=PhotoRecipe()
@@ -19,7 +21,10 @@ private var cropping:Bool {tab=="crop"}
 private var size:(Double,Double) {(state.width,state.height)}
 private var edited:Bool {ready && recipe != state.saved}
 private var controls:Bool {ready && problem?.ends != true}
-private func layout(_ b:Box)->PreviewLayout {PreviewLayout(glass:b,viewing:!editing)}
+private var frameless:Bool {borderless && !editing && ready}
+private func layout(_ b:Box)->PreviewLayout {
+    PreviewLayout(glass:b,viewing:!editing,borderless:frameless,tiled:compactFrames && isTiled("preview"))
+}
 func previewKind()->String {editing ? "preview.edit":"preview"}
 private var canSave:Bool {ready && saving==nil && (edited || !state.inplace)}
 
@@ -45,7 +50,7 @@ func openPreview() {
 func closePreview() {
     if lift != nil {previewLift()}
     settle();setAside()
-    running=false
+    running=false;nextTool=nil
     ask("close")
     forget()
     state=PreviewState()
@@ -74,6 +79,14 @@ func receivePreview() {
         if edited {say("Your unsaved changes are back")}
         else if next.raw {say("RAW: Save makes a new JPEG",lasting:true)}
         else if !next.inplace {say("Save makes a new file",lasting:true)}
+    }
+    if let intent=nextTool,next.generation>intent.after,next.phase=="ready" || next.phase=="failed" {
+        nextTool=nil
+        if ready,next.name==intent.name {
+            if !editing {edit()}
+            // A Quick Look rotation is an undoable edit, never an automatic write.
+            if intent.tool == .rotate {turn(-1)}
+        }
     }
     if next.width != before.width || next.phase != before.phase {
         if before.generation != next.generation || before.phase != "ready" {fitWindow()}
@@ -104,8 +117,8 @@ func receivePreview() {
 }
 /// The panel takes the size of its content, around the same middle.
 private func fitWindow() {
-    guard state.phase=="ready",let frame=windowBox("preview"),!filled("preview") else {return}
-    let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide),part=PreviewLayout.part(size,recipe,cropping:false)
+    guard state.phase=="ready",let frame=windowBox("preview"),!isTiled("preview") else {return}
+    let work=desktopWork,part=PreviewLayout.part(size,recipe,cropping:false)
     var fit=PreviewLayout.viewer(part.0,part.1,screen:(width,height),density:gpu.scale)
     let room=Box(0,0,work.w,work.h)
     if editing {fit=PreviewLayout.editor(fit,screen:(width,height))}
@@ -294,20 +307,17 @@ func previewWindow(_ b:Box) {
     if noteEnds>0 && now>=noteEnds {note="";noteEnds=0;wake()}
     if turnSaves>0 && now>=turnSaves {turnSaves=0;if !editing && edited {save()} else {wake()}}
     if closerAt>0 && now>=closerAt && lift==nil {closerAt=0;sharpAsked=serial;ask("show\t\(serial)\t1\t"+wanted.text);wake()}
-    var tools=[TitleTool]()
-    if editing {
-        tools.append(TitleTool("pk-fine-look-edit",enabled:saving==nil,selected:true){_ in edit()})
-    } else if ready {
-        tools.append(TitleTool("pk-fine-look-share"){k in popup("previewShare",k.x,k.bottom+4)})
-        tools.append(TitleTool("pk-fine-look-edit",enabled:saving==nil){_ in edit()})
-        if state.inplace && !state.raw {tools.append(TitleTool("pk-fine-look-turn",enabled:saving==nil){_ in rotate(-1)})}
-    }
+    let tools=previewTitleTools()
     let title=previewTitle()+(edited && turnSaves==0 && saving==nil ? " — Edited":"")
-    DiminutiveTitleBar.draw(b,title,close:{closePage("preview")},zoom:{toggleFull("preview")},tools:tools,
-                            action:editing || saving != nil || state.phase=="empty" ? nil:("Open…",choosePhoto),
-                            tiled:filled("preview"),active:page=="preview" && outsideFront==nil)
+    func header() {
+        DiminutiveTitleBar.draw(b,title,close:{closePage("preview")},zoom:{toggleFull("preview")},tools:tools,
+                                action:editing || saving != nil || state.phase=="empty" ? nil:("Open…",choosePhoto),
+                                tiled:isTiled("preview"),active:page=="preview" && outsideFront==nil,overlayContent:frameless)
+    }
+    if frameless {gpu.paint(b,colors.pane,isTiled("preview") ? 0:PreviewLayout.corner)}
+    else {header()}
     gpu.clipped(l.canvas) {
-        if editing || shownFrame.isEmpty {gpu.rect(l.canvas.child(0,0,l.canvas.w+(editing ? 20:0),l.canvas.h),ink,filled("preview") ? 0:PreviewLayout.inner,0.06)}
+        if editing || shownFrame.isEmpty {gpu.rect(l.canvas.child(0,0,l.canvas.w+(editing ? 20:0),l.canvas.h),ink,isTiled("preview") ? 0:PreviewLayout.inner,0.06)}
         canvas(l)
         if !editing,let p=problem {
             // The footer that tells of a problem belongs to the controls, so the viewer says it over the photo.
@@ -319,6 +329,7 @@ func previewWindow(_ b:Box) {
             key(Box(box.cx-40,box.bottom-29,80,23),"OK",primary:true,understood)
         }
     }
+    if frameless && showViewerControls(b) {header()}
     if editing {
         gpu.clipped(l.panel) {
             gpu.rect(l.panel.child(0,0,1,l.panel.h),ink,0,0.1)
@@ -348,7 +359,7 @@ private func canvas(_ l:PreviewLayout) {
     let cx=x+(0.5-crop[0])*fw*at.by,cy=y+(0.5-crop[1])*fh*at.by
     gpu.clipped(shown) {
         gpu.canvas(cx,cy,size.0*p.scale*at.by,size.1*p.scale*at.by,p.cos,p.sin,mirrored:p.mirrored,
-                   corner:editing || filled("preview") ? 0:PreviewLayout.inner)
+                   corner:editing || isTiled("preview") ? 0:frameless ? PreviewLayout.corner:PreviewLayout.inner)
     }
     if cropping {cropMarks(cropBox(l))}
 }
@@ -603,7 +614,7 @@ private func press(_ l:PreviewLayout) {
         return
     }
     if !editing && zoomed<=1 {
-        if !filled("preview"),let b=windowBox("preview") {drag=("preview",pointerX-b.x,pointerY-b.y)}
+        if !isTiled("preview"),let b=windowBox("preview") {drag=("preview",pointerX-b.x,pointerY-b.y)}
         return
     }
     let start=shift,x0=pointerX,y0=pointerY
@@ -747,10 +758,11 @@ private func choosePhoto() {
     popup("previewOpen");ask("browse")
 }
 /// A picture that was dropped on Preview, from any of Native's folders.
-func previewFile(_ path:String) {
+func previewFile(_ path:String,tool:PhotoTool?=nil) {
     openPage("preview")
     guard saving==nil else {return}
     settle();setAside();overlay=""
+    nextTool=tool.map{(NativeVolume.name(path),$0,state.generation)}
     ask("file\t"+path.utf8.map{b in (48...57).contains(b) || (65...90).contains(b) || (97...122).contains(b) || b==47 ? String(UnicodeScalar(b)):"%"+(b<16 ? "0":"")+String(b,radix:16)}.joined())
 }
 private var choices:[[String]] {folders.filter{$0.count==2 && $0[0] != "at"}}
@@ -760,7 +772,7 @@ private func openPicked() {
     if n<places {picked=nil;listOffset=0;ask("browse\t\(n)")}
     else {
         settle();setAside()
-        overlay="";ask("open\t\(state.listing)\t\(n-places)")
+        nextTool=nil;overlay="";ask("open\t\(state.listing)\t\(n-places)")
     }
 }
 private func area(_ b:Box)->Box {b.child(20,54,b.w-40,b.h-114)}
@@ -772,7 +784,7 @@ private func reveal() {
 private func chooser() {
     guard let frame=windowBox("preview") else {overlay="";return}
     let b=PreviewLayout.chooser(frame)
-    gpu.rect(frame,0,filled("preview") ? 0:PreviewLayout.corner,0.28)
+    gpu.rect(frame,0,isTiled("preview") ? 0:PreviewLayout.corner,0.28)
     shadow(b,12);gpu.paint(b,colors.window,12);gpu.outline(b,12,dark ? 0xffffff:0,dark ? 0.16:0.14);button(b){}
     let place=folders.first{$0.count==2 && $0[0]=="at"}?[1] ?? ""
     gpu.text(place.isEmpty ? "Pictures":gpu.fitted(place,b.w-120,15,face:.bold),b.x+(place.isEmpty ? 20:52),b.y+28,15,ink,face:.bold)
@@ -827,4 +839,17 @@ private func dialogKey(_ b:Box,_ title:String,_ enabled:Bool,_ primary:Bool,_ ru
     keyFace(b,enabled,primary)
     if over {gpu.rect(b,ink,6,0.05)}
     gpu.text(title,b.cx,b.cy,13,primary ? 0xffffff:ink,center:true,alpha:alpha,face:.medium)
+}
+
+func previewTitleTools(sample:Bool=false)->[TitleTool] {
+    var tools=[TitleTool]()
+    if editing && !sample {
+        tools.append(TitleTool("pk-fine-look-edit","Markup",enabled:saving==nil,selected:true){_ in edit()})
+    } else if ready || sample {
+        if compactFrames {tools.append(TitleTool("pk-screen","Borderless",selected:borderless){_ in toggleBorderless()})}
+        tools.append(TitleTool("pk-fine-look-share","Share"){k in popup("previewShare",k.x,k.bottom+4)})
+        tools.append(TitleTool("pk-fine-look-edit","Markup",enabled:saving==nil){_ in edit()})
+        if sample || state.inplace && !state.raw {tools.append(TitleTool("pk-fine-look-turn","Rotate",enabled:saving==nil){_ in rotate(-1)})}
+    }
+    return tools
 }

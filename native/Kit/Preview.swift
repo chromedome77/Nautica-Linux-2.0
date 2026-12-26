@@ -215,8 +215,8 @@ public struct PreviewLayout {
     /// The content, with a title of its own above it, from which the controls are measured.
     public let window:Box,gap:Int,viewing:Bool
     public init(_ window:Box) {self.window=window;gap=14;viewing=false}
-    public init(glass b:Box,viewing:Bool) {
-        let body=DiminutiveTitleBar.content(b)
+    public init(glass b:Box,viewing:Bool,borderless:Bool=false,tiled:Bool=false) {
+        let body=borderless && viewing ? b:DiminutiveTitleBar.content(b,tiled:tiled)
         window=Box(body.x,body.y-Self.title,body.w,body.h+Self.title)
         gap=viewing ? 0:14;self.viewing=viewing
     }

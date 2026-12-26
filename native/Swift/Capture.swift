@@ -231,7 +231,7 @@ func readCapture(){
     var bytes=[UInt8](repeating:0,count:w*h*4)
     glReadPixels(Int32(box.x*scale),Int32((height-box.bottom)*scale),Int32(w),Int32(h),GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),&bytes)
     guard glGetError()==GL_NO_ERROR else {target=nil;complain("Capture failed.");dirty();return}
-    store(window,folder,!filled(window),Box(0,0,w,h)) {[bytes] in bytes}
+    store(window,folder,!isTiled(window),Box(0,0,w,h)) {[bytes] in bytes}
 }
 /// `size` is that of the picture, and `pixels` makes it, bottom row first. A window that fills the screen has square corners.
 private func store(_ window:String,_ folder:String,_ rounded:Bool,_ size:Box,_ pixels:@escaping ()->[UInt8]) {
@@ -342,7 +342,7 @@ func drawCapture() {
     if let t=target,t.at>frame_time(),!saving {
         // The timer counts down where the bar was. The picture is taken in a frame without it.
         let left=Int((t.at-frame_time()).rounded(.up))
-        let b=CaptureBarLayout(in:DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)).bounds
+        let b=CaptureBarLayout(in:desktopWork).bounds
         let pill=Box(b.cx-28,b.y,56,40)
         gpu.frost(pill,10);gpu.paint(pill,Color(dark ? 0x2a2a2c:0xeaebec,0.92),10)
         gpu.text(String(left),pill.cx,pill.cy,22,dark ? 0xffffff:0x4f5151,center:true,face:.medium)
@@ -388,7 +388,7 @@ private func drawChoosing(_ c:CaptureMode) {
     }
 }
 private func drawBar() {
-    let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
+    let work=desktopWork
     let words=gpu.measure("Options",13)
     let l=CaptureBarLayout(in:work,options:words,capture:gpu.measure("Capture",13)),b=l.bounds
     let glyph=dark ? 0xdcdcde:0x4f5151,chosen=Color(dark ? 0xffffff:0x000000,dark ? 0.14:0.1)

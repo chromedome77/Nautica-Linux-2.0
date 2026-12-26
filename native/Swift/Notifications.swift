@@ -142,7 +142,7 @@ private func noticeRow(_ b:Box,_ n:Notice,compact:Bool){
 func notificationBanner(){
     guard let n=banner else {return}
     if on("do_not_disturb") || (expires>0 && expires<=frame_time()) {dismissBanner();return}
-    let b=NotificationLayout.banner(DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide),corner:prefs["notification_corner"] ?? "",size:prefs["notification_size"] ?? "")
+    let b=NotificationLayout.banner(desktopWork,corner:prefs["notification_corner"] ?? "",size:prefs["notification_size"] ?? "")
     bannerArea=b;shadow(b,16);gpu.frost(b,16);gpu.rect(b,panel,16,0.92);rim(b,16)
     noticeRow(b,n,compact:true)
 }
