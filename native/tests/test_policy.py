@@ -21,7 +21,7 @@ class Policy(unittest.TestCase):
         self.assertEqual(classify("portal"), Kind.UNKNOWN)
         self.assertEqual(classify("foot"), Kind.INTERNAL)
         self.assertEqual(classify("local.pacific.Browser"), Kind.UNKNOWN)
-        self.assertEqual({item.id for item in native_views()}, {"imagecapture","preview","care","screenshot","player","activity","assistant","iconpreview","terminal","about","settings","files","pictures","math","textedit","stickies","widgets","weather","report"})
+        self.assertEqual({item.id for item in native_views()}, {"imagecapture","preview","care","screenshot","player","recorder","activity","assistant","iconpreview","terminal","about","settings","files","pictures","math","textedit","stickies","widgets","weather","report"})
         for app in native_views():
             self.assertFalse(app.program)
 

@@ -357,7 +357,7 @@ func pasteFiles(_ place:String,move:Bool=false) {
     guard writableFolder(place) else {beep();return}
     let paths=clip.paths.filter(volume.exists)
     if paths.isEmpty {
-        if clip.paths.isEmpty && canPastePicture {pastePicture(place)}
+        if clip.paths.isEmpty && canPasteMedia {pasteMedia(place)}
         else if clip.paths.isEmpty {pasteDocument(place)} else {complain("The copied items are no longer there.")}
         return
     }
@@ -543,7 +543,7 @@ func turnFiles(back:Bool) {
 func finderEditMenu()->[MenuItem] {
     let keys=chosenKeys,paths=filePaths(keys),place=page.isEmpty ? "Desktop":folder
     let back=fileHistory.undo,again=fileHistory.redo
-    let filled=fileClip.paths.isEmpty ? writableFolder(place) && (canPastePicture || !pasteboard.isEmpty):receives(place,fileClip.paths)
+    let filled=fileClip.paths.isEmpty ? writableFolder(place) && (canPasteMedia || !pasteboard.isEmpty):receives(place,fileClip.paths)
     let copied=paths+otherPaths(keys)
     return [MenuItem(back.map{"Undo "+$0} ?? "Undo","⌘Z",enabled:back != nil){turnFiles(back:true)},
             MenuItem(again.map{"Redo "+$0} ?? "Redo","⇧⌘Z",enabled:again != nil){turnFiles(back:false)},.divider,

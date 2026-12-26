@@ -2,7 +2,7 @@ import Glibc
 import PacificNativeKit
 
 /// Windows apps. windows_service.py runs each in a sealed folder of its own. This program only knows names and choices.
-private struct Bottle {let id,name,state:String;let internet,sound:Bool;let size:Int;var programs=[App]()}
+private struct Bottle {let id,name,state:String;let internet,sound,mic,system:Bool;let size:Int;var programs=[App]()}
 private struct Offer {let key,name:String;let size:Int}
 private var bottles=[Bottle](),offers=[Offer](),wine:String?
 private var chosen:Offer?,ticket="",online=false,waiting="",waitingSince=0.0,armed="",armedAt=0.0
@@ -30,7 +30,7 @@ func receiveWindows() {
     for r in rows.dropFirst() {
         switch r[0] {
         case "wine" where r.count==2:wine=r[1]
-        case "app" where r.count==7:found.append(Bottle(id:r[1],name:r[2],state:r[3],internet:r[4]=="1",sound:r[5]=="1",size:Int(r[6]) ?? 0))
+        case "app" where r.count==9:found.append(Bottle(id:r[1],name:r[2],state:r[3],internet:r[4]=="1",sound:r[5]=="1",mic:r[7]=="1",system:r[8]=="1",size:Int(r[6]) ?? 0))
         case "program" where r.count==3 && isWindowsApp(r[1]) && !found.isEmpty:
             let drawn=access("/run/windows/icons/"+r[1]+".png",R_OK)==0
             found[found.count-1].programs.append(App(r[1],r[2],drawn ? r[1]:"windowsapp"))
@@ -104,7 +104,9 @@ private func bottleRows(_ b:Bottle)->[PrefRow] {
     let ready=armed==b.id && frame_time()-armedAt<5
     return b.programs.map{programRow($0,b)}+[
         prefSwitch("Internet",b.internet){windowsRequest("set \(b.id) internet "+(b.internet ? "off":"on"))},
-        prefSwitch("Sound and microphone",b.sound){windowsRequest("set \(b.id) sound "+(b.sound ? "off":"on"))},
+        prefSwitch("Sound playback",b.sound){windowsRequest("set \(b.id) sound "+(b.sound ? "off":"on"))},
+        windowsAudioSwitch(b,"mic","Microphone"),
+        windowsAudioSwitch(b,"system","System audio recording"),
         readout("Files, drive D in the app","Windows Files/"+b.name),
         prefAction("Uses "+size(b.size),ready ? "Click Again to Remove":"Remove…",enabled:b.state=="ready" && waiting.isEmpty){
             if ready {armed="";windowsRequest("remove "+b.id)} else {armed=b.id;armedAt=frame_time()}
@@ -124,4 +126,12 @@ func windowsSections()->[PrefSection] {
     for b in bottles {rows.append((b.programs.count==1 ? b.programs[0].name:b.name,bottleRows(b)))}
     rows.append(("About",[readout("Wine",version),readout("Not every app works","No drivers, no .NET, no anti-cheat games")]))
     return rows
+}
+
+private func windowsAudioSwitch(_ b:Bottle,_ source:String,_ label:String)->PrefRow {
+    let value=source=="mic" ? b.mic:b.system
+    return prefSwitch(label,value){windowsRequest("set \(b.id) \(source) "+(value ? "off":"on"))}
+}
+func windowsAudioRows(_ source:String)->[PrefRow] {
+    bottles.filter{$0.state != "setup"}.map{windowsAudioSwitch($0,source,$0.name+"  ·  Windows")}
 }

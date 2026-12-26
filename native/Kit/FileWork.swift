@@ -47,7 +47,7 @@ extension NativeVolume {
     /// The staging folder is only a copy source. Keep it out of browsing, saving and moving.
     func sourceFolder(_ path:String)->Int32 {
         let parent=Self.parent(path)
-        if parent=="Clipboard",Self.valid(Self.name(path)),Self.name(path).lowercased().hasSuffix(".png") {
+        if parent=="Clipboard",Self.valid(Self.name(path)),[".png",".wav"].contains(where:Self.name(path).lowercased().hasSuffix) {
             return openat(root,"Clipboard",Self.flags)
         }
         return directory(parent)

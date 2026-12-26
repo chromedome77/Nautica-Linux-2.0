@@ -411,13 +411,14 @@ void present(void) {
     }
 }
 int wait_for_events(void) {
-    static int forecast=-2, firewall=-1, network=-1, hardware=-1, system_info=-1, patches=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
+    static int recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, system_info=-1, patches=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
     if (forecast==-2) {
         forecast=inotify_init1(IN_CLOEXEC|IN_NONBLOCK);
         if (forecast>=0) {
             inotify_add_watch(forecast,"/run/forecast",IN_MOVED_TO|IN_DELETE);
             patches=inotify_add_watch(forecast,"/run/patch-review",IN_MOVED_TO|IN_DELETE);
             applications=inotify_add_watch(forecast,"/run/applications",IN_MOVED_TO);
+            recorder=inotify_add_watch(forecast,"/run/recorder",IN_MOVED_TO);
             player=inotify_add_watch(forecast,"/run/player",IN_MOVED_TO);
             camera=inotify_add_watch(forecast,"/run/camera",IN_MOVED_TO);
             preview=inotify_add_watch(forecast,"/run/preview",IN_MOVED_TO);
@@ -491,6 +492,8 @@ int wait_for_events(void) {
                 else if (event->wd==network && event->len && !strcmp(event->name,"status")) input(12,0,0);
                 else if (event->wd==patches && event->len && (!strcmp(event->name,"Review.plist") || !strcmp(event->name,"Patches.plist"))) input(15,0,0);
                 else if (event->wd==applications && event->len && !strcmp(event->name,"status")) input(17,0,0);
+                else if (event->wd==recorder && event->len && !strcmp(event->name,"status")) input(36,0,0);
+                else if (event->wd==recorder && event->len && !strcmp(event->name,"listeners")) input(37,0,0);
                 else if (event->wd==player && event->len && !strcmp(event->name,"status")) input(19,0,0);
                 else if (event->wd==camera) {
                     if (event->len && (!strcmp(event->name,"status") || !strcmp(event->name,"folders"))) input(21,0,0);

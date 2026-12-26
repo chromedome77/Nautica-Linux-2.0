@@ -105,7 +105,8 @@ func controlPanel(_ mode:String) {
     let output=Box(sound.right-34,sound.y+29,22,22)
     if button(output,{openWidget(.sound,b.x)}) {gpu.rect(output,ink,11,0.12)}
     symbol("headphones",output.cx,output.cy,16,soundDevice()==nil ? muted:ink)
-    action(Box(b.x+10,b.bottom+6,b.w-20,28),"More Controls…"){showModules=true}
+    let shift=audioActivity(b)
+    action(Box(b.x+10,b.bottom+6+shift,b.w-20,28),"More Controls…"){showModules=true}
     let media=module(0,side+2*gap+small,Metric.controlWide,small)
     gpu.paint(media.child(10,10,42,42),colors.module,5)
     symbol("music",media.x+31,media.cy,20,muted)

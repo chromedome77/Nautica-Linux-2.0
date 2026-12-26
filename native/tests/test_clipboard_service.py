@@ -184,6 +184,31 @@ class Clipboard(TestCase):
         self.assertEqual((now, len(rows)), (str(c.KEPT+5), c.KEPT))
         self.assertLess(max(len("\t".join(row).encode()) for row in rows), 2000)
 
+    def test_audio_in_both_directions(self):
+        import audio_clip as ac
+        import recorder_service
+        rec=recorder_service.Controller(self.service,self.home,True)
+        data=b"\x03\0\x42\0"*4800
+        rec.replace(data)
+        rec.command(["copy","5","55"])
+        live=self.puts(1)
+        self.assertEqual(self.status("com.microsoft.waveform-audio")[c.AUDIO_PATH],None)
+        self.assertEqual(ac.decode(ac.WAV,live[ac.WAV]),data[960:10560])
+        self.assertTrue(callable(live[ac.OGG]))
+        self.assertEqual(ac.decode(ac.NATIVE,self.desk.request(live[ac.NATIVE]).result(2)),data[960:10560])
+        self.assertEqual(self.rows()[1][0][1],"audio")
+        self.assertEqual((self.data/self.read(c.AUDIO_PATH).decode()).read_bytes(),live[ac.WAV])
+        self.desk.copy({"audio/x-wav":ac.wav(data)})
+        self.status("com.microsoft.waveform-audio")
+        rec.command(["paste"])
+        self.assertEqual(rec.clip,data)
+        self.desk.copy({c.TEXT:b"secret",ac.WAV:ac.wav(data),"x-kde-passwordManagerHint":b"x"})
+        self.assertEqual(self.status(c.STRING),{c.STRING:b"secret"})
+        with self.assertRaises(ValueError):rec.command(["paste"])
+        self.frame(b"pick",b"1")
+        self.status("com.microsoft.waveform-audio")
+        self.assertEqual(self.puts(2)[ac.WAV],live[ac.WAV])
+
     def test_one_copy(self):
         owner = self.desk.copy({c.TEXT: "Grüße\r\n2".encode(), c.HTML: "<b>Grüße</b><br>2".encode(),
                                 c.PNG: PNG, c.CUSTOM+CELL:b"\0\x01", "text/rtf":b"rtf"})

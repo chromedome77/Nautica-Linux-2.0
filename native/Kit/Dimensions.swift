@@ -60,6 +60,7 @@ extension DesktopLayout {
         case "settings":return (782,420)
         case "files":return (710,360)
         case "textedit":return (454,320)
+        case "recorder":return (550,350)
         case "terminal":return (240,120)
         case "stickies":return StickyNote.least
         case "imagecapture":return (880,454)

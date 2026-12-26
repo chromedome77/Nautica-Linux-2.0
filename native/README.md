@@ -51,11 +51,11 @@ Open **System Settings → General → Applications** or search for **App Except
 
 **System Settings → Windows Apps** lists the .exe and .msi files in Downloads (and in the folders directly inside it). **Set Up…** asks once, then opens the setup in a window of its own. What it installs appears in Applications, in Search and on this page. Wine does the work; the package `wine` is optional.
 
-**Each app is sealed.** windows_service.py gives every app its own Windows folder below ~/.local/share/pacific-windows and runs it with bubblewrap. The app sees /usr read-only, its own folder and one folder to share files, ~/Windows Files/NAME, which is drive D. It does not see the home folder, other apps, the session bus, or the account's name. Internet is off until it is allowed for that app. With internet, Landlock still keeps it away from the services that listen on this computer itself at that moment, such as Ollama, and from abstract sockets. Sound can be switched off; it includes the microphone. Its windows stand among those of other apps, through an X server that only this app has: it cannot see other windows or their keys, but it shares the clipboard, as every app does. The desktop's own display never goes into the sandbox.
+**Each app is sealed.** windows_service.py gives every app its own Windows folder below ~/.local/share/pacific-windows and runs it with bubblewrap. The app sees /usr read-only, its own folder and one folder to share files, ~/Windows Files/NAME, which is drive D. It does not see the home folder, other apps, the session bus, or the account's name. Internet is off until it is allowed for that app. With internet, Landlock still keeps it away from the services that listen on this computer itself at that moment, such as Ollama, and from abstract sockets. Playback, microphone and system audio have separate switches. Existing installations keep their playback choice. Both recording inputs start off. Its windows stand among those of other apps, through an X server that only this app has: it cannot see other windows or their keys, but it shares the clipboard, as every app does. The desktop's own display never goes into the sandbox.
 
 **Which programs run.** A setup needs the ticket that the question received, for the very file that was shown: a file that changed meanwhile is refused. Shortcuts of the setup name the programs; links that lead out of the app's folder are ignored. **Remove…** needs a second click and moves the folder of the app to the Trash. The shared files stay.
 
-**Limits.** There is no .NET (Mono), no built-in web view (Gecko), no DXVK, no drivers and no anti-cheat. Direct3D works through Wine's own OpenGL translation, which is slower than DXVK. Nothing scans a file for viruses: the walls limit what a bad program reaches, they do not make it good. Every app shares the kernel and the graphics driver with the computer, and with sound on, the sound server of the account.
+**Limits.** There is no .NET (Mono), no built-in web view (Gecko), no DXVK, no drivers and no anti-cheat. Direct3D works through Wine's own OpenGL translation, which is slower than DXVK. Nothing scans a file for viruses: the walls limit what a bad program reaches, they do not make it good. Every app shares the kernel and the graphics driver with the computer, and only the enabled audio channels through a private sound server.
 
 ## Terminal and the GNOME desktop
 
@@ -190,6 +190,16 @@ Run `python3 -IB tests/browser_attachments.py /path/to/PacificKit` from `native/
 ### Which app opens a file
 
 A file opens in its associated app wherever it lies, in Native or in Pacific-Hybrid (the user's decision of 2026-12-26; before, Hybrid's files had to be copied first). Native's own views come first for text and pictures, unless **Always Open With** chose another app. The associations are Pacific's own list, ~/.config/pacific-mimeapps.list, which both desktops use. Native only names the file and one of the apps that `shared_apps.py openers` offered for it, never a command. Folders of Hybrid must be shared (Settings → Sharing). Programs and scripts have no associated app here: Finder doesn't start them.
+
+### Voice Recorder and audio access
+
+Open **Voice Recorder** in Applications or Spotlight. From a host desktop, use the Voice Recorder launcher or `pacific-native recorder`. Select **Microphone** or **System Audio**, then **Record**. Each input asks separately the first time. System audio captures the selected output including notifications. Screen recordings stay silent.
+
+**Stop** keeps up to five minutes of 48 kHz stereo sound in memory. Drag a waveform handle to choose a range. **Play** previews that range, **Copy** puts it on the clipboard and **Trim** keeps it. Undo Trim restores the previous edit. Paste replaces the clip with copied audio. Save to Music writes the entire edited clip as a new WAV in Native Music. Closing stops capture. Reopening in the same session brings the clip back. Save before signing out.
+
+An orange dot opens Control Center while Voice Recorder or an observed PipeWire recording stream is active. **System Settings → Privacy & Security** shows reported app names and input types. Disabling Voice Recorder access stops the corresponding recording. The activity list depends on visible PipeWire links and names reported by clients. It cannot identify direct hardware access or distinguish every virtual device. Apps with full Linux account access are governed by the host.
+
+**Windows Apps** separates playback, microphone and system audio for each Windows installation. Input grants apply on the next launch. The bridge checks for revoked access while running. A new private PipeWire graph has no host sound socket or devices. Only allowed PCM channels are connected while in use. PipeWire, PipeWire Pulse and WirePlumber are needed for this feature. A playback monitor in that graph hears only the installation’s own output. Test desktops use generated samples and silent playback.
 
 ### The clipboard
 

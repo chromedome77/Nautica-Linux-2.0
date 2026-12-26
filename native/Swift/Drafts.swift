@@ -3,7 +3,7 @@ import Glibc
 import Dispatch
 
 // What is written in TextEdit is kept aside a moment later. If the desktop ends before it was saved, it comes back.
-private let special=getenv("PACIFIC_OPEN_TERMINAL") != nil || prefs["openAssistant"]=="1" || prefs["openIcons"]=="1"
+private let special=getenv("PACIFIC_OPEN_RECORDER") != nil || getenv("PACIFIC_OPEN_TERMINAL") != nil || prefs["openAssistant"]=="1" || prefs["openIcons"]=="1"
 private let drafts=special ? nil:TextDrafts("/run/native-data")
 private let draftQueue=DispatchQueue(label:"Pacific.drafts",qos:.utility)
 private var draftSlots=[String:Int](),kept=[String:Int](),due=0.0

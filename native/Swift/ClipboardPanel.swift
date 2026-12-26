@@ -4,7 +4,7 @@ import PacificNativeKit
 /// and leaves passwords out. Here are only the beginnings of the texts.
 private struct Copy {
     let number:String,kind:String,forms:String,lines:[String]
-    var icon:String {kind=="files" ? "folder":kind=="picture" ? "pictures":"documents"}
+    var icon:String {kind=="files" ? "folder":kind=="picture" ? "pictures":kind=="audio" ? "player":"documents"}
 }
 private var copies=[Copy](),now="",marked=0,first=0
 private let shown=7,rowHeight=40

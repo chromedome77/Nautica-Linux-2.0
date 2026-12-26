@@ -54,6 +54,8 @@ if let type = board.availableType(from: [cells, .html, .string]) {
 | `.html`, `.rtf` | text/html, text/rtf |
 | `.png`, `.jpeg`, `.svg`, `.pdf` | image/png, image/jpeg, image/svg+xml, application/pdf |
 | `.filePath` | text/uri-list, x-special/gnome-copied-files, names as plain text and application/vnd.portal.filetransfer for eligible selections |
+| `.wav`, `.ogg`, `.mp3`, `.flac` | audio/wav, audio/ogg, audio/mpeg, audio/flac |
+| `.audioClip` | Pacific private stereo S16LE with a version header at 48 kHz |
 | Vendor identifier | application/vnd.pacific.uti;id= followed by the identifier |
 
 Each paste rechecks the sharing policy and file identity. The host creates a single-use read-only transfer key on request for up to 500 personal or shared items. Keys expire after 60 seconds and stay out of clipboard history.
@@ -84,3 +86,8 @@ Replies replace files atomically and wake the desktop through inotify. Native se
 ## Verification
 
 Run `native/build.sh "$PWD/Packages/native-build"` from the checkout for Swift behavior tests. Run `python3 -IB -m unittest discover -s native/tests -p test_clipboard_service.py` for the service, including malformed frames, owner loss, sensitive selections and delayed replies. In a private Pacific Pilot desktop, use a separate Wayland client to inspect the offered types and request plain text and HTML from the same rich copy. In the other direction, offer a plain string, styled HTML and a PNG and inspect the source’s request log while pasting into TextEdit and Finder.
+
+
+## Audio clips
+
+Voice Recorder copies a selection as WAV. The service offers Ogg Opus and a private PCM form on demand. Clipboard history retains the WAV until cleared or evicted. Pasting in a writable Finder folder creates a WAV. Pasting an audio file still follows file-transfer rules. The decoder uses the Player sandbox and handles clips up to five minutes. Audio file bytes are limited to 64 MiB. Marked password offers never supply audio.

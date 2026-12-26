@@ -14,7 +14,7 @@ def main():
         from pax_tool import main as extension
         return extension(sys.argv[2:])
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", nargs="?", choices=("window", "terminal", "gnome", "tools", "icons", "assistant", "login"), default="window",
+    parser.add_argument("command", nargs="?", choices=("window", "terminal", "gnome", "tools", "recorder", "icons", "assistant", "login"), default="window",
                         help="what to open; “pacific-native extension --help” is about making extensions")
     parser.add_argument("--software", action="store_true")
     options = parser.parse_args()
@@ -31,6 +31,9 @@ def main():
     assets = HERE if (HERE/"LumenOS-Wallpaper-Dark.png").is_file() else HERE.parent/"assets"
     audit("session_started")
     command = native_command(assets, options.software, options.command=="icons", options.command=="assistant")
+    if options.command=="recorder":
+        i=command.index("--")
+        command[i:i]=["--setenv","PACIFIC_OPEN_RECORDER","1"]
     if options.command=="terminal":
         i=command.index("--")
         command[i:i]=["--setenv", "PACIFIC_OPEN_TERMINAL", "1"]
@@ -39,29 +42,39 @@ def main():
     import firewall_service
     import network_service
     import system_service
-    import hardware_service
+    import hardware_service, recorder_service
     import assistant_service, app_service, processes, media_service, camera_service, photo_service, sound_service, lock_service, front_service, clipboard_service, knowledge_service, windows_service, pax_service, variants_service, pilot_service
     from knowledge import Store
     from settings_channel import channel
     other = variants_service.Controller()
-    with filepanel_service.session(other), terminal_service.channel(command), pax_service.channel(command), channel(command, "player", media_service.Controller()), \
-            channel(command, "sound", sound_service.Controller()), \
-            channel(command, "lock", lock_service.Controller()), \
-            channel(command, "front", front_service.Controller()), \
-            channel(command, "clipboard", clipboard_service.Controller(other)), \
-            channel(command, "camera", camera_service.Controller()), \
-            channel(command, "preview", photo_service.Controller()), \
-            channel(command, "applications", app_service.Controller(other)), \
-            channel(command, "activity", processes.Controller()), \
-            channel(command, "assistant", assistant_service.Controller(Store())), \
-            channel(command, "knowledge", knowledge_service.Controller()), \
-            channel(command, "windows", windows_service.Controller()), \
-            channel(command, "variants", other), \
-            channel(command, "pilot", pilot_service.Controller()), \
-            channel(command, "system", system_service.Controller()), \
-            channel(command, "hardware", hardware_service.Controller()), \
-            channel(command, "firewall", firewall_service.Controller()), \
-            channel(command, "network", network_service.Controller()):
+    board = clipboard_service.Controller(other)
+    from contextlib import ExitStack
+    with ExitStack() as services:
+        services.enter_context(filepanel_service.session(other))
+        services.enter_context(terminal_service.channel(command))
+        services.enter_context(pax_service.channel(command))
+        for name,controller in (
+            ("player",media_service.Controller()),
+            ("sound",sound_service.Controller()),
+            ("lock",lock_service.Controller()),
+            ("front",front_service.Controller()),
+            ("clipboard",board),
+            ("recorder",recorder_service.Controller(board)),
+            ("camera",camera_service.Controller()),
+            ("preview",photo_service.Controller()),
+            ("applications",app_service.Controller(other)),
+            ("activity",processes.Controller()),
+            ("assistant",assistant_service.Controller(Store())),
+            ("knowledge",knowledge_service.Controller()),
+            ("windows",windows_service.Controller()),
+            ("variants",other),
+            ("pilot",pilot_service.Controller()),
+            ("system",system_service.Controller()),
+            ("hardware",hardware_service.Controller()),
+            ("firewall",firewall_service.Controller()),
+            ("network",network_service.Controller()),
+        ):
+            services.enter_context(channel(command,name,controller))
         status=supervise(command,Path.home()/".local/share/pacific-native")
         audit("session_stopped" if status==0 else "session_failed")
         return status

@@ -65,6 +65,7 @@ public enum DesktopLayout {
         case "files": size=(960,580)
         case "care": size=(646,493)
         case "terminal": size=(650,428)
+        case "recorder": size=(632,414)
         case "player": size=(658,460)
         case "activity": size=(1000,620)
         case "assistant": size=(692,546)

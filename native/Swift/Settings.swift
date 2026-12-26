@@ -84,7 +84,7 @@ func paneMatches(_ row:[String])->Bool {
     let needle=query.lowercased()
     let aliases=["dock":"native only apps swift hide spotlight icons downloads stack fan grid list stage manager hot corners show all windows",
                  "accessibility":"reduce transparency contrast motion", "apps":"app exceptions compatibility swift linux steam mpv blender citrix browser photos raw editor camera capture disk utility keychain passwords console logs default handlers applications text documents open with",
-                 "bluetooth":"devices bluetooth paired wireless","energy":"power lock battery","privacy":"recent files firewall security",
+                 "bluetooth":"devices bluetooth paired wireless","energy":"power lock battery","privacy":"recent files firewall security microphone system audio recording recorder permissions",
                  "ai":"assistant ollama claude codex model question memory knowledge facts","windows":"wine exe msi programs games compatibility setup install","games":"gaming steam vulkan gamemode drivers","keyboard":"repeat layout shortcuts delay input",
                  "mouse":"natural scrolling swap pointer buttons click","screenshots":"capture timer pictures save",
                  "sound":"audio speaker headset microphone input output volume mute alert effects feedback","extensions":"modules widgets control center pax add-ons helpers permissions temperature",

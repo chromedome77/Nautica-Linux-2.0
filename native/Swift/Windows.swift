@@ -64,6 +64,7 @@ func drawWindow(_ id:String) {
             if id=="weather" {weatherWindow(b)}
             if id=="preview" {previewWindow(b)}
             if id=="player" {playerWindow(b)}
+            if id=="recorder" {recorderWindow(b)}
             if id=="care" {careWindow(b)}
             if isTerminal(id) {terminalWindow(id,b)}
             if id=="activity" {activityWindow(b)}

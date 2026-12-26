@@ -1,12 +1,12 @@
 pkgname=pacific-native
 pkgver=0.4.0
-pkgrel=31.3
+pkgrel=32
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
 license=('LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')
 depends=('xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-dbus-proxy' 'polkit' 'labwc' 'python' 'wayland' 'libglvnd' 'libpng' 'libjpeg-turbo' 'freetype2' 'harfbuzz' 'noto-fonts-emoji' 'libxkbcommon' 'mesa' 'gcc-libs' 'inter-font' 'bubblewrap' 'dbus' 'foot' 'grim' 'libseccomp' 'vulkan-icd-loader'
          'libvterm>=0.3' 'ttf-jetbrains-mono' 'binutils' 'git' 'ripgrep' 'curl' 'openssl' 'ca-certificates' 'iproute2' 'iputils' 'openssh' 'gtklock' 'swayidle' 'wl-clipboard' 'python-pywayland' 'python-gobject' 'python-cairo' 'gtk3' 'gtk-layer-shell')
-optdepends=('wf-recorder: screen recordings in the capture toolbar' 'poppler: Quick Look for PDF attachments' 'ffmpeg: Player audio decoding' 'steam: optional Steam exception' 'xwayland-satellite: windows of Steam, Citrix and Windows apps without a frame around them' 'xorg-xwayland: the same apps, inside a frame' 'wine: Windows apps'
+optdepends=('wf-recorder: screen recordings in the capture toolbar' 'poppler: Quick Look for PDF attachments' 'ffmpeg: Player and compressed audio clips' 'pipewire: recording indicators and private Windows audio' 'wireplumber: private Windows audio routing' 'pipewire-pulse: audio server for Windows apps' 'steam: optional Steam exception' 'xwayland-satellite: windows of Steam, Citrix and Windows apps without a frame around them' 'xorg-xwayland: the same apps, inside a frame' 'wine: Windows apps'
             'pacific-browser: optional Swift browser exception' 'pacific-shell: photo, camera, disk, password and log apps that are not native yet' 'ollama: local Pacific AI and TextEdit writing tools' 'pacman-contrib: scheduled package review' 'arch-audit: advisory severity for patch reviews'
             'python-pillow: Image Capture and Preview' 'python-numpy: Preview' 'libraw: RAW photos' 'nvidia-utils: Preview on the graphics card' 'udisks2: open camera cards'
             'libnotify: host patch prompts' 'libpulse: sound devices and volume' 'bluez: Bluetooth connections' 'power-profiles-daemon: power profiles'
@@ -28,10 +28,12 @@ check() {
 package() {
     local dest="$pkgdir/usr/lib/pacific-native"
     cd "$startdir"
-    install -Dm644 -t "$dest" registry.py Info.plist app_service.py x11_app.py shared_apps.py own_apps.py fullscreen.py processes.py process_apps.py process_control.py process_devices.py media_service.py sound_service.py lock_service.py front_service.py file_transfer.py clipboard_service.py clipboard_styles.py clipboard_wayland.py toplevel_list.py toplevel_manager.py toplevels.py knowledge.py knowledge_service.py computer_facts.py windows_service.py windows_inside.py variants_service.py pilot_service.py camera_service.py camera_files.py camera_decoder.py photo_service.py photo_engine.py photo_gpu.py assistant_service.py access.py safety.py hardware_service.py system_service.py settings_channel.py network_service.py forecast.py pax_format.py pax_store.py pax_box.py pax_client.py pax_service.py pax_tool.py appearance.py isolation.py broker.py session.py restrict.py guest.conf ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png
+    install -Dm644 -t "$dest" registry.py Info.plist app_service.py x11_app.py shared_apps.py own_apps.py fullscreen.py processes.py process_apps.py process_control.py process_devices.py media_service.py audio_devices.py audio_clip.py recorder_service.py windows_audio.py sound_service.py lock_service.py front_service.py file_transfer.py clipboard_service.py clipboard_styles.py clipboard_wayland.py toplevel_list.py toplevel_manager.py toplevels.py knowledge.py knowledge_service.py computer_facts.py windows_service.py windows_inside.py variants_service.py pilot_service.py camera_service.py camera_files.py camera_decoder.py photo_service.py photo_engine.py photo_gpu.py assistant_service.py access.py safety.py hardware_service.py system_service.py settings_channel.py network_service.py forecast.py pax_format.py pax_store.py pax_box.py pax_client.py pax_service.py pax_tool.py appearance.py isolation.py broker.py session.py restrict.py guest.conf ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png
     install -Dm644 share/xdg-desktop-portal/portals/pacificnative.portal "$dest/share/xdg-desktop-portal/portals/pacificnative.portal"
     install -Dm644 share/xdg-desktop-portal/pacificnative-portals.conf "$dest/share/xdg-desktop-portal/pacificnative-portals.conf"
     install -Dm644 -t "$dest" filepanel_service.py screen_recorder.py file_handlers.py ai_bridge.py toolchain.py terminal_service.py gnome_desktop.py "$srcdir/bin/GnomeDisplay.so"
+    install -Dm644 recorder.desktop "$pkgdir/usr/share/applications/local.pacific.Native.Recorder.desktop"
+    install -Dm644 "$srcdir/bin/icons/recorder.png" "$pkgdir/usr/share/icons/hicolor/96x96/apps/local.pacific.Native.Recorder.png"
     install -Dm644 terminal.desktop "$pkgdir/usr/share/applications/local.pacific.Native.Terminal.desktop"
     install -Dm644 gnome.desktop "$pkgdir/usr/share/applications/local.pacific.Native.GNOME.desktop"
     install -Dm644 "$srcdir/bin/icons/terminal.png" "$pkgdir/usr/share/icons/hicolor/96x96/apps/local.pacific.Native.Terminal.png"

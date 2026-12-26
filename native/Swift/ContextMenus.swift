@@ -38,7 +38,7 @@ func pasteDocument(_ place:String) {
     }
 }
 private func pasteItem(_ place:String)->MenuItem {
-    MenuItem(pasteTitle,"⌘V",enabled:writableFolder(place) && (!fileClip.paths.isEmpty || canPastePicture || !pasteboard.isEmpty)){pasteFiles(place)}
+    MenuItem(pasteTitle,"⌘V",enabled:writableFolder(place) && (!fileClip.paths.isEmpty || canPasteMedia || !pasteboard.isEmpty)){pasteFiles(place)}
 }
 private func openIn(_ place:String)->[MenuItem] {
     [MenuItem("Finder"){navigate(place)},MenuItem("New Tab"){newTab(place)}]

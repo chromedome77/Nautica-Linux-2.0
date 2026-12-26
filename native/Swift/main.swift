@@ -142,6 +142,8 @@ func setup() {
     nativePrefs.start()
     setupLock()
     setupKnowledge()
+    setupAudio()
+    if getenv("PACIFIC_OPEN_RECORDER") != nil {openPage("recorder");return}
     if getenv("PACIFIC_OPEN_TERMINAL") != nil {openPage("terminal");return}
     if prefs["openAssistant"]=="1" {openPage("assistant");return}
     if prefs["openIcons"]=="1" {openPage("iconpreview");return}
@@ -242,6 +244,7 @@ func openPage(_ id:String) {
     if id=="screenshot" {openCaptureBar();return}
     if id=="terminal" {if let front=frontTerminal {openPage(front)} else {newTerminal()};return}
     if id=="player" {refreshPlayer()}
+    if id=="recorder" {setupAudio()}
     if id=="imagecapture" {openCamera()}
     if id=="preview" {overlay="";clearInput();focus(id);openPreview();dirty();return}
     if id=="care" {healthCheck()}
@@ -261,6 +264,7 @@ func closePage(_ id:String,_ minimize:Bool=false) {
         whenSaved(id) {closePage(id)}
         return
     }
+    if !minimize && id=="recorder" {closeRecorder()}
     if !minimize && id=="player" {stopPlayer()}
     if !minimize && id=="assistant" {closeAssistant()}
     if !minimize && id=="iconpreview" {endIconPreview()}
@@ -541,6 +545,8 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 24:receiveWindows();dirty()
     case 17:receiveApplications();dirty()
     case 18:receiveActivity();dirty()
+    case 36:receiveAudio()
+    case 37:receiveListeners()
     case 19:receivePlayer();dirty()
     case 21:receiveCamera();dirty()
     case 22:receivePreview();dirty()

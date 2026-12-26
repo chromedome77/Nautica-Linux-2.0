@@ -50,13 +50,13 @@ def _serve(directory, fd, stopping, controller):
                 audit("service_failed")
                 if hasattr(controller,"close"):
                     controller.close()
-        stopping.wait(0.25)
+        stopping.wait(0.01 if getattr(controller,"realtime",False) else 0.25)
 
 
 @contextmanager
 def channel(command, service, controller):
     """Session-specific, no persisted requests, no guest mount or host bus."""
-    temp = "/dev/shm" if service in ("assistant", "clipboard", "front", "variants") else None
+    temp = "/dev/shm" if service in ("assistant", "clipboard", "front", "variants", "recorder") else None
     with tempfile.TemporaryDirectory(prefix=f"pacific-{service}-", dir=temp) as name:
         folder = Path(name)
         os.mkfifo(folder/"request", mode=0o600)
@@ -76,7 +76,7 @@ def channel(command, service, controller):
                 os.write(fd, b'quit')
             except BlockingIOError:
                 pass
-            worker.join({'front':6,'system':12,'camera':9,'preview':9}.get(service,0.25))
+            worker.join({'front':6,'recorder':20,'system':12,'camera':9,'preview':9}.get(service,0.25))
             os.close(fd)
             if hasattr(controller,"finish"):
                 controller.finish()

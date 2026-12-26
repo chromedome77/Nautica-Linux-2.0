@@ -4,7 +4,8 @@ public struct PasteboardType: RawRepresentable, Hashable, Sendable {
     public init(rawValue:String) {self.rawValue=rawValue}
     public init(_ id:String) {rawValue=id}
     public static let string=Self("public.utf8-plain-text"),html=Self("public.html"),rtf=Self("public.rtf"),
-                      png=Self("public.png"),jpeg=Self("public.jpeg"),pdf=Self("com.adobe.pdf"),
+                      wav=Self("com.microsoft.waveform-audio"),ogg=Self("org.xiph.ogg-audio"),mp3=Self("public.mp3"),
+                      flac=Self("org.xiph.flac"),audioClip=Self("org.pacific.audio-clip"),png=Self("public.png"),jpeg=Self("public.jpeg"),pdf=Self("com.adobe.pdf"),
                       svg=Self("public.svg-image"),filePath=Self("org.pacific.paths"),marks=Self("org.pacific.marks")
 }
 

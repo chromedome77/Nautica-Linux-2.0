@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from isolation import HERE, display, graphics, stop
 from registry import REGISTRY, executable
+from windows_audio import sound_server
 from safety import audit, bounded_file, output
 
 HOME = "/home/windows"
@@ -65,10 +66,12 @@ class App:
     sound: bool = True
     ready: bool = False
     source: str = ""
+    mic: bool = False
+    system: bool = False
 
     def pack(self):
         return plistlib.dumps({"Version": 1, "Name": self.name, "Programs": [list(p) for p in self.programs], "Internet": self.internet,
-                               "Sound": self.sound, "Ready": self.ready, "Source": self.source}, fmt=plistlib.FMT_BINARY)
+                               "Sound": self.sound, "Microphone":self.mic, "SystemAudio":self.system, "Ready": self.ready, "Source": self.source}, fmt=plistlib.FMT_BINARY)
 
     @classmethod
     def unpack(cls, identifier, data):
@@ -76,7 +79,8 @@ class App:
         programs = [(label(a), b) for a, b in doc["Programs"][:20] if isinstance(b, str) and b.isprintable() and re.fullmatch(r"C:\\.{1,400}", b)]
         if doc["Version"] != 1 or label(doc["Name"]) != doc["Name"] or not doc["Name"] or not isinstance(doc["Source"], str):
             raise ValueError
-        return cls(identifier, doc["Name"], [p for p in programs if p[0]], doc["Internet"] is True, doc["Sound"] is True, doc["Ready"] is True, doc["Source"])
+        return cls(identifier, doc["Name"], [p for p in programs if p[0]], doc["Internet"] is True, doc["Sound"] is True, doc["Ready"] is True, doc["Source"],
+                   doc.get("Microphone") is True, doc.get("SystemAudio") is True)
 
 
 class Shelf:
@@ -237,9 +241,8 @@ def sandbox(etc, folder, exchange, *, internet=False, sound=False, x11=None, ren
         args += ["--ro-bind", "/tmp/.X11-unix/X"+x11, "/tmp/.X11-unix/X"+x11]
         # The socket by its path: the abstract one of the same name is behind the wall, and the library would stop there.
         env["DISPLAY"] = "unix:/tmp/.X11-unix/X"+x11
-    pulse = Path(f"/run/user/{os.getuid()}/pulse/native")
-    if sound and pulse.exists():
-        args += ["--ro-bind", str(pulse), "/run/sound"]
+    if isinstance(sound,Path) and sound.is_socket():
+        args += ["--ro-bind", str(sound), "/run/sound"]
         env["PULSE_SERVER"] = "unix:/run/sound"
     if render:
         args += graphics(render)
@@ -363,15 +366,18 @@ def run(identifier, what):
         x11 = os.getenv("DISPLAY", "").lstrip(":").partition(".")[0]
         if not x11.isdigit():
             return 1
-        place = dict(internet=app.internet, sound=app.sound, x11=x11, render=render)
+        def launch(program):
+            with sound_server(app,lambda:shelf.load(identifier)) as sock:
+                args=sandbox(shelf.etc,folder,exchange,internet=app.internet,sound=sock,x11=x11,render=render)
+                return inside(args,"run",blocked,program)
         if what != "setup":
-            return inside(sandbox(shelf.etc, folder, exchange, **place), "run", blocked, app.programs[int(what)][1])
+            return launch(app.programs[int(what)][1])
         prefix = folder/"prefix"
         if inside(sandbox(shelf.etc, folder, None), "prepare", "") or not (prefix/"system.reg").is_file():
             return 1
         (prefix/"dosdevices/d:").symlink_to("/files")
         (folder/"begun").touch()
-        code = inside(sandbox(shelf.etc, folder, exchange, **place), "run", blocked, "C:\\Setup\\"+app.source)
+        code = launch("C:\\Setup\\"+app.source)
         if os.getppid() == server:                      # otherwise the person closed the window, which says nothing about the setup
             (folder/"code").write_text(str(code))
         return code
@@ -508,7 +514,7 @@ class Controller:
         rows = [result+"\t"+nonce, "wine\t"+self.version()]
         for app in self.shelf.all():
             state = "setup" if not app.ready else "open" if app.id in self.children else "ready"
-            rows.append("\t".join(("app", app.id, app.name, state, str(int(app.internet)), str(int(app.sound)), str(self.size(app)) if app.ready else "0")))
+            rows.append("\t".join(("app", app.id, app.name, state, str(int(app.internet)), str(int(app.sound)), str(self.size(app)) if app.ready else "0",str(int(app.mic)),str(int(app.system)))))
             for n, (name, path) in enumerate(app.programs if app.ready else ()):
                 key = f"win-{app.id}-{n}"
                 self.icon(key, app, path)
@@ -584,7 +590,7 @@ class Controller:
                     return self.status("running")
                 self.start(app, found[2])
                 return self.status("started")
-            if verb == "set" and len(rest) == 3 and rest[1] in ("internet", "sound") and rest[2] in ("on", "off"):
+            if verb == "set" and len(rest) == 3 and rest[1] in ("internet", "sound", "mic", "system") and rest[2] in ("on", "off"):
                 app = self.shelf.load(rest[0])
                 setattr(app, rest[1], rest[2] == "on")
                 self.shelf.save(app)

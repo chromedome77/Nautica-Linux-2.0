@@ -3,6 +3,7 @@ import Glibc
 import Dispatch
 
 private let board=Pasteboard.general
+private let audioPath=PasteboardType("org.pacific.audio-path")
 private let picturePath=PasteboardType("org.pacific.picture-path")
 private var published=0,lastWrite=0,remote=0
 private let limit=4*1024*1024
@@ -46,14 +47,14 @@ func updateCopiedFiles(_ change:(String)->String?) {
     let old=fileClip,paths=old.paths.compactMap(change)
     if paths != old.paths {copyFiles(paths,cut:old.cut,followingMove:true)}
 }
-var canPastePicture:Bool {board.types.contains(picturePath)}
-func pastePicture(_ place:String) {
+var canPasteMedia:Bool {board.types.contains(picturePath) || board.types.contains(audioPath)}
+func pasteMedia(_ place:String) {
     let revision=board.changeCount,owner=page
-    board.loadData(forType:picturePath){bytes in
+    board.loadData(forType:board.types.contains(picturePath) ? picturePath:audioPath){bytes in
         guard revision==board.changeCount,page==owner,writableFolder(place) else {return}
         guard let bytes,let path=String(validating:bytes,as:UTF8.self),NativeVolume.parent(path)=="Clipboard",
               NativeVolume.valid(NativeVolume.name(path)),volume.exists(path) else {
-            complain("The copied picture is no longer available.");return
+            complain("The copied media is no longer available.");return
         }
         transfer([path],to:place,move:false)
     }

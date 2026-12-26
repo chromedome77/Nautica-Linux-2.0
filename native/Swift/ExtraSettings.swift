@@ -115,7 +115,7 @@ private func extraSections()->[PrefSection] {
     case "games":
         return [("",[prefAction("Steam and other exceptions","Applications…"){settingsPage("apps")}]),("Rendering",[readout("Graphics",String(cString:graphics_card())),readout("Desktop renderer","OpenGL ES · EGL")])]+hostSections()
     case "privacy":
-        return hostSections()+[("",[readout("Firewall",""){settingsPage("firewall")},prefSwitch("Show recent files in Finder and Spotlight",!on("hideRecents")){toggle("hideRecents")},
+        return audioPrivacy()+hostSections()+[("",[readout("Firewall",""){settingsPage("firewall")},prefSwitch("Show recent files in Finder and Spotlight",!on("hideRecents")){toggle("hideRecents")},
                      readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}])]
     case "users":
         return hostSections()+[("Sign In",[readout("Session","Nautica OS Native"),readout("Login Items",""){settingsPage("login")},readout("Account changes","Host administrator")])]

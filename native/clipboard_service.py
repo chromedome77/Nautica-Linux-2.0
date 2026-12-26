@@ -7,10 +7,12 @@ import os
 from pathlib import Path
 import re
 import secrets
+import subprocess
 import threading
 import time
 from urllib.parse import unquote, urlsplit
 
+import audio_clip
 import clipboard_styles
 from clipboard_wayland import Desktop
 from file_transfer import Exports, PORTAL, MAX_FILES
@@ -26,7 +28,8 @@ HTML, PNG = "text/html", "image/png"
 STRING, PATHS = "public.utf8-plain-text", "org.pacific.paths"
 MARKS, PICTURE_PATH = "org.pacific.marks", "org.pacific.picture-path"
 CUSTOM = "application/vnd.pacific.uti;id="
-MIME = {STRING: TEXT, "public.html": HTML, "public.rtf": "text/rtf", "public.png": PNG,
+AUDIO_PATH = "org.pacific.audio-path"
+MIME = {**audio_clip.FORMATS, STRING: TEXT, "public.html": HTML, "public.rtf": "text/rtf", "public.png": PNG,
         "public.jpeg": "image/jpeg", "public.svg-image": "image/svg+xml", "com.adobe.pdf": "application/pdf"}
 OTHER, FOLDER = "Pacific-Hybrid", "Clipboard"
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,127}\Z")
@@ -39,7 +42,7 @@ def clean(data):
 
 
 def custom(name):
-    return ID.fullmatch(name) and name not in (*MIME, PATHS, MARKS, PICTURE_PATH, "public.file-url")
+    return ID.fullmatch(name) and name not in (*MIME, PATHS, MARKS, PICTURE_PATH, AUDIO_PATH, "public.file-url")
 
 
 def offered(types):
@@ -47,6 +50,10 @@ def offered(types):
     result = {}
     for identifier, mime in MIME.items():
         choices = TEXTS if mime == TEXT else ("text/rtf", "application/rtf") if mime == "text/rtf" else (mime,)
+        if mime == audio_clip.WAV:
+            choices = (mime, "audio/x-wav", "audio/wave", "audio/vnd.wave")
+        if mime == "audio/flac":
+            choices = (mime, "audio/x-flac")
         if match := next((kind for kind in choices if kind in types), None):
             result[identifier] = match
     for kind in types:
@@ -186,11 +193,11 @@ class Controller:
         forms = {k:d for k,d in source.items() if isinstance(d,bytes) and k not in TEXTS}
         if text := next((source[t] for t in TEXTS if isinstance(source.get(t),bytes)), None):
             forms[TEXT] = text
-        key = next((k for k in (FILES,TEXT,PNG) if k in forms), None)
+        key = next((k for k in (FILES,TEXT,PNG,*audio_clip.TYPES) if k in forms), None)
         if key and not self.secret:
-            kind = {FILES:"files",TEXT:"text",PNG:"picture"}[key]
+            kind = {FILES:"files",TEXT:"text",PNG:"picture"}.get(key,"audio")
             old = next((e for e in self.history if e[0]==self.current or
-                        (e[1]==kind and e[2][key]==forms[key])), None)
+                        (e[1]==kind and e[2].get(key)==forms[key])), None)
             if old:
                 self.history.remove(old)
                 self.current = old[0]
@@ -206,7 +213,12 @@ class Controller:
         """The names of the forms, and what a list shows of the content: lines with \x1f between them."""
         names = [name for name, there in (("Files", FILES in forms), ("Picture", "image/png" in forms), ("Text", TEXT in forms),
                                           ("Styled text", HTML in forms or MARKS in forms), ("RTF", "text/rtf" in forms or "application/rtf" in forms)) if there]
-        if kind == "picture":
+        if any(k in forms for k in audio_clip.TYPES):
+            names.append("Audio")
+        if kind == "audio":
+            data = next(forms[m] for m in audio_clip.TYPES if m in forms)
+            text = f"Audio clip · {(len(data)-44)/192000:.1f} s" if audio_clip.canonical(data) else "Audio clip"
+        elif kind == "picture":
             data = forms["image/png"]
             text = f"{int.from_bytes(data[16:20])} × {int.from_bytes(data[20:24])} pixels"
         elif kind == "files":
@@ -275,7 +287,7 @@ class Controller:
             return self.cache[mime]
         if not self.source:
             return None
-        most = PICTURE if mime == PNG else MOST if mime in (*TEXTS, FILES, COPIED) else BUNDLE
+        most = PICTURE if mime in (PNG,*audio_clip.TYPES) else MOST if mime in (*TEXTS, FILES, COPIED) else BUNDLE
         data = await self.source.get(mime, most)
         if not data or len(data) > most:
             return None
@@ -325,7 +337,33 @@ class Controller:
                 forms.pop("public.png")
             else:
                 forms[PICTURE_PATH] = None
+        if mime := self.audio_type():
+            if STRING in forms or "public.png" in forms or await self.get(mime):
+                forms[AUDIO_PATH] = None
+            else:
+                for t in audio_clip.FORMATS:
+                    forms.pop(t,None)
         return forms
+
+    def audio_type(self):
+        return next((self.types[k] for k in audio_clip.FORMATS if k in self.types),None)
+
+    async def copy_audio(self, data):
+        if not self.connected:
+            raise OSError
+        self.reset()
+        self.restore({audio_clip.WAV:data})
+
+    async def paste_audio(self):
+        version=self.count
+        mime=self.audio_type()
+        if not mime or self.secret:
+            raise ValueError
+        data=await self.get(mime)
+        if version != self.count or not data:
+            raise ValueError
+        self.remember(self.cache)
+        return mime,data
 
     async def answer(self, version, number, name):
         if version != self.count:
@@ -337,12 +375,16 @@ class Controller:
                 text = self.cache.get(self.types[STRING])
                 if text and (html := await self.get(HTML)):
                     data = (await asyncio.to_thread(clipboard_styles.runs, clean(text), html)).encode()
+            elif name == AUDIO_PATH and self.audio_type():
+                mime,raw = await self.paste_audio()
+                clip = await asyncio.to_thread(audio_clip.decode, mime, raw)
+                data = (await asyncio.to_thread(self.picture, audio_clip.wav(clip), ".wav")).encode()
             elif name == PICTURE_PATH and "public.png" in self.types:
                 if png := await self.get(PNG):
                     data = (await asyncio.to_thread(self.picture, png)).encode()
             elif name in self.types and name != STRING:
                 data = await self.get(self.types[name])
-        except ERRORS:
+        except (*ERRORS, subprocess.SubprocessError):
             audit("service_failed")
         if version == self.count:
             if len(self.cache) != cached:
@@ -514,7 +556,7 @@ class Controller:
         # History stores concrete bytes. Only the live Wayland offer has
         # providers, so a portal key is never retained or replayed.
         if not selection:
-            self.desktop.put(forms)
+            self.desktop.put(audio_clip.providers(forms))
             return
         names, originals = selection
         def provide(kind):
@@ -531,17 +573,17 @@ class Controller:
             live[PORTAL] = lambda: asyncio.to_thread(provide, PORTAL)
         self.desktop.put(live)
 
-    def picture(self, data):
+    def picture(self, data, suffix=".png"):
         """Only a Finder paste creates a private staging file."""
         (self.data/FOLDER).mkdir(mode=0o700, exist_ok=True)
         folder = self.own.open(FOLDER)
-        name = time.strftime("Pasted %Y-%m-%d %H.%M.%S ")+secrets.token_hex(4)+".png"
+        name = time.strftime("Pasted %Y-%m-%d %H.%M.%S ")+secrets.token_hex(4)+suffix
         try:
             fd = os.open(name, v.NEW, 0o600, dir_fd=folder)
             with os.fdopen(fd, "wb") as out:
                 out.write(data)
             for old in os.listdir(folder):
-                if old != name and re.fullmatch(r"Pasted [0-9]{4}-[0-9-]+ [0-9.]+(?: [0-9a-f]{8})?\.png", old):
+                if old != name and re.fullmatch(r"Pasted [0-9]{4}-[0-9-]+ [0-9.]+(?: [0-9a-f]{8})?\.(?:png|wav)", old):
                     os.unlink(old, dir_fd=folder)
         finally:
             os.close(folder)

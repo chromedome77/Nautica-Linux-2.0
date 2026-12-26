@@ -27,7 +27,7 @@ class Entry:
 
 # The package declares labels and image keys only. This independent list
 # defines which Swift views exist. No user preferences confer launch authority.
-_BUILTINS=frozenset(("imagecapture","preview","care","screenshot","player","activity","assistant","iconpreview","files","terminal","pictures","textedit","stickies","weather","widgets","math","settings","about","report"))
+_BUILTINS=frozenset(("imagecapture","preview","care","screenshot","player","recorder","activity","assistant","iconpreview","files","terminal","pictures","textedit","stickies","weather","widgets","math","settings","about","report"))
 
 
 def bundled_views():

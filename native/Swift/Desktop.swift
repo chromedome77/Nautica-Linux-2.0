@@ -169,6 +169,13 @@ func topBar() {
     dateArea=Box(right-7,0,tw+20,30)
     button(dateArea){popup("date",width-326);noticeOffset=0}
     right-=8
+    if !audioListeners.isEmpty {
+        right-=20
+        let dot=Box(right,0,20,30)
+        gpu.rect(dot.child(5,10,10,10),0xff9022,5)
+        gpu.outline(dot.child(5,10,10,10),5,0x562300,0.4)
+        button(dot){showModules=false;popup("controls",width-330)}
+    }
     let icons=["Control Center":"controls","Search":"search","Network":"wifi","Sound":"speaker",
                "Bluetooth":"bluetooth","Focus":"moon","Screenshot":"camera"]
     let extra=(optionalModules+utilityModules).filter{visibleModules.contains($0) && offered($0)}.map{$0.rawValue}
@@ -290,6 +297,8 @@ func drawOverlay() {
     var rows:[String]
     switch current {
     case "system": rows=["About This Computer","-","System Settings…","App Store…","-","Recent Items","-","Ask Nautica AI…","Force Quit…","-","Sleep","Restart…","Shut Down…","-","Lock Screen","Log Out "+user+"…"]
+    case "Edit" where page=="recorder":drawMenu(current,recorderEditMenu());return
+    case "File" where page=="recorder":drawMenu(current,recorderFileMenu());return
     case "File" where !isEditor(page) && frontID != "files":rows=["Close"]
     case "File": rows=isEditor(page) ? ["New","Open…","-","Close","Save","Save As…"]:["New Finder Window","New Folder","New Tab","New Document","-","Open","Get Info","Rename…","Duplicate","Quick Look","-","Add to Sidebar","-","Move to Trash","Empty Trash…","-","Close Tab","Close Window"]
     case "item":drawMenu(current,fileMenu(chosenItem,contextFolder),minimum:chosenItem.isEmpty ? 201:204);return
@@ -359,6 +368,7 @@ func activateMenu(_ menu:String,_ label:String) {
         switch appID(page) {
         case "","files":settingsPage("dock")
         case "textedit","stickies","terminal":settingsPage("keyboard")
+        case "recorder":settingsPage("privacy")
         case "player":settingsPage("sound")
         case "pictures":settingsPage("wallpaper")
         case "imagecapture","preview":settingsPage("storage")
