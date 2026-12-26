@@ -1317,6 +1317,10 @@ do {
 print("Dark Pastels, saved icon overrides, PNG storage, Dock edges and folder layouts passed.")
 
 do {
+    precondition(DefaultApp.fileExtension(".CSV")=="csv" && DefaultApp.fileExtension("C++")=="c++")
+    for invalid in ["",".","..pdf","a/b","a b","x.y","@","x\ty",String(repeating:"z",count:33)] {
+        precondition(DefaultApp.fileExtension(invalid)==nil)
+    }
     let report=DefaultApp.catalogue([
         ["category","text","viewer.desktop","single","1"],
         ["choice","text","viewer.desktop","Viewer","txt|md"],

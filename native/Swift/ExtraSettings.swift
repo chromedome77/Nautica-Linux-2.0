@@ -204,8 +204,15 @@ func extraPane(_ b:Box,_ title:String) {
     let sections=extraSections()
     let header=descriptions[pane]
     let offset=header != nil ? 153:pane=="appearance" ? 334:0
-    let h=sections.reduce(offset){$0+($1.0.isEmpty ? 0:32)+$1.1.count*45+14}
-    settingsScroll(b,h){p in
+    let compact=pane=="defaults"
+    let (pitch,headingHeight,gap)=compact ? (34,26,10):(45,32,14)
+    let area=compact ? b.child(0,40,b.w,b.h-40):b
+    let h=sections.reduce(offset){$0+($1.0.isEmpty ? 0:headingHeight)+$1.1.count*pitch+gap}
+    if compact {
+        defaultAppTools(b,h-gap,pitch,area.h)
+        scroll=min(scroll,(max(0,h-area.h)+23)/24)
+    }
+    settingsScroll(area,h){p in
         if let subtitle=header {
             let r=p.child(0,10,p.w,129)
             card(r,7,tile,colors.s_line.rgb)
@@ -217,14 +224,14 @@ func extraPane(_ b:Box,_ title:String) {
         } else if pane=="appearance" {appearanceChoices(p)}
         var y=offset
         for (heading,rows) in sections {
-            if !heading.isEmpty {gpu.text(heading,p.x+13,p.y+y+12,14,ink,true);y+=32}
-            let group=SettingsGroup(p,rows.count,pitch:45,offset:y)
+            if !heading.isEmpty {gpu.text(heading,p.x+13,p.y+y+12,14,ink,true);y+=headingHeight}
+            let group=SettingsGroup(p,rows.count,pitch:pitch,offset:y)
             group.draw()
             for (i,draw) in rows.enumerated(){
                 let r=group.row(i)
-                if r.bottom>b.y && r.y<b.bottom {draw(r)}
+                if r.bottom>area.y && r.y<area.bottom {draw(r)}
             }
-            y+=group.box.h+14
+            y+=group.box.h+gap
         }
     }
 }

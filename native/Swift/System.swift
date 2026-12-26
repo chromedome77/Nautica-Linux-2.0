@@ -63,7 +63,8 @@ extension SettingsGroup {
     func draw(){
         guard count>0 else {return}
         card(box,8,tile,colors.s_line.rgb)
-        for i in 1..<count {gpu.rect(separator(i),colors.s_line.rgb)}
+        let first=max(1,(gpu.clip.y-box.y)/pitch),end=min(count,(gpu.clip.bottom-box.y)/pitch+1)
+        if first<end {for i in first..<end {gpu.rect(separator(i),colors.s_line.rgb)}}
     }
 }
 func trailing(_ value:String,_ edge:Int,_ y:Int,_ maxWidth:Int,_ size:Int=13,_ color:Int?=nil) {

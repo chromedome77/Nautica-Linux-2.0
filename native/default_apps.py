@@ -1,11 +1,13 @@
 """Short-lived GIO catalogue for Settings and Finder. Run with the same desktop and home as the launched apps."""
 from pathlib import Path
+import re
 import sys
 import tempfile
 
 from gi.repository import Gio, GLib
 import file_handlers
 from shared_apps import SHELL
+from app_service import PROGRAMS
 
 if Path(SHELL,"pacificshell/apps.py").is_file():
     sys.path.insert(0,SHELL)
@@ -73,7 +75,61 @@ def explicit(entry, kind):
         return False
 
 
-def save(kinds, key):
+EXTENSIONS = "Native Extensions"
+SUFFIX = re.compile(r"[a-z0-9][a-z0-9_+-]{0,31}")
+MAX_ASSOCIATIONS = 1024
+
+
+def associations(entry=None):
+    entry = entry or preferences()
+    if not entry.has_group(EXTENSIONS):
+        return []
+    result = []
+    names = {}
+    for ext in sorted(set(entry.get_keys(EXTENSIONS)[0])):
+        if not SUFFIX.fullmatch(ext):
+            continue
+        key = entry.get_string(EXTENSIONS,ext)
+        if not key.endswith(".desktop") or len(key.encode())>255 or not key.isprintable():
+            continue
+        if key not in names:
+            try:
+                info = Gio.DesktopAppInfo.new(key)
+                names[key] = " ".join(info.get_display_name().split())[:48]
+            except (TypeError,AttributeError):
+                names[key] = "App unavailable"
+        result.append(["association",ext,key,names[key]])
+    return result
+
+
+def custom(ext, key):
+    if not SUFFIX.fullmatch(ext):
+        raise ValueError
+    entry = preferences()
+    if key=="reset":
+        entry.remove_key(EXTENSIONS,ext)
+        write(entry)
+        return []
+    kind = Gio.content_type_guess("file."+ext,None)[0]
+    if kind in PROGRAMS or ext=="pax":
+        if key=="choose":
+            return []
+        raise ValueError
+    # For an unrecognised suffix only offer registered text viewers. Check the actual file again at open.
+    options = choices("text/plain" if Gio.content_type_is_unknown(kind) else kind)
+    if key=="choose":
+        return [["candidate",ext,v["id"],v["name"]] for v in list(options.values())[:128]]
+    if key not in list(options)[:128]:
+        raise ValueError
+    existing = associations(entry)
+    if len(existing)>=MAX_ASSOCIATIONS and not any(row[1]==ext for row in existing):
+        raise ValueError
+    entry.set_string(EXTENSIONS,ext,key)
+    write(entry)
+    return []
+
+
+def save(kinds, key, *, reset_all=False):
     entry = preferences()
     for kind in kinds:
         if key=="reset":
@@ -83,6 +139,12 @@ def save(kinds, key):
         else:
             entry.set_string("Default Applications",kind,key)
             entry.set_string("Pacific Choices",kind,key)
+    if reset_all and entry.has_group(EXTENSIONS):
+        entry.remove_group(EXTENSIONS)
+    write(entry)
+
+
+def write(entry):
     data = entry.to_data()[0]
     if apps:
         store.save(CONFIG,data,0o644)
@@ -102,17 +164,41 @@ def openers(path, prefer=None):
             kind = Gio.content_type_guess(Path(path).name,None)[0]
             if Gio.content_type_is_unknown(kind):
                 kind = "text/plain"
-    found = choices(kind) if kind else {}
-    if found:
+    if not kind or kind in PROGRAMS:
+        return {"kind":kind,"apps":[]}
+    ext = Path(path).suffix[1:].lower()
+    override = None
+    if SUFFIX.fullmatch(ext):
+        try:
+            override = preferences().get_string(EXTENSIONS,ext)
+        except (GLib.Error,ValueError,OSError):
+            pass
+    unknown = Gio.content_type_is_unknown(kind)
+    found = choices("text/plain" if override and unknown else kind)
+    if override in found:
+        selected = found.pop(override)
+        for app in found.values():
+            app["usual"] = False
+        selected.update(usual=True,chosen=True)
+        found = {override:selected,**found}
+    elif found:
         next(iter(found.values()))["chosen"] = next(iter(found))==file_handlers.chosen(kind,CONFIG)
     if prefer:
         if prefer not in found:
             raise ValueError
-        save([kind],prefer)
+        if override:
+            custom(ext,prefer)
+        else:
+            save([kind],prefer)
     return {"kind":kind,"apps":list(found.values())[:14]}
 
 
 def defaults(group=None, prefer=None):
+    if group=="all" and prefer=="reset":
+        save([kind for kinds in GROUPS.values() for kind in kinds],prefer,reset_all=True)
+        return []
+    if group and group.startswith("."):
+        return custom(group[1:],prefer)
     if group is not None and (group not in GROUPS or not prefer):
         raise ValueError
     if prefer=="reset":
@@ -144,7 +230,7 @@ def defaults(group=None, prefer=None):
             rows.append(["choice",name,key,label,endings])
     if group is not None:
         save(supported,prefer)
-    return rows
+    return rows+associations(entry)
 
 
 def folder(key):

@@ -121,18 +121,20 @@ func receiveApplications() {
     if status=="mailing" {mailing=true;message="Sending the email…"} else if status=="mailed" || status=="unmailed" {mailing=false}
     // A background refresh or mail completion is not an acknowledgement of a preference write.
     if applicationBusy && ["defaults","default"].contains(requestVerb) {
-        guard ["defaults","defaultError","error"].contains(status) else {return}
+        guard ["defaults","candidates","defaultError","error"].contains(status) else {return}
         if status=="error" {defaultAppFailure()}
     }
+    if status=="refresh" && data.contains(where:{$0.first=="association"}) {receiveAssociations(data)}
     if applicationBusy && requestVerb=="always" && !["unopened","error"].contains(status) {
         guard let row=data.first(where:{$0.count==2 && $0[0]=="associated"}) else {return}
         let key=(OtherPlace.has(row[1]) ? "other:":"local:")+row[1]
-        if canPreview(key) {outsideEndings.insert(ending(key));nativePrefs.changed()}
+        if canPreview(key) && !hasAssociation(ending(key)) {outsideEndings.insert(ending(key));nativePrefs.changed()}
     }
     applicationBusy=false
     if status=="openers" {openers=(wanted.key,data.compactMap{$0.count==4 && $0[0]=="opener" ? ($0[1],$0[2],$0[3]=="1"):nil})}
     if let next=later {later=nil;applicationRequest(next.verb,next.id)}
     switch status {
+    case "candidates":receiveCandidates(data)
     case "defaults":receiveDefaultApps(data)
     case "defaultError":defaultAppFailure();complain("Couldn’t read or save the default app. Try again.")
     case "folderError":complain("Can’t open this folder. Check Default Apps and sharing.")

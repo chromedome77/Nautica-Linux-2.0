@@ -17,15 +17,13 @@ var outsideEndings:Set<String> {
     get {Set((prefs["openOutside"] ?? "").split(separator:"|").map(String.init))}
     set {prefs["openOutside"]=newValue.sorted().joined(separator:"|")}
 }
-var outsideChoices:String {outsideEndings.sorted().joined(separator:", ")}
-func forgetOutside() {outsideEndings=[]}
 func ending(_ key:String)->String {
     let name=NativeVolume.name(key)
     return name.lastIndex(of:".").map{name[name.index(after:$0)...].lowercased()} ?? ""
 }
 private func isFile(_ key:String)->Bool {(key.hasPrefix("local:") || isOtherFile(key)) && !isExtension(key)}
 /// Whether opening this file leaves Native.
-func goesOutside(_ key:String)->Bool {isFile(key) && (!canPreview(key) || outsideEndings.contains(ending(key)))}
+func goesOutside(_ key:String)->Bool {isFile(key) && (!canPreview(key) || hasAssociation(ending(key)) || outsideEndings.contains(ending(key)))}
 private func openHere(_ key:String) {
     if isOtherFile(key) {fetchOther(key,open:!on("quickText"))}
     else if NativeVolume.image(key) || on("quickText") {quickLook(key)}
@@ -39,7 +37,12 @@ func openWithItems(_ key:String)->[MenuItem] {
         var rows=[MenuItem]()
         if here {
             rows=[MenuItem(NativeVolume.image(key) || on("quickText") ? "Quick Look":"TextEdit (Native)",checked:!out){
-                if always {outsideEndings.remove(ending(key))}
+                if always {
+                    let ext=ending(key)
+                    if hasAssociation(ext) {applicationRequest("default","."+ext+"\treset")}
+                    outsideEndings.remove(ext)
+                    nativePrefs.changed()
+                }
                 openHere(key)
             }]
             if found?.isEmpty==false {rows.append(.divider)}

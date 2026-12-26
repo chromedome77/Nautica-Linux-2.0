@@ -16,6 +16,13 @@ public struct DefaultApp {
         }
         return result
     }
+    public static func fileExtension(_ value:String)->String? {
+        let ext=(value.hasPrefix(".") ? String(value.dropFirst()):value).lowercased()
+        func alphaNumeric(_ c:UInt8)->Bool {(97...122).contains(c) || (48...57).contains(c)}
+        guard let first=ext.utf8.first,alphaNumeric(first),ext.utf8.count<=32,
+              ext.utf8.allSatisfy({alphaNumeric($0) || $0==95 || $0==43 || $0==45}) else {return nil}
+        return ext
+    }
     public static func endings(_ key:String)->Set<String> {
         switch key {
         case "text":return ["txt","md"]

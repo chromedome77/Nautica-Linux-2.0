@@ -578,7 +578,13 @@ class Controller:
         try:
             if packet==b"list":
                 self.look(icons=True)
-                return self.status("refresh")
+                result = self.status("refresh")
+                if (self.home/".config/pacific-mimeapps.list").is_file():
+                    try:
+                        result += "".join("\t".join(row)+"\n" for row in self.catalogue("associations"))
+                    except (OSError,ValueError,KeyError,subprocess.SubprocessError):
+                        pass
+                return result
             if packet==b"defaults" or packet.startswith(b"default "):
                 try:
                     if stopped():
@@ -587,7 +593,9 @@ class Controller:
                     if change and (len(change)!=2 or not all(change)):
                         raise ValueError
                     rows = self.catalogue("defaults",*change)
-                    if change and change[1]=="reset":
+                    if change and change[1]=="choose" and change[0].startswith("."):
+                        return self.status("candidates\t"+change[0])+"".join("\t".join(row)+"\n" for row in rows)
+                    if change and (change[1]=="reset" or change[0].startswith(".")):
                         rows = self.catalogue("defaults")   # GIO caches the previous default in the writer.
                     return self.status("\t".join(["defaults",*change]))+"".join("\t".join(row)+"\n" for row in rows)
                 except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):

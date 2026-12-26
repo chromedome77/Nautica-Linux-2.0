@@ -111,6 +111,63 @@ class Defaults(unittest.TestCase):
         self.assertEqual(target.read_bytes(),before)
         self.spawn.assert_not_called()
 
+    def test_extension_overrides_one_suffix_and_survives_reopening(self):
+        self.choose("images","viewer")
+        before = self.config.read_bytes()
+        self.assertIn("candidate\tpng\tother.desktop\tother",self.ask("default .png\tchoose"))
+        self.assertEqual(self.config.read_bytes(),before)
+        row = "association\tpng\tother.desktop\tother"
+        self.assertIn(row,self.ask("default .png\tother.desktop"))
+        self.assertIn(row,self.ask("list"))
+        self.assertIn(row,self.ask("defaults"))
+        self.assertIn("image/png=viewer.desktop",self.config.read_text())
+        image = self.docs/"image.PNG"
+        image.write_bytes(b"\x89PNG\r\n\x1a\n")
+        self.assertIn("opener\tother.desktop\tother\t1",self.ask("apps Documents/image.PNG"))
+        self.assertEqual(self.ask("file Documents/image.PNG")[0],"refresh")
+        self.assertEqual(self.spawn.call_args.args[0][2],str(self.apps/"other.desktop"))
+        self.assertIn("associated\tDocuments/image.PNG",self.ask("always viewer.desktop\tDocuments/image.PNG"))
+        self.assertIn("association\tpng\tviewer.desktop\tviewer",self.ask("defaults"))
+        self.assertIn(row,self.ask("default .png\tother.desktop"))
+        (self.apps/"other.desktop").unlink()
+        self.assertIn("association\tpng\tother.desktop\tApp unavailable",self.ask("defaults"))
+        self.assertIn("opener\tviewer.desktop\tviewer\t1",self.ask("apps Documents/image.PNG"))
+        self.assertNotIn("png=other.desktop",self.config.read_text().split("[Native Extensions]")[0])
+        self.assertEqual(self.ask("default .png\treset")[0],"defaults\t.png\treset")
+        self.assertNotIn("png=other.desktop",self.config.read_text())
+        self.assertIn("image/png=viewer.desktop",self.config.read_text())
+
+    def test_custom_extension_and_reset_all(self):
+        self.choose("browser","browser")
+        self.choose("text","viewer")
+        self.assertIn("candidate\tnotesxyz\tviewer.desktop\tviewer",self.ask("default .notesxyz\tchoose"))
+        self.assertIn("association\tnotesxyz\tviewer.desktop\tviewer",self.ask("default .notesxyz\tviewer.desktop"))
+        document = self.docs/"project.notesxyz"
+        document.write_text("Some notes")
+        self.assertEqual(self.ask("file Documents/project.notesxyz")[0],"refresh")
+        self.assertEqual(self.spawn.call_args.args[0][2],str(self.apps/"viewer.desktop"))
+        self.config.write_text(self.config.read_text().replace("text/markdown=viewer.desktop","text/markdown=other.desktop",1)
+                               +"".join(f"note{i}=viewer.desktop\n" for i in range(100)))
+        rows = self.ask("defaults")
+        self.assertEqual(sum(r.startswith("association\t") for r in rows),101)
+        rows = self.ask("default all\treset")
+        self.assertEqual(rows[0],"defaults\tall\treset")
+        self.assertFalse(any(r.startswith("association\t") for r in rows))
+        data = self.config.read_text()
+        for item in ("Native Extensions","x-scheme-handler/http","text/plain="):
+            self.assertNotIn(item,data)
+        for item in ("# keep","text/csv=sheet.desktop","text/markdown=other.desktop"):
+            self.assertIn(item,data)
+
+    def test_invalid_extension_cannot_write(self):
+        before = self.config.read_bytes()
+        for item in (".",".foo.bar","../abc",".bad ext",".desktop",".sh",".py",".pax","."+"a"*33,"all"):
+            self.assertEqual(self.ask("default "+item+"\tviewer.desktop")[0],"defaultError",item)
+        for item in ("other.desktop","wine.desktop","terminal.desktop","../viewer.desktop","viewer.desktop\textra"):
+            self.assertEqual(self.ask("default .notesxyz\t"+item)[0],"defaultError",item)
+        self.assertEqual(self.config.read_bytes(),before)
+        self.spawn.assert_not_called()
+
     def test_web_and_email(self):
         self.choose("browser","browser")
         self.choose("mail","mail")

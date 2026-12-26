@@ -255,10 +255,10 @@ def stay(folder, argv):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["stay"]:
         sys.exit(stay(sys.argv[2],sys.argv[3:]))
-    if sys.argv[1] in ("openers","defaults","folder"):
+    if sys.argv[1] in ("openers","defaults","folder","associations"):
         sys.path.insert(0,str(Path(__file__).resolve().parent))
         import default_apps
-        query = {"openers":default_apps.openers,"defaults":default_apps.defaults,"folder":default_apps.folder}
+        query = {"openers":default_apps.openers,"defaults":default_apps.defaults,"folder":default_apps.folder,"associations":default_apps.associations}
         print(json.dumps(query[sys.argv[1]](*sys.argv[2:])))
         sys.exit()
     listing(sys.argv[2] if len(sys.argv) > 2 else None)
