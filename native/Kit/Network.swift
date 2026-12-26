@@ -13,6 +13,22 @@ public struct NetworkLayout {
     }
     public func row(_ index:Int)->Box {sidebar.child(10,58+29*index,sidebar.w-20,29)}
 }
+/// A band suffix may be part of the network name. Only the active link reports its real band.
+public struct WifiLabel {
+    public let name:String,suffix:String
+    public init(_ raw:String) {
+        for band in ["2.4 GHz","5 GHz","6 GHz"] {
+            let tail=" ("+band+")"
+            if raw.hasSuffix(tail),raw.count>tail.count {
+                name=String(raw.dropLast(tail.count));suffix=band;return
+            }
+        }
+        name=raw;suffix=""
+    }
+    public func status(_ service:NetworkService)->String {
+        [service["state"],service["band"]==suffix ? "":service["band"],service["security"]].filter{!$0.isEmpty}.joined(separator:"  ·  ")
+    }
+}
 public struct NetworkService {
     public let id,name,kind:String
     public var values=[String:String]()

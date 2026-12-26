@@ -144,7 +144,8 @@ extension Editor {
                 menu("Lists  ",55)
             } else {menu("Tags  ",55)}
         }
-        if mode != .rich {tool("Syntax",56,highlighting){self.syntax()}}
+        if mode != .rich && (mode != .html || b.w>=584) {tool("Syntax",56,highlighting){self.syntax()}}
+        if mode == .html {webToggle(b);return}
         let wide=b.w>=552
         let tools=Box(b.right-(wide ? 147:43),b.y+5,wide ? 135:31,26)
         if tools.x-x>=85 {

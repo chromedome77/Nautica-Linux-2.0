@@ -103,11 +103,14 @@ func inspect(_ key:String) {
     guard !key.isEmpty else {complain("Select an item in Finder.");return}
     fileInfoKey=key;overlay="info";dirty()
 }
+private var infoFrame:Box?
 func fileInfo() {
     let key=fileInfoKey
     let name=itemTitle(key)
     let info=itemInfo[key]
-    let b=Box((width-304)/2,(height-475)/2,304,475)
+    let work=desktopWork
+    let b=DesktopLayout.constrained(infoFrame ?? Box((width-304)/2,(height-475)/2,304,475),to:work)
+
     if compactFrames {floatingPanel(b,name+" Info")} else {
         shadow(b,15);card(b,15,colors.pane.rgb,stroke);button(b){}
         for i in 0...2 {gpu.light(i,"on",b.x+18+i*26,b.y+18,16)}
@@ -116,10 +119,18 @@ func fileInfo() {
         gpu.text(gpu.fitted(name+" Info",164,14,face:.semibold),b.x+117,b.y+18,14,ink,true)
         gpu.rect(b.child(0,35,b.w,1),stroke)
     }
+    let start=compactFrames ? DiminutiveTitleBar(b,threeControls:true).zoom!.right-b.x:84
+    button(b.child(start,0,b.w-start,compactFrames ? DiminutiveTitleBar.height:35)){
+        let dx=pointerX-b.x,dy=pointerY-b.y
+        slide={x in
+            guard overlay=="info" else {return}
+            infoFrame=DesktopLayout.constrained(Box(x-dx,pointerY-dy,304,475),to:desktopWork)
+        }
+    }
     fileIcon(key,b.x+30,b.y+67,36)
-    gpu.text(gpu.fitted(name,155,14,face:.semibold),b.x+56,b.y+56,14,ink,true)
-    let size=info?.size ?? "—"
-    gpu.text(size,b.right-10-gpu.measure(size,14),b.y+56,14,ink)
+    let size=info?.size ?? "—",edge=b.right-10-gpu.measure(size,14)
+    gpu.text(gpu.fittedMiddle(name,edge-b.x-66,14,face:.semibold),b.x+56,b.y+56,14,ink,true)
+    gpu.text(size,edge,b.y+56,14,ink)
     let modified=info.map{"Modified: "+$0.date} ?? (key.hasPrefix("snapshot:") ? "Hybrid copy":isOther(key) ? OtherPlace.name:"Nautica OS Native")
     gpu.text(gpu.fitted(modified,228,12),b.x+56,b.y+77,12,muted)
     let tags=b.child(5,95,b.w-10,38)

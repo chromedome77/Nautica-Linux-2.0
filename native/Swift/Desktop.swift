@@ -61,34 +61,26 @@ var menuTitles:[String] {
 }
 func topBar() {
     let bar=Box(0,0,width,Metric.barHeight)
-    if barBackground || fullPage != nil {
-        gpu.frost(bar,0)
-        gpu.rect(bar,gpu.lightTop ? 0xffffff:0,0,0.15)
-        gpu.rect(Box(0,bar.h-1,width,1),0,0,0.12)
-    }
+    BarStyle().paint(bar)
     let logoBox=Box(Metric.barInset,0,39,bar.h)
     button(logoBox){ popup("system") }
     if overlay=="system" { gpu.rect(logoBox,barInk,5,gpu.lightTop ? 0.1:0.2) }
     drawMark(logo,27,15,barInk,animate:true)
-    let labels=menuTitles
+    let standard=menuTitles
+    let labels=prefs["bar.menus"]==nil ? standard:[standard[0]]+appMenuLayout.visible.filter{standard.dropFirst().contains($0)}
     var x=logoBox.right
     for (i,label) in labels.enumerated() {
         let font:Typeface=i==0 ? .bold:.medium
-        let w=gpu.measure(label,13,face:font)+22
+        let w=i != 0 && prefs["bar.icon."+label] != nil ? max(36,gpu.measure(label,13,face:font)+8):gpu.measure(label,13,face:font)+22
         if x+w>width-140 { break }
         let b=Box(x,0,w,30)
         button(b){ popup(i==0 ? "front":label,b.x) }
         if overlay==(i==0 ? "front":label) { gpu.rect(b,barInk,5,0.14) }
-        gpu.text(label,x+11,15,13,barInk,face:font)
+        if i==0 || !barPicture(label,b) {gpu.text(label,b.cx,15,13,barInk,center:true,face:font)}
         x+=w
     }
-    let now=timeLabel(), tw=gpu.measure(now,13,face:.medium)
-    var right=width-tw-18
-    if overlay=="date" {gpu.rect(Box(right-8,0,tw+17,30),barInk,5,0.1)}
-    gpu.text(now,right,15,13,barInk,face:.medium)
-    dateArea=Box(right-7,0,tw+20,30)
-    button(dateArea){popup("date",width-326);noticeOffset=0}
-    right-=8
+    dateArea=Box(0,0,0,0)
+    var right=width-9
     if !audioListeners.isEmpty {
         right-=20
         let dot=Box(right,0,20,30)
@@ -96,18 +88,32 @@ func topBar() {
         gpu.outline(dot.child(5,10,10,10),5,0x562300,0.4)
         button(dot){showModules=false;popup("controls",width-330)}
     }
-    let extra=menuBarModules.map{$0.rawValue}
-    for title in (extra+barOrder+["Control Center"]).reversed() {
-        if extra.contains(title) {
+    for title in statusItems().reversed() {
+        if title=="Clock" {
+            let now=timeLabel(),tw=gpu.measure(now,13,face:.medium)
+            let b=Box(right-tw-17,0,tw+17,30)
+            guard b.x>=x else {continue}
+            if overlay=="date" {gpu.rect(b,barInk,5,0.1)}
+            if !barPicture(title,b) {gpu.text(now,b.x+8,15,13,barInk,face:.medium)}
+            dateArea=b;button(b){popup("date",width-326);noticeOffset=0}
+            right=b.x;continue
+        }
+        if let text=extensionBarTitle(title) {
+            let label=gpu.fitted(text,150,13,face:.medium),span=gpu.measure(label,13,face:.medium)+16
+            guard right-span>=x else {continue}
+            right-=span;extensionBar(title,label,Box(right,0,span,30));continue
+        }
+        if menuBarModules.contains(where:{$0.rawValue==title}) {
             let span=title=="Battery" ? 80:title=="Weather" ? weatherBarWidth:35
             if right-span>=x && utilityBar(title,Box(right-span,0,span,30)) {right-=span}
             continue
         }
-        guard let span=Metric.statusWidths[title],right-span>=x,statusVisible(title) else {continue}
+        guard let span=title=="Desktops" ? 32:Metric.statusWidths[title],right-span>=x else {continue}
         let b=Box(right-span,0,span,30)
         right-=span
         button(b){
             switch title {
+            case "Desktops":popup("desktops",b.x)
             case "Search":popup("spotlight")
             case "Control Center":showModules=false;popup("controls",width-330)
             case "Network":openWidget(.wifi,b.x)
@@ -120,9 +126,8 @@ func topBar() {
         }
         let opens=["Network":Widget.wifi,"Sound":.sound,"Bluetooth":.bluetooth,"Focus":.focus][title]
         if overlay=="controls" ? title=="Control Center":overlay=="widget" && opens==activeWidget {gpu.rect(Box(b.x-4,0,b.w+8,b.h),barInk,5,gpu.lightTop ? 0.1:0.2)}
-        symbol(statusSymbol(title),b.cx,15,18,barInk)
+        statusIcon(title,b,barInk)
     }
-    extensionBar(from:x,to:right)
 }
 func launchpad() {
     button(full){overlay=""; clearInput()}
@@ -177,6 +182,10 @@ func drawOverlay() {
     hits.removeAll(keepingCapacity:true)
     button(full){ if !showingOverview && overlay != "titleActions" {clearInput()}; overlay="" }
     switch current {
+    case "desktops":drawMenu(current,desktopChoices());return
+    case "barEditor":barEditor();return
+    case "document":documentViewer();return
+    case "frameColor":frameColorPicker();return
     case "titleEditor":titleEditor();return
     case "defaultChoice":defaultAppMenu();return
     case "titleActions":drawMenu(current,titleMenuItems);return
@@ -241,6 +250,9 @@ func drawOverlay() {
     case "location":rows=locations
     case "recent":rows=recentKeys.prefix(10).map{itemTitle($0)}
     case "Shell":drawMenu(current,shellMenu());return
+    case "Edit" where page=="settings":
+        let edit=searchTyping ? queryMenu():[symbolsItem]
+        drawMenu(current,[MenuItem("Find…","⌘F",action:findSettings),.divider,clipboardItem]+edit);return
     case "Edit" where isTerminal(page):drawMenu(current,terminalMenu());return
     case "View" where isTerminal(page):drawMenu(current,terminalViewMenu());return
     case "Edit" where (isFinder(page) || page.isEmpty) && !searchTyping:drawMenu(current,finderEditMenu()+[clipboardItem,.divider,symbolsItem]);return

@@ -255,6 +255,11 @@ precondition(wireless.known.map{$0.id}==["b","a"] && wireless.saved.count==3)
 precondition(wireless.nearby.map{$0.id}==["new"] && wireless.signal(wireless.wifi!)?.arcs==1)
 precondition(wireless.wifi!.wifiDetails.map{$0.1}==["192.0.2.24","36","5 GHz","WPA3","866.7 Mb/s"])
 precondition(wireless.known[1].wifiDetails.isEmpty)
+let radioLabel=WifiLabel("🌊 (5 GHz)")
+precondition(radioLabel.name=="🌊" && radioLabel.suffix=="5 GHz")
+precondition(radioLabel.status(wireless.wifi!)=="Connected  ·  WPA3")
+precondition(WifiLabel("Studio (2.4 GHz)").status(wireless.wifi!).contains("5 GHz"))
+for raw in [" (5 GHz)","Studio (Guest)","5 GHz","Home (6 GHz) 2"] {precondition(WifiLabel(raw).name==raw)}
 var ipv6Only=NetworkService("v6","IPv6","Wi-Fi")
 ipv6Only.values=["active6":"2001:db8::1/64","state":"Connected","speed":"0"]
 precondition(ipv6Only.wifiDetails.map{$0.1}==["2001:db8::1"])
@@ -293,6 +298,16 @@ for work in [Box(0,30,720,337),Box(0,30,720,390),Box(12,45,850,495),Box(0,30,128
     let settings=SettingsLayout(work)
     let search=settings.categorySearch
     precondition(search.x-work.x==9 && search.w==205 && search.right==settings.list.right-9 && search.bottom<settings.list.y)
+    for compact in [true,false] {
+        let layout=SettingsLayout(work,compact:compact)
+        let field=layout.categorySearch,results=layout.results
+        precondition(field.y>=work.y+(compact ? 52:0)+8 && field.bottom+8==layout.account.y)
+        precondition(layout.account.bottom<layout.row(0).y && field.x==results.bounds.x && field.w==results.bounds.w)
+        precondition(results.bounds.y>layout.list.y && results.bounds.bottom<work.bottom)
+        let end=layout.revealResult(33,offset:0)
+        precondition(end==results.overflow(34) && layout.revealResult(0,offset:end)==0)
+        precondition(results.cell(33,scroll:end).bottom==results.bounds.bottom)
+    }
     let group=SettingsGroup(settings.content,7,pitch:41)
     for n in 1..<7 {
         precondition(group.row(n-1).bottom==group.row(n).y && group.separator(n).w==group.box.w-26)
@@ -1196,7 +1211,17 @@ do {
         let x=luminance(a)+0.05,y=luminance(b)+0.05
         return max(x,y)/min(x,y)
     }
+    for invalid in ["#abc","#GGGGGG","#1234567","112233","#+12345"] {
+        precondition(TitleBarTheme.resolve(gray.id,acrylicColor:invalid)?.acrylicColor=="Gray")
+    }
     for dark in [false,true] {
+        for rgb in ["#000000","#ffffff","#757575","#239bdd","#970027"] {
+            let theme=TitleBarTheme.resolve(gray.id,acrylicColor:rgb)!
+            let m=theme.material(dark:dark)
+            precondition(theme.customTint==rgb.uppercased() && m.fallback==Int(rgb.dropFirst(),radix:16))
+            precondition(ratio(m.text,m.fallback)>=4.5 && m.tools==m.text)
+            precondition(theme.frame(dark:dark,contrast:false,controls:.color)==gray.frame(dark:m.text != 0,contrast:false,controls:.color))
+        }
         let acrylics=TitleBarTheme.acrylics
         precondition(Set(acrylics.map{$0.material(dark:dark).fallback}).count==acrylics.count)
         for theme in acrylics {
@@ -1435,3 +1460,15 @@ do {
     for (item,fields) in invalid {precondition((try? item.evaluate(fields))==nil,item.rawValue)}
 }
 print("Calculator tape, math tutoring, statistics, linear and nonlinear algebra, calculus and physics passed.")
+
+do {
+    precondition(HotCorners.at(-1,-1,900,720,HotCorners.reach)==nil)
+    for set in LetterSet.allCases {
+        var draft=IconSelection(["icon.letters":set.rawValue,"icon.finder":"finder-smile"])
+        draft.copyIcon(from:.terminal,to:.finder,system:.whiteSur)
+        let restored=IconSelection(draft.preferences)
+        precondition(restored==draft && restored.face(.finder,system:.whiteSur).mark==restored.face(.terminal,system:.whiteSur).mark)
+        draft.copyIcon(from:.finder,to:.launcher,system:.whiteSur)
+        precondition(draft.overrides[.finder]==draft.overrides[.launcher])
+    }
+}

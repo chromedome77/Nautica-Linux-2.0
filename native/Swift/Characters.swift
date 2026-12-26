@@ -72,14 +72,14 @@ private var searching:Bool {
 }
 private func addQuery(_ text:String) {
     for c in text where !c.isNewline && c != "\t" && query.count<48 {query.append(c)}
-    cursor = -1;scroll=0
-    if focusField=="panes" {sidebarScroll=0;revealedPane=""}
+    cursor = -1;if focusField != "panes" {scroll=0}
 }
 /// The one way for a whole text into whatever has the keyboard. The same places as in keyPress, in the same order.
 @discardableResult func typeText(_ text:String)->Bool {
     settleLayer()
     let held=typedText;typedText=text
     defer {typedText=held;dirty()}
+    if overlay=="frameColor" {frameColorKey(118,0,true);return true}
     if overlay=="routerSetup" {routerKey(118,0,true);return true}
     if overlay=="networkSheet" {networkKey(118,0,true);return true}
     if ["firewallSheet","server"].contains(overlay) {return false}
@@ -117,7 +117,7 @@ func queryShortcut(_ key:Int32)->Bool {
 // MARK: Menus of text fields
 
 let symbolsItem=MenuItem("Emoji & Symbols","⌃⌘Space"){openCharacters()}
-private func queryMenu()->[MenuItem] {
+func queryMenu()->[MenuItem] {
     func item(_ title:String,_ hint:String,_ key:Int32,_ enabled:Bool)->MenuItem {MenuItem(title,hint,enabled:enabled){settleLayer();_=queryShortcut(key)}}
     return [item("Cut","⌘X",120,!query.isEmpty),item("Copy","⌘C",99,!query.isEmpty),item("Paste","⌘V",118,!pasteboard.isEmpty),
             MenuItem("Clear",enabled:!query.isEmpty){settleLayer();query="";addQuery("")},.divider,symbolsItem]

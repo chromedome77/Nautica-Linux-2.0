@@ -4,7 +4,7 @@ var dockItems=[(Box,String)](),dockTarget="",dockHeight=0
 
 /// Minimized windows have a picture of their own in the Dock, beside the Trash. The Dock knows them as "min:" and the window.
 /// Notes come back together through their app, and windows put aside by Show Desktop or Stage Manager aren't minimized.
-func isMinimized(_ id:String)->Bool {stashed.contains(id) && !staged.contains(id) && !isHidden(id) && !isSticky(id)}
+func isMinimized(_ id:String)->Bool {stashed.contains(id) && parkedDesktop(id)==nil && !staged.contains(id) && !isHidden(id) && !isSticky(id)}
 func minimizedWindow(_ item:String)->String? {
     guard item.hasPrefix("min:") else {return nil}
     let id=String(item.dropFirst(4))
@@ -16,7 +16,9 @@ func activateWindow(_ id:String) {
     frontChosen();overlay="";clearInput();focus(id);dirty()
 }
 func bringForward(_ target:App) {
-    let all=windowsOf(target.id),ids=all.filter{!isMinimized($0)}
+    let all=windowsOf(target.id)
+    if !all.contains(where:{parkedDesktop($0)==nil}),let last=all.last {followWindow(last)}
+    let ids=all.filter{parkedDesktop($0)==nil && !isMinimized($0)}
     guard !isSticky(all.last ?? ""),let front=stack.last(where:ids.contains) ?? ids.last ?? all.last else {select(target);return}
     if ids.count>1 {
         staged.subtract(ids)
@@ -29,7 +31,7 @@ func bringForward(_ target:App) {
 func dockWindows()->[MenuItem] {
     let ids=isOutsideWindow(dockTarget) ? []:windowsOf(dockTarget)
     guard !ids.isEmpty else {return []}
-    return ids.map{id in MenuItem(windowTitle(id)+(isMinimized(id) ? " (minimized)":""),checked:id==page){activateWindow(id)}}+[.divider]
+    return ids.map{id in MenuItem(windowTitle(id)+(parkedDesktop(id).map{" (Desktop "+String($0)+")"} ?? (isMinimized(id) ? " (minimized)":"")),checked:id==page){activateWindow(id)}}+[.divider]
 }
 /// The menu of a Dock icon, grouped as on a Mac: windows, what the app offers, Options, and what ends or opens it.
 func dockEntries()->[MenuItem] {
@@ -37,6 +39,9 @@ func dockEntries()->[MenuItem] {
     let options=["Remove from Dock","Keep in Dock"],last=["Open","Show All Windows","Hide","Close Window","Quit"]
     let rows=dockMenu(),windows=dockWindows()
     var entries=windows
+    if dockTarget=="files" {
+        entries += [MenuItem("Change Finder Icon…"){openIcons(for:.finder);openIconLibrary()},.divider]
+    }
     func divide() {if let row=entries.last,row.title != "-" {entries.append(.divider)}}
     for item in commandMenu("dockItem",rows.filter{!options.contains($0) && !last.contains($0)}) {
         if item.title=="-" {divide()} else {entries.append(item)}

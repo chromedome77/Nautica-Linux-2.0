@@ -133,6 +133,7 @@ func activateApp(_ app:String) {
         stack=stack.filter{!ids.contains($0)}+ids
         focus(last);raisePanes(ids.count)
     } else if let last=hidden.last {focus(last);raisePanes(hidden.count)}
+    else if let last=stashed.last(where:{appID($0)==app && parkedDesktop($0) != nil}) {focus(last)}
     else {
         focus("")
         if app != "files" {barApp=app;touch(app)}

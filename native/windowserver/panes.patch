@@ -911,8 +911,8 @@ index 0000000..27f86eb
 +	if (self.view && next != self.surface
 +			&& seat->pointer_state.focused_surface == self.surface
 +			&& seat->pointer_state.button_count == 0) {
-+		/* The middle of the left edge: no Dock, menu bar or hot corner */
-+		send_motion(0, self.surface->current.height / 2);
++		/* Every edge may host a Dock. Match wl_pointer.leave, outside the desktop. */
++		send_motion(-1, -1);
 +	}
 +}
 +

@@ -58,7 +58,7 @@ func showOverview(_ kind:String) {
 func overviewWindows()->[String] {
     if overlay=="overviewApp" {
         let front=frontID
-        return (stashed+stack).filter{appID($0)==front && windowBox($0) != nil}
+        return (stashed+stack).filter{parkedDesktop($0)==nil && appID($0)==front && windowBox($0) != nil}
     }
     return (stashed.filter(staged.contains)+stack).filter{windowBox($0) != nil}
 }
@@ -71,6 +71,7 @@ private func pick(_ id:String) {
     dirty()
 }
 func overviewChoices() {
+    defer {if overlay=="overview" {overviewDesktops()}}
     if overviewPlaces.isEmpty {
         gpu.text("No Open Windows",width/2,height/2,22,0xffffff,true,center:true)
         return

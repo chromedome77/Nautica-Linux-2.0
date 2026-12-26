@@ -26,6 +26,7 @@ public struct DefaultApp {
     public static func endings(_ key:String)->Set<String> {
         switch key {
         case "text":return ["txt","md"]
+        case "pdf":return ["pdf"]
         case "images":return ["png","jpg","jpeg"]
         case "browser":return ["htm","html"]
         default:return []
@@ -33,9 +34,9 @@ public struct DefaultApp {
     }
     public func selection(outside:Set<String>,quick:Bool,manager:String?)->String {
         if key=="folders" {return manager ?? "finder"}
-        if key=="text" || key=="images" {
+        if key=="text" || key=="pdf" || key=="images" {
             let used=outside.intersection(Self.endings(key))
-            if used.isEmpty {return key=="images" || quick ? "quick":"editor"}
+            if used.isEmpty {return key != "text" || quick ? "quick":"editor"}
             if let choice=choices.first(where:{$0.id==current}),choice.endings != used {return "mixed"}
         }
         return mixed ? "mixed":current

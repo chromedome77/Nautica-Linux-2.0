@@ -144,6 +144,14 @@ def run(stack, seat, scenario=None):
             start("foot","-o","csd.preferred=server","-T","Survey","-w","510x241","sleep","90")
             desk("wait",window="Survey",seconds=6)
             check(["Survey","pane 1"])
+            # Leaving for a different client used to park Native's pointer on the left Dock.
+            desk("move",x=1170,y=100)
+            time.sleep(.65)
+            rest=np.asarray(snap("dock-rest"))[50:755,:90]
+            desk("move",x=640,y=400)
+            time.sleep(.65)
+            away=np.asarray(snap("dock-away"))[50:755,:90]
+            assert np.any(rest!=away,axis=2).sum()<100
             key("F11")
             assert np.array_equal(np.asarray(snap("external-away"))[100:660,160:975],np.asarray(blank)[100:660,160:975])
             key("F11")
@@ -154,6 +162,16 @@ def run(stack, seat, scenario=None):
             key("Return")
             check(["pane 1","Survey"])
             assert not client().get("active")
+            desk("window",window="Survey")
+            check(["Survey","pane 1"])
+            key("ctrl+super+Right")
+            check([])
+            assert client().get("minimized")
+            key("ctrl+super+Left")
+            until=time.monotonic()+5
+            while set(order())!={"Survey","pane 1"}:
+                assert time.monotonic()<until, order()
+                time.sleep(.1)
             desk("window",window="Survey")
             check(["Survey","pane 1"])
             launch("Calculator")
@@ -225,6 +243,8 @@ def run(stack, seat, scenario=None):
         assert second==(a+22,b) and third==(a+44,b),points
         assert mono.getpixel(((a+100)*scale,(b-10)*scale))==(213,214,215)
         assert not ((np.asarray(mono)==(255,96,89)).all(axis=2)).any()
+        custom=switch("GrayAcrylicMonochromeDark #14507F")
+        assert custom.getpixel(((a+100)*scale,(b-10)*scale))==(20,80,127)
         ocean=switch("OceanAcrylicMonochromeDark")
         left,top,right,bottom=ocean.getbbox()
         x,y=(left+right)//2,(top+bottom)//2

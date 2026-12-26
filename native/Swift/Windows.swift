@@ -106,28 +106,43 @@ private func drawClient(_ id:String,_ b:Box,_ radius:Int) {
 }
 func searchBox(_ b:Box,_ field:String,_ hint:String="Search") {
     let active=field==focusField && drawing==page && overlay.isEmpty
-    let edge=field=="files" ? colors.f_rule:colors.s_line
-    let fill=field=="files" ? colors.f_search:colors.s_search
+    let settings=field=="panes"
+    let edge=settings ? colors.keyline:field=="files" ? colors.f_rule:colors.s_line
+    let fill=settings ? colors.field:field=="files" ? colors.f_search:colors.s_search
     gpu.paint(b,fill,6)
     gpu.outline(b,6,active && !resultFocus ? tint:edge.rgb)
     let typing=active && !resultFocus
     if typing {gpu.outline(b.inset(-1),7,tint,0.35)}
     textAreas.append((b.intersection(gpu.clip),drawing,field))
-    symbol("search",b.x+17,b.cy,16,muted)
-    let closable=active && (field=="panes" || compactFrames && ["terminalFind","files","activity"].contains(field))
+    symbol("search",b.x+17,b.cy,16,settings && active ? tint:muted)
+    let populated=(active || (settings && focusField==field)) && !query.isEmpty
+    if settings && !active && !populated {
+        let key=b.child(b.w-36,5,30,19)
+        gpu.paint(key,colors.fill,5)
+        gpu.text("⌘F",key.cx,key.cy,11,muted,center:true,face:.medium)
+    }
+    let closable=active && (settings && populated || compactFrames && ["terminalFind","files","activity"].contains(field))
     let room=max(0,b.w-(closable ? 59:36))
-    let text=active && !query.isEmpty ? gpu.fittedEnd(query,room,13):hint
-    gpu.text(text,b.x+31,b.cy,13,active && !query.isEmpty ? ink:0x88888b,limit:room)
+    let text=populated ? gpu.fittedEnd(query,room,13):hint
+    gpu.text(text,b.x+31,b.cy,13,populated ? ink:settings ? muted:0x88888b,limit:room)
     if typing {
         let x=b.x+31+min(room,query.isEmpty ? 0:gpu.measure(text,13))
         gpu.rect(Box(x,b.cy-8,1,16),tint)
     }
-    button(b){if focusField != field {focusField=field;query="";scroll=0} else {resultFocus=false}}
+    button(b){
+        if focusField==field {resultFocus=false}
+        else if settings {findSettings()}
+        else {focusField=field;query="";scroll=0}
+    }
     if closable {
-        let clear=b.child(b.w-24,3,22,22)
+        let clear=b.child(b.w-25,(b.h-22)/2,22,22)
         gpu.rect(clear.inset(4),muted,7)
         symbol("close",clear.cx,clear.cy,10,colors.s_page.rgb)
-        button(clear){if field=="activity" {_=activityKey(0xff1b)};clearInput()}
+        button(clear){
+            if settings {endSettingsSearch();return}
+            if field=="activity" {_=activityKey(0xff1b)}
+            clearInput()
+        }
     }
 }
 func navigate(_ name:String) {

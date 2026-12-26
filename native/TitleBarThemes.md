@@ -4,6 +4,8 @@ In **System Settings → Appearance**, choose Standard, Acrylic, Classic, Graphi
 
 With **Acrylic** selected, choose **Frame color** below the preview. Gray keeps the original Gray Acrylic look. Ocean, Lagoon, Sage, Honey, Rose and Iris pair the title bar and surrounding frame with matching text, tools and monochrome controls. Each has a light and dark version. Changing colors keeps your shade, transparency, blur and control settings. The Dock follows the color when set to Match Windows. Choose Gray to switch back while keeping your adjustments, or Restore Defaults to reset them too.
 
+The multicolor button next to the frame swatches opens a picker with RGB sliders and a six-digit hex field. Apply sets the color for Native windows and server-drawn frames. Escape cancels. The reset arrow restores the default.
+
 Under **Title bar actions**, drag to reorder, click to hide or show, or restore the original order for the selected app. Secondary actions move into More as the window narrows. Search opens inside supported title bars. Use **Hide controls when viewing images** to reveal the controls at the top of a photo in Preview or Quick Look. Quick Look sends photo edits to Preview for review before saving.
 
 The Swift renderer samples the desktop behind the frame. Content stays opaque. Increasing contrast or reducing transparency uses solid colors. External windows with server decorations follow the selected theme using its opaque palette. Applications with their own integrated title bars and attached sheets retain their controls. In a windowed test session the host controls windows outside the session.

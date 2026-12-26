@@ -98,6 +98,7 @@ private func moduleRows(_ modules:[Widget]=optionalModules+utilityModules)->[Pre
         }
     }
 }
+var barColorOffset=0
 private func extraSections()->[PrefSection] {
     switch pane {
     case "bluetooth":return hostSections()
@@ -178,6 +179,7 @@ private func extraSections()->[PrefSection] {
                          downloadsPreference()]),("",[iconStudioRow()]),
                 ("Desktop & Stage Manager",[prefToggle("Show items on desktop","desktop_icons"),scalar("Icon size","desktop_icon_size",64,32,128," px"),
                                            prefSwitch("Stage Manager",on("stage"),default:false){widgetAction(.stage)}]),
+                ("Virtual Desktops",[prefAction("Switch, move windows or merge desktops","Manage…"){popup("desktops",pointerX-174,pointerY)}]),
                 ("Hot Corners",cornerRows()),
                 ("Apps",[readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}])]
     case "ai":return knowledgeSections()
@@ -188,7 +190,7 @@ private func extraSections()->[PrefSection] {
         return [("",[menuBarLogoRow,background]),
                 ("Show in Menu Bar",barOrder.map(statusRow)+moduleRows(utilityModules)),
                 ("Menu Bar & Control Center",moduleRows(optionalModules)+[prefAction("Preview widgets","Widget Gallery…"){showGallery(.display)}]),
-                ("Clock",clockRows())]
+                ("Menu Bar Appearance",BarStyle().rows),("Clock",clockRows())]
     default:return []
     }
 }
@@ -227,6 +229,7 @@ func extraPane(_ b:Box,_ title:String) {
         else if pane=="menubar" {menuBarPreview(p)}
         var y=offset
         for (heading,rows) in sections {
+            if pane=="menubar" && heading=="Menu Bar Appearance" {barColorOffset=min(maxScroll,y/24)}
             if !heading.isEmpty {gpu.text(heading,p.x+13,p.y+y+12,14,ink,true);y+=headingHeight}
             let group=SettingsGroup(p,rows.count,pitch:pitch,offset:y)
             group.draw()

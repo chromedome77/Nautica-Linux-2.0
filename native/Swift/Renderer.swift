@@ -439,11 +439,24 @@ final class Renderer {
         if photoTexture != 0 {glDeleteTextures(1,&photoTexture);photoTexture=0}
         photoLoader.forget()
     }
+    func loadDocumentPage()->(Int,Int) {
+        var w:Int32=0,h:Int32=0
+        guard let data=load_png("/run/documents/page.png",&w,&h) else {return (0,0)}
+        defer {free(data)}
+        glActiveTexture(GLenum(GL_TEXTURE8));glBindTexture(target,quickTexture)
+        glTexParameteri(target,GLenum(GL_TEXTURE_MIN_FILTER),GL_LINEAR)
+        glTexParameteri(target,GLenum(GL_TEXTURE_MAG_FILTER),GL_LINEAR)
+        glTexImage2D(target,0,GL_RGBA,w,h,0,GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),data)
+        glActiveTexture(GLenum(GL_TEXTURE0))
+        currentQuick = -1;largePhoto=""
+        return (Int(w),Int(h))
+    }
     private func receivePhotos() {
         photoFrame+=1
         for item in photoLoader.take() {
             guard let data=item.bytes,item.width>0,item.height>0 else {emptyPhotos.insert(item.path);continue}
             if item.large {
+                if overlay=="document" {continue}
                 glActiveTexture(GLenum(GL_TEXTURE8));glBindTexture(target,quickTexture)
                 glTexParameteri(target,GLenum(GL_TEXTURE_MIN_FILTER),GL_LINEAR)
                 glTexParameteri(target,GLenum(GL_TEXTURE_MAG_FILTER),GL_LINEAR)
@@ -536,7 +549,7 @@ final class Renderer {
         receivePhotos()
         visibleThumbnails.removeAll(keepingCapacity:true)
         receiveLocalImages()
-        if let item=previewDecoder.take() {
+        if let item=previewDecoder.take(),overlay != "document" {
             if let bytes=item.bytes {
                 glActiveTexture(GLenum(GL_TEXTURE8))
                 glBindTexture(target,quickTexture)
@@ -1043,7 +1056,8 @@ extension Renderer {
     /// All windows side by side. They are drawn live, as everywhere, and only their primitives are moved.
     func drawOverview() {
         let now=frame_time(),animate = !on("reduceMotion") && !on("lowPower")
-        let ids=overviewWindows()+overviewOutside(),area=desktopWork.inset(34)
+        let ids=overviewWindows()+overviewOutside(),base=desktopWork.inset(34)
+        let area=overlay=="overview" ? base.child(0,42,base.w,max(1,base.h-42)):base
         let boxes=ids.map{windowBox($0) ?? outsideBox($0)},layout=OverviewLayout(boxes,in:area)
         let first=shownPlaces==nil
         if first {overviewBegan=now;overviewFrom=[:];departing.removeAll()}

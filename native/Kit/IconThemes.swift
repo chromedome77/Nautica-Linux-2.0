@@ -118,16 +118,24 @@ public enum IconRole:String,CaseIterable,Sendable {
     /// The inspector keeps the current choice visible, including a picture borrowed from another role.
     public func thumbnails(current:String)->[String] {
         let first=Array(artwork.prefix(5))
-        return first.contains(current) || current.hasPrefix("mark:") ? first:Array(first.prefix(4))+[current]
+        return first.contains(current) || current.hasPrefix("mark:") || current.hasPrefix("letter:") || current.hasPrefix("stamp:") ? first:Array(first.prefix(4))+[current]
     }
     /// Every picture an icon can wear.
     public static let library:[String]=(metalFolders+finderFaces+cubeMarks+extensionShapes.dropFirst()).map{$0.name}+allCases.flatMap{$0.standardArtwork}+LetterSet.allCases.map{$0.download}
     private static let known=Set(library)
     public static func artwork(named name:String,for role:IconRole)->String? {
+        if letterSource(name) != nil {return name}
+        if name.hasPrefix("stamp:"),finderMark(String(name.dropFirst(6))) != nil {return name}
         if role == .finder,name.hasPrefix("mark:") {return finderMark(String(name.dropFirst(5)))}
         // Earlier versions stored the name of a set.
         if let pack=IconPack(rawValue:name) {return inSets.contains(role) ? pack.asset(role):nil}
         return known.contains(name) || ArtworkKind.icon.accepts(name) ? name:nil
+    }
+    static func letterSource(_ name:String)->(LetterSet,IconRole)? {
+        guard name.hasPrefix("letter:") else {return nil}
+        let parts=name.split(separator:":",omittingEmptySubsequences:false)
+        guard parts.count==3,let style=LetterSet(rawValue:String(parts[1])),let role=IconRole(rawValue:String(parts[2])) else {return nil}
+        return (style,role)
     }
     public static func finderMark(_ text:String)->String? {
         guard text.utf8.count<=32,text.count==1,let first=text.unicodeScalars.first,
@@ -292,8 +300,14 @@ public struct IconSelection:Equatable,Sendable {
     }
     public func face(_ role:IconRole,system:IconPack)->IconFace {
         let name=asset(role,system:system),finish=finish(role)
-        if role == .finder,let symbol=finderSymbol {
-            return IconFace(asset:name,finish:finish,mark:(letters ?? .paper).mark(role,symbol:symbol))
+        if name.hasPrefix("mark:") || name.hasPrefix("stamp:") {
+            return IconFace(asset:name,finish:finish,mark:(letters ?? .paper).mark(.finder,symbol:String(name.dropFirst(name.hasPrefix("stamp:") ? 6:5))))
+        }
+        if let (set,source)=IconRole.letterSource(name) {
+            if let art=set.asset(source),[finish.light,finish.dark].compactMap({$0}).allSatisfy({$0.tint=="none" && $0.background=="none"}) {
+                return IconFace(asset:art,finish:finish)
+            }
+            return IconFace(asset:name,finish:finish,mark:set.mark(source))
         }
         if let letters,overrides[role]==nil,IconRole.apps.contains(role) {
             if let art=letters.asset(role),[finish.light,finish.dark].compactMap({$0}).allSatisfy({$0.tint=="none" && $0.background=="none"}) {
@@ -302,6 +316,15 @@ public struct IconSelection:Equatable,Sendable {
             return IconFace(asset:name,finish:finish,mark:letters.mark(role))
         }
         return IconFace(asset:name,finish:finish)
+    }
+    public mutating func copyIcon(from source:IconRole,to target:IconRole,system:IconPack) {
+        guard source != target else {return}
+        let finish=finish(source)
+        if source == .finder,let mark=finderSymbol {overrides[target]="stamp:"+mark}
+        else if let letters,overrides[source]==nil,IconRole.apps.contains(source) {
+            overrides[target]="letter:"+letters.rawValue+":"+source.rawValue
+        } else {overrides[target]=asset(source,system:system)}
+        finishes[target]=finish
     }
     public func fallback(process:String,name:String)->IconFace? {
         guard let letters else {return nil}

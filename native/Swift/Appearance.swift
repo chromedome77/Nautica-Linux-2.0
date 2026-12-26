@@ -52,7 +52,8 @@ private func frameColors(_ selected:String)->PrefRow {
     {r in
         gpu.text("Frame color",r.x+13,r.cy,13,ink)
         let choices=TitleBarTheme.acrylics
-        let pitch=min(47,(r.w-176)/choices.count),start=r.right-12-pitch*choices.count
+        let pitch=min(47,(r.w-184)/(choices.count+1)),start=r.right-8-pitch*(choices.count+1)
+        frameColorWell(Box(start+choices.count*pitch,r.cy-19,pitch,38),selected.hasPrefix("#"))
         var label=selected
         for (i,theme) in choices.enumerated() {
             let cell=Box(start+i*pitch,r.cy-19,pitch,38)

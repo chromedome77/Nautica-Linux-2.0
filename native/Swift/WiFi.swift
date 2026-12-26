@@ -108,6 +108,21 @@ func wifiRowMenu()->[MenuItem]? {
 
 // MARK: System Settings
 
+private func wifiTitle(_ label:WifiLabel,_ x:Int,_ y:Int,_ width:Int,_ fg:Int,active:Bool=false) {
+    let face:Typeface=active ? .semibold:.regular
+    let size=label.name.count==1 && TextCluster.isEmoji(label.name.first!) ? (active ? 20:17):active ? 14:13
+    let badge=label.suffix.isEmpty ? 0:gpu.measure(label.suffix,11,face:.medium)+14
+    guard badge>0,width>=badge+36 else {
+        let raw=label.name+(badge>0 ? " ("+label.suffix+")":"")
+        gpu.text(gpu.fitted(raw,width,size,face:face),x,y,size,fg,limit:max(0,width),face:face)
+        return
+    }
+    let title=gpu.fitted(label.name,width-badge-9,size,face:face)
+    gpu.text(title,x,y,size,fg,face:face)
+    let chip=Box(x+gpu.measure(title,size,face:face)+9,y-9,badge,18)
+    gpu.rect(chip,fg,6,0.10)
+    gpu.text(label.suffix,chip.cx,chip.cy,11,fg,center:true,face:.medium)
+}
 private func tail(_ r:Box,locked:Bool,_ point:AccessPoint?,_ id:String) {
     if locked {symbol("lock-solid",r.right-80,r.cy,15,ink)}
     symbol(fan(point),r.right-57,r.cy,16,ink)
@@ -122,7 +137,7 @@ private func networkRow(_ r:Box,_ title:String,_ id:String,locked:Bool,_ point:A
     let edge=r.right-(showAuto ? 217:100)
     if saved?.connected==true {symbol("check-heavy",r.x+24,r.cy,13,0x0a7aff)}
     let textX=r.x+(saved==nil ? 15:40)
-    gpu.text(gpu.fitted(title,edge-textX-(over ? 86:10),13),textX,r.cy,13,ink)
+    wifiTitle(WifiLabel(title),textX,r.cy,edge-textX-(over ? 86:10),ink)
     if busy==id && networkBusy {spinner(edge-8,r.cy)}
     else if over,let go=joins {smallButton(Box(edge-74,r.cy-11,74,22),"Connect",primary:network?.wifi==nil,go)}
     if let s=saved,showAuto {
@@ -151,8 +166,9 @@ func wifiGroups(_ data:NetworkReport?)->[ListGroup] {
             let disc=Box(r.x+14,r.cy-18,36,36)
             gpu.rect(disc,0x0a7aff,18)
             symbol("wifi",disc.cx,disc.cy,23,0xffffff)
-            gpu.text(gpu.fitted(now.name,r.w-215,14,face:.semibold),r.x+62,r.cy-10,14,ink,face:.semibold)
-            let status=[now["state"],now["band"],now["security"]].filter{!$0.isEmpty}.joined(separator:"  ·  ")
+            let label=WifiLabel(now.name)
+            wifiTitle(label,r.x+62,r.cy-11,r.w-215,ink,active:true)
+            let status=label.status(now)
             networkStatus(gpu.fitted(status,r.w-230,12),r.x+63,r.cy+11,online:now.connected)
             if now["locked"]=="yes" {symbol("lock-solid",r.right-135,r.cy,15,ink)}
             if let ap=n.signal(now) {symbol(fan(ap),r.right-111,r.cy,17,ink)}
@@ -218,7 +234,7 @@ func wifiPanel(_ left:Int,_ top:Int) {
             }
             gpu.rect(disc,active ? 0x0a7aff:fg,13,active ? 1:0.11)
             symbol("wifi",disc.cx,disc.cy,17,active ? 0xffffff:fg)
-            gpu.text(gpu.fitted(title,r.w-115,13,face:active ? .semibold:.regular),r.x+49,r.cy,13,fg,face:active ? .semibold:.regular)
+            wifiTitle(WifiLabel(title),r.x+49,r.cy,r.w-115,fg,active:active)
             if busy==id && networkBusy {spinner(r.right-48,r.cy)}
             else if locked {symbol("lock-solid",r.right-48,r.cy,14,fg)}
             if let point=point {
@@ -417,7 +433,7 @@ private func advancedSheet(_ area:Box) {
     for (i,s) in saved.dropFirst(sheetScroll).prefix(rows).enumerated() {
         let r=list.child(0,i*36,list.w,36)
         if i>0 {gpu.rect(r.child(10,0,r.w-20,1),stroke)}
-        gpu.text(gpu.fitted(s.name,r.w-170,13),r.x+10,r.cy,13,ink)
+        wifiTitle(WifiLabel(s.name),r.x+10,r.cy,r.w-170,ink)
         if s["auto"]=="yes" {rightText("Auto-Join",r.right-66,r.cy,90)}
         if s["locked"]=="yes" {symbol("lock-solid",r.right-49,r.cy,15,ink)}
         let dots=Box(r.right-34,r.cy-11,22,22)

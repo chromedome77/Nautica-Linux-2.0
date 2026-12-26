@@ -71,6 +71,7 @@ private func go(_ by:Int) {
     show()
 }
 func iconLift() {
+    finishIconDrag()
     guard sliding else {return}
     sliding=false;record()
 }
@@ -133,6 +134,7 @@ private func removeLook(_ name:String) {
 // MARK: Keys and menus
 
 func iconPreviewKey(_ key:Int32,_ code:Int32)->Bool {
+    if key==0xff0d && !finding && !forAll {openIconLibrary();return true}
     if key==0xff1b && (finding || !roleQuery.isEmpty) {
         filterRoles("");finding=false;return true
     }
@@ -166,7 +168,7 @@ func iconShortcut(_ key:Int32,_ shift:Bool)->Bool {
     guard page=="iconpreview",overlay.isEmpty,pending==nil else {return false}
     switch key {
     case 102:findRole()
-    case 108:openLibrary()
+    case 108:openIconLibrary()
     case 118 where finding:filterRoles(roleQuery+pasteboard)
     case 99,120:
         guard finding else {return false}
@@ -206,7 +208,7 @@ func iconOverlay(_ name:String)->Bool {
     case "View":
         rows=[MenuItem("Apps","⌘1",checked:!showFiles){switchTab(false)},MenuItem("Folders & Files","⌘2",checked:showFiles){switchTab(true)},.divider,
               MenuItem("Find in Grid…","⌘F",action:findRole),
-              MenuItem("Icon Library…","⌘L",enabled:!forAll && !roles.isEmpty,action:openLibrary),
+              MenuItem("Icon Library…","⌘L",enabled:!forAll && !roles.isEmpty,action:openIconLibrary),
               MenuItem("Preview on Desktop",enabled:changed,checked:sample){sample.toggle();refreshIconStyle();dirty()}]
     default:return false
     }
@@ -304,6 +306,46 @@ private func sidebar(_ l:IconStudioLayout) {
     gpu.text(gpu.fitted(auth.reason,side.w-24,11),side.cx,foot+151,11,muted,center:true)
 }
 
+private var iconSlots=[(Box,IconRole)]()
+private var heldIcon:(source:IconRole,x:Int,y:Int,moved:Bool)?
+private var previousPick:(IconRole,Double)?
+private func iconSlot(_ cell:Box,_ role:IconRole)->Bool {
+    if drawing==page {iconSlots.append((cell.intersection(gpu.clip),role))}
+    return button(cell) {
+        heldIcon=(role,pointerX,pointerY,false)
+        slide={_ in
+            guard let held=heldIcon else {return}
+            if abs(held.x-pointerX)+abs(held.y-pointerY)>=6 {heldIcon?.moved=true}
+        }
+    }
+}
+private func destination()->(Box,IconRole)? {
+    if let slot=iconSlots.last(where:{$0.0.has(pointerX,pointerY)}) {return slot}
+    return !forAll && iconBin.has(pointerX,pointerY) ? (iconBin,selectedRole):nil
+}
+func drawIconDrag() {
+    guard let held=heldIcon,held.moved else {return}
+    if let (cell,role)=destination(),role != held.source {gpu.outline(cell.inset(1),9,tint);gpu.outline(cell.inset(2),9,tint)}
+    face(held.source,pointerX+12,pointerY+12,48,draft)
+}
+func cancelIconDrag()->Bool {
+    guard heldIcon != nil else {return false}
+    heldIcon=nil;slide=nil;dirty();return true
+}
+private func finishIconDrag() {
+    guard let held=heldIcon else {return}
+    heldIcon=nil
+    guard page=="iconpreview",overlay.isEmpty,let (_,target)=destination() else {dirty();return}
+    if IconRole.files.contains(target) != showFiles {switchTab(!showFiles)}
+    pick(target)
+    if held.moved && target != held.source {
+        edit{draft.copyIcon(from:held.source,to:target,system:systemIcons)}
+        previousPick=nil
+    } else if !held.moved {
+        if let last=previousPick,last.0==target,frame_time()-last.1<doubleClickTime {openIconLibrary();previousPick=nil}
+        else {previousPick=(target,frame_time())}
+    }
+}
 private func grid(_ l:IconStudioLayout) {
     let matches=roles
     gridLimit=l.overflow(matches.count);gridOffset=min(gridLimit,max(0,gridOffset))
@@ -316,7 +358,7 @@ private func grid(_ l:IconStudioLayout) {
             let cell=l.cell(i,scroll:gridOffset)
             if cell.bottom<l.grid.y {continue}
             if cell.y>l.grid.bottom {break}
-            let on=role==selectedRole && !forAll,over=button(cell){pick(role)}
+            let on=role==selectedRole && !forAll,over=iconSlot(cell,role)
             if on || over {gpu.rect(cell,on ? tint:ink,9,on ? 0.13:0.05)}
             if on {gpu.outline(cell,9,tint,0.8)}
             face(role,cell.cx,cell.y+46,64,draft)
@@ -342,7 +384,7 @@ private func dockStrip(_ l:IconStudioLayout) {
     defer {gpu.iconSurface=nil}
     for (i,role) in shown.enumerated() {
         let spot=plate.child(Metric.dockPad-Metric.dockGap/2+i*pitch,Metric.dockPad,size+Metric.dockGap,size)
-        button(spot){if IconRole.files.contains(role) != showFiles {switchTab(!showFiles)};pick(role)}
+        _=iconSlot(spot,role)
         face(role,spot.cx,spot.cy,size,draft)
     }
 }
@@ -360,11 +402,12 @@ private func inspector(_ l:IconStudioLayout) {
         } else {
             let bin=Box(x,y+4,w,96)
             iconBin=bin.intersection(l.page)
+            button(bin,openIconLibrary)
             gpu.outline(bin,10,tint,0.44)
             face(role,p.cx,y+52,84,draft)
         }
         gpu.text(forAll ? "All Apps":gpu.fitted(role.title,w,15,face:.bold),p.cx,y+112,15,ink,center:true,face:.bold)
-        gpu.text(forAll ? "Icons with a style of their own keep it":"Drop a PNG above to replace",p.cx,y+131,11,muted,center:true)
+        gpu.text(forAll ? "Icons with a style of their own keep it":"Choose an icon or drop a PNG here",p.cx,y+131,11,muted,center:true)
         y+=146
         segments(Box(x,y,w,26),["This Icon","All Apps"],forAll ? 1:0,enabled:!showFiles){forAll=$0==1;dirty()}
         y+=40
@@ -397,7 +440,7 @@ private func inspector(_ l:IconStudioLayout) {
                 thumbnail(name,b.cx,b.cy,27)
             }
             let more=Box(x+w-34,y,34,34)
-            if button(more,openLibrary) {gpu.rect(more,ink,7,0.06)}
+            if button(more,openIconLibrary) {gpu.rect(more,ink,7,0.06)}
             gpu.outline(more,7,ink,0.16);symbol("fine-dots",more.cx,more.cy,16,ink)
             y+=48
         }
@@ -454,17 +497,21 @@ func iconPreview(_ b:Box) {
         gpu.text("Enlarge this window to change icons.",b.cx,b.cy,14,ink,center:true)
         return
     }
+    if drawing==page {iconSlots.removeAll(keepingCapacity:true)}
     sidebar(l)
     grid(l)
     dockStrip(l)
     inspector(l)
     // Drawn last, so that nothing which is scrolled shows over them.
     if !compactFrames {gpu.text("Icon Studio",b.x+86,b.y+26,14,ink,face:.semibold)}
+    if compactFrames && !showFiles && selectedRole != .finder {
+        smallButton(l.sidebar.child(14,13,145,26),"Change Finder Icon…"){pick(.finder);openIconLibrary()}
+    }
     let active=finding && drawing==page && overlay.isEmpty
     button(l.search){finding=true;dirty()}
     studioSearch(l.search,roleQuery,showFiles ? "Find a folder or file":"Find an app",active,findRole)
     segments(l.tabs,["Apps","Folders & Files"],showFiles ? 1:0){switchTab($0==1)}
-    smallButton(l.inspector.child(16,13,132,26),"Icon Library…",enabled:!forAll && !roles.isEmpty,openLibrary)
+    smallButton(l.inspector.child(16,13,132,26),"All Icons…",enabled:!forAll && !roles.isEmpty,openIconLibrary)
     for (i,name) in ["fine-undo","fine-redo"].enumerated() {
         let spot=Box(l.inspector.right-76+i*32,b.y+12,28,28),live=i==0 ? position>0:position+1<steps.count
         if live,button(spot,{go(i==0 ? -1:1)}) {gpu.paint(spot,colors.fill,6)}
@@ -484,7 +531,12 @@ func iconPreview(_ b:Box) {
 // MARK: Icon Library
 
 private var collection=IconCollection.all,libraryQuery="",highlighted:Int?
-private var pictures:[String] {collection.pictures(matching:libraryQuery,favorites:favoriteIcons)}
+private var pictures:[String] {
+    let results=collection.pictures(matching:libraryQuery,favorites:favoriteIcons)
+    guard selectedRole == .finder,collection == .all,libraryQuery.isEmpty else {return results}
+    let first=Array(IconRole.finder.artwork.prefix(6))
+    return first+results.filter{!first.contains($0)}
+}
 
 /// A contrasting surface for transparent black artwork in the picker only.
 private func thumbnail(_ name:String,_ x:Int,_ y:Int,_ size:Int) {
@@ -502,7 +554,7 @@ private func choosePicture(_ name:String) {
     overlay="";finding=false
     edit{draft.overrides[selectedRole]=draft.letters==nil && name==draft.usual(selectedRole,system:systemIcons) ? nil:name}
 }
-private func openLibrary() {
+func openIconLibrary() {
     guard !forAll,!roles.isEmpty else {return}
     finding=false
     collection = selectedRole == .downloads ? .files:.all
@@ -613,12 +665,14 @@ private func library() {
 
 private var iconBin=Box(0,0,0,0)
 func iconArtworkDrop(_ drag:FileDrag)->DropArea? {
-    guard !forAll,!roles.isEmpty,let frame=windowBox("iconpreview") else {return nil}
+    guard let frame=windowBox("iconpreview") else {return nil}
     let layout=IconStudioLayout(clientWindow("iconpreview",frame))
     var bin=iconBin,role=selectedRole
     if layout.grid.has(pointerX,pointerY),let i=roles.indices.first(where:{layout.cell($0,scroll:gridOffset).has(pointerX,pointerY)}) {
         bin=layout.cell(i,scroll:gridOffset).intersection(layout.grid);role=roles[i]
-    }
+    } else if layout.dock.has(pointerX,pointerY),let hit=destination() {
+        (bin,role)=hit
+    } else if forAll || roles.isEmpty {return nil}
     return artworkDrop(drag,bin,"iconpreview",.icon){id,_ in
         openPage("iconpreview");pick(role);choosePicture(id)
     }

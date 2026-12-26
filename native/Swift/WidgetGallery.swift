@@ -155,6 +155,7 @@ func utilityBar(_ title:String,_ b:Box)->Bool {
     guard let widget=Widget(rawValue:title),visibleModules.contains(widget) else {return false}
     let selected=overlay=="widget" && activeWidget==widget
     if selected {gpu.rect(Box(b.x,b.cy-12,b.w,25),barInk,5,barInk==0xffffff ? 0.26:0.14)}
+    if barPicture(title,b) {button(b){openWidget(widget,b.x)};return true}
     if widget == .battery {
         batteryLabel(b,powerLevel ?? -1,on("lowPower"),powerStatus=="Charging",barInk)
     } else if widget == .weather {

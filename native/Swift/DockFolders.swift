@@ -90,8 +90,11 @@ func folderPinDrop(_ paths:[String])->DropArea? {
 }
 func drawDockFolder(_ path:String,_ r:Box) {
     if entry(path)?.stack==true,let keys=sortedItems[path],!keys.isEmpty {
-        let step=max(1,r.w/16)
-        for (i,key) in keys.prefix(3).enumerated().reversed() {fileIcon(key,r.cx,r.cy+step-i*step*2,r.w-2*step-i*step)}
+        let step=max(1,r.w/15)
+        for (i,key) in keys.prefix(3).enumerated().reversed() {
+            let shift=(1-i)*step,side=max(1,r.w-2*step-i*step)
+            fileIcon(key,r.cx+(dockEdge == .left ? -shift:dockEdge == .right ? shift:0),r.cy+(dockEdge == .bottom ? shift:0),side)
+        }
     } else {itemIcon(folderKey(path),path=="Downloads" ? "downloads":"folder",r.cx,r.cy,r.w)}
 }
 var stackPath="",stackAnchor=Box(0,0,0,0)

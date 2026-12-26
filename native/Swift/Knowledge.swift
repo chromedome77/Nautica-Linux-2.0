@@ -121,13 +121,14 @@ var paneAskTool:TitleTool? {
     return tool
 }
 func drawPaneAI(_ hit:Box,_ over:Bool,_ alpha:Float) {
-    let pill=compactFrames ? Box(hit.cx-13,hit.cy-10,26,20):Box(hit.cx-19,hit.cy-12,38,24)
+    let radius=compactFrames ? 11:14
+    let circle=Box(hit.cx-radius,hit.cy-radius,2*radius,2*radius)
     let hover=over && page=="settings" && outsideFront==nil && !asking && overlay.isEmpty
-    gpu.rect(pill,hover ? 0x005bbf:0x0867d9,pill.h/2,alpha)
-    gpu.text("AI",pill.cx,pill.cy,compactFrames ? 11:12,0xffffff,center:true,alpha:alpha,face:.bold)
+    gpu.rect(circle,hover ? 0x005bbf:0x0867d9,radius,alpha)
+    gpu.text("AI",circle.cx,circle.cy,compactFrames ? 11:12,0xffffff,center:true,alpha:alpha,face:.bold)
     if hover && !pointerDown {
         let text="Ask Nautica AI",w=gpu.measure(text,12,face:.medium)+18
-        settingsBadge(text,compactFrames ? Box(pill.right-w,hit.bottom+6,w,25):Box(pill.x-w-8,pill.cy-12,w,25))
+        settingsBadge(text,compactFrames ? Box(circle.right-w,hit.bottom+6,w,25):Box(circle.x-w-8,circle.cy-12,w,25))
     }
 }
 /// Search: a question goes to Nautica AI. It comes first when nothing else fits or when it reads like a question.

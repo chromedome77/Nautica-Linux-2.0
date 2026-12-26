@@ -11,7 +11,7 @@ func frontTick() {
     let work=desktopWork
     let needed=(dockEdge == .bottom ? "":dockEdge == .left ? "L":"R")+String(max(0,full.w-work.w+full.bottom-work.bottom))
     let theme=titleTheme?.frame(dark:dark,contrast:on("contrast"),controls:windowControls) ?? colors.frameTheme(contrast:on("contrast"))
-    let frame=(theme, prefs["clickDelay"] ?? "460")
+    let frame=(theme+(titleTheme?.customTint.map{" "+$0} ?? ""),prefs["clickDelay"] ?? "460")
     if frame != sentFrame && !pointerDown && sendSetting("front","frame \(frame.0) \(frame.1);") {sentFrame=frame}
     if needed != room && !pointerDown && sendSetting("front","room \(needed);") {room=needed}
     guard summoned && overlay != "spotlight" && overlay != "apps" && !asking && !capturing else {return}
@@ -42,6 +42,8 @@ func receiveFront() {
     }
     // Only while another app is in front. Native's own keys for these never leave it.
     switch row[0] {
+    case "deskleft","deskright","carryleft","carryright":
+        stepDesktop(row[0].hasSuffix("left") ? -1:1,moving:row[0].hasPrefix("carry"));return
     case "hide":if let app=outsideFront?.owner {hideApp(app)};return
     case "hideothers":if let front=outsideFront {hideOthers();showOutside(front.owner)};return
     case "quit":if let app=outsideFront?.owner {quitApp(app)};return

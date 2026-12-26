@@ -29,7 +29,7 @@ func titleEditor() {
     let tools=customizing=="preview" ? Array(previewTitleTools(sample:true).reversed()):windowHeader(customizing).tools
     let labels=tools.map{$0.label}
     var order=TitleToolOrder(labels,saved:prefs[key])
-    let pitch=31
+    let pitch=min(31,250/max(1,labels.count))
     for (i,name) in order.names.enumerated() {
         let r=panel.child(7,7+i*pitch,panel.w-14,pitch)
         guard let tool=tools.first(where:{$0.label==name}) else {continue}
@@ -42,7 +42,7 @@ func titleEditor() {
             }
         }
         if held==name || over {gpu.rect(r,0x0867d9,7,held==name ? 0.22:0.09)}
-        let check=r.child(9,8,15,15)
+        let check=r.child(9,(pitch-15)/2,15,15)
         if hidden {gpu.outline(check,4,muted)} else {gpu.rect(check,0x0867d9,4);symbol("check",check.cx,check.cy,12,0xffffff)}
         button(check.inset(-6)){
             if hidden {order.hidden.remove(name)} else {order.hidden.insert(name)}

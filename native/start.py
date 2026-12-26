@@ -46,7 +46,7 @@ def main():
     import network_service
     import system_service
     import hardware_service, recorder_service
-    import assistant_service, app_service, processes, media_service, camera_service, photo_service, sound_service, lock_service, front_service, clipboard_service, knowledge_service, windows_service, pax_service, variants_service, pilot_service
+    import document_service, assistant_service, app_service, processes, media_service, camera_service, photo_service, sound_service, lock_service, front_service, clipboard_service, knowledge_service, windows_service, pax_service, variants_service, pilot_service
     from knowledge import Store
     from settings_channel import channel
     import ai_studio, github_service
@@ -77,6 +77,7 @@ def main():
             ("knowledge",knowledge_service.Controller(studio.store,studio.trap)),
             ("windows",windows_service.Controller()),
             ("variants",other),
+            ("documents",document_service.Controller(other)),
             ("pilot",pilot_service.Controller()),
             ("system",system_service.Controller()),
             ("hardware",hardware_service.Controller()),

@@ -25,6 +25,7 @@ private func isFile(_ key:String)->Bool {(key.hasPrefix("local:") || isOtherFile
 /// Whether opening this file leaves Native.
 func goesOutside(_ key:String)->Bool {isFile(key) && (!canPreview(key) || hasAssociation(ending(key)) || outsideEndings.contains(ending(key)))}
 private func openHere(_ key:String) {
+    if NativeVolume.paper(key) {openPaper(key);return}
     if isOtherFile(key) {fetchOther(key,open:!on("quickText"))}
     else if NativeVolume.image(key) || on("quickText") {quickLook(key)}
     else {editDocument(key)}
@@ -36,7 +37,7 @@ func openWithItems(_ key:String)->[MenuItem] {
     func rows(_ always:Bool)->[MenuItem] {
         var rows=[MenuItem]()
         if here {
-            rows=[MenuItem(NativeVolume.image(key) || on("quickText") ? "Quick Look":"TextEdit (Native)",checked:!out){
+            rows=[MenuItem(NativeVolume.paper(key) ? "Document Viewer":NativeVolume.image(key) || on("quickText") ? "Quick Look":"TextEdit (Native)",checked:!out){
                 if always {
                     let ext=ending(key)
                     if hasAssociation(ext) {applicationRequest("default","."+ext+"\treset")}
@@ -78,6 +79,7 @@ func itemTitle(_ key:String)->String {
     return key
 }
 func canPreview(_ key:String)->Bool {
+    if isFile(key) && NativeVolume.paper(key) {return foreignKind(key) != "Alias" && (itemInfo[key]?.bytes ?? 0)<=48<<20}
     if isOtherFile(key) {
         // As much as the host brings here: TEXT and PICTURE in variants_service.py.
         let bytes=itemInfo[key]?.bytes ?? 0
@@ -206,7 +208,7 @@ func enterFolder(_ key:String) {
     if !isOther(key) {lastOpened[key]=time(nil)}
     if isExtension(key) {openExtension(String(key.dropFirst(6)));return}
     if goesOutside(key) {openForeign(key);return}
-    if localPhotos[key] != nil || imageID(key) != nil || (canPreview(key) && on("quickText")) {quickLook(key);return}
+    if localPhotos[key] != nil || imageID(key) != nil || (canPreview(key) && (on("quickText") || NativeVolume.paper(key))) {quickLook(key);return}
     if key.hasPrefix("app:") {
         if let view=apps.first(where:{$0.id==String(key.dropFirst(4))}) { select(view) }
     } else if key.hasPrefix("group:") {navigate(String(key.dropFirst(6)))}
@@ -253,7 +255,9 @@ func fileAction(_ label:String,_ key:String) {
     }
 }
 func quickLook(_ key:String) {
+    if NativeVolume.paper(key) && canPreview(key) {openPaper(key);return}
     if isOtherFile(key),otherText(key)==nil,otherPicture(key)==nil {fetchOther(key,open:false);return}
+    if htmlName(key) {editDocument(key);return}
     if overlay != "quick" {quickWhole=true}
     if localPhotos[key] != nil || imageID(key) != nil {quickKey=key;overlay="quick";dirty();return}
     guard let text=documentText(key) else {complain("No text preview available.");return}
@@ -268,19 +272,17 @@ func quickLook(_ key:String) {
     }
     overlay="quick";dirty()
 }
-private var opensInPreview:Bool {compactFrames && !isOtherFile(quickKey) && quickKey.hasPrefix("local:") && localPhotos[quickKey] != nil}
+private var opensInPreview:Bool { !isOtherFile(quickKey) && quickKey.hasPrefix("local:") && localPhotos[quickKey] != nil}
 func openPreviewItem() {
     overlay=""
-    if opensInPreview {previewFile(photoPath(quickKey));return}
-    if isOtherFile(quickKey) && localPhotos[quickKey] != nil {navigate(NativeVolume.parent(String(quickKey.dropFirst(6))));return}
-    if localPhotos[quickKey] != nil {navigate(NativeVolume.parent(photoPath(quickKey)));return}
+    if localPhotos[quickKey] != nil {editImage(quickKey,.edit);return}
     if let i=imageID(quickKey) {pickedPhoto=i;album=artwork[i].group;openPage("pictures")}
     else {editDocument(quickKey)}
 }
 /// How far the Quick Look panel was dragged from the middle of the screen. It stays there for the next file.
 private var quickShift=(x:0,y:0),quickWhole=false
 /// The panel's frame. Its bar always stays within reach, also after the screen has become smaller.
-private func quickFrame(_ w:Int,_ h:Int)->Box {
+func quickFrame(_ w:Int,_ h:Int)->Box {
     let x=(width-w)/2,y=(height-h)/2,reach=160,bar=DiminutiveTitleBar.height
     // Opened anew, it is all on the screen, wherever it was pushed before.
     if quickWhole {
@@ -290,7 +292,7 @@ private func quickFrame(_ w:Int,_ h:Int)->Box {
     return Box(max(reach-w,min(width-reach,x+quickShift.x)),max(min(y,Metric.barHeight),min(height-bar,y+quickShift.y)),w,h)
 }
 /// Keep the whole panel as the reference even when only the title can drag.
-private func quickGrab(_ b:Box) {
+func quickGrab(_ b:Box) {
     button(compactFrames ? b.child(0,0,b.w,DiminutiveTitleBar.height):b){
         let x0=pointerX-b.x,y0=pointerY-b.y
         slide={_ in
@@ -303,7 +305,7 @@ private func quickGrab(_ b:Box) {
 func quickView() {
     let image=imageID(quickKey) ?? localPhotos[quickKey]
     let b=image==nil ? quickFrame(min(width-40,680),min(height-68,510)):quickFrame(min(width-62,920),min(height-78,656))
-    let label=image==nil ? "Open in TextEdit":opensInPreview ? "Open with Preview":localPhotos[quickKey] != nil ? "Show in Finder":"Open in Pictures"
+    let label=image==nil ? "Open in TextEdit":opensInPreview ? "Edit Image":localPhotos[quickKey] != nil ? "Edit a Copy":"Open in Pictures"
     titleShadow(b,DiminutiveTitleBar.corner)
     if let image,borderless {
         gpu.paint(b,colors.pane,DiminutiveTitleBar.corner)
@@ -312,15 +314,15 @@ func quickView() {
     }
     quickGrab(b)
     var tools=[TitleTool]()
+    if image != nil && localPhotos[quickKey] != nil {
+        tools.append(TitleTool("pk-fine-look-turn","Rotate Left"){_ in editImage(quickKey,.rotate)})
+        tools.append(TitleTool("pk-fine-look-edit","Adjust Image"){_ in editImage(quickKey,.edit)})
+    }
     if compactFrames {
         if image != nil {tools.append(TitleTool("pk-screen","Borderless",selected:borderless){_ in toggleBorderless()})}
         tools.append(TitleTool("pk-fine-look-share","Share"){r in titlePopup(r,[
             MenuItem("Copy Name"){pasteboard=itemTitle(quickKey)},
             MenuItem("Copy Path",enabled:quickKey.hasPrefix("local:")){pasteboard=photoPath(quickKey)}])})
-        if opensInPreview {
-            tools.append(TitleTool("pk-fine-look-turn","Rotate Left"){_ in previewFile(photoPath(quickKey),tool:.rotate)})
-            tools.append(TitleTool("pk-fine-look-edit","Markup"){_ in previewFile(photoPath(quickKey),tool:.edit)})
-        }
         tools.append(TitleTool("pk-ring-info","Get Info"){_ in inspect(quickKey)})
     }
     if let theme=titleTheme,borderless,image != nil {

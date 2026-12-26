@@ -167,7 +167,8 @@ void pointer_shape(const char *name) {
 }
 static void entered(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y) {
     entered_with=serial; pointing=p;
-    show_pointer();
+    if (pointer_hidden) wl_pointer_set_cursor(pointing,serial,NULL,0,0);
+    else show_pointer();
     motion(d,p,0,x,y);
 }
 static void out(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) { input(1,-1,-1); }
@@ -416,7 +417,7 @@ void present(void) {
     }
 }
 int wait_for_events(void) {
-    static int recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, system_info=-1, patches=-1, github=-1, insights=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
+    static int recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, system_info=-1, patches=-1, documents=-1, github=-1, insights=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
     if (forecast==-2) {
         forecast=inotify_init1(IN_CLOEXEC|IN_NONBLOCK);
         if (forecast>=0) {
@@ -429,6 +430,7 @@ int wait_for_events(void) {
             preview=inotify_add_watch(forecast,"/run/preview",IN_MOVED_TO);
             extensions=inotify_add_watch(forecast,"/run/extensions",IN_MOVED_TO);
             activity=inotify_add_watch(forecast,"/run/activity",IN_MOVED_TO);
+            documents=inotify_add_watch(forecast,"/run/documents",IN_MOVED_TO);
             github=inotify_add_watch(forecast,"/run/github",IN_MOVED_TO);
             insights=inotify_add_watch(forecast,"/run/insights",IN_MOVED_TO);
             assistant=inotify_add_watch(forecast,"/run/assistant",IN_MOVED_TO);
@@ -523,6 +525,7 @@ int wait_for_events(void) {
                 else if (event->wd==pilot && event->len && !strcmp(event->name,"status")) input(31,0,0);
                 else if (event->wd==extensions && event->len && !strcmp(event->name,"status")) input(25,0,0);
                 else if (event->wd==activity && event->len && !strcmp(event->name,"status")) input(18,0,0);
+                else if (event->wd==documents && event->len && !strcmp(event->name,"status")) input(40,0,0);
                 else if (event->wd==github && event->len && !strcmp(event->name,"status")) input(39,0,0);
                 else if (event->wd==insights && event->len && !strcmp(event->name,"status")) input(38,0,0);
                 else if (event->wd==assistant && event->len && !strcmp(event->name,"status")) input(16,0,0);

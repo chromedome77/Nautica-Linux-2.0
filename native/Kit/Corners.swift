@@ -23,7 +23,7 @@ public struct HotCorners {
     private var inside:Int?
     public init() {}
     public static func at(_ x:Int,_ y:Int,_ w:Int,_ h:Int,_ reach:Int)->Int? {
-        guard x<reach || x>=w-reach,y<reach || y>=h-reach else {return nil}
+        guard x>=0,y>=0,x<w,y<h,x<reach || x>=w-reach,y<reach || y>=h-reach else {return nil}
         return (y<reach ? 0:2)+(x<reach ? 0:1)
     }
     /// A corner that is reached while busy, such as during a drag, stays quiet until the pointer comes back.

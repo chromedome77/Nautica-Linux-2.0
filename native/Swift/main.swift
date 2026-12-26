@@ -46,7 +46,7 @@ var query="" {didSet{resultFocus=false}}
 var focusField="" {didSet{resultFocus=false}}
 var searchTyping:Bool {!focusField.isEmpty && !resultFocus}
 var lastClick=0.0, history=[String]()
-var pane="about", group="", sidebarScroll=0, paneHistory=["general"]
+var pane="about", group="", paneHistory=["general"]
 var dockSize=52, magnify=true, autoHide=false, barBackground=true
 var dockShown=1.0
 var dockBox=Box(0,0,0,0), showDock=true
@@ -58,7 +58,7 @@ var tile:Int { colors.s_group.rgb }
 var stroke:Int { colors.line.rgb }
 var tint:Int { colors.accent(prefs["accent"] ?? "blue") }
 var hover:Int { dark ? 0x393b46 : 0xe6e8f0 }
-var barInk:Int { gpu.lightTop ? 0x17171b:0xffffff }
+var barInk:Int {BarStyle().foreground}
 var user:String { prefs["name"] ?? "Home" }
 var full:Box { Box(0,0,width,height) }
 /// Whole rows of the launcher that fit under its search field.
@@ -81,8 +81,8 @@ var matches:[App] {
     let needle=query.lowercased()
     if needle=="about pacific os" {items.append(app("about"))}
     if needle.count>=2 {
-        for row in panes where row.count>2 && paneMatches(row) {
-            items.append(App("settings:"+row[0],row[1],"settings"))
+        for result in settingsSearch.matches(needle) {
+            items.append(App("settings:"+result.row[0],result.row[1],"settings"))
         }
     }
     for key in recentKeys where items.count<8 && itemTitle(key).lowercased().contains(needle) {
@@ -227,6 +227,7 @@ func popup(_ name:String,_ x:Int=8,_ y:Int=30) {
     dirty()
 }
 func focus(_ id:String) {
+    followWindow(id)
     endRename();outsideLeft()
     appFocused(id)
     stack.removeAll{$0==id}; stashed.removeAll{$0==id}
@@ -295,7 +296,7 @@ func closePage(_ id:String,_ minimize:Bool=false) {
     }
     if minimize && isFull(id) {beep();return}        // as on a Mac, it leaves the full screen first
     leaveFull(id)
-    if !minimize {forgetPosition(id);_=restoreTile(id);stashed.removeAll{$0==id}}
+    if !minimize {forgetDesktop(id);forgetPosition(id);_=restoreTile(id);stashed.removeAll{$0==id}}
     staged.remove(id)
 
     if minimize && !stashed.contains(id) { stashed.append(id) }
@@ -346,11 +347,12 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if captureKeyPress(a) || dockChooserKey(a) || titleKey(a) {return}
     // Print Screen opens the capture bar, for keyboards without ⌘.
     if a==0xff61 && pending==nil && !alerting {openCaptureBar();return}
-    if a==0xff1b && (cancelFileDrag() || cancelDockDrag() || cancelSidebarDrag()) {return}
+    if a==0xff1b && (cancelIconDrag() || cancelFileDrag() || cancelDockDrag() || cancelSidebarDrag()) {return}
     if let item=pending,asksItself(item.id) {
         if a==0xff1b {pending=nil;dirty()}
         return
     }
+    if overlay=="frameColor" {frameColorKey(a,b,false);return}
     if overlay=="routerSetup" {routerKey(a,b,false);return}
     if overlay=="aiSetup" {if a==0xff1b {cancelAISetup()};return}
     if overlay=="writing" {if a==0xff1b {closeWriting();dirty()};return}
@@ -394,9 +396,9 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if overlay.isEmpty && pending==nil && isEditor(page) {editor.key(a,b);return}
     if overlay.isEmpty && pending==nil,let note=stickies[page] {note.key(a,b);return}
     if page=="iconpreview" && overlay.isEmpty && pending==nil && iconPreviewKey(a,b) {return}
+    if settingsSearchKey(a) {return}
     if a==0xff1b {
-        if overlay.isEmpty && focusField=="panes" {clearInput();revealedPane="";dirty()}
-        else if overlay.isEmpty && ["files","activity","terminalFind"].contains(focusField) {focusField="";query="";scroll=0;dirty()}
+        if overlay.isEmpty && ["files","activity","terminalFind"].contains(focusField) {focusField="";query="";scroll=0;dirty()}
         else {back()}
         return
     }
@@ -443,7 +445,6 @@ func keyPress(_ a:Int32,_ b:Int32) {
     case 0xff08: if !query.isEmpty { query.removeLast() }
     case 0xff0d:
         if search && !matches.isEmpty { select(matches[max(0,min(matches.count-1,cursor))]) }
-        else if focusField=="panes",let first=panes.first(where:{$0.count>=3 && paneMatches($0)}) {settingsPage(first[0])}
         else if focusField=="wallpapers", let item=galleryItems.first { choosePaper(item) }
         return
     case 0xff51,0xff52,0xff53,0xff54,0xff09:
@@ -456,8 +457,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
         if b>=32 && b != 127 && query.count<(overlay=="spotlight" ? 300:48), let c=Unicode.Scalar(Int(b)) { query.unicodeScalars.append(c) }
         else { return }
     }
-    if focusField=="panes" {sidebarScroll=0;revealedPane=""}
-    cursor = -1; scroll=0; dirty()
+    cursor = -1;if focusField != "panes" {scroll=0};dirty()
 }
 
 @_cdecl("input")
@@ -468,6 +468,13 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     let pad:[Int32:Int32]=[0xff8d:0xff0d,0xff95:0xff50,0xff96:0xff51,0xff97:0xff52,0xff98:0xff53,0xff99:0xff54,0xff9a:0xff55,0xff9b:0xff56,0xff9c:0xff57,0xff9e:0xff63,0xff9f:0xffff]
     let a=type==4 || type==5 ? pad[a] ?? a:a
     if activeFileSheet?.input(type,a,b)==true {return}
+    if overlay=="barEditor" && (type==4 || type==5 || type==8) {if a==0xff1b || a==0xff0d {overlay="";dirty()};return}
+    if overlay=="document" {
+        if type==3 {documentScroll(a>0 ? 1:-1);return}
+        if type==4 || type==5 {documentKey(a,type==5);return}
+        if type==8 {return}
+    }
+    if type==5 && desktopShortcut(a) {return}
     if type==4 && optionTyped(a,b) {return}
     if type==5 && a==32 && [12,6].contains(terminal_modifiers()&14) {openCharacters();return}
     if type==8 && textContext(Int(a),Int(b)) {return}
@@ -525,6 +532,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
             hit.action(); holdBack(hit.window,order); dirty()
         } else if alerting || pending != nil {beep()}
     case 3:
+        if overlay=="barEditor" {scrollBarEditor(a>0 ? 2:-2);return}
         if scrollMenu(a>0 ? 1:-1) {return}
         if scrollWifi(a>0 ? 1:-1) {return}
         if overlay=="displayActions" {scrollDisplayMenu(a>0 ? 1:-1);return}
@@ -555,12 +563,12 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
                 sideOffset=min(maxSideOffset,max(0,sideOffset+(a>0 ? 56:-56)));dirty()
             } else if page=="report",let r=frame,pointerX<r.x+DesktopLayout.sidebar("report") {
                 reportOffset=max(0,min(reportLimit,reportOffset+(a>0 ? 42:-42)));dirty()
-            } else if page=="settings", let r=frame, SettingsLayout(r).list.has(pointerX,pointerY) {
-                sidebarScroll=min(sidebarLimit,max(0,sidebarScroll+(a>0 ? 56:-56))); dirty()
-            } else { shift(a>0 ? 1 : -1) }
+            } else if page=="settings",let r=frame,scrollSettingsSidebar(r,a>0 ? 56:-56) {return}
+            else { shift(a>0 ? 1 : -1) }
         }
     case 4: keyPress(a,b)
     case 5:
+        if overlay=="frameColor" {frameColorKey(a,b,true);return}
         if overlay=="routerSetup" {routerKey(a,b,true);return}
         if overlay=="displayPreview" || overlay=="aiSetup" || overlay=="writing" {return}
         if overlay=="firewallSheet" {firewallKey(a,b,true);return}
@@ -571,8 +579,8 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if renameKey(a,b,true) {return}
         if appShortcut(a) {return}
         if frontID=="files" && overlay.isEmpty && finderCommand(a) {return}
+        if page=="settings",a==102,overlay.isEmpty {findSettings();return}
         if compactFrames,a==102,overlay.isEmpty,let field=titleSearchField(page) {
-            if sideHidden(page) && page=="settings" {toggleSide(page)}
             focusField=field;query="";dirty();return
         }
         if isTerminal(page) && overlay.isEmpty && terminalShortcut(a,b) {return}
@@ -580,7 +588,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if a==32 { popup("spotlight") }
         if a==113 && !page.isEmpty { if isSticky(page) {quitStickies()} else {closePage(page)} }
         if a==119 { if overlay.isEmpty {if !page.isEmpty {closePage(page)}} else {overlay="";dirty()} }
-        if a==102 { focusField=page=="settings" ? (pane=="wallpaper" ? "wallpapers":"panes"):page=="activity" ? "activity":"files"; query=""; dirty() }
+        if a==102 && page != "settings" { focusField=page=="activity" ? "activity":"files"; query=""; dirty() }
         if a==109 && !page.isEmpty { closePage(page,true) }
     case 6:
         message = a==100 ? "" : "Workspace unavailable. Isolated Bash stayed closed."
@@ -592,6 +600,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 13:receiveSystem();dirty()
     case 14:receiveHardware();dirty()
     case 15:receivePatchReview();receivePatchLog();dirty()
+    case 40:receiveDocument()
     case 39:receiveGitHub();dirty()
     case 38:receiveInsight();dirty()
     case 16:receiveAssistant();dirty()
@@ -621,7 +630,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 8:
         if let i=hitIndex(),!hits[i].window.isEmpty,questions[hits[i].window] != nil {return}
         guard !alerting && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
-        if overlay=="writing" || overlay=="aiSetup" || overlay=="routerSetup" {return}
+        if overlay=="writing" || overlay=="aiSetup" || overlay=="routerSetup" || overlay=="frameColor" {return}
         if showingOverview {overlay="";dirty();return}
         if noticeContext(x,y) {dirty();return}
         if thumbContext(x,y) {dirty();return}
@@ -648,7 +657,7 @@ private func drawDesktop() {
     // The window went away by itself, for example because the program in it ended.
     for id in questions.keys where !id.isEmpty && !stack.contains(id) && !stashed.contains(id) {questions[id]=nil}
     activityTick();gitTick();applicationTick();assistantTick();insightTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick();networkTick();arrivalTick()
-    readConditions()
+    documentTick();readConditions()
     collectStickies();keepDrafts()
     let previous=gpu.wallpaperID
     gpu.receiveImages()
@@ -686,7 +695,7 @@ private func drawDesktop() {
     }
     if let item=pending { dialog(item) }
     filePanel()
-    drawFileDrag();drawSidebarDrag()
+    drawFileDrag();drawSidebarDrag();drawIconDrag()
     alertView()
     leaveView()
 }

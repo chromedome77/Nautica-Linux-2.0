@@ -63,6 +63,17 @@ class Frames(TestCase):
                     self.assertEqual(config.findtext("theme/cornerRadius"),"17")
                     self.assertEqual([n.text for n in config.findall("theme/font/size")],["9","9"])
                     self.assertIsNotNone(config.find("mouse/context[@name='Maximize']/mousebind[@button='A-Left']"))
+                    override=rc.with_name("themerc-override")
+                    for invalid in (b"#12345",b"#AB1234\n",b"red",b"../path"):
+                        send(b"frame PacificNativeGrayAcrylicMonochromeDark "+invalid+b" 460;")
+                    send(b"frame PacificNativeLight #123456 460;")
+                    self.assertFalse(override.exists())
+                    for rgb in (b"#234567",b"#123456"):
+                        send(b"frame PacificNativeGrayAcrylicMonochromeDark "+rgb+b" 460;")
+                        self.assertIn(b"window.active.title.bg.color: "+rgb,override.read_bytes())
+                        self.assertIn(b"window.inactive.label.text.color: #ffffff",override.read_bytes())
+                    send(b"frame PacificNativeGrayAcrylicMonochromeDark 460;")
+                    self.assertFalse(override.exists())
                     send(b"frame PacificNativeDark 460;")
                     self.assertEqual(rc.read_bytes(),initial)
 

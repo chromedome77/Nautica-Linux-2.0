@@ -22,9 +22,10 @@ final class Preferences {
     private func domain(_ key:String)->String {
         let name:String
         if key.hasPrefix("icon.") || key.hasPrefix("frame.") {return "org.pacific.appearance"}
+        if key.hasPrefix("bar.") {return "org.pacific.menubar"}
         switch key {
         case "titleBarTheme","windowControls","iconTheme","dark","accent","paper","contrast","reduceTransparency":name="appearance"
-        case "stage","reduceMotion":name="windowmanager"
+        case "stage","reduceMotion","desktopCount":name="windowmanager"
         case _ where HotCorners.keys.contains(key):name="windowmanager"
         case "clock_day","clock_date","clock_24h","clock_ampm","clock_seconds","bar_background","hidden","modules","dayFirst":name="menubar"
         case "pins","dock_size","dock_hide","dock_magnify","stack","dockEdge","dockFolders","dockDesign","dockPreviews","noIndicators":name="dock"
@@ -108,6 +109,8 @@ final class Preferences {
         // The cube took the place of an older set of marks. Icons that were chosen from it carry on as the same finish.
         let saved=savedSettings().reduce(into:[String:String]()){$0[$1.key]=$1.key.hasPrefix("icon.") ? $1.value.split(separator:"apple-",omittingEmptySubsequences:false).joined(separator:"cube-"):$1.value}
         for (key,value) in saved where key.hasPrefix("frame.") && key.utf8.count<72 && value.utf8.count<=512 {prefs[key]=value}
+        for (key,value) in saved where key.hasPrefix("bar.") && key.utf8.count<128 && value.utf8.count<=4096 {prefs[key]=value}
+        prefs["desktopCount"]=saved["desktopCount"]
         chooseTitleTheme(saved["titleBarTheme"])
         if let controls=saved["windowControls"] {windowControls=WindowControls(saved:controls)}
         savedIcons=IconSelection.desktop(saved)
@@ -235,6 +238,8 @@ final class Preferences {
         result["iconSize"]=String(iconSize)
         result["bar_background"]=barBackground ? "1":"0"
         result["pins"]=pins.joined(separator:",")
+        for (key,value) in prefs where key.hasPrefix("bar.") {result[key]=value}
+        result["desktopCount"]=String(desktopCount)
         result["hidden"]=hidden.sorted().joined(separator:",")
         result["finderView"]=String(finderView.rawValue)
         result["fileSort"]=fileSort

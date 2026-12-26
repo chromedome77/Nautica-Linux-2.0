@@ -11,10 +11,11 @@ func choosePaper(_ index:Int) {
     gpu.changeWallpaper(index)
     dirty()
 }
-var paneForward=[String](), revealedPane="", sidebarHeight=0, sidebarLimit=0
+var paneForward=[String]()
 func settingsPage(_ name:String) {
     if pane != name {paneHistory.append(pane);if paneHistory.count>64 {paneHistory.removeFirst()};paneForward=[]}
     pane=name; openPage("settings")
+    if focusField=="panes" {clearInput()}
 }
 func action(_ r:Box,_ title:String,_ invoke:@escaping ()->Void) {
     let over=button(r,invoke)
@@ -83,71 +84,13 @@ func gallery(_ b:Box) {
     }
     if items.isEmpty {gpu.text("No matching wallpapers",b.cx,b.y+239,12,muted,center:true)}
 }
-func paneMatches(_ row:[String])->Bool {
-    let needle=query.lowercased()
-    let aliases=["dock":"native only apps swift hide spotlight icons downloads stack fan grid list stage manager hot corners show all windows",
-                 "accessibility":"reduce transparency contrast motion", "apps":"app exceptions compatibility swift linux steam mpv blender citrix browser photos raw editor camera capture disk utility keychain passwords console logs applications",
-                 "defaults":"default applications default browser web browser email mail file manager finder folders text editor documents images pictures music audio video pdf archives open with file associations handlers file extensions add association reset all",
-                 "bluetooth":"devices bluetooth paired wireless","energy":"power lock battery","privacy":"recent files firewall security microphone system audio recording recorder permissions",
-                 "ai":"assistant ollama claude codex model question memory knowledge facts","windows":"wine exe msi programs games compatibility setup install","games":"gaming steam vulkan gamemode drivers","keyboard":"repeat layout shortcuts delay input",
-                 "mouse":"natural scrolling swap pointer buttons click","screenshots":"capture timer pictures save",
-                 "sound":"audio speaker headset microphone input output volume mute alert effects feedback","extensions":"modules widgets control center pax add-ons helpers permissions temperature",
-                 "login":"autostart startup open login","sharing":"pacific-hybrid files folders finder network share read write variants","appearance":"dock theme letter icons accent color dark light theme title bar theme window controls gray acrylic frame color ocean lagoon sage honey rose iris graphite crystal solid minimal classic monochrome icons icon studio icon manager preview looks","menubar":"top bar status icons clock control center widgets spotlight",
-                 "logo":"menu bar logo custom picture png silver cube sunset cube outline cube star heart leaf bolt pulse",
-                 "datetime":"clock zone time","users":"local accounts","language":"week temperature region locale","update":"ai claude codex assistant access allow control desktop packages version updates",
-                 "notifications":"focus do not disturb notification center message buttons banners position", "about":"system report hardware processor model lumenos memory", "displays":"display monitor refresh rate resolution rotation scale night shift","storage":"disk space capacity available trash documents", "firewall":"ufw network ports rules incoming connections block allow ssh",
-                 "network":"ethernet ip address ipv4 ipv6 tcp/ip dns router dhcp mtu proxy proxies bridge vlan hardware 802.1x wins",
-                 "wifi":"wifi wireless ssid password auto join", "vpn":"wireguard openvpn filters proxy"]
-    return row[1].lowercased().contains(needle) || aliases[row[0]]?.contains(needle)==true
-}
 func preferences(_ b:Box) {
     let x=b.x,y=b.y
-    let layout=SettingsLayout(b)
+    let layout=SettingsLayout(b,compact:compactFrames)
     let right=layout.content
     defer {drawResetBadge(right)}
-    if !compactFrames {searchBox(layout.categorySearch,"panes")}
-    let searching=focusField=="panes" && !query.isEmpty
     if drawing==page {firewallNavigation(pane);networkNavigation(pane)}
-    let selected=pane=="docktheme" || pane=="logo" ? "appearance":pane=="firewall" ? "network":generalPages.contains(pane) ? "general":pane
-    let visible=panes.filter{row in
-        searching ? (row.count>=3 && paneMatches(row)):row[0] != "firewall" && row[0] != "logo" && !generalPages.contains(row[0])
-    }
-    sidebarLimit=max(0,visible.count*Metric.settingsRow+(searching ? 88:162)-b.h)
-    sidebarScroll=min(sidebarScroll,sidebarLimit)
-    if !searching && (pane != revealedPane || b.h != sidebarHeight) {
-        if let index=visible.firstIndex(where:{$0.first==selected}) {
-            sidebarScroll=layout.reveal(index,offset:sidebarScroll)
-            if sidebarScroll<52 && layout.reveal(index,offset:0)==0 {sidebarScroll=0}
-        }
-        revealedPane=pane
-        sidebarHeight=b.h
-    }
-    gpu.clipped(layout.list) {
-        if !searching {
-            let account=layout.account.offset(0,-sidebarScroll)
-            gpu.rect(Box(account.x,account.cy-18,36,36),0x8b92a5,18)
-            gpu.text(String(user.prefix(1)).uppercased(),account.x+18,account.cy,14,0xffffff,center:true,face:.bold)
-            gpu.text(user,account.x+45,account.cy-8,13,ink,face:.bold)
-            gpu.text("Local Account",account.x+45,account.cy+8,10,muted)
-            button(account){settingsPage("users")}
-        }
-        var index=0
-        for p in visible {
-            if p.count<3 {if !searching {index+=1};continue}
-            let key=p[0], title=p[1]
-            let row=layout.row(index,scroll:(searching ? 74:0)+sidebarScroll)
-            index+=1
-            if row.bottom<layout.list.y || row.y>=layout.list.bottom {continue}
-            let on=key==(searching ? pane:selected)
-            button(row){settingsPage(key)}
-            if on {gpu.rect(row,tint,Metric.settingsRadius)}
-            gpu.rect(Box(x+18,row.cy-10,20,20),Int(p[2],radix:16) ?? tint,5)
-            gpu.icon("pref-"+key,x+28,row.cy,14)
-            gpu.text(title,x+46,row.cy,13,on ? 0xffffff:ink)
-        }
-    }
-    if visible.isEmpty {gpu.text("No matching settings",layout.list.cx,layout.list.y+31,13,muted,center:true)}
-    scrollIndicator(layout.list,sidebarScroll,sidebarLimit,inside:true){sidebarScroll=$0}
+    settingsSidebar(layout)
     let label=pane=="docktheme" ? "Dock Theme":panes.first(where:{$0.first==pane})?[1] ?? "About"
     if !compactFrames {
         if dark {

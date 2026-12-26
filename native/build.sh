@@ -21,7 +21,7 @@ frames() {
 if [[ ${2:-} == --frames ]]; then
     "$compiler" -Onone -whole-module-optimization -parse-as-library -static-stdlib \
         -emit-module -module-name PacificNativeKit -emit-module-path "$work/PacificNativeKit.swiftmodule" \
-        -emit-object Kit/{Layout,Style,Camera,DiminutiveTitleBar,TitleBarTheme}.swift -o "$work/Kit.o"
+        -emit-object Kit/{Layout,Style,Menu,Camera,DiminutiveTitleBar,TitleBarTheme}.swift -o "$work/Kit.o"
     frames "$work"
     exit
 fi
@@ -81,6 +81,10 @@ photo() {
         -Xlinker=-z,relro,-z,now,-z,noexecstack --generate-code=arch=compute_120,code=sm_120 --generate-code=arch=compute_75,code=compute_75 \
         photo_gpu.cu -o "$out/libpacific-photo.so"
 }
+search() {
+    "$compiler" -static-stdlib Swift/SettingsSearch.swift tests/Search.swift -o "$work/search" && "$work/search" < panes.tsv
+}
+together search
 together desktop
 together geometry
 together behavior

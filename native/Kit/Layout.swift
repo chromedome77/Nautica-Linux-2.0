@@ -124,10 +124,25 @@ public enum DesktopLayout {
 
 public struct SettingsLayout {
     public let window:Box
-    public init(_ window:Box) {self.window=window}
+    public let compact:Bool
+    public init(_ window:Box,compact:Bool=false) {self.window=window;self.compact=compact}
     public var search:Box {window.child(27,52,168,28)}
-    public var account:Box {window.child(18,88,187,46)}
-    public var list:Box {window.child(0,88,223,window.h-88)}
+    // Compact clients start 52 points below their virtual origin.
+    public var categorySearch:Box {window.child(9,compact ? 62:51,DesktopLayout.sidebar("settings")-19,29)}
+    public var results:Flow {
+        let area=list.child(9,24,list.w-18,max(0,list.h-30))
+        return Flow(area,minimum:area.w,rowHeight:44,gap:0,spacing:2,limit:1)
+    }
+    public func revealResult(_ index:Int,offset:Int)->Int {
+        let row=results.cell(index,scroll:offset)
+        if row.y<results.bounds.y {return index*results.pitch}
+        return offset+max(0,row.bottom-results.bounds.bottom)
+    }
+    public var account:Box {list.child(18,0,187,46)}
+    public var list:Box {
+        let top=categorySearch.bottom+8
+        return Box(window.x,top,DesktopLayout.sidebar("settings")-1,window.bottom-top)
+    }
     public func row(_ index:Int, scroll:Int=0) -> Box {
         window.child(10,162+index*Metric.settingsRow-scroll,203,Metric.settingsRow)
     }

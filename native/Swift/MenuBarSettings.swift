@@ -18,7 +18,8 @@ func statusRow(_ id:String)->PrefRow {
 
 func menuBarLogoRow(_ r:Box) {
     logoGalleryButton(r)
-    trailing("Change the logo in Appearance",r.right-14,r.cy,r.w-204)
+    if r.w>448 {smallButton(Box(r.right-265,r.cy-13,94,27),"Colors…"){scroll=barColorOffset}}
+    smallButton(Box(r.right-162,r.cy-13,149,27),"Customize Items…",editBar)
 }
 
 func menuBarPreview(_ area:Box,mark:String=logo,caption:String="The bar at the top of your screen shows app menus, status icons and the clock.") {
@@ -26,18 +27,21 @@ func menuBarPreview(_ area:Box,mark:String=logo,caption:String="The bar at the t
     card(b,10,tile,colors.s_line.rgb)
     let scene=b.child(9,9,b.w-18,46)
     gpu.thumbnail(max(0,gpu.wallpaperID),scene,7)
-    gpu.rect(scene,dark ? 0:0xffffff,7,barBackground ? 0.74:0.52)
-    drawMark(mark,scene.x+23,scene.cy,ink)
-    gpu.text("Finder",scene.x+44,scene.cy,13,ink,face:.bold)
-    gpu.text("File     Edit",scene.x+104,scene.cy,13,ink,face:.medium)
-    let now=timeLabel()
-    var x=scene.right-14-gpu.measure(now,13,face:.medium)
-    gpu.text(now,x,scene.cy,13,ink,face:.medium)
-    let icons=menuBarModules.map(\.symbol)+(barOrder+["Control Center"]).filter(statusVisible).map{"pk-"+statusSymbol($0)}
-    for icon in icons.reversed() {
-        guard x>=scene.x+207 else {break}
-        gpu.icon(icon,x-20,scene.cy,17,ink)
-        x-=29
+    BarStyle().paint(scene,preview:true)
+    let color=barInk
+    drawMark(mark,scene.x+23,scene.cy,color)
+    gpu.text("Finder",scene.x+44,scene.cy,13,color,face:.bold)
+    gpu.text("File     Edit",scene.x+104,scene.cy,13,color,face:.medium)
+    var x=scene.right-9
+    for name in statusItems().reversed() {
+        if name=="Clock" && prefs["bar.icon.Clock"]==nil {
+            let now=timeLabel()
+            x-=gpu.measure(now,13,face:.medium)+5
+            if x>=scene.x+195 {gpu.text(now,x,scene.cy,13,color,face:.medium)}
+        } else {
+            guard x>=scene.x+218 else {break}
+            statusIcon(name,Box(x-29,scene.cy-15,29,30),color);x-=29
+        }
     }
     gpu.text(caption,b.x+14,b.y+74,12,ink,limit:b.w-40)
 }

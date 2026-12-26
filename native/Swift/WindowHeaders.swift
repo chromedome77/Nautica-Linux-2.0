@@ -7,15 +7,18 @@ func windowHeader(_ id:String)->WindowHeader {
     }
     let side=TitleTool("pk-sidebar","Sidebar"){_ in toggleSide(id)}
     let search=TitleTool("pk-search","Search"){_ in
-        if sideHidden(id) && id=="settings" {toggleSide(id)}
+        if id=="settings" {findSettings();return}
         focusField=titleSearchField(id) ?? "";query=id=="activity" ? activitySearch:"";scroll=0
     }
     switch appID(id) {
     case "files":
+        let views=["Icons","List","Columns","Gallery"].enumerated().map{i,title in
+            TitleTool("pk-"+["grid","list","columns","gallery"][i],title,selected:finderView.rawValue==i){_ in setView(i)}
+        }
         return WindowHeader(title:name,tools:[
             side,TitleTool("pk-back","Back",enabled:!tabs.current.backward.isEmpty){_ in folderStep(-1)},
-            TitleTool("pk-forward","Forward",enabled:!tabs.current.forward.isEmpty){_ in folderStep(1)},
-            popupTool("grid","View","View"),
+            TitleTool("pk-forward","Forward",enabled:!tabs.current.forward.isEmpty){_ in folderStep(1)}
+            ]+views+[
             TitleTool("pk-fine-look-share","Share",enabled:!fileSelection.isEmpty){runTool("Share",$0)},
             TitleTool("pk-ellipsis","More"){runTool("Action",$0)},search])
     case "settings":

@@ -37,10 +37,11 @@ SOON = .5                   # seconds in which the window server's change of foc
 
 
 # These belong to the desktop, whichever program is in front.
-KEYS = (("W-space", "spotlight"), ("W-Tab", "switcher"), ("W-S-q", "logout"), ("W-A-S-q", "leave"),
+KEYS = (("C-W-Left","deskleft"),("C-W-Right","deskright"),("C-W-S-Left","carryleft"),("C-W-S-Right","carryright"),
+        ("W-space", "spotlight"), ("W-Tab", "switcher"), ("W-S-q", "logout"), ("W-A-S-q", "leave"),
         *((mark+"W-S-"+n, word+n) for mark, word in (("", "shot"), ("C-", "clip")) for n in "345"), ("Print", "shot5"))
 # A picture of the whole screen needs no choice, so the program in front keeps the keyboard.
-QUIET = ("shot3", "clip3", "hide", "hideothers", "quit", "desktop")
+QUIET = ("deskleft","deskright","carryleft","carryright","shot3", "clip3", "hide", "hideothers", "quit", "desktop")
 # Native has these keys itself. The patched window server takes them only while another program is in front, and the
 # function keys not from one in full screen. The ordinary one doesn't know them.
 OTHERS = (("W-h", "hide"), ("W-A-h", "hideothers"), ("W-q", "quit"), ("F3", "overview"), ("F11", "desktop"))
@@ -154,11 +155,22 @@ class Controller:
     def timeout(self):
         return 0.5 if self.recorder.process else None
 
-    def frame(self, name, delay):
+    def frame(self, name, color, delay):
         # The client selects one built-in name. Only the login server can reload its private rc.xml.
         pid = os.getenv("LABWC_PID", "")
         if os.getenv("PACIFIC_NATIVE_SEAT") != "1" or not re.fullmatch(r"[1-9][0-9]{0,6}", pid):
             return
+        override = self.rules.with_name("themerc-override")
+        palette = b""
+        if color:
+            if not name.startswith(b"PacificNativeGrayAcrylic"):
+                return
+            ink = b"#ffffff" if b"Dark" in name else b"#000000"
+            border = ink if name.endswith(b"Contrast") else color
+            palette = b"".join(b"window."+state+b"."+key+b".color: "+rgb+b"\n"
+                               for state in (b"active", b"inactive")
+                               for key, rgb in ((b"title.bg", color), (b"label.text", ink), (b"border", border)))
+        recolor = (override.read_bytes() if override.exists() else b"") != palette
         before = self.rules.read_bytes()
         after, count = re.subn(rb"<name>"+THEME+rb"</name>", b"<name>"+name+b"</name>", before)
         after, timing = re.subn(rb"<doubleClickTime>\d+</doubleClickTime>",
@@ -172,12 +184,19 @@ class Controller:
         zoom = b'<mousebind button="Left" action="Click"><action name="ToggleMaximize"/></mousebind>'
         full = zoom.replace(b"ToggleMaximize",b"ToggleFullscreen")+zoom.replace(b'"Left"',b'"A-Left"')
         after = after.replace(zoom,full) if compact else after.replace(full,zoom)
-        if count != 1 or timing != 1 or before == after:
+        if count != 1 or timing != 1 or (before == after and not recolor):
             return
         fd = os.pidfd_open(int(pid))
         try:
             if Path(f"/proc/{pid}/exe").resolve() not in (HERE/"windowserver/labwc", Path("/usr/bin/labwc")):
                 return
+            if recolor:
+                if palette:
+                    temp = override.with_suffix(".new")
+                    temp.write_bytes(palette)
+                    temp.replace(override)
+                else:
+                    override.unlink(missing_ok=True)
             temp = self.rules.with_suffix(".new")
             temp.write_bytes(after)
             temp.replace(self.rules)
@@ -210,7 +229,7 @@ class Controller:
         for request in [r for r in requests if not r.startswith(b"panes")][:8]:
             if request == b"back":
                 self.tell(b"back")
-            elif match := re.fullmatch(rb"frame ("+THEME+rb") ([2-7][0-9]{2}|800)", request):
+            elif match := re.fullmatch(rb"frame ("+THEME+rb")(?: (#[A-F0-9]{6}))? ([2-7][0-9]{2}|800)", request):
                 frame = match.groups()
             elif match := re.fullmatch(rb"room ([LR]?)(\d{1,3})", request):
                 self.tell(b"room%s%d" % (match[1], min(MOST, int(match[2]))))

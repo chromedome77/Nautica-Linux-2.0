@@ -73,18 +73,16 @@ func isExtension(_ key:String)->Bool {
 
 // MARK: The menu bar
 
-func extensionBar(from low:Int,to edge:Int) {
-    var right=edge-4
-    for item in (report?.items ?? []).reversed() {
-        guard let text=item.menu,!text.isEmpty else {continue}
-        let label=gpu.fitted(text,150,13,face:.medium)
-        let b=Box(right-gpu.measure(label,13,face:.medium)-16,0,gpu.measure(label,13,face:.medium)+16,Metric.barHeight)
-        if b.x<low {break}
-        button(b){barItem=item.id;popup("extensionMenu",b.x)}
-        if overlay=="extensionMenu" && barItem==item.id {gpu.rect(b,barInk,5,gpu.lightTop ? 0.1:0.2)}
-        gpu.text(label,b.x+8,15,13,barInk,face:.medium)
-        right=b.x
-    }
+var extensionBarNames:[String] {(report?.items ?? []).filter{$0.menu?.isEmpty==false}.map{"extension:"+$0.id}}
+func extensionBarTitle(_ name:String)->String? {
+    guard name.hasPrefix("extension:") else {return nil}
+    return report?.items.first(where:{"extension:"+$0.id==name})?.menu
+}
+func extensionBar(_ name:String,_ label:String,_ b:Box) {
+    let id=String(name.dropFirst(10))
+    button(b){barItem=id;popup("extensionMenu",b.x)}
+    if overlay=="extensionMenu" && barItem==id {gpu.rect(b,barInk,5,gpu.lightTop ? 0.1:0.2)}
+    if !barPicture(name,b) {gpu.text(label,b.x+8,15,13,barInk,face:.medium)}
 }
 /// The name of the extension always stands at the top, so that no extension can pass for a part of Pacific.
 func extensionMenu() {

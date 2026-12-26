@@ -19,10 +19,10 @@ class Samples(n.Controller):
     def __init__(self):
         super().__init__()
         self.state = n.Network(radio="on", adapter="/wifi",
-                               services={HOME: known("Pacific Home"), CAFE: known("Studio Network"), AWAY: known("Summer House")})
+                               services={HOME: known("🌊 (5 GHz)"), CAFE: known("Studio Network"), AWAY: known("Summer House")})
         self.air = {}
         for i, (name, security, strength) in enumerate((
-                ("Pacific Home", "WPA3", 88), ("Studio Network", "WPA2/WPA3", 45), ("Harbor Café", "Open", 90), ("Lagoon Guest", "Open", 61),
+                ("🌊 (5 GHz)", "WPA3", 88), ("Studio Network", "WPA2/WPA3", 45), ("Harbor Café", "Open", 90), ("Lagoon Guest", "Open", 61),
                 ("Old Router", "WPA2", 35), ("Upstairs", "WPA2/WPA3", 20), ("Office", "Secured", 72), ("Bakery", "WPA3", 28),
                 ("A network with quite a long name", "WPA3", 50), ("Zebra", "WPA3", 70))):
             self.air[f"/ap{i}"] = dict(name=name, security=security, strength=strength, device="/wifi", bssid=str(i),

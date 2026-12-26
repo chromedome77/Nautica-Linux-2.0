@@ -70,11 +70,22 @@ public struct TitleBarTheme {
     ]
     public static let variants = catalog + acrylics.dropFirst()
     public static func resolve(_ id:String?,acrylicColor:String?=nil)->Self? {
-        if id==acrylics[0].id,let acrylicColor,let match=acrylics.first(where:{$0.acrylicColor==acrylicColor}) {return match}
+        if id==acrylics[0].id,let acrylicColor {
+            if let match=acrylics.first(where:{$0.acrylicColor==acrylicColor}) {return match}
+            if acrylicColor.first=="#",acrylicColor.utf8.count==7,acrylicColor.dropFirst().allSatisfy(\.isHexDigit),
+               let rgb=Int(acrylicColor.dropFirst(),radix:16) {
+                let text=MenuColors.luminance(rgb)>0.179 ? 0:0xffffff
+                let m=Material(tint:Color(rgb,0.88),fallback:rgb,text:text,tools:text,fill:text,symbol:rgb)
+                return acrylic(acrylicColor.uppercased(),m,m)
+            }
+        }
         return catalog.first{$0.id==id}
     }
+    public var customTint:String? {acrylicColor?.first=="#" ? acrylicColor:nil}
     public func material(dark:Bool)->Material {dark ? self.dark:light}
     public func frame(dark:Bool,contrast:Bool,controls:WindowControls)->String {
+        // Custom colors reuse the shipped controls with the contrasting foreground.
+        if customTint != nil {return Self.acrylics[0].frame(dark:light.text != 0,contrast:contrast,controls:controls)}
         let variant=acrylicColor.map{$0+"Acrylic"} ?? id
         return "PacificNative"+variant+controls.rawValue+(dark ? "Dark":"Light")+(contrast ? "Contrast":"")
     }

@@ -7,7 +7,10 @@ var titleMenuItems=[MenuItem]()
 private var focusedControl:Int?
 private var hiddenSides=Set<String>()
 func sideHidden(_ id:String)->Bool {compactFrames && hiddenSides.contains(id)}
-func toggleSide(_ id:String) {if !hiddenSides.insert(id).inserted {hiddenSides.remove(id)}}
+func toggleSide(_ id:String) {
+    if !hiddenSides.insert(id).inserted {hiddenSides.remove(id)}
+    else if id=="settings" && focusField=="panes" {endSettingsSearch()}
+}
 
 func titleShadow(_ b:Box,_ radius:Int,active:Bool=true) {
     if compactFrames {gpu.rect(b.inset(-32).offset(0,7),0,radius,active ? 0.35:0.16,-4)}
@@ -34,7 +37,7 @@ func leaveTitleControls() {focusedControl=nil}
 func titleKey(_ key:Int32)->Bool {
     guard compactFrames,!page.isEmpty,overlay.isEmpty,!asking,pending==nil else {return false}
     let actions=windowControlsFor(page,option:terminal_modifiers()&2 != 0)
-    if key==0xff1b,focusedControl==nil,isFull(page) {
+    if key==0xff1b,focusedControl==nil,isFull(page),focusField != "panes" {
         runFrameAction(.exit,page);return true
     }
     if key==0xffc3 {focusedControl=focusedControl==nil ? 0:nil;dirty();return true} // F6
@@ -83,7 +86,7 @@ struct WindowHeader {
     var tools:[TitleTool]=[]
     var action:(String,()->Void)?
     func draw(_ frame:Box,_ theme:TitleBarTheme,id:String?,close:(()->Void)?=nil,tiled:Bool=false,active:Bool=true) {
-        let search=id.flatMap(titleSearchField).flatMap{field in id==page && focusField==field ? field:nil}
+        let search=id=="settings" ? nil:id.flatMap(titleSearchField).flatMap{field in id==page && focusField==field ? field:nil}
         let reserve=search==nil ? 0:min(218,max(85,frame.w-155))
         let tools=orderedTools(self.tools,id).filter{search==nil || $0.symbol != "pk-search"}
         let bounds=frame.child(0,0,frame.w-reserve,frame.h)
@@ -110,7 +113,7 @@ struct WindowHeader {
             let hover=button(box){if tool.enabled {tool.run(box)}}
             let alpha:Float = !tool.enabled ? 0.32:active || hover || contrast ? 1:0.62
             if let paint=tool.paint {paint(box,hover && tool.enabled,alpha);continue}
-            if hover && tool.enabled {gpu.rect(Box(box.cx-10,box.cy-10,20,20),m.tools,10,0.10)}
+            if (hover || tool.selected) && tool.enabled {gpu.rect(Box(box.cx-10,box.cy-10,20,20),m.tools,10,0.10)}
             let color=tool.symbol=="pk-ring-stop" ? 0xda3531:tool.selected ? theme.primary:m.tools
             if tool.symbol=="pk-ellipsis" {
                 for dx in [-4,0,4] {gpu.rect(Box(box.cx+dx-1,box.cy-1,2,2),color,1,alpha)}

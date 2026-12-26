@@ -147,7 +147,20 @@ Open **System Settings → Privacy & Security** to see the host role and protect
 
 High requires typed confirmation for an administrator update or a suggested privileged service restart. Medium requires a separate confirmation. Off omits the extra Pacific update prompt. All levels preserve the final package transaction, administrator authentication and explicit consent for every model-suggested restart. The checker has no installer. The machine policy defaults to High. Selecting a level requires the system package, the fixed root-owned helper, an active local authentication agent and fresh administrator authorization. Changes affect the whole machine. No personal plist can grant Admin. Closing authentication cancels the request.
 
+### Documents
+
+* Open a PDF in Finder or press Space for Document Viewer. Rotate, move or remove pages, then choose **Save a Copy**. The new PDF in Documents contains flattened pages. Forms, links and signatures may lose their original behavior. The source file stays untouched. The viewer accepts unencrypted PDFs up to 48 MiB and 2,000 pages. Choose a different PDF reader in Default Apps or Open With.
+* For a photo, choose **Edit Image** in Quick Look. Preview has Adjust and Crop panels with tone curves, exposure, color and straightening. **Edit a Copy** puts shared images in Native Pictures first.
+* In TextEdit’s HTML mode, **Web View** renders the current buffer at one CSS pixel per logical point. **Code View** returns to the same editor. The offline Chromium snapshot has scripting disabled, with no network access or neighboring files. It shows up to 8,192 vertical pixels or 18 million pixels in total. Embed styles and pictures in the HTML for a self-contained preview.
+
 ### Settings and Finder
+
+* Use the desktop number in the menu bar or F3 to switch desktops. Start with two, add up to eight, move the front window, or merge the current desktop with its neighbor. **⌃⌘←** and **⌃⌘→** switch desktops. Hold Shift to take the front window with you. The count is saved. Each sign-in starts on Desktop 1.
+* In **Menu Bar**, choose **Colors** to set a black, white or automatic base, adjust tint and opacity, or turn off the background. **Customize Items** changes the order, visibility and PNG for status items and app menus. Choose a local PNG and keep it in place. The system logo has a separate gallery. The microphone privacy indicator stays visible while in use.
+* Compact Finder title bars include Icons, List, Columns and Gallery. Drag Get Info by its title bar.
+* Right-click Finder in the Dock and choose **Change Finder Icon**. In Icon Studio, double-click an app or click the large preview to browse all artwork. Drag an icon onto another grid cell or the sample Dock to copy its look. Undo with ⌘Z. Choose **Apply** to save.
+
+Use **⌘F** or **Search Settings** at the top of the sidebar. Search by page or topic, move with ↑ and ↓, press Return to open the result, or Escape to clear it.
 
 The sidebar exposes the Hybrid categories and VPN & Filters. General links to About, Software Update, Storage, Login Items, Default Apps, Extensions, Date & Time and Language & Region. Search includes those subpages and Firewall. The search field has a 9-point inset on each side. General and related properties use inset separators within groups.
 

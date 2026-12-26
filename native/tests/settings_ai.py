@@ -23,9 +23,17 @@ def check(desk,mode):
     if mode=="hidden":
         assert blue(before)<20
         return
-    assert 250<blue(before)<(430 if compact else 800)
+    def circle(image):
+        diameter=22 if compact else 28
+        mask=Image.new("L",(40,30))
+        mask.putdata([int(b>170 and g<145 and r<60) for r,g,b in image.crop((x-20,y-15,x+20,y+15)).get_flattened_data()])
+        left,top,right,bottom=mask.getbbox()
+        assert right-left==bottom-top==diameter,(mode,mask.getbbox())
+        assert all(not mask.getpixel((i,j)) for i in (left,right-1) for j in (top,bottom-1))
+    circle(before)
     desk("move",x=x,y=y)
     hover=shot("hover")
+    circle(hover)
     assert before.crop(target).tobytes()!=hover.crop(target).tobytes()
     desk("move",x=783,y=281)
     assert shot("away").crop(target).tobytes()==before.crop(target).tobytes()

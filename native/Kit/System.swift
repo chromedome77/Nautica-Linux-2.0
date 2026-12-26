@@ -26,9 +26,6 @@ public struct ComputerLayout {
     public var report:Box {more.offset(more.w+10,0)}
     public var footerY:Int {bounds.bottom-23}
 }
-public extension SettingsLayout {
-    var categorySearch:Box {window.child(9,51,205,29)}
-}
 public struct ReportLayout {
     public let bounds,tree,content,header,footer:Box
     public init(_ window:Box) {

@@ -21,6 +21,7 @@ func receiveOutsideWindows() {
         guard (9...11).contains(r.count),let n=Int(r[0]),let w=Int(r[7]),let h=Int(r[8]),r[1].count==16,r[1].allSatisfy(\.isHexDigit),!r[6].contains("/") else {return nil}
         return OutsideWindow(number:n,key:r[1],name:r[2],title:r[3],active:r[4]=="1",minimized:r[5]=="1",fullscreen:r.count>=10 && r[9]=="1",shot:r[6],w:w,h:h,fallback:r.count==11 ? r[10]:nil)
     }
+    reconcileDesktops()
     // Between the request and the window server's answer a window still counts as open.
     let known=Set(outsideWindows.map(\.number)),gone=Set(outsideWindows.filter(\.active).map(\.number))
     hiddenOutside=hiddenOutside.intersection(known).subtracting(gone)
@@ -52,7 +53,7 @@ func outsideMenu(_ menu:String)->[MenuItem]? {
 /// A menu of the app in front was left without a choice: the app gets the keyboard back.
 func outsideFrontTick() {
     guard let front=outsideFront,overlay.isEmpty,!alerting,pending==nil,returning else {
-        if outsideFront != nil && ["front","Window","system","Help","controls","date","widget"].contains(overlay) {returning=true}
+        if outsideFront != nil && ["front","Window","system","Help","controls","date","widget","desktops"].contains(overlay) {returning=true}
         return
     }
     returning=false
@@ -63,6 +64,7 @@ private var returning=false
 @discardableResult func showOutside(_ id:String)->Bool {
     let mine=outsideWindows.filter{$0.owner==id}
     guard let last=mine.last else {return false}
+    followOutside(last.number)
     overlay="";clearInput();frontChosen()
     let back=mine.filter{hiddenOutside.contains($0.number)}.map(\.number)
     if !back.isEmpty {tellOutside("show",back);dirty();return true}
@@ -106,7 +108,7 @@ func outsideBox(_ id:String)->Box {
     return Box(width/2-w.w,height/2-w.h,2*w.w,2*w.h)
 }
 func showTile(_ id:String) {
-    if let w=tile(id) {chosen=true;frontChosen();_=sendSetting("front","show \(w.number);")}
+    if let w=tile(id) {followOutside(w.number);chosen=true;frontChosen();_=sendSetting("front","show \(w.number);")}
     dirty()
 }
 func drawOutside(_ id:String,_ b:Box) {

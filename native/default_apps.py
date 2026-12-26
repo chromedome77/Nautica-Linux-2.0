@@ -28,7 +28,7 @@ GROUPS = {
     "video": tuple("video/"+k for k in ("mp4","x-matroska","webm","quicktime","x-msvideo","mpeg","ogg")),
     "archives": tuple("application/"+k for k in ("zip","x-tar","gzip","x-compressed-tar","x-7z-compressed","vnd.rar","x-xz","x-bzip")),
 }
-ENDINGS = {"text/html":"html|htm","text/plain":"txt","text/markdown":"md","image/jpeg":"jpg|jpeg","image/png":"png"}
+ENDINGS = {"application/pdf":"pdf","text/html":"html|htm","text/plain":"txt","text/markdown":"md","image/jpeg":"jpg|jpeg","image/png":"png"}
 
 
 def choices(kind):
