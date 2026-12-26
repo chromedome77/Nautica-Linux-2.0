@@ -129,11 +129,14 @@ def check(folder, commits, terms):
 
 
 def main():
-    if len(sys.argv) < 3:
-        sys.exit("private_check.py FOLDER COMMIT…")
+    args=sys.argv[1:]
+    runner=args[:1]==["--secrets-only"]
+    if runner:
+        args=args[1:]
+    if len(args)<2:
+        sys.exit("private_check.py [--secrets-only] FOLDER COMMIT…")
     try:
-        terms = own()
-        found, count = check(sys.argv[1], sys.argv[2:], terms)
+        found, count = check(args[0], args[1:], {} if runner else own())
     except (OSError, ValueError, IndexError, subprocess.SubprocessError) as wrong:
         print(f"  The check for private details didn't work ({type(wrong).__name__}).")
         return 2
@@ -144,7 +147,8 @@ def main():
         if len(places) > 8:
             print(f"      and {len(places)-8} more")
     if not found:
-        print(f"  Checked {count} versions of files: no passwords, keys or personal details.")
+        scope = "passwords or keys" if runner else "passwords, keys or personal details"
+        print(f"  Checked {count} versions of files: no {scope}.")
     return 1 if found else 0
 
 

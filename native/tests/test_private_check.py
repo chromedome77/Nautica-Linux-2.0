@@ -86,6 +86,10 @@ class PrivateCheck(unittest.TestCase):
         self.assertEqual(seen.returncode, 1)
         self.assertIn("key.txt", seen.stdout)
         self.assertNotIn("Zx81", seen.stdout+seen.stderr)
+        runner = run("--secrets-only", str(self.root), "HEAD")
+        self.assertEqual(runner.returncode, 1)
+        self.assertIn("key.txt", runner.stdout)
+        self.assertNotIn("Zx81", runner.stdout+runner.stderr)
         for wrong in ((str(self.root), "nothing"), (str(self.root/"none"), "HEAD")):
             self.assertEqual(run(*wrong).returncode, 2)
 

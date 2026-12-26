@@ -62,4 +62,6 @@ Run `pacific-native terminal` for the Swift terminal and `pacific-native gnome` 
 * [Tests](native/tests/) include layout fixtures and service checks. Run `python3 -IB -m unittest discover -s native/tests` for the service suite. The package build also runs the Swift tests.
 * [Installer](installer/) and [system tools](system/) prepare Arch packages and the offline ZIP. Neither a Hybrid checkout nor Cocoa, Nix, GTK or Qt is required to build the desktop.
 
+[Report a security issue](SECURITY.md). The [Native checks](.github/workflows/native-checks.yml) look for credentials in the checked-out revision and run portable security tests. Dependabot can monitor the workflow’s GitHub Actions. For Arch dependencies in the [package recipe](native/PKGBUILD), use [Software Update and patch review](native/updates/README.md).
+
 Keep this source and its distribution archives private. Review [the selected icon sources](native/artwork/README.md) and [wallpaper credits](assets/LumenOS.txt) before redistribution.
