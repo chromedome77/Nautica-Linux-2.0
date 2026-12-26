@@ -85,7 +85,7 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
         if directory {rows.append(operation("Open","⌘O"))}
         return rows+[operation("Get Info","⌘I"),operation("Copy","⌘C"),.divider,MenuItem("Empty Trash…","⇧⌘⌫"){emptyTrash()}]
     }
-    var rows=[operation("Open","⌘O")]
+    var rows=[operation("Open","⌘O")]+openWithItems(key)
     if navigable {rows.append(MenuItem("Open in New Tab"){newTab(path)})}
     if local && !path.hasPrefix("Trash/") {rows += [.divider,operation("Move to Trash","⌘⌫")]}
     rows += [.divider,operation("Get Info","⌘I")]

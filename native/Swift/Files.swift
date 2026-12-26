@@ -10,6 +10,49 @@ private var foreign=[String:String]()
 func isForeign(_ key:String)->Bool {foreign[key] != nil}
 func foreignKind(_ key:String)->String? {foreign[key]}
 func openForeign(_ key:String) {applicationRequest("file",String(key.dropFirst(6)))}
+// MARK: Which app opens a file
+
+/// Endings of files that Native could show, but that the person always wants in another app.
+private var outsideEndings:Set<String> {
+    get {Set((prefs["openOutside"] ?? "").split(separator:"|").map(String.init))}
+    set {prefs["openOutside"]=newValue.sorted().joined(separator:"|")}
+}
+var outsideChoices:String {outsideEndings.sorted().joined(separator:", ")}
+func forgetOutside() {outsideEndings=[]}
+private func ending(_ key:String)->String {
+    let name=NativeVolume.name(key)
+    return name.lastIndex(of:".").map{name[name.index(after:$0)...].lowercased()} ?? ""
+}
+private func isFile(_ key:String)->Bool {(key.hasPrefix("local:") || isOtherFile(key)) && !isExtension(key)}
+/// Whether opening this file leaves Native.
+func goesOutside(_ key:String)->Bool {isFile(key) && (!canPreview(key) || outsideEndings.contains(ending(key)))}
+private func openHere(_ key:String) {
+    if isOtherFile(key) {fetchOther(key,open:!on("quickText"))}
+    else if NativeVolume.image(key) || on("quickText") {quickLook(key)}
+    else {editDocument(key)}
+}
+/// “Open With” and “Always Open With”. Native's own view comes first where there is one.
+func openWithItems(_ key:String)->[MenuItem] {
+    guard isFile(key),!key.hasPrefix("local:Trash/") else {return []}
+    let found=fileOpeners(key),path=String(key.dropFirst(6)),here=canPreview(key),out=goesOutside(key)
+    func rows(_ always:Bool)->[MenuItem] {
+        var rows=[MenuItem]()
+        if here {
+            rows=[MenuItem(NativeVolume.image(key) || on("quickText") ? "Quick Look":"TextEdit (Native)",checked:!out){
+                if always {outsideEndings.remove(ending(key))}
+                openHere(key)
+            }]
+            if found?.isEmpty==false {rows.append(.divider)}
+        }
+        return rows+(found ?? []).map{app in
+            MenuItem(app.name,checked:out && app.usual){
+                if always && here {outsideEndings.insert(ending(key))}
+                applicationRequest(always ? "always":"with",app.id+"\t"+path)
+            }
+        }
+    }
+    return [("Open With",false),("Always Open With",true)].map{let r=rows($0.1);return MenuItem($0.0,enabled:!r.isEmpty,children:r)}
+}
 var emptyFolder:String {
     if OtherPlace.has(folder) {return otherNote(folder)}
     return unshown[folder].map{$0==1 ? "1 item here has a name that can’t be used":"\($0) items here have names that can’t be used"} ?? "No items"
@@ -33,7 +76,11 @@ func itemTitle(_ key:String)->String {
     return key
 }
 func canPreview(_ key:String)->Bool {
-    if isOtherFile(key) {return NativeVolume.image(key) || NativeVolume.document(key)}
+    if isOtherFile(key) {
+        // As much as the host brings here: TEXT and PICTURE in variants_service.py.
+        let bytes=itemInfo[key]?.bytes ?? 0
+        return NativeVolume.image(key) ? bytes<=48<<20:NativeVolume.document(key) && bytes<=NativeVolume.limit
+    }
     return imageID(key) != nil || (key.hasPrefix("local:") && !isForeign(key)) || key.hasPrefix("snapshot:")
 }
 func documentText(_ key:String)->String? {
@@ -141,17 +188,17 @@ func finderItems()->[(String,String)] {
 }
 func enterFolder(_ key:String) {
     guard !key.isEmpty else {return}
-    if isOtherFile(key) {fetchOther(key,open:!on("quickText"));return}
+    if isOtherFile(key) {if goesOutside(key) {openForeign(key)} else {openHere(key)};return}
     if !isOther(key) {lastOpened[key]=time(nil)}
     if isExtension(key) {openExtension(String(key.dropFirst(6)));return}
-    if isForeign(key) {openForeign(key);return}
+    if goesOutside(key) {openForeign(key);return}
     if localPhotos[key] != nil || imageID(key) != nil || (canPreview(key) && on("quickText")) {quickLook(key);return}
     if key.hasPrefix("app:") {
         if let view=apps.first(where:{$0.id==String(key.dropFirst(4))}) { select(view) }
     } else if key.hasPrefix("group:") {navigate(String(key.dropFirst(6)))}
     else if canPreview(key) {editDocument(key)}
     else if desktopFolders.contains(key) && !homeFolders.contains(where:{$0.0==key}) {
-        complain("Hybrid folder. Open Pacific-Hybrid to see its contents.")
+        if otherShown {navigate(OtherPlace.path("Desktop/"+key))} else {complain("This folder is in Pacific-Hybrid. Its files aren’t shared.")}
     } else {navigate(key)}
 }
 /// Several documents open together. Of several folders, each gets a tab.
@@ -160,12 +207,12 @@ func openFiles(_ keys:[String]) {
     for key in keys.prefix(12) {
         if key.hasPrefix("group:") {newTab(String(key.dropFirst(6)))}
         else if OtherPlace.has(key) {newTab(key)}
-        else if isOtherFile(key) && canPreview(key) {fetchOther(key,open:true)}
-        else if key.hasPrefix("local:") && localPhotos[key]==nil && !isExtension(key) && !isForeign(key) {editDocument(key)}
+        else if isOtherFile(key) && !goesOutside(key) {fetchOther(key,open:true)}
+        else if key.hasPrefix("local:") && localPhotos[key]==nil && !isExtension(key) && !goesOutside(key) {editDocument(key)}
         else if key.hasPrefix("app:") {enterFolder(key)}
     }
     // One request at a time goes to the host.
-    let rest=keys.filter(isForeign)
+    let rest=keys.filter(goesOutside)
     if let key=rest.first {openForeign(key)}
     if rest.count>1 {complain("Files for other programs open one at a time.")}
 }

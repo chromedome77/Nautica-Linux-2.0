@@ -132,6 +132,7 @@ final class Preferences {
         if let enabled=saved["modules"] {visibleModules=Set(enabled.split(separator:",").compactMap{Widget(rawValue:String($0))})}
         else if powerLevel != nil {visibleModules.insert(.battery)}
         if let mode=saved["otherFiles"],OtherPlace.modes.contains(mode) {prefs["otherFiles"]=mode}
+        if let list=saved["openOutside"],list.utf8.count<=2048 {prefs["openOutside"]=list}
         for key in HotCorners.keys {if let value=saved[key],CornerAction(rawValue:value) != nil {prefs[key]=value}}
         weatherCelsius=saved["celsius"]=="1"
         for key in toggles+["dark","dock_hide","dock_magnify","bar_background"] {
@@ -183,7 +184,7 @@ final class Preferences {
         var result=savedIcons.preferences.merging(IconLook.preferences(iconLooks)){a,_ in a}.merging(sounds.preferences){a,_ in a}
         if !favoriteIcons.isEmpty {result["icon.favorites"]=favoriteIcons.sorted().joined(separator:",")}
         for key in toggles+["camera_size","camera_formats","camera_destination","desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
-        for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","logo","aiModel","otherFiles","calculator"]+activityChoices+characterChoices {result[key]=prefs[key]}
+        for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","logo","aiModel","otherFiles","openOutside","calculator"]+activityChoices+characterChoices {result[key]=prefs[key]}
         result["lastReview"]=prefs["lastReview"]
         result["lastPatch"]=prefs["lastPatch"]
         result["reopen"]=prefs["reopen"]

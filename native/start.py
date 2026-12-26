@@ -43,6 +43,7 @@ def main():
     import assistant_service, app_service, processes, media_service, camera_service, photo_service, sound_service, lock_service, front_service, clipboard_service, knowledge_service, windows_service, pax_service, variants_service, pilot_service
     from knowledge import Store
     from settings_channel import channel
+    other = variants_service.Controller()
     with terminal_service.channel(command), pax_service.channel(command), channel(command, "player", media_service.Controller()), \
             channel(command, "sound", sound_service.Controller()), \
             channel(command, "lock", lock_service.Controller()), \
@@ -50,12 +51,12 @@ def main():
             channel(command, "clipboard", clipboard_service.Controller()), \
             channel(command, "camera", camera_service.Controller()), \
             channel(command, "preview", photo_service.Controller()), \
-            channel(command, "applications", app_service.Controller()), \
+            channel(command, "applications", app_service.Controller(other)), \
             channel(command, "activity", processes.Controller()), \
             channel(command, "assistant", assistant_service.Controller(Store())), \
             channel(command, "knowledge", knowledge_service.Controller()), \
             channel(command, "windows", windows_service.Controller()), \
-            channel(command, "variants", variants_service.Controller()), \
+            channel(command, "variants", other), \
             channel(command, "pilot", pilot_service.Controller()), \
             channel(command, "system", system_service.Controller()), \
             channel(command, "hardware", hardware_service.Controller()), \

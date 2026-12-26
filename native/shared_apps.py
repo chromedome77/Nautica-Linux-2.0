@@ -213,6 +213,28 @@ def listing(folder):
             save(picture,app.key)
 
 
+def openers(path, prefer=None):
+    """The apps for a file as JSON, by the same rules as Hybrid's Open With. prefer is kept where Hybrid's Settings keep it."""
+    sys.path.insert(0,SHELL)
+    import pacifickit                               # noqa: F401
+    from pacificshell import apps, store
+    from gi.repository import Gio, GLib
+    what, usual, found = apps.kind(path), apps.opener(path), {}
+    for info in ([usual] if usual else [])+(Gio.AppInfo.get_all_for_type(what) if what else []):
+        name, shown = info.get_id() or "", " ".join(info.get_display_name().split())
+        if name.isprintable() and shown.isprintable() and info.get_filename() and apps.offered(name.removesuffix(".desktop"),info):
+            found.setdefault(shown,{"id":name,"name":shown[:48],"file":info.get_filename(),"usual":bool(usual) and name == usual.get_id()})
+    if prefer:
+        if prefer not in (app["id"] for app in found.values()):
+            raise ValueError
+        own, entry = store.CONFIG.parent/"pacific-mimeapps.list", GLib.KeyFile()
+        if own.exists():
+            entry.load_from_file(str(own),GLib.KeyFileFlags.KEEP_COMMENTS)     # one that can't be read isn't replaced
+        entry.set_string("Default Applications",what,prefer)
+        store.save(own,entry.to_data()[0],0o644)
+    print(json.dumps({"kind":what,"apps":list(found.values())[:14]}))
+
+
 def stay(folder, argv):
     ctypes.CDLL(None).prctl(36,1,0,0,0)             # what the app leaves behind becomes ours
     try:
@@ -228,4 +250,6 @@ def stay(folder, argv):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["stay"]:
         sys.exit(stay(sys.argv[2],sys.argv[3:]))
+    if sys.argv[1:2] == ["openers"]:
+        sys.exit(openers(*sys.argv[2:4]))
     listing(sys.argv[2] if len(sys.argv) > 2 else None)

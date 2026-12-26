@@ -138,7 +138,8 @@ private func extraSections()->[PrefSection] {
         return [("Open at Login",rows),("Background Items",[readout("External autostart","Blocked")])]
     case "apps":
         return exceptionSections()+[("Default Apps",[readout("Folders","Finder"),segmented("Text documents",["TextEdit","Quick Look"],on("quickText") ? 1:0){prefs["quickText"]=String($0)},
-                     readout("Images","Quick Look"),readout("External handlers","Blocked")]),
+                     readout("Images","Quick Look"),readout("Other files","Your usual app"),
+                     prefAction("Always in another app: "+(outsideChoices.isEmpty ? "none":outsideChoices),"Reset",enabled:!outsideChoices.isEmpty,forgetOutside)]),
                 ("More",[prefAction("Applications","Open in Finder"){navigate("Applications")}])]
     case "extensions":
         return extensionSections()+[("Menu Bar Modules",moduleRows()+[prefAction("Built-in widgets","Widget Gallery…"){showGallery(.display)}])]

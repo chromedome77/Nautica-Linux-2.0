@@ -37,8 +37,20 @@ func outsideKind(_ id:String)->String {
     let toolkit=profiles.first{$0.app.id==id}?.toolkit ?? ""
     return toolkit.hasSuffix("Swift") ? "Swift App":toolkit=="Pacific" ? "Pacific App":"Linux App"
 }
+/// The apps for the file whose menu is open. The host looks for them, so they come a moment after the menu.
+private var openers=(key:"",rows:[(id:String,name:String,usual:Bool)]()),wanted=(key:"",time:0.0),onlyLooking=false
+private var later:(verb:String,id:String)?
+func fileOpeners(_ key:String)->[(id:String,name:String,usual:Bool)]? {
+    if wanted.key != key || frame_time()-wanted.time>10,!checking {
+        wanted=(key,frame_time());applicationRequest("apps",String(key.dropFirst(6)))
+    }
+    return openers.key==key ? openers.rows:nil
+}
 func applicationRequest(_ verb:String,_ id:String="") {
-    guard !checking else {return}
+    // A click never gets lost because a menu is still asking.
+    guard !checking else {if onlyLooking && verb != "apps" {later=(verb,id)};return}
+    onlyLooking=verb=="apps"
+    if verb=="always" {wanted.key=""}
     let packet=verb+(id.isEmpty ? "":" "+id)
     requestTime=frame_time()
     checking=sendSetting("applications",packet)
@@ -57,7 +69,9 @@ func ownAppItems(_ id:String)->[MenuItem] {
 }
 func applicationTick() {
     if checking && frame_time()-requestTime>6 {
-        checking=false;complain("Application request timed out.")
+        checking=false
+        if !onlyLooking {complain("Application request timed out.")}
+        if let next=later {later=nil;applicationRequest(next.verb,next.id)}
     }
 }
 /// From Applications, Finder, Spotlight or the Dock. An app from outside opens without a question.
@@ -79,6 +93,8 @@ func receiveApplications() {
     apps.removeAll{isException($0.id)}
     apps+=rows.filter{$0.state=="yes" && !quiet.contains($0.app.id)}.map{$0.app}
     checking=false
+    if status=="openers" {openers=(wanted.key,data.compactMap{$0.count==4 && $0[0]=="opener" ? ($0[1],$0[2],$0[3]=="1"):nil})}
+    if let next=later {later=nil;applicationRequest(next.verb,next.id)}
     switch status {
     case "denied":complain("This app couldn’t be opened. It may have been removed.")
     case "unopened":complain("This file couldn’t be opened.")

@@ -126,7 +126,7 @@ func otherText(_ key:String)->String? {arrived.key==key ? arrived.text:nil}
 func otherPicture(_ key:String)->String? {arrived.key==key && arrived.picture != nil ? lookFolder+arrived.file:nil}
 /// Brings a file here to show it in Quick Look, or to open it.
 func fetchOther(_ key:String,open:Bool) {
-    guard canPreview(key) else {complain("Copy this file to Pacific-Native to open it.");return}
+    guard canPreview(key) else {complain("No preview available for this kind of file.");return}
     guard opening.updateValue(open,forKey:key)==nil else {return}
     ask("look\t"+OtherPlace.inner(String(key.dropFirst(6))))
 }
@@ -219,6 +219,7 @@ func otherMenu(_ key:String,_ place:String)->[MenuItem] {
     }
     let keys=targets(key),paths=otherPaths(keys),one=keys.count==1
     var rows=[MenuItem(one ? "Open":"Open \(keys.count) Items","⌘O"){openFiles(keys)}]
+    if one {rows+=openWithItems(key)}
     if one && !isOtherFile(key) {rows.append(MenuItem("Open in New Tab"){newTab(key)})}
     if one {rows += [.divider,MenuItem("Get Info","⌘I"){inspect(key)}]}
     if one && canPreview(key) {rows.append(MenuItem("Quick Look","⌘Y"){quickLook(key)})}

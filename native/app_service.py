@@ -1,5 +1,6 @@
 """Account applications: a fixed list, and those of Hybrid. They open without a question. Never grant this broker to a guest."""
 from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
 import pwd
@@ -14,7 +15,8 @@ from isolation import HERE, display, stop
 from registry import REGISTRY, executable
 import own_apps
 import shared_apps
-from safety import bounded_file, audit
+import variants_service
+from safety import bounded_file, audit, output
 
 
 @dataclass(frozen=True)
@@ -227,8 +229,9 @@ def command(identifier, program, runtime, home, shared=None, boxed=None):
 
 
 class Controller:
-    def __init__(self):
+    def __init__(self, other=None):
         self.home = Path.home()
+        self.other = other      # the service for Hybrid's folders. It knows whether they are shared.
         self.shared = {}        # what opens: the copy, where there is one
         self.originals = {}     # Hybrid's own, by the same number
         self.copied = set()
@@ -309,19 +312,53 @@ class Controller:
         raise_window([*names,title(shared or PROFILES[key])])
         return "shown"
 
-    def file(self, name):
-        """A file of Native's own folders that it has no view for opens in the person's usual program, outside of Native, as from any other desktop."""
-        root = self.home/".local/share/pacific-native"
-        path = root/name
-        info = path.lstat()
-        if (os.getenv("PACIFIC_TEST")=="1" or path.resolve()!=root.resolve()/name
-                or not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or time.monotonic()<self.next_launch):
+    def find(self, name):
+        """A file as Finder calls it: in Native's own folders, or in those that Hybrid shares."""
+        place,_,inner = name.partition("/")
+        if place=="Pacific-Hybrid":
+            if not self.other:
+                raise PermissionError
+            self.other.shared()
+            root = self.other.other.root
+            os.close(self.other.other.file(inner)[0])       # through no link, and nothing hidden
+            path = root/inner
+            info = path.lstat()
+        else:
+            root = self.home/".local/share/pacific-native"
+            path = root/name
+            info = path.lstat()
+            if path.resolve()!=root.resolve()/name:
+                raise PermissionError
+        if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1:
+            raise PermissionError
+        return path
+
+    def openers(self, name, prefer=None):
+        """The apps for this kind of file, the usual one first. prefer makes one of them the usual one, in Hybrid too."""
+        args = [interpreter(),"-I","-B",str(HERE/"shared_apps.py"),"openers",str(self.find(name)),*([prefer] if prefer else [])]
+        env = {k:os.environ[k] for k in ("LANG","XDG_RUNTIME_DIR","XDG_DATA_DIRS") if k in os.environ}
+        trusted(shared_apps.SHELL+"/pacificshell/apps.py",False)
+        answer = json.loads(output(args,timeout=5,env={**env,"HOME":str(self.home),"PATH":shared_apps.search(self.home),
+                                                       "XDG_CURRENT_DESKTOP":shared_apps.DESKTOP,"WAYLAND_DISPLAY":display()}))
+        # Scripts have openers too, and one of them could be what runs them.
+        return [] if answer["kind"] in PROGRAMS else [app for app in answer["apps"] if app["id"] not in RUNNERS]
+
+    def file(self, name, app=None, always=False):
+        """Opens a file in the person's usual app, or in the one that was chosen, outside of Native, as from any other desktop."""
+        path = self.find(name)
+        if os.getenv("PACIFIC_TEST")=="1" or time.monotonic()<self.next_launch:
             raise PermissionError
         self.next_launch = time.monotonic()+.5
         runtime = os.environ["XDG_RUNTIME_DIR"]
         env = dict(HOME=str(self.home),LANG="C.UTF-8",XDG_RUNTIME_DIR=runtime,WAYLAND_DISPLAY=display(),XDG_SESSION_TYPE="wayland",
                    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/"+str(os.getuid())+"/bus") | shared_apps.surroundings(self.home)
         gio = trusted("/usr/bin/gio")
+        if app:
+            chosen = next(a for a in self.openers(name) if a["id"]==app)
+            if always:
+                self.openers(name,app)
+            self.spawn([gio,"launch",chosen["file"],str(path)],env,"/")
+            return "refresh"
         def ask(*words):
             return subprocess.run([gio,*words],env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
                                   timeout=5,check=True,text=True).stdout
@@ -396,10 +433,17 @@ class Controller:
                 self.look(icons=True)
                 return self.status("refresh")
             verb,key = packet.decode().split(" ",1)
-            if verb=="file":
+            if verb=="apps":
                 try:
-                    return self.status(self.file(key))
-                except (OSError,ValueError,KeyError,subprocess.SubprocessError):
+                    found = self.openers(key)
+                except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError,variants_service.Problem):
+                    found = []          # only a menu asks, and it says so itself
+                return self.status("openers")+"".join("\t".join(("opener",a["id"],a["name"],str(int(a["usual"]))))+"\n" for a in found)
+            if verb in ("file","with","always"):
+                try:
+                    app,_,name = key.partition("\t") if verb!="file" else (None,"",key)
+                    return self.status(self.file(name,app,verb=="always"))
+                except (OSError,ValueError,KeyError,TypeError,StopIteration,subprocess.SubprocessError,variants_service.Problem):
                     audit("file_denied")
                     return self.status("unopened")
             if verb in ("copy","drop"):

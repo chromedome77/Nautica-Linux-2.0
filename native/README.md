@@ -157,6 +157,10 @@ Use Ctrl+Space to find **Network**, **Wi-Fi**, **VPN & Filters** or **Firewall**
 
 Right-click a folder to toggle one of seven tags or choose **Customize Folder…** for a live preview and 16 symbols. The last tag applied controls the color. Removing that tag restores the previous color. Turn off **Tint folders based on tags** to keep the labels and use the default folder color. This preference and per-item tags and symbols live in Native preferences. They do not edit host file attributes.
 
+### Which app opens a file
+
+A file opens in its associated app wherever it lies, in Native or in Pacific-Hybrid (the user's decision of 2026-12-26; before, Hybrid's files had to be copied first). Native's own views come first for text and pictures, unless **Always Open With** chose another app. The associations are Pacific's own list, ~/.config/pacific-mimeapps.list, which both desktops use. Native only names the file and one of the apps that `shared_apps.py openers` offered for it, never a command. Folders of Hybrid must be shared (Settings → Sharing). Programs and scripts have no associated app here: Finder doesn't start them.
+
 ### Data and isolation
 
 Native documents, settings and bookmarks live in the owner-only directory ~/.local/share/pacific-native. This is the persistent writable directory inside the Swift renderer’s namespace. Account shells and GNOME run outside it. Preferences/*.plist records overrides to the presentation imported at startup. Native edits never overwrite the original Hybrid documents. TextEdit supports UTF-8 documents up to 256 KiB and up to 16 windows. Saves use a temporary file and an atomic rename. The editor checks previous contents before replacing a previously saved file.

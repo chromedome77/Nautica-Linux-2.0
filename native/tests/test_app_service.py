@@ -159,6 +159,68 @@ class Exceptions(unittest.TestCase):
                         self.assertEqual(ask(name),"refresh")
                         self.assertEqual(spawn.call_args.args[0],["/usr/bin/gio","open",str(root/name)])
 
+    def test_hybrids_files_open_only_while_shared(self):
+        import variants_service
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ,{"XDG_RUNTIME_DIR":home,"PACIFIC_TEST":"0"}):
+            home=Path(home).resolve();docs=home/"Documents";docs.mkdir();(home/"Secret").mkdir()
+            for f in (docs/"a b.pdf",docs/".hidden.pdf",docs/"twice.pdf",home/"Secret/x.pdf"):
+                f.write_bytes(b"%PDF")
+            (docs/"link.pdf").symlink_to(docs/"a b.pdf");os.link(docs/"twice.pdf",home/"Secret/twice.pdf")
+            other=variants_service.Controller(home,True)
+            (home/"place").mkdir();other.open(home/"place")
+            c=service.Controller(other);c.home=home
+            with patch.object(c,"spawn") as spawn,patch.object(c,"openers",return_value=[{"id":"v.desktop","file":"/usr/share/applications/v.desktop"}]) as openers:
+                def ask(packet):
+                    c.next_launch=0;return c.handle(packet.encode(),lambda:False).split("\n")[0]
+                good="with v.desktop\tPacific-Hybrid/Documents/a b.pdf"
+                self.assertEqual(ask(good),"unopened")          # sharing is off until Native says otherwise
+                other.allow("read")
+                for name in ("Documents/link.pdf","Documents/.hidden.pdf","Documents/twice.pdf","Secret/x.pdf","../x.pdf","Documents/../Secret/x.pdf","Documents",""):
+                    self.assertEqual(ask("with v.desktop\tPacific-Hybrid/"+name),"unopened",name)
+                self.assertEqual(ask("with other.desktop\tPacific-Hybrid/Documents/a b.pdf"),"unopened")
+                self.assertEqual(ask("with v.desktop"),"unopened")
+                spawn.assert_not_called()
+                self.assertEqual(ask(good),"refresh")
+                self.assertEqual(spawn.call_args.args[0],["/usr/bin/gio","launch","/usr/share/applications/v.desktop",str(docs/"a b.pdf")])
+                self.assertNotIn((("Pacific-Hybrid/Documents/a b.pdf","v.desktop"),),openers.call_args_list)
+                self.assertEqual(ask(good.replace("with","always",1)),"refresh")
+                openers.assert_called_with("Pacific-Hybrid/Documents/a b.pdf","v.desktop")
+                with patch.dict(os.environ,PACIFIC_TEST="1"):
+                    self.assertEqual(ask(good),"unopened")
+                other.allow("off")
+                self.assertEqual(ask(good),"unopened")
+
+    def test_no_openers_for_programs(self):
+        import json
+        app=lambda i:{"id":i,"name":i.title(),"file":"/x/"+i,"usual":i=="a.desktop"}
+        with patch.object(self.controller,"find",return_value=Path("/x")):
+            for kind,shown in (("application/pdf",["opener\ta.desktop\tA.Desktop\t1"]),("text/x-python",[]),("application/x-shellscript",[])):
+                answer=json.dumps({"kind":kind,"apps":[app("a.desktop"),app("wine.desktop")]})
+                with patch.object(service,"output",return_value=answer.encode()):
+                    rows=self.controller.handle(b"apps Documents/x",lambda:False).splitlines()
+                self.assertEqual(rows[0],"openers");self.assertEqual([r for r in rows if r.startswith("opener\t")],shown)
+        self.assertEqual(self.ask("apps Documents/none"),["openers"])       # a menu gets an empty list, not a complaint
+
+    @unittest.skipUnless(Path("/usr/lib/pacific-shell/pacificshell/apps.py").is_file(),"needs Pacific Shell")
+    def test_a_choice_is_kept_for_both_desktops(self):
+        import json, shared_apps, subprocess
+        apps=self.root/".local/share/applications";apps.mkdir(parents=True);(self.root/".config").mkdir()
+        for n in "ab":
+            (apps/(n+".desktop")).write_text(f"[Desktop Entry]\nType=Application\nName={n}\nExec=/usr/bin/true %f\nMimeType=application/pdf;\n")
+        (apps/"mimeinfo.cache").write_text("[MIME Cache]\napplication/pdf=a.desktop;b.desktop;\n")
+        own=self.root/".config/pacific-mimeapps.list";own.write_text("# mine\n[Default Applications]\ntext/plain=t.desktop\n")
+        pdf=self.root/"x.pdf";pdf.write_bytes(b"%PDF-1.4\n")
+        env=dict(HOME=str(self.root),PATH="/usr/bin",XDG_DATA_DIRS=str(self.root/"data"),XDG_CURRENT_DESKTOP=shared_apps.DESKTOP)
+        (self.root/"data").mkdir();(self.root/"data/mime").symlink_to("/usr/share/mime")
+        def ask(*more):
+            return subprocess.run([sys.executable,"-I","-B",shared_apps.__file__,"openers",str(pdf),*more],env=env,capture_output=True)
+        self.assertNotEqual(ask("t.desktop").returncode,0)
+        self.assertNotIn("application/pdf",own.read_text())
+        done=ask("b.desktop");self.assertEqual(done.returncode,0,done.stderr)
+        self.assertEqual([(a["id"],a["usual"]) for a in json.loads(ask().stdout)["apps"]],[("b.desktop",True),("a.desktop",False)])
+        for line in ("# mine","text/plain=t.desktop","application/pdf=b.desktop"):
+            self.assertIn(line,own.read_text())
+
     def test_missing_module_is_unavailable(self):
         def absent(path,program=True):
             if str(path).endswith("imagecapture.py"):
