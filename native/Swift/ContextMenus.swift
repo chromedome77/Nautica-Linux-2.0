@@ -67,6 +67,7 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
     if isOther(key) || (key.isEmpty && OtherPlace.has(place)) {return otherMenu(key,place)}
     if key.isEmpty {
         var rows:[MenuItem]=place=="Trash" ? [MenuItem("Empty Trash…","⇧⌘⌫",enabled:trashFull){emptyTrash()},.divider]:[sidebarItem(place),.divider]
+        if canDock(place) {rows.insert(dockFolderItem(place),at:1)}
         rows+=creationItems(place)
         rows += [.divider,MenuItem("Get Info","⌘I"){inspect(folderKey(place))},pasteItem(place),.divider,
                  MenuItem("View",children:commandMenu("viewMode",["as Icons","as List","as Columns","as Gallery"])),
@@ -111,6 +112,7 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
     if navigable {
         rows.append(.divider)
         rows.append(sidebarItem(path))
+        if canDock(path) {rows.append(dockFolderItem(path))}
         rows.append(MenuItem("Open In",children:openIn(path)))
         rows.append(terminalItem(path))
     }
@@ -140,12 +142,16 @@ func contextClick(_ x:Int,_ y:Int) {
     if let item=dockItems.last(where:{$0.0.has(x,y)}) {
         dockTarget=item.1;show("dockItem");return
     }
-    if dockBox.has(x,y) && y>=height-Metric.dockFloor-dockHeight {show("dockBar");return}
+    if dockBox.has(x,y) {show("dockBar");return}
     if let id=stack.reversed().first(where:{windowBox($0)?.has(x,y)==true}),let frame=windowBox(id) {
-        if id != page {focus(id);clearInput()}
+        if id != page {clearInput();focus(id)}
+        if compactFrames && y<frame.y+DiminutiveTitleBar.height {
+            titlePopup(Box(x,y,1,1),[MenuItem("Customize Title Bars…"){customizeTitles(id)},MenuItem("Appearance…"){settingsPage("appearance")}])
+            return
+        }
         if id=="files" {
-            if y<frame.y+Metric.titleUnified {show("tools");return}
-            if x<frame.x+finderWidth {show(sidebarContext(x,y));return}
+            if !compactFrames && y<frame.y+Metric.titleUnified {show("tools");return}
+            if x<clientWindow("files",frame).x+finderWidth {show(sidebarContext(x,y));return}
             contextChoose(fileAreas)
             contextFolder=folder;show("item")
         } else if isEditor(id) {show("contextEdit")}

@@ -1,9 +1,9 @@
 import PacificNativeKit
 
 struct TitleTool {
-    let symbol:String,enabled:Bool,selected:Bool,run:(Box)->Void
-    init(_ symbol:String,enabled:Bool=true,selected:Bool=false,_ run:@escaping (Box)->Void) {
-        self.symbol=symbol;self.enabled=enabled;self.selected=selected;self.run=run
+    let symbol:String,label:String,enabled:Bool,selected:Bool,run:(Box)->Void
+    init(_ symbol:String,_ label:String="",enabled:Bool=true,selected:Bool=false,_ run:@escaping (Box)->Void) {
+        self.symbol=symbol;self.label=label;self.enabled=enabled;self.selected=selected;self.run=run
     }
 }
 
@@ -11,7 +11,14 @@ extension DiminutiveTitleBar {
     /// The window or overlay owns its shadow and drag region. Register them before the bar's controls.
     @discardableResult static func draw(_ b:Box,_ name:String,close:@escaping ()->Void,zoom:(()->Void)?=nil,
                                         tools:[TitleTool]=[],action:(label:String,run:()->Void)?=nil,
-                                        background:Color?=nil,tiled:Bool=false,active:Bool=true)->Box {
+                                        background:Color?=nil,tiled:Bool=false,active:Bool=true,overlayContent:Bool=false)->Box {
+        if let theme=titleTheme {
+            let content=Self.content(b,tiled:tiled)
+            if !overlayContent {gpu.paint(content,background ?? colors.pane,tiled ? 0:inner)}
+            let owner=zoom==nil ? nil:drawing
+            WindowHeader(title:name,tools:tools.reversed(),action:action).draw(b,theme,id:owner,close:close,tiled:tiled,active:active)
+            return content
+        }
         let bar=Self(b,zoom:zoom != nil,tools:tools.count,actionWidth:action.map{gpu.measure($0.label,11,face:.semibold)})
         let radius=tiled ? 0:corner,blue=colors.accent("blue"),contrast=on("contrast")
         gpu.frost(b,radius)
@@ -43,4 +50,10 @@ extension DiminutiveTitleBar {
         if let background {gpu.paint(bar.content,background,tiled ? 0:inner)}
         return bar.content
     }
+}
+
+func floatingPanel(_ b:Box,_ title:String) {
+    titleShadow(b,DiminutiveTitleBar.corner)
+    button(b){}
+    DiminutiveTitleBar.draw(b,title,close:{overlay=""},background:colors.pane)
 }

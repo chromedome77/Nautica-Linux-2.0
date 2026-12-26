@@ -44,6 +44,7 @@ private func toFront(_ id:String) {
     page=id
     if let active=editors[id] {editor=active}
     focusedSticky(id)
+    restorePosition(id)
     touch(frontID)
 }
 /// Called by closePage() after a window has left the screen. The keys go to the next window of the same app. Without one the

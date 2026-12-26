@@ -260,8 +260,10 @@ func quickLook(_ key:String) {
     }
     overlay="quick";dirty()
 }
+private var opensInPreview:Bool {compactFrames && !isOtherFile(quickKey) && quickKey.hasPrefix("local:") && localPhotos[quickKey] != nil}
 func openPreviewItem() {
     overlay=""
+    if opensInPreview {previewFile(photoPath(quickKey));return}
     if isOtherFile(quickKey) && localPhotos[quickKey] != nil {navigate(NativeVolume.parent(String(quickKey.dropFirst(6))));return}
     if localPhotos[quickKey] != nil {navigate(NativeVolume.parent(photoPath(quickKey)));return}
     if let i=imageID(quickKey) {pickedPhoto=i;album=artwork[i].group;openPage("pictures")}
@@ -279,9 +281,9 @@ private func quickFrame(_ w:Int,_ h:Int)->Box {
     }
     return Box(max(reach-w,min(width-reach,x+quickShift.x)),max(min(y,Metric.barHeight),min(height-bar,y+quickShift.y)),w,h)
 }
-/// A drag from anywhere on the panel that isn't a button moves it.
+/// Keep the whole panel as the reference even when only the title can drag.
 private func quickGrab(_ b:Box) {
-    button(b){
+    button(compactFrames ? b.child(0,0,b.w,DiminutiveTitleBar.height):b){
         let x0=pointerX-b.x,y0=pointerY-b.y
         slide={_ in
             quickShift=(pointerX-x0-(width-b.w)/2,pointerY-y0-(height-b.h)/2)
@@ -293,10 +295,31 @@ private func quickGrab(_ b:Box) {
 func quickView() {
     let image=imageID(quickKey) ?? localPhotos[quickKey]
     let b=image==nil ? quickFrame(min(width-40,680),min(height-68,510)):quickFrame(min(width-62,920),min(height-78,656))
-    let label=image==nil ? "Open in TextEdit":localPhotos[quickKey] != nil ? "Show in Finder":"Open in Pictures"
-    shadow(b,DiminutiveTitleBar.corner)
+    let label=image==nil ? "Open in TextEdit":opensInPreview ? "Open with Preview":localPhotos[quickKey] != nil ? "Show in Finder":"Open in Pictures"
+    titleShadow(b,DiminutiveTitleBar.corner)
+    if let image,borderless {
+        gpu.paint(b,colors.pane,DiminutiveTitleBar.corner)
+        gpu.fullPreview(image,b,path:photoPath(quickKey),corner:DiminutiveTitleBar.corner)
+        if !showViewerControls(b) {return}
+    }
     quickGrab(b)
-    let body=DiminutiveTitleBar.draw(b,itemTitle(quickKey),close:{overlay=""},action:(label,openPreviewItem),background:colors.pane)
+    var tools=[TitleTool]()
+    if compactFrames {
+        if image != nil {tools.append(TitleTool("pk-screen","Borderless",selected:borderless){_ in toggleBorderless()})}
+        tools.append(TitleTool("pk-fine-look-share","Share"){r in titlePopup(r,[
+            MenuItem("Copy Name"){pasteboard=itemTitle(quickKey)},
+            MenuItem("Copy Path",enabled:quickKey.hasPrefix("local:")){pasteboard=photoPath(quickKey)}])})
+        if opensInPreview {
+            tools.append(TitleTool("pk-fine-look-turn","Rotate Left"){_ in previewFile(photoPath(quickKey),tool:.rotate)})
+            tools.append(TitleTool("pk-fine-look-edit","Markup"){_ in previewFile(photoPath(quickKey),tool:.edit)})
+        }
+        tools.append(TitleTool("pk-ring-info","Get Info"){_ in inspect(quickKey)})
+    }
+    if let theme=titleTheme,borderless,image != nil {
+        WindowHeader(title:itemTitle(quickKey),tools:tools.reversed(),action:(label,openPreviewItem)).draw(b,theme,id:nil,close:{overlay=""})
+        return
+    }
+    let body=DiminutiveTitleBar.draw(b,itemTitle(quickKey),close:{overlay=""},tools:tools,action:(label,openPreviewItem),background:colors.pane)
     if let image {
         gpu.fullPreview(image,body,path:photoPath(quickKey),corner:DiminutiveTitleBar.inner)
         return

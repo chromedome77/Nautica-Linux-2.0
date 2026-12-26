@@ -397,7 +397,7 @@ final class FinderSheet {
         if looking {
             let p=b.inset(32)
             gpu.rect(b,0,12,0.22);button(b,dismissLook)
-            shadow(p,DiminutiveTitleBar.corner)
+            titleShadow(p,DiminutiveTitleBar.corner)
             let body=DiminutiveTitleBar.draw(p,NativeVolume.name(model.lead),close:dismissLook,background:colors.pane)
             let inside=body.inset(10)
             if !image.isEmpty {_=gpu.photo(image,filling:body,corner:DiminutiveTitleBar.inner)}

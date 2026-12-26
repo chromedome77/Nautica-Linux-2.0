@@ -55,10 +55,12 @@ func controlPanel(_ mode:String) {
     let size=Metric.controlWide+gap*2
     let b=Box(width-size-gap,Metric.barHeight+6,size,size)
     if showModules {controlModules(b);return}
-    shadow(b,Metric.controlPanel)
-    gpu.frost(b,Metric.controlPanel)
-    gpu.paint(b,colors.center,Metric.controlPanel)
-    gpu.outline(b,Metric.controlPanel,colors.center_line.rgb,colors.center_line.opacity)
+    if let theme=titleTheme {titleShadow(b,Metric.controlPanel);gpu.titleMaterial(b,Metric.controlPanel,theme,panel:true)} else {
+        shadow(b,Metric.controlPanel)
+        gpu.frost(b,Metric.controlPanel)
+        gpu.paint(b,colors.center,Metric.controlPanel)
+        gpu.outline(b,Metric.controlPanel,colors.center_line.rgb,colors.center_line.opacity)
+    }
     button(b){}
     func module(_ x:Int,_ y:Int,_ w:Int,_ h:Int) -> Box {
         let r=b.child(gap+x,gap+y,w,h)

@@ -6,13 +6,13 @@ func desktopIcons() {
     if prefs["desktop_icons"]=="0" { return }
     let size=max(32,min(128,Int(prefs["desktop_icon_size"] ?? "") ?? 64))
     let cell=max(104,size+40), pitch=size+40
-    let perColumn=max(1,(height-Metric.barHeight-110)/pitch)
+    let perColumn=max(1,(desktopWork.h-26)/pitch)
     let items=desktopItems()
     desktopRows=items.map{$0.0};desktopPerColumn=perColumn
     for (n,(key,icon)) in items.enumerated() {
         let name=itemTitle(key)
-        let x=width-14-cell/2-cell*(n/perColumn), y=Metric.barHeight+16+size/2+pitch*(n%perColumn)
-        if x<48 { break }
+        let x=desktopWork.right-14-cell/2-cell*(n/perColumn), y=Metric.barHeight+16+size/2+pitch*(n%perColumn)
+        if x<desktopWork.x+48 { break }
         let b=Box(x-cell/2+8,y-size/2-4,cell-16,pitch)
         desktopAreas.append((b,key))
         button(b){
@@ -30,98 +30,6 @@ func desktopIcons() {
         } else {gpu.text(label,x,y+size/2+18,12,0,center:true,alpha:0.75,face:.medium)}
         gpu.text(label,x,y+size/2+17,12,0xffffff,center:true,face:.medium)
     }
-}
-func dock() {
-    let gap=Metric.dockGap, pad=Metric.dockPad, floor=Metric.dockFloor
-    // A pinned app from outside waits until the host has named it.
-    let pins=dockPins(pins.filter{id in !isException(id) || apps.contains{$0.id==id}})
-    var seen=Set(pins)
-    let activeIDs=(stack+stashed).map(appID)+lingering+runningOutside
-    let running=activeIDs.filter{seen.insert($0).inserted && $0 != movedIcon}
-    let ids=pins+running+["divider","downloads"]+stashed.filter(isMinimized).map{"min:"+$0}+["trash"]
-    let size=min(dockSize,max(24,(width-60)/(ids.count-1)-gap))
-    let plate=size+2*pad+5
-    dockHeight=plate
-    let rest=Double((size+gap)*(ids.count-1)+10)
-    let start=(Double(width)-rest)/2
-    let now=frame_time()
-    let near=(dockBox.has(pointerX,pointerY) || (pointerY>=height-3 && pointerY<height && abs(pointerX-width/2)<Int(rest/2))) && overlay.isEmpty && pending==nil
-    let visibility:Double = !autoHide || near || overlay=="downloads" || overlay=="dockItem" ? 1:0
-    let target:Double=near && magnify && movedIcon==nil && !on("reduceMotion") && !on("lowPower") ? 1:0
-    let dt=lastFrame==0 ? 0.016 : min(0.033,now-lastFrame)
-    lastFrame=now
-    scaleUp=scaleUp<target ? min(target,scaleUp+dt*7):max(target,scaleUp-dt*6)
-    dockShown=dockShown<visibility ? min(visibility,dockShown+dt*5):max(visibility,dockShown-dt*4)
-    showDock=dockShown>0
-    if scaleUp != target || dockShown != visibility { dirty() }
-    let bottom=height-floor+Int(pow(1-dockShown,3)*Double(plate+floor+4))
-    let base=bottom-pad-5
-    let at=min(start+rest,max(start,Double(pointerX)))
-    var edge=start, left=at
-    var sizes=[Double]()
-    for id in ids {
-        let cell:Double=id=="divider" ? 10:Double(size)
-        let away=min(1,abs(edge+cell/2-at)/(Metric.dockReach*Double(size+gap)))
-        let wave=pow(cos(away*Double.pi/2),2)
-        let w=cell*(id=="divider" ? 1:1+(Metric.dockGrow-1)*wave*scaleUp)
-        left-=max(0,min(1,(at-edge)/(cell+Double(gap))))*(w+Double(gap))
-        sizes.append(w)
-        edge+=cell+Double(gap)
-    }
-    let total=Int(sizes.reduce(0,+).rounded())+gap*(ids.count-1)
-    let b=Box(Int(left.rounded())-pad,bottom-plate,total+2*pad,plate)
-    let grow=Int(Double(size)*(Metric.dockGrow-1)*scaleUp)
-    dockBox=Box(b.x,b.y-grow,b.w,b.h+grow+floor)
-    guard showDock else { return }
-    let radius=Int((Double(size)*0.42).rounded())
-    for n in 0..<8 {gpu.rect(b.inset(-n).offset(0,3),0,radius+n,0.022)}
-    gpu.frost(b,radius)
-    gpu.rect(b,dark ? 0x191923:0xf7f7ff,radius,dark ? 0.42:0.34)
-    gpu.outline(b,radius,0xffffff,0.26)
-    var x=left
-    for (n,id) in ids.enumerated() {
-        let dim=Int(sizes[n].rounded()), cx=Int((x+sizes[n]/2).rounded())
-        x+=sizes[n]+Double(gap)
-        if id=="divider" { gpu.rect(Box(cx,b.y+12,1,b.h-24),0xffffff,0,0.32); continue }
-        if id==movedIcon {continue}
-        var hopping=false
-        let window=minimizedWindow(id)
-        let target = id=="launcher" ? launcher:app(window.map(appID) ?? id)
-        let special=id=="downloads" || id=="trash"
-        let name=special ? (id=="downloads" ? "Downloads":"Trash"):window.map(windowTitle) ?? target.name
-        let hit=Box(cx-dim/2-4,base-dim-9,dim+8,dim+23)
-        dockItems.append((hit,id))
-        if special {dropPlace(hit,name,9,window:"dock")}
-        let isOver=button(hit){
-            if id=="downloads" {refreshNativeFiles();popup("downloads",cx,b.y)}
-            else if special { navigate(name) }
-            else if let window=window {openPage(window)}
-            else {dockPress(id) {if !activeIDs.contains(id) && id != "launcher" {startBounce(id)};bringForward(target)}}
-        }
-        if id=="downloads" && overlay=="downloads" {
-            menuX=cx;menuY=b.y
-            let glyph=Box(cx-dim/2,base-dim,dim,dim).inset(2)
-            gpu.outline(glyph,7,barInk,0.85)
-            symbol("down",cx,glyph.cy,dim*2/3,barInk)
-        } else if id=="downloads" {itemIcon("Downloads",id,cx,base-dim/2,dim)}
-        else if id=="trash" {trashIcon(cx,base-dim/2,dim)}
-        else if let window=window {
-            gpu.drawMinimized(window,Box(cx-dim/2,base-dim,dim,dim))
-            gpu.icon(target.icon,cx+dim/3,base-dim/5,max(12,dim*2/5))
-        } else {
-            let up=bounceHeight(id,dim,open:activeIDs.contains(id))
-            gpu.icon(target.icon,cx,base-dim/2-up,dim)
-            hopping=up>0
-        }
-        if !on("noIndicators") && activeIDs.contains(id) { gpu.rect(Box(cx-2,bottom-8,4,4),0xffffff,2,0.92) }
-        if isOver && near && overlay != "downloads" && movedIcon==nil && !hopping {
-            let w=gpu.measure(name,13)+24
-            let hint=Box(cx-w/2,base-dim-39,w,27)
-            card(hint,7,tile,stroke)
-            gpu.text(name,hint.cx,hint.cy,13,ink,center:true)
-        }
-    }
-    drawMovedIcon(size)
 }
 // One physical pixel along the outside of Pacific's glass panels.
 func rim(_ b:Box,_ radius:Int) { gpu.outline(b,radius,dark ? 0xffffff:0x15151e,dark ? 0.26:0.18) }
@@ -258,8 +166,10 @@ func spotlight() {
 func drawOverlay() {
     let current=overlay
     hits.removeAll(keepingCapacity:true)
-    button(full){ if !showingOverview {clearInput()}; overlay="" }
+    button(full){ if !showingOverview && overlay != "titleActions" {clearInput()}; overlay="" }
     switch current {
+    case "titleEditor":titleEditor();return
+    case "titleActions":drawMenu(current,titleMenuItems);return
     case "writingTools":drawMenu(current,writingItems());return
     case "assistantModel":drawMenu(current,modelItems());return
     case "aiSetup":drawAISetup();return
@@ -277,7 +187,7 @@ func drawOverlay() {
     case "firewallSheet":firewallSheet();return
     case "firewallPresets":firewallPresets();return
     case "toolbar":customizeToolbar();return
-    case "downloads":downloadsPanel();return
+    case "downloads":folderStack();return
     case "options":folderOptions();return
     case "server":serverPanel();return
     case "info":fileInfo();return
@@ -392,7 +302,7 @@ func activateMenu(_ menu:String,_ label:String) {
     case "Connect to Server…":serverDialog()
     case "Go to Folder…":folderPrompt()
     case "Show View Options":popup("options")
-    case "Customize Toolbar…":popup("toolbar")
+    case "Customize Toolbar…":if compactFrames {customizeTitles("files")} else {popup("toolbar")}
     case "Show Preview","Hide Preview":showPreview.toggle();openPage("files")
     case "Get Info":inspect(chosenItem)
     case "Add to Sidebar":addToSidebar()

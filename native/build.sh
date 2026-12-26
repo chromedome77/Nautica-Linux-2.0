@@ -21,7 +21,7 @@ frames() {
 if [[ ${2:-} == --frames ]]; then
     "$compiler" -Onone -whole-module-optimization -parse-as-library -static-stdlib \
         -emit-module -module-name PacificNativeKit -emit-module-path "$work/PacificNativeKit.swiftmodule" \
-        -emit-object Kit/{Layout,Style,Camera}.swift -o "$work/Kit.o"
+        -emit-object Kit/{Layout,Style,Camera,DiminutiveTitleBar,TitleBarTheme}.swift -o "$work/Kit.o"
     frames "$work"
     exit
 fi
@@ -91,4 +91,6 @@ together frames
 together photo
 together python3 -I sounds.py "$out/sounds"
 finish
+cp artwork/letters/*.png "$out/icons/"
+cp artwork/letters/*.svg "$out/sources/"
 cp characters.tsv "$out/icons/characters.tsv"

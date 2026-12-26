@@ -46,6 +46,7 @@ func sidebarRowMenu()->[MenuItem] {
         rows.append(MenuItem("Show in Enclosing Folder"){navigate(NativeVolume.parent(item));selectedItem=folderKey(item)})
     }
     if writableFolder(item) {rows += [.divider,MenuItem("Get Info"){inspect(folderKey(item))}]}
+    if canDock(item) {rows.append(dockFolderItem(item))}
     if item=="Trash" {rows += [.divider,MenuItem("Empty Trash…",enabled:trashFull){emptyTrash()}]}
     if target.group==0 {rows += [.divider,MenuItem("Remove from Sidebar"){favorites.remove(item)}]}
     return rows
@@ -83,6 +84,7 @@ func sidebarLift() {
     guard let h=hold else {return}
     hold=nil;dirty()
     if !h.moving {openSide(h.item)}
+    else if dockBox.has(pointerX,pointerY) {folderPinDrop([h.item])?.take?()}
     else if let slot=heldSlot {favorites.place([h.item],at:slot)}
     else if heldLeaves {favorites.remove(h.item);hear(.poof)}
 }
@@ -93,13 +95,15 @@ func cancelSidebarDrag()->Bool {
 /// Drawn last, over everything.
 func drawSidebarDrag() {
     guard let h=hold,h.moving else {return}
-    if let slot=heldSlot {gpu.rect(line(slot),tint,1)}
+    let dock=dockBox.has(pointerX,pointerY)
+    if dock,let target=folderPinDrop([h.item]) {gpu.rect(target.box,tint,1)}
+    else if let slot=heldSlot {gpu.rect(line(slot),tint,1)}
     let name=gpu.fitted(NativeVolume.name(h.item),150,13),x=pointerX,y=pointerY
     let chip=Box(x-14,y-14,gpu.measure(name,13)+42,28)
     card(chip,6,tile,stroke)
     symbol(favoriteIcon(h.item),x+2,y,18,tint)
     gpu.text(name,x+18,y,13,ink)
-    if heldSlot==nil && heldLeaves {
+    if !dock && heldSlot==nil && heldLeaves {
         let w=gpu.measure("Remove",13)+24,hint=Box(chip.cx-w/2,y-46,w,27)
         card(hint,7,tile,stroke);gpu.text("Remove",hint.cx,hint.cy,13,ink,center:true)
     }

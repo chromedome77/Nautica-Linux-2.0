@@ -94,3 +94,15 @@ func careWindow(_ b:Box) {
         healthCheck();message="Window positions and sizes restored."
     }
 }
+
+func playerHeader()->WindowHeader {
+    let current=tracks.firstIndex(of:song) ?? 0
+    let running=["playing","paused"].contains(playback)
+    return WindowHeader(title:song.isEmpty ? "Player":song,tools:[
+        TitleTool("pk-previous","Previous",enabled:current>0){_ in play(current-1)},
+        TitleTool(playback=="playing" ? "pk-pause":"pk-play","Play or pause",enabled:!tracks.isEmpty){_ in
+            if running {control(playback=="playing" ? "pause":"resume")} else {play(current)}
+        },
+        TitleTool("pk-next","Next",enabled:current+1<tracks.count){_ in play(current+1)},
+        TitleTool("pk-fine-refresh","Refresh"){_ in refreshPlayer()}])
+}

@@ -29,6 +29,8 @@ func windowDrop(_ id:String,_ drag:FileDrag)->DropArea? {
     guard !drag.fixed,let frame=windowBox(id) else {return nil}
     func whole(_ take:@escaping ()->Void)->DropArea {DropArea(box:frame.inset(2),folder:"",radius:Metric.windowRadius-2,window:id,tab:nil,take:{openPage(id);take()})}
     switch appID(id) {
+    case "iconpreview":return iconArtworkDrop(drag)
+    case "settings":return dockArtworkDrop(drag)
     case "textedit" where drag.text.isEmpty:
         let files=texts(drag)
         return files.isEmpty ? nil:whole{for file in files {editDocument(file)}}

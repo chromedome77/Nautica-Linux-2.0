@@ -23,6 +23,7 @@ func calculatorTakes(_ number:String) {if mode==2 {setMode(0)};calc.set(number)}
 private func setMode(_ m:Int) {
     guard m != mode else {return}
     let old=DesktopLayout.window(calculatorKind,in:full).w
+    _=restoreTile("math");if fullScreenWindow=="math" {fullScreenWindow=nil}
     mode=m;customSize["math"]=nil;expanded.remove("math")
     if var f=frames["math"],placed.contains("math") {f.x+=(old-DesktopLayout.window(calculatorKind,in:full).w)/2;frames["math"]=f}
     keep();dirty()
@@ -403,8 +404,14 @@ private func editable(_ id:String,_ b:Box,_ hint:String,many:Bool=false) {
     }
 }
 private var noteSeen = -1
+private let modes=["Basic","Scientific","Graph"]
+func calculatorHeader()->WindowHeader {
+    WindowHeader(title:modes[mode],tools:[TitleTool("pk-ellipsis","Mode"){box in
+        titlePopup(box,modes.enumerated().map{i,label in MenuItem(label,checked:i==mode){setMode(i)}})
+    }])
+}
 func calculatorWindow(_ b:Box) {
-    segments(Box(b.right-240,b.y+9,226,24),["Basic","Scientific","Graph"],mode,setMode)
+    if !compactFrames {segments(Box(b.right-240,b.y+9,226,24),modes,mode,setMode)}
     if mode==2 {graphWindow(b);return}
     let long=calc.display,room=b.w-32,size=gpu.measure(long,28)<=room ? 28:gpu.measure(long,20)<=room ? 20:15
     let shown=gpu.fittedEnd(long,room,size),past=gpu.fittedEnd(calc.past,room,13)

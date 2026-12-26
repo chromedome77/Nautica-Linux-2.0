@@ -42,7 +42,7 @@ func variantsTick() {
 }
 func shareOther(_ mode:String) {
     prefs["otherFiles"]=mode
-    lists=[:];asked=[];opening=[:]
+    lists=[:];asked=[];opening=[:];imports=[:]
     ask("mode\t"+mode)
     refreshNativeFiles();askHome()
 }
@@ -94,6 +94,12 @@ func mergeOther() {
         if list.others>0 {unshown[path]=list.others} else {unshown[path]=nil}
     }
     if let picture=arrived.picture {localPhotos[arrived.key]=picture}
+    updateDockContents()
+}
+func sharedDockItems(_ folder:String)->[(String,String)] {
+    guard otherShown,OtherPlace.has(folder) || OtherPlace.folders.contains(folder) else {return []}
+    let path=OtherPlace.has(folder) ? folder:OtherPlace.path(folder)
+    return (lists[path]?.items ?? []).map{(otherKey(path,$0),$0.directory ? "folder":"file")}
 }
 private func otherKey(_ path:String,_ item:NativeItem)->String {(item.directory ? "":"other:")+path+"/"+item.name}
 /// The key of a path that is being dragged.
@@ -146,9 +152,19 @@ func fetchOther(_ key:String,open:Bool) {
     guard opening.updateValue(open,forKey:key)==nil else {return}
     ask("look\t"+OtherPlace.inner(String(key.dropFirst(6))))
 }
+private var imports=[String:(String)->Void]()
+func importSharedPNG(_ path:String,_ take:@escaping (String)->Void) {
+    let key="other:"+path
+    guard otherShown,opening[key]==nil,canPreview(key) else {complain("This picture isn’t available.");return}
+    imports[key]=take;fetchOther(key,open:false)
+}
 private func receiveLook(_ path:String,_ look:VariantReport.Look) {
     let key="other:"+OtherPlace.path(path)
     guard let open=opening.removeValue(forKey:key) else {return}
+    if let take=imports.removeValue(forKey:key) {
+        guard otherShown,look.problem.isEmpty,look.file.lowercased().hasSuffix(".png") else {complain("Couldn’t import this PNG.");return}
+        take(lookFolder+look.file);return
+    }
     if !open,let panel=activeFileSheet {panel.looked(key,look.problem.isEmpty ? readText(lookFolder+look.file):nil);return}
     if !look.problem.isEmpty {complain("“"+itemTitle(key)+"”: "+look.problem);return}
     // The host keeps only the last file.
@@ -263,7 +279,7 @@ func otherMenu(_ key:String,_ place:String)->[MenuItem] {
     }
     let keys=targets(key),paths=otherPaths(keys),one=keys.count==1
     var rows=[MenuItem(one ? "Open":"Open \(keys.count) Items","⌘O"){openFiles(keys)}]
-    if one {rows+=openWithItems(key)}
+    if one {rows+=openWithItems(key);if !isOtherFile(key),canDock(key) {rows.append(dockFolderItem(key))}}
     if one && !isOtherFile(key) {rows.append(MenuItem("Open in New Tab"){newTab(key)})}
     if one {rows += [.divider,MenuItem("Get Info","⌘I"){inspect(key)}]}
     if one && canPreview(key) {rows.append(MenuItem("Quick Look","⌘Y"){quickLook(key)})}

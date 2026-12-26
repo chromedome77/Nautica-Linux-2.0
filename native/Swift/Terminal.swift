@@ -39,7 +39,7 @@ func newTerminal(_ command:String="",at folder:String="") {
     let number=terminal_open(24,80,folder)
     guard number>=0 else {complain(shells.count>=16 ? "Close a Terminal window before opening another.":"Terminal service unavailable.");return}
     let id="terminal-"+String(number),size=frame(80,24)
-    let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
+    let work=desktopWork
     var place=Box(work.cx-size.w/2,work.cy-size.h/2,size.w,size.h)
     if let front=frontTerminal,let old=frames[front] {
         let next=Box(old.x+22,old.y+22,size.w,size.h)
@@ -189,7 +189,7 @@ private func clearScreen() {clearSelection();use(page);terminal_clear()}
 private func fontSize(_ size:Int) {
     prefs["terminalFont"]=String(min(28,max(9,size)))
     // As on a Mac the window grows with its characters, and keeps the number of them.
-    let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
+    let work=desktopWork
     for (id,shell) in shells where !expanded.contains(id) {
         guard let old=frames[id] else {continue}
         let size=frame(shell.columns,shell.rows),next=DesktopLayout.constrained(Box(old.x,old.y,size.w,size.h),to:work)
@@ -282,13 +282,15 @@ func terminalShortcut(_ key:Int32,_ scalar:Int32)->Bool {
 private func drawGrid(_ id:String,_ body:Box) {
     guard var shell=shells[id] else {return}
     let size=terminalFont,cw=advance,ch=pitch
-    let cols=max(4,min(480,(body.w-2*edge)/cw)),lines=max(2,min(200,(body.h-2*edge)/ch))
+    let inset=compactFrames ? 0:edge,top=compactFrames ? edge-1:edge
+    let cols=max(4,min(480,(body.w-2*inset)/cw)),lines=max(2,min(200,(body.h-2*top)/ch))
     if shell.columns != cols || shell.rows != lines {shell.anchor=nil;shell.end=nil}
     shell.columns=cols;shell.rows=lines
-    shell.grid=Box(body.x+edge,body.y+edge,cols*cw,lines*ch)
+    shell.grid=Box(body.x+inset,body.y+top,cols*cw,lines*ch)
     shells[id]=shell
     terminal_size(Int32(lines),Int32(cols))
     button(body){
+        if focusField=="terminalFind" {clearInput()}
         clearSelection();terminalSelecting=true
         terminalPoint(pointerX,pointerY)
     }
@@ -296,6 +298,11 @@ private func drawGrid(_ id:String,_ body:Box) {
     let inFront=page==id && outsideFront==nil && overlay.isEmpty && pending==nil && !asking
     for r in 0..<lines {
         let top=grid.y+r*ch
+        if page==id && focusField=="terminalFind" && !query.isEmpty {
+            var line=""
+            for col in 0..<cols {let cell=terminal_cell(Int32(r),Int32(col));line+=cell.chars.0==0 ? " ":characters(cell)}
+            if line.lowercased().contains(query.lowercased()) {gpu.rect(Box(grid.x,top,grid.w,ch),0xe6a128,0,0.38)}
+        }
         var c=0
         while c<cols {
             let i=r*cols+c

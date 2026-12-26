@@ -20,3 +20,22 @@ public enum DockIcons {
         return 4*part*(1-part)
     }
 }
+
+public enum StackSort:String,CaseIterable,Codable {
+    case added="Date Added",modified="Date Modified",name="Name",kind="Kind",size="Size"
+}
+public struct DockFolder:Codable,Equatable {
+    public var path:String,style:StackStyle,sort:StackSort,stack:Bool
+    public init(_ path:String,style:StackStyle = .automatic) {
+        self.path=path;self.style=style;sort = .added;stack=true
+    }
+    public static func valid(_ path:String)->Bool {
+        let parts=(OtherPlace.has(path) ? OtherPlace.inner(path):path).split(separator:"/",omittingEmptySubsequences:false).map(String.init)
+        guard let first=parts.first,NativeVolume.roots.contains(first),first != "Trash" else {return false}
+        return parts.count<=NativeVolume.levels && parts.allSatisfy(NativeVolume.valid)
+    }
+    public static func unique(_ folders:[DockFolder])->[DockFolder] {
+        var seen=Set<String>()
+        return folders.filter{valid($0.path) && seen.insert($0.path).inserted}
+    }
+}

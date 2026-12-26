@@ -67,7 +67,7 @@ def binding(seat):
                    f'    </{kind}>\n' for kind, keys in (("keybind", KEYS), ("otherbind", OTHERS)) for key, word in keys)
 
 
-THEME = rb"PacificNative(?:Dark|Light)(?:Contrast)?"
+THEME = rb"PacificNative(?:(?:GrayAcrylic|Classic|Graphite|Crystal|Solid|Minimal)(?:Monochrome|Color))?(?:Dark|Light)(?:Contrast)?"
 
 
 class Controller:
@@ -163,6 +163,15 @@ class Controller:
         after, count = re.subn(rb"<name>"+THEME+rb"</name>", b"<name>"+name+b"</name>", before)
         after, timing = re.subn(rb"<doubleClickTime>\d+</doubleClickTime>",
                                   b"<doubleClickTime>"+delay+b"</doubleClickTime>", after)
+        compact = b"Monochrome" in name or b"Color" in name
+        after = re.sub(rb"<cornerRadius>\d+</cornerRadius>", b"<cornerRadius>"+(b"17" if compact else b"10")+b"</cornerRadius>",after)
+        # Inter at 9pt maps to the compact kit's 12 logical pixels.
+        after = re.sub(rb'(<font place="(?:In)?[Aa]ctiveWindow"><name>Inter</name><size>)\d+</size>',
+                       lambda m: m[1]+(b"9" if compact else b"10")+b"</size>",after)
+        # A client in full screen drops its server frame. Ctrl-Super-F remains the way back.
+        zoom = b'<mousebind button="Left" action="Click"><action name="ToggleMaximize"/></mousebind>'
+        full = zoom.replace(b"ToggleMaximize",b"ToggleFullscreen")+zoom.replace(b'"Left"',b'"A-Left"')
+        after = after.replace(zoom,full) if compact else after.replace(full,zoom)
         if count != 1 or timing != 1 or before == after:
             return
         fd = os.pidfd_open(int(pid))
@@ -203,8 +212,8 @@ class Controller:
                 self.tell(b"back")
             elif match := re.fullmatch(rb"frame ("+THEME+rb") ([2-7][0-9]{2}|800)", request):
                 frame = match.groups()
-            elif re.fullmatch(rb"room \d{1,3}", request):
-                self.tell(b"room%d" % min(MOST, int(request[5:])))
+            elif match := re.fullmatch(rb"room ([LR]?)(\d{1,3})", request):
+                self.tell(b"room%s%d" % (match[1], min(MOST, int(match[2]))))
             elif re.fullmatch(rb"(show|close|hide|zoom) \d{1,6}(,\d{1,6}){0,99}|overview|native|done|shoot|seen", request):
                 self.tell(request.replace(b" ", b""))
         if frame:
@@ -213,7 +222,7 @@ class Controller:
 
 
 class Room:
-    """An invisible strip at the lower edge. The window server keeps its room free, as it does for every panel."""
+    """An invisible strip at the Dock edge. The window server keeps its room free, as it does for every panel."""
     def __init__(self):
         import gi
         gi.require_version("Gtk", "3.0")
@@ -221,7 +230,7 @@ class Room:
         from gi.repository import Gtk, GtkLayerShell
         self.gtk, self.shell, self.strip = Gtk, GtkLayerShell, None
 
-    def keep(self, height):
+    def keep(self, height, side=b""):
         """A new strip for each height: the window server doesn't notice when an empty one changes."""
         import cairo
         old, self.strip = self.strip, None
@@ -230,10 +239,12 @@ class Room:
             self.shell.init_for_window(strip)
             self.shell.set_namespace(strip, "pacific-native-dock")
             self.shell.set_layer(strip, self.shell.Layer.BACKGROUND)
-            for edge in (self.shell.Edge.LEFT, self.shell.Edge.RIGHT, self.shell.Edge.BOTTOM):
-                self.shell.set_anchor(strip, edge, True)
+            edges = self.shell.Edge
+            opposite = {b"L": edges.RIGHT, b"R": edges.LEFT, b"": edges.TOP}[side]
+            for edge in (edges.LEFT, edges.RIGHT, edges.BOTTOM, edges.TOP):
+                self.shell.set_anchor(strip, edge, edge != opposite)
             self.shell.set_exclusive_zone(strip, height)
-            strip.set_size_request(-1, 1)
+            strip.set_size_request(1, -1) if side else strip.set_size_request(-1, 1)
             strip.set_app_paintable(True)
             strip.set_visual(strip.get_screen().get_rgba_visual())
             strip.connect("realize", lambda w: w.input_shape_combine_region(cairo.Region()))    # clicks go through it
@@ -562,8 +573,8 @@ def watch(place):
                 outside.seen()
             elif match := re.fullmatch(rb"(show|close|hide|zoom)([\d,]+)", word):
                 outside.act(match[1].decode(), map(int, match[2].split(b",")))
-            elif room and re.fullmatch(rb"room\d{1,3}", word):
-                room.keep(int(word[4:]))
+            elif room and (match := re.fullmatch(rb"room([LR]?)(\d{1,3})", word)):
+                room.keep(int(match[2]), match[1])
         return True
     windows.listeners.append(changed)
     changed()

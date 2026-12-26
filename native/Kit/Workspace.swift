@@ -11,6 +11,7 @@ public struct NativeItem {
     public let directory:Bool
     public let bytes:Int
     public let modified:Int
+    public var changed=0
     /// Whether Native has a view for it. Everything else is listed all the same, and opens in the person's own program.
     public var shown=true
     public var link=false
@@ -82,7 +83,7 @@ public final class NativeVolume {
         let folder=meta.st_mode & S_IFMT == S_IFDIR
         let shown=folder || (meta.st_mode & S_IFMT == S_IFREG && meta.st_nlink==1 &&
                              meta.st_size<=(Self.document(name) ? Self.limit:Self.image(name) || name.lowercased().hasSuffix(".pax") ? 48*1024*1024:-1))
-        return NativeItem(name:name,directory:folder,bytes:meta.st_size,modified:meta.st_mtim.tv_sec,shown:shown,link:meta.st_mode & S_IFMT == S_IFLNK)
+        return NativeItem(name:name,directory:folder,bytes:meta.st_size,modified:meta.st_mtim.tv_sec,changed:meta.st_ctim.tv_sec &* 1_000_000_000 &+ meta.st_ctim.tv_nsec,shown:shown,link:meta.st_mode & S_IFMT == S_IFLNK)
     }
     public func list(_ path:String)->[NativeItem] {listing(path).items}
     /// Everything in the folder, of any kind. others counts only what has a name that Native can't use, or is beyond the first 1000.
@@ -191,9 +192,9 @@ public final class NativeVolume {
         Self.valid(Self.name(path)) && Self.paper(path) && data.count<=48*1024*1024 && write(data,Self.parent(path),Self.name(path),nil)
     }
     public static func paper(_ name:String)->Bool {name.lowercased().hasSuffix(".pdf")}
-    private func write(_ bytes:[UInt8],_ dir:String,_ name:String,_ previous:String?)->Bool {
+    func write(_ bytes:[UInt8],_ dir:String,_ name:String,_ previous:String?)->Bool {
         guard dir.split(separator:"/").first != "Trash" else {return false}
-        let fd=dir.isEmpty && ["Preferences.txt","Weather.txt"].contains(name) ? openat(root,".",Self.flags):directory(dir)
+        let fd=dir.isEmpty && (["Preferences.txt","Weather.txt"].contains(name) || name.hasPrefix(".art-")) ? openat(root,".",Self.flags):directory(dir)
         guard fd>=0 else {return false}
         defer {close(fd)}
         guard lockfForDirectory(fd) else {return false}

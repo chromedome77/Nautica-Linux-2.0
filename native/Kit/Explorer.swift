@@ -34,7 +34,7 @@ public struct FolderTabs {
         if i<index || index>=tabs.count {index-=1}
     }
 }
-public enum StackStyle:String,CaseIterable {case fan="Fan", grid="Grid", list="List"}
+public enum StackStyle:String,CaseIterable,Codable {case automatic="Automatic", fan="Fan", grid="Grid", list="List"}
 public struct FolderToolbar {
     public static let available=["Back/Forward","Path","Group","View","Action","Eject","Burn","Space","Flexible Space","New Folder","Delete","Connect","Get Info","Search","Quick Look","Share","Edit Tags","Preview","AirDrop","iCloud"]
     public static let standard=["Back/Forward","View","Space","Group","Share","Edit Tags","Action","Search"]

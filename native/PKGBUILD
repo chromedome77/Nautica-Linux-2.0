@@ -1,6 +1,6 @@
 pkgname=pacific-native
 pkgver=0.4.0
-pkgrel=38
+pkgrel=39
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
 license=('LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')
@@ -77,7 +77,7 @@ package() {
     install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/icons" IconThemes.md "$srcdir/bin/sources/"*.svg
     install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" /usr/share/licenses/spdx/GPL-{2.0-only,3.0-only,3.0-or-later}.txt
     install -Dm644 pacific-native.desktop "$pkgdir/usr/share/applications/local.pacific.Native.desktop"
-    install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md ../assets/LumenOS.txt
+    install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md TitleBarThemes.md ../assets/LumenOS.txt
     "$pkgdir/usr/bin/pacific-native-check" --root "$pkgdir"
     install -d "$pkgdir/usr/bin"
     ln -s ../lib/pacific-native/start.py "$pkgdir/usr/bin/pacific-native"

@@ -1,0 +1,138 @@
+import Glibc
+import PacificNativeKit
+
+var titleTheme:TitleBarTheme?,windowControls=WindowControls.monochrome
+var compactFrames:Bool {titleTheme != nil}
+var fullScreenWindow:String?
+var titleMenuItems=[MenuItem]()
+private var focusedControl:Int?
+private var hiddenSides=Set<String>()
+func sideHidden(_ id:String)->Bool {compactFrames && hiddenSides.contains(id)}
+func toggleSide(_ id:String) {if !hiddenSides.insert(id).inserted {hiddenSides.remove(id)}}
+
+func titleShadow(_ b:Box,_ radius:Int,active:Bool=true) {
+    if compactFrames {gpu.rect(b.inset(-32).offset(0,7),0,radius,active ? 0.35:0.16,-4)}
+    else {shadow(b,radius)}
+}
+
+func windowControlsFor(_ id:String,option:Bool)->[FrameAction?] {
+    let flexible=id != "about" && (id != "math" || calculatorGraph)
+    return [.close,id=="about" ? nil:.minimize,
+            FrameAction.expansion(fullScreen:flexible && !isSticky(id),inFullScreen:fullScreenWindow==id,
+                                  zoomable:flexible,zoomed:isTiled(id) || stickies[id]?.smaller != nil,option:option)]
+}
+private func runFrameAction(_ action:FrameAction,_ id:String) {
+    focusedControl=nil
+    switch action {
+    case .close:closePage(id)
+    case .minimize:closePage(id,true)
+    case .enter:fullScreenWindow=id
+    case .exit:fullScreenWindow=nil
+    case .zoom,.restore:zoom(id)
+    }
+    dirty()
+}
+func leaveTitleControls() {focusedControl=nil}
+func titleKey(_ key:Int32)->Bool {
+    guard compactFrames,!page.isEmpty,overlay.isEmpty,!asking,pending==nil else {return false}
+    let actions=windowControlsFor(page,option:terminal_modifiers()&2 != 0)
+    if key==0xff1b,focusedControl==nil,fullScreenWindow==page {
+        runFrameAction(.exit,page);return true
+    }
+    if key==0xffc3 {focusedControl=focusedControl==nil ? 0:nil;dirty();return true} // F6
+    guard var i=focusedControl else {return false}
+    switch key {
+    case 0xff1b:focusedControl=nil
+    case 0xff51,0xff53,0xff09,0xfe20:
+        let step=key==0xff51 || key==0xfe20 || shift_pressed() != 0 ? 2:1
+        repeat {i=(i+step)%3} while actions[i]==nil
+        focusedControl=i
+    case 0xff0d,32:if let action=actions[i] {runFrameAction(action,page)}
+    default:return false
+    }
+    dirty();return true
+}
+func titlePopup(_ box:Box,_ items:[MenuItem]) {
+    titleMenuItems=items
+    popup("titleActions",box.x,box.bottom+3)
+}
+func titleMarks(_ theme:TitleBarTheme,_ bar:DiminutiveTitleBar,_ controls:WindowControls,_ active:Bool,
+                _ actions:[FrameAction?],_ focus:Int?=nil,run:((Int)->Void)?=nil)->String? {
+    let boxes=[bar.close,bar.minimize!,bar.zoom!]
+    let contrast=on("contrast"),hover=run != nil && boxes.contains{$0.has(pointerX,pointerY)}
+    let style:WindowControls=hover || focus != nil ? .color:active ? controls:.monochrome
+    let name=theme.frame(dark:dark,contrast:contrast,controls:style)
+    var label:String?
+    for (i,box) in boxes.enumerated() {
+        let enabled=actions[i] != nil
+        if let run {
+            // Disabled slots also exclude the drag region.
+            button(box){if enabled {run(i)}}
+        }
+        if focus==i {
+            gpu.outline(box.inset(1),8,theme.primary)
+            label=actions[i]?.rawValue
+        }
+        let marked=hover || focus != nil || contrast || style == .monochrome
+        let mode = !marked ? "idle":actions[i] == .restore || actions[i] == .exit ? "restore":"marked"
+        gpu.frameMark(name+"-"+String(i)+"-"+mode,box,!enabled ? 0.31:active || hover || contrast ? 1:0.58)
+    }
+    return label
+}
+
+struct WindowHeader {
+    var title:String
+    var tools:[TitleTool]=[]
+    var action:(String,()->Void)?
+    func draw(_ frame:Box,_ theme:TitleBarTheme,id:String?,close:(()->Void)?=nil,tiled:Bool=false,active:Bool=true) {
+        let search=id.flatMap(titleSearchField).flatMap{field in id==page && focusField==field ? field:nil}
+        let reserve=search==nil ? 0:min(218,max(85,frame.w-155))
+        let tools=orderedTools(self.tools,id).filter{search==nil || $0.symbol != "pk-search"}
+        let bounds=frame.child(0,0,frame.w-reserve,frame.h)
+        let bar=DiminutiveTitleBar(bounds,threeControls:true,tools:tools.count,actionWidth:action.map{gpu.measure($0.0,11,face:.semibold)})
+        let m=theme.material(dark:dark),contrast=on("contrast")
+        gpu.titleMaterial(frame,tiled ? 0:DiminutiveTitleBar.corner,theme)
+        let actions:[FrameAction?]=id.map{windowControlsFor($0,option:terminal_modifiers()&2 != 0)} ?? [.close,nil,nil]
+        let focus=id==page && overlay.isEmpty && !asking ? focusedControl:nil
+        let label=titleMarks(theme,bar,windowControls,active,actions,focus){i in
+            guard let id else {if i==0 {close?()};return}
+            if let action=windowControlsFor(id,option:terminal_modifiers()&2 != 0)[i] {runFrameAction(action,id)}
+        }
+        let t=bar.title
+        gpu.text(gpu.fittedMiddle(label ?? title,t.w,12,face:.bold),t.x,t.cy,12,m.text,limit:t.w,alpha:active || contrast ? 1:0.7,face:.bold)
+        var visible=tools
+        if bar.tools.count<tools.count && !bar.tools.isEmpty {
+            let first=bar.tools.count-1
+            let hidden=Array(tools.dropFirst(first))
+            visible=Array(tools.prefix(first))+[TitleTool("pk-ellipsis"){box in
+                titlePopup(box,hidden.map{tool in MenuItem(tool.label,enabled:tool.enabled,checked:tool.selected){tool.run(box)}})
+            }]
+        }
+        for (tool,box) in zip(visible,bar.tools.reversed()) {
+            let hover=button(box){if tool.enabled {tool.run(box)}}
+            if hover && tool.enabled {gpu.rect(Box(box.cx-10,box.cy-10,20,20),m.tools,10,0.10)}
+            let alpha:Float = !tool.enabled ? 0.32:active || hover || contrast ? 1:0.62
+            let color=tool.symbol=="pk-ring-stop" ? 0xda3531:tool.selected ? theme.primary:m.tools
+            if tool.symbol=="pk-ellipsis" {
+                for dx in [-4,0,4] {gpu.rect(Box(box.cx+dx-1,box.cy-1,2,2),color,1,alpha)}
+            } else {gpu.icon(tool.symbol,box.cx,box.cy,tool.symbol.hasPrefix("pk-fine-") ? 20:14,color,alpha)}
+        }
+        if let search {
+            let field=frame.child(frame.w-reserve-3,4,reserve-6,23)
+            gpu.paint(field,colors.field,6)
+            searchBox(field,search,search=="terminalFind" ? "Find on screen":"Search")
+        }
+        if let action,let pill=bar.action,let hit=bar.actionHit {
+            let over=button(hit,action.1)
+            gpu.rect(pill,theme.primary,10)
+            if over {gpu.rect(pill,0,10,0.1)}
+            gpu.text(gpu.fitted(action.0,pill.w-12,11,face:.semibold),pill.cx,pill.cy,11,0xffffff,center:true,face:.semibold)
+        }
+    }
+}
+
+var borderless:Bool {compactFrames && prefs["frame.borderless"]=="1"}
+func toggleBorderless() {toggle("frame.borderless")}
+func showViewerControls(_ frame:Box)->Bool {
+    !borderless || focusedControl != nil || frame.child(0,0,frame.w,DiminutiveTitleBar.height+5).has(pointerX,pointerY)
+}

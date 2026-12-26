@@ -12,6 +12,9 @@ func minimizedWindow(_ item:String)->String? {
 }
 /// A click on an app in the Dock, as on a Mac: its windows come forward together, or its last minimized one when no other is
 /// open. It never hides a window.
+func activateWindow(_ id:String) {
+    frontChosen();overlay="";clearInput();focus(id);dirty()
+}
 func bringForward(_ target:App) {
     let all=windowsOf(target.id),ids=all.filter{!isMinimized($0)}
     guard !isSticky(all.last ?? ""),let front=stack.last(where:ids.contains) ?? ids.last ?? all.last else {select(target);return}
@@ -20,16 +23,17 @@ func bringForward(_ target:App) {
         stashed.removeAll(where:ids.contains)
         stack=stack.filter{!ids.contains($0)}+ids.filter{$0 != front}
     }
-    frontChosen();openPage(front);raisePanes(ids.isEmpty ? 1:ids.count)
+    activateWindow(front);raisePanes(ids.isEmpty ? 1:ids.count)
 }
 /// The app's open windows at the top of its Dock menu, so that each can be found again.
 func dockWindows()->[MenuItem] {
     let ids=isOutsideWindow(dockTarget) ? []:windowsOf(dockTarget)
     guard !ids.isEmpty else {return []}
-    return ids.map{id in MenuItem(windowTitle(id)+(isMinimized(id) ? " (minimized)":""),checked:id==page){openPage(id)}}+[.divider]
+    return ids.map{id in MenuItem(windowTitle(id)+(isMinimized(id) ? " (minimized)":""),checked:id==page){activateWindow(id)}}+[.divider]
 }
 /// The menu of a Dock icon, grouped as on a Mac: windows, what the app offers, Options, and what ends or opens it.
 func dockEntries()->[MenuItem] {
+    if let path=dockFolderPath(dockTarget) {return dockFolderMenu(path)}
     let options=["Remove from Dock","Keep in Dock"],last=["Open","Show All Windows","Hide","Close Window","Quit"]
     let rows=dockMenu(),windows=dockWindows()
     var entries=windows
@@ -49,6 +53,7 @@ func dockEntries()->[MenuItem] {
 func dockBarMenu()->[MenuItem] {
     [MenuItem(autoHide ? "Turn Hiding Off":"Turn Hiding On"){autoHide.toggle();dirty()},
      MenuItem(magnify ? "Turn Magnification Off":"Turn Magnification On"){magnify.toggle();dirty()},.divider,
+     MenuItem("Position on Screen",children:DockEdge.allCases.map{edge in MenuItem(edge.rawValue,checked:edge==dockEdge){dockEdge=edge}}),
      MenuItem("Dock Settings…"){settingsPage("dock")}]
 }
 func dockMenu()->[String] {
@@ -56,7 +61,6 @@ func dockMenu()->[String] {
     var rows=["Open"]
     if id.hasPrefix("min:") {return rows+["-","Close Window"]}
     if isOutsideWindow(id) {return rows+["-","Hide","Close Window","Quit"]}
-    if id=="downloads" {return ["Open in Finder","-","Fan","Grid","List"]}
     if id=="trash" {return rows+["-","Empty Trash…"]}
     if id=="stickies" {rows += ["New Note","-"]}
     if id=="terminal" {rows += ["New Window","-"]}
@@ -78,7 +82,6 @@ func dockAction(_ row:String) {
         return
     }
     switch row {
-    case "Open in Finder":navigate("Downloads")
     case "Empty Trash…":emptyTrash()
     case "New Note":newSticky()
     case "New Window":newTerminal()
@@ -88,9 +91,8 @@ func dockAction(_ row:String) {
     case "New Tab":newTab(folder)
     case "Go to Folder…":folderPrompt()
     case "Connect to Server…":serverDialog()
-    case "Fan","Grid","List":stackStyle=StackStyle(rawValue:row) ?? .grid
     case "Open":
-        if id=="downloads" || id=="trash" {navigate(id=="downloads" ? "Downloads":"Trash")}
+        if id=="trash" {navigate("Trash")}
         else {select(id=="launcher" ? launcher:app(id))}
     case "Keep in Dock":pins.append(id)
     case "Remove from Dock":pins.removeAll{$0==id};hear(.poof)

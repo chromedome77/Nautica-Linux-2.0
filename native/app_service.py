@@ -205,7 +205,7 @@ def command(identifier, program, runtime, home, shared=None, boxed=None):
     if os.getenv("PACIFIC_NATIVE_SEAT")=="1":
         socket = user_runtime+"/bus" if shared or profile.bus else os.environ["XDG_RUNTIME_DIR"]+"/panel-bus"
         args = [trusted("/usr/bin/env"), "DBUS_SESSION_BUS_ADDRESS=unix:path="+socket,
-                "GTK_USE_PORTAL=1","PACIFIC_NATIVE_PANEL=1","QT_QPA_PLATFORMTHEME=xdgdesktopportal",*start]
+                "GTK_USE_PORTAL=1","GTK_CSD=0","PACIFIC_NATIVE_PANEL=1","QT_QPA_PLATFORMTHEME=xdgdesktopportal",*start]
     elif shared or profile.bus:
         # Only the app gets this address, not what runs beside it.
         args = [trusted("/usr/bin/env"), "DBUS_SESSION_BUS_ADDRESS=unix:path="+user_runtime+"/bus", *start]

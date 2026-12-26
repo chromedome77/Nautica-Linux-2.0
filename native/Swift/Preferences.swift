@@ -6,7 +6,7 @@ let volume=NativeVolume("/run/native-data")
 var artKeys=[String]()
 let accentNames=["blue","purple","pink","red","orange","yellow","green","slate"]
 private let inputRanges=["terminalFont":9...28,"keyRate":5...60,"keyDelay":150...1000,"clickDelay":200...800]
-private let toggles=["noReopen","logoStill","noSelfRepair","aiNoFacts","aiForgets","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","noTagTint","rightLabel","noPreview","background","itemInfo","captureNoThumb","captureForget"]
+private let toggles=["dockPreviews","noReopen","logoStill","noSelfRepair","aiNoFacts","aiForgets","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","noTagTint","rightLabel","noPreview","background","itemInfo","captureNoThumb","captureForget"]
 
 // Save explicit changes only. An inherited value stays linked to Hybrid until
 // this user changes that setting inside Nautica OS Native.
@@ -21,13 +21,13 @@ final class Preferences {
     private let arraySeparators:[String:Character]=["pins":",","reopen":",","loginApps":",","modules":",","hidden":",","collapsed":",","favorites":"|","sidebarItems":"|","searches":"|","servers":"|","icon.favorites":","]
     private func domain(_ key:String)->String {
         let name:String
-        if key.hasPrefix("icon.") {return "org.pacific.appearance"}
+        if key.hasPrefix("icon.") || key.hasPrefix("frame.") {return "org.pacific.appearance"}
         switch key {
-        case "iconTheme","dark","accent","paper","contrast","reduceTransparency":name="appearance"
+        case "titleBarTheme","windowControls","iconTheme","dark","accent","paper","contrast","reduceTransparency":name="appearance"
         case "stage","reduceMotion":name="windowmanager"
         case _ where HotCorners.keys.contains(key):name="windowmanager"
         case "clock_day","clock_date","clock_24h","clock_ampm","clock_seconds","bar_background","hidden","modules","dayFirst":name="menubar"
-        case "pins","dock_size","dock_hide","dock_magnify","stack","noIndicators":name="dock"
+        case "pins","dock_size","dock_hide","dock_magnify","stack","dockEdge","dockFolders","dockDesign","dockPreviews","noIndicators":name="dock"
         case "night","tone","warmth","brightness":name="display"
         case "terminalFont","keyDelay","keyRate","clickDelay","leftHanded","naturalScroll":name="input"
         case "lowPower","lockAfter":name="power"
@@ -103,7 +103,10 @@ final class Preferences {
     func restore() {
         // The cube took the place of an older set of marks. Icons that were chosen from it carry on as the same finish.
         let saved=savedSettings().reduce(into:[String:String]()){$0[$1.key]=$1.key.hasPrefix("icon.") ? $1.value.split(separator:"apple-",omittingEmptySubsequences:false).joined(separator:"cube-"):$1.value}
-        savedIcons=IconSelection(saved)
+        titleTheme=TitleBarTheme.resolve(saved["titleBarTheme"])
+        windowControls=saved["windowControls"].map{WindowControls(saved:$0)} ?? titleTheme?.preferred ?? .monochrome
+        for (key,value) in saved where key.hasPrefix("frame.") && key.utf8.count<72 && value.utf8.count<=512 {prefs[key]=value}
+        savedIcons=IconSelection.desktop(saved)
         favoriteIcons=Set((saved["icon.favorites"] ?? "").split(separator:",").map(String.init)).intersection(IconRole.library)
         sounds=SoundSettings(saved)
         iconLooks=IconLook.read(saved)
@@ -162,7 +165,9 @@ final class Preferences {
         favorites=Favorites(saved["sidebarItems"],older:older("favorites")+older("searches").map{"Search "+$0}){$0.hasPrefix("Search ") || canBeFavorite($0)}
         showPreview=saved["preview"]=="1"
         toolbar=FolderToolbar(saved["toolbar"])
-        stackStyle=StackStyle(rawValue:saved["stack"] ?? "") ?? .grid
+        dockEdge=DockEdge.preferred(saved["dockEdge"])
+        restoreDockDesign(saved["dockDesign"])
+        restoreDockFolders(saved["dockFolders"],legacy:saved["stack"])
         for (key,value) in saved where !value.isEmpty {
             if key.hasPrefix("tag:") {
                 let tags=FolderTags(value)
@@ -181,7 +186,7 @@ final class Preferences {
         }
     }
     private func snapshot()->[String:String] {
-        var result=savedIcons.preferences.merging(IconLook.preferences(iconLooks)){a,_ in a}.merging(sounds.preferences){a,_ in a}
+        var result=savedIcons.desktopPreferences.merging(IconLook.preferences(iconLooks)){a,_ in a}.merging(sounds.preferences){a,_ in a}
         if !favoriteIcons.isEmpty {result["icon.favorites"]=favoriteIcons.sorted().joined(separator:",")}
         for key in toggles+["camera_size","camera_formats","camera_destination","desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
         for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","logo","aiModel","otherFiles","openOutside","calculator"]+activityChoices+characterChoices {result[key]=prefs[key]}
@@ -200,7 +205,10 @@ final class Preferences {
         result["servers"]=favoriteServers.joined(separator:"|")
         result["favorites"]=favorites.folders.joined(separator:"|")
         result["sidebarItems"]=favorites.saved
-        result["stack"]=stackStyle.rawValue
+        result["dockDesign"]=dockDesign.saved
+        result["dockEdge"]=dockEdge.rawValue
+        result["dockFolders"]=savedDockFolders
+        result["stack"]=downloadsStyle.rawValue
         result["groupBy"]=fileGroup
         for (k,v) in itemTags {result["tag:"+k]=v.saved}
         for (k,v) in folderSymbols {result["mark:"+k]=v}
@@ -212,6 +220,9 @@ final class Preferences {
         for key in Array(NotificationLayout.choices.keys)+HotCorners.keys {result[key]=prefs[key]}
         result["warmth"]=prefs["warmth"] ?? "75"
         result["brightness"]=prefs["brightness"] ?? "100"
+        for (key,value) in prefs where key.hasPrefix("frame.") {result[key]=value}
+        result["titleBarTheme"]=titleTheme?.id ?? "Standard"
+        result["windowControls"]=windowControls.rawValue
         result["dark"]=dark ? "1":"0"
         result["dock_hide"]=autoHide ? "1":"0"
         result["dock_magnify"]=magnify ? "1":"0"

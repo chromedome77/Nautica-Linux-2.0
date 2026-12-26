@@ -74,7 +74,7 @@ func customTools(_ b:Box,_ title:String) {
     gpu.text(gpu.fitted(title,88,13),b.right-94,mid,13,ink,true)
 }
 func customizeToolbar() {
-    let finder=expanded.contains("files") ? DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide):frames["files"]
+    let finder=expanded.contains("files") ? desktopWork:frames["files"]
     let layout=ToolbarLayout(in:full,parent:finder),box=layout.bounds
     shadow(box,11);card(box,11,panel,stroke);button(box){}
     gpu.text("Drag your favorite items into the toolbar…",box.x+30,box.y+27,13,ink)
@@ -117,10 +117,12 @@ func customizeToolbar() {
 
 func folderOptions() {
     let b=Box((width-378)/2,(height-486)/2,378,486)
-    shadow(b,12);card(b,12,panel,stroke);button(b){}
-    gpu.light(0,"on",b.x+15,b.y+16,14)
-    button(b.child(3,4,24,24)){overlay=""}
-    gpu.text(gpu.fitted(folder=="home" ? user:NativeVolume.name(folder),265,16),b.cx,b.y+16,16,ink,true,center:true)
+    if compactFrames {floatingPanel(b,folder=="home" ? user:NativeVolume.name(folder))} else {
+        shadow(b,12);card(b,12,panel,stroke);button(b){}
+        gpu.light(0,"on",b.x+15,b.y+16,14)
+        button(b.child(3,4,24,24)){overlay=""}
+        gpu.text(gpu.fitted(folder=="home" ? user:NativeVolume.name(folder),265,16),b.cx,b.y+16,16,ink,true,center:true)
+    }
     for y in [32,121,282,403] {gpu.rect(b.child(0,y,b.w,1),stroke)}
     func selector(_ r:Box,_ value:String,_ pick:@escaping ()->Void) {
         card(r,6,colors.field.rgb,colors.keyline.rgb)
@@ -168,71 +170,4 @@ func folderOptions() {
         gpu.text(["Show item info","Show icon preview","Background"][i],r.x+25,r.cy,16,ink)
         button(r){toggle(key)}
     }
-}
-
-func downloadsPanel() {
-    let source=localItems("Downloads")
-    let layout=DownloadLayout(mode:stackStyle,items:source.count,anchorX:menuX,dockTop:menuY,screen:full)
-    let entries=Array(source.prefix(layout.count-1))+[("Open in Finder","folder")]
-    let b=layout.bounds,fan=stackStyle == .fan,grid=stackStyle == .grid
-    if !fan {
-        shadow(b,7);gpu.frost(b,7);gpu.paint(b,colors.menu,7);rim(b,7);button(b){}
-        for n in 0..<10 {
-            let half=10-n
-            let line=Box(layout.tipX-half,b.bottom+n,2*half,1)
-            gpu.frost(line,0);gpu.paint(line,colors.menu)
-        }
-        gpu.text("Downloads",b.cx,b.y+(grid ? 13:17),grid ? 11:13,ink,center:true,face:.medium)
-    }
-    for (i,entry) in entries.enumerated() {
-        let open=i+1==entries.count
-        let r=layout.cell(i)
-        let more=source.count-entries.count+1
-        let title=open ? (fan && more>0 ? "\(more) More in Finder":"Open in Finder"):itemTitle(entry.0)
-        let cx=fan ? r.right-31:grid ? r.cx:r.x+18
-        let cy=grid ? r.y+49:r.cy
-        let size=fan ? 60:grid ? 74:22
-        let angle=layout.angle(i)
-        let text=stackLabel(title,fan ? 192:r.w-5,fan ? 12:10)
-        let labelW=gpu.measure(text,12)+20
-        let label=Box(cx-labelW-39,cy-14,labelW,28)
-        let target=fan ? Box(label.x,cy-31,cx+31-label.x,62):r
-        let hit=Hit(box:target,window:drawing,action:{
-            overlay=""
-            if open {navigate("Downloads")} else {enterFolder(entry.0)}
-        },pivot:fan ? (cx,cy,angle):nil)
-        hits.append(hit)
-        let over=hit.contains(pointerX,pointerY)
-        let fg=over ? 0xffffff:ink
-        gpu.rotated(cx,cy,angle) {
-            if !fan && over {gpu.rect(r,tint,6,0.78)}
-            if fan {
-                gpu.rect(label.offset(0,1).inset(-1),0,5,0.12)
-                card(label,4,over ? tint:dark ? 0x343437:0xf4f4f4,over ? tint:dark ? 0x69696b:0xd4d4d4)
-                gpu.text(text,label.cx,label.cy,12,fg,center:true)
-            }
-            if open {
-                let radius=grid ? 25:fan ? 29:10
-                let ring=Box(cx-radius,cy-radius,radius*2,radius*2)
-                if fan {card(ring,radius,over ? tint:tile,stroke)}
-                else {gpu.outline(ring,radius,fg);if grid {gpu.outline(ring.inset(1),radius-1,fg)}}
-                symbol("finder-arrow",cx,cy,radius*5/4,fan && !over ? muted:fg)
-            } else {
-                if fan || grid {shadow(Box(cx-size/2+6,cy-size/3,size-12,size*2/3),5)}
-                fileIcon(entry.0,cx,cy,size)
-            }
-            if grid {gpu.text(text,r.cx,r.y+96,10,fg,center:true)}
-            else if !fan {gpu.text(gpu.fitted(title,r.w-43,13),r.x+37,r.cy,13,fg)}
-        }
-    }
-}
-private func stackLabel(_ name:String,_ width:Int,_ size:Int)->String {
-    guard gpu.measure(name,size)>width else {return name}
-    var n=min(name.count-1,width/4)
-    while n>1 {
-        let s=String(name.prefix((n+1)/2))+"…"+String(name.suffix(n/2))
-        if gpu.measure(s,size)<=width {return s}
-        n-=1
-    }
-    return "…"
 }

@@ -27,7 +27,8 @@ var prefs=[String:String](), desktopFolders=[String](), hidden=Set<String>()
 var pins=["files","launcher","terminal","pictures","math"]
 var barOrder=["Screenshot","Focus","Bluetooth","Sound","Network","Search"]
 var width=1280, height=720, pointerX = -1, pointerY = -1
-var dark=true, page="", pending:App?
+var dark=true, pending:App?
+var page="" {didSet {if oldValue != page {fullScreenWindow=nil;leaveTitleControls()}}}
 var scroll=0, maxScroll=0
 var placed=Set<String>()
 var customSize=[String:Box]()
@@ -205,7 +206,11 @@ func keyFace(_ b:Box,_ enabled:Bool,_ primary:Bool) {
 func shadow(_ b:Box,_ r:Int=11) {
     gpu.rect(Box(b.x-32,b.y-27,b.w+64,b.h+64),0,r,dark ? 0.31:0.19,-1)
 }
-func sheet(_ b:Box) { shadow(b,17); card(b,17,panel,stroke) }
+func sheet(_ b:Box) {
+    titleShadow(b,17)
+    if let theme=titleTheme {gpu.titleMaterial(b,17,theme,panel:true)}
+    else {card(b,17,panel,stroke)}
+}
 func symbol(_ name:String,_ x:Int,_ y:Int,_ size:Int=16,_ color:Int?=nil) {
     gpu.icon("pk-"+name,x,y,size,color ?? muted)
 }
@@ -238,11 +243,15 @@ func focus(_ id:String) {
     page=id
     if let active=editors[id] {editor=active}
     focusedSticky(id)
+    restorePosition(id)
 }
 func openPage(_ id:String) {
     if id=="stickies" {openStickies();return}
     if id=="screenshot" {openCaptureBar();return}
     if id=="terminal" {if let front=frontTerminal {openPage(front)} else {newTerminal()};return}
+    if stashed.contains(id) {
+        overlay="";clearInput();focus(id);dirty();return
+    }
     if id=="player" {refreshPlayer()}
     if id=="recorder" {setupAudio()}
     if id=="imagecapture" {openCamera()}
@@ -250,7 +259,7 @@ func openPage(_ id:String) {
     if id=="care" {healthCheck()}
     if id=="iconpreview" {beginIconPreview()}
     overlay=""; clearInput(); focus(id)
-    if id=="files" {selectedItem=""}
+    if id=="files" {selectedItem="";clearInput()}
     dirty()
 }
 func closePage(_ id:String,_ minimize:Bool=false) {
@@ -272,7 +281,7 @@ func closePage(_ id:String,_ minimize:Bool=false) {
         editors[id]=nil
         editor=Editor()
     }
-    if !minimize {stashed.removeAll{$0==id}}
+    if !minimize {forgetPosition(id);_=restoreTile(id);stashed.removeAll{$0==id}}
     forgetAside(id)
 
     if minimize && !stashed.contains(id) { stashed.append(id) }
@@ -319,7 +328,7 @@ func back() {
 func shift(_ by:Int) { scroll=min(maxScroll,max(0,scroll+by)); dirty() }
 func keyPress(_ a:Int32,_ b:Int32) {
     if leavingNow {return}
-    if captureKeyPress(a) {return}
+    if captureKeyPress(a) || dockChooserKey(a) || titleKey(a) {return}
     // Print Screen opens the capture bar, for keyboards without ⌘.
     if a==0xff61 && pending==nil && !alerting {openCaptureBar();return}
     if a==0xff1b && (cancelFileDrag() || cancelDockDrag() || cancelSidebarDrag()) {return}
@@ -355,18 +364,19 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if activityKey(a) {return}
     if (overlay=="cameraPeek" || (page=="imagecapture" && pending==nil)) && cameraKey(a) {return}
     if (overlay=="previewOpen" || (page=="preview" && pending==nil)) && previewKey(a) {return}
+    if overlay=="downloads" {stackKey(a);return}
     if menuKey(a) {return}
     if !overlay.isEmpty && overlay != "spotlight" && overlay != "launcher" {
         if a==0xff1b {overlay="";dirty()}
         return
     }
-    if overlay.isEmpty && pending==nil && isTerminal(page) {terminalKey(a,b);return}
+    if overlay.isEmpty && pending==nil && isTerminal(page) && focusField != "terminalFind" {terminalKey(a,b);return}
     if overlay.isEmpty && pending==nil && page=="assistant" {assistantKey(a,b);return}
     if overlay.isEmpty && pending==nil && isEditor(page) {editor.key(a,b);return}
     if overlay.isEmpty && pending==nil,let note=stickies[page] {note.key(a,b);return}
     if a==0xff1b {
         if overlay.isEmpty && focusField=="panes" {clearInput();revealedPane="";dirty()}
-        else if overlay.isEmpty && ["files","activity"].contains(focusField) {focusField="";query="";scroll=0;dirty()}
+        else if overlay.isEmpty && ["files","activity","terminalFind"].contains(focusField) {focusField="";query="";scroll=0;dirty()}
         else {back()}
         return
     }
@@ -443,6 +453,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 0: width=x; height=y; dirty()
     case 1:
         let old=hitIndex(), was=dockBox.has(pointerX,pointerY)
+        if borderless && (page=="preview" || overlay=="quick") {dirty()}
         pointerX=x; pointerY=y
         menuMotion()
         cornerMotion(x,y)
@@ -456,7 +467,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if terminalSelecting {terminalPoint(x,y);return}
         if trackingText {editor.point(x,y,drag:true);return}
         if let r=resizing {
-            let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
+            let work=desktopWork
             placed.insert(r.id)
             var next=DesktopLayout.resize(r.id=="preview" ? previewKind():r.id=="math" ? calculatorKind:appID(r.id),from:r.start,edges:r.edges,dx:x-r.x,dy:y-r.y,in:work)
             if r.id=="preview" {
@@ -471,15 +482,16 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if let drag=drag, var r=frames[drag.id] {
             r.x=x-drag.x; r.y=y-drag.y
             placed.insert(drag.id)
-            frames[drag.id]=DesktopLayout.constrained(r,to:DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide))
+            frames[drag.id]=DesktopLayout.constrained(r,to:desktopWork)
             dirty()
-        } else if old != hitIndex() || was || dockBox.has(x,y) || y>=height-3 || (autoHide && showDock) { dirty() }
+        } else if old != hitIndex() || was || overDockChooser(x,y) || dockBox.has(x,y) || dockEdge.distance(x,y,in:full)<=3 || (autoHide && showDock) { dirty() }
     case 2:
+        leaveTitleControls()
         pointerDown=true
         pointerX=x; pointerY=y
         if let index=hitIndex() {
             let hit=hits[index],order=stack
-            if !hit.window.isEmpty && page != hit.window { focus(hit.window); clearInput() }
+            if !hit.window.isEmpty && page != hit.window { clearInput(); focus(hit.window) }
             else if !hit.window.isEmpty && overlay.isEmpty {outsideLeft();raisePanes()}
             hit.action(); holdBack(hit.window,order); dirty()
         } else if alerting || pending != nil {beep()}
@@ -493,6 +505,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if showingOverview {return}
         if calculatorScroll(a>0 ? 1:-1) {return}
         if overlay=="clipboard" {scrollClipboard(a>0 ? 1:-1);return}
+        if overlay=="downloads" {scrollStack(a>0 ? 1:-1);return}
         if overlay=="quick" {quickScroll=max(0,min(quickMax,quickScroll+(a>0 ? 3:-3)));dirty();return}
         if isTerminal(page) && overlay.isEmpty && pending==nil {scrollTerminal(a>0 ? -3:3);return}
         if isText(page) && overlay.isEmpty {editor.offset=max(0,editor.offset+(a>0 ? 3:-3));dirty();return}
@@ -502,7 +515,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if overlay=="launcher" && pending==nil {shift(a>0 ? 1:-1);return}
         if !overlay.isEmpty {return}
         if pending==nil {
-            let frame=expanded.contains(page) ? DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide):frames[page]
+            let frame=windowBox(page).map{clientWindow(page,$0)}
             if page=="widgets",let r=frame,pointerX>=r.x+GalleryPreview.sidebar {
                 let preview=GalleryPreview(r,galleryWidget,previewZoom,density:gpu.scale,panX:panX,panY:panY)
                 panY=max(0,min(preview.overflowY,preview.panY+(a>0 ? 48:-48)))
@@ -523,7 +536,15 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if overlay=="server" {serverKey(a,b,true);return}
         if asking && overlay.isEmpty && !questionPasses(a) {questionKey(a,b,command:true);return}
         guard pending==nil else { return }
+        if compactFrames,a==102,terminal_modifiers()&4 != 0,overlay.isEmpty,!page.isEmpty,
+           let action=windowControlsFor(page,option:false)[2],action == .exit || action == .enter {
+            fullScreenWindow=action == .exit ? nil:page;dirty();return
+        }
         if appShortcut(a) {return}
+        if compactFrames,a==102,overlay.isEmpty,let field=titleSearchField(page) {
+            if sideHidden(page) && page=="settings" {toggleSide(page)}
+            focusField=field;query="";dirty();return
+        }
         if isTerminal(page) && overlay.isEmpty && terminalShortcut(a,b) {return}
         if queryShortcut(a) || shortcut(a) {return}
         if a==32 { popup("spotlight") }
@@ -615,14 +636,18 @@ private func drawDesktop() {
         maxScroll=0
         if showingOverview {gpu.drawOverview()} else {gpu.drawWindows()}
         windowsDrawn=gpu.drawn
-        dock()
-        gpu.rememberDock()
-        topBar()
+        if fullScreenWindow==nil || showingOverview {
+            dock()
+            gpu.rememberDock()
+            topBar()
+        }
         // The capture tools lie over the windows and the bar, under their own menus.
         drawCapture()
+        if !showingOverview {tilePicker();dockChooser()}
         if !overlay.isEmpty {drawOverlay()}
         else if pending==nil && !alerting {notificationBanner()}
     }
+    if overlay != "titleActions" {titleMenuItems=[]}
     if !message.isEmpty {
         let b=Box(width/2-249,39,498,36)
         button(b,{message=""})

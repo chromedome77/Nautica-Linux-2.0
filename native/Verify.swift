@@ -21,12 +21,19 @@ func check(_ file:String,_ permission:Int32=R_OK) {
 }
 for dark in [false,true] {
     for contrast in [false,true] {
-        let dir=library+"/share/themes/"+Palette(dark:dark).frameTheme(contrast:contrast)+"/labwc/"
+        let standard=Palette(dark:dark).frameTheme(contrast:contrast)
+        let compact=TitleBarTheme.catalog.flatMap{theme in WindowControls.allCases.map{theme.frame(dark:dark,contrast:contrast,controls:$0)}}
+        for name in [standard]+compact {
+        if name != standard {
+            for i in 0..<3 {for state in ["idle","marked","restore"] {check(library+"/icons/"+name+"-"+String(i)+"-"+state+".png")}}
+        }
+        let dir=library+"/share/themes/"+name+"/labwc/"
         check(dir+"themerc")
         for part in ["close","iconify","max","max_toggled"] {
             for suffix in ["-active","-inactive","_hover-active","_hover-inactive"] {
                 check(dir+part+suffix+".svg")
             }
+        }
         }
     }
 }
@@ -50,6 +57,9 @@ for view in info.PacificViews {
 }
 guard Set(["files","settings","care","player","recorder","terminal","activity","textedit","stickies"]).isSubset(of:ids)
       else {fail("Incomplete desktop")}
+for letters in [LetterSet.deep,.pastel] {
+    for role in IconRole.apps {check(library+"/icons/"+letters.asset(role)!+".png")}
+}
 for name in IconRole.library {check(library+"/icons/"+name+".png")}
 for name in IconRole.extensionShapes.flatMap({s in ExtensionReport.Face.colors.map{s.name+"-"+$0}})+ExtensionReport.Face.signs.values.filter({!$0.isEmpty}) {check(library+"/icons/"+name+".png")}
 for part in ["Kit/libPacificNativeKit.a","Kit/PacificNativeKit.swiftmodule","icons/panes.tsv","icons/characters.tsv",

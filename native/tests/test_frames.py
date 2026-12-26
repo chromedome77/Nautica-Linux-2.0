@@ -57,6 +57,14 @@ class Frames(TestCase):
                 reload.assert_called_once_with(mock.ANY,front.signal.SIGHUP)
                 self.assertEqual(rc.read_bytes(),initial.replace(b"PacificNativeDark",b"PacificNativeLightContrast")
                                  .replace(b">460<",b">800<"))
+                with mock.patch.object(Path,"resolve",return_value=session.PATCHED):
+                    send(b"frame PacificNativeGrayAcrylicMonochromeDark 460;")
+                    config=ET.parse(rc)
+                    self.assertEqual(config.findtext("theme/cornerRadius"),"17")
+                    self.assertEqual([n.text for n in config.findall("theme/font/size")],["9","9"])
+                    self.assertIsNotNone(config.find("mouse/context[@name='Maximize']/mousebind[@button='A-Left']"))
+                    send(b"frame PacificNativeDark 460;")
+                    self.assertEqual(rc.read_bytes(),initial)
 
     @skipUnless(os.environ.get("PACIFIC_FRAME_THEMES"),"run tests/check-frames.sh for generated art")
     def test_compiled_themes(self):
@@ -76,3 +84,27 @@ class Frames(TestCase):
                             self.assertEqual(svg.get("viewBox"),f"0 0 {w} {h}")
                 if contrast:
                     self.assertEqual(values["window.active.border.color"],values["window.inactive.label.text.color"])
+
+    @skipUnless(os.environ.get("PACIFIC_FRAME_THEMES"),"run tests/check-frames.sh for generated art")
+    def test_compact_themes(self):
+        import re
+        themes=Path(os.environ["PACIFIC_FRAME_THEMES"])
+        variants=[d for d in themes.glob("PacificNative*") if "Monochrome" in d.name or "Color" in d.name]
+        self.assertEqual(len(variants),6*2*2*2)
+        for theme in variants:
+            self.assertTrue(re.fullmatch(front.THEME,theme.name.encode()))
+            lab=theme/"labwc"
+            values=dict(line.split(": ",1) for line in (lab/"themerc").read_text().splitlines())
+            self.assertEqual(values["window.label.text.justify"],"left")
+            self.assertEqual(values["window.button.width"],"22")
+            self.assertEqual(values["window.button.spacing"],"0")
+            self.assertEqual(int(values["border.width"])+int(values["window.button.height"]),31)
+            for i in range(3):
+                for state in ("idle","marked","restore"):
+                    self.assertTrue((themes.parent/"icons"/f"{theme.name}-{i}-{state}.png").is_file())
+            for part in ("close","iconify","max","max_toggled"):
+                for state in ("active","inactive"):
+                    for suffix in ("","_hover"):
+                        self.assertEqual(ET.parse(lab/f"{part}{suffix}-{state}.svg").getroot().get("viewBox"),"0 0 22 26")
+        for name in (b"PacificNativeUnknownColorLight",b"PacificNativeGrayAcrylicLight",b"PacificNative../Light"):
+            self.assertIsNone(re.fullmatch(front.THEME,name))

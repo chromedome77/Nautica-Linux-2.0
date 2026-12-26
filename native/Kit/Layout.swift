@@ -53,9 +53,10 @@ public struct Flow {
 
 /// Geometry common to the display-manager session and the windowed preview.
 public enum DesktopLayout {
-    public static func workArea(_ screen:Box, dock:Int, hidden:Bool) -> Box {
-        let reserved=hidden ? 0 : dock+2*Metric.dockPad+5+Metric.dockFloor
-        return screen.child(0,Metric.barHeight,screen.w,max(0,screen.h-Metric.barHeight-reserved))
+    public static func workArea(_ screen:Box, dock:Int, hidden:Bool, edge:DockEdge = .bottom, acrylic:Bool=false) -> Box {
+        let reserved=hidden ? 0 : dock+(acrylic ? 16:2*Metric.dockPad+5)+Metric.dockFloor
+        let side=edge == .bottom ? 0:reserved
+        return screen.child(edge == .left ? side:0,Metric.barHeight,max(0,screen.w-side),max(0,screen.h-Metric.barHeight-reserved+side))
     }
     public static func window(_ id:String, in work:Box) -> Box {
         let size:(Int,Int)
@@ -228,5 +229,22 @@ public struct PicturesLayout {
         let left=DesktopLayout.sidebar("pictures")+16
         return Flow(window.child(left,68,window.w-left-16,window.h-84),
                     minimum:Metric.photoSize+6,rowHeight:Metric.photoSize+30,gap:6,spacing:6)
+    }
+}
+
+/// Lay out along the edge, then map the boxes to the screen. Icons and text stay upright.
+public enum DockEdge:String,CaseIterable {
+    case left="Left",bottom="Bottom",right="Right"
+    public static func preferred(_ value:String?)->Self {Self(rawValue:value ?? "") ?? .left}
+    public func axis(_ x:Int,_ y:Int)->Int {self == .bottom ? x:y}
+    public func distance(_ x:Int,_ y:Int,in screen:Box)->Int {
+        switch self {case .bottom:return screen.bottom-y;case .left:return x-screen.x;case .right:return screen.right-x}
+    }
+    public func box(_ along:Int,_ inset:Int,_ length:Int,_ depth:Int,in screen:Box)->Box {
+        switch self {
+        case .bottom:return Box(along,screen.bottom-inset-depth,length,depth)
+        case .left:return Box(screen.x+inset,along,depth,length)
+        case .right:return Box(screen.right-inset-depth,along,depth,length)
+        }
     }
 }

@@ -123,6 +123,11 @@ class Service(TestCase):
         c.handle(b"hide 1,2,30;zoom 4;native;hide 1,;hide ,1;hide 1 2;", lambda: False)
         self.assertEqual(self.said[7:], [b"hide1,2,30", b"zoom4", b"native"])
 
+    def test_dock_edges(self):
+        session.seat_settings(self.run)
+        self.service().handle(b"room L83;room R999;room R0;room T35;room L-1;room LL1;", lambda: False)
+        self.assertEqual(self.said, [b"roomL83", b"roomR200", b"roomR0"])
+
     def test_nothing_in_a_window_on_another_desktop(self):
         c = self.service()
         self.assertFalse(f.pipe(self.run).exists())

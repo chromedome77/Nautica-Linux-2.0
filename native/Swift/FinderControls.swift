@@ -1,7 +1,7 @@
 import PacificNativeKit
 import Glibc
 
-var tabs=FolderTabs(),toolbar=FolderToolbar(),stackStyle=StackStyle.grid
+var tabs=FolderTabs(),toolbar=FolderToolbar()
 var folder:String {tabs.current.location}
 var inspectorWidth=220,finderWidth=176
 var collapsed=Set<Int>(),favoriteServers=[String]()
@@ -108,12 +108,14 @@ func fileInfo() {
     let name=itemTitle(key)
     let info=itemInfo[key]
     let b=Box((width-304)/2,(height-475)/2,304,475)
-    shadow(b,15);card(b,15,colors.pane.rgb,stroke);button(b){}
-    for i in 0...2 {gpu.light(i,"on",b.x+18+i*26,b.y+18,16)}
-    button(b.child(6,6,24,24)){overlay=""}
-    fileIcon(key,b.x+103,b.y+17,17)
-    gpu.text(gpu.fitted(name+" Info",164,14,face:.semibold),b.x+117,b.y+18,14,ink,true)
-    gpu.rect(b.child(0,35,b.w,1),stroke)
+    if compactFrames {floatingPanel(b,name+" Info")} else {
+        shadow(b,15);card(b,15,colors.pane.rgb,stroke);button(b){}
+        for i in 0...2 {gpu.light(i,"on",b.x+18+i*26,b.y+18,16)}
+        button(b.child(6,6,24,24)){overlay=""}
+        fileIcon(key,b.x+103,b.y+17,17)
+        gpu.text(gpu.fitted(name+" Info",164,14,face:.semibold),b.x+117,b.y+18,14,ink,true)
+        gpu.rect(b.child(0,35,b.w,1),stroke)
+    }
     fileIcon(key,b.x+30,b.y+67,36)
     gpu.text(gpu.fitted(name,155,14,face:.semibold),b.x+56,b.y+56,14,ink,true)
     let size=info?.size ?? "—"
@@ -200,11 +202,13 @@ func cycleFavorite() {
 func serverPanel() {
     let layout=ServerLayout(in:full,feedback:!serverNote.isEmpty)
     let b=layout.bounds
-    shadow(b,11);card(b,11,panel,stroke);button(b){}
-    for i in 0...2 {gpu.light(i,i==2 ? (dark ? "dark":"light"):"on",b.x+13+i*19,b.y+14,12)}
-    button(b.child(3,4,20,20)){overlay=""}
-    gpu.text("Connect to Server",b.cx,b.y+13,13,ink,true,center:true)
-    gpu.rect(b.child(0,27,b.w,1),stroke)
+    if compactFrames {floatingPanel(b,"Connect to Server")} else {
+        shadow(b,11);card(b,11,panel,stroke);button(b){}
+        for i in 0...2 {gpu.light(i,i==2 ? (dark ? "dark":"light"):"on",b.x+13+i*19,b.y+14,12)}
+        button(b.child(3,4,20,20)){overlay=""}
+        gpu.text("Connect to Server",b.cx,b.y+13,13,ink,true,center:true)
+        gpu.rect(b.child(0,27,b.w,1),stroke)
+    }
     let field=layout.field
     gpu.rect(field.inset(-3),tint,8,0.42)
     card(field,5,colors.field.rgb,tint)

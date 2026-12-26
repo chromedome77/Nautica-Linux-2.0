@@ -277,9 +277,11 @@ func wifiPanel(_ left:Int,_ top:Int) {
     let total=body.entries.reduce(0){$0+$1.0}
     let visible=min(total,max(0,height-top-header-footer-10)),extra=total-visible
     let b=Box(max(8,min(left,width-w-8)),top,w,header+visible+footer)
-    shadow(b,15);gpu.frost(b,15)
-    gpu.rect(b,dark ? 0x18191d:0xf7f7fa,15,dark ? 0.77:0.74)
-    gpu.outline(b,15,dark ? 0xffffff:0,dark ? 0.22:0.14)
+    if let theme=titleTheme {titleShadow(b,15);gpu.titleMaterial(b,15,theme,panel:true)} else {
+        shadow(b,15);gpu.frost(b,15)
+        gpu.rect(b,dark ? 0x18191d:0xf7f7fa,15,dark ? 0.77:0.74)
+        gpu.outline(b,15,dark ? 0xffffff:0,dark ? 0.22:0.14)
+    }
     button(b){}
     gpu.text("Wi-Fi",b.x+14,b.y+22,14,fg,face:.semibold)
     if networkBusy && busy.isEmpty {spinner(b.right-70,b.y+22)}
