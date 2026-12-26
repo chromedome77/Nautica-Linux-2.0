@@ -4,7 +4,7 @@
  	xkb_keycode_t keycodes[MAX_KEYCODES];
  	size_t keycodes_len;
  	int keycodes_layout;
-+	bool frame_only;
++	int reach;	/* 0: everywhere, 1: windows with a server title bar, 2: every program but Native */
  	bool allow_when_locked;
  	struct wl_list actions;  /* struct action.link */
  	struct wl_list link;     /* struct rcxml.keybinds */
@@ -15,7 +15,7 @@
  
  static void
 -fill_keybind(xmlNode *node)
-+fill_keybind(xmlNode *node, bool frame_only)
++fill_keybind(xmlNode *node, int reach)
  {
  	struct keybind *keybind = NULL;
  	char keyname[256];
@@ -23,32 +23,42 @@
  		return;
  	}
  
-+	keybind->frame_only = frame_only;
++	keybind->reach = reach;
  	lab_xml_get_bool(node, "onRelease", &keybind->on_release);
  	lab_xml_get_bool(node, "layoutDependent", &keybind->use_syms_only);
  	lab_xml_get_bool(node, "allowWhenLocked", &keybind->allow_when_locked);
-@@ -1144,7 +1145,9 @@
+@@ -1144,7 +1145,11 @@
  	if (!strcasecmp(nodename, "margin")) {
  		fill_usable_area_override(node);
  	} else if (!strcasecmp(nodename, "keybind.keyboard")) {
 -		fill_keybind(node);
-+		fill_keybind(node, false);
++		fill_keybind(node, 0);
 +	} else if (!strcasecmp(nodename, "framebind.keyboard")) {
-+		fill_keybind(node, true);
++		fill_keybind(node, 1);
++	} else if (!strcasecmp(nodename, "otherbind.keyboard")) {
++		fill_keybind(node, 2);
  	} else if (!strcasecmp(nodename, "context.mouse")) {
  		fill_mouse_context(node);
  	} else if (!strcasecmp(nodename, "touch")) {
 --- a/src/input/keyboard.c
 +++ b/src/input/keyboard.c
-@@ -201,6 +201,11 @@
+@@ -201,6 +201,19 @@
  	struct keybind *keybind;
  	wl_list_for_each(keybind, &rc.keybinds, link) {
  		if (modifiers ^ keybind->modifiers) {
 +			continue;
 +		}
 +		/* A client with its own controls handles its own shortcuts. */
-+		if (keybind->frame_only && (!server.active_view
-+				|| server.active_view->ssd_mode != LAB_SSD_MODE_FULL)) {
++		struct view *front = server.active_view;
++		if (keybind->reach == 1 && (!front
++				|| front->ssd_mode != LAB_SSD_MODE_FULL)) {
++			continue;
++		}
++		/* Native handles these itself. In full screen, a game keeps its function keys. */
++		if (keybind->reach == 2 && (!front || (!modifiers && front->fullscreen)
++				|| (front->app_id && front->title
++				&& !strcmp(front->app_id, "labwc")
++				&& !strcmp(front->title, "Pacific-Native")))) {
  			continue;
  		}
  		if (!(keybind->override_inhibition)) {

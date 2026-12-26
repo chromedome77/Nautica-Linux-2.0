@@ -109,6 +109,69 @@ class Variants(TestCase):
         self.assertEqual((new/"Day 1/a.png").stat().st_mtime, 1000)
         self.assertEqual((new/"Day 1/a.png").stat().st_mode & 0o777, 0o600)
 
+    def save(self, old, new, path="Documents/Letter.txt"):
+        (self.own/v.HANDOVER).write_bytes(b"%d\n" % len(old.encode())+old.encode()+new.encode())
+        return self.ask("save", path)["saved"][0][1]
+
+    def test_a_text_is_saved_into_the_file_itself(self):
+        letter = self.home/"Documents/Letter.txt"
+        letter.chmod(0o640)
+        self.assertEqual(self.save("Dear all", "Dear ü\nall\n"), "")
+        self.assertEqual((letter.read_text(), letter.stat().st_mode & 0o777), ("Dear ü\nall\n", 0o640))
+        self.assertEqual([p.name for p in (self.home/"Documents").iterdir()], ["Letter.txt"])
+        self.assertFalse((self.own/v.HANDOVER).exists())
+        self.assertEqual(self.save("Dear ü\nall\n", ""), "")
+        self.assertEqual(letter.read_text(), "")
+
+    def test_a_save_never_loses_what_another_program_wrote(self):
+        letter = self.home/"Documents/Letter.txt"
+        letter.write_text("From elsewhere")
+        self.assertEqual(self.save("Dear all", "Mine"), v.CHANGED)
+        letter.write_text("Dear alX")
+        self.assertEqual(self.save("Dear all", "Mine"), v.CHANGED)
+        self.assertEqual(letter.read_text(), "Dear alX")
+        letter.unlink()
+        self.assertEqual(self.save("Dear all", "Mine"), v.MISSING)
+        self.assertEqual(list((self.home/"Documents").iterdir()), [])
+
+    def test_what_can_not_be_saved(self):
+        docs, letter = self.home/"Documents", self.home/"Documents/Letter.txt"
+        (docs/"link.txt").symlink_to(self.home/".ssh/id")
+        os.link(self.home/".ssh/id", docs/"second.txt")
+        (docs/"run.sh").write_text("secret")
+        for name in ("Documents/link.txt", "Documents/second.txt", "Documents/run.sh", ".ssh/id", "Letter.txt", "Documents/../.ssh/id"):
+            self.assertTrue(self.save("secret", "x", name), name)
+        self.assertEqual((self.home/".ssh/id").read_text(), "secret")
+        self.assertEqual((docs/"run.sh").read_text(), "secret")
+        letter.chmod(0o400)
+        self.assertEqual(self.save("Dear all", "x"), v.LOCKED)
+        letter.chmod(0o600)
+        self.assertTrue(self.save("Dear all", "x"*(v.TEXT+1)))
+        (self.own/v.HANDOVER).write_bytes(b"99\nDear all")
+        self.assertTrue(self.ask("save", "Documents/Letter.txt")["saved"][0][1])
+        self.assertTrue(self.ask("save", "Documents/Letter.txt")["saved"][0][1], "without a text")
+        for mode in ("read", "off"):
+            self.ask("mode", mode)
+            self.assertEqual(self.save("Dear all", "x"), v.REFUSED)
+        self.assertEqual(letter.read_text(), "Dear all")
+
+    def test_a_new_file_is_told_once(self):
+        self.assertIsNone(self.c.timeout())
+        self.ask("list", "Documents")
+        self.assertEqual(self.c.timeout(), v.EVERY)
+        self.assertIsNone(self.c.handle(b"timeout", lambda: False))
+        (self.home/"Documents/New.txt").write_text("x")
+        self.assertEqual(self.rows(self.c.handle(b"timeout", lambda: False))["changed"], [["Documents"]])
+        self.assertIsNone(self.c.handle(b"timeout", lambda: False))
+        self.assertNotIn("changed", self.ask("list", "Documents"))
+        for n in range(v.WATCHED+4):
+            (self.home/f"Music/{n}").mkdir()
+            self.ask("list", f"Music/{n}")
+        self.assertEqual(len(self.c.watched), v.WATCHED)
+        self.assertIn("Documents", self.c.watched)
+        self.ask("mode", "off")
+        self.assertIsNone(self.c.timeout())
+
     def test_give_never_replaces(self):
         (self.own/"Documents/Letter.txt").write_text("from Native")
         for expected in ("Letter 2.txt", "Letter 3.txt"):

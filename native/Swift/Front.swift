@@ -39,6 +39,17 @@ func receiveFront() {
         summoned=row[1]=="app"
         captureKey(number,clipboard:row[0].hasPrefix("clip"));return
     }
+    // Only while another app is in front. Native's own keys for these never leave it.
+    switch row[0] {
+    case "hide":if let app=outsideFront?.owner {hideApp(app)};return
+    case "hideothers":if let front=outsideFront {hideOthers();showOutside(front.owner)};return
+    case "quit":if let app=outsideFront?.owner {quitApp(app)};return
+    case "desktop":if pending==nil && !alerting {showDesktop()};return
+    case "overview":
+        guard !alerting && pending==nil && !leavingNow else {return}
+        if overlay != "overview" {showOverview("overview")};return
+    default:break
+    }
     guard row[0]=="spotlight" else {return}
     // One that was left open behind an app is shown again. In front of everything, the key closes it.
     if row[1]=="app" && overlay=="spotlight" {clearInput();dirty()} else {onInput(5,32,0)}

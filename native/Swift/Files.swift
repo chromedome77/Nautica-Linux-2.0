@@ -61,7 +61,7 @@ var fileAreas=[(Box,String)]()
 var shownKeys=[String](),fileColumns=1
 var fileGroup="None",fileSort="Name",contextFolder=""
 var quickKey="",quickRows=[String](),quickScroll=0,quickMax=0
-private var recentFileList=[String]()
+private var recentFileList=[String](),ownRecent=[(String,Int)]()
 var recentKeys:[String] {on("hideRecents") ? []:otherMode=="off" ? recentFileList.filter{!$0.hasPrefix("snapshot:")}:recentFileList}
 var localPhotos=[String:Int]()
 var nextPhoto=120
@@ -136,7 +136,11 @@ func refreshNativeFiles() {
     extensionFiles(packages)
     trashFull=volume.trashCount>0
     leaveMissingFolder()
-    recentFileList=recent.sorted{$0.1>$1.1}.map{$0.0}+docs.map{"snapshot:"+$0}
+    ownRecent=recent;mergeRecents()
+}
+/// The copies from the start of the session only stand in for the files themselves while those can't be reached.
+func mergeRecents() {
+    recentFileList=(ownRecent+otherRecent).sorted{$0.1>$1.1}.map{$0.0}+(otherShown ? []:docs.map{"snapshot:"+$0})
 }
 func localItems(_ folder:String)->[(String,String)] {
     let entries=indexByFolder[folder] ?? []
@@ -150,8 +154,9 @@ func contents(_ folder:String)->[(String,String)] {
     switch folder {
     case "home":items=homeFolders
     case "Recents":items=recentKeys.map{($0,"file")}
-    case "Documents" where otherMode != "off":items+=docs.map{("snapshot:"+$0,"file")}
-    case "Pictures":items.append(("Wallpapers","pictures-folder"))
+    case "Documents" where otherMode != "off" && !otherShown:items+=docs.map{("snapshot:"+$0,"file")}
+    case "Pictures":items+=homeItems(folder)+[("Wallpapers","pictures-folder")]
+    case _ where OtherPlace.folders.contains(folder):items+=homeItems(folder)
     case "Applications":items=[("group:"+outsideFolder,"folder"),("group:"+utilityFolder,"folder")]+apps.filter{!isTool($0.id) && !opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
     case utilityFolder:items=apps.filter{isTool($0.id) && !opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
     case outsideFolder:items=apps.filter{opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}

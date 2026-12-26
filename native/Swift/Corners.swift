@@ -33,7 +33,8 @@ func forgetAside(_ id:String) {desktopAside.removeAll{$0==id}}
 /// Puts every window aside, and the second time brings the same ones back.
 func showDesktop() {
     overlay="";clearInput()
-    if stack.isEmpty {
+    if stack.isEmpty && !outsideWindows.contains(where:{!$0.minimized}) {
+        showHiddenOutside()
         let back=desktopAside.filter{stashed.contains($0)}
         desktopAside=[]
         guard let front=back.last else {dirty();return}
@@ -44,6 +45,7 @@ func showDesktop() {
         desktopAside=desktopAside.filter{stashed.contains($0)}+stack
         stashed+=stack;stack=[]
         focus("")
+        hideOutside{_ in true}
     }
     dirty()
 }

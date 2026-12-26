@@ -25,6 +25,7 @@
 #include <seccomp.h>
 #include <png.h>
 #include <math.h>
+#include <malloc.h>
 #include <turbojpeg.h>
 #include <ft2build.h>
 #include FT_FREETYPE_H
@@ -295,6 +296,10 @@ static int no_exec(void) {
     return ok;
 }
 int connect_desktop(void) {
+    // glibc raises its limit for buffers of their own to the largest one ever freed, and from then on a picture stays in the
+    // arena of whichever worker thread held it: 4 MB more with nearly every screenshot. Fixed limits give such buffers back.
+    mallopt(M_MMAP_THRESHOLD,1<<20);
+    mallopt(M_TRIM_THRESHOLD,4<<20);
     struct rlimit no_core={0,0};
     if (setrlimit(RLIMIT_CORE,&no_core)!=0 || prctl(PR_SET_DUMPABLE,0L,0L,0L,0L)!=0) return 0;
     profile=getenv("PACIFIC_PROFILE") != NULL;

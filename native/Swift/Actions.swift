@@ -55,7 +55,7 @@ func dockMenu()->[String] {
     let id=dockTarget
     var rows=["Open"]
     if id.hasPrefix("min:") {return rows+["-","Close Window"]}
-    if isOutsideWindow(id) {return rows+["-","Close Window"]}
+    if isOutsideWindow(id) {return rows+["-","Hide","Close Window","Quit"]}
     if id=="downloads" {return ["Open in Finder","-","Fan","Grid","List"]}
     if id=="trash" {return rows+["-","Empty Trash…"]}
     if id=="stickies" {rows += ["New Note","-"]}
@@ -64,7 +64,7 @@ func dockMenu()->[String] {
     if pins.contains(id) {
         if id != "files" && id != "launcher" {rows.append("Remove from Dock")}
     } else {rows.append("Keep in Dock")}
-    if isException(id) && hasOutside(id) {rows+=["-","Close Window"]}
+    if isException(id) && hasOutside(id) {rows+=["-","Hide","Close Window","Quit"]}
     if !windowsOf(id).isEmpty {rows+=["-","Show All Windows","Hide"]}
     if id != "files" && (!windowsOf(id).isEmpty || lingering.contains(id)) {rows+=["Quit"]}
     return rows
@@ -72,7 +72,7 @@ func dockMenu()->[String] {
 func dockAction(_ row:String) {
     let id=dockTarget
     guard dockMenu().contains(row) else {return}
-    if row=="Close Window" && closeOutside(id) {return}
+    if row=="Close Window" && hasOutside(id) {closeOutside(id);return}
     if id.hasPrefix("min:") {
         if let window=minimizedWindow(id) {if row=="Open" {openPage(window)} else {closePage(window)}}
         return

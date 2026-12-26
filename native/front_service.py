@@ -40,7 +40,10 @@ SOON = .5                   # seconds in which the window server's change of foc
 KEYS = (("W-space", "spotlight"), ("W-Tab", "switcher"), ("W-S-q", "logout"), ("W-A-S-q", "leave"),
         *((mark+"W-S-"+n, word+n) for mark, word in (("", "shot"), ("C-", "clip")) for n in "345"), ("Print", "shot5"))
 # A picture of the whole screen needs no choice, so the program in front keeps the keyboard.
-QUIET = ("shot3", "clip3")
+QUIET = ("shot3", "clip3", "hide", "hideothers", "quit", "desktop")
+# Native has these keys itself. The patched window server takes them only while another program is in front, and the
+# function keys not from one in full screen. The ordinary one doesn't know them.
+OTHERS = (("W-h", "hide"), ("W-A-h", "hideothers"), ("W-q", "quit"), ("F3", "overview"), ("F11", "desktop"))
 
 
 def pipe(seat):
@@ -57,11 +60,11 @@ PANES = re.compile(rb"panes( \d{1,9}){5}(\|\d{1,6}(,-?\d{1,6}){4},\d{1,4})*")
 
 def binding(seat):
     """⌘Space and ⌘Tab for the window server. The shell opens the pipe for both directions, so it never waits for a reader."""
-    return "".join(f'    <keybind key="{key}">\n'
+    return "".join(f'    <{kind} key="{key}">\n'
                    +('' if word in QUIET else '      <action name="ForEach"><query identifier="labwc" title="Pacific-Native"/>'
                      '<then><action name="Focus"/><action name="Raise"/></then></action>\n')+
                    f'''      <action name="Execute" command="/bin/sh -c 'echo {word} 1&lt;&gt;{pipe(seat)}'"/>\n'''
-                   '    </keybind>\n' for key, word in KEYS)
+                   f'    </{kind}>\n' for kind, keys in (("keybind", KEYS), ("otherbind", OTHERS)) for key, word in keys)
 
 
 THEME = rb"PacificNative(?:Dark|Light)(?:Contrast)?"
@@ -120,7 +123,7 @@ class Controller:
     def listen(self, fd):
         while True:
             said = os.read(fd, 4096)
-            word = next((word for _, word in reversed(KEYS) if word.encode() in said), None)
+            word = next((word for _, word in reversed(KEYS+OTHERS) if word.encode() in said), None)
             if word:
                 self.count += 1
                 app = "native" if word in QUIET else "app" if self.behind() else "native"
@@ -202,7 +205,7 @@ class Controller:
                 frame = match.groups()
             elif re.fullmatch(rb"room \d{1,3}", request):
                 self.tell(b"room%d" % min(MOST, int(request[5:])))
-            elif re.fullmatch(rb"(show|close) \d{1,6}|overview|done|shoot|seen", request):
+            elif re.fullmatch(rb"(show|close|hide|zoom) \d{1,6}(,\d{1,6}){0,99}|overview|done|shoot|seen", request):
                 self.tell(request.replace(b" ", b""))
         if frame:
             self.frame(*frame)
@@ -354,15 +357,10 @@ class Outside:
     def find(self, number):
         return next((w for w, n in self.numbers.items() if n == number), None)
 
-    def show(self, number):
-        window = self.find(number)
-        if window:
-            window.activate()
-
-    def close(self, number):
-        window = self.find(number)
-        if window:
-            window.close()
+    def act(self, what, numbers):
+        """The windows of one program together, from back to front."""
+        for window in filter(None, map(self.find, numbers)):
+            {"show": window.activate, "close": window.close, "hide": window.minimize, "zoom": window.zoom}[what]()
 
     def native(self):
         window = next((w for w in self.windows.windows if self.ours(w)), None)
@@ -560,8 +558,8 @@ def watch(place):
                 outside.shoot(later)
             elif word == b"seen":
                 outside.seen()
-            elif word.startswith((b"show", b"close")):
-                (outside.show if word.startswith(b"show") else outside.close)(int(word.lstrip(b"showcle")))
+            elif match := re.fullmatch(rb"(show|close|hide|zoom)([\d,]+)", word):
+                outside.act(match[1].decode(), map(int, match[2].split(b",")))
             elif room and re.fullmatch(rb"room\d{1,3}", word):
                 room.keep(int(word[4:]))
         return True

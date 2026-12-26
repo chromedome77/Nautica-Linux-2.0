@@ -94,7 +94,7 @@ private func continueQuit() {
     quittingApp="";ended(app)
 }
 func quitApp(_ app:String) {
-    if hasOutside(app) {_=closeOutside(app);return}
+    if hasOutside(app) {overlay="";quitOutside(app);dirty();return}
     if app=="files" || opensOutside(app) {beep();return}
     overlay=""
     if app=="stickies" {quitStickies();ended(app)}
@@ -103,7 +103,8 @@ func quitApp(_ app:String) {
     dirty()
 }
 func hideApp(_ app:String) {
-    guard !opensOutside(app) && !hasOutside(app) else {beep();return}
+    if hasOutside(app) {hideOutside{$0.owner==app};overlay="";dirty();return}
+    guard !opensOutside(app) else {beep();return}
     let front=frontID==app,ids=stack.filter{appID($0)==app}
     if !ids.isEmpty {
         stack.removeAll{ids.contains($0)};stashed+=ids
@@ -115,9 +116,12 @@ func hideApp(_ app:String) {
 }
 func hideOthers() {
     let keep=outsideFront?.owner ?? frontID
+    hideOutside{$0.owner != keep}
     for app in runningApps where app != keep && !opensOutside(app) && !hasOutside(app) {hideApp(app)}
 }
+var somethingHidden:Bool {outsideHidden || hiddenApps.values.contains{$0.contains(where:stashed.contains)}}
 func showAllApps() {
+    showHiddenOutside()
     let back=hiddenApps.values.flatMap{$0}.filter{stashed.contains($0)}
     hiddenApps=[:]
     stashed.removeAll{back.contains($0)}
@@ -252,12 +256,12 @@ func appSwitcher() {
 
 func appMenu()->[MenuItem] {
     let id=frontID,name=id=="files" ? "Finder":app(id).name
-    let others=runningApps.contains{$0 != id && !opensOutside($0) && stack.contains{w in appID(w) != id}}
+    let others=runningApps.contains{$0 != id && !opensOutside($0) && stack.contains{w in appID(w) != id}} || outsideWindows.contains{!$0.minimized}
     var rows=[MenuItem("About "+name){ask(name,"This app is part of Nautica OS Native.",icon:app(id).icon,["OK"]){_,_ in}},.divider,
               MenuItem("Settings…","⌘,"){activateMenu("front","Settings…")},.divider]
     if id=="files" {rows += [MenuItem("Empty Trash…","⇧⌘⌫",enabled:trashFull,action:emptyTrash),.divider]}
     rows += [MenuItem("Hide "+name,"⌘H",enabled:id != "files" || stack.contains("files")){hideApp(id)},MenuItem("Hide Others","⌥⌘H",enabled:others,action:hideOthers),
-             MenuItem("Show All",enabled:hiddenApps.values.contains{$0.contains(where:stashed.contains)},action:showAllApps)]
+             MenuItem("Show All",enabled:somethingHidden,action:showAllApps)]
     if id != "files" {rows += [.divider,MenuItem("Quit "+name,"⌘Q"){quitApp(id)}]}
     return rows
 }

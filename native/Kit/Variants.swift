@@ -2,6 +2,8 @@
 /// Finder writes its places as “Pacific-Hybrid/Documents/Letters”; the service only gets what follows the name.
 public enum OtherPlace {
     public static let name="Pacific-Hybrid"
+    /// The folders that both variants have.
+    public static let folders=["Desktop","Documents","Downloads","Music","Pictures","Videos"]
     public static let modes=["off","read","write"]
     public static func has(_ path:String)->Bool {path==name || path.hasPrefix(name+"/")}
     public static func inner(_ path:String)->String {path==name ? "":String(path.dropFirst(name.count+1))}
@@ -24,7 +26,8 @@ public struct VariantReport {
     public struct Look {public let number:Int,path:String,file:String,problem:String}
     public struct Job {public let number:Int,running:Bool,done:Int,total:Int,note:String}
     public private(set) var answered = -1,mode="off",there=false
-    public private(set) var folder:Folder?,look:Look?,job:Job?,made=[String]()
+    public private(set) var folder:Folder?,look:Look?,job:Job?,made=[String](),changed=[String]()
+    public private(set) var saved:(number:Int,problem:String)?
     public init() {}
     public init?(_ rows:[[String]]) {
         guard let state=rows.first,state.count==4,state[0]=="state",let n=Int(state[1]),OtherPlace.modes.contains(state[2]) else {return nil}
@@ -36,6 +39,8 @@ public struct VariantReport {
             if row.count==6,row[0]=="job",let n=Int(row[1]),let done=Int(row[3]),let total=Int(row[4]),total>=0 {
                 job=Job(number:n,running:row[2]=="running",done:min(total,max(0,done)),total:total,note:row[5])
             }
+            if row.count==3,row[0]=="saved",let n=Int(row[1]) {saved=(n,row[2])}
+            if row.count==2,row[0]=="changed" {changed.append(row[1])}
             if row.count==2,row[0]=="made",NativeVolume.valid(row[1]) {made.append(row[1])}
         }
     }

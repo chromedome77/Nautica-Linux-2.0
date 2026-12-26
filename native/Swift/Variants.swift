@@ -32,18 +32,24 @@ private func send() {
     if sendSetting("variants",next) {sent=outbox.removeFirst();waiting=frame_time()}
     else {
         outbox=[];asked=[];opening=[:];carrying=nil
+        if saving != nil {finishSaving("The file couldn’t be saved.");return}
         complain("The folders of Pacific-Hybrid are unavailable.")
     }
 }
 /// The host shares nothing until it knows the choice of the person.
 func variantsTick() {
-    if !begun {begun=true;ask("mode\t"+otherMode)}
+    if !begun {begun=true;ask("mode\t"+otherMode);askHome()}
 }
 func shareOther(_ mode:String) {
     prefs["otherFiles"]=mode
     lists=[:];asked=[];opening=[:]
     ask("mode\t"+mode)
-    refreshNativeFiles()
+    refreshNativeFiles();askHome()
+}
+/// Finder's Desktop, Documents and so on show what is in the ordinary home folder too, so these are known from the start.
+private func askHome() {
+    guard otherMode != "off" else {return}
+    for name in OtherPlace.folders where asked.insert(name).inserted {ask("list\t"+name)}
 }
 func receiveVariants() {
     guard let next=VariantReport(readRows("/run/variants/status")) else {waiting=0;send();return}
@@ -54,9 +60,11 @@ func receiveVariants() {
         let part=sent.split(separator:"\t",omittingEmptySubsequences:false).map(String.init)
         if part[0]=="list",part.count==2 {receiveList(part[1],next.folder)}
         if part[0]=="look",part.count==2,let look=next.look,look.number != before.look?.number {receiveLook(part[1],look)}
+        if part[0]=="save",let saved=next.saved,saved.number != before.saved?.number {finishSaving(saved.problem)}
         // The last request of a copy starts it. If nothing began, the host refused it.
         if part.count>1,part[1]=="last",let work=carrying,(next.job?.number ?? 0)<=work.after {carrying=nil;complain("The files couldn’t be copied.")}
     }
+    for path in next.changed where lists[OtherPlace.path(path)] != nil && asked.insert(path).inserted {ask("list\t"+path)}
     if let job=next.job,let work=carrying,job.number>work.after {
         if job.running {carrying?.running=true} else {carrying=nil;arrive(work.step,work.folder,next.made,job.note)}
     }
@@ -71,7 +79,7 @@ private func receiveList(_ inner:String,_ place:VariantReport.Folder?) {
     let path=OtherPlace.path(inner)
     lists[path]=(place.path==inner ? VariantReport.items(readRows("/run/variants/list")):[],place.problem,place.others,frame_time())
     if lists.count>200,let old=lists.min(by:{$0.value.time<$1.value.time})?.key {lists[old]=nil}
-    mergeOther()
+    mergeOther();mergeRecents()
     activeFileSheet?.showOther(path)
     if chosenLater.folder==path {
         let keys=Set(chosenLater.names.compactMap{name in lists[path]?.items.first{$0.name==name}.map{otherKey(path,$0)}})
@@ -103,6 +111,13 @@ func otherItems(_ path:String)->[(String,String)] {
     return own+(list?.items ?? []).map{item in
         (otherKey(path,item),item.directory ? inner.isEmpty ? homeFolders.first{$0.0==item.name}?.1 ?? "folder":"folder":"file")
     }
+}
+/// What stands beside Native's own files in a folder of the same name: the live one of the ordinary home folder.
+func homeItems(_ folder:String)->[(String,String)] {OtherPlace.folders.contains(folder) ? otherItems(OtherPlace.path(folder)):[]}
+/// The texts and other documents there, for Recents and the search.
+var otherRecent:[(String,Int)] {
+    guard otherShown else {return []}
+    return lists.flatMap{path,list in list.items.filter{!$0.directory && !NativeVolume.image($0.name)}.map{(otherKey(path,$0),$0.modified)}}
 }
 func otherNote(_ path:String)->String {
     if !otherShown {return report.there ? "File sharing with Pacific-Hybrid is off":"Pacific-Hybrid isn’t available"}
@@ -154,6 +169,31 @@ private func readText(_ path:String)->String? {
     let n=fread(&data,1,data.count,fp)
     guard n<=NativeVolume.limit,!data.prefix(n).contains(0) else {return nil}
     return String(validating:data.prefix(n),as:UTF8.self)
+}
+
+// MARK: Saving
+
+private var saving:(key:String,text:String,began:Double,done:(String?)->Void)?
+/// Puts a new text into the file itself, if it still holds the old one. The texts go through a file in Native's own folder.
+func saveOther(_ key:String,old:String,new:String,done:@escaping (String?)->Void) {
+    if let last=saving,frame_time()-last.began<6 {beep();return}
+    guard otherShown,otherMode=="write" else {done("The files of Pacific-Hybrid can’t be changed.");return}
+    let place="/run/native-data/.save",bytes=Array("\(old.utf8.count)\n".utf8)+Array(old.utf8)+Array(new.utf8)
+    unlink(place)
+    let fd=open(place,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0o600)
+    guard fd>=0 else {done("The file couldn’t be saved.");return}
+    let complete=bytes.withUnsafeBytes{b in write(fd,b.baseAddress,b.count)==b.count}
+    close(fd)
+    guard complete else {unlink(place);done("There isn’t enough free space.");return}
+    saving=(key,new,frame_time(),done)
+    ask("save\t"+OtherPlace.inner(String(key.dropFirst(6))))
+}
+private func finishSaving(_ problem:String) {
+    guard let work=saving else {return}
+    saving=nil
+    if problem.isEmpty,arrived.key==work.key {arrived.text=work.text}
+    work.done(problem.isEmpty ? nil:problem)
+    dirty()
 }
 
 // MARK: Copying
@@ -238,5 +278,5 @@ func sharingSections()->[PrefSection] {
     return [("Pacific-Hybrid",[segmented("Access to its files",words,OtherPlace.modes.firstIndex(of:otherMode) ?? 2){shareOther(OtherPlace.modes[$0])},open]),
             ("What is shared",[readout("Folders","Desktop, Documents, Downloads, Music, Pictures, Videos"),
                                readout("Hidden files and all other folders","Never"),
-                               readout("Files that are in Pacific-Hybrid","Never replaced or deleted")])]
+                               readout("Files that are there","Changed only by TextEdit, never deleted")])]
 }

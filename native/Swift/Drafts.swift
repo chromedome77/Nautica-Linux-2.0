@@ -58,7 +58,6 @@ func restoreDrafts() {
         document.title=draft.title;document.path=draft.path;document.location=draft.location;document.source=draft.source
         document.mode=draft.html ? .html:.text
         document.highlighting=NativeVolume.document(draft.title) && !draft.title.lowercased().hasSuffix(".txt")
-        document.copyOnly=draft.path.isEmpty && !draft.source.isEmpty
         document.restoreSaved(draft.saved)
         draftSlots[showEditor(document)]=slot
         open+=1

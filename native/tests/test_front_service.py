@@ -41,10 +41,10 @@ class Service(TestCase):
         c.open(self.place)
         return c
 
-    def press(self, key="W-space"):
+    def press(self, key="W-space", kind="keybind"):
         """What the window server runs for the key."""
         made = ET.parse(self.run/"labwc/rc.xml")
-        command = made.find(".//keybind[@key='"+key+"']/action[@name='Execute']").get("command")
+        command = made.find(".//"+kind+"[@key='"+key+"']/action[@name='Execute']").get("command")
         subprocess.run(command, shell=True, check=True, timeout=5)
         for _ in range(200):
             if (self.place/"status").exists():
@@ -78,6 +78,18 @@ class Service(TestCase):
         (self.place/"status").unlink()
         self.assertEqual(self.press("W-S-4"), "shot4\tapp\t2\n")
 
+    def test_hide_and_quit_only_while_another_program_is_in_front(self):
+        """Native has ⌘H, ⌘Q, F3 and F11 itself, so the window server may not take them from it: see frames.patch."""
+        session.seat_settings(self.run)
+        self.service(b"app\n")
+        made = ET.parse(self.run/"labwc/rc.xml")
+        self.assertEqual({k.get("key") for k in made.iter("otherbind")}, {"W-h", "W-A-h", "W-q", "F3", "F11"})
+        self.assertFalse({"W-h", "W-A-h", "W-q", "F3", "F11"} & {k.get("key") for k in made.iter("keybind")})
+        for n, (key, word) in enumerate((("W-h", "hide\tnative"), ("W-A-h", "hideothers\tnative"), ("W-q", "quit\tnative"),
+                                         ("F3", "overview\tapp"), ("F11", "desktop\tnative")), 1):
+            self.assertEqual(self.press(key, "otherbind"), f"{word}\t{n}\n")
+            (self.place/"status").unlink()
+
     def test_places_reach_the_window_server(self):
         session.seat_settings(self.run)
         c = self.service()
@@ -108,6 +120,8 @@ class Service(TestCase):
         self.assertEqual(self.said, [b"room83", b"back", b"room200"])
         c.handle(b"show 12;close 3;overview;done;show;show x;close 1234567;", lambda: False)
         self.assertEqual(self.said[3:], [b"show12", b"close3", b"overview", b"done"])
+        c.handle(b"hide 1,2,30;zoom 4;hide 1,;hide ,1;hide 1 2;", lambda: False)
+        self.assertEqual(self.said[7:], [b"hide1,2,30", b"zoom4"])
 
     def test_nothing_in_a_window_on_another_desktop(self):
         c = self.service()
@@ -146,6 +160,12 @@ class Window:
 
     def close(self):
         self.done.append("close")
+
+    def minimize(self):
+        self.done.append("hide")
+
+    def zoom(self):
+        self.done.append("zoom")
 
 
 class Outside(TestCase):
@@ -220,11 +240,14 @@ class Outside(TestCase):
 
     def test_show_close_and_native(self):
         self.rows()
-        self.outside.show(1)
-        self.outside.close(2)
-        self.outside.close(9)
+        self.outside.act("show", [1])
+        self.outside.act("close", [2])
+        self.outside.act("close", [9])
         self.outside.native()
         self.assertEqual((self.qemu.done, self.fox.done, self.native.done), (["activate"], ["close"], ["activate"]))
+        self.outside.act("hide", [2, 9, 1])
+        self.outside.act("zoom", [1])
+        self.assertEqual((self.qemu.done, self.fox.done), (["activate", "hide", "zoom"], ["close", "hide"]))
 
     def test_pictures_are_gone_afterwards(self):
         self.rows()

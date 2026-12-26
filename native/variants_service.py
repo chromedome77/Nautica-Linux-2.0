@@ -2,8 +2,8 @@
 
 Pacific-Hybrid works in the ordinary home folder. Native can't see that from its sandbox, so this service reads it on request:
 only Desktop, Documents, Downloads, Music, Pictures and Videos, and nothing hidden. A path is opened one folder after the other
-and never through a link, so it can't lead anywhere else. Files are only ever copied. Nothing in the other variant is changed,
-replaced or deleted; a copy gets a new name when its own is in use.
+and never through a link, so it can't lead anywhere else. Files are copied, and a copy gets a new name when its own is in use.
+Only TextEdit changes a file there, by “save”: a text that is still the way it was opened. Nothing is ever deleted.
 
 Requests, with tabs between the words:
     mode off|read|write                             what is allowed. Off until Native says otherwise.
@@ -11,9 +11,12 @@ Requests, with tabs between the words:
     look FILE                                       a text or a picture for Quick Look and TextEdit
     take more|last TARGET SOURCE NAME…              copies from Hybrid's folder SOURCE to Native's folder TARGET
     give more|last TARGET SOURCE NAME…              the other way. The copy begins with “last”.
+    save FILE                                       a text, from HANDOVER in Native's own folder: the length of the old text in
+                                                    bytes, a new line, the old text and the new one. Requests are too short for it.
     stop
 
-    /run/variants/status    to Native: how things are, one row for each subject
+    /run/variants/status    to Native: how things are, one row for each subject. “changed” names the folders it has listed
+                            in which another program has added, removed or renamed something since.
     /run/variants/list      the folder that was asked for last
     /run/variants/look/     the file that was asked for last"""
 import ctypes
@@ -39,6 +42,8 @@ TEXTS = (".txt", ".html", ".htm", ".swift", ".js", ".py", ".json", ".css", ".md"
 PICTURES = (".png", ".jpg", ".jpeg")
 TEXT, PICTURE = 256*1024, 48*1024*1024
 PIECE = 1 << 20
+HANDOVER = ".save"
+WATCHED, EVERY = 12, 2  # folders whose time is looked at, and the seconds between two looks
 
 MISSING = "The item is no longer there."
 REFUSED = "This place isn’t shared."
@@ -46,6 +51,8 @@ DEEP = "There are too many folders inside each other there."
 MANY = "There are too many files in it for one copy."
 SPACE = "There isn’t enough free space."
 FAILED = "The file system reported a problem."
+CHANGED = "Another program has changed the file."
+LOCKED = "The file is locked."
 
 
 class Problem(Exception):
@@ -336,6 +343,35 @@ class Copy:
             os.close(source)
 
 
+def replace(above, name, old, new):
+    """Puts a new text in the place of the old one, whole or not at all."""
+    def current():
+        fd, info = regular(name, above)
+        with os.fdopen(fd, "rb") as file:
+            if info.st_size != len(old) or file.read(TEXT+1) != old:
+                raise Problem(CHANGED)
+        return info
+    info = current()
+    if not info.st_mode & 0o200 or info.st_uid != os.getuid():
+        raise Problem(LOCKED)
+    hidden = ".save-"+secrets.token_hex(8)
+    fd = os.open(hidden, NEW, 0o600, dir_fd=above)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(new)
+            out.flush()
+            os.fchmod(fd, stat.S_IMODE(info.st_mode) & 0o777)
+            os.fsync(fd)
+        if (now := current()).st_ino != info.st_ino or now.st_mtime_ns != info.st_mtime_ns:
+            raise Problem(CHANGED)
+        os.replace(hidden, name, src_dir_fd=above, dst_dir_fd=above)
+        hidden = None
+        os.fsync(above)
+    finally:
+        if hidden:
+            os.unlink(hidden, dir_fd=above)
+
+
 def installed(home):
     return Path("/usr/lib/pacific-shell").is_dir() or (home/".config/pacific-shell").is_dir()
 
@@ -347,8 +383,9 @@ class Controller:
         self.other = Place(home, NAMES, (0o666, 0o777))
         self.own = Place(home/".local/share/pacific-native", OWN, (0o600, 0o700), LEVELS)
         self.mode, self.answered = "off", 0
-        self.folder = self.looked = None
-        self.looks = self.jobs = 0
+        self.folder = self.looked = self.saved = None
+        self.looks = self.jobs = self.saves = 0
+        self.watched, self.changed = {}, []
         self.job, self.waiting = None, []
         self.fresh = threading.Event()
 
@@ -365,15 +402,32 @@ class Controller:
             self.job.thread.join(8)
 
     def timeout(self):
-        return .1 if self.job and (self.job.running or self.fresh.is_set()) else None
+        return .1 if self.job and (self.job.running or self.fresh.is_set()) else EVERY if self.watched else None
+
+    def time(self, path):
+        try:
+            fd = self.other.open(path)
+        except (Problem, OSError):
+            return 0
+        try:
+            return os.fstat(fd).st_mtime_ns
+        finally:
+            os.close(fd)
+
+    def moved(self):
+        """The time of a folder says that its names have changed. Each change is told once."""
+        now = {path: self.time(path) for path in self.watched}
+        self.changed = [path for path in now if now[path] != self.watched[path]]
+        self.watched = now
+        return bool(self.changed)
 
     # ---- requests
     def handle(self, packet, stopped):
         if packet == b"timeout":
-            return self.status() if self.fresh.is_set() else None
+            return self.status() if self.fresh.is_set() or self.moved() else None
         try:
             command, *words = packet.decode("utf-8").split("\t")
-            action = {"mode": self.allow, "list": self.show, "look": self.look, "take": self.take, "give": self.give,
+            action = {"mode": self.allow, "list": self.show, "look": self.look, "save": self.save, "take": self.take, "give": self.give,
                       "stop": self.stop}[command]
             action(*words)
         except (KeyError, TypeError, ValueError):
@@ -388,7 +442,8 @@ class Controller:
         if mode != "write":
             self.stop()
         if mode == "off":
-            self.folder = self.looked = None
+            self.folder = self.looked = self.saved = None
+            self.watched = {}
             self.clear()
 
     def shared(self):
@@ -399,7 +454,13 @@ class Controller:
         items, left, problem = [], 0, ""
         try:
             self.shared()
+            before = self.time(path)        # what changes during the list is told as a change
             items, left = self.other.list(path)
+            self.watched.pop(path, None)
+            self.watched[path] = before
+            if len(self.watched) > WATCHED:
+                # The six folders stand in Finder all the time. Of the others, the one asked for longest ago goes.
+                self.watched.pop(next((p for p in self.watched if p not in NAMES), path))
         except (Problem, OSError) as error:
             problem = reason(error)
         rows = [("folder" if folder else "file", name, size, time) for folder, name, size, time in items]
@@ -432,6 +493,35 @@ class Controller:
         except (Problem, OSError) as error:
             name, problem = "", reason(error)
         self.looked = (self.looks, path if problem != REFUSED else "", name, problem)
+
+    def save(self, path):
+        problem = ""
+        self.saves += 1
+        try:
+            self.shared()
+            folder, _, name = path.rpartition("/")
+            if self.mode != "write" or not folder or not valid(name) or os.path.splitext(name)[1].lower() not in TEXTS:
+                raise Problem(REFUSED)
+            # Native's own folder is the only place that it can write to.
+            own = self.own.open("")
+            try:
+                fd, _ = regular(HANDOVER, own)
+                with os.fdopen(fd, "rb") as file:
+                    length, _, texts = file.read(2*TEXT+64).partition(b"\n")
+                os.unlink(HANDOVER, dir_fd=own)
+            finally:
+                os.close(own)
+            old, new = texts[:int(length)], texts[int(length):]
+            if int(length) > len(texts) or len(old) > TEXT or len(new) > TEXT:
+                raise Problem(FAILED)
+            above = self.other.open(folder)
+            try:
+                replace(above, name, old, new)
+            finally:
+                os.close(above)
+        except (Problem, OSError, ValueError) as error:
+            problem = FAILED if isinstance(error, ValueError) else reason(error)
+        self.saved = (self.saves, problem)
 
     def take(self, part, target, source, *names):
         self.copy(self.other, self.own, self.mode != "off", part, target, source, names)
@@ -471,6 +561,11 @@ class Controller:
             rows.append(("folder", *self.folder))
         if self.looked:
             rows.append(("look", *self.looked))
+        if self.saved:
+            rows.append(("saved", *self.saved))
+        if self.changed:
+            rows += [("changed", path) for path in self.changed]
+            self.changed = []
         if self.job:
             job, running = self.job, self.job.running
             rows.append(("job", self.jobs, "running" if running else "done", job.done, job.total, job.note))

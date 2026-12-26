@@ -36,6 +36,19 @@ func saveEditor(as copy:Bool=false,closing drop:(()->Void)?=nil,then next:@escap
     let body=editor.serialized
     guard body.utf8.count<=NativeVolume.limit else {complain("Formatted text exceeds 256 KiB. Shorten it or save as Text.");return}
     let html=editor.mode != .text
+    if !copy,isOtherFile(editor.source),!editor.copyOnly,html==htmlName(editor.source) {
+        let document=editor,revision=document.buffer.revision,count=document.buffer.chars.count
+        saveOther(document.source,old:document.saved,new:body) {problem in
+            if let problem=problem {
+                complain(problem+" Save a copy.")
+                if editor===document {saveEditor(as:true,then:next)}
+                return
+            }
+            if document.buffer.revision==revision {document.markSaved(body);next()}
+            else {document.restoreSaved(body,count:count)}       // more was written meanwhile, so it stays open
+        }
+        return
+    }
     if !copy && !editor.path.isEmpty && html==htmlName(editor.path) {
         if volume.save(body,at:editor.path,previous:editor.saved) {
             editor.markSaved(body)
@@ -57,7 +70,7 @@ func saveEditor(as copy:Bool=false,closing drop:(()->Void)?=nil,then next:@escap
             guard htmlName(file)==html else {return html ? "Choose an HTML filename.":"Choose a text filename."}
             guard volume.save(body,at:target,previous:previous) else {return "Can’t save here. Check the folder or try a different name."}
             document.path=target;document.source="local:"+target;document.location=NativeVolume.parent(target);document.title=file
-            document.copyOnly=false;document.markSaved(body)
+            document.markSaved(body)
             refreshNativeFiles();next()
             return nil
         }
@@ -71,7 +84,7 @@ func saveEditor(as copy:Bool=false,closing drop:(()->Void)?=nil,then next:@escap
         guard NativeVolume.valid(raw),NativeVolume.valid(file) else {return "Choose a valid document name."}
         let path=folder+"/"+file
         guard volume.save(body,at:path) else {return "Can’t save here. Check the folder or try a different name."}
-        editor.path=path;editor.title=file;editor.copyOnly=false;editor.markSaved(body)
+        editor.path=path;editor.title=file;editor.markSaved(body)
         refreshNativeFiles()
         next()
         return nil
@@ -102,7 +115,7 @@ func editDocument(_ key:String="",in location:String="Documents") {
         if key.hasPrefix("local:") && !key.hasPrefix("local:Trash/") {
             document.path=String(key.dropFirst(6))
             document.location=NativeVolume.parent(document.path)
-        } else {document.copyOnly=true}
+        }
     } else if editors.values.contains(where:{$0.title=="Untitled"}) {
         var index=2
         while editors.values.contains(where:{$0.title=="Untitled "+String(index)}) {index+=1}
@@ -139,7 +152,9 @@ final class Editor {
         if let source=sourceBuffer,renderRevision==buffer.revision {return source.text}
         return RichText.encode(buffer)
     }
-    var source="",title="Untitled",path="",location="Documents",saved:String,copyOnly=false
+    var source="",title="Untitled",path="",location="Documents",saved:String
+    /// Its original can't be written, so Save makes a new document.
+    var copyOnly:Bool {path.isEmpty && !source.isEmpty && !(isOtherFile(source) && otherMode=="write")}
     var size=13,offset=0,find=false,term="",findIndex=0
     var hits=[Range<Int>]()
     var rows=[Range<Int>](),advances=[Int]()
@@ -164,7 +179,7 @@ final class Editor {
         buffer.breakGroup()
     }
     /// The document has been changed since this was saved.
-    func restoreSaved(_ text:String) {saved=text;checkedRevision = -1}
+    func restoreSaved(_ text:String,count:Int?=nil) {saved=text;if let n=count {savedCount=n};checkedRevision = -1}
     init(_ body:String="") {buffer=TextBuffer(body);saved=body;savedCount=buffer.chars.count}
     func locate(_ step:Int) {
         if step==0 {

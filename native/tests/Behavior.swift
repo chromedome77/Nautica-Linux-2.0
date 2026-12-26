@@ -939,8 +939,8 @@ do {
     precondition(packets.count>40 && packets.allSatisfy{$0.utf8.count<=3910} && packets.filter{$0.hasPrefix("give\tlast\t")}.count==1 && packets.last!.hasPrefix("give\tlast\t"))
     precondition(packets.flatMap{$0.split(separator:"\t").dropFirst(4)}.count==900)
     precondition(VariantReport([])==nil && VariantReport([["error"]])==nil && VariantReport([["state","1","all","1"]])==nil)
-    let r=VariantReport([["state","4","write","1"],["folder","Documents","","2"],["look","3","Documents/a.txt","3.txt",""],["job","2","done","5","5","1 hidden file"],["made","a 2.txt"],["made","../x"],["look","4","a","../../etc/passwd",""]])!
-    precondition(r.answered==4 && r.there && r.folder?.others==2 && r.look?.file=="3.txt" && r.job?.running==false && r.made==["a 2.txt"])
+    let r=VariantReport([["state","4","write","1"],["folder","Documents","","2"],["look","3","Documents/a.txt","3.txt",""],["job","2","done","5","5","1 hidden file"],["made","a 2.txt"],["made","../x"],["saved","2",""],["changed","Music"],["look","4","a","../../etc/passwd",""]])!
+    precondition(r.answered==4 && r.there && r.folder?.others==2 && r.look?.file=="3.txt" && r.job?.running==false && r.made==["a 2.txt"] && r.saved?.number==2 && r.saved?.problem=="" && r.changed==["Music"])
     let items=VariantReport.items([["folder","Letters","0","5"],["file","a.txt","12","6"],["file",".secret","1","1"],["file","x"],["file","../y","1","1"]])
     precondition(items.map{$0.name}==["Letters","a.txt"] && items[0].directory && items[1].bytes==12)
 }

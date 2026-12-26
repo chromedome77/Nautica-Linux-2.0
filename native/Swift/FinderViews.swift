@@ -157,7 +157,8 @@ func iconView(_ layout:FinderLayout,_ items:[(String,String)]) {
             gpu.thumbnail(index,Box(cx-size/2,box.y+6+size*3/16,size,size*5/8),4)
         } else {itemIcon(item.0,item.1,cx,box.y+6+size/2,size)}
         tagDots(item.0,right:cx+size/2,y:box.y+11)
-        if item.0.hasPrefix("snapshot:") {
+        // Two files of one name can stand beside each other: Native's own, and the one of the ordinary home folder.
+        if item.0.hasPrefix("snapshot:") || (isOther(item.0) && !OtherPlace.has(folder) && ["local:","group:"].contains{itemInfo[$0+folder+"/"+itemTitle(item.0)] != nil}) {
             let badge=Box(cx+size/2-19,box.y+size-8,39,15)
             gpu.rect(badge,muted,6)
             gpu.text("Hybrid",badge.cx,badge.cy,10,panel,center:true)

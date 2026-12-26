@@ -97,15 +97,23 @@ final class FinderSheet {
         } else {
             let rows=volume.list(path).map{FilePanel.Item(path+"/"+$0.name,folder:$0.directory,
                     enabled:!$0.link && ($0.directory || (accepts($0.name) && (model.mode == .save || $0.shown))),bytes:$0.bytes)}
-            model.show(rows)
+            model.show(model.mode == .open ? (rows+others(homeItems(path))).sorted{$0.name.lowercased()<$1.name.lowercased()}:rows)
         }
     }
-    func showOther(_ path:String) {
-        guard model.location==path,model.mode == .open else {return}
-        let rows=otherItems(path).filter{$0.0 != otherApplications}.map{key,_ in
+    private func others(_ items:[(String,String)])->[FilePanel.Item] {
+        items.filter{$0.0 != otherApplications}.map{key,_ in
             FilePanel.Item(isOtherFile(key) ? String(key.dropFirst(6)):key,folder:!isOtherFile(key),
                            enabled:!isOtherFile(key) || (canPreview(key) && accepts(key)),bytes:itemInfo[key]?.bytes ?? 0)
         }
+    }
+    func showOther(_ path:String) {
+        guard !panelProcess,model.mode == .open else {return}
+        if OtherPlace.path(model.location)==path {
+            let own=model.items.filter{!OtherPlace.has($0.path)}
+            model.show((own+others(homeItems(model.location))).sorted{$0.name.lowercased()<$1.name.lowercased()});dirty();return
+        }
+        guard model.location==path else {return}
+        let rows=others(otherItems(path))
         model.show(rows,destination:false)
         note=rows.isEmpty ? otherNote(path):""
         dirty()

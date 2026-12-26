@@ -18,6 +18,9 @@ func receiveOutsideWindows() {
         guard r.count==9,let n=Int(r[0]),let w=Int(r[7]),let h=Int(r[8]),r[1].count==16,r[1].allSatisfy(\.isHexDigit),!r[6].contains("/") else {return nil}
         return OutsideWindow(number:n,key:r[1],name:r[2],title:r[3],active:r[4]=="1",minimized:r[5]=="1",shot:r[6],w:w,h:h)
     }
+    // Between the request and the window server's answer a window still counts as open.
+    let known=Set(outsideWindows.map(\.number)),gone=Set(outsideWindows.filter(\.active).map(\.number))
+    hiddenOutside=hiddenOutside.intersection(known).subtracting(gone)
     if let now=outsideWindows.last(where:\.active) {outsideFront=now;touch(now.owner)}
     // A click on its name in the menu bar brings Native forward, but the menu is still that of the app.
     else if overlay.isEmpty && !alerting && pending==nil {outsideFront=nil}
@@ -30,13 +33,15 @@ func outsideLeft() {outsideFront=nil}
 func outsideMenu(_ menu:String)->[MenuItem]? {
     guard let front=outsideFront else {return nil}
     let mine=outsideWindows.filter{$0.owner==front.owner}
-    func show(_ n:Int) {frontChosen();_=sendSetting("front","show \(n);")}
+    func show(_ n:Int) {tellOutside("show",[n])}
     switch menu {
     case "front":
-        return [MenuItem("Hide Others","⌥⌘H"){hideOthers();show(front.number)},MenuItem("Show All",action:showAllApps),.divider,
-                MenuItem("Close Window"){frontChosen();_=sendSetting("front","close \(front.number);")}]
+        let name=gpu.fitted(front.name,200,13)
+        return [MenuItem("Hide "+name,"⌘H"){hideApp(front.owner)},MenuItem("Hide Others","⌥⌘H"){hideOthers();show(front.number)},
+                MenuItem("Show All",enabled:somethingHidden,action:showAllApps),.divider,MenuItem("Quit "+name,"⌘Q"){quitApp(front.owner)}]
     case "Window":
-        let rows:[MenuItem]=[MenuItem("Show All Windows","F3"){showOverview("overview")},.divider]
+        let rows:[MenuItem]=[MenuItem("Minimize","⌘M"){tellOutside("hide",[front.number])},MenuItem("Zoom"){tellOutside("zoom",[front.number])},
+                             MenuItem("Close Window"){tellOutside("close",[front.number])},.divider,MenuItem("Show All Windows","F3"){showOverview("overview")},.divider]
         return rows+mine.map{w in MenuItem(gpu.fitted(w.title.isEmpty ? w.name:w.title,240,13),checked:w.number==front.number){show(w.number)}}
     default:return nil
     }
@@ -56,13 +61,32 @@ private var returning=false
     let mine=outsideWindows.filter{$0.owner==id}
     guard let last=mine.last else {return false}
     overlay="";clearInput();frontChosen()
+    let back=mine.filter{hiddenOutside.contains($0.number)}.map(\.number)
+    if !back.isEmpty {tellOutside("show",back);dirty();return true}
     _=sendSetting("front","show \((last.active ? mine.first:last)!.number);")
     dirty();return true
 }
-func closeOutside(_ id:String)->Bool {
-    guard let last=outsideWindows.last(where:{$0.owner==id}) else {return false}
-    _=sendSetting("front","close \(last.number);");return true
+/// The windows that went away with ⌘H or Show Desktop. One that is on the screen again no longer counts.
+private var hiddenOutside=Set<Int>()
+var outsideHidden:Bool {!hiddenOutside.isEmpty}
+/// All of them are named in one request, as the helper does one after the other.
+private func tellOutside(_ what:String,_ numbers:[Int]) {
+    guard !numbers.isEmpty else {return}
+    if what=="show" {hiddenOutside.subtract(numbers)}
+    frontChosen();returning=false
+    _=sendSetting("front",what+" "+numbers.suffix(100).map(String.init).joined(separator:",")+";")
 }
+func hideOutside(where chosen:(OutsideWindow)->Bool) {
+    let numbers=outsideWindows.filter{!$0.minimized && chosen($0)}.map(\.number)
+    hiddenOutside.formUnion(numbers);tellOutside("hide",numbers)
+}
+@discardableResult func showHiddenOutside()->Bool {
+    let numbers=outsideWindows.filter{hiddenOutside.contains($0.number)}.map(\.number)
+    tellOutside("show",numbers);return !numbers.isEmpty
+}
+func closeOutside(_ id:String) {if let last=outsideWindows.last(where:{$0.owner==id}) {tellOutside("close",[last.number])}}
+/// Each window is asked to close, so a program can still ask about unsaved work.
+func quitOutside(_ id:String) {tellOutside("close",outsideWindows.filter{$0.owner==id}.map(\.number))}
 
 // MARK: The overview of all windows
 
