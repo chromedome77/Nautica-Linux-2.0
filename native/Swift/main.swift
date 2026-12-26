@@ -396,6 +396,15 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if page=="iconpreview" && overlay.isEmpty && iconPreviewKey(a) {return}
     if page=="pictures" && overlay.isEmpty && a==0xff0d,let i=pickedPhoto {choosePaper(i);return}
     let search=overlay=="launcher" || overlay=="spotlight"
+    if !search && !searchTyping && overlay.isEmpty && frontID=="files" {
+        if a==0xffbf && terminal_modifiers()==0 {
+            if chosenKeys.count==1 {beginRename(chosenKeys[0])}
+            return
+        }
+        if isFinder(page) && b>32 && b != 127 && terminal_modifiers()&2==0 {
+            if focusField != "files" {findInFinder()} else {resultFocus=false}
+        }
+    }
     if !search && !searchTyping && overlay.isEmpty && isFinder(page) {
         if a==32 && canPreview(chosenItem) {quickLook(chosenItem);return}
         if (0xff51...0xff54).contains(a) && !shownKeys.isEmpty {
@@ -551,6 +560,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         guard pending==nil else { return }
         if renameKey(a,b,true) {return}
         if appShortcut(a) {return}
+        if frontID=="files" && overlay.isEmpty && finderCommand(a) {return}
         if compactFrames,a==102,overlay.isEmpty,let field=titleSearchField(page) {
             if sideHidden(page) && page=="settings" {toggleSide(page)}
             focusField=field;query="";dirty();return

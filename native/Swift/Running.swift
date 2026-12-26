@@ -185,7 +185,7 @@ func appShortcut(_ key:Int32)->Bool {
     guard overlay.isEmpty else {return false}
     if command {
         switch key {
-        case 104:if option {hideOthers()} else {hideApp(frontID)};return true
+        case 104 where !shift:if option {hideOthers()} else {hideApp(frontID)};return true
         case 102 where held&4 != 0 && !option && !shift:if page.isEmpty {beep()} else {toggleFull(page)};return true
         case 113 where shift:if option {leaveAtOnce()} else {select(exitItem)};return true
         case 113:quitApp(frontID);return true

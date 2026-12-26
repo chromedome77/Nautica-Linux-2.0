@@ -149,10 +149,13 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175) {
 let editRows=["Undo","Redo","-","Cut","Copy","Paste","Paste and Match Style","-","Select All","Find…"]
 func commandMenu(_ current:String,_ rows:[String])->[MenuItem] {
     let menu=current=="contextEdit" ? "Edit":current
-    let keys=["Undo":"⌘Z","Redo":"⇧⌘Z","Cut":"⌘X","Copy":"⌘C","Paste":"⌘V","Paste and Match Style":"⇧⌘V","Select All":"⌘A","Find…":"⌘F",
+    var keys=["Undo":"⌘Z","Redo":"⇧⌘Z","Cut":"⌘X","Copy":"⌘C","Paste":"⌘V","Paste and Match Style":"⇧⌘V","Select All":"⌘A","Find…":"⌘F",
               "New":"⌘N","New Finder Window":"⌘N","New Document":"⌥⌘N","New Folder":"⇧⌘N","Open…":"⌘O","Open":"⌘O","Get Info":"⌘I","Add to Sidebar":"⌃⌘T","Quick Look":"⌘Y","Duplicate":"⌘D","Move to Trash":"⌘⌫","Empty Trash…":"⇧⌘⌫",
-              "Save":"⌘S","Save As…":"⇧⌘S","New Tab":"⌘T","Connect to Server…":"⌘K","Go to Folder…":"⇧⌘G","Home":"⇧⌘H","Documents":"⇧⌘O","Desktop":"⇧⌘D","Downloads":"⌥⌘L","Applications":"⇧⌘A","Utilities":"⇧⌘U","Show View Options":"⌘J",
+              "Save":"⌘S","Save As…":"⇧⌘S","New Tab":"⌘T","Rename":"F2","Show View Options":"⌘J",
               "as Icons":"⌘1","as List":"⌘2","as Columns":"⌘3","as Gallery":"⌘4","Minimize":"⌘M","Close Window":"⌘W","Close":"⌘W","Show All Windows":"F3","Show Desktop":"F11"]
+    if menu=="File" && isFinder(page) && tabs.tabs.count>1 {
+        keys["Close Tab"]="⌘W";keys["Close Window"]="⇧⌘W"
+    }
     let windows=menuWindows(),fixed=rows.count-windows.count
     return rows.enumerated().map { index,row in
         if current=="Window" && index>=fixed {
@@ -165,7 +168,7 @@ func commandMenu(_ current:String,_ rows:[String])->[MenuItem] {
             return MenuItem(row,enabled:!recentKeys.isEmpty,children:recentKeys.prefix(10).map { key in MenuItem(itemTitle(key)){enterFolder(key)} })
         }
         let checked=(menu=="sort" && row==fileSort) || (menu=="groupBy" && row==fileGroup) || (menu=="viewMode" && index==finderView.rawValue)
-        let hint=["Edit","File","Go","View","viewMode","tools","Window"].contains(menu) ? keys[row] ?? "":""
+        let hint=["Edit","File","View","viewMode","tools","Window"].contains(menu) ? keys[row] ?? "":""
         return MenuItem(row,hint,enabled:!disabledAction(menu,row),checked:checked){activateMenu(menu,row)}
     }
 }

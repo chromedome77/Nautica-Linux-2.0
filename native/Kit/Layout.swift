@@ -161,7 +161,13 @@ public struct FinderLayout {
     public let window:Box
     public init(_ window:Box) {self.init(window,sidebar:DesktopLayout.sidebar("files"))}
     public let sidebar:Int
-    public init(_ window:Box, sidebar:Int) {self.window=window;self.sidebar=sidebar}
+    public let pathBar:Box?,statusBar:Box?
+    public init(_ window:Box, sidebar:Int,path:Bool=true,status:Bool=true) {
+        self.window=window;self.sidebar=sidebar
+        let x=window.x+sidebar,w=window.w-sidebar
+        statusBar=status ? Box(x,window.bottom-28,w,28):nil
+        pathBar=path ? Box(x,(statusBar?.y ?? window.bottom)-27,w,27):nil
+    }
     /// At the standard width these are the measured Hybrid column edges.
     /// Hide trailing metadata before it can overlap the filename.
     public var listEdges:[Int] {
@@ -185,7 +191,7 @@ public struct FinderLayout {
         window.child(0,Metric.titleUnified+(index>=10 ? 2:1)*Metric.finderHead+index*Metric.finderRow,
                      175,Metric.finderRow)
     }
-    public var body:Box {window.child(sidebar,56,window.w-sidebar,window.h-111)}
+    public var body:Box {window.child(sidebar,56,window.w-sidebar,(pathBar?.y ?? statusBar?.y ?? window.bottom)-window.y-56)}
     public var parents:Box {body.child(0,0,min(172,body.w/4),body.h)}
     public var detail:Box {
         let width=min(260,body.w/3)
@@ -203,7 +209,7 @@ public struct FinderLayout {
         Flow(body.child(10,body.h-119,body.w-20,94),minimum:92,rowHeight:94,gap:2,spacing:2)
     }
     public func grid(_ icon:Int) -> Flow {
-        Flow(window.child(sidebar+10,66,window.w-sidebar-20,window.h-122),
+        Flow(body.child(10,10,body.w-20,body.h-11),
              minimum:icon+28,rowHeight:icon+30,gap:2,spacing:2)
     }
 }

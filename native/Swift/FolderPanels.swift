@@ -14,7 +14,7 @@ func runTool(_ name:String,_ r:Box) {
     case "Delete":fileAction(folder.hasPrefix("Trash") ? "Delete Immediately…":"Move to Trash",chosenItem)
     case "Connect":serverDialog()
     case "Get Info":inspect(selectedItem)
-    case "Search":focusField="files";query="";scroll=0
+    case "Search":findInFinder()
     case "Quick Look":if canPreview(selectedItem) {quickLook(selectedItem)}
     case "Share":if !selectedItem.isEmpty {popup("share",r.x,r.bottom)}
     case "Edit Tags":if isOther(selectedItem) {complain("Tags belong to files in Nautica OS Native. Copy the file first.")} else if !selectedItem.isEmpty {popup("tags",r.x,r.bottom)}

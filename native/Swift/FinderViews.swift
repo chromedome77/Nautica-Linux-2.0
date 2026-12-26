@@ -148,7 +148,7 @@ func iconView(_ layout:FinderLayout,_ items:[(String,String)]) {
         preview(items.first(where:{$0.0==selectedItem}),layout.galleryImage,layout.galleryTitle,layout.galleryKind)
     }
     fileColumns=grid.columns
-    let rows=gallery ? 1:max(1,(layout.window.h-116)/grid.pitch)
+    let rows=gallery ? 1:max(1,(layout.body.h-5)/grid.pitch)
     maxScroll=max(0,(items.count+grid.columns-1)/grid.columns-rows)
     let offset=min(scroll,maxScroll)
     let start=offset*grid.columns

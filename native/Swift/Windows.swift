@@ -133,7 +133,7 @@ func navigate(_ name:String) {
 }
 let homeFolders=[("Applications","folder"),("Desktop","desktop"),("Documents","documents"),("Downloads","downloads"),("Music","music"),("Pictures","pictures-folder"),("Videos","videos")]
 func finder(_ r:Box) {
-    let layout=FinderLayout(r,sidebar:finderWidth)
+    let layout=FinderLayout(r,sidebar:finderWidth,path:!on("hidePathBar"),status:!on("hideStatusBar"))
     let content=Box(r.x+finderWidth,r.y,r.w-finderWidth,r.h)
     let y=r.y
     let active=folder=="home" ? user:NativeVolume.name(folder)
@@ -171,9 +171,6 @@ func finder(_ r:Box) {
             searchBox(Box(search.x,search.y+6,search.w,28),"files")
         }
     }
-    let bottom=y+r.h
-    for h in [56,28] {gpu.paint(Box(left,bottom-h,content.w,1),colors.f_rule)}
-    pathBar(Box(left,bottom-55,content.w,27))
     var items=finderItems()
     listDepth.removeAll(keepingCapacity:true)
     if finderView == .list && !expandedFolders.isEmpty {
@@ -195,7 +192,7 @@ func finder(_ r:Box) {
     let tabHeight=tabs.tabs.count>1 ? 28:0
     if tabHeight>0 {tabBar(content.child(0,56,content.w,28))}
     let pw=showPreview && (finderView == .icons || finderView == .list) ? layout.inspector(inspectorWidth):0
-    let view=FinderLayout(r.child(0,tabHeight,r.w-pw,r.h-tabHeight),sidebar:finderWidth)
+    let view=FinderLayout(r.child(0,tabHeight,r.w-pw,r.h-tabHeight),sidebar:finderWidth,path:layout.pathBar != nil,status:layout.statusBar != nil)
     button(view.body){
         if focusField=="files" && !query.isEmpty {resultFocus=true} else {focusField=""}
         startMarquee(finder:true)
@@ -236,15 +233,15 @@ func finder(_ r:Box) {
             slide?(pointerX)
         }
     }
-    if focusField=="files" && !query.isEmpty {
-        action(Box(left+9,bottom-26,76,24),"Save…"){
-            if query.contains("|") {complain("Choose a search without a vertical bar.");return}
-            if !favorites.has("Search "+query) {favorites.place(["Search "+query])}
-            navigate("Search "+query)
-        }
+    if let path=layout.pathBar {
+        gpu.paint(Box(path.x,path.y-1,path.w,1),colors.f_rule)
+        pathBar(path)
     }
+    guard let status=layout.statusBar else {return}
+    gpu.paint(status.child(0,0,status.w,1),colors.f_rule)
+    if focusField=="files" && !query.isEmpty {action(status.child(9,2,76,24),"Save…"){saveFinderSearch()}}
     let chosen=page.isEmpty ? 0:items.filter{fileSelection.contains($0.0)}.count
-    gpu.text((chosen>0 ? "\(chosen) of \(items.count) selected":"\(items.count) "+(items.count==1 ? "item":"items"))+(unshown[folder].map{", \($0) not shown"} ?? "")+", "+(prefs["free"] ?? "")+" GB available",content.cx,bottom-13,11,muted,center:true)
+    gpu.text((chosen>0 ? "\(chosen) of \(items.count) selected":"\(items.count) "+(items.count==1 ? "item":"items"))+(unshown[folder].map{", \($0) not shown"} ?? "")+", "+(prefs["free"] ?? "")+" GB available",content.cx,status.cy+1,11,muted,center:true)
     if finderView != .icons {return}
     let rail=layout.sizeSlider
     gpu.rect(Box(rail.x+2,rail.cy-1,92,3),colors.track.rgb,2)

@@ -93,7 +93,7 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
     if local && !path.hasPrefix("Trash/") {rows += [.divider,operation("Move to Trash","⌘⌫")]}
     rows += [.divider,operation("Get Info","⌘I")]
     if local {
-        rows.append(operation("Rename"))
+        rows.append(operation("Rename","F2"))
         rows.append(operation("Duplicate","⌘D"))
         if !path.hasPrefix("Desktop/") {rows.append(operation("Move to Desktop"))}
         if NativeVolume.parent(path) != "Documents" {rows.append(operation("Move to Documents"))}

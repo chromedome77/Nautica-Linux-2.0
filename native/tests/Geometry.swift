@@ -33,6 +33,21 @@ for i in 0..<9 {actual["settings.cell\(i)"]=gallery.grid.cell(i)}
 let calc=recordWindow("math")
 for i in 0..<20 {actual["math.key\(i)"]=DesktopLayout.key(calc,i)}
 let finder=FinderLayout(recordWindow("files"))
+for path in [false,true] {
+    for status in [false,true] {
+        let window=Box(40,70,740,480)
+        let layout=FinderLayout(window,sidebar:164,path:path,status:status)
+        precondition((layout.pathBar != nil)==path && (layout.statusBar != nil)==status)
+        var edge=layout.body.bottom
+        for row in [layout.pathBar,layout.statusBar].compactMap({$0}) {
+            precondition(row.y==edge && row.x==layout.body.x && row.right==window.right)
+            edge=row.bottom
+        }
+        precondition(edge==window.bottom && layout.grid(64).bounds.bottom==layout.body.bottom-1)
+        precondition(layout.strip.bounds.bottom==layout.body.bottom-25)
+        if status {precondition(layout.statusBar!.intersection(layout.sizeSlider)==layout.sizeSlider)}
+    }
+}
 for i in 0..<15 {actual["files.row\(i)"]=finder.row(i)}
 for i in 0..<8 {actual["files.cell\(i)"]=finder.grid(64).cell(i)}
 for (i,name) in ["Favorites","Locations","Tags"].enumerated() {actual["files."+name]=finder.section(i)}

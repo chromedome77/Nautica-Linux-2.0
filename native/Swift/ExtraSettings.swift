@@ -120,10 +120,14 @@ private func extraSections()->[PrefSection] {
     case "users":
         return hostSections()+[("Sign In",[readout("Session","Nautica OS Native"),readout("Login Items",""){settingsPage("login")},readout("Account changes","Host administrator")])]
     case "keyboard":
+        let navigation=(finderGo+finderBars).map(\.item).filter{!$0.hint.isEmpty}+finderTabItems
+        let finderKeys=navigation.map{readout($0.title,$0.hint)}
         return [("",[scalar("Key repeat rate","keyRate",25,5,60," /s"),scalar("Delay until repeat","keyDelay",600,150,1000," ms"),
                      prefAction("Repeat settings","Use System Defaults"){prefs["keyRate"]=nil;prefs["keyDelay"]=nil;configureInput()}]),
                 ("Input",[readout("Keyboard layout","System (Wayland)"),readout("Shortcuts","Control or Command")]),
-                ("Shortcuts",[readout("Spotlight","Ctrl + Space"),readout("Search","Ctrl + F"),readout("Minimize","Ctrl + M"),readout("Close","Ctrl + W"),readout("Screenshots","⌘ / Win + Shift + 5 or Print Screen"){settingsPage("screenshots")}])]
+                ("Shortcuts",[readout("Spotlight","⌘Space or Ctrl + Space"),readout("Search","⌘F or Ctrl + F"),readout("Minimize","⌘M or Ctrl + M"),readout("Close","⌘W or Ctrl + W"),readout("Screenshots","⇧⌘5 or Print Screen"){settingsPage("screenshots")}]),
+                ("Apps and Windows",[readout("Switch Apps","⌘Tab"),readout("Next Window","⌘`"),readout("Hide App","⌘H"),readout("Hide Others","⌥⌘H"),readout("Full Screen","⌃⌘F"),readout("Show Desktop","F11")]),
+                ("Finder",[readout("Rename","Return or F2"),readout("Quick Look","Space or ⌘Y"),readout("New Window","⌘N"),readout("New Tab","⌘T"),readout("New Folder","⇧⌘N")]+finderKeys)]
     case "mouse":
         return [("Buttons",[prefToggle("Swap left and right buttons","leftHanded"),scalar("Double-click interval","clickDelay",460,200,800," ms")]),
                 ("Scrolling",[prefToggle("Natural scrolling","naturalScroll")]),("Pointer",[readout("Tracking and acceleration","Wayland compositor")])]

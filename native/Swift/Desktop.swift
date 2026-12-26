@@ -236,8 +236,13 @@ func drawOverlay() {
     case "View" where isTerminal(page):drawMenu(current,terminalViewMenu());return
     case "Edit" where (isFinder(page) || page.isEmpty) && !searchTyping:drawMenu(current,finderEditMenu()+[clipboardItem,.divider,symbolsItem]);return
     case "Edit","contextEdit":rows=editRows
-    case "View": rows=isEditor(page) ? ["Larger","Smaller","Actual Size"]:!page.isEmpty && app(page).name != "Finder" ? ["Light","Dark","-","Show Desktop"]:["as Icons","as List","as Columns","as Gallery","-","Show View Options",showPreview ? "Hide Preview":"Show Preview","Customize Toolbar…","-","Light","Dark","-","Show Desktop"]
-    case "Go": rows=["Documents","Desktop","Downloads","Home","Pictures","Applications","Utilities","Non-Native Apps","-","Go to Folder…","Connect to Server…","-","Linux Desktop…"]
+    case "View" where frontID=="files":
+        var view=commandMenu("View",["as Icons","as List","as Columns","as Gallery","-"])+finderBars.map(\.item)
+        view+=commandMenu("View",["-","Show View Options","Customize Toolbar…","-","Light","Dark","-","Show Desktop"])
+        if isFinder(page) {view += [.divider,fullScreenItem()]}
+        drawMenu(current,view);return
+    case "View": rows=isEditor(page) ? ["Larger","Smaller","Actual Size"]:["Light","Dark","-","Show Desktop"]
+    case "Go":drawMenu(current,finderGo.map(\.item));return
     case "Window": rows=["Minimize","Zoom","Show All Windows","-","Bring All to Front"]+(menuWindows().isEmpty ? []:["-"])+menuWindows().map(windowTitle)
     case "Format":drawMenu(current,editor.formatItems(),minimum:190);return
     case "editorOptions":drawMenu(current,editor.modeItems(),minimum:160);return
@@ -247,6 +252,10 @@ func drawOverlay() {
     default: rows=[]
     }
     var entries=commandMenu(current,rows)
+    if current=="Window" && isFinder(page) {entries.insert(contentsOf:finderTabItems+[.divider],at:4)}
+    if current=="File" && isFinder(page) && focusField=="files" && !query.isEmpty {
+        entries += [.divider,MenuItem("Save Search",action:saveFinderSearch)]
+    }
     if (current=="Edit" || current=="contextEdit") && isEditor(page) {
         entries += [.divider,MenuItem("Writing Tools",children:writingItems())]
     }
@@ -292,8 +301,6 @@ func activateMenu(_ menu:String,_ label:String) {
         case "iconpreview":settingsPage("appearance")
         default:openPage("settings")
         }
-    case "Utilities" where menu=="Go":navigate(utilityFolder)
-    case "Non-Native Apps" where menu=="Go":navigate(outsideFolder)
     case "System Settings…":openPage("settings")
     case "Lock Screen":lockScreen()
     case "Ask Nautica AI…":openPage("assistant")
@@ -302,11 +309,8 @@ func activateMenu(_ menu:String,_ label:String) {
     case "Desktop & Dock Settings…":settingsPage("dock")
     case "New Tab":newTab(folder)
     case "Close Tab":closeTab()
-    case "Connect to Server…":serverDialog()
-    case "Go to Folder…":folderPrompt()
     case "Show View Options":popup("options")
     case "Customize Toolbar…":if compactFrames {customizeTitles(finderID)} else {popup("toolbar")}
-    case "Show Preview","Hide Preview":showPreview.toggle();openPage(finderID)
     case "Get Info":inspect(chosenItem)
     case "Add to Sidebar":addToSidebar()
     case "Open","Quick Look","Rename","Duplicate","Move to Trash":fileAction(label,chosenItem)
@@ -316,7 +320,6 @@ func activateMenu(_ menu:String,_ label:String) {
     case "Save":saveEditor()
     case "Save As…":saveEditor(as:true)
     case "New Finder Window":newFinderWindow()
-    case "Home":navigate("home")
     case "Force Quit…":quitApp(frontID)
     case "Bring All to Front":activateApp(frontID)
     case "Close Window","Close":closePage(page)
@@ -329,7 +332,6 @@ func activateMenu(_ menu:String,_ label:String) {
     case "as List":setView(1)
     case "as Columns":setView(2)
     case "as Gallery":setView(3)
-    case "Linux Desktop…":openGnome()
     default:
         if menu=="Window",let a=apps.first(where:{$0.name==label}) { select(a) }
         else { navigate(label) }

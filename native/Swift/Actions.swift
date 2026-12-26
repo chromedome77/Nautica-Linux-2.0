@@ -138,22 +138,13 @@ func shortcut(_ key:Int32)->Bool {
     } else if isFinder(page) || page.isEmpty {
         let destination=page.isEmpty ? "Desktop":targetFolder
         let option=terminal_modifiers()&2 != 0
-        // ⇧⌘ and a letter goes to a folder, as in the menu Go.
-        if shift && !option,let place=[104:"home",111:"Documents",100:"Desktop",97:"Applications",117:utilityFolder][key] {navigate(place);return true}
         switch key {
-        case 108 where option:navigate("Downloads")
-        case 103 where !shift:return true
         case 116 where terminal_modifiers()&12==12:addToSidebar()
         case 116:newTab(folder)
-        case 119:if isFinder(page) {closeTab()}
-        case 107:serverDialog()
+        case 119:if isFinder(page) {if shift {closePage(page)} else {closeTab()}}
         case _ where fileShortcut(key,shift):break
         case 105:inspect(chosenItem.isEmpty ? (page.isEmpty ? "Desktop":folderKey(folder)):chosenItem)
         case 106:popup("options")
-        case 103:folderPrompt()
-        case 91:folderStep(-1)
-        case 93:folderStep(1)
-        case 0xff52:navigate(ancestors().dropLast().last ?? "home")
         case 110:if shift {newFolder(destination)} else if option {editDocument(in:destination)} else {newFinderWindow()}
         case 0xff54:openFiles(chosenKeys)
         case 111:if chosenKeys.isEmpty {navigate("Documents")} else {openFiles(chosenKeys)}
@@ -174,7 +165,7 @@ func disabledAction(_ menu:String,_ row:String)->Bool {
     if row=="Empty Trash…" {return !trashFull}
     if menu=="dockItem" || menu=="item" || menu=="recent" {return false}
     if (page.isEmpty || isFull(page) && ["Minimize","Zoom"].contains(row)) && ["Minimize","Zoom","Close Window","Close"].contains(row) {return true}
-    if row=="Close Tab" {return !isFinder(page)}
+    if row=="Close Tab" {return !isFinder(page) || tabs.tabs.count<2}
     if row=="Force Quit…" {return frontID=="files"}
     if row=="Bring All to Front" {return menuWindows().isEmpty}
     if menu=="Edit" {

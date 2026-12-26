@@ -38,7 +38,7 @@ func sidebarContext(_ x:Int,_ y:Int)->String {
     guard let row=rowsShown.last(where:{$0.box.has(x,y)}) else {return "sidebarAdd"}
     target=(row.item,row.group);return "sidebarRow"
 }
-private func openSide(_ item:String) {
+func openSide(_ item:String) {
     if item=="AirDrop" {openWidget(.airdrop,sideBox.x+40)}
     else if item=="Network" || item=="Shared" {serverDialog()}
     else {navigate(item)}

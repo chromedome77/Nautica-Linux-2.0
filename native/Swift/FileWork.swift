@@ -558,7 +558,8 @@ func finderEditMenu()->[MenuItem] {
             MenuItem(fileClip.paths.count>1 ? "Move Items Here":"Move Item Here","⌥⌘V",enabled:writableFolder(place) && !fileClip.paths.isEmpty && !fileClip.paths.contains{OtherPlace.has($0) || $0.hasPrefix("Clipboard/")}){pasteFiles(place,move:true)},
             MenuItem("Copy as Pathname","⌥⌘C",enabled:!paths.isEmpty){pasteboard=paths.joined(separator:"\n")},.divider,
             MenuItem("Select All","⌘A",enabled:!visibleRows.isEmpty){selectAllFiles()},
-            MenuItem("Deselect All","⌥⌘A",enabled:!keys.isEmpty){selectedItem=""}]
+            MenuItem("Deselect All","⌥⌘A",enabled:!keys.isEmpty){selectedItem=""},.divider,
+            MenuItem("Find…","⌘F",action:findInFinder)]
 }
 var pasteTitle:String {fileClip.paths.isEmpty ? "Paste":fileClip.paths.count==1 ? "Paste Item":"Paste \(fileClip.paths.count) Items"}
 /// The keys of the Edit menu, in Finder and on the desktop.
