@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* The inner compositor owns the parent surface and its press serial. While the
  * parent runs a drag, pointer events stop. Relay its local drag motions back
- * into Finder, and finish exactly once, locally OR outside the desktop. */
+ * into Finder, and finish exactly once, locally OR outside the desktop.
+ * A drag of another program over Native goes the same way: Finder follows its
+ * motions, and after the drop the contents wait in a folder for it. */
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <glib.h>
@@ -23,12 +25,21 @@
 #define PORTAL "application/vnd.portal.filetransfer"
 #define REQUEST "/run/pacific/request"
 #define EXPORT "/run/clipboard/drag"
+#define VISIT "/run/pacific/visit"
+#define PROMISE "application/x-moz-file-promise-dest-filename"
+#define NAMED "application/octet-stream;name="
 #define COPY WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY
 
 struct transfer {
 	struct wl_data_source *source;
 	bool dropped;
 	char names[];
+};
+struct visit {
+	struct wl_display *display;
+	struct wl_data_offer *offer;
+	unsigned int number;
+	char *types;
 };
 static struct {
 	struct wl_display *display;
@@ -38,6 +49,10 @@ static struct {
 	struct wl_data_device *device;
 	struct wl_data_offer *local;
 	struct transfer *active;
+	/* What another program drags over Native, by number */
+	bool visited;
+	unsigned int visits;
+	int landed[2];
 	uint32_t press, serial, button;
 } hand;
 
@@ -139,10 +154,148 @@ static const struct wl_data_source_listener sending_events = {
 	.dnd_drop_performed = dropped, .dnd_finished = finished, .action = action
 };
 
+/* One representation, at most `most` bytes. NULL when there is none. */
+static GByteArray *
+fetch(struct visit *v, const char *type, size_t most, gint64 until)
+{
+	int ends[2];
+	if (!type || pipe2(ends, O_CLOEXEC)) return NULL;
+	wl_data_offer_receive(v->offer, type, ends[1]);
+	wl_display_flush(v->display);
+	close(ends[1]);
+	GByteArray *bytes = g_byte_array_new();
+	char part[65536];
+	ssize_t n = -1;
+	for (;;) {
+		struct pollfd in = { .fd = ends[0], .events = POLLIN };
+		gint64 left = (until - g_get_monotonic_time()) / 1000;
+		if (left <= 0 || poll(&in, 1, left) <= 0) { n = -1; break; }
+		n = read(ends[0], part, sizeof part);
+		if (n <= 0) break;
+		if (bytes->len + (size_t)n > most) { n = -1; break; }
+		g_byte_array_append(bytes, (guint8 *)part, n);
+	}
+	close(ends[0]);
+	if (n < 0 || !bytes->len) {
+		g_byte_array_unref(bytes);
+		return NULL;
+	}
+	return bytes;
+}
+static const char *
+having(char **types, const char *start)
+{
+	for (; *types; types++) {
+		if (g_str_has_prefix(*types, start)) return *types;
+	}
+	return NULL;
+}
+static bool
+put(const char *folder, const char *name, GByteArray *bytes)
+{
+	if (!bytes) return false;
+	char *path = g_build_filename(folder, name, NULL);
+	bool ok = g_file_set_contents(path, (char *)bytes->data, bytes->len, NULL);
+	g_free(path);
+	g_byte_array_unref(bytes);
+	return ok;
+}
+/* The host turns file addresses into names inside the folders that Native may
+ * use. Native itself never learns another path. */
+static GByteArray *
+own_names(const GByteArray *uris)
+{
+	struct sockaddr_un addr = { .sun_family = AF_UNIX, .sun_path = EXPORT };
+	struct timeval timeout = { .tv_sec = 5 };
+	char bytes[4096] = "i";
+	ssize_t n = -1;
+	if (!uris || uris->len >= sizeof bytes || !g_strstr_len((char *)uris->data, uris->len, "file://")) return NULL;
+	memcpy(bytes + 1, uris->data, uris->len);
+	int sock = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+	if (sock >= 0 && !setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout)
+			&& !connect(sock, (void *)&addr, sizeof addr)
+			&& send(sock, bytes, uris->len + 1, MSG_NOSIGNAL) > 0) {
+		n = recv(sock, bytes, sizeof bytes, 0);
+	}
+	if (sock >= 0) close(sock);
+	return n > 0 ? g_byte_array_append(g_byte_array_new(), (guint8 *)bytes, n) : NULL;
+}
+/* Browsers make the data only when it is asked for. Of a photo Firefox gives
+ * any kind, so the one that it was is chosen by its name. */
+static gpointer
+collect(gpointer data)
+{
+	struct visit *v = data;
+	char **types = g_strsplit(v->types, "\n", -1);
+	char *part = g_strdup_printf("%s-%u.part", VISIT, v->number);
+	char *ready = g_strdup_printf("%s-%u", VISIT, v->number);
+	gint64 until = g_get_monotonic_time() + 20 * G_USEC_PER_SEC;
+	if (!mkdir(part, 0700)) {
+		GByteArray *uris = fetch(v, having(types, URIS), 65536, until);
+		put(part, "files", own_names(uris));
+		put(part, "uris", uris);
+		const char *plain = having(types, "text/plain;charset=utf-8");
+		put(part, "text", fetch(v, plain ? plain : having(types, "UTF8_STRING"), 1 << 20, until));
+		const char *named = having(types, NAMED), *kind = named;
+		GByteArray *name = NULL;
+		if (named) {
+			name = g_byte_array_append(g_byte_array_new(), (guint8 *)named + strlen(NAMED), strlen(named) - strlen(NAMED));
+		} else if (having(types, "image/")) {
+			name = fetch(v, having(types, PROMISE), 1024, until);
+			char *utf8 = name ? g_utf16_to_utf8((gunichar2 *)name->data, name->len / 2, NULL, NULL, NULL) : NULL;
+			if (name) g_byte_array_unref(name);
+			name = utf8 ? g_byte_array_append(g_byte_array_new(), (guint8 *)utf8, strlen(utf8)) : NULL;
+			char *lower = utf8 ? g_ascii_strdown(utf8, -1) : NULL;
+			bool photo = lower && (g_str_has_suffix(lower, ".jpg") || g_str_has_suffix(lower, ".jpeg"));
+			kind = photo ? having(types, "image/jpeg") : NULL;
+			if (!kind) kind = having(types, "image/png");
+			if (!kind) kind = having(types, "image/");
+			g_free(lower);
+			g_free(utf8);
+		}
+		put(part, "name", name);
+		put(part, "data", fetch(v, kind, 64 << 20, until));
+		rename(part, ready);
+	}
+	g_free(part);
+	g_free(ready);
+	g_strfreev(types);
+	if (write(hand.landed[1], &v, sizeof v) != sizeof v) { /* the pipe only ends with the desktop */ }
+	return NULL;
+}
+static int
+landed(int fd, uint32_t mask, void *d)
+{
+	struct visit *v;
+	if (read(fd, &v, sizeof v) != sizeof v) return 0;
+	wl_data_offer_finish(v->offer);
+	wl_data_offer_destroy(v->offer);
+	wl_display_flush(v->display);
+	g_free(v->types);
+	g_free(v);
+	return 0;
+}
+/* Finder looks at this file when the pointer moves without a button of its own */
+static void
+tell(const char *state, const char *types)
+{
+	char *text = g_strdup_printf("%s %u\n%s", state, hand.visits, types);
+	g_file_set_contents(VISIT, text, -1, NULL);
+	g_free(text);
+}
+
+static void
+let_go(struct wl_data_offer *offer)
+{
+	GString *types = wl_data_offer_get_user_data(offer);
+	if (types) g_string_free(types, TRUE);
+	wl_data_offer_destroy(offer);
+}
+
 static void
 move(void *d, struct wl_data_device *device, uint32_t t, wl_fixed_t x, wl_fixed_t y)
 {
-	if (!hand.local || !hand.active) return;
+	if (!hand.local || (!hand.active && !hand.visited)) return;
 	struct wlr_cursor *c = server.seat.cursor;
 	cursor_emulate_move(&server.seat, NULL, wl_fixed_to_double(x) - c->x, wl_fixed_to_double(y) - c->y, t);
 }
@@ -151,35 +304,85 @@ enter(void *d, struct wl_data_device *device, uint32_t serial, struct wl_surface
 		wl_fixed_t x, wl_fixed_t y, struct wl_data_offer *offer)
 {
 	if (!offer) return;
-	if (!hand.active || surface != hand.surface) {
-		wl_data_offer_destroy(offer);
+	GString *types = wl_data_offer_get_user_data(offer);
+	const char *kind = URIS;
+	if (!hand.active && types) {
+		char **all = g_strsplit(types->str, "\n", -1);
+		const char *wanted[] = { NAMED, "image/", URIS, "text/plain;charset=utf-8", "UTF8_STRING" };
+		kind = NULL;
+		for (size_t i = 0; i < G_N_ELEMENTS(wanted) && !kind; i++) {
+			kind = having(all, wanted[i]);
+		}
+		kind = kind ? g_intern_string(kind) : NULL;
+		g_strfreev(all);
+	}
+	if (surface != hand.surface || !kind) {
+		let_go(offer);
 		return;
 	}
 	hand.local = offer;
+	hand.visited = !hand.active;
 	wl_data_offer_set_actions(offer, COPY, COPY);
-	wl_data_offer_accept(offer, serial, URIS);
+	wl_data_offer_accept(offer, serial, kind);
+	if (hand.visited) {
+		hand.visits++;
+		tell("over", types->str);
+	}
 	move(d, device, g_get_monotonic_time()/1000, x, y);
 }
 static void
 leave(void *d, struct wl_data_device *device)
 {
-	if (hand.local && hand.active) {
+	if (hand.visited) unlink(VISIT);
+	if (hand.local && (hand.active || hand.visited)) {
 		wlr_seat_pointer_notify_motion(server.seat.wlr_seat, g_get_monotonic_time()/1000, -1, -1);
 		wlr_seat_pointer_notify_frame(server.seat.wlr_seat);
 	}
-	if (hand.local) wl_data_offer_destroy(hand.local);
+	if (hand.local) let_go(hand.local);
 	hand.local = NULL;
+	hand.visited = false;
 }
 static void
 drop(void *d, struct wl_data_device *device)
 {
 	if (!hand.local) return;
+	if (hand.visited) {
+		GString *types = wl_data_offer_get_user_data(hand.local);
+		struct visit *v = g_new(struct visit, 1);
+		*v = (struct visit){ hand.display, hand.local, hand.visits, g_strdup(types->str) };
+		wl_data_offer_set_user_data(hand.local, NULL);
+		g_string_free(types, TRUE);
+		tell("drop", v->types);
+		wlr_seat_pointer_notify_motion(server.seat.wlr_seat, g_get_monotonic_time() / 1000,
+			server.seat.cursor->x + 0.01, server.seat.cursor->y);	/* the same place again is never sent */
+		wlr_seat_pointer_notify_frame(server.seat.wlr_seat);
+		hand.local = NULL;
+		hand.visited = false;
+		g_thread_unref(g_thread_new("drop", collect, v));
+		return;
+	}
 	if (hand.active) lift(hand.active, true);
 	wl_data_offer_finish(hand.local);
 	leave(d, device);
 }
-static void selection(void *d, struct wl_data_device *device, struct wl_data_offer *o) { if (o) wl_data_offer_destroy(o); }
-static void offer(void *d, struct wl_data_device *device, struct wl_data_offer *o) {}
+static void selection(void *d, struct wl_data_device *device, struct wl_data_offer *o) { if (o) let_go(o); }
+static void
+kind(void *data, struct wl_data_offer *offer, const char *type)
+{
+	/* The user data moves on with a drop, so it is asked for each time */
+	GString *types = wl_data_offer_get_user_data(offer);
+	if (types && types->len + strlen(type) < 3000 && !strchr(type, '\n')) {
+		g_string_append_printf(types, "%s%s", types->len ? "\n" : "", type);
+	}
+}
+static void o_actions(void *d, struct wl_data_offer *o, uint32_t a) {}
+static void o_action(void *d, struct wl_data_offer *o, uint32_t a) {}
+static const struct wl_data_offer_listener kinds = { .offer = kind, .source_actions = o_actions, .action = o_action };
+static void
+offer(void *d, struct wl_data_device *device, struct wl_data_offer *o)
+{
+	wl_data_offer_add_listener(o, &kinds, g_string_new(NULL));
+}
 static const struct wl_data_device_listener receiving = {
 	.data_offer = offer, .enter = enter, .motion = move, .leave = leave, .drop = drop, .selection = selection
 };
@@ -251,8 +454,10 @@ finder_drag_init(struct wlr_output *output)
 	if (hand.display || !getenv("PACIFIC_FINDER_DRAG") || mkfifo(REQUEST, 0600)) return;
 	int fd = open(REQUEST, O_RDWR | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
 	if (fd < 0) return;
+	if (pipe2(hand.landed, O_CLOEXEC)) return;
 	hand.display = wlr_wl_backend_get_remote_display(output->backend);
 	hand.surface = wlr_wl_output_get_surface(output);
 	wl_registry_add_listener(wl_display_get_registry(hand.display), &globals, NULL);
 	wl_event_loop_add_fd(server.wl_event_loop, fd, WL_EVENT_READABLE, request, NULL);
+	wl_event_loop_add_fd(server.wl_event_loop, hand.landed[0], WL_EVENT_READABLE, landed, NULL);
 }

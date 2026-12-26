@@ -190,7 +190,7 @@ private func fontSize(_ size:Int) {
     prefs["terminalFont"]=String(min(28,max(9,size)))
     // As on a Mac the window grows with its characters, and keeps the number of them.
     let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
-    for (id,shell) in shells where !expanded.contains(id) {
+    for (id,shell) in shells where !filled(id) {
         guard let old=frames[id] else {continue}
         let size=frame(shell.columns,shell.rows),next=DesktopLayout.constrained(Box(old.x,old.y,size.w,size.h),to:work)
         frames[id]=next;customSize[id]=next
@@ -209,7 +209,7 @@ func shellMenu()->[MenuItem] {
 }
 func terminalViewMenu()->[MenuItem] {
     [MenuItem("Default Font Size","⌘0"){fontSize(usualFont)},MenuItem("Bigger","⌘+"){fontSize(terminalFont+1)},MenuItem("Smaller","⌘−"){fontSize(terminalFont-1)},.divider,
-     MenuItem("Scroll to Top","⌘↖"){scrollTerminal(Int(use(page) ? terminal_history():0))},MenuItem("Scroll to Bottom","⌘↘"){scrollTerminal(-1_000_000)}]
+     MenuItem("Scroll to Top","⌘↖"){scrollTerminal(Int(use(page) ? terminal_history():0))},MenuItem("Scroll to Bottom","⌘↘"){scrollTerminal(-1_000_000)},.divider,fullScreenItem()]
 }
 func scrollTerminal(_ delta:Int) {
     clearSelection();use(page)
@@ -323,7 +323,7 @@ private func drawGrid(_ id:String,_ body:Box) {
     }
 }
 func terminalWindow(_ id:String,_ b:Box) {
-    let radius=expanded.contains(id) ? 0:Metric.windowRadius
+    let radius=filled(id) ? 0:Metric.windowRadius
     guard use(id) else {return}
     gpu.rect(b,paper,radius)
     let bar=b.child(0,0,b.w,Metric.titleHeight)

@@ -13,12 +13,12 @@ var favorites=Favorites(),expandedFolders=Set<String>(),listDepth=[String:Int]()
 var sideOffset=0,maxSideOffset=0
 let sortFields=["Name","Kind","Application","Date Created","Date Modified","Date Added","Date Last Opened","Size","Tags"]
 var lastOpened=[String:Int]()
-func newTab(_ dir:String) {tabs.create(dir);openPage("files")}
+func newTab(_ dir:String) {tabs.create(dir);openPage(finderID)}
 func closeTab() {
-    if tabs.tabs.count==1 {closePage("files")}
-    else {tabs.close(tabs.index);openPage("files")}
+    if tabs.tabs.count==1 {closePage(finderID)}
+    else {tabs.close(tabs.index);openPage(finderID)}
 }
-func folderStep(_ dir:Int) {tabs.step(dir);openPage("files")}
+func folderStep(_ dir:Int) {tabs.step(dir);openPage(finderID)}
 func ancestors()->[String] {
     var list=OtherPlace.has(folder) ? []:["home"]
     if folder != "home" {
@@ -49,11 +49,11 @@ func tabBar(_ b:Box) {
         if i != tabs.index {gpu.paint(row,colors.window)}
         let name=item.location=="home" ? user:NativeVolume.name(item.location)
         gpu.text(gpu.fitted(name,w-34,12),row.cx,row.cy,12,ink,center:true)
-        button(row){tabs.select(i);draggedTab=i;openPage("files")}
+        button(row){tabs.select(i);draggedTab=i;openPage(finderID)}
         dropPlace(row,item.location,0,tab:i)
         if w>50 {
             gpu.text("×",row.x+12,row.cy,14,muted)
-            button(row.child(1,2,23,24)){tabs.close(i);openPage("files")}
+            button(row.child(1,2,23,24)){tabs.close(i);openPage(finderID)}
         }
         gpu.rect(row.child(w-1,0,1,28),stroke)
     }
@@ -137,7 +137,7 @@ func fileInfo() {
         switch i {
         case 0:gpu.text("Size    "+(info?.size ?? "Unavailable"),b.x+16,y+18,13,ink)
         case 1:gpu.text("Modified    "+(info?.date ?? "Unavailable"),b.x+16,y+18,13,ink)
-        case 2:action(Box(b.x+12,y+5,280,28),key.hasPrefix("local:") || key.hasPrefix("group:") ? "Rename…":name){overlay="";fileAction("Rename…",key)}
+        case 2:action(Box(b.x+12,y+5,280,28),key.hasPrefix("local:") || key.hasPrefix("group:") ? "Rename":name){overlay="";fileAction("Rename",key)}
         case 3:
             gpu.text(gpu.fitted(comments[key] ?? "No comments",271,12),b.x+16,y+20,12,muted)
             action(Box(b.x+15,y+46,120,26),"Edit Comment"){showPrompt("Comments",name,"Save",comments[key] ?? ""){value in comments[key]=value;return nil}}

@@ -43,7 +43,7 @@ KEYS = (("W-space", "spotlight"), ("W-Tab", "switcher"), ("W-S-q", "logout"), ("
 QUIET = ("shot3", "clip3", "hide", "hideothers", "quit", "desktop")
 # Native has these keys itself. The patched window server takes them only while another program is in front, and the
 # function keys not from one in full screen. The ordinary one doesn't know them.
-OTHERS = (("W-h", "hide"), ("W-A-h", "hideothers"), ("W-q", "quit"), ("F3", "overview"), ("F11", "desktop"))
+OTHERS = (("W-h", "hide"), ("W-A-h", "hideothers"), ("W-q", "quit"), ("W-C-f", "full"), ("F3", "overview"), ("F11", "desktop"))
 
 
 def pipe(seat):
@@ -205,7 +205,7 @@ class Controller:
                 frame = match.groups()
             elif re.fullmatch(rb"room \d{1,3}", request):
                 self.tell(b"room%d" % min(MOST, int(request[5:])))
-            elif re.fullmatch(rb"(show|close|hide|zoom) \d{1,6}(,\d{1,6}){0,99}|overview|native|done|shoot|seen", request):
+            elif re.fullmatch(rb"(show|close|hide|zoom|full) \d{1,6}(,\d{1,6}){0,99}|overview|native|done|shoot|seen", request):
                 self.tell(request.replace(b" ", b""))
         if frame:
             self.frame(*frame)
@@ -360,7 +360,7 @@ class Outside:
     def act(self, what, numbers):
         """The windows of one program together, from back to front."""
         for window in filter(None, map(self.find, numbers)):
-            {"show": window.activate, "close": window.close, "hide": window.minimize, "zoom": window.zoom}[what]()
+            {"show": window.activate, "close": window.close, "hide": window.minimize, "zoom": window.zoom, "full": window.full}[what]()
 
     def native(self):
         window = next((w for w in self.windows.windows if self.ours(w)), None)
@@ -560,7 +560,7 @@ def watch(place):
                 outside.shoot(later)
             elif word == b"seen":
                 outside.seen()
-            elif match := re.fullmatch(rb"(show|close|hide|zoom)([\d,]+)", word):
+            elif match := re.fullmatch(rb"(show|close|hide|zoom|full)([\d,]+)", word):
                 outside.act(match[1].decode(), map(int, match[2].split(b",")))
             elif room and re.fullmatch(rb"room\d{1,3}", word):
                 room.keep(int(word[4:]))

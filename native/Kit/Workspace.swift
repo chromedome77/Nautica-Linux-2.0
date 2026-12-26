@@ -186,6 +186,10 @@ public final class NativeVolume {
               !text.utf8.contains(0) else {return false}
         return write(Array(text.utf8),dir,name,previous)
     }
+    /// Something new from another program. The name was checked by Arrival, and it never replaces a file.
+    public func saveNew(_ data:[UInt8],at path:String)->Bool {
+        Self.valid(Self.name(path)) && write(data,Self.parent(path),Self.name(path),nil)
+    }
     /// A finished PDF. It never replaces another one.
     public func savePaper(_ data:[UInt8],at path:String)->Bool {
         Self.valid(Self.name(path)) && Self.paper(path) && data.count<=48*1024*1024 && write(data,Self.parent(path),Self.name(path),nil)

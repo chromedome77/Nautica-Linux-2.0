@@ -122,9 +122,8 @@ private func queryMenu()->[MenuItem] {
             MenuItem("Clear",enabled:!query.isEmpty){settleLayer();query="";addQuery("")},.divider,symbolsItem]
 }
 private func promptMenu()->[MenuItem] {
-    let value=inputSheet?.entry.value ?? ""
-    func take(_ cut:Bool) {settleLayer();pasteboard=value;if cut {inputSheet?.entry.value="";inputSheet?.entry.selected=false}}
-    return [MenuItem("Cut","⌘X",enabled:!value.isEmpty){take(true)},MenuItem("Copy","⌘C",enabled:!value.isEmpty){take(false)},
+    let value=inputSheet?.entry.value ?? "",some=inputSheet?.entry.range.isEmpty==false
+    return [MenuItem("Cut","⌘X",enabled:some){settleLayer();questionKey(120,0,command:true)},MenuItem("Copy","⌘C",enabled:some){settleLayer();questionKey(99,0,command:true)},
             MenuItem("Paste","⌘V",enabled:!pasteboard.isEmpty){settleLayer();questionKey(118,0,command:true)},
             MenuItem("Select All","⌘A",enabled:!value.isEmpty){settleLayer();questionKey(97,0,command:true)},.divider,symbolsItem]
 }
@@ -158,7 +157,7 @@ func textContext(_ x:Int,_ y:Int)->Bool {
     if area.window.isEmpty {
         guard overlay=="spotlight" || overlay=="launcher" else {return false}
     } else {
-        guard overlay.isEmpty,stack.reversed().first(where:{windowBox($0)?.has(x,y)==true})==area.window else {return false}
+        guard overlay.isEmpty,shownStack.reversed().first(where:{windowBox($0)?.has(x,y)==true})==area.window else {return false}
         if area.window != page {focus(area.window);clearInput()}
         if focusField != area.field {focusField=area.field;query=area.field=="activity" ? activitySearch:""}
     }

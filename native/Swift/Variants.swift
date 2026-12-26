@@ -84,7 +84,7 @@ private func receiveList(_ inner:String,_ place:VariantReport.Folder?) {
     if chosenLater.folder==path {
         let keys=Set(chosenLater.names.compactMap{name in lists[path]?.items.first{$0.name==name}.map{otherKey(path,$0)}})
         chosenLater=("",[])
-        if page=="files" && folder==path {shownKeys=finderItems().map{$0.0};choose(keys.intersection(shownKeys))}
+        if isFinder(page) && folder==path {shownKeys=finderItems().map{$0.0};choose(keys.intersection(shownKeys))}
     }
 }
 /// Finder's tables hold Native's own files, and are made anew each time. What is known of the others goes into them too.

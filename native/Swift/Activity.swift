@@ -239,7 +239,7 @@ private func pressureGraph(_ r:Box,step w:Int=2) {
 }
 /// The lower corners follow those of the window.
 private func panelGround(_ b:Box) {
-    gpu.clipped(b){gpu.rect(Box(b.x,b.y-24,b.w,b.h+24),both(0xf6f6f6,0x2c2c2c),expanded.contains("activity") ? 0:Metric.windowRadius)}
+    gpu.clipped(b){gpu.rect(Box(b.x,b.y-24,b.w,b.h+24),both(0xf6f6f6,0x2c2c2c),filled("activity") ? 0:Metric.windowRadius)}
     gpu.rect(Box(b.x,b.y,b.w,1),boxLine)
 }
 private func bottomPanel(_ b:Box,_ s:ActivitySample) {

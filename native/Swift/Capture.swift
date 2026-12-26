@@ -231,7 +231,7 @@ func readCapture(){
     var bytes=[UInt8](repeating:0,count:w*h*4)
     glReadPixels(Int32(box.x*scale),Int32((height-box.bottom)*scale),Int32(w),Int32(h),GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),&bytes)
     guard glGetError()==GL_NO_ERROR else {target=nil;complain("Capture failed.");dirty();return}
-    store(window,folder,!expanded.contains(window),Box(0,0,w,h)) {[bytes] in bytes}
+    store(window,folder,!filled(window),Box(0,0,w,h)) {[bytes] in bytes}
 }
 /// `size` is that of the picture, and `pixels` makes it, bottom row first. A window that fills the screen has square corners.
 private func store(_ window:String,_ folder:String,_ rounded:Bool,_ size:Box,_ pixels:@escaping ()->[UInt8]) {

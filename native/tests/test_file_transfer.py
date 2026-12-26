@@ -71,3 +71,12 @@ class Transfer(TestCase):
             with self.assertRaises((ValueError,OSError,f.Problem)):
                 self.exports.offer([self.names[0],bad],True)
         self.assertFalse(self.messages)
+
+    def test_files_from_another_program_get_names_in_native(self):
+        root = self.exports.own.root
+        urls = "\r\n".join(["# a comment", *((root/n).as_uri() for n in self.names[:2]), ""])
+        self.assertEqual(self.exports.arrive(urls), "\t".join(self.names[:2]).encode())
+        for bad in ("", "https://example.org/a", "file:///etc/passwd", "file://elsewhere"+str(root/self.names[0]), (root/"Desktop/none").as_uri(),
+                    root.as_uri()+"/Desktop/../../x", urls+"file:///etc/passwd"):
+            with self.assertRaises((ValueError, OSError, f.Problem, AttributeError)):
+                self.exports.arrive(bad)

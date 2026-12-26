@@ -7,7 +7,7 @@ var finderView=FinderView.icons
 func setView(_ index:Int) {
     guard let value=FinderView(rawValue:index) else {return}
     finderView=value;scroll=0
-    if page != "files" {openPage("files")}
+    if !isFinder(page) {openPage(finderID)}
 }
 func fileKind(_ item:(String,String))->String {
     if isOtherFile(item.0) {return otherKind(item.0)}
@@ -21,18 +21,18 @@ func fileKind(_ item:(String,String))->String {
 }
 /// grip is what drags the item. A drag that starts beside it draws a box, as in the rows of a list.
 func handleFile(_ key:String,_ box:Box,grip:Int?=nil) {
-    fileAreas.append((box.intersection(gpu.clip),key))
+    fileAreas.append((box.intersection(gpu.clip),key,drawing))
     button(box){
         focusField=focusField=="files" && query.isEmpty ? "":focusField
         let fresh = !fileSelection.contains(key)
         pressItem(key)
-        if let grip=grip,pointerX>grip,fresh,page=="files" {fileDrag=nil;let row=fileSelection;startMarquee(finder:true);choose(row,lead:key)}
+        if let grip=grip,pointerX>grip,fresh,isFinder(page) {fileDrag=nil;let row=fileSelection;startMarquee(finder:true);choose(row,lead:key)}
     }
 }
 
 private func preview(_ item:(String,String)?,_ image:Box,_ title:Box,_ kind:Box) {
     let name=item.map{itemTitle($0.0)} ?? "Select an item"
-    gpu.text(gpu.fitted(name,title.w-20,13,face:.semibold),title.cx,title.cy,13,ink,true,center:true)
+    gpu.text(gpu.fittedMiddle(name,title.w-20,13,face:.semibold),title.cx,title.cy,13,ink,true,center:true)
     guard let item=item else {return}
     var detail=fileKind(item)
     if let size=itemInfo[item.0]?.size,size != "--" {detail+="  ·  "+size}
@@ -55,7 +55,7 @@ private func columnItems(_ rect:Box,_ entries:[(String,String)],highlight:String
             itemIcon(item.0,item.1,row.x+17,row.cy,16)
         } else if item.0 != "home" {symbol(fileKind(item)=="Folder" ? "folder":"documents",row.x+17,row.cy,16,muted)}
         let name=item.0=="home" ? "Home":itemTitle(item.0)
-        gpu.text(gpu.fitted(name,row.w-56,13),row.x+32,row.cy,13,ink)
+        gpu.text(gpu.fittedMiddle(name,row.w-56,13),row.x+32,row.cy,13,ink)
         if fileKind(item)=="Folder" {gpu.text("›",row.right-14,row.cy,14,muted)}
     }
 }
@@ -115,7 +115,7 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
         }
         itemIcon(item.0,item.1,cell.x+10+indent,cell.cy,18)
         let reserve=itemTags[item.0]==nil ? 0:28
-        gpu.text(gpu.fitted(itemTitle(item.0),cell.w-32-indent-reserve,13),cell.x+24+indent,cell.cy,13,fg)
+        if !renameField(item.0,Box(cell.x+20+indent,cell.cy-11,cell.w-28-indent-reserve,22),13) {gpu.text(gpu.fittedMiddle(itemTitle(item.0),cell.w-32-indent-reserve,13),cell.x+24+indent,cell.cy,13,fg)}
         tagDots(item.0,right:cell.right-6,y:cell.cy)
         if !columns {
             let info=itemInfo[item.0]
@@ -127,16 +127,24 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
     if items.isEmpty {gpu.text(emptyFolder,first.cx,body.cy,13,muted,center:true)}
 }
 
+func nameLabel(_ lines:[String],_ x:Int,_ y:Int,_ font:Int,center:Bool,chosen:Bool,face:Typeface = .regular,shadow:Bool=false) {
+    for (i,line) in lines.enumerated() {
+        let at=y+i*(font+3),w=gpu.measure(line,font,face:face)
+        if chosen {gpu.rect(Box(center ? x-w/2-4:x-4,at-font/2-2,w+8,font+4),tint,4)}
+        else if shadow {gpu.text(line,x,at+1,font,0,center:center,alpha:0.75,face:face)}
+        gpu.text(line,x,at,font,chosen || shadow ? 0xffffff:ink,center:center,face:face)
+    }
+}
 func iconView(_ layout:FinderLayout,_ items:[(String,String)]) {
     let gallery=finderView == .gallery
     let right=on("rightLabel") && !gallery
     let extra=on("itemInfo") && !gallery
     let basic=layout.grid(iconSize)
     let grid=gallery ? layout.strip:Flow(basic.bounds,minimum:iconSize+(right ? 124:28),
-        rowHeight:iconSize+(right ? 12:30+fileFont-12+(extra ? 14:0)),gap:fileSpacing,spacing:fileSpacing)
+        rowHeight:iconSize+(right ? 12:30+fileFont-12+fileFont+3+(extra ? 14:0)),gap:fileSpacing,spacing:fileSpacing)
     let size=gallery ? 64:iconSize
     if gallery {
-        if page=="files" && !items.contains(where:{$0.0==selectedItem}) {selectedItem=items.first?.0 ?? ""}
+        if isFinder(page) && !items.contains(where:{$0.0==selectedItem}) {selectedItem=items.first?.0 ?? ""}
         preview(items.first(where:{$0.0==selectedItem}),layout.galleryImage,layout.galleryTitle,layout.galleryKind)
     }
     fileColumns=grid.columns
@@ -164,17 +172,18 @@ func iconView(_ layout:FinderLayout,_ items:[(String,String)]) {
             gpu.text("Hybrid",badge.cx,badge.cy,10,panel,center:true)
         }
         let font=gallery ? 12:fileFont
-        let label=gpu.fitted(itemTitle(item.0),box.w-(right ? size+16:8),font)
-        let w=gpu.measure(label,font)+8
-        let tx=right ? box.x+size+12:box.cx-w/2+4
-        let ty=right ? box.cy:box.y+size+20
-        if selected {gpu.rect(Box(tx-4,ty-font/2-3,w,font+5),tint,5)}
-        gpu.text(label,tx,ty,font,selected ? 0xffffff:ink)
+        let room=box.w-(right ? size+16:8),lines=gpu.nameLines(itemTitle(item.0),room,font)
+        let tx=right ? box.x+size+12:box.cx
+        let first=right ? box.cy-(lines.count-1)*(font+3)/2:box.y+size+20,ty=first+(lines.count-1)*(font+3)
+        if !renameField(item.0,Box(right ? tx-4:tx-room/2-2,first-font/2-4,room+4,font+8),font,grows:!right) {
+            nameLabel(lines,tx,first,font,center:!right,chosen:selected)
+        }
         if extra {
             let note=itemInfo[item.0]?.size ?? fileKind(item)
             gpu.text(note,right ? tx:box.cx,ty+font+3,10,muted,center:!right)
         }
     }
+    drawWideField()
     if items.isEmpty && !gallery {
         gpu.text(query.isEmpty ? emptyFolder:"No matches",layout.body.cx,layout.body.cy,14,muted,center:true)
     }

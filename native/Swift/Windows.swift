@@ -5,6 +5,7 @@ var iconSize=64
 
 func zoom(_ id:String) {
     if let note=stickies[id] {note.fit();return}
+    if isFull(id) {toggleFull(id);return}
     if expanded.contains(id) { expanded.remove(id) }
     else if id != "" && id != "about" && (id != "math" || calculatorGraph) { expanded.insert(id) }
 }
@@ -18,21 +19,22 @@ func lights(_ id:String,_ b:Box) {
             let all=terminal_modifiers()&2 != 0     // with ⌥ for all windows of the app
             if i==0 {if all {closeAll()} else {closePage(id)}}
             else if i==1 && enabled {if all {minimizeAll()} else {closePage(id,true)}}
-            else if enabled {zoom(id)}
+            else if enabled {if all {zoom(id)} else {toggleFull(id)}}       // ⌥ only fills the space, as on a Mac
         }
         let mode = !enabled || ((id != page || outsideFront != nil) && !hovered) ? (dark ? "dark":"light")
-                     : hovered ? (expanded.contains(id) ? "restore":"hover"):"on"
+                     : hovered ? (filled(id) ? "restore":"hover"):"on"
         gpu.light(i,mode,r.cx,r.cy,r.w)
     }
 }
 func drawWindow(_ id:String) {
+    if isFinder(id) && id != finderID {asFinder(id){drawWindow(id)};return}
     if isSticky(id) {stickies[id]?.draw();return}
     if id=="preview" {previewFlight()}
     let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide)
     let initial=DesktopLayout.window(id=="math" ? calculatorKind:appID(id),in:work)
     var b=placed.contains(id) ? (frames[id] ?? initial):initial
-    let tiled=expanded.contains(id)
-    if tiled { b=work }
+    let tiled=filled(id)
+    if tiled { b=windowBox(id) ?? work }
     else {
         b.w=min(work.w,customSize[id]?.w ?? initial.w); b.h=min(work.h,customSize[id]?.h ?? initial.h)
         b=DesktopLayout.constrained(b,to:work)
@@ -45,16 +47,16 @@ func drawWindow(_ id:String) {
         if !tiled {drag=(id,pointerX-b.x,pointerY-b.y)}
     }
     gpu.clipped(b) {
-        let side=id=="files" ? finderWidth:DesktopLayout.sidebar(id)
+        let side=isFinder(id) ? finderWidth:DesktopLayout.sidebar(id)
         if side>0 {
-            let color=["files","pictures","report","imagecapture"].contains(id) ? colors.pane:colors.s_page
+            let color=["files","pictures","report","imagecapture"].contains(appID(id)) ? colors.pane:colors.s_page
             gpu.frost(b,radius)
             let material=Color(dark ? 0x1e2023:0xe7e8ea,0.96)
-            gpu.paint(b,id=="files" ? colors.f_side:id=="report" ? material:colors.side,radius)
+            gpu.paint(b,isFinder(id) ? colors.f_side:id=="report" ? material:colors.side,radius)
             gpu.paint(Box(b.x+side,b.y,b.w-side,b.h),color,radius)
             gpu.paint(Box(b.x+side,b.y,12,b.h),color)
-            gpu.paint(Box(b.x+side-1,b.y,1,b.h),id=="files" ? colors.f_edge:colors.line)
-            if id=="files" { finder(b) }
+            gpu.paint(Box(b.x+side-1,b.y,1,b.h),isFinder(id) ? colors.f_edge:colors.line)
+            if isFinder(id) { finder(b) }
             else if id=="settings" { preferences(b) }
             else if id=="report" { systemReport(b) }
             else if id=="pictures" { pictures(b) }
@@ -74,7 +76,7 @@ func drawWindow(_ id:String) {
             if id=="math" {calculatorWindow(b)}
             editors[id]?.draw(b)
         }
-        if id != "preview" {lights(id,b)}
+        if id != "preview" && (!isFull(id) || barDrop>0) {lights(id,b)}
         if editors[id]?.modified==true {gpu.rect(b.child(15,14,4,4),0x6c1617,2)}
     }
     if !tiled && id != "preview" {
@@ -109,7 +111,7 @@ func searchBox(_ b:Box,_ field:String,_ hint:String="Search") {
     }
 }
 func navigate(_ name:String) {
-    tabs.visit(name);openPage("files")
+    tabs.visit(name);openPage(finderID)
 }
 let homeFolders=[("Applications","folder"),("Desktop","desktop"),("Documents","documents"),("Downloads","downloads"),("Music","music"),("Pictures","pictures-folder"),("Videos","videos")]
 func finder(_ r:Box) {

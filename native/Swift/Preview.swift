@@ -104,7 +104,7 @@ func receivePreview() {
 }
 /// The panel takes the size of its content, around the same middle.
 private func fitWindow() {
-    guard state.phase=="ready",let frame=windowBox("preview"),!expanded.contains("preview") else {return}
+    guard state.phase=="ready",let frame=windowBox("preview"),!filled("preview") else {return}
     let work=DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide),part=PreviewLayout.part(size,recipe,cropping:false)
     var fit=PreviewLayout.viewer(part.0,part.1,screen:(width,height),density:gpu.scale)
     let room=Box(0,0,work.w,work.h)
@@ -303,11 +303,11 @@ func previewWindow(_ b:Box) {
         if state.inplace && !state.raw {tools.append(TitleTool("pk-fine-look-turn",enabled:saving==nil){_ in rotate(-1)})}
     }
     let title=previewTitle()+(edited && turnSaves==0 && saving==nil ? " — Edited":"")
-    DiminutiveTitleBar.draw(b,title,close:{closePage("preview")},zoom:{zoom("preview")},tools:tools,
+    DiminutiveTitleBar.draw(b,title,close:{closePage("preview")},zoom:{toggleFull("preview")},tools:tools,
                             action:editing || saving != nil || state.phase=="empty" ? nil:("Open…",choosePhoto),
-                            tiled:expanded.contains("preview"),active:page=="preview" && outsideFront==nil)
+                            tiled:filled("preview"),active:page=="preview" && outsideFront==nil)
     gpu.clipped(l.canvas) {
-        if editing || shownFrame.isEmpty {gpu.rect(l.canvas.child(0,0,l.canvas.w+(editing ? 20:0),l.canvas.h),ink,expanded.contains("preview") ? 0:PreviewLayout.inner,0.06)}
+        if editing || shownFrame.isEmpty {gpu.rect(l.canvas.child(0,0,l.canvas.w+(editing ? 20:0),l.canvas.h),ink,filled("preview") ? 0:PreviewLayout.inner,0.06)}
         canvas(l)
         if !editing,let p=problem {
             // The footer that tells of a problem belongs to the controls, so the viewer says it over the photo.
@@ -348,7 +348,7 @@ private func canvas(_ l:PreviewLayout) {
     let cx=x+(0.5-crop[0])*fw*at.by,cy=y+(0.5-crop[1])*fh*at.by
     gpu.clipped(shown) {
         gpu.canvas(cx,cy,size.0*p.scale*at.by,size.1*p.scale*at.by,p.cos,p.sin,mirrored:p.mirrored,
-                   corner:editing || expanded.contains("preview") ? 0:PreviewLayout.inner)
+                   corner:editing || filled("preview") ? 0:PreviewLayout.inner)
     }
     if cropping {cropMarks(cropBox(l))}
 }
@@ -603,7 +603,7 @@ private func press(_ l:PreviewLayout) {
         return
     }
     if !editing && zoomed<=1 {
-        if !expanded.contains("preview"),let b=windowBox("preview") {drag=("preview",pointerX-b.x,pointerY-b.y)}
+        if !filled("preview"),let b=windowBox("preview") {drag=("preview",pointerX-b.x,pointerY-b.y)}
         return
     }
     let start=shift,x0=pointerX,y0=pointerY
@@ -674,7 +674,7 @@ private func menuRows(_ name:String)->[MenuItem]? {
                 MenuItem("Reset All Changes",enabled:ready && recipe != PhotoRecipe(),action:reset)]
     case "View":
         return [MenuItem("Zoom In","⌘+",enabled:view){zoomTo(zoomed*1.25)},MenuItem("Zoom Out","⌘-",enabled:view){zoomTo(zoomed*0.8)},
-                MenuItem("Zoom to Fit","⌘0",enabled:view){zoomTo(1)},MenuItem("Actual Size","⌘1",enabled:view){actualSize()}]
+                MenuItem("Zoom to Fit","⌘0",enabled:view){zoomTo(1)},MenuItem("Actual Size","⌘1",enabled:view){actualSize()},.divider,fullScreenItem()]
     case "Photo":
         return [MenuItem(editing ? "Done Editing":"Edit","⌘E",enabled:free,action:edit),.divider,
                 MenuItem("Adjust",enabled:controls,checked:editing && !cropping){setTab("adjust")},MenuItem("Crop",enabled:controls,checked:editing && cropping){setTab("crop")},.divider,
@@ -687,7 +687,6 @@ private func menuRows(_ name:String)->[MenuItem]? {
 func previewContextMenu()->[MenuItem] {
     var rows=[MenuItem(editing ? "Done Editing":"Edit","⌘E",enabled:ready && saving==nil,action:edit),.divider]
     rows+=menuRows("View") ?? []
-    rows+=[.divider,MenuItem(expanded.contains("preview") ? "Exit Full Screen":"Enter Full Screen"){zoom("preview")}]
     return rows+[.divider,MenuItem("Copy Name",enabled:ready){pasteboard=state.name}]
 }
 func previewOverlay(_ name:String)->Bool {
@@ -732,6 +731,7 @@ func previewKey(_ key:Int32)->Bool {
     guard overlay.isEmpty,key==0xff1b else {return false}
     if problem != nil {understood()}
     else if picking {pickStart()}
+    else if isFull("preview") {toggleFull("preview")}
     else if expanded.contains("preview") {expanded.remove("preview")}
     else if editing {edit()}
     else {closePage("preview")}
@@ -772,7 +772,7 @@ private func reveal() {
 private func chooser() {
     guard let frame=windowBox("preview") else {overlay="";return}
     let b=PreviewLayout.chooser(frame)
-    gpu.rect(frame,0,expanded.contains("preview") ? 0:PreviewLayout.corner,0.28)
+    gpu.rect(frame,0,filled("preview") ? 0:PreviewLayout.corner,0.28)
     shadow(b,12);gpu.paint(b,colors.window,12);gpu.outline(b,12,dark ? 0xffffff:0,dark ? 0.16:0.14);button(b){}
     let place=folders.first{$0.count==2 && $0[0]=="at"}?[1] ?? ""
     gpu.text(place.isEmpty ? "Pictures":gpu.fitted(place,b.w-120,15,face:.bold),b.x+(place.isEmpty ? 20:52),b.y+28,15,ink,face:.bold)

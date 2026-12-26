@@ -5,6 +5,11 @@ func favoriteIcon(_ item:String)->String {item.hasPrefix("Search ") ? "search":p
 /// The rows as they are drawn, and where favorites can be dropped: from their heading to a little below the last one.
 private var rowsShown=[(box:Box,item:String,group:Int)](),favoriteArea=Box(0,0,0,0),sideBox=Box(0,0,0,0)
 private var favoriteRows:[Box] {rowsShown.filter{$0.group==0}.map(\.box)}
+/// Of the Finder window in use, see FinderWindows.swift.
+var sidebarPlaces:(rows:[(box:Box,item:String,group:Int)],area:Box,side:Box) {
+    get {(rowsShown,favoriteArea,sideBox)}
+    set {(rowsShown,favoriteArea,sideBox)=(newValue.rows,newValue.area,newValue.side)}
+}
 private var target=(item:"",group:0)
 /// A favorite that is held. Like a Dock icon it opens on release, unless it was moved.
 private struct Hold {let item:String,x:Int,y:Int;var moving=false}
@@ -22,7 +27,7 @@ func sidebarItem(_ path:String)->MenuItem {
 }
 /// The chosen folders, or the open one when nothing is chosen.
 func sidebarCandidates()->[String] {
-    let keys=chosenKeys.isEmpty ? [page=="files" ? folder:"Desktop"]:chosenKeys
+    let keys=chosenKeys.isEmpty ? [isFinder(page) ? folder:"Desktop"]:chosenKeys
     return keys.map{$0.hasPrefix("group:") ? String($0.dropFirst(6)):$0}.filter{canBeFavorite($0) && !favorites.has($0)}
 }
 func addToSidebar() {favorites.place(sidebarCandidates());dirty()}
@@ -69,7 +74,7 @@ private func line(_ slot:Int)->Box {
 func sidebarDrop(_ paths:[String],into:Bool)->DropArea? {
     guard favoriteArea.has(pointerX,pointerY),paths.contains(where:canBeFavorite),
           let slot=Favorites.slot(y:pointerY,rows:favoriteRows,into:into) else {return nil}
-    return DropArea(box:line(slot),folder:"",radius:1,window:"files",tab:nil,line:true){favorites.place(paths.filter(canBeFavorite),at:slot)}
+    return DropArea(box:line(slot),folder:"",radius:1,window:finderID,tab:nil,line:true){favorites.place(paths.filter(canBeFavorite),at:slot)}
 }
 private var heldSlot:Int? {favoriteArea.has(pointerX,pointerY) ? Favorites.slot(y:pointerY,rows:favoriteRows,into:false):nil}
 /// Only beside the sidebar. Over its other rows nothing happens, so that a slip of the hand removes nothing.

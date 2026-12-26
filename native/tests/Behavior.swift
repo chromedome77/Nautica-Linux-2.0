@@ -1004,6 +1004,13 @@ do {
     precondition(e.value=="añ");_=e.press(0xff08,clipboard:&board);precondition(e.value=="a")
     _=e.press(97,97,command:true,clipboard:&board);_=e.press(120,120,command:true,clipboard:&board);precondition(e.value=="" && board=="a")
     precondition(e.press(0xff0d,clipboard:&board) == .accept && e.press(46,46,command:true,clipboard:&board) == .cancel && e.press(46,46,clipboard:&board) == .typing && e.value==".")
+    // The cursor, a selection and both ways of deleting.
+    var n=NameEntry("Report.pdf",chosen:6)
+    precondition(n.range==0..<6 && !n.selected);n.insert("Plan");precondition(n.value=="Plan.pdf" && n.caret==4)
+    _=n.press(0xff51,shift:true,clipboard:&board);_=n.press(99,command:true,clipboard:&board);precondition(board=="n" && n.range==3..<4)
+    _=n.press(0xffff,clipboard:&board);precondition(n.value=="Pla.pdf");_=n.press(0xff57,clipboard:&board);_=n.press(0xff08,clipboard:&board);precondition(n.value=="Pla.pd")
+    _=n.press(0xff50,clipboard:&board);_=n.press(0xff08,clipboard:&board);_=n.press(0xff53,clipboard:&board);precondition(n.value=="Pla.pd" && n.caret==1)
+    var g=NameEntry("ae",chosen:0);g.move(1);g.insert("\u{301}");precondition(g.value.count==2 && g.caret==1);g.insert("x");precondition(g.value=="a\u{301}xe")
 }
 print("Questions stay with their window.")
 
@@ -1110,3 +1117,18 @@ do {
     precondition(RichText.decode(markup.text)?.styles.last==2 && !markup.wrapHTML("script"))
     print("TextEdit typing styles, lists, source tags and Undo passed.")
 }
+
+do {
+    // What another program drags in. The name comes from a web page.
+    let png:[UInt8]=[0x89,0x50,0x4e,0x47,13,10],jpg:[UInt8]=[0xff,0xd8,0xff,0xe0]
+    precondition(Arrival("") == nil && Arrival("over x") == nil && Arrival("away 3") == nil)
+    let fox=Arrival("over 3\ntext/html\nimage/png\ntext/uri-list")!,chrome=Arrival("drop 4\napplication/octet-stream;name=\"red.PNG\"\ntext/plain;charset=utf-8")!
+    precondition(fox.number==3 && !fox.dropped && fox.picture && fox.addresses && !fox.text && chrome.dropped && chrome.picture && chrome.text)
+    let paper=Arrival("over 5\napplication/octet-stream;name=a.pdf")!;precondition(paper.file && !paper.picture)
+    let name=Arrival.fileName
+    precondition(name("\"red.png\"",png)=="red.png" && name("../../.bashrc",png)=="bashrc.png" && name("C:\\a\\b.jpeg",jpg)=="b.jpeg")
+    precondition(name("photo.webp",png)=="photo.png" && name("cat.php",jpg)=="cat.php.jpg" && name("",png)=="Picture.png" && name("",[1,2]) == nil)
+    precondition(name("a\u{202e}gnp.exe",[1])=="agnp.exe" && name(String(repeating:"é",count:300)+".png",png)!.utf8.count<=220)
+    precondition(Arrival.address("# x\r\nhttps://me@example.org:80/a?b\r\n")!.host=="example.org:80" && Arrival.address("file:///etc/passwd") == nil)
+}
+print("Drops from other programs get safe names.")

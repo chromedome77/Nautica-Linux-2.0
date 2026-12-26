@@ -771,17 +771,44 @@ final class Renderer {
         return string.reduce(0) {$0+advance($1,size,font)}
     }
     /// Keep both ends of a filename without splitting a character.
-    func fittedMiddle(_ text:String,_ width:Int,_ size:Int,face:Typeface = .regular)->String {
+    func fittedMiddle(_ text:String,_ width:Int,_ size:Int,face:Typeface = .regular,tail:Int=1)->String {
         guard measure(text,size,face:face)>width else {return text}
-        var room=width-measure("…",size,face:face),rest=text[...],front=true
+        var room=width-measure("…",size,face:face),rest=text[...],turn=0
         guard room>=0 else {return ""}
         while !rest.isEmpty {
+            let front=turn%(tail+1)==0
             room-=advance(front ? rest.first!:rest.last!,size,face)
             if room<0 {break}
             if front {rest.removeFirst()} else {rest.removeLast()}
-            front.toggle()
+            turn+=1
         }
         return String(text[..<rest.startIndex])+"…"+String(text[rest.endIndex...])
+    }
+    /// The gap between two characters that is next to this place.
+    func column(_ text:String,_ x:Int,_ size:Int)->Int {
+        var left=0
+        for (i,c) in text.enumerated() {
+            let w=advance(c,size,.regular)
+            if x<left+w/2 {return i}
+            left+=w
+        }
+        return text.count
+    }
+    /// A file name under its icon, as on a Mac: two lines, and what is too long loses its middle, so that the end can be read.
+    func nameLines(_ text:String,_ width:Int,_ size:Int,face:Typeface = .regular)->[String] {
+        guard measure(text,size,face:face)>width else {return [text]}
+        var room=width,fits=text.startIndex
+        while fits<text.endIndex {
+            room-=advance(text[fits],size,face)
+            if room<0 {break}
+            fits=text.index(after:fits)
+        }
+        // After a space or a dash, unless that leaves the first line half empty.
+        var cut=fits
+        while cut>text.startIndex,![" ","-","_"].contains(text[text.index(before:cut)]) {cut=text.index(before:cut)}
+        if text.distance(from:text.startIndex,to:cut)*2<text.distance(from:text.startIndex,to:fits) {cut=fits}
+        if cut==text.startIndex {return [fittedMiddle(text,width,size,face:face)]}
+        return [String(text[..<cut]),fittedMiddle(String(text[cut...]),width,size,face:face,tail:3)]       // the seconds of a screenshot are at the end
     }
     /// The end of a text that is still being typed.
     func fittedEnd(_ string:String,_ width:Int,_ size:Int)->String {
@@ -944,7 +971,7 @@ extension Renderer {
             transform(start..<stream.count,b,v.bounds,v.alpha)
             shown[id]=v.bounds
             if !v.done {dirty()}
-            if !isOutsideTile(id) {layers[id]=WindowLayer(box:b,zoomed:expanded.contains(id),items:original,dockID:appID(id),motion:nil)}
+            if !isOutsideTile(id) {layers[id]=WindowLayer(box:b,zoomed:filled(id),items:original,dockID:appID(id),motion:nil)}
         }
         drawing="";pointerX=px;pointerY=py;page=oldPage;maxScroll=0
         textAreas.removeAll(keepingCapacity:true);pictureAreas.removeAll(keepingCapacity:true)
@@ -977,14 +1004,14 @@ extension Renderer {
                                       duration:minimized ? 0.24:0.15,fadeFrom:current?.alpha ?? 1,fadeTo:0)
             departing.append((id,layer))
         }
-        for id in stack {
+        for id in shownStack {
             drawing=id
             maxScroll=0
             let start=stream.count,firstHit=hits.count
             drawWindow(id);windowQuestion(id,from:firstHit)
             defer {collectPanes(id,since:start,from:24)}
             guard animate,let b=windowBox(id),b.w>0,b.h>0 else {continue}
-            let zoomed=expanded.contains(id),old=layers[id]
+            let zoomed=filled(id),old=layers[id]
             let bounds=b.vector
             var motion=old?.motion
             if old==nil {

@@ -412,7 +412,7 @@ func networkSheet() {
     if creation != nil {creationSheet();return}
     if !review.isEmpty {networkConfirm();return}
     guard let model=draft else {return}
-    let parent=expanded.contains("settings") ? DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide):(frames["settings"] ?? full)
+    let parent=(windowBox("settings") ?? full)
     let layout=NetworkLayout(parent.h>=451 && parent.w>=708 ? parent:full),s=model.source
     let b=layout.bounds,left=layout.sidebar,foot=layout.footer
     shadow(b,12);card(b,12,dark ? panel:0xffffff,stroke);button(b){field="";replaceField=false}

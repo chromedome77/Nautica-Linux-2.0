@@ -57,7 +57,7 @@ var emptyFolder:String {
     if OtherPlace.has(folder) {return otherNote(folder)}
     return unshown[folder].map{$0==1 ? "1 item here has a name that can’t be used":"\($0) items here have names that can’t be used"} ?? "No items"
 }
-var fileAreas=[(Box,String)]()
+var fileAreas=[(Box,String,String)]()        // with their window
 var shownKeys=[String](),fileColumns=1
 var fileGroup="None",fileSort="Name",contextFolder=""
 var quickKey="",quickRows=[String](),quickScroll=0,quickMax=0
@@ -234,7 +234,7 @@ func fileAction(_ label:String,_ key:String) {
         return
     }
     switch label {
-    case "Rename…":renameFile(paths[0])
+    case "Rename":beginRename(fileKey(paths[0]))
     case "Duplicate":duplicateFiles(paths)
     case "Cut":copyFiles(paths,cut:true)
     case "Put Back":putBack(paths)

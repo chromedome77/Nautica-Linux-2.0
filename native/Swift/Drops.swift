@@ -27,6 +27,7 @@ private func words(_ drag:FileDrag)->String? {
 /// What a window of an app does with it.
 func windowDrop(_ id:String,_ drag:FileDrag)->DropArea? {
     guard !drag.fixed,let frame=windowBox(id) else {return nil}
+    if let v=drag.visitor,appID(id) != "preview" {return visitorDrag(v,appID(id)).flatMap{windowDrop(id,$0)}}
     func whole(_ take:@escaping ()->Void)->DropArea {DropArea(box:frame.inset(2),folder:"",radius:Metric.windowRadius-2,window:id,tab:nil,take:{openPage(id);take()})}
     switch appID(id) {
     case "textedit" where drag.text.isEmpty:
@@ -45,7 +46,9 @@ func windowDrop(_ id:String,_ drag:FileDrag)->DropArea? {
         return whole{if !terminalPaste(text) {complain("The Terminal can’t take this now.")}}
     case "assistant":
         return drag.text.isEmpty && texts(drag).isEmpty ? nil:whole{assistantTake(words(drag) ?? "")}
-    case "preview":return photo(drag).map{path in whole{previewFile(path)}}
+    case "preview":
+        if drag.visitor?.picture==true {return whole{}}
+        return photo(drag).map{path in whole{previewFile(path)}}
     default:return nil
     }
 }
@@ -53,6 +56,7 @@ func windowDrop(_ id:String,_ drag:FileDrag)->DropArea? {
 func dockDrop(_ drag:FileDrag)->DropArea? {
     guard !drag.fixed,let (box,id)=dockItems.last(where:{$0.0.has(pointerX,pointerY)}) else {return nil}
     let take:()->Void
+    if let v=drag.visitor,id != "preview" {return visitorDrag(v,id).flatMap(dockDrop)}
     switch id {
     case "files" where drag.paths.count==1 && indexByFolder[drag.paths[0]] != nil:take={navigate(drag.paths[0])}
     case "textedit" where !drag.text.isEmpty:take={editDocument();editor.insert(drag.text)}
@@ -66,15 +70,16 @@ func dockDrop(_ drag:FileDrag)->DropArea? {
         }
     case "assistant" where !drag.text.isEmpty || !texts(drag).isEmpty:take={openPage("assistant");assistantTake(words(drag) ?? "")}
     case "terminal" where drag.paths.count==1 && writableFolder(drag.paths[0]):take={newTerminal(at:drag.paths[0])}
+    case "preview" where drag.visitor?.picture==true:take={}
     case "preview" where photo(drag) != nil:take={previewFile(drag.paths[0])}
     default:return nil
     }
-    return DropArea(box:box,folder:"",radius:9,window:"dock",tab:nil,take:take)
+    return DropArea(box:box,folder:"",radius:9,window:"dock",tab:nil,app:id,take:take)
 }
 /// Text that lands on a folder becomes a document, named after its first words.
-func saveClipping(_ text:String,in folder:String) {
-    let first=text.split(whereSeparator:\.isNewline).first.map(String.init) ?? ""
-    let name=first.filter{$0.isLetter || $0.isNumber || $0==" "}.split(separator:" ").prefix(5).joined(separator:" ").prefix(40)
+func saveClipping(_ text:String,in folder:String,name given:String?=nil) {
+    let first=given ?? text.split(whereSeparator:\.isNewline).first.map(String.init) ?? ""
+    let name=first.filter{$0.isLetter || $0.isNumber || $0==" " || (given != nil && ".-".contains($0))}.split(separator:" ").prefix(5).joined(separator:" ").prefix(40)
     let path=folder+"/"+volume.unused((name.isEmpty ? "Text":String(name))+".txt",in:folder)
     if volume.save(text,at:path) {newFile(path,"Drop")} else {complain("The text can’t be saved here.")}
 }

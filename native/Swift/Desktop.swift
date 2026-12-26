@@ -5,7 +5,7 @@ var desktopAreas=[(Box,String)]()
 func desktopIcons() {
     if prefs["desktop_icons"]=="0" { return }
     let size=max(32,min(128,Int(prefs["desktop_icon_size"] ?? "") ?? 64))
-    let cell=max(104,size+40), pitch=size+40
+    let cell=max(104,size+40), pitch=size+52
     let perColumn=max(1,(height-Metric.barHeight-110)/pitch)
     let items=desktopItems()
     desktopRows=items.map{$0.0};desktopPerColumn=perColumn
@@ -23,13 +23,11 @@ func desktopIcons() {
         if chosen {gpu.rect(Box(x-size/2-6,b.y,size+12,size+10),0,9,0.28)}
         itemIcon(key,icon,x,y,size)
         tagDots(key,right:x+size/2,y:y-size/2+7)
-        let label=gpu.fitted(name,cell-6,12,face:.medium)
-        if chosen {
-            let w=gpu.measure(label,12,face:.medium)+10
-            gpu.rect(Box(x-w/2,y+size/2+8,w,17),tint,5)
-        } else {gpu.text(label,x,y+size/2+18,12,0,center:true,alpha:0.75,face:.medium)}
-        gpu.text(label,x,y+size/2+17,12,0xffffff,center:true,face:.medium)
+        if !renameField(key,Box(x-cell/2+3,y+size/2+7,cell-6,20),12,grows:true) {
+            nameLabel(gpu.nameLines(name,cell-6,12,face:.medium),x,y+size/2+17,12,center:true,chosen:chosen,face:.medium,shadow:true)
+        }
     }
+    drawWideField()
 }
 func dock() {
     let gap=Metric.dockGap, pad=Metric.dockPad, floor=Metric.dockFloor
@@ -46,7 +44,7 @@ func dock() {
     let start=(Double(width)-rest)/2
     let now=frame_time()
     let near=(dockBox.has(pointerX,pointerY) || (pointerY>=height-3 && pointerY<height && abs(pointerX-width/2)<Int(rest/2))) && overlay.isEmpty && pending==nil
-    let visibility:Double = !autoHide || near || overlay=="downloads" || overlay=="dockItem" ? 1:0
+    let visibility:Double = !hidesDock || near || overlay=="downloads" || overlay=="dockItem" ? 1:0
     let target:Double=near && magnify && movedIcon==nil && !on("reduceMotion") && !on("lowPower") ? 1:0
     let dt=lastFrame==0 ? 0.016 : min(0.033,now-lastFrame)
     lastFrame=now
@@ -137,9 +135,15 @@ func timeLabel()->String {
     if !date.isEmpty { fmt=date.joined(separator:" ")+"  "+fmt }
     return String(cString:clock_text(fmt))
 }
+/// The menus of what is in front.
+var menuTitles:[String] {
+    let front = outsideFront != nil ? outsideFront!.name:frontID=="files" ? "Finder" : app(frontID).name
+    let ownView=isEditor(page) || ["activity","imagecapture","iconpreview","math"].contains(page)
+    return outsideFront != nil ? [front,"Window","Help"]:windowless ? [front,barApp=="terminal" ? "Shell":"File","Window","Help"]:isSticky(page) ? [front,"File","Edit","Font","Color","Window","Help"]:page=="preview" ? [front,"File","Edit","View","Photo","Window","Help"]:isTerminal(page) ? [front,"Shell","Edit","View","Window","Help"]:front=="Finder" ? ["Finder","File","Edit","View","Go","Window","Help"]:isEditor(page) ? [front,"File","Edit","Format","View","Window","Help"]:ownView ? [front,"File","Edit","View","Window","Help"]:[front,"File","Edit","Window","Help"]
+}
 func topBar() {
     let bar=Box(0,0,width,Metric.barHeight)
-    if barBackground {
+    if barBackground || fullPage != nil {
         gpu.frost(bar,0)
         gpu.rect(bar,gpu.lightTop ? 0xffffff:0,0,0.15)
         gpu.rect(Box(0,bar.h-1,width,1),0,0,0.12)
@@ -148,9 +152,7 @@ func topBar() {
     button(logo){ popup("system") }
     if overlay=="system" { gpu.rect(logo,barInk,5,gpu.lightTop ? 0.1:0.2) }
     drawLogo(27,15,barInk)
-    let front = outsideFront != nil ? outsideFront!.name:frontID=="files" ? "Finder" : app(frontID).name
-    let ownView=isEditor(page) || ["activity","imagecapture","iconpreview","math"].contains(page)
-    let labels = outsideFront != nil ? [front,"Window","Help"]:windowless ? [front,barApp=="terminal" ? "Shell":"File","Window","Help"]:isSticky(page) ? [front,"File","Edit","Font","Color","Window","Help"]:page=="preview" ? [front,"File","Edit","View","Photo","Window","Help"]:isTerminal(page) ? [front,"Shell","Edit","View","Window","Help"]:front=="Finder" ? ["Finder","File","Edit","View","Go","Window","Help"]:isEditor(page) ? [front,"File","Edit","Format","View","Window","Help"]:ownView ? [front,"File","Edit","View","Window","Help"]:[front,"File","Edit","Window","Help"]
+    let labels=menuTitles
     var x=logo.right
     for (i,label) in labels.enumerated() {
         let font:Typeface=i==0 ? .bold:.medium
@@ -304,7 +306,7 @@ func drawOverlay() {
     case "Edit" where page=="recorder":drawMenu(current,recorderEditMenu());return
     case "File" where page=="recorder":drawMenu(current,recorderFileMenu());return
     case "File" where !isEditor(page) && frontID != "files":rows=["Close"]
-    case "File": rows=isEditor(page) ? ["New","Open…","-","Close","Save","Save As…"]:["New Finder Window","New Folder","New Tab","New Document","-","Open","Get Info","Rename…","Duplicate","Quick Look","-","Add to Sidebar","-","Move to Trash","Empty Trash…","-","Close Tab","Close Window"]
+    case "File": rows=isEditor(page) ? ["New","Open…","-","Close","Save","Save As…"]:["New Finder Window","New Folder","New Tab","New Document","-","Open","Get Info","Rename","Duplicate","Quick Look","-","Add to Sidebar","-","Move to Trash","Empty Trash…","-","Close Tab","Close Window"]
     case "item":drawMenu(current,fileMenu(chosenItem,contextFolder),minimum:chosenItem.isEmpty ? 201:204);return
     case "sidebarRow":drawMenu(current,sidebarRowMenu(),minimum:180);return
     case "sidebarAdd":drawMenu(current,sidebarAddMenu(),minimum:180);return
@@ -322,7 +324,7 @@ func drawOverlay() {
     case "Shell":drawMenu(current,shellMenu());return
     case "Edit" where isTerminal(page):drawMenu(current,terminalMenu());return
     case "View" where isTerminal(page):drawMenu(current,terminalViewMenu());return
-    case "Edit" where (page=="files" || page.isEmpty) && !searchTyping:drawMenu(current,finderEditMenu()+[clipboardItem,.divider,symbolsItem]);return
+    case "Edit" where (isFinder(page) || page.isEmpty) && !searchTyping:drawMenu(current,finderEditMenu()+[clipboardItem,.divider,symbolsItem]);return
     case "Edit","contextEdit":rows=editRows
     case "View": rows=isEditor(page) ? ["Larger","Smaller","Actual Size"]:!page.isEmpty && app(page).name != "Finder" ? ["Light","Dark","-","Show Desktop"]:["as Icons","as List","as Columns","as Gallery","-","Show View Options",showPreview ? "Hide Preview":"Show Preview","Customize Toolbar…","-","Light","Dark","-","Show Desktop"]
     case "Go": rows=["Documents","Desktop","Downloads","Home","Pictures","Applications","Utilities","Non-Native Apps","-","Go to Folder…","Connect to Server…","-","Linux Desktop…"]
@@ -339,6 +341,7 @@ func drawOverlay() {
         entries += [.divider,MenuItem("Writing Tools",children:writingItems())]
     }
     if current=="Edit" || current=="contextEdit" {entries += [clipboardItem,.divider,symbolsItem]}
+    if current=="View" && !page.isEmpty || current=="Window" && !["View"].contains(where:menuTitles.contains) {entries += [.divider,fullScreenItem()]}
     drawMenu(current,entries)
 }
 func activateMenu(_ menu:String,_ label:String) {
@@ -393,16 +396,17 @@ func activateMenu(_ menu:String,_ label:String) {
     case "Go to Folder…":folderPrompt()
     case "Show View Options":popup("options")
     case "Customize Toolbar…":popup("toolbar")
-    case "Show Preview","Hide Preview":showPreview.toggle();openPage("files")
+    case "Show Preview","Hide Preview":showPreview.toggle();openPage(finderID)
     case "Get Info":inspect(chosenItem)
     case "Add to Sidebar":addToSidebar()
-    case "Open","Quick Look","Rename…","Duplicate","Move to Trash":fileAction(label,chosenItem)
+    case "Open","Quick Look","Rename","Duplicate","Move to Trash":fileAction(label,chosenItem)
     case "Empty Trash…":emptyTrash()
     case "New":editDocument()
     case "Open…":openEditorPanel()
     case "Save":saveEditor()
     case "Save As…":saveEditor(as:true)
-    case "New Finder Window","Home":navigate("home")
+    case "New Finder Window":newFinderWindow()
+    case "Home":navigate("home")
     case "Force Quit…":quitApp(frontID)
     case "Bring All to Front":activateApp(frontID)
     case "Close Window","Close":closePage(page)

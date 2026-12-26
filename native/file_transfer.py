@@ -1,12 +1,14 @@
 """Finder exports. Paths stay relative until a Wayland recipient asks for a representation."""
 from contextlib import ExitStack
 import os
+from pathlib import Path
 import select
 import socket
 import subprocess
 import tempfile
 import time
 import threading
+from urllib.parse import unquote, urlsplit
 
 from gi.repository import Gio, GLib
 from variants_service import Place, Problem, OWN, LEVELS
@@ -59,6 +61,31 @@ class Exports:
             if portal:
                 return self.register(fds)
             return "".join(p.as_uri()+"\r\n" for p in paths).encode()
+
+    def arrive(self, uris):
+        """The names in Native of files that another program drags here. One that isn't within reach refuses them all."""
+        names = []
+        for line in uris.splitlines():
+            if not line or line[0] == "#":
+                continue
+            url = urlsplit(line)
+            if url.scheme != "file" or url.netloc not in ("", "localhost"):
+                raise ValueError
+            path = Path(unquote(url.path, errors="strict"))
+            if path.is_relative_to(self.own.root):
+                name = str(path.relative_to(self.own.root))
+            elif self.sharing:
+                self.sharing.shared()
+                name = "Pacific-Hybrid/"+str(path.relative_to(self.sharing.other.root))
+            else:
+                raise ValueError
+            os.close(self.item(name)[1])
+            if any(ord(c)<32 for c in name):
+                raise ValueError
+            names.append(name)
+        if not names or len(names) > MAX_FILES:
+            raise ValueError
+        return "\t".join(names).encode()
 
     def connection(self):
         with self.lock:
@@ -147,9 +174,10 @@ class Exports:
                 with client:
                     client.settimeout(1)
                     packet = client.recv(4097)
-                    if packet[:1] not in (b"p", b"u") or len(packet)>4096:
+                    if packet[:1] not in (b"p", b"u", b"i") or len(packet)>4096:
                         continue
-                    result = self.offer(packet[1:].decode().split("\t"), packet[0]==ord("p"))
+                    text = packet[1:].decode()
+                    result = self.arrive(text) if packet[0]==ord("i") else self.offer(text.split("\t"), packet[0]==ord("p"))
                     if len(result)<=65536:
                         client.sendall(result)
             except (OSError, Problem, ValueError, GLib.Error):

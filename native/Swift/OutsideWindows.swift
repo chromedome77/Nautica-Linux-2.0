@@ -41,7 +41,7 @@ func outsideMenu(_ menu:String)->[MenuItem]? {
         return [MenuItem("Hide "+name,"⌘H"){hideApp(front.owner)},MenuItem("Hide Others","⌥⌘H"){hideOthers();show(front.number)},
                 MenuItem("Show All",enabled:somethingHidden,action:showAllApps),.divider,MenuItem("Quit "+name,"⌘Q"){quitApp(front.owner)}]
     case "Window":
-        let rows:[MenuItem]=[MenuItem("Minimize","⌘M"){tellOutside("hide",[front.number])},MenuItem("Zoom"){tellOutside("zoom",[front.number])},
+        let rows:[MenuItem]=[MenuItem("Minimize","⌘M"){tellOutside("hide",[front.number])},MenuItem("Zoom"){tellOutside("zoom",[front.number])},fullScreenItem(),
                              MenuItem("Close Window"){tellOutside("close",[front.number])},.divider,MenuItem("Show All Windows","F3"){showOverview("overview")},.divider]
         return rows+mine.map{w in MenuItem(gpu.fitted(w.title.isEmpty ? w.name:w.title,240,13),checked:w.number==front.number){show(w.number)}}
     default:return nil
@@ -71,7 +71,7 @@ private var returning=false
 private var hiddenOutside=Set<Int>()
 var outsideHidden:Bool {!hiddenOutside.isEmpty}
 /// All of them are named in one request, as the helper does one after the other.
-private func tellOutside(_ what:String,_ numbers:[Int]) {
+func tellOutside(_ what:String,_ numbers:[Int]) {
     guard !numbers.isEmpty else {return}
     if what=="show" {hiddenOutside.subtract(numbers)}
     frontChosen();returning=false

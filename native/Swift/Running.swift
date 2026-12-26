@@ -41,6 +41,7 @@ func appFocused(_ id:String) {
     }
 }
 private func toFront(_ id:String) {
+    if isFinder(id) {showFinder(id)}
     page=id
     if let active=editors[id] {editor=active}
     focusedSticky(id)
@@ -192,6 +193,7 @@ func appShortcut(_ key:Int32)->Bool {
     if command {
         switch key {
         case 104:if option {hideOthers()} else {hideApp(frontID)};return true
+        case 102 where held&4 != 0 && !option && !shift:if page.isEmpty {beep()} else {toggleFull(page)};return true
         case 113 where shift:if option {leaveAtOnce()} else {select(exitItem)};return true
         case 113:quitApp(frontID);return true
         case 119 where option:closeAll();return true
@@ -260,7 +262,7 @@ func appMenu()->[MenuItem] {
     var rows=[MenuItem("About "+name){ask(name,"This app is part of Nautica OS Native.",icon:app(id).icon,["OK"]){_,_ in}},.divider,
               MenuItem("Settings…","⌘,"){activateMenu("front","Settings…")},.divider]
     if id=="files" {rows += [MenuItem("Empty Trash…","⇧⌘⌫",enabled:trashFull,action:emptyTrash),.divider]}
-    rows += [MenuItem("Hide "+name,"⌘H",enabled:id != "files" || stack.contains("files")){hideApp(id)},MenuItem("Hide Others","⌥⌘H",enabled:others,action:hideOthers),
+    rows += [MenuItem("Hide "+name,"⌘H",enabled:id != "files" || stack.contains(where:isFinder)){hideApp(id)},MenuItem("Hide Others","⌥⌘H",enabled:others,action:hideOthers),
              MenuItem("Show All",enabled:somethingHidden,action:showAllApps)]
     if id != "files" {rows += [.divider,MenuItem("Quit "+name,"⌘Q"){quitApp(id)}]}
     return rows

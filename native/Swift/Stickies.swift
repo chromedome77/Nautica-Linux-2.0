@@ -154,7 +154,7 @@ func isSticky(_ id:String)->Bool {id.hasPrefix("sticky-")}
 func isText(_ id:String)->Bool {isEditor(id) || isSticky(id)}
 func windowTitle(_ id:String)->String {
     if let s=stickies[id] {return s.note.title.isEmpty ? "New Note":gpu.fitted(s.note.title,240,13)}
-    if id=="files" {return folder=="home" ? user:NativeVolume.name(folder)}
+    if isFinder(id) {let place=finderFolder(id);return place=="home" ? user:NativeVolume.name(place)}
     return editors[id]?.title ?? (isTerminal(id) ? terminalTitle(id):app(id).name)
 }
 private func restoreStickies()->Bool {

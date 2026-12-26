@@ -50,10 +50,12 @@ func menuKey(_ key:Int32)->Bool {
 }
 
 func windowBox(_ id:String)->Box? {
-    expanded.contains(id) ? DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide):frames[id]
+    // One that has the screen is nowhere while another window is in front.
+    if isFull(id) {return showingOverview ? full:id==fullPage ? full.offset(0,barDrop):nil}
+    return expanded.contains(id) ? DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide):frames[id]
 }
 func menuMaterial(_ b:Box,_ radius:Int,child:Bool=false)->MenuColors {
-    let covered=child || stack.contains { id in
+    let covered=child || shownStack.contains { id in
         guard let box=windowBox(id)?.intersection(b) else {return false}
         return box.w>0 && box.h>0
     } || (dockBox.intersection(b).w>0 && dockBox.intersection(b).h>0)

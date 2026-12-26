@@ -337,7 +337,7 @@ func wifiKey(_ key:Int32,_ code:Int32,_ command:Bool) {
 }
 func drawWifiSheet() {
     button(full){dismissNetwork()}
-    let area=expanded.contains("settings") || page != "settings" ? full:frames["settings"] ?? full
+    let area=filled("settings") || page != "settings" ? full:frames["settings"] ?? full
     if case .join(let point)?=wifiSheet {joinSheet(area,point)} else {advancedSheet(area)}
 }
 private func joinSheet(_ area:Box,_ point:AccessPoint?) {

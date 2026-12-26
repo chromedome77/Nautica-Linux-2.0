@@ -220,7 +220,7 @@ final class FinderSheet {
         }
         if k==0xff54 || k==0xff52 {move(k==0xff54 ? 1:-1);return}
         if field=="name" {
-            _=filename.press(k,code,command:cmd,clipboard:&pasteboard)
+            _=filename.press(k,code,command:cmd,shift:shift_pressed() != 0,clipboard:&pasteboard)
             model.unselect();model.name=filename.value;return
         }
         if field.isEmpty {
@@ -231,7 +231,7 @@ final class FinderSheet {
             if cmd || code<32 {return}
             field="search"
         }
-        _=search.press(k,code,command:cmd,clipboard:&pasteboard)
+        _=search.press(k,code,command:cmd,shift:shift_pressed() != 0,clipboard:&pasteboard)
         model.query=search.value;offset=0
     }
     func input(_ type:Int32,_ a:Int32,_ b:Int32)->Bool {
@@ -274,14 +274,8 @@ final class FinderSheet {
         card(r,6,colors.field.rgb,colors.keyline.rgb)
         button(r){self.field=id}
         if id=="search" {symbol("search",r.x+15,r.cy,15)}
-        let value=gpu.fittedEnd(text.value,r.w-left-10,13)
-        if value.isEmpty && id=="search" {gpu.text("Search",r.x+left,r.cy,13,muted)}
-        let w=gpu.measure(value,13)
-        if active {
-            if text.selected && !value.isEmpty {gpu.rect(Box(r.x+left,r.y+4,w,r.h-8),tint,2,0.35)}
-            else {gpu.rect(Box(r.x+left+w,r.y+4,1,r.h-8),tint)}
-        }
-        gpu.text(value,r.x+left,r.cy,13,ink)
+        if text.value.isEmpty && id=="search" {gpu.text("Search",r.x+left,r.cy,13,muted)}
+        drawEntry(text,r.child(left-3,2,r.w-left-4,r.h-4),13,active:active)
     }
     private func sidebar(_ b:Box) {
         gpu.paint(b,colors.f_side)

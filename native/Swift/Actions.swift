@@ -60,7 +60,7 @@ func dockMenu()->[String] {
     if id=="trash" {return rows+["-","Empty Trash…"]}
     if id=="stickies" {rows += ["New Note","-"]}
     if id=="terminal" {rows += ["New Window","-"]}
-    if id=="files" {rows += ["New Tab","-","Go to Folder…","Connect to Server…","-"]}
+    if id=="files" {rows += ["New Finder Window","New Tab","-","Go to Folder…","Connect to Server…","-"]}
     if pins.contains(id) {
         if id != "files" && id != "launcher" {rows.append("Remove from Dock")}
     } else {rows.append("Keep in Dock")}
@@ -85,6 +85,7 @@ func dockAction(_ row:String) {
     case "Show All Windows":activateApp(id);showOverview("overviewApp")
     case "Hide":hideApp(id)
     case "Quit":quitApp(id)
+    case "New Finder Window":newFinderWindow()
     case "New Tab":newTab(folder)
     case "Go to Folder…":folderPrompt()
     case "Connect to Server…":serverDialog()
@@ -132,7 +133,7 @@ func shortcut(_ key:Int32)->Bool {
         case 48:editor.edit("Actual Size")
         default:return false
         }
-    } else if page=="files" || page.isEmpty {
+    } else if isFinder(page) || page.isEmpty {
         let destination=page.isEmpty ? "Desktop":targetFolder
         let option=terminal_modifiers()&2 != 0
         // ⇧⌘ and a letter goes to a folder, as in the menu Go.
@@ -142,7 +143,7 @@ func shortcut(_ key:Int32)->Bool {
         case 103 where !shift:return true
         case 116 where terminal_modifiers()&12==12:addToSidebar()
         case 116:newTab(folder)
-        case 119:if page=="files" {closeTab()}
+        case 119:if isFinder(page) {closeTab()}
         case 107:serverDialog()
         case _ where fileShortcut(key,shift):break
         case 105:inspect(chosenItem.isEmpty ? (page.isEmpty ? "Desktop":folderKey(folder)):chosenItem)
@@ -151,7 +152,8 @@ func shortcut(_ key:Int32)->Bool {
         case 91:folderStep(-1)
         case 93:folderStep(1)
         case 0xff52:navigate(ancestors().dropLast().last ?? "home")
-        case 110:if shift {newFolder(destination)} else if option {editDocument(in:destination)} else {navigate("home")}
+        case 110:if shift {newFolder(destination)} else if option {editDocument(in:destination)} else {newFinderWindow()}
+        case 0xff54:openFiles(chosenKeys)
         case 111:if chosenKeys.isEmpty {navigate("Documents")} else {openFiles(chosenKeys)}
         case 49...52:setView(Int(key)-49)
         case 121:if canPreview(chosenItem) {quickLook(chosenItem)}
@@ -169,8 +171,8 @@ func disabledAction(_ menu:String,_ row:String)->Bool {
     if row=="Lock Screen" {return !canLock}
     if row=="Empty Trash…" {return !trashFull}
     if menu=="dockItem" || menu=="item" || menu=="recent" {return false}
-    if page.isEmpty && ["Minimize","Zoom","Close Window","Close"].contains(row) {return true}
-    if row=="Close Tab" {return page != "files"}
+    if (page.isEmpty || isFull(page) && ["Minimize","Zoom"].contains(row)) && ["Minimize","Zoom","Close Window","Close"].contains(row) {return true}
+    if row=="Close Tab" {return !isFinder(page)}
     if row=="Force Quit…" {return frontID=="files"}
     if row=="Bring All to Front" {return menuWindows().isEmpty}
     if menu=="Edit" {
@@ -188,7 +190,7 @@ func disabledAction(_ menu:String,_ row:String)->Bool {
     if row=="Recent Items" {return recentKeys.isEmpty}
     if row=="Add to Sidebar" {return sidebarCandidates().isEmpty}
     if row=="Open" {return chosenKeys.isEmpty}
-    if row=="Rename…" {return filePaths(chosenKeys).count != 1}
+    if row=="Rename" {return filePaths(chosenKeys).count != 1}
     if row=="Duplicate" || row=="Move to Trash" {return !filePaths(chosenKeys).contains{!$0.hasPrefix("Trash/")}}
     if row=="Quick Look" {return !canPreview(chosenItem)}
     return false

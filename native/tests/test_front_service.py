@@ -83,8 +83,8 @@ class Service(TestCase):
         session.seat_settings(self.run)
         self.service(b"app\n")
         made = ET.parse(self.run/"labwc/rc.xml")
-        self.assertEqual({k.get("key") for k in made.iter("otherbind")}, {"W-h", "W-A-h", "W-q", "F3", "F11"})
-        self.assertFalse({"W-h", "W-A-h", "W-q", "F3", "F11"} & {k.get("key") for k in made.iter("keybind")})
+        self.assertEqual({k.get("key") for k in made.iter("otherbind")}, {"W-h", "W-A-h", "W-q", "W-C-f", "F3", "F11"})
+        self.assertFalse({"W-h", "W-A-h", "W-q", "W-C-f", "F3", "F11"} & {k.get("key") for k in made.iter("keybind")})
         for n, (key, word) in enumerate((("W-h", "hide\tnative"), ("W-A-h", "hideothers\tnative"), ("W-q", "quit\tnative"),
                                          ("F3", "overview\tapp"), ("F11", "desktop\tnative")), 1):
             self.assertEqual(self.press(key, "otherbind"), f"{word}\t{n}\n")
@@ -167,6 +167,9 @@ class Window:
     def zoom(self):
         self.done.append("zoom")
 
+    def full(self):
+        self.done.append("full")
+
 
 class Outside(TestCase):
     """The windows of other apps, for the Dock and the overview."""
@@ -247,7 +250,8 @@ class Outside(TestCase):
         self.assertEqual((self.qemu.done, self.fox.done, self.native.done), (["activate"], ["close"], ["activate"]))
         self.outside.act("hide", [2, 9, 1])
         self.outside.act("zoom", [1])
-        self.assertEqual((self.qemu.done, self.fox.done), (["activate", "hide", "zoom"], ["close", "hide"]))
+        self.outside.act("full", [1])
+        self.assertEqual((self.qemu.done, self.fox.done), (["activate", "hide", "zoom", "full"], ["close", "hide"]))
 
     def test_pictures_are_gone_afterwards(self):
         self.rows()

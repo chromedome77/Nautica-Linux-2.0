@@ -74,7 +74,7 @@ func customTools(_ b:Box,_ title:String) {
     gpu.text(gpu.fitted(title,88,13),b.right-94,mid,13,ink,true)
 }
 func customizeToolbar() {
-    let finder=expanded.contains("files") ? DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide):frames["files"]
+    let finder=windowBox(finderID)
     let layout=ToolbarLayout(in:full,parent:finder),box=layout.bounds
     shadow(box,11);card(box,11,panel,stroke);button(box){}
     gpu.text("Drag your favorite items into the toolbar…",box.x+30,box.y+27,13,ink)

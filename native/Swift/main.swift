@@ -219,7 +219,7 @@ func popup(_ name:String,_ x:Int=8,_ y:Int=30) {
     dirty()
 }
 func focus(_ id:String) {
-    outsideLeft()
+    endRename();outsideLeft()
     appFocused(id)
     stack.removeAll{$0==id}; stashed.removeAll{$0==id}
     forgetAside(id)
@@ -234,12 +234,15 @@ func focus(_ id:String) {
         raisePanes()
     }
     // The desktop and Finder never share what is chosen.
-    if (id.isEmpty || id=="files") && id != selectionHome {selectionHome=id;selectedItem=""}
+    if isFinder(id) {showFinder(id)}
+    if (id.isEmpty || isFinder(id)) && id != selectionHome {selectionHome=id;selectedItem=""}
     page=id
     if let active=editors[id] {editor=active}
     focusedSticky(id)
 }
 func openPage(_ id:String) {
+    // Finder means its last window, unless this very one is open.
+    if id=="files",finderID != id,!stack.contains(id),!stashed.contains(id) {openPage(finderID);return}
     if id=="stickies" {openStickies();return}
     if id=="screenshot" {openCaptureBar();return}
     if id=="terminal" {if let front=frontTerminal {openPage(front)} else {newTerminal()};return}
@@ -250,7 +253,7 @@ func openPage(_ id:String) {
     if id=="care" {healthCheck()}
     if id=="iconpreview" {beginIconPreview()}
     overlay=""; clearInput(); focus(id)
-    if id=="files" {selectedItem=""}
+    if isFinder(id) {selectedItem=""}
     dirty()
 }
 func closePage(_ id:String,_ minimize:Bool=false) {
@@ -272,6 +275,8 @@ func closePage(_ id:String,_ minimize:Bool=false) {
         editors[id]=nil
         editor=Editor()
     }
+    if minimize && isFull(id) {beep();return}        // as on a Mac, it leaves the full screen first
+    leaveFull(id)
     if !minimize {stashed.removeAll{$0==id}}
     forgetAside(id)
 
@@ -281,6 +286,7 @@ func closePage(_ id:String,_ minimize:Bool=false) {
     if id=="settings" {firewallNavigation("");networkNavigation("")}
     // An app with a single window opens it again where it was.
     if !minimize { if app != id || id=="preview" {frames[id]=nil; customSize[id]=nil; placed.remove(id); expanded.remove(id)}; if id=="settings" {revealedPane=""} }
+    if !minimize && isFinder(id) {finderClosed(id)}
     overlay=""; clearInput(); dirty()
     windowLeft(app,wasFront:wasFront,minimized:minimize)
 }
@@ -350,6 +356,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
         else if a==32 || a==0xff1b {overlay=""}
         dirty();return
     }
+    if renameKey(a,b,false) {return}
     if overviewKey(a) {return}
     if calculatorKey(a,b) {return}
     if activityKey(a) {return}
@@ -374,7 +381,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if page=="iconpreview" && overlay.isEmpty && iconPreviewKey(a) {return}
     if page=="pictures" && overlay.isEmpty && a==0xff0d,let i=pickedPhoto {choosePaper(i);return}
     let search=overlay=="launcher" || overlay=="spotlight"
-    if !search && !searchTyping && overlay.isEmpty && page=="files" {
+    if !search && !searchTyping && overlay.isEmpty && isFinder(page) {
         if a==32 && canPreview(chosenItem) {quickLook(chosenItem);return}
         if (0xff51...0xff54).contains(a) && !shownKeys.isEmpty {
             let delta=a==0xff51 ? -1:a==0xff53 ? 1:a==0xff52 ? -fileColumns:fileColumns
@@ -398,7 +405,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     }
     if !search && !searchTyping {
         if a==0xff54 { shift(1) } else if a==0xff52 { shift(-1) }
-        else if a==0xff0d && !chosenKeys.isEmpty { openFiles(chosenKeys) }
+        else if a==0xff0d && chosenKeys.count==1 {beginRename(chosenKeys[0])}      // ⌘O and ⌘↓ open, as on a Mac
         return
     }
     switch a {
@@ -473,13 +480,14 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
             placed.insert(drag.id)
             frames[drag.id]=DesktopLayout.constrained(r,to:DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide))
             dirty()
-        } else if old != hitIndex() || was || dockBox.has(x,y) || y>=height-3 || (autoHide && showDock) { dirty() }
+        } else if old != hitIndex() || was || dockBox.has(x,y) || y>=height-3 || (hidesDock && showDock) || (fullPage != nil && (y<=0 || barDrop>0)) { dirty() }
     case 2:
         pointerDown=true
         pointerX=x; pointerY=y
+        if renameClick(x,y) {return}
         if let index=hitIndex() {
             let hit=hits[index],order=stack
-            if !hit.window.isEmpty && page != hit.window { focus(hit.window); clearInput() }
+            if !hit.window.isEmpty && page != hit.window {let kept=keptScroll(hit.window);focus(hit.window);clearInput();if let kept=kept {scroll=kept}}
             else if !hit.window.isEmpty && overlay.isEmpty {outsideLeft();raisePanes()}
             hit.action(); holdBack(hit.window,order); dirty()
         } else if alerting || pending != nil {beep()}
@@ -502,12 +510,12 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if overlay=="launcher" && pending==nil {shift(a>0 ? 1:-1);return}
         if !overlay.isEmpty {return}
         if pending==nil {
-            let frame=expanded.contains(page) ? DesktopLayout.workArea(full,dock:dockSize,hidden:autoHide):frames[page]
+            let frame=windowBox(page)
             if page=="widgets",let r=frame,pointerX>=r.x+GalleryPreview.sidebar {
                 let preview=GalleryPreview(r,galleryWidget,previewZoom,density:gpu.scale,panX:panX,panY:panY)
                 panY=max(0,min(preview.overflowY,preview.panY+(a>0 ? 48:-48)))
                 dirty()
-            } else if page=="files",let r=frame,pointerX<r.x+finderWidth {
+            } else if isFinder(page),let r=frame,pointerX<r.x+finderWidth {
                 sideOffset=min(maxSideOffset,max(0,sideOffset+(a>0 ? 56:-56)));dirty()
             } else if page=="report",let r=frame,pointerX<r.x+DesktopLayout.sidebar("report") {
                 reportOffset=max(0,min(reportLimit,reportOffset+(a>0 ? 42:-42)));dirty()
@@ -523,6 +531,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if overlay=="server" {serverKey(a,b,true);return}
         if asking && overlay.isEmpty && !questionPasses(a) {questionKey(a,b,command:true);return}
         guard pending==nil else { return }
+        if renameKey(a,b,true) {return}
         if appShortcut(a) {return}
         if isTerminal(page) && overlay.isEmpty && terminalShortcut(a,b) {return}
         if queryShortcut(a) || shortcut(a) {return}
@@ -594,7 +603,7 @@ func draw() {
 private func drawDesktop() {
     // The window went away by itself, for example because the program in it ended.
     for id in questions.keys where !id.isEmpty && !stack.contains(id) && !stashed.contains(id) {questions[id]=nil}
-    activityTick();applicationTick();assistantTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick();networkTick()
+    activityTick();applicationTick();assistantTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick();networkTick();arrivalTick()
     readConditions()
     collectStickies();keepDrafts()
     let previous=gpu.wallpaperID
@@ -611,13 +620,13 @@ private func drawDesktop() {
         drawing=""
         button(full) { focus(""); clearInput(); startMarquee(finder:false) }
         systemNavigation();hardwareNavigation()
-        if !showingOverview {desktopIcons()}
+        if !showingOverview && fullPage==nil {desktopIcons()}
         maxScroll=0
         if showingOverview {gpu.drawOverview()} else {gpu.drawWindows()}
         windowsDrawn=gpu.drawn
         dock()
         gpu.rememberDock()
-        topBar()
+        if stepBar() {topBar()}
         // The capture tools lie over the windows and the bar, under their own menus.
         drawCapture()
         if !overlay.isEmpty {drawOverlay()}

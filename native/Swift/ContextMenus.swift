@@ -41,7 +41,7 @@ private func pasteItem(_ place:String)->MenuItem {
     MenuItem(pasteTitle,"⌘V",enabled:writableFolder(place) && (!fileClip.paths.isEmpty || canPasteMedia || !pasteboard.isEmpty)){pasteFiles(place)}
 }
 private func openIn(_ place:String)->[MenuItem] {
-    [MenuItem("Finder"){navigate(place)},MenuItem("New Tab"){newTab(place)}]
+    [MenuItem("Finder"){navigate(place)},MenuItem("New Window"){newFinderWindow(place)},MenuItem("New Tab"){newTab(place)}]
 }
 /// A Terminal window that begins in this folder.
 func terminalItem(_ place:String)->MenuItem {MenuItem("New Terminal at Folder",enabled:writableFolder(place)){newTerminal(at:place)}}
@@ -92,7 +92,7 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
     if local && !path.hasPrefix("Trash/") {rows += [.divider,operation("Move to Trash","⌘⌫")]}
     rows += [.divider,operation("Get Info","⌘I")]
     if local {
-        rows.append(operation("Rename…"))
+        rows.append(operation("Rename"))
         rows.append(operation("Duplicate","⌘D"))
         if !path.hasPrefix("Desktop/") {rows.append(operation("Move to Desktop"))}
         if NativeVolume.parent(path) != "Documents" {rows.append(operation("Move to Documents"))}
@@ -130,7 +130,7 @@ private func severalMenu(_ key:String,_ keys:[String])->[MenuItem] {
 }
 func contextClick(_ x:Int,_ y:Int) {
     guard y>=Metric.barHeight && (overlay.isEmpty || overlay==currentMenuName) else {return}
-    pointerX=x;pointerY=y
+    pointerX=x;pointerY=y;endRename()
     func show(_ name:String) {overlay="";popup(name,x+1,y+1)}
     // Several chosen items stay chosen when the click is on one of them.
     func contextChoose(_ areas:[(Box,String)]) {
@@ -141,12 +141,12 @@ func contextClick(_ x:Int,_ y:Int) {
         dockTarget=item.1;show("dockItem");return
     }
     if dockBox.has(x,y) && y>=height-Metric.dockFloor-dockHeight {show("dockBar");return}
-    if let id=stack.reversed().first(where:{windowBox($0)?.has(x,y)==true}),let frame=windowBox(id) {
-        if id != page {focus(id);clearInput()}
-        if id=="files" {
+    if let id=shownStack.reversed().first(where:{windowBox($0)?.has(x,y)==true}),let frame=windowBox(id) {
+        if id != page {let kept=keptScroll(id);focus(id);clearInput();if let kept=kept {scroll=kept}}
+        if isFinder(id) {
             if y<frame.y+Metric.titleUnified {show("tools");return}
             if x<frame.x+finderWidth {show(sidebarContext(x,y));return}
-            contextChoose(fileAreas)
+            contextChoose(fileAreas.filter{$0.2==id}.map{($0.0,$0.1)})
             contextFolder=folder;show("item")
         } else if isEditor(id) {show("contextEdit")}
         else if isSticky(id) {show("sticky")}

@@ -91,7 +91,7 @@ class Lock(unittest.TestCase):
         made = ET.parse(session.seat_settings(self.run)/"rc.xml")
         starts = made.findall(".//action[@name='Execute']")
         self.assertEqual(starts[0].get("command"), f"/usr/bin/python3 -I {HERE}/lock_service.py lock")
-        self.assertEqual(len(starts), 17)           # the others are Spotlight's, the app switcher's, those for hiding and quitting, for logging out and for screenshots, see test_front_service.py
+        self.assertEqual(len(starts), 18)           # the others are Spotlight's, the app switcher's, those for hiding and quitting, for logging out and for screenshots, see test_front_service.py
         shared = ET.parse(HERE/"labwc/rc.xml")
         self.assertEqual(len(made.findall(".//keybind")), len(shared.findall(".//keybind"))+12)
         self.assertFalse(shared.findall(".//action[@name='Execute']"))

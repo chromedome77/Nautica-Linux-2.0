@@ -66,29 +66,49 @@ public struct QuestionLayout {
 /// One line of text in a form. The whole text begins selected, so that typing replaces it.
 public struct NameEntry {
     public enum Step {case typing,accept,cancel}
-    public var value:String,selected=true,error=""
+    public private(set) var value:String,error=""
+    /// The cursor, and where a selection began, counted in characters.
+    public private(set) var caret:Int,anchor:Int
     public static let limit=215
-    public init(_ value:String) {self.value=value}
+    /// All is chosen, or only as many characters at the start.
+    public init(_ value:String,chosen:Int?=nil) {self.value=value;anchor=0;caret=min(value.count,max(0,chosen ?? value.count))}
+    public var range:Range<Int> {min(caret,anchor)..<max(caret,anchor)}
+    /// Everything is chosen. False puts the cursor at the end.
+    public var selected:Bool {
+        get {range==0..<value.count}
+        set {caret=value.count;anchor=newValue ? 0:caret}
+    }
+    public mutating func fail(_ text:String) {selected=false;error=text}
+    public mutating func move(_ to:Int,extend:Bool=false) {caret=min(value.count,max(0,to));if !extend {anchor=caret}}
+    private mutating func remove(_ r:Range<Int>) {
+        value.removeSubrange(value.index(value.startIndex,offsetBy:r.lowerBound)..<value.index(value.startIndex,offsetBy:r.upperBound))
+        move(r.lowerBound)
+    }
     public mutating func insert(_ text:String) {
-        if selected {value=""}
-        selected=false;error=""
-        if value.utf8.count+text.utf8.count<=Self.limit && !text.contains(where:{$0.isNewline || $0=="\t"}) {value+=text}
+        remove(range);error=""
+        guard value.utf8.count+text.utf8.count<=Self.limit && !text.contains(where:{$0.isNewline || $0=="\t"}) else {return}
+        // An accent joins the character before it, so the end is counted again.
+        let rest=value.count-caret
+        value.insert(contentsOf:text,at:value.index(value.startIndex,offsetBy:caret));move(value.count-rest)
     }
     /// Keys are X11 key names, `code` is the character. ⌘. cancels like Escape.
-    public mutating func press(_ key:Int32,_ code:Int32=0,command:Bool=false,clipboard:inout String)->Step {
+    public mutating func press(_ key:Int32,_ code:Int32=0,command:Bool=false,shift:Bool=false,clipboard:inout String)->Step {
         switch key {
         case 0xff1b,46 where command:return .cancel
         case 0xff0d:return .accept
         case 97 where command:selected=true
         case 99 where command,120 where command:
-            guard !value.isEmpty else {break}
-            clipboard=value
-            if key==120 {value="";selected=false}
+            guard !range.isEmpty else {break}
+            let start=value.index(value.startIndex,offsetBy:range.lowerBound)
+            clipboard=String(value[start..<value.index(start,offsetBy:range.count)])
+            if key==120 {remove(range)}
         case 118 where command:insert(clipboard)
-        case 0xff08:
-            if selected {value=""} else if !value.isEmpty {value.removeLast()}
-            selected=false
-        case 0xff51,0xff53:selected=false
+        case 0xff08:remove(!range.isEmpty ? range:command ? 0..<caret:max(0,caret-1)..<caret)
+        case 0xffff:remove(range.isEmpty ? caret..<min(value.count,caret+1):range)
+        case 0xff51 where !command:move(range.isEmpty || shift ? caret-1:range.lowerBound,extend:shift)
+        case 0xff53 where !command:move(range.isEmpty || shift ? caret+1:range.upperBound,extend:shift)
+        case 0xff51,0xff52,0xff50:move(0,extend:shift)
+        case 0xff53,0xff54,0xff57:move(value.count,extend:shift)
         default:
             guard !command,code>=32,code != 127,let c=Unicode.Scalar(UInt32(code)) else {return .typing}
             insert(String(c))
