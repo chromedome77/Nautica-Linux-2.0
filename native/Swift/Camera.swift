@@ -248,18 +248,6 @@ private func badge(_ x:Int,_ y:Int,_ radius:Int,_ color:Int,_ glyph:String) {
     gpu.rect(Box(x-radius,y-radius,2*radius,2*radius),color,radius)
     symbol(glyph,x,y,16,0xffffff)
 }
-/// Long names keep their start and their end.
-private func middle(_ text:String,_ width:Int,_ size:Int)->String {
-    guard gpu.measure(text,size)>width else {return text}
-    let c=Array(text)
-    var keep=c.count-1
-    while keep>2 {
-        let short=String(c[..<((keep+1)/2)])+"…"+String(c[(c.count-keep/2)...])
-        if gpu.measure(short,size)<=width {return short}
-        keep-=1
-    }
-    return "…"
-}
 private func grid(_ l:CameraLayout) {
     let size=photoSize
     gpu.clipped(l.pane) {
@@ -279,7 +267,7 @@ private func grid(_ l:CameraLayout) {
                 if list.files[n].saved {badge(cell.right-14,cell.bottom-14,9,0x26ad57,"fine-tick")}
                 caption=list.files[n].name
             }
-            gpu.text(middle(caption,size,12),cell.cx,cell.bottom+12,12,ink,center:true)
+            gpu.text(gpu.fittedMiddle(caption,size,12),cell.cx,cell.bottom+12,12,ink,center:true)
             button(cells.last!.0){press(n)}
         }
     }
@@ -296,7 +284,7 @@ private func table(_ l:CameraLayout) {
             if on {gpu.rect(row,tint)}
             _=picture(n,l.listPhoto(row))
             let color=on ? 0xffffff:ink
-            gpu.text(middle(file.name,xs[1]-row.x-76,13),row.x+60,row.cy,13,color)
+            gpu.text(gpu.fittedMiddle(file.name,xs[1]-row.x-76,13),row.x+60,row.cy,13,color)
             for (x,value) in zip(xs.dropFirst(),[file.kind,file.date,CameraList.amount(file.bytes),file.saved ? "Imported":""]) {
                 gpu.text(value,x,row.cy,13,color,limit:180)
             }
@@ -571,17 +559,13 @@ private func folderSheet() {
 private func peekPanel() {
     guard list.files.indices.contains(peeked) else {overlay="";return}
     let w=min(width-62,920),h=min(height-78,656),b=Box((width-w)/2,(height-h)/2,w,h),file=path(peeked,2048)
-    shadow(b,19);gpu.frost(b,19);gpu.paint(b,colors.menu,19);button(b){}
-    gpu.rect(b.child(14,13,16,16),muted,8)
-    gpu.text("×",b.x+22,b.y+21,14,panel,center:true)
-    button(b.child(8,7,29,29)){overlay=""}
-    gpu.text(gpu.fitted(list.files[peeked].name,w-120,14),b.x+54,b.y+21,14,ink,true)
-    let area=b.child(6,42,b.w-12,b.h-48)
-    if !gpu.photo(file,filling:area) {
+    shadow(b,DiminutiveTitleBar.corner);button(b){}
+    let area=DiminutiveTitleBar.draw(b,list.files[peeked].name,close:{overlay=""},background:colors.pane)
+    if !gpu.photo(file,filling:area,corner:DiminutiveTitleBar.inner) {
         // The small preview holds the place until the sharp one is there.
         if let (pw,ph)=gpu.photoSize(path(peeked)),pw>0 {
             let r=min(Double(area.w)/Double(pw),Double(area.h)/Double(ph)),a=Int(Double(pw)*r),c=Int(Double(ph)*r)
-            gpu.photo(path(peeked),Box(area.cx-a/2,area.cy-c/2,a,c),14,1)
+            gpu.photo(path(peeked),Box(area.cx-a/2,area.cy-c/2,a,c),DiminutiveTitleBar.inner,1)
         } else {gpu.text("Reading photo…",area.cx,area.cy,13,muted,center:true)}
     } else if access(file,R_OK)==0,gpu.photoSize(path(peeked)).map({$0.0==0}) ?? false {
         gpu.text("No preview for this file.",area.cx,area.cy,13,muted,center:true)
