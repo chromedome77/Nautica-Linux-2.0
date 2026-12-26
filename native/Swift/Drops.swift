@@ -37,8 +37,11 @@ func windowDrop(_ id:String,_ drag:FileDrag)->DropArea? {
             target.receive(drag,words(drag) ?? "",at:at,same:drag.from==id)
         }
     case "terminal":
-        guard let text=drag.text.isEmpty ? terminalFilePaths(drag.paths):drag.text else {return nil}
-        return whole{if !terminalPaste(text) {complain("The Terminal can’t take this now.")}}
+        guard !drag.text.isEmpty || terminalFilePaths(drag.paths) != nil else {return nil}
+        return whole{
+            let pasted=drag.text.isEmpty ? terminalPasteFiles(drag.paths):terminalPaste(drag.text)
+            if !pasted {complain("The Terminal can’t take this now.")}
+        }
     case "assistant":
         if !drag.paths.isEmpty {return whole{attachAI(drag.paths)}}
         return drag.text.isEmpty ? nil:whole{assistantTake(drag.text)}

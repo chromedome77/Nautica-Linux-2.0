@@ -21,6 +21,33 @@ public enum DockIcons {
     }
 }
 
+/// Measure from the resting slots. The zoomed plate can extend over an unrelated window.
+public struct DockZoom {
+    public private(set) var item:Int?
+    public private(set) var extra=0
+    private var amount=0.0
+    public init() {}
+    @discardableResult public mutating func update(axis:Int,depth:Int,plate:Int,size:Int,divider:Int,count:Int,limit:Int,dt:Double)->Bool {
+        let step=size+Metric.dockGap,split=divider*step
+        let along=axis<split ? axis:axis-Metric.dockDivider
+        let slot=along/step+(axis<split ? 0:1)
+        var goal=0.0
+        if limit>0,axis>=0,axis<split || axis>=split+Metric.dockDivider,slot<count,
+           depth>=0,depth<plate+(slot==item ? extra:0) {
+            // Ease through the seam so adjacent icons never share the magnification.
+            let offset=along%step
+            let t=min(1,Double(min(offset,step-offset))*4/Double(step))
+            goal=Double(limit)*t*t*(3-2*t)
+            if item != slot {item=slot;amount=0}
+        }
+        let delta=Double(max(extra,limit))*dt*7
+        amount+=max(-delta,min(delta,goal-amount))
+        extra=Int(amount.rounded())
+        if extra==0 && goal==0 {item=nil;amount=0}
+        return amount != goal
+    }
+}
+
 public enum StackSort:String,CaseIterable,Codable {
     case added="Date Added",modified="Date Modified",name="Name",kind="Kind",size="Size"
 }

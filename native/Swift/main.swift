@@ -49,7 +49,7 @@ var lastClick=0.0, history=[String]()
 var pane="about", group="", sidebarScroll=0, paneHistory=["general"]
 var dockSize=52, magnify=true, autoHide=false, barBackground=true
 var dockShown=1.0
-var dockBox=Box(0,0,0,0), scaleUp=0.0, lastFrame=0.0, showDock=true
+var dockBox=Box(0,0,0,0), showDock=true
 var colors:Palette { Palette(dark:dark) }
 var ink:Int { colors.text.rgb }
 var muted:Int { colors.secondaryText(contrast:on("contrast")).rgb }

@@ -100,7 +100,9 @@ class Sessions:
             shell, master = spawn_pty(Path.home(), *([folder_of(Path.home(), words)] if words else []))
             self.shells.append(shell)
             try:
-                socket.send_fds(client, [b"pty"], [master])
+                # A pasted image needs a literal path in the PTY's namespace.
+                root = Path.home()/".local/share/pacific-native"
+                socket.send_fds(client, [b"pty\0", os.fsencode(root)], [master])
             finally:
                 os.close(master)
         else:

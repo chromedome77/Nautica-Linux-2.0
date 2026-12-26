@@ -110,14 +110,15 @@ class Terminal(unittest.TestCase):
             with left,right:
                 left.send(b"shell")
                 session.handle(right)
-                data,fds,_,_=socket.recv_fds(left,32,1)
+                data,fds,_,_=socket.recv_fds(left,4096,1)
                 for fd in fds: os.close(fd)
                 return data
         with patch.dict(os.environ,HOME=str(self.home)),patch("terminal_service.spawn_pty",shell):
-            self.assertEqual({ask() for _ in range(16)},{b"pty"})
+            pty=b"pty\0"+os.fsencode(self.home/".local/share/pacific-native")
+            self.assertEqual({ask() for _ in range(16)},{pty})
             self.assertEqual(ask(),b"full")
             made[4].poll=lambda:0
-            self.assertEqual(ask(),b"pty")
+            self.assertEqual(ask(),pty)
         self.assertEqual((len(made),len(session.shells)),(17,16))
 
     def test_a_folder_from_finder(self):

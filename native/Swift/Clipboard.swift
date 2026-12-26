@@ -47,16 +47,22 @@ func updateCopiedFiles(_ change:(String)->String?) {
     let old=fileClip,paths=old.paths.compactMap(change)
     if paths != old.paths {copyFiles(paths,cut:old.cut,followingMove:true)}
 }
-var canPasteMedia:Bool {board.types.contains(picturePath) || board.types.contains(audioPath)}
-func pasteMedia(_ place:String) {
+var canPastePicture:Bool {board.types.contains(picturePath)}
+var canPasteMedia:Bool {canPastePicture || board.types.contains(audioPath)}
+func loadClipboardMedia(_ take:@escaping (String)->Void) {
     let revision=board.changeCount,owner=page
-    board.loadData(forType:board.types.contains(picturePath) ? picturePath:audioPath){bytes in
-        guard revision==board.changeCount,page==owner,writableFolder(place) else {return}
+    board.loadData(forType:canPastePicture ? picturePath:audioPath){bytes in
+        guard revision==board.changeCount,page==owner else {return}
         guard let bytes,let path=String(validating:bytes,as:UTF8.self),NativeVolume.parent(path)=="Clipboard",
               NativeVolume.valid(NativeVolume.name(path)),volume.exists(path) else {
             complain("The copied media is no longer available.");return
         }
-        transfer([path],to:place,move:false)
+        take(path)
+    }
+}
+func pasteMedia(_ place:String) {
+    loadClipboardMedia {path in
+        if writableFolder(place) {transfer([path],to:place,move:false)}
     }
 }
 

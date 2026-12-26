@@ -574,7 +574,7 @@ class Controller:
         self.desktop.put(live)
 
     def picture(self, data, suffix=".png"):
-        """Only a Finder paste creates a private staging file."""
+        """Create a private staging file when Finder or Terminal requests a path."""
         (self.data/FOLDER).mkdir(mode=0o700, exist_ok=True)
         folder = self.own.open(FOLDER)
         name = time.strftime("Pasted %Y-%m-%d %H.%M.%S ")+secrets.token_hex(4)+suffix

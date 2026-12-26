@@ -1,19 +1,24 @@
 import Glibc
 
 /// Native file drops and clipboard pastes insert shell arguments without a final newline.
-public func terminalFilePaths(_ paths:[String])->String? {
+public func terminalFilePaths(_ paths:[String],imageRoot:String?=nil)->String? {
     guard !paths.isEmpty else {return nil}
+    let picture=paths.count==1 && NativeVolume.image(paths[0]) ? imageRoot:nil
+    if let picture {
+        guard picture.hasPrefix("/"),picture.utf8.allSatisfy({$0>=32 && $0 != 127}) else {return nil}
+    }
     var text=""
     for path in paths {
         let parts=path.split(separator:"/",omittingEmptySubsequences:false).map(String.init)
         guard let root=parts.first,NativeVolume.roots.contains(root) || (root=="Clipboard" && parts.count==2),
               parts.allSatisfy(NativeVolume.valid) else {return nil}
-        text+="~/.local/share/pacific-native/"
-        for scalar in path.unicodeScalars {
+        if picture==nil {text+="~/.local/share/pacific-native/"}
+        let argument=picture.map{$0+"/"+path} ?? path
+        for scalar in argument.unicodeScalars {
             if scalar.isASCII && !scalar.properties.isAlphabetic && !"/._-+,:@%0123456789".unicodeScalars.contains(scalar) {text+="\\"}
             text.unicodeScalars.append(scalar)
         }
-        text+=" "
+        if picture==nil {text+=" "}
     }
     return text
 }

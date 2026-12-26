@@ -116,7 +116,6 @@ public enum Metric {
   public static func dockDepth(_ size:Int)->Int {size+2*dockPad+dockMarker}
   public static let dockLabel = 38
   public static let dockGrow = 1.62
-  public static let dockReach = 2.6
   public static let aboutWidth = 456
   public static let aboutHeight = 582
   public static let aboutInset = 27

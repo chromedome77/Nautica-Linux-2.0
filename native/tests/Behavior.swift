@@ -497,6 +497,31 @@ precondition(Favorites.slot(y:110,rows:sideRows,into:false)==0 && Favorites.slot
 precondition(DockIcons.slot(x:5,centers:[20,80,140],fixed:1)==1 && DockIcons.slot(x:90,centers:[20,80,140])==2 && DockIcons.slot(x:900,centers:[20,80])==2)
 precondition(DockIcons.placed(["a","b","c"],"c",at:1)==["a","c","b"] && DockIcons.placed(["a","b"],"b",at:nil)==["a"] && DockIcons.placed(["a"],"z",at:9)==["a","z"])
 precondition(DockIcons.bounce(0.31,open:true)==1 && DockIcons.bounce(0.7,open:true)==nil && DockIcons.bounce(0.7,open:false) != nil && DockIcons.bounce(12,open:false)==nil)
+do {
+    var zoom=DockZoom()
+    func hover(_ along:Int,_ depth:Int=30,_ dt:Double=0.2) {
+        zoom.update(axis:along,depth:depth,plate:67,size:52,divider:7,count:10,limit:32,dt:dt)
+    }
+    let text=5*54+27,browser=text+54
+    hover(browser)
+    precondition(zoom.item==6 && zoom.extra==32)
+    hover(browser,84)
+    precondition(zoom.item==6 && zoom.extra==32)
+    hover(text,84,0.02)
+    precondition(zoom.item==6 && zoom.extra>0 && zoom.extra<32)
+    hover(text,84)
+    precondition(zoom.item==nil && zoom.extra==0)
+    hover(text)
+    precondition(zoom.item==5 && zoom.extra==32)
+    for axis in [-1,6*54,7*54+6,9*54+12] {
+        hover(axis)
+        precondition(zoom.extra==0)
+    }
+    hover(7*54+12+27)
+    precondition(zoom.item==8 && zoom.extra==32)
+    hover(text,-1)
+    precondition(zoom.item==nil && zoom.extra==0)
+}
 let overDock=MenuLayout.overDock(center:640,top:640,width:200,heights:[22,11,22])
 let dockMenuFrame=MenuLayout(screen:menuScreen,x:overDock.x,y:overDock.y,width:200,heights:[22,11,22]).frame
 precondition(dockMenuFrame.cx==640 && dockMenuFrame.bottom==634)
@@ -925,6 +950,10 @@ do {
     precondition(terminalFilePaths([shot])=="~/.local/share/pacific-native/Screenshots/Screenshot\\ 2026-12-26\\ at\\ 3.03.38\\ PM.png ")
     precondition(terminalFilePaths(["Desktop/a'b;$(x)","Documents/é"])=="~/.local/share/pacific-native/Desktop/a\\'b\\;\\$\\(x\\) ~/.local/share/pacific-native/Documents/é ")
     precondition(terminalFilePaths(["Clipboard/Screen shot.png"])=="~/.local/share/pacific-native/Clipboard/Screen\\ shot.png ")
+    precondition(terminalFilePaths(["Clipboard/Screen shot.png"],imageRoot:"/tmp/Test Files")=="/tmp/Test\\ Files/Clipboard/Screen\\ shot.png")
+    precondition(terminalFilePaths(["Pictures/test.JPG"],imageRoot:"~/Desktop")==nil)
+    precondition(terminalFilePaths([shot],imageRoot:"/bad\nroot")==nil)
+    precondition(terminalFilePaths(["Desktop/file.txt"],imageRoot:"/tmp")=="~/.local/share/pacific-native/Desktop/file.txt ")
     for invalid in ["Desktop/../file","Screenshots/line\nbreak","Pacific-Hybrid/Desktop/a","/tmp/a","Desktop//file"] {
         precondition(terminalFilePaths([shot,invalid])==nil)
     }

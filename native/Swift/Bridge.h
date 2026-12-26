@@ -51,6 +51,7 @@ int terminal_busy(void);
 const char *terminal_link(int row,int col);
 const char *terminal_title(void);
 const char *terminal_program(void);
+const char *terminal_files(void);
 void terminal_say(const char *text);
 void terminal_clear(void);
 void terminal_close(void);

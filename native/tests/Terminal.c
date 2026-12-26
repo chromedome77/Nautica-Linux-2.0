@@ -48,7 +48,8 @@ int main(void) {
     cur=sessions[0]=calloc(1,sizeof(Session));
     cur->master=-1;cur->rows=30;cur->cols=100;cur->request=pair[0];
     screen_for(cur);
-    struct iovec vec={.iov_base="pty",.iov_len=3};
+    char packet[]="pty\0/tmp/Test Files";
+    struct iovec vec={.iov_base=packet,.iov_len=sizeof packet-1};
     union {struct cmsghdr header;char bytes[CMSG_SPACE(sizeof(int))];} buf={0};
     struct msghdr msg={.msg_iov=&vec,.msg_iovlen=1,.msg_control=&buf,.msg_controllen=sizeof(buf)};
     struct cmsghdr *header=CMSG_FIRSTHDR(&msg);
@@ -56,9 +57,9 @@ int main(void) {
     header->cmsg_level=SOL_SOCKET;
     header->cmsg_type=SCM_RIGHTS;
     memcpy(CMSG_DATA(header),&pty,sizeof(int));
-    assert(sendmsg(pair[1],&msg,0)==3);
+    assert(sendmsg(pair[1],&msg,0)==sizeof packet-1);
     reply(0);
-    assert(started==1 && terminal_running());
+    assert(started==1 && terminal_running() && !strcmp(terminal_files(),"/tmp/Test Files"));
     terminal_size(24,109);
     struct winsize size;
     assert(!ioctl(slave,TIOCGWINSZ,&size) && size.ws_row==24 && size.ws_col==109);

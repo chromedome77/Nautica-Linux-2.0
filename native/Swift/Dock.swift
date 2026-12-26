@@ -2,7 +2,7 @@ import PacificNativeKit
 import Glibc
 
 var dockEdge=DockEdge.preferred(nil)
-private var fittedSize:Int?
+private var fittedSize:Int?,zoom=DockZoom(),lastFrame=0.0
 var desktopWork:Box {DesktopLayout.workArea(full,dock:min(fittedSize ?? dockSize,dockSize),hidden:autoHide,edge:dockEdge)}
 var folderStrip=Box(0,0,0,0)
 
@@ -21,47 +21,38 @@ func dock() {
     if size != fittedSize {fittedSize=size;dirty()}
     let plate=Metric.dockDepth(size)
     dockHeight=plate
-    let rest=Double((size+gap)*(ids.count-1)+divider)
-    let start=Double(top)+(Double(span)-rest)/2
+    let rest=(size+gap)*(ids.count-1)+divider
+    let start=top+(span-rest)/2
     let now=frame_time()
-    let near=(dockBox.has(pointerX,pointerY) || (edge.distance(pointerX,pointerY,in:full)<=3 && abs(axis-top-span/2)<Int(rest/2))) && overlay.isEmpty && pending==nil
+    let depth=edge.distance(pointerX,pointerY,in:full)
+    let near=full.has(pointerX,pointerY) && (dockBox.has(pointerX,pointerY) || (depth<=3 && abs(axis-top-span/2)<rest/2)) && overlay.isEmpty && pending==nil
     let visibility:Double = !hidesDock || near || overDockChooser(pointerX,pointerY) || ["downloads","dockItem","dockBar"].contains(overlay) ? 1:0
-    let target:Double=near && magnify && movedIcon==nil && !on("reduceMotion") && !on("lowPower") ? 1:0
+    let enabled=magnify && movedIcon==nil && !on("reduceMotion") && !on("lowPower")
     let dt=lastFrame==0 ? 0.016:min(0.033,now-lastFrame)
     lastFrame=now
-    scaleUp=scaleUp<target ? min(target,scaleUp+dt*7):max(target,scaleUp-dt*6)
     dockShown=dockShown<visibility ? min(visibility,dockShown+dt*5):max(visibility,dockShown-dt*4)
     showDock=dockShown>0
-    if scaleUp != target || dockShown != visibility {dirty()}
+    if dockShown != visibility {dirty()}
     let inset=floor-Int(pow(1-dockShown,3)*Double(plate+floor+4))
     let base=inset+pad+Metric.dockMarker
-    let at=min(start+rest,max(start,Double(axis)))
-    var cursor=start,left=at,sizes=[Double]()
-    let growth=min(acrylic ? 0.35:Metric.dockGrow-1,max(0,(Double(span-2*pad)-rest)/Double(4*size)))
-    for id in ids {
-        let cell:Double=id=="divider" ? Double(divider):Double(size)
-        let away=min(1,abs(cursor+cell/2-at)/(Metric.dockReach*Double(size+gap)))
-        let wave=pow(cos(away*Double.pi/2),2)
-        let w=cell*(id=="divider" ? 1:1+growth*wave*scaleUp)
-        left-=max(0,min(1,(at-cursor)/(cell+Double(gap))))*(w+Double(gap))
-        sizes.append(w)
-        cursor+=cell+Double(gap)
-    }
     func place(_ u:Int,_ v:Int,_ a:Int,_ d:Int)->Box {edge.box(u,v,a,d,in:full)}
-    let total=Int(sizes.reduce(0,+).rounded())+gap*(ids.count-1)
-    left=max(Double(top+pad),min(left,Double(top+span-pad-total)))
-    let begin=Int(left.rounded()),b=place(begin-pad,inset,total+2*pad,plate)
-    let grow=Int(Double(size)*growth*scaleUp)
+    let limit=min(Int((Double(size)*(acrylic ? 0.35:Metric.dockGrow-1)).rounded()),max(0,(span-rest)/2-pad))
+    if !enabled {zoom=DockZoom()}
+    else if zoom.update(axis:axis-start,depth:near ? depth:-1,plate:inset+plate,size:size,
+                        divider:pins.count+running.count,count:ids.count,limit:limit,dt:dt) {dirty()}
+    let grow=zoom.extra,total=rest+grow
+    let begin=start-(vertical ? 0:grow/2),b=place(begin-pad,inset,total+2*pad,plate)
     dockBox=place(begin-pad,inset-floor,total+2*pad,plate+grow+floor)
     guard showDock else {return}
     let radius=pad+size/4
     dockPlate(b,radius)
     gpu.iconSurface=dockDesign.iconSurface
     defer {gpu.iconSurface=nil}
-    var x=left
+    var x=begin
     for (n,id) in ids.enumerated() {
-        let dim=Int(sizes[n].rounded()),u=Int((x+sizes[n]/2).rounded())
-        x+=sizes[n]+Double(gap)
+        let dim=id=="divider" ? divider:size+(n==zoom.item ? grow:0)
+        let length=dim+(id=="divider" ? 0:gap),u=x+length/2
+        x+=length
         if id=="divider" {
             folderStrip=place(u-5,inset-floor,max(0,begin+total-u+5),plate+grow+floor)
             let grip=place(u-divider/2,inset,divider,plate)
@@ -76,7 +67,7 @@ func dock() {
         let window=minimizedWindow(id),path=dockFolderPath(id)
         let target=id=="launcher" ? launcher:app(window.map(appID) ?? id)
         let name=path.map(NativeVolume.name) ?? (id=="trash" ? "Trash":window.map(windowTitle) ?? target.name)
-        let hit=place(u-dim/2-gap/2,inset-1,dim+gap,dim+plate-size+2)
+        let hit=place(x-length,inset-1,length,dim+plate-size+2)
         let icon=place(u-dim/2,base,dim,dim)
         dockItems.append((hit,id))
         if let path {dropPlace(hit,path,9,window:"dock")}

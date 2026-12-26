@@ -33,6 +33,7 @@ typedef struct {
     int visible, alternate, offset, head, count, busy;
     Links *links;
     struct { int cols; VTermScreenCell *cells; uint32_t *links; } lines[HISTORY];
+    char files[4096];
     char queue[131072], title[256], program[64], mark[80];
     size_t pending;
 } Session;
@@ -184,6 +185,7 @@ void terminal_light(int on) {light=on;}
 int terminal_running(void) {return cur && cur->master>=0;}
 int terminal_busy(void) {return terminal_running() && cur->busy;}
 const char *terminal_title(void) {return cur ? cur->title:"";}
+const char *terminal_files(void) {return cur ? cur->files:"";}
 const char *terminal_program(void) {return cur ? cur->program:"";}
 void terminal_close(void) {
     if (!cur) return;
@@ -255,8 +257,8 @@ void terminal_size(int r,int c) {
     vterm_set_size(cur->term,r,c);
     if (cur->master>=0) ioctl(cur->master,TIOCSWINSZ,&(struct winsize){.ws_row=r,.ws_col=c});
 }
-static int answer(int *from,char data[16]) {
-    struct iovec vec={data,15};
+static int answer(int *from,char *data,size_t capacity) {
+    struct iovec vec={data,capacity-1};
     union { struct cmsghdr header; char bytes[CMSG_SPACE(sizeof(int))]; } control;
     struct msghdr msg={.msg_iov=&vec,.msg_iovlen=1,.msg_control=&control,.msg_controllen=sizeof(control)};
     ssize_t n=recvmsg(*from,&msg,MSG_CMSG_CLOEXEC);
@@ -265,13 +267,15 @@ static int answer(int *from,char data[16]) {
     if (!h || h->cmsg_level!=SOL_SOCKET || h->cmsg_type!=SCM_RIGHTS || h->cmsg_len!=CMSG_LEN(sizeof(int))) return -1;
     int fd;
     memcpy(&fd,CMSG_DATA(h),sizeof fd);
+    if (msg.msg_flags & MSG_TRUNC) {close(fd);return -1;}
     return fd;
 }
 static void reply(int id) {
     Session *t=sessions[id];
-    char data[16]={0};
-    int fd=answer(&t->request,data);
+    char data[4+sizeof t->files]={0};
+    int fd=answer(&t->request,data,sizeof data);
     if (fd>=0 && !strcmp(data,"pty") && isatty(fd) && fcntl(fd,F_SETFL,O_NONBLOCK)==0) {
+        memcpy(t->files,data+4,sizeof t->files);
         t->master=fd;
         ioctl(fd,TIOCSWINSZ,&(struct winsize){.ws_row=t->rows,.ws_col=t->cols});
         input(20,id,1);
@@ -319,7 +323,7 @@ static void serve(int id,struct pollfd *fds) {
 void terminal_dispatch(struct pollfd *fds) {
     if (desktop>=0 && fds[0].fd==desktop && fds[0].revents) {
         char data[16]={0};
-        int fd=answer(&desktop,data);
+        int fd=answer(&desktop,data,sizeof data);
         if (fd>=0) close(fd);
         input(20,-1,!strcmp(data,"started") ? 1:!strcmp(data,"running") ? 2:0);
     }

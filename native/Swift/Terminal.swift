@@ -6,6 +6,7 @@ import PacificNativeKit
 private enum Phase { case starting, running, finished }
 private struct Shell {
     var phase=Phase.starting,command=""
+    let opened=frame_time()
     var grid=Box(0,0,0,0),columns=80,rows=24
     var anchor:Int?,end:Int?
     var selection:ClosedRange<Int>? {
@@ -177,11 +178,25 @@ private func copySelection() {
     }
     pasteboard=result
 }
-private func pasteText() {
+private var codex:Bool {use(page) && String(cString:terminal_program())=="codex"}
+func terminalPasteFiles(_ paths:[String])->Bool {
+    let root=codex ? String(validatingCString:terminal_files()):nil
+    return terminalFilePaths(paths,imageRoot:root).map(terminalPaste) == true
+}
+private func pasteText(preferImage:Bool) {
     clearSelection()
     let paths=fileClip.paths
-    let text=paths.isEmpty ? pasteboard:terminalFilePaths(paths)
-    if text.map(terminalPaste) != true {complain("Paste unavailable or selection too large.")}
+    if !paths.isEmpty {
+        if !terminalPasteFiles(paths) {complain("Terminal couldn’t paste these files.")}
+    } else if canPastePicture && (preferImage || pasteboard.isEmpty) {
+        let opened=shells[page]?.opened,program=codex
+        loadClipboardMedia {path in
+            guard running,shells[page]?.opened==opened,program==codex,overlay.isEmpty,pending==nil else {return}
+            if !terminalPasteFiles([path]) {complain("Terminal couldn’t paste this picture.")}
+        }
+    } else if pasteboard.isEmpty {
+        complain("Copy a screenshot or text first, then paste it into Terminal.")
+    } else if !terminalPaste(pasteboard) {complain("Paste unavailable or selection too large.")}
 }
 func terminalPaste(_ text:String)->Bool {use(page) && terminal_paste(text) != 0}
 private func selectAll() {
@@ -202,7 +217,7 @@ private func fontSize(_ size:Int) {
 }
 private var running:Bool {shells[page]?.phase == .running}
 func terminalMenu()->[MenuItem] {
-    [MenuItem("Copy","⌘C",enabled:shells[page]?.selection != nil,action:copySelection),MenuItem("Paste","⌘V",enabled:running && !pasteboard.isEmpty,action:pasteText),
+    [MenuItem("Copy","⌘C",enabled:shells[page]?.selection != nil,action:copySelection),MenuItem("Paste","⌘V",enabled:running && (!fileClip.paths.isEmpty || canPastePicture || !pasteboard.isEmpty)){pasteText(preferImage:false)},
      MenuItem("Select All","⌘A",action:selectAll),.divider,MenuItem("Clear to Start","⌘K",enabled:running,action:clearScreen),.divider,symbolsItem]
 }
 func shellMenu()->[MenuItem] {
@@ -256,9 +271,11 @@ func terminalKey(_ key:Int32,_ scalar:Int32) {
 func terminalShortcut(_ key:Int32,_ scalar:Int32)->Bool {
     let modifiers=terminal_modifiers()
     let command=modifiers&8 != 0
+    // Bash uses ^V to quote the next character. Codex tries a display clipboard unavailable in this PTY.
+    if key==118 && modifiers==4 && codex {pasteText(preferImage:true);dirty();return true}
     if command || modifiers&1 != 0 {
         if key==99 {copySelection();return true}
-        if key==118 {pasteText();dirty();return true}
+        if key==118 {pasteText(preferImage:false);dirty();return true}
     }
     if command {
         switch key {
