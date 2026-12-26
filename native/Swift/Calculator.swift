@@ -490,9 +490,6 @@ private func graphWindow(_ b:Box) {
     button(Box(x,y-3,w,22)){withSums.toggle();keep()}
     y+=27
     smallButton(Box(x,y,saved.isEmpty ? w:w-84,28),"Save Note as PDF…",primary:true,export)
-    if !saved.isEmpty {smallButton(Box(x+w-76,y,76,28),"Open"){openPaper("local:"+saved)}}
+    if !saved.isEmpty {smallButton(Box(x+w-76,y,76,28),"Open"){openForeign("local:"+saved)}}
     if !saved.isEmpty {gpu.text(gpu.fitted(notice,w,11),x+2,y+39,11,muted)}
 }
-/// A PDF opens in the person's usual program for it, in its own window.
-func isPaper(_ key:String)->Bool {key.hasPrefix("local:") && NativeVolume.paper(key)}
-func openPaper(_ key:String) {applicationRequest("paper",String(key.dropFirst(6)))}

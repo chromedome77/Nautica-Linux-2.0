@@ -81,6 +81,9 @@ func receiveApplications() {
     checking=false
     switch status {
     case "denied":complain("This app couldn’t be opened. It may have been removed.")
+    case "unopened":complain("This file couldn’t be opened.")
+    case "program":complain("This is a program or a script. It isn’t started from Finder.")
+    case "unknown":complain("No app is set up for this kind of file.")
     case "error":complain("The list of apps is unavailable.")
     case "copied":message="Copied. You find it in Non-Native Apps."
     case "removed":message="The copy is in the Trash of your Linux account."

@@ -16,7 +16,7 @@ public struct FileSurvey:Equatable {
     var plain=true
 }
 
-/// What the list hides, such as camera RAW, still belongs to its folder. Everything here therefore
+/// What the list hides, such as names with a dot in front, still belongs to its folder. Everything here therefore
 /// reads the directory itself, and never only what list() shows.
 extension NativeVolume {
     public static let levels=12

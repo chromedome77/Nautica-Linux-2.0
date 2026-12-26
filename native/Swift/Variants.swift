@@ -114,6 +114,7 @@ var otherFolders:[String] {otherShown ? [OtherPlace.name]+homeFolders.map{OtherP
 func otherKind(_ key:String)->String {
     if NativeVolume.image(key) {return "Image"}
     if NativeVolume.document(key) {return "Plain text"}
+    if NativeVolume.paper(key) {return "PDF document"}
     let name=itemTitle(key)
     guard let dot=name.lastIndex(of:"."),dot != name.startIndex,name.distance(from:dot,to:name.endIndex)<8 else {return "Document"}
     return name[name.index(after:dot)...].uppercased()+" file"
@@ -125,7 +126,7 @@ func otherText(_ key:String)->String? {arrived.key==key ? arrived.text:nil}
 func otherPicture(_ key:String)->String? {arrived.key==key && arrived.picture != nil ? lookFolder+arrived.file:nil}
 /// Brings a file here to show it in Quick Look, or to open it.
 func fetchOther(_ key:String,open:Bool) {
-    guard canPreview(key) else {complain("Pacific-Native can’t show this kind of file yet. You can copy it.");return}
+    guard canPreview(key) else {complain("Copy this file to Pacific-Native to open it.");return}
     guard opening.updateValue(open,forKey:key)==nil else {return}
     ask("look\t"+OtherPlace.inner(String(key.dropFirst(6))))
 }
@@ -190,12 +191,7 @@ private func arrive(_ step:String,_ place:String,_ names:[String],_ note:String)
         chosenLater=(place,names)
         if asked.insert(OtherPlace.inner(place)).inserted {ask("list\t"+OtherPlace.inner(place))}
     } else {filesArrived(step,names.map{place+"/"+$0})}
-    // A file of any kind can be copied, also one that Finder doesn't list yet.
-    let unseen=OtherPlace.has(place) ? []:names.filter{name in indexByFolder[place]?.contains{$0.name==name} != true}
     if !note.isEmpty {complain(note)}
-    else if let name=unseen.first {
-        complain(unseen.count==1 ? "“"+gpu.fitted(name,200,13)+"” is copied, but Pacific-Native can’t show this kind of file yet.":"\(unseen.count) copied files are of a kind that Pacific-Native can’t show yet.")
-    }
 }
 func stopOther() {
     guard carrying != nil else {return}

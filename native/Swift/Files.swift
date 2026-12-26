@@ -3,11 +3,16 @@ import Glibc
 
 var itemInfo=[String:(size:String,date:String,bytes:Int,time:Int)]()
 var indexByFolder=[String:[NativeItem]]()
-/// How many files of a folder Native can't show, such as PDFs and videos.
+/// How many items of a folder aren't in its list: names that Native can't use, and more than 1000.
 var unshown=[String:Int]()
+/// The files that Native has no view for, and their kind. They open in the person's usual program, in its own window.
+private var foreign=[String:String]()
+func isForeign(_ key:String)->Bool {foreign[key] != nil}
+func foreignKind(_ key:String)->String? {foreign[key]}
+func openForeign(_ key:String) {applicationRequest("file",String(key.dropFirst(6)))}
 var emptyFolder:String {
     if OtherPlace.has(folder) {return otherNote(folder)}
-    return unshown[folder].map{$0==1 ? "There is 1 file here that Pacific-Native can’t show yet":"There are \($0) files here that Pacific-Native can’t show yet"} ?? "No items"
+    return unshown[folder].map{$0==1 ? "1 item here has a name that can’t be used":"\($0) items here have names that can’t be used"} ?? "No items"
 }
 var fileAreas=[(Box,String)]()
 var shownKeys=[String](),fileColumns=1
@@ -29,7 +34,7 @@ func itemTitle(_ key:String)->String {
 }
 func canPreview(_ key:String)->Bool {
     if isOtherFile(key) {return NativeVolume.image(key) || NativeVolume.document(key)}
-    return imageID(key) != nil || (key.hasPrefix("local:") && !isPaper(key)) || key.hasPrefix("snapshot:")
+    return imageID(key) != nil || (key.hasPrefix("local:") && !isForeign(key)) || key.hasPrefix("snapshot:")
 }
 func documentText(_ key:String)->String? {
     if isOtherFile(key) {return otherText(key)}
@@ -53,7 +58,7 @@ func refreshNativeFiles() {
     let oldPhotos=localPhotos,oldInfo=itemInfo
     localPhotos=[:]
     var queue=NativeVolume.roots
-    indexByFolder=[:];itemInfo=[:];unshown=[:]
+    indexByFolder=[:];itemInfo=[:];unshown=[:];foreign=[:]
     var recent=[(String,Int)](),packages=[(path:String,mark:String)]()
     var index=0
     while index<queue.count && index<240 {
@@ -65,7 +70,12 @@ func refreshNativeFiles() {
         for item in rows {
             let path=name+"/"+item.name
             itemInfo[(item.directory ? "group:":"local:")+path]=fileFacts(item)
-            if item.name.lowercased().hasSuffix(".pax") {packages.append((path,"\(item.bytes) \(item.modified)"))}
+            if !item.shown {
+                let key="local:"+path
+                foreign[key]=item.link ? "Alias":otherKind(key)
+                if !name.hasPrefix("Trash") {recent.append((key,item.modified))}
+            }
+            else if item.name.lowercased().hasSuffix(".pax") {packages.append((path,"\(item.bytes) \(item.modified)"))}
             else if item.directory {queue.append(path)}
             else if NativeVolume.image(item.name) {
                 let k="local:"+path
@@ -134,7 +144,7 @@ func enterFolder(_ key:String) {
     if isOtherFile(key) {fetchOther(key,open:!on("quickText"));return}
     if !isOther(key) {lastOpened[key]=time(nil)}
     if isExtension(key) {openExtension(String(key.dropFirst(6)));return}
-    if isPaper(key) {openPaper(key);return}
+    if isForeign(key) {openForeign(key);return}
     if localPhotos[key] != nil || imageID(key) != nil || (canPreview(key) && on("quickText")) {quickLook(key);return}
     if key.hasPrefix("app:") {
         if let view=apps.first(where:{$0.id==String(key.dropFirst(4))}) { select(view) }
@@ -151,9 +161,13 @@ func openFiles(_ keys:[String]) {
         if key.hasPrefix("group:") {newTab(String(key.dropFirst(6)))}
         else if OtherPlace.has(key) {newTab(key)}
         else if isOtherFile(key) && canPreview(key) {fetchOther(key,open:true)}
-        else if key.hasPrefix("local:") && localPhotos[key]==nil && !isExtension(key) && !isPaper(key) {editDocument(key)}
+        else if key.hasPrefix("local:") && localPhotos[key]==nil && !isExtension(key) && !isForeign(key) {editDocument(key)}
         else if key.hasPrefix("app:") {enterFolder(key)}
     }
+    // One request at a time goes to the host.
+    let rest=keys.filter(isForeign)
+    if let key=rest.first {openForeign(key)}
+    if rest.count>1 {complain("Files for other programs open one at a time.")}
 }
 func fileAction(_ label:String,_ key:String) {
     if label=="Get Info" {inspect(key);return}

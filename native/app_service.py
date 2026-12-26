@@ -33,6 +33,12 @@ class Profile:
 HYBRID = "/usr/lib/pacific-shell/run.py"
 APPS = "/usr/lib/pacific-shell/pacificapps/"
 BOXED = frozenset(("steam",))
+# Opening these would run code, or install it. The window that asks for it is sealed, so it may not choose what runs outside.
+PROGRAMS = frozenset(("application/"+t for t in """x-executable x-pie-executable x-sharedlib x-desktop x-shellscript x-perl x-ruby x-php x-csh x-msdownload
+    x-ms-dos-executable x-dosexec vnd.microsoft.portable-executable x-msi x-bat x-ms-shortcut x-mswinurl java-archive x-java-archive x-java-jnlp-file
+    vnd.appimage x-iso9660-appimage vnd.flatpak vnd.flatpak.ref vnd.flatpak.repo vnd.snap x-rpm vnd.debian.binary-package x-deb""".split())) | {
+    "text/x-shellscript", "text/x-csh", "text/x-perl", "text/x-python", "text/x-python3", "text/x-ruby", "text/x-lua", "text/x-tcl"}
+RUNNERS = frozenset(("local.pacific.RunScript.desktop","wine.desktop"))
 QUICK = 5       # seconds: an app that fails this soon is tried once more with X11
 
 
@@ -303,19 +309,31 @@ class Controller:
         raise_window([*names,title(shared or PROFILES[key])])
         return "shown"
 
-    def paper(self, name):
-        """A PDF of Native's own folders opens in the person's usual program for it, outside of Native, as from any other desktop."""
+    def file(self, name):
+        """A file of Native's own folders that it has no view for opens in the person's usual program, outside of Native, as from any other desktop."""
         root = self.home/".local/share/pacific-native"
         path = root/name
         info = path.lstat()
-        if (os.getenv("PACIFIC_TEST")=="1" or not name.lower().endswith(".pdf") or path.resolve()!=root.resolve()/name
+        if (os.getenv("PACIFIC_TEST")=="1" or path.resolve()!=root.resolve()/name
                 or not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or time.monotonic()<self.next_launch):
             raise PermissionError
         self.next_launch = time.monotonic()+.5
         runtime = os.environ["XDG_RUNTIME_DIR"]
         env = dict(HOME=str(self.home),LANG="C.UTF-8",XDG_RUNTIME_DIR=runtime,WAYLAND_DISPLAY=display(),XDG_SESSION_TYPE="wayland",
                    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/"+str(os.getuid())+"/bus") | shared_apps.surroundings(self.home)
-        self.spawn([trusted("/usr/bin/gio"),"open",str(path)],env,"/")
+        gio = trusted("/usr/bin/gio")
+        def ask(*words):
+            return subprocess.run([gio,*words],env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                                  timeout=5,check=True,text=True).stdout
+        kind = ask("info","-a","standard::content-type",str(path)).rpartition("standard::content-type: ")[2].strip()
+        if not kind or kind in PROGRAMS:
+            return "program" if kind else "unopened"
+        first = ask("mime",kind).partition("\n")[0]
+        if not first.startswith("Default application for "):
+            return "unknown"
+        if first.rpartition(": ")[2].strip() in RUNNERS:
+            return "program"
+        self.spawn([gio,"open",str(path)],env,"/")
         return "refresh"
 
     def close(self):
@@ -378,8 +396,12 @@ class Controller:
                 self.look(icons=True)
                 return self.status("refresh")
             verb,key = packet.decode().split(" ",1)
-            if verb=="paper":
-                return self.status(self.paper(key))
+            if verb=="file":
+                try:
+                    return self.status(self.file(key))
+                except (OSError,ValueError,KeyError,subprocess.SubprocessError):
+                    audit("file_denied")
+                    return self.status("unopened")
             if verb in ("copy","drop"):
                 try:
                     return self.status(self.carry(verb,key))

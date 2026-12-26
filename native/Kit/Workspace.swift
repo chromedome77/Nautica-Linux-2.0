@@ -11,6 +11,9 @@ public struct NativeItem {
     public let directory:Bool
     public let bytes:Int
     public let modified:Int
+    /// Whether Native has a view for it. Everything else is listed all the same, and opens in the person's own program.
+    public var shown=true
+    public var link=false
 }
 
 public final class NativeVolume {
@@ -77,13 +80,13 @@ public final class NativeVolume {
         var meta=stat()
         guard fstatat(fd,name,&meta,AT_SYMLINK_NOFOLLOW)==0 else {return nil}
         let folder=meta.st_mode & S_IFMT == S_IFDIR
-        guard folder || (meta.st_mode & S_IFMT == S_IFREG && meta.st_nlink==1 &&
-                         ((Self.document(name) && meta.st_size<=Self.limit) || (Self.image(name) && meta.st_size<=48*1024*1024) ||
-                          ((name.lowercased().hasSuffix(".pax") || Self.paper(name)) && meta.st_size<=48*1024*1024))) else {return nil}
-        return NativeItem(name:name,directory:folder,bytes:meta.st_size,modified:meta.st_mtim.tv_sec)
+        let shown=folder || (meta.st_mode & S_IFMT == S_IFREG && meta.st_nlink==1 &&
+                             meta.st_size<=(Self.document(name) ? Self.limit:Self.image(name) || name.lowercased().hasSuffix(".pax") ? 48*1024*1024:-1))
+        return NativeItem(name:name,directory:folder,bytes:meta.st_size,modified:meta.st_mtim.tv_sec,shown:shown,link:meta.st_mode & S_IFMT == S_IFLNK)
     }
     public func list(_ path:String)->[NativeItem] {listing(path).items}
-    /// What can be shown, and how many files are in the folder that can't. Files with a dot in front are hidden on purpose.
+    /// Everything in the folder, of any kind. others counts only what has a name that Native can't use, or is beyond the first 1000.
+    /// Files with a dot in front are hidden on purpose.
     public func listing(_ path:String)->(items:[NativeItem],others:Int) {
         let fd=directory(path)
         guard fd>=0 else {return ([],0)}
@@ -150,14 +153,14 @@ public final class NativeVolume {
         guard Self.valid(name) else {return false}
         let old=Self.name(path),src=directory(Self.parent(path)),dst=directory(folder)
         defer {if src>=0 {close(src)}; if dst>=0 {close(dst)}}
-        guard src>=0,dst>=0,let sort=Self.sort(src,old),sort != .other else {return false}
-        // A file keeps its kind. A folder may only go where everything in it can still be reached.
-        if sort == .file {guard Self.image(old)==Self.image(name),Self.document(old)==Self.document(name) else {return false}}
+        guard src>=0,dst>=0,let sort=Self.sort(src,old) else {return false}
+        // A file keeps its kind. A link is moved itself, never what it points to. A folder may only go where everything in it can still be reached.
+        if sort != .folder {guard Self.image(old)==Self.image(name),Self.document(old)==Self.document(name) else {return false}}
         else {guard let size=survey(path),Self.depth(folder)+1+size.depth<=Self.levels else {return false}}
         return old.withCString { a in name.withCString { b in renameNoReplace(src,a,dst,b,1)==0 } }
     }
     private func read(_ fd:Int32,_ name:String)->String? {
-        guard !Self.image(name),let item=entry(fd,name),!item.directory else {return nil}
+        guard !Self.image(name),let item=entry(fd,name),item.shown,!item.directory else {return nil}
         let f=openat(fd,name,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK)
         guard f>=0 else {return nil}
         defer {close(f)}

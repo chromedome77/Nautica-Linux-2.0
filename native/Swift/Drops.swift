@@ -6,7 +6,7 @@ import FoundationEssentials
 
 /// The text files among them. Folders, pictures and files of the other variant have no text here.
 private func texts(_ drag:FileDrag)->[String] {
-    drag.paths.map{"local:"+$0}.filter{localPhotos[$0]==nil && itemInfo[$0] != nil && !isExtension($0) && !isPaper($0) && !OtherPlace.has(String($0.dropFirst(6)))}
+    drag.paths.map{"local:"+$0}.filter{localPhotos[$0]==nil && itemInfo[$0] != nil && !isExtension($0) && !isForeign($0) && !OtherPlace.has(String($0.dropFirst(6)))}
 }
 private func photo(_ drag:FileDrag)->String? {
     drag.paths.count==1 && !drag.paths[0].hasPrefix("Trash/") && localPhotos["local:"+drag.paths[0]] != nil && !OtherPlace.has(drag.paths[0]) ? drag.paths[0]:nil

@@ -14,7 +14,7 @@ func fileKind(_ item:(String,String))->String {
     if item.0==OtherPlace.name {return "Computer"}
     if imageID(item.0) != nil || localPhotos[item.0] != nil {return "Image"}
     if isExtension(item.0) {return "Extension"}
-    if isPaper(item.0) {return "PDF document"}
+    if let kind=foreignKind(item.0) {return kind}
     if item.0.hasPrefix("snapshot:") {return "Hybrid copy"}
     if item.0.hasPrefix("app:") {let id=String(item.0.dropFirst(4));return isException(id) ? outsideKind(id):isWindowsApp(id) ? "Windows App":"Application"}
     return item.1=="file" ? "Plain text":"Folder"

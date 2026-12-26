@@ -131,17 +131,33 @@ class Exceptions(unittest.TestCase):
                 self.assertEqual(call.kwargs["env"]["WAYLAND_DISPLAY"],"/private/wayland")
         self.assertEqual([k for k,p in service.PROFILES.items() if p.bus],["hybrid-imagecapture","hybrid-keychain"])
 
-    def test_a_pdf_opens_only_from_natives_folders(self):
+    def test_files_open_only_from_natives_folders_and_never_run(self):
         with tempfile.TemporaryDirectory() as home, patch.dict(os.environ,{"XDG_RUNTIME_DIR":home,"PACIFIC_TEST":"0"}):
             root=Path(home).resolve()/".local/share/pacific-native/Documents";root.mkdir(parents=True)
-            (root/"My note.pdf").write_bytes(b"%PDF");(root/"a.txt").write_text("x");(root/"link.pdf").symlink_to(root/"a.txt");(Path(home)/"out.pdf").write_bytes(b"%PDF")
+            (root/"My note.pdf").write_bytes(b"%PDF");(root/"a.zip").write_bytes(b"PK\x05\x06"+bytes(18));(root/"a.xyzzy").write_bytes(b"\0\1");(root/"run.sh").write_text("#!/bin/sh\n");(root/"a.py").write_text("x");(root/"a.exe").write_bytes(b"MZ\0\0");(root/"a.desktop").write_text("[Desktop Entry]\nType=Application\n");(root/"link.pdf").symlink_to(root/"a.zip");(Path(home)/"out.pdf").write_bytes(b"%PDF")
             c=service.Controller();c.home=Path(home).resolve()
             with patch.object(service,"display",return_value="wayland-9"),patch.object(c,"spawn") as spawn:
-                for name in ("Documents/a.txt","Documents/link.pdf","../../../out.pdf","/etc/x.pdf","Documents/none.pdf"):
-                    c.next_launch=0;self.assertTrue(c.handle(("paper "+name).encode(),lambda:False).startswith("denied"),name)
-                spawn.assert_not_called()
-                c.next_launch=0;c.handle("paper Documents/My note.pdf".encode(),lambda:False)
-                self.assertEqual(spawn.call_args.args[0],["/usr/bin/gio","open",str(root/"My note.pdf")])
+                for name in ("Documents","Documents/link.pdf","../../../out.pdf","/etc/x.pdf","Documents/none.pdf"):
+                    c.next_launch=0;self.assertTrue(c.handle(("file "+name).encode(),lambda:False).startswith("unopened"),name)
+                real,handler=service.subprocess.run,{}
+                def run(args,**options):
+                    if args[1]!="mime":
+                        return real(args,**options)
+                    app=handler.get(args[2])
+                    return service.subprocess.CompletedProcess(args,0,f"Default application for “{args[2]}”: {app}\n" if app else f"No default applications for “{args[2]}”\n")
+                with patch.object(service.subprocess,"run",side_effect=run):
+                    def ask(name):
+                        c.next_launch=0;return c.handle(("file Documents/"+name).encode(),lambda:False).split("\n")[0]
+                    for name in ("run.sh","a.py","a.exe","a.desktop"):
+                        self.assertEqual(ask(name),"program",name)
+                    self.assertEqual((ask("a.zip"),ask("a.xyzzy")),("unknown","unknown"))
+                    handler["application/zip"]="local.pacific.RunScript.desktop"
+                    self.assertEqual(ask("a.zip"),"program")
+                    spawn.assert_not_called()
+                    handler.update({"application/zip":"zip.desktop","application/pdf":"pdf.desktop"})
+                    for name in ("a.zip","My note.pdf"):
+                        self.assertEqual(ask(name),"refresh")
+                        self.assertEqual(spawn.call_args.args[0],["/usr/bin/gio","open",str(root/name)])
 
     def test_missing_module_is_unavailable(self):
         def absent(path,program=True):
