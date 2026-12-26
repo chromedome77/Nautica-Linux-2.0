@@ -40,7 +40,8 @@ func windowDrop(_ id:String,_ drag:FileDrag)->DropArea? {
         guard let text=drag.text.isEmpty ? terminalFilePaths(drag.paths):drag.text else {return nil}
         return whole{if !terminalPaste(text) {complain("The Terminal can’t take this now.")}}
     case "assistant":
-        return drag.text.isEmpty && texts(drag).isEmpty ? nil:whole{assistantTake(words(drag) ?? "")}
+        if !drag.paths.isEmpty {return whole{attachAI(drag.paths)}}
+        return drag.text.isEmpty ? nil:whole{assistantTake(drag.text)}
     case "preview":
         if drag.visitor?.picture==true {return whole{}}
         return photo(drag).map{path in whole{previewFile(path)}}
@@ -63,6 +64,7 @@ func dockDrop(_ drag:FileDrag)->DropArea? {
             newSticky()
             if page != before {stickies[page]?.insert(text);stickies[page]?.save()}
         }
+    case "assistant" where !drag.paths.isEmpty:take={openPage("assistant");attachAI(drag.paths)}
     case "assistant" where !drag.text.isEmpty || !texts(drag).isEmpty:take={openPage("assistant");assistantTake(words(drag) ?? "")}
     case "terminal" where drag.paths.count==1 && writableFolder(drag.paths[0]):take={newTerminal(at:drag.paths[0])}
     case "preview" where drag.visitor?.picture==true:take={}

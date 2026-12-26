@@ -102,7 +102,7 @@ func results()->[App] {
         return rank<3 ? (rank,name,a):nil
     }.sorted{($0.0,$0.1)<($1.0,$1.1)}.map{$0.2}
 }
-func app(_ id:String)->App { isOutsideWindow(id) ? outsideApp(id):apps.first(where:{$0.id==appID(id)}) ?? App(id,id,"folder") }
+func app(_ id:String)->App { id=="aibrief" ? App(id,"Nautica AI","assistant"):isOutsideWindow(id) ? outsideApp(id):apps.first(where:{$0.id==appID(id)}) ?? App(id,id,"folder") }
 func readRows(_ name:String)->[[String]] {
     guard let fp=fopen(name,"r") else { return [] }
     defer { fclose(fp) }
@@ -349,6 +349,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
         if a==0xff1b {pending=nil;dirty()}
         return
     }
+    if overlay=="routerSetup" {routerKey(a,b,false);return}
     if overlay=="aiSetup" {if a==0xff1b {cancelAISetup()};return}
     if overlay=="writing" {if a==0xff1b {closeWriting();dirty()};return}
     if overlay=="displayPreview" {if a==0xff1b {endDisplayPreview(false)};return}
@@ -385,6 +386,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
         return
     }
     if overlay.isEmpty && pending==nil && isTerminal(page) && focusField != "terminalFind" {terminalKey(a,b);return}
+    if overlay.isEmpty && pending==nil && page=="aibrief" {reportKey(a);return}
     if overlay.isEmpty && pending==nil && page=="assistant" {assistantKey(a,b);return}
     if overlay.isEmpty && pending==nil && isEditor(page) {editor.key(a,b);return}
     if overlay.isEmpty && pending==nil,let note=stickies[page] {note.key(a,b);return}
@@ -525,6 +527,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if overlay=="displayActions" {scrollDisplayMenu(a>0 ? 1:-1);return}
         if asking && overlay.isEmpty {return}
         if overlay=="extensionAsk" {scrollExtensionQuestion(a>0 ? 1:-1);return}
+        if overlay.isEmpty && page=="aibrief" {insightScroll(a>0 ? 3:-3);return}
         if overlay=="writing" || (overlay.isEmpty && page=="assistant") {scrollAssistant(a>0 ? 3:-3);return}
         if showingOverview {return}
         if calculatorScroll(a>0 ? 1:-1) {return}
@@ -554,6 +557,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         }
     case 4: keyPress(a,b)
     case 5:
+        if overlay=="routerSetup" {routerKey(a,b,true);return}
         if overlay=="displayPreview" || overlay=="aiSetup" || overlay=="writing" {return}
         if overlay=="firewallSheet" {firewallKey(a,b,true);return}
         if overlay=="networkSheet" {networkKey(a,b,true);return}
@@ -584,6 +588,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 13:receiveSystem();dirty()
     case 14:receiveHardware();dirty()
     case 15:receivePatchReview();receivePatchLog();dirty()
+    case 38:receiveInsight();dirty()
     case 16:receiveAssistant();dirty()
     case 23:receiveKnowledge();dirty()
     case 24:receiveWindows();dirty()
@@ -611,7 +616,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 8:
         if let i=hitIndex(),!hits[i].window.isEmpty,questions[hits[i].window] != nil {return}
         guard !alerting && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
-        if overlay=="writing" || overlay=="aiSetup" {return}
+        if overlay=="writing" || overlay=="aiSetup" || overlay=="routerSetup" {return}
         if showingOverview {overlay="";dirty();return}
         if noticeContext(x,y) {dirty();return}
         if thumbContext(x,y) {dirty();return}
@@ -637,7 +642,7 @@ func draw() {
 private func drawDesktop() {
     // The window went away by itself, for example because the program in it ended.
     for id in questions.keys where !id.isEmpty && !stack.contains(id) && !stashed.contains(id) {questions[id]=nil}
-    activityTick();applicationTick();assistantTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick();networkTick();arrivalTick()
+    activityTick();applicationTick();assistantTick();insightTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick();networkTick();arrivalTick()
     readConditions()
     collectStickies();keepDrafts()
     let previous=gpu.wallpaperID

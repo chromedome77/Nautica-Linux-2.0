@@ -80,6 +80,7 @@ private func addQuery(_ text:String) {
     settleLayer()
     let held=typedText;typedText=text
     defer {typedText=held;dirty()}
+    if overlay=="routerSetup" {routerKey(118,0,true);return true}
     if overlay=="networkSheet" {networkKey(118,0,true);return true}
     if ["firewallSheet","server"].contains(overlay) {return false}
     if inputSheet != nil {questionKey(118,0,command:true);return true}

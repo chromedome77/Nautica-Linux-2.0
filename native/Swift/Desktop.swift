@@ -175,6 +175,7 @@ func drawOverlay() {
     case "titleActions":drawMenu(current,titleMenuItems);return
     case "writingTools":drawMenu(current,writingItems());return
     case "assistantModel":drawMenu(current,modelItems());return
+    case "routerSetup":drawRouter();return
     case "aiSetup":drawAISetup();return
     case "writing":writingReview();return
     case "nightShift":nightShiftSheet();return

@@ -1,7 +1,8 @@
 import PacificNativeKit
 import Glibc
 
-struct ChatMessage {
+final class ChatMessage {
+    var ref=""
     let role:String,view:Editor
     let updates:Bool
     init(_ role:String,_ value:String) {
@@ -65,7 +66,8 @@ final class ChatText {
         var total=earlier ? 3:0,last=0
         for message in messages {
             let view=message.view
-            view.area=Box(body.x+22,0,body.w-48,0)
+            let pad=message.role=="You" ? max(44,body.w/7):24
+            view.area=Box(body.x+pad,0,body.w-pad-30,0)
             view.layout()
             last=total
             total+=view.rows.count+3
@@ -84,10 +86,18 @@ final class ChatText {
             let view=message.view,top=y+height*2
             y=top+(view.rows.count+1)*height
             if y<=body.y || top>body.bottom {continue}
+            gpu.clipped(body){
+                let box=Box(view.area.x-11,top-31,view.area.w+22,y-top+26)
+                gpu.rect(box,message.role=="You" ? tint:ink,13,message.role=="You" ? 0.13:0.045)
+            }
             if top-height*2>=body.y {
                 gpu.text(message.role,view.area.x,top-17,13,muted,true,limit:body.w-(message.updates ? 262:134))
                 if message.updates {
                     smallButton(Box(body.right-230,top-29,141,23),"Software Update…"){settingsPage("update")}
+                }
+                if !message.updates {
+                    if message.role=="You" {smallButton(Box(body.right-152,top-29,62,23),"Edit"){editQuestion(message.text)}}
+                    else if !message.ref.isEmpty {smallButton(Box(body.right-162,top-29,73,23),"Preview"){inspectRef(message.ref)}}
                 }
                 smallButton(Box(body.right-81,top-29,56,23),"Copy"){pasteboard=message.text}
             }

@@ -63,7 +63,7 @@ func clientWindow(_ id:String,_ b:Box)->Box {
     switch appID(id) {
     case "files":header=56
     case "settings","pictures":header=52
-    case "about","assistant":header=44
+    case "about","assistant","aibrief":header=44
     case "textedit","terminal":header=Metric.titleHeight
     case "care","recorder","player":header=50
     case "weather":header=40

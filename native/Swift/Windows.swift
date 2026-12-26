@@ -95,6 +95,7 @@ private func drawClient(_ id:String,_ b:Box,_ radius:Int) {
         if id=="care" {careWindow(b)}
         if isTerminal(id) {terminalWindow(id,b)}
         if id=="activity" {activityWindow(b)}
+        if id=="aibrief" {reportWindow(b)}
         if id=="assistant" {assistantWindow(b)}
         if id=="iconpreview" {iconPreview(b)}
         if id=="widgets" {widgetGallery(b)}

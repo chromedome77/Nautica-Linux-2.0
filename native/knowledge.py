@@ -21,7 +21,7 @@ import safety
 DAY = 86400
 LIMIT = 192*1024*1024
 KEEP = dict(blocked=400*DAY, measures=400*DAY, event=800*DAY, talk=400*DAY)
-FIELDS = "MESSAGE,_COMM,_UID,_EXE,COREDUMP_EXE,COREDUMP_SIGNAL_NAME"
+FIELDS = "MESSAGE,_TRANSPORT,_COMM,_UID,_EXE,COREDUMP_EXE,COREDUMP_SIGNAL_NAME"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS blocked(hour INTEGER, source TEXT, reach TEXT, protocol TEXT, port INTEGER, count INTEGER NOT NULL,
@@ -317,7 +317,7 @@ class Store:
     def tidy(self, db, now):
         db.execute("DELETE FROM blocked WHERE hour<?", ((now-KEEP["blocked"])//3600,))
         db.execute("DELETE FROM measures WHERE hour<?", ((now-KEEP["measures"])//3600,))
-        db.execute("DELETE FROM entries WHERE kind='talk' AND time<?", (now-KEEP["talk"],))
+        db.execute("DELETE FROM entries WHERE kind IN ('talk','interaction','report','bookmark') AND time<?", (now-KEEP["talk"],))
         db.execute("DELETE FROM entries WHERE kind NOT IN ('talk','note') AND time<?", (now-KEEP["event"],))
         db.execute("INSERT OR REPLACE INTO meta VALUES('tidied',?)", (str(now),))
 
@@ -362,11 +362,11 @@ class Store:
                 for table in ("blocked", "measures", "entries"):
                     db.execute("DELETE FROM "+table)
                 # The places in the logs stay, so that what was forgotten isn't read in again.
-                db.execute("DELETE FROM meta WHERE key NOT LIKE 'cursor.%' AND key NOT IN ('place.updates','ports')")
+                db.execute("DELETE FROM meta WHERE key NOT LIKE 'router.%' AND key NOT LIKE 'cursor.%' AND key NOT IN ('place.updates','ports')")
             elif what == "thread":
-                db.execute("DELETE FROM entries WHERE kind='talk' AND coalesce(thread,-id)=?", (thread,))
+                db.execute("DELETE FROM entries WHERE kind IN ('talk','interaction','report','bookmark') AND coalesce(thread,-id)=?", (thread,))
             elif what == "talks":
-                db.execute("DELETE FROM entries WHERE kind='talk'")
+                db.execute("DELETE FROM entries WHERE kind IN ('talk','interaction','report','bookmark','network')")
             else:
                 db.execute("DELETE FROM entries WHERE id=? AND kind IN ('note','talk')", (int(what),))
             db.execute("INSERT INTO words(words) VALUES('optimize')")
@@ -425,6 +425,7 @@ class Store:
                 return None
             db.execute("DELETE FROM meta WHERE key LIKE 'alert.%' AND key NOT LIKE ?", (f"%.{now//DAY}",))
             db.execute("INSERT INTO meta VALUES(?,?)", (key, str(now)))
+            db.execute("INSERT OR IGNORE INTO entries(time,kind,title,body,source) VALUES(?,?,?,?,?)",(now,"critical","Repeated connections blocked",f"{worst[1]} packets across {worst[0]} ports. No successful connection established by these events.","Firewall"))
         place = "on your network" if worst[3][0] == "network" else "on the internet"
         return (key, "Connection attempts were blocked", f"A device {place} ({worst[2]}) tried {worst[0]} port{'s'*(worst[0] != 1)}. The firewall let nothing in.",
                 f"The device {worst[2]} tried to connect to this computer in the last hour. What did it try, is that a danger, and what should I do?")

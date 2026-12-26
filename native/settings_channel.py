@@ -56,7 +56,7 @@ def _serve(directory, fd, stopping, controller):
 @contextmanager
 def channel(command, service, controller):
     """Session-specific, no persisted requests, no guest mount or host bus."""
-    temp = "/dev/shm" if service in ("assistant", "clipboard", "front", "variants", "recorder") else None
+    temp = "/dev/shm" if service in ("assistant", "insights", "clipboard", "front", "variants", "recorder") else None
     with tempfile.TemporaryDirectory(prefix=f"pacific-{service}-", dir=temp) as name:
         folder = Path(name)
         os.mkfifo(folder/"request", mode=0o600)

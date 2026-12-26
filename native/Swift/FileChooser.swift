@@ -25,6 +25,7 @@ private struct Answer:Encodable {
 }
 
 final class FinderSheet {
+    private var includeBinary=false
     private var model:FilePanel
     private let title:String,actionName:String,locations:[String],places:[String],formats:[String],owner:String
     private let defaultEnding:String,accepts:(String)->Bool
@@ -59,13 +60,14 @@ final class FinderSheet {
         activeFileSheet?.receive(data)
     }
     static func present(in path:String="Documents",name:String?=nil,title:String?=nil,format:String,
-                        ending:String="",accepts:@escaping (String)->Bool,done:@escaping (String,String?)->String?) {
+                        ending:String="",includeBinary:Bool=false,accepts:@escaping (String)->Bool,done:@escaping (String,String?)->String?) {
         overlay="";pointerDown=false;hits.removeAll(keepingCapacity:true)
         let config=Settings(title:title ?? (name==nil ? "Open":"Save As"),mode:name==nil ? .open:.save,multiple:false,
                             button:name==nil ? "Open":"Save",location:path,name:name ?? "",locations:["Pacific"]+(name==nil && otherShown ? [OtherPlace.name]:[]),
                             recent:!on("hideRecents"),favorites:favorites.items,formats:[format],format:0,
                             choices:[],dark:dark,accent:"")
         activeFileSheet=FinderSheet(config,ending:ending,accepts:accepts,done:done)
+        activeFileSheet?.includeBinary=includeBinary
         activeFileSheet?.load()
         if name != nil {activeFileSheet?.field="name"}
     }
@@ -96,7 +98,7 @@ final class FinderSheet {
             },destination:false)
         } else {
             let rows=volume.list(path).map{FilePanel.Item(path+"/"+$0.name,folder:$0.directory,
-                    enabled:!$0.link && ($0.directory || (accepts($0.name) && (model.mode == .save || $0.shown))),bytes:$0.bytes)}
+                    enabled:!$0.link && ($0.directory || (accepts($0.name) && (model.mode == .save || $0.shown || includeBinary))),bytes:$0.bytes)}
             model.show(model.mode == .open ? (rows+others(homeItems(path))).sorted{$0.name.lowercased()<$1.name.lowercased()}:rows)
         }
     }

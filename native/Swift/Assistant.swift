@@ -31,8 +31,8 @@ func reviewDraft(_ text:String) {
     if model==0 {connectAI()}
 }
 func closeAssistant() {
+    if busy && !writingRequest && taker==nil {stopAnswer()}
     clearChat()
-    if busy && !writingRequest && taker==nil {generation+=1;busy=false}
 }
 let writingTools=[("proof","Check Spelling & Grammar"),("phrase","Improve Phrasing"),("short","Make Shorter"),("formal","Make Professional")]
 private var generation=0, conversation=Int.random(in:1...Int.max), busy=false, sentAt=0.0,answeredBy=""
@@ -43,9 +43,19 @@ private var draft:String {
 }
 private struct ChatPreview:Decodable {let thread,time,count:Int;let title:String}
 private struct Turn:Decodable {let entry:Int;let question,answer,source:String}
-private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool}
+private struct AIOptions:Encodable {
+    let mode,charts,ref:String
+    let report,research,investigate:Bool
+    let local,vision:Bool
+    enum CodingKeys:String,CodingKey {case mode,charts,ref,report,research,investigate,vision,local="private"}
+}
+private var makeReport=false,research=false,forceChart=false,partial=false
+var chatWorking:Bool {busy}
+func prepareChat(){if !busy {research=false;stopBrowsing()}}
+private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?}
 private struct Response:Decodable {
     let id,rate:Int;let text,error,by:String
+    let ref,title:String?,partial,chart:Bool?
     let chats:[ChatPreview]?,turns:[Turn]?,more:Bool?,saved:Bool?
     let work:[WorkItem]?,total:Int?,page:Int?,start:Int?,completed:Bool?
 }
@@ -87,7 +97,12 @@ private func send(_ input:String,task:String,testing:Int?=nil)->String {
     let choice=testing ?? (task=="facts" ? (installedModels.first ?? 1):model)
     guard choice != 0 else {connectAI();return "Select an AI provider in Settings › Nautica AI."}
     let isChat=task=="chat" || task=="resume"
-    let request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:aiRemembers && isChat)
+    if on("aiPrivate") && isOnline(choice) && task != "facts" {return "Private mode requires a local model."}
+    var request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:aiRemembers && !on("aiPrivate") && (isChat || testing==nil))
+    if isChat {
+        let charts=forceChart ? "always":prefs["aiCharts"] ?? "auto"
+        request.options=AIOptions(mode:prefs["aiMode"] ?? "auto",charts:charts,ref:approvedEvidence?.ref ?? "",report:makeReport,research:research,investigate:on("aiInvestigate"),local:on("aiPrivate"),vision:answererID=="codex" && (approvedEvidence?.images ?? 0)>0)
+    }
     guard input.utf8.count<=3500,let data=try? JSONEncoder().encode(request),data.count<4096 else {
         return "Passage too long. Use a shorter selection (up to 3,500 UTF-8 bytes)."
     }
@@ -105,6 +120,7 @@ func askModel(_ text:String,task:String,_ done:@escaping (String,String)->Void)-
 var answererName:String {modelName(answererID)}
 var answererOnline:Bool {isOnline(model)}
 private func failRequest(_ error:String) {
+    if partial {chat.messages.removeLast();partial=false}
     busy=false
     if let request=localRequest {
         localRequest=nil;copying=false
@@ -120,7 +136,7 @@ private func failRequest(_ error:String) {
     if writingRequest {suggestion?.error=error} else {chatError=error}
 }
 func assistantTick() {
-    if busy && frame_time()-sentAt>(isOnline(model) && !writingRequest ? 200:110) {failRequest("The answer took too long. Try a shorter question or another model.")}
+    if busy && frame_time()-sentAt>(isOnline(model) && !writingRequest ? 210:125) {failRequest("The answer took too long. Try a shorter question or another model.")}
 }
 func receiveAssistant() {
     guard busy else {return}
@@ -132,6 +148,11 @@ func receiveAssistant() {
         failRequest("The assistant could not process that request.");return
     }
     guard reply.id==generation else {return}
+    if partial {chat.messages.removeLast();partial=false}
+    if reply.partial==true {
+        chat.messages.append(ChatMessage(modelName(reply.by),reply.text))
+        partial=true;return
+    }
     busy=false
     if !reply.error.isEmpty {failRequest(reply.error);return}
     if let request=localRequest {showLocal(request,reply);return}
@@ -140,6 +161,12 @@ func receiveAssistant() {
     else {
         rate=reply.rate
         chat.messages.append(ChatMessage(showingFacts ? "What Nautica AI sees of this computer":modelName(reply.by),reply.text));chatError=reply.saved==false ? "This exchange wasn’t saved to History.":""
+        if !showingFacts,let ref=reply.ref {
+            chat.messages.last?.ref=ref
+            if makeReport {queueReport(ref,reply.title ?? "Report");if !insightBusy {inspectRef(ref,"report",thread:conversation)}}
+            else if reply.chart==true && (forceChart || prefs["aiCharts"] != "off") {queueReport(ref,reply.title ?? "Chart")}
+            approvedEvidence=nil;makeReport=false;research=false;forceChart=false
+        }
         answeredBy=showingFacts ? "":reply.by
         if aiRemembers && !showingFacts {_=sendSetting("knowledge","show;")}
         // The facts are read from their beginning, an answer from its end.
@@ -149,6 +176,7 @@ func receiveAssistant() {
     }
 }
 private func clearChat() {
+    approvedEvidence=nil;makeReport=false;research=false;forceChart=false;partial=false
     conversation=Int.random(in:1...Int.max);rate=0;answeredBy="";chat=ChatText();chatError=""
     earlier=0;resuming=false;showingFacts=false;stopBrowsing()
 }
@@ -204,6 +232,7 @@ private func showLocal(_ request:Request,_ response:Response) {
         }
         if browsingChats {
             stopBrowsing()
+            approvedEvidence=nil;research=false;makeReport=false;forceChart=false
             conversation=request.session;chat.messages=[];chat.offset=0
             resuming=true;rate=0;answeredBy="";chatError="";showingFacts=false
         }
@@ -295,7 +324,20 @@ func discussWork(_ item:WorkItem) {
 }
 private func submitChat() {
     guard !busy else {return}
+    if draft.lowercased()=="/briefing" {draft="";openInsight("briefing");return}
     if draft.lowercased()=="/pending" {draft="";pendingWork();return}
+    if research || (approvedEvidence != nil && answererOnline) {
+        let count=approvedEvidence?.images ?? 0
+        let media=count>0 && answererID=="codex" ? " and "+String(count)+" resized image(s)":""
+        let body=research ? "Codex can search the public web for this question. Local facts and files are excluded.":"Send the reviewed text"+media+" and question to "+answererName+"? Its answer can contain private information. No fallback will be used."
+        ask("Review online sharing",body,icon:"assistant",["Send Online","Cancel"]){n,_ in if n==0 {commitChat()}}
+        return
+    }
+    commitChat()
+}
+private func commitChat() {
+    if draft.lowercased().hasPrefix("/report ") {makeReport=true;draft=String(draft.dropFirst(8))}
+    if draft.lowercased().hasPrefix("/chart ") {forceChart=true;draft=String(draft.dropFirst(7))}
     chatError=send(draft,task:resuming ? "resume":"chat")
     if chatError.isEmpty {chat.messages.append(ChatMessage("You",draft));draft="";chat.focus();chat.offset=0}
 }
@@ -312,6 +354,7 @@ func assistantTake(_ text:String) {
 func focusMessage(_ x:Int,_ y:Int) {chat.context(x,y)}
 func assistantFileMenu()->[MenuItem] {
     [MenuItem("New Chat","⌘N",enabled:!busy){newConversation()},
+     MenuItem("AI Tools",enabled:!busy,children:aiTools()),
      MenuItem("Pending Work",enabled:!busy){pendingWork()},
      MenuItem("Chat History","⌘F",enabled:!busy){assistantShortcut(102)},
      .divider,MenuItem("Close","⌘W"){closePage("assistant")}]
@@ -361,6 +404,7 @@ func assistantKey(_ key:Int32,_ code:Int32) {
         return
     }
     switch key {
+    case 0xff1b where busy && !writingRequest && taker==nil && localRequest==nil:stopAnswer()
     case 0xff1b where browsingChats:if !busy {stopBrowsing()}
     case 0xff0d,0xff8d:
         if browsingChats {browse()} else if shift_pressed() != 0 {chat.focus();chat.draft.key(key,code)} else {submitChat()}
@@ -406,7 +450,8 @@ func assistantWindow(_ b:Box) {
     smallButton(Box(b.x+84,b.y+9,86,26),browsingChats ? "Back":"History",enabled:!busy){if browsingChats {stopBrowsing()} else {browse()}}
     smallButton(Box(b.right-106,b.y+9,92,26),"New Chat",enabled:!busy){clearChat()}
     smallButton(Box(b.right-206,b.y+9,92,26),"Settings…"){settingsPage("ai")}
-    let body=b.child(0,44,b.w,b.h-(browsingChats || workPanel.open ? 44:181))
+    let height=b.h-drawerHeight
+    let body=b.child(0,44,b.w,height-(browsingChats || workPanel.open ? 44:181))
     gpu.paint(body,colors.pane)
     gpu.rect(body.child(0,0,b.w,1),stroke)
     gpu.rect(body.child(0,body.h-1,b.w,1),stroke)
@@ -436,17 +481,45 @@ func assistantWindow(_ b:Box) {
         :"Answered on this computer"+(rate>0 ? "  ·  \(rate) tokens/s":"")+"  ·  Conversations are "+memory
     let hint=answererOnline ? "Sending shares recent messages with "+name+" online.":"Send includes recent messages from this chat."
     let info=model==0 ? "Choose a provider before sending. Your draft stays here.":resuming ? hint:detail
-    let status=busy ? (localRequest != nil ? "Loading messages…":showingFacts ? "Reading the facts…":"Waiting for "+name+"…"):chatError.isEmpty ? info:chatError
+    let waiting=localRequest != nil ? "Loading messages…":showingFacts ? "Reading the facts…":name+(makeReport ? " is preparing a report…":" is answering…")
+    var hints=[String]()
+    if on("aiPrivate"){hints.append("Private")}
+    if makeReport {hints.append("Report")}
+    if research {hints.append("Public research")}
+    if forceChart {hints.append("Chart")}
+    if let r=approvedEvidence {hints.append("Attached · "+(r.title ?? "Evidence")+"   ×")}
+    if approvedEvidence != nil && !busy {button(Box(b.x+12,body.bottom,b.w-26,28)){approvedEvidence=nil;chatError=""}}
+    let detailLine=hints.isEmpty ? info:hints.joined(separator:"   ·   ")
+    let elapsed=max(0,frame_time()-sentAt)
+    let status=busy ? waiting+"   "+String(Int(elapsed))+"s":insightBusy ? "Preparing local preview…":chatError.isEmpty ? detailLine:chatError
+    if busy {
+        let still=on("reduceMotion")
+        pulse_at(frame_time()+(still ? 1:0.032))
+        let track=Box(b.x+16,body.bottom-3,b.w-32,3)
+        gpu.rect(track,tint,2,0.18)
+        if !still {
+            let center=track.x+Int((0.5-0.5*cos(elapsed*2.7))*Double(track.w))
+            gpu.clipped(track){
+                for n in stride(from:86,to:0,by:-5){gpu.rect(Box(center-n,track.y,2*n,3),0x1585ff,1,0.13)}
+            }
+        }
+    }
     gpu.text(gpu.fitted(status,b.w-42,12),b.x+20,body.bottom+15,12,muted)
-    chat.field(Box(b.x+17,b.bottom-109,b.w-34,58),"Message Nautica AI")
-    let pick=Box(b.x+18,b.bottom-40,145,27)
+    reportDrawer(b)
+    chat.field(Box(b.x+17,b.y+height-109,b.w-34,58),"Message Nautica AI")
+    let pick=Box(b.x+18,b.y+height-40,min(145,b.w-386),27)
     smallButton(pick,models[model].1+"   ↓",enabled:!busy){popup("assistantModel",pick.x,pick.y-(modelItems().reduce(0){$0+$1.height}+10))}
-    let available=b.right-284-pick.right
+    let available=b.right-300-pick.right
     if available>=50 {smallButton(Box(pick.right+5,pick.y,min(104,available-10),27),available>=107 ? "Pending Work":"Work",enabled:!busy){pendingWork()}}
-    smallButton(Box(b.right-284,pick.y,94,27),"Copy Chat",enabled:!busy && !chat.messages.isEmpty){copyChat()}
-    smallButton(Box(b.right-182,pick.y,84,27),"Paste",enabled:!pasteboard.isEmpty){assistantShortcut(118)}
+    let tools=Box(b.right-296,pick.y,96,27)
+    smallButton(tools,"AI Tools  ↑",enabled:!busy){
+        titleMenuItems=aiTools();popup("titleActions",tools.x,max(28,tools.y-titleMenuItems.reduce(10){$0+$1.height}))
+    }
+    smallButton(Box(b.right-192,pick.y,94,27),"Attach…",enabled:!busy && !insightBusy){chooseAttachment()}
     let local=draft.lowercased()=="/pending"
-    smallButton(Box(b.right-90,pick.y,73,27),local ? "Open":"Send",enabled:(local || model != 0) && !busy && !draft.isEmpty,primary:local || model != 0){submitChat()}
+    if busy && !writingRequest && taker==nil && localRequest==nil {
+        smallButton(Box(b.right-90,pick.y,73,27),"Stop"){stopAnswer()}
+    } else {smallButton(Box(b.right-90,pick.y,73,27),local ? "Open":"Send",enabled:(local || model != 0) && !busy && !draft.isEmpty,primary:local || model != 0){submitChat()}}
 }
 
 func writingReview() {
@@ -499,4 +572,54 @@ func assistantHeader()->WindowHeader {
         TitleTool("pk-check","Pending Work",enabled:!busy){_ in pendingWork()},
         TitleTool("pk-controls","Settings"){_ in settingsPage("ai")},
         TitleTool("pk-plus","New Chat",enabled:!busy){_ in clearChat()}])
+}
+
+func chooseAttachment(){
+    guard !busy else {return}
+    FinderSheet.present(title:"Review attachment",format:"Documents, images and captures",includeBinary:true,accepts:{name in
+        let ext=name.lowercased().split(separator:".").last.map(String.init) ?? ""
+        return ["txt","md","log","csv","tsv","json","xml","yaml","yml","conf","swift","py","js","html","css","cef","pdf","docx","xlsx","pcap","pcapng","png","jpeg","jpg","webp"].contains(ext)
+    }){path,_ in
+        guard !OtherPlace.has(path) else {return "Copy the attachment to a Nautica folder first."}
+        attachAI([path]);return nil
+    }
+}
+func attachAI(_ paths:[String]){
+    guard !busy,!paths.isEmpty,paths.count<=5 else {complain("Wait for the current reply or choose up to five files.");return}
+    var q=InsightRequest("attach");q.paths=paths;q.query=String(draft.prefix(400))
+    insight(q,displayInsight)
+}
+func editQuestion(_ text:String){
+    if !busy && draft.isEmpty {draft=text;chat.focus()}
+    else {complain("Finish your current draft first.")}
+}
+private func stopAnswer() {
+    var q=InsightRequest("cancel");q.number=generation
+    if !insightBusy {insight(q){_ in}}
+    generation+=1;failRequest("Stopped. Your draft is ready.")
+}
+private func aiTools()->[MenuItem] {
+    let ref=chat.reply?.ref ?? ""
+    let last=chat.messages.last{$0.role=="You"}?.text ?? ""
+    let local=[MenuItem("System health",enabled:aiFacts){openInsight("health")},
+               MenuItem("Firewall activity"){openInsight("traffic")},
+               MenuItem("LAN honeypot…",enabled:!on("aiMuteSecurity")){openInsight("trap")},
+               MenuItem("Simulated slowdown"){openInsight("simulation")},
+               MenuItem("UniFi Network"){openInsight("snapshot")},
+               MenuItem("Site Manager",enabled:!on("aiPrivate")){openInsight("isp")},
+               .divider,MenuItem("Configure UniFi…"){setupRouter()},
+               MenuItem("Configure Site Manager…",enabled:!on("aiPrivate")){setupRouter("isp")}]
+    return [MenuItem("Prepare report",checked:makeReport){makeReport.toggle()},
+            MenuItem("Include a chart",checked:forceChart){forceChart.toggle()},
+            MenuItem("Public research · Codex",enabled:answererID=="codex" && !on("aiPrivate") && approvedEvidence==nil && !resuming,checked:research){research.toggle()},
+            MenuItem("Review attachment",enabled:approvedEvidence != nil){if let r=approvedEvidence {displayInsight(r)}},
+            .divider,MenuItem("Extensions",children:local),
+            MenuItem("Daily briefing"){openInsight("briefing")},
+            MenuItem("Activity and alerts",children:insightFilters.map{key,title in MenuItem(title){openInsight(key)}}),
+            MenuItem("Report library"){openInsight("library")},.divider,
+            MenuItem("Report from reply",enabled:!ref.isEmpty){inspectRef(ref,"report",thread:conversation)},
+            MenuItem("Bookmark reply",enabled:!ref.isEmpty && aiRemembers && !on("aiPrivate")){inspectRef(ref,"bookmark",thread:conversation)},
+            MenuItem("Retry question",enabled:!last.isEmpty && draft.isEmpty){draft=last;submitChat()},
+            MenuItem("Copy Chat",enabled:!chat.messages.isEmpty){copyChat()},
+            MenuItem("Pending Work"){pendingWork()}]
 }

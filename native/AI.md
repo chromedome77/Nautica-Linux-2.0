@@ -36,3 +36,40 @@ Open **File → Pending Work** in Nautica AI, click **Pending Work** beside the 
 - **Discuss** prepares a draft from that one item. Review the draft and provider before pressing Send. Normal chat history, facts, sharing and fallback settings then apply. The list itself stays outside chat history and model prompts. Chat providers including Ollama get guidance about this workflow. They cannot change the list or run patches. Review their suggestions and record the next step yourself.
 
 On the host, `pacific-native work` lists open and blocked items, `pacific-native work list --completed` shows closed items and `pacific-native work history 7` shows every revision of item 7. Use `pacific-native work --help` for commands and `pacific-native work --json list` for structured output. Updates require the displayed revision. The store is private to this account at `~/.local/state/pacific-native/work.sqlite3` and independent of chat retention. It does not sync across computers or scan chat transcripts.
+
+## AI Tools and reports
+
+In Nautica AI, choose **AI Tools** beside the message field. Use **Prepare report** or **Include a chart** for the next question. The shortcuts are `/report ` and `/chart ` followed by a question. The provider must supply comparable numeric values for a chart. Preview opens the native reader. Scroll or use the arrow and page keys. Choose PDF, MD or TXT, then Save. Reports go to the Native Documents folder under a new name. Save As lets you choose a different folder. A missing Documents folder opens the same chooser. PDF is also suitable for printing in a PDF viewer.
+
+**Settings → Nautica AI → Intelligence** chooses the depth and chart preference. Automatic requests deeper reasoning on security, investigation and report questions. Codex supports reasoning effort and opt-in web research. The public search starts without previous turns, attachments, memories or computer facts. Only enter information suitable for a public search. Ollama streams locally when supported. Stop discards a late reply. Some providers may finish requests already sent.
+
+**Attach** opens the Native file chooser. Drop up to five local files onto the chat to review them together. Review the extracted text, then choose **Use in chat** to include it once. Look for relevance warnings based on shared words. An unrelated file may still be relevant, or vice versa. Check it yourself. Click the attachment line to detach it. The next online submission requires confirmation. Review any sensitive data first. Replies may include excerpts. Remembered answers are searchable and can be sent on a later chat turn. Private mode requires a local provider and excludes chat retention and automatic computer facts.
+
+Supported files include plain UTF-8 documents, CSV, logs, PDF text from the first 25 pages, DOCX, the first XLSX sheet, PNG, JPEG and WebP. The file limit is 16 MB each. Previews use excerpts. Local readers run in a separate namespace without network or home access. Poppler reads PDF, python-defusedxml reads Office files, Pillow prepares pictures and Tesseract with language data enables OCR. Codex can receive resized images after confirmation. Other providers receive extracted text only. TShark from wireshark-cli summarizes up to 15,000 frames of an existing PCAP or PCAPNG locally, including protocol counts, observed destination ports and possible retransmissions. With only libpcap installed, the basic reader groups frames by transport and counts observed ports. No packet payload goes to chat.
+
+## Router Kit v1
+
+Choose **Settings → Nautica AI → Extensions → UniFi Network · UDR7 → API key…**. Enter the private IP of the console and a local Network integration key with the least access available. Test Connection only checks reads. Save repeats the check before storing the key with Secret Service through libsecret. For a self-signed certificate, read its SHA-256 fingerprint and compare it through a trusted console connection before clicking Matches console. Remove disconnects the extension and deletes its keyring entry. A changed address or certificate requires a new connection. Site Manager is optional, has its own key, uses only api.ui.com and requires a trusted certificate. Use keys scoped to a single site. Never put a key in a chat or document.
+
+**AI Tools → Extensions** offers local snapshots. Review available fields before choosing Use in chat. Counts cover the site. The client-type and disabled-policy breakdowns cover at most 100 records each. The ISP view shows recent five-minute samples. Unsupported or inaccessible capabilities can be missing. The adapter does not change the router, authorize clients or receive live UniFi threat logs.
+
+The installed `router_kit.py` contains the versioned Python adapter contract and the two working adapters. Register a reviewed adapter in ADAPTERS with a stable ID, name, fixed prefix, full-match read path pattern and an inspect(read) function. It returns a text summary and up to ten pairs of label and nonnegative value. The host owns transport, time and byte limits, key storage, and certificate checks. Keep extracts free of secrets, payloads and device identifiers. Add its settings and read actions to AIExtensions.swift and Assistant.swift. This is a source SDK. The service does not import code from user-writable extension folders.
+
+A provider can be tested without a key or network.
+
+```python
+from router_kit import network, Problem
+def sample(path):
+    if path == "/sites": return {"data":[{"id":"sample"}]}
+    if path.endswith("/clients?limit=100"): return {"data":[{"type":"WIRED"}]}
+    raise Problem("Unavailable")
+assert network(sample)[1] == [("Wired", 1)]
+```
+
+## Activity and protection
+
+Open **AI Tools → Activity and alerts** to filter and search the local database. Chat History can reopen a conversation. The report library includes bookmarks and generated reports when Remember conversations is on. The daily report is opt-in and runs on the first facts collection after 8 AM while signed in. Forget conversations removes chats, report copies, bookmarks, interaction metadata and saved network summaries. Forget Everything also clears collected evidence. Neither deletes exported files, saved keyring credentials or the separate Pending Work database. Talk records, interaction metadata, reports and bookmarks expire after 400 days. System events expire after 800 days. Security watch also caps its evidence at the latest 5,000 groups. Pausing chat history leaves security monitoring independent.
+
+The security alerts switch controls a local check about every 12 seconds while Native is running. It uses journal records visible to this account, including recognized SSH successes and failures, remote PAM failures and UFW blocks. Forty logged non-announcement blocks in a minute, or at least twenty new TCP listen overflows or SYN cookies between samples, flag possible pressure. These are heuristics. A busy service can trigger them, and restricted or rate-limited logs may miss incidents. Repeated warnings share a ten-minute cooldown. Accepted remote logins have their own cooldown. Click a notice to open Critical locally. The monitor sends nothing to a model.
+
+**LAN honeypot** is opt-in for one hour on a trusted private IPv4 LAN. It listens on TCP 49273 without changing the firewall or reading data. Three completed connections from the same eligible peer in one minute trigger immediate resets for that peer on the decoy for 15 minutes. This does not identify a person. Review the source before extending a block to other services. Block 15 min requires Pacific Admin and nftables, drops new incoming TCP from that peer to the selected local address, and exempts ports 22, 3389 and 5900 and existing connections. It cannot block the gateway or local address. The timed set entries expire automatically. A blocked firewall port can prevent contacts. Stop the decoy before changing networks. The reader never requests passwords or sends traffic back to test a peer.
