@@ -45,7 +45,8 @@ func knowledgeSections()->[PrefSection] {
     let size=m.size>=1_000_000 ? "\(m.size/1_000_000) MB":"\(max(1,m.size/1000)) KB"
     var rows:[PrefSection]=[
         ("",[prefAction("Connect Claude, Codex or a local model","Set Up AI…"){connectAI()},
-             choiceRow("Answers come from","aiModel",171,answererID,answererList.map{($0.id,$0.name)}),
+             resettable(choiceRow("Answers come from","aiModel",171,answererID,answererList.map{($0.id,$0.name)}),
+                        answererID != "none"){prefs["aiModel"]=nil},
              fact("Provider",providerDetail),
              prefSwitch("Answers may use facts about this computer",aiFacts){toggle("aiNoFacts");setupKnowledge()},
              prefSwitch("Remember conversations",aiRemembers){toggle("aiForgets")},

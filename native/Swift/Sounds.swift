@@ -35,12 +35,13 @@ func soundEffectRows()->[PrefSection] {
         sounds.level=n
         levelMoved=true
     }
+    let original=SoundSettings()
     return [("Sound Effects",[
-        alertRow,
-        volumeRow,
-        prefSwitch("Play user interface sound effects",sounds.effects){sounds.effects.toggle();hear(.drop)},
-        prefSwitch("Play sound for notifications",sounds.notices){sounds.notices.toggle();hear(.notice)},
-        prefSwitch("Play feedback when volume is changed",sounds.feedback){sounds.feedback.toggle();hear(.volume)}])]
+        resettable(alertRow,sounds.alert != original.alert){sounds.alert=original.alert;beep()},
+        resettable(volumeRow,sounds.level != original.level){sounds.level=original.level;beep()},
+        prefSwitch("Play user interface sound effects",sounds.effects,default:original.effects){sounds.effects.toggle();hear(.drop)},
+        prefSwitch("Play sound for notifications",sounds.notices,default:original.notices){sounds.notices.toggle();hear(.notice)},
+        prefSwitch("Play feedback when volume is changed",sounds.feedback,default:original.feedback){sounds.feedback.toggle();hear(.volume)}])]
 }
 func alertSoundMenu() {
     drawMenu("alertSounds",AlertSound.allCases.map{sound in

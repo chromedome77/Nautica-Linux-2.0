@@ -28,6 +28,9 @@ func gallery(_ b:Box) {
     let layout=GalleryLayout(b)
     let r=layout.card
     card(r,Metric.wallpaperRadius,colors.s_group.rgb,colors.s_line.rgb)
+    if let original=Int(nativePrefs.inherited["active"] ?? ""),artwork.indices.contains(original) {
+        _=resetSpace(r.child(0,0,r.w,42),current != original){choosePaper(original)}
+    }
     gpu.thumbnail(current,layout.preview,9)
     gpu.outline(layout.preview,9,dark ? 0xffffff:0,dark ? 0.14:0.10)
     let xx=layout.title.x
@@ -99,6 +102,7 @@ func preferences(_ b:Box) {
     let x=b.x,y=b.y
     let layout=SettingsLayout(b)
     let right=layout.content
+    defer {drawResetBadge(right)}
     if !compactFrames {searchBox(layout.categorySearch,"panes")}
     let searching=focusField=="panes" && !query.isEmpty
     if drawing==page {firewallNavigation(pane);networkNavigation(pane)}

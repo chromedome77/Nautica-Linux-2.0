@@ -100,7 +100,11 @@ final class Preferences {
         }
         return values
     }
+    private(set) var inherited=[String:String](),inheritedHidden=Set<String>()
     func restore() {
+        prefs["captureNotice"]="1"
+        inherited=prefs
+        inheritedHidden=hidden
         // The cube took the place of an older set of marks. Icons that were chosen from it carry on as the same finish.
         let saved=savedSettings().reduce(into:[String:String]()){$0[$1.key]=$1.key.hasPrefix("icon.") ? $1.value.split(separator:"apple-",omittingEmptySubsequences:false).joined(separator:"cube-"):$1.value}
         for (key,value) in saved where key.hasPrefix("frame.") && key.utf8.count<72 && value.utf8.count<=512 {prefs[key]=value}
@@ -114,7 +118,6 @@ final class Preferences {
         refreshIconStyle()
         if let value=saved["lastReview"],value.count<=40 {prefs["lastReview"]=value}
         if let value=saved["lastPatch"],Int(value) != nil,value.count<=12 {prefs["lastPatch"]=value}
-        prefs["captureNotice"]="1"
         for (key,range) in inputRanges {
             if let n=Int(saved[key] ?? ""),range.contains(n){prefs[key]=String(n)}
         }

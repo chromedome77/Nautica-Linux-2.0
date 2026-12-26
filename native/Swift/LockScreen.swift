@@ -22,7 +22,7 @@ func lockRows()->[PrefRow] {
         return [readout("Lock Screen",lockState=="host" ? "By the desktop around this window":"Not available. Log out when you leave.")]
     }
     let index=lockMinutes.firstIndex(of:number("lockAfter",10)) ?? 1
-    return [segmented("Lock after minutes without use",lockMinutes.map(String.init),index){prefs["lockAfter"]=String(lockMinutes[$0]);sendLockTime()},
+    return [segmented("Lock after minutes without use",lockMinutes.map(String.init),index,default:lockMinutes.firstIndex(of:10)){prefs["lockAfter"]=String(lockMinutes[$0]);sendLockTime()},
             readout("Before sleep","Always"),
             prefAction("Lock Screen  ·  Control-Super-Q","Lock Now"){lockScreen()}]
 }

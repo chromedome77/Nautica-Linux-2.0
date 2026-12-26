@@ -110,3 +110,16 @@ public struct SettingsGroup {
     public func row(_ i:Int)->Box {box.child(0,i*pitch,box.w,pitch)}
     public func separator(_ i:Int)->Box {box.child(13,i*pitch,box.w-26,1)}
 }
+
+public struct SettingReset {
+    public let content,button:Box
+    public init(_ row:Box) {
+        content=row.child(0,0,row.w-36,row.h)
+        button=Box(row.right-36,row.cy-14,28,28)
+    }
+    public func badge(in area:Box, textWidth:Int)->Box {
+        let w=min(area.w,textWidth+18)
+        let y=button.y-30>=area.y ? button.y-30:button.bottom+5
+        return Box(min(area.right,button.right)-w,min(area.bottom-25,max(area.y,y)),w,25)
+    }
+}

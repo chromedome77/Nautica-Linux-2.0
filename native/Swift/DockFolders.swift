@@ -57,7 +57,7 @@ func dockFolderItem(_ path:String)->MenuItem {
 }
 func downloadsPreference()->PrefRow {
     guard entry("Downloads") != nil else {return prefAction("Downloads","Add to Dock"){pinFolders(["Downloads"])}}
-    return segmented("Downloads",StackStyle.allCases.map{$0.rawValue},StackStyle.allCases.firstIndex(of:downloadsStyle) ?? 0){i in
+    return segmented("Downloads",StackStyle.allCases.map{$0.rawValue},StackStyle.allCases.firstIndex(of:downloadsStyle) ?? 0,default:0){i in
         if let index=dockFolders.firstIndex(where:{$0.path=="Downloads"}) {dockFolders[index].style=StackStyle.allCases[i]}
     }
 }

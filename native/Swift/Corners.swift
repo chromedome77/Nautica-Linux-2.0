@@ -104,6 +104,7 @@ func overviewKey(_ key:Int32)->Bool {
 }
 func cornerRows()->[PrefRow] {
     HotCorners.keys.indices.map{i in
-        choiceRow(HotCorners.titles[i],HotCorners.keys[i],166,cornerAction(i).rawValue,CornerAction.allCases.map{($0.rawValue,$0.title)})
+        let row=choiceRow(HotCorners.titles[i],HotCorners.keys[i],166,cornerAction(i).rawValue,CornerAction.allCases.map{($0.rawValue,$0.title)})
+        return resettable(row,cornerAction(i) != HotCorners.usual[i]){prefs[HotCorners.keys[i]]=nil}
     }
 }

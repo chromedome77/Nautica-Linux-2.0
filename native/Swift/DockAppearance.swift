@@ -105,16 +105,20 @@ func dockThemePane(_ b:Box) {
             gpu.icon(role.rawValue,plate.x+x+size/2+(i>=icons.count-2 ? divider:0),plate.y+Metric.dockPad+size/2,size)
         }
         let group=SettingsGroup(r,5,pitch:45,offset:148);group.draw()
-        let first=group.row(0)
+        let original=DockDesign()
+        let first=resetSpace(group.row(0),draft.look != original.look){draft.look=original.look}
         gpu.text("Appearance",first.x+13,first.cy,13,ink)
         let picker=first.child(first.w-194,9,180,27)
         action(picker,draft.look.rawValue+"   ▾"){
             titlePopup(picker,DockLook.allCases.map{value in MenuItem(value.rawValue,checked:value==draft.look){draft.look=value}})
         }
-        prefScale("Opacity",draft.opacity,40,100,"%"){draft.opacity=$0;draft.look = .custom}(group.row(1))
-        prefScale("Corner radius",draft.radius,0,50,"%"){draft.radius=$0;draft.look = .custom}(group.row(2))
-        prefSwitch("Highlight edge",draft.border){draft.border.toggle();draft.look = .custom}(group.row(3))
-        let colors=group.row(4)
+        let opacity=resetSpace(group.row(1),draft.opacity != original.opacity){draft.opacity=original.opacity}
+        prefScale("Opacity",draft.opacity,40,100,"%"){draft.opacity=$0;draft.look = .custom}(opacity)
+        let radius=resetSpace(group.row(2),draft.radius != original.radius){draft.radius=original.radius}
+        prefScale("Corner radius",draft.radius,0,50,"%"){draft.radius=$0;draft.look = .custom}(radius)
+        let border=resetSpace(group.row(3),draft.border != original.border){draft.border=original.border}
+        prefSwitch("Highlight edge",draft.border){draft.border.toggle();draft.look = .custom}(border)
+        let colors=resetSpace(group.row(4),draft.rgb != original.rgb){draft.rgb=original.rgb}
         gpu.text("Tint",colors.x+13,colors.cy,13,ink)
         let swatches=Array(([0xd8dbde,0x35393e,0x7596bd,0x9777a6,0x537c70]+palette).prefix(10))
         for (i,c) in swatches.enumerated() {

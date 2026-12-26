@@ -26,6 +26,8 @@ Open **Nautica AI → File → Pending Work** or run `pacific-native work` on th
 
 ## Appearance
 
+In System Settings, hover over the curved arrow beside a preference to see **reset to defaults**. A blue arrow restores only that setting. A muted arrow means the setting is already at its default. For preferences inherited from the desktop, the default is the value read at sign-in. Device controls and permissions have no reset arrow.
+
 See [Title bar themes and the Dock](TitleBarThemes.md) and [Icon Studio](IconThemes.md). With no saved preference the Dock starts on the left, app icons use Dark Pastels and the title bar is Standard. Choose Acrylic in System Settings → Appearance for the compact frame, then choose a frame color. Gray keeps the original Gray Acrylic look.
 
 ## Window controls in other apps

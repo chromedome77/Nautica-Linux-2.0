@@ -3,15 +3,17 @@ import Glibc
 
 private var preference="",choiceList=[(String,String)](),chosen=""
 private let controls=[("Position","notification_corner",119),("Size","notification_size",95),("Stay on the screen","notification_seconds",134)]
-private func noticeSwitch(_ row:Box,_ label:String,_ key:String){
+private func noticeSwitch(_ area:Box,_ label:String,_ key:String){
+    func change() {
+        toggle(key)
+        if key=="do_not_disturb" && on(key) {dismissBanner()}
+    }
+    let row=resetSpace(area,on(key) != (nativePrefs.inherited[key]=="1"),change)
     let track=row.child(row.w-45,(row.h-16)/2,32,16)
     gpu.text(label,row.x+13,row.cy,13,ink)
     gpu.rect(track,on(key) ? tint:colors.track.rgb,8)
     gpu.rect(track.child(on(key) ? 17:1,1,14,14),0xffffff,7)
-    button(row){
-        toggle(key)
-        if key=="do_not_disturb" && on(key) {dismissBanner()}
-    }
+    button(row,change)
 }
 private func noticeIcon(_ x:Int,_ y:Int,_ size:Int) {
     gpu.rect(Box(x-size/2,y-size/2,size,size),0xff3b30,size/4)
@@ -61,14 +63,9 @@ func notificationPane(_ area:Box) {
             gpu.rect(row.child(13,0,row.w-26,1),colors.s_line.rgb)
             if i<3 {
                 let (title,key,w)=controls[i]
-                let label=NotificationLayout.choices[key]?.first(where:{$0.0==prefs[key]})?.1 ?? "Automatic"
-                let hit=row.child(row.w-w-13,11,w,24)
-                gpu.text(title,row.x+13,row.cy,13,ink)
-                let over=button(hit){preference=key;choiceList=NotificationLayout.choices[key] ?? [];chosen=prefs[key] ?? "";popup("notificationChoice",hit.right,hit.cy)}
-                card(hit,5,colors.key.rgb,colors.keyline.rgb)
-                if over {gpu.rect(hit,ink,5,0.06)}
-                gpu.text(label,hit.x+12,hit.cy,13,ink)
-                symbol("down",hit.right-15,hit.cy,13,ink)
+                let original=nativePrefs.inherited[key]
+                let field=resetSpace(row,prefs[key] != original){prefs[key]=original}
+                choiceRow(title,key,w,prefs[key] ?? "",NotificationLayout.choices[key] ?? [])(field)
             } else if i==3 {noticeSwitch(row,"Show the message text","notification_text")}
             else {noticeSwitch(row,"Show buttons","notification_buttons")}
         }

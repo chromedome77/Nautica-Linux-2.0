@@ -63,7 +63,7 @@ func patchLogSections()->[PrefSection] {
     let title=waiting==nil ? "Nautica OS Native is up to date":"Log out to finish updating"
     let version="Nautica OS Native "+(waiting?.version ?? current?.version ?? Metric.nativeVersion)
     var groups:[PrefSection]=[
-        ("",[prefSwitch("Automatic updates",!on("noSelfRepair")){toggle("noSelfRepair")}]),
+        ("",[prefSwitch("Automatic updates",!on("noSelfRepair"),default:true){toggle("noSelfRepair")}]),
         ("",[{r in
             gpu.icon("pref-update",r.x+28,r.cy,28)
             gpu.text(title,r.x+52,r.cy-8,13,ink,true)

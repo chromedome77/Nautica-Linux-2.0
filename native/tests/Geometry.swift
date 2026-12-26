@@ -135,3 +135,17 @@ for w in [640,1024,1280,1920,2560] {
     precondition(t.intersection(work)==t && t.w==min(work.w,650) && t.h==min(work.h,428))
 }
 print("Terminal sizing and window timing passed.")
+
+for width in [448,508,576,900] {
+    let area=Box(37,80,width,376)
+    for offset in stride(from:-21,through:352,by:5) {
+        let row=area.child(0,offset,width,45)
+        let reset=SettingReset(row)
+        precondition(reset.content.right==reset.button.x && reset.content.cy==reset.button.cy)
+        precondition(!reset.content.has(reset.button.x,row.cy) && reset.button.has(reset.button.x,row.cy))
+        precondition(reset.button.intersection(row)==reset.button)
+        let badge=reset.badge(in:area,textWidth:118)
+        precondition(area.intersection(badge)==badge && badge.intersection(reset.button).h==0)
+    }
+}
+print("Per-setting reset targets and hover badges fit the scrolled viewport.")

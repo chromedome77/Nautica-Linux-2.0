@@ -21,11 +21,13 @@ func prefAction(_ title:String,_ label:String,enabled:Bool=true,_ perform:@escap
         smallButton(r.child(r.w-w-13,(r.h-26)/2,w,26),label,enabled:enabled,perform)
     }
 }
-func prefSwitch(_ title:String,_ enabled:Bool,_ change:@escaping ()->Void)->PrefRow {
-    {r in option(r,gpu.fitted(title,r.w-80,13),enabled,change)}
+func prefSwitch(_ title:String,_ enabled:Bool,default value:Bool?=nil,_ change:@escaping ()->Void)->PrefRow {
+    let draw:PrefRow={r in option(r,gpu.fitted(title,r.w-80,13),enabled,change)}
+    guard let value else {return draw}
+    return resettable(draw,enabled != value,change)
 }
 private func prefToggle(_ title:String,_ key:String)->PrefRow {
-    prefSwitch(title,on(key)){
+    prefSwitch(title,on(key),default:nativePrefs.inherited[key]=="1"){
         toggle(key)
         if ["leftHanded","naturalScroll"].contains(key) {configureInput()}
         if key=="clock_seconds" {second_clock(on(key) ? 1:0)}
@@ -48,13 +50,16 @@ func prefScale(_ title:String,_ value:Int,_ low:Int,_ high:Int,_ unit:String,res
     }
 }
 private func scalar(_ title:String,_ key:String,_ def:Int,_ low:Int,_ high:Int,_ unit:String)->PrefRow {
-    prefScale(title,number(key,def),low,high,unit){
-        prefs[key]=String($0)
+    let initial=nativePrefs.inherited[key]
+    func set(_ value:String?) {
+        prefs[key]=value
         if key=="keyDelay" || key=="keyRate" {configureInput()}
     }
+    return resettable(prefScale(title,number(key,def),low,high,unit){set(String($0))},
+                      prefs[key] != initial){set(initial)}
 }
-func segmented(_ title:String,_ choices:[String],_ index:Int,_ change:@escaping (Int)->Void)->PrefRow {
-    {r in
+func segmented(_ title:String,_ choices:[String],_ index:Int,default value:Int?=nil,_ change:@escaping (Int)->Void)->PrefRow {
+    let draw:PrefRow={r in
         let w=min(91,(r.w-gpu.measure(title,13)-47)/choices.count)
         let b=Box(r.right-14-w*choices.count,r.cy-13,w*choices.count,26)
         gpu.text(title,r.x+13,r.cy,13,ink)
@@ -66,13 +71,18 @@ func segmented(_ title:String,_ choices:[String],_ index:Int,_ change:@escaping 
             button(cell){change(i)}
         }
     }
+    guard let value,choices.indices.contains(value) else {return draw}
+    return resettable(draw,index != value){change(value)}
 }
-private func accentRow(_ r:Box) {
+private func accentRow(_ row:Box) {
+    func accent(_ name:String?)->String {name.flatMap{accentNames.contains($0) ? $0:nil} ?? "blue"}
+    let initial=accent(nativePrefs.inherited["accent"]),selected=accent(prefs["accent"])
+    let r=resetSpace(row,selected != initial){prefs["accent"]=initial}
     gpu.text("Accent color",r.x+13,r.cy,13,ink)
     for (i,name) in accentNames.enumerated(){
         let box=Box(r.right-246+i*29,r.cy-10,20,20)
         gpu.rect(box,colors.accent(name),10)
-        if (prefs["accent"] ?? "blue")==name {symbol("check",box.cx,box.cy,14,0xffffff)}
+        if selected==name {symbol("check",box.cx,box.cy,14,0xffffff)}
         button(box.inset(-3)){prefs["accent"]=name}
     }
 }
@@ -83,7 +93,7 @@ private func clockRows()->[PrefRow] {
 }
 private func moduleRows()->[PrefRow] {
     (optionalModules+utilityModules).filter(offered).map {m in
-        prefSwitch(m.rawValue,visibleModules.contains(m)){
+        prefSwitch(m.rawValue,visibleModules.contains(m),default:m == .weather || m == .battery){
             if visibleModules.contains(m) {visibleModules.remove(m)} else {visibleModules.insert(m)}
         }
     }
@@ -99,14 +109,14 @@ private func extraSections()->[PrefSection] {
                 ("Input",[readout("Key repeat and delay","Keyboard"){settingsPage("keyboard")},readout("Pointer buttons and scrolling","Mouse"){settingsPage("mouse")}])]
     case "appearance":
         return [("",themeOptions()+[prefAction("App and folder icons","Icon Studio…"){openPage("iconpreview")},dockAppearanceRow(),accentRow,prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast")]),
-                ("Finder",[prefSwitch("Color folders using tags",!on("noTagTint")){toggle("noTagTint")},readout("Desktop background","Wallpaper"){settingsPage("wallpaper")}])]
+                ("Finder",[prefSwitch("Color folders using tags",!on("noTagTint"),default:true){toggle("noTagTint")},readout("Desktop background","Wallpaper"){settingsPage("wallpaper")}])]
     case "screenshots":
         let folders=["Screenshots","Desktop","Documents","Pictures"]
         let timers=[0,5,10]
-        return [("",[segmented("Save to",folders,folders.firstIndex(of:captureFolder) ?? 0){prefs["captureFolder"]=folders[$0]},
-                     segmented("Timer",["None","5 Seconds","10 Seconds"],timers.firstIndex(of:number("captureDelay",0)) ?? 0){prefs["captureDelay"]=String(timers[$0])},
-                     prefSwitch("Show Floating Thumbnail",!on("captureNoThumb")){toggle("captureNoThumb")},
-                     prefSwitch("Remember Last Selection",!on("captureForget")){toggle("captureForget")},
+        return [("",[segmented("Save to",folders,folders.firstIndex(of:captureFolder) ?? 0,default:1){prefs["captureFolder"]=folders[$0]},
+                     segmented("Timer",["None","5 Seconds","10 Seconds"],timers.firstIndex(of:number("captureDelay",0)) ?? 0,default:0){prefs["captureDelay"]=String(timers[$0])},
+                     prefSwitch("Show Floating Thumbnail",!on("captureNoThumb"),default:true){toggle("captureNoThumb")},
+                     prefSwitch("Remember Last Selection",!on("captureForget"),default:true){toggle("captureForget")},
                      prefToggle("Show a notification after saving","captureNotice")]),
                 ("Nautica OS Native",[prefAction("Screenshot tools","Open"){openCaptureBar()},
                                    prefAction("Saved pictures","Show in Finder"){navigate(captureFolder)}]),
@@ -115,7 +125,7 @@ private func extraSections()->[PrefSection] {
     case "games":
         return [("",[prefAction("Steam and other exceptions","Applications…"){settingsPage("apps")}]),("Rendering",[readout("Graphics",String(cString:graphics_card())),readout("Desktop renderer","OpenGL ES · EGL")])]+hostSections()
     case "privacy":
-        return audioPrivacy()+hostSections()+[("",[readout("Firewall",""){settingsPage("firewall")},prefSwitch("Show recent files in Finder and Spotlight",!on("hideRecents")){toggle("hideRecents")},
+        return audioPrivacy()+hostSections()+[("",[readout("Firewall",""){settingsPage("firewall")},prefSwitch("Show recent files in Finder and Spotlight",!on("hideRecents"),default:true){toggle("hideRecents")},
                      readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}])]
     case "users":
         return hostSections()+[("Sign In",[readout("Session","Nautica OS Native"),readout("Login Items",""){settingsPage("login")},readout("Account changes","Host administrator")])]
@@ -135,13 +145,13 @@ private func extraSections()->[PrefSection] {
         return patchLogSections()+[("Desktop Check",[prefAction("Claude looks for faults","Check Desktop…",checkDesktop)])]+patchSections()+hostSections()
     case "login":
         let rows=loginIDs.filter{id in apps.contains{$0.id==id}}.map{id in
-            prefSwitch(app(id).name,loginApps.contains(id)){
+            prefSwitch(app(id).name,loginApps.contains(id),default:false){
                 if loginApps.contains(id) {loginApps.remove(id)} else {loginApps.insert(id)}
             }
         }
         return [("Open at Login",rows),("Background Items",[readout("External autostart","Blocked")])]
     case "apps":
-        return exceptionSections()+[("Default Apps",[readout("Folders","Finder"),segmented("Text documents",["TextEdit","Quick Look"],on("quickText") ? 1:0){prefs["quickText"]=String($0)},
+        return exceptionSections()+[("Default Apps",[readout("Folders","Finder"),segmented("Text documents",["TextEdit","Quick Look"],on("quickText") ? 1:0,default:0){prefs["quickText"]=String($0)},
                      readout("Images","Quick Look"),readout("Other files","Your usual app"),
                      prefAction("Always in another app: "+(outsideChoices.isEmpty ? "none":outsideChoices),"Reset",enabled:!outsideChoices.isEmpty,forgetOutside)]),
                 ("More",[prefAction("Applications","Open in Finder"){navigate("Applications")}])]
@@ -149,32 +159,34 @@ private func extraSections()->[PrefSection] {
         return extensionSections()+[("Menu Bar Modules",moduleRows()+[prefAction("Built-in widgets","Widget Gallery…"){showGallery(.display)}])]
     case "datetime":return hostSections()+[("Clock",clockRows())]
     case "language":
-        return [("",[readout("Interface language","English"),segmented("First day of the week",["Sunday","Monday"],on("monday") ? 1:0){prefs["monday"]=String($0)},
-                     segmented("Menu bar date",["Dec 31","31 Dec"],on("dayFirst") ? 1:0){prefs["dayFirst"]=String($0)},
-                     segmented("Temperature",["°F","°C"],weatherCelsius ? 1:0){weatherCelsius=($0==1)},
+        return [("",[readout("Interface language","English"),segmented("First day of the week",["Sunday","Monday"],on("monday") ? 1:0,default:0){prefs["monday"]=String($0)},
+                     segmented("Menu bar date",["Dec 31","31 Dec"],on("dayFirst") ? 1:0,default:0){prefs["dayFirst"]=String($0)},
+                     segmented("Temperature",["°F","°C"],weatherCelsius ? 1:0,default:0){weatherCelsius=($0==1)},
                      readout("Time format","Date & Time"){settingsPage("datetime")}])]+hostSections()
     case "energy":
         return [("",[readout("Power source",powerLevel.map{"\($0)%  ·  "+powerStatus} ?? "Power Adapter"),
                      prefToggle("Low Power Mode for Dock effects","lowPower"),prefAction("Battery widget","Preview…"){showGallery(.battery)}]),
                 ("Lock Screen",lockRows())]+hostSections()
     case "dock":
-        return [("Dock",[dockAppearanceRow(),prefScale("Size",dockSize,32,96," pt"){dockSize=$0},
-                         segmented("Position on screen",DockEdge.allCases.map{$0.rawValue},DockEdge.allCases.firstIndex(of:dockEdge) ?? 1){dockEdge=DockEdge.allCases[$0]},
-                         prefSwitch("Magnification",magnify){magnify.toggle()},
-                         prefSwitch("Automatically hide and show the Dock",autoHide){autoHide.toggle()},
-                         prefSwitch("Show indicators for open applications",!on("noIndicators")){toggle("noIndicators")},
-                         prefSwitch("Window previews on hover",on("dockPreviews")){toggle("dockPreviews")},
+        let size=min(96,max(32,Int(nativePrefs.inherited["dock_size"] ?? "") ?? 52))
+        let sizeRow=resettable(prefScale("Size",dockSize,32,96," pt"){dockSize=$0},dockSize != size){dockSize=size}
+        return [("Dock",[dockAppearanceRow(),sizeRow,
+                         segmented("Position on screen",DockEdge.allCases.map{$0.rawValue},DockEdge.allCases.firstIndex(of:dockEdge) ?? 1,default:0){dockEdge=DockEdge.allCases[$0]},
+                         prefSwitch("Magnification",magnify,default:nativePrefs.inherited["dock_magnify"] != "0"){magnify.toggle()},
+                         prefSwitch("Automatically hide and show the Dock",autoHide,default:nativePrefs.inherited["dock_hide"]=="1"){autoHide.toggle()},
+                         prefSwitch("Show indicators for open applications",!on("noIndicators"),default:true){toggle("noIndicators")},
+                         prefSwitch("Window previews on hover",on("dockPreviews"),default:false){toggle("dockPreviews")},
                          downloadsPreference()]),("",[iconStudioRow()]),
                 ("Desktop & Stage Manager",[prefToggle("Show items on desktop","desktop_icons"),scalar("Icon size","desktop_icon_size",64,32,128," px"),
-                                           prefSwitch("Stage Manager",on("stage")){widgetAction(.stage)}]),
+                                           prefSwitch("Stage Manager",on("stage"),default:false){widgetAction(.stage)}]),
                 ("Hot Corners",cornerRows()),
                 ("Apps",[readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}])]
     case "ai":return knowledgeSections()
     case "sharing":return sharingSections()
     case "windows":return windowsSections()
     case "menubar":
-        let items=barOrder.map{id in prefSwitch(id,!hidden.contains(id)){if hidden.contains(id){hidden.remove(id)}else{hidden.insert(id)}}}
-        return [("",[prefSwitch("Show the menu bar background",barBackground){barBackground.toggle()}]+logoRows()),
+        let items=barOrder.map{id in prefSwitch(id,!hidden.contains(id),default:!nativePrefs.inheritedHidden.contains(id)){if hidden.contains(id){hidden.remove(id)}else{hidden.insert(id)}}}
+        return [("",[prefSwitch("Show the menu bar background",barBackground,default:nativePrefs.inherited["bar_background"] != "0"){barBackground.toggle()}]+logoRows()),
                 ("Menu Bar",items),("Clock",clockRows()),("Control Center",moduleRows()+[prefAction("Widgets","Widget Gallery…"){showGallery(.display)}])]
     default:return []
     }

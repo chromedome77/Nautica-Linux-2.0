@@ -160,12 +160,15 @@ func nightShiftSheet() {
     sheet(b);button(b){}
     gpu.text("Night Shift",b.x+20,b.y+24,16,ink,true)
     let group=SettingsGroup(b.child(16,47,b.w-32,112),2,pitch:51);group.draw()
-    option(group.row(0),"Use warmer colors in Nautica OS Native",on("night")){toggle("night")}
-    let row=group.row(1),rail=row.child(145,14,row.w-162,24)
+    let enable=resetSpace(group.row(0),on("night"),inOverlay:"nightShift"){prefs["night"]="0"}
+    option(enable,"Use warmer colors in Nautica OS Native",on("night")){toggle("night")}
+    let value=number("warmth",75)
+    let row=resetSpace(group.row(1),value != 75,inOverlay:"nightShift"){prefs["warmth"]="75"}
+    let rail=row.child(145,14,row.w-162,24)
     gpu.text("Color temperature",row.x+13,row.cy,13,ink)
-    let value=Int(prefs["warmth"] ?? "") ?? 75
     gpu.gradient(Box(rail.x,rail.cy-3,rail.w,6),3,Color(0xa7d6ff),Color(0xfff4df),Color(0xffa854))
     card(Box(rail.x+rail.w*value/100-9,rail.cy-9,18,18),9,0xffffff,stroke)
     slider(rail){x in prefs["warmth"]=String(x*100/rail.w)}
+    drawResetBadge(b)
     smallButton(b.child(304,172,88,26),"Done",primary:true){overlay=""}
 }

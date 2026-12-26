@@ -62,7 +62,7 @@ for letters in [LetterSet.deep,.pastel] {
 }
 for name in IconRole.library {check(library+"/icons/"+name+".png")}
 for name in IconRole.extensionShapes.flatMap({s in ExtensionReport.Face.colors.map{s.name+"-"+$0}})+ExtensionReport.Face.signs.values.filter({!$0.isEmpty}) {check(library+"/icons/"+name+".png")}
-for part in ["Kit/libPacificNativeKit.a","Kit/PacificNativeKit.swiftmodule","icons/panes.tsv","icons/characters.tsv",
+for part in ["Kit/libPacificNativeKit.a","Kit/PacificNativeKit.swiftmodule","icons/panes.tsv","icons/characters.tsv","icons/pk-reset.png",
              "labwc/rc.xml","labwc/autostart","labwc/environment","labwc/menu.xml","labwc/shutdown",
              "filepanel_service.py","file_transfer.py","terminal_service.py","toolchain.py","gnome_desktop.py","GnomeDisplay.so",
              "guest.conf","registry.py","processes.py","process_apps.py","process_control.py","process_devices.py","app_service.py","shared_apps.py","fullscreen.py","media_service.py","audio_devices.py","audio_clip.py","recorder_service.py","windows_audio.py","sound_service.py","sounds/pebble.wav","broker.py",

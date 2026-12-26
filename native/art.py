@@ -141,6 +141,7 @@ for name,body in {
     'snow':line('M12 2V22M3 7L21 17M3 17L21 7M9 4L12 7L15 4M9 20L12 17L15 20')
 }.items():
     mask('control-'+name,body)
+mask('pk-reset',line('M3 3.5V9H8.5 M3 9A9.1 9.1 0 1 1 3.7 16'))
 mask('pk-more-circle',circle(12,12,9.5)+line('M8 12H8.1M12 12H12.1M16 12H16.1'))
 render('weather','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#0788f5"/><stop offset="1" stop-color="#75c3ff"/></linearGradient></defs><rect width="92" height="92" x="2" y="2" rx="21" fill="url(#bg)"/><circle cx="60" cy="35" r="18" fill="#ffcc36"/><path d="M29 73a13 13 0 0 1-3-26a20 20 0 0 1 38 3a12 12 0 0 1-1 23Z" fill="white"/></svg>')
 

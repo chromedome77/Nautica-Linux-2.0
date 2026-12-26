@@ -33,8 +33,8 @@ var logoPulses:Bool {!on("logoStill") && !on("reduceMotion") && !on("lowPower")}
 func logoRows()->[PrefRow] {
     var list=logoChoices
     if logo.hasPrefix(logoPrefix) {list.append((logo,"Own Picture"))}
-    return [choiceRow("Logo","logo",171,logo,list),
-            prefSwitch("The N slowly pulses",!on("logoStill")){toggle("logoStill")},
+    return [resettable(choiceRow("Logo","logo",171,logo,list),logo != "box"){prefs["logo"]=nil},
+            prefSwitch("The N slowly pulses",!on("logoStill"),default:true){toggle("logoStill")},
             prefAction("Own picture: right-click a PNG in Finder, then “Use as Logo”","Show Pictures"){navigate("Pictures")}]
 }
 func canBeLogo(_ path:String)->Bool {path.lowercased().hasSuffix(".png") && NativeVolume.image(path)}
