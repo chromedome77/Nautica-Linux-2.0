@@ -301,13 +301,15 @@ private func dockStrip(_ l:IconStudioLayout) {
     let d=l.dock
     gpu.paint(d.child(0,0,d.w,1),colors.line)
     let ids=pins.compactMap{id in id=="launcher" ? IconRole.launcher:IconRole(rawValue:app(id).icon)}+[.downloads,.trash]
-    let count=min(ids.count,(d.w-60)/50),shown=Array(ids.prefix(count))
-    let plate=Box(d.cx-(count*50+10)/2,d.y+14,count*50+10,60)
-    dockPlate(plate,17)
+    let size=44,pitch=size+Metric.dockGap,depth=Metric.dockDepth(size)
+    let count=min(ids.count,(d.w-60)/pitch),shown=Array(ids.prefix(count))
+    let w=count*pitch-Metric.dockGap+2*Metric.dockPad
+    let plate=Box(d.cx-w/2,d.cy-depth/2,w,depth)
+    dockPlate(plate,Metric.dockPad+size/4)
     for (i,role) in shown.enumerated() {
-        let spot=plate.child(5+i*50,5,50,50)
+        let spot=plate.child(Metric.dockPad-Metric.dockGap/2+i*pitch,Metric.dockPad,size+Metric.dockGap,size)
         button(spot){if IconRole.files.contains(role) != showFiles {switchTab(!showFiles)};pick(role)}
-        face(role,spot.cx,spot.cy,44,draft)
+        face(role,spot.cx,spot.cy,size,draft)
     }
 }
 

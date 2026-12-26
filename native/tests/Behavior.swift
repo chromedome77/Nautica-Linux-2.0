@@ -1183,6 +1183,7 @@ do {
             precondition(custom.face(.finder,system:.whiteSur).asset==id && IconSelection.desktop(custom.desktopPreferences)==custom)
         }
     }
+    precondition(Metric.dockGap==2 && Metric.dockPad==3 && Metric.dockDepth(52)==61)
     precondition(DockEdge.preferred(nil) == .left && DockEdge.preferred("Bottom") == .bottom)
     let pinned=DockFolder.unique(["Downloads","Documents/Work","Downloads","Trash","Documents/..","Desktop/.private","/home"].map{DockFolder($0)})
     precondition(pinned.map(\.path)==["Downloads","Documents/Work"])
@@ -1192,6 +1193,8 @@ do {
         precondition(edge.axis(slot.x,slot.y)==245 && edge.distance(slot.cx,slot.cy,in:screen)==32)
         let work=DesktopLayout.workArea(screen,dock:52,hidden:false,edge:edge,acrylic:true)
         let hidden=DesktopLayout.workArea(screen,dock:52,hidden:true,edge:edge,acrylic:true)
+        precondition(work==DesktopLayout.workArea(screen,dock:52,hidden:false,edge:edge))
+        precondition(hidden.w-work.w+hidden.h-work.h==67)
         precondition(!work.has(slot.cx,slot.cy) && hidden.has(slot.cx,slot.cy))
         for n in [2,90] {
             let layout=DownloadLayout(mode:.automatic,items:n,anchorX:slot.cx,dockTop:690,screen:screen,edge:edge,anchorY:slot.cy)
