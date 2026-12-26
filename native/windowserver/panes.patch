@@ -184,7 +184,7 @@ new file mode 100644
 index 0000000..27f86eb
 --- /dev/null
 +++ b/src/panes.c
-@@ -0,0 +1,715 @@
+@@ -0,0 +1,739 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +#define _POSIX_C_SOURCE 200809L
 +#include "panes.h"
@@ -457,27 +457,24 @@ index 0000000..27f86eb
 +	return -1;
 +}
 +
-+static void
-+apply(void)
++/* While Native has all of the screen, its windows are not named */
++static bool
++covers_all(const struct layout *l)
 +{
-+	self.waiting = false;
-+	const struct layout *l = &self.next;
-+	struct view *view = find_native();
-+	if (view != self.view || (view && view->surface != self.surface)) {
-+		forget_everything();
-+		if (view) {
-+			self.view = view;
-+			self.surface = view->surface;
-+			wl_signal_add(&self.surface->events.commit, &self.commit);
-+			self.counter = l->counter;
++	for (int i = 0; i < l->nr_boxes; i++) {
++		const struct wlr_box *b = &l->boxes[i].box;
++		if (l->boxes[i].id == 0 && b->x <= 0 && b->y <= 0
++				&& b->x + b->width >= l->width
++				&& b->y + b->height >= l->height) {
++			return true;
 +		}
 +	}
-+	if (!view || l->width <= 0 || l->height <= 0) {
-+		return;
-+	}
-+	if (view->layer != VIEW_LAYER_ALWAYS_ON_BOTTOM) {
-+		view_set_layer(view, VIEW_LAYER_ALWAYS_ON_BOTTOM);
-+	}
++	return false;
++}
++
++static void
++arrange_panes(const struct layout *l, struct view *view)
++{
 +	struct wlr_scene_tree *home =
 +		view->workspace->view_trees[VIEW_LAYER_NORMAL];
 +
@@ -527,12 +524,39 @@ index 0000000..27f86eb
 +	}
 +	memcpy(self.panes, sorted, nr * sizeof(sorted[0]));
 +	self.nr_panes = nr;
++	for (int i = 0; i < nr; i++) {
++		show_pane(self.panes[i], l);
++	}
++}
++
++static void
++apply(void)
++{
++	self.waiting = false;
++	const struct layout *l = &self.next;
++	struct view *view = find_native();
++	if (view != self.view || (view && view->surface != self.surface)) {
++		forget_everything();
++		if (view) {
++			self.view = view;
++			self.surface = view->surface;
++			wl_signal_add(&self.surface->events.commit, &self.commit);
++			self.counter = l->counter;
++		}
++	}
++	if (!view || l->width <= 0 || l->height <= 0) {
++		return;
++	}
++	if (view->layer != VIEW_LAYER_ALWAYS_ON_BOTTOM) {
++		view_set_layer(view, VIEW_LAYER_ALWAYS_ON_BOTTOM);
++	}
++	/* What lies below keeps its order then, and is there again afterwards */
++	if (!covers_all(l)) {
++		arrange_panes(l, view);
++	}
 +
 +	if (!self.top) {
 +		self.top = pane_create(0, self.top_tree);
-+	}
-+	for (int i = 0; i < nr; i++) {
-+		show_pane(self.panes[i], l);
 +	}
 +	show_pane(self.top, l);
 +

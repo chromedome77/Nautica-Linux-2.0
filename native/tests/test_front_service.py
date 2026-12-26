@@ -120,8 +120,8 @@ class Service(TestCase):
         self.assertEqual(self.said, [b"room83", b"back", b"room200"])
         c.handle(b"show 12;close 3;overview;done;show;show x;close 1234567;", lambda: False)
         self.assertEqual(self.said[3:], [b"show12", b"close3", b"overview", b"done"])
-        c.handle(b"hide 1,2,30;zoom 4;hide 1,;hide ,1;hide 1 2;", lambda: False)
-        self.assertEqual(self.said[7:], [b"hide1,2,30", b"zoom4"])
+        c.handle(b"hide 1,2,30;zoom 4;native;hide 1,;hide ,1;hide 1 2;", lambda: False)
+        self.assertEqual(self.said[7:], [b"hide1,2,30", b"zoom4", b"native"])
 
     def test_nothing_in_a_window_on_another_desktop(self):
         c = self.service()

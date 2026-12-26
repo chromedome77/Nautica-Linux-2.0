@@ -2,7 +2,7 @@ import PacificNativeKit
 
 /// Hot corners, all windows side by side, and Show Desktop.
 private var corners=HotCorners()
-private var desktopAside=[String]()
+private var desktopAside=[String](),outsideFirst=false
 private var overviewIndex = -1
 var pointerDown=false
 var overviewPlaces=[(String,Box)]()
@@ -34,14 +34,18 @@ func forgetAside(_ id:String) {desktopAside.removeAll{$0==id}}
 func showDesktop() {
     overlay="";clearInput()
     if stack.isEmpty && !outsideWindows.contains(where:{!$0.minimized}) {
-        showHiddenOutside()
         let back=desktopAside.filter{stashed.contains($0)}
         desktopAside=[]
-        guard let front=back.last else {dirty();return}
-        stashed.removeAll{back.contains($0)}
-        stack=back
-        focus(front)
+        if let front=back.last {
+            stashed.removeAll{back.contains($0)}
+            stack=back
+            focus(front)
+        }
+        // The one that was in front comes last, when the window server has the places of the others.
+        if outsideFirst || back.isEmpty {afterPanes{showHiddenOutside()}}
+        else if showHiddenOutside() {afterPanes{_=sendSetting("front","native;");raisePanes(back.count);dirty()}}
     } else {
+        outsideFirst=outsideFront != nil
         desktopAside=desktopAside.filter{stashed.contains($0)}+stack
         stashed+=stack;stack=[]
         focus("")

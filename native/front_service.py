@@ -205,7 +205,7 @@ class Controller:
                 frame = match.groups()
             elif re.fullmatch(rb"room \d{1,3}", request):
                 self.tell(b"room%d" % min(MOST, int(request[5:])))
-            elif re.fullmatch(rb"(show|close|hide|zoom) \d{1,6}(,\d{1,6}){0,99}|overview|done|shoot|seen", request):
+            elif re.fullmatch(rb"(show|close|hide|zoom) \d{1,6}(,\d{1,6}){0,99}|overview|native|done|shoot|seen", request):
                 self.tell(request.replace(b" ", b""))
         if frame:
             self.frame(*frame)
@@ -551,6 +551,8 @@ def watch(place):
             elif word == b"overview":
                 order.key(time.monotonic())
                 outside.pictures(later)
+                outside.native()
+            elif word == b"native":
                 outside.native()
             elif word == b"done":
                 outside.forget()

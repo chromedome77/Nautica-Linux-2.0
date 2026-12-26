@@ -1,5 +1,6 @@
 import PacificNativeKit
 import Glibc
+import Dispatch
 
 /// The windows of other apps, whoever started them. See front_service.py. The Dock shows their apps, and the overview the windows.
 struct OutsideWindow {
@@ -85,6 +86,12 @@ func hideOutside(where chosen:(OutsideWindow)->Bool) {
     tellOutside("show",numbers);return !numbers.isEmpty
 }
 func closeOutside(_ id:String) {if let last=outsideWindows.last(where:{$0.owner==id}) {tellOutside("close",[last.number])}}
+private var following:(at:Double,act:()->Void)?
+/// The window server puts Native's windows in their places with the next picture, or 40 ms later at the most.
+func afterPanes(_ act:@escaping ()->Void) {
+    following=(frame_time()+0.15,act)
+    DispatchQueue.global().asyncAfter(deadline:.now()+0.16){pixels_ready()}
+}
 /// Each window is asked to close, so a program can still ask about unsaved work.
 func quitOutside(_ id:String) {tellOutside("close",outsideWindows.filter{$0.owner==id}.map(\.number))}
 
@@ -115,6 +122,7 @@ func drawOutside(_ id:String,_ b:Box) {
 }
 /// Native comes to the front for the overview, and the pictures are taken only while it is open.
 func outsideTick() {
+    if let next=following,frame_time()>=next.at {following=nil;next.act()}
     let now=overlay=="overview"
     guard now != shownThen else {return}
     shownThen=now
