@@ -329,19 +329,36 @@ int connect_desktop(void) {
     while (!configured) if (wl_display_dispatch(display)<0) return 0;
     egl=eglGetDisplay((EGLNativeDisplayType)display);
     if (!eglInitialize(egl,NULL,NULL) || !eglBindAPI(EGL_OPENGL_ES_API)) return 0;
-    EGLint choose[]={EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT,
-                     EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,0,EGL_NONE};
-    EGLConfig config;
-    EGLint count;
-    if (!eglChooseConfig(egl,choose,&config,1,&count) || !count) return 0;
-    EGLint attrs[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};
-    EGLContext gpu=eglCreateContext(egl,config,EGL_NO_CONTEXT,attrs);
     window=wl_egl_window_create(surface,width*scale,height*scale);
-    framebuffer=eglCreateWindowSurface(egl,config,(EGLNativeWindowType)window,NULL);
-    if (!eglMakeCurrent(egl,framebuffer,framebuffer,gpu)) return 0;
-    eglSwapInterval(egl,0);
-    fprintf(stderr,"Swift shell · %s · %s\n",glGetString(GL_RENDERER),glGetString(GL_VERSION));
-    return 1;
+    if (!window) return 0;
+    // Budget 128 MiB for the multisampled colour buffer at startup. Keep the software rescue path cheap.
+    size_t pixels=(size_t)width*height*scale*scale;
+    const int levels[]={8,4,2,0};
+    for (size_t i=0;i<sizeof levels/sizeof levels[0];i++) {
+        int samples=levels[i];
+        if (samples && (getenv("LIBGL_ALWAYS_SOFTWARE") || pixels*samples*4>128*1024*1024)) continue;
+        EGLint choose[]={EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT,
+                         EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,0,
+                         EGL_SAMPLE_BUFFERS,samples>0,EGL_SAMPLES,samples,EGL_NONE};
+        EGLConfig config;
+        EGLint count,actual;
+        if (!eglChooseConfig(egl,choose,&config,1,&count) || !count ||
+            !eglGetConfigAttrib(egl,config,EGL_SAMPLES,&actual) || actual>samples) continue;
+        EGLint attrs[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};
+        EGLContext gpu=eglCreateContext(egl,config,EGL_NO_CONTEXT,attrs);
+        if (gpu==EGL_NO_CONTEXT) continue;
+        framebuffer=eglCreateWindowSurface(egl,config,(EGLNativeWindowType)window,NULL);
+        if (framebuffer!=EGL_NO_SURFACE && eglMakeCurrent(egl,framebuffer,framebuffer,gpu)) {
+            eglSwapInterval(egl,0);
+            GLint active=0;
+            glGetIntegerv(GL_SAMPLES,&active);
+            fprintf(stderr,"Swift shell · %s · %s · MSAA samples %d\n",glGetString(GL_RENDERER),glGetString(GL_VERSION),active);
+            return 1;
+        }
+        if (framebuffer!=EGL_NO_SURFACE) eglDestroySurface(egl,framebuffer);
+        eglDestroyContext(egl,gpu);
+    }
+    return 0;
 }
 static void done(void *d, struct wl_callback *callback, uint32_t when) {
     wl_callback_destroy(callback); painting=0;

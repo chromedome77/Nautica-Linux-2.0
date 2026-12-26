@@ -8,6 +8,8 @@ For a clean Arch Linux installation use the [preparation and login guide](../doc
 
 The native process is compiled Swift with a statically linked Swift standard library. Swift owns the views, input handling, glyph cache, texture atlas, shaders and instanced draw submission. A C bridge binds Wayland, EGL, FreeType, libpng, libjpeg-turbo, xkbcommon seccomp and libvterm. A Wayland frame callback coalesces changes. The event loop waits for input, resize, a broker reply or a minute change. The GPU path uses OpenGL ES 3 for Swift drawing and Vulkan in Labwc. The software option uses the same Swift renderer through Mesa and Pixman.
 
+The shell requests 8× MSAA at 2560 × 1440. At startup it tries 8×, 4×, 2× and single sampling in order, skipping multisampled color buffers above 128 MiB. On OpenGL ES 3.2 the rounded corners and outlines use the same samples as the window surface. Older contexts and software rendering use distance-based smoothing. Scaled icons use up to 16 texture samples per pixel. Text at its original size stays on the physical pixel grid. Other programs draw their own windows.
+
 Python services handle session setup, the registry and permission checks outside the drawing path. The bundled [Info.plist](Info.plist) declares the application and its built-in views. [registry.py](registry.py) restricts the IDs independently. Each approved native entry selects a built-in view. A new external app needs a reviewed port and manifest change. A Pacific name or icon grants no privileges.
 
 | Class | Behavior |
