@@ -98,7 +98,7 @@ private func extraSections()->[PrefSection] {
                 ("Motion",[prefToggle("Reduce motion","reduceMotion")]),
                 ("Input",[readout("Key repeat and delay","Keyboard"){settingsPage("keyboard")},readout("Pointer buttons and scrolling","Mouse"){settingsPage("mouse")}])]
     case "appearance":
-        return [("",[prefAction("App and folder icons","Icon Studio…"){openPage("iconpreview")},dockAppearanceRow()] + themeOptions()+[accentRow,prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast")]),
+        return [("",themeOptions()+[prefAction("App and folder icons","Icon Studio…"){openPage("iconpreview")},dockAppearanceRow(),accentRow,prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast")]),
                 ("Finder",[prefSwitch("Color folders using tags",!on("noTagTint")){toggle("noTagTint")},readout("Desktop background","Wallpaper"){settingsPage("wallpaper")}])]
     case "screenshots":
         let folders=["Screenshots","Desktop","Documents","Pictures"]

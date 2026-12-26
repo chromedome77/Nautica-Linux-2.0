@@ -67,7 +67,7 @@ def binding(seat):
                    f'    </{kind}>\n' for kind, keys in (("keybind", KEYS), ("otherbind", OTHERS)) for key, word in keys)
 
 
-THEME = rb"PacificNative(?:(?:GrayAcrylic|Classic|Graphite|Crystal|Solid|Minimal)(?:Monochrome|Color))?(?:Dark|Light)(?:Contrast)?"
+THEME = rb"PacificNative(?:(?:(?:Gray|Ocean|Lagoon|Sage|Honey|Rose|Iris)Acrylic|Classic|Graphite|Crystal|Solid|Minimal)(?:Monochrome|Color))?(?:Dark|Light)(?:Contrast)?"
 
 
 class Controller:

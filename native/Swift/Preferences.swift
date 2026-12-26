@@ -103,9 +103,9 @@ final class Preferences {
     func restore() {
         // The cube took the place of an older set of marks. Icons that were chosen from it carry on as the same finish.
         let saved=savedSettings().reduce(into:[String:String]()){$0[$1.key]=$1.key.hasPrefix("icon.") ? $1.value.split(separator:"apple-",omittingEmptySubsequences:false).joined(separator:"cube-"):$1.value}
-        titleTheme=TitleBarTheme.resolve(saved["titleBarTheme"])
-        windowControls=saved["windowControls"].map{WindowControls(saved:$0)} ?? titleTheme?.preferred ?? .monochrome
         for (key,value) in saved where key.hasPrefix("frame.") && key.utf8.count<72 && value.utf8.count<=512 {prefs[key]=value}
+        chooseTitleTheme(saved["titleBarTheme"])
+        if let controls=saved["windowControls"] {windowControls=WindowControls(saved:controls)}
         savedIcons=IconSelection.desktop(saved)
         favoriteIcons=Set((saved["icon.favorites"] ?? "").split(separator:",").map(String.init)).intersection(IconRole.library)
         sounds=SoundSettings(saved)

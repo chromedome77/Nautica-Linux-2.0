@@ -1137,6 +1137,34 @@ do {
     let ids=TitleBarTheme.catalog.map{$0.id}
     precondition(Set(ids).count==ids.count && TitleBarTheme.resolve(nil)==nil && TitleBarTheme.resolve("../foo")==nil)
     let gray=TitleBarTheme.resolve("GrayAcrylic")!
+    precondition(gray.acrylicColor=="Gray" && TitleBarTheme.resolve(gray.id,acrylicColor:"unknown")?.acrylicColor=="Gray")
+    precondition(TitleBarTheme.resolve("Solid",acrylicColor:"Ocean")?.acrylicColor==nil)
+    precondition(TitleBarTheme.resolve(nil,acrylicColor:"Rose")==nil)
+    func luminance(_ color:Int)->Double {
+        func linear(_ shift:Int)->Double {
+            let n=Double((color>>shift)&255)/255
+            return n<=0.04045 ? n/12.92:pow((n+0.055)/1.055,2.4)
+        }
+        return 0.2126*linear(16)+0.7152*linear(8)+0.0722*linear(0)
+    }
+    func ratio(_ a:Int,_ b:Int)->Double {
+        let x=luminance(a)+0.05,y=luminance(b)+0.05
+        return max(x,y)/min(x,y)
+    }
+    for dark in [false,true] {
+        let acrylics=TitleBarTheme.acrylics
+        precondition(Set(acrylics.map{$0.material(dark:dark).fallback}).count==acrylics.count)
+        for theme in acrylics {
+            let loaded=TitleBarTheme.resolve(gray.id,acrylicColor:theme.acrylicColor)!
+            let m=loaded.material(dark:dark)
+            precondition(loaded.acrylicColor==theme.acrylicColor && loaded.id==gray.id)
+            precondition(m.background(contrast:false,reduceTransparency:true,backdrop:true)==Color(m.fallback))
+            for bg in [m.tint.rgb,m.fallback] {
+                precondition(ratio(m.text,bg)>=4.5 && ratio(m.tools,bg)>=4.5 && ratio(m.fill,bg)>=3)
+            }
+            precondition(ratio(m.symbol,m.fill)>=4.5)
+        }
+    }
     precondition(gray.preferred == .monochrome && WindowControls(saved:"stale")==gray.preferred)
     for dark in [false,true] {
         let m=gray.material(dark:dark)

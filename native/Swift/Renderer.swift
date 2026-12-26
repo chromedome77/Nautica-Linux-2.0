@@ -614,7 +614,8 @@ final class Renderer {
         let contrast=on("contrast"),reduce=on("reduceTransparency")
         let source=titleTheme.flatMap{$0.sigma>0 ? $0:nil} ?? theme
         let ready = theme.sigma>0 && !contrast && !reduce && glass.backdrop(width,height,wallpaperID,visibleUV,source.sigma+Float(frameAdjustment("blur")),source.saturation)
-        let palette=panel && !dock && theme.id=="Graphite" && !dark ? TitleBarTheme.catalog[0].light:theme.material(dark:dark)
+        let neutralPanel=panel && !dock && (theme.acrylicColor != nil || theme.id=="Graphite" && !dark)
+        let palette=(neutralPanel ? TitleBarTheme.acrylics[0]:theme).material(dark:dark)
         let base=palette.background(contrast:contrast,reduceTransparency:reduce,backdrop:ready)
         let shade=frameAdjustment("shade")
         let bg=Color(blend(base.rgb,shade>0 ? 0xffffff:0,Double(abs(shade))/100),ready ? max(0.42,min(1,base.opacity-Float(frameAdjustment("transparency"))/100)):1)

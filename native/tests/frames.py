@@ -225,6 +225,11 @@ def run(stack, seat, scenario=None):
         assert second==(a+22,b) and third==(a+44,b),points
         assert mono.getpixel(((a+100)*scale,(b-10)*scale))==(213,214,215)
         assert not ((np.asarray(mono)==(255,96,89)).all(axis=2)).any()
+        ocean=switch("OceanAcrylicMonochromeDark")
+        left,top,right,bottom=ocean.getbbox()
+        x,y=(left+right)//2,(top+bottom)//2
+        for point in [(x,top+5*scale),(left+2*scale,y),(right-2*scale,y),(x,bottom-2*scale)]:
+            assert ocean.getpixel(point)==(29,59,96), (point,scale)
         switch("GrayAcrylicMonochromeDarkContrast")
         hand=desk if scale==1 else high
         hand("move",x=a,y=b)
@@ -349,6 +354,8 @@ def run(stack, seat, scenario=None):
         cmd=(r"printf '\033[2J\033[H\033]8;;file:///run/native-data/Desktop/Test%%20shot.png\a"
              r"View the desktop screenshot\033]8;;\a\n/run/native-data/Desktop/raw.png\n"
              r"[View the desktop screenshot](/run/native-data/Desktop/Test shot.png)\n'")
+        # The first pane can be registered before the shell prompt accepts input.
+        desktop("wait",seconds=3,quiet=.45)
         desktop("type",text=cmd)
         desktop("key",keys="enter")
         desktop("wait",seconds=2)

@@ -16,11 +16,37 @@ public struct TitleBarTheme {
     public var preferred:WindowControls = .monochrome
     public var controlScale:Float=1
     public var rimmed=true
+    public private(set) var acrylicColor:String?
+
+    // One saved style and one set of material adjustments, with a distinct frame export for each color.
+    private static func acrylic(_ color:String,_ light:Material,_ dark:Material)->Self {
+        Self(id:"GrayAcrylic",name:"Acrylic",light:light,dark:dark,primary:0x0867d9,sigma:14,saturation:0.48,acrylicColor:color)
+    }
+    public static let acrylics=[
+        acrylic("Gray",
+            Material(tint:Color(0xe4e4e4,0.68),fallback:0xd5d6d7,text:0x292c2e,tools:0x34383a,fill:0x414448,symbol:0xf2f3f4),
+            Material(tint:Color(0x27292d,0.73),fallback:0x3b3e42,text:0xf7f8fa,tools:0xeff1f4,fill:0xefefef,symbol:0x303337)),
+        acrylic("Ocean",
+            Material(tint:Color(0xb7d9ff,0.82),fallback:0xbcd8f5,text:0x10294a,tools:0x1c4067,fill:0x204e82,symbol:0xf0f8ff),
+            Material(tint:Color(0x103358,0.82),fallback:0x1d3b60,text:0xf5faff,tools:0xd2eaff,fill:0xa9d8ff,symbol:0x102e52)),
+        acrylic("Lagoon",
+            Material(tint:Color(0x9ce5db,0.82),fallback:0xabe0d9,text:0x092e35,tools:0x10474e,fill:0x105760,symbol:0xe1fffa),
+            Material(tint:Color(0x074442,0.82),fallback:0x154846,text:0xf1fffc,tools:0xc4f6ed,fill:0x8ceadc,symbol:0x073b40)),
+        acrylic("Sage",
+            Material(tint:Color(0xcbe1b3,0.82),fallback:0xcedfbb,text:0x20351f,tools:0x34492b,fill:0x3a592e,symbol:0xf7ffea),
+            Material(tint:Color(0x2b402a,0.82),fallback:0x354a32,text:0xf8fff1,tools:0xdeefcf,fill:0xc2e6a7,symbol:0x243a20)),
+        acrylic("Honey",
+            Material(tint:Color(0xffd696,0.82),fallback:0xf5d5a4,text:0x422509,tools:0x57370e,fill:0x704216,symbol:0xfff6db),
+            Material(tint:Color(0x513313,0.82),fallback:0x593c20,text:0xfff9ec,tools:0xffe7b9,fill:0xffcf7d,symbol:0x442709)),
+        acrylic("Rose",
+            Material(tint:Color(0xffc6d4,0.82),fallback:0xf3cbd5,text:0x441b2b,tools:0x60293e,fill:0x78304a,symbol:0xfff0f3),
+            Material(tint:Color(0x522139,0.82),fallback:0x592f42,text:0xfff6f8,tools:0xffdae4,fill:0xffb2c9,symbol:0x491931)),
+        acrylic("Iris",
+            Material(tint:Color(0xd6c8ff,0.82),fallback:0xd6cef4,text:0x2d1e50,tools:0x43316b,fill:0x513785,symbol:0xf8f4ff),
+            Material(tint:Color(0x35235e,0.82),fallback:0x403264,text:0xfbf8ff,tools:0xe7deff,fill:0xcdbaff,symbol:0x2f1d51))
+    ]
     public static let catalog=[
-        Self(id:"GrayAcrylic",name:"Gray Acrylic",
-             light:Material(tint:Color(0xe4e4e4,0.68),fallback:0xd5d6d7,text:0x292c2e,tools:0x34383a,fill:0x414448,symbol:0xf2f3f4),
-             dark:Material(tint:Color(0x27292d,0.73),fallback:0x3b3e42,text:0xf7f8fa,tools:0xeff1f4,fill:0xefefef,symbol:0x303337),
-             primary:0x0867d9,sigma:14,saturation:0.48),
+        acrylics[0],
         Self(id:"Classic",name:"Classic",
              light:Material(tint:Color(0xf7f7f9,0.90),fallback:0xededf0,text:0x212124,tools:0x39393e,fill:0x59595c,symbol:0xffffff),
              dark:Material(tint:Color(0x29292e,0.90),fallback:0x303035,text:0xffffff,tools:0xededf4,fill:0xf7f7fa,symbol:0x313136),
@@ -42,10 +68,15 @@ public struct TitleBarTheme {
              dark:Material(tint:Color(0x222325,0.96),fallback:0x222325,text:0xf6f7fa,tools:0xf3f4f6,fill:0xe1e2e3,symbol:0x26272a),
              primary:0x0867d9,sigma:6,saturation:0.25,controlScale:0.82,rimmed:false)
     ]
-    public static func resolve(_ id:String?)->Self? {catalog.first{$0.id==id}}
+    public static let variants = catalog + acrylics.dropFirst()
+    public static func resolve(_ id:String?,acrylicColor:String?=nil)->Self? {
+        if id==acrylics[0].id,let acrylicColor,let match=acrylics.first(where:{$0.acrylicColor==acrylicColor}) {return match}
+        return catalog.first{$0.id==id}
+    }
     public func material(dark:Bool)->Material {dark ? self.dark:light}
     public func frame(dark:Bool,contrast:Bool,controls:WindowControls)->String {
-        "PacificNative"+id+controls.rawValue+(dark ? "Dark":"Light")+(contrast ? "Contrast":"")
+        let variant=acrylicColor.map{$0+"Acrylic"} ?? id
+        return "PacificNative"+variant+controls.rawValue+(dark ? "Dark":"Light")+(contrast ? "Contrast":"")
     }
 }
 

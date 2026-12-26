@@ -6,10 +6,10 @@ func frameAdjustment(_ key:String)->Int {
     guard let range=ranges[key],let value=Int(prefs[setting(key)] ?? ""),range.contains(value) else {return 0}
     return value
 }
-func chooseTitleTheme(_ theme:TitleBarTheme?) {
-    titleTheme=theme
-    windowControls=WindowControls(rawValue:prefs[setting("controls")] ?? "") ?? theme?.preferred ?? .monochrome
-    if theme==nil {leaveTitleControls()}
+func chooseTitleTheme(_ id:String?) {
+    titleTheme=TitleBarTheme.resolve(id,acrylicColor:prefs["frame.GrayAcrylic.color"])
+    windowControls=WindowControls(rawValue:prefs[setting("controls")] ?? "") ?? titleTheme?.preferred ?? .monochrome
+    if titleTheme==nil {leaveTitleControls()}
 }
 func themeOptions()->[PrefRow] {
     guard let theme=titleTheme else {return []}
@@ -17,6 +17,7 @@ func themeOptions()->[PrefRow] {
         windowControls=WindowControls.allCases[index]
         prefs[setting("controls")]=windowControls.rawValue
     }]
+    if let color=theme.acrylicColor {rows.insert(frameColors(color),at:0)}
     func adjust(_ name:String,_ label:String,_ base:Int,_ unit:String) {
         let limits=ranges[name]!
         let low=name=="transparency" ? max(0,base+limits.lowerBound):base+limits.lowerBound
@@ -26,14 +27,40 @@ func themeOptions()->[PrefRow] {
         adjust("transparency","Transparency",Int(((1-theme.material(dark:dark).tint.opacity)*100).rounded()),"%")
         adjust("blur","Blur",Int(theme.sigma)," pt")
     }
-    adjust("shade","Gray tint",0,"%")
+    adjust("shade","Shade",0,"%")
     rows.append(prefSwitch("Hide controls when viewing images",borderless,toggleBorderless))
     rows.append(prefAction("Title bar actions","Customize…"){customizeTitles()})
     rows.append(prefAction("Theme settings","Restore Defaults"){
-        for name in Array(ranges.keys)+["controls"] {prefs[setting(name)]=nil}
-        windowControls=theme.preferred
+        for name in Array(ranges.keys)+["controls","color"] {prefs[setting(name)]=nil}
+        chooseTitleTheme(theme.id)
     })
     return rows
+}
+
+private func frameColors(_ selected:String)->PrefRow {
+    {r in
+        gpu.text("Frame color",r.x+13,r.cy,13,ink)
+        let choices=TitleBarTheme.acrylics
+        let pitch=min(47,(r.w-176)/choices.count),start=r.right-12-pitch*choices.count
+        var label=selected
+        for (i,theme) in choices.enumerated() {
+            let cell=Box(start+i*pitch,r.cy-19,pitch,38)
+            let swatch=cell.inset(6),m=theme.material(dark:dark)
+            let hover=button(cell){
+                prefs[setting("color")]=theme.acrylicColor
+                titleTheme=theme
+            }
+            if hover,let color=theme.acrylicColor {label=color}
+            if theme.acrylicColor==selected {gpu.rect(swatch.inset(-4),0x087aff,9)}
+            else if hover {gpu.rect(swatch.inset(-4),ink,9,0.18)}
+            gpu.rect(swatch.inset(-2),tile,7)
+            gpu.rect(swatch,m.fallback,5)
+            gpu.outline(swatch,5,m.text,0.19)
+            for n in 0..<3 {gpu.rect(swatch.child(4+n*5,4,3,3),m.fill,2)}
+            gpu.rect(swatch.child(3,10,swatch.w-6,13),colors.pane.rgb,3)
+        }
+        trailing(label,start-8,r.cy,start-r.x-104)
+    }
 }
 
 func appearanceChoices(_ b:Box) {
@@ -44,7 +71,7 @@ func appearanceChoices(_ b:Box) {
     let choices:[TitleBarTheme?]=[nil]+TitleBarTheme.catalog
     let hovered=button(picker){
         titlePopup(picker,choices.map{theme in
-            MenuItem(theme?.name ?? "Standard",checked:theme?.id==titleTheme?.id){chooseTitleTheme(theme)}
+            MenuItem(theme?.name ?? "Standard",checked:theme?.id==titleTheme?.id){chooseTitleTheme(theme?.id)}
         })
     }
     card(picker,7,colors.key.rgb,hovered ? tint:colors.keyline.rgb)

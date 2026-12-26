@@ -1,6 +1,8 @@
 # Title bar themes and the Dock
 
-In **System Settings → Appearance**, choose Standard, Gray Acrylic, Classic, Graphite, Crystal, Solid or Minimal. The preview shows Finder, Quick Look and a dialog together. The selection applies immediately across the desktop. Standard keeps its original layout. Compact themes have separate control and material settings. With monochrome controls, hover for colors. Use F6, arrow keys and Return for the window controls. Hover over the expansion button for tiling. Alt-click it for zoom or restore.
+In **System Settings → Appearance**, choose Standard, Acrylic, Classic, Graphite, Crystal, Solid or Minimal. The preview shows Finder, Quick Look and a dialog together. The selection applies immediately across the desktop. Standard keeps its original layout. Compact themes have separate control and material settings. With monochrome controls, hover for colors. Use F6, arrow keys and Return for the window controls. Hover over the expansion button for tiling. Alt-click it for zoom or restore.
+
+With **Acrylic** selected, choose **Frame color** below the preview. Gray keeps the original Gray Acrylic look. Ocean, Lagoon, Sage, Honey, Rose and Iris pair the title bar and surrounding frame with matching text, tools and monochrome controls. Each has a light and dark version. Changing colors keeps your shade, transparency, blur and control settings. The Dock follows the color when set to Match Windows. Choose Gray to switch back while keeping your adjustments, or Restore Defaults to reset them too.
 
 Under **Title bar actions**, drag to reorder, click to hide or show, or restore the original order for the selected app. Secondary actions move into More as the window narrows. Search opens inside supported title bars. Use **Hide controls when viewing images** to reveal the controls at the top of a photo in Preview or Quick Look. Quick Look sends photo edits to Preview for review before saving.
 

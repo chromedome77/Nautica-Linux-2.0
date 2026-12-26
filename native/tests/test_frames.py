@@ -90,11 +90,17 @@ class Frames(TestCase):
         import re
         themes=Path(os.environ["PACIFIC_FRAME_THEMES"])
         variants=[d for d in themes.glob("PacificNative*") if "Monochrome" in d.name or "Color" in d.name]
-        self.assertEqual(len(variants),6*2*2*2)
+        acrylics=["Gray","Ocean","Lagoon","Sage","Honey","Rose","Iris"]
+        styles=[c+"Acrylic" for c in acrylics]+["Classic","Graphite","Crystal","Solid","Minimal"]
+        self.assertEqual({d.name for d in variants},{"PacificNative"+style+controls+shade+contrast for style in styles
+                          for controls in ("Color","Monochrome") for shade in ("Dark","Light") for contrast in ("","Contrast")})
         for theme in variants:
             self.assertTrue(re.fullmatch(front.THEME,theme.name.encode()))
             lab=theme/"labwc"
             values=dict(line.split(": ",1) for line in (lab/"themerc").read_text().splitlines())
+            if not theme.name.endswith("Contrast"):
+                for state in ("active","inactive"):
+                    self.assertEqual(values[f"window.{state}.border.color"],values[f"window.{state}.title.bg.color"])
             self.assertEqual(values["window.label.text.justify"],"left")
             self.assertEqual(values["window.button.width"],"22")
             self.assertEqual(values["window.button.spacing"],"0")

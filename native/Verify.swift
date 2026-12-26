@@ -22,7 +22,7 @@ func check(_ file:String,_ permission:Int32=R_OK) {
 for dark in [false,true] {
     for contrast in [false,true] {
         let standard=Palette(dark:dark).frameTheme(contrast:contrast)
-        let compact=TitleBarTheme.catalog.flatMap{theme in WindowControls.allCases.map{theme.frame(dark:dark,contrast:contrast,controls:$0)}}
+        let compact=TitleBarTheme.variants.flatMap{theme in WindowControls.allCases.map{theme.frame(dark:dark,contrast:contrast,controls:$0)}}
         for name in [standard]+compact {
         if name != standard {
             for i in 0..<3 {for state in ["idle","marked","restore"] {check(library+"/icons/"+name+"-"+String(i)+"-"+state+".png")}}

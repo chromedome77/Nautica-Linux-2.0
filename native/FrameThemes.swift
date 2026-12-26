@@ -16,7 +16,7 @@ for dark in [true,false] {
               palette.bar.rgb, palette.text.rgb, secondary.rgb, edge.rgb, idleEdge.rgb)
     }
 }
-for theme in TitleBarTheme.catalog {
+for theme in TitleBarTheme.variants {
     let frame=Box(0,0,800,DiminutiveTitleBar.height)
     let hit=DiminutiveTitleBar(frame,threeControls:true).close
     for controls in WindowControls.allCases {

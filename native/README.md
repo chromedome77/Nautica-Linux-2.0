@@ -26,7 +26,7 @@ Open **Nautica AI → File → Pending Work** or run `pacific-native work` on th
 
 ## Appearance
 
-See [Title bar themes and the Dock](TitleBarThemes.md) and [Icon Studio](IconThemes.md). With no saved preference the Dock starts on the left, app icons use Dark Pastels and the title bar is Standard. Choose Gray Acrylic in System Settings → Appearance for the compact frame.
+See [Title bar themes and the Dock](TitleBarThemes.md) and [Icon Studio](IconThemes.md). With no saved preference the Dock starts on the left, app icons use Dark Pastels and the title bar is Standard. Choose Acrylic in System Settings → Appearance for the compact frame, then choose a frame color. Gray keeps the original Gray Acrylic look.
 
 ## Window controls in other apps
 
