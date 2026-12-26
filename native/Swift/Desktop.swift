@@ -171,6 +171,7 @@ func drawOverlay() {
     button(full){ if !showingOverview && overlay != "titleActions" {clearInput()}; overlay="" }
     switch current {
     case "titleEditor":titleEditor();return
+    case "defaultChoice":defaultAppMenu();return
     case "titleActions":drawMenu(current,titleMenuItems);return
     case "writingTools":drawMenu(current,writingItems());return
     case "assistantModel":drawMenu(current,modelItems());return

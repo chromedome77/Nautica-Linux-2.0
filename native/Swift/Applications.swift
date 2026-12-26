@@ -7,7 +7,8 @@ private struct Profile {
 }
 private var profiles=[Profile]()
 private var requestTime=0.0
-private var checking=false
+private(set) var applicationBusy=false
+private var requestVerb=""
 let exceptionIDs:Set<String>=["steam","blender","mpv","browser","citrix",
     "hybrid-photos","hybrid-imagecapture","hybrid-player","hybrid-calculator","hybrid-disks","hybrid-keychain","hybrid-console"]
 /// Hybrid's own apps come with a number that the host made up. They change while Native runs.
@@ -41,31 +42,35 @@ func outsideKind(_ id:String)->String {
 private var openers=(key:"",rows:[(id:String,name:String,usual:Bool)]()),wanted=(key:"",time:0.0),onlyLooking=false
 private var later:(verb:String,id:String)?
 func fileOpeners(_ key:String)->[(id:String,name:String,usual:Bool)]? {
-    if wanted.key != key || frame_time()-wanted.time>10,!checking {
+    if wanted.key != key || frame_time()-wanted.time>10,!applicationBusy {
         wanted=(key,frame_time());applicationRequest("apps",String(key.dropFirst(6)))
     }
     return openers.key==key ? openers.rows:nil
 }
 func applicationRequest(_ verb:String,_ id:String="") {
     // A click never gets lost because a menu is still asking.
-    guard !checking else {
+    guard !applicationBusy else {
         if onlyLooking && verb != "apps" {later=(verb,id)}
-        else if verb=="link" {complain("Another file is opening. Try again in a moment.")}
+        else if ["link","default","folder","with","always","file"].contains(verb) {complain("Another file is opening. Try again in a moment.")}
         return
     }
-    onlyLooking=verb=="apps"
-    if verb=="always" {wanted.key=""}
+    onlyLooking=verb=="apps" || verb=="defaults"
+    requestVerb=verb
+    if verb=="always" || verb=="default" {wanted.key="";openers=("",[])}
     let packet=verb+(id.isEmpty ? "":" "+id)
     requestTime=frame_time()
-    checking=sendSetting("applications",packet)
-    if !checking {complain("Application service unavailable.")}
+    applicationBusy=sendSetting("applications",packet)
+    if !applicationBusy {
+        if verb=="defaults" || verb=="default" {defaultAppFailure()}
+        complain("Application service unavailable.")
+    }
 }
 /// The person's own standalone apps in Pacific-Hybrid, for its Applications folder in Finder.
 var hybridApps:[(String,String)] {profiles.filter{["original","both"].contains($0.own)}.map{("app:"+$0.app.id,$0.app.icon)}}
 /// What can be done with one of them. Empty for every other app.
 func ownAppItems(_ id:String)->[MenuItem] {
     guard let profile=profiles.first(where:{$0.app.id==id}),!profile.own.isEmpty else {return []}
-    let free = !profile.running && !checking
+    let free = !profile.running && !applicationBusy
     var rows=[MenuItem]()
     if profile.own != "copy" {rows.append(MenuItem(profile.own=="both" ? "Copy Again to Nautica OS Native":"Copy to Nautica OS Native",enabled:free){applicationRequest("copy",id)})}
     if profile.own != "original" {rows.append(MenuItem("Move Nautica OS Native’s Copy to Trash",enabled:free){applicationRequest("drop",id)})}
@@ -86,8 +91,10 @@ func mailItems(_ paths:[String])->[MenuItem] {
     }]
 }
 func applicationTick() {
-    if checking && frame_time()-requestTime>6 {
-        checking=false
+    defaultAppTick()
+    if applicationBusy && frame_time()-requestTime>6 {
+        applicationBusy=false
+        if requestVerb=="defaults" || requestVerb=="default" {defaultAppFailure()}
         if !onlyLooking {complain("Application request timed out.")}
         if let next=later {later=nil;applicationRequest(next.verb,next.id)}
     }
@@ -110,12 +117,25 @@ func receiveApplications() {
     profiles=rows
     apps.removeAll{isException($0.id)}
     apps+=rows.filter{$0.state=="yes" && !quiet.contains($0.app.id)}.map{$0.app}
-    checking=false
     if status != "error" {mailTool=data.contains{$0.count==2 && $0[0]=="mailer"}}
     if status=="mailing" {mailing=true;message="Sending the email…"} else if status=="mailed" || status=="unmailed" {mailing=false}
+    // A background refresh or mail completion is not an acknowledgement of a preference write.
+    if applicationBusy && ["defaults","default"].contains(requestVerb) {
+        guard ["defaults","defaultError","error"].contains(status) else {return}
+        if status=="error" {defaultAppFailure()}
+    }
+    if applicationBusy && requestVerb=="always" && !["unopened","error"].contains(status) {
+        guard let row=data.first(where:{$0.count==2 && $0[0]=="associated"}) else {return}
+        let key=(OtherPlace.has(row[1]) ? "other:":"local:")+row[1]
+        if canPreview(key) {outsideEndings.insert(ending(key));nativePrefs.changed()}
+    }
+    applicationBusy=false
     if status=="openers" {openers=(wanted.key,data.compactMap{$0.count==4 && $0[0]=="opener" ? ($0[1],$0[2],$0[3]=="1"):nil})}
     if let next=later {later=nil;applicationRequest(next.verb,next.id)}
     switch status {
+    case "defaults":receiveDefaultApps(data)
+    case "defaultError":defaultAppFailure();complain("Couldn’t read or save the default app. Try again.")
+    case "folderError":complain("Can’t open this folder. Check Default Apps and sharing.")
     case "denied":complain("This app couldn’t be opened. It may have been removed.")
     case "linked":
         if let row=data.first,row.count==2 {
@@ -150,7 +170,7 @@ func exceptionSections()->[PrefSection] {
             if profile.state=="missing" {
                 gpu.text("Not installed",r.right-93,r.cy,12,muted)
             }
-            else {smallButton(r.child(r.w-77,10,64,25),"Open",enabled:!checking){openException(item)}}
+            else {smallButton(r.child(r.w-77,10,64,25),"Open",enabled:!applicationBusy){openException(item)}}
         }
     }
     func rows(_ toolkit:String)->[PrefRow] {profiles.filter{$0.toolkit==toolkit}.map(row)}

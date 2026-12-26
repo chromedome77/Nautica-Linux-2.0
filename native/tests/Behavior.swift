@@ -1273,3 +1273,26 @@ do {
     }
 }
 print("Dark Pastels, saved icon overrides, PNG storage, Dock edges and folder layouts passed.")
+
+do {
+    let report=DefaultApp.catalogue([
+        ["category","text","viewer.desktop","single","1"],
+        ["choice","text","viewer.desktop","Viewer","txt|md"],
+        ["choice","text","bad","bad","txt"],
+        ["category","images","viewer.desktop","mixed","1"],
+        ["choice","images","viewer.desktop","Viewer","jpg|jpeg|png"],
+        ["category","folders","manager.desktop","single","0"]
+    ])
+    let text=report["text"]!,folders=report["folders"]!
+    precondition(text.choices.count==1 && text.changed && !folders.changed)
+    precondition(text.selection(outside:["jpg"],quick:false,manager:nil)=="editor")
+    precondition(text.selection(outside:[],quick:true,manager:nil)=="quick")
+    precondition(text.selection(outside:["txt"],quick:false,manager:nil)=="mixed")
+    precondition(text.selection(outside:["md","txt"],quick:true,manager:nil)=="viewer.desktop")
+    precondition(report["images"]!.selection(outside:[],quick:false,manager:nil)=="quick")
+    precondition(report["images"]!.selection(outside:["png","jpg","jpeg"],quick:false,manager:nil)=="mixed")
+    precondition(folders.selection(outside:[],quick:true,manager:nil)=="finder")
+    precondition(folders.selection(outside:[],quick:false,manager:"manager.desktop")=="manager.desktop")
+    precondition(TerminalLink.visible(Array("mailto:user@example.invalid"),at:3)=="mailto:user@example.invalid")
+    print("Default Apps built-in viewers, file overrides, folder selection and mail links passed.")
+}

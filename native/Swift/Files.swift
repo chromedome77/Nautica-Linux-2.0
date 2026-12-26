@@ -13,13 +13,13 @@ func openForeign(_ key:String) {applicationRequest("file",String(key.dropFirst(6
 // MARK: Which app opens a file
 
 /// Endings of files that Native could show, but that the person always wants in another app.
-private var outsideEndings:Set<String> {
+var outsideEndings:Set<String> {
     get {Set((prefs["openOutside"] ?? "").split(separator:"|").map(String.init))}
     set {prefs["openOutside"]=newValue.sorted().joined(separator:"|")}
 }
 var outsideChoices:String {outsideEndings.sorted().joined(separator:", ")}
 func forgetOutside() {outsideEndings=[]}
-private func ending(_ key:String)->String {
+func ending(_ key:String)->String {
     let name=NativeVolume.name(key)
     return name.lastIndex(of:".").map{name[name.index(after:$0)...].lowercased()} ?? ""
 }
@@ -46,7 +46,6 @@ func openWithItems(_ key:String)->[MenuItem] {
         }
         return rows+(found ?? []).map{app in
             MenuItem(app.name,checked:out && app.usual){
-                if always && here {outsideEndings.insert(ending(key))}
                 applicationRequest(always ? "always":"with",app.id+"\t"+path)
             }
         }
@@ -193,6 +192,13 @@ func finderItems()->[(String,String)] {
 }
 func enterFolder(_ key:String) {
     guard !key.isEmpty else {return}
+    if let manager=prefs["folderManager"] {
+        let path=key.hasPrefix("group:") ? String(key.dropFirst(6)):key
+        if (key.hasPrefix("group:") && indexByFolder[path] != nil && !path.hasPrefix("Trash"))
+            || NativeVolume.roots.dropLast().contains(key) || (OtherPlace.has(key) && key != OtherPlace.name && key != otherApplications) {
+            applicationRequest("folder",manager+"\t"+path);return
+        }
+    }
     if isOtherFile(key) {if goesOutside(key) {openForeign(key)} else {openHere(key)};return}
     if !isOther(key) {lastOpened[key]=time(nil)}
     if isExtension(key) {openExtension(String(key.dropFirst(6)));return}
@@ -212,8 +218,7 @@ func openFiles(_ keys:[String]) {
     for key in keys.prefix(12) {
         if key.hasPrefix("group:") {newTab(String(key.dropFirst(6)))}
         else if OtherPlace.has(key) {newTab(key)}
-        else if isOtherFile(key) && !goesOutside(key) {fetchOther(key,open:true)}
-        else if key.hasPrefix("local:") && localPhotos[key]==nil && !isExtension(key) && !goesOutside(key) {editDocument(key)}
+        else if isFile(key) && !goesOutside(key) {openHere(key)}
         else if key.hasPrefix("app:") {enterFolder(key)}
     }
     // One request at a time goes to the host.

@@ -129,8 +129,9 @@ func liftTerminal(_ x:Int,_ y:Int) {
           shell.anchor==link.cell,shell.end==link.cell,overlay.isEmpty,!asking,
           destination(page,shell,link.cell)==link.target else {return}
     clearSelection()
-    if link.target.hasPrefix("https://") || link.target.hasPrefix("http://") {
-        ask("Open this website?",link.target,over:page,["Open","Cancel"]) {answer,_ in
+    let mail=link.target.hasPrefix("mailto:")
+    if mail || link.target.hasPrefix("https://") || link.target.hasPrefix("http://") {
+        ask(mail ? "Open an email draft?":"Open this website?",link.target,over:page,["Open","Cancel"]) {answer,_ in
             if answer==0 {applicationRequest("link",link.target)}
         }
     } else {applicationRequest("link",link.target)}

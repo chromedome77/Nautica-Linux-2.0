@@ -86,7 +86,8 @@ func gallery(_ b:Box) {
 func paneMatches(_ row:[String])->Bool {
     let needle=query.lowercased()
     let aliases=["dock":"native only apps swift hide spotlight icons downloads stack fan grid list stage manager hot corners show all windows",
-                 "accessibility":"reduce transparency contrast motion", "apps":"app exceptions compatibility swift linux steam mpv blender citrix browser photos raw editor camera capture disk utility keychain passwords console logs default handlers applications text documents open with",
+                 "accessibility":"reduce transparency contrast motion", "apps":"app exceptions compatibility swift linux steam mpv blender citrix browser photos raw editor camera capture disk utility keychain passwords console logs applications",
+                 "defaults":"default applications default browser web browser email mail file manager finder folders text editor documents images pictures music audio video pdf archives open with file associations handlers",
                  "bluetooth":"devices bluetooth paired wireless","energy":"power lock battery","privacy":"recent files firewall security microphone system audio recording recorder permissions",
                  "ai":"assistant ollama claude codex model question memory knowledge facts","windows":"wine exe msi programs games compatibility setup install","games":"gaming steam vulkan gamemode drivers","keyboard":"repeat layout shortcuts delay input",
                  "mouse":"natural scrolling swap pointer buttons click","screenshots":"capture timer pictures save",

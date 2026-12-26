@@ -3,7 +3,7 @@
 public enum TerminalLink {
     public static func target(_ value:String)->String? {
         guard value.utf8.count<=2048, value.unicodeScalars.allSatisfy({$0.value>=32 && $0.value != 127}) else {return nil}
-        for prefix in ["file:///","file://localhost/","/home/","~/","/run/native-data/","vscode://file/","vscode-insiders://file/","https://","http://"] where value.hasPrefix(prefix) {
+        for prefix in ["file:///","file://localhost/","/home/","~/","/run/native-data/","vscode://file/","vscode-insiders://file/","https://","http://","mailto:"] where value.hasPrefix(prefix) {
             return value
         }
         return nil

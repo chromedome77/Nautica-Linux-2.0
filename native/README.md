@@ -207,7 +207,11 @@ Run `python3 -IB tests/browser_attachments.py /path/to/PacificKit` from `native/
 
 ### Which app opens a file
 
-A file opens in its associated app wherever it lies, in Native or in Pacific-Hybrid (the user's decision of 2026-12-26; before, Hybrid's files had to be copied first). Native's own views come first for text and pictures, unless **Always Open With** chose another app. The associations are Pacific's own list, ~/.config/pacific-mimeapps.list, which both desktops use. Native only names the file and one of the apps that `shared_apps.py openers` offered for it, never a command. Folders of Hybrid must be shared (Settings → Sharing). Programs and scripts have no associated app here: Finder doesn't start them.
+Open **System Settings → Default Apps** to choose a web browser, email app, file manager and apps for text, PDFs, images, music, video and archives. **General → Applications** also links there. The menu lists installed apps registered for the category’s main format. Selecting one updates the formats it handles in that category. The browser handles HTTP and HTTPS, and HTML files when supported. Email opens a draft from a mail link. It does not send mail.
+
+Finder uses the same file choices for Native files and shared Hybrid files. A different file manager opens individual folders. The sidebar, virtual locations and folder tabs stay in Finder. Choose Finder, TextEdit or Quick Look to return to the built-in views. Text covers plain text and Markdown. Quick Look handles JPEG and PNG images. Right-click a file and choose **Always Open With** to override one type. The reset arrow clears matching Pacific choices for one category. **Reset** restores the built-in viewers for the listed file extensions.
+
+External choices are saved in the shared `~/.config/pacific-mimeapps.list` used by Native and Hybrid. Built-in choices are Native preferences. The host checks the app against current registrations before saving. Only folders allowed under Settings → Sharing can be opened from Hybrid. Finder does not start programs or scripts as documents.
 
 ### Voice Recorder and audio access
 

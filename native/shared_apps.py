@@ -223,36 +223,6 @@ def listing(folder):
             save(picture,app.key)
 
 
-def openers(path, prefer=None):
-    """The apps for a file as JSON, by the same rules as Hybrid's Open With. prefer is kept where Hybrid's Settings keep it."""
-    sys.path.insert(0,SHELL)
-    import pacifickit                               # noqa: F401
-    from pacificshell import apps, store
-    from gi.repository import Gio, GLib
-    sys.path.insert(0,str(Path(__file__).resolve().parent))
-    import file_handlers
-    what, found = apps.kind(path), {}
-    config = store.CONFIG.parent/"pacific-mimeapps.list"
-    def visible(info):
-        return info.get_filename() and apps.offered(info.get_id().removesuffix(".desktop"),info)
-    choices = file_handlers.ordered(what,Gio.AppInfo.get_default_for_type(what,False),
-                                    Gio.AppInfo.get_all_for_type(what),config,visible) if what else []
-    for info in choices:
-        name, shown = info.get_id() or "", " ".join(info.get_display_name().split())
-        if name.isprintable() and shown.isprintable():
-            found.setdefault(shown,{"id":name,"name":shown[:48],"file":info.get_filename(),"usual":not found,"swift":file_handlers.swift(info)})
-    if prefer:
-        if prefer not in (app["id"] for app in found.values()):
-            raise ValueError
-        own, entry = store.CONFIG.parent/"pacific-mimeapps.list", GLib.KeyFile()
-        if own.exists():
-            entry.load_from_file(str(own),GLib.KeyFileFlags.KEEP_COMMENTS)     # one that can't be read isn't replaced
-        entry.set_string("Default Applications",what,prefer)
-        entry.set_string("Pacific Choices",what,prefer)
-        store.save(own,entry.to_data()[0],0o644)
-    print(json.dumps({"kind":what,"apps":list(found.values())[:14]}))
-
-
 def stay(folder, argv):
     ctypes.CDLL(None).prctl(36,1,0,0,0)             # what the app leaves behind becomes ours
     try:
@@ -268,6 +238,10 @@ def stay(folder, argv):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["stay"]:
         sys.exit(stay(sys.argv[2],sys.argv[3:]))
-    if sys.argv[1:2] == ["openers"]:
-        sys.exit(openers(*sys.argv[2:4]))
+    if sys.argv[1] in ("openers","defaults","folder"):
+        sys.path.insert(0,str(Path(__file__).resolve().parent))
+        import default_apps
+        query = {"openers":default_apps.openers,"defaults":default_apps.defaults,"folder":default_apps.folder}
+        print(json.dumps(query[sys.argv[1]](*sys.argv[2:])))
+        sys.exit()
     listing(sys.argv[2] if len(sys.argv) > 2 else None)

@@ -357,12 +357,16 @@ class Controller:
         """The apps for this kind of file, the usual one first. prefer makes one of them the usual one, in Hybrid too."""
         return self.handlers(self.find(name), prefer)
 
-    def handlers(self,path,prefer=None):
-        args = [interpreter(),"-I","-B",str(HERE/"shared_apps.py"),"openers",str(path),*([prefer] if prefer else [])]
+    def catalogue(self,*query):
+        args = [interpreter(),"-I","-B",str(HERE/"shared_apps.py"),*query]
         env = {k:os.environ[k] for k in ("LANG","XDG_RUNTIME_DIR","XDG_DATA_DIRS") if k in os.environ}
-        trusted(shared_apps.SHELL+"/pacificshell/apps.py",False)
-        answer = json.loads(output(args,timeout=5,env={**env,"HOME":str(self.home),"PATH":shared_apps.search(self.home),
-                                                       "XDG_CURRENT_DESKTOP":shared_apps.DESKTOP,"WAYLAND_DISPLAY":display()}))
+        if Path(shared_apps.SHELL).exists():
+            trusted(shared_apps.SHELL+"/pacificshell/apps.py",False)
+        return json.loads(output(args,timeout=5,env={**env,"HOME":str(self.home),"PATH":shared_apps.search(self.home),
+                                                     "XDG_CURRENT_DESKTOP":shared_apps.DESKTOP,"WAYLAND_DISPLAY":display()}))
+
+    def handlers(self,path,prefer=None):
+        answer = self.catalogue("openers",str(path),*([prefer] if prefer else []))
         # Scripts have openers too, and one of them could be what runs them.
         return [] if answer["kind"] in PROGRAMS else [app for app in answer["apps"] if app["id"] not in RUNNERS]
 
@@ -371,6 +375,13 @@ class Controller:
         if not target.isprintable() or len(target.encode())>2048:
             raise ValueError
         uri = urlsplit(target)
+        if uri.scheme=="mailto":
+            # A selected recipient and optional draft text only. Never pass attachment headers.
+            if (uri.netloc or uri.fragment or not re.fullmatch(r"[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+",uri.path)
+                    or any(c.isspace() for c in target) or (uri.query and not unquote(uri.query,errors="strict").isprintable())
+                    or any(field.partition("=")[0].lower() not in ("subject","body") for field in uri.query.split("&") if field)):
+                raise ValueError
+            return self.open_outside(target, web=True)
         if uri.scheme in ("https","http"):
             if not uri.hostname or uri.username is not None or any(c.isspace() for c in target):
                 raise ValueError
@@ -411,7 +422,14 @@ class Controller:
     def file(self, name, app=None, always=False):
         return self.open_outside(self.find(name), name, app, always)
 
-    def open_outside(self, path, name=None, app=None, always=False, *, web=False, document=False):
+    def folder(self,key,name):
+        own = variants_service.Place(self.home/".local/share/pacific-native",variants_service.OWN,(0o600,0o700))
+        place, inner, info = clipboard_service.locate(name,own,self.other)
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid():
+            raise PermissionError
+        return self.open_outside(place.root/inner,folder=key)
+
+    def open_outside(self, path, name=None, app=None, always=False, *, web=False, document=False, folder=None):
         """Keep the same desktop environment and file associations as Finder."""
         if os.getenv("PACIFIC_TEST")=="1" or time.monotonic()<self.next_launch:
             raise PermissionError
@@ -420,6 +438,10 @@ class Controller:
         env = dict(HOME=str(self.home),LANG="C.UTF-8",XDG_RUNTIME_DIR=runtime,WAYLAND_DISPLAY=display(),XDG_SESSION_TYPE="wayland",
                    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/"+str(os.getuid())+"/bus") | shared_apps.surroundings(self.home)
         gio = trusted("/usr/bin/gio")
+        if folder is not None:
+            launcher = self.catalogue("folder",folder)
+            self.spawn([gio,"launch",launcher,str(path)],env,"/")
+            return "refresh"
         if web:
             self.spawn([gio,"open",path],env,"/")
             return "refresh"
@@ -444,7 +466,7 @@ class Controller:
             choices = []   # Hybrid is optional on a standalone Native installation.
         if choices:
             self.spawn([gio,"launch",choices[0]["file"],str(path)],env,"/")
-            return "refresh" if any(a.get("swift") for a in choices) else "fallback\t"+kind
+            return "refresh" if any(a.get("swift") or a.get("chosen") for a in choices) else "fallback\t"+kind
         first = ask("mime",kind).partition("\n")[0]
         if not first.startswith("Default application for "):
             return "unknown\t"+kind
@@ -550,7 +572,26 @@ class Controller:
             if packet==b"list":
                 self.look(icons=True)
                 return self.status("refresh")
+            if packet==b"defaults" or packet.startswith(b"default "):
+                try:
+                    if stopped():
+                        raise PermissionError
+                    change = [] if packet==b"defaults" else packet[8:].decode().split("\t")
+                    if change and (len(change)!=2 or not all(change)):
+                        raise ValueError
+                    rows = self.catalogue("defaults",*change)
+                    if change and change[1]=="reset":
+                        rows = self.catalogue("defaults")   # GIO caches the previous default in the writer.
+                    return self.status("\t".join(["defaults",*change]))+"".join("\t".join(row)+"\n" for row in rows)
+                except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
+                    return self.status("defaultError")
             verb,key = packet.decode().split(" ",1)
+            if verb=="folder" and not stopped():
+                try:
+                    app,name = key.split("\t")
+                    return self.status(self.folder(app,name))
+                except (OSError,ValueError,KeyError,subprocess.SubprocessError,variants_service.Problem):
+                    return self.status("folderError")
             if verb=="link" and not stopped():
                 try:
                     return self.status(self.link(key))
@@ -565,7 +606,8 @@ class Controller:
             if verb in ("file","with","always"):
                 try:
                     app,_,name = key.partition("\t") if verb!="file" else (None,"",key)
-                    return self.status(self.file(name,app,verb=="always"))
+                    result = self.file(name,app,verb=="always")
+                    return self.status(result)+("associated\t"+name+"\n" if verb=="always" and result=="refresh" else "")
                 except (OSError,ValueError,KeyError,TypeError,StopIteration,subprocess.SubprocessError,variants_service.Problem):
                     audit("file_denied")
                     return self.status("unopened")

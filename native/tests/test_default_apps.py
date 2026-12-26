@@ -1,0 +1,146 @@
+"""Use real desktop registration in an isolated account. No graphical app is started."""
+from pathlib import Path
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import app_service
+import variants_service
+
+
+class Defaults(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.apps = self.home/".local/share/applications"
+        self.apps.mkdir(parents=True)
+        self.config = self.home/".config/pacific-mimeapps.list"
+        self.config.parent.mkdir()
+        self.config.write_text("# keep\n[Default Applications]\ntext/csv=sheet.desktop\n")
+        data = self.home/"data"
+        data.mkdir()
+        (data/"mime").symlink_to("/usr/share/mime")
+        registry = {
+            "browser":"x-scheme-handler/http x-scheme-handler/https text/html",
+            "mail":"x-scheme-handler/mailto",
+            "folder":"inode/directory",
+            "viewer":"text/plain text/markdown image/png image/jpeg application/pdf audio/mpeg video/mp4 application/zip",
+            "other":"application/pdf image/png",
+            "terminal":"application/pdf","wine":"application/pdf","partial":"x-scheme-handler/https",
+        }
+        cache = {}
+        for key,kinds in registry.items():
+            name = key+".desktop"
+            flags = "Categories=FileManager;\n" if key=="folder" else "Terminal=true\n" if key=="terminal" else ""
+            types = ";".join(kinds.split())
+            (self.apps/name).write_text(f"[Desktop Entry]\nType=Application\nName={key}\nExec=/usr/bin/true %U\nMimeType={types};\n"+flags)
+            for kind in kinds.split():
+                cache[kind] = cache.get(kind,"")+name+";"
+        (self.apps/"mimeinfo.cache").write_text("[MIME Cache]\n"+"".join(f"{k}={v}\n" for k,v in cache.items()))
+        self.enterContext(patch.dict(os.environ,HOME=str(self.home),PACIFIC_TEST="0",XDG_RUNTIME_DIR=str(self.home),XDG_DATA_DIRS=str(data)))
+        self.enterContext(patch.object(app_service,"display",return_value="/test/display"))
+        self.controller = app_service.Controller()
+        self.spawn = self.enterContext(patch.object(self.controller,"spawn"))
+        self.docs = self.home/".local/share/pacific-native/Documents"
+        self.docs.mkdir(parents=True)
+
+    def ask(self,packet):
+        self.controller.next_launch = 0
+        return self.controller.handle(packet.encode(),lambda:False).splitlines()
+
+    def choose(self,key,app):
+        value = key+"\t"+app+".desktop"
+        rows = self.ask("default "+value)
+        self.assertEqual(rows[0],"defaults\t"+value)
+        self.assertIn("category\t"+value+"\tsingle\t1",rows)
+
+    def test_choices_and_reopening(self):
+        rows = self.ask("defaults")
+        self.assertEqual(len([r for r in rows if r.startswith("category\t")]),9)
+        self.assertIn("choice\timages\tviewer.desktop\tviewer\tpng|jpg|jpeg",rows)
+        self.assertIn("choice\timages\tother.desktop\tother\tpng",rows)
+        for key in ("text","music","video","images","archives","pdf"):
+            self.choose(key,"viewer")
+        self.choose("pdf","other")
+        self.assertIn("category\tpdf\tother.desktop\tsingle\t1",self.ask("defaults"))
+        pdf = self.docs/"A file.pdf"
+        pdf.write_bytes(b"%PDF-1.4")
+        self.assertIn("opener\tother.desktop\tother\t1",self.ask("apps Documents/A file.pdf"))
+        self.assertEqual(self.ask("file Documents/A file.pdf")[0],"refresh")
+        self.assertEqual(self.spawn.call_args.args[0],["/usr/bin/gio","launch",str(self.apps/"other.desktop"),str(pdf)])
+        self.assertIn("associated\tDocuments/A file.pdf",self.ask("always viewer.desktop\tDocuments/A file.pdf"))
+        self.assertIn("category\tpdf\tviewer.desktop\tsingle\t1",self.ask("defaults"))
+        self.choose("images","other")
+        config = self.config.read_text()
+        for line in ("# keep","text/csv=sheet.desktop","image/png=other.desktop","image/jpeg=viewer.desktop","text/markdown=viewer.desktop"):
+            self.assertIn(line,config)
+        self.assertFalse((self.config.parent/"mimeapps.list").exists())
+
+    def test_reset_is_scoped_to_unchanged_pacific_choices(self):
+        self.choose("browser","browser")
+        self.choose("text","viewer")
+        self.config.write_text(self.config.read_text().replace("text/markdown=viewer.desktop","text/markdown=other.desktop",1))
+        rows = self.ask("default text\treset")
+        self.assertEqual(rows[0],"defaults\ttext\treset")
+        data = self.config.read_text()
+        self.assertNotIn("text/plain=",data)
+        self.assertIn("text/markdown=other.desktop",data)
+        self.assertIn("text/csv=sheet.desktop",data)
+        self.assertIn("x-scheme-handler/http=browser.desktop",data)
+        self.assertEqual(self.ask("default unrelated\treset")[0],"defaultError")
+
+    def test_invalid_or_stale_request_cannot_replace_preferences(self):
+        before = self.config.read_bytes()
+        for item in ("browser\tpartial.desktop","bad\tviewer.desktop","pdf\tmail.desktop","pdf\twine.desktop","pdf\tterminal.desktop",
+                     "pdf\t../viewer.desktop","pdf\tviewer.desktop\tother","pdf","mail\t","image/png\tviewer.desktop"):
+            self.assertEqual(self.ask("default "+item)[0],"defaultError",item)
+        self.assertEqual(self.config.read_bytes(),before)
+        (self.apps/"other.desktop").unlink()
+        self.assertEqual(self.ask("default pdf\tother.desktop")[0],"defaultError")
+        self.config.write_text("unreadable syntax")
+        self.assertEqual(self.ask("default pdf\tviewer.desktop")[0],"defaultError")
+        self.assertEqual(self.config.read_text(),"unreadable syntax")
+        self.config.unlink()
+        target = self.home/"untouched"
+        target.write_bytes(before)
+        self.config.symlink_to(target)
+        self.assertEqual(self.ask("default pdf\tviewer.desktop")[0],"defaultError")
+        self.assertEqual(target.read_bytes(),before)
+        self.spawn.assert_not_called()
+
+    def test_web_and_email(self):
+        self.choose("browser","browser")
+        self.choose("mail","mail")
+        for scheme,app in (("https","browser"),("http","browser"),("mailto","mail")):
+            url = "mailto:test@example.invalid?subject=A%20draft" if scheme=="mailto" else scheme+"://example.invalid"
+            self.assertEqual(self.ask("link "+url)[0],"refresh")
+            args,env,_ = self.spawn.call_args.args
+            self.assertEqual(args,["/usr/bin/gio","open",url])
+            default = subprocess.check_output(["/usr/bin/gio","mime","x-scheme-handler/"+scheme],env=env,text=True)
+            self.assertTrue(default.splitlines()[0].endswith(app+".desktop"),default)
+        self.spawn.reset_mock()
+        for value in ("","abc","//host","test@example.invalid?attach=file.txt","test@example.invalid?subject=a%0Ab","test@example.invalid?body=x&bcc=b"):
+            self.assertEqual(self.ask("link mailto:"+value)[0],"badlink")
+        self.spawn.assert_not_called()
+
+    def test_folders(self):
+        packet = "folder folder.desktop\t"
+        self.assertEqual(self.ask(packet+"Documents")[0],"folderError")
+        self.choose("folders","folder")
+        (self.docs/"real").mkdir()
+        (self.docs/"alias").symlink_to(self.docs/"real")
+        (self.docs/"file.txt").touch()
+        for name in ("Documents/alias","Documents/../Documents","Documents/file.txt","Trash","Pacific-Hybrid/Documents","/etc"):
+            self.assertEqual(self.ask(packet+name)[0],"folderError",name)
+        self.assertEqual(self.ask("folder viewer.desktop\tDocuments")[0],"folderError")
+        self.spawn.assert_not_called()
+        self.assertEqual(self.ask(packet+"Documents/real")[0],"refresh")
+        self.assertEqual(self.spawn.call_args.args[0],["/usr/bin/gio","launch",str(self.apps/"folder.desktop"),str(self.docs/"real")])
+        (self.home/"Documents").mkdir()
+        other = self.controller.other = variants_service.Controller(self.home,True)
+        other.allow("read")
+        self.assertEqual(self.ask(packet+"Pacific-Hybrid/Documents")[0],"refresh")
+        self.assertEqual(self.spawn.call_args.args[0][-1],str(self.home/"Documents"))

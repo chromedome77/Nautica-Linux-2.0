@@ -26,7 +26,7 @@ def check(desk,dark):
         return subprocess.check_output(["grim","-t","ppm","-g","797,434 155x32","-"],env=desk.env)
     def click(x,y):
         desk("click",x=x,y=y)
-    click(216,463)
+    click(216,491)
     idle=shot("before")
     desk("move",x=938,y=482)
     badge=shot("hover")
@@ -58,10 +58,10 @@ def check(desk,dark):
     click(938,707)
     wait_for(lambda d:d["frame.borderless"]=="0")
     for pane,row,domain,key,expected,neighbor,untouched in [
-        (519,225,"dock","dock_size",52,"dock_hide",True),
-        (604,301,"desktop","captureFolder","Desktop","captureDelay",10),
-        (659,522,"notifications","notification_size","regular","notification_seconds",10),
-        (687,378,"sound","alertVolume",75,"soundEffects",False)
+        (547,225,"dock","dock_size",52,"dock_hide",True),
+        (632,301,"desktop","captureFolder","Desktop","captureDelay",10),
+        (687,522,"notifications","notification_size","regular","notification_seconds",10),
+        (715,378,"sound","alertVolume",75,"soundEffects",False)
     ]:
         click(216,pane)
         shot(domain)
@@ -69,7 +69,7 @@ def check(desk,dark):
         click(938,row)
         wait_for(lambda d:d[key]==expected,domain)
         assert values(domain)[neighbor]==untouched
-    click(216,547)
+    click(216,575)
     shot("displays")
     click(898,597)
     click(680,364)
@@ -82,11 +82,11 @@ def check(desk,dark):
     click(727,364)
     wait_for(lambda d:d["night"] is False,"display")
     click(696,477)
-    click(216,463)
+    click(216,491)
     click(938,149)
     wait_for(lambda d:d["titleBarTheme"]=="Standard")
     assert values()[frame+"shade"]=="15"
-    click(226,457)
+    click(226,485)
     shot("accessibility")
     click(943,354)
     wait_for(lambda d:d["reduceTransparency"] is False)
