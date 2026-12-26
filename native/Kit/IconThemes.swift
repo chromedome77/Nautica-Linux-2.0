@@ -68,6 +68,14 @@ public enum IconRole:String,CaseIterable,Sendable {
     }
     public static let files:[IconRole]=[.folder,.downloads,.desktop,.documents,.music,.videos,.picturesFolder,.file,.extensionFile,.trash]
     public static let apps:[IconRole]=allCases.filter{!files.contains($0)}
+    public static func matching(_ query:String,files:Bool)->[IconRole] {
+        let choices=files ? Self.files:apps,words=query.lowercased().split(whereSeparator:{$0.isWhitespace})
+        guard !words.isEmpty else {return choices}
+        return choices.filter {role in
+            let name=role.title.lowercased()
+            return words.allSatisfy{name.contains($0)}
+        }
+    }
     /// The first 21 are drawn in every set.
     public static let inSets=Set(allCases.prefix(21))
     /// Finder has a face of its own. The sets replace it only if one was chosen for Finder itself.
@@ -180,6 +188,22 @@ public struct IconStyle:Equatable,Sendable {
     static func isColor(_ name:String)->Bool {colors.contains{$0.name==name}}
     public static func rgb(_ name:String,accent:Int)->Int? {
         name=="none" ? nil:name=="accent" ? accent:colors.first{$0.name==name}?.rgb
+    }
+    /// Fit the circular mask inside a padded tile. Leave open shapes and transparent logos at their own size.
+    public static func circleScale(_ side:Int,alpha:(Int,Int)->UInt8)->Float {
+        guard side>=16 else {return 1}
+        var radius=side*side
+        for y in 0..<side {
+            let dy=2*y+1-side
+            for x in 0..<side {
+                let dx=2*x+1-side,d=dx*dx+dy*dy
+                if d<radius && alpha(x,y)<224 {
+                    if d*100<side*side*64 {return 1}
+                    radius=d
+                }
+            }
+        }
+        return Float(side)/(Float(radius).squareRoot()-2)
     }
     /// Whether the icon stands on a plate or is cut to one.
     public var hasPlate:Bool {shape != .original || background != "none"}
@@ -311,6 +335,8 @@ public struct IconStudioLayout {
         dock=b.child(left,b.h-foot-strip,b.w-left-right,strip)
         grid=b.child(left,bar,b.w-left-right,b.h-bar-foot-strip)
     }
+    public var tabs:Box {window.child(grid.right-window.x-214,13,200,26)}
+    public var search:Box {Box(grid.x+14,tabs.y,tabs.x-grid.x-26,26)}
     private func flow(_ area:Box)->Flow {Flow(area.child(14,12,area.w-28,area.h-24),minimum:108,rowHeight:110,gap:4,spacing:4)}
     public var columns:Int {flow(grid).columns}
     public func cell(_ index:Int,scroll:Int=0)->Box {flow(grid).cell(index,scroll:scroll)}

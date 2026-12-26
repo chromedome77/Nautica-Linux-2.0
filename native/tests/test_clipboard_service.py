@@ -377,6 +377,18 @@ class Clipboard(TestCase):
         self.desk.copy(None)
         self.assertEqual(self.puts(1)[c.FILES],uri)
 
+    def test_saved_screenshot_offers_both_pixels_and_file(self):
+        for count,folder in enumerate(("Screenshots","Desktop"),1):
+            (self.data/folder).mkdir(exist_ok=True)
+            name=folder+"/Screenshot at 9.00 PM.png"
+            shot=self.data/name
+            shot.write_bytes(PNG)
+            self.publish({c.PATHS:name.encode()})
+            forms=self.puts(count)
+            self.assertEqual(forms[c.PNG],PNG)
+            self.assertEqual(self.desk.request(forms[c.FILES]).result(1), (shot.as_uri()+"\r\n").encode())
+            self.assertEqual(shot.read_bytes(),PNG)
+
     def test_one_picture_from_native(self):
         (self.data/"Clipboard").mkdir()
         (self.data/"Clipboard/shot.png").write_bytes(PNG)

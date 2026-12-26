@@ -11,13 +11,6 @@ private func texts(_ drag:FileDrag)->[String] {
 private func photo(_ drag:FileDrag)->String? {
     drag.paths.count==1 && !drag.paths[0].hasPrefix("Trash/") && localPhotos["local:"+drag.paths[0]] != nil && !OtherPlace.has(drag.paths[0]) ? drag.paths[0]:nil
 }
-/// As a Mac's Terminal does: the path, with a backslash before everything that the shell would read as something else.
-private func shellPaths(_ drag:FileDrag)->String? {
-    guard !drag.paths.isEmpty,!drag.paths.contains(where:OtherPlace.has) else {return nil}
-    return drag.paths.map{path in
-        "~/.local/share/pacific-native/"+path.map{c in c.isLetter || c.isNumber || "/._-+,:@%".contains(c) ? String(c):"\\"+String(c)}.joined()+" "
-    }.joined()
-}
 private func words(_ drag:FileDrag)->String? {
     if !drag.text.isEmpty {return drag.text}
     let parts=texts(drag).compactMap(documentText)
@@ -44,7 +37,7 @@ func windowDrop(_ id:String,_ drag:FileDrag)->DropArea? {
             target.receive(drag,words(drag) ?? "",at:at,same:drag.from==id)
         }
     case "terminal":
-        guard let text=drag.text.isEmpty ? shellPaths(drag):drag.text else {return nil}
+        guard let text=drag.text.isEmpty ? terminalFilePaths(drag.paths):drag.text else {return nil}
         return whole{if !terminalPaste(text) {complain("The Terminal can’t take this now.")}}
     case "assistant":
         return drag.text.isEmpty && texts(drag).isEmpty ? nil:whole{assistantTake(words(drag) ?? "")}

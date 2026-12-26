@@ -585,6 +585,7 @@ func fileShortcut(_ key:Int32,_ shift:Bool)->Bool {
 struct FileDrag {
     let paths:[String],lead:String,x:Int,y:Int
     var active=false,rest="",since=0.0
+    var thumbnail:Int?
     /// A place that only exists in Finder, such as Applications. It goes into the sidebar and nowhere else.
     var fixed=false
     /// Chosen text instead of files, its styles, and the window and range it comes from.
@@ -600,7 +601,7 @@ struct Marquee {
 }
 /// A place that takes what is dragged: a folder, or with `take` anything else. A line shows where it goes in between.
 struct DropArea {let box:Box,folder:String,radius:Int,window:String,tab:Int?;var line=false,app="",body=false,take:(()->Void)?=nil}
-var dragCopies:Bool {held.option}
+var dragCopies:Bool {held.option || fileDrag?.thumbnail != nil}
 var fileDrag:FileDrag?,marquee:Marquee?
 var dropAreas=[DropArea]()
 /// Where each item of Finder's list lies now, also one that is scrolled out of sight.
@@ -727,7 +728,7 @@ func drawFileDrag() {
         gpu.rect(b,color,9);gpu.text(text,b.cx,b.cy,11,0xffffff,center:true,face:.semibold)
     }
     if count>1 {badge(x+26,String(count),0xff3b30)}
-    if let place=target,place.take==nil,held.option || drag.crosses(place.folder),place.folder != "Trash" {badge(x-26,"+",0x28a745)}
+    if let place=target,place.take==nil,dragCopies || drag.crosses(place.folder),place.folder != "Trash" {badge(x-26,"+",0x28a745)}
 }
 /// A window from which something is dragged stays behind the others, or it would cover the place it is meant for. A click brings it forward.
 private var behind=""
@@ -746,11 +747,14 @@ func fileLift() {
     if let drag=fileDrag,drag.active {
         dirty()
         guard let place=dropTarget() else {return}
-        let copy=held.option
+        if let serial=drag.thumbnail,!finishThumbnail(serial,drag.paths[0],open:false) {return}
+        let copy=dragCopies
         fileDrag=nil
         if let take=place.take {take()}
         else if !drag.text.isEmpty {saveClipping(drag.text,in:place.folder)}
         else if place.folder=="Trash" {trashFiles(drag.paths)} else {transfer(drag.paths,to:place.folder,move:!copy)}
+    } else if let drag=fileDrag,let serial=drag.thumbnail {
+        _=finishThumbnail(serial,drag.paths[0],open:true)
     } else if let drag=fileDrag,!drag.text.isEmpty {
         // Chosen text was only clicked.
         if let target=editors[drag.from] ?? stickies[drag.from]?.editor {target.buffer.move(target.place(pointerX,pointerY));target.lastDown=frame_time();dirty()}
@@ -758,7 +762,7 @@ func fileLift() {
     else if marquee?.active==true {dirty()}
 }
 func cancelFileDrag()->Bool {
-    guard fileDrag?.active==true || marquee?.active==true else {return false}
+    guard fileDrag?.active==true || fileDrag?.thumbnail != nil || marquee?.active==true else {return false}
     if let m=marquee {choose(m.before)}
     settleFront("none")
     fileDrag=nil;marquee=nil;collapseTo="";dirty();return true

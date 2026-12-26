@@ -439,12 +439,21 @@ for pack in IconPack.allCases {
 precondition(IconLook("")==nil && IconLook(";icon.finder=mpv")==nil && IconLook("a\u{202e}b")==nil && IconLook("A;junk;icon.finder=../x")?.selection==IconSelection())
 precondition(IconLook(String(repeating:"x",count:9000))==nil && IconLook(String(repeating:"x",count:90),IconSelection()).name.count==32)
 for entry in IconSelection.styles {precondition(IconFinish(entry.finish.text)==entry.finish)}
+precondition(IconRole.matching("FiNd",files:false)==[.finder])
+precondition(IconRole.matching("monitor ACT",files:false)==[.activity])
+precondition(IconRole.matching("calculator",files:false)==[.math,.calculatorApp])
+precondition(IconRole.matching("finder",files:true).isEmpty && IconRole.matching("dOwN",files:true)==[.downloads])
+precondition(IconRole.matching("",files:false)==IconRole.apps && IconRole.matching("xyzzy",files:false).isEmpty)
+let fillCircle=IconStyle.circleScale(156){x,y in (10..<146).contains(x) && (9..<147).contains(y) ? 255:0}
+precondition(fillCircle>156.0/136 && fillCircle<1.18)
+precondition(IconStyle.circleScale(96){x,y in x<33 ? 0:255}==1)
 let twoSided=IconFinish(IconStyle(shape:.square),dark:IconStyle(shape:.circle))
 precondition(twoSided.style(dark:true).shape == .circle && twoSided.style(dark:false).shape == .square && IconFinish(twoSided.text)==twoSided)
 for w in stride(from:IconStudioLayout.least.0,through:1500,by:7) { for h in [540,576,690,900] {
     let l=IconStudioLayout(Box(7,11,w,h))
     precondition(l.sidebar.right==l.grid.x && l.grid.right==l.inspector.x && l.inspector.right==7+w && l.grid.bottom==l.dock.y && l.dock.bottom==l.footer.y && l.footer.bottom==11+h)
     precondition(l.list.h>=290 && l.columns>=3)
+    precondition(l.search.w>=176 && l.search.right<l.tabs.x && l.tabs.right<=l.inspector.x && l.search.bottom<l.grid.y)
     let last=l.cell(IconRole.apps.count-1,scroll:l.overflow(IconRole.apps.count))
     precondition(last.bottom<=l.grid.bottom && l.cell(0).x>=l.grid.x+14 && l.cell(l.columns-1).right<=l.grid.right-14)
     let shelfEnd=l.picture(IconRole.library.count-1,scroll:l.libraryOverflow(IconRole.library.count))
@@ -912,6 +921,13 @@ do {
     precondition(l.capture.right<=l.bounds.right && l.optionsText+46+6+CaptureBarLayout.chevron<=l.separators[1].x)
     precondition(captureArea(from:(700,450),to:(300,200),in:Box(0,0,1280,800))==Box(300,200,400,250))
     precondition(captureArea(from:(-20,700),to:(100,900),in:Box(0,0,1280,800))==Box(0,700,100,100))
+    let shot="Screenshots/Screenshot 2026-12-26 at 3.03.38 PM.png"
+    precondition(terminalFilePaths([shot])=="~/.local/share/pacific-native/Screenshots/Screenshot\\ 2026-12-26\\ at\\ 3.03.38\\ PM.png ")
+    precondition(terminalFilePaths(["Desktop/a'b;$(x)","Documents/é"])=="~/.local/share/pacific-native/Desktop/a\\'b\\;\\$\\(x\\) ~/.local/share/pacific-native/Documents/é ")
+    precondition(terminalFilePaths(["Clipboard/Screen shot.png"])=="~/.local/share/pacific-native/Clipboard/Screen\\ shot.png ")
+    for invalid in ["Desktop/../file","Screenshots/line\nbreak","Pacific-Hybrid/Desktop/a","/tmp/a","Desktop//file"] {
+        precondition(terminalFilePaths([shot,invalid])==nil)
+    }
     let t=CaptureThumbLayout(screen:Box(0,0,1280,800),picture:(1280,800))
     precondition(t.bounds==Box(1280-14-200,800-14-125,200,125))
     precondition(CaptureThumbLayout(screen:Box(0,0,1280,800),picture:(1280,800),slide:1).bounds.x==1280)

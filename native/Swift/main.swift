@@ -386,6 +386,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if overlay.isEmpty && pending==nil && page=="assistant" {assistantKey(a,b);return}
     if overlay.isEmpty && pending==nil && isEditor(page) {editor.key(a,b);return}
     if overlay.isEmpty && pending==nil,let note=stickies[page] {note.key(a,b);return}
+    if page=="iconpreview" && overlay.isEmpty && pending==nil && iconPreviewKey(a,b) {return}
     if a==0xff1b {
         if overlay.isEmpty && focusField=="panes" {clearInput();revealedPane="";dirty()}
         else if overlay.isEmpty && ["files","activity","terminalFind"].contains(focusField) {focusField="";query="";scroll=0;dirty()}
@@ -393,7 +394,6 @@ func keyPress(_ a:Int32,_ b:Int32) {
         return
     }
     if pending != nil {return}
-    if page=="iconpreview" && overlay.isEmpty && iconPreviewKey(a) {return}
     if page=="pictures" && overlay.isEmpty && a==0xff0d,let i=pickedPhoto {choosePaper(i);return}
     let search=overlay=="launcher" || overlay=="spotlight"
     if !search && !searchTyping && overlay.isEmpty && frontID=="files" {

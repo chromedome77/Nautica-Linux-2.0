@@ -600,7 +600,7 @@ final class Renderer {
             // All atlas coordinates must belong to the same density.
             scale=factor
             glyphs.removeAll(keepingCapacity:true)
-            images.removeAll(keepingCapacity:true)
+            images.removeAll(keepingCapacity:true);circleScales.removeAll(keepingCapacity:true)
             ownPictures.removeAll(keepingCapacity:true)
             tx=1;ty=1;row=0
         }
@@ -657,7 +657,8 @@ final class Renderer {
     func face(_ worn:IconFace,_ x:Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1,dark night:Bool) {
         if let set=worn.letter,let role=worn.role {
             let mark=set.mark(role),d=max(4,size*9/10)
-            let b=Box(x-d/2,y-d/2,d,d),r=max(1,d/4)
+            let circle=worn.finish.style(dark:night).shape == .circle,side=circle ? d/2*2:d
+            let b=Box(x-side/2,y-side/2,side,side),r=circle ? side/2:max(1,d/4)
             if let bg=mark.bg {
                 rect(b.offset(0,1),0,r,0.18*alpha)
                 rect(b,bg,r,alpha);outline(b,r,0xffffff,0.25*alpha)
@@ -668,12 +669,15 @@ final class Renderer {
         }
         let s=worn.finish.style(dark:night)
         guard s != IconStyle(),rotation.w==0,let uv=tile(worn.asset) else {picture(worn.asset,x,y,size,color,alpha);return}
-        let side=s.hasPlate ? max(2,size*46/100*2):max(2,size*s.size/100)
+        let circle=s.shape == .circle
+        let plate=circle && s.background=="none" ? min(100,s.size):100
+        let side=s.hasPlate ? max(2,size*46*plate/10000*2):max(2,size*s.size/100)
+        let zoom=circle ? max(1.0/0.92,circleScales[worn.asset] ?? 1)*Float(s.size)/Float(plate):Float(size*s.size/100)/Float(side)
         let b=Box(x-side/2,y-side/2,side,side)
         let radius=s.shape == .circle ? side/2:s.shape == .square ? max(1,side/16):side*225/1000
         func art(_ box:Box,_ shade:V,_ single:Float) {
             stream.append(Quad(rect:box.vector,tint:shade,uv:uv,
-                               params:V(s.hasPlate ? Float(radius):0,9,single,Float(size*s.size/100)/Float(side)),clip:clip.vector))
+                               params:V(s.hasPlate ? Float(radius):0,9,single,zoom),clip:clip.vector))
         }
         if s.shadow != .none && size>=20 {
             let deep:Float=s.shadow == .strong ? 1:0.5
@@ -705,6 +709,7 @@ final class Renderer {
         guard let pixels=volume.artwork(kind,name) else {images[name] = .zero;return nil}
         return made(name,kind.width,kind.height,pixels)
     }
+    private var circleScales=[String:Float]()
     private func tile(_ name:String)->V? {
         if ArtworkKind.icon.accepts(name) {return artwork(name,.icon)}
         if images[name]==nil {
@@ -713,6 +718,9 @@ final class Renderer {
                 // One-colour signs: what is empty must not darken the edges when the texture is made smaller.
                 if Self.isSign(name) {
                     data.withMemoryRebound(to:UInt32.self,capacity:Int(w*h)) {p in for i in 0..<Int(w*h) where p[i]>>24==0 {p[i]=0xffffff}}
+                }
+                if w==h,w<=512,!Self.isSign(name) {
+                    circleScales[name]=IconStyle.circleScale(Int(w)){x,y in data[4*(y*Int(w)+x)+3]}
                 }
                 images[name]=upload(Int(w),Int(h),data)
                 free(data)

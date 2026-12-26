@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 156 156">
   <defs>
     <clipPath id="light">
-      <path d="M132 12.5L65 85Q63.5 87 66 87H85Q87 87 85.5 89L22 158H158V0Z"/>
+      <path d="M94 0L66 83Q65 86 68 86H86Q89 86 88 89L66 156H156V0Z"/>
     </clipPath>
     <clipPath id="tile"><rect x="10" y="9" width="136" height="138" rx="27"/></clipPath>
     <g id="face" stroke-linecap="round" fill="none">
@@ -10,7 +10,7 @@
     </g>
   </defs>
   <g clip-path="url(#tile)">
-    <path d="M0 0H134V13L69 85H92L33 148H0Z" fill="#0b0b0b"/>
+    <rect width="156" height="156" fill="#0b0b0b"/>
     <use href="#face" stroke="#fffaf3"/>
     <g clip-path="url(#light)">
       <rect width="156" height="156" fill="#fffaf3"/>

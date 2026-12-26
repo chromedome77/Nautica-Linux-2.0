@@ -177,8 +177,10 @@ private func copySelection() {
     pasteboard=result
 }
 private func pasteText() {
-    clearSelection();use(page)
-    if terminal_paste(pasteboard)==0 {complain("Paste unavailable or selection too large.")}
+    clearSelection()
+    let paths=fileClip.paths
+    let text=paths.isEmpty ? pasteboard:terminalFilePaths(paths)
+    if text.map(terminalPaste) != true {complain("Paste unavailable or selection too large.")}
 }
 func terminalPaste(_ text:String)->Bool {use(page) && terminal_paste(text) != 0}
 private func selectAll() {

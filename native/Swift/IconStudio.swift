@@ -12,7 +12,15 @@ private var steps=[Step](),position=0
 private var forAll=false,editingDark=false
 private var gridOffset=0,listOffset=0,pageOffset=0,shelfOffset=0,gridLimit=0,listLimit=0,pageLimit=0,shelfLimit=0
 private var sliding=false
-private var roles:[IconRole] {showFiles ? IconRole.files:IconRole.apps}
+private var roleQuery="",finding=false
+private var roles:[IconRole] {IconRole.matching(roleQuery,files:showFiles)}
+private func filterRoles(_ text:String) {
+    roleQuery=String(text.filter{!$0.isNewline && $0 != "\t"}.prefix(48))
+    finding=true;gridOffset=0;pageOffset=0;forAll=false
+    if !roleQuery.isEmpty,let first=roles.first {selectedRole=first}
+    reveal();dirty()
+}
+private func findRole() {filterRoles("")}
 /// The appearance that is being edited, which is also the one that is shown.
 private var night:Bool {finish.dark == nil ? dark:editingDark}
 private var finish:IconFinish {forAll ? draft.base:draft.finish(selectedRole)}
@@ -23,7 +31,7 @@ func refreshIconStyle() {
 }
 func beginIconPreview() {
     if !stack.contains("iconpreview") && !stashed.contains("iconpreview") {
-        draft=savedIcons;sample=false;forAll=false;editingDark=dark
+        draft=savedIcons;sample=false;forAll=false;editingDark=dark;roleQuery="";finding=false
         steps=[Step(icons:draft,looks:iconLooks)];position=0
         gridOffset=0;pageOffset=0
     }
@@ -79,8 +87,9 @@ private func setStyle(_ change:(inout IconStyle)->Void) {
 private func resetIcon() {edit{draft.reset(selectedRole)}}
 private func resetAll() {edit{draft=IconSelection.desktop()}}
 private func pick(_ role:IconRole) {
-    selectedRole=role
-    if forAll {forAll=false}
+    if !roles.contains(role) {roleQuery=""}
+    if selectedRole != role {pageOffset=0}
+    selectedRole=role;finding=false;forAll=false
     reveal();dirty()
 }
 /// From a page that shows this kind of icon.
@@ -97,7 +106,7 @@ private func reveal() {
 }
 private func switchTab(_ files:Bool) {
     guard files != showFiles else {return}
-    showFiles=files;gridOffset=0;forAll=false
+    showFiles=files;gridOffset=0;pageOffset=0;forAll=false;roleQuery="";finding=false
     selectedRole=roles[0]
     dirty()
 }
@@ -122,7 +131,17 @@ private func removeLook(_ name:String) {
 
 // MARK: Keys and menus
 
-func iconPreviewKey(_ key:Int32)->Bool {
+func iconPreviewKey(_ key:Int32,_ code:Int32)->Bool {
+    if key==0xff1b && (finding || !roleQuery.isEmpty) {
+        filterRoles("");finding=false;return true
+    }
+    if finding {
+        if key==0xff08 || key==0xffff {filterRoles(String(roleQuery.dropLast()));return true}
+        if key==0xff0d {if !roles.isEmpty {pick(selectedRole)};return true}
+    }
+    if code>32 || (code==32 && finding),code != 127,let c=Unicode.Scalar(Int(code)) {
+        filterRoles((finding ? roleQuery:"")+String(c));return true
+    }
     let i=roles.firstIndex(of:selectedRole) ?? 0
     let columns=windowBox("iconpreview").map{IconStudioLayout(clientWindow("iconpreview",$0)).columns} ?? 4
     switch key {
@@ -145,7 +164,13 @@ func iconShortcut(_ key:Int32,_ shift:Bool)->Bool {
     }
     guard page=="iconpreview",overlay.isEmpty,pending==nil else {return false}
     switch key {
-    case 102:if !forAll {openLibrary()}
+    case 102:findRole()
+    case 108:openLibrary()
+    case 118 where finding:filterRoles(roleQuery+pasteboard)
+    case 99,120:
+        guard finding else {return false}
+        pasteboard=roleQuery
+        if key==120 {findRole()}
     case 122:go(shift ? 1:-1)
     case 90:go(1)
     case 115:saveLook()
@@ -179,7 +204,8 @@ func iconOverlay(_ name:String)->Bool {
               MenuItem("Reset All Icons",enabled:draft != IconSelection.desktop(),action:resetAll)]
     case "View":
         rows=[MenuItem("Apps","⌘1",checked:!showFiles){switchTab(false)},MenuItem("Folders & Files","⌘2",checked:showFiles){switchTab(true)},.divider,
-              MenuItem("Icon Library…","⌘F",enabled:!forAll,action:openLibrary),
+              MenuItem("Find in Grid…","⌘F",action:findRole),
+              MenuItem("Icon Library…","⌘L",enabled:!forAll && !roles.isEmpty,action:openLibrary),
               MenuItem("Preview on Desktop",enabled:changed,checked:sample){sample.toggle();refreshIconStyle();dirty()}]
     default:return false
     }
@@ -278,9 +304,14 @@ private func sidebar(_ l:IconStudioLayout) {
 }
 
 private func grid(_ l:IconStudioLayout) {
-    gridLimit=l.overflow(roles.count);gridOffset=min(gridLimit,max(0,gridOffset))
+    let matches=roles
+    gridLimit=l.overflow(matches.count);gridOffset=min(gridLimit,max(0,gridOffset))
+    if matches.isEmpty {
+        gpu.text(showFiles ? "No matching folders or files":"No matching apps",l.grid.cx,l.grid.cy-14,15,ink,center:true,face:.semibold)
+        smallButton(Box(l.grid.cx-60,l.grid.cy+8,120,26),"Clear Search",findRole)
+    }
     gpu.clipped(l.grid) {
-        for (i,role) in roles.enumerated() {
+        for (i,role) in matches.enumerated() {
             let cell=l.cell(i,scroll:gridOffset)
             if cell.bottom<l.grid.y {continue}
             if cell.y>l.grid.bottom {break}
@@ -316,6 +347,7 @@ private func dockStrip(_ l:IconStudioLayout) {
 private func inspector(_ l:IconStudioLayout) {
     let p=l.inspector
     gpu.paint(p.child(0,0,1,p.h),colors.line)
+    guard !roles.isEmpty else {iconBin=Box(0,0,0,0);return}
     let x=p.x+16,w=p.w-32
     var y=l.page.y-pageOffset
     let role=selectedRole
@@ -406,9 +438,12 @@ func iconPreview(_ b:Box) {
     dockStrip(l)
     inspector(l)
     // Drawn last, so that nothing which is scrolled shows over them.
-    gpu.text("Icon Studio",l.grid.x+16,b.y+26,15,ink,face:.bold)
-    segments(Box(l.grid.right-214,b.y+13,200,26),["Apps","Folders & Files"],showFiles ? 1:0){switchTab($0==1)}
-    smallButton(l.inspector.child(16,13,132,26),"Icon Library…",enabled:!forAll,openLibrary)
+    if !compactFrames {gpu.text("Icon Studio",b.x+86,b.y+26,14,ink,face:.semibold)}
+    let active=finding && drawing==page && overlay.isEmpty
+    button(l.search){finding=true;dirty()}
+    studioSearch(l.search,roleQuery,showFiles ? "Find a folder or file":"Find an app",active,findRole)
+    segments(l.tabs,["Apps","Folders & Files"],showFiles ? 1:0){switchTab($0==1)}
+    smallButton(l.inspector.child(16,13,132,26),"Icon Library…",enabled:!forAll && !roles.isEmpty,openLibrary)
     for (i,name) in ["fine-undo","fine-redo"].enumerated() {
         let spot=Box(l.inspector.right-76+i*32,b.y+12,28,28),live=i==0 ? position>0:position+1<steps.count
         if live,button(spot,{go(i==0 ? -1:1)}) {gpu.paint(spot,colors.fill,6)}
@@ -447,6 +482,8 @@ private func choosePicture(_ name:String) {
     edit{draft.overrides[selectedRole]=draft.letters==nil && name==draft.usual(selectedRole,system:systemIcons) ? nil:name}
 }
 private func openLibrary() {
+    guard !forAll,!roles.isEmpty else {return}
+    finding=false
     collection = .all
     filterPictures("")
     popup("iconLibrary")
@@ -484,17 +521,15 @@ func iconLibraryKey(_ key:Int32,_ code:Int32) {
     dirty()
 }
 
-private func librarySearch(_ b:Box) {
-    gpu.paint(b,colors.s_search,6);gpu.outline(b,6,tint)
+private func studioSearch(_ b:Box,_ value:String,_ hint:String,_ active:Bool,_ clearText:@escaping ()->Void) {
+    gpu.paint(b,colors.s_search,6);gpu.outline(b,6,active ? tint:colors.s_line.rgb)
     symbol("search",b.x+16,b.cy,15,muted)
-    let x=b.x+30
-    var text=libraryQuery
-    while !text.isEmpty && gpu.measure(text,13)>b.w-58 {text.removeFirst()}
-    gpu.text(text.isEmpty ? "Search icons":text,x,b.cy,13,text.isEmpty ? muted:ink)
-    gpu.rect(Box(x+gpu.measure(text,13),b.cy-8,1,16),tint)
-    if !libraryQuery.isEmpty {
-        let clear=b.child(b.w-24,3,22,22)
-        button(clear){filterPictures("")}
+    let x=b.x+30,text=gpu.fittedEnd(value,b.w-58,13)
+    gpu.text(text.isEmpty ? hint:text,x,b.cy,13,text.isEmpty ? muted:ink)
+    if active {gpu.rect(Box(x+gpu.measure(text,13),b.cy-8,1,16),tint)}
+    if !value.isEmpty {
+        let clear=b.child(b.w-24,2,22,22)
+        button(clear,clearText)
         gpu.rect(clear.inset(4),muted,7)
         symbol("close",clear.cx,clear.cy,10,colors.s_page.rgb)
     }
@@ -507,7 +542,7 @@ private func library() {
     shadow(b,12);gpu.paint(b,colors.window,12);gpu.outline(b,12,dark ? 0xffffff:0,dark ? 0.16:0.14);button(b){}
     gpu.text("Icon Library",b.x+20,b.y+28,16,ink,face:.bold)
     gpu.text("Choose an icon for \(selectedRole.title)",b.x+138,b.y+28,13,muted)
-    librarySearch(b.child(b.w-258,14,238,28))
+    studioSearch(b.child(b.w-258,14,238,28),libraryQuery,"Search icons",true){filterPictures("")}
     let groups=IconCollection.allCases
     segments(b.child(20,54,b.w-40,28),groups.map{$0.rawValue},groups.firstIndex(of:collection) ?? 0) {i in
         collection=groups[i];filterPictures(libraryQuery)
@@ -556,7 +591,7 @@ private func library() {
 
 private var iconBin=Box(0,0,0,0)
 func iconArtworkDrop(_ drag:FileDrag)->DropArea? {
-    guard !forAll,let frame=windowBox("iconpreview") else {return nil}
+    guard !forAll,!roles.isEmpty,let frame=windowBox("iconpreview") else {return nil}
     let layout=IconStudioLayout(clientWindow("iconpreview",frame))
     var bin=iconBin,role=selectedRole
     if layout.grid.has(pointerX,pointerY),let i=roles.indices.first(where:{layout.cell($0,scroll:gridOffset).has(pointerX,pointerY)}) {

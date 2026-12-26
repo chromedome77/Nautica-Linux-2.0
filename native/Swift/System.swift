@@ -113,49 +113,45 @@ private var display:String {
     guard let first=machine?.outputs.first else {return "\(width*gpu.scale) × \(height*gpu.scale)"}
     return (9..<100).contains(first.inches) ? "\(first.inches)-inch":first.summary
 }
-/// Hybrid's About, with the facts of this session. The colours are those of its style sheet.
 func about(_ b:Box) {
-    let l=AboutLayout(b),left=b.x+Metric.aboutInset,right=b.right-Metric.aboutInset,value=left+Metric.aboutValue
-    let strong=dark ? 0xeceeef:0x1b2732,soft=on("contrast") ? strong:dark ? 0xa6abb2:0x56646f,accent=dark ? 0x7bd8e4:0x0a7587
-    let rule=dark ? 0x34383e:0xcfdbe2,faint=dark ? 0x2b2f35:0xdee7ec
-    gpu.gradient(b,20,Color(dark ? 0x202226:0xf6f9fa),Color(dark ? 0x222529:0xf2f6f8),Color(dark ? 0x232c31:0xe6f1f3))
-    gpu.clipped(b.child(0,0,b.w,43)){gpu.rect(b,dark ? 0x202428:0xf9fdfd,20)}
-    gpu.rect(b.child(0,43,b.w,1),faint)
-    gpu.text("About Nautica OS",b.x+88,b.y+21,14,strong,face:.semibold)
-    gpu.text(laptop ? "Nautica Laptop":"Nautica Desktop",left,l.title.cy-1,44,dark ? 0xf6f7f9:0x14202c,face:.display)
-    let release=Box(left,b.y+126,right-left,26)
-    if button(release,{versionDetail.toggle()}) {gpu.rect(release.child(-4,0,gpu.measure(releaseText,18)+8,26),accent,6,0.08)}
-    gpu.text(releaseText,left+1,release.cy,18,accent)
+    let left=b.x+Metric.aboutInset,right=b.right-Metric.aboutInset
+    let value=left+168,footer=b.bottom-60
+    gpu.rect(b,panel,compactFrames ? 0:20)
+    if !compactFrames {
+        gpu.text("About Nautica OS",b.x+88,b.y+21,14,ink,face:.semibold)
+        gpu.paint(b.child(0,43,b.w,1),colors.line)
+    }
+    let top=b.y+76
+    gpu.text(laptop ? "Nautica Laptop":"Nautica Desktop",left,top,16,ink,face:.semibold)
+    let versionWidth=gpu.measure(releaseText,13)
+    let release=Box(right-versionWidth-6,top-13,versionWidth+12,26)
+    if button(release,{versionDetail.toggle()}) {gpu.rect(release,tint,6,0.1)}
+    gpu.text(releaseText,release.x+6,top,13,muted)
     let rows=[("processor","Processor",processor,""),("graphics","Graphics",graphics,""),("memory","Memory",memory,""),
               ("system","Operating system",distribution,kernel),("display","Display",display,"")]
+    let pitch=max(29,min(42,(footer-top-92)/8))
+    var y=top+24
     for (i,row) in rows.enumerated() {
-        let r=l.key(i)
-        if i>0 {gpu.rect(Box(r.x,r.y-1,right-r.x,1),faint)}
-        gpu.sketch(row.0,Box(left,r.cy-13,27,27),dark ? 0xe4e9eb:0x33424f)
-        gpu.text(row.1,r.x,r.cy,14,soft)
-        gpu.text(gpu.fitted(row.2,right-value,14),value,r.cy-(row.3.isEmpty ? 0:8),14,strong)
-        if !row.3.isEmpty {gpu.text(gpu.fitted(row.3,right-value,11),value,r.cy+10,11,soft)}
+        let height=pitch+(row.3.isEmpty ? 0:16),cy=y+height/2
+        if i>0 {gpu.paint(Box(left+40,y,right-left-40,1),colors.line)}
+        gpu.sketch(row.0,Box(left,cy-13,27,27),muted)
+        gpu.text(row.1,left+40,cy,13,muted)
+        gpu.text(gpu.fitted(row.2,right-value,13),value,cy-(row.3.isEmpty ? 0:9),13,ink)
+        if !row.3.isEmpty {gpu.text(gpu.fitted(row.3,right-value,12),value,cy+9,12,muted)}
+        y+=height
     }
-    if b.h>=560 {
-        let tone=dark ? "dark":"light"
-        gpu.rect(b.child(27,358,b.w-54,1),rule)
-        gpu.text("PacificKit",left,b.y+387,23,accent,face:.display)
+    if y+96<=footer {
+        let step=min(44,(footer-y-40)/2)
+        gpu.paint(Box(left,y+4,right-left,1),colors.line)
+        gpu.text("PacificKit",left,y+25,16,ink,face:.semibold)
         for (i,part) in [("layers","Swift desktop and apps"),("box","Linux apps in windows of their own")].enumerated() {
-            let y=b.y+411+i*47
-            gpu.sketch("kit-"+part.0+"-"+tone,Box(left+2,y+1,33,33))
-            gpu.rect(Box(left+62,y+1,1,33),rule)
-            gpu.text(part.1,left+88,y+18,15,strong)
+            let cy=y+37+step/2+i*step
+            gpu.sketch("kit-"+part.0,Box(left,cy-12,25,25),muted)
+            gpu.text(part.1,left+40,cy,13,ink)
         }
     }
-    gpu.rect(Box(left,l.details.y-14,right-left,1),rule)
-    let more=Box(right-169,l.details.y,169,38)
-    let over=button(more){closePage("about");settingsPage("about")}
-    gpu.rect(more,dark ? 0x24586a:0x93cbd6,11)
-    gpu.gradient(more.inset(1),10,Color(dark ? 0x133543:0xc5e7ed),Color(dark ? 0x194552:0xb3dfe7),Color(dark ? 0x11303d:0xc9e8ee))
-    if over {gpu.rect(more,accent,11,0.14)}
-    let press=dark ? 0xeef6f7:0x0d4451,label=gpu.measure("System details",15,face:.medium)
-    gpu.text("System details",more.cx-(label+29)/2,more.cy,15,press,face:.medium)
-    gpu.sketch("forward",Box(more.cx+(label+29)/2-18,more.cy-9,18,18),press)
+    gpu.paint(Box(left,footer,right-left,1),colors.line)
+    smallButton(Box(right-128,footer+15,128,30),"System details",primary:true){closePage("about");settingsPage("about")}
 }
 private var releaseText:String {versionDetail ? "Nautica OS Native "+Metric.nativeVersion:Metric.nativeVersion}
 

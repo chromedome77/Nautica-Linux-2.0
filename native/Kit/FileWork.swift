@@ -1,5 +1,23 @@
 import Glibc
 
+/// Native file drops and clipboard pastes insert shell arguments without a final newline.
+public func terminalFilePaths(_ paths:[String])->String? {
+    guard !paths.isEmpty else {return nil}
+    var text=""
+    for path in paths {
+        let parts=path.split(separator:"/",omittingEmptySubsequences:false).map(String.init)
+        guard let root=parts.first,NativeVolume.roots.contains(root) || (root=="Clipboard" && parts.count==2),
+              parts.allSatisfy(NativeVolume.valid) else {return nil}
+        text+="~/.local/share/pacific-native/"
+        for scalar in path.unicodeScalars {
+            if scalar.isASCII && !scalar.properties.isAlphabetic && !"/._-+,:@%0123456789".unicodeScalars.contains(scalar) {text+="\\"}
+            text.unicodeScalars.append(scalar)
+        }
+        text+=" "
+    }
+    return text
+}
+
 public enum FileProblem:String,Error,Equatable {
     case missing="The item is no longer there."
     case taken="Another item with this name is there now."

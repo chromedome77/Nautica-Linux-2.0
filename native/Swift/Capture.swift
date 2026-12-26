@@ -6,7 +6,7 @@ import Glibc
 // Elsewhere only Native's own drawing can be read back.
 //   ⇧⌘3 the whole screen, ⇧⌘4 an area that you drag (Space: a window instead), ⇧⌘5 or Print Screen the capture bar.
 //   With ⌃ held as well, the picture goes to Native's clipboard instead of a folder. Escape cancels.
-// A new picture waits in the lower right corner for a few seconds. A click opens it in Quick Look.
+// A new picture waits in the lower right corner for a few seconds. Drag to copy the saved file, or click for Quick Look.
 
 var captureFolder:String {prefs["captureFolder"] ?? "Desktop"}
 /// The folder that Native's clipboard keeps pictures in.
@@ -501,7 +501,9 @@ private func drawThumb() {
     guard var t=thumb else {return}
     let now=frame_time()
     // While its menu is open the picture stays. Afterwards it waits its few seconds again.
-    if t.since.isNaN && overlay != "captureThumb" {
+    let held=fileDrag?.thumbnail==thumbSerial
+    if held && fileDrag?.active==true {return}
+    if t.since.isNaN && overlay != "captureThumb" && !held {
         thumb!.since=now-0.25;t=thumb!;wake(after:CaptureThumbLayout.shown)
     }
     if t.leaving == nil && now-t.since>=CaptureThumbLayout.shown && !t.since.isNaN {
@@ -521,9 +523,20 @@ private func drawThumb() {
     let uv=gpu.made("capture-thumb-\(thumbSerial)",t.w,t.h,t.pixels)
     gpu.rect(b,0xffffff,CaptureThumbLayout.radius,1,1,uv)
     gpu.outline(b,CaptureThumbLayout.radius,0xffffff,0.9)
-    let key="local:"+t.folder+"/"+t.name
-    button(b){thumb=nil;quickLook(key)}
+    let serial=thumbSerial,path=t.folder+"/"+t.name
+    button(b){
+        guard thumb != nil,serial==thumbSerial else {return}
+        thumb!.since = .nan;thumb!.leaving=nil
+        fileDrag=FileDrag(paths:[path],lead:"local:"+path,x:pointerX,y:pointerY,thumbnail:serial)
+    }
     thumbArea=b
+}
+func finishThumbnail(_ serial:Int,_ path:String,open:Bool)->Bool {
+    guard serial==thumbSerial,thumb != nil else {return false}
+    thumb=nil;dirty()
+    guard volume.exists(path) else {complain("This screenshot is no longer available.");return false}
+    if open {quickLook("local:"+path)}
+    return true
 }
 private var thumbArea=Box(0,0,0,0)
 /// A right-click on the corner picture.
