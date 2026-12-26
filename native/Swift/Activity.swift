@@ -357,7 +357,7 @@ func activityWindow(_ b:Box) {
     visibleRows=max(1,body.h/pitch)
     let limit=max(0,rows.count-visibleRows);offset=min(limit,max(0,offset))
     cells=[]
-    let anyIcon=rows.contains{r in !r.process.app.isEmpty && apps.contains{$0.name==r.process.name}}
+    let anyIcon=activeIcons.letters != nil || rows.contains{r in !r.process.app.isEmpty && apps.contains{$0.name==r.process.name}}
     gpu.clipped(body) {
         for i in 0..<visibleRows+1 {
             let r=body.child(0,i*pitch,body.w,pitch)
@@ -379,6 +379,9 @@ func activityWindow(_ b:Box) {
                     }
                     let name=p.name+(p.paused ? " (paused)":"")
                     if let known=apps.first(where:{$0.name==p.name && !p.app.isEmpty}) {gpu.icon(known.icon,x+8,cell.cy,min(18,letters+4))}
+                    else if let mark=activeIcons.fallback(process:p.name,name:p.app) {
+                        gpu.face(mark,x+8,cell.cy,min(18,letters+4),dark:dark)
+                    }
                     let left=x+(anyIcon ? 25:0)
                     gpu.text(gpu.fitted(name,cell.right-left-8,letters),left,cell.cy,letters,fg,face:row.opens && p.pid<0 ? .medium:.regular)
                 } else {

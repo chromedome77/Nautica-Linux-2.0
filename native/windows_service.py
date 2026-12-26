@@ -518,7 +518,8 @@ class Controller:
             for n, (name, path) in enumerate(app.programs if app.ready else ()):
                 key = f"win-{app.id}-{n}"
                 self.icon(key, app, path)
-                rows.append("\t".join(("program", key, name)))
+                process = path.rsplit("\\",1)[-1].rsplit("/",1)[-1].rsplit(".",1)[0]
+                rows.append("\t".join(("program", key, name, "".join(c for c in process if c.isprintable())[:64])))
         for key, (path, info) in offers(self.shelf.home).items():
             place = "" if path.parent == self.shelf.home/"Downloads" else path.parent.name[:60]+" › "
             rows.append("\t".join(("file", key, place+path.name[:120], str(max(1, info.st_size//1_000_000)))))

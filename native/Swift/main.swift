@@ -3,7 +3,9 @@ import Glibc
 
 struct App {
     let id,name,icon,words:String
-    init(_ id:String,_ name:String,_ icon:String,words:String="") {
+    let fallback:String?
+    init(_ id:String,_ name:String,_ icon:String,words:String="",fallback:String?=nil) {
+        self.fallback=fallback
         self.id=id; self.name=name; self.icon=icon; self.words=words
     }
 }

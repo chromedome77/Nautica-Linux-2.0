@@ -58,9 +58,9 @@ for view in info.PacificViews {
 guard Set(["files","settings","care","player","recorder","terminal","activity","textedit","stickies"]).isSubset(of:ids)
       else {fail("Incomplete desktop")}
 for letters in [LetterSet.deep,.pastel] {
-    for role in IconRole.apps {check(library+"/icons/"+letters.asset(role)!+".png")}
+    for name in IconRole.apps.compactMap({letters.asset($0)}) {check(library+"/icons/"+name+".png")}
 }
-for name in IconRole.library {check(library+"/icons/"+name+".png")}
+for name in IconRole.library where LetterSet.downloads[name]==nil {check(library+"/icons/"+name+".png")}
 for name in IconRole.extensionShapes.flatMap({s in ExtensionReport.Face.colors.map{s.name+"-"+$0}})+ExtensionReport.Face.signs.values.filter({!$0.isEmpty}) {check(library+"/icons/"+name+".png")}
 for part in ["Kit/libPacificNativeKit.a","Kit/PacificNativeKit.swiftmodule","icons/panes.tsv","icons/characters.tsv","icons/pk-reset.png",
              "labwc/rc.xml","labwc/autostart","labwc/environment","labwc/menu.xml","labwc/shutdown",

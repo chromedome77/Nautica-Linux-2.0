@@ -3,19 +3,23 @@ import PacificNativeKit
 /// The windows of other apps, whoever started them. See front_service.py. The Dock shows their apps, and the overview the windows.
 struct OutsideWindow {
     let number:Int,key:String,name:String,title:String,active:Bool,minimized:Bool,fullscreen:Bool,shot:String,w:Int,h:Int
+    let fallback:String?
     /// The Dock's icon for it: the app from Applications, or one that only exists while the window is open.
     var owner:String {profileNamed(name) ?? "window-"+key}
 }
 /// The one used last stands at the end.
 private(set) var outsideWindows=[OutsideWindow]()
 func isOutsideWindow(_ id:String)->Bool {id.hasPrefix("window-")}
-func outsideApp(_ id:String)->App {App(id,outsideWindows.last{"window-"+$0.key==id}?.name ?? "App",id)}
+func outsideApp(_ id:String)->App {
+    let w=outsideWindows.last{"window-"+$0.key==id}
+    return App(id,w?.name ?? "App",id,fallback:w?.fallback)
+}
 func hasOutside(_ id:String)->Bool {outsideWindows.contains{$0.owner==id}}
 
 func receiveOutsideWindows() {
     outsideWindows=readRows("/run/front/windows").compactMap {r in
-        guard (9...10).contains(r.count),let n=Int(r[0]),let w=Int(r[7]),let h=Int(r[8]),r[1].count==16,r[1].allSatisfy(\.isHexDigit),!r[6].contains("/") else {return nil}
-        return OutsideWindow(number:n,key:r[1],name:r[2],title:r[3],active:r[4]=="1",minimized:r[5]=="1",fullscreen:r.count==10 && r[9]=="1",shot:r[6],w:w,h:h)
+        guard (9...11).contains(r.count),let n=Int(r[0]),let w=Int(r[7]),let h=Int(r[8]),r[1].count==16,r[1].allSatisfy(\.isHexDigit),!r[6].contains("/") else {return nil}
+        return OutsideWindow(number:n,key:r[1],name:r[2],title:r[3],active:r[4]=="1",minimized:r[5]=="1",fullscreen:r.count>=10 && r[9]=="1",shot:r[6],w:w,h:h,fallback:r.count==11 ? r[10]:nil)
     }
     // Between the request and the window server's answer a window still counts as open.
     let known=Set(outsideWindows.map(\.number)),gone=Set(outsideWindows.filter(\.active).map(\.number))

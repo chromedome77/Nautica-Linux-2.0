@@ -4,7 +4,7 @@
     shared_apps.py list [FOLDER]    is a short helper of its own: one line of JSON for each app, and its icon into FOLDER
     shared_apps.py stay DIR ARGV    runs one app and waits for all that it started, as many launchers return at once
 
-app_service.py starts them, without a question. The Native session only ever sees a made-up number, a title and a picture.
+app_service.py starts them, without a question. Only display metadata crosses into Native. Paths and command arguments stay here.
 """
 import ctypes
 from dataclasses import dataclass
@@ -81,6 +81,15 @@ class Shared:
     tool: bool = False              # belongs into the Utilities folder, by the same rule as in Hybrid's Finder
     native: bool = False            # written in Swift
     words: str = ""
+    generic: bool = False
+
+    @property
+    def icon_name(self):
+        from process_apps import is_host, script
+        process = Path(self.argv[0]).name
+        if is_host(process):
+            process = (script(self.argv) or (self.name,))[0]
+        return title(process) or self.name
     swift = False
     part = ()
     x11 = True
@@ -99,7 +108,7 @@ def read(data):
     found = {}
     for line in data.decode("utf-8").splitlines()[:MOST]:
         row = json.loads(line)
-        app = Shared(row["launcher"],row["name"],tuple(row["argv"]),row["folder"],row.get("tool") is True,row.get("swift") is True,row.get("words",""))
+        app = Shared(row["launcher"],row["name"],tuple(row["argv"]),row["folder"],row.get("tool") is True,row.get("swift") is True,row.get("words",""),row.get("generic") is True)
         if (all(isinstance(v,str) for v in (app.launcher,app.name,app.folder,app.words,*app.argv)) and app.words == keywords([app.words]) and app.argv and app.name == title(app.name) != ""
                 and len(app.launcher) <= 200 and os.path.isabs(app.argv[0]) and os.path.isabs(app.folder)):
             found.setdefault(app.key,app)
@@ -215,12 +224,20 @@ def listing(folder):
                 continue
         except ValueError:
             continue
-        print(json.dumps({"launcher":app.launcher,"name":app.name,"argv":app.argv,"folder":app.folder,
+        picture = None
+        if folder:
+            icon = info.get_icon()
+            if isinstance(icon,Gio.ThemedIcon) and icon.get_names()[0]=="application-x-executable":
+                icon = None
+            picture = original(icon) or original(Gio.ThemedIcon.new(name))
+            if not picture:
+                assigned = here.icon(name)
+                if isinstance(assigned,Gio.FileIcon):
+                    picture = original(assigned)
+            save(picture or original(Gio.ThemedIcon.new("application-x-executable")),app.key)
+        print(json.dumps({"generic":not picture,"launcher":app.launcher,"name":app.name,"argv":app.argv,"folder":app.folder,
                           "tool":apps.utility(name,info),"swift":is_swift(argv),
                           "words":keywords(getattr(info,"get_keywords",lambda:())() or ())}))
-        if folder:
-            picture = original(info.get_icon()) or original(here.icon(name)) or original(Gio.ThemedIcon.new("application-x-executable"))
-            save(picture,app.key)
 
 
 def stay(folder, argv):

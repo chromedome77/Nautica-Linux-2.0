@@ -15,6 +15,10 @@ enum DockLook:String,CaseIterable,Codable {
 }
 struct DockDesign:Codable,Equatable {
     var look=DockLook.match,opacity=76,radius=40,border=true,rgb=0xcccccc,texture=""
+    var iconSurface:Int? {
+        if look == .custom {return rgb}
+        return look.theme?.id=="Graphite" ? 0x292e34:nil
+    }
     var saved:String {
         let encoder=JSONEncoder();encoder.outputFormatting=[.sortedKeys]
         return String(decoding:(try? encoder.encode(self)) ?? Data(),as:UTF8.self)
@@ -99,11 +103,13 @@ func dockThemePane(_ b:Box) {
         let w=icons.count*pitch+Metric.dockDivider+2*Metric.dockPad
         let plate=Box(preview.cx-w/2,preview.cy-depth/2,w,depth)
         dockPlate(plate,Metric.dockPad+size/4,draft)
+        gpu.iconSurface=draft.iconSurface
         for (i,role) in icons.enumerated() {
             let x=Metric.dockPad+i*pitch
             if i==icons.count-2 {gpu.rect(plate.child(x+Metric.dockDivider/2,8,1,depth-16),ink,0,0.36)}
             gpu.icon(role.rawValue,plate.x+x+size/2+(i>=icons.count-2 ? divider:0),plate.y+Metric.dockPad+size/2,size)
         }
+        gpu.iconSurface=nil
         let group=SettingsGroup(r,5,pitch:45,offset:148);group.draw()
         let original=DockDesign()
         let first=resetSpace(group.row(0),draft.look != original.look){draft.look=original.look}

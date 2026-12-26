@@ -21,8 +21,11 @@ public enum IconRole:String,CaseIterable,Sendable {
     case photosApp="hybrid-photos",imagecaptureApp="hybrid-imagecapture",playerApp="hybrid-player",calculatorApp="hybrid-calculator"
     case extensionFile="extension"
     case disksApp="hybrid-disks",keychainApp="hybrid-keychain",consoleApp="hybrid-console"
+    case screenshot,recorder
     public var title:String {
         switch self {
+        case .screenshot:return "Screenshot"
+        case .recorder:return "Recorder"
         case .finder:return "Finder"
         case .launcher:return "Applications"
         case .terminal:return "Terminal"
@@ -106,6 +109,7 @@ public enum IconRole:String,CaseIterable,Sendable {
     public var artwork:[String] {
         switch self {
         case .extensionFile:return Self.extensionShapes.map{$0.name}
+        case .downloads:return standardArtwork+LetterSet.allCases.map{ $0.download }
         case .folder:return Self.metalFolders.map{$0.name}+standardArtwork
         case .finder:return standardArtwork+Self.finderFaces.map{$0.name}
         default:return standardArtwork
@@ -114,17 +118,25 @@ public enum IconRole:String,CaseIterable,Sendable {
     /// The inspector keeps the current choice visible, including a picture borrowed from another role.
     public func thumbnails(current:String)->[String] {
         let first=Array(artwork.prefix(5))
-        return first.contains(current) ? first:Array(first.prefix(4))+[current]
+        return first.contains(current) || current.hasPrefix("mark:") ? first:Array(first.prefix(4))+[current]
     }
     /// Every picture an icon can wear.
-    public static let library:[String]=(metalFolders+finderFaces+cubeMarks+extensionShapes.dropFirst()).map{$0.name}+allCases.flatMap{$0.standardArtwork}
+    public static let library:[String]=(metalFolders+finderFaces+cubeMarks+extensionShapes.dropFirst()).map{$0.name}+allCases.flatMap{$0.standardArtwork}+LetterSet.allCases.map{$0.download}
     private static let known=Set(library)
     public static func artwork(named name:String,for role:IconRole)->String? {
+        if role == .finder,name.hasPrefix("mark:") {return finderMark(String(name.dropFirst(5)))}
         // Earlier versions stored the name of a set.
         if let pack=IconPack(rawValue:name) {return inSets.contains(role) ? pack.asset(role):nil}
         return known.contains(name) || ArtworkKind.icon.accepts(name) ? name:nil
     }
+    public static func finderMark(_ text:String)->String? {
+        guard text.utf8.count<=32,text.count==1,let first=text.unicodeScalars.first,
+              !first.properties.isDefaultIgnorableCodePoint,!first.properties.isWhitespace,
+              !["/","\\",";","="].contains(text),IconLook.clean(text)==text else {return nil}
+        return "mark:"+text
+    }
     public static func title(ofArtwork name:String)->String {
+        if let set=LetterSet.downloads[name] {return "Downloads, "+set.rawValue}
         if let folder=metalFolders.first(where:{$0.name==name}) {return "Folder, "+folder.finish}
         if let face=finderFaces.first(where:{$0.name==name}) {return "Finder, "+face.finish}
         if let mark=cubeMarks.first(where:{$0.name==name}) {return "Cube, "+mark.finish}
@@ -222,9 +234,12 @@ public struct IconFinish:Equatable,Sendable {
     public func style(dark night:Bool)->IconStyle {night ? dark ?? light:light}
 }
 public struct IconFace:Equatable,Sendable {
-    public var letter:LetterSet?,role:IconRole?
+    public var mark:LetterMark?
     public let asset:String,finish:IconFinish
-    public init(asset:String,finish:IconFinish) {self.asset=asset;self.finish=finish}
+    public init(asset:String,finish:IconFinish,mark:LetterMark?=nil) {
+        self.asset=asset;self.finish=finish
+        self.mark=mark ?? LetterSet.downloads[asset]?.mark(.downloads)
+    }
 }
 
 public struct IconSelection:Equatable,Sendable {
@@ -264,19 +279,33 @@ public struct IconSelection:Equatable,Sendable {
     }
     /// The artwork without a choice for this icon.
     public func usual(_ role:IconRole,system:IconPack)->String {
-        role.hasOwnArt ? role.rawValue:(pack ?? system).asset(role)
+        if role == .downloads,let letters {return letters.download}
+        return role.hasOwnArt ? role.rawValue:(pack ?? system).asset(role)
     }
     public func asset(_ role:IconRole,system:IconPack)->String {overrides[role] ?? usual(role,system:system)}
     public func finish(_ role:IconRole)->IconFinish {
         finishes[role] ?? (IconRole.files.contains(role) ? IconFinish():base)
     }
+    public var finderSymbol:String? {
+        guard let value=overrides[.finder],value.hasPrefix("mark:") else {return nil}
+        return String(value.dropFirst(5))
+    }
     public func face(_ role:IconRole,system:IconPack)->IconFace {
-        var face=IconFace(asset:asset(role,system:system),finish:finish(role))
-        if let letters,overrides[role]==nil,IconRole.apps.contains(role) {
-            if let asset=letters.asset(role) {return IconFace(asset:asset,finish:face.finish)}
-            face.letter=letters;face.role=role
+        let name=asset(role,system:system),finish=finish(role)
+        if role == .finder,let symbol=finderSymbol {
+            return IconFace(asset:name,finish:finish,mark:(letters ?? .paper).mark(role,symbol:symbol))
         }
-        return face
+        if let letters,overrides[role]==nil,IconRole.apps.contains(role) {
+            if let art=letters.asset(role),[finish.light,finish.dark].compactMap({$0}).allSatisfy({$0.tint=="none" && $0.background=="none"}) {
+                return IconFace(asset:art,finish:finish)
+            }
+            return IconFace(asset:name,finish:finish,mark:letters.mark(role))
+        }
+        return IconFace(asset:name,finish:finish)
+    }
+    public func fallback(process:String,name:String)->IconFace? {
+        guard let letters else {return nil}
+        return IconFace(asset:"portal",finish:base,mark:letters.processMark(process,name:name))
     }
     public func faces(system:IconPack)->[String:IconFace] {
         Dictionary(uniqueKeysWithValues:IconRole.allCases.map {($0.rawValue,face($0,system:system))})

@@ -376,9 +376,9 @@ let maliciousIcons=IconSelection(["iconTheme":"../../etc","icon.finder":"https:/
     "icon.style.trash":"circle,90,white,none","icon.style.math":"rounded,90,white,none,none|","icon.style.portal":"circle,90,white,none,none"])
 precondition(maliciousIcons.preferences.isEmpty && maliciousIcons==IconSelection())
 precondition(IconRole.apps.count+IconRole.files.count==IconRole.allCases.count && IconRole.files.count==10 && IconRole.inSets.count==21)
-precondition(Set(IconRole.library).count==IconRole.library.count && IconRole.library.count==21*3+2+19+18+7+5)
+precondition(Set(IconRole.library).count==IconRole.library.count && IconRole.library.count==21*3+2+21+18+7+5+LetterSet.allCases.count)
 precondition(IconCollection.finder.pictures().count==18 && IconCollection.cube.pictures().count==5)
-precondition(IconCollection.files.pictures().count==39 && IconCollection.apps.pictures().count==70)
+precondition(IconCollection.files.pictures().count==45 && IconCollection.apps.pictures().count==72)
 let metalFolders=["folder-metal-graphite","folder-metal-silver","folder-metal-midnight","folder-metal-pearl",
                   "folder-metal-weave","folder-metal-violet","folder-metal-copper"]
 precondition(IconCollection.files.pictures(matching:"metal")==metalFolders && IconCollection.apps.pictures(matching:"metal").isEmpty)
@@ -1232,9 +1232,51 @@ do {
     precondition(IconSelection.desktop(IconSelection().desktopPreferences).letters==nil)
     precondition(IconSelection.desktop(["iconTheme":"Tela-circle"]).letters==nil)
     precondition(IconSelection.desktop(["icon.letters":"invalid"]).letters==nil)
+    precondition(IconSelection().fallback(process:"test",name:"A")==nil)
+    let inkMark=LetterSet.ink.mark(.finder)
+    precondition(inkMark.colors(IconStyle(),dark:true,accent:0,surface:0xffffff).fg==0)
+    precondition(inkMark.colors(IconStyle(),dark:false,accent:0,surface:0).fg==0xffffff)
+    for value in [""," ","AB","/",";","=","\n","\u{200b}","\u{202e}"] {
+        precondition(IconSelection(["icon.finder":"mark:"+value]).finderSymbol==nil)
+    }
+    for symbol in ["Q","★","é","⚓","🌙"] {
+        var custom=IconSelection(["icon.finder":"mark:"+symbol,"icon.terminal":"mark:X"])
+        precondition(custom.finderSymbol==symbol && custom.overrides[.terminal]==nil)
+        precondition(custom.face(.finder,system:.whiteSur).mark?.text==symbol)
+        precondition(IconLook(IconLook("Symbol",custom).text)?.selection==custom)
+        custom.reset(.finder)
+        precondition(custom.finderSymbol==nil)
+    }
     for set in LetterSet.allCases {
         var chosen=defaults
         chosen.letters=set
+        let missing=chosen.fallback(process:"_quartz",name:"Different name")!.mark!
+        precondition(missing.text=="Q" && missing==chosen.fallback(process:"_quartz",name:"Renamed")!.mark)
+        precondition(set.processMark("",name:"Étoile").text=="É" && set.processMark("---",name:"").text=="?")
+        precondition(chosen.face(.screenshot,system:.whiteSur).mark?.text=="S")
+        precondition(chosen.face(.recorder,system:.whiteSur).mark?.text=="R")
+        let download=chosen.face(.downloads,system:.whiteSur)
+        precondition(download.mark?.download==true && IconCollection.files.pictures(matching:"downloads").contains(download.asset))
+        var other=chosen
+        other.overrides[.downloads]="folder-metal-silver"
+        precondition(other.face(.downloads,system:.whiteSur).mark==nil)
+        other.overrides[.finder]="finder-diagonal-ink"
+        precondition(other.face(.finder,system:.whiteSur).mark==nil)
+        other.reset(.finder)
+        other.base=IconFinish(IconStyle(shape:.original,background:"white",tint:"white"),dark:IconStyle(shape:.original,background:"black",tint:"black"))
+        let face=other.face(.finder,system:.whiteSur)
+        for dark in [false,true] {
+            let colors=face.mark!.colors(face.finish.style(dark:dark),dark:dark,accent:0xffffff)
+            precondition(colors.fg==(dark ? 0xffffff:0))
+            for name in IconStyle.colors {
+                for tone in IconStyle.colors {
+                    let style=IconStyle(shape:.original,background:name.name,tint:tone.name)
+                    let pair=missing.colors(style,dark:dark,accent:0xffffff)
+                    let a=MenuColors.luminance(pair.fg),b=MenuColors.luminance(pair.bg ?? (dark ? 0x242428:0xf4f4f6))
+                    precondition((max(a,b)+0.05)/(min(a,b)+0.05)>=4.5)
+                }
+            }
+        }
         precondition(IconSelection.desktop(chosen.desktopPreferences)==chosen)
         precondition(chosen.face(.folder,system:.whiteSur)==IconSelection().face(.folder,system:.whiteSur))
     }

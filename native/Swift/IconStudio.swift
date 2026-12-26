@@ -26,8 +26,9 @@ private var night:Bool {finish.dark == nil ? dark:editingDark}
 private var finish:IconFinish {forAll ? draft.base:draft.finish(selectedRole)}
 private var style:IconStyle {finish.style(dark:night)}
 
+var activeIcons:IconSelection {sample ? draft:savedIcons}
 func refreshIconStyle() {
-    desktopIconsStyle=(sample ? draft:savedIcons).faces(system:systemIcons)
+    desktopIconsStyle=activeIcons.faces(system:systemIcons)
 }
 func beginIconPreview() {
     if !stack.contains("iconpreview") && !stashed.contains("iconpreview") {
@@ -337,6 +338,8 @@ private func dockStrip(_ l:IconStudioLayout) {
     let w=count*pitch-Metric.dockGap+2*Metric.dockPad
     let plate=Box(d.cx-w/2,d.cy-depth/2,w,depth)
     dockPlate(plate,Metric.dockPad+size/4)
+    gpu.iconSurface=dockDesign.iconSurface
+    defer {gpu.iconSurface=nil}
     for (i,role) in shown.enumerated() {
         let spot=plate.child(Metric.dockPad-Metric.dockGap/2+i*pitch,Metric.dockPad,size+Metric.dockGap,size)
         button(spot){if IconRole.files.contains(role) != showFiles {switchTab(!showFiles)};pick(role)}
@@ -367,6 +370,24 @@ private func inspector(_ l:IconStudioLayout) {
         y+=40
         if !forAll {
             let now=draft.asset(role,system:systemIcons)
+            if role == .finder {
+                heading("Letter or Symbol",x,y+6);y+=18
+                for (i,mark) in ["F","★","◆","♥"].enumerated() {
+                    let b=Box(x+i*36,y,34,32),selected=draft.finderSymbol==mark
+                    let hover=button(b){choosePicture("mark:"+mark)}
+                    gpu.rect(b,selected ? tint:ink,7,selected ? 0.15:hover ? 0.10:0.05)
+                    if selected {gpu.outline(b,7,tint,0.8)}
+                    gpu.text(mark,b.cx,b.cy,17,ink,center:true,face:.bold)
+                }
+                smallButton(Box(x+146,y+3,w-146,26),"Custom…") {
+                    finding=false
+                    showPrompt("Finder Letter or Symbol","Type or paste one character to preview it on the Finder icon.","Preview",draft.finderSymbol ?? "F"){text in
+                        guard let name=IconRole.finderMark(text) else {return "Enter one visible letter or symbol."}
+                        choosePicture(name);return nil
+                    }
+                }
+                y+=44
+            }
             heading("Picture",x,y+6);y+=18
             for (i,name) in role.thumbnails(current:now).enumerated() {
                 let b=Box(x+i*36,y,34,34),on=name==now && (draft.letters==nil || draft.overrides[role] != nil || IconRole.files.contains(role))
@@ -416,7 +437,7 @@ private func inspector(_ l:IconStudioLayout) {
         }
         y+=50
         heading("Background",x,y+6);swatches(x-2,y+17,s.background){name in setStyle{$0.background=name}};y+=80
-        heading("Tint",x,y+6);swatches(x-2,y+17,s.tint){name in setStyle{$0.tint=name}};y+=80
+        heading(!forAll && draft.face(role,system:systemIcons).mark != nil ? "Symbol Color":"Tint",x,y+6);swatches(x-2,y+17,s.tint){name in setStyle{$0.tint=name}};y+=80
         heading("Shadow",x,y+6)
         segments(Box(x,y+18,w,26),["None","Soft","Strong"],IconShadow.allCases.firstIndex(of:s.shadow) ?? 0){i in setStyle{$0.shadow=IconShadow.allCases[i]}}
         y+=58
@@ -474,18 +495,19 @@ private func thumbnail(_ name:String,_ x:Int,_ y:Int,_ size:Int) {
         let side=size*7/8+2
         gpu.rect(Box(x-side/2,y-side/2,side,side),0xd5d6db,side/5)
     }
-    gpu.picture(name,x,y,size)
+    gpu.face(IconFace(asset:name,finish:IconFinish()),x,y,size,dark:night)
 }
 
 private func choosePicture(_ name:String) {
-    overlay=""
+    overlay="";finding=false
     edit{draft.overrides[selectedRole]=draft.letters==nil && name==draft.usual(selectedRole,system:systemIcons) ? nil:name}
 }
 private func openLibrary() {
     guard !forAll,!roles.isEmpty else {return}
     finding=false
-    collection = .all
-    filterPictures("")
+    collection = selectedRole == .downloads ? .files:.all
+    filterPictures(selectedRole == .downloads ? "Downloads":"")
+    if selectedRole == .downloads {highlighted=pictures.firstIndex(of:draft.asset(selectedRole,system:systemIcons))}
     popup("iconLibrary")
 }
 private func filterPictures(_ text:String) {

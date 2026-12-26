@@ -17,9 +17,14 @@ Open **Icon Studio** from Applications, Spotlight or System Settings → Appeara
 
 **Letters** includes Dark Pastels, Light Pastels, Ink, Paper, Color and Graphite. Dark Pastels is the initial app set. Existing personal packs and individual pictures take precedence. Drag a PNG from Finder into the inspector for a single icon, then preview or apply the result. The desktop saves a normalized 192 × 192 image under a generated identifier. The original file can move or be deleted.
 
+Apps without assigned artwork use the first letter of their process name, or the displayed name if the process is unknown. The same process keeps its color. When foreground and background are too close, the letter switches to black or white. Ink also adapts to the chosen custom Dock color.
+
+- **Finder** has a **Letter or Symbol** row. Choose a shortcut or click **Custom…** to type or paste one character. Preview it with the current shape and colors, then click **Apply**. Choosing a picture replaces the symbol.
+- **Downloads** uses a matching arrow and tray in each letter set. Open **Folders & Files**, select **Downloads** and press ⌘L to choose a specific version. Reset Icon restores the automatic choice. A Dock folder set to show a stack still displays its contents.
+
 ## Artwork
 
-Dark and Light Pastels ship with source SVGs and rendered PNGs for the app roles in the Letters collection. The other four letter styles use the desktop typeface.
+Dark and Light Pastels include hand-drawn letters. Custom colors, new initials, and Finder symbols use the desktop typeface. The desktop draws the Downloads arrow at the current size.
 
 The WhiteSur set and the two alternatives come from vinceliuice. Only the selected upstream SVG files from system packages are converted at build time. The package includes their original sources beside this file, named by set and role, and the GPL texts in /usr/share/licenses/pacific-native. The Swift renderer loads local PNG textures with fixed keys.
 

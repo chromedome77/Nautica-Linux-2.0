@@ -244,6 +244,7 @@ class Controller:
         self.originals = {}     # Hybrid's own, by the same number
         self.copied = set()
         self.icons = None
+        self.generic = set()
         self.children = {}
         self.started = {}       # when, and what starts it with X11 if it fails at once
         self.next_launch = 0
@@ -269,10 +270,14 @@ class Controller:
         self.originals = shared_apps.scan(self.home,self.icons if icons else None)
         copies = {app.key:app for app in own_apps.copies(self.home).values()}
         self.shared, self.copied = self.originals | copies, set(copies)
+        if icons:
+            self.generic = {key for key,app in self.originals.items() if app.generic}
         for app in copies.values() if icons and self.icons else ():
             picture = own_apps.store(self.home)/app.launcher/"icon.png"
             if app.key not in self.originals and picture.is_file() and not picture.is_symlink():
                 (self.icons/(app.key+".png")).write_bytes(bounded_file(picture,1024*1024))
+            elif app.key not in self.originals:
+                self.generic.add(app.key)
 
     def own(self, key):
         """What Native may do with it: “original” can be copied, “both” is copied, “copy” is only here. Empty for all others."""
@@ -286,7 +291,7 @@ class Controller:
         if key in self.children or not self.own(key):
             raise PermissionError
         if verb=="copy":
-            own_apps.copy(self.home,self.originals[key],self.icons/(key+".png") if self.icons else None)
+            own_apps.copy(self.home,self.originals[key],self.icons/(key+".png") if self.icons and key not in self.generic else None)
         elif key in self.copied:
             own_apps.remove(self.home,self.shared[key].launcher)
         else:
@@ -554,8 +559,10 @@ class Controller:
             rows.append("\t".join((key,profile.name,state,"Swift" if profile.swift else "Pacific" if profile.part else "Linux",
                                    str(int(key in self.children)),str(int(profile.tool)),"","")))
         for key,app in self.shared.items():
-            rows.append("\t".join((key,app.name,"yes","Hybrid Swift" if app.native else "Hybrid",
-                                   str(int(key in self.children)),str(int(app.tool)),self.own(key),self.originals.get(key,app).words)))
+            source = self.originals.get(key,app)
+            row = (key,app.name,"yes","Hybrid Swift" if app.native else "Hybrid",
+                   str(int(key in self.children)),str(int(app.tool)),self.own(key),source.words)
+            rows.append("\t".join((*row,source.icon_name) if key in self.generic else row))
         return "\n".join(rows)+"\n"
 
     def handle(self, packet, stopped):

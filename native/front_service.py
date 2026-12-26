@@ -285,6 +285,7 @@ class Outside:
     def __init__(self, windows, place):
         self.windows, self.place = windows, place
         self.numbers, self.used, self.names, self.shots = {}, [], {}, {}
+        self.generic = set()
         self.count = self.round = 0
         self.last = None
         self.taking = self.wanted = self.shooting = False
@@ -336,8 +337,13 @@ class Outside:
         if app.lower().endswith(".exe"):
             return self.program(app.lower())
         original = originals(Gtk, Gio, GLib)
-        picture = original(info.get_icon()) if info else original(Gio.ThemedIcon.new(app.lower()))
-        picture = picture or original(Gio.ThemedIcon.new("application-x-executable"))
+        icon = info.get_icon() if info else None
+        if isinstance(icon,Gio.ThemedIcon) and icon.get_names()[0]=="application-x-executable":
+            icon = None
+        picture = original(icon) or original(Gio.ThemedIcon.new(app.lower()))
+        if not picture:
+            self.generic.add(key)
+            picture = original(Gio.ThemedIcon.new("application-x-executable"))
         try:
             picture.savev(str(self.place/"icons"/f"window-{key}.png"), "png", [], [])
         except (GLib.Error, AttributeError):
@@ -358,7 +364,17 @@ class Outside:
         for window in self.others():
             key, name = self.name(window)
             shot, w, h = self.shots.get(window, ("", 0, 0))
-            rows.append("\t".join(map(str, (self.numbers[window], key, name, plain(window.title), int(window.active), int(window.minimized), shot, w, h, int(window.fullscreen)))))
+            row = (self.numbers[window], key, name, plain(window.title), int(window.active), int(window.minimized), shot, w, h, int(window.fullscreen))
+            if key in self.generic or not window.app or window.app=="labwc" or window.app.lower().endswith(".exe"):
+                process = (window.app or "").rsplit("/",1)[-1]
+                if process.lower().endswith(".exe"):
+                    process = process[:-4]
+                if not process or process=="labwc":
+                    process = name
+                else:
+                    process = process.rsplit(".",1)[-1]
+                row += (plain(process)[:64],)
+            rows.append("\t".join(map(str,row)))
         text = "".join(row+"\n" for row in rows)
         if text != self.last:
             self.last = text

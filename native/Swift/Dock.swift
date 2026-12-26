@@ -56,6 +56,8 @@ func dock() {
     guard showDock else {return}
     let radius=pad+size/4
     dockPlate(b,radius)
+    gpu.iconSurface=dockDesign.iconSurface
+    defer {gpu.iconSurface=nil}
     var x=left
     for (n,id) in ids.enumerated() {
         let dim=Int(sizes[n].rounded()),u=Int((x+sizes[n]/2).rounded())

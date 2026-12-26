@@ -31,9 +31,9 @@ func receiveWindows() {
         switch r[0] {
         case "wine" where r.count==2:wine=r[1]
         case "app" where r.count==9:found.append(Bottle(id:r[1],name:r[2],state:r[3],internet:r[4]=="1",sound:r[5]=="1",mic:r[7]=="1",system:r[8]=="1",size:Int(r[6]) ?? 0))
-        case "program" where r.count==3 && isWindowsApp(r[1]) && !found.isEmpty:
+        case "program" where (3...4).contains(r.count) && isWindowsApp(r[1]) && !found.isEmpty:
             let drawn=access("/run/windows/icons/"+r[1]+".png",R_OK)==0
-            found[found.count-1].programs.append(App(r[1],r[2],drawn ? r[1]:"windowsapp"))
+            found[found.count-1].programs.append(App(r[1],r[2],r[1],fallback:drawn ? nil:r.count==4 ? r[3]:r[2]))
         case "file" where r.count==4:files.append(Offer(key:r[1],name:r[2],size:Int(r[3]) ?? 0))
         default:break
         }

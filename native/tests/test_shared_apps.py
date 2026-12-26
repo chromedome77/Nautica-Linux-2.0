@@ -16,6 +16,13 @@ PRESENT = Path("/usr/lib/pacific-shell/pacificshell/apps.py").is_file()
 
 
 class Rules(unittest.TestCase):
+    def test_process_for_a_missing_icon(self):
+        def process(*args):
+            return shared_apps.Shared("one.Tool","Tool",args,"/").icon_name
+        self.assertEqual(process("/usr/bin/quartz","--quiet"),"quartz")
+        self.assertEqual(process("/usr/bin/python3","/opt/weather/main.py"),"weather")
+        self.assertEqual(process("/usr/bin/bash","-c","ignored"),"Tool")
+
     def test_words(self):
         self.assertEqual(shared_apps.words('one "two three" %U --at=%f 100%% %i'),["one","two three","--at=","100%"])
         self.assertEqual(shared_apps.words("a;b $(c) `d`"),["a;b","$(c)","`d`"])        # never a shell
@@ -86,6 +93,15 @@ class Service(unittest.TestCase):
     def ask(self, packet):
         rows = [r.split("\t") for r in self.controller.handle(packet.encode(),lambda:False).splitlines()]
         return rows[0], {r[1]:r for r in rows[1:] if r[3:4] == ["Hybrid"]}
+
+    def test_only_placeholders_get_a_process_name(self):
+        self.write("one.Image",Name="Image",Exec="/usr/bin/true",Icon=str(Path(__file__).resolve().parents[1]/"icons/terminal.svg"))
+        _, apps = self.ask("list")
+        self.assertEqual(apps["Shell; rm"][8:],["true"])
+        self.assertEqual(apps["Garden yes"][8:],["true"])
+        self.assertEqual(apps["Image"][8:],[])
+        self.controller.look()
+        self.assertIn(apps["Shell; rm"][0],self.controller.generic)
 
     def test_new_launchers_appear_by_themselves(self):
         self.assertIsNone(self.controller.handle(b"timeout",lambda:False))      # nobody asked for the list yet

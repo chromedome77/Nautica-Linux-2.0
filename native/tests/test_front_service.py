@@ -202,6 +202,17 @@ class Outside(TestCase):
         self.assertEqual([(r[0], r[2], r[3]) for r in rows], [("1", "Qemu", "FreeBSD Test"), ("2", "Firefox", "News")])
         self.assertTrue(all(len(r) == 10 and len(r[1]) == 16 for r in rows))
 
+    def test_generic_face_uses_app_id_and_never_the_document_title(self):
+        self.qemu.app="org.example.Quartz"
+        self.outside.generic.add(self.rows()[0][1])
+        self.qemu.title="Document"
+        self.qemu.fullscreen=True
+        self.assertEqual(self.rows()[0][9:],["1","Quartz"])
+        self.assertEqual(self.rows()[1][9:],["0"])
+        self.qemu.app="Editor.exe"
+        self.outside.program=lambda name:"Friendly name"
+        self.assertEqual(self.rows()[0][-1],"Editor")
+
     def test_fullscreen_label_follows_the_client(self):
         self.assertEqual(self.rows()[0][9], "0")
         self.qemu.fullscreen = True

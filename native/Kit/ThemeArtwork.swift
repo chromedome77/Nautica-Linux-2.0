@@ -3,22 +3,60 @@ import Glibc
 public enum LetterSet:String,CaseIterable,Sendable {
     case deep="Dark Pastels",pastel="Light Pastels",ink="Ink",paper="Paper",color="Color",graphite="Graphite"
     public func asset(_ role:IconRole)->String? {
-        guard self == .deep || self == .pastel,IconRole.apps.contains(role) else {return nil}
+        guard self == .deep || self == .pastel,IconRole.apps.contains(role),role != .screenshot,role != .recorder else {return nil}
         return "letters-"+(self == .deep ? "dark-":"light-")+role.rawValue
     }
-    public func mark(_ role:IconRole)->(text:String,fg:Int,bg:Int?) {
-        let colors=(0x535e75,0xc9d5e7,0x324057)
-        let text=String(role.title.prefix(1)).uppercased()
-        let vivid:[IconRole:Int]=[.finder:0x0665cc,.launcher:0x7041cb,.textedit:0x007968,.pictures:0xc32851,.weather:0x096288,.math:0xaa4c04,.terminal:0x272d3a,.settings:0x50596a,.iconpreview:0x5235a6]
-        let letter=role == .textedit ? "Te":text
+    public var download:String {"downloads-"+rawValue.lowercased().split(separator:" ").joined(separator:"-")}
+    public static let downloads=Dictionary(uniqueKeysWithValues:allCases.map{($0.download,$0)})
+
+    // Each row pairs the two pastel collections with a saturated swatch for Paper and Color.
+    private static let palette:[(dark:Int,light:Int,ink:Int,vivid:Int)]=[
+        (0x456697,0xbad8fc,0x203f6d,0x0665cc),(0x79588f,0xe3c8f6,0x503365,0x7041cb),
+        (0x337367,0xa8e7d1,0x174b42,0x007968),(0x9a516a,0xf9bdd0,0x661e3a,0xc32851),
+        (0x356e86,0xa6e1f4,0x10465f,0x096288),(0x985739,0xffc9a3,0x692f17,0xaa4c04),
+        (0x52528f,0xc2c4ff,0x31306a,0x272d3a),(0x535f74,0xc9d5e6,0x2a384f,0x50596a),
+        (0x874579,0xf0bde8,0x5f2154,0x5235a6),(0x82612b,0xfadb91,0x573a0c,0x945702),
+        (0x546e4a,0xc4e3b1,0x31491f,0x386627),(0xa24f51,0xffbeba,0x6b2427,0xb13846)]
+    private static let swatches:[IconRole:Int]=[
+        .finder:0,.launcher:1,.textedit:2,.pictures:3,.weather:4,.math:5,.terminal:6,.settings:7,.iconpreview:8,
+        .downloads:0,.widgets:9,.about:5,.details:8,.stickies:9,.imagecapture:0,.preview:9,.player:10,
+        .activity:2,.care:10,.assistant:1,.browser:6,.steam:2,.blender:5,.mpv:7,.citrix:4,.photosApp:4,
+        .imagecaptureApp:10,.playerApp:6,.calculatorApp:11,.disksApp:7,.keychainApp:9,.consoleApp:8,.recorder:11,.screenshot:4]
+
+    public func mark(_ role:IconRole,symbol:String?=nil)->LetterMark {
+        let text=symbol ?? (role == .textedit && self != .deep && self != .pastel ? "Te":String(role.title.prefix(1)).uppercased())
+        return mark(text,Self.swatches[role] ?? 7,download:role == .downloads)
+    }
+    public func processMark(_ process:String,name:String)->LetterMark {
+        let key=process.contains(where:{$0.isLetter || $0.isNumber}) ? process:name
+        let initial=key.first(where:{$0.isLetter}) ?? key.first(where:{$0.isNumber}) ?? "?"
+        let index=key.lowercased().utf8.reduce(0){($0*31+Int($1))%Self.palette.count}
+        return mark(String(initial.uppercased().prefix(1)),index)
+    }
+    private func mark(_ text:String,_ index:Int,download:Bool=false)->LetterMark {
+        let c=Self.palette[index]
+        let pair:(Int,Int?)
         switch self {
-        case .ink:return (letter,0x212731,nil)
-        case .paper:return (letter,vivid[role] ?? colors.0,0xf8f8f8)
-        case .color:return (letter,0xffffff,vivid[role] ?? colors.0)
-        case .graphite:return (letter,0xf3f4f6,0x292e34)
-        case .pastel:return (text,colors.2,colors.1)
-        case .deep:return (text,0xffffff,colors.0)
+        case .ink:pair=(0x212731,nil)
+        case .paper:pair=(c.vivid,0xf8f8f8)
+        case .color:pair=(0xffffff,c.vivid)
+        case .graphite:pair=(0xf3f4f6,0x292e34)
+        case .pastel:pair=(c.ink,c.light)
+        case .deep:pair=(0xfffcf9,c.dark)
         }
+        return LetterMark(text:text,fg:pair.0,bg:pair.1,download:download)
+    }
+}
+
+public struct LetterMark:Equatable,Sendable {
+    public let text:String,fg:Int,bg:Int?,download:Bool
+    public func colors(_ style:IconStyle,dark:Bool,accent:Int,surface:Int?=nil)->(fg:Int,bg:Int?) {
+        let plate=IconStyle.rgb(style.background,accent:accent) ?? bg
+        let foreground=IconStyle.rgb(style.tint,accent:accent) ?? (bg==nil && dark ? 0xf1f2f4:fg)
+        let back=MenuColors.luminance(plate ?? surface ?? (dark ? 0x242428:0xf4f4f6))
+        let front=MenuColors.luminance(foreground)
+        let legible=(max(front,back)+0.05)/(min(front,back)+0.05)>=4.5
+        return (legible ? foreground:(back>0.179 ? 0:0xffffff),plate)
     }
 }
 

@@ -393,10 +393,10 @@ final class Renderer {
                            params:V(0,8,Float(co),turn),clip:clip.vector))
     }
     private func tone(_ rgb:Int)->V {V(Float((rgb>>16)&255)/255,Float((rgb>>8)&255)/255,Float(rgb&255)/255,1)}
-    func stroke(_ x0:Double,_ y0:Double,_ x1:Double,_ y1:Double,_ width:Double,_ rgb:Int) {
+    func stroke(_ x0:Double,_ y0:Double,_ x1:Double,_ y1:Double,_ width:Double,_ rgb:Int,_ alpha:Float=1) {
         let long=hypot(x1-x0,y1-y0),w=Float(long+width),h=Float(width+0.25)
         guard long>0 else {return}
-        stream.append(Quad(rect:V(Float((x0+x1)/2)-w/2,Float((y0+y1)/2)-h/2,w,h),tint:tone(rgb),uv:.zero,
+        stream.append(Quad(rect:V(Float((x0+x1)/2)-w/2,Float((y0+y1)/2)-h/2,w,h),tint:tone(rgb)*V(1,1,1,alpha),uv:.zero,
                            params:V(h/2,0,Float((x1-x0)/long),Float((y1-y0)/long)),clip:clip.vector))
     }
     func dot(_ x:Double,_ y:Double,_ radius:Double,_ rgb:Int) {
@@ -649,25 +649,54 @@ final class Renderer {
         let pixels=size*min(2,scale)
         icon("light-\(pixels)-\(id)-"+mode,x,y,size)
     }
+    var iconSurface:Int?
     func icon(_ name: String,_ x: Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1) {
-        if let worn=desktopIconsStyle[name] {face(worn,x,y,size,color,alpha,dark:dark)}
-        else {picture(name,x,y,size,color,alpha)}
+        if let worn=desktopIconsStyle[name] {face(worn,x,y,size,color,alpha,dark:dark);return}
+        if isShared(name) || isOutsideWindow(name) || isWindowsApp(name) {
+            let item=app(name)
+            if activeIcons.letters != nil,(item.fallback != nil || tile(name)==nil),
+               let worn=activeIcons.fallback(process:item.fallback ?? item.name,name:item.name) {
+                face(worn,x,y,size,color,alpha,dark:dark);return
+            }
+            if isWindowsApp(name),item.fallback != nil {picture("windowsapp",x,y,size,color,alpha);return}
+        }
+        picture(name,x,y,size,color,alpha)
     }
     /// The icon of a role in its style. Only the roles have one, never a sign or a control.
     func face(_ worn:IconFace,_ x:Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1,dark night:Bool) {
-        if let set=worn.letter,let role=worn.role {
-            let mark=set.mark(role),d=max(4,size*9/10)
-            let circle=worn.finish.style(dark:night).shape == .circle,side=circle ? d/2*2:d
-            let b=Box(x-side/2,y-side/2,side,side),r=circle ? side/2:max(1,d/4)
-            if let bg=mark.bg {
+        let s=worn.finish.style(dark:night)
+        if let mark=worn.mark {
+            let colors=mark.colors(s,dark:night,accent:tint,surface:iconSurface)
+            let d=max(4,size*9/10),side=s.shape == .circle ? d/2*2:d
+            let b=Box(x-side/2,y-side/2,side,side)
+            let r=s.shape == .circle ? side/2:s.shape == .square ? max(1,d/16):max(1,d/4)
+            if let bg=colors.bg {
+                if s.shadow != .none && size>=20 {
+                    rect(b.inset(-32).offset(0,max(1,size/26)),0,r,(s.shadow == .strong ? 0.30:0.15)*alpha,-3)
+                }
                 rect(b.offset(0,1),0,r,0.18*alpha)
                 rect(b,bg,r,alpha);outline(b,r,0xffffff,0.25*alpha)
             }
-            let fg=mark.bg==nil && night ? 0xf1f2f4:mark.fg
-            text(mark.text,x,y,max(6,d*(mark.text.count==1 ? 58:45)/100),fg,center:true,alpha:alpha,face:.bold)
+            let scaled=side*s.size/100
+            if mark.download {
+                let u=Double(scaled)/100,line=max(1.5,u*7)
+                func segment(_ x1:Double,_ y1:Double,_ x2:Double,_ y2:Double) {
+                    stroke(Double(x)+x1*u,Double(y)+y1*u,Double(x)+x2*u,Double(y)+y2*u,line,colors.fg,alpha)
+                }
+                segment(0,-24,0,8)
+                for i in [-1.0,1.0] {
+                    segment(i*13,-4,0,9)
+                    segment(i*22,11,i*22,22)
+                }
+                segment(-22,22,22,22)
+            } else {
+                let textSize=max(6,scaled*(mark.text.count==1 ? 58:45)/100)
+                let span=measure(mark.text,textSize,face:.bold)
+                let fit=min(textSize,max(6,textSize*side*74/max(1,span*100)))
+                text(mark.text,x,y,fit,colors.fg,center:true,alpha:alpha,face:.bold)
+            }
             return
         }
-        let s=worn.finish.style(dark:night)
         guard s != IconStyle(),rotation.w==0,let uv=tile(worn.asset) else {picture(worn.asset,x,y,size,color,alpha);return}
         let circle=s.shape == .circle
         let plate=circle && s.background=="none" ? min(100,s.size):100
