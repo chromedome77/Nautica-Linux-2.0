@@ -67,6 +67,17 @@ class Service(TestCase):
         self.service(b"app\n")
         self.assertEqual(self.press("W-S-q"), "logout\tapp\t1\n")
 
+    def test_screenshots_from_every_program(self):
+        session.seat_settings(self.run)
+        self.service(b"app\n")
+        made = ET.parse(self.run/"labwc/rc.xml")
+        takes = {k.get("key"): len(k.findall("action")) for k in made.iter("keybind")}
+        # The picture of the whole screen leaves the keyboard where it is. The others need Native for the choice.
+        self.assertEqual([takes[k] for k in ("W-S-3", "C-W-S-3", "W-S-4", "C-W-S-5", "Print")], [1, 1, 2, 2, 2])
+        self.assertEqual(self.press("C-W-S-3"), "clip3\tnative\t1\n")
+        (self.place/"status").unlink()
+        self.assertEqual(self.press("W-S-4"), "shot4\tapp\t2\n")
+
     def test_places_reach_the_window_server(self):
         session.seat_settings(self.run)
         c = self.service()
@@ -167,6 +178,45 @@ class Outside(TestCase):
     def test_an_app_in_a_window_server_of_its_own(self):
         self.list.windows.append(Window("labwc", "Pacific Exception · Steam"))
         self.assertEqual(self.rows()[-1][2], "Steam")
+
+    def test_a_program_that_only_has_a_title(self):
+        self.list.windows.append(Window("", "glxgears"))
+        self.assertEqual(self.rows()[-1][2], "glxgears")
+
+    def test_a_windows_program_has_the_name_of_its_app(self):
+        import windows_service as w
+        home = self.place/"home"
+        shelf = w.Shelf(home)
+        shelf.open()
+        shelf.folder("0"*16).mkdir()
+        shelf.save(w.App("0"*16, "Maker", [("My Tool", "C:\\Program Files\\Maker\\Tool.EXE")], ready=True))
+        with mock.patch.object(f.Path, "home", return_value=home):
+            self.assertEqual((self.outside.program("tool.exe"), self.outside.program("other.exe")), ("My Tool", "Other"))
+
+    def test_the_screen_and_what_lies_where(self):
+        self.list.windows += [Window("firefox", "News")]
+        self.rows()
+        places = "native 0 0 640 400\nwindow 5 6 70 80\tfirefox\tNews\npane 3\nwindow 1 2 30 40\tqemu\tFreeBSD Test \nwindow 9 9 9 9\tgone\tGone\n"
+
+        def grim(args, **_):
+            Path(args[-1]).write_bytes(b"P6\n64 40\n255\n"+bytes(64*40*3))
+            self.assertIn("0,0 640x400", args)
+        self.outside.round = 4
+        (self.place/"shots/screen-4.ppm").write_bytes(b"old")
+        done = []
+        with mock.patch.object(f, "where", return_value=places), mock.patch.object(f.subprocess, "run", grim), \
+                mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(self.place)}):
+            self.outside.shoot(lambda do, *what: done.append((do, what)))
+            for _ in range(200):
+                if done:
+                    break
+                time.sleep(.01)
+        done[0][0](*done[0][1])
+        self.assertEqual((self.place/"screen").read_text().splitlines(),
+                         ["5\tscreen-5.ppm\t64\t40", "native\t0\t0\t640\t400", "window\t2\t5\t6\t70\t80", "pane\t3", "window\t1\t1\t2\t30\t40"])
+        self.assertEqual([p.name for p in (self.place/"shots").iterdir()], ["screen-5.ppm"])
+        self.outside.seen()
+        self.assertEqual(list((self.place/"shots").iterdir()), [])
 
     def test_show_close_and_native(self):
         self.rows()

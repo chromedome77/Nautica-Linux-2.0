@@ -17,8 +17,9 @@ func paneNumber(_ window:String)->Int {
     numbers[window]=n
     return n
 }
+func paneWindow(_ number:Int)->String? {numbers.first{$0.value==number}?.key}
 /// The whole screen belongs to Native while it shows all windows, Launchpad or the choice of a screenshot.
-private var whole:Bool {showingOverview || ["launcher","displayPreview"].contains(overlay) || !capturePointer.isEmpty}
+private var whole:Bool {showingOverview || ["launcher","displayPreview"].contains(overlay) || captureCovers}
 /// Called after everything was drawn. Only a change is sent.
 func sendPanes() {
     if whole {paneBoxes.append(Pane(id:0,box:full,radius:0))}

@@ -64,6 +64,7 @@ uniform sampler2D localImages;
 uniform sampler2D photos;
 uniform sampler2D canvas;
 uniform sampler2D plot;
+uniform sampler2D shot;
 uniform vec3 displayTint;
 out vec4 result;
 void main() {
@@ -112,6 +113,8 @@ void main() {
         c*=s;
     }
     if (spec.w==10.) c*=texture(plot,uv);
+    // It was taken with the display's own colours already.
+    if (spec.w==11.) {result=vec4(texture(shot,uv).rgb,1.);return;}
     if (spec.w==5.) c*=texture(quickImage,uv);
     if (spec.w==4.) c*=texture(glass,uv);
     if (spec.z!=0.) {
@@ -205,6 +208,7 @@ final class Renderer {
         glUniform1i(glGetUniformLocation(program,"photos"),10)
         glUniform1i(glGetUniformLocation(program,"canvas"),11)
         glUniform1i(glGetUniformLocation(program,"plot"),12)
+        glUniform1i(glGetUniformLocation(program,"shot"),13)
         glGenTextures(1,&quickTexture)
         glass.prepare(program)
         screen=glGetUniformLocation(program,"screen")
@@ -307,6 +311,22 @@ final class Renderer {
         glActiveTexture(GLenum(GL_TEXTURE0))
     }
     func plot(_ b:Box) {if hasPlot {rect(b,0xffffff,0,1,10,V(0,0,1,1))}}
+    // The whole screen as it was when the person began to choose a part of it.
+    private var shotTexture:GLuint=0
+    func loadShot(_ rgb:UnsafePointer<UInt8>,_ w:Int,_ h:Int) {
+        dropShot()
+        glActiveTexture(GLenum(GL_TEXTURE13))
+        glGenTextures(1,&shotTexture);glBindTexture(target,shotTexture)
+        for (key,value) in [(GL_TEXTURE_MIN_FILTER,GL_LINEAR),(GL_TEXTURE_MAG_FILTER,GL_LINEAR),(GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE),(GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)] {glTexParameteri(target,GLenum(key),value)}
+        glPixelStorei(GLenum(GL_UNPACK_ALIGNMENT),1)
+        glTexImage2D(target,0,GL_RGB,Int32(w),Int32(h),0,GLenum(GL_RGB),GLenum(GL_UNSIGNED_BYTE),rgb)
+        glPixelStorei(GLenum(GL_UNPACK_ALIGNMENT),4)
+        glActiveTexture(GLenum(GL_TEXTURE0))
+    }
+    func shot(_ b:Box) {if shotTexture != 0 {rect(b,0xffffff,0,1,11,V(0,0,1,1))}}
+    func dropShot() {
+        if shotTexture != 0 {glDeleteTextures(1,&shotTexture);shotTexture=0}
+    }
     func dropCanvas() {
         if canvasTexture != 0 {glDeleteTextures(1,&canvasTexture);canvasTexture=0}
     }

@@ -3,7 +3,6 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import pwd
-import shlex
 import stat
 import subprocess
 import tempfile
@@ -178,7 +177,7 @@ def raise_window(names):
 
 
 def needs_box(identifier, shared):
-    """Apps for X11 get a window server of their own around them, because Native's has no X11. All others open directly."""
+    """Apps for X11 get an X server of their own, because Native's window server has none. All others open directly."""
     return Path(shared.argv[0]).name in BOXED if shared else PROFILES[identifier].x11
 
 
@@ -186,15 +185,14 @@ def command(identifier, program, runtime, home, shared=None, boxed=None):
     profile = shared or PROFILES[identifier]
     boxed = needs_box(identifier,shared) if boxed is None else boxed
     user = pwd.getpwuid(os.getuid()).pw_name
-    # labwc -S starts a single session client in its own Wayland display. The
-    # compositor gets no host bus. Its client gets a bus without activation.
+    # x11_app.py runs the app beside an X server of its own. It gets no host bus. The app gets a bus without activation.
     user_runtime = "/run/user/"+str(os.getuid())
     start = [interpreter(),"-I",str(program),*profile.part] if profile.part else [str(program)]
     if shared:
         # The account's own bus, as in Hybrid: a browser that can't reach the saved keys would lose its sign-ins.
         start = [interpreter(),"-I","-B",str(HERE/"shared_apps.py"),"stay",shared.folder,*shared.argv]
     if shared or profile.bus:
-        # Only the app gets this address, not the compositor around it.
+        # Only the app gets this address, not what runs beside it.
         args = [trusted("/usr/bin/env"), "DBUS_SESSION_BUS_ADDRESS=unix:path="+user_runtime+"/bus", *start]
     else:
         args = [executable(REGISTRY["dbus"]), "--config-file="+str(HERE/"guest.conf"), "--", *start]
@@ -209,13 +207,13 @@ def command(identifier, program, runtime, home, shared=None, boxed=None):
         if shared:
             env.update(shared_apps.surroundings(home))
         return args, env
-    parent = [executable(REGISTRY["labwc"]),"-C",str(HERE/"labwc"),
-              "-t",title(profile),"-S",shlex.join(args)]
+    parent = [interpreter(),"-I",str(HERE/"x11_app.py"),str(HERE/"labwc"),title(profile),*args]
     env = dict(PATH="/usr/bin",HOME=str(home),USER=user,LOGNAME=user,LANG="C.UTF-8",
                XDG_RUNTIME_DIR=str(runtime), XDG_SESSION_TYPE="wayland",
                XDG_CURRENT_DESKTOP="PacificException", WLR_BACKENDS="wayland",
                WLR_WL_OUTPUTS="1", WAYLAND_DISPLAY=display(),
                WLR_XWAYLAND="/usr/bin/Xwayland" if profile.x11 else "/usr/bin/false",
+               XCURSOR_THEME="Pacific",XCURSOR_SIZE="24",
                PIPEWIRE_RUNTIME_DIR=user_runtime,PULSE_SERVER="unix:"+user_runtime+"/pulse/native")
     if shared:
         env.update(shared_apps.surroundings(home))
@@ -301,7 +299,7 @@ class Controller:
             names = [shared.launcher,shared.name,Path(shared.argv[0]).name]
         else:
             profile = PROFILES[key]
-            names = [profile.name,Path(profile.program).name,*("local.pacific."+p for p in profile.part)]
+            names = [shared_apps.NAMED.get(key,profile.name),profile.name,Path(profile.program).name,*("local.pacific."+p for p in profile.part)]
         raise_window([*names,title(shared or PROFILES[key])])
         return "shown"
 
