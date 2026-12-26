@@ -14,6 +14,9 @@ func clipboardTick() {
     let marks=files.isEmpty ? TextMarks.runs(pasteboard,styles):""
     let kind=files.isEmpty ? (marks.isEmpty ? "text":"styled"):"files"
     let body=files.isEmpty ? (marks.isEmpty ? "":marks+"\n")+pasteboard:files.joined(separator:"\n")
+    sendClipboard(kind,body)
+}
+func sendClipboard(_ kind:String,_ body:String) {
     let bytes=Array(body.utf8)
     guard bytes.count<=mostText else {message="This text is too large to paste into other apps.";return}
     let fd=open("/run/clipboard/text",O_WRONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC)

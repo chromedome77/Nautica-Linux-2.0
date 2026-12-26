@@ -227,7 +227,7 @@ func otherMenu(_ key:String,_ place:String)->[MenuItem] {
     if one && canPreview(key) {rows.append(MenuItem("Quick Look","⌘Y"){quickLook(key)})}
     rows += [.divider,MenuItem("Copy","⌘C",enabled:!paths.isEmpty){copyFiles(paths)}]
     for place in ["Desktop","Documents","Downloads"] {rows.append(MenuItem("Copy to Native "+place,enabled:!paths.isEmpty){carry(paths,to:place)})}
-    return rows+[.divider,MenuItem(one ? "Copy Name":"Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]
+    return rows+mailItems(paths)+[.divider,MenuItem(one ? "Copy Name":"Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]
 }
 func sharingSections()->[PrefSection] {
     let words=["Off","Read Only","Read & Write"]

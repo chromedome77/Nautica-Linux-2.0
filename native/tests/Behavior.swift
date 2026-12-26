@@ -6,6 +6,10 @@ precondition(disableTestDump(4,0,0,0,0)==0)
 
 let root=CommandLine.arguments[1]
 let storage=NativeVolume(root)
+// Paste reads the clipboard's pictures; the folder itself is no place that is listed, and nothing below it counts.
+mkdir(root+"/Clipboard",0o700);mkdir(root+"/Clipboard/x",0o700);mkdir(root+"/Other",0o700)
+fclose(fopen(root+"/Clipboard/a.png","w"));fclose(fopen(root+"/Clipboard/x/a.png","w"));fclose(fopen(root+"/Other/a.png","w"))
+precondition(storage.exists("Clipboard/a.png") && !storage.exists("Clipboard/x/a.png") && !storage.exists("Other/a.png") && !NativeVolume.roots.contains("Clipboard"))
 let path="Documents/Notes.txt"
 let text="Héllo, 世界 👋\n"
 precondition(storage.available && storage.save(text,at:path))

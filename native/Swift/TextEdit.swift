@@ -76,11 +76,14 @@ func editDocument(_ key:String="",in location:String="Documents") {
        unused.source.isEmpty && !unused.modified && !unused.buffer.canRedo {closePage(id)}
     if editors.count>=16 {complain("Close a TextEdit window before opening another.");return}
     let document=Editor(body)
+    var rich=false
     document.location=location
     document.source=key
     if !key.isEmpty {
         document.title=itemTitle(key)
         document.mode=htmlName(document.title) ? .html:.text
+        // A formatted document of TextEdit itself opens as one. Any other HTML shows its source.
+        if document.mode == .html,!body.isEmpty,let doc=RichText.decode(body),doc.styles.contains(where:{$0 != 0}),RichText.encode(doc)==body {rich=true}
         document.highlighting=NativeVolume.document(document.title) && !document.title.lowercased().hasSuffix(".txt")
         if key.hasPrefix("local:") && !key.hasPrefix("local:Trash/") {
             document.path=String(key.dropFirst(6))
@@ -91,6 +94,7 @@ func editDocument(_ key:String="",in location:String="Documents") {
         while editors.values.contains(where:{$0.title=="Untitled "+String(index)}) {index+=1}
         document.title="Untitled "+String(index)
     }
+    if rich {document.changeMode(.rich)}
     _=showEditor(document)
 }
 /// Opens a window for the document, a little below the one in front.

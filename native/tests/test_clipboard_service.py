@@ -173,6 +173,44 @@ class Clipboard(TestCase):
         self.assertEqual(forms[c.TEXT], b"<b")
         self.assertIn(b"&lt;<i><b>b</b></i>", forms["text/html"])
 
+    def rows(self):
+        now, *rows = (self.place/"history").read_text().split("\n")[:-1]
+        return now, [row.split("\t") for row in rows]
+
+    def test_history(self):
+        self.desk.copy({c.TEXT: b"one\ttab\nline", "text/html": b"<b>one</b>"})
+        self.status(1)
+        self.desk.copy({"image/png": PNG})
+        self.status(2)
+        self.native(b"text", b"three")
+        self.puts(1)
+        self.desk.copy({c.TEXT: b"secret", "x-kde-passwordManagerHint": b"secret"})
+        self.status(3)
+        now, rows = self.rows()
+        self.assertEqual((now, [r[:3] for r in rows]), ("secret", [["3", "text", "Text"], ["2", "picture", "Picture"], ["1", "text", "Text, Styled text"]]))
+        self.assertEqual(rows[2][3], "one    tab\x1fline")
+        self.assertNotIn("secret", str(rows))
+        self.native(b"pick", b"1")
+        self.assertEqual(self.puts(2)["text/html"], b"<b>one</b>")
+        self.assertEqual(self.status(4), "text\t4\t\none\ttab\nline")
+        self.assertEqual((self.rows()[0], [r[0] for r in self.rows()[1]]), ("1", ["1", "3", "2"]))
+        for bad in (b"99", b"x"):
+            self.native(b"pick", bad)
+        self.native(b"pick", b"2")
+        self.assertEqual(self.puts(3)["image/png"], PNG)
+        self.assertTrue(self.status(5).startswith("picture\t5\tClipboard/Pasted "))
+        self.native(b"wipe", b"1")
+        time.sleep(.1)
+        self.assertEqual((self.rows()[0], [r[0] for r in self.rows()[1]]), ("2", ["2"]))
+
+    def test_history_ends_somewhere(self):
+        for n in range(c.KEPT+5):
+            self.desk.copy({c.TEXT: ("é"*3000+str(n)).encode()})
+            self.status(n+1)
+        now, rows = self.rows()
+        self.assertEqual((now, len(rows)), (str(c.KEPT+5), c.KEPT))
+        self.assertLess(max(len("\t".join(row).encode()) for row in rows), 2000)      # readRows takes lines up to 2047 bytes
+
     def test_a_password_has_no_other_forms(self):
         self.desk.copy({c.TEXT: b"secret", "text/html": b"<b>secret</b>"}, "sensitive")
         self.assertEqual(self.status(1), "text\t1\t\nsecret")

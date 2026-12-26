@@ -6,7 +6,10 @@ it stays after the app it came from has quit, except when that app marked it as 
 wl-clipboard, Native keeps a clipboard of its own.
 
     /run/clipboard/text      from Native: “text LENGTH”, “styled LENGTH” or “files LENGTH”, a new line, and so many bytes. A styled
-                             text begins with a line of its marks, see clipboard_styles.py; files are names, one in each line
+                             text begins with a line of its marks, see clipboard_styles.py; files are names, one in each line.
+                             “pick LENGTH” with a number takes that entry of the history, “wipe 1” forgets it
+    /run/clipboard/history   to Native: the number of the entry that the clipboard holds, “secret” or nothing; then a line for each
+                             entry, the newest first: number, kind, forms, and the beginning of its text or its names
     /run/clipboard/status    to Native: “text”, “files”, “picture” or “clear”, a tab, a number, a tab, the marks of a text or the
                              path of a picture; then the text, or the names of the files"""
 import os
@@ -25,6 +28,7 @@ import variants_service
 
 PASTE = "/usr/bin/wl-paste"
 MOST = 1024*1024            # bytes of a text
+KEPT, KEPT_BYTES = 30, 96*1024*1024     # the history, only in this process
 PICTURE = 64*1024*1024      # bytes of a picture
 TEXT = "text/plain;charset=utf-8"
 TEXTS = (TEXT, "UTF8_STRING", "text/plain", "TEXT", "STRING")
@@ -40,6 +44,28 @@ def clean(data):
     """Text without the signs that could give a terminal orders."""
     text = data.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
     return re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", text)
+
+
+def find(name, data, other):
+    """A file or folder as Finder calls it, through no link and nothing hidden. data is Native's folder, other the variants' controller."""
+    if name.startswith(OTHER+"/"):
+        if not other:
+            raise ValueError("not shared")
+        other.shared()
+        place, inner = other.other, name[len(OTHER)+1:]
+        if inner in ("", "."):
+            raise ValueError("outside")
+        try:
+            fd = place.open(inner)
+        except NotADirectoryError:
+            fd = place.file(inner)[0]
+        os.close(fd)
+        return place.root/inner
+    root = data.resolve()
+    path = root/name
+    if path.resolve(strict=True) != path or path == root or not path.is_relative_to(root) or any(part.startswith(".") for part in path.relative_to(root).parts):
+        raise ValueError("outside")
+    return path
 
 
 def deliver(fd, data):
@@ -176,6 +202,7 @@ class Controller:
         self.held = None            # what the clipboard holds: {type: bytes}
         self.mark = "application/x-pacific-"+secrets.token_hex(8)       # tells our own copies from those of other apps
         self.secret = False
+        self.history, self.entries = [], 0      # [number, kind, forms]
         self.count = 0
         self.place = self.watcher = None
 
@@ -216,6 +243,7 @@ class Controller:
         if state in ("nil", "clear"):
             if self.secret or state == "clear":
                 self.held, self.secret = None, False
+                self.remember()
                 self.tell("clear")
             elif self.held:
                 self.put()              # the app has quit
@@ -227,19 +255,68 @@ class Controller:
         files = {} if self.secret else self.forms(types, (FILES, COPIED))
         if FILES in files and (names := self.names(files[FILES])):
             self.held = {**files, **self.forms(types, (TEXT,))}
+            self.remember()
             self.tell("files", body="\n".join(names))
             return
         # Office apps also offer a picture of the text, and drawing it takes them a while.
         if text := next((t for t in TEXTS if t in types), None):
             if data := self.desktop.get(text, MOST):
                 self.held = {**files, TEXT: data, **({} if self.secret else self.forms(types, STYLED))}
-                body, styled = clean(data), self.held.get("text/html")
-                self.tell("text", clipboard_styles.runs(body, styled) if styled else "", body)
+                self.remember()
+                self.tell_text()
         elif "image/png" in types:
             data = self.desktop.get("image/png", PICTURE)
             if data and data.startswith(b"\x89PNG\r\n\x1a\n"):
                 self.held = {**files, "image/png": data}
+                self.remember()
                 self.tell("picture", self.picture(data))
+
+    def tell_text(self):
+        body, styled = clean(self.held[TEXT]), self.held.get("text/html")
+        self.tell("text", clipboard_styles.runs(body, styled) if styled else "", body)
+
+    def remember(self):
+        """What the clipboard holds now goes to the top of the history. A password never gets there."""
+        now = "secret" if self.secret else ""
+        if self.held and not self.secret:
+            kind = "files" if FILES in self.held else "picture" if "image/png" in self.held else "text"
+            words = lambda forms: forms.get(FILES) or forms.get(TEXT) or forms.get("image/png")
+            old = next((e for e in self.history if e[1] == kind and words(e[2]) == words(self.held)), None)
+            if old:
+                self.history.remove(old)
+            else:
+                self.entries += 1
+            self.history.insert(0, [old[0] if old else self.entries, kind, self.held])
+            while len(self.history) > KEPT or len(self.history) > 1 and sum(len(d) for e in self.history for d in e[2].values()) > KEPT_BYTES:
+                self.history.pop()
+            now = str(self.history[0][0])
+        self.publish("history", now+"\n"+"".join("\t".join((str(n), kind, *self.describe(kind, forms)))+"\n" for n, kind, forms in self.history))
+
+    def describe(self, kind, forms):
+        """The names of the forms, and what a list shows of the content: lines with \x1f between them."""
+        names = [name for name, there in (("Files", FILES in forms), ("Picture", "image/png" in forms), ("Text", TEXT in forms),
+                                          ("Styled text", "text/html" in forms), ("RTF", "text/rtf" in forms or "application/rtf" in forms)) if there]
+        if kind == "picture":
+            data = forms["image/png"]
+            text = f"{int.from_bytes(data[16:20])} × {int.from_bytes(data[20:24])} pixels"
+        elif kind == "files":
+            text = "\n".join(unquote(line.rstrip("/").rpartition("/")[2]) for line in forms[FILES].decode("utf-8", "replace").split() if line.startswith("file:"))
+        else:
+            text = clean(forms[TEXT][:4000])
+        return ", ".join(names), "\x1f".join(line.replace("\t", "    ")[:200] for line in clean(text.encode()).split("\n")[:40]).encode()[:1200].decode("utf-8", "ignore")
+
+    def pick(self, number):
+        """An entry of the history is on the clipboard again, with all its forms."""
+        _, kind, forms = next(e for e in self.history if e[0] == number)
+        self.held, self.secret = forms, False
+        self.put()
+        self.remember()
+        if kind == "files" and (names := self.names(forms[FILES])):
+            self.tell("files", body="\n".join(names))
+        elif TEXT in forms:
+            self.tell_text()
+        elif "image/png" in forms:
+            self.tell("picture", self.picture(forms["image/png"]))
 
     def forms(self, types, wanted):
         return {kind: data for kind in wanted if kind in types and (data := self.desktop.get(kind, MOST))}
@@ -262,32 +339,11 @@ class Controller:
                 if not own and not self.other:
                     return None
                 name = str(path.relative_to(self.data)) if own else OTHER+"/"+str(path.relative_to(self.other.other.root))
-                self.find(name)
+                find(name, self.data, self.other)
             except (OSError, ValueError, variants_service.Problem):
                 return None
             names.append(name)
         return names
-
-    def find(self, name):
-        """An item as Finder calls it, through no link and nothing hidden."""
-        if name.startswith(OTHER+"/"):
-            if not self.other:
-                raise ValueError("not shared")
-            self.other.shared()
-            place, inner = self.other.other, name[len(OTHER)+1:]
-            if inner in ("", "."):
-                raise ValueError("outside")
-            try:
-                fd = place.open(inner)
-            except NotADirectoryError:
-                fd = place.file(inner)[0]
-            os.close(fd)
-            return place.root/inner
-        root = self.data.resolve()
-        path = root/name
-        if path.resolve(strict=True) != path or path == root or not path.is_relative_to(root) or any(part.startswith(".") for part in path.relative_to(root).parts):
-            raise ValueError("outside")
-        return path
 
     def picture(self, data):
         """Pictures are files in Native. Only the last one is kept."""
@@ -305,8 +361,11 @@ class Controller:
 
     def tell(self, kind, detail="", body=""):
         self.count += 1
-        (self.place/"new").write_text(f"{kind}\t{self.count}\t{detail}\n{body}", encoding="utf-8", newline="")
-        os.replace(self.place/"new", self.place/"status")
+        self.publish("status", f"{kind}\t{self.count}\t{detail}\n{body}")
+
+    def publish(self, name, text):
+        (self.place/"new").write_text(text, encoding="utf-8", newline="")
+        os.replace(self.place/"new", self.place/name)
 
     # ---- from Native
     def receive(self):
@@ -321,7 +380,7 @@ class Controller:
             try:
                 with self.lock:
                     self.copied(kind, data)
-            except (OSError, ValueError, subprocess.SubprocessError, variants_service.Problem):
+            except (OSError, ValueError, StopIteration, subprocess.SubprocessError, variants_service.Problem):
                 audit("service_failed")
 
     def exactly(self, length):
@@ -338,7 +397,7 @@ class Controller:
             line += self.exactly(1)
             if len(line) > 24:
                 raise ValueError("no header")
-        m = re.fullmatch(rb"(text|styled|files) (\d{1,7})\n", line)
+        m = re.fullmatch(rb"(text|styled|files|pick|wipe) (\d{1,7})\n", line)
         if not m or not 0 < int(m[2]) <= MOST:
             raise ValueError("no header")
         return m[1].decode(), int(m[2])
@@ -348,7 +407,14 @@ class Controller:
             os.read(self.pipe, 65536)
 
     def copied(self, kind, data):
+        if kind == "wipe":
+            self.history = self.history[:1] if self.held and not self.secret else []
+            self.remember()
+            return
         if not self.watcher or self.watcher.poll() is not None:
+            return
+        if kind == "pick":
+            self.pick(int(data))
             return
         if kind == "files":
             forms = self.files(data.decode().split("\n"))
@@ -359,10 +425,11 @@ class Controller:
             forms = {TEXT: data}
         self.held, self.secret = forms, False
         self.put()
+        self.remember()
 
     def files(self, names):
         """A folder gets the files, and a text field their names. A single picture can also be pasted into a text or a chat."""
-        paths = [self.find(name) for name in names]
+        paths = [find(name, self.data, self.other) for name in names]
         links = [f"file://{quote(str(path))}" for path in paths]
         forms = {FILES: "".join(link+"\r\n" for link in links).encode(), COPIED: "\n".join(["copy", *links]).encode()}
         if len(paths) == 1 and paths[0].suffix.lower() == ".png" and paths[0].stat().st_size <= PICTURE:

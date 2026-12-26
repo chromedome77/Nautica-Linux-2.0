@@ -272,6 +272,7 @@ func drawOverlay() {
     case "options":folderOptions();return
     case "server":serverPanel();return
     case "info":fileInfo();return
+    case "clipboard":clipboardPanel();return
     case "extensionAsk":extensionQuestion();return
     case "extensionMenu":extensionMenu();return
     case "extensionChoice":extensionChoices();return
@@ -307,7 +308,7 @@ func drawOverlay() {
     case "Shell":drawMenu(current,shellMenu());return
     case "Edit" where isTerminal(page):drawMenu(current,terminalMenu());return
     case "View" where isTerminal(page):drawMenu(current,terminalViewMenu());return
-    case "Edit" where (page=="files" || page.isEmpty) && !searchTyping:drawMenu(current,finderEditMenu()+[.divider,symbolsItem]);return
+    case "Edit" where (page=="files" || page.isEmpty) && !searchTyping:drawMenu(current,finderEditMenu()+[clipboardItem,.divider,symbolsItem]);return
     case "Edit","contextEdit":rows=editRows
     case "View": rows=isEditor(page) ? ["Larger","Smaller","Actual Size"]:!page.isEmpty && app(page).name != "Finder" ? ["Light","Dark","-","Show Desktop"]:["as Icons","as List","as Columns","as Gallery","-","Show View Options",showPreview ? "Hide Preview":"Show Preview","Customize Toolbar…","-","Light","Dark","-","Show Desktop"]
     case "Go": rows=["Documents","Desktop","Downloads","Home","Pictures","Applications","Utilities","Non-Native Apps","-","Go to Folder…","Connect to Server…","-","Linux Desktop…"]
@@ -324,7 +325,7 @@ func drawOverlay() {
     if (current=="Edit" || current=="contextEdit") && isEditor(page) {
         entries += [.divider,MenuItem("Writing Tools",children:writingItems())]
     }
-    if current=="Edit" || current=="contextEdit" {entries += [.divider,symbolsItem]}
+    if current=="Edit" || current=="contextEdit" {entries += [clipboardItem,.divider,symbolsItem]}
     drawMenu(current,entries)
 }
 func activateMenu(_ menu:String,_ label:String) {

@@ -67,6 +67,20 @@ func ownAppItems(_ id:String)->[MenuItem] {
     if profile.own != "original" {rows.append(MenuItem("Move Pacific-Native’s Copy to Trash",enabled:free){applicationRequest("drop",id)})}
     return rows
 }
+private var mailTool=false,mailing=false
+/// Files of either side go to the person's own address, zipped by their command emailme.
+func mailItems(_ paths:[String])->[MenuItem] {
+    let paths=outermost(paths).filter{!$0.hasPrefix("Trash/")}
+    guard mailTool,!paths.isEmpty else {return []}
+    return [.divider,MenuItem(mailing ? "Sending Email…":"Email to Me…",enabled:!mailing){
+        let packet=paths.joined(separator:"\t")
+        guard packet.utf8.count<3900 else {complain("Choose fewer items for one email.");return}
+        let what=paths.count==1 ? "“"+gpu.fitted(NativeVolume.name(paths[0]),220,13,face:.bold)+"”":"\(paths.count) items"
+        ask("Email "+what+" to yourself?","The files leave this computer: they are zipped and sent to your own address through Gmail.",["Send","Cancel"]){answer,_ in
+            if answer==0 {applicationRequest("mail",packet)}
+        }
+    }]
+}
 func applicationTick() {
     if checking && frame_time()-requestTime>6 {
         checking=false
@@ -93,6 +107,8 @@ func receiveApplications() {
     apps.removeAll{isException($0.id)}
     apps+=rows.filter{$0.state=="yes" && !quiet.contains($0.app.id)}.map{$0.app}
     checking=false
+    if status != "error" {mailTool=data.contains{$0.count==2 && $0[0]=="mailer"}}
+    if status=="mailing" {mailing=true;message="Sending the email…"} else if status=="mailed" || status=="unmailed" {mailing=false}
     if status=="openers" {openers=(wanted.key,data.compactMap{$0.count==4 && $0[0]=="opener" ? ($0[1],$0[2],$0[3]=="1"):nil})}
     if let next=later {later=nil;applicationRequest(next.verb,next.id)}
     switch status {
@@ -101,6 +117,8 @@ func receiveApplications() {
     case "program":complain("This is a program or a script. It isn’t started from Finder.")
     case "unknown":complain("No app is set up for this kind of file.")
     case "error":complain("The list of apps is unavailable.")
+    case "mailed":message="The email is on its way to you."
+    case "unmailed":complain(data.first!.count>1 ? data.first![1]:"The email wasn’t sent.")
     case "copied":message="Copied. You find it in Non-Native Apps."
     case "removed":message="The copy is in the Trash of your Linux account."
     case "uncopied":complain("That didn’t work. Quit the app first, and check the free space.")

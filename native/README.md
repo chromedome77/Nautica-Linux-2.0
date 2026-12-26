@@ -169,6 +169,12 @@ All apps share one clipboard, and one copy has several forms: plain text, text w
 
 * TextEdit in Rich and Stickies keep bold, italic, underlined and struck out in both directions. **Paste and Match Style** (⇧⌘V) leaves them out. The plain form always decides which words are pasted; HTML that says something else is ignored.
 * Files that were copied in another app can be pasted in Finder if they lie in Native or in the folders that Pacific-Hybrid shares. Otherwise only their names arrive. Files of Pacific-Hybrid that are copied in Finder are files for other apps too. Pasting always copies between the two sides, also after Cut.
+* **Edit › Show Clipboard**, in Finder and TextEdit, shows what the clipboard holds and up to 30 things that were copied before. A click or Return puts one back, with all its forms. The history lies in the memory of the clipboard service, never on disk, and ends with the session. What an app marks as a password doesn't get in; most apps don't mark anything, so a password copied from an ordinary text does.
+* ⌘V in a folder makes a file at once: `Pasted Text.txt`, `Pasted Text.html` for text with styles, or the picture. Undo takes it back.
+
+### Email to Me
+
+If the person has the command `emailme` in `~/.local/bin` or `~/Tools`, the menu of files and folders has **Email to Me…**. It asks first. The program service only passes file names of Native or of the shared folders of Pacific-Hybrid, never an address, so everything goes to the person's own one.
 
 ### Data and isolation
 
