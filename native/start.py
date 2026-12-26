@@ -49,9 +49,11 @@ def main():
     import assistant_service, app_service, processes, media_service, camera_service, photo_service, sound_service, lock_service, front_service, clipboard_service, knowledge_service, windows_service, pax_service, variants_service, pilot_service
     from knowledge import Store
     from settings_channel import channel
-    import ai_studio
+    import ai_studio, github_service
     studio=ai_studio.Studio(Store())
     other = variants_service.Controller()
+    apps=app_service.Controller(other)
+    studio.auditor.grants=apps.grants
     board = clipboard_service.Controller(other)
     from contextlib import ExitStack
     with ExitStack() as services:
@@ -67,10 +69,11 @@ def main():
             ("recorder",recorder_service.Controller(board)),
             ("camera",camera_service.Controller()),
             ("preview",photo_service.Controller()),
-            ("applications",app_service.Controller(other)),
+            ("applications",apps),
             ("activity",processes.Controller()),
             ("assistant",assistant_service.Controller(studio.store,studio)),
             ("insights",studio),
+            ("github",github_service.Controller()),
             ("knowledge",knowledge_service.Controller(studio.store,studio.trap)),
             ("windows",windows_service.Controller()),
             ("variants",other),

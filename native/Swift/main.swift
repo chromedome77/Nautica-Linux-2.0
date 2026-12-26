@@ -145,6 +145,7 @@ func setup() {
     nativePrefs.start()
     setupLock()
     setupKnowledge()
+    scheduleAudit()
     setupAudio()
     if getenv("PACIFIC_OPEN_RECORDER") != nil {openPage("recorder");return}
     if getenv("PACIFIC_OPEN_TERMINAL") != nil {openPage("terminal");return}
@@ -285,6 +286,7 @@ func closePage(_ id:String,_ minimize:Bool=false) {
     }
     if !minimize && id=="recorder" {closeRecorder()}
     if !minimize && id=="player" {stopPlayer()}
+    if !minimize && id=="github" {closeGitHub()}
     if !minimize && id=="assistant" {closeAssistant()}
     if !minimize && id=="iconpreview" {endIconPreview()}
     if !minimize && isEditor(id) {
@@ -386,6 +388,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
         return
     }
     if overlay.isEmpty && pending==nil && isTerminal(page) && focusField != "terminalFind" {terminalKey(a,b);return}
+    if overlay.isEmpty && pending==nil && page=="github" {gitKey(a);return}
     if overlay.isEmpty && pending==nil && page=="aibrief" {reportKey(a);return}
     if overlay.isEmpty && pending==nil && page=="assistant" {assistantKey(a,b);return}
     if overlay.isEmpty && pending==nil && isEditor(page) {editor.key(a,b);return}
@@ -527,6 +530,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if overlay=="displayActions" {scrollDisplayMenu(a>0 ? 1:-1);return}
         if asking && overlay.isEmpty {return}
         if overlay=="extensionAsk" {scrollExtensionQuestion(a>0 ? 1:-1);return}
+        if overlay.isEmpty && page=="github" {gitScroll(a>0 ? 3:-3);return}
         if overlay.isEmpty && page=="aibrief" {insightScroll(a>0 ? 3:-3);return}
         if overlay=="writing" || (overlay.isEmpty && page=="assistant") {scrollAssistant(a>0 ? 3:-3);return}
         if showingOverview {return}
@@ -588,6 +592,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 13:receiveSystem();dirty()
     case 14:receiveHardware();dirty()
     case 15:receivePatchReview();receivePatchLog();dirty()
+    case 39:receiveGitHub();dirty()
     case 38:receiveInsight();dirty()
     case 16:receiveAssistant();dirty()
     case 23:receiveKnowledge();dirty()
@@ -642,7 +647,7 @@ func draw() {
 private func drawDesktop() {
     // The window went away by itself, for example because the program in it ended.
     for id in questions.keys where !id.isEmpty && !stack.contains(id) && !stashed.contains(id) {questions[id]=nil}
-    activityTick();applicationTick();assistantTick();insightTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick();networkTick();arrivalTick()
+    activityTick();gitTick();applicationTick();assistantTick();insightTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick();networkTick();arrivalTick()
     readConditions()
     collectStickies();keepDrafts()
     let previous=gpu.wallpaperID

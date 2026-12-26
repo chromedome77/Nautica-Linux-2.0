@@ -46,12 +46,14 @@ func insightTick() {
     }
 }
 func receiveInsight(){
-    guard let done=callback else {return}
     guard let data=try? Data(contentsOf:URL(fileURLWithPath:"/run/insights/status")),data.count<=1048576,
           let r=try? JSONDecoder().decode(Insight.self,from:data) else {
+        guard callback != nil else {return}
         callback=nil;complain("The extension could not complete this request.");return
     }
-    guard r.id==sequence else {return}
+    if r.id == -1 {postNotice("Security audit","Your weekly report is ready in the library.","aiLibrary");return}
+    if r.id == -2 {postNotice("Security audit","Weekly check incomplete. Run it again from Nautica AI.","aiLibrary");return}
+    guard let done=callback,r.id==sequence else {return}
     callback=nil
     if let error=r.error {
         if overlay=="routerSetup" {router.note=error}

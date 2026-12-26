@@ -6,7 +6,7 @@ let volume=NativeVolume("/run/native-data")
 var artKeys=[String]()
 let accentNames=["blue","purple","pink","red","orange","yellow","green","slate"]
 private let inputRanges=["terminalFont":9...28,"keyRate":5...60,"keyDelay":150...1000,"clickDelay":200...800]
-private let toggles=["dockPreviews","noReopen","logoStill","noSelfRepair","aiNoFacts","aiForgets","aiPrivate","aiInvestigate","aiBriefing","aiMuteSecurity","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","hidePathBar","hideStatusBar","noTagTint","rightLabel","noPreview","background","itemInfo","captureNoThumb","captureForget"]
+private let toggles=["dockPreviews","noReopen","logoStill","noSelfRepair","aiNoFacts","aiForgets","aiPrivate","aiInvestigate","aiBriefing","aiNoWeekly","aiMuteSecurity","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","hidePathBar","hideStatusBar","noTagTint","rightLabel","noPreview","background","itemInfo","captureNoThumb","captureForget"]
 
 // Save explicit changes only. An inherited value stays linked to Hybrid until
 // this user changes that setting inside Nautica OS Native.

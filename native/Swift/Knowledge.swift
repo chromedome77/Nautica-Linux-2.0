@@ -8,6 +8,12 @@ private var memory:Memory?,remembered=[Remembered](),lastAlert="",armed="",armed
 
 var aiFacts:Bool {!on("aiNoFacts")}
 var aiRemembers:Bool {!on("aiForgets")}
+@discardableResult func scheduleAudit()->Bool {
+    let enabled=on("aiNoWeekly") ? "false":"true"
+    if sendSetting("insights","{\"action\":\"weekly\",\"enabled\":"+enabled+"}") {return true}
+    complain("Couldn’t change the weekly schedule.")
+    return false
+}
 func setupKnowledge() {
     let value=on("aiMuteSecurity") ? (aiFacts ? "collect;":"pause;"):(aiFacts ? "watch;":"monitor;")
     _=sendSetting("knowledge",value)
@@ -65,6 +71,10 @@ func knowledgeSections()->[PrefSection] {
                 var q=InsightRequest("schedule");q.enabled = !on("aiBriefing")
                 insight(q){_ in toggle("aiBriefing")}
             }]),
+        ("Security reports",[
+            prefAction("Check this system locally","Run Audit"){openInsight("audit")},
+            prefSwitch("Save a weekly report in Library",!on("aiNoWeekly"),default:true){toggle("aiNoWeekly");if !scheduleAudit(){toggle("aiNoWeekly")}},
+            prefAction("Reports and comparisons","Library"){openInsight("library")}]),
         ("Security alerts",[
             prefSwitch("Remote sign-ins and possible floods",!on("aiMuteSecurity"),default:true){toggle("aiMuteSecurity");setupKnowledge()},
             prefAction("Grouped alerts · 10-minute cooldown","Critical"){openInsight("critical")},

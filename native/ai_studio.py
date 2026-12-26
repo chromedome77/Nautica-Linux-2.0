@@ -3,7 +3,7 @@ from collections import OrderedDict
 from pathlib import Path
 from threading import Lock
 import http.client,json,re,secrets,sqlite3,time,subprocess
-import ai_files,computer_facts,knowledge,router_kit,security_watch
+import security_audit,ai_files,computer_facts,knowledge,router_kit,security_watch
 from router_kit import Problem
 
 FILTERS={
@@ -50,6 +50,7 @@ def instruction(options,text):
 class Studio:
     def __init__(self,store,home=None):
         self.store=store
+        self.auditor=security_audit.Auditor(store)
         self.home=home or Path.home()
         self.trap=security_watch.Trap()
         self.cache=OrderedDict()
@@ -152,6 +153,8 @@ class Studio:
             title=router_kit.ADAPTERS[provider].name
             text,chart=r["text"],r["points"]
             if remember:self.record("network",title,text,"Extensions")
+        elif action=="audit":
+            title,text,chart=self.auditor.report(save=remember)
         elif action in ("health","briefing","traffic","simulation"):
             title,text,chart=self.local(action)
         elif action=="attach":
@@ -192,8 +195,21 @@ class Studio:
                 while len(self.pictures)>5:self.pictures.pop(next(iter(self.pictures)))
         return dict(title=title,text=text,points=chart,ref=token,images=len(pictures))
 
+    def timeout(self):
+        return self.auditor.timeout()
+
     def handle(self,packet,stopped):
+        if packet==b"timeout":
+            try:
+                if self.auditor.scheduled():return json.dumps(dict(id=-1))
+            except (OSError,sqlite3.Error,ValueError,TypeError,OverflowError,AttributeError,RecursionError):
+                self.auditor.next=time.monotonic()+86400
+                return json.dumps(dict(id=-2))
+            return
         d=json.loads(packet)
+        if d["action"]=="weekly":
+            self.auditor.enable(d.get("enabled") is True)
+            return
         try:r=self.dispatch(d)
         except Problem as e:r=dict(error=str(e))
         except (OSError,subprocess.SubprocessError,sqlite3.Error,http.client.HTTPException,ValueError,KeyError,IndexError,TypeError,AttributeError,OverflowError,RecursionError):

@@ -9,14 +9,14 @@ public struct Arrival:Equatable {
     private static let named="application/octet-stream;name="
     /// A picture with its data. Chromium names the file, Firefox offers the kinds that it can make.
     public var picture:Bool {
-        types.contains{type in type.hasPrefix("image/") || (type.hasPrefix(Self.named) && Self.kinds.contains{type.lowercased().contains("."+$0.0)})}
+        types.contains{type in (type.hasPrefix("image/") && !type.hasPrefix("image/svg")) || (type.hasPrefix(Self.named) && Self.kinds.contains{type.lowercased().contains("."+$0.0)})}
     }
     public var file:Bool {picture || types.contains{$0.hasPrefix(Self.named)}}
     public var text:Bool {types.contains("text/plain;charset=utf-8") || types.contains("UTF8_STRING")}
     /// Files from a file manager, or an address.
     public var addresses:Bool {types.contains("text/uri-list")}
     private static let kinds:[(String,[UInt8])]=[("png",[0x89,0x50,0x4e,0x47]),("jpg",[0xff,0xd8,0xff]),("jpeg",[0xff,0xd8,0xff]),("gif",Array("GIF8".utf8)),
-                                                 ("webp",Array("RIFF".utf8)),("avif",[]),("svg",[])]
+                                                 ("webp",Array("RIFF".utf8)),("avif",[])]
     /// The name for a new file. It comes from a web page: a path, a dot in front or an ending that hides the kind don't get through.
     public static func fileName(_ raw:String,_ bytes:[UInt8])->String? {
         var name=raw
@@ -27,6 +27,7 @@ public struct Arrival:Equatable {
         let real=kinds.first{!$0.1.isEmpty && bytes.starts(with:$0.1)}?.0
         var base=name,ext=""
         if let dot=name.lastIndex(of:"."),name.distance(from:dot,to:name.endIndex)<=9 {base=String(name[..<dot]);ext=String(name[name.index(after:dot)...])}
+        if ["svg","svgz"].contains(ext.lowercased()) && real==nil {return nil}
         if let real=real,!kinds.contains(where:{$0.0==ext.lowercased() && $0.1==kinds.first{$0.0==real}!.1}) {
             if !kinds.contains(where:{$0.0==ext.lowercased()}) {base=name}
             ext=real

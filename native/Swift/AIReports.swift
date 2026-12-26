@@ -57,7 +57,7 @@ func openInsight(_ kind:String,query:String="",start:Int=0){
 }
 func insightScroll(_ delta:Int) {position=max(0,min(maximum,position+delta));dirty()}
 private func reportName(_ r:Insight,_ ext:String)->String {
-    let name=(r.title ?? "").split(whereSeparator:{!$0.isLetter && !$0.isNumber}).prefix(6).joined(separator:" ")
+    let name=(r.title ?? "").split(whereSeparator:{!$0.isLetter && !$0.isNumber}).prefix(7).joined(separator:" ")
     return (name.isEmpty ? "Nautica Report":String(name.prefix(45)))+"."+ext
 }
 private func saveReport(_ r:Insight,_ ext:String,choose:Bool=false) {
@@ -150,7 +150,8 @@ func reportWindow(_ b:Box) {
             let track=Box(contents.x+137,y-6,max(1,contents.w-252),12)
             gpu.rect(track,tint,5,0.09)
             if p.value>0 {gpu.rect(Box(track.x,track.y,max(1,Int(Double(track.w)*p.value/largest)),12),tint,5,0.88)}
-            gpu.text(gpu.fitted(String(p.value),93,12),track.right+10,y,12,ink,true)
+            let amount=Int(exactly:p.value).map{String($0)} ?? String(p.value)
+            gpu.text(gpu.fitted(amount,93,12),track.right+10,y,12,ink,true)
         }
         let first=max(0,(contents.y-origin-chartHeight)/size)
         for i in first..<max(first,min(bodyLines.count,first+contents.h/size+3)){
@@ -189,7 +190,9 @@ func reportWindow(_ b:Box) {
     smallButton(Box(box.x+81,bar-14,32,28),"−",enabled:zoom>11){zoom-=1;bodyWidth=0}
     smallButton(Box(box.x+116,bar-14,32,28),"+",enabled:zoom<19){zoom+=1;bodyWidth=0}
     smallButton(Box(box.x+156,bar-14,58,28),"Copy"){pasteboard=text}
-    smallButton(Box(box.x+221,bar-14,87,28),"Use in chat",enabled:!chatWorking){
+    let audit=r.title?.hasPrefix("Security audit · ")==true
+    smallButton(Box(box.x+221,bar-14,87,28),audit ? "Explain…":"Use in chat",enabled:!chatWorking){
+        if audit {explainAudit(r);return}
         approvedEvidence=r;openPage("assistant");prepareChat()
     }
     let pick=Box(box.right-266,bar-14,79,28)

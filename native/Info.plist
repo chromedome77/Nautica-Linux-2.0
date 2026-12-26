@@ -13,7 +13,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>0.4.0</string>
 	<key>CFBundleVersion</key>
-	<string>51.1</string>
+	<string>52</string>
 	<key>CFBundleIconFile</key>
 	<string>portal.png</string>
 	<key>LSUIElement</key>
@@ -212,6 +212,14 @@
 			<string>Nautica AI</string>
 			<key>Icon</key>
 			<string>assistant</string>
+		</dict>
+		<dict>
+			<key>Identifier</key>
+			<string>github</string>
+			<key>DisplayName</key>
+			<string>GitHub Manager</string>
+			<key>Icon</key>
+			<string>github</string>
 		</dict>
 	</array>
 </dict>

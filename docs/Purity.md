@@ -1,6 +1,6 @@
 # A pure system: Native and everything else
 
-Design, 25 December 2026. Part 5 says what exists and what is still to be built.
+Design, 25 December 2026. The target design below includes proposed permissions and performance goals. The [current policy](../native/README.md#applications-and-exceptions) uses private offline homes by default, with Network and Account grants until logout.
 
 ## 1. The idea
 
@@ -126,7 +126,7 @@ Because native apps share Native's memory, **only code that we wrote ourselves m
 | Folder Non-Native Apps, by rule; nothing foreign on the desktop | built, in 0.4.0-12 |
 | Opening without a question, the apps' own icons | built, in 0.4.0-12 |
 | Walls for extensions (`pax_box.py`) and Windows apps (`windows_service.py`) | exist, are the pattern for spaces |
-| Walls for Linux and Hybrid apps | **missing: today they run with all rights of the account** |
+| Walls for Linux and Hybrid apps | Offline sandbox by default for launches from Native. Account access is a per-app exception. |
 
 1. **Memory:** a control group for each app and the guarantee for Native. Small, breaks nothing.
 2. **Spaces** with files, screen and bus, beginning with one harmless app. Measure speed inside and outside; more than 2% slower counts as a fault.

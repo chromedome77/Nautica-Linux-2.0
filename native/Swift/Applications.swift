@@ -6,6 +6,21 @@ private struct Profile {
     let app:App,state:String,toolkit:String,running:Bool,tool:Bool,own:String
 }
 private var profiles=[Profile]()
+private var permissions=[String:(mode:String,stamp:String)]()
+private func manageAccess(_ item:App,_ r:Box){
+    guard let state=permissions[item.id] else {return}
+    func change(_ mode:String){
+        if mode==state.mode {return}
+        func apply(){applicationRequest("access",item.id+"\t"+state.stamp+"\t"+mode)}
+        if mode=="isolated" {apply();return}
+        let text=mode=="network" ? "Keep private files separate and allow network access including the local network. Previously opened files may have been copied by the app.":"Trust this app with your Linux account, files, network, services and programs. Only allow apps and updates you trust."
+        ask("Change access for "+item.name+"?",text+" Applies to new launches until logout. Quit running copies first.",icon:"settings",[mode=="network" ? "Allow Network":"Trust App","Cancel"],destroys:true){i,_ in if i==0 {apply()}}
+    }
+    let choices=[("isolated","Isolated"),("network","Network"),("account","Account")]
+    smallButton(r,(choices.first{$0.0==state.mode}?.1 ?? "Isolated")+"  ↓",enabled:!applicationBusy){
+        titlePopup(r,choices.map{key,title in MenuItem(title,checked:state.mode==key){change(key)}})
+    }
+}
 private var requestTime=0.0
 private(set) var applicationBusy=false
 private var requestVerb=""
@@ -99,7 +114,7 @@ func applicationTick() {
         if let next=later {later=nil;applicationRequest(next.verb,next.id)}
     }
 }
-/// From Applications, Finder, Spotlight or the Dock. An app from outside opens without a question.
+/// The host applies the session grant again on every launch.
 func exceptionAllowed(_ id:String)->Bool {profiles.contains{$0.app.id==id && $0.state=="yes"}}
 func openException(_ item:App) {
     guard let profile=profiles.first(where:{$0.app.id==item.id}),profile.state=="yes" else {return}
@@ -115,6 +130,8 @@ func receiveApplications() {
         return Profile(app:App(row[0],row[1],row[0],words:row[7],fallback:row.count==9 ? row[8]:nil),state:row[2],toolkit:row[3],running:row[4]=="1",tool:row[5]=="1",own:row[6])
     }
     profiles=rows
+    permissions.removeAll()
+    for row in data where row.count==4 && row[0]=="access" {permissions[row[1]]=(row[2],row[3])}
     apps.removeAll{isException($0.id)}
     apps+=rows.filter{$0.state=="yes" && !quiet.contains($0.app.id)}.map{$0.app}
     if status != "error" {mailTool=data.contains{$0.count==2 && $0[0]=="mailer"}}
@@ -125,7 +142,7 @@ func receiveApplications() {
         if status=="error" {defaultAppFailure()}
     }
     if status=="refresh" && data.contains(where:{$0.first=="association"}) {receiveAssociations(data)}
-    if applicationBusy && requestVerb=="always" && !["unopened","error"].contains(status) {
+    if applicationBusy && requestVerb=="always" && !["unopened","error","isolation"].contains(status) {
         guard let row=data.first(where:{$0.count==2 && $0[0]=="associated"}) else {return}
         let key=(OtherPlace.has(row[1]) ? "other:":"local:")+row[1]
         if canPreview(key) && !hasAssociation(ending(key)) {outsideEndings.insert(ending(key));nativePrefs.changed()}
@@ -138,6 +155,8 @@ func receiveApplications() {
     case "defaults":receiveDefaultApps(data)
     case "defaultError":defaultAppFailure();complain("Couldn’t read or save the default app. Try again.")
     case "folderError":complain("Can’t open this folder. Check Default Apps and sharing.")
+    case "changed":message="Access updated for future launches. Quit and reopen the app."
+    case "isolation":complain("The isolated app couldn’t open. Review access in Settings → General → Applications. No automatic increase in access.")
     case "denied":complain("This app couldn’t be opened. It may have been removed.")
     case "linked":
         if let row=data.first,row.count==2 {
@@ -168,7 +187,8 @@ func exceptionSections()->[PrefSection] {
         { r in
             let item=profile.app
             gpu.icon(item.icon,r.x+28,r.cy,30)
-            gpu.text(item.name,r.x+54,r.cy,14,ink,face:.medium)
+            gpu.text(gpu.fitted(item.name,r.w-257,14),r.x+54,r.cy,14,ink,face:.medium)
+            if profile.state=="yes" {manageAccess(item,r.child(r.w-190,10,105,25))}
             if profile.state=="missing" {
                 gpu.text("Not installed",r.right-93,r.cy,12,muted)
             }
@@ -177,7 +197,12 @@ func exceptionSections()->[PrefSection] {
     }
     func rows(_ toolkit:String)->[PrefRow] {profiles.filter{$0.toolkit==toolkit}.map(row)}
     let shared=profiles.filter{$0.toolkit.hasPrefix("Hybrid")}
-    return [("From Hybrid",shared.isEmpty ? [readout("Pacific-Hybrid","No apps found")]:shared.map(row)),
+    return [("App access · until logout",[
+            readout("Isolated","Private storage · offline"),
+            readout("Network","Private storage · network on"),
+            readout("Account","Full access as you"),
+            readout("After a change","Quit and reopen the app")]),
+            ("From Hybrid",shared.isEmpty ? [readout("Pacific-Hybrid","No apps found")]:shared.map(row)),
             ("Pacific Apps Not Yet Native",rows("Pacific")),
             ("Linux Apps",rows("Linux")),
             ("Swift Apps Requiring Compatibility",rows("Swift")),

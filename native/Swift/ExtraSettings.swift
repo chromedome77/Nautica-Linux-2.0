@@ -198,7 +198,7 @@ private let descriptions=[
     "games":"Check the graphics driver and installed gaming tools.","privacy":"Control recent files and review app access.","ai":"Ask about this computer, its security and its programs.","windows":"Programs for Windows, each in a sealed folder of its own.",
     "users":"Review local accounts and manage your login items.","keyboard":"Adjust how keys repeat in Nautica OS Native.",
     "mouse":"Change clicking and scrolling in Nautica OS Native.","update":"Updates install themselves and are used after the next login.",
-    "login":"Select Native apps to open when this session starts.","apps":"Allow an app once. Each launch asks for confirmation.",
+    "login":"Select Native apps to open when this session starts.","apps":"External apps start isolated and offline. Permissions reset at logout.",
     "extensions":"Small helpers for the menu bar. Each one runs in a protected area of its own.","datetime":"Review the system clock and customize its display.",
     "sharing":"Finder shows the folders of Pacific-Hybrid like those of another computer.","language":"Choose calendar and measurement formats.","energy":"Manage power use and choose when the screen locks."
 ]

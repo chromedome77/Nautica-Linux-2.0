@@ -126,6 +126,8 @@ class Service(unittest.TestCase):
         self.assertTrue((self.channel/"icons"/(key+".png")).read_bytes().startswith(b"\x89PNG"))
         for bad in ("open shared-0000000000000000","open one.Garden","open "+key+" x","allow "+key):
             self.assertEqual(self.ask(bad)[0][0],"denied")
+        _,stamp=self.controller.spec(key,self.controller.shared[key])
+        self.controller.grants.change(key,stamp,stamp,"account")
         with patch.object(service.subprocess,"Popen") as spawn:
             spawn.return_value.poll.return_value = None
             with patch.object(shared_apps,"scan",return_value=self.controller.shared), patch.object(service,"stop"):
@@ -139,9 +141,13 @@ class Service(unittest.TestCase):
         with patch.object(self.controller,"spawn") as spawn, patch.object(service,"stop"):
             spawn.return_value.poll.return_value = None
             self.controller.next_launch = 0
+            self.controller.grants.change(key,stamp,stamp,"account")
             self.write("one.Garden",Name="Garden\tyes",Exec="/usr/bin/false")
             self.assertEqual(self.ask("open "+key)[0][0],"started")
-            self.assertTrue(shlex.join(spawn.call_args.args[0]).endswith("/usr/bin/false"))
+            import json
+            args,_,runtime=spawn.call_args.args
+            self.assertEqual(args[0],"/usr/bin/labwc")
+            self.assertEqual(json.loads((runtime/"plan.json").read_text())["args"],["/usr/bin/false"])
             self.controller.close()
             self.controller.next_launch = 0
             spawn.reset_mock()

@@ -1,4 +1,5 @@
-"""Account applications: a fixed list, and those of Hybrid. They open without a question. Never grant this broker to a guest."""
+"""Resolve launches on the host. Only explicit session grants may skip isolation."""
+import app_sandbox,svg_guard
 from dataclasses import dataclass
 import json
 import os
@@ -246,6 +247,9 @@ class Controller:
         self.icons = None
         self.generic = set()
         self.children = {}
+        self.grants=app_sandbox.Grants()
+        self.files={}
+        self.failed=False
         self.started = {}       # when, and what starts it with X11 if it fails at once
         self.next_launch = 0
         self.mailing = None
@@ -268,14 +272,15 @@ class Controller:
     def look(self, icons=False):
         self.seen = self.launchers()
         self.originals = shared_apps.scan(self.home,self.icons if icons else None)
-        copies = {app.key:app for app in own_apps.copies(self.home).values()}
+        copies = {app.key:app for app in own_apps.copies(self.home).values() if app.launcher!="local.app.GitHubManager"}
         self.shared, self.copied = self.originals | copies, set(copies)
         if icons:
             self.generic = {key for key,app in self.originals.items() if app.generic}
         for app in copies.values() if icons and self.icons else ():
             picture = own_apps.store(self.home)/app.launcher/"icon.png"
             if app.key not in self.originals and picture.is_file() and not picture.is_symlink():
-                (self.icons/(app.key+".png")).write_bytes(bounded_file(picture,1024*1024))
+                try:(self.icons/(app.key+".png")).write_bytes(svg_guard.icon(picture))
+                except (ValueError,OSError,subprocess.SubprocessError):self.generic.add(app.key)
             elif app.key not in self.originals:
                 self.generic.add(app.key)
 
@@ -301,11 +306,17 @@ class Controller:
         return "copied" if verb=="copy" else "removed"
 
     def timeout(self):
-        return 2 if self.children or self.mailing else 5 if self.seen else None       # 5: new launchers
+        return 2 if self.children or self.files or self.mailing else 5 if self.seen else None       # 5: new launchers
 
     def reap(self):
         """Whether the list of open apps has changed."""
         changed = False
+        for child,folder in list(self.files.items()):
+            if child.poll() is not None:
+                if (Path(folder.name)/"plan.json").exists() and not (Path(folder.name)/"success").exists():self.failed=True
+                folder.cleanup()
+                del self.files[child]
+                changed=True
         for key,(child,folder) in list(self.children.items()):
             if child.poll() is None:
                 continue
@@ -316,6 +327,7 @@ class Controller:
                     continue
                 except OSError:
                     pass
+            if (Path(folder.name)/"plan.json").is_file() and not (Path(folder.name)/"success").exists():self.failed=True
             del self.children[key]
             folder.cleanup()
             changed = True
@@ -445,16 +457,16 @@ class Controller:
         gio = trusted("/usr/bin/gio")
         if folder is not None:
             launcher = self.catalogue("folder",folder)
-            self.spawn([gio,"launch",launcher,str(path)],env,"/")
+            self.target(launcher,path)
             return "refresh"
         if web:
-            self.spawn([gio,"open",path],env,"/")
+            self.target("x-scheme-handler/"+urlsplit(path).scheme,path)
             return "refresh"
         if app:
             chosen = next(a for a in self.openers(name) if a["id"]==app)
             if always:
                 self.openers(name,app)
-            self.spawn([gio,"launch",chosen["file"],str(path)],env,"/")
+            self.target(chosen["file"],path)
             return "refresh"
         def ask(*words):
             return subprocess.run([gio,*words],env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
@@ -470,14 +482,14 @@ class Controller:
         except (OSError,ValueError,KeyError,subprocess.SubprocessError):
             choices = []   # Hybrid is optional on a standalone Native installation.
         if choices:
-            self.spawn([gio,"launch",choices[0]["file"],str(path)],env,"/")
+            self.target(choices[0]["file"],path)
             return "refresh" if any(a.get("swift") or a.get("chosen") for a in choices) else "fallback\t"+kind
         first = ask("mime",kind).partition("\n")[0]
         if not first.startswith("Default application for "):
             return "unknown\t"+kind
         if first.rpartition(": ")[2].strip() in RUNNERS:
             return "program"
-        self.spawn([gio,"open",str(path)],env,"/")
+        self.target(kind,path)
         return "fallback\t"+kind
 
     def mailer(self):
@@ -517,6 +529,48 @@ class Controller:
                 stop(child)
             folder.cleanup()
         self.children.clear()
+        for child,folder in self.files.items():
+            if child.poll() is None:stop(child)
+            folder.cleanup()
+        self.files.clear()
+        self.grants.allowed.clear()
+
+    def spec(self,key,shared=None):
+        if shared:
+            return shared.argv,app_sandbox.stamp(key,shared.argv,shared.folder)
+        profile=PROFILES[key]
+        path=str(self.home/"Applications"/profile.program) if key=="citrix" else profile.program
+        argv=(os.path.realpath("/usr/bin/python3"),"-I",path,*profile.part) if profile.part else (path,)
+        return argv,app_sandbox.stamp(key,argv,"")
+
+    def target(self,launcher,target):
+        # Resolve the exact handler once. Never use host gio launch/open to dispatch untrusted desktop files.
+        d=self.catalogue("resolve",launcher)
+        item=shared_apps.Shared(d["id"],d["name"],tuple(d["argv"]),d["folder"])
+        if not item.argv or not os.path.isabs(item.argv[0]):raise PermissionError
+        key=item.key
+        for k,n in shared_apps.NAMED.items():
+            if n==item.launcher and k!="citrix" and item.argv[0]==PROFILES[k].program:
+                key=k
+        if key in PROFILES:
+            args,stamp=self.spec(key)
+        else:
+            args,stamp=self.spec(key,item)
+        mode=self.grants.mode(key,stamp)
+        if len(self.files)>=24:raise PermissionError
+        folder=tempfile.TemporaryDirectory(prefix="pacific-file-",dir=os.environ["XDG_RUNTIME_DIR"])
+        try:
+            runtime=Path(folder.name)
+            target=svg_guard.preview(target,runtime,launcher)
+            if mode=="account":
+                selected=shared_apps.Shared(item.launcher,item.name,(*args,str(target)),item.folder)
+                commandline,env=command(key,args[0],runtime,self.home,selected)
+            else:
+                commandline,env=app_sandbox.prepare(self.home,key,item.name,args,mode,runtime,display(),target)
+            self.files[self.spawn(commandline,env,runtime)]=folder
+        except BaseException:
+            folder.cleanup()
+            raise
 
     def launch(self, key, stopped):
         if os.getenv("PACIFIC_TEST")=="1" or os.geteuid()==0 or time.monotonic()<self.next_launch:
@@ -533,13 +587,20 @@ class Controller:
             if key=="citrix":
                 bundle(self.home,runtime)
                 program = runtime/PROFILES[key].program
-            args,env = command(key,program,runtime,self.home,shared)
+            argv,stamp=self.spec(key,shared)
+            mode=self.grants.mode(key,stamp)
+            if mode=="account":
+                args,env=command(key,program,runtime,self.home,shared)
+            else:
+                if key=="citrix":argv=(str(runtime/"Citrix Desk.app"),)
+                if key=="mpv":argv=(*argv,"--player-operation-mode=pseudo-gui")
+                args,env=app_sandbox.prepare(self.home,key,(shared or PROFILES[key]).name,argv,mode,runtime,display())
             if stopped():
                 raise PermissionError
             self.children[key] = self.spawn(args,env,runtime),folder
-            again = None if needs_box(key,shared) else (*command(key,program,runtime,self.home,shared,True),runtime)
+            again = None if mode!="account" or needs_box(key,shared) else (*command(key,program,runtime,self.home,shared,True),runtime)
             self.started[key] = time.monotonic(),again
-            fill_screen(shared or PROFILES[key],env)
+            if mode=="account":fill_screen(shared or PROFILES[key],env)
             audit("exception_started")
             return "started"
         finally:
@@ -548,6 +609,9 @@ class Controller:
 
     def status(self, result):
         rows = [result]
+        for key in (*PROFILES,*self.shared):
+            _,stamp=self.spec(key,self.shared.get(key))
+            rows.append("\t".join(("access",key,self.grants.mode(key,stamp),stamp)))
         if self.mailer():
             rows.append("mailer\tyes")
         for key,profile in PROFILES.items():
@@ -568,6 +632,9 @@ class Controller:
     def handle(self, packet, stopped):
         changed = self.reap()
         if packet==b"timeout":
+            if self.failed:
+                self.failed=False
+                return self.status("isolation")
             if self.mailing and self.mailing.poll() is not None:
                 return self.status(self.mailed())
             # New launchers count once their folder has been quiet for two seconds, so an update of many packages is one look.
@@ -601,6 +668,15 @@ class Controller:
                 except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
                     return self.status("defaultError")
             verb,key = packet.decode().split(" ",1)
+            if verb=="access" and not stopped():
+                key,expected,mode=key.split("\t")
+                if key not in PROFILES:
+                    self.look()
+                    if key not in self.shared:raise PermissionError
+                _,current=self.spec(key,self.shared.get(key))
+                self.grants.change(key,current,expected,mode)
+                audit("exception_disabled" if mode=="isolated" else "exception_enabled")
+                return self.status("changed")
             if verb=="folder" and not stopped():
                 try:
                     app,name = key.split("\t")

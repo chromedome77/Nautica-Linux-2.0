@@ -20,7 +20,7 @@ class Links(unittest.TestCase):
         self.enterContext(patch.dict(os.environ,HOME=tmp.name,XDG_RUNTIME_DIR=tmp.name,PACIFIC_TEST="0"))
         self.enterContext(patch.object(app_service,"display",return_value="/test/display"))
         self.controller=app_service.Controller()
-        self.spawn=self.enterContext(patch.object(self.controller,"spawn"))
+        self.spawn=self.enterContext(patch.object(self.controller,"target"))
         self.file=self.home/"Projects"/"Field Notes"/"desktop.png"
         self.file.parent.mkdir(parents=True)
         self.file.write_bytes(b"fixture")
@@ -35,9 +35,7 @@ class Links(unittest.TestCase):
                      subprocess.CompletedProcess([],0,"Default application for image/png: Pictures.desktop")]
             with patch.object(app_service.subprocess,"run",side_effect=replies), patch.object(self.controller,"handlers",return_value=[]):
                 self.assertEqual(self.controller.link(link),"fallback\timage/png")
-            args,env,_=self.spawn.call_args.args
-            self.assertEqual(args,["/usr/bin/gio","open",str(self.file)])
-            self.assertEqual(env["WAYLAND_DISPLAY"],"/test/display")
+            self.assertEqual(self.spawn.call_args.args,("image/png",self.file))
             self.spawn.reset_mock()
 
     def test_native_files_use_finder(self):
@@ -65,7 +63,7 @@ class Links(unittest.TestCase):
 
     def test_no_shell_and_no_program(self):
         self.controller.link("https://example.com/?a=1&b=2")
-        self.assertEqual(self.spawn.call_args.args[0],["/usr/bin/gio","open","https://example.com/?a=1&b=2"])
+        self.assertEqual(self.spawn.call_args.args,("x-scheme-handler/https","https://example.com/?a=1&b=2"))
         self.controller.next_launch=0
         self.spawn.reset_mock()
         reply=subprocess.CompletedProcess([],0,"standard::content-type: application/x-executable")

@@ -4,7 +4,7 @@
     shared_apps.py list [FOLDER]    is a short helper of its own: one line of JSON for each app, and its icon into FOLDER
     shared_apps.py stay DIR ARGV    runs one app and waits for all that it started, as many launchers return at once
 
-app_service.py starts them, without a question. Only display metadata crosses into Native. Paths and command arguments stay here.
+app_service.py enforces the launch policy. Only display metadata crosses into Native. Paths and command arguments stay here.
 """
 import ctypes
 from dataclasses import dataclass
@@ -19,13 +19,14 @@ import shutil
 import subprocess
 import sys
 
+if __name__=='__main__':sys.path.insert(0,str(Path(__file__).resolve().parent))
 SHELL = "/usr/lib/pacific-shell"
 DESKTOP = "Pacific:wlroots"         # as in Hybrid: launchers are hidden, and browsers find their saved passwords, by this name
 MOST = 400
 # Native has these as views, or app_service.py knows them by name.
 KNOWN = frozenset("local.pacific."+n for n in ("About","Activity","Assistant","Calculator","Console","Disks","FilePanel","Finder",
     "IconPreview","ImageCapture","Keychain","Pictures","Player","Preview","QuickLookFiles","Settings","Stickies","Swift",
-    "SystemInformation","Terminal","TextEdit")) | {"steam","blender","mpv","org.pacific.WebBrowser","local.swift.CitrixDesk"}
+    "SystemInformation","Terminal","TextEdit")) | {"local.app.GitHubManager","steam","blender","mpv","org.pacific.WebBrowser","local.swift.CitrixDesk"}
 # Apps that app_service.py knows by name, and their launchers. Native shows their own pictures as well.
 NAMED = {"steam":"steam","blender":"blender","mpv":"mpv","browser":"org.pacific.WebBrowser","citrix":"local.swift.CitrixDesk"}
 # The launchers of the old desktop only name a white sign of its theme. These say the same in WhiteSur.
@@ -180,8 +181,19 @@ def originals(Gtk, Gio, GLib):
             if not file or not (isinstance(icon,Gio.FileIcon) or any(p in file for p in places)) or file.endswith("-symbolic.svg"):
                 continue
             try:
-                picture = found.load_icon()
-            except GLib.Error:
+                path=Path(file).resolve(strict=True)
+                if path.is_relative_to("/usr/share") and path.stat().st_uid==0:
+                    picture=found.load_icon()
+                else:
+                    from gi.repository import GdkPixbuf
+                    import svg_guard
+                    loader=GdkPixbuf.PixbufLoader.new_with_type("png")
+                    loader.set_size(96,96)
+                    loader.write(svg_guard.icon(path))
+                    loader.close()
+                    picture=loader.get_pixbuf()
+                    if not picture:continue
+            except (GLib.Error,OSError,ValueError,subprocess.SubprocessError):
                 continue
             if max(picture.get_width(),picture.get_height()) <= 256:
                 return picture
@@ -255,6 +267,19 @@ def stay(folder, argv):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["stay"]:
         sys.exit(stay(sys.argv[2],sys.argv[3:]))
+    if sys.argv[1]=="resolve":
+        from gi.repository import Gio
+        target=sys.argv[2]
+        app=Gio.DesktopAppInfo.new_from_filename(target) if target.startswith("/") else Gio.AppInfo.get_default_for_type(target,False)
+        if not app or not app.get_id() or app.get_boolean("Terminal"):sys.exit(1)
+        key=app.get_id().removesuffix(".desktop")
+        argv=words(app.get_commandline() or "")
+        if app.get_id() in ("wine.desktop","local.pacific.RunScript.desktop") or any(Path(w).name=="pacific-native" for w in argv):sys.exit(1)
+        argv[0]=shutil.which(argv[0])
+        if not argv[0]:sys.exit(1)
+        folder=app.get_string("Path") or os.environ["HOME"]
+        print(json.dumps(dict(id=key,name=title(app.get_name()),argv=argv,folder=folder if os.path.isdir(folder) else os.environ["HOME"])))
+        sys.exit()
     if sys.argv[1] in ("openers","defaults","folder","associations"):
         sys.path.insert(0,str(Path(__file__).resolve().parent))
         import default_apps

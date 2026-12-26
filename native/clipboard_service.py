@@ -30,7 +30,7 @@ MARKS, PICTURE_PATH = "org.pacific.marks", "org.pacific.picture-path"
 CUSTOM = "application/vnd.pacific.uti;id="
 AUDIO_PATH = "org.pacific.audio-path"
 MIME = {**audio_clip.FORMATS, STRING: TEXT, "public.html": HTML, "public.rtf": "text/rtf", "public.png": PNG,
-        "public.jpeg": "image/jpeg", "public.svg-image": "image/svg+xml", "com.adobe.pdf": "application/pdf"}
+        "public.jpeg": "image/jpeg", "com.adobe.pdf": "application/pdf"}
 OTHER, FOLDER = "Pacific-Hybrid", "Clipboard"
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,127}\Z")
 ERRORS = (OSError, ValueError, v.Problem)
@@ -42,7 +42,7 @@ def clean(data):
 
 
 def custom(name):
-    return ID.fullmatch(name) and name not in (*MIME, PATHS, MARKS, PICTURE_PATH, AUDIO_PATH, "public.file-url")
+    return ID.fullmatch(name) and name not in (*MIME, PATHS, MARKS, PICTURE_PATH, AUDIO_PATH, "public.file-url", "public.svg-image")
 
 
 def offered(types):

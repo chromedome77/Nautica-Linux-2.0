@@ -43,7 +43,7 @@ class Defaults(unittest.TestCase):
         self.enterContext(patch.dict(os.environ,HOME=str(self.home),PACIFIC_TEST="0",XDG_RUNTIME_DIR=str(self.home),XDG_DATA_DIRS=str(data)))
         self.enterContext(patch.object(app_service,"display",return_value="/test/display"))
         self.controller = app_service.Controller()
-        self.spawn = self.enterContext(patch.object(self.controller,"spawn"))
+        self.spawn = self.enterContext(patch.object(self.controller,"target"))
         self.docs = self.home/".local/share/pacific-native/Documents"
         self.docs.mkdir(parents=True)
 
@@ -70,7 +70,7 @@ class Defaults(unittest.TestCase):
         pdf.write_bytes(b"%PDF-1.4")
         self.assertIn("opener\tother.desktop\tother\t1",self.ask("apps Documents/A file.pdf"))
         self.assertEqual(self.ask("file Documents/A file.pdf")[0],"refresh")
-        self.assertEqual(self.spawn.call_args.args[0],["/usr/bin/gio","launch",str(self.apps/"other.desktop"),str(pdf)])
+        self.assertEqual(self.spawn.call_args.args,(str(self.apps/"other.desktop"),pdf))
         self.assertIn("associated\tDocuments/A file.pdf",self.ask("always viewer.desktop\tDocuments/A file.pdf"))
         self.assertIn("category\tpdf\tviewer.desktop\tsingle\t1",self.ask("defaults"))
         self.choose("images","other")
@@ -125,7 +125,7 @@ class Defaults(unittest.TestCase):
         image.write_bytes(b"\x89PNG\r\n\x1a\n")
         self.assertIn("opener\tother.desktop\tother\t1",self.ask("apps Documents/image.PNG"))
         self.assertEqual(self.ask("file Documents/image.PNG")[0],"refresh")
-        self.assertEqual(self.spawn.call_args.args[0][2],str(self.apps/"other.desktop"))
+        self.assertEqual(self.spawn.call_args.args[0],str(self.apps/"other.desktop"))
         self.assertIn("associated\tDocuments/image.PNG",self.ask("always viewer.desktop\tDocuments/image.PNG"))
         self.assertIn("association\tpng\tviewer.desktop\tviewer",self.ask("defaults"))
         self.assertIn(row,self.ask("default .png\tother.desktop"))
@@ -145,7 +145,7 @@ class Defaults(unittest.TestCase):
         document = self.docs/"project.notesxyz"
         document.write_text("Some notes")
         self.assertEqual(self.ask("file Documents/project.notesxyz")[0],"refresh")
-        self.assertEqual(self.spawn.call_args.args[0][2],str(self.apps/"viewer.desktop"))
+        self.assertEqual(self.spawn.call_args.args[0],str(self.apps/"viewer.desktop"))
         self.config.write_text(self.config.read_text().replace("text/markdown=viewer.desktop","text/markdown=other.desktop",1)
                                +"".join(f"note{i}=viewer.desktop\n" for i in range(100)))
         rows = self.ask("defaults")
@@ -174,8 +174,8 @@ class Defaults(unittest.TestCase):
         for scheme,app in (("https","browser"),("http","browser"),("mailto","mail")):
             url = "mailto:test@example.invalid?subject=A%20draft" if scheme=="mailto" else scheme+"://example.invalid"
             self.assertEqual(self.ask("link "+url)[0],"refresh")
-            args,env,_ = self.spawn.call_args.args
-            self.assertEqual(args,["/usr/bin/gio","open",url])
+            env=dict(os.environ,XDG_CURRENT_DESKTOP="Pacific:wlroots")
+            self.assertEqual(self.spawn.call_args.args,("x-scheme-handler/"+scheme,url))
             default = subprocess.check_output(["/usr/bin/gio","mime","x-scheme-handler/"+scheme],env=env,text=True)
             self.assertTrue(default.splitlines()[0].endswith(app+".desktop"),default)
         self.spawn.reset_mock()
@@ -195,9 +195,9 @@ class Defaults(unittest.TestCase):
         self.assertEqual(self.ask("folder viewer.desktop\tDocuments")[0],"folderError")
         self.spawn.assert_not_called()
         self.assertEqual(self.ask(packet+"Documents/real")[0],"refresh")
-        self.assertEqual(self.spawn.call_args.args[0],["/usr/bin/gio","launch",str(self.apps/"folder.desktop"),str(self.docs/"real")])
+        self.assertEqual(self.spawn.call_args.args,(str(self.apps/"folder.desktop"),self.docs/"real"))
         (self.home/"Documents").mkdir()
         other = self.controller.other = variants_service.Controller(self.home,True)
         other.allow("read")
         self.assertEqual(self.ask(packet+"Pacific-Hybrid/Documents")[0],"refresh")
-        self.assertEqual(self.spawn.call_args.args[0][-1],str(self.home/"Documents"))
+        self.assertEqual(self.spawn.call_args.args[-1],self.home/"Documents")

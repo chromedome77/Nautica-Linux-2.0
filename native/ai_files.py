@@ -39,6 +39,11 @@ def read(home,path):
         finally:os.close(fd)
 
 def decode(ext,data,pictures=None):
+    if ext=="svg":
+        import svg_guard
+        try:data=svg_guard.raster(data);ext="png"
+        except (OSError,ValueError,subprocess.SubprocessError):
+            raise Problem("SVG blocked. Choose a simple static drawing up to 512 KB or export a PNG.")
     if ext in TEXT:
         text=data[:65536].decode("utf-8-sig","replace")
         if "\0" in text:raise Problem("This file does not appear to be text.")
@@ -123,7 +128,7 @@ def pdf(title,text,points):
         layout.set_text(s,-1)
         for row in layout.get_lines_readonly():
             if y+size*1.5>770:y=start()
-            c.set_source_rgb(.09,.15,.23)
+            c.set_source_rgb(*(blue if bold and size==15 else (.09,.15,.23)))
             c.move_to(46,y+size)
             PangoCairo.show_layout_line(c,row)
             y+=size*1.44
@@ -140,6 +145,8 @@ def pdf(title,text,points):
         y+=14
     for line in text.splitlines():
         heading=line.startswith("#")
+        if heading and (y>710 or title.startswith("Security audit · ") and line=="# Checks passed" and y>440):y=start()
+        if heading:y+=6
         paragraph(line.lstrip("# ") if heading else line,15 if heading else 11,heading)
     surface.finish()
     return out.getvalue()

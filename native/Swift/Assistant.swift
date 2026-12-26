@@ -324,6 +324,7 @@ func discussWork(_ item:WorkItem) {
 }
 private func submitChat() {
     guard !busy else {return}
+    if draft.lowercased()=="/audit" {draft="";openInsight("audit");return}
     if draft.lowercased()=="/briefing" {draft="";openInsight("briefing");return}
     if draft.lowercased()=="/pending" {draft="";pendingWork();return}
     if research || (approvedEvidence != nil && answererOnline) {
@@ -578,7 +579,7 @@ func chooseAttachment(){
     guard !busy else {return}
     FinderSheet.present(title:"Review attachment",format:"Documents, images and captures",includeBinary:true,accepts:{name in
         let ext=name.lowercased().split(separator:".").last.map(String.init) ?? ""
-        return ["txt","md","log","csv","tsv","json","xml","yaml","yml","conf","swift","py","js","html","css","cef","pdf","docx","xlsx","pcap","pcapng","png","jpeg","jpg","webp"].contains(ext)
+        return ["txt","md","log","csv","tsv","json","xml","yaml","yml","conf","swift","py","js","html","css","cef","pdf","docx","xlsx","pcap","pcapng","png","jpeg","jpg","webp","svg"].contains(ext)
     }){path,_ in
         guard !OtherPlace.has(path) else {return "Copy the attachment to a Nautica folder first."}
         attachAI([path]);return nil
@@ -588,6 +589,12 @@ func attachAI(_ paths:[String]){
     guard !busy,!paths.isEmpty,paths.count<=5 else {complain("Wait for the current reply or choose up to five files.");return}
     var q=InsightRequest("attach");q.paths=paths;q.query=String(draft.prefix(400))
     insight(q,displayInsight)
+}
+func explainAudit(_ report:Insight){
+    guard !busy,draft.isEmpty,approvedEvidence==nil else {complain("Finish your current draft or remove the attachment first.");return}
+    openPage("assistant");prepareChat()
+    approvedEvidence=report
+    editQuestion("Explain this security audit in plain language. Prioritize changes, distinguish unknowns from risks and suggest safe next checks.")
 }
 func editQuestion(_ text:String){
     if !busy && draft.isEmpty {draft=text;chat.focus()}
@@ -614,6 +621,7 @@ private func aiTools()->[MenuItem] {
             MenuItem("Public research · Codex",enabled:answererID=="codex" && !on("aiPrivate") && approvedEvidence==nil && !resuming,checked:research){research.toggle()},
             MenuItem("Review attachment",enabled:approvedEvidence != nil){if let r=approvedEvidence {displayInsight(r)}},
             .divider,MenuItem("Extensions",children:local),
+            MenuItem("Security audit"){openInsight("audit")},
             MenuItem("Daily briefing"){openInsight("briefing")},
             MenuItem("Activity and alerts",children:insightFilters.map{key,title in MenuItem(title){openInsight(key)}}),
             MenuItem("Report library"){openInsight("library")},.divider,
