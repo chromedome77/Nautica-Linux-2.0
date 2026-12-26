@@ -341,7 +341,7 @@ func renameFile(_ path:String) {
     }
 }
 func newFolder(_ whereAt:String) {
-    showPrompt("New Folder","Pacific-Native  ›  "+whereAt,"Create",volume.unused("untitled folder",in:whereAt,directory:true)){name in
+    showPrompt("New Folder","Nautica OS Native  ›  "+whereAt,"Create",volume.unused("untitled folder",in:whereAt,directory:true)){name in
         guard volume.createFolder(whereAt,name) else {return "Choose a valid, unused folder name."}
         settled("New Folder",[.made(whereAt+"/"+name,nil)],select:[whereAt+"/"+name])
         return nil

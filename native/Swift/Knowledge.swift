@@ -1,7 +1,7 @@
 import Glibc
 import PacificNativeKit
 
-/// What Pacific AI remembers. The host keeps it, see knowledge.py. This program only sees a summary and the last entries.
+/// What Nautica AI remembers. The host keeps it, see knowledge.py. This program only sees a summary and the last entries.
 private struct Memory {var on=false,size=0,events=0,notes=0,talks=0,first=0}
 private struct Remembered {let kind,id,source,title:String;let time:Int}
 private var memory:Memory?,remembered=[Remembered](),lastAlert="",armed="",armedAt=0.0
@@ -31,7 +31,7 @@ private func fact(_ title:String,_ value:String)->PrefRow {
     {r in gpu.text(gpu.fitted(title,r.w*2/3,13),r.x+13,r.cy,13,ink);trailing(value,r.right-13,r.cy,r.w/3,13)}
 }
 private func forget(_ what:String) {
-    if !sendSetting("knowledge","forget "+what+";") {complain("The memory of Pacific AI couldn’t be changed.")}
+    if !sendSetting("knowledge","forget "+what+";") {complain("The memory of Nautica AI couldn’t be changed.")}
     if what=="all" || what=="talks" {newConversation()}
 }
 private func day(_ time:Int)->String {
@@ -44,11 +44,13 @@ func knowledgeSections()->[PrefSection] {
     let m=memory ?? Memory()
     let size=m.size>=1_000_000 ? "\(m.size/1_000_000) MB":"\(max(1,m.size/1000)) KB"
     var rows:[PrefSection]=[
-        ("",[choiceRow("Answers come from","aiModel",171,answererID,answererList.map{($0.id,$0.name)}),
-             backupName.map{fact("When Claude and Codex can’t be reached",$0)} ?? fact("Nothing goes online","Only this computer"),
+        ("",[prefAction("Connect Claude, Codex or a local model","Set Up AI…"){connectAI()},
+             choiceRow("Answers come from","aiModel",171,answererID,answererList.map{($0.id,$0.name)}),
+             fact("Provider",providerDetail),
              prefSwitch("Answers may use facts about this computer",aiFacts){toggle("aiNoFacts");setupKnowledge()},
              prefSwitch("Remember conversations",aiRemembers){toggle("aiForgets")},
-             prefAction("Everything that Pacific AI sees of this computer","Show Facts",enabled:aiFacts){showFacts()}]),
+             prefAction("Everything that Nautica AI sees of this computer","Show Facts",enabled:aiFacts){showFacts()}]),
+
         ("Memory",[fact("On this computer only, since "+day(m.first),memory==nil ? "Not available":size),
              fact("Sign-ins, updates, crashes and new open ports","\(m.events)"),
              twice("Conversations  ·  \(m.talks)","Forget…","talks",enabled:m.talks>0){forget("talks")},
@@ -79,7 +81,7 @@ func paneAsk(_ b:Box) {
     guard let question=paneQuestions[pane] else {return}
     smallButton(b,"Ask AI"){askAI(question)}
 }
-/// Search: a question goes to Pacific AI. It comes first when nothing else fits or when it reads like a question.
+/// Search: a question goes to Nautica AI. It comes first when nothing else fits or when it reads like a question.
 func asksSomething(_ text:String)->Bool {
     let words=text.lowercased().split(separator:" ")
     guard words.count>1 else {return text.hasSuffix("?")}

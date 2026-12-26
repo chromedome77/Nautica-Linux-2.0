@@ -3,7 +3,7 @@ import FoundationEssentials
 import Glibc
 
 /// Calculator: Basic, Scientific, and Graph, where formulas become drawings and a note becomes a PDF.
-/// Pacific AI only turns words into formulas. The kit's own engine reads, calculates and draws them.
+/// Nautica AI only turns words into formulas. The kit's own engine reads, calculates and draws them.
 private final class Row {
     let text:TextBuffer,color:Int
     var hidden=false
@@ -72,7 +72,7 @@ private func buffer(_ id:String)->TextBuffer? {
     return rows[i].text
 }
 
-// MARK: Pacific AI
+// MARK: Nautica AI
 private struct Reply:Decodable {let formulas:[String]?,note:String?,x:[Double]?}
 private func ask() {
     let wish=question.text
@@ -139,7 +139,7 @@ private func pdf(_ title:String,_ day:String)->([UInt8],Bool) {
         let w=680.0,h=500.0
         p.sketch(dimension==2 ? view2.flat(list,w,h,.print):view3.seen(view3.scene(list),w,h,.print),w,h)
     }
-    if !answer.isEmpty && !answerProblem {p.space(4);p.text("Pacific AI: "+answer,10,rgb:0x55585e)}
+    if !answer.isEmpty && !answerProblem {p.space(4);p.text("Nautica AI: "+answer,10,rgb:0x55585e)}
     return (p.file(title:title),p.missing)
 }
 

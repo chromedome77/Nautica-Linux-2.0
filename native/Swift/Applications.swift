@@ -67,8 +67,8 @@ func ownAppItems(_ id:String)->[MenuItem] {
     guard let profile=profiles.first(where:{$0.app.id==id}),!profile.own.isEmpty else {return []}
     let free = !profile.running && !checking
     var rows=[MenuItem]()
-    if profile.own != "copy" {rows.append(MenuItem(profile.own=="both" ? "Copy Again to Pacific-Native":"Copy to Pacific-Native",enabled:free){applicationRequest("copy",id)})}
-    if profile.own != "original" {rows.append(MenuItem("Move Pacific-Native’s Copy to Trash",enabled:free){applicationRequest("drop",id)})}
+    if profile.own != "copy" {rows.append(MenuItem(profile.own=="both" ? "Copy Again to Nautica OS Native":"Copy to Nautica OS Native",enabled:free){applicationRequest("copy",id)})}
+    if profile.own != "original" {rows.append(MenuItem("Move Nautica OS Native’s Copy to Trash",enabled:free){applicationRequest("drop",id)})}
     return rows
 }
 private var mailTool=false,mailing=false
@@ -126,7 +126,9 @@ func receiveApplications() {
     case "badlink":complain("This link can’t be opened. Check its location and file type.")
     case "unopened":complain("This file couldn’t be opened.")
     case "program":complain("This is a program or a script. It isn’t started from Finder.")
-    case "unknown":complain("No app is set up for this kind of file.")
+    case "unknown","fallback":
+        if let row=data.first,row.count>1 {suggestSwift(row[1],opened:status=="fallback")}
+        else {complain("No app is set up for this kind of file.")}
     case "error":complain("The list of apps is unavailable.")
     case "mailed":message="The email is on its way to you."
     case "unmailed":complain(data.first!.count>1 ? data.first![1]:"The email wasn’t sent.")

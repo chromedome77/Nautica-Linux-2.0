@@ -8,7 +8,7 @@ import Glibc
 //   With ⌃ held as well, the picture goes to Native's clipboard instead of a folder. Escape cancels.
 // A new picture waits in the lower right corner for a few seconds. A click opens it in Quick Look.
 
-var captureFolder:String {prefs["captureFolder"] ?? "Screenshots"}
+var captureFolder:String {prefs["captureFolder"] ?? "Desktop"}
 /// The folder that Native's clipboard keeps pictures in.
 private let clipFolder="Clipboard"
 private let encoder=DispatchQueue(label:"Pacific.capture",qos:.utility)
@@ -338,6 +338,7 @@ private func choices()->[(id:String,box:Box)] {
 func drawCapture() {
     if let c=choosing {drawChoosing(c);return}
     if captureBar {drawBar()}
+    if recording && !captureBar {recordControl(Box(width/2-79,30,158,32))}
     if let t=target,t.at>frame_time(),!saving {
         // The timer counts down where the bar was. The picture is taken in a frame without it.
         let left=Int((t.at-frame_time()).rounded(.up))
@@ -440,6 +441,25 @@ private func drawBar() {
     if c.has(pointerX,pointerY) {gpu.paint(c.inset(2),Color(dark ? 0xffffff:0x000000,0.06),6)}
     gpu.text("Capture",c.cx,c.cy,13,glyph,center:true)
     button(c){runBar()}
+    let r=Box(b.right+8,b.y,158,b.h)
+    recordControl(r.right<width ? r:Box(b.cx-79,b.y-48,158,b.h))
+}
+private var recording=false
+func recordingChanged(_ state:String) {
+    recording=state=="started"
+    if state=="saved" {message="Screen recording saved to Desktop."}
+    if state=="failed" {complain("Recording failed. Check disk space and wf-recorder.")}
+    if state=="window" {complain("Record in a Nautica OS Native login session.")}
+    dirty()
+}
+private func recordControl(_ box:Box) {
+    gpu.paint(box,Color(dark ? 0x2a2a2c:0xf6f6f8,0.96),7)
+    gpu.rect(Box(box.x+12,box.cy-6,12,12),0xf03740,recording ? 2:6)
+    gpu.text(recording ? "Stop Recording":"Record Screen",box.cx+8,box.cy,13,ink,center:true)
+    button(box) {
+        if captureBar {_=cancelCapture()}
+        if !sendSetting("front",recording ? "stoprecord;":"record;") {recordingChanged("failed")}
+    }
 }
 private func runBar() {
     let delay=number("captureDelay",0)

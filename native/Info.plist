@@ -7,13 +7,13 @@
 	<key>CFBundleName</key>
 	<string>Pacific-Native</string>
 	<key>CFBundleDisplayName</key>
-	<string>Pacific-Native</string>
+	<string>Nautica OS Native</string>
 	<key>CFBundleExecutable</key>
 	<string>PacificNative</string>
 	<key>CFBundleShortVersionString</key>
 	<string>0.4.0</string>
 	<key>CFBundleVersion</key>
-	<string>31.2</string>
+	<string>31.3</string>
 	<key>CFBundleIconFile</key>
 	<string>portal.png</string>
 	<key>LSUIElement</key>
@@ -81,7 +81,7 @@
 			<key>Identifier</key>
 			<string>care</string>
 			<key>DisplayName</key>
-			<string>Pacific Care</string>
+			<string>Nautica Care</string>
 			<key>Icon</key>
 			<string>care</string>
 		</dict>
@@ -177,7 +177,7 @@
 			<key>Identifier</key>
 			<string>about</string>
 			<key>DisplayName</key>
-			<string>About Pacific OS</string>
+			<string>About Nautica OS</string>
 			<key>Icon</key>
 			<string>about</string>
 		</dict>
@@ -201,7 +201,7 @@
 			<key>Identifier</key>
 			<string>assistant</string>
 			<key>DisplayName</key>
-			<string>Pacific AI</string>
+			<string>Nautica AI</string>
 			<key>Icon</key>
 			<string>assistant</string>
 		</dict>

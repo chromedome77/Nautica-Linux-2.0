@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Pacific AI
-Comment=Ask a local model using Ollama
+Name=Nautica AI
+Comment=Connect an AI account or use a local model
 Exec=/usr/bin/pacific-native assistant
 TryExec=/usr/bin/pacific-native
 Icon=local.pacific.Assistant

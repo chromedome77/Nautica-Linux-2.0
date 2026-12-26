@@ -108,22 +108,22 @@ private func extraSections()->[PrefSection] {
                      prefSwitch("Show Floating Thumbnail",!on("captureNoThumb")){toggle("captureNoThumb")},
                      prefSwitch("Remember Last Selection",!on("captureForget")){toggle("captureForget")},
                      prefToggle("Show a notification after saving","captureNotice")]),
-                ("Pacific-Native",[prefAction("Screenshot tools","Open"){openCaptureBar()},
+                ("Nautica OS Native",[prefAction("Screenshot tools","Open"){openCaptureBar()},
                                    prefAction("Saved pictures","Show in Finder"){navigate(captureFolder)}]),
-                ("Keyboard Shortcuts",[readout("Entire screen","Ctrl + Shift + 3"),readout("Selected portion (Space: a window)","Ctrl + Shift + 4"),
-                                       readout("Screenshot tools","Ctrl + Shift + 5 or Print Screen"),readout("To the clipboard","add Ctrl + ⌘")])]
+                ("Keyboard Shortcuts",[readout("Entire screen","⌘ / Win + Shift + 3"),readout("Selected portion (Space: a window)","⌘ / Win + Shift + 4"),
+                                       readout("Screenshot tools","⌘ / Win + Shift + 5 or Print Screen"),readout("To the clipboard","add Ctrl")])]
     case "games":
         return [("",[prefAction("Steam and other exceptions","Applications…"){settingsPage("apps")}]),("Rendering",[readout("Graphics",String(cString:graphics_card())),readout("Desktop renderer","OpenGL ES · EGL")])]+hostSections()
     case "privacy":
         return hostSections()+[("",[readout("Firewall",""){settingsPage("firewall")},prefSwitch("Show recent files in Finder and Spotlight",!on("hideRecents")){toggle("hideRecents")},
                      readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}])]
     case "users":
-        return hostSections()+[("Sign In",[readout("Session","Pacific-Native"),readout("Login Items",""){settingsPage("login")},readout("Account changes","Host administrator")])]
+        return hostSections()+[("Sign In",[readout("Session","Nautica OS Native"),readout("Login Items",""){settingsPage("login")},readout("Account changes","Host administrator")])]
     case "keyboard":
         return [("",[scalar("Key repeat rate","keyRate",25,5,60," /s"),scalar("Delay until repeat","keyDelay",600,150,1000," ms"),
                      prefAction("Repeat settings","Use System Defaults"){prefs["keyRate"]=nil;prefs["keyDelay"]=nil;configureInput()}]),
                 ("Input",[readout("Keyboard layout","System (Wayland)"),readout("Shortcuts","Control or Command")]),
-                ("Shortcuts",[readout("Spotlight","Ctrl + Space"),readout("Search","Ctrl + F"),readout("Minimize","Ctrl + M"),readout("Close","Ctrl + W"),readout("Screenshots","Ctrl + Shift + 5 or Print Screen"){settingsPage("screenshots")}])]
+                ("Shortcuts",[readout("Spotlight","Ctrl + Space"),readout("Search","Ctrl + F"),readout("Minimize","Ctrl + M"),readout("Close","Ctrl + W"),readout("Screenshots","⌘ / Win + Shift + 5 or Print Screen"){settingsPage("screenshots")}])]
     case "mouse":
         return [("Buttons",[prefToggle("Swap left and right buttons","leftHanded"),scalar("Double-click interval","clickDelay",460,200,800," ms")]),
                 ("Scrolling",[prefToggle("Natural scrolling","naturalScroll")]),("Pointer",[readout("Tracking and acceleration","Wayland compositor")])]
@@ -176,8 +176,8 @@ private let descriptions=[
     "bluetooth":"Connect to devices paired with this computer.","sound":"Choose sound effects and devices. Mute the output to silence everything.",
     "accessibility":"Adjust the display, motion, and input controls.","screenshots":"Capture the Native session and save a PNG in Finder.",
     "games":"Check the graphics driver and installed gaming tools.","privacy":"Control recent files and review app access.","ai":"Ask about this computer, its security and its programs.","windows":"Programs for Windows, each in a sealed folder of its own.",
-    "users":"Review local accounts and manage your login items.","keyboard":"Adjust how keys repeat in Pacific-Native.",
-    "mouse":"Change clicking and scrolling in Pacific-Native.","update":"Updates install themselves and are used after the next login.",
+    "users":"Review local accounts and manage your login items.","keyboard":"Adjust how keys repeat in Nautica OS Native.",
+    "mouse":"Change clicking and scrolling in Nautica OS Native.","update":"Updates install themselves and are used after the next login.",
     "login":"Select Native apps to open when this session starts.","apps":"Allow an app once. Each launch asks for confirmation.",
     "extensions":"Small helpers for the menu bar. Each one runs in a protected area of its own.","datetime":"Review the system clock and customize its display.",
     "sharing":"Finder shows the folders of Pacific-Hybrid like those of another computer.","language":"Choose calendar and measurement formats.","energy":"Manage power use and choose when the screen locks."

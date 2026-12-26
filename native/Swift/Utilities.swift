@@ -71,7 +71,7 @@ func healthCheck() {
     checkTime=String(cString:clock_text("%H:%M:%S"))
 }
 func careWindow(_ b:Box) {
-    gpu.text("Pacific Care",b.cx,b.y+24,15,ink,true,center:true)
+    gpu.text("Nautica Care",b.cx,b.y+24,15,ink,true,center:true)
     let passed=diagnostics.filter{$0.1}.count
     gpu.icon("care",b.x+58,b.y+83,58)
     gpu.text("\(passed) of \(diagnostics.count) desktop checks passed",b.x+107,b.y+73,17,ink,true)

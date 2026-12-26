@@ -1,13 +1,17 @@
 #!/bin/bash
-# Copies both Pacific projects to PRIVATE repositories in your GitHub account: a copy outside this computer.
+# Copies active Nautica OS projects to PRIVATE repositories in your GitHub account: a copy outside this computer.
 # Work that is in no commit yet goes along, on a branch of its own. The projects themselves are not changed.
 # backup.sh [FOLDER=REPOSITORY …]
 shopt -s inherit_errexit; here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
-projects=("$@"); [[ $# -gt 0 ]] || projects=("$here=pacific-native" "$HOME/Desktop/PacificKit=pacific")
+projects=("$@")
+if [[ $# == 0 ]]; then
+    root=${NAUTICA_WORKSPACE:-$HOME/Projects/NauticaOS}
+    projects=("$root/Native=nautica-os-native" "$root/Setup=nautica-os-setup" "$root/Desktop=nautica-os")
+fi
 say() { echo "  $*"; }
 conf=${GH_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/gh}; mkdir -p "$conf" 2> /dev/null
 [[ -w $conf ]] || { say "This terminal belongs to the Claude app and can't keep a GitHub sign-in."; say "Please double-click “Back Up Pacific” on the desktop. Nothing was uploaded."; exit 1; }
-echo; say "Back up Pacific to GitHub"; echo
+echo; say "Back up Nautica OS to GitHub"; echo
 for p in "${projects[@]}"; do say "${p%=*}"; say "    to your private repository “${p##*=}”"; done
 echo; say "Before that, everything is searched for passwords, keys and personal details. If there is one, nothing is sent."
 say "Only you can see them, and people that you invite. A public repository is refused."
@@ -26,9 +30,13 @@ snapshot() {
     if [[ $tree == "$(git rev-parse 'HEAD^{tree}')" ]]; then git rev-parse HEAD; else git commit-tree "$tree" -p HEAD -m "Work in progress on $(date +%F)"; fi
 }
 backup() { # FOLDER REPOSITORY
-    local repo=$owner/$2 url branch head all private
+    local repo=$owner/$2 url branch head all private snapshot_ref
     cd "$1" || return 1; url=https://github.com/$repo.git
     branch=$(git symbolic-ref --short HEAD) || { say "This project is on no branch."; return 1; }
+    case "$2" in
+        nautica-os-native) branch=native-0.4 ;;
+        nautica-os|nautica-os-setup) branch=main ;;
+    esac
     # Exactly what was searched is sent, even if someone commits in the meantime.
     head=$(git rev-parse HEAD) && all=$(snapshot) || return 1
     say "Looking for passwords, keys and personal details, in older versions too …"
@@ -36,19 +44,19 @@ backup() { # FOLDER REPOSITORY
     if private=$(gh repo view "$repo" --json isPrivate --jq .isPrivate 2> /dev/null); then
         [[ $private == true ]] || { say "$repo is public. Nothing was uploaded."; return 1; }
     else
-        gh repo create "$repo" --private --description "Pacific (private)" || return 1
+        say "Cannot verify the private repository $repo. Check access and try again."; return 1
     fi
     push() { git -c credential.helper= -c credential.helper='!gh auth git-credential' push "$@"; }
-    push "$url" "$head:refs/heads/$branch" --follow-tags || return 1
+    push "$url" "$head:refs/heads/$branch" || return 1
     if [[ $all != "$head" ]]; then
-        # The backup branch only ever holds the latest unfinished work, so it may be replaced.
-        push --force "$url" "$all:refs/heads/backup" || return 1
-        say "Unfinished work is on the branch “backup”: $(git diff --name-only "$head" "$all" | wc -l) files."
+        snapshot_ref=work-in-progress/${all:0:12}
+        push "$url" "$all:refs/heads/$snapshot_ref" || return 1
+        say "Unfinished work is on $snapshot_ref."
     fi
     [[ $(git -c credential.helper= -c credential.helper='!gh auth git-credential' ls-remote "$url" "refs/heads/$branch" | cut -f1) == "$head" ]] || { say "GitHub has something else than this computer."; return 1; }
     say "Safe: https://github.com/$repo, branch $branch"
 }
 bad=0
 for p in "${projects[@]}"; do say "── ${p##*=}"; (backup "${p%=*}" "${p##*=}") || { bad=1; say "NOT backed up: ${p%=*}"; }; echo; done
-[[ $bad == 0 ]] && say "Finished. Both projects are on GitHub now, exactly as on this computer." || say "Not everything is backed up. You can start this again."
+[[ $bad == 0 ]] && say "Finished. The projects are on GitHub now, exactly as on this computer." || say "Not everything is backed up. You can start this again."
 exit $bad

@@ -49,7 +49,7 @@ actual["files.Icon Size"]=finder.sizeSlider
 let pictures=PicturesLayout(recordWindow("pictures"))
 for i in 0..<4 {actual["pictures.row\(i)"]=pictures.row(i)}
 let about=AboutLayout(recordWindow("about"))
-actual["about.Pacific OS"]=about.title
+actual["about.Nautica OS"]=about.title
 actual["about.System details"]=about.details
 for (i,name) in ["Processor","Graphics","Memory","Operating system","Display"].enumerated() {
     actual["about."+name]=about.key(i)

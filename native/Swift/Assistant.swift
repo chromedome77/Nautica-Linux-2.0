@@ -3,28 +3,32 @@ import FoundationEssentials
 import Glibc
 
 /// The local models, and the two services that answer online. Those need their own program and a sign-in, which Pacific never touches.
-private let models=[("mimo-v2.6:9b","MiMo 9B"),("gpt-oss:20b","GPT-OSS 20B"),("qwen3.6:35b","Qwen 3.6 35B"),("gemma4:12b","Gemma 4 12B"),("bonsai-2:27b","Bonsai 2 27B"),("qwen3.8:27b","Qwen 3.8 27B"),("qwen3.5:2b","Qwen 3.5 2B"),
-                    ("claude","Claude"),("codex","Codex")]
-private func isOnline(_ i:Int)->Bool {i>=models.count-2}
+let models=[("none","Choose AI…"),("mimo-v2.6:9b","MiMo 9B"),("gpt-oss:20b","GPT-OSS 20B"),("qwen3.6:35b","Qwen 3.6 35B"),("gemma4:12b","Gemma 4 12B"),("bonsai-2:27b","Bonsai 2 27B"),("qwen3.8:27b","Qwen 3.8 27B"),("qwen3.5:2b","Qwen 3.5 2B"),
+                    ("lmstudio","LM Studio"),("workflow","Workflow"),("claude","Claude"),("codex","Codex")]
+private func isOnline(_ i:Int)->Bool {i>=models.count-3}
 let answererIDs=models.map{$0.0}
 var answererID:String {models[model].0}
-var answererList:[(id:String,name:String)] {installedModels.map{(models[$0].0,models[$0].1+(isOnline($0) ? "  ·  online":""))}}
-private var installedModels:[Int] {
+var answererList:[(id:String,name:String)] {[("none","Choose AI…")]+installedModels.map{(models[$0].0,models[$0].1+(isOnline($0) ? "  ·  online":""))}}
+var installedModels:[Int] {
     let local=(prefs["installedModels"] ?? "").split(separator:",").map(String.init)
     return models.indices.filter{local.contains(models[$0].0)}
 }
-private var writingModel=1,rate=0
-/// The chosen one while it is installed, otherwise Claude, Codex, or the first local model.
-private var model:Int {
-    let choices=installedModels
-    return choices.first{models[$0].0==prefs["aiModel"]} ?? choices.first(where:isOnline) ?? choices.first ?? 0
+private var rate=0
+private var model:Int {installedModels.first{models[$0].0==prefs["aiModel"]} ?? 0}
+var providerDetail:String {
+    switch answererID {
+    case "none":return "Choose a provider below"
+    case "workflow":return "Configured server"
+    case "claude","codex":return "Online with fallback for chat"
+    case "lmstudio":return "Local server on port 1234"
+    default:return "Local Ollama"
+    }
 }
-/// The local model that answers when neither Claude nor Codex can be reached.
-var backupName:String? {isOnline(model) ? installedModels.first{!isOnline($0)}.map{models[$0].1} ?? "No local model":nil}
 func modelName(_ id:String)->String {models.first{$0.0==id}?.1 ?? id}
-func setupAssistant() {
-    let local=installedModels.filter{!isOnline($0)}
-    if !local.contains(writingModel) {writingModel=local.first ?? 0}
+func reviewDraft(_ text:String) {
+    if busy || !draft.isEmpty {complain("Finish the current message first or choose Copy Request.");return}
+    overlay="";openPage("assistant");draft=text;dirty()
+    if model==0 {connectAI()}
 }
 func closeAssistant() {
     clearChat()
@@ -44,12 +48,13 @@ private struct Suggestion {
 private var suggestion:Suggestion?
 private var reviewOffset=0,reviewLimit=0,writingRequest=false
 func modelItems()->[MenuItem] {
-    installedModels.flatMap { i in
+    let choices:[MenuItem]=installedModels.flatMap { i -> [MenuItem] in
         let item=MenuItem(models[i].1,isOnline(i) ? "Online":"",enabled:!busy,checked:i==model){
             if model != i {prefs["aiModel"]=models[i].0;conversation+=1;chatError="";rate=0;answeredBy=""}
         }
         return isOnline(i) && !isOnline(i-1) && installedModels.first != i ? [.divider,item]:[item]
     }
+    return choices+[.divider,MenuItem("Set Up AI…"){connectAI()}]
 }
 func writingItems()->[MenuItem] {
     var items=writingTools.map { task,title in
@@ -59,15 +64,15 @@ func writingItems()->[MenuItem] {
             reviewOffset=0;overlay="writing"
         }
     }
-    items += [.divider,MenuItem("Open Pacific AI"){openPage("assistant")}]
+    items += [.divider,MenuItem("Open Nautica AI"){openPage("assistant")}]
     return items
 }
-private func send(_ input:String,task:String)->String {
+private func send(_ input:String,task:String,testing:Int?=nil)->String {
     guard !busy else {return "Wait for the current reply."}
     guard input.contains(where:{!$0.isWhitespace}) else {return "Enter some text first."}
     generation+=1
-    let choice=task=="chat" || task=="graph" ? model:writingModel
-    guard installedModels.contains(choice) else {return "Nothing that can answer is installed. A local model needs Ollama."}
+    let choice=testing ?? (task=="facts" ? (installedModels.first ?? 1):model)
+    guard choice != 0 else {connectAI();return "Select an AI provider in Settings › Nautica AI."}
     let request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && task=="chat",keep:aiRemembers && task=="chat")
     guard input.utf8.count<=3500,let data=try? JSONEncoder().encode(request),data.count<4096 else {
         return "Passage too long. Use a shorter selection (up to 3,500 UTF-8 bytes)."
@@ -109,7 +114,7 @@ func receiveAssistant() {
     if writingRequest {suggestion?.result=reply.text;reviewOffset=0}
     else {
         rate=reply.rate
-        transcript.append((showingFacts ? "What Pacific AI sees of this computer":modelName(reply.by),reply.text));chatError=""
+        transcript.append((showingFacts ? "What Nautica AI sees of this computer":modelName(reply.by),reply.text));chatError=""
         answeredBy=showingFacts ? "":reply.by
         if aiRemembers && !showingFacts {_=sendSetting("knowledge","show;")}
         // The facts are read from their beginning, an answer from its end.
@@ -122,7 +127,7 @@ private func clearChat() {
 }
 private var showingFacts=false,fromStart=false
 func newConversation() {if !busy {clearChat()}}
-/// Opens Pacific AI with a question and sends it, from anywhere on the desktop.
+/// Opens Nautica AI with a question and sends it, from anywhere on the desktop.
 func askAI(_ question:String) {
     overlay="";clearInput()
     openPage("assistant")
@@ -144,7 +149,7 @@ private func submitChat() {
 /// Text that was dropped goes to the end of the message, which is not sent by itself.
 func assistantTake(_ text:String) {
     let more=(draft.isEmpty || draft.last?.isWhitespace==true ? "":"\n")+text
-    if draft.utf8.count+more.utf8.count<=3500 {draft+=more} else {complain("This is too long for one message to Pacific AI.")}
+    if draft.utf8.count+more.utf8.count<=3500 {draft+=more} else {complain("This is too long for one message to Nautica AI.")}
     dirty()
 }
 func assistantShortcut(_ key:Int32) {
@@ -170,7 +175,7 @@ func scrollAssistant(_ step:Int) {
     dirty()
 }
 
-private func wrap(_ text:String,_ width:Int)->[String] {
+func assistantWrap(_ text:String,_ width:Int)->[String] {
     var lines=[String](),line="",word="",widthUsed=0,wordWidth=0
     func flushWord() {
         if widthUsed+wordWidth>width && !line.isEmpty {lines.append(line);line="";widthUsed=0}
@@ -188,14 +193,19 @@ private func wrap(_ text:String,_ width:Int)->[String] {
 }
 func assistantWindow(_ b:Box) {
     gpu.icon("assistant",b.cx-46,b.y+22,23)
-    gpu.text("Pacific AI",b.cx+12,b.y+22,14,ink,true,center:true)
+    gpu.text("Nautica AI",b.cx+12,b.y+22,14,ink,true,center:true)
     smallButton(Box(b.right-106,b.y+9,92,26),"New Chat",enabled:!busy){clearChat()}
     smallButton(Box(b.right-206,b.y+9,92,26),"Settings…"){settingsPage("ai")}
     let body=b.child(0,44,b.w,b.h-181)
     gpu.paint(body,colors.pane)
     gpu.rect(body.child(0,0,b.w,1),stroke)
     gpu.rect(body.child(0,body.h-1,b.w,1),stroke)
-    if transcript.isEmpty {
+    if model==0 && !showingFacts {
+        gpu.icon("assistant",body.cx,body.cy-68,54)
+        gpu.text("Choose how Nautica AI answers",body.cx,body.cy-16,19,ink,true,center:true)
+        gpu.text("Claude, Codex, Ollama, LM Studio or your own workflow",body.cx,body.cy+14,13,muted,center:true)
+        smallButton(Box(body.cx-84,body.cy+39,168,30),"Set Up AI…",primary:true){connectAI()}
+    } else if transcript.isEmpty {
         gpu.icon("assistant",body.cx,body.cy-104,58)
         gpu.text("How can I help?",body.cx,body.cy-52,20,ink,true,center:true)
         gpu.text(aiFacts ? "Ask about this computer, or anything else.":"Ask a question or paste text from a Native app.",body.cx,body.cy-24,13,muted,center:true)
@@ -209,7 +219,7 @@ func assistantWindow(_ b:Box) {
         for (role,value) in transcript {
             last=lines.count
             lines.append((role,true))
-            lines+=wrap(value,b.w-56).map{($0,false)}
+            lines+=assistantWrap(value,b.w-56).map{($0,false)}
             lines.append(("",false))
         }
         let visible=max(1,(body.h-15)/19)
@@ -229,20 +239,20 @@ func assistantWindow(_ b:Box) {
     let detail=other ? (answeredBy=="claude" || answeredBy=="codex" ? name+" couldn’t answer, so \(modelName(answeredBy)) did":"Claude and Codex couldn’t be reached  ·  Answered on this computer"+(rate>0 ? "  ·  \(rate) tokens/s":""))
         :isOnline(model) ? name+"  ·  "+(aiFacts ? "The question and facts go online, without account names and addresses":"The question goes online")
         :"Answered on this computer"+(rate>0 ? "  ·  \(rate) tokens/s":"")+"  ·  Conversations are "+memory
-    let status=busy ? (showingFacts ? "Reading the facts…":"Waiting for "+name+"…"):chatError.isEmpty ? detail:chatError
+    let status=model==0 ? "Choose a provider before sending. Your draft stays here.":busy ? (showingFacts ? "Reading the facts…":"Waiting for "+name+"…"):chatError.isEmpty ? detail:chatError
     gpu.text(gpu.fitted(status,b.w-42,12),b.x+20,body.bottom+15,12,muted)
     let input=Box(b.x+17,b.bottom-109,b.w-34,58)
     card(input,10,colors.pane.rgb,page=="assistant" ? tint:stroke)
     button(input){}
-    if draft.isEmpty {gpu.text("Message Pacific AI",input.x+12,input.y+18,13,muted)}
+    if draft.isEmpty {gpu.text("Message Nautica AI",input.x+12,input.y+18,13,muted)}
     else {
-        let rows=wrap(draft,input.w-28)
+        let rows=assistantWrap(draft,input.w-28)
         for (i,line) in rows.suffix(2).enumerated() {gpu.text(line,input.x+12,input.y+18+19*i,13,ink)}
     }
     let pick=Box(b.x+18,b.bottom-40,145,27)
     smallButton(pick,models[model].1+"   ↓",enabled:!busy){popup("assistantModel",pick.x,pick.y-(modelItems().reduce(0){$0+$1.height}+10))}
     smallButton(Box(b.right-210,pick.y,111,27),"Copy Reply",enabled:transcript.last?.0 != "You" && !transcript.isEmpty){assistantShortcut(99)}
-    smallButton(Box(b.right-90,pick.y,73,27),"Send",enabled:!busy && !draft.isEmpty,primary:true){submitChat()}
+    smallButton(Box(b.right-90,pick.y,73,27),"Send",enabled:model != 0 && !busy && !draft.isEmpty,primary:model != 0){submitChat()}
 }
 
 func writingReview() {
@@ -252,12 +262,11 @@ func writingReview() {
     sheet(b)
     gpu.icon("assistant",b.x+33,b.y+30,29)
     gpu.text(edit.title,b.x+56,b.y+30,16,ink,true)
-    smallButton(Box(b.right-164,b.y+16,145,28),models[writingModel].1+"   ›",enabled:!busy && edit.result.isEmpty && installedModels.count>1){
-        let options=installedModels.filter{!isOnline($0)}
-        if let i=options.firstIndex(of:writingModel) {writingModel=options[(i+1)%options.count]}
+    smallButton(Box(b.right-164,b.y+16,145,28),models[model].1+"   ›",enabled:!busy && edit.result.isEmpty){
+        connectAI()
     }
     let half=(b.w-52)/2,visible=max(1,(b.h-184)/19)
-    let columns=[wrap(edit.original,half-25),wrap(edit.result,half-25)]
+    let columns=[assistantWrap(edit.original,half-25),assistantWrap(edit.result,half-25)]
     reviewLimit=max(0,max(columns[0].count,columns[1].count)-visible)
     reviewOffset=min(reviewLimit,reviewOffset)
     for i in 0...1 {
@@ -266,16 +275,26 @@ func writingReview() {
         card(r,9,colors.pane.rgb,stroke)
         let start=min(reviewOffset,max(0,columns[i].count-visible))
         for (n,line) in columns[i].dropFirst(start).prefix(visible).enumerated() {gpu.text(line,r.x+12,r.y+19+n*19,13,ink)}
-        if i==1 && edit.result.isEmpty {gpu.text(busy ? "Waiting for Ollama…":"Review the result here",r.cx,r.cy,13,muted,center:true)}
+        if i==1 && edit.result.isEmpty {gpu.text(busy ? "Waiting for "+answererName+"…":"Review the result here",r.cx,r.cy,13,muted,center:true)}
     }
-    let info=edit.error.isEmpty ? (edit.result.isEmpty ? "Only the selected text goes to local Ollama.":"Review before replacing. Undo is available.") : edit.error
+    let info=edit.error.isEmpty ? (edit.result.isEmpty ? (model==0 ? "Set up AI to review this selection.":"Only the selection goes to "+answererName+(isOnline(model) ? " (online).":" (local).")):"Review before replacing. Undo is available.") : edit.error
     gpu.text(gpu.fitted(info,b.w-40,12),b.x+20,b.bottom-59,12,muted)
     smallButton(Box(b.right-219,b.bottom-42,88,28),"Cancel"){suggestion=nil;overlay=""}
-    smallButton(Box(b.right-121,b.bottom-42,101,28),edit.result.isEmpty ? "Generate":"Replace",enabled:!busy && edit.current,primary:true){
+    smallButton(Box(b.right-121,b.bottom-42,101,28),edit.result.isEmpty ? (model==0 ? "Set Up AI…":isOnline(model) ? "Send Online":"Generate"):"Replace",enabled:!busy && edit.current,primary:true){
         guard edit.current else {return}
-        if edit.result.isEmpty {suggestion?.error=send(edit.original,task:edit.task);return}
+        if model==0 && edit.result.isEmpty {connectAI();return}
+        if edit.result.isEmpty {suggestion?.error=send(edit.original,task:(isOnline(model) ? "review-":"")+edit.task);return}
         guard edit.owner.buffer.replaceSelection(edit.result) else {suggestion?.error="The result exceeds the document size limit.";return}
         edit.owner.reveal=true;suggestion=nil;overlay=""
     }
 }
 func closeWriting() {suggestion=nil;overlay=""}
+
+func testProvider(_ index:Int,_ done:@escaping (String)->Void) {
+    let message=send("Reply only with Ready.",task:"test",testing:index)
+    if message.isEmpty {writingRequest=false;taker={_,error in done(error)}} else {done(message)}
+}
+func assignProvider(_ id:String) {
+    if !installedModels.contains(where:{models[$0].0==id}) {prefs["installedModels"]=(prefs["installedModels"] ?? "")+","+id}
+    prefs["aiModel"]=id;conversation+=1;answeredBy="";chatError="";rate=0
+}

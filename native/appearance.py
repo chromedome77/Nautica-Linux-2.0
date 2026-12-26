@@ -9,8 +9,8 @@ import re
 import stat
 import subprocess
 
-BUILTINS = {"LumenOS-Wallpaper-Light.png":"Pacific OS Light",
-            "LumenOS-Wallpaper-Dark.png":"Pacific OS Dark", "Pacific.png":"Pacific OS Coast"}
+BUILTINS = {"LumenOS-Wallpaper-Light.png":"Nautica OS Light",
+            "LumenOS-Wallpaper-Dark.png":"Nautica OS Dark", "Pacific.png":"Nautica OS Coast"}
 
 
 def label(text):
@@ -29,7 +29,7 @@ def settings(home):
 
 def art(home, assets, chosen):
     for name, title in BUILTINS.items():
-        yield assets/name, title, "Pacific OS"
+        yield assets/name, title, "Nautica OS"
     root = home/"Pictures"/"Wallpapers"
     if chosen and chosen.is_file() and chosen.name not in BUILTINS:
         yield chosen, re.sub('[-_]+',' ',chosen.stem).title(), chosen.parent.name

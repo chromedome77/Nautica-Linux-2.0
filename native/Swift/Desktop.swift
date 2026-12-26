@@ -254,6 +254,7 @@ func drawOverlay() {
     switch current {
     case "writingTools":drawMenu(current,writingItems());return
     case "assistantModel":drawMenu(current,modelItems());return
+    case "aiSetup":drawAISetup();return
     case "writing":writingReview();return
     case "nightShift":nightShiftSheet();return
     case "notificationChoice":notificationChoices();return
@@ -288,7 +289,7 @@ func drawOverlay() {
     if let items=windowlessMenu(current) {drawMenu(current,items,minimum:200);return}
     var rows:[String]
     switch current {
-    case "system": rows=["About This Computer","-","System Settings…","App Store…","-","Recent Items","-","Ask Pacific AI…","Force Quit…","-","Sleep","Restart…","Shut Down…","-","Lock Screen","Log Out "+user+"…"]
+    case "system": rows=["About This Computer","-","System Settings…","App Store…","-","Recent Items","-","Ask Nautica AI…","Force Quit…","-","Sleep","Restart…","Shut Down…","-","Lock Screen","Log Out "+user+"…"]
     case "File" where !isEditor(page) && frontID != "files":rows=["Close"]
     case "File": rows=isEditor(page) ? ["New","Open…","-","Close","Save","Save As…"]:["New Finder Window","New Folder","New Tab","New Document","-","Open","Get Info","Rename…","Duplicate","Quick Look","-","Add to Sidebar","-","Move to Trash","Empty Trash…","-","Close Tab","Close Window"]
     case "item":drawMenu(current,fileMenu(chosenItem,contextFolder),minimum:chosenItem.isEmpty ? 201:204);return
@@ -315,7 +316,7 @@ func drawOverlay() {
     case "Window": rows=["Minimize","Zoom","Show All Windows","-","Bring All to Front"]+(menuWindows().isEmpty ? []:["-"])+menuWindows().map(windowTitle)
     case "Format":drawMenu(current,editor.formatItems(),minimum:190);return
     case "editorOptions":drawMenu(current,editor.modeItems(),minimum:160);return
-    case "Help": rows=["Ask Pacific AI…","Check Desktop…","-","About This Computer","System Settings…"]
+    case "Help": rows=["Ask Nautica AI…","Check Desktop…","-","About This Computer","System Settings…"]
     case "desktop":drawMenu(current,desktopMenu(),minimum:206);return
     case "collections":rows=["All Collections"]+artwork.reduce(into:[String]()){if !$0.contains($1.group){$0.append($1.group)}}
     default: rows=[]
@@ -368,7 +369,7 @@ func activateMenu(_ menu:String,_ label:String) {
     case "Non-Native Apps" where menu=="Go":navigate(outsideFolder)
     case "System Settings…":openPage("settings")
     case "Lock Screen":lockScreen()
-    case "Ask Pacific AI…":openPage("assistant")
+    case "Ask Nautica AI…":openPage("assistant")
     case "Check Desktop…":checkDesktop()
     case "Change Wallpaper…":settingsPage("wallpaper")
     case "Desktop & Dock Settings…":settingsPage("dock")

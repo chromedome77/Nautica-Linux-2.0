@@ -121,7 +121,8 @@ func postNotice(_ title:String,_ text:String,_ route:String,quiet:Bool=false,wai
 }
 private func openNotice(_ n:Notice) {
     dismissBanner()
-    if n.route.hasPrefix("ask:") {askAI(String(n.route.dropFirst(4)))}
+    if n.route.hasPrefix("build:") {draftViewer(String(n.route.dropFirst(6)))}
+    else if n.route.hasPrefix("ask:") {askAI(String(n.route.dropFirst(4)))}
     else if n.route.hasPrefix("settings:") {settingsPage(String(n.route.dropFirst(9)))}
     else {openPage(n.route)}
 }

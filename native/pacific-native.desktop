@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Pacific-Native
-Comment=Open the GTK-free Pacific session in a window
+Name=Nautica OS Native
+Comment=Open the Nautica OS Native session in a window
 Exec=/usr/bin/pacific-native window
 TryExec=/usr/bin/pacific-native
 Icon=local.pacific.Native

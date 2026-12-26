@@ -17,7 +17,7 @@ func runTool(_ name:String,_ r:Box) {
     case "Search":focusField="files";query="";scroll=0
     case "Quick Look":if canPreview(selectedItem) {quickLook(selectedItem)}
     case "Share":if !selectedItem.isEmpty {popup("share",r.x,r.bottom)}
-    case "Edit Tags":if isOther(selectedItem) {complain("Tags belong to files in Pacific-Native. Copy the file first.")} else if !selectedItem.isEmpty {popup("tags",r.x,r.bottom)}
+    case "Edit Tags":if isOther(selectedItem) {complain("Tags belong to files in Nautica OS Native. Copy the file first.")} else if !selectedItem.isEmpty {popup("tags",r.x,r.bottom)}
     case "Preview":showPreview.toggle()
     case "AirDrop":openWidget(.airdrop,r.x)
     case "Space","Flexible Space":break

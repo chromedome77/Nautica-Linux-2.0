@@ -29,6 +29,7 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from safety import audit
+from screen_recorder import Recorder
 
 MOST = 200                  # the most room that a Dock may ask for
 ANSWER = .4                 # seconds that the helper has for its answer
@@ -73,6 +74,7 @@ class Controller:
         self.pipe, self.layers, self.rules = pipe(seat), panes(seat), seat/"labwc/rc.xml"
         self.place = self.helper = None
         self.count = 0
+        self.recorder = Recorder()
 
     def open(self, place):
         self.place = place
@@ -144,6 +146,11 @@ class Controller:
     def close(self):
         """Also called after a request that makes no sense. The key must go on working."""
 
+        self.recorder.stop()
+
+    def timeout(self):
+        return 0.5 if self.recorder.process else None
+
     def frame(self, name, delay):
         # The client selects one built-in name. Only the login server can reload its private rc.xml.
         pid = os.getenv("LABWC_PID", "")
@@ -167,9 +174,22 @@ class Controller:
             os.close(fd)
 
     def handle(self, packet, stopped):
-        if stopped() or not self.rules.is_file():
+        if stopped():
             return None
         requests = packet.split(b";")
+        def state(value):
+            return f"record\t{value}\t{time.monotonic_ns()}\n"
+        for word in requests:
+            if word==b"record":
+                if os.getenv("PACIFIC_NATIVE_SEAT")!="1" or not self.rules.is_file():
+                    return state("window")
+                return state(self.recorder.start())
+            if word==b"stoprecord":
+                return state(self.recorder.stop())
+        if self.recorder.process and self.recorder.process.poll() is not None:
+            return state(self.recorder.stop())
+        if not self.rules.is_file():
+            return None
         # Several may have come together. The last one counts.
         places = [r for r in requests if PANES.fullmatch(r)]
         if places:

@@ -1,6 +1,6 @@
-# Pacific OS: how it is built, and where it is going
+# Nautica OS architecture and plans
 
-State of 25 December 2026, Pacific-Native 0.4.0-19. Marks: ● works · ◐ in part or only tried in a virtual machine · ○ planned.
+[Current architecture](nautica-os.svg) · Native source 0.4.0-31.3, 26 December 2026. The detailed roadmap below records earlier milestones. Marks: ● works · ◐ in part or only tried in a virtual machine · ○ planned.
 
 ## 1. Today, on Arch Linux
 
@@ -37,7 +37,7 @@ flowchart TB
 
 | Part | Source |
 | --- | --- |
-| Desktop, services, patch of the window server | this repository, branch `clipboard` |
+| Desktop, services, patch of the window server | this repository, branch `native-0.4` |
 | Shared Swift controls, geometry and models | `native/Kit` |
 | Login screen, earlier desktop (Hybrid), test tools, list of changes | repository `pacific` |
 | Parts that replace NetworkManager and BlueZ | this repository, branch `bridges` |

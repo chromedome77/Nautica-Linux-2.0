@@ -355,7 +355,10 @@ class Controller:
 
     def openers(self, name, prefer=None):
         """The apps for this kind of file, the usual one first. prefer makes one of them the usual one, in Hybrid too."""
-        args = [interpreter(),"-I","-B",str(HERE/"shared_apps.py"),"openers",str(self.find(name)),*([prefer] if prefer else [])]
+        return self.handlers(self.find(name), prefer)
+
+    def handlers(self,path,prefer=None):
+        args = [interpreter(),"-I","-B",str(HERE/"shared_apps.py"),"openers",str(path),*([prefer] if prefer else [])]
         env = {k:os.environ[k] for k in ("LANG","XDG_RUNTIME_DIR","XDG_DATA_DIRS") if k in os.environ}
         trusted(shared_apps.SHELL+"/pacificshell/apps.py",False)
         answer = json.loads(output(args,timeout=5,env={**env,"HOME":str(self.home),"PATH":shared_apps.search(self.home),
@@ -435,13 +438,20 @@ class Controller:
         if document and kind not in ("image/png","image/jpeg","image/gif","image/webp","application/pdf",
                                      "text/plain","text/markdown","text/csv","application/json"):
             return "badlink"
+        try:
+            choices = self.handlers(path)
+        except (OSError,ValueError,KeyError,subprocess.SubprocessError):
+            choices = []   # Hybrid is optional on a standalone Native installation.
+        if choices:
+            self.spawn([gio,"launch",choices[0]["file"],str(path)],env,"/")
+            return "refresh" if any(a.get("swift") for a in choices) else "fallback\t"+kind
         first = ask("mime",kind).partition("\n")[0]
         if not first.startswith("Default application for "):
-            return "unknown"
+            return "unknown\t"+kind
         if first.rpartition(": ")[2].strip() in RUNNERS:
             return "program"
         self.spawn([gio,"open",str(path)],env,"/")
-        return "refresh"
+        return "fallback\t"+kind
 
     def mailer(self):
         """The person's own command mailme, which was emailme at first. It zips, and knows the address and the password; Native only names files."""

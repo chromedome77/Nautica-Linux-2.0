@@ -160,7 +160,7 @@ func nightShiftSheet() {
     sheet(b);button(b){}
     gpu.text("Night Shift",b.x+20,b.y+24,16,ink,true)
     let group=SettingsGroup(b.child(16,47,b.w-32,112),2,pitch:51);group.draw()
-    option(group.row(0),"Use warmer colors in Pacific-Native",on("night")){toggle("night")}
+    option(group.row(0),"Use warmer colors in Nautica OS Native",on("night")){toggle("night")}
     let row=group.row(1),rail=row.child(145,14,row.w-162,24)
     gpu.text("Color temperature",row.x+13,row.cy,13,ink)
     let value=Int(prefs["warmth"] ?? "") ?? 75

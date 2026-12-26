@@ -33,8 +33,8 @@ class Links(unittest.TestCase):
             self.controller.next_launch=0
             replies=[subprocess.CompletedProcess([],0,"standard::content-type: image/png"),
                      subprocess.CompletedProcess([],0,"Default application for image/png: Pictures.desktop")]
-            with patch.object(app_service.subprocess,"run",side_effect=replies):
-                self.assertEqual(self.controller.link(link),"refresh")
+            with patch.object(app_service.subprocess,"run",side_effect=replies), patch.object(self.controller,"handlers",return_value=[]):
+                self.assertEqual(self.controller.link(link),"fallback\timage/png")
             args,env,_=self.spawn.call_args.args
             self.assertEqual(args,["/usr/bin/gio","open",str(self.file)])
             self.assertEqual(env["WAYLAND_DISPLAY"],"/test/display")

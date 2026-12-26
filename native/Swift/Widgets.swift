@@ -84,7 +84,7 @@ struct WidgetSurface {
     }
     func displayControls() {
         type("Display",29,44,25,.bold)
-        type(sample ? "Apple XDR Display (P3-1600 nits)":"Pacific-Native (\(width*gpu.scale) × \(height*gpu.scale))",29,73,22,.regular,dim)
+        type(sample ? "Apple XDR Display (P3-1600 nits)":"Nautica OS Native (\(width*gpu.scale) × \(height*gpu.scale))",29,73,22,.regular,dim)
         gpu.icon("pk-forward",layout.x(553),layout.y(53),size(33),dim)
         button(layout.rect(12,8,570,87)){settingsPage("displays")}
         let level=sample ? previewLevel:10*(Int(prefs["brightness"] ?? "") ?? 100)

@@ -31,7 +31,7 @@ func ancestors()->[String] {
     return list
 }
 func folderPrompt() {
-    showPrompt("Go to Folder","Pacific-Native","Go",folder){raw in
+    showPrompt("Go to Folder","Nautica OS Native","Go",folder){raw in
         let value=raw.hasPrefix("~/") ? String(raw.dropFirst(2)):raw
         let all=Array(indexByFolder.keys)+["Applications",utilityFolder,outsideFolder,"Computer","Recents","Wallpapers","home"]+otherFolders
         let found=all.filter{$0.lowercased().hasPrefix(value.lowercased())}
@@ -118,7 +118,7 @@ func fileInfo() {
     gpu.text(gpu.fitted(name,155,14,face:.semibold),b.x+56,b.y+56,14,ink,true)
     let size=info?.size ?? "—"
     gpu.text(size,b.right-10-gpu.measure(size,14),b.y+56,14,ink)
-    let modified=info.map{"Modified: "+$0.date} ?? (key.hasPrefix("snapshot:") ? "Hybrid copy":isOther(key) ? OtherPlace.name:"Pacific-Native")
+    let modified=info.map{"Modified: "+$0.date} ?? (key.hasPrefix("snapshot:") ? "Hybrid copy":isOther(key) ? OtherPlace.name:"Nautica OS Native")
     gpu.text(gpu.fitted(modified,228,12),b.x+56,b.y+77,12,muted)
     let tags=b.child(5,95,b.w-10,38)
     gpu.outline(tags,1,stroke)

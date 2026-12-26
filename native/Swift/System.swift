@@ -13,7 +13,7 @@ private var graphics:String {String(cString:graphics_card()).split(separator:"/"
 private var memory:String {(prefs["ram"] ?? "—")+" GB"}
 private var computerName:String {
     let board=machine?["hardware","Model Name"] ?? ""
-    if board.isEmpty {return "Pacific OS"}
+    if board.isEmpty {return "Nautica OS"}
     return String(board.prefix(while:{$0 != "("}).reversed().drop(while:{$0==" "}).reversed())
 }
 private var laptop:Bool {machine?["hardware","Computer Type"]=="Notebook"}
@@ -121,8 +121,8 @@ func about(_ b:Box) {
     gpu.gradient(b,20,Color(dark ? 0x202226:0xf6f9fa),Color(dark ? 0x222529:0xf2f6f8),Color(dark ? 0x232c31:0xe6f1f3))
     gpu.clipped(b.child(0,0,b.w,43)){gpu.rect(b,dark ? 0x202428:0xf9fdfd,20)}
     gpu.rect(b.child(0,43,b.w,1),faint)
-    gpu.text("About Pacific OS",b.x+88,b.y+21,14,strong,face:.semibold)
-    gpu.text(laptop ? "Pacific Laptop":"Pacific Desktop",left,l.title.cy-1,44,dark ? 0xf6f7f9:0x14202c,face:.display)
+    gpu.text("About Nautica OS",b.x+88,b.y+21,14,strong,face:.semibold)
+    gpu.text(laptop ? "Nautica Laptop":"Nautica Desktop",left,l.title.cy-1,44,dark ? 0xf6f7f9:0x14202c,face:.display)
     let release=Box(left,b.y+126,right-left,26)
     if button(release,{versionDetail.toggle()}) {gpu.rect(release.child(-4,0,gpu.measure(releaseText,18)+8,26),accent,6,0.08)}
     gpu.text(releaseText,left+1,release.cy,18,accent)
@@ -157,14 +157,14 @@ func about(_ b:Box) {
     gpu.text("System details",more.cx-(label+29)/2,more.cy,15,press,face:.medium)
     gpu.sketch("forward",Box(more.cx+(label+29)/2-18,more.cy-9,18,18),press)
 }
-private var releaseText:String {versionDetail ? "Pacific-Native "+Metric.nativeVersion:Metric.nativeVersion}
+private var releaseText:String {versionDetail ? "Nautica OS Native "+Metric.nativeVersion:Metric.nativeVersion}
 
 func generalPane(_ b:Box) {
     settingsScroll(b,722){p in
         let summary=SettingsGroup(p,7,pitch:41)
         summary.draw()
-        settingValue(summary.row(0),"About","Pacific OS"){settingsPage("about")}
-        settingValue(summary.row(1),"Desktop","Pacific-Native")
+        settingValue(summary.row(0),"About","Nautica OS"){settingsPage("about")}
+        settingValue(summary.row(1),"Desktop","Nautica OS Native")
         settingValue(summary.row(2),"Processor",processor)
         settingValue(summary.row(3),"Memory",memory)
         settingValue(summary.row(4),"Kernel",prefs["kernel"] ?? "—")
@@ -195,12 +195,12 @@ func aboutPane(_ b:Box) {
     settingsScroll(b,10+282+14+facts.count*45+14+199+14){p in
         let head=p.child(0,10,p.w,282)
         card(head,7,tile,colors.s_line.rgb)
-        gpu.text("Pacific OS",head.x+20,head.y+30,24,ink,face:.semibold)
-        gpu.text(Metric.nativeVersion,head.x+30+gpu.measure("Pacific OS",24,face:.semibold),head.y+30,15,dark ? 0x449bfc:0x0861c1,face:.medium)
+        gpu.text("Nautica OS",head.x+20,head.y+30,24,ink,face:.semibold)
+        gpu.text(Metric.nativeVersion,head.x+30+gpu.measure("Nautica OS",24,face:.semibold),head.y+30,15,dark ? 0x449bfc:0x0861c1,face:.medium)
         trailing(detail,head.right-20,head.y+30,head.w-260,12)
         let words=head.x+head.w/2+6
         gpu.sketch("layers-"+(dark ? "dark":"light"),Box(max(head.x+4,words-272),head.y+51,262,216))
-        for (i,layer) in [("Pacific-Native","Desktop, menu bar and Dock"),("PacificKit","App framework and Swift runtime"),
+        for (i,layer) in [("Nautica OS Native","Desktop, menu bar and Dock"),("PacificKit","App framework and Swift runtime"),
                           ("Wayland / labwc","Display and window management"),(distribution,kernel)].enumerated() {
             let y=head.y+87+i*48
             gpu.text(gpu.fitted(layer.0,head.right-words-12,14,face:.semibold),words,y-8,14,ink,face:.semibold)
@@ -311,7 +311,7 @@ private func reportRows(_ key:String)->[(String,String)] {
     if key=="diagnostics" {
         rows=[("Renderer core limit","0 bytes"),("Session events","SQLite · up to 512 records"),("Database size limit","256 KiB"),("Retention","Oldest minutes expire first")]+rows
     }
-    if key=="session" {rows=[("Desktop","Pacific-Native "+Metric.nativeVersion),("Session size","\(width*gpu.scale) × \(height*gpu.scale)"),("Buffer scale","\(gpu.scale)×"),("Theme",dark ? "Dark":"Light")]}
+    if key=="session" {rows=[("Desktop","Nautica OS Native "+Metric.nativeVersion),("Session size","\(width*gpu.scale) × \(height*gpu.scale)"),("Buffer scale","\(gpu.scale)×"),("Theme",dark ? "Dark":"Light")]}
     if key=="storage",let volume=machine {rows+=[("Volume","Pacific HD"),("Capacity",capacity(volume.total)),("Used",capacity(volume.used)),("Available",capacity(volume.available))]}
     return rows
 }

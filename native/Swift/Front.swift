@@ -21,6 +21,7 @@ func frontTick() {
 /// ⌘Space while another app was in front. Native has the keyboard now.
 func receiveFront() {
     guard let row=readRows("/run/front/status").first,row.count==3 else {return}
+    if row[0]=="record" {recordingChanged(row[1]);return}
     if row[0]=="switcher" {
         guard !alerting && pending==nil else {return}
         switchApps(false);summoned=row[1]=="app"

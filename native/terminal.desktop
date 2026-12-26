@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Pacific Native Terminal
+Name=Nautica OS Terminal
 Type=Application
 Comment=Use the Pacific shell, Codex and Claude with your Linux account
 Exec=/usr/bin/pacific-native terminal

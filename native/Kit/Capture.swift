@@ -1,6 +1,6 @@
 /// Screenshots as on a Mac: the capture bar of ⇧⌘5, the area that ⇧⌘4 draws, and the small picture in the corner.
 /// Measured from Apple's picture of the macOS 15 bar (help.apple.com, “The Screenshot panel”, 746 × 80 pixels at two per point).
-/// Native can't record the screen, so its bar is the Mac's without the two recording tools and their separator.
+/// The login session adds recording beside the still-image controls.
 
 public enum CaptureMode:String,CaseIterable {
     case screen, window, portion

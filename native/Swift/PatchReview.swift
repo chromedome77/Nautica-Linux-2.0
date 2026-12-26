@@ -64,7 +64,7 @@ func receivePatchReview(){
 }
 
 func patchSections()->[PrefSection] {
-    var status=[readout("Running version","Pacific-Native "+Metric.nativeVersion)]
+    var status=[readout("Running version","Nautica OS Native "+Metric.nativeVersion)]
     guard let report=latestReview else {
         status.append(readout("Scheduled review","No report yet"))
         return [("",status)]
@@ -78,11 +78,11 @@ func patchSections()->[PrefSection] {
     }
     if report.automatic {status.append(readout("Host update timer","Enabled separately"))}
     if let hint=report.localPriority,report.pending {
-        let labels=["security":"Security fixes","native":"Pacific-Native","system":"System packages","uncertain":"Uncertain","unavailable":"Unavailable","skipped":"Skipped"]
+        let labels=["security":"Security fixes","native":"Nautica OS Native","system":"System packages","uncertain":"Uncertain","unavailable":"Unavailable","skipped":"Skipped"]
         status.append(readout("Local Ollama priority",labels[hint] ?? "Unavailable"))
     }
     if !report.first.isEmpty {
-        let focus=["security":"Security fixes","native":"Pacific-Native","system":"System packages"][report.first] ?? "Review"
+        let focus=["security":"Security fixes","native":"Nautica OS Native","system":"System packages"][report.first] ?? "Review"
         status.append(readout("Codex priority",focus+" · "+report.restart))
     }
     var groups:[PrefSection]=[("",status)]
@@ -94,7 +94,7 @@ func patchSections()->[PrefSection] {
     for key in report.failures.keys.sorted(){
         if let title=reasons[key],let count=report.failures[key] {native.append(readout(title+" in the last week",String(count)))}
     }
-    if !native.isEmpty {groups.append(("Pacific-Native · Review needed",native))}
+    if !native.isEmpty {groups.append(("Nautica OS Native · Review needed",native))}
     if report.total>0 {
         var rows=[readout("Available updates",String(report.total))]
         if !report.missing.contains("Security advisories"){

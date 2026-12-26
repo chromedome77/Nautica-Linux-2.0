@@ -65,7 +65,7 @@ func extensionLift() {
     moved?.sent=true
     tell("set",slide.id,slide.key,String(slide.value))
 }
-/// From Finder: a .pax file or folder of Pacific-Native.
+/// From Finder: a .pax file or folder of Nautica OS Native.
 func openExtension(_ path:String) {tell("open",path)}
 func isExtension(_ key:String)->Bool {
     (key.hasPrefix("local:") || key.hasPrefix("group:")) && key.lowercased().hasSuffix(".pax")

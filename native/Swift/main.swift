@@ -85,8 +85,8 @@ var matches:[App] {
     for key in recentKeys where items.count<8 && itemTitle(key).lowercased().contains(needle) {
         items.append(App("match:"+key,itemTitle(key),"file"))
     }
-    // Pacific AI is always one of the results, so that every question can be asked from here.
-    let question=App("ask:"+query,"Ask Pacific AI: “"+query+"”","assistant")
+    // Nautica AI is always one of the results, so that every question can be asked from here.
+    let question=App("ask:"+query,"Ask Nautica AI: “"+query+"”","assistant")
     return asksSomething(query) ? [question]+items.prefix(7):Array(items.prefix(7))+[question]
 }
 func results()->[App] {
@@ -94,7 +94,8 @@ func results()->[App] {
     let q=query.lowercased()
     return apps.compactMap { a -> (Int,String,App)? in
         let name=a.name.lowercased()
-        let rank=q.isEmpty || name.hasPrefix(q) ? 0:name.contains(q) ? 1:a.words.contains(q) ? 2:3
+        let alias=["assistant":"pacific ai","care":"pacific care","about":"about pacific os"][a.id]
+        let rank=q.isEmpty || name.hasPrefix(q) || alias==q ? 0:name.contains(q) ? 1:a.words.contains(q) ? 2:3
         return rank<3 ? (rank,name,a):nil
     }.sorted{($0.0,$0.1)<($1.0,$1.1)}.map{$0.2}
 }
@@ -140,7 +141,6 @@ func setup() {
     configureInput()
     nativePrefs.start()
     setupLock()
-    setupAssistant()
     setupKnowledge()
     if getenv("PACIFIC_OPEN_TERMINAL") != nil {openPage("terminal");return}
     if prefs["openAssistant"]=="1" {openPage("assistant");return}
@@ -323,6 +323,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
         if a==0xff1b {pending=nil;dirty()}
         return
     }
+    if overlay=="aiSetup" {if a==0xff1b {cancelAISetup()};return}
     if overlay=="writing" {if a==0xff1b {closeWriting();dirty()};return}
     if overlay=="displayPreview" {if a==0xff1b {endDisplayPreview(false)};return}
     if overlay=="firewallSheet" {firewallKey(a,b,false);return}
@@ -511,7 +512,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         }
     case 4: keyPress(a,b)
     case 5:
-        if overlay=="displayPreview" || overlay=="writing" {return}
+        if overlay=="displayPreview" || overlay=="aiSetup" || overlay=="writing" {return}
         if overlay=="firewallSheet" {firewallKey(a,b,true);return}
         if overlay=="networkSheet" {networkKey(a,b,true);return}
         if overlay=="server" {serverKey(a,b,true);return}
@@ -560,7 +561,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 8:
         if let i=hitIndex(),!hits[i].window.isEmpty,questions[hits[i].window] != nil {return}
         guard !alerting && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
-        if overlay=="writing" {return}
+        if overlay=="writing" || overlay=="aiSetup" {return}
         if showingOverview {overlay="";dirty();return}
         if noticeContext(x,y) {dirty();return}
         if thumbContext(x,y) {dirty();return}

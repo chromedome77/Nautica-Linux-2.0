@@ -66,5 +66,5 @@ func restoreDrafts() {
     if !files.isEmpty {refreshNativeFiles()}
     if open>0 {message=open==1 ? "Your unsaved text is open again.":"Your \(open) unsaved texts are open again."}
     else if let name=files.first {message="Your unsaved text is in Documents, as “"+name+"”."}
-    else if getenv("PACIFIC_RESTARTED") != nil {message="Pacific-Native ended unexpectedly and has started again."}
+    else if getenv("PACIFIC_RESTARTED") != nil {message="Nautica OS Native ended unexpectedly and has started again."}
 }

@@ -46,7 +46,7 @@ class Sessions(TestCase):
         entries=configparser.ConfigParser()
         entries.read(ROOT/"native/pacific-native-session.desktop")
         entry=entries["Desktop Entry"]
-        self.assertEqual(entry["Name"], "Pacific-Native")
+        self.assertEqual(entry["Name"], "Nautica OS Native")
         self.assertEqual(entry["TryExec"], "/usr/bin/pacific-native")
         self.assertEqual(entry["Exec"], "/usr/bin/pacific-native login")
         self.assertEqual(entry["DesktopNames"], "PacificNative;wlroots;")

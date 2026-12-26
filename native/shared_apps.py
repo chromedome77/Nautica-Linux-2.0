@@ -229,11 +229,18 @@ def openers(path, prefer=None):
     import pacifickit                               # noqa: F401
     from pacificshell import apps, store
     from gi.repository import Gio, GLib
-    what, usual, found = apps.kind(path), apps.opener(path), {}
-    for info in ([usual] if usual else [])+(Gio.AppInfo.get_all_for_type(what) if what else []):
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    import file_handlers
+    what, found = apps.kind(path), {}
+    config = store.CONFIG.parent/"pacific-mimeapps.list"
+    def visible(info):
+        return info.get_filename() and apps.offered(info.get_id().removesuffix(".desktop"),info)
+    choices = file_handlers.ordered(what,Gio.AppInfo.get_default_for_type(what,False),
+                                    Gio.AppInfo.get_all_for_type(what),config,visible) if what else []
+    for info in choices:
         name, shown = info.get_id() or "", " ".join(info.get_display_name().split())
-        if name.isprintable() and shown.isprintable() and info.get_filename() and apps.offered(name.removesuffix(".desktop"),info):
-            found.setdefault(shown,{"id":name,"name":shown[:48],"file":info.get_filename(),"usual":bool(usual) and name == usual.get_id()})
+        if name.isprintable() and shown.isprintable():
+            found.setdefault(shown,{"id":name,"name":shown[:48],"file":info.get_filename(),"usual":not found,"swift":file_handlers.swift(info)})
     if prefer:
         if prefer not in (app["id"] for app in found.values()):
             raise ValueError
@@ -241,6 +248,7 @@ def openers(path, prefer=None):
         if own.exists():
             entry.load_from_file(str(own),GLib.KeyFileFlags.KEEP_COMMENTS)     # one that can't be read isn't replaced
         entry.set_string("Default Applications",what,prefer)
+        entry.set_string("Pacific Choices",what,prefer)
         store.save(own,entry.to_data()[0],0o644)
     print(json.dumps({"kind":what,"apps":list(found.values())[:14]}))
 

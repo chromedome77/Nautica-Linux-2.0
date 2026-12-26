@@ -261,7 +261,7 @@ func deleteSticky(_ id:String) {
 func exportSticky(_ id:String,thenDelete:Bool=false) {
     collectStickies()
     guard let s=stickies[id] else {return}
-    showPrompt("Export Text","Pacific-Native  ›  Documents","Save",s.note.filename+".txt",over:id){ raw in
+    showPrompt("Export Text","Nautica OS Native  ›  Documents","Save",s.note.filename+".txt",over:id){ raw in
         let name=raw.lowercased().hasSuffix(".txt") ? raw:raw+".txt"
         guard NativeVolume.valid(raw),NativeVolume.valid(name) else {return "Choose a valid document name."}
         guard volume.save(s.note.text+"\n",at:"Documents/"+name) else {return "Can’t save here. Try a different name."}

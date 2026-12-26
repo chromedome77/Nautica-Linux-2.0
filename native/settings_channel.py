@@ -76,7 +76,7 @@ def channel(command, service, controller):
                 os.write(fd, b'quit')
             except BlockingIOError:
                 pass
-            worker.join({'system':12,'camera':9,'preview':9}.get(service,0.25))
+            worker.join({'front':6,'system':12,'camera':9,'preview':9}.get(service,0.25))
             os.close(fd)
             if hasattr(controller,"finish"):
                 controller.finish()

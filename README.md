@@ -1,6 +1,22 @@
-# Pacific-Native
+# Nautica OS Native
 
-Pacific-Native is a Swift desktop for Arch Linux x86_64. It starts its own Wayland session with Labwc. It can also run in a window while you keep another desktop open.
+**Work in progress.** We're building a Swift-first desktop for Arch Linux. We hope to publish updates frequently. Source changes can arrive before packaged releases.
+
+![How applications, Finder, Native, Hybrid and Setup fit together](docs/nautica-os.svg)
+
+[Desktop and package versions](https://github.com/chromedome77/nautica-os) · [Native](https://github.com/chromedome77/nautica-os-native) · [Setup](https://github.com/chromedome77/nautica-os-setup)
+
+## Current source · 0.4.0-31.3
+
+Native runs Swift desktop tools in an isolated workspace. The host broker handles requests from other applications. Finder supports file and folder selection, filters, previews, drag and paste. Open requests default to read access. A portal cannot restrict an application that already has full account access.
+
+TextEdit keeps formatting tools and editing state per tab. Registered Swift viewers get first choice unless you explicitly select another app. If a Linux viewer is needed, Finder can draft a request for a Swift alternative. Review the request before sending. [Connect Nautica AI](native/AI.md) to Claude, Codex, Ollama, LM Studio or your own compatible endpoint.
+
+## Screenshots and recording
+
+Use Command (the Windows key on a PC keyboard) with Shift. Press **3** for the whole screen, **4** to drag an area or **4 then Space** to choose a window. Add Control to copy instead of saving, then paste with Command V. Escape cancels selection. **5** or **Print Screen** opens the toolbar. New profiles save screenshots to the Desktop. Existing folder choices are preserved.
+
+A Native login can record the screen to a silent MKV on its Desktop with `wf-recorder`. Select **Stop Recording** when finished. A windowed preview cannot record the host screen.
 
 [Structure and goals](docs/Pacific-OS.md) · [Installation and recovery](docs/Native-install.md) · [Desktop guide](native/README.md) · [Component coverage](docs/Native-components.md) · [Update review](native/updates/README.md)
 

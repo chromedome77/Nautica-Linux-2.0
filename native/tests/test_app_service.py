@@ -153,9 +153,9 @@ class Exceptions(unittest.TestCase):
                         return real(args,**options)
                     app=handler.get(args[2])
                     return service.subprocess.CompletedProcess(args,0,f"Default application for “{args[2]}”: {app}\n" if app else f"No default applications for “{args[2]}”\n")
-                with patch.object(service.subprocess,"run",side_effect=run):
+                with patch.object(service.subprocess,"run",side_effect=run),patch.object(c,"handlers",return_value=[]):
                     def ask(name):
-                        c.next_launch=0;return c.handle(("file Documents/"+name).encode(),lambda:False).split("\n")[0]
+                        c.next_launch=0;return c.handle(("file Documents/"+name).encode(),lambda:False).split("\n")[0].split("\t")[0]
                     for name in ("run.sh","a.py","a.exe","a.desktop"):
                         self.assertEqual(ask(name),"program",name)
                     self.assertEqual((ask("a.zip"),ask("a.xyzzy")),("unknown","unknown"))
@@ -164,7 +164,7 @@ class Exceptions(unittest.TestCase):
                     spawn.assert_not_called()
                     handler.update({"application/zip":"zip.desktop","application/pdf":"pdf.desktop"})
                     for name in ("a.zip","My note.pdf"):
-                        self.assertEqual(ask(name),"refresh")
+                        self.assertEqual(ask(name),"fallback")
                         self.assertEqual(spawn.call_args.args[0],["/usr/bin/gio","open",str(root/name)])
 
     def test_hybrids_files_open_only_while_shared(self):
