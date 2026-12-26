@@ -67,7 +67,6 @@ func clientWindow(_ id:String,_ b:Box)->Box {
     case "textedit","terminal":header=Metric.titleHeight
     case "care","recorder","player":header=50
     case "weather":header=40
-    case "math":header=36
     default:header=0
     }
     let side=sideHidden(id) ? (isFinder(id) ? finderWidth:DesktopLayout.sidebar(id)):0

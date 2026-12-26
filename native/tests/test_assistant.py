@@ -68,6 +68,23 @@ class TestAssistant(unittest.TestCase):
             result=json.loads(a.Controller().handle(self.request(model="claude",task="graph",text="a parabola"),lambda:False))
         self.assertEqual((result["text"],result["by"]),(answer,"claude"));self.assertNotIn("secret",str(online.call_args))
 
+    def test_math_scope_and_private_context(self):
+        for task in ("graph","tutor"):
+            ctrl=a.Controller()
+            ctrl.history.append(("prior chat","prior answer"))
+            response='{"status":"clarify","note":"What is the initial velocity?"}'
+            with patch.object(a,"api",side_effect=[{"models":[]},self.reply(response)]) as call,patch.object(a,"local_weights",return_value=True):
+                result=json.loads(ctrl.handle(self.request(task=task,text="Find the range"),lambda:False))
+            self.assertEqual(result["text"],response)
+            payload=call.call_args.args[0]
+            fields=payload["format"]["properties"]
+            self.assertEqual(set(fields["status"]["enum"]),{"unrelated","clarify","math"})
+            self.assertEqual("formulas" in fields,task=="graph")
+            self.assertEqual(len(payload["messages"]),2)
+            self.assertIn("physics",payload["messages"][0]["content"])
+            self.assertNotIn("text to edit",str(payload))
+            self.assertEqual(list(ctrl.history),[("prior chat","prior answer")])
+
     def test_the_end_of_a_session_is_quiet(self):
         """settings_channel calls finish() of every service that has one, without arguments."""
         self.assertFalse(hasattr(a.Controller(),"finish"))

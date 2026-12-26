@@ -14,6 +14,8 @@ Native runs Swift desktop tools in an isolated workspace. The host broker handle
 
 TextEdit keeps formatting tools and editing state per tab. Registered Swift viewers get first choice unless you explicitly select another app. If a Linux viewer is needed, Finder can draft a request for a Swift alternative. Review the request before sending. [Connect Nautica AI](native/AI.md) to Claude, Codex, Ollama, LM Studio or your own compatible endpoint.
 
+Open [Calculator’s study guide](docs/Calculator.md) for the tape, practice problems, plots and math tutor.
+
 ## Screenshots and recording
 
 Use Command (the Windows key on a PC keyboard) with Shift. Press **3** for the whole screen, **4** to drag an area or **4 then Space** to choose a window. Add Control to copy instead of saving, then paste with Command V. Escape cancels selection. **5** or **Print Screen** opens the toolbar. New profiles save screenshots to the Desktop. Existing folder choices are preserved.

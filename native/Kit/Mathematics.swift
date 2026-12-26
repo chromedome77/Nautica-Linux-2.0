@@ -307,7 +307,7 @@ public struct Formula {
 
 /// The keys of the calculator. What was typed stays visible until =, and × comes before +, as on a Mac since macOS 15.
 public struct Calculator {
-    public struct Line:Equatable {public let sum,result:String}
+    public struct Line:Equatable {public let sum,result:String,number:String?}
     public private(set) var entry=[String](),past="",problem="",history=[Line](),memory=0.0
     public var degrees=true
     private var fresh=false,again=[String]()
@@ -330,6 +330,18 @@ public struct Calculator {
     public var value:String {entry.count==1 ? entry[0]:display}
     public mutating func set(_ number:String) {entry=[number];past="";problem="";fresh=true;again=[]}
     public mutating func forget() {history=[]}
+    public mutating func record(_ sum:String,_ result:String,number:Double?) {
+        guard !sum.isEmpty,!result.isEmpty else {return}
+        history.append(Line(sum:sum,result:result,number:number.flatMap{$0.isFinite ? Formula.text($0):nil}))
+        if history.count>200 {history.removeFirst()}
+    }
+    public mutating func appendExpression(_ expression:String)throws {
+        let f=try Formula(expression,degrees:degrees)
+        guard f.isConstant else {throw FormulaError("Use numbers here. Open Graph to plot variables.")}
+        let v=f()
+        guard v.isFinite else {throw FormulaError("This expression has no finite result. Check its domain.")}
+        record(expression,Self.shown(Formula.text(v)),number:v)
+    }
     private func code(_ tokens:[String])->String {tokens.map{$0=="e" || $0.hasPrefix("-") && Self.isNumber($0) ? "("+$0+")":$0}.joined(separator:"")}
     private func evaluate(_ tokens:[String]) throws ->Double {try Formula(code(tokens),degrees:degrees)()}
     public mutating func press(_ key:String) {
@@ -392,8 +404,7 @@ public struct Calculator {
             let result=Formula.text(v)
             past=sum.map(Self.shown).joined()
             if sum.count>1 || !Self.isNumber(sum[0]) {
-                history.append(Line(sum:past,result:Self.shown(result)))
-                if history.count>200 {history.removeFirst()}
+                record(past,Self.shown(result),number:v)
             }
             again=sum.count>=3 && Self.operators.contains(sum[sum.count-2]) && Self.isNumber(sum.last) ? Array(sum.suffix(2)):[]
             if v.isFinite {entry=[result];fresh=true} else {problem=result;entry=[]}

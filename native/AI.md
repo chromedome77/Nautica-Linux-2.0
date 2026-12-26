@@ -15,7 +15,7 @@ Use HTTPS for remote servers. HTTP works only on loopback IPs. A workflow can re
 
 ## What an app shares
 
-Finder drafts a request containing the file type. Review it before sending. In TextEdit, select a short passage and use Writing Tools. For remote models choose **Send Online**. Check the result before replacing. Calculator sends graph instructions. Chat can include computer facts, relevant memories and previous turns. Review those switches in Settings. A generated reply is text. Pacific does not install or execute generated code.
+Finder drafts a request containing the file type. Review it before sending. In TextEdit, select a short passage and use Writing Tools. For remote models choose **Send Online**. Check the result before replacing. Calculator handles numeric expressions, graphs and study examples locally. Asking for tutoring can send the current question, previous math exchange and the selected tape line, study example or graph formulas to the chosen provider. Use a local provider for private data. Calculator asks for missing information and gives two reminders for unrelated requests. On the third unrelated request replies pause until a math question arrives. Chat can include computer facts, relevant memories and previous turns. Review those switches in Settings. A generated reply is text. Pacific does not install or execute generated code.
 
 ## Connect another app
 
@@ -25,7 +25,7 @@ Run `python3 -I /usr/lib/pacific-native/ai_bridge.py list` to list model IDs. As
 printf '%s' '{"model":"lmstudio","task":"test","text":"Ready"}' | python3 -I /usr/lib/pacific-native/ai_bridge.py
 ```
 
-Use `test` to check connectivity, `chat` for one question or `graph` for a graph request. For editing use `proof`, `phrase`, `short` or `formal`. Remote writing requires explicit consent and the matching `review-` prefix. Limit text to 3,500 UTF-8 bytes. Check the returned `error` before showing `text`. The bridge does not include account history or computer facts. It accepts no file names as instructions, URLs to contact or tools to run. A client must treat all returned text as untrusted.
+Use `test` to check connectivity, `chat` for one question, `graph` for a graph request or `tutor` for a math explanation. For editing use `proof`, `phrase`, `short` or `formal`. Remote writing requires explicit consent and the matching `review-` prefix. Limit text to 3,500 UTF-8 bytes. Check the returned `error` before showing `text`. The bridge does not include account history or computer facts. It accepts no file names as instructions, URLs to contact or tools to run. A client must treat all returned text as untrusted.
 
 ## Pending Work
 

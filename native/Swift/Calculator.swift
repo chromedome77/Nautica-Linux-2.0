@@ -2,8 +2,6 @@ import PacificNativeKit
 import FoundationEssentials
 import Glibc
 
-/// Calculator: Basic, Scientific, and Graph, where formulas become drawings and a note becomes a PDF.
-/// Nautica AI only turns words into formulas. The kit's own engine reads, calculates and draws them.
 private final class Row {
     let text:TextBuffer,color:Int
     var hidden=false
@@ -16,15 +14,18 @@ private var rows=[Row](),note=TextBuffer(),question=TextBuffer(),spatial=false,w
 private var view2=GraphView(),view3=GraphView(),answer="",answerProblem=false,since=0.0,replaced:[Row]?,saved="",notice=""
 private var focus="ask",canvas=Box(0,0,0,0),grabbed:(Int,Int)?,noteTop=0
 
-var calculatorKind:String {["math","math.science","math.graph"][mode]}
-var calculatorGraph:Bool {mode==2}
+var calculatorKind:String {mode>=2 ? "math.graph":mode==1 ? "math.science":"math"}
+var calculatorGraph:Bool {mode>=2}
 /// From Spotlight: goes on with this number.
-func calculatorTakes(_ number:String) {if mode==2 {setMode(0)};calc.set(number)}
+func calculatorTakes(_ number:String) {if mode>=2 {setMode(0)};calc.set(number)}
 private func setMode(_ m:Int) {
     guard m != mode else {return}
     let old=DesktopLayout.window(calculatorKind,in:full).w
+    if mode>=2 && m>=2 {
+        mode=m;beginMode();keep();dirty();return
+    }
     _=restoreTile("math");leaveFull("math")
-    mode=m;customSize["math"]=nil;expanded.remove("math")
+    mode=m;beginMode();customSize["math"]=nil;expanded.remove("math")
     if var f=frames["math"],placed.contains("math") {f.x+=(old-DesktopLayout.window(calculatorKind,in:full).w)/2;frames["math"]=f}
     keep();dirty()
 }
@@ -35,10 +36,10 @@ private func keep() {
 func restoreCalculator(_ text:String) {
     guard text.utf8.count<=16384,let s=try? JSONDecoder().decode(Saved.self,from:Data(text.utf8)) else {return}
     prefs["calculator"]=text
-    mode=max(0,min(2,s.mode));spatial=s.spatial;calc.degrees = !s.radians;withSums=s.sums
+    mode=max(0,min(modes.count-1,s.mode));spatial=s.spatial;calc.degrees = !s.radians;withSums=s.sums
     rows=s.rows.prefix(24).enumerated().map{Row($1,inks[$0%inks.count])}
     for i in s.hidden where rows.indices.contains(i) {rows[i].hidden=true}
-    note=TextBuffer(s.note)
+    note=TextBuffer(s.note);beginMode()
 }
 
 // MARK: What the formulas say
@@ -58,7 +59,7 @@ private func drawn(_ dimension:Int)->[(Plot,Int)] {
 }
 /// After a change: when everything belongs to the other view, that one shows.
 private func settle() {
-    answerProblem=false;saved=""
+    saved=""
     if drawn(spatial ? 3:2).isEmpty && !drawn(spatial ? 2:3).isEmpty {spatial.toggle()}
     keep();dirty()
 }
@@ -68,39 +69,110 @@ private func addRow(_ s:String="") {
     rows.append(Row(s,inks.min{a,b in used.filter{$0==a}.count<used.filter{$0==b}.count}!));focus="f\(rows.count-1)"
 }
 private func buffer(_ id:String)->TextBuffer? {
+    if id=="guess" {return guess}
+    if id=="expression" {return expression}
+    if id.hasPrefix("v"),let i=Int(id.dropFirst()),values.indices.contains(i) {return values[i]}
     if id=="ask" {return question};if id=="note" {return note}
     guard let i=Int(id.dropFirst()),rows.indices.contains(i) else {return nil}
     return rows[i].text
 }
 
 // MARK: Nautica AI
-private struct Reply:Decodable {let formulas:[String]?,note:String?,x:[Double]?}
+private var tutor=MathTutor(),answerMode=0,replyBox=Box(0,0,0,0),replyTop=0,replyMax=0
+private var revision=0,previous=""
+private func resetResponse() {
+    answer="";answerProblem=false;replyTop=0;previous="";revision+=1
+}
+private func beginMode() {
+    if mode==3 {selectedLine=0;tapeTop=0}
+    focus=mode==3 ? "expression":"ask"
+    resetResponse();grabbed=nil
+}
 private func ask() {
     let wish=question.text
-    guard wish.contains(where:{!$0.isWhitespace}) else {return}
-    let known=rows.map{$0.text.text}.filter{!$0.isEmpty}
-    let problem=askModel("Formulas now:\n"+(known.isEmpty ? "(none)":known.joined(separator:"\n"))+"\nShown now: x from \(Formula.text(view2.x-view2.reach,digits:4)) to \(Formula.text(view2.x+view2.reach,digits:4))\nRequest: "+wish,task:"graph") { text,error in
-        since=0
-        guard error.isEmpty,let a=text.firstIndex(of:"{"),let z=text.lastIndex(of:"}"),a<z,
-              let r=try? JSONDecoder().decode(Reply.self,from:Data(text[a...z].utf8)) else {
-            answer=error.isEmpty ? "The answer couldn’t be read. Try to say it in other words.":error;answerProblem=true;beep();dirty();return
-        }
-        answer=String((r.note ?? "").prefix(600))
-        if let f=r.formulas,!f.isEmpty {
-            replaced=rows
-            rows=f.prefix(12).enumerated().map{Row(String($1.prefix(300)),inks[$0%inks.count])}
-            if let x=r.x,x.count==2,x[0].isFinite,x[1].isFinite,x[1]-x[0]>1e-6,x[1]-x[0]<1e9 {
-                for flat in [true,false] {
-                    var v=GraphView();v.x=(x[0]+x[1])/2;v.reach=(x[1]-x[0])/2
-                    if flat {view2=v} else {v.yaw=view3.yaw;v.pitch=view3.pitch;view3=v}
-                }
+    guard since==0,wish.contains(where:{!$0.isWhitespace}) else {return}
+    let stamp=revision,graph=mode==2,known=rows.map{$0.text.text}
+    func finish(_ response:MathTutor.Reply?,_ error:String="") {
+        since=0;dirty()
+        guard stamp==revision,(!graph || rows.map{$0.text.text}==known) else {return}
+        replyTop=0;answerMode=mode
+        guard let r=response else {
+            if !tutor.paused {
+                answerProblem=true
+                answer=error.isEmpty ? "I couldn’t read that answer. Can you rephrase the math question?":error
             }
+            return
         }
-        question=TextBuffer();settle()
+        answer=tutor.receive(r);answerProblem=r.status != .math
+        if question.text==wish {question=TextBuffer()}
+        if r.status != .unrelated && !tutor.paused {
+            previous="Last question: "+String(wish.prefix(200))+"\nLast reply: "+String(answer.prefix(240))
+        }
+        guard graph,r.status == .math,let f=r.formulas,!f.isEmpty,f != known else {return}
+        guard f.count<=12,f.allSatisfy({!$0.isEmpty && $0.utf8.count<=300}),
+              Plot.read(f).allSatisfy({if case .success=$0 {return true};return false}) else {
+            answer="I couldn’t plot those formulas. Could you specify the variables and equation?"
+            answerProblem=true;return
+        }
+        replaced=rows
+        rows=f.enumerated().map{Row($1,inks[$0%inks.count])}
+        if let x=r.x,x.count==2,x[1]-x[0]>1e-6,x[1]-x[0]<1e9 {
+            var v=GraphView();v.x=(x[0]+x[1])/2;v.reach=(x[1]-x[0])/2
+            view2=v;v.yaw=view3.yaw;v.pitch=view3.pitch;view3=v
+        }
+        settle()
     }
-    answerProblem = !problem.isEmpty;answer=problem;since=problem.isEmpty ? frame_time():0
+    if let r=tutor.local(wish,graph:graph,degrees:calc.degrees) {finish(r);return}
+    var context=""
+    if graph {
+        context="Formulas now:\n"+known.joined(separator:"\n")+"\nShown now: x from \(Formula.text(view2.x-view2.reach,digits:4)) to \(Formula.text(view2.x+view2.reach,digits:4))"
+    } else if mode==4 {
+        context=worksheet+"\n"+(work.map{($0.steps+[$0.result]).joined(separator:" ")} ?? studyError)
+    } else if let line=tapeLine {context="Selected calculation: "+line.sum+" = "+line.result}
+    if !previous.isEmpty {context+="\n"+previous}
+    if answererID=="none" {
+        if mode==4,let w=work,["why","explain","show steps","explain this"].contains(wish.lowercased()) {
+            finish(.init(.math,w.steps.joined(separator:" ")));return
+        }
+        if tutor.paused {question=TextBuffer();dirty();return}
+        finish(nil,"Choose a provider in Settings → Nautica AI for tutoring. Calculations and study examples run locally.");return
+    }
+    let problem=askModel(context+"\nRequest: "+wish,task:graph ? "graph":"tutor") {text,error in
+        finish(error.isEmpty ? MathTutor.Reply.read(text):nil,error)
+    }
+    if problem.isEmpty {since=frame_time()} else {finish(nil,problem)}
     dirty()
 }
+private func scrollReply(_ step:Int) {replyTop=max(0,min(replyMax,replyTop+step));dirty()}
+@discardableResult private func drawReply(_ b:Box,compact:Bool=false)->Int {
+    replyBox=b
+    let share=mode==2 ? "formulas":mode==4 ? "example":"selected calculation"
+    let description=answererOnline ? "\(answererName) online receives your question, last exchange and \(share).":answererID=="none" ? "Enter an expression, or select a tutor in Settings → Nautica AI.":"\(answererName) answers on this computer."
+    let status=tutor.paused ? "Paused until a math question arrives.":since>0 ? answererName+" is thinking…":answer.isEmpty ? description:answer
+    let capacity=max(1,b.h/16)
+    let t=TextBuffer(status),parts=lines(t,b.w-22)
+    replyMax=max(0,parts.count-capacity);replyTop=min(replyTop,replyMax)
+    let size=compact ? 12:13
+    for (i,r) in parts.dropFirst(replyTop).prefix(capacity).enumerated() {
+        gpu.text(String(t.chars[r]),b.x,b.y+8+i*16,size,answer.isEmpty || answerProblem ? muted:ink,limit:b.w-20)
+    }
+    if replyMax>0 {
+        smallButton(Box(b.right-19,b.y,19,16),"↑",enabled:replyTop>0){scrollReply(-1)}
+        smallButton(Box(b.right-19,b.y+capacity*16-16,19,16),"↓",enabled:replyTop<replyMax){scrollReply(1)}
+    }
+    return min(capacity,parts.count)*16
+}
+private func tutorPanel(_ b:Box) {
+    gpu.rect(b.child(0,0,b.w,1),stroke)
+    let input=b.child(0,11,b.w-74,32)
+    card(input,7,colors.pane.rgb,focus=="ask" ? tint:stroke)
+    gpu.icon("assistant",input.x+17,input.cy,19)
+    let hint=answererOnline ? "Send your question, last exchange and current "+(mode==4 ? "example":"entry")+" online…":mode==4 ? "Ask about this example or another math topic…":"Ask about the selected result or another math topic…"
+    editable("ask",input.child(33,3,input.w-40,26),hint)
+    smallButton(b.child(b.w-65,11,65,32),answererOnline ? "Online":"Ask",enabled:since==0 && !question.chars.isEmpty,primary:focus=="ask",ask)
+    drawReply(b.child(2,51,b.w-4,b.h-53))
+}
+
 
 // MARK: The note as a PDF
 private func export() {
@@ -140,7 +212,7 @@ private func pdf(_ title:String,_ day:String)->([UInt8],Bool) {
         let w=680.0,h=500.0
         p.sketch(dimension==2 ? view2.flat(list,w,h,.print):view3.seen(view3.scene(list),w,h,.print),w,h)
     }
-    if !answer.isEmpty && !answerProblem {p.space(4);p.text("Nautica AI: "+answer,10,rgb:0x55585e)}
+    if !answer.isEmpty && !answerProblem && answerMode==2 {p.space(4);p.text("Nautica AI: "+answer,10,rgb:0x55585e)}
     return (p.file(title:title),p.missing)
 }
 
@@ -161,7 +233,12 @@ func calculate(_ key:String) {
     dirty()
 }
 private func field()->TextBuffer? {buffer(focus)}
-private func changed() {if focus.hasPrefix("f") {settle()} else {keep();dirty()}}
+private func changed() {
+    if focus=="guess" {feedback="";dirty();return}
+    if focus=="ask" {dirty();return}
+    if mode>=3 {tapeError="";if mode==4 {resetResponse()};dirty();return}
+    if focus.hasPrefix("f") {resetResponse();settle()} else {keep();dirty()}
+}
 /// True when the key was for Calculator.
 func calculatorKey(_ key:Int32,_ code:Int32)->Bool {
     guard page=="math",overlay.isEmpty,pending==nil else {return false}
@@ -179,7 +256,7 @@ func calculatorKey(_ key:Int32,_ code:Int32)->Bool {
         return true
     }
     if key==0xff09 || key==0xfe20 {
-        let all=["ask"]+rows.indices.map{"f\($0)"}+["note"],i=all.firstIndex(of:focus) ?? 0
+        let all=tabOrder,i=all.firstIndex(of:focus) ?? 0
         focus=all[(i+(key==0xfe20 || shift_pressed() != 0 ? all.count-1:1))%all.count]
         if let t=field() {t.move(0);t.move(t.chars.count,extend:true)}
         dirty();return true
@@ -189,7 +266,11 @@ func calculatorKey(_ key:Int32,_ code:Int32)->Bool {
     switch key {
     case 0xff1b:focus=""
     case 0xff0d:
-        if focus=="ask" {ask()} else if focus=="note" {t.insert("\n");changed()}
+        if focus=="ask" {ask()}
+        else if focus=="expression" {appendExpression()}
+        else if focus=="guess" {checkGuess()}
+        else if mode==4 {focus="ask"}
+        else if focus=="note" {t.insert("\n");changed()}
         else if let i=Int(focus.dropFirst()) {if i+1<rows.count {focus="f\(i+1)"} else if !t.chars.isEmpty {addRow()}}
     case 0xff08:if t.chars.isEmpty,focus.hasPrefix("f"),let i=Int(focus.dropFirst()) {remove(i)} else {t.delete();changed()}
     case 0xffff:t.delete(false);changed()
@@ -212,7 +293,7 @@ func calculatorKey(_ key:Int32,_ code:Int32)->Bool {
 private func type(_ s:String) {
     guard let t=field() else {return}
     let one=focus=="note" ? s:s.split(whereSeparator:\.isNewline).joined(separator:" ")
-    guard t.text.utf8.count+one.utf8.count<=(focus=="note" ? 8000:focus=="ask" ? 1000:300) else {beep();return}
+    guard t.text.utf8.count+one.utf8.count<=(focus=="note" ? 8000:focus=="ask" ? 1000:mode>=3 ? 600:300) else {beep();return}
     t.insert(one);changed()
 }
 private func remove(_ i:Int) {
@@ -222,15 +303,16 @@ private func remove(_ i:Int) {
 func calculatorShortcut(_ key:Int32,_ shift:Bool)->Bool {
     guard page=="math",overlay.isEmpty else {return false}
     switch key {
-    case 49,50,51:setMode(Int(key)-49)
+    case 49...53:setMode(Int(key)-49)
     case 115,83:export()
     case 99,120:
         if mode<2 {pasteboard=calc.value}
         else if let t=field(),!t.selection.isEmpty {pasteboard=t.selected;if key==120 {t.insert("");changed()}}
+        else if mode==3,let l=tapeLine {pasteboard=l.number ?? l.result}
     case 118:
-        if mode==2 {type(pasteboard)} else {pasteNumber()}
-    case 97:if let t=mode==2 ? field():nil {t.move(0);t.move(t.chars.count,extend:true)}
-    case 122,90:if let t=mode==2 ? field():nil {if shift || key==90 {t.redo()} else {t.undo()};changed()}
+        if mode>=2 {type(pasteboard)} else {pasteNumber()}
+    case 97:if let t=mode>=2 ? field():nil {t.move(0);t.move(t.chars.count,extend:true)}
+    case 122,90:if let t=mode>=2 ? field():nil {if shift || key==90 {t.redo()} else {t.undo()};changed()}
     case 43,61:guard mode==2 else {return false};zoomGraph(0.8)
     case 45:guard mode==2 else {return false};zoomGraph(1.25)
     case 48:guard mode==2 else {return false};resetGraph()
@@ -241,17 +323,17 @@ func calculatorShortcut(_ key:Int32,_ shift:Bool)->Bool {
 private func pasted()->String? {let n=pasteboard.filter{$0 != "," && !$0.isWhitespace};return Double(n).flatMap{$0.isFinite ? Formula.text($0,digits:15):nil}}
 private func pasteNumber() {if let n=pasted() {calc.set(n)} else {beep()}}
 func calculatorContext()->[MenuItem] {
-    [MenuItem(mode==2 ? "Copy":"Copy Result","⌘C"){_=calculatorShortcut(99,false)},MenuItem("Paste","⌘V",enabled:mode==2 ? !pasteboard.isEmpty:pasted() != nil){_=calculatorShortcut(118,false)},
-     .divider,mode==2 ? MenuItem("Reset View","⌘0"){resetGraph()}:MenuItem("Clear"){calculate("AC")},MenuItem("Save Note as PDF…","⌘S",action:export)]
+    [MenuItem(mode>=2 ? "Copy":"Copy Result","⌘C"){_=calculatorShortcut(99,false)},MenuItem("Paste","⌘V",enabled:mode>=2 ? !pasteboard.isEmpty:pasted() != nil){_=calculatorShortcut(118,false)},
+     .divider,mode==2 ? MenuItem("Reset View","⌘0"){resetGraph()}:mode>=3 ? MenuItem("Show Tape","⌘4"){setMode(3)}:MenuItem("Clear"){calculate("AC")},MenuItem("Save Note as PDF…","⌘S",action:export)]
 }
 func calculatorOverlay(_ name:String)->Bool {
     guard page=="math" else {return false}
     switch name {
-    case "File":drawMenu(name,[MenuItem("Save Note as PDF…","⌘S",action:export),.divider,MenuItem("Clear Calculations",enabled:!calc.history.isEmpty){calc.forget()},.divider,MenuItem("Close","⌘W"){closePage("math")}])
+    case "File":drawMenu(name,[MenuItem("Save Note as PDF…","⌘S",action:export),.divider,MenuItem("Clear Calculations",enabled:!calc.history.isEmpty){clearTape()},.divider,MenuItem("Close","⌘W"){closePage("math")}])
     case "Edit":drawMenu(name,Array(calculatorContext().prefix(2)))
     case "View":
-        let modes=["Basic","Scientific","Graph"].enumerated().map{i,t in MenuItem(t,"⌘\(i+1)",checked:mode==i){setMode(i)}}
-        drawMenu(name,modes+[MenuItem.divider]+(mode==2 ? [MenuItem("2D",checked:!spatial){spatial=false;keep()},MenuItem("3D",checked:spatial){spatial=true;keep()},.divider,MenuItem("Zoom In","⌘+"){zoomGraph(0.8)},MenuItem("Zoom Out","⌘-"){zoomGraph(1.25)},MenuItem("Reset View","⌘0"){resetGraph()}]
+        let choices=modes.enumerated().map{i,t in MenuItem(t,"⌘\(i+1)",checked:mode==i){setMode(i)}}
+        drawMenu(name,choices+[MenuItem.divider]+(mode==2 ? [MenuItem("2D",checked:!spatial){spatial=false;keep()},MenuItem("3D",checked:spatial){spatial=true;keep()},.divider,MenuItem("Zoom In","⌘+"){zoomGraph(0.8)},MenuItem("Zoom Out","⌘-"){zoomGraph(1.25)},MenuItem("Reset View","⌘0"){resetGraph()}]
             :[MenuItem("Degrees",checked:calc.degrees){calc.degrees=true;keep()},MenuItem("Radians",checked:!calc.degrees){calc.degrees=false;keep()}]))
     default:return false
     }
@@ -262,7 +344,12 @@ func calculatorOverlay(_ name:String)->Bool {
 private func zoomGraph(_ f:Double) {if spatial {view3.zoom(f)} else {view2.zoom(f)};dirty()}
 private func resetGraph() {if spatial {view3=GraphView()} else {view2=GraphView()};dirty()}
 func calculatorScroll(_ step:Int)->Bool {
-    guard page=="math",mode==2,overlay.isEmpty else {return false}
+    guard page=="math",mode>=2,overlay.isEmpty else {return false}
+    if replyBox.has(pointerX,pointerY) {scrollReply(step);return true}
+    if mode>=3 {
+        if mode==3 {tapeTop=max(0,tapeTop+step)} else {stepsTop=max(0,stepsTop+step)}
+        dirty();return true
+    }
     if canvas.has(pointerX,pointerY) {
         let f=step>0 ? 1.12:1/1.12
         if !spatial {
@@ -349,9 +436,12 @@ private func hitIsCanvas()->Bool {!Box(canvas.right-210,canvas.y,210,46).has(poi
 // MARK: The window
 private func segments(_ b:Box,_ names:[String],_ chosen:Int,_ pick:@escaping (Int)->Void) {
     gpu.paint(b,colors.fill,7)
-    let w=b.w/names.count
+    let widths=names.map{gpu.measure($0,12)},extra=b.w-widths.reduce(0,+)
+    var x=b.x
     for (i,n) in names.enumerated() {
-        let r=Box(b.x+i*w,b.y,i==names.count-1 ? b.w-i*w:w,b.h),over=button(r){pick(i)}
+        let width=widths[i]+extra*(i+1)/names.count-extra*i/names.count
+        let r=Box(x,b.y,width,b.h),over=button(r){pick(i)}
+        x+=width
         if i==chosen {card(r.inset(2),5,colors.key.rgb,colors.keyline.rgb)} else if over {gpu.rect(r.inset(2),ink,5,0.06)}
         gpu.text(n,r.cx,r.cy,12,ink,center:true,face:i==chosen ? .medium:.regular)
     }
@@ -404,19 +494,23 @@ private func editable(_ id:String,_ b:Box,_ hint:String,many:Bool=false) {
     }
 }
 private var noteSeen = -1
-private let modes=["Basic","Scientific","Graph"]
+private let modes=["Basic","Scientific","Graph","Tape","Study"]
 func calculatorHeader()->WindowHeader {
     WindowHeader(title:modes[mode],tools:[TitleTool("pk-ellipsis","Mode"){box in
         titlePopup(box,modes.enumerated().map{i,label in MenuItem(label,checked:i==mode){setMode(i)}})
     }])
 }
 func calculatorWindow(_ b:Box) {
-    if !compactFrames {segments(Box(b.right-240,b.y+9,226,24),modes,mode,setMode)}
+    let width=min(365,b.w-(compactFrames ? 24:93))
+    segments(Box(b.right-width-12,b.y+(compactFrames ? 5:9),width,25),modes,mode,setMode)
+    if mode==3 {tapeWindow(b);return}
+    if mode==4 {studyWindow(b);return}
+    let b=compactFrames && mode<2 ? b.child(0,-36,b.w,b.h+36):b
     if mode==2 {graphWindow(b);return}
     let long=calc.display,room=b.w-32,size=gpu.measure(long,28)<=room ? 28:gpu.measure(long,20)<=room ? 20:15
     let shown=gpu.fittedEnd(long,room,size),past=gpu.fittedEnd(calc.past,room,13)
-    gpu.text(past,b.right-gpu.measure(past,13)-16,b.y+58,13,colors.wide_dim.rgb)
-    gpu.text(shown,b.right-gpu.measure(shown,size)-16,b.y+96,size,colors.wide_ink.rgb)
+    gpu.text(past,b.right-gpu.measure(past,13)-16,b.y+(compactFrames ? 80:58),13,colors.wide_dim.rgb)
+    gpu.text(shown,b.right-gpu.measure(shown,size)-16,b.y+(compactFrames ? 107:96),size,colors.wide_ink.rgb)
     func key(_ r:Box,_ sign:String,_ press:String,_ color:Int,_ text:Int,_ size:Int) {
         let over=button(r){calculate(press)}
         gpu.rect(r,color,Metric.keyRadius);if over {gpu.rect(r,0xffffff,Metric.keyRadius,0.16)}
@@ -453,9 +547,9 @@ private func graphWindow(_ b:Box) {
     editable("ask",Box(box.x+32,box.y+4,w-32-54,26),"Describe a graph…")
     smallButton(Box(box.right-50,box.y+5,45,24),"Ask",enabled:since==0 && !question.chars.isEmpty,primary:true,ask)
     y+=40
-    let status=since>0 ? answererName+" is thinking…":answer.isEmpty ? (answererOnline ? answererName+" answers online. It gets the formulas and your request.":answererName+" answers on this computer."):answer
-    let told=wrapped(status,w-4,12).prefix(5)
-    for l in told {gpu.text(l,x+2,y+8,12,answerProblem ? 0xff453a:muted);y+=16}
+    let height=min(5,max(2,(b.h-400)/16))*16
+    let used=drawReply(Box(x+2,y,w-4,height),compact:true)
+    y+=used
     if let old=replaced,since==0 {smallButton(Box(x,y+3,112,22),"Undo Change"){rows=old;replaced=nil;answer="";settle()};y+=27}
     y+=8
     // Formulas
@@ -500,4 +594,201 @@ private func graphWindow(_ b:Box) {
     smallButton(Box(x,y,saved.isEmpty ? w:w-84,28),"Save Note as PDF…",primary:true,export)
     if !saved.isEmpty {smallButton(Box(x+w-76,y,76,28),"Open"){openForeign("local:"+saved)}}
     if !saved.isEmpty {gpu.text(gpu.fitted(notice,w,11),x+2,y+39,11,muted)}
+}
+
+// MARK: Tape and Study
+private var expression=TextBuffer(),tapeTop=0,tapeError="",selectedLine=0,stepsTop=0
+private var lesson=MathLesson.scores,guess=TextBuffer(),feedback="",practice=false
+private func checkGuess() {
+    guard let w=work,practice else {return}
+    do {
+        feedback=try w.check(guess.text) ? "Correct. Show the steps to compare methods.":"Try again. Check the sign and units, or show the steps for a hint."
+    } catch {feedback=(error as? FormulaError)?.text ?? "Enter a number."}
+    dirty()
+}
+private var sheets=[MathLesson:[TextBuffer]]()
+private var values:[TextBuffer] {
+    if let v=sheets[lesson] {return v}
+    let v=lesson.lesson.inputs.map{TextBuffer($0.example)}
+    sheets[lesson]=v;return v
+}
+private var tabOrder:[String] {
+    if mode==3 {return ["expression","ask"]}
+    if mode==4 {return values.indices.map{"v\($0)"}+(practice && work?.value != nil ? ["guess"]:[])+["ask"]}
+    return ["ask"]+rows.indices.map{"f\($0)"}+["note"]
+}
+private var tapeLine:Calculator.Line? {calc.history.reversed().dropFirst(selectedLine).first}
+private func clearTape() {
+    ask("Clear the calculation tape?","This removes all calculations from this session. Saved PDFs stay in place.",over:"math",["Clear Tape","Cancel"],destroys:true){i,_ in
+        if i==0 {calc.forget();selectLine(0);tapeTop=0}
+    }
+}
+private func selectLine(_ i:Int) {selectedLine=i;resetResponse();dirty()}
+private func appendExpression() {
+    guard !expression.chars.isEmpty else {return}
+    do {
+        try calc.appendExpression(expression.text)
+        tapeTop=0;selectLine(0);expression=TextBuffer();tapeError="";focus="expression"
+    } catch {tapeError=(error as? FormulaError)?.text ?? "Check the expression."}
+    dirty()
+}
+private func tapeWindow(_ b:Box) {
+    let top=b.y+44,left=b.x+20,w=b.w-40,count=calc.history.count
+    gpu.text("Calculation Tape",b.x+(compactFrames ? 20:86),b.y+21,14,ink,true)
+    gpu.rect(Box(b.x,top,b.w,1),stroke)
+    let field=Box(left,top+14,w-122,34)
+    card(field,7,colors.pane.rgb,focus=="expression" ? tint:stroke)
+    editable("expression",field.inset(7),"Enter an expression, e.g. (12 + 18) / 2")
+    smallButton(Box(field.right+8,field.y,114,34),"Calculate",enabled:!expression.chars.isEmpty,primary:focus=="expression",appendExpression)
+    let caption="\(count) of 200 entries   ·   This session   ·   "+(calc.degrees ? "Degrees":"Radians")
+    gpu.text(tapeError.isEmpty ? caption:tapeError,left+2,top+65,12,tapeError.isEmpty ? muted:0xe94844,limit:w)
+    let foot=b.bottom-min(178,max(118,b.h/4)),bottom=foot-54,room=max(1,(bottom-top-82)/38)
+    let list=Box(left,top+81,w,room*38+2)
+    card(list,9,colors.pane.rgb,stroke)
+    tapeTop=min(tapeTop,max(0,count-room))
+    if count==0 {
+        gpu.text("Your calculations will appear here",list.cx,list.cy-13,16,ink,true,center:true)
+        gpu.text("Press = in Basic or Scientific, type above, or add an example from Study.",list.cx,list.cy+15,13,muted,center:true)
+    }
+    for (offset,line) in calc.history.reversed().dropFirst(tapeTop).prefix(room).enumerated() {
+        let i=offset+tapeTop,row=list.child(3,offset*38+3,w-6,34)
+        let hover=button(row){selectLine(i);focus="ask"}
+        if selectedLine==i || hover {gpu.rect(row,tint,6,selectedLine==i ? 0.15:0.07)}
+        gpu.text(String(count-i),row.x+11,row.cy,12,muted)
+        let value=gpu.fitted(line.result,row.w/3,15),size=gpu.measure(value,15)+22
+        gpu.text(gpu.fitted(line.sum,row.w-size-66,14),row.x+55,row.cy,14,ink)
+        gpu.text(value,row.right-size,row.cy,15,ink,true)
+    }
+    if count>room {
+        let h=max(12,list.h*room/count)
+        gpu.rect(Box(list.right-7,list.y+(list.h-h)*tapeTop/(count-room),4,h),muted,2,0.6)
+    }
+    let y=foot-40
+    smallButton(Box(left,y,92,27),"Copy",enabled:tapeLine != nil){if let l=tapeLine {pasteboard=l.sum+" = "+l.result}}
+    smallButton(Box(left+101,y,116,27),"Use Result",enabled:tapeLine?.number != nil){
+        if let v=tapeLine?.number {calc.set(v);setMode(0)}
+    }
+    smallButton(Box(left+w-218,y,111,27),"Save PDF…",enabled:count>0){withSums=true;export()}
+    smallButton(Box(left+w-98,y,98,27),"Clear Tape",enabled:count>0,clearTape)
+    tutorPanel(Box(left,foot,w,b.bottom-foot-9))
+}
+private var worksheet:String {
+    let rows=zip(lesson.lesson.inputs,values).map{$0.title+" = "+$1.text}
+    return lesson.rawValue+"   ·   "+rows.joined(separator:"   ·   ")
+}
+private var work:MathLesson.Work?,studyError="",workKey=""
+private func selectLesson(_ item:MathLesson,reset:Bool=false) {
+    lesson=item
+    if reset {sheets[item]=nil}
+    workKey="";focus="ask";stepsTop=0;practice=false;resetResponse();dirty()
+}
+private func updateInput(_ i:Int,_ number:Double) {
+    guard number.isFinite else {return}
+    let t=values[i];t.move(0);t.move(t.chars.count,extend:true);t.insert(Formula.text(number))
+    focus="v\(i)";changed()
+}
+private func studyWindow(_ b:Box) {
+    let top=b.y+43,side=185,x=b.x+side+18,w=b.right-x-18
+    gpu.text("Math Templates",b.x+(compactFrames ? 18:86),b.y+21,14,ink,true)
+    gpu.rect(Box(b.x,top,b.w,1),stroke)
+    gpu.rect(Box(b.x+side,top,1,b.h-43),stroke)
+    var section="",y=top+5
+    let h=min(32,max(21,(b.h-43-12-6*22)/MathLesson.allCases.count))
+    for item in MathLesson.allCases {
+        let subject=item.lesson.subject
+        if subject != section {
+            gpu.text(subject,b.x+16,y+12,12,muted,true)
+            section=subject;y+=22
+        }
+        let r=Box(b.x+8,y,side-16,h-1),active=lesson==item
+        let over=button(r){selectLesson(item)}
+        if over || active {gpu.rect(r,tint,6,active ? 0.18:0.07)}
+        gpu.text(item.rawValue,r.x+9,r.cy,13,ink,active)
+        y+=h
+    }
+    let key=worksheet
+    if key != workKey {
+        workKey=key;stepsTop=0;guess=TextBuffer();feedback=""
+        do {work=try lesson.evaluate(values.map{$0.text});studyError=""}
+        catch {work=nil;studyError=(error as? FormulaError)?.text ?? "Check the input."}
+    }
+    let info=lesson.lesson
+    gpu.text(lesson.rawValue,x,top+26,19,ink,true)
+    if work?.value != nil {
+        smallButton(Box(x+w-306,top+13,106,26),practice ? "Show Steps":"Practice") {
+            practice.toggle();focus=practice ? "guess":"ask";feedback="";guess=TextBuffer();dirty()
+        }
+    }
+    smallButton(Box(x+w-190,top+13,75,26),"Reset"){selectLesson(lesson,reset:true)}
+    smallButton(Box(x+w-106,top+13,106,26),"Add to Tape",enabled:work != nil){
+        guard let v=work else {return}
+        calc.record(worksheet,v.result,number:v.value);tapeTop=0;selectedLine=0;setMode(3)
+    }
+    gpu.text(info.question,x,top+53,13,muted,limit:w)
+    let count=info.inputs.count
+    var left=x
+    for (i,input) in info.inputs.enumerated() {
+        let width=count==2 && info.inputs[0].step==nil && info.inputs[1].step != nil ? w*2/3:(w+10)/count
+        let r=Box(left,top+87,i==count-1 ? x+w-left:width-10,31),id="v\(i)"
+        gpu.text(input.title,left+1,r.y-12,12,ink,true)
+        let box=r.child(0,0,r.w-(input.step==nil ? 0:61),31)
+        card(box,6,colors.pane.rgb,focus==id ? tint:stroke)
+        editable(id,box.inset(6),input.example)
+        if let step=input.step {
+            for j in 0...1 {
+                smallButton(Box(box.right+5+29*j,r.y,27,31),j==0 ? "−":"+") {
+                    let old=Double(values[i].text) ?? Double(input.example) ?? 0
+                    updateInput(i,old+(j==0 ? -step:step))
+                }
+            }
+        }
+        left+=width
+    }
+    let foot=b.bottom-min(163,max(115,b.h/5)),area=Box(x,top+137,w,foot-top-153)
+    if let result=work {
+        let split=area.w/2
+        let graph=area.child(0,0,split,area.h)
+        studyPlot(graph,result,lesson){updateInput(1,$0)}
+        let right=area.child(split+18,0,area.w-split-18,area.h)
+        if practice,result.value != nil,let prompt=lesson.practice {
+            gpu.text("Try it yourself",right.x,right.y+9,15,ink,true)
+            var y=right.y+33
+            for row in wrapped(prompt,right.w,13) {gpu.text(row,right.x,y,13,ink);y+=18}
+            let input=Box(right.x,y+4,right.w-83,30)
+            card(input,7,colors.pane.rgb,focus=="guess" ? tint:stroke)
+            editable("guess",input.inset(6),"Your answer")
+            smallButton(Box(input.right+7,input.y,76,30),"Check",enabled:!guess.chars.isEmpty,primary:focus=="guess",checkGuess)
+            y=input.bottom+17
+            let hint=feedback.isEmpty ? "Enter a number or expression. Answers within 0.1% are accepted.":feedback
+            for row in wrapped(hint,right.w,13) {gpu.text(row,right.x,y,13,muted);y+=18}
+            tutorPanel(Box(x,foot,w,b.bottom-foot-8))
+            return
+        }
+        gpu.text(result.title,right.x,right.y+9,13,muted,true,limit:right.w)
+        let size=gpu.measure(result.result,21)<=right.w ? 21:16
+        gpu.text(result.result,right.x,right.y+36,size,ink,true,limit:right.w)
+        let text=result.steps.enumerated().flatMap{i,s in wrapped(s,right.w-31,13).enumerated().map{($0.offset==0 ? String(i+1):"",$0.element)}}
+        let visible=max(1,(right.h-(result.next==nil ? 57:91))/20)
+        stepsTop=min(stepsTop,max(0,text.count-visible))
+        for (i,line) in text.dropFirst(stepsTop).prefix(visible).enumerated() {
+            let cy=right.y+67+20*i
+            if !line.0.isEmpty {
+                gpu.rect(Box(right.x,cy-9,18,18),tint,9,0.15)
+                gpu.text(line.0,right.x+9,cy,11,ink,true,center:true)
+            }
+            gpu.text(line.1,right.x+25,cy,13,ink,limit:right.w-25)
+        }
+        if text.count>visible {
+            let height=visible*20*visible/text.count
+            gpu.rect(Box(right.right-3,right.y+57+(visible*20-height)*stepsTop/(text.count-visible),3,height),muted,2,0.5)
+        }
+        if let next=result.next {
+            smallButton(Box(right.x,right.bottom-28,132,27),"Take Next Step"){updateInput(1,next)}
+        }
+    } else {
+        card(area,9,colors.pane.rgb,stroke)
+        gpu.text("Check the example",area.cx,area.cy-16,16,ink,true,center:true)
+        for (i,l) in wrapped(studyError,area.w-42,13).enumerated() {gpu.text(l,area.cx,area.cy+12+i*18,13,muted,center:true)}
+    }
+    tutorPanel(Box(x,foot,w,b.bottom-foot-8))
 }

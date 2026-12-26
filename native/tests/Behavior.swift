@@ -1342,3 +1342,67 @@ do {
     precondition(TerminalLink.visible(Array("mailto:user@example.invalid"),at:3)=="mailto:user@example.invalid")
     print("Default Apps built-in viewers, file overrides, folder selection and mail links passed.")
 }
+do {
+    var calc=Calculator()
+    for key in ["2","+","3","="] {calc.press(key)}
+    precondition(calc.history.first?.number=="5")
+    try calc.appendExpression("sin(90) + 999")
+    precondition(calc.history.last?.result=="1,000" && calc.history.last?.number=="1000")
+    for invalid in ["x+1","sqrt(-1)","1/0","a"] {precondition((try? calc.appendExpression(invalid))==nil)}
+    precondition(calc.history.count==2)
+    for i in 0...200 {calc.record("step",String(i),number:Double(i))}
+    precondition(calc.history.count==200 && calc.history.first?.result=="1")
+    calc.forget();precondition(calc.history.isEmpty)
+    var tutor=MathTutor()
+    func prompt(_ text:String)->String {
+        tutor.receive(tutor.local(text,graph:false,degrees:true)!)
+    }
+    precondition(prompt("Could you tell me a joke?").contains("math"))
+    precondition(prompt("Help?")==MathTutor.clarify)
+    precondition(prompt("write a song").contains("pause"))
+    precondition(prompt("What is the weather?").isEmpty && tutor.paused)
+    precondition(prompt("tell me a story").isEmpty && tutor.paused)
+    precondition(tutor.receive(.init(.clarify,"Try a graph")).isEmpty)
+    precondition(prompt("What is 3 * 7?").hasSuffix("21") && !tutor.paused)
+    precondition(tutor.local("y=x^2",graph:true,degrees:true)?.formulas==["y=x^2"])
+    precondition(tutor.local("What is the probability of rain given this weather model?",graph:false,degrees:false)==nil)
+    precondition(tutor.local("Find the Lagrangian for a pendulum",graph:false,degrees:false)==nil)
+    typealias R=MathTutor.Reply
+    precondition(R.read("invalid")==nil && R.read("{}")==nil && R.read("{\"status\":\"math\"}")==nil)
+    let stray=R.read(#"{"status":"unrelated","note":"ignored","formulas":["y=1"]}"#)!
+    precondition(tutor.receive(stray).contains("focused"))
+    precondition(!tutor.receive(stray).isEmpty && tutor.receive(stray).isEmpty)
+    let math=R.read(#"{"status":"math","note":"Speed is distance divided by time."}"#)!
+    precondition(tutor.receive(math).hasPrefix("Speed") && !tutor.paused)
+    precondition(tutor.receive(.init(.clarify,"Which axis?"))=="Which axis?")
+    func run(_ item:MathLesson,_ fields:[String]?=nil)->MathLesson.Work {
+        try! item.evaluate(fields ?? item.lesson.inputs.map{$0.example})
+    }
+    for item in MathLesson.allCases {
+        let w=run(item)
+        precondition(!w.result.isEmpty && !w.steps.isEmpty && !w.curves.isEmpty)
+        precondition((try? item.evaluate([]))==nil)
+    }
+    precondition(run(.scores,["1,2,3","3"]).value==1)
+    precondition(run(.scores,["1,1,1","2"]).value==nil)
+    precondition(run(.paired).steps[2].contains("0.042194"))
+    precondition(run(.paired,["0,0,0","1,2,3"]).steps[2].contains("0.0741799"))
+    precondition(abs(run(.pearson,["1,2,3","5,4,3"]).value!+1)<1e-12)
+    precondition(run(.line).value==3 && run(.system).result=="(3, 1)")
+    precondition((try? run(.line).check("9/3"))==true && (try? run(.line).check("4"))==false)
+    precondition((try? run(.line).check("x+3"))==nil)
+    precondition(abs(run(.tangent,["ln(x)","1"]).value!-1)<1e-6)
+    precondition(run(.matrix,["0,-1","1,0","2,3"]).result=="(-3, 2)")
+    precondition(run(.quadratic).result=="-1,  3" && run(.quadratic,["1","0","1"]).result.contains("1i"))
+    precondition(abs(run(.newton).next!-18.0/11)<1e-7)
+    precondition(abs(run(.tangent,["x^2","3"]).value!-6)<1e-6)
+    precondition(run(.integral,["x^2","2,0","8"]).value == -2.6875)
+    precondition(abs(run(.flight,["10","45","10"]).value!-10)<1e-8)
+    let invalid:[(MathLesson,[String])]=[
+        (.scores,["1,2","0"]),(.paired,["1,2","3"]),(.paired,["1,2","2,3"]),(.pearson,["1,1","2,3"]),
+        (.line,["0","1","2"]),(.system,["1,2,3","2,4,6"]),(.matrix,["nan,2","3,4","1,1"]),
+        (.tangent,["abs(x)","0"]),(.newton,["x^2","0"]),(.integral,["1/x","-1,1","8"]),
+        (.integral,["x","0,1","201"]),(.flight,["1","40","0"])]
+    for (item,fields) in invalid {precondition((try? item.evaluate(fields))==nil,item.rawValue)}
+}
+print("Calculator tape, math tutoring, statistics, linear and nonlinear algebra, calculus and physics passed.")
