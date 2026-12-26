@@ -256,6 +256,7 @@ func quickLook(_ key:String) {
     overlay="quick";dirty()
 }
 func openPreviewItem() {
+    overlay=""
     if isOtherFile(quickKey) && localPhotos[quickKey] != nil {navigate(NativeVolume.parent(String(quickKey.dropFirst(6))));return}
     if localPhotos[quickKey] != nil {navigate(NativeVolume.parent(photoPath(quickKey)));return}
     if let i=imageID(quickKey) {pickedPhoto=i;album=artwork[i].group;openPage("pictures")}
@@ -265,7 +266,7 @@ func openPreviewItem() {
 private var quickShift=(x:0,y:0),quickWhole=false
 /// The panel's frame. Its bar always stays within reach, also after the screen has become smaller.
 private func quickFrame(_ w:Int,_ h:Int)->Box {
-    let x=(width-w)/2,y=(height-h)/2,reach=160,bar=44
+    let x=(width-w)/2,y=(height-h)/2,reach=160,bar=DiminutiveTitleBar.height
     // Opened anew, it is all on the screen, wherever it was pushed before.
     if quickWhole {
         quickWhole=false
@@ -285,31 +286,20 @@ private func quickGrab(_ b:Box) {
     }
 }
 func quickView() {
-    if let i=imageID(quickKey) ?? localPhotos[quickKey] {
-        let w=min(width-62,920),h=min(height-78,656)
-        let b=quickFrame(w,h)
-        shadow(b,19);gpu.frost(b,19);gpu.paint(b,colors.menu,19);quickGrab(b)
-        gpu.rect(b.child(14,13,16,16),muted,8)
-        gpu.text("×",b.x+22,b.y+21,14,panel,center:true)
-        button(b.child(8,7,29,29)){overlay=""}
-        gpu.text(gpu.fitted(itemTitle(quickKey),w-276,14),b.x+54,b.y+21,14,ink,true)
-        action(b.child(w-166,7,151,28),i>=120 ? "Show in Finder":"Open in Pictures"){openPreviewItem()}
-        gpu.fullPreview(i,b.child(6,42,b.w-12,b.h-48),path:photoPath(quickKey))
+    let image=imageID(quickKey) ?? localPhotos[quickKey]
+    let b=image==nil ? quickFrame(min(width-40,680),min(height-68,510)):quickFrame(min(width-62,920),min(height-78,656))
+    let label=image==nil ? "Open in TextEdit":localPhotos[quickKey] != nil ? "Show in Finder":"Open in Pictures"
+    shadow(b,DiminutiveTitleBar.corner)
+    quickGrab(b)
+    let body=DiminutiveTitleBar.draw(b,itemTitle(quickKey),close:{overlay=""},action:(label,openPreviewItem),background:colors.pane)
+    if let image {
+        gpu.fullPreview(image,body,path:photoPath(quickKey),corner:DiminutiveTitleBar.inner)
         return
     }
-    let w=min(width-40,680),h=min(height-68,510)
-    let b=quickFrame(w,h)
-    shadow(b,12)
-    card(b,12,panel,stroke)
-    quickGrab(b)
-    gpu.light(0,"on",b.x+20,b.y+22,12)
-    button(b.child(10,12,20,20)){overlay=""}
-    gpu.text(gpu.fitted(itemTitle(quickKey),w-248,14,face:.semibold),b.x+42,b.y+22,14,ink,true)
-    action(b.child(b.w-172,9,158,27),"Open in TextEdit"){overlay="";editDocument(quickKey)}
-    gpu.rect(b.child(0,44,b.w,1),stroke)
-    let count=max(1,(b.h-68)/21)
+    let text=body.inset(18),count=max(1,text.h/21)
     quickMax=max(0,quickRows.count-count)
-    for i in 0..<count where i+quickScroll<quickRows.count {
-        gpu.text(quickRows[i+quickScroll],b.x+24,b.y+68+i*21,14,ink,limit:b.w-48)
+    quickScroll=min(quickScroll,quickMax)
+    for (i,row) in quickRows.dropFirst(quickScroll).prefix(count).enumerated() {
+        gpu.text(row,text.x,text.y+10+i*21,14,ink,limit:text.w)
     }
 }

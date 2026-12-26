@@ -670,6 +670,23 @@ let tall=[String](repeating:"5000",count:128).joined(separator:",")
 let opened=PreviewState([["state","9","ready","2","4","1"],["photo","a.jpg","300","200","0","1","1"],["saved",tone.text],["loose",""],["frame","2/7s","7","1"],["bars",tall],["bars",tall],["bars",tall],["offer","3",""],["trouble","a","b"]])!
 precondition(opened.busy && opened.width==300 && opened.inplace && opened.saved==tone && opened.loose==nil && opened.frame=="2/7s" && opened.sharp && opened.bars[2][127]==1000 && opened.offerSerial==3 && opened.offer==nil && opened.trouble.1=="b")
 precondition(PreviewState([["error"]])==nil && PreviewState([])==nil && PreviewState([["state","1","ready","1","1","0"],["photo","a","0","9","0","0","0"]])==nil)
+// Check the public layout at nonzero origins, including the narrow viewer and an oversized action.
+for w in [200,330,680,920,1512] {
+    let b=Box(-27,42,w,420)
+    for zoom in [false,true] {
+        for count in 0...3 {
+            for label in [nil,40,112,1024] {
+                let bar=DiminutiveTitleBar(b,zoom:zoom,tools:count,actionWidth:label)
+                precondition(bar.content==PreviewLayout(glass:b,viewing:true).canvas && bar.content==b.child(5,31,w-10,384))
+                precondition(bar.tools.count==count && (bar.zoom != nil)==zoom && (bar.action != nil)==(label != nil))
+                let row=[bar.close,bar.zoom,bar.title].compactMap{$0}+bar.tools.reversed()+[bar.actionHit].compactMap{$0}
+                for r in row {precondition(r.intersection(b)==r && r.bottom<=bar.content.y && r.cy==bar.title.cy)}
+                for (a,z) in zip(row,row.dropFirst()) {precondition(a.right<=z.x && !a.has(z.x,z.cy))}
+                if let pill=bar.action {precondition(pill.right==b.right-8 && bar.actionHit!.has(pill.cx,pill.cy))}
+            }
+        }
+    }
+}
 for (w,h) in [(6000.0,4000.0),(4000,6000),(90,60),(9000,300)] {
     let v=PreviewLayout.viewer(w,h,screen:(1600,1000),density:1),b=PreviewLayout.shaped(Box(5,5,900,700),w,h),e=PreviewLayout.editor(v,screen:(1600,1000))
     precondition(v.0>=330 && v.0<=1280 && v.1>=150 && v.1<=815 && b.w<=901 && b.h<=701 && e.0>=770 && e.1>=556)

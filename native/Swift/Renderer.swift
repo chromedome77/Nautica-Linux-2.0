@@ -411,14 +411,14 @@ final class Renderer {
     func photo(_ path:String,_ b:Box,_ radius:Int,_ alpha:Float) {
         if let slot=photoSlots[path] {rect(b,0xffffff,radius,alpha,7,slot.uv)}
     }
-    func photo(_ path:String,filling b:Box)->Bool {
+    func photo(_ path:String,filling b:Box,corner:Int)->Bool {
         guard largePhoto==path,largeSize.0>0 else {
             if access(path,R_OK)==0 && !emptyPhotos.contains(path) {photoLoader.request(path,2048,large:true)}
             return emptyPhotos.contains(path)
         }
         let r=min(Double(b.w)/Double(largeSize.0),Double(b.h)/Double(largeSize.1))
         let w=Int(Double(largeSize.0)*r),h=Int(Double(largeSize.1)*r)
-        rect(Box(b.cx-w/2,b.cy-h/2,w,h),0xffffff,14,1,5,V(0,0,1,1))
+        rect(Box(b.cx-w/2,b.cy-h/2,w,h),0xffffff,corner,1,5,V(0,0,1,1))
         return true
     }
     func forgetPhotos() {
@@ -508,16 +508,16 @@ final class Renderer {
         localCache[item.index]=(V(Float(x)+0.5,Float(y)+0.5,w-1,h-1)/1024,w/h)
         glActiveTexture(GLenum(GL_TEXTURE0))
     }
-    func fullPreview(_ index:Int,_ b:Box,path:String="") {
+    func fullPreview(_ index:Int,_ b:Box,path:String="",corner:Int=14) {
         if currentQuick != index {
             previewDecoder.request(index,path:path)
-            if index<120 {thumbnail(index,b,14)}
+            if index<120 {thumbnail(index,b,corner)}
             return
         }
         guard let (w,h)=dimensions[index] else {return}
         let ratio=min(Double(b.w)/Double(w),Double(b.h)/Double(h))
         let rw=Int(Double(w)*ratio),rh=Int(Double(h)*ratio)
-        rect(Box(b.cx-rw/2,b.cy-rh/2,rw,rh),0xffffff,14,1,5,V(0,0,1,1))
+        rect(Box(b.cx-rw/2,b.cy-rh/2,rw,rh),0xffffff,corner,1,5,V(0,0,1,1))
     }
     func receiveImages() {
         receivePhotos()
@@ -769,6 +769,19 @@ final class Renderer {
         let font=face ?? (bold ? (size>=22 ? .display:.semibold):.regular)
         if plain(string) {return string.unicodeScalars.reduce(0) { $0+letter($1,size,font).advance-(size>=40 ? 1:0) }}
         return string.reduce(0) {$0+advance($1,size,font)}
+    }
+    /// Keep both ends of a filename without splitting a character.
+    func fittedMiddle(_ text:String,_ width:Int,_ size:Int,face:Typeface = .regular)->String {
+        guard measure(text,size,face:face)>width else {return text}
+        var room=width-measure("…",size,face:face),rest=text[...],front=true
+        guard room>=0 else {return ""}
+        while !rest.isEmpty {
+            room-=advance(front ? rest.first!:rest.last!,size,face)
+            if room<0 {break}
+            if front {rest.removeFirst()} else {rest.removeLast()}
+            front.toggle()
+        }
+        return String(text[..<rest.startIndex])+"…"+String(text[rest.endIndex...])
     }
     /// The end of a text that is still being typed.
     func fittedEnd(_ string:String,_ width:Int,_ size:Int)->String {

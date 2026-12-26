@@ -150,6 +150,7 @@ final class FinderSheet {
         if let problem=done?(path,old) {note=problem;activeFileSheet=self}
         dirty()
     }
+    private func dismissLook() {looking=false;note=""}
     private func look() {
         guard let i=model.items.firstIndex(where:{$0.path==model.lead && !$0.folder}) else {return}
         looking=true;line=0;image="";preview=[];note=""
@@ -191,7 +192,7 @@ final class FinderSheet {
     }
     private func key(_ k:Int32,_ code:Int32,_ cmd:Bool) {
         let esc=k==0xff1b || cmd && (k==46 || k==119)
-        if looking {if esc || k==32 {looking=false;note=""};return}
+        if looking {if esc || k==32 {dismissLook()};return}
         if !confirm.isEmpty {if esc || k==0xff0d {keepOriginal()};return}
         if menu != nil {
             if esc {menu=nil}
@@ -386,10 +387,12 @@ final class FinderSheet {
             }
         }
         if looking {
-            let p=b.inset(32),inside=p.child(14,46,p.w-28,p.h-62)
-            gpu.rect(b,0,12,0.22);button(b){self.looking=false;self.note=""}
-            sheet(p);gpu.text(gpu.fitted(NativeVolume.name(model.lead),p.w-90,14),p.cx,p.y+23,14,ink,true,center:true)
-            if !image.isEmpty {_=gpu.photo(image,filling:inside)}
+            let p=b.inset(32)
+            gpu.rect(b,0,12,0.22);button(b,dismissLook)
+            shadow(p,DiminutiveTitleBar.corner)
+            let body=DiminutiveTitleBar.draw(p,NativeVolume.name(model.lead),close:dismissLook,background:colors.pane)
+            let inside=body.inset(10)
+            if !image.isEmpty {_=gpu.photo(image,filling:body,corner:DiminutiveTitleBar.inner)}
             else if !preview.isEmpty {
                 let limit=max(1,inside.h/18);previewLimit=max(0,preview.count-limit)
                 for (i,text) in preview.dropFirst(line).prefix(limit).enumerated() {

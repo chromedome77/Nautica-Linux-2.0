@@ -1,0 +1,46 @@
+import PacificNativeKit
+
+struct TitleTool {
+    let symbol:String,enabled:Bool,selected:Bool,run:(Box)->Void
+    init(_ symbol:String,enabled:Bool=true,selected:Bool=false,_ run:@escaping (Box)->Void) {
+        self.symbol=symbol;self.enabled=enabled;self.selected=selected;self.run=run
+    }
+}
+
+extension DiminutiveTitleBar {
+    /// The window or overlay owns its shadow and drag region. Register them before the bar's controls.
+    @discardableResult static func draw(_ b:Box,_ name:String,close:@escaping ()->Void,zoom:(()->Void)?=nil,
+                                        tools:[TitleTool]=[],action:(label:String,run:()->Void)?=nil,
+                                        background:Color?=nil,tiled:Bool=false,active:Bool=true)->Box {
+        let bar=Self(b,zoom:zoom != nil,tools:tools.count,actionWidth:action.map{gpu.measure($0.label,11,face:.semibold)})
+        let radius=tiled ? 0:corner,blue=colors.accent("blue"),contrast=on("contrast")
+        gpu.frost(b,radius)
+        gpu.rect(b,colors.bar.rgb,radius,contrast ? 1:0.76)
+        if !tiled {
+            gpu.outline(b,radius,0,contrast ? 0.65:0.24)
+            gpu.outline(b.inset(1),radius-1,0xffffff,dark ? 0.15:0.55)
+        }
+        func icon(_ box:Box,_ symbol:String,_ enabled:Bool=true,_ selected:Bool=false,_ run:@escaping ()->Void) {
+            let over=enabled && button(box,run)
+            if selected || over {
+                gpu.rect(Box(box.cx-10,box.cy-10,20,20),selected ? blue:ink,10,selected ? 1:0.09)
+            }
+            gpu.icon(symbol,box.cx,box.cy,20,selected ? 0xffffff:ink,!enabled ? 0.32:over || selected || contrast ? 1:active ? 0.8:0.52)
+        }
+        icon(bar.close,"pk-fine-look-close"){close()}
+        if let zoom,let box=bar.zoom {icon(box,"pk-fine-look-full"){zoom()}}
+        for (tool,box) in zip(tools,bar.tools) {
+            icon(box,tool.symbol,tool.enabled,tool.selected){tool.run(box)}
+        }
+        let t=bar.title
+        gpu.text(gpu.fittedMiddle(name,t.w,12,face:.semibold),t.x,t.cy,12,ink,limit:t.w,alpha:active ? 1:0.65,face:.semibold)
+        if let action,let pill=bar.action,let hit=bar.actionHit {
+            let over=button(hit,action.run)
+            gpu.rect(pill,blue,10,over || active ? 1:0.65)
+            if over {gpu.rect(pill,0,10,0.1)}
+            gpu.text(gpu.fitted(action.label,pill.w-12,11,face:.semibold),pill.cx,pill.cy,11,0xffffff,center:true,face:.semibold)
+        }
+        if let background {gpu.paint(bar.content,background,tiled ? 0:inner)}
+        return bar.content
+    }
+}

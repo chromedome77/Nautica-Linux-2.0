@@ -337,7 +337,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if asking && overlay.isEmpty {questionKey(a,b);return}
     if overlay=="iconLibrary" {iconLibraryKey(a,b);return}
     if overlay=="quick" {
-        if a==0xff0d {overlay="";openPreviewItem()}
+        if a==0xff0d {openPreviewItem()}
         else if a==0xff51 || a==0xff53 {
             let documents=shownKeys.filter(canPreview)
             if let i=documents.firstIndex(of:quickKey) {

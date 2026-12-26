@@ -289,49 +289,23 @@ private func sign(_ b:Box,_ glyph:String,_ enabled:Bool=true,on:Bool=false,_ run
     if over || on {gpu.paint(b,colors.fill,6)}
     gpu.icon("pk-fine-"+glyph,b.cx,b.cy,16,ink,!enabled || !controls ? 0.4:over ? 0.95:0.8)
 }
-private func glass(_ b:Box) {
-    let radius=expanded.contains("preview") ? 0:PreviewLayout.corner
-    gpu.frost(b,radius)
-    gpu.rect(b,dark ? 0x2b2b30:0xf6f6f9,radius,0.62)
-    if radius==0 {return}
-    gpu.outline(b,radius,0,dark ? 0.55:0.25)
-    // The light on the edge is strongest at the top and comes back at the bottom.
-    let edge:[(Double,Double)]=dark ? [(0,0.34),(0.12,0.14),(0.9,0.12),(1,0.22)]:[(0,0.85),(0.12,0.35),(0.9,0.35),(1,0.7)]
-    let bands=[0,0.01,0.02,0.035,0.05,0.07,0.095,0.12,0.9,0.92,0.94,0.96,0.98,1]
-    for (a,z) in zip(bands,bands.dropFirst()) {
-        let at=(a+z)/2,n=max(1,edge.firstIndex{$0.0>=at} ?? 3),(p,q)=(edge[n-1],edge[n])
-        let y0=Int(Double(b.h)*a),y1=Int(Double(b.h)*z)
-        gpu.clipped(b.child(0,y0,b.w,y1-y0)){gpu.outline(b.inset(1),radius-1,0xffffff,Float(p.1+(q.1-p.1)*(at-p.0)/(q.0-p.0)))}
-    }
-}
-private func barSign(_ b:Box,_ glyph:String,_ enabled:Bool=true,on:Bool=false,_ run:@escaping ()->Void) {
-    let over=enabled && button(b,run)
-    gpu.icon("pk-fine-look-"+glyph,b.cx,b.cy,16,on ? tint:ink,on ? 1:!enabled ? 0.3:(over ? 0.85:0.7)+(dark ? 0.1:0))
-}
 func previewWindow(_ b:Box) {
     let l=layout(b),now=frame_time()
     if noteEnds>0 && now>=noteEnds {note="";noteEnds=0;wake()}
     if turnSaves>0 && now>=turnSaves {turnSaves=0;if !editing && edited {save()} else {wake()}}
     if closerAt>0 && now>=closerAt && lift==nil {closerAt=0;sharpAsked=serial;ask("show\t\(serial)\t1\t"+wanted.text);wake()}
-    glass(b)
-    barSign(PreviewLayout.leading(0,b),"close"){closePage("preview")}
-    barSign(PreviewLayout.leading(1,b),"full"){zoom("preview")}
-    var end=b.right-50
-    if editing {barSign(PreviewLayout.trailing(0,b,pill:0),"edit",saving==nil,on:true,edit)}
-    else {
-        let pill=PreviewLayout.pill(b,gpu.measure("Open…",11)),over=button(pill,choosePhoto)
-        gpu.rect(pill,ink,10,over ? 0.16:0.1)
-        soft("Open…",pill.cx,pill.cy,11,0.82,center:true)
-        var signs=[(String,()->Void)]()
-        if ready {
-            signs=[("share",{let k=PreviewLayout.trailing(0,b,pill:pill.w);popup("previewShare",k.x,k.bottom+4)}),("edit",edit)]
-            if state.inplace && !state.raw {signs.append(("turn",{rotate(-1)}))}
-        }
-        for (i,(name,run)) in signs.enumerated() {barSign(PreviewLayout.trailing(i,b,pill:pill.w),name){run()}}
-        end=pill.x-33*signs.count-8
+    var tools=[TitleTool]()
+    if editing {
+        tools.append(TitleTool("pk-fine-look-edit",enabled:saving==nil,selected:true){_ in edit()})
+    } else if ready {
+        tools.append(TitleTool("pk-fine-look-share"){k in popup("previewShare",k.x,k.bottom+4)})
+        tools.append(TitleTool("pk-fine-look-edit",enabled:saving==nil){_ in edit()})
+        if state.inplace && !state.raw {tools.append(TitleTool("pk-fine-look-turn",enabled:saving==nil){_ in rotate(-1)})}
     }
     let title=previewTitle()+(edited && turnSaves==0 && saving==nil ? " — Edited":"")
-    soft(gpu.fitted(title,max(0,end-b.x-46),11,face:.bold),b.x+46,b.y+15,11,0.82,face:.bold)
+    DiminutiveTitleBar.draw(b,title,close:{closePage("preview")},zoom:{zoom("preview")},tools:tools,
+                            action:editing || saving != nil || state.phase=="empty" ? nil:("Open…",choosePhoto),
+                            tiled:expanded.contains("preview"),active:page=="preview" && outsideFront==nil)
     gpu.clipped(l.canvas) {
         if editing || shownFrame.isEmpty {gpu.rect(l.canvas.child(0,0,l.canvas.w+(editing ? 20:0),l.canvas.h),ink,expanded.contains("preview") ? 0:PreviewLayout.inner,0.06)}
         canvas(l)

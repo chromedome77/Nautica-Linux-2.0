@@ -210,12 +210,14 @@ public struct PreviewState {
 public struct PreviewLayout {
     public static let side=250,title=34,grip=14
     /// The glass: its bar, its edge around the content, and both corners.
-    public static let bar=31,rim=5,corner=17,inner=11,least=(330,150),leastEditing=(770,556)
+    public static let bar=DiminutiveTitleBar.height,rim=DiminutiveTitleBar.rim,corner=DiminutiveTitleBar.corner,inner=DiminutiveTitleBar.inner
+    public static let least=(330,150),leastEditing=(770,556)
     /// The content, with a title of its own above it, from which the controls are measured.
     public let window:Box,gap:Int,viewing:Bool
     public init(_ window:Box) {self.window=window;gap=14;viewing=false}
     public init(glass b:Box,viewing:Bool) {
-        window=Box(b.x+Self.rim,b.y+Self.bar-Self.title,b.w-2*Self.rim,b.h-Self.bar-Self.rim+Self.title)
+        let body=DiminutiveTitleBar.content(b)
+        window=Box(body.x,body.y-Self.title,body.w,body.h+Self.title)
         gap=viewing ? 0:14;self.viewing=viewing
     }
     /// The panel is as large as the photo, but leaves some of the screen free.
@@ -233,10 +235,9 @@ public struct PreviewLayout {
         let by=max(Double(least.0-2*rim)/w,min(Double(b.w-2*rim)/w,Double(b.h-bar-rim)/h))
         return Box(b.x,b.y,Int((w*by).rounded())+2*rim,max(least.1,Int((h*by).rounded())+bar+rim))
     }
-    /// The signs in the bar, from the left and from the right. The open key ends 8 before the edge.
-    public static func leading(_ i:Int,_ b:Box)->Box {b.child(6+18*i,4,18,22)}
-    public static func trailing(_ i:Int,_ b:Box,pill:Int)->Box {b.child(b.w-8-(pill>0 ? pill+5:0)-33*(i+1),4,33,22)}
-    public static func pill(_ b:Box,_ words:Int)->Box {b.child(b.w-8-(words+20),6,words+20,19)}
+    public static func leading(_ i:Int,_ b:Box)->Box {DiminutiveTitleBar.leading(i,b)}
+    public static func trailing(_ i:Int,_ b:Box,pill:Int)->Box {DiminutiveTitleBar.trailing(i,b,pill:pill)}
+    public static func pill(_ b:Box,_ words:Int)->Box {DiminutiveTitleBar.pill(b,words)}
     public var canvas:Box {window.child(0,Self.title,window.w-(viewing ? 0:Self.side),window.h-Self.title)}
     public var panel:Box {window.child(window.w-Self.side,Self.title,Self.side,window.h-Self.title)}
     /// Everything in the panel starts here and is 221 wide.
