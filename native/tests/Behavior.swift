@@ -969,3 +969,51 @@ do {
     precondition(e.press(0xff0d,clipboard:&board) == .accept && e.press(46,46,command:true,clipboard:&board) == .cancel && e.press(46,46,clipboard:&board) == .typing && e.value==".")
 }
 print("Questions stay with their window.")
+
+do {
+    let board=Pasteboard(), custom=PasteboardType("org.example.cells")
+    var count=0,first=PasteboardItem(),second=PasteboardItem()
+    first.setString("one")
+    first.setDataProvider(forType:.html) {count+=1;return Array("<b>one</b>".utf8)}
+    first.setData([0,255],forType:custom)
+    second.setString("two")
+    board.writeObjects([first,second])
+    first.setString("changed")
+    precondition(board.types==[.string,.html,custom] && board.items.count==2)
+    precondition(board.availableType(from:[.png,custom,.html])==custom && board.data(forType:custom)==[0,255])
+    precondition(board.string()=="one\ntwo" && board.items[0].depositedData(forType:.html)==nil && count==0)
+    precondition(board.string(forType:.html)=="<b>one</b>" && board.data(forType:.html) != nil && count==1)
+    precondition(board.changeCount==1 && board.clearContents()==2 && board.types.isEmpty && board.string()==nil)
+    board.setString("same");board.setString("same")
+    precondition(board.changeCount==4 && board.data(forType:custom)==nil)
+    var reply:PasteboardItem.Reply?,calls=0
+    first.setDeferredRead(forType:.png){send in count+=1;reply=send}
+    board.writeObjects([first])
+    for _ in 0..<2 {board.loadData(forType:.png){bytes in precondition(bytes==nil);calls+=1}}
+    precondition(count==2 && calls==0)
+    board.setString("newer")
+    reply?([42])
+    precondition(calls==2 && board.string()=="newer")
+    second.setDataProvider(forType:.html){board.clearContents();return [1]}
+    board.writeObjects([second])
+    precondition(board.data(forType:.html)==nil && board.items.isEmpty)
+}
+print("Passed pasteboard snapshots, preference, promises and replacement.")
+do {
+    let board=Pasteboard(),text="plain bold",marks=[UInt8](repeating:0,count:6)+[1,1,1,1]
+    board.writeObjects([PasteboardItem(text:text,styles:marks)])
+    precondition(board.items[0].depositedData(forType:.html)==nil)
+    for _ in 0..<2 {board.loadStyles(for:text){precondition($0==marks)}}
+    precondition(board.string(forType:.html)?.contains("plain <strong>bold</strong>")==true)
+    board.writeObjects([PasteboardItem(filePath:"Documents/a"),PasteboardItem(filePath:"Desktop/b")])
+    precondition(board.string()=="a\nb" && board.string(forType:.filePath)=="Documents/a\nDesktop/b")
+    let image="Clipboard/One.png",bytes=Data([137,80,78,71,13,10,26,10])
+    try bytes.write(to:URL(fileURLWithPath:root+"/"+image))
+    precondition(storage.exists(image) && storage.list("Clipboard").isEmpty && !storage.save("a",at:"Clipboard/a.txt"))
+    let transfer=try FileCopy(storage,image,into:"Desktop")
+    while try !transfer.step() {}
+    try transfer.finish(as:"One.png")
+    let result=try Data(contentsOf:URL(fileURLWithPath:root+"/Desktop/One.png"))
+    precondition(result==bytes)
+}
+print("Repeated rich paste, file names and private PNG staging passed.")

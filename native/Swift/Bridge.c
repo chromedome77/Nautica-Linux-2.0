@@ -393,6 +393,7 @@ int wait_for_events(void) {
             windows=inotify_add_watch(forecast,"/run/windows",IN_MOVED_TO);
             front=inotify_add_watch(forecast,"/run/front",IN_MOVED_TO);
             clipboard=inotify_add_watch(forecast,"/run/clipboard",IN_MOVED_TO);
+            if (clipboard>=0) input(28,0,0);
             variants=inotify_add_watch(forecast,"/run/variants",IN_MOVED_TO);
             pilot=inotify_add_watch(forecast,"/run/pilot",IN_MOVED_TO);
             hardware=inotify_add_watch(forecast,"/run/hardware",IN_MOVED_TO);
@@ -465,8 +466,12 @@ int wait_for_events(void) {
                 else if (event->wd==front && event->len && !strcmp(event->name,"status")) input(26,0,0);
                 else if (event->wd==front && event->len && !strcmp(event->name,"windows")) input(29,0,0);
                 else if (event->wd==front && event->len && !strcmp(event->name,"screen")) input(32,0,0);
-                else if (event->wd==clipboard && event->len && !strcmp(event->name,"status")) input(28,0,0);
-                else if (event->wd==clipboard && event->len && !strcmp(event->name,"history")) input(35,0,0);
+                else if (event->wd==clipboard && event->len) {
+                    if (!strcmp(event->name,"status")) input(28,0,0);
+                    else if (!strcmp(event->name,"provide")) input(33,0,0);
+                    else if (!strcmp(event->name,"answer")) input(34,0,0);
+                    else if (!strcmp(event->name,"history")) input(35,0,0);
+                }
                 else if (event->wd==variants) {
                     if (event->len && !strcmp(event->name,"status")) input(30,0,0);
                 }

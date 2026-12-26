@@ -545,6 +545,8 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 26:receiveFront()
     case 28:receiveClipboard()
     case 35:receiveHistory()
+    case 33:provideClipboard()
+    case 34:clipboardAnswer()
     case 29:receiveOutsideWindows()
     case 30:receiveVariants()
     case 32:receiveScreen()

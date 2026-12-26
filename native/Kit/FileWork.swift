@@ -44,8 +44,16 @@ extension NativeVolume {
         }
         return names.sorted()
     }
+    /// The staging folder is only a copy source. Keep it out of browsing, saving and moving.
+    func sourceFolder(_ path:String)->Int32 {
+        let parent=Self.parent(path)
+        if parent=="Clipboard",Self.valid(Self.name(path)),Self.name(path).lowercased().hasSuffix(".png") {
+            return openat(root,"Clipboard",Self.flags)
+        }
+        return directory(parent)
+    }
     public func exists(_ path:String)->Bool {
-        let fd=directory(Self.parent(path))
+        let fd=sourceFolder(path)
         guard fd>=0 else {return false}
         defer {close(fd)}
         return Self.sort(fd,Self.name(path)) != nil
@@ -61,7 +69,7 @@ extension NativeVolume {
         return Int(info.f_bavail)*Int(info.f_frsize)
     }
     public func survey(_ path:String)->FileSurvey? {
-        let parent=directory(Self.parent(path))
+        let parent=sourceFolder(path)
         guard parent>=0 else {return nil}
         defer {close(parent)}
         var found=FileSurvey(items:0)
@@ -170,7 +178,7 @@ public final class FileCopy {
         guard size.plain else {throw .unsupported}
         guard size.bytes<volume.free else {throw .space}
         self.volume=volume;total=size.bytes
-        let from=volume.directory(NativeVolume.parent(path)),to=volume.directory(folder)
+        let from=volume.sourceFolder(path),to=volume.directory(folder)
         source=from;target=to
         guard from>=0,to>=0 else {throw .failed}
         first=NativeVolume.name(path)

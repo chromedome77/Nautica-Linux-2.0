@@ -115,9 +115,9 @@ private func acceptForm() {
 func questionKey(_ key:Int32,_ code:Int32=0,command:Bool=false) {
     guard let asked=facing else {return}
     if var form=asked.form {
-        var held=pasteboard
+        var held=command && key==118 ? pasteboard:""
         let step=form.entry.press(key,code,command:command,clipboard:&held)
-        if held != pasteboard {pasteboard=held}
+        if command && (key==99 || key==120) && !held.isEmpty {pasteboard=held}
         inputSheet=form;dirty()
         if step == .accept {acceptForm()} else if step == .cancel {cancelForm()}
     } else if key==0xff0d {reply(0)}
@@ -201,7 +201,6 @@ private func formBox(_ form:NameSheet,_ window:String,_ home:Box?) {
 // MARK: Work on files
 
 var fileHistory=FileHistory(),trashOrigins=[String:String](),trashFull=false
-var fileClip=(paths:[String](),cut:false)
 func filePaths(_ keys:[String])->[String] {
     outermost(keys.filter{$0.hasPrefix("local:") || $0.hasPrefix("group:")}.map{String($0.dropFirst(6))})
 }
@@ -229,7 +228,7 @@ private func relocate(_ path:String,_ folder:String,_ name:String)->Bool {
     func moved(_ old:String)->String {old==path ? next:old.hasPrefix(path+"/") ? next+old.dropFirst(path.count):old}
     favorites.follow{old in let new=moved(old);return new != old && inTrash(next) ? nil:new}
     expandedFolders=Set(expandedFolders.map{$0.hasPrefix("group:") ? "group:"+moved(String($0.dropFirst(6))):$0})
-    fileClip.paths=fileClip.paths.map(moved)
+    updateCopiedFiles(moved)
     let from=NativeVolume.parent(path)=="Trash",to=folder=="Trash"
     if from {
         let origin=trashOrigins.removeValue(forKey:NativeVolume.name(path))
@@ -306,7 +305,7 @@ private func forget(_ path:String) {
     }
     itemTags=itemTags.filter{!inside($0.key)};folderSymbols=folderSymbols.filter{!inside($0.key)}
     comments=comments.filter{!inside($0.key)};lastOpened=lastOpened.filter{!inside($0.key)}
-    fileClip.paths.removeAll{$0==path || $0.hasPrefix(path+"/")}
+    updateCopiedFiles{$0==path || $0.hasPrefix(path+"/") ? nil:$0}
 }
 func eraseFiles(_ paths:[String]) {
     let paths=paths.filter(inTrash)
@@ -352,24 +351,20 @@ func newFile(_ path:String,_ step:String) {settled(step,[.made(path,nil)],select
 
 // MARK: Copying and moving into a folder
 
-func copyFiles(_ paths:[String],cut:Bool=false) {
-    guard !paths.isEmpty else {return}
-    // A text field gets the names, and a folder the files.
-    pasteboard=paths.map(NativeVolume.name).joined(separator:"\n")
-    fileClip=(paths,cut)
-}
 func pasteFiles(_ place:String,move:Bool=false) {
-    let clip=fileClip
+    let clip=fileClip,selection=fileCopyNumber
     if !clip.paths.isEmpty,OtherPlace.has(place) || clip.paths.contains(where:OtherPlace.has) {carry(clip.paths,to:place);return}
     guard writableFolder(place) else {beep();return}
     let paths=clip.paths.filter(volume.exists)
     if paths.isEmpty {
-        if clip.paths.isEmpty {pasteDocument(place)} else {complain("The copied items are no longer there.")}
+        if clip.paths.isEmpty && canPastePicture {pastePicture(place)}
+        else if clip.paths.isEmpty {pasteDocument(place)} else {complain("The copied items are no longer there.")}
         return
     }
-    transfer(paths,to:place,move:move || clip.cut){
+    let moving=(move || clip.cut) && !paths.contains{$0.hasPrefix("Clipboard/")}
+    transfer(paths,to:place,move:moving){
         // What was moved can't be pasted again, neither as files nor by its names.
-        if move || clip.cut,fileClip.paths==clip.paths {pasteboard=""}
+        if moving,selection==fileCopyNumber,!fileClip.paths.isEmpty {pasteboard=""}
     }
 }
 func duplicateFiles(_ paths:[String]) {
@@ -548,14 +543,14 @@ func turnFiles(back:Bool) {
 func finderEditMenu()->[MenuItem] {
     let keys=chosenKeys,paths=filePaths(keys),place=page.isEmpty ? "Desktop":folder
     let back=fileHistory.undo,again=fileHistory.redo
-    let filled=fileClip.paths.isEmpty ? writableFolder(place) && !pasteboard.isEmpty:receives(place,fileClip.paths)
+    let filled=fileClip.paths.isEmpty ? writableFolder(place) && (canPastePicture || !pasteboard.isEmpty):receives(place,fileClip.paths)
     let copied=paths+otherPaths(keys)
     return [MenuItem(back.map{"Undo "+$0} ?? "Undo","⌘Z",enabled:back != nil){turnFiles(back:true)},
             MenuItem(again.map{"Redo "+$0} ?? "Redo","⇧⌘Z",enabled:again != nil){turnFiles(back:false)},.divider,
             MenuItem("Cut","⌘X",enabled:!paths.isEmpty){copyFiles(paths,cut:true)},
             MenuItem("Copy","⌘C",enabled:!copied.isEmpty){copyFiles(copied)},
             MenuItem(pasteTitle,"⌘V",enabled:filled){pasteFiles(place)},
-            MenuItem(fileClip.paths.count>1 ? "Move Items Here":"Move Item Here","⌥⌘V",enabled:writableFolder(place) && !fileClip.paths.isEmpty && !fileClip.paths.contains(where:OtherPlace.has)){pasteFiles(place,move:true)},
+            MenuItem(fileClip.paths.count>1 ? "Move Items Here":"Move Item Here","⌥⌘V",enabled:writableFolder(place) && !fileClip.paths.isEmpty && !fileClip.paths.contains{OtherPlace.has($0) || $0.hasPrefix("Clipboard/")}){pasteFiles(place,move:true)},
             MenuItem("Copy as Pathname","⌥⌘C",enabled:!paths.isEmpty){pasteboard=paths.joined(separator:"\n")},.divider,
             MenuItem("Select All","⌘A",enabled:!visibleRows.isEmpty){selectAllFiles()},
             MenuItem("Deselect All","⌥⌘A",enabled:!keys.isEmpty){selectedItem=""}]

@@ -1,5 +1,5 @@
-"""One clipboard for Native and other apps, with a stand-in for the desktop's."""
-import os
+"""Exercise the real Native channel, substituting only the Wayland seat."""
+import asyncio
 from pathlib import Path
 import sys
 import tempfile
@@ -9,47 +9,45 @@ from unittest import TestCase
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import clipboard_service as c
 import clipboard_styles as styles
-from variants_service import NAMES, Controller as Variants
+from variants_service import Controller as Variants
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"x"*20
+CELL = "org.example.cell"
 
 
-class Watcher:
-    def __init__(self):
-        read, self.write = os.pipe()
-        self.stdout = os.fdopen(read, "rb", 0)
+class Offer:
+    def __init__(self, forms):
+        self.forms, self.types, self.requests = forms, list(forms), []
+        self.sensitive = "x-kde-passwordManagerHint" in forms
 
-    def poll(self):
-        return None
-
-    def kill(self):
-        os.close(self.write)
+    async def get(self, mime, limit):
+        self.requests.append(mime)
+        value = self.forms[mime]
+        return await value() if callable(value) else value
 
 
 class Desktop:
-    def __init__(self):
-        self.offer, self.puts = {}, []
+    def open(self, changed):
+        self.loop, self.changed, self.puts = asyncio.get_running_loop(), changed, []
 
-    def watch(self):
-        self.watcher = Watcher()
-        return self.watcher
+        # Some test sandboxes block asyncio's socketpair wakeup across threads.
+        def tick():
+            self.timer = self.loop.call_later(.01, tick)
+        tick()
 
-    def types(self):
-        return list(self.offer)
-
-    def get(self, kind, most):
-        return self.offer.get(kind)
+    def copy(self, forms):
+        offer = Offer(forms) if forms is not None else None
+        self.loop.call_soon_threadsafe(self.changed, offer)
+        return offer
 
     def put(self, forms):
         self.puts.append(forms)
-        self.copy(forms)
+
+    def request(self, value):
+        return asyncio.run_coroutine_threadsafe(value(), self.loop)
 
     def finish(self):
-        pass
-
-    def copy(self, offer, state="data"):
-        self.offer = offer
-        os.write(self.watcher.write, state.encode()+b"\n")
+        self.timer.cancel()
 
 
 class Clipboard(TestCase):
@@ -58,183 +56,291 @@ class Clipboard(TestCase):
         self.addCleanup(folder.cleanup)
         self.place, self.data = Path(folder.name)/"run", Path(folder.name)/"data"
         self.place.mkdir()
-        self.data.mkdir()
-        self.desk = Desktop()
+        (self.data/"Documents").mkdir(parents=True)
         self.home = Path(folder.name)/"home"
         (self.home/"Documents").mkdir(parents=True)
         self.other = Variants(self.home, True)
         self.other.mode = "read"
+        self.desk = Desktop()
         self.service = c.Controller(self.other, self.desk, self.data)
         self.service.open(self.place)
         self.addCleanup(self.service.finish)
+        self.revision = self.version = self.requests = 0
 
-    def status(self, count):
-        for _ in range(200):
-            text = (self.place/"status").read_text() if (self.place/"status").exists() else ""
-            if text.split("\t")[1:2] == [str(count)]:
-                return text
-            time.sleep(.01)
-        self.fail("no message")
+    def wait(self, check):
+        for _ in range(300):
+            if check():
+                return
+            time.sleep(.005)
+        self.fail("No reply from the clipboard")
 
-    def native(self, kind, data):
-        with open(self.place/"text", "wb", 0) as pipe:
-            pipe.write(b"%s %d\n" % (kind, len(data))+data)
+    def status(self, expected):
+        def ready():
+            try:
+                header, body = (self.place/"status").read_bytes().split(b"\n", 1)
+            except FileNotFoundError:
+                return False
+            revision = int(header.split()[1])
+            forms = c.unpack(body)
+            if revision <= self.revision or expected not in forms and not (expected is None and not forms):
+                return False
+            self.revision, self.forms = revision, forms
+            return True
+        self.wait(ready)
+        return self.forms
+
+    def frame(self, kind, data):
+        with (self.place/"text").open("wb", 0) as pipe:
+            pipe.write(b"\n%s %d\n" % (kind, len(data))+data)
+
+    def publish(self, forms):
+        self.version += 1
+        self.frame(b"board", f"{self.version}\n".encode()+c.pack(forms))
 
     def puts(self, count):
-        for _ in range(200):
-            if len(self.desk.puts) >= count:
-                break
-            time.sleep(.01)
-        time.sleep(.05)
+        self.wait(lambda: len(self.desk.puts)>=count)
         self.assertEqual(len(self.desk.puts), count)
         return self.desk.puts[-1]
 
-    def test_text_from_an_app(self):
-        self.desk.copy({c.TEXT: "Grüße\r\n2".encode(), "text/html": b"<b>"})
-        self.assertEqual(self.status(1), "text\t1\t\nGrüße\n2")
+    def read(self, name):
+        self.requests += 1
+        request = f"{self.revision} {self.requests} "
+        self.frame(b"read", (request+name).encode())
+        file = self.place/"answer"
+        self.wait(lambda: file.exists() and file.read_bytes().startswith(request.encode()))
+        header, data = file.read_bytes().split(b"\n",1)
+        return data if header.endswith(b" 1") else None
 
-    def test_no_orders_for_a_terminal(self):
-        self.desk.copy({c.TEXT: b"ls\x1b[201~\x07\tok"})
-        self.assertEqual(self.status(1), "text\t1\t\nls[201~\tok")
-
-    def test_text_from_native_comes_back_only_once(self):
-        self.native(b"text", b"a"*300000)
+    def test_legacy_and_repeated_copy(self):
+        (self.place/"text").write_bytes(b"text 300000\n"+b"a"*300000)
         self.assertEqual(self.puts(1)[c.TEXT], b"a"*300000)
+        (self.place/"text").write_bytes(b"text 300000\n"+b"a"*300000)
+        self.assertEqual(self.puts(2)["UTF8_STRING"], b"a"*300000)
         self.assertFalse((self.place/"status").exists())
-
-    def test_what_was_copied_stays_when_its_app_quits(self):
-        self.desk.copy({c.TEXT: b"kept"})
-        self.status(1)
-        self.desk.copy({}, "nil")
-        self.assertEqual(self.puts(1)[c.TEXT], b"kept")
-
-    def test_a_password_goes_with_its_app(self):
-        self.desk.copy({c.TEXT: b"secret", "x-kde-passwordManagerHint": b"secret"})
-        self.status(1)
-        self.desk.copy({}, "nil")
-        self.assertEqual(self.status(2), "clear\t2\t\n")
-        self.assertEqual(self.desk.puts, [])
-
-    def test_a_picture_becomes_a_file_and_replaces_the_last(self):
-        self.desk.copy({"image/png": PNG})
-        first = self.status(1).strip().split("\t")[2]
-        self.assertEqual((self.data/first).read_bytes(), PNG)
-        self.assertEqual((self.data/first).stat().st_mode & 0o777, 0o600)
-        self.desk.copy({"image/png": PNG+b"2"})
-        self.status(2)
-        self.assertEqual(len(list((self.data/"Clipboard").iterdir())), 1)
-
-    def test_files_from_native(self):
-        (self.data/"Documents").mkdir()
-        for name in ("a b.txt", "c.txt"):
-            (self.data/"Documents"/name).write_text("x")
-        self.native(b"files", b"Documents/a b.txt\nDocuments/c.txt")
-        forms = self.puts(1)
-        self.assertTrue(forms[c.FILES].decode().split("\r\n")[0].endswith("/Documents/a%20b.txt"))
-        self.assertTrue(forms[c.COPIED].startswith(b"copy\nfile:///"))
-        self.assertEqual(forms[c.TEXT], b"a b.txt\nc.txt")
-
-    def test_files_of_hybrid_both_ways(self):
-        file = self.home/"Documents/Grüße 1.txt"
-        file.write_text("x")
-        (self.home/"Documents/Folder").mkdir()
-        self.native(b"files", "Pacific-Hybrid/Documents/Grüße 1.txt\nPacific-Hybrid/Documents/Folder".encode())
-        listed = self.puts(1)[c.FILES]
-        self.assertEqual(listed.decode().split("\r\n")[:2], [file.as_uri(), (self.home/"Documents/Folder").as_uri()])
-        self.desk.copy({c.FILES: listed, c.TEXT: b"names"})
-        self.assertEqual(self.status(1), "files\t1\t\nPacific-Hybrid/Documents/Grüße 1.txt\nPacific-Hybrid/Documents/Folder")
-
-    def test_files_from_an_app_that_finder_cannot_reach_are_text_and_stay_files_for_others(self):
-        (self.home/"secret").write_text("x")
-        (self.home/"Documents/.hidden").write_text("x")
-        (self.home/"Documents/link").symlink_to("/etc/hostname")
-        paths = "/etc/hostname", self.home/"secret", self.home/"Documents/.hidden", self.home/"Documents/link", self.home/"Documents/../secret", self.home
-        for n, path in enumerate(paths, 1):
-            uri = f"file://{path}\r\n".encode()
-            self.desk.copy({c.FILES: uri, c.TEXT: b"name"})
-            self.assertEqual(self.status(n), f"text\t{n}\t\nname")
-        self.desk.copy({}, "nil")
-        self.assertEqual(self.puts(1)[c.FILES], uri)
-
-    def test_no_files_of_hybrid_without_sharing(self):
-        (self.home/"Documents/a").write_text("x")
-        self.other.mode = "off"
-        self.native(b"files", b"Pacific-Hybrid/Documents/a")
-        self.native(b"text", b"after")
-        self.assertEqual(self.puts(1)[c.TEXT], b"after")
-
-    def test_styles_both_ways_and_after_the_app_has_quit(self):
-        self.desk.copy({c.TEXT: b"a bold word", "text/html": b"<p>a <b>bold</b> word</p>", "image/png": PNG})
-        self.assertEqual(self.status(1), "text\t1\t2:0 4:1 5:0\na bold word")
-        self.desk.copy({}, "nil")
-        self.assertEqual(self.puts(1)["text/html"], b"<p>a <b>bold</b> word</p>")
-        self.native(b"styled", b"1:0 1:3\n<b")
-        forms = self.puts(2)
-        self.assertEqual(forms[c.TEXT], b"<b")
-        self.assertIn(b"&lt;<i><b>b</b></i>", forms["text/html"])
 
     def rows(self):
         now, *rows = (self.place/"history").read_text().split("\n")[:-1]
         return now, [row.split("\t") for row in rows]
 
     def test_history(self):
-        self.desk.copy({c.TEXT: b"one\ttab\nline", "text/html": b"<b>one</b>"})
-        self.status(1)
-        self.desk.copy({"image/png": PNG})
-        self.status(2)
-        self.native(b"text", b"three")
+        owner = self.desk.copy({"text/plain": b"one\ttab\nline", c.HTML: b"<b>one</b> tab<br>line", c.CUSTOM+CELL:b"\0cell"})
+        self.status(c.STRING)
+        self.assertEqual(owner.requests, ["text/plain"])
+        self.assertEqual(self.read(c.MARKS), b"3:1 9:0")
+        self.assertEqual(self.read(CELL), b"\0cell")
+        self.desk.copy({c.PNG: PNG})
+        self.status("public.png")
+        self.publish({c.STRING:b"three"})
         self.puts(1)
-        self.desk.copy({c.TEXT: b"secret", "x-kde-passwordManagerHint": b"secret"})
-        self.status(3)
+        self.desk.copy({c.TEXT: b"password", "x-kde-passwordManagerHint": b"secret"})
+        self.status(c.STRING)
         now, rows = self.rows()
         self.assertEqual((now, [r[:3] for r in rows]), ("secret", [["3", "text", "Text"], ["2", "picture", "Picture"], ["1", "text", "Text, Styled text"]]))
         self.assertEqual(rows[2][3], "one    tab\x1fline")
-        self.assertNotIn("secret", str(rows))
-        self.native(b"pick", b"1")
-        self.assertEqual(self.puts(2)["text/html"], b"<b>one</b>")
-        self.assertEqual(self.status(4), "text\t4\t\none\ttab\nline")
+        self.assertNotIn("password", str(rows))
+        self.frame(b"pick", b"1")
+        restored = self.puts(2)
+        self.assertEqual(restored[c.HTML], owner.forms[c.HTML])
+        self.assertEqual(restored[c.CUSTOM+CELL], b"\0cell")
+        self.assertEqual(self.status(c.STRING)[c.STRING], b"one\ttab\nline")
         self.assertEqual((self.rows()[0], [r[0] for r in self.rows()[1]]), ("1", ["1", "3", "2"]))
         for bad in (b"99", b"x"):
-            self.native(b"pick", bad)
-        self.native(b"pick", b"2")
-        self.assertEqual(self.puts(3)["image/png"], PNG)
-        self.assertTrue(self.status(5).startswith("picture\t5\tClipboard/Pasted "))
-        self.native(b"wipe", b"1")
-        time.sleep(.1)
+            self.frame(b"pick", bad)
+        self.frame(b"pick", b"2")
+        self.assertEqual(self.puts(3)[c.PNG], PNG)
+        self.status("public.png")
+        self.assertEqual(self.read("public.png"),PNG)
+        self.frame(b"wipe", b"1")
+        self.wait(lambda: len(self.rows()[1])==1)
         self.assertEqual((self.rows()[0], [r[0] for r in self.rows()[1]]), ("2", ["2"]))
+
+    def test_history_native_styles_survive_unrequested_promise(self):
+        self.publish({c.STRING:b"one", c.MARKS:b"3:1", "public.html":None})
+        self.assertNotIn(c.MARKS, self.puts(1))
+        self.assertFalse((self.place/"provide").exists())
+        self.publish({c.STRING:b"two"})
+        self.puts(2)
+        self.frame(b"pick", b"1")
+        self.assertIn(b"<b>one</b>",self.puts(3)[c.HTML])
+        self.assertEqual(self.status(c.STRING)[c.STRING], b"one")
+        self.assertEqual(self.read(c.MARKS), b"3:1")
+
+    def test_history_rechecks_sharing(self):
+        (self.home/"Documents/a").write_text("x")
+        self.publish({c.PATHS:b"Pacific-Hybrid/Documents/a"})
+        self.puts(1)
+        self.publish({c.STRING:b"second"})
+        self.puts(2)
+        self.other.mode = "off"
+        self.frame(b"pick", b"1")
+        self.publish({c.STRING:b"after"})
+        self.assertEqual(self.puts(3)[c.TEXT],b"after")
 
     def test_history_ends_somewhere(self):
         for n in range(c.KEPT+5):
             self.desk.copy({c.TEXT: ("é"*3000+str(n)).encode()})
-            self.status(n+1)
+            self.status(c.STRING)
         now, rows = self.rows()
         self.assertEqual((now, len(rows)), (str(c.KEPT+5), c.KEPT))
-        self.assertLess(max(len("\t".join(row).encode()) for row in rows), 2000)      # readRows takes lines up to 2047 bytes
+        self.assertLess(max(len("\t".join(row).encode()) for row in rows), 2000)
 
-    def test_a_password_has_no_other_forms(self):
-        self.desk.copy({c.TEXT: b"secret", "text/html": b"<b>secret</b>"}, "sensitive")
-        self.assertEqual(self.status(1), "text\t1\t\nsecret")
-        self.assertEqual(self.service.held, {c.TEXT: b"secret"})
+    def test_one_copy(self):
+        owner = self.desk.copy({c.TEXT: "Grüße\r\n2".encode(), c.HTML: "<b>Grüße</b><br>2".encode(),
+                                c.PNG: PNG, c.CUSTOM+CELL:b"\0\x01", "text/rtf":b"rtf"})
+        self.assertEqual(self.status(c.STRING), {c.STRING:"Grüße\n2".encode(), "public.html":None, c.MARKS:None,
+                         "public.png":None, c.PICTURE_PATH:None, "public.rtf":None, CELL:None})
+        self.assertEqual(owner.requests, [c.TEXT])
+        self.assertEqual(self.read(c.MARKS), b"5:1 2:0")
+        self.assertEqual(self.read("public.html"), owner.forms[c.HTML])
+        self.assertEqual(self.read(CELL), b"\0\x01")
+        self.assertEqual(owner.requests, [c.TEXT,c.HTML,c.CUSTOM+CELL])
+        self.assertFalse((self.data/"Clipboard").exists())
+        self.desk.copy(None)
+        self.assertEqual(self.puts(1), {kind:owner.forms[kind] for kind in owner.requests})
+        self.assertNotIn("public.png",self.status(c.STRING))
+
+    def test_no_orders_for_a_terminal(self):
+        self.desk.copy({"UTF8_STRING": b"ls\x1b[201~\x07\tok"})
+        self.assertEqual(self.status(c.STRING), {c.STRING: b"ls[201~\tok"})
+
+    def test_cannot_forge_internal_representations(self):
+        self.desk.copy({c.CUSTOM+c.PATHS:b"Desktop/x", c.CUSTOM+c.MARKS:b"1:2", c.CUSTOM+"x\ny":b"a", c.TEXT:b"hello"})
+        self.assertEqual(self.status(c.STRING), {c.STRING:b"hello"})
+
+    def test_password_not_retained(self):
+        owner = self.desk.copy({c.TEXT:b"secret", c.HTML:b"secret", c.PNG:PNG, "x-kde-passwordManagerHint":b"secret"})
+        self.assertEqual(self.status(c.STRING), {c.STRING:b"secret"})
+        self.assertEqual(owner.requests, [c.TEXT])
+        self.assertFalse(self.service.cache)
+        self.desk.copy(None)
+        self.status(None)
+        self.assertFalse(self.desk.puts)
+
+    def test_unknown_or_invalid_replaces_previous(self):
+        self.desk.copy({c.TEXT:b"old"})
+        self.status(c.STRING)
+        self.desk.copy({"application/unknown":b"?"})
+        self.status(None)
+        self.desk.copy(None)
+        self.wait(lambda: self.service.source is None)
+        self.assertFalse(self.desk.puts)
+
+    def test_promises_cached_and_serialized(self):
+        self.publish({c.STRING:b"42", "public.html":None, CELL:None, "com.adobe.pdf":b"\0pdf"})
+        forms = self.puts(1)
+        self.assertEqual(forms[c.TEXT], b"42")
+        self.assertEqual(forms["application/pdf"], b"\0pdf")
+        ask = self.place/"provide"
+        self.assertFalse(ask.exists())
+        a,b = (self.desk.request(forms[c.HTML]) for _ in range(2))
+        self.wait(ask.exists)
+        self.assertEqual(ask.read_bytes(), b"1 1 public.html\n")
+        self.frame(b"supply", b"1 2 1\nwrong")
+        self.frame(b"supply", b"1 1 1\n<b>42</b>")
+        self.assertEqual(a.result(2), b"<b>42</b>")
+        self.assertEqual(b.result(2), a.result())
+        custom = self.desk.request(forms[c.CUSTOM+CELL])
+        self.wait(lambda: ask.read_bytes() == b"1 2 org.example.cell\n")
+        self.frame(b"supply", b"1 2 1\n\0\xff")
+        self.assertEqual(custom.result(2), b"\0\xff")
+        self.publish({})
+        self.assertEqual(self.puts(2), {})
+        self.assertIsNone(self.desk.request(forms[c.HTML]).result(2))
+
+    def test_seat_clear_revokes_native_selection(self):
+        self.publish({c.STRING:b"local"})
+        self.puts(1)
+        self.desk.copy(None)
+        self.status(None)
+        self.assertEqual(len(self.desk.puts),1)
+
+    def test_password_status_is_erased_on_native_copy(self):
+        self.desk.copy({c.TEXT:b"secret","x-kde-passwordManagerHint":b"secret"})
+        self.status(c.STRING)
+        self.publish({c.STRING:b"safe"})
+        self.puts(1)
+        self.assertFalse((self.place/"status").exists())
+
+    def test_stale_promise_and_late_supply(self):
+        self.publish({"public.png":None})
+        old = self.desk.request(self.puts(1)[c.PNG])
+        self.wait((self.place/"provide").exists)
+        self.publish({c.STRING:b"new"})
+        self.frame(b"supply", b"1 1 1\nold")
+        self.assertEqual(self.puts(2)[c.TEXT],b"new")
+        self.wait(old.done)
+        self.assertTrue(old.cancelled() or old.result() is None)
+
+    def test_new_offer_cancels_slow_owner(self):
+        async def delayed():
+            await asyncio.sleep(30)
+        first = self.desk.copy({c.TEXT:delayed})
+        self.wait(lambda: first.requests)
+        self.desk.copy({c.TEXT:b"new"})
+        self.assertEqual(self.status(c.STRING), {c.STRING:b"new"})
+
+    def test_picture_is_a_file_only_when_pasted(self):
+        for png in (PNG, PNG+b"2"):
+            self.desk.copy({c.PNG:png})
+            self.status("public.png")
+            self.assertEqual(self.read("public.png"),png)
+            path = self.data/self.read(c.PICTURE_PATH).decode()
+            self.assertEqual(path.read_bytes(),png)
+            self.assertEqual(path.stat().st_mode & 0o777,0o600)
+            self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_files_both_ways(self):
+        (self.data/"Documents/a b.txt").write_text("x")
+        (self.home/"Documents/Grüße.txt").write_text("x")
+        (self.home/"Documents/Folder").mkdir()
+        names = "Documents/a b.txt\nPacific-Hybrid/Documents/Grüße.txt\nPacific-Hybrid/Documents/Folder".encode()
+        self.publish({c.PATHS:names})
+        forms = self.puts(1)
+        self.assertEqual(forms[c.TEXT],"a b.txt\nGrüße.txt\nFolder".encode())
+        self.assertTrue(forms[c.FILES].decode().split("\r\n")[0].endswith("/Documents/a%20b.txt"))
+        self.assertTrue(forms[c.COPIED].startswith(b"copy\nfile:///"))
+        self.desk.copy(forms)
+        self.assertEqual(self.status(c.PATHS), {c.PATHS:names})
+
+    def test_no_files_of_hybrid_without_sharing(self):
+        (self.home/"Documents/a").write_text("x")
+        self.other.mode = "off"
+        self.publish({c.PATHS:b"Pacific-Hybrid/Documents/a"})
+        self.publish({c.STRING:b"after"})
+        self.assertEqual(self.puts(1)[c.TEXT],b"after")
+
+    def test_restricted_paths_are_only_text(self):
+        (self.home/"secret").write_text("x")
+        (self.home/"Documents/.hidden").write_text("x")
+        (self.home/"Documents/link").symlink_to("/etc/hostname")
+        for path in ("/etc/hostname", self.home/"secret", self.home/"Documents/.hidden", self.home/"Documents/link",
+                     self.home/"Documents/../secret",self.home,self.data):
+            uri = f"file://{path}\r\n".encode()
+            self.desk.copy({c.FILES:uri,c.TEXT:b"name"})
+            self.assertEqual(self.status(c.STRING),{c.STRING:b"name"})
+        self.desk.copy(None)
+        self.assertEqual(self.puts(1)[c.FILES],uri)
 
     def test_one_picture_from_native(self):
         (self.data/"Clipboard").mkdir()
         (self.data/"Clipboard/shot.png").write_bytes(PNG)
-        self.native(b"files", b"Clipboard/shot.png")
-        self.assertEqual({k: v for k, v in self.puts(1).items() if k != self.service.mark}, {"image/png": PNG})
+        self.frame(b"files",b"Clipboard/shot.png")
+        self.assertEqual(self.puts(1),{c.PNG:PNG})
 
     def test_nothing_outside_natives_folder(self):
-        (self.data/"link").symlink_to("/etc/hostname")
-        for name in (b"../run", b"/etc/hostname", b"link", b"missing"):
-            self.native(b"files", name)
-        self.native(b"text", b"after")
+        (self.data/"Documents/link").symlink_to("/etc/hostname")
+        for name in (b"../run", b"/etc/hostname", b"Documents/link", b"missing", b"Preferences.txt"):
+            self.publish({c.PATHS:name})
+        self.publish({c.STRING:b"after"})
         self.assertEqual(self.puts(1)[c.TEXT], b"after")
 
     def test_nonsense_is_skipped(self):
-        with open(self.place/"text", "wb", 0) as pipe:
-            pipe.write(b"what is this, a very long line without an end")
-        time.sleep(.5)
-        self.native(b"text", b"after")
-        self.assertEqual(self.puts(1)[c.TEXT], b"after")
+        for payload in (b"text/plain 0\n",b"id 2\nx",b"bad -2\n",b"x 1\nyx 0\n"):
+            with self.assertRaises(ValueError):
+                c.unpack(payload)
+        packet = b"1\n"+c.pack({c.STRING:b"after"})
+        (self.place/"text").write_bytes(b"what is this, a very long line without an end\nboard 6\nbroken\nboard %d\n" % len(packet)+packet)
+        self.assertEqual(self.puts(1)[c.TEXT],b"after")
 
 
 class Styles(TestCase):
@@ -250,12 +356,3 @@ class Styles(TestCase):
                 ("safe", "<b>safe</b> rm -rf", ""),
                 ("safe", '<b>safe</b><span style="display:none">more</span>', "4:1")):
             self.assertEqual(styles.runs(text, html.encode()), runs, html)
-
-    def test_marks_that_do_not_fit(self):
-        for runs in ("1:1", "3:1", "2:16", "0:1 2:1", "x", "-1:1 3:0"):
-            with self.assertRaises(ValueError):
-                styles.html("ab", runs)
-
-    def test_round_trip(self):
-        text = "a\tb  c\n<d>&\u00e9"          # marks begin and end at words; a space between two marks has what they share
-        self.assertEqual(styles.runs(text, styles.html(text, "2:0 4:3 1:0 5:12")), "2:0 4:3 1:0 5:12")

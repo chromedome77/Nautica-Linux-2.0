@@ -27,15 +27,18 @@ private func creationItems(_ place:String)->[MenuItem] {
 }
 func pasteDocument(_ place:String) {
     guard writableFolder(place),!pasteboard.isEmpty else {return}
-    // Text with styles becomes a document that TextEdit opens with them.
-    let rich=pasteStyles.count==pasteboard.count && pasteStyles.contains{$0 != 0}
-    let text=rich ? RichText.encode(TextBuffer(pasteboard,styles:pasteStyles)):pasteboard
-    let name=volume.unused("Pasted Text"+(rich ? ".html":".txt"),in:place)
-    guard volume.save(text,at:place+"/"+name) else {complain("This text is too large for a document, or can’t be saved here.");return}
-    newFile(place+"/"+name,"Paste")
+    let board=Pasteboard.general,revision=board.changeCount,text=pasteboard
+    board.loadStyles(for:text){styles in
+        guard board.changeCount==revision,writableFolder(place) else {return}
+        let rich=styles?.contains{$0 != 0}==true
+        let body=rich ? RichText.encode(TextBuffer(text,styles:styles ?? [])):text
+        let name=volume.unused("Pasted Text"+(rich ? ".html":".txt"),in:place)
+        guard volume.save(body,at:place+"/"+name) else {complain("This text is too large for a document, or can’t be saved here.");return}
+        newFile(place+"/"+name,"Paste")
+    }
 }
 private func pasteItem(_ place:String)->MenuItem {
-    MenuItem(pasteTitle,"⌘V",enabled:writableFolder(place) && (!fileClip.paths.isEmpty || !pasteboard.isEmpty)){pasteFiles(place)}
+    MenuItem(pasteTitle,"⌘V",enabled:writableFolder(place) && (!fileClip.paths.isEmpty || canPastePicture || !pasteboard.isEmpty)){pasteFiles(place)}
 }
 private func openIn(_ place:String)->[MenuItem] {
     [MenuItem("Finder"){navigate(place)},MenuItem("New Tab"){newTab(place)}]

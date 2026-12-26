@@ -1,11 +1,6 @@
 import PacificNativeKit
 import Glibc
 
-// The clipboard. Clipboard.swift shares it with the other apps.
-/// New text takes the place of copied files, and of the styles of the text before.
-var pasteboard="" {didSet{fileClip=([],false);pasteStyles=[]}}
-/// Bold and the like for each character of the pasteboard, or nothing. Only a formatted document uses them.
-var pasteStyles=[UInt8]()
 var editors=[String:Editor]()
 var editor=Editor()
 private var nextDocument=0
@@ -218,12 +213,21 @@ final class Editor {
         case "Cut","Copy":
             if !buffer.selection.isEmpty {
                 let marks=mode == .rich ? Array(buffer.styles[buffer.selection]):[]
-                pasteboard=buffer.selected
-                if marks.contains(where:{$0 != 0}) {pasteStyles=marks}
+                Pasteboard.general.writeObjects([PasteboardItem(text:buffer.selected,styles:marks)])
                 if label=="Cut" {buffer.delete()}
             }
-        case "Paste":if !pasteboard.isEmpty {insert(pasteboard,mode == .rich && pasteStyles.count==pasteboard.count ? pasteStyles:nil)}
-        case "Paste and Match Style":if !pasteboard.isEmpty {insert(pasteboard)}
+        case "Paste","Paste and Match Style":
+            let text=pasteboard,board=Pasteboard.general
+            guard !text.isEmpty else {return}
+            if mode == .rich,label=="Paste",typedText==nil,board.types.contains(.marks) {
+                let document=buffer,revision=buffer.revision,selection=buffer.selection,version=board.changeCount
+                board.loadStyles(for:text){[weak self] marks in
+                    guard let self,isText(page),editor===self,self.mode == .rich,self.buffer===document,document.revision==revision,
+                          document.selection==selection,board.changeCount==version else {return}
+                    self.insert(text,marks)
+                    self.reveal=true;dirty()
+                }
+            } else {insert(text)}
         case "Find…":
             find=true;term="";hits=[]
             if !buffer.selection.isEmpty && buffer.selection.count<100 && !buffer.selected.contains("\n") {term=buffer.selected;locate(0)}

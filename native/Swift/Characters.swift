@@ -78,8 +78,8 @@ private func addQuery(_ text:String) {
 /// The one way for a whole text into whatever has the keyboard. The same places as in keyPress, in the same order.
 @discardableResult func typeText(_ text:String)->Bool {
     settleLayer()
-    let held=pasteboard,styles=pasteStyles,files=fileClip;pasteboard=text
-    defer {pasteboard=held;pasteStyles=styles;fileClip=files;dirty()}
+    let held=typedText;typedText=text
+    defer {typedText=held;dirty()}
     if overlay=="networkSheet" {networkKey(118,0,true);return true}
     if ["firewallSheet","server"].contains(overlay) {return false}
     if inputSheet != nil {questionKey(118,0,command:true);return true}

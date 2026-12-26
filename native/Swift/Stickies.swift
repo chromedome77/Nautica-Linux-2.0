@@ -311,7 +311,7 @@ func stickyMenu(_ name:String)->[MenuItem]? {
         rows += menuWindows().map{key in MenuItem(windowTitle(key),checked:key==id){openPage(key)}}
         return rows
     case "sticky":
-        let edit=s.note.collapsed ? []:commandMenu("contextEdit",["Cut","Copy","Paste"])+[symbolsItem,.divider]
+        let edit=s.note.collapsed ? []:commandMenu("contextEdit",["Cut","Copy","Paste","Paste and Match Style"])+[symbolsItem,.divider]
         return edit+[MenuItem("Color",children:colors)]+looks+[.divider,new,delete,.divider,
             MenuItem("Created "+stamp(s.note.made),enabled:false),MenuItem("Modified "+stamp(s.note.changed),enabled:false)]
     default:return nil

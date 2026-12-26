@@ -19,8 +19,6 @@ public struct NativeItem {
 public final class NativeVolume {
     public static let limit=256*1024
     public static let roots=["Desktop","Documents","Downloads","Music","Pictures","Videos","Screenshots","Trash"]
-    /// Pictures on the clipboard. No list shows this folder, but Paste takes them from there.
-    static let clips="Clipboard"
     let root:Int32
     static let flags=O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW
 
@@ -46,7 +44,7 @@ public final class NativeVolume {
     func directory(_ path:String)->Int32 {
         guard root>=0 else {return -1}
         let parts=path.split(separator:"/",omittingEmptySubsequences:false).map(String.init)
-        guard parts.count<=Self.levels,let first=parts.first,Self.roots.contains(first) || parts==[Self.clips],parts.allSatisfy(Self.valid) else {return -1}
+        guard parts.count<=Self.levels,let first=parts.first,Self.roots.contains(first),parts.allSatisfy(Self.valid) else {return -1}
         var fd=dup(root)
         for part in parts {
             let next=openat(fd,part,Self.flags)

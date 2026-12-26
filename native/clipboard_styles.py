@@ -28,6 +28,8 @@ class Reader(HTMLParser):
         self.found, self.stack = [], []
 
     def handle_starttag(self, tag, attrs):
+        if len(self.stack)>=128:
+            raise ValueError("HTML too deep")
         if tag in VOID:
             return
         mark, seen = self.stack[-1][1:] if self.stack else (0, True)
@@ -50,14 +52,19 @@ class Reader(HTMLParser):
     def handle_data(self, data):
         mark, seen = self.stack[-1][1:] if self.stack else (0, True)
         if seen:
+            if len(self.found)+len(data)>1<<20:
+                raise ValueError("HTML too long")
             self.found += [(c, mark) for c in data if not blank(c)]
 
 
 def runs(text, html):
     """The marks for a plain text, or "" when there are none or the HTML says something else."""
     reader = Reader()
-    reader.feed(html.decode("utf-16" if html[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", "replace"))
-    reader.close()
+    try:
+        reader.feed(html.decode("utf-16" if html[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", "replace"))
+        reader.close()
+    except (ValueError, AssertionError):
+        return ""
     if not any(mark for _, mark in reader.found):
         return ""
     signs = [c for c, _ in reader.found]

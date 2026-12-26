@@ -1,301 +1,205 @@
-"""One clipboard for Native and the apps beside it.
-
-Native can't see the desktop's clipboard from its sandbox. This service passes on what was copied, both ways:
-text with its styles, pictures and files. One copy has several forms, and each app takes the one it can use. As on a Mac,
-it stays after the app it came from has quit, except when that app marked it as a password. It needs a window server that lets a program watch the clipboard; without that, or without
-wl-clipboard, Native keeps a clipboard of its own.
-
-    /run/clipboard/text      from Native: “text LENGTH”, “styled LENGTH” or “files LENGTH”, a new line, and so many bytes. A styled
-                             text begins with a line of its marks, see clipboard_styles.py; files are names, one in each line.
-                             “pick LENGTH” with a number takes that entry of the history, “wipe 1” forgets it
-    /run/clipboard/history   to Native: the number of the entry that the clipboard holds, “secret” or nothing; then a line for each
-                             entry, the newest first: number, kind, forms, and the beginning of its text or its names
-    /run/clipboard/status    to Native: “text”, “files”, “picture” or “clear”, a tab, a number, a tab, the marks of a text or the
-                             path of a picture; then the text, or the names of the files"""
+"""Session pasteboard. Native publishes snapshots and answers promises through its private FIFO.
+The Wayland seat and the protocol both run on one event loop. No content enters logs or preferences.
+See Pasteboard.md for the wire format and lifetime rules.
+"""
+import asyncio
 import os
 from pathlib import Path
 import re
 import secrets
-import select
-import subprocess
 import threading
 import time
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import unquote, urlsplit
 
 import clipboard_styles
+from clipboard_wayland import Desktop
 from safety import audit
-import variants_service
+import variants_service as v
 
-PASTE = "/usr/bin/wl-paste"
-MOST = 1024*1024            # bytes of a text
-KEPT, KEPT_BYTES = 30, 96*1024*1024     # the history, only in this process
-PICTURE = 64*1024*1024      # bytes of a picture
+KEPT, KEPT_BYTES = 30, 96<<20
+MOST, BUNDLE, PICTURE = 1<<20, 4<<20, 64<<20
 TEXT = "text/plain;charset=utf-8"
 TEXTS = (TEXT, "UTF8_STRING", "text/plain", "TEXT", "STRING")
 FILES, COPIED = "text/uri-list", "x-special/gnome-copied-files"
-STYLED = ("text/html", "text/rtf", "application/rtf")
-OTHER = "Pacific-Hybrid"
-FOLDER = "Clipboard"
-# Says for each new selection what kind it is: data, nil, clear or sensitive.
-NOTICE = "cat >/dev/null; printf '%s\\n' \"$CLIPBOARD_STATE\""
+HTML, PNG = "text/html", "image/png"
+STRING, PATHS = "public.utf8-plain-text", "org.pacific.paths"
+MARKS, PICTURE_PATH = "org.pacific.marks", "org.pacific.picture-path"
+CUSTOM = "application/vnd.pacific.uti;id="
+MIME = {STRING: TEXT, "public.html": HTML, "public.rtf": "text/rtf", "public.png": PNG,
+        "public.jpeg": "image/jpeg", "public.svg-image": "image/svg+xml", "com.adobe.pdf": "application/pdf"}
+OTHER, FOLDER = "Pacific-Hybrid", "Clipboard"
+ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,127}\Z")
+ERRORS = (OSError, ValueError, v.Problem)
 
 
 def clean(data):
-    """Text without the signs that could give a terminal orders."""
     text = data.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
     return re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", text)
 
 
-def find(name, data, other):
-    """A file or folder as Finder calls it, through no link and nothing hidden. data is Native's folder, other the variants' controller."""
+def custom(name):
+    return ID.fullmatch(name) and name not in (*MIME, PATHS, MARKS, PICTURE_PATH, "public.file-url")
+
+
+def offered(types):
+    """Only validated file lists can become paths. The vendor prefix cannot impersonate a built-in."""
+    result = {}
+    for identifier, mime in MIME.items():
+        choices = TEXTS if mime == TEXT else ("text/rtf", "application/rtf") if mime == "text/rtf" else (mime,)
+        if match := next((kind for kind in choices if kind in types), None):
+            result[identifier] = match
+    for kind in types:
+        if kind.startswith(CUSTOM) and custom(identifier := kind[len(CUSTOM):]) and len(result) < 32:
+            result[identifier] = kind
+    return result
+
+
+def unpack(data):
+    result, at = {}, 0
+    while at < len(data):
+        end = data.index(b"\n", at, at+160)
+        name, length = data[at:end].decode("ascii").split(" ")
+        length, at = int(length), end+1
+        if not ID.fullmatch(name) or name in result or len(result) >= 32 or not -1 <= length <= len(data)-at:
+            raise ValueError("bad representation")
+        result[name] = None if length < 0 else data[at:at+length]
+        at += max(0, length)
+    return result
+
+
+def pack(forms):
+    return b"".join(f"{name} {len(data) if data is not None else -1}\n".encode()+ (data or b"") for name, data in forms.items())
+
+
+def locate(name, own, other):
+    place = own
     if name.startswith(OTHER+"/"):
         if not other:
             raise ValueError("not shared")
         other.shared()
-        place, inner = other.other, name[len(OTHER)+1:]
-        if inner in ("", "."):
-            raise ValueError("outside")
-        try:
-            fd = place.open(inner)
-        except NotADirectoryError:
-            fd = place.file(inner)[0]
-        os.close(fd)
-        return place.root/inner
-    root = data.resolve()
-    path = root/name
-    if path.resolve(strict=True) != path or path == root or not path.is_relative_to(root) or any(part.startswith(".") for part in path.relative_to(root).parts):
+        place, name = other.other, name[len(OTHER)+1:]
+    if not name or ("/" not in name and name not in place.names):
         raise ValueError("outside")
-    return path
-
-
-def deliver(fd, data):
-    """The app that pastes may be slow or stop reading."""
     try:
-        os.set_blocking(fd, False)
-        view, end = memoryview(data), time.monotonic()+20
-        while view and select.select([], [fd], [], max(0, end-time.monotonic()))[1]:
-            view = view[os.write(fd, view):]
-    except OSError:
-        pass
-    finally:
-        os.close(fd)
+        fd = place.open(name)
+    except NotADirectoryError:
+        fd = place.file(name)[0]
+    os.close(fd)
+    return place, name
 
 
-class Offer:
-    """Holds the clipboard with all forms of one copy until another app copies something. wl-copy can only hold one form.
-    Each form is sent when an app asks for it. Every object of the connection belongs to this one thread."""
-    def __init__(self, forms):
-        self.forms, self.done, self.error = forms, False, None
-        self.ready = threading.Event()
-        self.wake, self.waker = os.pipe()
-        self.thread = threading.Thread(target=self.run, daemon=True)
-        self.thread.start()
-        if not self.ready.wait(5) or self.error:
-            self.end()
-            raise OSError("The clipboard can't be taken.") from self.error
-
-    def end(self):
-        self.done = True
-        try:
-            os.write(self.waker, b"x")
-        except OSError:
-            pass
-
-    def run(self):
-        display = None
-        try:
-            from pywayland.client import Display
-            from pywayland.protocol.ext_data_control_v1 import ExtDataControlManagerV1
-            from pywayland.protocol.wayland import WlSeat
-            display = Display()
-            display.connect()
-            have, registry = {}, display.get_registry()
-
-            def found(registry, number, name, version):
-                for kind in (ExtDataControlManagerV1, WlSeat):
-                    if name == kind.name and name not in have:
-                        have[name] = registry.bind(number, kind, 1)
-            registry.dispatcher["global"] = found
-            display.roundtrip()
-            manager = have[ExtDataControlManagerV1.name]
-            source, device = manager.create_data_source(), manager.get_data_device(have[WlSeat.name])
-            source.dispatcher["send"] = lambda _, kind, fd: threading.Thread(target=deliver, args=(fd, self.forms.get(kind, b"")), daemon=True).start()
-            source.dispatcher["cancelled"] = lambda _: setattr(self, "done", True)
-            # An offer has to be held until the event that names it: pywayland finds it only while something refers to it.
-            offers = []
-            device.dispatcher["data_offer"] = lambda _, offer: offers.append(offer)
-
-            def named(_, offer):
-                while offers:
-                    offers.pop().destroy()
-            device.dispatcher["selection"] = device.dispatcher["primary_selection"] = named
-            for kind in self.forms:
-                source.offer(kind)
-            device.set_selection(source)
-            display.roundtrip()
-            self.ready.set()
-            while not self.done:
-                display.dispatch(block=False)
-                display.flush()
-                if not self.done and display.get_fd() in select.select([display.get_fd(), self.wake], [], [])[0]:
-                    display.dispatch(block=True)
-        except Exception as error:      # also the end of the window server
-            self.error = error
-        finally:
-            self.done = True
-            if display:
-                display.disconnect()
-            self.ready.set()
-            os.close(self.wake)
-            os.close(self.waker)
-
-
-class Desktop:
-    """The clipboard that all apps share."""
-    offer = None
-
-    def watch(self):
-        return subprocess.Popen([PASTE, "--watch", "/bin/sh", "-c", NOTICE], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-
-    def read(self, *words, most=65536):
-        """What an app offers, or None. The app may be slow, dead, or send without end."""
-        p = subprocess.Popen([PASTE, *words], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        data, end = bytearray(), time.monotonic()+5
-        try:
-            while len(data) <= most:
-                left = end-time.monotonic()
-                if left <= 0 or not select.select([p.stdout], [], [], left)[0]:
-                    return None
-                piece = os.read(p.stdout.fileno(), 65536)
-                if not piece:
-                    return bytes(data) if p.wait(1) == 0 else None
-                data += piece
-            return None
-        except subprocess.TimeoutExpired:
-            return None
-        finally:
-            p.kill()
-            p.stdout.close()
-            p.wait()
-
-    def types(self):
-        return (self.read("--list-types") or b"").decode("utf-8", "replace").split("\n")
-
-    def get(self, kind, most):
-        return self.read("--no-newline", "--type", kind, most=most)
-
-    def put(self, forms):
-        self.offer = Offer(forms)       # the window server ends the one before
-
-    def finish(self):
-        if self.offer and not self.offer.done:
-            self.offer.end()
-            self.offer.thread.join(2)
+def find(name, data, other):
+    place, inner = locate(name, v.Place(data, (*v.OWN, "Trash"), (0o600, 0o700), v.LEVELS), other)
+    return place.root/inner
 
 
 class Controller:
     def __init__(self, other=None, desktop=None, data=None):
-        self.other = other          # the controller of variants_service: whether Hybrid's files are shared, and which
-        self.desktop = desktop or Desktop()
+        self.other = other
         self.data = data or Path.home()/".local/share/pacific-native"
-        self.lock = threading.Lock()
-        self.held = None            # what the clipboard holds: {type: bytes}
-        self.mark = "application/x-pacific-"+secrets.token_hex(8)       # tells our own copies from those of other apps
-        self.secret = False
-        self.history, self.entries = [], 0      # [number, kind, forms]
-        self.count = 0
-        self.place = self.watcher = None
+        self.own = v.Place(self.data, (*v.OWN, "Trash", FOLDER), (0o600, 0o700), v.LEVELS)
+        self.desktop = desktop or Desktop()
+        self.count = self.last_write = self.question = 0
+        self.cache, self.types, self.tasks = {}, {}, set()
+        self.secret = self.connected = self.owns = False
+        self.source = self.waiting = self.partial = None
+        self.buffer = bytearray()
+        self.history, self.entries, self.current = [], 0, 0
 
     def open(self, place):
         self.place = place
         os.mkfifo(place/"text", mode=0o600)
-        # Open for both, so that no end is missing when Native begins to write.
-        self.pipe = os.open(place/"text", os.O_RDWR | os.O_CLOEXEC)
-        try:
-            self.watcher = self.desktop.watch()
-        except OSError:
-            self.watcher = None
-        if self.watcher:
-            threading.Thread(target=self.listen, daemon=True).start()
-        threading.Thread(target=self.receive, daemon=True).start()
+        self.pipe = os.open(place/"text", os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC)
+        self.ready = threading.Event()
+        self.thread = threading.Thread(target=asyncio.run, args=(self.run(),), daemon=True)
+        self.thread.start()
+        self.ready.wait(2)
 
-    def close(self):
-        """Also called after a request that makes no sense, so nothing ends here. The watcher ends with its window server or in finish."""
+    async def run(self):
+        self.loop = asyncio.get_running_loop()
+        self.stop = asyncio.Event()
+        self.lock = asyncio.Lock()
+        self.loop.add_reader(self.pipe, self.receive)
+        try:
+            try:
+                self.desktop.open(self.changed)
+                self.connected = True
+            except (ImportError, KeyError, RuntimeError, OSError, ValueError):
+                audit("service_failed")
+            self.ready.set()
+            await self.stop.wait()
+        finally:
+            self.reset()
+            self.loop.remove_reader(self.pipe)
+            os.close(self.pipe)
+            self.desktop.finish()
 
     def finish(self):
-        if self.watcher:
-            self.watcher.kill()
-        self.desktop.finish()
+        if self.thread.is_alive():
+            self.loop.call_soon_threadsafe(self.stop.set)
+            self.thread.join(3)
 
     def handle(self, packet, stopped):
         return None
 
-    # ---- from the other apps
-    def listen(self):
-        for line in self.watcher.stdout:
-            try:
-                with self.lock:
-                    self.changed(line.decode().strip())
-            except (OSError, ValueError, subprocess.SubprocessError, variants_service.Problem):
+    def reset(self):
+        self.current = 0
+        self.count += 1
+        for task in self.tasks:
+            task.cancel()
+        if self.waiting:
+            self.waiting[2].cancel()
+        self.waiting = self.source = None
+        self.cache, self.types, self.secret, self.owns = {}, {}, False, False
+        for name in ("answer", "provide", "status"):
+            (self.place/name).unlink(missing_ok=True)
+
+    def start(self, job):
+        def finished(task):
+            self.tasks.discard(task)
+            if not task.cancelled() and task.exception():
                 audit("service_failed")
+        task = self.loop.create_task(job)
+        self.tasks.add(task)
+        task.add_done_callback(finished)
 
-    def changed(self, state):
-        if state in ("nil", "clear"):
-            if self.secret or state == "clear":
-                self.held, self.secret = None, False
-                self.remember()
-                self.tell("clear")
-            elif self.held:
-                self.put()              # the app has quit
-            return
-        types = self.desktop.types()
-        if self.mark in types:
-            return
-        self.secret = state == "sensitive" or "x-kde-passwordManagerHint" in types
-        files = {} if self.secret else self.forms(types, (FILES, COPIED))
-        if FILES in files and (names := self.names(files[FILES])):
-            self.held = {**files, **self.forms(types, (TEXT,))}
-            self.remember()
-            self.tell("files", body="\n".join(names))
-            return
-        # Office apps also offer a picture of the text, and drawing it takes them a while.
-        if text := next((t for t in TEXTS if t in types), None):
-            if data := self.desktop.get(text, MOST):
-                self.held = {**files, TEXT: data, **({} if self.secret else self.forms(types, STYLED))}
-                self.remember()
-                self.tell_text()
-        elif "image/png" in types:
-            data = self.desktop.get("image/png", PICTURE)
-            if data and data.startswith(b"\x89PNG\r\n\x1a\n"):
-                self.held = {**files, "image/png": data}
-                self.remember()
-                self.tell("picture", self.picture(data))
+    def post(self, name, data):
+        (self.place/"new").write_bytes(data)
+        os.replace(self.place/"new", self.place/name)
 
-    def tell_text(self):
-        body, styled = clean(self.held[TEXT]), self.held.get("text/html")
-        self.tell("text", clipboard_styles.runs(body, styled) if styled else "", body)
+    def tell(self, forms, what="offer"):
+        self.post("status", f"{what} {self.count} {self.last_write}\n".encode()+pack(forms))
 
-    def remember(self):
-        """What the clipboard holds now goes to the top of the history. A password never gets there."""
-        now = "secret" if self.secret else ""
-        if self.held and not self.secret:
-            kind = "files" if FILES in self.held else "picture" if "image/png" in self.held else "text"
-            words = lambda forms: forms.get(FILES) or forms.get(TEXT) or forms.get("image/png")
-            old = next((e for e in self.history if e[1] == kind and words(e[2]) == words(self.held)), None)
+    def show_history(self):
+        now = "secret" if self.secret else str(self.current or "")
+        rows = ["\t".join((str(n), kind, *self.describe(kind, forms))) for n, kind, forms in self.history]
+        self.post("history", ("\n".join([now, *rows])+"\n").encode())
+
+    def remember(self, source):
+        # Only concrete bytes belong to history. Promises hold their producer alive.
+        forms = {k:d for k,d in source.items() if isinstance(d,bytes) and k not in TEXTS}
+        if text := next((source[t] for t in TEXTS if isinstance(source.get(t),bytes)), None):
+            forms[TEXT] = text
+        key = next((k for k in (FILES,TEXT,PNG) if k in forms), None)
+        if key and not self.secret:
+            kind = {FILES:"files",TEXT:"text",PNG:"picture"}[key]
+            old = next((e for e in self.history if e[0]==self.current or
+                        (e[1]==kind and e[2][key]==forms[key])), None)
             if old:
                 self.history.remove(old)
+                self.current = old[0]
             else:
                 self.entries += 1
-            self.history.insert(0, [old[0] if old else self.entries, kind, self.held])
-            while len(self.history) > KEPT or len(self.history) > 1 and sum(len(d) for e in self.history for d in e[2].values()) > KEPT_BYTES:
+                self.current = self.entries
+            self.history.insert(0,(self.current,kind,forms))
+            while len(self.history)>KEPT or len(self.history)>1 and sum(len(d) for _,_,f in self.history for d in f.values())>KEPT_BYTES:
                 self.history.pop()
-            now = str(self.history[0][0])
-        self.publish("history", now+"\n"+"".join("\t".join((str(n), kind, *self.describe(kind, forms)))+"\n" for n, kind, forms in self.history))
+        self.show_history()
 
     def describe(self, kind, forms):
         """The names of the forms, and what a list shows of the content: lines with \x1f between them."""
         names = [name for name, there in (("Files", FILES in forms), ("Picture", "image/png" in forms), ("Text", TEXT in forms),
-                                          ("Styled text", "text/html" in forms), ("RTF", "text/rtf" in forms or "application/rtf" in forms)) if there]
+                                          ("Styled text", HTML in forms or MARKS in forms), ("RTF", "text/rtf" in forms or "application/rtf" in forms)) if there]
         if kind == "picture":
             data = forms["image/png"]
             text = f"{int.from_bytes(data[16:20])} × {int.from_bytes(data[20:24])} pixels"
@@ -306,134 +210,300 @@ class Controller:
         return ", ".join(names), "\x1f".join(line.replace("\t", "    ")[:200] for line in clean(text.encode()).split("\n")[:40]).encode()[:1200].decode("utf-8", "ignore")
 
     def pick(self, number):
-        """An entry of the history is on the clipboard again, with all its forms."""
-        _, kind, forms = next(e for e in self.history if e[0] == number)
-        self.held, self.secret = forms, False
-        self.put()
-        self.remember()
-        if kind == "files" and (names := self.names(forms[FILES])):
-            self.tell("files", body="\n".join(names))
-        elif TEXT in forms:
-            self.tell_text()
-        elif "image/png" in forms:
-            self.tell("picture", self.picture(forms["image/png"]))
+        entry = next((e for e in self.history if e[0]==number), None)
+        if not entry or not self.connected:
+            return
+        forms = entry[2].copy()
+        if FILES in forms and not self.names(forms[FILES]):
+            return
+        marks = forms.pop(MARKS,None)
+        if marks and HTML not in forms:
+            forms[HTML] = clipboard_styles.html(clean(forms[TEXT]), marks.decode("ascii"))
+        if TEXT in forms:
+            forms.update({t:forms[TEXT] for t in ("UTF8_STRING","text/plain")})
+        self.reset()
+        self.restore(forms)
 
-    def forms(self, types, wanted):
-        return {kind: data for kind in wanted if kind in types and (data := self.desktop.get(kind, MOST))}
+    def restore(self, forms):
+        self.cache = forms
+        self.desktop.put(forms)
+        self.owns = True
+        self.types = offered(forms)
+        self.start(self.imported(forms))
 
-    def put(self):
-        self.desktop.put({**self.held, **({"UTF8_STRING": self.held[TEXT], "text/plain": self.held[TEXT]} if TEXT in self.held else {}), self.mark: b""})
+    # The source may disappear. Retain a bounded fallback and any representations actually requested.
+    def changed(self, offer, lost=False):
+        if lost:
+            self.connected = False
+        if offer is None and self.source is None and not self.owns:
+            return
+        kept = self.cache if offer is None and self.source and not self.secret and not lost else {}
+        self.reset()
+        if offer is None:
+            if kept:
+                self.restore(kept)
+            else:
+                self.show_history()
+                self.tell({})
+            return
+        self.source = offer
+        self.types = offered(offer.types)
+        self.secret = offer.sensitive
+        if self.secret:
+            self.types = {STRING:self.types[STRING]} if STRING in self.types else {}
+        self.start(self.imported(offer.types))
+
+    async def get(self, mime):
+        if mime in self.cache:
+            return self.cache[mime]
+        if not self.source:
+            return None
+        most = PICTURE if mime == PNG else MOST if mime in (*TEXTS, FILES, COPIED) else BUNDLE
+        data = await self.source.get(mime, most)
+        if not data or len(data) > most:
+            return None
+        if mime == PNG and not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            return None
+        if not self.secret and sum(map(len,self.cache.values()))+len(data) <= PICTURE+2*BUNDLE:
+            self.cache[mime] = data
+        return data
+
+    async def imported(self, kinds):
+        # Do not leave a previous selection pasteable behind a stalled producer.
+        version = self.count
+        def revoke():
+            if self.count == version:
+                self.tell({})
+                self.count += 1
+        timeout = self.loop.call_later(.05, revoke)
+        try:
+            forms = await self.fallback(kinds)
+        finally:
+            timeout.cancel()
+        snapshot = self.cache if PATHS in forms else {k:d for k,d in self.cache.items() if k not in (FILES,COPIED)}
+        self.remember(snapshot)
+        self.tell(forms)
+
+    async def fallback(self, kinds):
+        forms = dict.fromkeys(self.types)
+        if not self.secret and (FILES in kinds or COPIED in kinds):
+            listed = await self.get(FILES if FILES in kinds else COPIED)
+            if listed:
+                if FILES not in kinds:
+                    listed = listed.partition(b"\n")[2]
+                names = await asyncio.to_thread(self.names, listed)
+                if names:
+                    self.cache[FILES] = listed
+                    return {PATHS:"\n".join(names).encode()}
+        if STRING in self.types:
+            text = await self.get(self.types[STRING])
+            if text:
+                forms[STRING] = clean(text).encode()
+                if "public.html" in self.types:
+                    forms[MARKS] = None
+            else:
+                forms.pop(STRING)
+        if "public.png" in forms:
+            if STRING not in forms and not await self.get(PNG):
+                forms.pop("public.png")
+            else:
+                forms[PICTURE_PATH] = None
+        return forms
+
+    async def answer(self, version, number, name):
+        if version != self.count:
+            return
+        data = None
+        cached = len(self.cache)
+        try:
+            if name == MARKS and "public.html" in self.types and STRING in self.types:
+                text = self.cache.get(self.types[STRING])
+                if text and (html := await self.get(HTML)):
+                    data = (await asyncio.to_thread(clipboard_styles.runs, clean(text), html)).encode()
+            elif name == PICTURE_PATH and "public.png" in self.types:
+                if png := await self.get(PNG):
+                    data = (await asyncio.to_thread(self.picture, png)).encode()
+            elif name in self.types and name != STRING:
+                data = await self.get(self.types[name])
+        except ERRORS:
+            audit("service_failed")
+        if version == self.count:
+            if len(self.cache) != cached:
+                self.remember(self.cache)
+            self.post("answer", f"{version} {number} {int(data is not None)}\n".encode()+(data or b""))
+
+    # Conversely, lazy Native representations are requested through an inotify wakeup.
+    def promise(self, revision, name):
+        resolved, value = False, None
+
+        async def supply():
+            nonlocal resolved, value
+            async with self.lock:
+                if revision != self.count:
+                    return None
+                if not resolved:
+                    self.question += 1
+                    reply = self.loop.create_future()
+                    self.waiting = self.last_write, self.question, reply
+                    self.post("provide", f"{self.last_write} {self.question} {name}\n".encode())
+                    try:
+                        value = await asyncio.wait_for(reply, 5)
+                    except TimeoutError:
+                        value = None
+                    finally:
+                        if self.waiting and self.waiting[2] is reply:
+                            self.waiting = None
+                    if value is not None and revision == self.count and sum(map(len,self.cache.values()))+len(value) <= PICTURE+2*BUNDLE:
+                        self.cache[MIME.get(name, CUSTOM+name)] = value
+                        self.remember(self.cache)
+                    resolved = True
+                return value
+        return supply
+
+    def publish(self, version, items):
+        if version <= self.last_write:
+            raise ValueError("stale")
+        self.last_write = version
+        self.reset()
+        try:
+            if not self.connected:
+                raise OSError("no seat")
+            marks = items.pop(MARKS, None)
+            if marks and not items.get(STRING):
+                raise ValueError("marks")
+            if PATHS in items:
+                if len(items) != 1 or not items[PATHS] or len(items[PATHS]) > MOST:
+                    raise ValueError("files")
+                forms = self.files(items[PATHS].decode().split("\n"))
+            else:
+                forms = {}
+                for name, data in items.items():
+                    if name not in MIME and not custom(name):
+                        raise ValueError("type")
+                    if name == STRING and data and len(data) > MOST:
+                        raise ValueError("text")
+                    forms[MIME.get(name, CUSTOM+name)] = data if data is not None else self.promise(self.count, name)
+            self.cache = {k:d for k,d in forms.items() if isinstance(d,bytes)}
+            if marks:
+                self.cache[MARKS] = marks
+            if TEXT in forms:
+                forms.update({t: forms[TEXT] for t in ("UTF8_STRING","text/plain")})
+            self.desktop.put(forms)
+            self.owns = bool(forms)
+            self.remember(self.cache)
+        except ERRORS:
+            self.show_history()
+            self.tell({}, "failed")
+            audit("request_rejected")
+
+    def receive(self):
+        self.buffer.extend(os.read(self.pipe, 65536))
+        if self.partial:
+            self.partial.cancel()
+        while self.buffer:
+            end = self.buffer.find(b"\n")
+            if end < 0:
+                if len(self.buffer) > 32:
+                    self.buffer.clear()
+                    audit("request_rejected")
+                break
+            # New writers precede each header with a line break. Discard a broken header
+            # without discarding the next copy when both arrived in the same read.
+            if not end:
+                del self.buffer[0]
+                continue
+            match = re.fullmatch(rb"(board|read|supply|text|files|pick|wipe) ([0-9]{1,7})", self.buffer[:end])
+            if not match or not 0 < (length := int(match[2])) <= BUNDLE+1024:
+                del self.buffer[:end+1]
+                audit("request_rejected")
+                continue
+            if len(self.buffer) < end+1+length:
+                break
+            data = bytes(self.buffer[end+1:end+1+length])
+            del self.buffer[:end+1+length]
+            try:
+                self.handle_frame(match[1], data)
+            except ERRORS:
+                audit("request_rejected")
+        if self.buffer:
+            self.partial = self.loop.call_later(3, self.buffer.clear)
+
+    def handle_frame(self, command, data):
+        if command == b"board":
+            version, body = data.split(b"\n", 1)
+            self.publish(int(version), unpack(body))
+        elif command == b"pick":
+            self.pick(int(data))
+        elif command == b"wipe" and data == b"1":
+            self.history = [e for e in self.history if e[0]==self.current]
+            self.show_history()
+        elif command == b"supply":
+            header, value = data.split(b"\n", 1)
+            version, number, ok = map(int,header.split())
+            if self.waiting and self.waiting[:2] == (version,number) and not self.waiting[2].done():
+                self.waiting[2].set_result(value if ok and len(value) <= BUNDLE else None)
+        elif command == b"read":
+            version, number, name = data.decode("ascii").split()
+            if len(self.tasks) < 2 and version.isdecimal() and number.isdecimal() and len(number) <= 20 and ID.fullmatch(name):
+                self.start(self.answer(int(version), int(number), name))
+        elif command in (b"text",b"files"):
+            self.publish(self.last_write+1, {STRING if command==b"text" else PATHS:data})
 
     def names(self, listed):
-        """Files that were copied in another app, as Finder calls them. None if Finder can't reach one of them."""
         names = []
-        for line in listed.decode("utf-8", "replace").splitlines():
-            if not line or line.startswith("#"):
-                continue
-            url = urlsplit(line)
-            path = Path(unquote(url.path))
-            try:
-                if url.scheme != "file" or url.netloc not in ("", "localhost") or "\n" in str(path):
+        try:
+            for line in listed.decode().splitlines():
+                if not line or line.startswith("#"):
+                    continue
+                url = urlsplit(line)
+                if url.scheme != "file" or url.netloc not in ("", "localhost") or url.query or url.fragment:
                     return None
-                own = path.is_relative_to(self.data)
-                if not own and not self.other:
+                path = Path(unquote(url.path, errors="strict"))
+                if path.is_relative_to(self.data):
+                    name = str(path.relative_to(self.data))
+                elif self.other:
+                    name = OTHER+"/"+str(path.relative_to(self.other.other.root))
+                else:
                     return None
-                name = str(path.relative_to(self.data)) if own else OTHER+"/"+str(path.relative_to(self.other.other.root))
-                find(name, self.data, self.other)
-            except (OSError, ValueError, variants_service.Problem):
-                return None
-            names.append(name)
+                locate(name, self.own, self.other)
+                names.append(name)
+                if len(names) > v.CHOSEN:
+                    return None
+        except ERRORS:
+            return None
         return names
 
-    def picture(self, data):
-        """Pictures are files in Native. Only the last one is kept."""
-        folder = self.data/FOLDER
-        folder.mkdir(mode=0o700, exist_ok=True)
-        if folder.is_symlink():
-            raise PermissionError
-        for old in folder.glob("Pasted *.png"):
-            old.unlink()
-        name = time.strftime("Pasted %Y-%m-%d %H.%M.%S.png")
-        fd = os.open(folder/name, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
-        with os.fdopen(fd, "wb") as out:
-            out.write(data)
-        return FOLDER+"/"+name
-
-    def tell(self, kind, detail="", body=""):
-        self.count += 1
-        self.publish("status", f"{kind}\t{self.count}\t{detail}\n{body}")
-
-    def publish(self, name, text):
-        (self.place/"new").write_text(text, encoding="utf-8", newline="")
-        os.replace(self.place/"new", self.place/name)
-
-    # ---- from Native
-    def receive(self):
-        while True:
-            try:
-                kind, length = self.header()
-                data = self.exactly(length)
-            except ValueError:
-                audit("request_rejected")
-                self.drain()            # to the beginning of the next one
-                continue
-            try:
-                with self.lock:
-                    self.copied(kind, data)
-            except (OSError, ValueError, StopIteration, subprocess.SubprocessError, variants_service.Problem):
-                audit("service_failed")
-
-    def exactly(self, length):
-        data, end = bytearray(), time.monotonic()+3
-        while len(data) < length:
-            if not select.select([self.pipe], [], [], max(0, end-time.monotonic()))[0]:
-                raise ValueError("incomplete")
-            data += os.read(self.pipe, length-len(data))
-        return bytes(data)
-
-    def header(self):
-        line = os.read(self.pipe, 1)
-        while not line.endswith(b"\n"):
-            line += self.exactly(1)
-            if len(line) > 24:
-                raise ValueError("no header")
-        m = re.fullmatch(rb"(text|styled|files|pick|wipe) (\d{1,7})\n", line)
-        if not m or not 0 < int(m[2]) <= MOST:
-            raise ValueError("no header")
-        return m[1].decode(), int(m[2])
-
-    def drain(self):
-        while select.select([self.pipe], [], [], .2)[0]:
-            os.read(self.pipe, 65536)
-
-    def copied(self, kind, data):
-        if kind == "wipe":
-            self.history = self.history[:1] if self.held and not self.secret else []
-            self.remember()
-            return
-        if not self.watcher or self.watcher.poll() is not None:
-            return
-        if kind == "pick":
-            self.pick(int(data))
-            return
-        if kind == "files":
-            forms = self.files(data.decode().split("\n"))
-        elif kind == "styled":
-            runs, _, text = data.decode().partition("\n")
-            forms = {TEXT: text.encode(), "text/html": clipboard_styles.html(text, runs)}
-        else:
-            forms = {TEXT: data}
-        self.held, self.secret = forms, False
-        self.put()
-        self.remember()
-
     def files(self, names):
-        """A folder gets the files, and a text field their names. A single picture can also be pasted into a text or a chat."""
-        paths = [find(name, self.data, self.other) for name in names]
-        links = [f"file://{quote(str(path))}" for path in paths]
-        forms = {FILES: "".join(link+"\r\n" for link in links).encode(), COPIED: "\n".join(["copy", *links]).encode()}
-        if len(paths) == 1 and paths[0].suffix.lower() == ".png" and paths[0].stat().st_size <= PICTURE:
-            picture = {"image/png": paths[0].read_bytes()}
-            # A screenshot for the clipboard is a file only because Native keeps it as one. No name: a chat would take that instead.
-            return picture if names[0].startswith(FOLDER+"/") else {**picture, **forms}
-        return {**forms, TEXT: "\n".join(path.name for path in paths).encode()}
+        if not 0 < len(names) <= v.CHOSEN:
+            raise ValueError("count")
+        paths = [locate(name, self.own, self.other) for name in names]
+        links = [(place.root/name).as_uri() for place,name in paths]
+        forms = {FILES: "".join(link+"\r\n" for link in links).encode(), COPIED: "\n".join(["copy", *links]).encode(),
+                 TEXT: "\n".join(Path(name).name for name in names).encode()}
+        if len(names) == 1 and names[0].lower().endswith(".png"):
+            place, name = paths[0]
+            fd, info = place.file(name)
+            with os.fdopen(fd, "rb") as stream:
+                if info.st_size <= PICTURE:
+                    data = stream.read(PICTURE+1)
+                    if len(data) <= PICTURE and data.startswith(b"\x89PNG\r\n\x1a\n"):
+                        if name.startswith(FOLDER+"/"):
+                            return {PNG:data}
+                        forms[PNG] = data
+        return forms
+
+    def picture(self, data):
+        """Only a Finder paste creates a private staging file."""
+        (self.data/FOLDER).mkdir(mode=0o700, exist_ok=True)
+        folder = self.own.open(FOLDER)
+        name = time.strftime("Pasted %Y-%m-%d %H.%M.%S ")+secrets.token_hex(4)+".png"
+        try:
+            fd = os.open(name, v.NEW, 0o600, dir_fd=folder)
+            with os.fdopen(fd, "wb") as out:
+                out.write(data)
+            for old in os.listdir(folder):
+                if old != name and re.fullmatch(r"Pasted [0-9]{4}-[0-9-]+ [0-9.]+(?: [0-9a-f]{8})?\.png", old):
+                    os.unlink(old, dir_fd=folder)
+        finally:
+            os.close(folder)
+        return FOLDER+"/"+name
