@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="600" viewBox="0 0 920 600" role="img" aria-labelledby="title desc">
+<title id="title">Nautica OS on Arch Linux</title>
+<desc id="desc">Native talks to the broker through fixed requests and status files. Its inner compositor and external apps share the session’s stacking order. Approved updates can be rolled back.</desc>
+<rect width="920" height="600" rx="20" fill="#0d1d34"/>
+<g font-family="Inter, Arial, sans-serif" fill="#f3f7ff">
+<text x="28" y="43" font-size="26" fill="#f3f7ff" font-weight="700" text-anchor="start">Arch Linux</text>
+<text x="890" y="41" font-size="15" fill="#6de4ce" font-weight="650" text-anchor="end">NATIVE SESSION</text>
+<rect x="28" y="68" width="510" height="84" rx="12" fill="#162e4c" stroke="#335275"/>
+<text x="46" y="101" font-size="21" fill="#6de4ce" font-weight="650" text-anchor="start">Native desktop</text>
+<text x="46" y="130" font-size="17" fill="#c1d3e9" font-weight="400" text-anchor="start">Swift shell, Dock, Finder, Settings and Spotlight</text>
+<rect x="568" y="68" width="324" height="84" rx="12" fill="#162e4c" stroke="#335275"/>
+<text x="586" y="101" font-size="21" fill="#8dcaff" font-weight="650" text-anchor="start">External apps</text>
+<text x="586" y="130" font-size="17" fill="#c1d3e9" font-weight="400" text-anchor="start">Browsers, Steam and Blender</text>
+<path d="M177 152v48m-6 -6l6 6 6 -6" fill="none" stroke="#6de4ce" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M171 160l6 -6 6 6" fill="none" stroke="#6de4ce" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M460 152v48m-6 -6l6 6 6 -6" fill="none" stroke="#8dcaff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M830 152v185m-6 -6l6 6 6 -6" fill="none" stroke="#8dcaff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="28" y="202" width="352" height="84" rx="12" fill="#162e4c" stroke="#335275"/>
+<text x="46" y="235" font-size="21" fill="#6de4ce" font-weight="650" text-anchor="start">Python broker</text>
+<text x="46" y="264" font-size="17" fill="#c1d3e9" font-weight="400" text-anchor="start">Fixed requests and status files</text>
+<rect x="412" y="202" width="370" height="84" rx="12" fill="#162e4c" stroke="#335275"/>
+<text x="430" y="235" font-size="21" fill="#8dcaff" font-weight="650" text-anchor="start">Inner labwc</text>
+<text x="430" y="264" font-size="17" fill="#c1d3e9" font-weight="400" text-anchor="start">One surface for the Swift desktop</text>
+<path d="M598 286v51m-6 -6l6 6 6 -6" fill="none" stroke="#8dcaff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="412" y="340" width="480" height="84" rx="12" fill="#162e4c" stroke="#335275"/>
+<text x="430" y="373" font-size="21" fill="#8dcaff" font-weight="650" text-anchor="start">Session labwc</text>
+<text x="430" y="402" font-size="17" fill="#c1d3e9" font-weight="400" text-anchor="start">Patched compositor for all windows</text>
+<text x="412" y="320" font-size="17" fill="#ffd087">Swift login via greetd</text><path d="M567 322v15m-6 -6l6 6 6 -6" stroke="#ffd087" stroke-width="2" fill="none"/>
+<rect x="28" y="340" width="352" height="84" rx="12" fill="#162e4c" stroke="#335275"/>
+<text x="46" y="373" font-size="21" fill="#6de4ce" font-weight="650" text-anchor="start">Updates and recovery</text>
+<text x="46" y="402" font-size="17" fill="#c1d3e9" font-weight="400" text-anchor="start">Approval and automatic rollback</text>
+<path d="M205 424v40m-6 -6l6 6 6 -6" fill="none" stroke="#6de4ce" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M725 424v40m-6 -6l6 6 6 -6" fill="none" stroke="#8dcaff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M48 286v28H15v174h11m-6 -6l6 6 -6 6" fill="none" stroke="#6de4ce" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="28" y="466" width="864" height="108" rx="12" fill="#113d49" stroke="#276567"/>
+<text x="48" y="500" font-size="21" fill="#6de4ce" font-weight="650" text-anchor="start">System services and drivers</text>
+<text x="48" y="530" font-size="18" fill="#c1d3e9" font-weight="400" text-anchor="start">NetworkManager  ·  BlueZ  ·  PipeWire  ·  ufw  ·  systemd  ·  pacman</text>
+<text x="48" y="557" font-size="18" fill="#c1d3e9" font-weight="400" text-anchor="start">Linux kernel  ·  Mesa  ·  NVIDIA driver</text>
+</g>
+</svg>
