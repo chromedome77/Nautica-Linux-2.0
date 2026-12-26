@@ -53,8 +53,10 @@ if let type = board.availableType(from: [cells, .html, .string]) {
 | `.string` | text/plain;charset=utf-8, text/plain, UTF8_STRING |
 | `.html`, `.rtf` | text/html, text/rtf |
 | `.png`, `.jpeg`, `.svg`, `.pdf` | image/png, image/jpeg, image/svg+xml, application/pdf |
-| `.filePath` | text/uri-list, x-special/gnome-copied-files and names as plain text |
+| `.filePath` | text/uri-list, x-special/gnome-copied-files, names as plain text and application/vnd.portal.filetransfer for eligible selections |
 | Vendor identifier | application/vnd.pacific.uti;id= followed by the identifier |
+
+Each paste rechecks the sharing policy and file identity. The host creates a single-use read-only transfer key on request for up to 500 personal or shared items. Keys expire after 60 seconds and stay out of clipboard history.
 
 There is one offer per seat. Native preserves multiple items locally. It joins plain strings with newlines, combines files into a URI list and uses the first item offering each other type. Use a vendor representation for a multi-item document that needs exact reconstruction. Identifiers start with an ASCII letter or digit and contain up to 128 ASCII letters, digits, dots or hyphens. Private path and formatting controls cannot be supplied through vendor MIME types.
 

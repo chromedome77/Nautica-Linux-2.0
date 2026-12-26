@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import re
 import select
+import signal
 import stat
 import subprocess
 import sys
@@ -62,8 +63,11 @@ def binding(seat):
                    '    </keybind>\n' for key, word in KEYS)
 
 
+THEME = rb"PacificNative(?:Dark|Light)(?:Contrast)?"
+
+
 class Controller:
-    """Native may ask for two things: room for its Dock, and the app that was in front."""
+    """Requests for the window server of this login session."""
     def __init__(self):
         seat = Path(os.environ.get("XDG_RUNTIME_DIR", "/nonexistent"))
         self.pipe, self.layers, self.rules = pipe(seat), panes(seat), seat/"labwc/rc.xml"
@@ -140,6 +144,28 @@ class Controller:
     def close(self):
         """Also called after a request that makes no sense. The key must go on working."""
 
+    def frame(self, name, delay):
+        # The client selects one built-in name. Only the login server can reload its private rc.xml.
+        pid = os.getenv("LABWC_PID", "")
+        if os.getenv("PACIFIC_NATIVE_SEAT") != "1" or not re.fullmatch(r"[1-9][0-9]{0,6}", pid):
+            return
+        before = self.rules.read_bytes()
+        after, count = re.subn(rb"<name>"+THEME+rb"</name>", b"<name>"+name+b"</name>", before)
+        after, timing = re.subn(rb"<doubleClickTime>\d+</doubleClickTime>",
+                                  b"<doubleClickTime>"+delay+b"</doubleClickTime>", after)
+        if count != 1 or timing != 1 or before == after:
+            return
+        fd = os.pidfd_open(int(pid))
+        try:
+            if Path(f"/proc/{pid}/exe").resolve() not in (HERE/"windowserver/labwc", Path("/usr/bin/labwc")):
+                return
+            temp = self.rules.with_suffix(".new")
+            temp.write_bytes(after)
+            temp.replace(self.rules)
+            signal.pidfd_send_signal(fd, signal.SIGHUP)
+        finally:
+            os.close(fd)
+
     def handle(self, packet, stopped):
         if stopped() or not self.rules.is_file():
             return None
@@ -148,13 +174,18 @@ class Controller:
         places = [r for r in requests if PANES.fullmatch(r)]
         if places:
             self.arrange(places[-1])
+        frame = None
         for request in [r for r in requests if not r.startswith(b"panes")][:8]:
             if request == b"back":
                 self.tell(b"back")
+            elif match := re.fullmatch(rb"frame ("+THEME+rb") ([2-7][0-9]{2}|800)", request):
+                frame = match.groups()
             elif re.fullmatch(rb"room \d{1,3}", request):
                 self.tell(b"room%d" % min(MOST, int(request[5:])))
             elif re.fullmatch(rb"(show|close) \d{1,6}|overview|done|shoot|seen", request):
                 self.tell(request.replace(b" ", b""))
+        if frame:
+            self.frame(*frame)
         return None
 
 

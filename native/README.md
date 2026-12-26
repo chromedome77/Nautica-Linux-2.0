@@ -20,6 +20,12 @@ Python services handle session setup, the registry and permission checks outside
 
 Open Applications from the Dock. Ctrl+Space opens Search, and the command key also works when the host passes it through. Search finds approved Native entries, text documents and simple calculations. Selecting a calculation opens Calculator and copies its value to the clipboard. Type a name and press Return to open it. Ctrl+W closes the current view and Escape backs out.
 
+## Window controls in other apps
+
+In a Pacific-Native login, apps that let the desktop draw the frame use Pacific’s title bar. Red asks the app to close the window, so it can still offer to save. Yellow minimizes it. Green or a double-click on the title zooms and restores it. Drag the title to move or tile the window and drag a border or corner to resize it.
+
+With the Pacific window server, use ⌘M to minimize, Alt-F10 to zoom or restore and ⌃⌘F to enter or leave full screen. These shortcuts apply to the shared frame. Apps that draw their own header keep their controls, tabs and shortcuts. If an app offers a setting to use the system title bar, turning it on lets Pacific supply the frame. In window mode the surrounding desktop chooses the frame.
+
 ## Applications and exceptions
 
 Open **System Settings → General → Applications** or search for **App Exceptions**. Apps that Pacific-Hybrid shows are listed in Applications, Finder and Spotlight too. They look as they do everywhere else: each shows the artwork that it installed itself, whatever icon theme the account has, and WhiteSur stands in for launchers that bring none. Only Windows apps carry a mark. The first time, Native asks whether to allow the app; then it asks before each start. Revoke access at any time to block new launches. A running application keeps its current access. There is no automatic conversion of SwiftUI, GTK or Qt apps into trusted built-in Swift code.
@@ -55,6 +61,8 @@ Open **System Settings → General → Applications** or search for **App Except
 
 Open **Terminal** from the Dock or Search. It opens straight into a shell, in a window of 80 × 24 characters. ⌘N opens more, up to 16, each with a shell of its own. **Shell → New Window with Claude** or **Codex** starts that CLI in a new shell. The title shows the folder, the program and the size; the prompt reports them with the usual marks (OSC 2 and OSC 133). ⌘W asks first only while a program runs. ⌘K clears, ⌘+ and ⌘− change the size of the characters and keep their number. The **Pacific Native Terminal** launcher and `pacific-native terminal` go directly to Bash. From a checkout use `native/start.py` in place of `pacific-native`.
 
+Click an underlined link in Terminal to open its destination. Drag to select, or hold Shift to suppress opening. Terminal also recognizes visible file paths, Markdown links and web addresses. A label on its own needs a destination from the program that printed it (OSC 8). Web links ask first. Native files open through Finder. Supported pictures and documents in your home folders and Projects open in their usual viewer. Commands, program files and remote file shares are excluded.
+
 **Shell → Linux Desktop** in Terminal or **Go → Linux Desktop** opens a separate GNOME Shell window. The **Pacific GNOME Desktop** launcher and `pacific-native gnome` open it directly. The overview pins Firefox, GNOME Terminal and Files. Click the workspace indicator at top left to return to the overview. Open GNOME Terminal and type `codex` to run a second copy. The two sessions have separate PTYs, directories and processes. They share the signed-in account's files and CLI configuration. Use separate checkouts for concurrent edits.
 
 Both shells and GNOME apps can read and change your files, start programs and use the network. A shell is as powerful as your Linux account. **Isolated Bash** opens a disposable offline Foot window for other work. Closing a terminal ends its interactive session. Minimize it to keep working later.
@@ -85,14 +93,20 @@ Open Search with Ctrl+Space. Use Ctrl in the preview when the host intercepts th
 | Trash | Ctrl+Backspace moves items to the Trash, and inside the Trash deletes them after a question. Right-click for Put Back. Ctrl+Shift+Backspace empties the Trash. Only items in the Trash can be deleted for good. |
 | Dock | Right-click an app to keep, remove or reorder it. Right-click Downloads for Fan, Grid or List. The last entry opens Finder. |
 | Stickies | Ctrl+N adds a note and Ctrl+W deletes it after asking. Drag the strip to move, double-click it to collapse. Ctrl+1 to Ctrl+6 change the color. Ctrl+B, I and U style the selection or the next letter. The text size applies to the whole note. Ctrl+Shift+S exports text to Documents. Notes save themselves and return where they were. |
-| TextEdit | Ctrl+N creates a window. Ctrl+O opens Documents in Finder. Ctrl+S saves. Ctrl+Shift+S saves a copy. Ctrl+F finds text. Ctrl+Z undoes and Ctrl+Shift+Z redoes. Text, pictures and files can be copied to other apps, and text and pictures from them. |
+| TextEdit | Ctrl+N creates a window. Ctrl+O opens the Finder sheet. Ctrl+S saves. Ctrl+Shift+S saves a copy. Ctrl+F finds text. Ctrl+Z undoes and Ctrl+Shift+Z redoes. Text, pictures and files can be copied to other apps, and text and pictures from them. |
 | Widgets | Search for Widget Gallery. Fit shows the whole sample up to its reference size. 1× and 2× keep fixed logical dimensions. Drag a blank part of the preview to pan and use the wheel to scroll vertically. The measurement is the rendered panel in buffer pixels, excluding shadows and the separate battery indicator. Open Control uses the actual session state. System Settings → Menu Bar manages optional controls. The Control Center menu includes More Controls. |
 | Display and power | The brightness and color controls affect the Swift renderer. They emulate warmth and dimming inside this session. Low Power disables Dock magnification. Battery reads capacity and status for the first system battery when present. |
 | Weather | Open Weather to select four preset locations, change temperature units, or enable live forecasts. Updates are off by default. Example readings appear only in the gallery. |
 
 ### TextEdit and Pacific AI
 
-Switch between **Text**, **Rich** and **HTML** with the format bar. Select a passage before applying bold, italic or underline with Ctrl+B, Ctrl+I or Ctrl+U. Rich mode saves a UTF-8 HTML fragment. Text mode saves an unformatted copy when changing from an HTML file. Source mode exposes the markup. The renderer supports inline emphasis, underline, paragraph breaks and common entities. Unsupported markup stays in source mode. It cannot run scripts or fetch resources. Syntax colors cover basic keywords, strings, numbers, comments and tags in text and source modes.
+The **Text**, **Rich** and **HTML** tabs are views of one document. Each remembers its own display size. The Format menu follows the current tab. The size controls change the view and leave the saved file alone.
+
+* **Text** saves plain text. Select a passage and choose **Aa** for uppercase, lowercase or lists. The arrows change indentation. **Mono** and **Syntax** toggle the monospaced font and syntax colors.
+* **Rich** saves a UTF-8 HTML fragment. Apply bold, italic, underline or strikethrough to a selection or turn them on before typing. **Clear** removes the inline styles. **Lists** adds bullets or numbers, removes them or changes indentation. Lists use visible prefixes so they also work in plain text.
+* **HTML** edits the source. The style buttons wrap a selection in matching tags, or put the caret between a new pair. Use **Tags** for paragraphs, preformatted text, divisions and line breaks. Supported fragments can be viewed in Rich. Unsupported markup stays editable in HTML. The preview never follows links, runs scripts or fetches resources.
+
+Ctrl+B, Ctrl+I and Ctrl+U apply bold, italic and underline. These shortcuts switch Text to Rich, or insert tags when editing HTML.
 
 Select text, open **Writing Tools**, choose an edit, then review what will be sent before pressing **Generate**. The model button cycles through installed choices. Review the suggestion before pressing **Replace**. Undo with Ctrl+Z. Replacements preserve styling on the unchanged prefix and suffix, with one inherited style for the changed span. There is no document-wide background scan.
 
@@ -159,6 +173,20 @@ Use Ctrl+Space to find **Network**, **Wi-Fi**, **VPN & Filters** or **Firewall**
 
 Right-click a folder to toggle one of seven tags or choose **Customize Folder…** for a live preview and 16 symbols. The last tag applied controls the color. Removing that tag restores the previous color. Turn off **Tint folders based on tags** to keep the labels and use the default folder color. This preference and per-item tags and symbols live in Native preferences. They do not edit host file attributes.
 
+### Finder Open and Save
+
+TextEdit opens and saves documents with the Finder sheet. Calculator uses it to choose a location for a PDF. Double-click a folder to enter it. ⌘F searches the current list, ⌘[ and ⌘] move through the history, and Space previews a supported file. In a panel that allows multiple items, use ⌘ to toggle a file, Shift for a range, and ⌘A for all eligible items. Ctrl works in place of ⌘.
+
+At Native login, [the host service](filepanel_service.py) provides OpenFile, SaveFile and SaveFiles to the XDG FileChooser portal. Apps launched from Native can use the standard portal, and Pacific's AppKit clients use the same backend for NSOpenPanel and NSSavePanel. Each request gets its own isolated Swift sheet. The sheet receives a list of visible names. The host checks the selection again before returning file URLs. A nested Native window leaves its host's portal in place. An already running desktop portal keeps its choice of provider until a fresh session.
+
+* The external panel lists Native personal folders and mounted drives under `/run/media/$USER`. Settings → Sharing controls access to Pacific-Hybrid. Read access permits opening an attachment in place. Saving there also requires write sharing. Built-in apps save within Native.
+* Website filters disable unrelated files. Space previews text and pictures, plus the first page of PDFs when Poppler is installed. The PDF decoder runs separately with no home, display or network access.
+* Open requests return read-only selections. Cancel returns no paths. Save asks before replacing an existing file. The XDG document portal enforces grants for participating sandboxed apps. An account app retains its own filesystem permissions. The picker does not sandbox it.
+* Drag visible files into a Wayland app or copy them and paste into a site that accepts files. The [window server](windowserver/README.md) handles drag cancellation. The [transfer service](file_transfer.py) checks the source again on delivery and issues read-only, single-use portal keys. A key left unused expires after a minute.
+* [PacificNativeKit.FilePanel](Kit/FilePanel.swift) holds navigation, search, selection, and the proposed action. [FinderSheet](Swift/FileChooser.swift) draws it in either the shell or a standalone Wayland dialog. [TextEdit](Swift/TextEdit.swift) and [Calculator](Swift/Calculator.swift) show how built-in views supply a filter and handle a result.
+
+Run `python3 -IB tests/browser_attachments.py /path/to/PacificKit` from `native/` after building `../Packages/native-build` and `windowserver/labwc`. It uses Pilot, Firefox and Chromium in a disposable home and session bus. A local page reads the selected files. Nothing is uploaded.
+
 ### Which app opens a file
 
 A file opens in its associated app wherever it lies, in Native or in Pacific-Hybrid (the user's decision of 2026-12-26; before, Hybrid's files had to be copied first). Native's own views come first for text and pictures, unless **Always Open With** chose another app. The associations are Pacific's own list, ~/.config/pacific-mimeapps.list, which both desktops use. Native only names the file and one of the apps that `shared_apps.py openers` offered for it, never a command. Folders of Hybrid must be shared (Settings → Sharing). Programs and scripts have no associated app here: Finder doesn't start them.
@@ -187,7 +215,7 @@ When enabled, a host Python helper sends the four selected preset coordinates to
 
 The geometry test checks 126 Hybrid allocations and a separate suite checks widget layouts. Fonts, shadows, translucent layers and wallpaper sampling can still differ. The glass shader uses the current compositor’s four-level blur and saturation on cached wallpaper. It does not sample overlapping windows. Gallery values are illustrative, including the obscured third weather location, represented by Brooklyn.
 
-Ctrl+K opens Connect to Server and stores up to four addresses without credentials. Server mounts, cloud sync, optical media, external devices, live sharing, PDF and video previews, bulk rename and cancellable transfers are not available. Get Info describes access inside the Native workspace. It cannot edit host permissions. The lists of controls in System Settings, Widget Gallery and More Controls only offer what works: voice assistance, backup automation, music recognition, hearing, keyboard brightness, AirDrop, screen mirroring and media controls are left out, because no service is behind them yet, and Battery is offered where there is one. In the Control Center itself, Wi-Fi and Bluetooth only lead to their settings, and Not Playing has no function yet.
+Ctrl+K opens Connect to Server and stores up to four addresses without credentials. The main Finder window still lacks server mounts, cloud sync, optical media, external devices, live sharing, PDF and video previews, bulk rename and cancellable transfers. Get Info describes access inside the Native workspace. It cannot edit host permissions. The lists of controls in System Settings, Widget Gallery and More Controls only offer what works: voice assistance, backup automation, music recognition, hearing, keyboard brightness, AirDrop, screen mirroring and media controls are left out, because no service is behind them yet, and Battery is offered where there is one. In the Control Center itself, Wi-Fi and Bluetooth only lead to their settings, and Not Playing has no function yet.
 
 ## Launch policy and isolation
 

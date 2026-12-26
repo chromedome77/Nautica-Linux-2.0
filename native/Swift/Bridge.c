@@ -5,6 +5,9 @@
 #include <sys/resource.h>
 #include <sys/prctl.h>
 #include "xdg-shell.h"
+#include "xdg-foreign-unstable-v1.h"
+#include "xdg-foreign-unstable-v2.h"
+#include "xdg-dialog-v1.h"
 #include <wayland-client.h>
 #include <wayland-cursor.h>
 #include <wayland-egl.h>
@@ -35,9 +38,19 @@ extern void input(int type, int a, int b);
 static struct wl_display *display;
 static struct wl_compositor *compositor;
 static struct xdg_wm_base *wm;
+static struct zxdg_importer_v1 *importer1;
+static struct zxdg_importer_v2 *importer2;
+static struct xdg_wm_dialog_v1 *dialogs;
+static const char *panel_parent;
+static struct xdg_toplevel *panel_top;
+static uint32_t panel_press;
+
 static struct wl_surface *surface, *cursor_surface;
 static struct wl_shm *shm;
 static struct wl_seat *seat;
+void move_panel(void) {
+    if (panel_top && panel_press) xdg_toplevel_move(panel_top,seat,panel_press);
+}
 static struct wl_cursor *arrow;
 static struct wl_egl_window *window;
 static struct xkb_context *context;
@@ -87,6 +100,11 @@ static void registry_add(void *d, struct wl_registry *registry, uint32_t name,
     BIND(wl_shm,shm,1);
     BIND(wl_seat,seat,4);
     BIND(xdg_wm_base,wm,1);
+    if (panel_parent) {
+        BIND(zxdg_importer_v1,importer1,1);
+        BIND(zxdg_importer_v2,importer2,1);
+        BIND(xdg_wm_dialog_v1,dialogs,1);
+    }
 }
 static void removed(void *d, struct wl_registry *r, uint32_t n) {}
 static const struct wl_registry_listener globals={registry_add,removed};
@@ -153,11 +171,14 @@ static void entered(void *d, struct wl_pointer *p, uint32_t serial, struct wl_su
 }
 static void out(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) { input(1,-1,-1); }
 static int swapped, reverse_axis, primary;
+static uint32_t press_time;
+uint32_t pointer_press_time(void) { return press_time; }
 static void button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t code, uint32_t state) {
     if (code!=BTN_LEFT && code!=BTN_RIGHT) return;
     if (state==WL_POINTER_BUTTON_STATE_PRESSED && code==(unsigned)(swapped ? BTN_RIGHT:BTN_LEFT)) {
-        primary=code;
+        primary=code; press_time=t;
         if (profile) event_time=milliseconds();
+        panel_press=serial;
         input(2,pos_x,pos_y);
     } else if (state==WL_POINTER_BUTTON_STATE_RELEASED && code==(unsigned)primary) {primary=0;input(7,pos_x,pos_y);}
     else if (state==WL_POINTER_BUTTON_STATE_PRESSED) input(8,pos_x,pos_y);
@@ -303,6 +324,7 @@ int connect_desktop(void) {
     context=xkb_context_new(XKB_CONTEXT_NO_ENVIRONMENT_NAMES);
     struct xkb_compose_table *table=context ? xkb_compose_table_new_from_locale(context,"en_US.UTF-8",XKB_COMPOSE_COMPILE_NO_FLAGS):NULL;
     if (table) { accents=xkb_compose_state_new(table,XKB_COMPOSE_STATE_NO_FLAGS); xkb_compose_table_unref(table); }
+    panel_parent=getenv("PACIFIC_PANEL_PARENT");
     display=wl_display_connect(NULL);
     if (!context || !display) return 0;
     wl_registry_add_listener(wl_display_get_registry(display),&globals,NULL);
@@ -322,9 +344,22 @@ int connect_desktop(void) {
     xdg_surface_add_listener(xdg,&configure_events,NULL);
     struct xdg_toplevel *top=xdg_surface_get_toplevel(xdg);
     xdg_toplevel_add_listener(top,&top_events,NULL);
-    xdg_toplevel_set_app_id(top,"local.pacific.Native");
-    xdg_toplevel_set_title(top,"Pacific-Native");
-    xdg_toplevel_set_maximized(top);
+    if (panel_parent) {
+        panel_top=top; width=760; height=508;
+        xdg_toplevel_set_app_id(top,"local.pacific.Native.FilePanel");
+        xdg_toplevel_set_title(top,"Finder");
+        xdg_toplevel_set_min_size(top,530,340);
+        if (*panel_parent && importer2)
+            zxdg_imported_v2_set_parent_of(zxdg_importer_v2_import_toplevel(importer2,panel_parent),surface);
+        else if (*panel_parent && importer1)
+            zxdg_imported_v1_set_parent_of(zxdg_importer_v1_import(importer1,panel_parent),surface);
+        if (dialogs && getenv("PACIFIC_PANEL_MODAL") && *getenv("PACIFIC_PANEL_MODAL")=='1')
+            xdg_dialog_v1_set_modal(xdg_wm_dialog_v1_get_xdg_dialog(dialogs,top));
+    } else {
+        xdg_toplevel_set_app_id(top,"local.pacific.Native");
+        xdg_toplevel_set_title(top,"Pacific-Native");
+        xdg_toplevel_set_maximized(top);
+    }
     wl_surface_commit(surface);
     while (!configured) if (wl_display_dispatch(display)<0) return 0;
     egl=eglGetDisplay((EGLNativeDisplayType)display);

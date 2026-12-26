@@ -4,12 +4,14 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import stat
 import subprocess
 import tempfile
 import threading
 import time
 from types import MappingProxyType
+from urllib.parse import unquote, urlsplit
 
 from isolation import HERE, display, stop
 from registry import REGISTRY, executable
@@ -200,7 +202,11 @@ def command(identifier, program, runtime, home, shared=None, boxed=None):
     if shared:
         # The account's own bus, as in Hybrid: a browser that can't reach the saved keys would lose its sign-ins.
         start = [interpreter(),"-I","-B",str(HERE/"shared_apps.py"),"stay",shared.folder,*shared.argv]
-    if shared or profile.bus:
+    if os.getenv("PACIFIC_NATIVE_SEAT")=="1":
+        socket = user_runtime+"/bus" if shared or profile.bus else os.environ["XDG_RUNTIME_DIR"]+"/panel-bus"
+        args = [trusted("/usr/bin/env"), "DBUS_SESSION_BUS_ADDRESS=unix:path="+socket,
+                "GTK_USE_PORTAL=1","PACIFIC_NATIVE_PANEL=1","QT_QPA_PLATFORMTHEME=xdgdesktopportal",*start]
+    elif shared or profile.bus:
         # Only the app gets this address, not what runs beside it.
         args = [trusted("/usr/bin/env"), "DBUS_SESSION_BUS_ADDRESS=unix:path="+user_runtime+"/bus", *start]
     else:
@@ -357,9 +363,53 @@ class Controller:
         # Scripts have openers too, and one of them could be what runs them.
         return [] if answer["kind"] in PROGRAMS else [app for app in answer["apps"] if app["id"] not in RUNNERS]
 
+    def link(self, target):
+        """Resolve a clicked terminal link. No command strings, hidden account files or remote file hosts."""
+        if not target.isprintable() or len(target.encode())>2048:
+            raise ValueError
+        uri = urlsplit(target)
+        if uri.scheme in ("https","http"):
+            if not uri.hostname or uri.username is not None or any(c.isspace() for c in target):
+                raise ValueError
+            return self.open_outside(target, web=True)
+        if uri.scheme:
+            if not ((uri.scheme=="file" and uri.netloc in ("","localhost")) or
+                    (uri.scheme in ("vscode","vscode-insiders") and uri.netloc=="file")):
+                raise ValueError
+            target = unquote(uri.path,errors="strict")
+        if not target.isprintable() or ".." in Path(target).parts:
+            raise ValueError
+        target = re.sub(r"(?:#[Ll]\d+(?:[Cc]\d+)?|:\d+(?::\d+)?)$", "", target)
+        path = self.home/target[2:] if target.startswith("~/") else Path(target)
+        data = self.home/".local/share/pacific-native"
+        for base in (data, Path("/run/native-data")):
+            if not path.is_relative_to(base):
+                continue
+            name = str(path.relative_to(base))
+            if name.split("/")[0] not in variants_service.OWN:
+                raise ValueError
+            item = clipboard_service.find(name,data,None)
+            if item.is_dir():
+                return "linked\tgroup:"+name
+            if self.find(name).stat().st_mode & 0o111 or item.suffix.lower() not in variants_service.TEXTS+variants_service.PICTURES+(".pdf",):
+                raise ValueError
+            return "linked\tlocal:"+name
+        # Project files stay outside Native's private volume. Open them in their registered viewer.
+        relative = str(path.relative_to(self.home))
+        folders = variants_service.NAMES+("Projects",)
+        place = variants_service.Place(self.home,folders,(0o600,0o700))
+        fd, info = place.file(relative)
+        os.close(fd)
+        if info.st_uid!=os.getuid() or info.st_mode & 0o111 or path.suffix.lower() not in (
+                ".png",".jpg",".jpeg",".webp",".gif",".pdf",".md",".txt",".json",".csv"):
+            raise ValueError
+        return self.open_outside(path, document=True)
+
     def file(self, name, app=None, always=False):
-        """Opens a file in the person's usual app, or in the one that was chosen, outside of Native, as from any other desktop."""
-        path = self.find(name)
+        return self.open_outside(self.find(name), name, app, always)
+
+    def open_outside(self, path, name=None, app=None, always=False, *, web=False, document=False):
+        """Keep the same desktop environment and file associations as Finder."""
         if os.getenv("PACIFIC_TEST")=="1" or time.monotonic()<self.next_launch:
             raise PermissionError
         self.next_launch = time.monotonic()+.5
@@ -367,6 +417,9 @@ class Controller:
         env = dict(HOME=str(self.home),LANG="C.UTF-8",XDG_RUNTIME_DIR=runtime,WAYLAND_DISPLAY=display(),XDG_SESSION_TYPE="wayland",
                    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/"+str(os.getuid())+"/bus") | shared_apps.surroundings(self.home)
         gio = trusted("/usr/bin/gio")
+        if web:
+            self.spawn([gio,"open",path],env,"/")
+            return "refresh"
         if app:
             chosen = next(a for a in self.openers(name) if a["id"]==app)
             if always:
@@ -379,6 +432,9 @@ class Controller:
         kind = ask("info","-a","standard::content-type",str(path)).rpartition("standard::content-type: ")[2].strip()
         if not kind or kind in PROGRAMS:
             return "program" if kind else "unopened"
+        if document and kind not in ("image/png","image/jpeg","image/gif","image/webp","application/pdf",
+                                     "text/plain","text/markdown","text/csv","application/json"):
+            return "badlink"
         first = ask("mime",kind).partition("\n")[0]
         if not first.startswith("Default application for "):
             return "unknown"
@@ -485,6 +541,11 @@ class Controller:
                 self.look(icons=True)
                 return self.status("refresh")
             verb,key = packet.decode().split(" ",1)
+            if verb=="link" and not stopped():
+                try:
+                    return self.status(self.link(key))
+                except (OSError, ValueError, KeyError, subprocess.SubprocessError, variants_service.Problem):
+                    return self.status("badlink")
             if verb=="apps":
                 try:
                     found = self.openers(key)

@@ -1,6 +1,7 @@
 """The rules of the self-repair. No model, no network and no installation."""
 import os
 from pathlib import Path
+import pwd
 import subprocess
 import sys
 import tempfile
@@ -36,7 +37,11 @@ class Heal(unittest.TestCase):
         self.assertNotIn("secret", (self.home/".local/state/pacific-native/faults.json").read_text())
 
     def test_tests_dont_count_as_faults(self):
-        self.assertTrue(safety.testing())
+        account=Path(pwd.getpwuid(os.getuid()).pw_dir)
+        with patch.object(Path, "home", return_value=account):
+            self.assertTrue(safety.testing())
+        with patch.object(Path, "home", return_value=self.home):
+            self.assertFalse(safety.testing())
 
     def test_choice(self):
         def fault(count, version="0.4.0-16", last=self.now):

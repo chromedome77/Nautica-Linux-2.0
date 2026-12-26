@@ -12,7 +12,36 @@ void input(int type,int desktop,int status) {
 static void feed(const char *s) {
     say(cur,s);
 }
+static void check_links(void) {
+    cur=sessions[0]=calloc(1,sizeof(Session));
+    cur->master=cur->request=-1;cur->rows=3;cur->cols=20;
+    screen_for(cur);
+    const char *dest="file:///home/test/photo.png";
+    feed("\033]8;id=1;file:///home/");
+    feed("test/photo.png\033\\View the screenshot\033]8;;\033\\.");
+    assert(terminal_link(0,0) && !strcmp(terminal_link(0,18),dest) && !terminal_link(0,19));
+    feed("\r\nnext\r\nline\r\nlast");
+    assert(!terminal_link(0,0) && terminal_scroll(1)==1 && !strcmp(terminal_link(0,2),dest));
+    terminal_scroll(-1);
+    feed("\033[?1049h\033[H\033]8;;https://example.org/a;b\aGo\033]8;;\a");
+    assert(!strcmp(terminal_link(0,0),"https://example.org/a;b"));
+    feed("\033[Hx");
+    assert(!terminal_link(0,0) && terminal_link(0,1));
+    feed("\033[2J");
+    assert(!terminal_link(0,1));
+    feed("\033[?1049l\033[H\033]8;;file:///home/a\aA\033]8;;\a");
+    for (int i=0;i<DESTINATIONS;i++) feed("\033[2;1H\033]8;;file:///home/b\aB\033]8;;\a");
+    assert(!terminal_link(0,0) && terminal_link(1,0) && !terminal_link(1,1));
+    terminal_size(10,40);
+    assert(!terminal_link(1,0));
+    feed("\033[H\033]8;;file:///home/");
+    for(int i=0;i<MAX_URI;i++) feed("x");
+    feed("\aToo long\033]8;;\a");
+    assert(!terminal_link(0,0));
+    terminal_close();
+}
 int main(void) {
+    check_links();
     int pair[2],pty,slave;
     assert(!socketpair(AF_UNIX,SOCK_SEQPACKET,0,pair));
     assert(!openpty(&pty,&slave,NULL,NULL,NULL));

@@ -144,7 +144,7 @@ func windowQuestion(_ id:String,from firstHit:Int) {
     button(b){beep()}
     if !whole {button(Box(b.x,b.y,b.w,isSticky(id) ? StickyNote.strip:Metric.titleHeight)){drag=(id,pointerX-b.x,pointerY-b.y)}}
     hits+=edges
-    if !isSticky(id) {button(DesktopLayout.light(b,appID(id),1).inset(-3)){closePage(id,true)}}
+    if !isSticky(id) {button(DesktopLayout.lightTarget(DesktopLayout.light(b,appID(id),1))){closePage(id,true)}}
     questionBox(asked,id)
 }
 func alertView() {
@@ -610,7 +610,7 @@ func startMarquee(finder:Bool) {
     marquee=Marquee(x:pointerX,y:pointerY,offset:finderOffset,before:more ? fileSelection:[],finder:finder)
 }
 private func dropTarget()->DropArea? {
-    guard let drag=fileDrag else {return nil}
+    guard let drag=fileDrag,full.has(pointerX,pointerY) else {return nil}
     let x=pointerX,y=pointerY,copy=held.option
     func allowed(_ place:String)->Bool {
         if drag.fixed {return false}
@@ -640,7 +640,12 @@ private func dropTarget()->DropArea? {
 /// Gives true while the pointer belongs to a drag or to the box.
 func fileMotion(_ x:Int,_ y:Int)->Bool {
     if let drag=fileDrag {
-        if !drag.active && max(abs(x-drag.x),abs(y-drag.y))>4 {fileDrag?.active=true;collapseTo="";lastClick=0}
+        if !drag.active && max(abs(x-drag.x),abs(y-drag.y))>4 {
+            fileDrag?.active=true;collapseTo="";lastClick=0
+            if !drag.fixed && !drag.paths.isEmpty && !drag.paths.contains(where:inTrash) {
+                _=sendSetting("pacific","\(pointer_press_time())\t"+drag.paths.joined(separator:"\t"))
+            }
+        }
         if fileDrag?.active==true {dirty();return true}
     }
     guard let box=marquee else {return false}
@@ -678,6 +683,7 @@ func drawFileDrag() {
         return
     }
     guard let drag=fileDrag,drag.active else {return}
+    guard full.has(pointerX,pointerY) else {fileDrag?.rest="";return}
     let target=dropTarget()
     if let place=target {
         if place.line {gpu.rect(place.box,tint,1)}

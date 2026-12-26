@@ -73,6 +73,7 @@ def server():
 def main(config, title, *argv):
     found = server()
     if not found:
+        os.environ["XDG_DATA_DIRS"] = str(Path(config).parent/"share")+":"+os.getenv("XDG_DATA_DIRS","/usr/share")
         os.execv(LABWC, [LABWC, "-C", config, "-t", title, "-S", shlex.join(argv)])
     bridge, number = found
     env = {k: v for k, v in os.environ.items() if not k.startswith("WLR_")}

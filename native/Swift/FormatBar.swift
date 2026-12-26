@@ -16,7 +16,7 @@ extension Editor {
             }
             guard let source=sourceBuffer else {return}
             rendered=buffer;renderRevision=buffer.revision;htmlRevision=source.revision
-            buffer=source;highlighting=true
+            buffer=source
         } else if mode == .html {
             if rendered==nil || htmlRevision != buffer.revision {
                 guard let doc=RichText.decode(buffer.text) else {
@@ -26,25 +26,80 @@ extension Editor {
             }
             guard let doc=rendered else {return}
             sourceBuffer=buffer;htmlRevision=buffer.revision;renderRevision=doc.revision
-            buffer=doc;highlighting=false
+            buffer=doc
         }
+        viewSizes[mode]=size;size=viewSizes[next] ?? 13
         mode=next
-        if mode == .rich {highlighting=false}
         revision = -1;checkedRevision = -1;reveal=true;find=false;offset=0
     }
     func format(_ mask:UInt8) {
-        guard mode != .html && !buffer.selection.isEmpty else {return}
+        if mode == .html {
+            if let tag=Self.marks.first(where:{$0.mask==mask})?.tag {wrap(tag)}
+            return
+        }
         if mode == .text {changeMode(.rich)}
-        buffer.format(mask);reveal=true
+        buffer.format(mask);reveal=true;dirty()
     }
     func fontAt(_ pos:Int)->Typeface {
-        guard mode == .rich else {return .regular}
+        guard mode == .rich else {return monoModes.contains(mode) ? .mono:.regular}
         switch buffer.styles[pos]&3 {
         case 1:return .bold
         case 2:return .italic
         case 3:return .boldItalic
         default:return .regular
         }
+    }
+    private static let marks:[(name:String,key:String,tag:String,mask:UInt8)]=[
+        ("Bold","⌘B","strong",1),("Italic","⌘I","em",2),("Underline","⌘U","u",4),("Strikethrough","","s",8)]
+    private func wrap(_ tag:String) {
+        if !buffer.wrapHTML(tag) {complain("The markup would exceed 256 KiB.")}
+        reveal=true;dirty()
+    }
+    private func lines(_ operation:TextBuffer.LineFormat) {
+        if !buffer.formatLines(operation) {complain("The formatted text would exceed 256 KiB.")}
+        reveal=true;dirty()
+    }
+    private func changeCase(_ upper:Bool) {
+        let before=buffer.selection,s=buffer.selected
+        if buffer.insert(upper ? s.uppercased():s.lowercased()) {buffer.select(before.lowerBound..<buffer.caret)}
+        else {complain("The converted text would exceed 256 KiB.")}
+        reveal=true
+    }
+    private func syntax() {highlighting.toggle();revision = -1;dirty()}
+    private func mono() {
+        if !monoModes.insert(mode).inserted {monoModes.remove(mode)}
+        revision = -1;reveal=true;dirty()
+    }
+    func modeItems()->[MenuItem] {
+        switch mode {
+        case .text:
+            let selected = !buffer.selection.isEmpty
+            return [MenuItem("Uppercase",enabled:selected){self.changeCase(true)},
+                    MenuItem("Lowercase",enabled:selected){self.changeCase(false)},.divider]+listItems()
+        case .rich:return listItems()
+        case .html:
+            return [MenuItem("Paragraph  <p>"){self.wrap("p")},MenuItem("Preformatted  <pre>"){self.wrap("pre")},
+                    MenuItem("Division  <div>"){self.wrap("div")},MenuItem("Line Break  <br>"){self.insert("<br>");self.reveal=true}]
+        }
+    }
+    private func listItems()->[MenuItem] {
+        [MenuItem("Bulleted List"){self.lines(.bullets)},MenuItem("Numbered List"){self.lines(.numbers)},
+         MenuItem("Remove List"){self.lines(.plain)},.divider,
+         MenuItem("Indent"){self.lines(.indent)},MenuItem("Outdent"){self.lines(.outdent)}]
+    }
+    func formatItems()->[MenuItem] {
+        let active:UInt8=mode == .rich ? buffer.activeMarks:0
+        var entries=Self.marks.map { mark in
+            let title=mode == .html ? mark.name+"  <"+mark.tag+">":mark.name
+            return MenuItem(title,mark.key,checked:active & mark.mask != 0){self.format(mark.mask)}
+        }
+        if mode == .text {entries=[MenuItem("Apply Rich Style",children:entries)]}
+        if mode == .rich {entries.append(MenuItem("Clear Formatting"){self.format(0)})}
+        else {
+            entries += [.divider,MenuItem("Monospaced",checked:monoModes.contains(mode)){self.mono()},
+                        MenuItem("Syntax Highlighting",checked:highlighting){self.syntax()}]
+        }
+        return entries+[.divider]+modeItems()
     }
     func drawFormatBar(_ b:Box) {
         gpu.paint(b,colors.bar)
@@ -58,30 +113,53 @@ extension Editor {
             else if over {gpu.rect(cell,ink,5,0.055)}
             gpu.text(item.rawValue,cell.cx,cell.cy,12,ink,center:true,face:item==mode ? .semibold:.regular)
         }
-        if mode == .rich {
-            for (i,letter) in ["B","I","U"].enumerated() {
-                let cell=b.child(186+30*i,6,28,24)
-                let mask=UInt8(1<<i)
-                let enabled = !buffer.selection.isEmpty
-                let active=enabled && buffer.styles[buffer.selection].allSatisfy{$0 & mask != 0}
-                let over=enabled && button(cell){self.format(mask)}
-                if over || active {gpu.rect(cell,active ? tint:ink,5,active ? 0.18:0.07)}
-                let color=enabled ? ink:muted
-                gpu.text(letter,cell.cx,cell.cy,13,color,center:true,face:[Typeface.bold,.italic,.medium][i])
-                if i==2 {gpu.rect(Box(cell.cx-5,cell.cy+7,10,1),color)}
-            }
-        } else {
-            let toggle=b.child(188,5,91,26)
-            let over=button(toggle){self.highlighting.toggle();self.revision = -1}
-            gpu.rect(toggle.child(0,6,14,14),highlighting ? tint:stroke,4)
-            if highlighting {symbol("check",toggle.x+7,toggle.cy,12,0xffffff)}
-            gpu.text("Syntax",toggle.x+20,toggle.cy,12,over ? tint:ink,face:.medium)
+        var x=b.x+182
+        let blue=colors.accent("blue")
+        func tool(_ label:String,_ width:Int,_ active:Bool=false,_ face:Typeface = .medium,_ run:@escaping ()->Void) {
+            let r=Box(x,b.y+6,width,24)
+            let over=button(r,run)
+            if active || over {gpu.rect(r,active ? blue:ink,5,active ? 0.17:0.07)}
+            let color=active && !dark ? 0x0057bd:active ? 0x89c6ff:ink
+            gpu.text(label,r.cx,r.cy,12,color,center:true,face:face)
+            if label=="U" || label=="S" {gpu.rect(Box(r.cx-5,r.cy+(label=="U" ? 7:0),10,1),color)}
+            x+=width
         }
-        let tools=Box(b.right-148,b.y+5,136,26)
+        func menu(_ label:String,_ w:Int) {
+            let left=x
+            tool(label,w){popup("editorOptions",left,b.bottom-2)}
+            symbol("down",left+w-8,b.cy,10,muted)
+        }
+        if mode == .text {
+            menu("Aa  ",46)
+            tool("⇤",28){self.lines(.outdent)}
+            tool("⇥",28){self.lines(.indent)}
+            tool("Mono",51,monoModes.contains(mode)){self.mono()}
+        } else {
+            let active:UInt8=mode == .rich ? buffer.activeMarks:0
+            for (i,item) in Self.marks.enumerated() {
+                tool(["B","I","U","S"][i],26,active & item.mask != 0,[Typeface.bold,.italic,.medium,.medium][i]){self.format(item.mask)}
+            }
+            if mode == .rich {
+                tool("Clear",49){self.format(0)}
+                menu("Lists  ",55)
+            } else {menu("Tags  ",55)}
+        }
+        if mode != .rich {tool("Syntax",56,highlighting){self.syntax()}}
+        let wide=b.w>=552
+        let tools=Box(b.right-(wide ? 147:43),b.y+5,wide ? 135:31,26)
+        if tools.x-x>=85 {
+            x+=6
+            gpu.rect(Box(x-3,b.cy-8,1,16),stroke)
+            tool("−",24){self.edit("Smaller")}
+            tool(String(size),26){self.edit("Actual Size")}
+            tool("+",24){self.edit("Larger")}
+        }
         let over=button(tools){popup("writingTools",tools.right-235,tools.bottom+2)}
         card(tools,7,over ? hover:colors.key.rgb,colors.keyline.rgb)
         gpu.icon("assistant",tools.x+15,tools.cy,17)
-        gpu.text("Writing Tools",tools.x+30,tools.cy,12,ink,face:.medium)
-        symbol("down",tools.right-12,tools.cy,11,ink)
+        if wide {
+            gpu.text("Writing Tools",tools.x+30,tools.cy,12,ink,face:.medium)
+            symbol("down",tools.right-12,tools.cy,11,ink)
+        }
     }
 }

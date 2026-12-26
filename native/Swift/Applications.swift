@@ -48,7 +48,11 @@ func fileOpeners(_ key:String)->[(id:String,name:String,usual:Bool)]? {
 }
 func applicationRequest(_ verb:String,_ id:String="") {
     // A click never gets lost because a menu is still asking.
-    guard !checking else {if onlyLooking && verb != "apps" {later=(verb,id)};return}
+    guard !checking else {
+        if onlyLooking && verb != "apps" {later=(verb,id)}
+        else if verb=="link" {complain("Another file is opening. Try again in a moment.")}
+        return
+    }
     onlyLooking=verb=="apps"
     if verb=="always" {wanted.key=""}
     let packet=verb+(id.isEmpty ? "":" "+id)
@@ -113,6 +117,13 @@ func receiveApplications() {
     if let next=later {later=nil;applicationRequest(next.verb,next.id)}
     switch status {
     case "denied":complain("This app couldn’t be opened. It may have been removed.")
+    case "linked":
+        if let row=data.first,row.count==2 {
+            refreshNativeFiles()
+            if itemInfo[row[1]] != nil {enterFolder(row[1])}
+            else {complain("The link points to a file that is no longer available.")}
+        }
+    case "badlink":complain("This link can’t be opened. Check its location and file type.")
     case "unopened":complain("This file couldn’t be opened.")
     case "program":complain("This is a program or a script. It isn’t started from Finder.")
     case "unknown":complain("No app is set up for this kind of file.")

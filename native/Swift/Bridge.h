@@ -3,8 +3,10 @@
 #include <GLES3/gl3.h>
 int connect_desktop(void);
 int pixel_scale(void);
+uint32_t pointer_press_time(void);
 int wait_for_events(void);
 void present(void);
+void move_panel(void);
 void dirty(void);
 void pixels_ready(void);
 void leave(void);
@@ -46,6 +48,7 @@ int terminal_select(int window);
 int terminal_gnome(void);
 void terminal_light(int on);
 int terminal_busy(void);
+const char *terminal_link(int row,int col);
 const char *terminal_title(void);
 const char *terminal_program(void);
 void terminal_say(const char *text);

@@ -118,7 +118,7 @@ func shortcut(_ key:Int32)->Bool {
         case 98,105,117:editor.format(key==98 ? 1:key==105 ? 2:4)
         case 115:saveEditor(as:shift)
         case 110:editDocument()
-        case 111:navigate("Documents")
+        case 111:openEditorPanel()
         case 122:editor.edit(shift ? "Redo":"Undo")
         case 121:editor.edit("Redo")
         case 120:editor.edit("Cut")

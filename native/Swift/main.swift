@@ -49,7 +49,7 @@ var dockShown=1.0
 var dockBox=Box(0,0,0,0), scaleUp=0.0, lastFrame=0.0, showDock=true
 var colors:Palette { Palette(dark:dark) }
 var ink:Int { colors.text.rgb }
-var muted:Int { on("contrast") ? (dark ? 0xd4d4df:0x44444c):colors.dim.rgb }
+var muted:Int { colors.secondaryText(contrast:on("contrast")).rgb }
 var panel:Int { colors.window.rgb }
 var tile:Int { colors.s_group.rgb }
 var stroke:Int { colors.line.rgb }
@@ -171,6 +171,7 @@ func settlePointer() {
     var name=capturePointer.isEmpty ? pointerWish:capturePointer
     if let r=resizing {name=r.edges.pointer}
     else if drag==nil && slide==nil,let i=hitIndex(),!hits[i].edges.isEmpty {name=hits[i].edges.pointer}
+    else if name.isEmpty && !pointerDown && terminalLinkHovered() {name="pointer"}
     if name != shownPointer {shownPointer=name;pointer_shape(name.isEmpty ? "left_ptr":name)}
 }
 @discardableResult func button(_ b:Box,_ action:@escaping ()->Void)->Bool {
@@ -423,6 +424,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     // The keys of the number pad do what the others with the same name do.
     let pad:[Int32:Int32]=[0xff8d:0xff0d,0xff95:0xff50,0xff96:0xff51,0xff97:0xff52,0xff98:0xff53,0xff99:0xff54,0xff9a:0xff55,0xff9b:0xff56,0xff9c:0xff57,0xff9e:0xff63,0xff9f:0xffff]
     let a=type==4 || type==5 ? pad[a] ?? a:a
+    if activeFileSheet?.input(type,a,b)==true {return}
     if type==4 && optionTyped(a,b) {return}
     if type==5 && a==32 && [12,6].contains(terminal_modifiers()&14) {openCharacters();return}
     if type==8 && textContext(Int(a),Int(b)) {return}
@@ -554,7 +556,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 27:commandReleased(a != 0)
     case 20:terminalReply(x,y);dirty()
     case 9:if !alerting {exitAfterSaving(leave)}
-    case 7: calculatorLift();dockLift();sidebarLift();captureRelease(x,y);pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
+    case 7: calculatorLift();dockLift();sidebarLift();captureRelease(x,y);pointerDown=false;liftTerminal(x,y);fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
     case 8:
         if let i=hitIndex(),!hits[i].window.isEmpty,questions[hits[i].window] != nil {return}
         guard !alerting && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
@@ -576,6 +578,7 @@ func draw() {
     settleLayer()
     drawBeneath(drawDesktop)
     drawLayer()
+    activeFileSheet?.draw()
     gpu.collectPanes("",since:windowsDrawn,from:10)
     sendPanes()
     gpu.flush(width,height)
@@ -631,6 +634,11 @@ for arg in CommandLine.arguments.dropFirst() {
 }
 guard connect_desktop() != 0 else { exit(1) }
 gpu.prepare()
+if panelProcess {
+    FinderSheet.start()
+    while wait_for_events() != 0 {gpu.receiveImages();activeFileSheet?.draw();gpu.flush(width,height)}
+    exit(0)
+}
 setup()
 restoreDrafts()
 applicationRequest("list")

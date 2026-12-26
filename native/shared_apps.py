@@ -123,6 +123,8 @@ def surroundings(home):
     """What Hybrid's own session gives its apps."""
     env = {"PATH":search(home),"XDG_CURRENT_DESKTOP":DESKTOP,"MOZ_ENABLE_WAYLAND":"1","ELECTRON_OZONE_PLATFORM_HINT":"auto",
            "QT_QPA_PLATFORM":"wayland;xcb","QT_QPA_PLATFORMTHEME":"gtk3","XCURSOR_THEME":"Pacific","XCURSOR_SIZE":"24"}
+    if os.getenv("PACIFIC_NATIVE_SEAT")=="1":
+        env.update(GTK_USE_PORTAL="1",PACIFIC_NATIVE_PANEL="1",QT_QPA_PLATFORMTHEME="xdgdesktopportal")
     env.update({k:os.environ[k] for k in ("LANG","XDG_DATA_DIRS") if k in os.environ})
     return env
 

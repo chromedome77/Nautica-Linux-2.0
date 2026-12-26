@@ -1,7 +1,7 @@
 import PacificNativeKit
 
 private let placeIcons=["AirDrop":"airdrop","Recents":"recent","Applications":"apps","Desktop":"desktop","Documents":"documents","Downloads":"downloads","Pictures":"pictures","Music":"music","Videos":"videos","Wallpapers":"pictures"]
-private func favoriteIcon(_ item:String)->String {item.hasPrefix("Search ") ? "search":placeIcons[item] ?? "folder"}
+func favoriteIcon(_ item:String)->String {item.hasPrefix("Search ") ? "search":placeIcons[item] ?? "folder"}
 /// The rows as they are drawn, and where favorites can be dropped: from their heading to a little below the last one.
 private var rowsShown=[(box:Box,item:String,group:Int)](),favoriteArea=Box(0,0,0,0),sideBox=Box(0,0,0,0)
 private var favoriteRows:[Box] {rowsShown.filter{$0.group==0}.map(\.box)}

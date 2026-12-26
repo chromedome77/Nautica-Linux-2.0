@@ -85,8 +85,14 @@ public enum DesktopLayout {
         let w=min(work.w,size.0), h=min(work.h,size.1)
         return work.child((work.w-w)/2,(work.h-h)/2,w,h)
     }
+    public static func titleLight(_ window:Box,_ index:Int) -> Box {
+        window.child(Metric.titleInset+index*Metric.titlePitch,10,Metric.titleLight,Metric.titleLight)
+    }
+    public static func lightTarget(_ light:Box) -> Box {
+        light.inset((light.w-Metric.titlePitch)/2)
+    }
     public static func light(_ window:Box,_ id:String,_ index:Int) -> Box {
-        if id=="textedit" || id=="terminal" {return window.child(Metric.titleInset+index*Metric.titlePitch,10,Metric.titleLight,Metric.titleLight)}
+        if id=="textedit" || id=="terminal" {return titleLight(window,index)}
         if id=="math" {return window.child(12+index*19,15,11,11)}
         return window.child((id=="about" ? 16:20)+index*Metric.titlePitch,id=="about" ? 15:20,
                             Metric.titleLight,Metric.titleLight)

@@ -35,7 +35,7 @@ def main():
         i=command.index("--")
         command[i:i]=["--setenv", "PACIFIC_OPEN_TERMINAL", "1"]
     from forecast import supervise
-    import terminal_service
+    import terminal_service, filepanel_service
     import firewall_service
     import network_service
     import system_service
@@ -44,7 +44,7 @@ def main():
     from knowledge import Store
     from settings_channel import channel
     other = variants_service.Controller()
-    with terminal_service.channel(command), pax_service.channel(command), channel(command, "player", media_service.Controller()), \
+    with filepanel_service.session(other), terminal_service.channel(command), pax_service.channel(command), channel(command, "player", media_service.Controller()), \
             channel(command, "sound", sound_service.Controller()), \
             channel(command, "lock", lock_service.Controller()), \
             channel(command, "front", front_service.Controller()), \

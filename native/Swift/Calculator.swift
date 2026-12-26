@@ -105,14 +105,15 @@ private func ask() {
 private func export() {
     var now=time_t(time(nil)),local=tm(),day=[CChar](repeating:0,count:64)
     localtime_r(&now,&local);strftime(&day,64,"%Y-%m-%d %H.%M",&local)
-    showPrompt("Save Note as PDF","Pacific-Native  ›  Documents","Save","Calculation "+String(cString:day)) { raw in
-        let name=raw.lowercased().hasSuffix(".pdf") ? raw:raw+".pdf",title=String(name.dropLast(4))
+    FinderSheet.present(name:"Calculation "+String(cString:day)+".pdf",title:"Save Note as PDF",
+                        format:"PDF Document",ending:".pdf",accepts:NativeVolume.paper) { path,_ in
+        let name=NativeVolume.name(path),title=String(name.dropLast(4))
         guard NativeVolume.valid(name) else {return "Choose a valid document name."}
         strftime(&day,64,"%A, %e %B %Y, %H:%M",&local)
         let (paper,missing)=pdf(title,String(cString:day))
-        guard volume.savePaper(paper,at:"Documents/"+name) else {return "Can’t save here. Try a different name."}
+        guard volume.savePaper(paper,at:path) else {return "Can’t save here. Try a different name."}
         refreshNativeFiles()
-        saved="Documents/"+name;notice=missing ? "Saved. Some signs aren’t in the PDF’s fonts and became “?”.":"Saved in Documents."
+        saved=path;notice=missing ? "Saved. Some signs aren’t in the PDF’s fonts and became “?”.":"Saved in "+NativeVolume.name(NativeVolume.parent(path))+"."
         hear(.done)
         return nil
     }

@@ -13,6 +13,7 @@ public final class TextBuffer {
     public private(set) var caret=0, anchor=0, revision=0
     private var undoStack=[Edit](),redoStack=[Edit]()
     private var grouping=false,bytes=0
+    private var typing:UInt8?
     public var canUndo:Bool {!undoStack.isEmpty}
     public var canRedo:Bool {!redoStack.isEmpty}
     public var selection:Range<Int> {min(anchor,caret)..<max(anchor,caret)}
@@ -25,6 +26,7 @@ public final class TextBuffer {
     }
     public func breakGroup() {grouping=false}
     public func move(_ to:Int,extend:Bool=false) {
+        typing=nil
         caret=max(0,min(chars.count,to))
         if !extend {anchor=caret}
         grouping=false
@@ -58,19 +60,26 @@ public final class TextBuffer {
         let middle=Array(repeating:inherited,count:next.count-left-right)
         return insert(value,styles:Array(original.prefix(left))+middle+Array(original.suffix(right)))
     }
+    public var activeMarks:UInt8 {
+        if selection.isEmpty {return typing ?? (caret>0 ? styles[caret-1]:0)}
+        return styles[selection].reduce(15){$0 & $1}
+    }
     public func format(_ mask:UInt8) {
-        let range=selection
-        guard !range.isEmpty else {return}
-        let remove=styles[range].allSatisfy{$0 & mask != 0}
-        let next=styles[range].map{remove ? $0 & ~mask:$0 | mask}
-        if insert(selected,styles:next) {select(range)}
+        let range=selection,marks=activeMarks
+        if range.isEmpty {
+            grouping=false
+            typing=mask==0 ? 0:marks ^ mask
+            return
+        }
+        let next=styles[range].map{mask==0 ? 0:marks & mask != 0 ? $0 & ~mask:$0 | mask}
+        if !styles[range].elementsEqual(next),insert(selected,styles:next) {select(range)}
     }
     @discardableResult public func insert(_ value:String,styles replacement:[UInt8]?=nil)->Bool {
         let size=value.utf8.count
         guard size<=NativeVolume.limit,bytes-selected.utf8.count+size<=NativeVolume.limit,!value.utf8.contains(0) else {return false}
         let content=Array(value)
         let index=selection.isEmpty ? selection.lowerBound-1:selection.lowerBound
-        let style=styles.indices.contains(index) ? styles[index]:0
+        let style=typing ?? (styles.indices.contains(index) ? styles[index]:0)
         let marks=replacement ?? Array(repeating:style,count:content.count)
         guard marks.count==content.count else {return false}
         let change=Edit(start:selection.lowerBound,removed:Array(chars[selection]),inserted:content,before:Array(styles[selection]),after:marks)

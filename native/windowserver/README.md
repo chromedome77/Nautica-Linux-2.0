@@ -1,9 +1,32 @@
 # Pacific-Native's window server
 
-labwc 0.20.3 (GPL-2.0-only) with `panes.patch`. All of Native is one full-screen surface. The patch shows that surface again, clipped to each window, among the windows of other programs. So all windows share one order: the wallpaper stays below, the Dock, menu bar and menus above.
+labwc 0.20.3 (GPL-2.0-only) with `panes.patch`, `frames.patch` and `file-drag.patch`. All of Native is one full-screen surface. The patch shows that surface again, clipped to each window, among the windows of other programs. So all windows share one order: the wallpaper stays below, the Dock, menu bar and menus above.
 
-- `build.sh [TARBALL]` checks the source's sum, applies the patch and writes `labwc` here.
+- `build.sh [TARBALL]` checks the source's sum, applies all three patches, adds `file-drag.c` and writes `labwc` here.
 - `Swift/Panes.swift` says where the windows are, `front_service.py` checks it and writes it into the pipe `$PACIFIC_PANES`, `src/panes.c` arranges them. `include/panes.h` describes the lines.
 - The line `list` in the same pipe asks where all windows are, front first. The answer is the file `$PACIFIC_PANES-list`; screenshots use it to find the window under the pointer.
 - `session.py` uses this copy when it runs, and the computer's own labwc when it does not or has crashed.
 - wlroots marks a surface as hidden as soon as one of the nodes that show it is. `panes_keep_drawing` corrects that; without it Native freezes after a window was minimized.
+
+
+## Shared title bars
+
+`labwc/rc.xml` requests server decorations when the client leaves the choice open. Keep the Native surface undecorated. Respect client preferences so custom tabs and toolbars remain usable. Preserve explicit rules for the compatibility containers.
+
+`FrameThemes.swift` reads the compact title bar layout, palette and hit targets from PacificNativeKit. At build time `window_lights.py` draws the same controls for Native’s texture atlas and the window server’s SVGs. The installed themes live under `/usr/lib/pacific-native/share/themes/PacificNative*/labwc`. In a login, `Swift/Front.swift` sends changes to appearance, contrast and double-click timing. `front_service.py` validates the values, updates only the seat’s private configuration and reloads its own compositor. No timer or per-window capture is needed.
+
+`frames.patch` keeps the three hover symbols together across focus changes, leaves space between the controls and a long title, and checks pointer distance before interpreting two clicks as a double-click. A `framebind` applies only to the active window with a server title bar, including while the bar is hidden in full screen. The stock labwc fallback ignores those bindings and uses its own single-button hover behavior. Both servers use the same theme and mouse bindings.
+
+### Run from the checkout root
+
+- `native/tests/check-frames.sh` compiles the relevant Kit files in a temporary directory and checks frame settings, targets, assets and service boundaries. It needs the Swift toolchain and Python with Cairo.
+- `native/tests/check-frames.sh "$PWD/Packages/frame-review"` also builds the patched server in a temporary directory and runs it headless with a fresh home and private display. Use an unused output directory for the screenshots and log. Set `LABWC_SOURCE` to the pinned tarball when it is outside the default checkout. The graphical test uses Pacific Pilot, foot, wlr-randr, grim, Pillow, NumPy and PySide6.
+- `python3 -IB native/tests/frames.py /path/to/extracted-package "$PWD/Packages/frame-review"` exercises the packaged server and artwork directly. It checks dark, light and high contrast, active and inactive controls, fast zoom and restore, drag, border resize, tiling, minimize, full screen, client decorations and a Qt editor cancelling Close at 2× scale.
+
+## Finder drag and drop
+
+The outer compositor knows which app is under the pointer. Only the inner compositor has the parent surface and the serial of the original press. On a threshold crossing, Finder writes the press time and volume-relative selection to `/run/pacific/request`. The inner compositor starts a copy-only Wayland drag for that press. It routes motions and releases over Native back to Finder. The outer compositor handles Escape during the pointer grab.
+
+`file_transfer.py` resolves names on the host through the same personal-folder and sharing checks as the file panel. The broker accepts names through `/run/clipboard/drag` and returns URI lists or read-only document portal keys. The drag never takes over the clipboard. Chromium requests all representations before deciding whether to accept a drop, so a hover receives the URI list and an empty response for the portal key. A sandboxed target must request the portal representation after drop. One request fits in an atomic 4096-byte write. Larger drags remain local.
+
+When the patched compositor is unavailable, the system compositor still supports local Finder moves, the chooser and clipboard. Use the patched server on both sides to test cross-window drags and cancellation.

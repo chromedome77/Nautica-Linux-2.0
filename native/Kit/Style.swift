@@ -2,6 +2,13 @@
 public struct Palette {
   public let dark: Bool
   public init(dark: Bool) { self.dark = dark }
+  public func frameTheme(contrast: Bool) -> String {
+    dark ? (contrast ? "PacificNativeDarkContrast" : "PacificNativeDark")
+         : (contrast ? "PacificNativeLightContrast" : "PacificNativeLight")
+  }
+  public func secondaryText(contrast: Bool) -> Color {
+    contrast ? Color(dark ? 0xd4d4df : 0x44444c) : dim
+  }
   public var window: Color { dark ? Color(0x242428) : Color(0xf4f4f6) }
   public var bar: Color { dark ? Color(0x2c2c31) : Color(0xf4f4f6) }
   public var pane: Color { dark ? Color(0x1d1d20) : Color(0xffffff) }

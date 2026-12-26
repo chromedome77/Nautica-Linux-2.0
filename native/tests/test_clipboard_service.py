@@ -297,10 +297,41 @@ class Clipboard(TestCase):
         self.publish({c.PATHS:names})
         forms = self.puts(1)
         self.assertEqual(forms[c.TEXT],"a b.txt\nGrüße.txt\nFolder".encode())
-        self.assertTrue(forms[c.FILES].decode().split("\r\n")[0].endswith("/Documents/a%20b.txt"))
-        self.assertTrue(forms[c.COPIED].startswith(b"copy\nfile:///"))
+        self.assertTrue(self.desk.request(forms[c.FILES]).result(1).decode().split("\r\n")[0].endswith("/Documents/a%20b.txt"))
+        self.assertTrue(self.desk.request(forms[c.COPIED]).result(1).startswith(b"copy\nfile:///"))
         self.desk.copy(forms)
         self.assertEqual(self.status(c.PATHS), {c.PATHS:names})
+
+    def test_clipboard_rechecks_permission_and_replacement_at_paste(self):
+        file = self.home/"Documents/a"
+        file.write_text("x")
+        self.publish({c.PATHS:b"Pacific-Hybrid/Documents/a"})
+        forms = self.puts(1)
+        self.other.mode = "off"
+        for mime in (c.FILES,c.COPIED,c.PORTAL):
+            with self.assertRaises(c.v.Problem):
+                self.desk.request(forms[mime]).result(1)
+        self.other.mode = "read"
+        file.rename(file.with_suffix(".old"))
+        file.write_text("y")
+        for mime in (c.FILES,c.COPIED,c.PORTAL):
+            with self.assertRaises(ValueError):
+                self.desk.request(forms[mime]).result(1)
+
+    def test_history_uses_a_new_transfer_per_paste(self):
+        (self.data/"Documents/one").write_text("x")
+        self.publish({c.PATHS:b"Documents/one"})
+        self.puts(1)
+        self.publish({c.STRING:b"second"})
+        self.puts(2)
+        self.frame(b"pick", b"1")
+        forms = self.puts(3)
+        self.assertEqual(self.status(c.PATHS)[c.PATHS],b"Documents/one")
+        self.assertNotIn(c.PORTAL, self.service.history[0][2])
+        keys = iter([b"first",b"second"])
+        self.service.exports.register = lambda fds:next(keys)
+        for expected in [b"first",b"second"]:
+            self.assertEqual(self.desk.request(forms[c.PORTAL]).result(1), expected)
 
     def test_no_files_of_hybrid_without_sharing(self):
         (self.home/"Documents/a").write_text("x")

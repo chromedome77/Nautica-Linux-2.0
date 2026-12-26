@@ -72,6 +72,7 @@ private func receiveList(_ inner:String,_ place:VariantReport.Folder?) {
     lists[path]=(place.path==inner ? VariantReport.items(readRows("/run/variants/list")):[],place.problem,place.others,frame_time())
     if lists.count>200,let old=lists.min(by:{$0.value.time<$1.value.time})?.key {lists[old]=nil}
     mergeOther()
+    activeFileSheet?.showOther(path)
     if chosenLater.folder==path {
         let keys=Set(chosenLater.names.compactMap{name in lists[path]?.items.first{$0.name==name}.map{otherKey(path,$0)}})
         chosenLater=("",[])
@@ -133,6 +134,7 @@ func fetchOther(_ key:String,open:Bool) {
 private func receiveLook(_ path:String,_ look:VariantReport.Look) {
     let key="other:"+OtherPlace.path(path)
     guard let open=opening.removeValue(forKey:key) else {return}
+    if !open,let panel=activeFileSheet {panel.looked(key,look.problem.isEmpty ? readText(lookFolder+look.file):nil);return}
     if !look.problem.isEmpty {complain("“"+itemTitle(key)+"”: "+look.problem);return}
     // The host keeps only the last file.
     localPhotos[arrived.key]=nil

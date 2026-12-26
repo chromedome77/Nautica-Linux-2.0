@@ -6,20 +6,6 @@ out=$(realpath -m "$1")
 mkdir -p "$out/icons"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# Steps that don't need each other run at the same time. finish waits for them and stops the build if one failed.
-jobs=()
-together() { "$@" & jobs+=($!); }
-finish() { local job bad=0; for job in "${jobs[@]}"; do wait "$job" || bad=1; done; jobs=(); return $bad; }
-xml=$(pkg-config --variable=pkgdatadir wayland-protocols)/stable/xdg-shell/xdg-shell.xml
-wayland-scanner client-header "$xml" "$work/xdg-shell.h"
-wayland-scanner private-code "$xml" "$work/xdg-shell.c"
-deps="wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg xkbcommon libseccomp vterm harfbuzz"
-cc -Wall -Wextra -Wno-unused-parameter -fstack-protector-strong -fPIC -O3 -I"$work" $(pkg-config --cflags $deps) -c Swift/Bridge.c -o "$work/bridge.o"
-cc -Wall -Wextra -Wno-unused-parameter -fPIC -O2 $(pkg-config --cflags vterm) -c Swift/Terminal.c -o "$work/terminal.o"
-cc -Wall -Wextra -Wno-unused-parameter -O2 tests/Terminal.c $(pkg-config --cflags --libs vterm) -o "$work/terminal-test"
-"$work/terminal-test"
-cc -Wall -fPIC -O2 -shared GnomeDisplay.c $(pkg-config --cflags --libs libpipewire-0.3) -o "$out/GnomeDisplay.so"
-cc -fPIC -O2 -c "$work/xdg-shell.c" -o "$work/xdg.o"
 compiler=swiftc
 if [[ -n $SWIFTC ]]; then
     compiler=$SWIFTC
@@ -28,6 +14,40 @@ elif [[ -x $HOME/.local/share/pacific-swift/toolchain/usr/bin/swiftc ]]; then
     export LD_LIBRARY_PATH="$HOME/.local/share/pacific-swift/compat"
 fi
 mkdir -p "$out/Kit"
+frames() {
+    "$compiler" -static-stdlib -I "${1:-$out/Kit}" FrameThemes.swift "$work/Kit.o" -o "$work/frames" &&
+    "$work/frames" | python3 -IB window_lights.py "$out/themes"
+}
+if [[ ${2:-} == --frames ]]; then
+    "$compiler" -Onone -whole-module-optimization -parse-as-library -static-stdlib \
+        -emit-module -module-name PacificNativeKit -emit-module-path "$work/PacificNativeKit.swiftmodule" \
+        -emit-object Kit/{Layout,Style,Camera}.swift -o "$work/Kit.o"
+    frames "$work"
+    exit
+fi
+# Steps that don't need each other run at the same time. finish waits for them and stops the build if one failed.
+jobs=()
+together() { "$@" & jobs+=($!); }
+finish() { local job bad=0; for job in "${jobs[@]}"; do wait "$job" || bad=1; done; jobs=(); return $bad; }
+xml=$(pkg-config --variable=pkgdatadir wayland-protocols)/stable/xdg-shell/xdg-shell.xml
+wayland-scanner client-header "$xml" "$work/xdg-shell.h"
+wayland-scanner private-code "$xml" "$work/xdg-shell.c"
+protocols=$(pkg-config --variable=pkgdatadir wayland-protocols)
+objects=()
+for protocol in unstable/xdg-foreign/xdg-foreign-unstable-v{1,2} staging/xdg-dialog/xdg-dialog-v1; do
+    name=${protocol##*/}
+    wayland-scanner client-header "$protocols/$protocol.xml" "$work/$name.h"
+    wayland-scanner private-code "$protocols/$protocol.xml" "$work/$name.c"
+    cc -fPIC -O2 -c "$work/$name.c" -o "$work/$name.o"
+    objects+=("$work/$name.o")
+done
+deps="wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg xkbcommon libseccomp vterm harfbuzz"
+cc -Wall -Wextra -Wno-unused-parameter -fstack-protector-strong -fPIC -O3 -I"$work" $(pkg-config --cflags $deps) -c Swift/Bridge.c -o "$work/bridge.o"
+cc -Wall -Wextra -Wno-unused-parameter -fPIC -O2 $(pkg-config --cflags vterm) -c Swift/Terminal.c -o "$work/terminal.o"
+cc -Wall -Wextra -Wno-unused-parameter -O2 tests/Terminal.c $(pkg-config --cflags --libs vterm) -o "$work/terminal-test"
+"$work/terminal-test"
+cc -Wall -fPIC -O2 -shared GnomeDisplay.c $(pkg-config --cflags --libs libpipewire-0.3) -o "$out/GnomeDisplay.so"
+cc -fPIC -O2 -c "$work/xdg-shell.c" -o "$work/xdg.o"
 "$compiler" -O -whole-module-optimization -parse-as-library -static-stdlib \
     -emit-module -module-name PacificNativeKit -emit-module-path "$out/Kit/PacificNativeKit.swiftmodule" \
     -emit-object Kit/*.swift -o "$work/Kit.o"
@@ -42,7 +62,7 @@ behavior() {
 }
 desktop() {
     "$compiler" -O -whole-module-optimization -static-stdlib -I "$out/Kit" "$work/Kit.o" -import-objc-header Swift/Bridge.h \
-        Swift/*.swift "$work/terminal.o" "$work/bridge.o" "$work/xdg.o" $(pkg-config --libs $deps) \
+        Swift/*.swift "$work/terminal.o" "$work/bridge.o" "$work/xdg.o" "${objects[@]}" $(pkg-config --libs $deps) \
         -Xlinker -z -Xlinker relro -Xlinker -z -Xlinker now -o "$out/PacificNative"
 }
 pictures() {
@@ -67,6 +87,7 @@ together behavior
 together "$compiler" -O -static-stdlib -I "$out/Kit" Verify.swift "$out/Kit/libPacificNativeKit.a" -o "$out/pacific-native-check"
 together "$compiler" -O -static-stdlib Pilot.swift -o "$out/pacific-native-pilot"
 together pictures
+together frames
 together photo
 together python3 -I sounds.py "$out/sounds"
 finish

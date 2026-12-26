@@ -80,3 +80,51 @@ def draw_light(cr, role, x=0, y=0, *, active=True, hover=False, pressed=False,
         cr.arc(0,0,2.2,0,2*math.pi)
         cr.fill()
     cr.restore()
+
+
+def export_theme(root, row):
+    name, *values = row.split()
+    dark, height, diameter, pitch, inset, top, bar, text, dim, edge, idle = map(int, values)
+    assert diameter == LIGHT and pitch >= diameter
+    folder = root/name/"labwc"
+    folder.mkdir(parents=True, exist_ok=True)
+    # Leave the full pitch clickable. A one-pixel border surrounds the title and content.
+    pad = (height - 1 - pitch)//2
+    button_height = height - 1 - 2*pad
+    (folder/"themerc").write_text(f"""border.width: 1
+window.titlebar.padding.width: {inset-1}
+window.titlebar.padding.height: {pad}
+window.button.width: {pitch}
+window.button.height: {button_height}
+window.button.spacing: 0
+window.button.hover.bg.color: #00000000
+window.label.text.justify: center
+window.active.title.bg: Solid
+window.inactive.title.bg: Solid
+window.active.title.bg.color: #{bar:06x}
+window.inactive.title.bg.color: #{bar:06x}
+window.active.label.text.color: #{text:06x}
+window.inactive.label.text.color: #{dim:06x}
+window.active.border.color: #{edge:06x}
+window.inactive.border.color: #{idle:06x}
+window.active.shadow.size: 46
+window.inactive.shadow.size: 26
+window.active.shadow.color: #00000070
+window.inactive.shadow.color: #0000003c
+""")
+    for part, role in (("close","close"), ("iconify","minimize"), ("max","zoom"), ("max_toggled","zoom")):
+        for state in ("active","inactive"):
+            for hover in ("","_hover"):
+                path = folder/f"{part}{hover}-{state}.svg"
+                with cairo.SVGSurface(str(path),pitch,button_height) as surface:
+                    surface.set_document_unit(cairo.SVGUnit.PX)
+                    draw_light(cairo.Context(surface), role, (pitch-diameter)/2, top-1-pad,
+                               active=state=="active", hover=bool(hover), dark=bool(dark),
+                               mark="restore" if part=="max_toggled" else "full")
+
+
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path
+    for line in sys.stdin:
+        export_theme(Path(sys.argv[1]), line)

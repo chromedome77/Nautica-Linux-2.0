@@ -137,3 +137,64 @@ public enum SyntaxToken:UInt8 {
         return tokens
     }
 }
+
+extension TextBuffer {
+    public enum LineFormat {case indent,outdent,bullets,numbers,plain}
+
+    /// Rebuild just the affected lines so one Undo restores their inline marks too.
+    @discardableResult public func formatLines(_ action:LineFormat)->Bool {
+        let old=selection
+        var start=old.lowerBound,end=old.upperBound
+        while start>0 && !chars[start-1].isNewline {start-=1}
+        if old.isEmpty || !chars[end-1].isNewline {
+            while end<chars.count && !chars[end].isNewline {end+=1}
+        } else {end-=1}
+        var content=[Character](),marks=[UInt8](),line=start,number=1,delta=0
+        while line<=end {
+            var stop=line
+            while stop<end && !chars[stop].isNewline {stop+=1}
+            var at=line,prefix=""
+            switch action {
+            case .indent:prefix="    "
+            case .outdent:
+                if at<stop && chars[at]=="\t" {at+=1}
+                else {while at<min(stop,line+4) && chars[at]==" " {at+=1}}
+            default:
+                while at<stop && (chars[at]==" " || chars[at]=="\t") {at+=1}
+                content+=chars[line..<at];marks+=styles[line..<at]
+                if chars[at..<stop].starts(with:"• ") {at+=2}
+                else {
+                    var i=at
+                    while i<stop && chars[i].isNumber {i+=1}
+                    if i>at && chars[i..<stop].starts(with:". ") {at=i+2}
+                }
+                if action == .numbers {prefix="\(number). "}
+                if action == .bullets {prefix="• "}
+            }
+            content+=prefix;marks+=Array(repeating:0,count:prefix.count)
+            if line==start {delta=content.count-(at-start)}
+            let next=stop<end ? stop+1:stop
+            content+=chars[at..<next];marks+=styles[at..<next]
+            line=stop+1;number+=1
+        }
+        if chars[start..<end].elementsEqual(content) {return true}
+        select(start..<end)
+        guard insert(String(content),styles:marks) else {select(old);return false}
+        if old.isEmpty {move(max(start,old.lowerBound+delta))}
+        else {select(start..<start+content.count)}
+        return true
+    }
+
+    @discardableResult public func wrapHTML(_ tag:String)->Bool {
+        guard ["strong","em","u","s","p","pre","div"].contains(tag) else {return false}
+        let open="<"+tag+">",close="</"+tag+">",old=selection,body=selected
+        let left=old.lowerBound-open.count,right=old.upperBound+close.count
+        let remove=left>=0 && right<=chars.count && chars[left..<old.lowerBound].elementsEqual(open)
+            && chars[old.upperBound..<right].elementsEqual(close)
+        if remove {select(left..<right)}
+        let start=remove ? left:old.lowerBound+open.count
+        guard insert(remove ? body:open+body+close) else {select(old);return false}
+        select(start..<start+old.count)
+        return true
+    }
+}

@@ -1,0 +1,264 @@
+"""Private desktop test. Run with the root of an extracted package and a directory for evidence."""
+from contextlib import ExitStack
+from io import BytesIO
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+import numpy as np
+from PIL import Image
+
+usr = Path(sys.argv[1]).resolve()/"usr"
+output = Path(sys.argv[2]).resolve()
+output.mkdir(parents=True,exist_ok=True)
+sys.path[:0] = [str(usr/"lib/pacific-native"), "/usr/lib/pacific-shell"]
+from pacificpilot.sandbox import Hands
+import front_service
+import session
+
+
+def stop(child):
+    if child.poll() is None:
+        child.terminate()
+        child.wait(timeout=4)
+
+
+def run(stack, seat):
+    env = dict(HOME=str(seat), PATH="/usr/bin", LANG="C.UTF-8", XDG_RUNTIME_DIR=str(seat),
+               XDG_CONFIG_HOME=str(seat), XDG_DATA_HOME=str(seat), XDG_DATA_DIRS=session.FRAME_DATA,
+               WLR_BACKENDS="headless", WLR_HEADLESS_OUTPUTS="1", WLR_RENDERER="pixman", WLR_XWAYLAND="/usr/bin/false",
+               PACIFIC_NATIVE_SEAT="1", PACIFIC_PILOT_CACHE=os.environ.get("PACIFIC_PILOT_CACHE",str(seat/"cache")))
+    def start(*command):
+        child = subprocess.Popen(command, env=env, cwd=seat, stdout=log, stderr=log)
+        stack.callback(stop, child)
+        return child
+
+    env.update(PACIFIC_TEST="1",PACIFIC_PANES=str(session.panes(seat)),XDG_CACHE_HOME=str(seat/".cache"),
+               DBUS_SESSION_BUS_ADDRESS=f"unix:path={seat}/no-session",DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={seat}/no-system")
+    server_path=session.window_server(seat,seat)
+    assert server_path
+    server = start(server_path,"-C",session.seat_settings(seat))
+    for _ in range(200):
+        if (seat/"wayland-0").is_socket():
+            break
+        assert server.poll() is None
+        time.sleep(.02)
+    env.update(WAYLAND_DISPLAY="wayland-0", LABWC_PID=str(server.pid))
+    os.environ.update(env)
+    desk = Hands(env,log)
+    stack.callback(desk.close)
+    front = front_service.Controller()
+
+    def snap(name):
+        data = subprocess.check_output(["grim","-"],env=env,timeout=5)
+        (output/(name+".png")).write_bytes(data)
+        return Image.open(BytesIO(data)).convert("RGB")
+
+    def state(**expected):
+        windows=desk("windows")["windows"]
+        assert len(windows)==1 and all(windows[0].get(k,False)==v for k,v in expected.items()), windows
+
+    def lights(image,scale=1):
+        rgb=np.asarray(image)
+        points=[]
+        for color in [(255,95,87),(254,188,46),(40,200,64)]:
+            yy,xx=np.where((rgb==color).all(axis=2))
+            assert len(xx)>40, color
+            points.append((int(xx.mean()+.5),int(yy.mean()+.5)))
+        (x,y),second,third=points
+        assert second==(x+20*scale,y) and third==(x+40*scale,y), points
+        return x,y
+
+    desk("move",x=20,y=40)
+    app=start("foot","-o","csd.preferred=server","-T","Field Notes","-w","504x252","sleep","60")
+    desk("wait",window="foot",seconds=4)
+    dark=snap("dark")
+    x,y=lights(dark)
+    assert dark.getpixel((x+80,y))==(44,44,49)
+    desk("move",x=x,y=y)
+    hover=snap("hover")
+    for i in range(3):
+        area=(x+i*20-4,y-4,x+i*20+4,y+4)
+        assert hover.crop(area).tobytes()!=dark.crop(area).tobytes(), i
+    desk("move",x=20,y=40)
+    for mode in ("Light","LightContrast","DarkContrast","Dark","Light"):
+        front.handle(f"frame PacificNative{mode} 460;".encode(),lambda:False)
+        time.sleep(.18)
+        image=snap(mode.lower())
+        assert lights(image)==(x,y)
+        assert image.getpixel((x+80,y))==((244,244,246) if mode.startswith("Light") else (44,44,49))
+        state(active=True)
+    desk("drag",x=x+150,y=y,to_x=x+240,to_y=y+60,seconds=.24)
+    moved=snap("moved")
+    a,b=lights(moved)
+    assert a>x+60 and b>y+40, (x,y,a,b)
+    other=start("foot","-a","Inspector","-T","Inspector","-w","240x140","sleep","60")
+    desk("wait",window="Inspector",seconds=4)
+    u,v=lights(snap("pair"))
+    desk("drag",x=u+120,y=v,to_x=u+275,to_y=v-110,seconds=.2)
+    idle=snap("inactive")
+    for i in range(3):
+        assert idle.getpixel((a+20*i,b))==(213,213,217)
+    desk("move",x=a+40,y=b)
+    assert snap("inactive-hover").getpixel((a+3,b))!=idle.getpixel((a+3,b))
+    desk("window",window="Inspector",action="close")
+    other.wait(timeout=4)
+    desk("window",window="foot")
+    # The lower right border is the bottommost, rightmost non-black pixel.
+    _,_,r,d=moved.getbbox()
+    desk("drag",x=r-1,y=d-1,to_x=r+80,to_y=d+55,seconds=.24)
+    resized=snap("resized")
+    assert resized.getbbox()[2]>r+40 and resized.getbbox()[3]>d+25, (moved.getbbox(),resized.getbbox())
+    desk("click",x=a+40,y=b)
+    state(maximized=True)
+    u,v=lights(snap("zoom"))
+    assert v>=30 and u<25
+    desk("click",x=u+40,y=v)
+    state(maximized=False)
+    desk("click",x=a+120,y=b,count=2)
+    state(maximized=True)
+    desk("key",keys="alt+F10")
+    state(maximized=False)
+    desk("key",keys="ctrl+super+f")
+    state(fullscreen=True)
+    desk("key",keys="ctrl+super+f")
+    state(fullscreen=False)
+    desk("key",keys="super+m")
+    state(minimized=True)
+    desk("window",window="foot")
+    state(minimized=False,active=True)
+    a,b=lights(snap("restored"))
+    desk("click",x=a+11,y=b)
+    state(minimized=True)
+    desk("window",window="foot")
+    desk("drag",x=a+110,y=b,to_x=0,to_y=330,seconds=.3)
+    tiled=snap("tile")
+    left,top,right,_=tiled.getbbox()
+    assert left<5 and 30<=top<36 and abs(right-tiled.width/2)<8, tiled.getbbox()
+    a,b=lights(tiled)
+    desk("click",x=a,y=b)
+    app.wait(timeout=4)
+    desk("wait",window="foot",gone=True,seconds=4)
+    app=start("foot","-o","csd.preferred=client","-T","Custom Header","-w","360x200","sleep","60")
+    desk("wait",window="foot",seconds=4)
+    custom=snap("client")
+    assert not ((np.asarray(custom)==(255,95,87)).all(axis=2)).any()
+    desk("key",keys="super+m")
+    desk("key",keys="ctrl+super+f")
+    state(minimized=False,fullscreen=False,active=True)
+    assert app.poll() is None and server.poll() is None
+    desk("key",keys="alt+F4")
+    app.wait(timeout=4)
+
+    # Qt negotiates decorations and controls its own close flow. The first close is cancelled.
+    subprocess.run(["wlr-randr","--output","HEADLESS-1","--custom-mode","1920x1280","--scale","2"],
+                   env=env,check=True,timeout=4)
+    high=Hands(env,log)
+    stack.callback(high.close)
+    high("move",x=25,y=50)
+    env.update(QT_QPA_PLATFORM="wayland",QT_QUICK_BACKEND="software")
+    editor=start(sys.executable,"-IB","-c",EDITOR)
+    high("wait",window="Draft",seconds=5)
+    image=snap("editor")
+    x,y=lights(image,2)
+    l,t,r,d=image.getbbox()
+    subprocess.run(["grim","-g",f"{l//2},{t//2} {(r-l)//2}x{(d-t)//2}",str(output/"window.png")],
+                   env=env,check=True,timeout=4)
+    high("click",x=x//2,y=y//2)
+    high("wait",window="Kept",seconds=4)
+    state(active=True)
+    assert editor.poll() is None and (seat/"contents").read_text()=="Unsaved text"
+    high("move",x=25,y=50)
+    assert lights(snap("kept"),2)==(x,y)
+    high("click",x=x//2,y=y//2)
+    assert editor.wait(timeout=4)==0 and server.poll() is None
+
+    if (session.HERE/"PacificNative").is_file():
+        # Exercise the actual Swift sender and seat service from the extracted package.
+        data=seat/".local/share/pacific-native"
+        data.mkdir(parents=True,mode=0o700)
+        (data/"Preferences.txt").write_text("dark\t0\ncontrast\t1\nclickDelay\t535\n")
+        subprocess.run(["wlr-randr","--output","HEADLESS-1","--custom-mode","1440x900","--scale","1"],
+                       env=env,check=True,timeout=4)
+        env.update(XDG_CURRENT_DESKTOP="PacificNative",XDG_SESSION_TYPE="wayland")
+        native=start(sys.executable,"-IB",session.HERE/"start.py","terminal","--software")
+        desk("wait",window="Pacific-Native",seconds=12)
+        for _ in range(100):
+            rc=front.rules.read_text()
+            if "<doubleClickTime>535</doubleClickTime>" in rc and "pane " in front_service.where(seat):
+                break
+            assert native.poll() is None
+            time.sleep(.05)
+        assert "PacificNativeLightContrast" in rc and "<doubleClickTime>535</doubleClickTime>" in rc
+        assert "pane " in front_service.where(seat)
+        desktop=Hands(env,log)
+        stack.callback(desktop.close)
+        # Exercise a real PTY, including a labelled link with a percent-encoded space and a drag that must only select.
+        (data/"Desktop"/"Test shot.png").write_bytes((output/"dark.png").read_bytes())
+        (data/"Desktop"/"raw.png").write_bytes((output/"light.png").read_bytes())
+        cmd=(r"printf '\033[2J\033[H\033]8;;file:///run/native-data/Desktop/Test%%20shot.png\a"
+             r"View the desktop screenshot\033]8;;\a\n/run/native-data/Desktop/raw.png\n"
+             r"[View the desktop screenshot](/run/native-data/Desktop/Test shot.png)\n'")
+        desktop("type",text=cmd)
+        desktop("key",keys="enter")
+        desktop("wait",seconds=2)
+        before=snap("terminal")
+        desktop("drag",x=410,y=255,to_x=485,to_y=255,seconds=.22)
+        selected=snap("selected")
+        assert selected.getpixel((421,249))!=before.getpixel((421,249))
+        assert selected.getpixel((370,320))==before.getpixel((370,320))
+        for row,name in enumerate(("opened","raw","markdown")):
+            desktop("click",x=430,y=255+16*row)
+            desktop("wait",seconds=3,quiet=.5)
+            opened=snap(name)
+            assert opened.getpixel((370,320))==(0,0,0), (name,opened.getpixel((370,320)))
+            desktop("key",keys="esc")
+            desktop("wait",seconds=1,quiet=.3)
+            assert snap("dismissed").getpixel((370,320))==before.getpixel((370,320))
+        qt=start(sys.executable,"-IB","-c",EDITOR)
+        desktop("wait",window="Draft",seconds=5)
+        layers=front_service.where(seat).splitlines()
+        assert layers[1].startswith("window ") and layers[2].startswith("pane "), layers
+        x,y=map(int,layers[1].split()[1:3])
+        desktop("drag",x=x+145,y=y+16,to_x=975,to_y=440,seconds=.25)
+        desktop("move",x=1300,y=700)
+        layers=front_service.where(seat).splitlines()
+        print(*layers,sep="\n",file=log)
+        x,y=map(int,layers[1].split()[1:3])
+        scene=snap("desktop")
+        assert x>750 and scene.getpixel((x+17,y+16))==(255,95,87),layers
+        assert qt.poll() is None and native.poll() is None
+
+
+EDITOR = """
+from pathlib import Path
+from PySide6.QtWidgets import QApplication, QPlainTextEdit
+app=QApplication([])
+class Editor(QPlainTextEdit):
+    def closeEvent(self, event):
+        if self.windowTitle().startswith("Draft"):
+            event.ignore()
+            self.setWindowTitle("Kept")
+            Path("contents").write_text(self.toPlainText())
+        else:
+            event.accept()
+editor=Editor()
+editor.resize(310,180)
+editor.setWindowTitle("Draft — Field observations from a long afternoon walk through the park")
+editor.insertPlainText("Unsaved text")
+editor.show()
+app.exec()
+"""
+
+with (output/"frames.log").open("w") as log, ExitStack() as stack:
+    try:
+        run(stack,Path(stack.enter_context(tempfile.TemporaryDirectory())))
+    except Exception:
+        import traceback
+        traceback.print_exc(file=log)
+        raise
+    print("Frames passed.",file=log)
+print(f"Frames passed. Screenshots and log in {output}")

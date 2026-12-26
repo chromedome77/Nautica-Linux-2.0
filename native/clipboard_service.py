@@ -13,6 +13,7 @@ from urllib.parse import unquote, urlsplit
 
 import clipboard_styles
 from clipboard_wayland import Desktop
+from file_transfer import Exports, PORTAL, MAX_FILES
 from safety import audit
 import variants_service as v
 
@@ -84,12 +85,14 @@ def locate(name, own, other):
         fd = place.open(name)
     except NotADirectoryError:
         fd = place.file(name)[0]
-    os.close(fd)
-    return place, name
+    try:
+        return place, name, os.fstat(fd)
+    finally:
+        os.close(fd)
 
 
 def find(name, data, other):
-    place, inner = locate(name, v.Place(data, (*v.OWN, "Trash"), (0o600, 0o700), v.LEVELS), other)
+    place, inner, _ = locate(name, v.Place(data, (*v.OWN, "Trash"), (0o600, 0o700), v.LEVELS), other)
     return place.root/inner
 
 
@@ -99,6 +102,7 @@ class Controller:
         self.data = data or Path.home()/".local/share/pacific-native"
         self.own = v.Place(self.data, (*v.OWN, "Trash", FOLDER), (0o600, 0o700), v.LEVELS)
         self.desktop = desktop or Desktop()
+        self.exports = Exports(self.data, other)
         self.count = self.last_write = self.question = 0
         self.cache, self.types, self.tasks = {}, {}, set()
         self.secret = self.connected = self.owns = False
@@ -108,6 +112,7 @@ class Controller:
 
     def open(self, place):
         self.place = place
+        self.exports.open(place)
         os.mkfifo(place/"text", mode=0o600)
         self.pipe = os.open(place/"text", os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC)
         self.ready = threading.Event()
@@ -138,6 +143,7 @@ class Controller:
         if self.thread.is_alive():
             self.loop.call_soon_threadsafe(self.stop.set)
             self.thread.join(3)
+        self.exports.close()
 
     def handle(self, packet, stopped):
         return None
@@ -214,19 +220,30 @@ class Controller:
         if not entry or not self.connected:
             return
         forms = entry[2].copy()
-        if FILES in forms and not self.names(forms[FILES]):
-            return
+        selection = None
+        if FILES in forms:
+            names = self.names(forms[FILES])
+            if not names:
+                return
+            try:
+                current, selection = self.files(names)
+            except ERRORS:
+                return
+            # Only the freshly validated list may be offered to other apps.
+            forms.pop(COPIED,None)
+            forms.pop(FILES)
+            forms.update({k:d for k,d in current.items() if k in (FILES,COPIED)})
         marks = forms.pop(MARKS,None)
         if marks and HTML not in forms:
             forms[HTML] = clipboard_styles.html(clean(forms[TEXT]), marks.decode("ascii"))
         if TEXT in forms:
             forms.update({t:forms[TEXT] for t in ("UTF8_STRING","text/plain")})
         self.reset()
-        self.restore(forms)
+        self.restore(forms, selection)
 
-    def restore(self, forms):
+    def restore(self, forms, selection=None):
         self.cache = forms
-        self.desktop.put(forms)
+        self.put(forms, selection)
         self.owns = True
         self.types = offered(forms)
         self.start(self.imported(forms))
@@ -371,10 +388,11 @@ class Controller:
             marks = items.pop(MARKS, None)
             if marks and not items.get(STRING):
                 raise ValueError("marks")
+            selection = None
             if PATHS in items:
                 if len(items) != 1 or not items[PATHS] or len(items[PATHS]) > MOST:
                     raise ValueError("files")
-                forms = self.files(items[PATHS].decode().split("\n"))
+                forms, selection = self.files(items[PATHS].decode().split("\n"))
             else:
                 forms = {}
                 for name, data in items.items():
@@ -388,7 +406,7 @@ class Controller:
                 self.cache[MARKS] = marks
             if TEXT in forms:
                 forms.update({t: forms[TEXT] for t in ("UTF8_STRING","text/plain")})
-            self.desktop.put(forms)
+            self.put(forms, selection)
             self.owns = bool(forms)
             self.remember(self.cache)
         except ERRORS:
@@ -477,20 +495,41 @@ class Controller:
         if not 0 < len(names) <= v.CHOSEN:
             raise ValueError("count")
         paths = [locate(name, self.own, self.other) for name in names]
-        links = [(place.root/name).as_uri() for place,name in paths]
+        links = [(place.root/name).as_uri() for place,name,_ in paths]
         forms = {FILES: "".join(link+"\r\n" for link in links).encode(), COPIED: "\n".join(["copy", *links]).encode(),
                  TEXT: "\n".join(Path(name).name for name in names).encode()}
         if len(names) == 1 and names[0].lower().endswith(".png"):
-            place, name = paths[0]
+            place, name, _ = paths[0]
             fd, info = place.file(name)
             with os.fdopen(fd, "rb") as stream:
                 if info.st_size <= PICTURE:
                     data = stream.read(PICTURE+1)
                     if len(data) <= PICTURE and data.startswith(b"\x89PNG\r\n\x1a\n"):
                         if name.startswith(FOLDER+"/"):
-                            return {PNG:data}
+                            return {PNG:data}, None
                         forms[PNG] = data
-        return forms
+        return forms, (names, [info for _,_,info in paths])
+
+    def put(self, forms, selection):
+        # History stores concrete bytes. Only the live Wayland offer has
+        # providers, so a portal key is never retained or replayed.
+        if not selection:
+            self.desktop.put(forms)
+            return
+        names, originals = selection
+        def provide(kind):
+            if kind == PORTAL:
+                return self.exports.offer(names, True, originals)
+            for name, original in zip(names, originals):
+                if not os.path.samestat(locate(name,self.own,self.other)[2], original):
+                    raise ValueError("changed")
+            return forms[kind]
+        live = forms.copy()
+        for mime in (FILES, COPIED):
+            live[mime] = lambda kind=mime: asyncio.to_thread(provide, kind)
+        if len(names) <= MAX_FILES and not any(n.partition("/")[0] in ("Trash",FOLDER) for n in names):
+            live[PORTAL] = lambda: asyncio.to_thread(provide, PORTAL)
+        self.desktop.put(live)
 
     def picture(self, data):
         """Only a Finder paste creates a private staging file."""

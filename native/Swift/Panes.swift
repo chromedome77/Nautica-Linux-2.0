@@ -25,7 +25,7 @@ func sendPanes() {
     if whole {paneBoxes.append(Pane(id:0,box:full,radius:0))}
     else {paneBoxes.append(Pane(id:0,box:Box(0,0,width,Metric.barHeight),radius:0))}
     // A click beside an open menu or a question belongs to Native, wherever it is.
-    let grab=(!overlay.isEmpty || layered || alerting || pending != nil) && overlay != "notifications"
+    let grab=(activeFileSheet != nil || !overlay.isEmpty || layered || alerting || pending != nil) && overlay != "notifications"
     var text="panes \(width) \(height) \(grab ? 1:0) \(raises) \(raised)"
     for p in paneBoxes.suffix(150) {
         let part="|\(p.id),\(p.box.x),\(p.box.y),\(p.box.w),\(p.box.h),\(p.radius)"

@@ -29,6 +29,14 @@ class Exceptions(unittest.TestCase):
     def ask(self, packet):
         return self.controller.handle(packet.encode(),lambda:False).splitlines()[0].split("\t")
 
+    def test_login_browser_uses_the_filtered_finder_connection(self):
+        with patch.dict(os.environ,PACIFIC_NATIVE_SEAT="1"):
+            args, env = service.command("browser","/usr/bin/browser",self.root,self.root)
+        self.assertIn("DBUS_SESSION_BUS_ADDRESS=unix:path="+str(self.root/"panel-bus"),args)
+        self.assertIn("GTK_USE_PORTAL=1",args)
+        self.assertIn("PACIFIC_NATIVE_PANEL=1",args)
+        self.assertNotIn("DBUS_SESSION_BUS_ADDRESS",env)
+
     def test_no_ambient_authority(self):
         with patch.object(service.subprocess,"Popen") as spawn:
             for bad in ("open steam -silent","open /usr/bin/steam","open foot","open dbus","open mpv;id","open python","open sshd",

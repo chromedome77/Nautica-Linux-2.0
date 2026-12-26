@@ -313,9 +313,8 @@ func drawOverlay() {
     case "View": rows=isEditor(page) ? ["Larger","Smaller","Actual Size"]:!page.isEmpty && app(page).name != "Finder" ? ["Light","Dark","-","Show Desktop"]:["as Icons","as List","as Columns","as Gallery","-","Show View Options",showPreview ? "Hide Preview":"Show Preview","Customize Toolbar…","-","Light","Dark","-","Show Desktop"]
     case "Go": rows=["Documents","Desktop","Downloads","Home","Pictures","Applications","Utilities","Non-Native Apps","-","Go to Folder…","Connect to Server…","-","Linux Desktop…"]
     case "Window": rows=["Minimize","Zoom","Show All Windows","-","Bring All to Front"]+(menuWindows().isEmpty ? []:["-"])+menuWindows().map(windowTitle)
-    case "Format":
-        drawMenu(current,[MenuItem("Font",children:[MenuItem("Bold","⌘B"){editor.format(1)},MenuItem("Italic","⌘I"){editor.format(2)},MenuItem("Underline","⌘U"){editor.format(4)}])],minimum:160)
-        return
+    case "Format":drawMenu(current,editor.formatItems(),minimum:190);return
+    case "editorOptions":drawMenu(current,editor.modeItems(),minimum:160);return
     case "Help": rows=["Ask Pacific AI…","Check Desktop…","-","About This Computer","System Settings…"]
     case "desktop":drawMenu(current,desktopMenu(),minimum:206);return
     case "collections":rows=["All Collections"]+artwork.reduce(into:[String]()){if !$0.contains($1.group){$0.append($1.group)}}
@@ -385,7 +384,7 @@ func activateMenu(_ menu:String,_ label:String) {
     case "Open","Quick Look","Rename…","Duplicate","Move to Trash":fileAction(label,chosenItem)
     case "Empty Trash…":emptyTrash()
     case "New":editDocument()
-    case "Open…":navigate("Documents")
+    case "Open…":openEditorPanel()
     case "Save":saveEditor()
     case "Save As…":saveEditor(as:true)
     case "New Finder Window","Home":navigate("home")

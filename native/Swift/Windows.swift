@@ -9,12 +9,12 @@ func zoom(_ id:String) {
     else if id != "" && id != "about" && (id != "math" || calculatorGraph) { expanded.insert(id) }
 }
 func lights(_ id:String,_ b:Box) {
-    let over=DesktopLayout.light(b,appID(id),0).inset(-4)
-    let hovered=Box(over.x,over.y,60,over.h).has(pointerX,pointerY)
+    let over=DesktopLayout.lightTarget(DesktopLayout.light(b,appID(id),0))
+    let hovered=Box(over.x,over.y,3*over.w,over.h).has(pointerX,pointerY)
     for i in 0..<3 {
         let enabled=i==0 || (id != "about" && (id != "math" || i==1 || calculatorGraph))
         let r=DesktopLayout.light(b,appID(id),i)
-        button(r.inset(-3)){
+        button(DesktopLayout.lightTarget(r)){
             let all=terminal_modifiers()&2 != 0     // with ⌥ for all windows of the app
             if i==0 {if all {closeAll()} else {closePage(id)}}
             else if i==1 && enabled {if all {minimizeAll()} else {closePage(id,true)}}

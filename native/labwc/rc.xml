@@ -1,6 +1,7 @@
 <?xml version="1.0"?>
 <labwc_config>
   <core>
+    <decoration>server</decoration>
     <xwaylandPersistence>no</xwaylandPersistence>
     <primarySelection>no</primarySelection>
     <promptCommand>/usr/bin/false</promptCommand>
@@ -8,26 +9,43 @@
   </core>
   <theme>
     <cornerRadius>10</cornerRadius>
-    <font name="Inter" size="10"/>
-    <titlebar><layout>close:max</layout></titlebar>
+    <name>PacificNativeDark</name>
+    <dropShadows>yes</dropShadows>
+    <maximizedDecoration>titlebar</maximizedDecoration>
+    <titlebar><layout>close,iconify,max:</layout><showTitle>yes</showTitle></titlebar>
+    <font place="ActiveWindow"><name>Inter</name><size>10</size><weight>semibold</weight></font>
+    <font place="InactiveWindow"><name>Inter</name><size>10</size><weight>semibold</weight></font>
   </theme>
   <keyboard>
+    <framebind key="W-m"><action name="Iconify"/></framebind>
+    <framebind key="C-W-f"><action name="ToggleFullscreen"/></framebind>
+    <framebind key="A-F10"><action name="ToggleMaximize"/></framebind>
     <keybind key="A-F4"><action name="Close"/></keybind>
     <keybind key="A-Tab"><action name="NextWindow"/></keybind>
     <keybind key="C-A-BackSpace"><action name="Exit"/></keybind>
   </keyboard>
   <mouse>
+    <doubleClickTime>460</doubleClickTime>
     <context name="Client">
       <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
       <mousebind button="Right" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
     </context>
+    <context name="Border">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Left" action="Drag"><action name="Resize"/></mousebind>
+    </context>
     <context name="TitleBar">
       <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+    </context>
+    <context name="Title">
       <mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
       <mousebind button="Left" action="DoubleClick"><action name="ToggleMaximize"/></mousebind>
     </context>
     <context name="Close">
       <mousebind button="Left" action="Click"><action name="Close"/></mousebind>
+    </context>
+    <context name="Iconify">
+      <mousebind button="Left" action="Click"><action name="Iconify"/></mousebind>
     </context>
     <context name="Maximize">
       <mousebind button="Left" action="Click"><action name="ToggleMaximize"/></mousebind>

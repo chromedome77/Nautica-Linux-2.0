@@ -15,14 +15,24 @@
 #include <unistd.h>
 
 extern void input(int type, int a, int b);
-enum { HISTORY=2000 };
+enum { HISTORY=2000, DESTINATIONS=256, MAX_URI=2048 };
+// libvterm keeps glyphs but drops OSC 8 metadata. Track it only in sessions that
+// actually receive links. An evicted id must never point at the next URL in its slot.
+typedef struct {
+    uint32_t *grid[2], active, last;
+    struct { uint32_t id; char *uri; } targets[DESTINATIONS];
+    char fragment[MAX_URI+1];
+    size_t used;
+    int pushed;
+} Links;
 // One window: its shell, its screen and what has scrolled away. The window number is the place in the list.
 typedef struct {
     int request, master, rows, cols;
     VTerm *term;
     VTermScreen *screen;
     int visible, alternate, offset, head, count, busy;
-    struct { int cols; VTermScreenCell *cells; } lines[HISTORY];
+    Links *links;
+    struct { int cols; VTermScreenCell *cells; uint32_t *links; } lines[HISTORY];
     char queue[131072], title[256], program[64], mark[80];
     size_t pending;
 } Session;
@@ -32,12 +42,71 @@ static int desktop=-1, light;
 
 static int ink(void) {return light ? 0x1d1d22:0xeeeef2;}
 static int paper(void) {return light ? 0xffffff:0x1b1b1f;}
+static void link_fragment(Session *t,VTermStringFragment frag) {
+    if (!t->links) t->links=calloc(1,sizeof(Links));
+    Links *l=t->links;
+    if (!l) return;
+    if (frag.initial) {l->active=0;l->used=0;}
+    if (l->used>MAX_URI || frag.len>MAX_URI-l->used) {l->used=MAX_URI+1;return;}
+    if (frag.len) memcpy(l->fragment+l->used,frag.str,frag.len);
+    l->used+=frag.len;
+    if (!frag.final) return;
+    for (size_t i=0;i<l->used;i++)
+        if ((unsigned char)l->fragment[i]<32 || l->fragment[i]==127) return;
+    l->fragment[l->used]=0;
+    char *uri=strchr(l->fragment,';');
+    if (!uri || !*++uri || l->last==UINT32_MAX) return;
+    if (!l->grid[t->alternate]) l->grid[t->alternate]=calloc(t->rows*t->cols,sizeof(uint32_t));
+    if (!l->grid[t->alternate]) return;
+    char *text=strdup(uri);
+    if (!text) return;
+    l->active=++l->last;
+    unsigned slot=l->active%DESTINATIONS;
+    free(l->targets[slot].uri);
+    l->targets[slot].id=l->active;
+    l->targets[slot].uri=text;
+}
+static int damage(VTermRect r,void *user) {
+    Session *t=user;
+    Links *l=t->links;
+    if (!l || !l->grid[t->alternate]) return 1;
+    l->pushed=0;
+    uint32_t id=r.end_row-r.start_row==1 && r.end_col-r.start_col<=2 ? l->active:0;
+    for (int y=r.start_row;y<r.end_row;y++)
+        for (int x=r.start_col;x<r.end_col;x++) l->grid[t->alternate][y*t->cols+x]=id;
+    return 1;
+}
+static int move_links(VTermRect dest,VTermRect src,void *user) {
+    Session *t=user;
+    Links *l=t->links;
+    if (!l || !l->grid[t->alternate]) return 1;
+    l->pushed=0;
+    uint32_t *grid=l->grid[t->alternate];
+    int rows=dest.end_row-dest.start_row;
+    for (int n=0;n<rows;n++) {
+        int i=dest.start_row>src.start_row ? rows-n-1:n;
+        memmove(grid+(dest.start_row+i)*t->cols+dest.start_col,
+                grid+(src.start_row+i)*t->cols+src.start_col,(dest.end_col-dest.start_col)*sizeof(*grid));
+    }
+    return 1;
+}
 static int push(int n, const VTermScreenCell *cells, void *user) {
     Session *t=user;
     VTermScreenCell *copy=malloc(n*sizeof(*copy));
     if (!copy) return 0;
     memcpy(copy,cells,n*sizeof(*copy));
     free(t->lines[t->head].cells);
+    free(t->lines[t->head].links);
+    t->lines[t->head].links=NULL;
+    Links *l=t->links;
+    if (l && l->grid[0] && !t->alternate && l->pushed<t->rows && n==t->cols) {
+        uint32_t *ids=l->grid[0]+l->pushed++*n;
+        for (int i=0;i<n;i++) if (ids[i]) {
+            uint32_t *saved=malloc(n*sizeof(*ids));
+            if (saved) t->lines[t->head].links=memcpy(saved,ids,n*sizeof(*ids));
+            break;
+        }
+    }
     t->lines[t->head].cells=copy; t->lines[t->head].cols=n;
     t->head=(t->head+1)%HISTORY;
     if (t->count<HISTORY) ++t->count;
@@ -54,12 +123,16 @@ static int pop(int n, VTermScreenCell *cells, void *user) {
     memcpy(cells,t->lines[t->head].cells,used*sizeof(*cells));
     for (int i=used;i<n;i++) cells[i]=(VTermScreenCell){.width=1,
         .fg.type=VTERM_COLOR_DEFAULT_FG,.bg.type=VTERM_COLOR_DEFAULT_BG};
+    free(t->lines[t->head].links); t->lines[t->head].links=NULL;
     free(t->lines[t->head].cells); t->lines[t->head].cells=NULL;
     return 1;
 }
 static int clear_history(void *user) {
     Session *t=user;
-    for (int i=0;i<HISTORY;i++) {free(t->lines[i].cells); t->lines[i].cells=NULL;}
+    for (int i=0;i<HISTORY;i++) {
+        free(t->lines[i].cells);t->lines[i].cells=NULL;
+        free(t->lines[i].links);t->lines[i].links=NULL;
+    }
     t->head=t->count=t->offset=0;
     return 1;
 }
@@ -84,6 +157,7 @@ static void output(const char *bytes, size_t len, void *user) {
 }
 static int query(int code,VTermStringFragment frag,void *user) {
     Session *t=user;
+    if (code==8) {link_fragment(t,frag);return 1;}
     if (code==133) {            // the prompt says where a command begins and ends, see terminal_service.py
         piece(t->mark,sizeof t->mark,frag);
         if (!frag.final) return 1;
@@ -99,7 +173,7 @@ static int query(int code,VTermStringFragment frag,void *user) {
     output(reply,strlen(reply),t);
     return 1;
 }
-static const VTermScreenCallbacks callbacks={.settermprop=property,.sb_pushline=push,.sb_popline=pop,.sb_clear=clear_history};
+static const VTermScreenCallbacks callbacks={.damage=damage,.moverect=move_links,.settermprop=property,.sb_pushline=push,.sb_popline=pop,.sb_clear=clear_history};
 static const VTermStateFallbacks fallbacks={.osc=query};
 
 int terminal_select(int id) {
@@ -117,6 +191,10 @@ void terminal_close(void) {
     if (cur->master>=0) close(cur->master);
     if (cur->term) vterm_free(cur->term);
     clear_history(cur);
+    if (cur->links) {
+        for (int i=0;i<DESTINATIONS;i++) free(cur->links->targets[i].uri);
+        free(cur->links->grid[0]);free(cur->links->grid[1]);free(cur->links);
+    }
     for (int i=0;i<TERMINALS;i++) if (sessions[i]==cur) sessions[i]=NULL;
     free(cur);
     cur=NULL;
@@ -168,6 +246,11 @@ int terminal_open(int r,int c,const char *folder) {
 void terminal_size(int r,int c) {
     if (!cur || r<2 || r>200 || c<4 || c>480) return;
     if (r==cur->rows && c==cur->cols) return;
+    if (cur->links) {
+        // Resizing can reflow rows. Never keep hit regions at stale coordinates.
+        for (int i=0;i<2;i++) {free(cur->links->grid[i]);cur->links->grid[i]=NULL;}
+        cur->links->active=cur->links->pushed=0;
+    }
     cur->rows=r; cur->cols=c;
     vterm_set_size(cur->term,r,c);
     if (cur->master>=0) ioctl(cur->master,TIOCSWINSZ,&(struct winsize){.ws_row=r,.ws_col=c});
@@ -273,6 +356,17 @@ static int rgb(VTermColor c) {
     }
     vterm_screen_convert_color_to_rgb(cur->screen,&c);
     return c.rgb.red<<16 | c.rgb.green<<8 | c.rgb.blue;
+}
+const char *terminal_link(int row,int col) {
+    if (!cur || !cur->links || row<0 || row>=cur->rows || col<0 || col>=cur->cols) return NULL;
+    Links *l=cur->links;
+    uint32_t id=0;
+    if (row<cur->offset) {
+        int i=(cur->head+HISTORY+row-cur->offset)%HISTORY;
+        if (cur->lines[i].links && col<cur->lines[i].cols) id=cur->lines[i].links[col];
+    } else if (l->grid[cur->alternate]) id=l->grid[cur->alternate][(row-cur->offset)*cur->cols+col];
+    unsigned slot=id%DESTINATIONS;
+    return id && l->targets[slot].id==id ? l->targets[slot].uri:NULL;
 }
 TerminalCell terminal_cell(int row,int col) {
     TerminalCell result={.background=paper(),.width=1};

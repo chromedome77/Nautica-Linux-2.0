@@ -15,6 +15,7 @@ private struct Shell {
 }
 private var shells=[String:Shell]()
 var terminalSelecting=false
+private var pressedLink:(id:String,cell:Int,target:String)?
 private let usualFont=13
 private var terminalFont:Int {Int(prefs["terminalFont"] ?? "") ?? usualFont}
 private var advance:Int {max(5,(terminalFont*6+5)/10)}
@@ -91,12 +92,62 @@ func quitTerminal() {
 }
 func endTerminals() {for id in Array(shells.keys) {dropTerminal(id)}}
 
+private func destination(_ id:String,_ shell:Shell,_ cell:Int)->String? {
+    guard use(id) else {return nil}
+    let row=cell/shell.columns,col=cell%shell.columns
+    if let target=terminal_link(Int32(row),Int32(col)) {
+        return String(validatingCString:target).flatMap(TerminalLink.target)
+    }
+    // A path may run through several full-width rows. Don't join lines with trailing blanks.
+    func continues(_ r:Int)->Bool {
+        r>=0 && r+1<shell.rows && terminal_cell(Int32(r),Int32(shell.columns-1)).chars.0>32 &&
+            terminal_cell(Int32(r+1),0).chars.0>32
+    }
+    var first=row,last=row
+    while (row-first)*shell.columns<2048 && continues(first-1) {first-=1}
+    while (last-row)*shell.columns<2048 && continues(last) {last+=1}
+    var line=[Character](),index=0,c=0
+    while c<(last-first+1)*shell.columns {
+        let at=terminal_cell(Int32(first+c/shell.columns),Int32(c%shell.columns))
+        if c<=(row-first)*shell.columns+col {index=line.count}
+        line.append(characters(at).first ?? " ")
+        c+=max(1,Int(at.width))
+    }
+    return TerminalLink.visible(line,at:index)
+}
+
+func terminalLinkHovered()->Bool {
+    guard let s=shells[page],s.grid.has(pointerX,pointerY),overlay.isEmpty,!asking,
+          !terminalSelecting,use(page) else {return false}
+    return terminal_link(Int32((pointerY-s.grid.y)/pitch),Int32((pointerX-s.grid.x)/advance)) != nil
+}
+
+func liftTerminal(_ x:Int,_ y:Int) {
+    defer {pressedLink=nil;terminalSelecting=false}
+    guard terminalSelecting,let link=pressedLink,link.id==page,let shell=shells[page],
+          shell.grid.has(x,y),link.cell==(y-shell.grid.y)/pitch*shell.columns+(x-shell.grid.x)/advance,
+          shell.anchor==link.cell,shell.end==link.cell,overlay.isEmpty,!asking,
+          destination(page,shell,link.cell)==link.target else {return}
+    clearSelection()
+    if link.target.hasPrefix("https://") || link.target.hasPrefix("http://") {
+        ask("Open this website?",link.target,over:page,["Open","Cancel"]) {answer,_ in
+            if answer==0 {applicationRequest("link",link.target)}
+        }
+    } else {applicationRequest("link",link.target)}
+}
+
 func terminalPoint(_ x:Int,_ y:Int) {
     guard let shell=shells[page] else {return}
     let column=max(0,min(shell.columns-1,(x-shell.grid.x)/advance))
     let row=max(0,min(shell.rows-1,(y-shell.grid.y)/pitch))
     let cell=row*shell.columns+column
-    if shell.anchor==nil {shells[page]?.anchor=cell}
+    if shell.anchor==nil {
+        shells[page]?.anchor=cell
+        pressedLink=nil
+        if shell.grid.has(x,y),shift_pressed()==0,let target=destination(page,shell,cell) {
+            pressedLink=(page,cell,target)
+        }
+    } else if cell != shell.anchor {pressedLink=nil}
     shells[page]?.end=cell
     dirty()
 }
@@ -261,7 +312,7 @@ private func drawGrid(_ id:String,_ body:Box) {
                 let text=cell.chars.1==0 ? String(Unicode.Scalar(cell.chars.0) ?? "?"):characters(cell)
                 gpu.text(text,x,top+ch/2,size,fg,face:cell.bold != 0 ? .monoBold:.mono)
             }
-            if cell.underline != 0 {gpu.rect(Box(x,top+ch-2,w,1),fg)}
+            if cell.underline != 0 || terminal_link(Int32(r),Int32(c)) != nil {gpu.rect(Box(x,top+ch-2,w,1),fg)}
             c+=max(1,Int(cell.width))
         }
     }
@@ -276,7 +327,7 @@ func terminalWindow(_ id:String,_ b:Box) {
     guard use(id) else {return}
     gpu.rect(b,paper,radius)
     let bar=b.child(0,0,b.w,Metric.titleHeight)
-    gpu.clipped(bar){gpu.rect(b,panel,radius)}
+    gpu.clipped(bar){gpu.paint(b,colors.bar,radius)}
     gpu.paint(b.child(0,Metric.titleHeight-1,b.w,1),colors.line)
     let body=b.child(0,Metric.titleHeight,b.w,b.h-Metric.titleHeight)
     gpu.clipped(body){drawGrid(id,body)}

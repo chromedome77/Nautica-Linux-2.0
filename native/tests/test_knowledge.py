@@ -7,6 +7,7 @@ import sqlite3
 import stat
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -267,7 +268,12 @@ class Answers(Case):
     def test_reachable(self):
         with patch.object(a.socket, "create_connection", side_effect=OSError):
             self.assertFalse(a.reachable(["claude","codex"], 0.3))
-        with patch.object(a.socket, "create_connection", side_effect=lambda *b, **c: a.time.sleep(5)):
+        release = threading.Event()
+        self.addCleanup(release.set)
+        def delayed(*args, **kwargs):
+            release.wait(2)
+            raise TimeoutError
+        with patch.object(a.socket, "create_connection", side_effect=delayed):
             start = a.time.monotonic()
             self.assertFalse(a.reachable(["claude","codex"], 0.2))
             self.assertLess(a.time.monotonic()-start, 1)

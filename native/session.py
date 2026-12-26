@@ -7,7 +7,7 @@ import tempfile
 import time
 
 from front_service import binding, panes
-from isolation import HERE
+from isolation import FRAME_DATA, HERE
 from registry import REGISTRY, executable
 
 
@@ -45,18 +45,27 @@ def build_of(program):
     return f"{info.st_size} {info.st_mtime_ns}"
 
 
-def window_server(home, seat):
-    """The copy that gives every window its place among those of other apps, and the pipe that it needs for that. None: the
-    ordinary one, as before. A copy that has crashed is not tried again until there is a new build of it."""
+def usable_server(home):
     try:
         info = PATCHED.lstat()
         if not stat.S_ISREG(info.st_mode) or info.st_uid != HERE.stat().st_uid or info.st_mode & 0o022:
-            return None
+            return False
         note = crashed(home)
         if note.is_file() and note.read_text().strip() == build_of(PATCHED):
-            return None
+            return False
         subprocess.run([PATCHED, "--version"], check=True, timeout=5, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)     # after an update of its libraries it may not start
+        return True
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
+def window_server(home, seat):
+    """The copy that gives every window its place among those of other apps, and the pipe that it needs for that. None: the
+    ordinary one, as before. A copy that has crashed is not tried again until there is a new build of it."""
+    if not usable_server(home):
+        return None
+    try:
         os.mkfifo(panes(seat), mode=0o600)
         return str(PATCHED)
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -85,7 +94,7 @@ def login(software):
         env.update(PATH="/usr/bin", LANG="C.UTF-8", XDG_SESSION_TYPE="wayland",
                    XDG_RUNTIME_DIR=seat, XDG_CURRENT_DESKTOP="PacificNative", PACIFIC_NATIVE_SEAT="1",
                    __GL_4718a5="0",  # as in isolation.py: the driver would keep memory for each picture
-                   XDG_CONFIG_HOME=seat, XDG_DATA_HOME=seat, XDG_CONFIG_DIRS=seat,
+                   XDG_CONFIG_HOME=seat, XDG_DATA_HOME=seat, XDG_CONFIG_DIRS=seat, XDG_DATA_DIRS=FRAME_DATA,
                    XDG_CACHE_HOME=seat, WLR_XWAYLAND="/usr/bin/false",
                    DBUS_SESSION_BUS_ADDRESS="unix:path="+seat+"/no-session-bus")
         settings = seat_settings(seat)

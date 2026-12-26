@@ -16,7 +16,8 @@ BASE = dict(PATH="/usr/bin", LANG="C.UTF-8", HOME=HOME, XDG_RUNTIME_DIR=RUNTIME,
             XDG_DATA_HOME=HOME+"/.local/share", XDG_CONFIG_DIRS="/etc/xdg",
             XDG_DATA_DIRS="/usr/share", XDG_CACHE_HOME=HOME+"/.cache",
             GSETTINGS_BACKEND="memory", GIO_USE_VFS="local")
-NATIVE = dict(BASE, XDG_CURRENT_DESKTOP="PacificNative",
+FRAME_DATA = f"{HERE}/share:/usr/share"
+NATIVE = dict(BASE, XDG_CURRENT_DESKTOP="PacificNative", XDG_DATA_DIRS=FRAME_DATA,
               DBUS_SESSION_BUS_ADDRESS="unix:path=/run/no-session-bus",
               DBUS_SYSTEM_BUS_ADDRESS="unix:path=/run/no-system-bus",
               # NVIDIA's driver keeps 16 bytes of each job for the card forever, unless this is 0.
@@ -181,7 +182,14 @@ def native_command(assets, software, icon_preview=False, assistant=False):
     args += appearance(Path.home(),assets,icon_preview,assistant)
     for filename, fd in snapshots(Path.home() / "Documents"):
         args += ["--ro-bind-data", str(fd), HOME+"/Documents/"+filename]
-    return args + ["--", executable(REGISTRY["labwc"]), "-C", MOUNT+"/labwc",
+    compositor = executable(REGISTRY["labwc"])
+    from session import PATCHED, usable_server
+    # Follow the login seat's fallback after an update or compositor failure.
+    patched = os.getenv("PACIFIC_PANES") if os.getenv("PACIFIC_NATIVE_SEAT")=="1" else usable_server(Path.home())
+    if patched:
+        compositor = MOUNT+"/windowserver/labwc"
+        args += ["--ro-bind", str(PATCHED), compositor, "--setenv", "PACIFIC_FINDER_DRAG", "1"]
+    return args + ["--", compositor, "-C", MOUNT+"/labwc",
                    "-t", "Pacific-Native", "-S", "/usr/bin/python3 -I "+MOUNT+"/broker.py"]
 
 

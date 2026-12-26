@@ -26,6 +26,12 @@ func whenSaved(_ id:String,_ next:@escaping ()->Void) {
         if answer==0 {saveEditor(then:next)} else if answer==1 {drop()}
     }
 }
+func openEditorPanel() {
+    FinderSheet.present(format:"Text Documents",accepts:NativeVolume.document){path,_ in
+        if OtherPlace.has(path) {fetchOther("other:"+path,open:true)} else {editDocument("local:"+path)}
+        return nil
+    }
+}
 func saveEditor(as copy:Bool=false,closing drop:(()->Void)?=nil,then next:@escaping ()->Void={}) {
     let body=editor.serialized
     guard body.utf8.count<=NativeVolume.limit else {complain("Formatted text exceeds 256 KiB. Shorten it or save as Text.");return}
@@ -44,8 +50,21 @@ func saveEditor(as copy:Bool=false,closing drop:(()->Void)?=nil,then next:@escap
     var name=editor.title
     if NativeVolume.document(name),htmlName(name) != html,let split=name.lastIndex(of:".") {name=String(name[..<split])}
     if !NativeVolume.document(name) {name+=ext}
-    showPrompt(drop==nil ? "Save As":"Do you want to keep this new document “"+gpu.fitted(editor.title,150,13,face:.bold)+"”?",
-               drop==nil ? "Pacific-Native  ›  "+folder:"You can choose to save your changes in "+folder+", or delete this document immediately. You can’t undo this action.",
+    if drop==nil {
+        let document=editor
+        FinderSheet.present(in:folder,name:name,format:html ? "HTML Document":"Text Document",ending:ext,accepts:NativeVolume.document){target,previous in
+            let file=NativeVolume.name(target)
+            guard htmlName(file)==html else {return html ? "Choose an HTML filename.":"Choose a text filename."}
+            guard volume.save(body,at:target,previous:previous) else {return "Can’t save here. Check the folder or try a different name."}
+            document.path=target;document.source="local:"+target;document.location=NativeVolume.parent(target);document.title=file
+            document.copyOnly=false;document.markSaved(body)
+            refreshNativeFiles();next()
+            return nil
+        }
+        return
+    }
+    showPrompt("Do you want to keep this new document “"+gpu.fitted(editor.title,150,13,face:.bold)+"”?",
+               "You can choose to save your changes in "+folder+", or delete this document immediately. You can’t undo this action.",
                "Save",name,label:"Save As:",extra:drop.map{("Delete",$0)}){ raw in
         let file=NativeVolume.document(raw) ? raw:raw+ext
         guard htmlName(file)==html else {return html ? "Save as HTML or switch to Text first.":"Switch to HTML first or choose a text filename."}
@@ -107,7 +126,13 @@ func showEditor(_ document:Editor)->String {
 
 final class Editor {
     var buffer:TextBuffer
-    var mode=EditorMode.text,highlighting=false,tokens=[SyntaxToken]()
+    var mode=EditorMode.text,tokens=[SyntaxToken]()
+    var syntaxModes:Set<EditorMode>=[.html],monoModes:Set<EditorMode>=[.html]
+    var highlighting:Bool {
+        get {syntaxModes.contains(mode)}
+        set {if newValue {syntaxModes.insert(mode)} else {syntaxModes.remove(mode)}}
+    }
+    var viewSizes=[EditorMode:Int]()
     var rendered:TextBuffer?,sourceBuffer:TextBuffer?,renderRevision = -1,htmlRevision = -1
     var serialized:String {
         if mode != .rich {return buffer.text}
@@ -175,8 +200,8 @@ final class Editor {
         for i in start..<buffer.chars.count {
             let char=buffer.chars[i]
             let font=fontAt(i)
-            let next=(font == .regular ? widths[char]:nil) ?? gpu.measure(char=="\t" ? "    ":String(char),size,face:font)
-            if font == .regular {widths[char]=next}
+            let next=(mode != .rich ? widths[char]:nil) ?? gpu.measure(char=="\t" ? "    ":String(char),size,face:font)
+            if mode != .rich {widths[char]=next}
             advances.append(advances[i]+next)
             if char.isNewline {rows.append(start..<i);start=i+1;wrap=start;continue}
             if advances[i+1]-advances[start]>area.w && i>start {
@@ -275,10 +300,10 @@ final class Editor {
         }
     }
     func draw(_ b:Box) {
-        let header=b.child(0,0,b.w,34)
-        gpu.paint(b,colors.pane,10)
-        gpu.clipped(header){gpu.paint(b,colors.bar,10)}
-        gpu.rect(header.child(0,33,b.w,1),stroke)
+        let header=b.child(0,0,b.w,Metric.titleHeight)
+        gpu.paint(b,colors.pane,Metric.windowRadius)
+        gpu.clipped(header){gpu.paint(b,colors.bar,Metric.windowRadius)}
+        gpu.rect(header.child(0,header.h-1,b.w,1),stroke)
         let label=title+(copyOnly ? " — Copy":"")+(modified ? " — Edited":"")
         gpu.text(gpu.fitted(label,b.w-140,13,face:.semibold),header.cx,header.cy,13,ink,true,center:true)
         let main=DesktopLayout.editorBody(b)

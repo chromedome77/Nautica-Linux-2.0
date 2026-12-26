@@ -267,7 +267,7 @@ func windowlessMenu(_ name:String)->[MenuItem]? {
     let close=MenuItem(barApp=="terminal" ? "Close Window":"Close","⌘W",enabled:false)
     switch name {
     case "File":
-        return (barApp=="textedit" ? [MenuItem("New","⌘N"){editDocument()},MenuItem("Open…","⌘O"){navigate("Documents")},.divider]:[])+[close]
+        return (barApp=="textedit" ? [MenuItem("New","⌘N"){editDocument()},MenuItem("Open…","⌘O"){openEditorPanel()},.divider]:[])+[close]
     case "Shell":return [MenuItem("New Window","⌘N"){newTerminal()},.divider,close]
     default:return nil
     }

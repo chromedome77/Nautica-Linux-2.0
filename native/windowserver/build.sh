@@ -10,6 +10,9 @@ echo "$sum  $work/source.tar.gz" | sha256sum -c --quiet
 mkdir "$work/labwc"; tar xf "$work/source.tar.gz" -C "$work/labwc" --strip-components=1
 cd "$work/labwc"
 patch -p1 --quiet < "$here/panes.patch"
+patch -p1 --quiet < "$here/frames.patch"
+patch -p1 --quiet < "$here/file-drag.patch"
+cp "$here/file-drag.c" src/
 export PATH=/usr/bin; unset LD_LIBRARY_PATH
 arch-meson . build -Dxwayland=enabled -Dman-pages=disabled -Dwerror=false >/dev/null
 ninja -C build labwc
