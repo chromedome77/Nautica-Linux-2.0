@@ -349,7 +349,7 @@ func characterScroll(_ direction:Int) {
 
 private var windowMenus:[String:()->[MenuItem]] {[
     "terminalMenu":terminalMenu,
-    "assistantMenu":{[MenuItem("Paste","⌘V",enabled:!pasteboard.isEmpty){assistantShortcut(118)},MenuItem("Copy Last Reply","⌘C"){assistantShortcut(99)},.divider,symbolsItem]},
+    "assistantMenu":assistantMenu,
     "mathMenu":calculatorContext,
     "pictureMenu":{
         guard let i=pickedPhoto,artwork.indices.contains(i) else {return []}
@@ -365,7 +365,7 @@ var pictureAreas=[(Box,Int)]()
 func windowContext(_ id:String,_ x:Int,_ y:Int)->String? {
     switch id {
     case _ where isTerminal(id):return "terminalMenu"
-    case "assistant":return "assistantMenu"
+    case "assistant":focusMessage(x,y);return "assistantMenu"
     case "math":return "mathMenu"
     case "preview":return "previewMenu"
     case "pictures":

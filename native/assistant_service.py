@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import threading
@@ -291,20 +292,42 @@ class Controller:
         online = model in ONLINE
         bridge = model in ("lmstudio","workflow")
         writing = {"proof","formal","short","phrase"}
-        if not isinstance(task,str):
+        if (not isinstance(task,str) or type(token) is not int or type(session) is not int or abs(session)>=2**63 or
+                not isinstance(text,str) or len(text.encode())>3500 or "\x00" in text or
+                type(use_facts) is not bool or type(keep) is not bool):
             raise ValueError
+
+        def reply(answer="", error="", rate=0, by="", **extra):
+            return json.dumps(dict(id=token, text=answer, error=error, rate=rate, by=by or model, **extra), ensure_ascii=False)
+
+        if task in ("history","open","delete"):
+            if model!="none" or keep or use_facts:
+                raise ValueError
+            if self.store is None:
+                return reply(error="Chat history is unavailable.")
+            try:
+                if task=="history" and 0<=session<=10_000_000:
+                    return reply(**self.store.chats(text,session))
+                if task=="open" and session and re.fullmatch("[0-9]{1,19}",text) and int(text)<2**63:
+                    return reply(**self.store.turns(session,int(text)))
+                if task=="delete" and session and text=="":
+                    self.store.forget("thread",session)
+                    if self.session and self.session[1]==session:
+                        self.history.clear()
+                        self.session=None
+                    return reply()
+            except (sqlite3.Error,OSError):
+                return reply(error="Couldn’t access saved chats. Try again.")
+            raise ValueError
+        resume=task=="resume"
+        if resume:
+            task="chat"
         if task.startswith("review-") and task[7:] in writing:
             task=task[7:]
         elif (online or model=="workflow") and task in writing:
             raise ValueError
-        if ((model not in MODELS and not online and not bridge) or (task not in TASKS and task!="facts") or type(use_facts) is not bool or
-                type(keep) is not bool or type(token) is not int or
-                type(session) is not int or not isinstance(text, str) or not text.strip() or
-                len(text.encode())>3500 or "\x00" in text):
+        if ((model not in MODELS and not online and not bridge) or (task not in TASKS and task!="facts") or not text.strip()):
             raise ValueError
-
-        def reply(answer="", error="", rate=0, by=""):
-            return json.dumps(dict(id=token, text=answer, error=error, rate=rate, by=by or model), ensure_ascii=False)
 
         now = time.monotonic()
         if now-self.last < 0.8:
@@ -319,9 +342,18 @@ class Controller:
                 return reply("I’ll remember: "+note[1].strip() if stored else "This looks like a password or a key, so I don’t store it.")
             system = TASKS[task]
             if task=="chat":
-                if (model, session) != self.session:
+                if resume or (model, session) != self.session:
                     self.history.clear()
                     self.session = model, session
+                    if resume and self.store is not None:
+                        try:
+                            rows=self.store.turns(session,limit=4)["turns"]
+                        except (sqlite3.Error,OSError):
+                            return reply(error="Couldn’t load the recent messages. Try again.")
+                        if not rows:
+                            return reply(error="This conversation is no longer available. Start a new chat.")
+                        for row in rows:
+                            self.settle(row["question"],row["answer"],row["source"],False)
                 if use_facts:
                     system = RULES+"\n\nFACTS ABOUT THIS COMPUTER, measured "+time.strftime("%A %d %B %Y, %H:%M (all times are local, %Z)")+"\n"+self.facts()
                     if found := self.memories(text):
@@ -344,9 +376,8 @@ class Controller:
                         answer = self.ask_online(name, system, text, stopped, self.history if task=="chat" else None)
                     except (Refused, OSError, ValueError):
                         continue            # not signed in, a limit, or no connection: the next one is asked
-                    if task=="chat":
-                        self.settle(text, answer, ONLINE[name], keep)
-                    return reply(answer, by=name)
+                    saved=self.settle(text,answer,ONLINE[name],keep)
+                    return reply(answer, by=name, saved=saved)
                 model = next(installed_models(), None)
                 if model is None:
                     model = obj["model"]
@@ -375,9 +406,8 @@ class Controller:
                         raise ValueError
                 except (OSError,HTTPException,ValueError,TypeError,KeyError,AttributeError,IndexError,RecursionError):
                     return reply(error="Start LM Studio’s local server on port 1234 and load a chat model." if model=="lmstudio" else "Check the Workflow server and ~/.config/pacific/ai.json.")
-                if task=="chat":
-                    self.settle(text,answer,model,keep)
-                return reply(answer)
+                saved=self.settle(text,answer,model,keep) if task=="chat" else None
+                return reply(answer,saved=saved)
             payload = dict(model=model, messages=messages, stream=False, keep_alive="3m",
                            think=("medium" if use_facts and task=="chat" else "low") if model=="gpt-oss:20b" else False,
                            options=dict(num_ctx=12288 if use_facts and task=="chat" else 8192, num_predict=1536,
@@ -393,13 +423,12 @@ class Controller:
                     message.get("tool_calls") or not isinstance(answer,str) or not answer.strip() or
                     len(answer.encode())>16384 or any(not c.isprintable() and c not in "\n\t\r" for c in answer)):
                 raise ValueError
-            if task=="chat":
-                self.settle(text, answer, model, keep)
+            saved=self.settle(text,answer,model,keep) if task=="chat" else None
             count, duration = result.get("eval_count"), result.get("eval_duration")
             rate = 0
             if type(count) is int and type(duration) is int and 0<count<=16384 and duration>0:
                 rate = min(9999, round(count*1_000_000_000/duration))
-            return reply(answer,rate=rate,by=model)
+            return reply(answer,rate=rate,by=model,saved=saved)
         except Refused as reason:
             return reply(error=str(reason))
         except (OSError, HTTPException):
@@ -424,9 +453,9 @@ class Controller:
             self.history.popleft()
         if keep:
             try:
-                self.store.remember("talk", text.strip(), answer, source)
-            except Exception:
-                pass            # the answer is worth more than its copy
+                return self.store.remember("talk",text,answer,source,thread=self.session[1])
+            except (sqlite3.Error,OSError):
+                return False
 
 
 

@@ -297,6 +297,8 @@ func drawOverlay() {
     var rows:[String]
     switch current {
     case "system": rows=["About This Computer","-","System Settings…","App Store…","-","Recent Items","-","Ask Nautica AI…","Force Quit…","-","Sleep","Restart…","Shut Down…","-","Lock Screen","Log Out "+user+"…"]
+    case "Edit" where page=="assistant":drawMenu(current,assistantMenu());return
+    case "File" where page=="assistant":drawMenu(current,assistantFileMenu());return
     case "Edit" where page=="recorder":drawMenu(current,recorderEditMenu());return
     case "File" where page=="recorder":drawMenu(current,recorderFileMenu());return
     case "File" where !isEditor(page) && frontID != "files":rows=["Close"]

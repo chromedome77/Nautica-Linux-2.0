@@ -27,7 +27,7 @@ var providerDetail:String {
 func modelName(_ id:String)->String {models.first{$0.0==id}?.1 ?? id}
 func reviewDraft(_ text:String) {
     if busy || !draft.isEmpty {complain("Finish the current message first or choose Copy Request.");return}
-    overlay="";openPage("assistant");draft=text;dirty()
+    overlay="";openPage("assistant");stopBrowsing();draft=text;dirty()
     if model==0 {connectAI()}
 }
 func closeAssistant() {
@@ -35,11 +35,23 @@ func closeAssistant() {
     if busy && !writingRequest && taker==nil {generation+=1;busy=false}
 }
 let writingTools=[("proof","Check Spelling & Grammar"),("phrase","Improve Phrasing"),("short","Make Shorter"),("formal","Make Professional")]
-private var generation=0, conversation=0, busy=false, sentAt=0.0,answeredBy=""
-private var draft="", chatError="", chatOffset=0, chatLimit=0
-private var transcript=[(String,String)]()
+private var generation=0, conversation=Int.random(in:1...Int.max), busy=false, sentAt=0.0,answeredBy=""
+private var chat=ChatText(),chatError="",showingFacts=false,resuming=false
+private var draft:String {
+    get {chat.draft.buffer.text}
+    set {chat.resetDraft(newValue)}
+}
+private struct ChatPreview:Decodable {let thread,time,count:Int;let title:String}
+private struct Turn:Decodable {let entry:Int;let question,answer,source:String}
 private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool}
-private struct Response:Decodable {let id,rate:Int;let text,error,by:String}
+private struct Response:Decodable {
+    let id,rate:Int;let text,error,by:String
+    let chats:[ChatPreview]?,turns:[Turn]?,more:Bool?,saved:Bool?
+}
+private(set) var browsingChats=false
+private var previews=[ChatPreview](),historyOffset=0,historyLimit=0,historyPage=0,historyMore=false
+private var earlier=0,copying=false,historyError="",historyTerm=""
+private var historyRequest:Request?
 private struct Suggestion {
     let owner:Editor, revision:Int, range:Range<Int>, original:String, task:String, title:String
     var result="", error=""
@@ -50,7 +62,7 @@ private var reviewOffset=0,reviewLimit=0,writingRequest=false
 func modelItems()->[MenuItem] {
     let choices:[MenuItem]=installedModels.flatMap { i -> [MenuItem] in
         let item=MenuItem(models[i].1,isOnline(i) ? "Online":"",enabled:!busy,checked:i==model){
-            if model != i {prefs["aiModel"]=models[i].0;conversation+=1;chatError="";rate=0;answeredBy=""}
+            if model != i {prefs["aiModel"]=models[i].0;chatError="";rate=0;answeredBy=""}
         }
         return isOnline(i) && !isOnline(i-1) && installedModels.first != i ? [.divider,item]:[item]
     }
@@ -73,12 +85,13 @@ private func send(_ input:String,task:String,testing:Int?=nil)->String {
     generation+=1
     let choice=testing ?? (task=="facts" ? (installedModels.first ?? 1):model)
     guard choice != 0 else {connectAI();return "Select an AI provider in Settings › Nautica AI."}
-    let request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && task=="chat",keep:aiRemembers && task=="chat")
+    let isChat=task=="chat" || task=="resume"
+    let request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:aiRemembers && isChat)
     guard input.utf8.count<=3500,let data=try? JSONEncoder().encode(request),data.count<4096 else {
         return "Passage too long. Use a shorter selection (up to 3,500 UTF-8 bytes)."
     }
     guard sendSetting("assistant",String(decoding:data,as:UTF8.self)) else {return "The local assistant service is unavailable."}
-    busy=true;writingRequest=task != "chat";sentAt=frame_time()
+    busy=true;writingRequest = !isChat;sentAt=frame_time()
     return ""
 }
 /// A question of another app to the chosen model. The answer comes once: the text, or an error.
@@ -92,7 +105,16 @@ var answererName:String {modelName(answererID)}
 var answererOnline:Bool {isOnline(model)}
 private func failRequest(_ error:String) {
     busy=false
+    if historyRequest != nil {
+        historyRequest=nil;copying=false
+        if browsingChats {historyError=error} else {chatError=error}
+        return
+    }
     if let t=taker {taker=nil;t("",error);return}
+    if !writingRequest && !showingFacts && chat.messages.last?.role=="You" && draft.isEmpty {
+        draft=chat.messages.removeLast().text
+    }
+    showingFacts=false
     if writingRequest {suggestion?.error=error} else {chatError=error}
 }
 func assistantTick() {
@@ -102,7 +124,7 @@ func receiveAssistant() {
     guard busy else {return}
     guard let fp=fopen("/run/assistant/status","r") else {failRequest("Reply unavailable.");return}
     defer {fclose(fp)}
-    var data=[UInt8](repeating:0,count:131072)
+    var data=[UInt8](repeating:0,count:historyRequest==nil ? 131072:1048577)
     let size=data.withUnsafeMutableBytes{fread($0.baseAddress,1,$0.count,fp)}
     guard size<data.count,let reply=try? JSONDecoder().decode(Response.self,from:Data(data.prefix(size))) else {
         failRequest("The assistant could not process that request.");return
@@ -110,68 +132,221 @@ func receiveAssistant() {
     guard reply.id==generation else {return}
     busy=false
     if !reply.error.isEmpty {failRequest(reply.error);return}
+    if let request=historyRequest {showHistory(request,reply);return}
     if let t=taker {taker=nil;t(reply.text,"");return}
     if writingRequest {suggestion?.result=reply.text;reviewOffset=0}
     else {
         rate=reply.rate
-        transcript.append((showingFacts ? "What Nautica AI sees of this computer":modelName(reply.by),reply.text));chatError=""
+        chat.messages.append(ChatMessage(showingFacts ? "What Nautica AI sees of this computer":modelName(reply.by),reply.text));chatError=reply.saved==false ? "This exchange wasn’t saved to History.":""
         answeredBy=showingFacts ? "":reply.by
         if aiRemembers && !showingFacts {_=sendSetting("knowledge","show;")}
         // The facts are read from their beginning, an answer from its end.
-        fromStart=showingFacts;chatOffset=0;showingFacts=false
-        if transcript.count>12 {transcript.removeFirst(transcript.count-12)}
+        chat.fromStart=showingFacts;chat.offset=0
+        if !showingFacts {resuming=false}
+        showingFacts=false
     }
 }
 private func clearChat() {
-    conversation+=1;rate=0;answeredBy="";transcript=[];draft="";chatError="";chatOffset=0
+    conversation=Int.random(in:1...Int.max);rate=0;answeredBy="";chat=ChatText();chatError=""
+    earlier=0;resuming=false;showingFacts=false;stopBrowsing()
 }
-private var showingFacts=false,fromStart=false
 func newConversation() {if !busy {clearChat()}}
+private func stopBrowsing() {
+    browsingChats=false;previews=[];historyTerm="";historyError="";historyRequest=nil;copying=false
+    chat.search=Editor();chat.focus()
+}
+private func history(_ task:String,_ thread:Int=0,_ text:String="") {
+    guard !busy else {return}
+    generation+=1
+    let request=Request(model:"none",task:task,text:text,id:generation,session:thread,facts:false,keep:false)
+    historyRequest=request;historyError="";busy=true;writingRequest=false;sentAt=frame_time()
+    guard let data=try? JSONEncoder().encode(request),data.count<4096,sendSetting("assistant",String(decoding:data,as:UTF8.self)) else {
+        failRequest("Can’t open chat history right now.");return
+    }
+}
+private func browse(_ page:Int=0) {
+    guard !busy else {return}
+    if !browsingChats {
+        chat.focus();browsingChats=true
+        chat.search.admits={value in
+            let b=chat.search.buffer
+            if b.text.utf8.count-b.selected.utf8.count+value.utf8.count>512 {complain("Use a shorter search.");return false}
+            return true
+        }
+    }
+    let term=chat.search.buffer.text
+    history("history",term==historyTerm ? page:0,term)
+}
+private func showHistory(_ request:Request,_ response:Response) {
+    historyRequest=nil
+    switch request.task {
+    case "history":
+        historyPage=request.session;historyTerm=request.text;historyOffset=0
+        previews=response.chats ?? [];historyMore=response.more==true
+    case "delete":
+        if conversation==request.session {
+            let value=draft,search=chat.search
+            clearChat();draft=value;chat.search=search;browsingChats=true
+        }
+        _=sendSetting("knowledge","show;")
+        browse(previews.count==1 ? max(0,historyPage-1):historyPage)
+    case "open":
+        guard let rows=response.turns,!rows.isEmpty else {
+            if browsingChats {historyError="This conversation is no longer available."}
+            else {earlier=0;copying=false;chatError="Earlier messages are no longer available."}
+            return
+        }
+        if browsingChats {
+            stopBrowsing()
+            conversation=request.session;chat.messages=[];chat.offset=0
+            resuming=true;rate=0;answeredBy="";chatError="";showingFacts=false
+        }
+        earlier=response.more==true ? rows[0].entry:0
+        chat.messages.insert(contentsOf:rows.flatMap{[ChatMessage("You",$0.question),ChatMessage(modelName($0.source),$0.answer)]},at:0)
+        if copying {copyChat()}
+    default:break
+    }
+}
+private func copyChat() {
+    if earlier>0 {
+        guard !busy else {return}
+        copying=true;history("open",conversation,String(earlier));return
+    }
+    copying=false
+    let value=chat.messages.map{$0.role+"\n"+$0.text}.joined(separator:"\n\n")
+    if value.utf8.count>4*1024*1024 {complain("This chat is too large for the clipboard. Copy individual messages instead.");return}
+    pasteboard=value
+}
+private func deleteChat(_ item:ChatPreview) {
+    ask("Delete this chat?","This removes all its saved questions and replies from this computer. You can’t undo this.",icon:"assistant",["Delete","Cancel"],destroys:true){index,_ in
+        if index==0 {history("delete",item.thread)}
+    }
+}
+private func historyWindow(_ b:Box) {
+    let search=b.child(17,14,b.w-142,34)
+    chat.field(search,"Search questions and replies")
+    smallButton(Box(b.right-115,search.y,98,34),"Search",enabled:!busy,primary:true){browse()}
+    let count=max(1,(b.h-106)/58)
+    historyLimit=max(0,previews.count-count)
+    historyOffset=min(historyOffset,historyLimit)
+    if previews.isEmpty {
+        let title=busy ? "Loading chats…":historyTerm.isEmpty ? "No saved chats yet":"No matching chats"
+        gpu.text(title,b.cx,b.cy-6,17,ink,true,center:true)
+        gpu.text(aiRemembers ? "Completed conversations are saved on this computer.":"Turn on Remember conversations in Settings to save new chats.",b.cx,b.cy+20,13,muted,center:true)
+    }
+    for (i,item) in previews.dropFirst(historyOffset).prefix(count).enumerated() {
+        let row=b.child(17,59+i*58,b.w-34,55)
+        let open=row.child(0,0,row.w-90,row.h)
+        let over = !busy && button(open){history("open",item.thread,"0")}
+        if over || conversation==item.thread {gpu.rect(row,tint,8,over ? 0.16:0.08)}
+        gpu.text(gpu.fitted(item.title,open.w-24,14),row.x+11,row.y+16,14,ink,true)
+        let subtitle=dayAndTime(item.time)+"   ·   "+String(item.count)+(item.count==1 ? " reply":" replies")
+        gpu.text(subtitle,row.x+11,row.y+37,12,muted)
+        let remove=Box(row.right-80,row.cy-13,70,26)
+        if !busy && button(remove,{deleteChat(item)}) {gpu.rect(remove,ink,6,0.06)}
+        gpu.text("Delete…",remove.cx,remove.cy,13,dark ? 0xfc6e67:0xc72b26,center:true,face:.medium)
+        gpu.rect(row.child(9,row.h,row.w-18,1),stroke)
+    }
+    if historyLimit>0 {
+        let h=max(22,58*count*count/previews.count)
+        gpu.rect(Box(b.right-10,b.y+59+(58*count-h)*historyOffset/historyLimit,5,h),muted,3,0.6)
+    }
+    let footer=b.bottom-26,detail=historyError.isEmpty ? (busy ? "Working…":aiRemembers ? "Saved locally for up to 400 days":"Saving is off"):historyError
+    gpu.text(gpu.fitted(detail,b.w-228,12),b.x+20,footer,12,muted)
+    smallButton(Box(b.right-201,footer-13,90,26),"Previous",enabled:!busy && historyPage>0){browse(historyPage-1)}
+    smallButton(Box(b.right-102,footer-13,85,26),"Next",enabled:!busy && historyMore){browse(historyPage+1)}
+}
 /// Opens Nautica AI with a question and sends it, from anywhere on the desktop.
 func askAI(_ question:String) {
     overlay="";clearInput()
     openPage("assistant")
+    guard !busy else {return}
+    stopBrowsing()
     draft=String(question.prefix(1000))
     submitChat()
     dirty()
 }
 func showFacts() {
     openPage("assistant")
+    guard !busy else {return}
+    stopBrowsing()
     chatError=send("facts",task:"facts")
     if chatError.isEmpty {showingFacts=true;writingRequest=false}
     dirty()
 }
 private func submitChat() {
     guard !busy else {return}
-    chatError=send(draft,task:"chat")
-    if chatError.isEmpty {transcript.append(("You",draft));draft="";chatOffset=0}
+    chatError=send(draft,task:resuming ? "resume":"chat")
+    if chatError.isEmpty {chat.messages.append(ChatMessage("You",draft));draft="";chat.focus();chat.offset=0}
 }
-/// Text that was dropped goes to the end of the message, which is not sent by itself.
 func assistantTake(_ text:String) {
-    let more=(draft.isEmpty || draft.last?.isWhitespace==true ? "":"\n")+text
-    if draft.utf8.count+more.utf8.count<=3500 {draft+=more} else {complain("This is too long for one message to Nautica AI.")}
-    dirty()
+    if browsingChats {
+        if busy {return}
+        stopBrowsing()
+    }
+    let b=chat.draft.buffer
+    b.move(b.chars.count)
+    chat.draft.insert((b.chars.last?.isWhitespace==false ? "\n":"")+text)
+    chat.focus();chat.draft.reveal=true;dirty()
 }
-func assistantShortcut(_ key:Int32) {
-    if key==110 && !busy {clearChat()}
-    if key==118 && (draft.utf8.count+pasteboard.utf8.count<=3500) {draft+=pasteboard}
-    if key==99,let last=transcript.last,last.0 != "You" {pasteboard=last.1}
-    dirty()
+func focusMessage(_ x:Int,_ y:Int) {chat.context(x,y)}
+func assistantFileMenu()->[MenuItem] {
+    [MenuItem("New Chat","⌘N",enabled:!busy){newConversation()},
+     MenuItem("Chat History","⌘F",enabled:!busy){assistantShortcut(102)},
+     .divider,MenuItem("Close","⌘W"){closePage("assistant")}]
+}
+func assistantMenu()->[MenuItem] {
+    let b=chat.active.buffer,edit=chat.selected==nil
+    var items=[
+        MenuItem("Undo","⌘Z",enabled:edit && b.canUndo){assistantShortcut(122)},
+        MenuItem("Redo","⇧⌘Z",enabled:edit && b.canRedo){assistantShortcut(121)},.divider,
+        MenuItem("Cut","⌘X",enabled:edit && !b.selection.isEmpty){assistantShortcut(120)},
+        MenuItem("Copy","⌘C",enabled:!b.selection.isEmpty || !edit || (!browsingChats && chat.reply != nil)){assistantShortcut(99)},
+        MenuItem("Paste","⌘V",enabled:!pasteboard.isEmpty){assistantShortcut(118)},
+        MenuItem("Select All","⌘A",enabled:!b.chars.isEmpty){assistantShortcut(97)}]
+    if !browsingChats {items += [.divider,MenuItem("Copy Chat",enabled:!chat.messages.isEmpty && !busy){copyChat()},MenuItem("Chat History","⌘F",enabled:!busy){browse()}]}
+    return items+[.divider,clipboardItem,symbolsItem]
+}
+@discardableResult func assistantShortcut(_ key:Int32)->Bool {
+    let view=chat.active
+    switch key {
+    case 110:newConversation()
+    case 102:if browsingChats {chat.search.edit("Select All")} else {browse()}
+    case 97:view.edit("Select All")
+    case 99:
+        if !view.buffer.selection.isEmpty {view.edit("Copy")}
+        else if let chosen=chat.selected {pasteboard=chosen.saved}
+        else if !browsingChats,let last=chat.reply {pasteboard=last.text}
+    case 118:
+        chat.focus()
+        if browsingChats {
+            chat.search.insert(String(pasteboard.map{$0.isNewline ? " ":$0}));chat.search.reveal=true
+        } else {chat.draft.edit("Paste")}
+    case 120,121,122:
+        if chat.selected==nil {view.edit(key==120 ? "Cut":key==121 || shift_pressed() != 0 ? "Redo":"Undo")}
+    default:return false
+    }
+    dirty();return true
 }
 func assistantKey(_ key:Int32,_ code:Int32) {
     switch key {
-    case 0xff08:if !draft.isEmpty {draft.removeLast()}
-    case 0xff0d,0xff8d:if shift_pressed() != 0 {if draft.utf8.count<3500 {draft+="\n"}} else {submitChat()}
-    case 0xff52,0xff55:scrollAssistant(-3)
-    case 0xff54,0xff56:scrollAssistant(3)
+    case 0xff1b where browsingChats:if !busy {stopBrowsing()}
+    case 0xff0d,0xff8d:
+        if browsingChats {browse()} else if shift_pressed() != 0 {chat.focus();chat.draft.key(key,code)} else {submitChat()}
+    case 0xff55,0xff56:scrollAssistant(key==0xff55 ? -8:8)
     default:
-        if code>=32 && code != 127,let scalar=Unicode.Scalar(Int(code)),draft.utf8.count+scalar.utf8.count<=3500 {draft.unicodeScalars.append(scalar)}
+        // Modifier key presses arrive separately, before the shortcut that uses the selection.
+        if let view=chat.selected, (0xff50...0xff57).contains(key) {view.key(key,code)}
+        else if code>=32 || [0xff08,0xffff,0xff09,0xff1b].contains(key) || (0xff50...0xff57).contains(key) {
+            chat.focus();chat.input.key(key,code)
+        }
     }
     dirty()
 }
 func scrollAssistant(_ step:Int) {
     if overlay=="writing" {reviewOffset=max(0,min(reviewLimit,reviewOffset+step))}
-    else {chatOffset=max(0,min(chatLimit,chatOffset-step))}
+    else if browsingChats {historyOffset=max(0,min(historyLimit,historyOffset+step))}
+    else {chat.offset=max(0,min(chat.limit,chat.offset-step))}
     dirty()
 }
 
@@ -192,20 +367,24 @@ func assistantWrap(_ text:String,_ width:Int)->[String] {
     return lines
 }
 func assistantWindow(_ b:Box) {
-    gpu.icon("assistant",b.cx-46,b.y+22,23)
-    gpu.text("Nautica AI",b.cx+12,b.y+22,14,ink,true,center:true)
+    if b.w>=570 {
+        gpu.icon("assistant",b.cx-46,b.y+22,23)
+        gpu.text("Nautica AI",b.cx+12,b.y+22,14,ink,true,center:true)
+    }
+    smallButton(Box(b.x+84,b.y+9,86,26),browsingChats ? "Back":"History",enabled:!busy){if browsingChats {stopBrowsing()} else {browse()}}
     smallButton(Box(b.right-106,b.y+9,92,26),"New Chat",enabled:!busy){clearChat()}
     smallButton(Box(b.right-206,b.y+9,92,26),"Settings…"){settingsPage("ai")}
-    let body=b.child(0,44,b.w,b.h-181)
+    let body=b.child(0,44,b.w,b.h-(browsingChats ? 44:181))
     gpu.paint(body,colors.pane)
     gpu.rect(body.child(0,0,b.w,1),stroke)
     gpu.rect(body.child(0,body.h-1,b.w,1),stroke)
-    if model==0 && !showingFacts {
+    if browsingChats {historyWindow(body);return}
+    if model==0 && !showingFacts && chat.messages.isEmpty {
         gpu.icon("assistant",body.cx,body.cy-68,54)
         gpu.text("Choose how Nautica AI answers",body.cx,body.cy-16,19,ink,true,center:true)
         gpu.text("Claude, Codex, Ollama, LM Studio or your own workflow",body.cx,body.cy+14,13,muted,center:true)
         smallButton(Box(body.cx-84,body.cy+39,168,30),"Set Up AI…",primary:true){connectAI()}
-    } else if transcript.isEmpty {
+    } else if chat.messages.isEmpty {
         gpu.icon("assistant",body.cx,body.cy-104,58)
         gpu.text("How can I help?",body.cx,body.cy-52,20,ink,true,center:true)
         gpu.text(aiFacts ? "Ask about this computer, or anything else.":"Ask a question or paste text from a Native app.",body.cx,body.cy-24,13,muted,center:true)
@@ -215,43 +394,22 @@ func assistantWindow(_ b:Box) {
             smallButton(Box(body.cx-w/2,body.cy+4+i*34,w,28),idea,enabled:!busy){askAI(idea)}
         }
     } else {
-        var lines=[(String,Bool)](),last=0
-        for (role,value) in transcript {
-            last=lines.count
-            lines.append((role,true))
-            lines+=assistantWrap(value,b.w-56).map{($0,false)}
-            lines.append(("",false))
-        }
-        let visible=max(1,(body.h-15)/19)
-        chatLimit=max(0,lines.count-visible)
-        if fromStart {fromStart=false;chatOffset=max(0,chatLimit-last)}
-        let first=max(0,chatLimit-chatOffset)
-        for i in first..<min(lines.count,first+visible) {
-            gpu.text(lines[i].0,b.x+24,body.y+18+(i-first)*19,13,lines[i].1 ? muted:ink,lines[i].1,limit:b.w-45)
-        }
-        if chatLimit>0 {
-            let h=max(22,body.h*visible/lines.count)
-            gpu.rect(Box(b.right-9,body.y+(body.h-h)*first/chatLimit,5,h),muted,3,0.6)
-        }
+        chat.display(body,earlier:earlier>0){history("open",conversation,String(earlier))}
     }
     let name=models[model].1,memory=aiRemembers ? "remembered on this computer":"not remembered"
     let other=isOnline(model) && !answeredBy.isEmpty && answeredBy != models[model].0
     let detail=other ? (answeredBy=="claude" || answeredBy=="codex" ? name+" couldn’t answer, so \(modelName(answeredBy)) did":"Claude and Codex couldn’t be reached  ·  Answered on this computer"+(rate>0 ? "  ·  \(rate) tokens/s":""))
         :isOnline(model) ? name+"  ·  "+(aiFacts ? "The question and facts go online, without account names and addresses":"The question goes online")
         :"Answered on this computer"+(rate>0 ? "  ·  \(rate) tokens/s":"")+"  ·  Conversations are "+memory
-    let status=model==0 ? "Choose a provider before sending. Your draft stays here.":busy ? (showingFacts ? "Reading the facts…":"Waiting for "+name+"…"):chatError.isEmpty ? detail:chatError
+    let hint=answererOnline ? "Sending shares recent messages with "+name+" online.":"Send includes recent messages from this chat."
+    let info=model==0 ? "Choose a provider before sending. Your draft stays here.":resuming ? hint:detail
+    let status=busy ? (historyRequest != nil ? "Loading messages…":showingFacts ? "Reading the facts…":"Waiting for "+name+"…"):chatError.isEmpty ? info:chatError
     gpu.text(gpu.fitted(status,b.w-42,12),b.x+20,body.bottom+15,12,muted)
-    let input=Box(b.x+17,b.bottom-109,b.w-34,58)
-    card(input,10,colors.pane.rgb,page=="assistant" ? tint:stroke)
-    button(input){}
-    if draft.isEmpty {gpu.text("Message Nautica AI",input.x+12,input.y+18,13,muted)}
-    else {
-        let rows=assistantWrap(draft,input.w-28)
-        for (i,line) in rows.suffix(2).enumerated() {gpu.text(line,input.x+12,input.y+18+19*i,13,ink)}
-    }
+    chat.field(Box(b.x+17,b.bottom-109,b.w-34,58),"Message Nautica AI")
     let pick=Box(b.x+18,b.bottom-40,145,27)
     smallButton(pick,models[model].1+"   ↓",enabled:!busy){popup("assistantModel",pick.x,pick.y-(modelItems().reduce(0){$0+$1.height}+10))}
-    smallButton(Box(b.right-210,pick.y,111,27),"Copy Reply",enabled:transcript.last?.0 != "You" && !transcript.isEmpty){assistantShortcut(99)}
+    smallButton(Box(b.right-284,pick.y,94,27),"Copy Chat",enabled:!busy && !chat.messages.isEmpty){copyChat()}
+    smallButton(Box(b.right-182,pick.y,84,27),"Paste",enabled:!pasteboard.isEmpty){assistantShortcut(118)}
     smallButton(Box(b.right-90,pick.y,73,27),"Send",enabled:model != 0 && !busy && !draft.isEmpty,primary:model != 0){submitChat()}
 }
 
@@ -296,5 +454,5 @@ func testProvider(_ index:Int,_ done:@escaping (String)->Void) {
 }
 func assignProvider(_ id:String) {
     if !installedModels.contains(where:{models[$0].0==id}) {prefs["installedModels"]=(prefs["installedModels"] ?? "")+","+id}
-    prefs["aiModel"]=id;conversation+=1;answeredBy="";chatError="";rate=0
+    prefs["aiModel"]=id;answeredBy="";chatError="";rate=0
 }

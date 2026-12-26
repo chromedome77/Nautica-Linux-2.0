@@ -191,8 +191,14 @@ class Store:
             db.execute("PRAGMA synchronous=NORMAL")
             db.execute("PRAGMA secure_delete=ON")
             db.execute("PRAGMA max_page_count=%d" % (LIMIT//4096))
-            if db.execute("PRAGMA user_version").fetchone()[0] == 0:
-                db.executescript("BEGIN IMMEDIATE;"+SCHEMA+"PRAGMA user_version=1; COMMIT;")
+            if db.execute("PRAGMA user_version").fetchone()[0] < 2:
+                # The assistant and the collector may both start against the same v1 file.
+                db.executescript("BEGIN IMMEDIATE;"+SCHEMA)
+                if db.execute("PRAGMA user_version").fetchone()[0] < 2:
+                    db.execute("ALTER TABLE entries ADD COLUMN thread INTEGER")
+                    db.execute("CREATE INDEX chat_thread ON entries(coalesce(thread,-id),id) WHERE kind='talk'")
+                    db.execute("PRAGMA user_version=2")
+                db.execute("COMMIT")
             yield db
         finally:
             db.close()
@@ -316,16 +322,40 @@ class Store:
         db.execute("INSERT OR REPLACE INTO meta VALUES('tidied',?)", (str(now),))
 
     # -- what people and models write ------------------------------------------------------------
-    def remember(self, kind, title, body, source, now=None):
+    def remember(self, kind, title, body, source, now=None, thread=None):
         """A note or an answer. Something that looks like a password isn't written down."""
         if kind not in ("note", "talk") or SECRET.search(title) or SECRET.search(body):
             return False
         with self.change() as db:
-            db.execute("INSERT OR IGNORE INTO entries(time,kind,title,body,source) VALUES(?,?,?,?,?)",
-                       (int(now or time.time()), kind, title[:3500], body[:12000], source[:40]))
-        return True
+            return db.execute("INSERT OR IGNORE INTO entries(time,kind,title,body,source,thread) VALUES(?,?,?,?,?,?)",
+                              (int(now or time.time()), kind, title[:3500], body[:16384], source[:40], thread or None)).rowcount==1
 
-    def forget(self, what):
+    def chats(self, term="", page=0):
+        # Entries saved before v2 have no grouping information. Give each its own stable negative ID.
+        term=term.casefold().strip()
+        with self.open() as db:
+            match=""
+            if term:
+                db.create_function("matches", 2, lambda q,a: term in q.casefold() or term in a.casefold())
+                match="HAVING max(matches(title,body))"
+            rows=db.execute(f"""WITH chats AS (
+                  SELECT coalesce(thread,-id) AS thread_id, min(id) first, max(time) latest, count(*) turns
+                  FROM entries WHERE kind='talk' GROUP BY coalesce(thread,-id)
+                  {match}
+                  ORDER BY latest DESC,first DESC LIMIT 41 OFFSET ?)
+                SELECT thread_id,latest,turns,entries.title FROM chats JOIN entries ON entries.id=chats.first
+                ORDER BY latest DESC,first DESC""", (page*40,)).fetchall()
+        return dict(chats=[dict(thread=key,time=at,count=n,title=" ".join(q.split())[:150]) for key,at,n,q in rows[:40]],
+                    more=len(rows)>40)
+
+    def turns(self, thread, before=0, limit=14):
+        with self.open() as db:
+            rows=db.execute("""SELECT id,title,body,source FROM entries WHERE kind='talk'
+                AND coalesce(thread,-id)=? AND id<=? ORDER BY id DESC LIMIT ?""",
+                (thread,before-1 if before else 2**63-1,limit+1)).fetchall()
+        return dict(turns=[dict(entry=i,question=q,answer=a,source=s) for i,q,a,s in reversed(rows[:limit])],more=len(rows)>limit)
+
+    def forget(self, what, thread=None):
         """One entry by its number, all conversations, or everything. The space is overwritten."""
         with self.change() as db:
             if what == "all":
@@ -333,6 +363,8 @@ class Store:
                     db.execute("DELETE FROM "+table)
                 # The places in the logs stay, so that what was forgotten isn't read in again.
                 db.execute("DELETE FROM meta WHERE key NOT LIKE 'cursor.%' AND key NOT IN ('place.updates','ports')")
+            elif what == "thread":
+                db.execute("DELETE FROM entries WHERE kind='talk' AND coalesce(thread,-id)=?", (thread,))
             elif what == "talks":
                 db.execute("DELETE FROM entries WHERE kind='talk'")
             else:

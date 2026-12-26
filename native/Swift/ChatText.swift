@@ -1,0 +1,112 @@
+import PacificNativeKit
+import Glibc
+
+struct ChatMessage {
+    let role:String,view:Editor
+    let updates:Bool
+    init(_ role:String,_ value:String) {
+        self.role=role;view=Editor(value)
+        let words=value.lowercased()
+        updates=words.contains("software update") || words.contains("system update") ||
+            (role=="You" && words.split(whereSeparator:{!$0.isLetter}).contains(where:{$0=="updates" || $0=="update"}))
+    }
+    var text:String {view.saved}
+}
+
+final class ChatText {
+    var draft=Editor(),search=Editor(),selected:Editor?
+    var messages=[ChatMessage]()
+    var offset=0,limit=0,fromStart=false
+    private var shown=[Editor]()
+    var input:Editor {browsingChats ? search:draft}
+    var active:Editor {selected ?? input}
+    var reply:ChatMessage? {messages.last{$0.role != "You"}}
+
+    func focus(_ view:Editor?=nil) {
+        if selected !== view {
+            if let b=selected?.buffer {b.move(b.caret)}
+            selected=view
+        }
+        if view != nil {let b=input.buffer;b.move(b.caret)}
+    }
+    func context(_ x:Int,_ y:Int) {
+        focus(browsingChats ? nil:shown.first{$0.area.has(x,y)})
+    }
+    func resetDraft(_ value:String) {
+        draft=Editor(value)
+        draft.buffer.move(value.count)
+        draft.admits={ [weak self] text in
+            guard let b=self?.draft.buffer else {return false}
+            if b.text.utf8.count-b.selected.utf8.count+text.utf8.count>3500 {
+                complain("The message would exceed 3,500 UTF-8 bytes. Try a shorter passage.")
+                return false
+            }
+            return true
+        }
+    }
+    init() {resetDraft("")}
+    private func selectable(_ view:Editor,in box:Box,editable:Bool) {
+        button(box) {
+            self.focus(editable ? nil:view)
+            view.point(pointerX,pointerY,drag:false)
+            slide={x in view.point(x,pointerY,drag:true)}
+        }
+        view.drawText(focused:editable && page=="assistant" && selected==nil,ink:ink,selected:0xffffff,mark:Color(tint))
+    }
+    func field(_ box:Box,_ hint:String) {
+        let view=input
+        card(box,9,colors.pane.rgb,page=="assistant" && selected==nil ? tint:stroke)
+        view.area=box.child(12,(box.h-(browsingChats ? 1:2)*view.rowHeight)/2,box.w-24,browsingChats ? view.rowHeight:2*view.rowHeight)
+        if view.buffer.chars.isEmpty {gpu.text(hint,view.area.x+2,view.area.y+view.rowHeight/2,13,muted)}
+        selectable(view,in:box,editable:true)
+    }
+    func display(_ body:Box,earlier:Bool,load:@escaping ()->Void) {
+        let height=17,visible=max(1,(body.h-12)/height)
+        var total=earlier ? 3:0,last=0
+        for message in messages {
+            let view=message.view
+            view.area=Box(body.x+22,0,body.w-48,0)
+            view.layout()
+            last=total
+            total+=view.rows.count+3
+        }
+        limit=max(0,total-visible)
+        if fromStart {fromStart=false;offset=max(0,limit-last)}
+        offset=min(offset,limit)
+        let first=limit-offset
+        var y=body.y+6-first*height
+        shown.removeAll(keepingCapacity:true)
+        if earlier {
+            if first<2 {smallButton(Box(body.cx-74,max(body.y+3,y+4),148,26),"Load Earlier"){load()}}
+            y+=3*height
+        }
+        for message in messages {
+            let view=message.view,top=y+height*2
+            y=top+(view.rows.count+1)*height
+            if y<=body.y || top>body.bottom {continue}
+            if top-height*2>=body.y {
+                gpu.text(message.role,view.area.x,top-17,13,muted,true,limit:body.w-(message.updates ? 262:134))
+                if message.updates {
+                    smallButton(Box(body.right-230,top-29,141,23),"Software Update…"){settingsPage("update")}
+                }
+                smallButton(Box(body.right-81,top-29,56,23),"Copy"){pasteboard=message.text}
+            }
+            let skip=max(0,(body.y+6-top)/height)
+            let start=top+skip*height
+            let count=min(view.rows.count-skip,(body.bottom-start-4)/height)
+            if count<=0 {continue}
+            view.area=Box(view.area.x,start,view.area.w,height*count)
+            view.offset=skip;view.reveal=false
+            shown.append(view)
+            selectable(view,in:view.area.child(-8,-3,view.area.w+8,view.area.h+6),editable:false)
+        }
+        if limit>0 {
+            let h=max(22,body.h*visible/total)
+            gpu.rect(Box(body.right-9,body.y+(body.h-h)*first/limit,5,h),muted,3,0.6)
+            button(Box(body.right-14,body.y,14,body.h)){
+                slide={_ in self.offset=self.limit-max(0,min(self.limit,(pointerY-body.y-h/2)*self.limit/max(1,body.h-h)))}
+                slide?(pointerX)
+            }
+        }
+    }
+}

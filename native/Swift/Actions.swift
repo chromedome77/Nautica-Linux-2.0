@@ -111,7 +111,7 @@ func shortcut(_ key:Int32)->Bool {
     if page=="preview" && pending==nil && previewShortcut(key,shift) {return true}
     if pending==nil && calculatorShortcut(key,shift) {return true}
     guard overlay.isEmpty else {return false}
-    if page=="assistant" && (key==118 || key==99 || key==110) {assistantShortcut(key);return true}
+    if page=="assistant" && assistantShortcut(key) {return true}
     if page=="recorder",recorderShortcut(key) {return true}
     if isSticky(page) {return stickyShortcut(key,shift)}
     if isEditor(page) {

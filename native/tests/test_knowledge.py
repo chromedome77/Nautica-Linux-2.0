@@ -1,4 +1,5 @@
 """The memory of Pacific AI and its page of facts, with made-up log lines. Nothing here reads the real log or asks a model."""
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -208,6 +209,73 @@ class Answers(Case):
         self.enterContext(patch.object(a, "program", side_effect=lambda name: "/x" if name=="claude" else None))
         self.enterContext(patch.object(a, "reachable", return_value={"claude","codex"}))
         return control
+
+    def test_existing_chats_and_private_notes(self):
+        with closing(sqlite3.connect(self.store.path, isolation_level=None)) as db:
+            db.executescript(k.SCHEMA+"PRAGMA user_version=1;")
+            db.execute("INSERT INTO entries VALUES(1,3,'talk','Legacy','Before upgrades','Claude')")
+        self.store.remember("note","Private","Before upgrades","you",4)
+        self.store.remember("talk","Another","Before upgrades","Claude",5)
+        self.assertEqual([c["thread"] for c in self.store.chats("UPGRADES")["chats"]],[-3,-1])
+        self.store.remember("talk","Continue","Hello","Codex",6,thread=-1)
+        self.assertEqual(self.store.chats()["chats"][0],dict(thread=-1,time=6,title="Legacy",count=2))
+        self.assertEqual([t["question"] for t in self.store.turns(-1)["turns"]],["Legacy","Continue"])
+        self.store.forget("thread",-1)
+        self.assertEqual([row[3] for row in self.store.search("upgrades")],["Private","Another"])
+        self.store.forget("talks")
+        self.assertEqual(self.store.chats()["chats"],[])
+        self.assertEqual(len(self.store.notes()),1)
+
+    def test_search_and_page_chats(self):
+        for n in range(42):
+            self.store.remember("talk","Question "+str(n),"Example","Local",NOW+n,thread=n+1)
+        for n in range(29):
+            self.store.remember("talk","Follow up "+str(n),"Straße" if n==4 else "Answer","Local",NOW+n+60,thread=42)
+        self.assertTrue(self.store.chats()["more"])
+        self.assertEqual(len(self.store.chats(page=1)["chats"]),2)
+        self.assertEqual(self.store.chats("STRASSE")["chats"],[dict(thread=42,time=NOW+88,count=30,title="Question 41")])
+        self.assertFalse(self.store.chats("%_")["chats"])
+        turns=[]
+        while True:
+            part=self.store.turns(42,turns[0]["entry"] if turns else 0)
+            turns=part["turns"]+turns
+            if not part["more"]:
+                break
+        self.assertEqual([r["question"] for r in turns],["Question 41"]+["Follow up "+str(i) for i in range(29)])
+
+    def test_history_needs_no_provider_and_only_resumes_on_send(self):
+        def local(task,session,text=""):
+            return self.ask(control,text,task=task,model="none",session=session,facts=False,keep=False)
+        thread=2**63-1
+        control=self.control()
+        with patch.object(a.ai_bridge,"complete",return_value="A draft") as model:
+            self.ask(control,"  Test\nme",session=thread,model="lmstudio",facts=False)
+            self.ask(control,"Other chat",session=99,model="lmstudio",facts=False)
+            control=self.control()
+            model.reset_mock()
+            self.assertEqual(local("history",0,"draft")["chats"][0]["count"],1)
+            self.assertEqual(local("open",thread,"0")["turns"][0]["question"],"  Test\nme")
+            self.assertFalse(control.history)
+            model.assert_not_called()
+            self.ask(control,"Continue",task="resume",session=thread,model="lmstudio",facts=False)
+            self.assertEqual([m["content"] for m in model.call_args.args[1][1:]],["  Test\nme","A draft","Continue"])
+            self.assertEqual(len(self.store.turns(thread)["turns"]),2)
+            for action,session,text in [("delete",0,""),("delete",thread,"yes"),("open",thread,"-1"),("history",-1,"")]:
+                with self.assertRaises(ValueError):
+                    local(action,session,text)
+            self.assertFalse(local("delete",thread)["error"])
+            self.assertFalse(control.history)
+            self.assertEqual([row["thread"] for row in local("history",0)["chats"]],[99])
+            self.assertTrue(self.ask(control,"Missing",task="resume",session=thread,model="lmstudio",facts=False)["error"])
+            self.assertEqual(model.call_count,1)
+
+    def test_full_reply_and_filtered_turns(self):
+        control=self.control()
+        with patch.object(a.ai_bridge,"complete",return_value="a"*16384):
+            for text,keep in (("First",True),("token: xyz",True),("Last",False)):
+                self.ask(control,text,keep=keep,model="lmstudio",facts=False)
+        turns=self.store.turns(1)["turns"]
+        self.assertEqual([r["answer"] for r in turns],["a"*16384])
 
     def test_online_gets_no_names(self):
         with patch.object(a, "ask_online", return_value="**network-address-1** is fine") as online:

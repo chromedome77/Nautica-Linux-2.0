@@ -120,7 +120,7 @@ func questionKey(_ key:Int32,_ code:Int32=0,command:Bool=false) {
         if command && (key==99 || key==120) && !held.isEmpty {pasteboard=held}
         inputSheet=form;dirty()
         if step == .accept {acceptForm()} else if step == .cancel {cancelForm()}
-    } else if key==0xff0d {reply(0)}
+    } else if key==0xff0d {reply(asked.destroys ? asked.buttons.count-1:0)}
     else if key==0xff1b || (command && key==46) {reply(asked.buttons.count-1)}
     else if key==32 && !command && asked.tick != nil,let k=facingKey {questions[k]!.ticked.toggle();dirty()}
 }
