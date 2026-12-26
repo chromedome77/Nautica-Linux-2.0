@@ -69,7 +69,7 @@ EVENTS = frozenset(BROKER_EVENTS.values()) | {
     "exception_enabled","exception_disabled","exception_started","exception_failed",
     "request_rejected","service_failed","service_timeout","invalid_reply","preferences_failed",
     "display_revert","display_revert_failed","invalid_media",
-    "extension_installed","extension_removed","extension_started","extension_failed"
+    "extension_installed","extension_removed","extension_started","extension_failed","space_changed"
 }
 
 

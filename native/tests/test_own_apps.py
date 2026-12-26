@@ -99,6 +99,7 @@ class Copies(unittest.TestCase):
             c.open(channel)
             def ask(packet):
                 rows = [r.split("\t") for r in c.handle(packet.encode(),lambda:False).splitlines()]
+                rows = [r for r in rows if r[0] != "space"]        # what each app may reach: test_spaces.py
                 self.assertTrue(all(len(r) == 8 for r in rows[1:]))
                 return rows[0][0],{r[0]:r[6] for r in rows[1:]}
             self.assertEqual({k:v for k,v in ask("list")[1].items() if v},{self.app.key:"original"})

@@ -18,6 +18,7 @@ from registry import REGISTRY, executable
 import clipboard_service
 import own_apps
 import shared_apps
+import spaces
 import variants_service
 from safety import bounded_file, audit, output
 
@@ -192,7 +193,7 @@ def needs_box(identifier, shared):
     return Path(shared.argv[0]).name in BOXED if shared else PROFILES[identifier].x11
 
 
-def command(identifier, program, runtime, home, shared=None, boxed=None):
+def command(identifier, program, runtime, home, shared=None, boxed=None, space=None):
     profile = shared or PROFILES[identifier]
     boxed = needs_box(identifier,shared) if boxed is None else boxed
     user = pwd.getpwuid(os.getuid()).pw_name
@@ -202,7 +203,10 @@ def command(identifier, program, runtime, home, shared=None, boxed=None):
     if shared:
         # The account's own bus, as in Hybrid: a browser that can't reach the saved keys would lose its sign-ins.
         start = [interpreter(),"-I","-B",str(HERE/"shared_apps.py"),"stay",shared.folder,*shared.argv]
-    if os.getenv("PACIFIC_NATIVE_SEAT")=="1":
+    if space:
+        # In its own space, with the walls that spaces.py builds. That also filters the bus.
+        args = [trusted("/usr/bin/env"),"PACIFIC_SPACE_X11="+str(int(boxed)),interpreter(),"-I","-B",str(HERE/"spaces.py"),"open",space]
+    elif os.getenv("PACIFIC_NATIVE_SEAT")=="1":
         socket = user_runtime+"/bus" if shared or profile.bus else os.environ["XDG_RUNTIME_DIR"]+"/panel-bus"
         args = [trusted("/usr/bin/env"), "DBUS_SESSION_BUS_ADDRESS=unix:path="+socket,
                 "GTK_USE_PORTAL=1","GTK_CSD=0","PACIFIC_NATIVE_PANEL=1","QT_QPA_PLATFORMTHEME=xdgdesktopportal",*start]
@@ -211,7 +215,7 @@ def command(identifier, program, runtime, home, shared=None, boxed=None):
         args = [trusted("/usr/bin/env"), "DBUS_SESSION_BUS_ADDRESS=unix:path="+user_runtime+"/bus", *start]
     else:
         args = [executable(REGISTRY["dbus"]), "--config-file="+str(HERE/"guest.conf"), "--", *start]
-    if identifier=="mpv":
+    if identifier=="mpv" and not space:
         args.append("--player-operation-mode=pseudo-gui")
     if not boxed:
         # The app's own window and nothing around it. It has the account's rights either way.
@@ -249,6 +253,9 @@ class Controller:
         self.started = {}       # when, and what starts it with X11 if it fails at once
         self.next_launch = 0
         self.mailing = None
+        self.spaces = {}        # every launcher on this computer, for spaces.py
+        self.listed = None      # the launcher folders when that list was made
+        self.failed = None      # an app that couldn't start in its space
 
     def open(self, folder):
         """The channel's folder, which Native reads."""
@@ -278,6 +285,63 @@ class Controller:
                 (self.icons/(app.key+".png")).write_bytes(bounded_file(picture,1024*1024))
             elif app.key not in self.originals:
                 self.generic.add(app.key)
+        self.list_spaces()
+
+    def list_spaces(self):
+        """Tells spaces.py which apps there are. Pacific's own launchers for some apps say less than app_service.py knows about them."""
+        found = self.launchers()
+        if found != self.listed:
+            try:
+                self.spaces, self.listed = spaces.scan(self.home), found
+            except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
+                audit("service_failed")
+                return
+        for key,name in shared_apps.NAMED.items():
+            try:
+                program = str(available(self.home,key))
+            except OSError:
+                continue
+            profile, known = PROFILES[key], self.spaces.get(name,{})
+            kinds = {"blender":["Graphics"],"mpv":["AudioVideo"],"browser":["WebBrowser"],"steam":["Game"]}.get(key,[])
+            argv = [program,*(("--player-operation-mode=pseudo-gui","--") if key=="mpv" else ())]
+            self.spaces[name] = {"file":"","uri":True,**known,"launcher":name,"name":profile.name,"argv":argv,"spot":len(argv),"folder":str(self.home),"kinds":kinds}
+        self.publish()
+
+    def publish(self):
+        user, runtime = pwd.getpwuid(os.getuid()).pw_name, "/run/user/"+str(os.getuid())
+        try:
+            env = dict(HOME=str(self.home),USER=user,LOGNAME=user,LANG="C.UTF-8",XDG_RUNTIME_DIR=os.environ["XDG_RUNTIME_DIR"],XDG_SESSION_TYPE="wayland",
+                       WAYLAND_DISPLAY=display(),PULSE_SERVER="unix:"+runtime+"/pulse/native",
+                       DBUS_SESSION_BUS_ADDRESS="unix:path="+runtime+"/bus") | shared_apps.surroundings(self.home)
+            spaces.publish(self.spaces.values(),env,self.home)
+        except (OSError,KeyError,ValueError):
+            audit("service_failed")
+
+    def launcher(self, key):
+        """The launcher of an app that Native shows. A copied app and those that only exist in Pacific have none in the list."""
+        name = self.shared[key].launcher if key in self.shared else shared_apps.NAMED.get(key)
+        return None if key in self.copied else name
+
+    def walled(self, launcher):
+        """Whether an app opens in a space of its own."""
+        app = self.spaces.get(launcher)
+        return bool(app) and spaces.level(app,self.home)!="full"
+
+    def space(self, key, level):
+        """The person's choice of what an app reaches. It counts from the app's next start."""
+        app = self.spaces[self.launcher(key)]
+        if spaces.fixed(app):
+            raise PermissionError
+        spaces.choose(self.home,app["launcher"],None if level in ("usual",spaces.usual(app,self.home)[0]) else level)
+        self.publish()
+        audit("space_changed")
+        return "spaceChanged" if key in self.children else "refresh"
+
+    def start(self, launcher, file, path, env):
+        """Opens a file, folder or link with one app: in its space, or as before."""
+        if self.walled(launcher):
+            return self.spawn([interpreter(),"-I","-B",str(HERE/"spaces.py"),"open",launcher,str(path)],env,"/")
+        return self.spawn([trusted("/usr/bin/gio"),"launch",file,str(path)] if file else [trusted("/usr/bin/gio"),"open",str(path)],env,"/")
 
     def own(self, key):
         """What Native may do with it: “original” can be copied, “both” is copied, “copy” is only here. Empty for all others."""
@@ -310,7 +374,10 @@ class Controller:
             if child.poll() is None:
                 continue
             when,again = self.started.pop(key,(0,None))
-            if child.returncode and again and time.monotonic()-when < QUICK:
+            early = child.returncode and time.monotonic()-when < QUICK
+            if early and not again and self.walled(self.launcher(key)):
+                self.failed = (self.shared.get(key) or PROFILES[key]).name
+            if early and again:
                 try:
                     self.children[key] = self.spawn(*again),folder
                     continue
@@ -445,20 +512,24 @@ class Controller:
         gio = trusted("/usr/bin/gio")
         if folder is not None:
             launcher = self.catalogue("folder",folder)
-            self.spawn([gio,"launch",launcher,str(path)],env,"/")
-            return "refresh"
-        if web:
-            self.spawn([gio,"open",path],env,"/")
+            self.start(folder.removesuffix(".desktop"),launcher,path,env)
             return "refresh"
         if app:
             chosen = next(a for a in self.openers(name) if a["id"]==app)
             if always:
                 self.openers(name,app)
-            self.spawn([gio,"launch",chosen["file"],str(path)],env,"/")
+            self.start(chosen["id"].removesuffix(".desktop"),chosen["file"],path,env)
             return "refresh"
         def ask(*words):
-            return subprocess.run([gio,*words],env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+            return subprocess.run([gio,*words],env={**env,"LC_ALL":"C.UTF-8"},cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
                                   timeout=5,check=True,text=True).stdout
+        def usual(kind):
+            """The launcher that gio itself would take, or nothing."""
+            first = ask("mime",kind).partition("\n")[0]
+            return first.rpartition(": ")[2].strip() if first.startswith("Default application for ") else ""
+        if web:
+            self.start(usual("x-scheme-handler/"+urlsplit(path).scheme).removesuffix(".desktop"),None,path,env)
+            return "refresh"
         kind = ask("info","-a","standard::content-type",str(path)).rpartition("standard::content-type: ")[2].strip()
         if not kind or kind in PROGRAMS:
             return "program" if kind else "unopened"
@@ -470,14 +541,14 @@ class Controller:
         except (OSError,ValueError,KeyError,subprocess.SubprocessError):
             choices = []   # Hybrid is optional on a standalone Native installation.
         if choices:
-            self.spawn([gio,"launch",choices[0]["file"],str(path)],env,"/")
+            self.start(choices[0]["id"].removesuffix(".desktop"),choices[0]["file"],path,env)
             return "refresh" if any(a.get("swift") or a.get("chosen") for a in choices) else "fallback\t"+kind
-        first = ask("mime",kind).partition("\n")[0]
-        if not first.startswith("Default application for "):
+        first = usual(kind)
+        if not first:
             return "unknown\t"+kind
-        if first.rpartition(": ")[2].strip() in RUNNERS:
+        if first in RUNNERS:
             return "program"
-        self.spawn([gio,"open",str(path)],env,"/")
+        self.start(first.removesuffix(".desktop"),None,path,env)
         return "fallback\t"+kind
 
     def mailer(self):
@@ -533,11 +604,12 @@ class Controller:
             if key=="citrix":
                 bundle(self.home,runtime)
                 program = runtime/PROFILES[key].program
-            args,env = command(key,program,runtime,self.home,shared)
+            space = self.launcher(key) if self.walled(self.launcher(key)) else None
+            args,env = command(key,program,runtime,self.home,shared,space=space)
             if stopped():
                 raise PermissionError
             self.children[key] = self.spawn(args,env,runtime),folder
-            again = None if needs_box(key,shared) else (*command(key,program,runtime,self.home,shared,True),runtime)
+            again = None if needs_box(key,shared) else (*command(key,program,runtime,self.home,shared,True,space),runtime)
             self.started[key] = time.monotonic(),again
             fill_screen(shared or PROFILES[key],env)
             audit("exception_started")
@@ -563,6 +635,12 @@ class Controller:
             row = (key,app.name,"yes","Hybrid Swift" if app.native else "Hybrid",
                    str(int(key in self.children)),str(int(app.tool)),self.own(key),source.words)
             rows.append("\t".join((*row,source.icon_name) if key in self.generic else row))
+        chosen = spaces.choices(self.home)
+        for key in (*PROFILES,*self.shared):
+            app = self.spaces.get(self.launcher(key))
+            if app:
+                usual,why = spaces.usual(app,self.home)
+                rows.append("\t".join(("space",key,spaces.level(app,self.home,chosen),usual,why,str(int(spaces.fixed(app))))))
         return "\n".join(rows)+"\n"
 
     def handle(self, packet, stopped):
@@ -574,6 +652,9 @@ class Controller:
             if self.seen and (now := self.launchers())!=self.seen and time.time_ns()-max(now)>2*10**9:
                 self.look(icons=True)
                 changed = True
+            if self.failed:
+                name,self.failed = self.failed,None
+                return self.status("walled\t"+name)
             return self.status("refresh") if changed else None
         try:
             if packet==b"list":
@@ -626,6 +707,11 @@ class Controller:
                 except (OSError,ValueError,KeyError,TypeError,StopIteration,subprocess.SubprocessError,variants_service.Problem):
                     audit("file_denied")
                     return self.status("unopened")
+            if verb=="space":
+                key,_,level = key.partition("\t")
+                if stopped():
+                    raise PermissionError
+                return self.status(self.space(key,level))
             if verb=="mail":
                 try:
                     return self.status(self.mail(key.split("\t")))

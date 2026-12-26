@@ -6,6 +6,10 @@ private struct Profile {
     let app:App,state:String,toolkit:String,running:Bool,tool:Bool,own:String
 }
 private var profiles=[Profile]()
+/// What each app from outside may reach. The host keeps it, in spaces.py.
+private struct Access {let id:String,level:Int,usual:Int,reason:String,fixed:Bool}
+private var access=[Access]()
+private let accessLevels=["closed","files","full"]
 private var requestTime=0.0
 private(set) var applicationBusy=false
 private var requestVerb=""
@@ -115,6 +119,11 @@ func receiveApplications() {
         return Profile(app:App(row[0],row[1],row[0],words:row[7],fallback:row.count==9 ? row[8]:nil),state:row[2],toolkit:row[3],running:row[4]=="1",tool:row[5]=="1",own:row[6])
     }
     profiles=rows
+    access=data.compactMap { row in
+        guard row.count==6,row[0]=="space",isException(row[1]),let level=accessLevels.firstIndex(of:row[2]),
+              let usual=accessLevels.firstIndex(of:row[3]) else {return nil}
+        return Access(id:row[1],level:level,usual:usual,reason:row[4],fixed:row[5]=="1")
+    }
     apps.removeAll{isException($0.id)}
     apps+=rows.filter{$0.state=="yes" && !quiet.contains($0.app.id)}.map{$0.app}
     if status != "error" {mailTool=data.contains{$0.count==2 && $0[0]=="mailer"}}
@@ -154,11 +163,35 @@ func receiveApplications() {
     case "error":complain("The list of apps is unavailable.")
     case "mailed":message="The email is on its way to you."
     case "unmailed":complain(data.first!.count>1 ? data.first![1]:"The email wasn’t sent.")
+    case "spaceChanged":message="This counts from the next time the app opens."
+    case "walled":complain(gpu.fitted(data.first!.count>1 ? data.first![1]:"This app",130,13)+" didn’t open. Settings → Applications can give it more access.")
     case "copied":message="Copied. You find it in Non-Native Apps."
     case "removed":message="The copy is in the Trash of your Linux account."
     case "uncopied":complain("That didn’t work. Quit the app first, and check the free space.")
     default:break
     }
+}
+/// One line for each app: its name, and what it may reach. “Everything” means that it opens without walls.
+func reachSections()->[PrefSection] {
+    let rows=access.compactMap { item in profiles.first{$0.app.id==item.id && $0.state=="yes"}.map{(item,$0.app)} }
+        .sorted{($0.0.level,$0.1.name.lowercased())<($1.0.level,$1.1.name.lowercased())}
+    if rows.isEmpty {return []}
+    return [("What Each App Can Reach",rows.map { item,app in
+        let choice=segmented("",["Downloads","My Files","Everything"],item.level,default:item.usual) {
+            if $0 != item.level && !applicationBusy {applicationRequest("space",item.id+"\t"+($0==item.usual ? "usual":accessLevels[$0]))}
+        }
+        return { r in
+            let note=item.level==2 ? item.usual==2 ? item.reason:"Your choice":""
+            if item.fixed {settingValue(r,gpu.fitted(app.name,r.w/2,14),item.reason,nil);return}
+            choice(r)
+            gpu.text(gpu.fitted(app.name,r.w-330,13),r.x+13,note.isEmpty ? r.cy:r.cy-8,13,ink)
+            if !note.isEmpty {gpu.text(gpu.fitted(note,r.w-330,11),r.x+13,r.cy+9,11,muted)}
+        }
+    })]
+}
+var accessSummary:String {
+    let count=access.filter{$0.level<2}.count
+    return count==0 ? "":"\(count) in their own space"
 }
 func exceptionSections()->[PrefSection] {
     if profiles.isEmpty {

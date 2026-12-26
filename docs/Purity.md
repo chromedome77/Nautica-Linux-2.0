@@ -126,7 +126,10 @@ Because native apps share Native's memory, **only code that we wrote ourselves m
 | Folder Non-Native Apps, by rule; nothing foreign on the desktop | built, in 0.4.0-12 |
 | Opening without a question, the apps' own icons | built, in 0.4.0-12 |
 | Walls for extensions (`pax_box.py`) and Windows apps (`windows_service.py`) | exist, are the pattern for spaces |
-| Walls for Linux and Hybrid apps | **missing: today they run with all rights of the account** |
+| Spaces for Linux apps (`spaces.py`): files, passwords, screen, bus, X11 | built. The person chooses between Downloads, My Files and Everything |
+| Spaces for Steam, programming tools, assistants, Citrix and Hybrid's apps | **missing: they run with all rights of the account** until they can ask for more while they run |
+| Permissions for the microphone, the camera, the internet and services on this computer | missing: sound and internet are open to every app, cameras to browsers and calls |
+| Pacific Browser through the system's file panel | missing: it asks Finder directly and gets plain paths, so it needs My Files |
 
 1. **Memory:** a control group for each app and the guarantee for Native. Small, breaks nothing.
 2. **Spaces** with files, screen and bus, beginning with one harmless app. Measure speed inside and outside; more than 2% slower counts as a fault.

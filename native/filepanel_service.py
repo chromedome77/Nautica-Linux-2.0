@@ -475,9 +475,12 @@ def backend(sharing,runtime):
                     context.pop_thread_default()
             worker = threading.Thread(target=run,daemon=True)
             if not dbus("NameHasOwner",V("(s)",(desktop,))):
-                env = dict(PATH="/usr/bin",LANG="C.UTF-8",HOME=str(Path.home()),XDG_RUNTIME_DIR=runtime,
+                # Links that an app opens go through here. The launchers from spaces.py come first, so they open inside the walls too.
+                walled = Path(runtime,"pacific-spaces/launchers")
+                (walled/"applications").mkdir(mode=0o700,parents=True,exist_ok=True)
+                env = dict(PATH="/usr/bin",LANG="C.UTF-8",HOME=str(Path.home()),XDG_RUNTIME_DIR=runtime,XDG_DATA_HOME=str(walled),
                            XDG_CURRENT_DESKTOP="PacificNative",XDG_SESSION_TYPE="wayland",
-                           XDG_DATA_DIRS=NATIVE["XDG_DATA_DIRS"],DBUS_SESSION_BUS_ADDRESS=address)
+                           XDG_DATA_DIRS=str(Path.home()/".local/share")+":"+NATIVE["XDG_DATA_DIRS"],DBUS_SESSION_BUS_ADDRESS=address)
                 frontend = subprocess.Popen(["/usr/lib/xdg-desktop-portal"],env=env,stdin=subprocess.DEVNULL)
             # Fixed exception profiles previously had a private bus. Preserve that boundary.
             rules = [f"--call={desktop}=org.freedesktop.portal.FileChooser.*@{PATH}",

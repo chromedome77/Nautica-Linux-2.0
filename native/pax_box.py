@@ -22,6 +22,8 @@ SHARE, RESERVE = 0.25, 1.0              # part of one processor core, and the se
 LIMITS = {"MemoryMax": f"{MEMORY}M", "MemorySwapMax": "0", "TasksMax": str(TASKS), "CPUWeight": "20", "OOMPolicy": "kill"}
 ALLOW, REFUSE = 0x7fff0000, 0x00050000
 EPERM, ENOSYS, EAFNOSUPPORT = 1, 38, 97
+I386 = 0x40000003
+NAMESPACES = ("unshare", "setns", "mount", "umount2", "pivot_root", "chroot", "move_mount", "open_tree", "fsopen", "fsconfig", "fsmount", "fspick", "mount_setattr")
 REFUSED = """acct add_key adjtimex bpf chroot clock_adjtime clock_settime delete_module fanotify_init finit_module fsconfig fsmount
  fsopen fspick init_module io_uring_enter io_uring_register io_uring_setup ioperm iopl ioprio_set kcmp kexec_file_load kexec_load
  keyctl lookup_dcookie mbind migrate_pages modify_ldt mount mount_setattr move_mount move_pages name_to_handle_at
@@ -32,8 +34,9 @@ START = ("import sys,runpy; sys.path[:0]=['/pacific','/extension']; sys.argv=['/
          "runpy.run_path(sys.argv[0],run_name='__main__')")
 
 
-def seccomp():
-    """The filter as an open file for bubblewrap. Calls of other architectures end the process, which is libseccomp's default."""
+def build(refused, *, namespaces=False, both=False):
+    """The filter as an open file for bubblewrap: calls with the error that each gives. Calls of other architectures end the process, which
+    is libseccomp's default. “both” also takes programs for 32 bits, and “namespaces” lets a browser build its own inner sandbox."""
     lib = ctypes.CDLL("libseccomp.so.2", use_errno=True)
     class Test(ctypes.Structure):
         _fields_ = [("arg", ctypes.c_uint), ("op", ctypes.c_int), ("a", ctypes.c_uint64), ("b", ctypes.c_uint64)]
@@ -50,12 +53,16 @@ def seccomp():
         if lib.seccomp_rule_add_array(made, REFUSE|error, number, len(tests), (Test*len(tests))(*tests) if tests else None) < 0:
             raise OSError("No system call filter: "+name)
     try:
-        for name in REFUSED:
-            rule(name, EPERM)
-        rule("clone3", ENOSYS)          # its flags can't be read here, so programs fall back to the older call
-        for flag in (0x80, 0x20000, 0x2000000, 0x4000000, 0x8000000, 0x10000000, 0x20000000, 0x40000000):
-            rule("clone", EPERM, Test(0, 7, flag, flag))        # no new namespaces
-        rule("socket", EAFNOSUPPORT)    # no sockets at all; the one to Pacific is open already
+        if both and os.uname().machine == "x86_64" and lib.seccomp_arch_add(ctypes.c_void_p(made), ctypes.c_uint32(I386)) < 0:
+            raise OSError("No system call filter for 32 bits")
+        if not namespaces:
+            refused = dict.fromkeys(NAMESPACES, EPERM) | dict(refused)
+        for name, error in dict(refused).items():
+            rule(name, error)
+        if not namespaces:
+            rule("clone3", ENOSYS)      # its flags can't be read here, so programs fall back to the older call
+            for flag in (0x80, 0x20000, 0x2000000, 0x4000000, 0x8000000, 0x10000000, 0x20000000, 0x40000000):
+                rule("clone", EPERM, Test(0, 7, flag, flag))        # no new namespaces
         for request in (0x5412, 0x541C):
             rule("ioctl", EPERM, Test(1, 7, 0xffffffff, request))       # typing into a terminal
         out = os.memfd_create("extension-filter", os.MFD_CLOEXEC)
@@ -66,6 +73,11 @@ def seccomp():
         return out
     finally:
         lib.seccomp_release(made)
+
+
+def seccomp():
+    """For an extension: also no sockets at all. The one to Pacific is open already."""
+    return build(dict.fromkeys(REFUSED, EPERM) | {"socket": EAFNOSUPPORT})
 
 
 _python = None

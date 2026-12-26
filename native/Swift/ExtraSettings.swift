@@ -126,7 +126,7 @@ private func extraSections()->[PrefSection] {
         return [("",[prefAction("Steam and other exceptions","Applications…"){settingsPage("apps")}]),("Rendering",[readout("Graphics",String(cString:graphics_card())),readout("Desktop renderer","OpenGL ES · EGL")])]+hostSections()
     case "privacy":
         return audioPrivacy()+hostSections()+[("",[readout("Firewall",""){settingsPage("firewall")},prefSwitch("Show recent files in Finder and Spotlight",!on("hideRecents"),default:true){toggle("hideRecents")},
-                     readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}])]
+                     readout("What Each App Can Reach",accessSummary){settingsPage("apps")}])]
     case "users":
         return hostSections()+[("Sign In",[readout("Session","Nautica OS Native"),readout("Login Items",""){settingsPage("login")},readout("Account changes","Host administrator")])]
     case "keyboard":
@@ -152,7 +152,7 @@ private func extraSections()->[PrefSection] {
         return [("Open at Login",rows),("Background Items",[readout("External autostart","Blocked")])]
     case "defaults":return defaultAppSections()
     case "apps":
-        return [("",[readout("Default Apps",""){settingsPage("defaults")}])]+exceptionSections()+[
+        return [("",[readout("Default Apps",""){settingsPage("defaults")}])]+reachSections()+exceptionSections()+[
                 ("More",[prefAction("Applications","Open in Finder"){navigate("Applications")}])]
     case "extensions":
         return extensionSections()+[("Menu Bar Modules",moduleRows()+[prefAction("Built-in widgets","Widget Gallery…"){showGallery(.display)}])]
@@ -196,7 +196,7 @@ private let descriptions=[
     "games":"Check the graphics driver and installed gaming tools.","privacy":"Control recent files and review app access.","ai":"Ask about this computer, its security and its programs.","windows":"Programs for Windows, each in a sealed folder of its own.",
     "users":"Review local accounts and manage your login items.","keyboard":"Adjust how keys repeat in Nautica OS Native.",
     "mouse":"Change clicking and scrolling in Nautica OS Native.","update":"Updates install themselves and are used after the next login.",
-    "login":"Select Native apps to open when this session starts.","apps":"Allow an app once. Each launch asks for confirmation.",
+    "login":"Select Native apps to open when this session starts.","apps":"Choose what each app from outside can reach.",
     "extensions":"Small helpers for the menu bar. Each one runs in a protected area of its own.","datetime":"Review the system clock and customize its display.",
     "sharing":"Finder shows the folders of Pacific-Hybrid like those of another computer.","language":"Choose calendar and measurement formats.","energy":"Manage power use and choose when the screen locks."
 ]

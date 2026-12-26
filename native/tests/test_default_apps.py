@@ -125,7 +125,7 @@ class Defaults(unittest.TestCase):
         image.write_bytes(b"\x89PNG\r\n\x1a\n")
         self.assertIn("opener\tother.desktop\tother\t1",self.ask("apps Documents/image.PNG"))
         self.assertEqual(self.ask("file Documents/image.PNG")[0],"refresh")
-        self.assertEqual(self.spawn.call_args.args[0][2],str(self.apps/"other.desktop"))
+        self.assertEqual(self.spawn.call_args.args[0][-3:],["open","other",str(image)])     # in the app's own space
         self.assertIn("associated\tDocuments/image.PNG",self.ask("always viewer.desktop\tDocuments/image.PNG"))
         self.assertIn("association\tpng\tviewer.desktop\tviewer",self.ask("defaults"))
         self.assertIn(row,self.ask("default .png\tother.desktop"))
