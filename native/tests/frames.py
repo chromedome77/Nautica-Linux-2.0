@@ -236,12 +236,15 @@ def run(stack, seat):
         desktop("key",keys="enter")
         desktop("wait",seconds=2)
         before=snap("terminal")
-        desktop("drag",x=410,y=255,to_x=485,to_y=255,seconds=.22)
+        # The work area and centered terminal move with the Dock.
+        x,y=lights(before)
+        row_y=y+30
+        desktop("drag",x=x,y=row_y,to_x=x+75,to_y=row_y,seconds=.22)
         selected=snap("selected")
-        assert selected.getpixel((421,249))!=before.getpixel((421,249))
+        assert selected.getpixel((x+11,row_y-6))!=before.getpixel((x+11,row_y-6))
         assert selected.getpixel((370,320))==before.getpixel((370,320))
         for row,name in enumerate(("opened","raw","markdown")):
-            desktop("click",x=430,y=255+16*row)
+            desktop("click",x=x+20,y=row_y+16*row)
             desktop("wait",seconds=3,quiet=.5)
             opened=snap(name)
             assert opened.getpixel((370,320))==(0,0,0), (name,opened.getpixel((370,320)))
