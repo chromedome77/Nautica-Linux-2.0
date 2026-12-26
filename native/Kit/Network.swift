@@ -23,6 +23,16 @@ public struct NetworkService {
     public var tunnel:Bool {["VPN","WireGuard","Tunnel"].contains(kind)}
     public var profile:Bool {!id.hasPrefix("device:")}
     public var icon:String {wireless ? "wifi":tunnel ? "lock":"wired"}
+    public var linkSpeed:String {
+        if !self["linkSpeed"].isEmpty {return self["linkSpeed"]}
+        return (Int(self["speed"]) ?? 0)>0 ? self["speed"]+" Mb/s":""
+    }
+    public var wifiDetails:[(String,String)] {
+        guard wireless,connected else {return []}
+        let address=self[self["active4"].isEmpty ? "active6":"active4"].split(separator:"/").first
+        return [("IP address",address.map(String.init) ?? ""),("Channel",self["channel"]),("Band",self["band"]),
+                ("Security",self["security"]),("Connection speed",linkSpeed)].filter{!$0.1.isEmpty}
+    }
 }
 public struct AccessPoint {
     public let id,name,security:String
@@ -34,13 +44,15 @@ public struct NetworkReport {
     public let token,radio,message:String
     public let managed:Bool
     public private(set) var services=[NetworkService](),nearby=[AccessPoint]()
-    /// The strongest access point of each name.
-    private var air=[String:AccessPoint]()
-    public func signal(_ service:NetworkService)->AccessPoint? {air[service["ssid"]]}
+    private var air=[String:AccessPoint](),points=[String:AccessPoint]()
+    public func signal(_ service:NetworkService)->AccessPoint? {
+        if service.connected {return points[service["activeAP"]]}
+        return air[service["ssid"]]
+    }
     public var wifi:NetworkService? {services.first{$0.wireless && $0.connected}}
     public var saved:[NetworkService] {services.filter{$0.wireless && $0.profile}.sorted{($0.name.lowercased(),$0.id)<($1.name.lowercased(),$1.id)}}
     /// Saved networks that are in range, as on a Mac. The others are under Advanced.
-    public var known:[NetworkService] {saved.filter{$0.connected || $0["state"]=="Connecting" || signal($0) != nil}}
+    public var known:[NetworkService] {services.filter{$0.wireless && $0.profile && ($0.connected || $0["state"]=="Connecting" || signal($0) != nil)}}
     public init?(_ rows:[[String]]) {
         guard let first=rows.first,first.count==5,first[0]=="status",first[1].count==24 else {return nil}
         token=first[1];radio=first[2];managed=first[3]=="1";message=first[4]
@@ -50,13 +62,15 @@ public struct NetworkReport {
             case "service" where r.count==4:services.append(NetworkService(r[1],r[2],r[3]))
             case "value" where r.count==3 && !services.isEmpty:services[services.count-1].values[r[1]]=r[2]
             case "access" where r.count==5:
-                let ap=AccessPoint(id:r[1],name:r[2],security:r[3],strength:Int(r[4]) ?? 0)
+                guard let strength=Int(r[4]),(0...100).contains(strength) else {continue}
+                let ap=AccessPoint(id:r[1],name:r[2],security:r[3],strength:strength)
+                points[ap.id]=ap
                 let key=ap.name+"\t"+ap.security
                 if ap.strength>(found[key]?.strength ?? -1) {found[key]=ap}
             default:return nil
             }
         }
-        services.sort{$0.connected != $1.connected ? $0.connected:$0.name.lowercased()<$1.name.lowercased()}
+        services.sort{$0.connected != $1.connected ? $0.connected:($0.name.lowercased(),$0.id)<($1.name.lowercased(),$1.id)}
         air=found.values.reduce(into:[:]) {if $1.strength>($0[$1.name]?.strength ?? -1) {$0[$1.name]=$1}}
         nearby=found.values.filter { ap in !services.contains{$0["ssid"]==ap.name} }.sorted{($0.name.lowercased(),$0.id)<($1.name.lowercased(),$1.id)}
     }

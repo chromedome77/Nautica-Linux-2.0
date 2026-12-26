@@ -28,6 +28,7 @@ func openWidget(_ widget:Widget,_ x:Int) {
         let same=activeWidget==widget
         if overlay=="widget" && !same {overlay=""}
         activeWidget=widget
+        if widget == .wifi {prepareWifiMenu()}
         popup("widget",x,Metric.barHeight+2)
     }
 }

@@ -48,6 +48,9 @@ class Network:
     managed: bool = True
     notice: str = ""
     adapter: str = ""
+    # The rate and access point can change between reading and saving a profile.
+    # Keep them out of the profile comparison in action().
+    links: dict = field(default_factory=dict)
 
     def encode(self, token, message):
         yield ("status", token, self.radio, int(self.managed), message or self.notice)
@@ -56,6 +59,8 @@ class Network:
             for key, value in service.items():
                 if key not in ("name", "kind") and value:
                     yield ("value", key, value)
+            for key, value in self.links.get(service.get("device"), {}).items():
+                yield ("value", key, value)
         for path, ap in self.nearby.items():
             yield ("access", path, ap["name"], ap["security"], ap["strength"])
 
@@ -206,6 +211,29 @@ def profile(settings):
     return m
 
 
+def wifi_link(wireless, point):
+    link = {}
+    rate = int(wireless.get("Bitrate") or 0)
+    if rate > 0:
+        link["linkSpeed"] = f"{rate / 1000:g} Mb/s"
+    if point:
+        link["activeAP"] = str(wireless["ActiveAccessPoint"])
+        link["security"] = point["security"]
+        mhz = point.get("frequency", 0)
+        if mhz == 2484:
+            link.update(band="2.4 GHz", channel=14)
+        elif mhz == 5935:
+            link.update(band="6 GHz", channel=2)
+        else:
+            for band, base, step, low, high in (("2.4",2407,5,2412,2472), ("5",4000,5,4910,4980),
+                                                ("5",5000,5,5005,5895), ("6",5950,5,5955,7115),
+                                                ("60",56160,2160,58320,69120)):
+                if low <= mhz <= high and (mhz-base) % step == 0:
+                    link.update(band=band+" GHz", channel=(mhz-base)//step)
+                    break
+    return link
+
+
 class Manager:
     """Read only the fields used in Settings. Passwords are never requested."""
     def __init__(self):
@@ -274,11 +302,19 @@ class Manager:
                 state.radio = ("blocked" if not base.get("WirelessHardwareEnabled") else
                                "on" if base.get("WirelessEnabled") else "off")
                 if state.radio == "on":
-                    self.access_points(path, state)
+                    wireless = self.properties(path, ".Device.Wireless")
+                    self.access_points(path, state, wireless)
+                    if service["state"] == "Connected":
+                        point = state.nearby.get(str(wireless.get("ActiveAccessPoint")))
+                        state.links[device] = wifi_link(wireless, point)
         return state
 
-    def access_points(self, device, state):
-        for path in self.properties(device, ".Device.Wireless").get("AccessPoints", ())[:96]:
+    def access_points(self, device, state, wireless):
+        active = wireless.get("ActiveAccessPoint", "/")
+        paths = list(wireless.get("AccessPoints", ())[:96])
+        if active != "/" and active not in paths:
+            paths.insert(0, active)
+        for path in paths:
             try:
                 ap = self.properties(path, ".AccessPoint")
                 name = bytes(ap["Ssid"]).decode("utf8")
@@ -287,7 +323,7 @@ class Manager:
                 flags = ap["RsnFlags"] | ap["WpaFlags"]
                 security = ("WPA2/WPA3" if flags & 0x500 == 0x500 else "WPA2" if flags & 0x100 else "WPA3" if flags & 0x400 else
                             "Secured" if flags or ap["Flags"] & 1 else "Open")
-                state.nearby[str(path)] = dict(name=name, security=security, strength=int(ap["Strength"]),
+                state.nearby[str(path)] = dict(name=name, security=security, strength=int(ap["Strength"]), frequency=int(ap.get("Frequency", 0)),
                                                device=str(device), bssid=str(ap["HwAddress"]))
             except (dbus.DBusException, UnicodeError, KeyError):
                 continue

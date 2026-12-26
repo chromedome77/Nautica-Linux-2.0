@@ -28,8 +28,14 @@ func networkWake(_ seconds:Double) {
 /// Keeps the menu bar's symbol right, and what is on the screen fresh. Sheets are left alone, because they show one state.
 func networkTick() {
     let now=frame_time(),pace=wifiShown ? 3.0:30.0
-    if looking && now-looked>65 {looking=false}
-    guard !networkBusy,!looking,overlay != "networkSheet" else {return}
+    if looking || networkBusy {
+        let remaining=(looking ? looked:started)+65-now
+        if remaining>0 {networkWake(remaining);return}
+        looking=false;networkBusy=false;queued=nil;network=nil
+        networkFault="No response from NetworkManager."
+        _=wifiAnswered(networkFault)
+    }
+    guard overlay != "networkSheet" else {return}
     if looked<0 || now-looked>=pace {
         let scan=wifiShown && now-scanned>15
         looked=now
@@ -46,6 +52,10 @@ func request(_ fields:[String]=[]) {
     let packet=fields.isEmpty ? "refresh":([network?.token ?? ""]+fields).joined(separator:"\t")
     networkBusy=sendSetting("network",packet)
     networkFault=networkBusy ? "":"Network service unavailable."
+    if !networkBusy {
+        _=wifiAnswered(networkFault)
+        postNotice("Network",networkFault,"settings:network")
+    }
 }
 func receiveNetwork() {
     let quiet=looking
@@ -174,7 +184,6 @@ private func networkGroups(_ data:NetworkReport?)->[ListGroup] {
     return [services,security,virtual,saved]
 }
 func networkPane(_ b:Box) {
-    if networkBusy && frame_time()-started>65 {networkBusy=false;networkFault="No response from NetworkManager."}
     let groups=networkGroups(network).filter{!$0.entries.isEmpty}
     var required=pane=="wifi" ? 0:44
     for group in groups {
@@ -351,9 +360,13 @@ private struct EditorRows {
         switch section {
         case "Wi-Fi":
             group(1);toggleRow("auto",false,"Automatically join this network")
-            group(1);value("Wi-Fi address",source["mac"],false)
-            group(2);value("IP address",source["active4"].split(separator:"/").first.map(String.init) ?? "",false)
-            value("Router",source["gateway4"])
+            let link=source.wifiDetails
+            if !link.isEmpty {
+                group(link.count)
+                for (i,pair) in link.enumerated() {value(pair.0,pair.1,i>0)}
+            }
+            group(2);value("Router",source[source["active4"].isEmpty ? "gateway6":"gateway4"],false)
+            value("Wi-Fi address",source["mac"])
         case "TCP/IP":tcp()
         case "DNS":
             group(3);edit("dns4","From the network",false);toggleRow("override4");edit("domains","example.org")
@@ -379,7 +392,7 @@ private struct EditorRows {
         default:
             group(5);value("Interface",source["device"].isEmpty ? source["binding"]:source["device"],false);value("Connection",source["bus"].isEmpty ? source.kind:source["bus"])
             value("MAC address",source["mac"])
-            value("Speed",source["speed"].isEmpty ? "":source["speed"]+" Mb/s")
+            value("Speed",source.linkSpeed)
             value("Duplex",source["duplex"])
             group(source.wireless ? 2:3)
             if ["Ethernet","Wi-Fi"].contains(source.kind) && editable {edit("mtu","0 for automatic",false)}

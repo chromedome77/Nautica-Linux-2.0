@@ -19,16 +19,18 @@ class Samples(n.Controller):
     def __init__(self):
         super().__init__()
         self.state = n.Network(radio="on", adapter="/wifi",
-                               services={HOME: known("Pacific Home"), CAFE: known("Harbor Café", False), AWAY: known("Summer House")})
+                               services={HOME: known("Pacific Home"), CAFE: known("Studio Network"), AWAY: known("Summer House")})
         self.air = {}
         for i, (name, security, strength) in enumerate((
-                ("Pacific Home", "WPA3", 88), ("Harbor Café", "Open", 45), ("Studio", "WPA3", 90), ("Lagoon Guest", "Open", 61),
+                ("Pacific Home", "WPA3", 88), ("Studio Network", "WPA2/WPA3", 45), ("Harbor Café", "Open", 90), ("Lagoon Guest", "Open", 61),
                 ("Old Router", "WPA2", 35), ("Upstairs", "WPA2/WPA3", 20), ("Office", "Secured", 72), ("Bakery", "WPA3", 28),
                 ("A network with quite a long name", "WPA3", 50), ("Zebra", "WPA3", 70))):
-            self.air[f"/ap{i}"] = dict(name=name, security=security, strength=strength, device="/wifi", bssid=str(i))
+            self.air[f"/ap{i}"] = dict(name=name, security=security, strength=strength, device="/wifi", bssid=str(i),
+                                       frequency=5180 if i == 0 else 2437)
         self.connect(HOME)
 
     def connect(self, uid):
+        self.state.links.clear()
         for key, service in self.state.services.items():
             for field in ("device", "mac", "active4", "gateway4", "given4"):
                 service.pop(field, None)
@@ -36,6 +38,10 @@ class Samples(n.Controller):
             if key == uid:
                 service.update(state="Connected", device="wlan0", mac="02:00:00:00:00:10", active4="192.0.2.24/24",
                                gateway4="192.0.2.1", given4="192.0.2.1")
+                for path, point in self.air.items():
+                    if point["name"] == service["ssid"]:
+                        self.state.links["wlan0"] = n.wifi_link({"ActiveAccessPoint":path, "Bitrate":866700 if uid==HOME else 144000},point)
+                        break
 
     def handle(self, packet, stopped=lambda: False):
         self.state.nearby = self.air if self.state.radio == "on" else {}

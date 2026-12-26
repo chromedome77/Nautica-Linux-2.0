@@ -241,8 +241,25 @@ let networkHeader=["status",token,"on","1",""]
 let network=NetworkReport([networkHeader,["service","42","USB-C","Ethernet"],["value","active4","192.0.2.10/24"],["value","method4","auto"],["value","gateway4","192.0.2.1"],["access","p","Guest","Open","2"],["access","q","Guest","Open","10"]])!
 precondition(network.nearby.count==1 && network.nearby[0].id=="q")
 let radios=NetworkReport([networkHeader]+["Zoo","attic","Far"].enumerated().flatMap{i,name in [["service","\(i)",name,"Wi-Fi"],["value","ssid",name],["value","state",i==0 ? "Connected":"Disconnected"]]}+[["access","a","attic","WPA3","70"],["access","b","Studio","WPA3","40"],["access","c","bakery","Open","20"]])!
-precondition(radios.saved.map{$0.name}==["attic","Far","Zoo"] && radios.known.map{$0.name}==["attic","Zoo"] && radios.wifi?.name=="Zoo")
-precondition(radios.nearby.map{$0.name}==["bakery","Studio"] && radios.nearby.map{$0.arcs}==[1,2] && radios.signal(radios.known[0])?.arcs==3)
+precondition(radios.saved.map{$0.name}==["attic","Far","Zoo"] && radios.known.map{$0.name}==["Zoo","attic"] && radios.wifi?.name=="Zoo")
+precondition(radios.nearby.map{$0.name}==["bakery","Studio"] && radios.nearby.map{$0.arcs}==[1,2] && radios.signal(radios.known[1])?.arcs==3)
+let wireless=NetworkReport([networkHeader,
+    ["service","a","Cafe","Wi-Fi"],["value","ssid","Cafe"],
+    ["service","b","Home","Wi-Fi"],["value","ssid","Home"],["value","state","Connected"],
+    ["value","activeAP","weak"],["value","active4","192.0.2.24/24"],["value","linkSpeed","866.7 Mb/s"],
+    ["value","channel","36"],["value","band","5 GHz"],["value","security","WPA3"],
+    ["service","c","Away","Wi-Fi"],["value","ssid","Away"],
+    ["access","weak","Home","WPA3","21"],["access","strong","Home","WPA3","99"],
+    ["access","other","Cafe","Open","45"],["access","new","Park","Open","82"]])!
+precondition(wireless.known.map{$0.id}==["b","a"] && wireless.saved.count==3)
+precondition(wireless.nearby.map{$0.id}==["new"] && wireless.signal(wireless.wifi!)?.arcs==1)
+precondition(wireless.wifi!.wifiDetails.map{$0.1}==["192.0.2.24","36","5 GHz","WPA3","866.7 Mb/s"])
+precondition(wireless.known[1].wifiDetails.isEmpty)
+var ipv6Only=NetworkService("v6","IPv6","Wi-Fi")
+ipv6Only.values=["active6":"2001:db8::1/64","state":"Connected","speed":"0"]
+precondition(ipv6Only.wifiDetails.map{$0.1}==["2001:db8::1"])
+precondition(wireless.services[1].linkSpeed.isEmpty)
+print("Passed Wi-Fi ordering, connected signal, link details and missing readings.")
 var config=NetworkDraft(network.services[0])
 config.method("4","manual")
 precondition(config["mask"]=="255.255.255.0" && config["router4"]=="192.0.2.1" && config.problem==nil)

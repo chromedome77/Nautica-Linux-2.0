@@ -197,6 +197,38 @@ class Network(unittest.TestCase):
         with patch.dict(os.environ,PACIFIC_TEST="0",PACIFIC_SAMPLES="1"):
             self.assertIs(type(n.controller()),n.Controller)
 
+    def test_active_wifi_link(self):
+        m=object.__new__(n.Manager)
+        ap=dict(Ssid=b"Home",RsnFlags=0x400,WpaFlags=0,Flags=1,Strength=29,Frequency=5180,HwAddress="00")
+        data={n.ROOT:dict(ActiveConnections=["/connection"],Devices=["/device"],WirelessHardwareEnabled=True,WirelessEnabled=True),
+              "/connection":dict(Uuid=self.id,State=2),
+              "/device":dict(Interface="wifi0",DeviceType=2,ActiveConnection="/connection"),
+              "/near":dict(ap,Strength=96,Frequency=2437),"/active":ap}
+        wireless=dict(AccessPoints=["/near"],ActiveAccessPoint="/active",Bitrate=866700)
+        m.properties=lambda path,suffix="": wireless if suffix==".Device.Wireless" else data[path]
+        with patch.object(m,"obj") as obj,patch.object(n,"hardware",return_value={}):
+            obj.return_value.ListConnections.return_value=["/profile"]
+            obj.return_value.GetSettings.return_value={"connection":{"id":"Home","uuid":self.id,"type":n.WIRELESS},
+                                                      n.WIRELESS:{"ssid":b"Home"},"ipv4":{"method":"auto"},"ipv6":{"method":"auto"}}
+            state=m.read()
+        values={row[1]:row[2] for row in state.encode("token","") if row[0]=="value"}
+        self.assertEqual([values[k] for k in ("activeAP","channel","band","security","linkSpeed")],
+                         ["/active",36,"5 GHz","WPA3","866.7 Mb/s"])
+        current=copy.deepcopy(state)
+        current.links["wifi0"]["linkSpeed"]="144 Mb/s"
+        values["auto"]="no"
+        self.assertEqual(n.action(state,current,["save",self.id,*[values.get(k,"") for k in n.FIELDS]])[4:],
+                         ["connection.autoconnect","no"])
+
+    def test_wifi_channels_and_unknowns(self):
+        self.assertEqual(n.wifi_link({"Bitrate":0},None),{})
+        for freq,band,channel in [(2412,"2.4",1),(2484,"2.4",14),(5745,"5",149),(5935,"6",2),
+                                  (5955,"6",1),(6115,"6",33),(7115,"6",233),(58320,"60",1)]:
+            link=n.wifi_link({"ActiveAccessPoint":"/ap"},{"security":"Open","frequency":freq})
+            self.assertEqual((link["band"],link["channel"]),(band+" GHz",channel))
+        self.assertEqual(n.wifi_link({"ActiveAccessPoint":"/ap"},{"security":"Open","frequency":0}),
+                         {"security":"Open","activeAP":"/ap"})
+
     def test_disposable_pilot_has_no_host_writes(self):
         with patch.dict(os.environ,PACIFIC_TEST="1"),patch.object(n.subprocess,"run") as run,patch.object(n,"Manager") as manager:
             n.apply(["radio","wifi","off"])

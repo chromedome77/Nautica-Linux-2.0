@@ -1,13 +1,14 @@
 import PacificNativeKit
 import Glibc
 
-/// Wi-Fi as on macOS 15: the menu of the menu bar, the page in System Settings and the sheets over it.
-/// Measured from 512pixels' pictures of Sequoia's Wi-Fi page. Network.swift owns the state and the requests.
+/// Network.swift owns the shared state and requests for Settings, the menu bar and Control Center.
 enum WifiSheet {
     /// `network` is nil for “Other…”, where the name and the kind of security are typed too.
     case join(AccessPoint?),advanced
 }
-var wifiSheet:WifiSheet?
+var wifiSheet:WifiSheet? {
+    didSet {if wifiSheet==nil {secret="";revealed=false;rowMenu=""}}
+}
 private var name="",secret="",security="WPA3",typing="",revealed=false,choosing=false,refused=false
 private var unfolded=false,rowMenu="",menuFor="",menuAt=Box(0,0,0,0)
 /// The row that shows a spinner until the answer comes, and what was asked for.
@@ -25,11 +26,11 @@ var wifiBarSymbol:String {
     guard let n=network,n.managed else {return "bar-wifi"}
     guard wifiOn else {return "wifi-off"}
     guard let now=n.wifi else {return "wifi-0"}
-    let arcs=n.signal(now)?.arcs ?? 3
+    let arcs=n.signal(now)?.arcs ?? 0
     return arcs==3 ? "bar-wifi":"wifi-\(arcs)"
 }
 private func fan(_ point:AccessPoint?)->String {
-    guard let arcs=point?.arcs else {return "wifi"}
+    guard let arcs=point?.arcs else {return "wifi-0"}
     return arcs==3 ? "wifi":"wifi-\(arcs)"
 }
 private func spinner(_ x:Int,_ y:Int,_ size:Int=16) {
@@ -71,7 +72,7 @@ private func sendJoin() {
     attempt=(point,name,security);busy=point?.id ?? ""
     let password=security=="Open" ? "":secret
     request(point.map{["join",$0.id,password]} ?? ["hidden",name,security,password])
-    dismissNetwork();secret=""
+    dismissNetwork()
 }
 /// Takes the answer to something that was asked here. A refused password opens the same sheet again.
 func wifiAnswered(_ text:String)->Bool {
@@ -114,143 +115,208 @@ private func tail(_ r:Box,locked:Bool,_ point:AccessPoint?,_ id:String) {
     dotsButton(dots){menuFor=id;popup("wifiMore",dots.x,dots.bottom+2)}
 }
 /// A Mac shows the button only under the pointer.
-private func networkRow(_ r:Box,_ title:String,_ id:String,locked:Bool,_ point:AccessPoint?,checked:Bool,joins:(()->Void)?) {
+private func networkRow(_ r:Box,_ title:String,_ id:String,locked:Bool,_ point:AccessPoint?,saved:NetworkService?=nil,joins:(()->Void)?) {
     button(r){}
     let over=joins != nil && !networkBusy && overlay.isEmpty && r.has(pointerX,pointerY)
-    if checked {symbol("check-heavy",r.x+26,r.cy,13,ink)}
-    gpu.text(gpu.fitted(title,r.w-(over ? 224:140),13),r.x+40,r.cy,13,ink)
-    if busy==id && networkBusy {spinner(r.right-103,r.cy)}
-    else if over,let go=joins {smallButton(Box(r.right-172,r.cy-11,74,22),"Connect",go)}
+    let showAuto=saved?["edit"]=="yes" && r.w>=460
+    let edge=r.right-(showAuto ? 217:100)
+    if saved?.connected==true {symbol("check-heavy",r.x+24,r.cy,13,0x0a7aff)}
+    let textX=r.x+(saved==nil ? 15:40)
+    gpu.text(gpu.fitted(title,edge-textX-(over ? 86:10),13),textX,r.cy,13,ink)
+    if busy==id && networkBusy {spinner(edge-8,r.cy)}
+    else if over,let go=joins {smallButton(Box(edge-74,r.cy-11,74,22),"Connect",primary:network?.wifi==nil,go)}
+    if let s=saved,showAuto {
+        gpu.text("Auto-Join",r.right-202,r.cy,12,muted)
+        switchControl(r.right-100,r.cy,s["auto"]=="yes",!networkBusy){autoJoin(s)}
+    }
     tail(r,locked:locked,point,id)
 }
 func wifiGroups(_ data:NetworkReport?)->[ListGroup] {
     var main=ListGroup()
-    main.add(65) {r in
-        gpu.rect(r.child(10,12,26,26),0x1678f8,6);symbol("wifi",r.x+23,r.y+25,20,0xffffff)
-        gpu.text("Wi-Fi",r.x+47,r.y+18,13,ink)
-        for (i,line) in wrapped("Set up Wi-Fi to wirelessly connect this computer to the internet. Turn on Wi-Fi, then choose a network to join.",r.w-122,11).prefix(2).enumerated() {
-            gpu.text(line,r.x+47,r.y+34+14*i,11,muted)
-        }
-        switchControl(r.right-10,r.y+21,wifiOn,canSwitch && !networkBusy,switchWifi)
+    main.add(49) {r in
+        networkBadge("wifi",r.x+27,r.cy)
+        gpu.text("Wi-Fi",r.x+52,r.cy,14,ink,face:.medium)
+        if networkBusy {spinner(r.right-75,r.cy)}
+        switchControl(r.right-14,r.cy,wifiOn,canSwitch && !networkBusy,switchWifi)
     }
     guard let n=data,n.managed,n.radio != "absent" else {
         main.empty(networkFault.isEmpty ? data==nil ? "Looking for the Wi-Fi adapter…":data!.managed ? "This computer has no Wi-Fi adapter.":"NetworkManager is not running.":networkFault)
         return [main]
     }
     if n.radio=="blocked" {main.empty("Wi-Fi is turned off by a switch on this computer.")}
-    if let now=n.services.first(where:{$0.wireless && ["Connected","Connecting"].contains($0["state"])}),wifiOn {
-        main.add(54) {r in
-            gpu.text(gpu.fitted(now.name,r.w-190,13),r.x+10,r.y+19,13,ink)
-            networkStatus(now["state"],r.x+12,r.y+37)
-            if now["locked"]=="yes" {symbol("lock-solid",r.right-128,r.y+21,15,ink)}
-            symbol(fan(n.signal(now)),r.right-100,r.y+21,16,ink)
-            smallButton(Box(r.right-78,r.y+10,68,21),"Details…",enabled:!networkBusy && now.profile){details(now)}
-        }
-    }
     var groups=[main]
+    if let now=n.services.first(where:{$0.wireless && ["Connected","Connecting"].contains($0["state"])}),wifiOn {
+        var connected=ListGroup()
+        connected.add(67) {r in
+            let disc=Box(r.x+14,r.cy-18,36,36)
+            gpu.rect(disc,0x0a7aff,18)
+            symbol("wifi",disc.cx,disc.cy,23,0xffffff)
+            gpu.text(gpu.fitted(now.name,r.w-215,14,face:.semibold),r.x+62,r.cy-10,14,ink,face:.semibold)
+            let status=[now["state"],now["band"],now["security"]].filter{!$0.isEmpty}.joined(separator:"  ·  ")
+            networkStatus(gpu.fitted(status,r.w-230,12),r.x+63,r.cy+11,online:now.connected)
+            if now["locked"]=="yes" {symbol("lock-solid",r.right-135,r.cy,15,ink)}
+            if let ap=n.signal(now) {symbol(fan(ap),r.right-111,r.cy,17,ink)}
+            smallButton(Box(r.right-88,r.cy-12,74,24),"Details…",enabled:!networkBusy && now.profile,primary:true){details(now)}
+        }
+        groups.append(connected)
+    }
     if wifiOn {
-        if !n.known.isEmpty {
-            var known=ListGroup(n.known.count==1 ? "Known Network":"Known Networks")
-            for s in n.known {
-                known.add(40) {r in networkRow(r,s.name,s.id,locked:s["locked"]=="yes",n.signal(s),checked:s.connected,joins:s.connected ? nil:{join(s)})}
+        let saved=n.known
+        if !saved.isEmpty {
+            var known=ListGroup("Known Networks")
+            for s in saved {
+                known.add(42) {r in networkRow(r,s.name,s.id,locked:s["locked"]=="yes",n.signal(s),saved:s,joins:s.connected ? nil:{join(s)})}
             }
             groups.append(known)
         }
         var others=ListGroup("Other Networks")
         others.beside={x,y in if scanning {spinner(x,y)}}
         for point in n.nearby {
-            others.add(41) {r in networkRow(r,point.name,point.id,locked:point.security != "Open",point,checked:false,joins:{join(point)})}
+            others.add(39) {r in networkRow(r,point.name,point.id,locked:point.security != "Open",point,joins:{join(point)})}
         }
-        others.add(41) {r in smallButton(Box(r.right-78,r.cy-11,68,22),"Other…",enabled:!networkBusy){openJoin(nil)}}
+        others.add(41) {r in
+            gpu.text("Join a hidden network",r.x+15,r.cy,13,ink)
+            smallButton(Box(r.right-82,r.cy-11,68,22),"Other…",enabled:!networkBusy){openJoin(nil)}
+        }
         groups.append(others)
     }
     var foot=ListGroup()
     foot.add(41) {r in
-        gpu.text("Known networks and Wi-Fi address",r.x+10,r.cy,13,ink)
-        smallButton(Box(r.right-94,r.cy-11,84,22),"Advanced…",enabled:!networkBusy){dismissNetwork();wifiSheet = .advanced;sheetScroll=0;overlay="networkSheet"}
+        gpu.text("Saved networks and Wi-Fi address",r.x+15,r.cy,13,ink)
+        smallButton(Box(r.right-104,r.cy-11,90,22),"Advanced…",enabled:!networkBusy){dismissNetwork();wifiSheet = .advanced;sheetScroll=0;rowMenu="";overlay="networkSheet"}
     }
     return groups+[foot]
 }
 
 // MARK: The menu bar
 
+private var showLink=false,menuScroll=0
+func prepareWifiMenu() {
+    showLink=terminal_modifiers()&2 != 0
+    unfolded=false
+    menuScroll=0
+}
+
 func wifiPanel(_ left:Int,_ top:Int) {
-    let n=network,fg=dark ? 0xf6f6f8:0x19191c,w=300,row=34
-    let known=wifiOn ? n?.known ?? []:[],others=wifiOn && unfolded ? n?.nearby ?? []:[]
-    let room=max(3,(height-top-250-known.count*row)/row),shown=min(others.count,room),extra=others.count-shown
-    sheetScroll=min(max(0,extra),max(0,sheetScroll))
-    var h=42+7+28
-    if wifiOn {h+=(known.isEmpty ? 0:26+known.count*row+7)+30+(unfolded ? shown*row+row:0)+7} else if !canSwitch {h+=30}
-    let b=Box(max(6,min(left,width-w-8)),top,w,h+2)
-    shadow(b,13);gpu.frost(b,13)
-    gpu.rect(b,dark ? 0x18191d:0xf3f3f6,13,dark ? 0.68:0.65)
-    gpu.outline(b,13,dark ? 0xffffff:0,0.23)
-    button(b){}
-    var y=b.y
-    func line() {gpu.rect(Box(b.x+14,y+3,w-28,1),dark ? 0xffffff:0,0,dark ? 0.13:0.12);y+=7}
-    func hover(_ r:Box,_ go:@escaping ()->Void) {if button(r,go) {gpu.rect(r,fg,7,0.08)}}
-    func entry(_ title:String,_ id:String,_ locked:Bool,_ point:AccessPoint?,_ on:Bool,_ go:@escaping ()->Void) {
-        let r=Box(b.x+6,y,w-12,row)
-        if !networkBusy {hover(r,go)}
-        let disc=Box(r.x+8,r.cy-13,26,26)
-        gpu.rect(disc,on ? tint:fg,13,on ? 1:0.13)
-        symbol(fan(point),disc.cx,disc.cy,16,on ? 0xffffff:fg)
-        gpu.text(gpu.fitted(title,r.w-76,13),r.x+43,r.cy,13,fg)
-        if busy==id && networkBusy {spinner(r.right-17,r.cy)}
-        else if locked {symbol("lock-solid",r.right-17,r.cy,14,fg)}
-        y+=row
+    let fg=dark ? 0xf6f6f8:0x19191c,secondary=on("contrast") ? fg:dark ? 0xd2d2da:0x505059
+    let w=min(304,width-16),header=46,footer=40
+    var body=ListGroup()
+    func rule(_ x:Int,_ y:Int) {gpu.rect(Box(x+14,y,w-28,1),fg,0,0.14)}
+    func hover(_ r:Box,_ go:@escaping ()->Void) {
+        let hit=r.child(6,0,r.w-12,r.h)
+        if button(hit,go) {gpu.rect(hit,fg,7,0.08)}
     }
-    gpu.text("Wi-Fi",b.x+14,b.y+21,13,fg,face:.bold)
-    switchControl(b.right-14,b.y+21,wifiOn,canSwitch && !networkBusy,switchWifi)
-    y+=42
-    if wifiOn,let n=n {
-        line()
-        if !known.isEmpty {
-            gpu.text(known.count==1 ? "Known Network":"Known Networks",b.x+14,y+13,11,muted,face:.bold);y+=26
-            for s in known {
-                entry(s.name,s.id,s["locked"]=="yes",n.signal(s),s.connected) {
-                    // As on a Mac, a click on the network in use leaves it.
-                    if s.connected {busy=s.id;request(["down",s.id])} else {join(s)}
+    func entry(_ title:String,_ id:String,_ locked:Bool,_ point:AccessPoint?,_ active:Bool,_ go:@escaping ()->Void) {
+        body.add(35) {r in
+            let disc=Box(r.x+14,r.cy-13,26,26)
+            if !networkBusy {
+                hover(r) {
+                    if active && (terminal_modifiers()&2 != 0 || !disc.has(pointerX,pointerY)) {
+                        showLink.toggle()
+                    } else {go()}
                 }
             }
-            line()
+            gpu.rect(disc,active ? 0x0a7aff:fg,13,active ? 1:0.11)
+            symbol("wifi",disc.cx,disc.cy,17,active ? 0xffffff:fg)
+            gpu.text(gpu.fitted(title,r.w-115,13,face:active ? .semibold:.regular),r.x+49,r.cy,13,fg,face:active ? .semibold:.regular)
+            if busy==id && networkBusy {spinner(r.right-48,r.cy)}
+            else if locked {symbol("lock-solid",r.right-48,r.cy,14,fg)}
+            if let point=point {
+                for i in 0..<3 {
+                    let h=5+i*4
+                    gpu.rect(Box(r.right-33+i*6,r.cy+6-h,4,h),fg,2,i<point.arcs ? 0.88:0.18)
+                }
+            }
         }
-        let fold=Box(b.x+6,y,w-12,30)
-        hover(fold){unfolded.toggle();sheetScroll=0}
-        gpu.text("Other Networks",b.x+14,fold.cy,11,muted,face:.bold)
-        symbol(unfolded ? "down":"forward",fold.right-17,fold.cy,13,fg)
-        y+=30
+    }
+    if wifiOn,let n=network {
+        let known=n.known
+        if !known.isEmpty {
+            body.add(26) {r in gpu.text("Known Networks",r.x+14,r.cy+1,12,secondary,face:.semibold)}
+            for s in known {
+                entry(s.name,s.id,s["locked"]=="yes",n.signal(s),s.connected) {
+                    if s.connected {busy=s.id;request(["down",s.id])} else {join(s)}
+                }
+                if showLink && s.connected {
+                    let pairs=s.wifiDetails
+                    if pairs.isEmpty {
+                        body.add(24) {r in gpu.text("Connection details unavailable",r.x+49,r.cy,12,secondary)}
+                    } else {
+                        for (label,value) in pairs {
+                            let wide=gpu.measure(label,12)+gpu.measure(value,12)>w-80
+                            body.add(wide ? 38:20) {r in
+                                gpu.text(label,r.x+49,r.y+10,12,secondary)
+                                let size=wide && gpu.measure(value,12)>r.w-32 ? 10:12
+                                gpu.text(value,r.right-18-gpu.measure(value,size),r.bottom-10,size,fg)
+                            }
+                        }
+                        body.add(6){_ in}
+                    }
+                }
+            }
+            body.add(9) {r in rule(r.x,r.cy)}
+        }
+        body.add(32) {r in
+            hover(r){unfolded.toggle()}
+            gpu.text("Other Networks",r.x+14,r.cy,13,fg,face:.medium)
+            symbol(unfolded ? "down":"forward",r.right-25,r.cy,14,secondary)
+        }
         if unfolded {
-            for point in others.dropFirst(sheetScroll).prefix(shown) {
+            for point in n.nearby {
                 entry(point.name,point.id,point.security != "Open",point,false){overlay="";join(point)}
             }
-            let r=Box(b.x+6,y,w-12,row)
-            hover(r){openJoin(nil)}
-            gpu.text("Other…",r.x+43,r.cy,13,fg)
-            y+=row
+            body.add(32) {r in
+                if !networkBusy {hover(r){openJoin(nil)}}
+                gpu.text("Other…",r.x+49,r.cy,13,networkBusy ? secondary:fg)
+            }
         }
-        line()
-    } else {
-        if !canSwitch {gpu.text(n==nil && networkFault.isEmpty ? "Checking…":n?.radio=="blocked" ? "Turned off by a switch on this computer.":"No Wi-Fi adapter is available.",b.x+14,y+12,12,muted);y+=30}
-        line()
+    } else if !canSwitch {
+        let status=network==nil && networkFault.isEmpty ? "Checking…":network?.radio=="blocked" ? "Wi-Fi is blocked by a hardware switch.":network?.managed==false ? "NetworkManager is unavailable.":"No Wi-Fi adapter is available."
+        body.add(32) {r in gpu.text(status,r.x+14,r.cy,12,secondary)}
     }
-    let foot=Box(b.x+6,y,w-12,28)
+    let total=body.entries.reduce(0){$0+$1.0}
+    let visible=min(total,max(0,height-top-header-footer-10)),extra=total-visible
+    let b=Box(max(8,min(left,width-w-8)),top,w,header+visible+footer)
+    shadow(b,15);gpu.frost(b,15)
+    gpu.rect(b,dark ? 0x18191d:0xf7f7fa,15,dark ? 0.77:0.74)
+    gpu.outline(b,15,dark ? 0xffffff:0,dark ? 0.22:0.14)
+    button(b){}
+    gpu.text("Wi-Fi",b.x+14,b.y+22,14,fg,face:.semibold)
+    if networkBusy && busy.isEmpty {spinner(b.right-70,b.y+22)}
+    switchControl(b.right-14,b.y+22,wifiOn,canSwitch && !networkBusy,switchWifi)
+    let list=b.child(0,header,w,visible)
+    menuScroll=min(extra,max(0,menuScroll))
+    if visible>0 {
+        rule(b.x,list.y-2)
+        gpu.clipped(list) {
+            var y=list.y-menuScroll
+            for (h,draw) in body.entries {
+                if y>=list.bottom {break}
+                if y+h>list.y {draw(Box(list.x,y,w,h))}
+                y+=h
+            }
+        }
+        scrollIndicator(list,menuScroll,extra,inside:true){menuScroll=$0}
+    }
+    rule(b.x,list.bottom+2)
+    let foot=b.child(6,b.h-34,w-12,29)
     let over=button(foot){settingsPage("wifi")}
     if over {gpu.rect(foot,tint,7)}
     gpu.text("Wi-Fi Settings…",b.x+14,foot.cy,13,over ? 0xffffff:fg)
 }
 private var sheetScroll=0
-/// The wheel moves the open list. True when it did.
 func scrollWifi(_ step:Int)->Bool {
-    guard (overlay=="widget" && activeWidget == .wifi) || (overlay=="networkSheet" && wifiSheet != nil) else {return false}
-    sheetScroll=max(0,sheetScroll+step);dirty();return true
+    if overlay=="widget" && activeWidget == .wifi {menuScroll+=step*35}
+    else if overlay=="networkSheet",case .advanced?=wifiSheet {sheetScroll=max(0,sheetScroll+step)}
+    else {return false}
+    dirty();return true
 }
 
 // MARK: Sheets
 
 func wifiKey(_ key:Int32,_ code:Int32,_ command:Bool) {
     if key==0xff1b {
-        if !rowMenu.isEmpty {rowMenu=""} else if choosing {choosing=false} else {dismissNetwork();secret=""}
+        if !rowMenu.isEmpty {rowMenu=""} else if choosing {choosing=false} else {dismissNetwork()}
         return
     }
     guard case .join(let point)?=wifiSheet else {
@@ -270,6 +336,7 @@ func wifiKey(_ key:Int32,_ code:Int32,_ command:Bool) {
     if typing=="name" {name=text} else {secret=text}
 }
 func drawWifiSheet() {
+    button(full){dismissNetwork()}
     let area=expanded.contains("settings") || page != "settings" ? full:frames["settings"] ?? full
     if case .join(let point)?=wifiSheet {joinSheet(area,point)} else {advancedSheet(area)}
 }
@@ -317,7 +384,7 @@ private func joinSheet(_ area:Box,_ point:AccessPoint?) {
         button(Box(tick.x,tick.y-4,130,22)){revealed.toggle()}
     }
     if refused {gpu.text("Incorrect password. Try again.",b.x+20,b.bottom-31,12,0xff453a)}
-    smallButton(b.child(b.w-184,h-42,78,22),"Cancel"){dismissNetwork();secret=""}
+    smallButton(b.child(b.w-184,h-42,78,22),"Cancel"){dismissNetwork()}
     smallButton(b.child(b.w-98,h-42,78,22),"Join",enabled:joinReady,primary:true,sendJoin)
     if choosing,let f=pop {
         let m=Box(f.x,f.y-2,f.w,kinds.count*24+10)
