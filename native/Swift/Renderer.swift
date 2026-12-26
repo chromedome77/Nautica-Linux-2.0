@@ -1062,7 +1062,12 @@ extension Renderer {
             maxScroll=0
             let start=stream.count,firstHit=hits.count
             drawWithNavigation(id);windowQuestion(id,from:firstHit)
-            defer {collectPanes(id,since:start,from:24)}
+            var moving:Box?
+            defer {
+                // A fading window still owns a slot. Otherwise its raise goes to the window below it.
+                if let r=moving {paneBoxes.append(Pane(id:paneNumber(id),box:r,radius:isTiled(id) ? 0:Metric.windowRadius))}
+                else {collectPanes(id,since:start,from:24)}
+            }
             guard animate,let b=windowBox(id),b.w>0,b.h>0 else {continue}
             let zoomed=isTiled(id),old=layers[id]
             let bounds=b.vector
@@ -1086,21 +1091,24 @@ extension Renderer {
                 // Never activate a button at its invisible final position.
                 hits.removeSubrange(firstHit...)
                 let r=value.bounds
-                button(Box(Int(r.x),Int(r.y),Int(r.z),Int(r.w))){}
+                let visible=Box(Int(r.x),Int(r.y),Int(r.z),Int(r.w))
+                moving=visible
+                button(visible){}
                 dirty()
             } else {motion=nil}
             layers[id]=WindowLayer(box:b,zoomed:zoomed,items:original,dockID:appID(id),motion:motion)
         }
         drawing=""
         departing.removeAll{$0.1.motion?.sample(now).done != false}
-        for (id,layer) in departing {
+        for (_,layer) in departing {
             guard let value=layer.motion?.sample(now) else {continue}
             let start=stream.count
             stream+=layer.items
             transform(start..<stream.count,layer.box,value.bounds,value.alpha)
             if value.alpha>0.3 {
                 let r=value.bounds
-                paneBoxes.append(Pane(id:paneNumber(id),box:Box(Int(r.x),Int(r.y),Int(r.z),Int(r.w)),radius:8))
+                // A closing animation is decoration and cannot take the next raise.
+                paneBoxes.append(Pane(id:0,box:Box(Int(r.x),Int(r.y),Int(r.z),Int(r.w)),radius:8))
             }
             dirty()
         }

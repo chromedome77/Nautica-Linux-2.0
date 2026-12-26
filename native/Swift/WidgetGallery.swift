@@ -28,11 +28,11 @@ func widgetAction(_ widget:Widget) {
     case .stage:
         toggle("stage")
         if on("stage") {
-            staged=stack.filter{$0 != page}
-            stashed+=staged
+            let aside=stack.filter{$0 != page}
+            staged=Set(aside);stashed+=aside
             stack.removeAll{$0 != page}
         } else {
-            let restore=staged.filter{stashed.contains($0)}
+            let restore=stashed.filter(staged.contains)
             stack=restore+stack;stashed.removeAll{restore.contains($0)};staged=[]
         }
     case .accessibility:toggle("reduceMotion")
@@ -49,7 +49,8 @@ func widgetAction(_ widget:Widget) {
     default:settingsPage("sound")
     }
 }
-var staged=[String]()
+/// Membership only. The order of parked windows lives in stashed.
+var staged=Set<String>()
 var previewZoom=PreviewZoom.fit,panX=0,panY=0
 func choosePreview(_ widget:Widget) {
     galleryWidget=widget;previewDark=widget == .weather

@@ -2,7 +2,9 @@ import PacificNativeKit
 
 /// Hot corners, all windows side by side, and Show Desktop.
 private var corners=HotCorners()
-private var desktopAside=[String](),outsideFirst=false
+private var desktopReturn:(page:String,bar:String,outside:Int?)?
+var showingDesktop:Bool {desktopReturn != nil}
+func leaveDesktop() {desktopReturn=nil}
 private var overviewIndex = -1
 var pointerDown=false
 var overviewPlaces=[(String,Box)]()
@@ -28,34 +30,27 @@ func cornerMotion(_ x:Int,_ y:Int) {
     }
     dirty()
 }
-func isAside(_ id:String)->Bool {desktopAside.contains(id) || staged.contains(id)}
-func forgetAside(_ id:String) {desktopAside.removeAll{$0==id}}
-/// Puts every window aside, and the second time brings the same ones back.
+/// The compositor keeps the entire mixed scene under the same cover as Overview.
+/// A temporary view of the desktop must not hide, minimize or restack any client.
 func showDesktop() {
     overlay="";clearInput()
-    if stack.isEmpty && !outsideWindows.contains(where:{!$0.minimized}) {
-        let back=desktopAside.filter{stashed.contains($0)}
-        desktopAside=[]
-        if let front=back.last {
-            stashed.removeAll{back.contains($0)}
-            stack=back
-            focus(front)
+    if let old=desktopReturn {
+        leaveDesktop()
+        barApp=old.bar
+        if stack.contains(old.page) {useWindow(old.page)}
+        if let n=old.outside,outsideWindows.contains(where:{$0.number==n && !$0.minimized}) {
+            tellOutside("show",[n])
         }
-        // The one that was in front comes last, when the window server has the places of the others.
-        if outsideFirst || back.isEmpty {afterPanes{showHiddenOutside()}}
-        else if showHiddenOutside() {afterPanes{_=sendSetting("front","native;");raisePanes(back.count);dirty()}}
     } else {
-        outsideFirst=outsideFront != nil
-        desktopAside=desktopAside.filter{stashed.contains($0)}+stack
-        stashed+=stack;stack=[]
-        focus("")
-        hideOutside{_ in true}
+        guard !stack.isEmpty || outsideWindows.contains(where:{!$0.minimized}) else {dirty();return}
+        desktopReturn=(page,barApp,outsideFront?.number)
+        if outsideFront != nil {_=sendSetting("front","native;")}
+        endRename();outsideLeft();barApp="";useWindow("")
     }
     dirty()
 }
 func showOverview(_ kind:String) {
     if overlay==kind {overlay="";dirty();return}
-    if stack.isEmpty && !desktopAside.isEmpty {showDesktop()}
     if !overlay.isEmpty && !showingOverview {clearInput()}
     overviewIndex = -1;overlay=kind;dirty()
 }
@@ -65,14 +60,13 @@ func overviewWindows()->[String] {
         let front=frontID
         return (stashed+stack).filter{appID($0)==front && windowBox($0) != nil}
     }
-    return (staged.filter{stashed.contains($0)}+stack).filter{windowBox($0) != nil}
+    return (stashed.filter(staged.contains)+stack).filter{windowBox($0) != nil}
 }
 private func pick(_ id:String) {
     overlay=""
     if isOutsideTile(id) {showTile(id);return}
     overviewPicked=id
-    if id==page {dirty();return}
-    clearInput()
+    if id != page {clearInput()}
     if stack.contains(id) {focus(id)} else {openPage(id)}
     dirty()
 }

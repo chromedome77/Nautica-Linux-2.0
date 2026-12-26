@@ -7,7 +7,7 @@ func isFull(_ id:String)->Bool {fullScreen.contains(id)}
 /// The window that has the screen now.
 var fullPage:String? {isFull(page) && outsideFront==nil && !showingOverview ? page:nil}
 /// The windows that can be seen, from back to front.
-var shownStack:[String] {fullPage.map{[$0]} ?? (showingOverview ? stack:stack.filter{!isFull($0)})}
+var shownStack:[String] {showingDesktop ? []:fullPage.map{[$0]} ?? (showingOverview ? stack:stack.filter{!isFull($0)})}
 /// The bar pushes the window down a little instead of covering its title.
 var barDrop:Int {Int((barShown*Double(Metric.barHeight)).rounded())}
 var hidesDock:Bool {autoHide || fullPage != nil}
@@ -20,7 +20,7 @@ func toggleFull(_ id:String) {
 func leaveFull(_ id:String) {fullScreen.remove(id)}
 func fullScreenItem()->MenuItem {
     let outside=outsideFront
-    return MenuItem(outside==nil && isFull(page) ? "Exit Full Screen":"Enter Full Screen","⌃⌘F",enabled:outside != nil || canZoom(page)) {
+    return MenuItem((outside?.fullscreen ?? isFull(page)) ? "Exit Full Screen":"Enter Full Screen","⌃⌘F",enabled:outside != nil || canZoom(page)) {
         if let front=outside {tellOutside("full",[front.number])} else {toggleFull(page)}
     }
 }

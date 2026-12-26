@@ -87,13 +87,13 @@ class Lock(unittest.TestCase):
 
     def test_the_key_is_only_in_a_login_session(self):
         import xml.etree.ElementTree as ET
-        import session
+        import session, front_service
         made = ET.parse(session.seat_settings(self.run)/"rc.xml")
         starts = made.findall(".//action[@name='Execute']")
         self.assertEqual(starts[0].get("command"), f"/usr/bin/python3 -I {HERE}/lock_service.py lock")
-        self.assertEqual(len(starts), 18)           # the others are Spotlight's, the app switcher's, those for hiding and quitting, for logging out and for screenshots, see test_front_service.py
+        self.assertEqual(len(starts), 1+len(front_service.KEYS)+len(front_service.OTHERS))
         shared = ET.parse(HERE/"labwc/rc.xml")
-        self.assertEqual(len(made.findall(".//keybind")), len(shared.findall(".//keybind"))+12)
+        self.assertEqual(len(made.findall(".//keybind")), len(shared.findall(".//keybind"))+1+len(front_service.KEYS))
         self.assertFalse(shared.findall(".//action[@name='Execute']"))
 
     def test_times(self):

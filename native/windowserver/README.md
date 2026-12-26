@@ -9,6 +9,14 @@ labwc 0.20.3 (GPL-2.0-only) with `panes.patch`, `frames.patch` and `file-drag.pa
 - wlroots marks a surface as hidden as soon as one of the nodes that show it is. `panes_keep_drawing` corrects that; without it Native freezes after a window was minimized.
 
 
+## Focus and stacking
+
+Swift owns the order of Native windows and their keyboard target. The compositor owns the order between Native panes and other clients. Focusing a window raises it, including a sibling selected after a close or minimize. An explicit selection in Overview requests a raise even when that pane was the last Native one used. Floating notes remain above the key window.
+
+Show Desktop uses the same full-screen cover as Overview. Under the cover the compositor keeps the scene intact. No temporary application minimizations or delayed raises are needed. Stage Manager uses the order of stashed windows and tracks membership separately.
+
+Run `python3 -IB native/tests/frames.py /path/to/extracted-package /path/to/evidence --stacking` for mixed stacking, Hide, Overview and Stage Manager checks in private seats.
+
 ## Shared title bars
 
 `labwc/rc.xml` requests server decorations when the client leaves the choice open. Keep the Native surface undecorated. Respect client preferences so custom tabs and toolbars remain usable. Preserve explicit rules for the compatibility containers.

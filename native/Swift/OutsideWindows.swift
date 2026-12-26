@@ -1,10 +1,8 @@
 import PacificNativeKit
-import Glibc
-import Dispatch
 
 /// The windows of other apps, whoever started them. See front_service.py. The Dock shows their apps, and the overview the windows.
 struct OutsideWindow {
-    let number:Int,key:String,name:String,title:String,active:Bool,minimized:Bool,shot:String,w:Int,h:Int
+    let number:Int,key:String,name:String,title:String,active:Bool,minimized:Bool,fullscreen:Bool,shot:String,w:Int,h:Int
     /// The Dock's icon for it: the app from Applications, or one that only exists while the window is open.
     var owner:String {profileNamed(name) ?? "window-"+key}
 }
@@ -16,13 +14,13 @@ func hasOutside(_ id:String)->Bool {outsideWindows.contains{$0.owner==id}}
 
 func receiveOutsideWindows() {
     outsideWindows=readRows("/run/front/windows").compactMap {r in
-        guard r.count==9,let n=Int(r[0]),let w=Int(r[7]),let h=Int(r[8]),r[1].count==16,r[1].allSatisfy(\.isHexDigit),!r[6].contains("/") else {return nil}
-        return OutsideWindow(number:n,key:r[1],name:r[2],title:r[3],active:r[4]=="1",minimized:r[5]=="1",shot:r[6],w:w,h:h)
+        guard (9...10).contains(r.count),let n=Int(r[0]),let w=Int(r[7]),let h=Int(r[8]),r[1].count==16,r[1].allSatisfy(\.isHexDigit),!r[6].contains("/") else {return nil}
+        return OutsideWindow(number:n,key:r[1],name:r[2],title:r[3],active:r[4]=="1",minimized:r[5]=="1",fullscreen:r.count==10 && r[9]=="1",shot:r[6],w:w,h:h)
     }
     // Between the request and the window server's answer a window still counts as open.
     let known=Set(outsideWindows.map(\.number)),gone=Set(outsideWindows.filter(\.active).map(\.number))
     hiddenOutside=hiddenOutside.intersection(known).subtracting(gone)
-    if let now=outsideWindows.last(where:\.active) {outsideFront=now;touch(now.owner)}
+    if let now=outsideWindows.last(where:\.active) {leaveDesktop();outsideFront=now;touch(now.owner)}
     // A click on its name in the menu bar brings Native forward, but the menu is still that of the app.
     else if overlay.isEmpty && !alerting && pending==nil {outsideFront=nil}
     dirty()
@@ -67,7 +65,7 @@ private var returning=false
     _=sendSetting("front","show \((last.active ? mine.first:last)!.number);")
     dirty();return true
 }
-/// The windows that went away with ⌘H or Show Desktop. One that is on the screen again no longer counts.
+/// The windows that went away with ⌘H. One that is on the screen again no longer counts.
 private var hiddenOutside=Set<Int>()
 var outsideHidden:Bool {!hiddenOutside.isEmpty}
 /// All of them are named in one request, as the helper does one after the other.
@@ -86,12 +84,6 @@ func hideOutside(where chosen:(OutsideWindow)->Bool) {
     tellOutside("show",numbers);return !numbers.isEmpty
 }
 func closeOutside(_ id:String) {if let last=outsideWindows.last(where:{$0.owner==id}) {tellOutside("close",[last.number])}}
-private var following:(at:Double,act:()->Void)?
-/// The window server puts Native's windows in their places with the next picture, or 40 ms later at the most.
-func afterPanes(_ act:@escaping ()->Void) {
-    following=(frame_time()+0.15,act)
-    DispatchQueue.global().asyncAfter(deadline:.now()+0.16){pixels_ready()}
-}
 /// Each window is asked to close, so a program can still ask about unsaved work.
 func quitOutside(_ id:String) {tellOutside("close",outsideWindows.filter{$0.owner==id}.map(\.number))}
 
@@ -122,7 +114,6 @@ func drawOutside(_ id:String,_ b:Box) {
 }
 /// Native comes to the front for the overview, and the pictures are taken only while it is open.
 func outsideTick() {
-    if let next=following,frame_time()>=next.at {following=nil;next.act()}
     let now=overlay=="overview"
     guard now != shownThen else {return}
     shownThen=now

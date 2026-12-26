@@ -8,7 +8,12 @@ private var numbers=[String:Int](),raises=0,raised=1,said=""
 var paneBoxes=[Pane]()
 
 /// The last `count` windows were asked for, so they come in front of the windows of other apps too.
-func raisePanes(_ count:Int=1) {raises+=1;raised=count}
+func raisePanes(_ count:Int=1) {
+    raises+=1
+    // Floating notes sort above the key window and occupy the last slots.
+    let floating=stack.lastIndex(of:page).map{stack.count-1-$0} ?? 0
+    raised=count+floating
+}
 /// 0 stands for everything above the windows.
 func paneNumber(_ window:String)->Int {
     if window.isEmpty {return 0}
@@ -19,7 +24,7 @@ func paneNumber(_ window:String)->Int {
 }
 func paneWindow(_ number:Int)->String? {numbers.first{$0.value==number}?.key}
 /// The whole screen belongs to Native while it shows all windows, Launchpad or the choice of a screenshot.
-private var whole:Bool {showingOverview || ["launcher","displayPreview"].contains(overlay) || captureCovers}
+private var whole:Bool {showingDesktop || showingOverview || ["launcher","displayPreview"].contains(overlay) || captureCovers}
 /// Called after everything was drawn. Only a change is sent.
 func sendPanes() {
     // The windows behind one that has the screen keep their places: the server takes a window that comes back for a new one and

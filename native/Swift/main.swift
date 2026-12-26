@@ -227,17 +227,22 @@ func focus(_ id:String) {
     endRename();outsideLeft()
     appFocused(id)
     stack.removeAll{$0==id}; stashed.removeAll{$0==id}
-    forgetAside(id)
+    staged.remove(id)
     if !id.isEmpty {
+        leaveDesktop()
         if on("stage") {
             let keep=stack.filter{stickies[$0]?.note.floating==true || (isSticky(id) && isSticky($0))}
             let aside=stack.filter{!keep.contains($0)}
-            staged+=aside;stashed+=aside;stack=keep
+            staged.formUnion(aside);stashed+=aside;stack=keep
         }
         stack.append(id)
         raiseFloating()
-        raisePanes()
     }
+    useWindow(id)
+    if !id.isEmpty {raisePanes()}
+}
+/// Restore a key target without changing the scene order, e.g. on leaving Show Desktop.
+func useWindow(_ id:String) {
     // The desktop and Finder never share what is chosen.
     if isFinder(id) {showFinder(id)}
     if (id.isEmpty || isFinder(id)) && id != selectionHome {selectionHome=id;selectedItem=""}
@@ -287,7 +292,7 @@ func closePage(_ id:String,_ minimize:Bool=false) {
     if minimize && isFull(id) {beep();return}        // as on a Mac, it leaves the full screen first
     leaveFull(id)
     if !minimize {forgetPosition(id);_=restoreTile(id);stashed.removeAll{$0==id}}
-    forgetAside(id)
+    staged.remove(id)
 
     if minimize && !stashed.contains(id) { stashed.append(id) }
     let wasFront=page==id

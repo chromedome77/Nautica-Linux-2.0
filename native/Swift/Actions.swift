@@ -4,7 +4,7 @@ var dockItems=[(Box,String)](),dockTarget="",dockHeight=0
 
 /// Minimized windows have a picture of their own in the Dock, beside the Trash. The Dock knows them as "min:" and the window.
 /// Notes come back together through their app, and windows put aside by Show Desktop or Stage Manager aren't minimized.
-func isMinimized(_ id:String)->Bool {stashed.contains(id) && !isAside(id) && !isHidden(id) && !isSticky(id)}
+func isMinimized(_ id:String)->Bool {stashed.contains(id) && !staged.contains(id) && !isHidden(id) && !isSticky(id)}
 func minimizedWindow(_ item:String)->String? {
     guard item.hasPrefix("min:") else {return nil}
     let id=String(item.dropFirst(4))
@@ -19,7 +19,7 @@ func bringForward(_ target:App) {
     let all=windowsOf(target.id),ids=all.filter{!isMinimized($0)}
     guard !isSticky(all.last ?? ""),let front=stack.last(where:ids.contains) ?? ids.last ?? all.last else {select(target);return}
     if ids.count>1 {
-        for id in ids where id != front {forgetAside(id);staged.removeAll{$0==id}}
+        staged.subtract(ids)
         stashed.removeAll(where:ids.contains)
         stack=stack.filter{!ids.contains($0)}+ids.filter{$0 != front}
     }

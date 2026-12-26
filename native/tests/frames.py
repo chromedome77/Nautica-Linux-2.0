@@ -26,7 +26,7 @@ def stop(child):
         child.wait(timeout=4)
 
 
-def run(stack, seat):
+def run(stack, seat, scenario=None):
     env = dict(HOME=str(seat), PATH="/usr/bin", LANG="C.UTF-8", XDG_RUNTIME_DIR=str(seat),
                XDG_CONFIG_HOME=str(seat), XDG_DATA_HOME=str(seat), XDG_DATA_DIRS=session.FRAME_DATA,
                WLR_BACKENDS="headless", WLR_HEADLESS_OUTPUTS="1", WLR_RENDERER="pixman", WLR_XWAYLAND="/usr/bin/false",
@@ -56,6 +56,123 @@ def run(stack, seat):
         data = subprocess.check_output(["grim","-"],env=env,timeout=5)
         (output/(name+".png")).write_bytes(data)
         return Image.open(BytesIO(data)).convert("RGB")
+
+    if scenario:
+        assert (session.HERE/"PacificNative").is_file(), "use an extracted Native package"
+        data=seat/".local/share/pacific-native"
+        data.mkdir(parents=True,mode=0o700)
+        theme={"focus":"GrayAcrylic","mixed":"Crystal","stage":"Graphite"}[scenario]
+        (data/"Preferences.txt").write_text(f"titleBarTheme\t{theme}\nstage\t{int(scenario=='stage')}\nreduceMotion\t{int(scenario!='mixed')}\n")
+        subprocess.run(["wlr-randr","--output","HEADLESS-1","--custom-mode","1280x800","--scale","1"],env=env,check=True,timeout=4)
+        env.update(XDG_CURRENT_DESKTOP="PacificNative",XDG_SESSION_TYPE="wayland")
+        shell=start(sys.executable,"-IB",session.HERE/"start.py","window","--software")
+        desk("wait",window="Pacific-Native",seconds=15)
+
+        def order():
+            return [s.split("\t")[0] if s.startswith("pane ") else s.split("\t")[-1]
+                    for s in front_service.where(seat).splitlines()[1:]]
+
+        def check(expected):
+            until=time.monotonic()+4
+            while (seen:=order())!=expected:
+                assert shell.poll() is None and time.monotonic()<until, (scenario,seen,expected)
+                time.sleep(.05)
+            print(scenario,seen,file=log)
+
+        def key(keys):
+            desk("key",keys=keys)
+            desk("wait",seconds=1,quiet=.32)
+
+        def launch(app):
+            key("super+space")
+            desk("type",text=app)
+            key("Return")
+
+        def client():
+            return next(w for w in desk("windows")["windows"] if w["title"]=="Survey")
+
+        for _ in range(160):
+            if theme in front.rules.read_text() and "native " in front_service.where(seat):
+                break
+            assert shell.poll() is None
+            time.sleep(.05)
+        else:
+            raise AssertionError("seat did not receive the selected theme")
+        desk("wait",seconds=3)
+        desk("click",x=600,y=400)
+        blank=snap(scenario+"-desktop")
+        launch("TextEdit")
+        check(["pane 1"])
+        if scenario=="focus":
+            finder="pane 3"
+            for action,other in (("w","pane 2"),("m","pane 4")):
+                desk("click",x=550,y=190)
+                key("super+n")
+                check([other,"pane 1"])
+                desk("drag",x=640,y=190,to_x=905,to_y=62,seconds=.35)
+                desk("click",x=36,y=222)
+                check([finder,other,"pane 1"])
+                desk("click",x=828,y=61)
+                check([other,finder,"pane 1"])
+                key("super+"+action)
+                check(["pane 1",finder])
+                desk("type",text="Visible")
+                snap("focus-"+action)
+                # Remove Finder before opening another document.
+                desk("click",x=270,y=141)
+                check([finder,"pane 1"])
+                key("super+w")
+                check(["pane 1"])
+        elif scenario=="stage":
+            launch("Calculator")
+            check(["pane 2"])
+            key("F3")
+            before=np.asarray(snap("stage-first"))
+            key("Escape")
+            for _ in range(2):
+                launch("TextEdit")
+                check(["pane 1"])
+                launch("Calculator")
+                check(["pane 2"])
+            key("F3")
+            again=np.asarray(snap("stage-again"))
+            # The two tiles stay in the same places. Ignore the menu bar, Dock and blinking caret.
+            delta=np.any(before[45:,90:]!=again[45:,90:],axis=2).sum()
+            assert delta<1000, delta
+        else:
+            desk("drag",x=645,y=190,to_x=441,to_y=146,seconds=.35)
+            start("foot","-o","csd.preferred=server","-T","Survey","-w","510x241","sleep","90")
+            desk("wait",window="Survey",seconds=6)
+            check(["Survey","pane 1"])
+            key("F11")
+            assert np.array_equal(np.asarray(snap("external-away"))[100:660,160:975],np.asarray(blank)[100:660,160:975])
+            key("F11")
+            check(["Survey","pane 1"])
+            assert client().get("active")
+            key("F3")
+            key("Right")
+            key("Return")
+            check(["pane 1","Survey"])
+            assert not client().get("active")
+            desk("window",window="Survey")
+            check(["Survey","pane 1"])
+            launch("Calculator")
+            mixed=["pane 2","Survey","pane 1"]
+            check(mixed)
+            key("F3")
+            key("Escape")
+            check(mixed)
+            key("F11")
+            key("F11")
+            check(mixed)
+            desk("window",window="Survey")
+            key("super+h")
+            check(["pane 2","pane 1"])
+            key("F11")
+            key("F11")
+            check(["pane 2","pane 1"])
+            assert client().get("minimized")
+        return
 
     def state(**expected):
         windows=desk("windows")["windows"]
@@ -286,9 +403,11 @@ editor.show()
 app.exec()
 """
 
-with (output/"frames.log").open("w") as log, ExitStack() as stack:
+with (output/"frames.log").open("w") as log:
     try:
-        run(stack,Path(stack.enter_context(tempfile.TemporaryDirectory())))
+        for scenario in (("focus","stage","mixed") if "--stacking" in sys.argv else (None,)):
+            with ExitStack() as attempt:
+                run(attempt,Path(attempt.enter_context(tempfile.TemporaryDirectory())),scenario)
     except Exception:
         import traceback
         traceback.print_exc(file=log)

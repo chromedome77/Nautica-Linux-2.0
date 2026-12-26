@@ -40,21 +40,13 @@ func appFocused(_ id:String) {
         stack+=back
     }
 }
-private func toFront(_ id:String) {
-    if isFinder(id) {showFinder(id)}
-    page=id
-    if let active=editors[id] {editor=active}
-    focusedSticky(id)
-    restorePosition(id)
-    touch(frontID)
-}
 /// Called by closePage() after a window has left the screen. The keys go to the next window of the same app. Without one the
 /// app stays in front, or it ends and the next app takes over.
 func windowLeft(_ app:String,wasFront:Bool,minimized:Bool) {
     let ends = !minimized && windowsOf(app).isEmpty && !staysOpen(app) && app != "files"
     if !minimized && windowsOf(app).isEmpty && staysOpen(app) && !lingering.contains(app) {lingering.append(app)}
     if wasFront {
-        if let next=stack.last(where:{appID($0)==app}) {toFront(next)}
+        if let next=stack.last(where:{appID($0)==app}) {focus(next)}
         else if ends {appOrder.removeAll{$0==app};nextApp(after:app)}
         else {barApp=app=="files" ? "":app;page=""}
     }
@@ -67,11 +59,11 @@ private func nextApp(after gone:String) {
         if let id=stack.last(where:{appID($0)==app}) {
             let ids=stack.filter{appID($0)==app}
             stack=stack.filter{!ids.contains($0)}+ids
-            toFront(id);raiseFloating();return
+            focus(id);raisePanes(ids.count);return
         }
         if app=="files" {break}
     }
-    toFront(stack.last ?? "")
+    focus(stack.last ?? "")
 }
 private func ended(_ app:String) {
     lingering.removeAll{$0==app};hiddenApps[app]=nil;appOrder.removeAll{$0==app}
@@ -110,7 +102,7 @@ func hideApp(_ app:String) {
     let front=frontID==app,ids=stack.filter{appID($0)==app}
     if !ids.isEmpty {
         stack.removeAll{ids.contains($0)};stashed+=ids
-        for id in ids {forgetAside(id)}
+        staged.subtract(ids)
         hiddenApps[app]=(hiddenApps[app] ?? []).filter{stashed.contains($0) && !ids.contains($0)}+ids
     }
     if front {nextApp(after:app)}

@@ -83,12 +83,17 @@ class Service(TestCase):
         session.seat_settings(self.run)
         self.service(b"app\n")
         made = ET.parse(self.run/"labwc/rc.xml")
-        self.assertEqual({k.get("key") for k in made.iter("otherbind")}, {"W-h", "W-A-h", "W-q", "W-C-f", "F3", "F11"})
-        self.assertFalse({"W-h", "W-A-h", "W-q", "W-C-f", "F3", "F11"} & {k.get("key") for k in made.iter("keybind")})
-        for n, (key, word) in enumerate((("W-h", "hide\tnative"), ("W-A-h", "hideothers\tnative"), ("W-q", "quit\tnative"), ("W-C-f", "full\tnative"),
+        self.assertEqual({k.get("key") for k in made.iter("otherbind")}, {"W-h", "W-A-h", "W-q", "F3", "F11"})
+        self.assertFalse({"W-h", "W-A-h", "W-q", "F3", "F11"} & {k.get("key") for k in made.iter("keybind")})
+        for n, (key, word) in enumerate((("W-h", "hide\tnative"), ("W-A-h", "hideothers\tnative"), ("W-q", "quit\tnative"),
                                          ("F3", "overview\tapp"), ("F11", "desktop\tnative")), 1):
             self.assertEqual(self.press(key, "otherbind"), f"{word}\t{n}\n")
             (self.place/"status").unlink()
+
+    def test_one_fullscreen_binding(self):
+        rc = ET.parse(session.seat_settings(self.run)/"rc.xml")
+        matches = [k for k in rc.find("keyboard") if set(k.get("key", "").split("-")) == {"C","W","f"}]
+        self.assertEqual([(k.tag, k.find("action").get("name")) for k in matches], [("framebind","ToggleFullscreen")])
 
     def test_places_reach_the_window_server(self):
         session.seat_settings(self.run)
@@ -157,6 +162,7 @@ class Fronts(TestCase):
 
 
 class Window:
+    fullscreen = False
     def __init__(self, app, title, active=False, minimized=False):
         self.app, self.title, self.active, self.minimized, self.done = app, title, active, minimized, []
 
@@ -194,7 +200,12 @@ class Outside(TestCase):
     def test_every_window_but_natives_own(self):
         rows = self.rows()
         self.assertEqual([(r[0], r[2], r[3]) for r in rows], [("1", "Qemu", "FreeBSD Test"), ("2", "Firefox", "News")])
-        self.assertTrue(all(len(r) == 9 and len(r[1]) == 16 for r in rows))
+        self.assertTrue(all(len(r) == 10 and len(r[1]) == 16 for r in rows))
+
+    def test_fullscreen_label_follows_the_client(self):
+        self.assertEqual(self.rows()[0][9], "0")
+        self.qemu.fullscreen = True
+        self.assertEqual(self.rows()[0][9], "1")
 
     def test_the_last_used_stands_at_the_end_and_keeps_its_number(self):
         self.rows()
@@ -263,7 +274,7 @@ class Outside(TestCase):
         (self.place/"shots/1-1.png").write_bytes(b"x")
         self.outside.wanted = True
         self.outside.taken({self.qemu: ("1-1.png", 640, 400)})
-        self.assertEqual(self.rows()[0][6:], ["1-1.png", "640", "400"])
+        self.assertEqual(self.rows()[0][6:9], ["1-1.png", "640", "400"])
         self.outside.forget()
-        self.assertEqual(self.rows()[0][6:], ["", "0", "0"])
+        self.assertEqual(self.rows()[0][6:9], ["", "0", "0"])
         self.assertEqual(list((self.place/"shots").iterdir()), [])

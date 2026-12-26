@@ -45,7 +45,6 @@ func receiveFront() {
     case "hide":if let app=outsideFront?.owner {hideApp(app)};return
     case "hideothers":if let front=outsideFront {hideOthers();showOutside(front.owner)};return
     case "quit":if let app=outsideFront?.owner {quitApp(app)};return
-    case "full":if let front=outsideFront {tellOutside("full",[front.number])};return
     case "desktop":if pending==nil && !alerting {showDesktop()};return
     case "overview":
         guard !alerting && pending==nil && !leavingNow else {return}
