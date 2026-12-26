@@ -48,7 +48,7 @@ def main():
             channel(command, "sound", sound_service.Controller()), \
             channel(command, "lock", lock_service.Controller()), \
             channel(command, "front", front_service.Controller()), \
-            channel(command, "clipboard", clipboard_service.Controller()), \
+            channel(command, "clipboard", clipboard_service.Controller(other)), \
             channel(command, "camera", camera_service.Controller()), \
             channel(command, "preview", photo_service.Controller()), \
             channel(command, "applications", app_service.Controller(other)), \

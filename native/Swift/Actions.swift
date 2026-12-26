@@ -123,7 +123,7 @@ func shortcut(_ key:Int32)->Bool {
         case 121:editor.edit("Redo")
         case 120:editor.edit("Cut")
         case 99:editor.edit("Copy")
-        case 118:editor.edit("Paste")
+        case 118:editor.edit(shift ? "Paste and Match Style":"Paste")
         case 97:editor.edit("Select All")
         case 102:editor.edit("Find…")
         case 61,43:editor.edit("Larger")
@@ -179,7 +179,7 @@ func disabledAction(_ menu:String,_ row:String)->Bool {
         case "Redo":return !editor.buffer.canRedo
         case "Cut","Copy":return editor.buffer.selection.isEmpty
         case "Select All":return editor.buffer.chars.isEmpty
-        case "Paste":return pasteboard.isEmpty
+        case "Paste","Paste and Match Style":return pasteboard.isEmpty
         case "Find…":return isSticky(page)
         default:return false
         }
