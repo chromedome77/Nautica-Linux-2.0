@@ -26,3 +26,13 @@ printf '%s' '{"model":"lmstudio","task":"test","text":"Ready"}' | python3 -I /us
 ```
 
 Use `test` to check connectivity, `chat` for one question or `graph` for a graph request. For editing use `proof`, `phrase`, `short` or `formal`. Remote writing requires explicit consent and the matching `review-` prefix. Limit text to 3,500 UTF-8 bytes. Check the returned `error` before showing `text`. The bridge does not include account history or computer facts. It accepts no file names as instructions, URLs to contact or tools to run. A client must treat all returned text as untrusted.
+
+## Pending Work
+
+Open **File → Pending Work** in Nautica AI, click **Pending Work** beside the model picker, or enter `/pending`. No provider is required. This local list is shared by the account’s Codex and Claude sessions and the desktop assistant. **Software Update** opens the separate patch review. Recording a patch never installs or approves it.
+
+- **Add** an audit finding, fix, patch, handoff or check. Pick a row for its details. Use **Update** for the next step and **Blocked** for an obstacle. Keep the project, branch or worktree reference and the next check together. Avoid secrets and private conversations.
+- **Complete** asks for verification evidence. **Completed** keeps prior results available to reopen. If another session updates the item first, refresh and read the latest note before trying again.
+- **Discuss** prepares a draft from that one item. Review the draft and provider before pressing Send. Normal chat history, facts, sharing and fallback settings then apply. The list itself stays outside chat history and model prompts. Chat providers including Ollama get guidance about this workflow. They cannot change the list or run patches. Review their suggestions and record the next step yourself.
+
+On the host, `pacific-native work` lists open and blocked items, `pacific-native work list --completed` shows closed items and `pacific-native work history 7` shows every revision of item 7. Use `pacific-native work --help` for commands and `pacific-native work --json list` for structured output. Updates require the displayed revision. The store is private to this account at `~/.local/state/pacific-native/work.sqlite3` and independent of chat retention. It does not sync across computers or scan chat transcripts.

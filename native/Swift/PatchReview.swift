@@ -109,3 +109,10 @@ func patchSections()->[PrefSection] {
     }
     return groups
 }
+
+var pendingPatchStatus:String {
+    guard let report=latestReview else {return "No patch review available"}
+    if report.stale {return "Patch review outdated · Check again"}
+    if !report.missing.isEmpty {return "Patch review incomplete · "+report.date}
+    return (report.pending ? "Patch review needed":"No pending patches")+" · "+report.date
+}

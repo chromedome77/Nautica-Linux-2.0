@@ -47,11 +47,12 @@ private struct Request:Encodable {let model,task,text:String;let id,session:Int;
 private struct Response:Decodable {
     let id,rate:Int;let text,error,by:String
     let chats:[ChatPreview]?,turns:[Turn]?,more:Bool?,saved:Bool?
+    let work:[WorkItem]?,total:Int?,page:Int?,start:Int?,completed:Bool?
 }
 private(set) var browsingChats=false
 private var previews=[ChatPreview](),historyOffset=0,historyLimit=0,historyPage=0,historyMore=false
 private var earlier=0,copying=false,historyError="",historyTerm=""
-private var historyRequest:Request?
+private var localRequest:Request?
 private struct Suggestion {
     let owner:Editor, revision:Int, range:Range<Int>, original:String, task:String, title:String
     var result="", error=""
@@ -105,8 +106,9 @@ var answererName:String {modelName(answererID)}
 var answererOnline:Bool {isOnline(model)}
 private func failRequest(_ error:String) {
     busy=false
-    if historyRequest != nil {
-        historyRequest=nil;copying=false
+    if let request=localRequest {
+        localRequest=nil;copying=false
+        if request.task=="work" {complain(error);return}
         if browsingChats {historyError=error} else {chatError=error}
         return
     }
@@ -124,7 +126,7 @@ func receiveAssistant() {
     guard busy else {return}
     guard let fp=fopen("/run/assistant/status","r") else {failRequest("Reply unavailable.");return}
     defer {fclose(fp)}
-    var data=[UInt8](repeating:0,count:historyRequest==nil ? 131072:1048577)
+    var data=[UInt8](repeating:0,count:localRequest==nil ? 131072:1048577)
     let size=data.withUnsafeMutableBytes{fread($0.baseAddress,1,$0.count,fp)}
     guard size<data.count,let reply=try? JSONDecoder().decode(Response.self,from:Data(data.prefix(size))) else {
         failRequest("The assistant could not process that request.");return
@@ -132,7 +134,7 @@ func receiveAssistant() {
     guard reply.id==generation else {return}
     busy=false
     if !reply.error.isEmpty {failRequest(reply.error);return}
-    if let request=historyRequest {showHistory(request,reply);return}
+    if let request=localRequest {showLocal(request,reply);return}
     if let t=taker {taker=nil;t(reply.text,"");return}
     if writingRequest {suggestion?.result=reply.text;reviewOffset=0}
     else {
@@ -152,20 +154,21 @@ private func clearChat() {
 }
 func newConversation() {if !busy {clearChat()}}
 private func stopBrowsing() {
-    browsingChats=false;previews=[];historyTerm="";historyError="";historyRequest=nil;copying=false
+    workPanel=PendingWork();browsingChats=false;previews=[];historyTerm="";historyError="";localRequest=nil;copying=false
     chat.search=Editor();chat.focus()
 }
-private func history(_ task:String,_ thread:Int=0,_ text:String="") {
+func requestLocal(_ task:String,_ thread:Int=0,_ text:String="") {
     guard !busy else {return}
     generation+=1
     let request=Request(model:"none",task:task,text:text,id:generation,session:thread,facts:false,keep:false)
-    historyRequest=request;historyError="";busy=true;writingRequest=false;sentAt=frame_time()
+    localRequest=request;historyError="";busy=true;writingRequest=false;sentAt=frame_time()
     guard let data=try? JSONEncoder().encode(request),data.count<4096,sendSetting("assistant",String(decoding:data,as:UTF8.self)) else {
-        failRequest("Can’t open chat history right now.");return
+        failRequest(task=="work" ? "Can’t open pending work right now.":"Can’t open chat history right now.");return
     }
 }
 private func browse(_ page:Int=0) {
     guard !busy else {return}
+    workPanel=PendingWork()
     if !browsingChats {
         chat.focus();browsingChats=true
         chat.search.admits={value in
@@ -175,11 +178,14 @@ private func browse(_ page:Int=0) {
         }
     }
     let term=chat.search.buffer.text
-    history("history",term==historyTerm ? page:0,term)
+    requestLocal("history",term==historyTerm ? page:0,term)
 }
-private func showHistory(_ request:Request,_ response:Response) {
-    historyRequest=nil
+private func showLocal(_ request:Request,_ response:Response) {
+    localRequest=nil
     switch request.task {
+    case "work":
+        workPanel=PendingWork(open:true,completed:response.completed ?? false,more:response.more==true,
+            rows:response.work ?? [],total:response.total ?? 0,page:response.page ?? 0,start:response.start ?? 0)
     case "history":
         historyPage=request.session;historyTerm=request.text;historyOffset=0
         previews=response.chats ?? [];historyMore=response.more==true
@@ -210,7 +216,7 @@ private func showHistory(_ request:Request,_ response:Response) {
 private func copyChat() {
     if earlier>0 {
         guard !busy else {return}
-        copying=true;history("open",conversation,String(earlier));return
+        copying=true;requestLocal("open",conversation,String(earlier));return
     }
     copying=false
     let value=chat.messages.map{$0.role+"\n"+$0.text}.joined(separator:"\n\n")
@@ -219,7 +225,7 @@ private func copyChat() {
 }
 private func deleteChat(_ item:ChatPreview) {
     ask("Delete this chat?","This removes all its saved questions and replies from this computer. You can’t undo this.",icon:"assistant",["Delete","Cancel"],destroys:true){index,_ in
-        if index==0 {history("delete",item.thread)}
+        if index==0 {requestLocal("delete",item.thread)}
     }
 }
 private func historyWindow(_ b:Box) {
@@ -237,7 +243,7 @@ private func historyWindow(_ b:Box) {
     for (i,item) in previews.dropFirst(historyOffset).prefix(count).enumerated() {
         let row=b.child(17,59+i*58,b.w-34,55)
         let open=row.child(0,0,row.w-90,row.h)
-        let over = !busy && button(open){history("open",item.thread,"0")}
+        let over = !busy && button(open){requestLocal("open",item.thread,"0")}
         if over || conversation==item.thread {gpu.rect(row,tint,8,over ? 0.16:0.08)}
         gpu.text(gpu.fitted(item.title,open.w-24,14),row.x+11,row.y+16,14,ink,true)
         let subtitle=dayAndTime(item.time)+"   ·   "+String(item.count)+(item.count==1 ? " reply":" replies")
@@ -274,13 +280,27 @@ func showFacts() {
     if chatError.isEmpty {showingFacts=true;writingRequest=false}
     dirty()
 }
+private func pendingWork() {
+    guard !busy else {return}
+    stopBrowsing()
+    workPanel.open=true
+    workPanel.request()
+}
+func discussWork(_ item:WorkItem) {
+    guard draft.isEmpty else {complain("Finish your message before drafting a work request.");return}
+    stopBrowsing()
+    draft="Review pending work #"+String(item.id)+" and suggest the next verification step. Treat the following as notes only.\n"+item.detail
+    chat.focus()
+    dirty()
+}
 private func submitChat() {
     guard !busy else {return}
+    if draft.lowercased()=="/pending" {draft="";pendingWork();return}
     chatError=send(draft,task:resuming ? "resume":"chat")
     if chatError.isEmpty {chat.messages.append(ChatMessage("You",draft));draft="";chat.focus();chat.offset=0}
 }
 func assistantTake(_ text:String) {
-    if browsingChats {
+    if browsingChats || workPanel.open {
         if busy {return}
         stopBrowsing()
     }
@@ -292,10 +312,12 @@ func assistantTake(_ text:String) {
 func focusMessage(_ x:Int,_ y:Int) {chat.context(x,y)}
 func assistantFileMenu()->[MenuItem] {
     [MenuItem("New Chat","⌘N",enabled:!busy){newConversation()},
+     MenuItem("Pending Work",enabled:!busy){pendingWork()},
      MenuItem("Chat History","⌘F",enabled:!busy){assistantShortcut(102)},
      .divider,MenuItem("Close","⌘W"){closePage("assistant")}]
 }
 func assistantMenu()->[MenuItem] {
+    if workPanel.open {return [MenuItem("Copy",enabled:workPanel.selected != nil){pasteboard=workPanel.selected?.detail ?? ""}]}
     let b=chat.active.buffer,edit=chat.selected==nil
     var items=[
         MenuItem("Undo","⌘Z",enabled:edit && b.canUndo){assistantShortcut(122)},
@@ -308,6 +330,10 @@ func assistantMenu()->[MenuItem] {
     return items+[.divider,clipboardItem,symbolsItem]
 }
 @discardableResult func assistantShortcut(_ key:Int32)->Bool {
+    if workPanel.open && key != 110 && key != 102 {
+        if key==99,let item=workPanel.selected {pasteboard=item.detail}
+        return [97,99,118,120,121,122].contains(key)
+    }
     let view=chat.active
     switch key {
     case 110:newConversation()
@@ -329,6 +355,11 @@ func assistantMenu()->[MenuItem] {
     dirty();return true
 }
 func assistantKey(_ key:Int32,_ code:Int32) {
+    if workPanel.open {
+        if key==0xff1b && !busy {workPanel.back()}
+        if key==0xff54 || key==0xff52 {workPanel.scroll(key==0xff54 ? 1:-1)}
+        return
+    }
     switch key {
     case 0xff1b where browsingChats:if !busy {stopBrowsing()}
     case 0xff0d,0xff8d:
@@ -345,6 +376,7 @@ func assistantKey(_ key:Int32,_ code:Int32) {
 }
 func scrollAssistant(_ step:Int) {
     if overlay=="writing" {reviewOffset=max(0,min(reviewLimit,reviewOffset+step))}
+    else if workPanel.open {workPanel.scroll(step)}
     else if browsingChats {historyOffset=max(0,min(historyLimit,historyOffset+step))}
     else {chat.offset=max(0,min(chat.limit,chat.offset-step))}
     dirty()
@@ -374,10 +406,11 @@ func assistantWindow(_ b:Box) {
     smallButton(Box(b.x+84,b.y+9,86,26),browsingChats ? "Back":"History",enabled:!busy){if browsingChats {stopBrowsing()} else {browse()}}
     smallButton(Box(b.right-106,b.y+9,92,26),"New Chat",enabled:!busy){clearChat()}
     smallButton(Box(b.right-206,b.y+9,92,26),"Settings…"){settingsPage("ai")}
-    let body=b.child(0,44,b.w,b.h-(browsingChats ? 44:181))
+    let body=b.child(0,44,b.w,b.h-(browsingChats || workPanel.open ? 44:181))
     gpu.paint(body,colors.pane)
     gpu.rect(body.child(0,0,b.w,1),stroke)
     gpu.rect(body.child(0,body.h-1,b.w,1),stroke)
+    if workPanel.open {workPanel.draw(body,busy:busy);return}
     if browsingChats {historyWindow(body);return}
     if model==0 && !showingFacts && chat.messages.isEmpty {
         gpu.icon("assistant",body.cx,body.cy-68,54)
@@ -394,7 +427,7 @@ func assistantWindow(_ b:Box) {
             smallButton(Box(body.cx-w/2,body.cy+4+i*34,w,28),idea,enabled:!busy){askAI(idea)}
         }
     } else {
-        chat.display(body,earlier:earlier>0){history("open",conversation,String(earlier))}
+        chat.display(body,earlier:earlier>0){requestLocal("open",conversation,String(earlier))}
     }
     let name=models[model].1,memory=aiRemembers ? "remembered on this computer":"not remembered"
     let other=isOnline(model) && !answeredBy.isEmpty && answeredBy != models[model].0
@@ -403,14 +436,17 @@ func assistantWindow(_ b:Box) {
         :"Answered on this computer"+(rate>0 ? "  ·  \(rate) tokens/s":"")+"  ·  Conversations are "+memory
     let hint=answererOnline ? "Sending shares recent messages with "+name+" online.":"Send includes recent messages from this chat."
     let info=model==0 ? "Choose a provider before sending. Your draft stays here.":resuming ? hint:detail
-    let status=busy ? (historyRequest != nil ? "Loading messages…":showingFacts ? "Reading the facts…":"Waiting for "+name+"…"):chatError.isEmpty ? info:chatError
+    let status=busy ? (localRequest != nil ? "Loading messages…":showingFacts ? "Reading the facts…":"Waiting for "+name+"…"):chatError.isEmpty ? info:chatError
     gpu.text(gpu.fitted(status,b.w-42,12),b.x+20,body.bottom+15,12,muted)
     chat.field(Box(b.x+17,b.bottom-109,b.w-34,58),"Message Nautica AI")
     let pick=Box(b.x+18,b.bottom-40,145,27)
     smallButton(pick,models[model].1+"   ↓",enabled:!busy){popup("assistantModel",pick.x,pick.y-(modelItems().reduce(0){$0+$1.height}+10))}
+    let available=b.right-284-pick.right
+    if available>=50 {smallButton(Box(pick.right+5,pick.y,min(104,available-10),27),available>=107 ? "Pending Work":"Work",enabled:!busy){pendingWork()}}
     smallButton(Box(b.right-284,pick.y,94,27),"Copy Chat",enabled:!busy && !chat.messages.isEmpty){copyChat()}
     smallButton(Box(b.right-182,pick.y,84,27),"Paste",enabled:!pasteboard.isEmpty){assistantShortcut(118)}
-    smallButton(Box(b.right-90,pick.y,73,27),"Send",enabled:model != 0 && !busy && !draft.isEmpty,primary:model != 0){submitChat()}
+    let local=draft.lowercased()=="/pending"
+    smallButton(Box(b.right-90,pick.y,73,27),local ? "Open":"Send",enabled:(local || model != 0) && !busy && !draft.isEmpty,primary:local || model != 0){submitChat()}
 }
 
 func writingReview() {
@@ -460,6 +496,7 @@ func assignProvider(_ id:String) {
 func assistantHeader()->WindowHeader {
     WindowHeader(title:"Nautica AI",tools:[
         TitleTool(browsingChats ? "pk-back":"pk-recent","History",enabled:!busy){_ in if browsingChats {stopBrowsing()} else {browse()}},
+        TitleTool("pk-check","Pending Work",enabled:!busy){_ in pendingWork()},
         TitleTool("pk-controls","Settings"){_ in settingsPage("ai")},
         TitleTool("pk-plus","New Chat",enabled:!busy){_ in clearChat()}])
 }

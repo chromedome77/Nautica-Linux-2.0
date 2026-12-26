@@ -6,7 +6,9 @@
 
 [Desktop and package versions](https://github.com/chromedome77/nautica-os) · [Native](https://github.com/chromedome77/nautica-os-native) · [Setup](https://github.com/chromedome77/nautica-os-setup)
 
-## Current source · 0.4.0-31.3
+## Current source
+
+See the [shared release record](https://github.com/chromedome77/nautica-os/blob/main/nautica.json) for the packaged revision. Open [Pending Work](native/AI.md#pending-work) for audits, patch reviews and unfinished changes.
 
 Native runs Swift desktop tools in an isolated workspace. The host broker handles requests from other applications. Finder supports file and folder selection, filters, previews, drag and paste. Open requests default to read access. A portal cannot restrict an application that already has full account access.
 

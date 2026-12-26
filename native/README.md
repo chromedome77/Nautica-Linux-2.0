@@ -20,6 +20,10 @@ Python services handle session setup, the registry and permission checks outside
 
 Open Applications from the Dock. Ctrl+Space opens Search, and the command key also works when the host passes it through. Search finds approved Native entries, text documents and simple calculations. Selecting a calculation opens Calculator and copies its value to the clipboard. Type a name and press Return to open it. Ctrl+W closes the current view and Escape backs out.
 
+## Pending work
+
+Open **Nautica AI → File → Pending Work** or run `pacific-native work` on the host. [Review open fixes, audit findings and handoffs](AI.md#pending-work) without starting an AI request.
+
 ## Appearance
 
 See [Title bar themes and the Dock](TitleBarThemes.md) and [Icon Studio](IconThemes.md). With no saved preference the Dock starts on the left, app icons use Dark Pastels and the title bar is Standard. Choose Gray Acrylic in System Settings → Appearance for the compact frame.

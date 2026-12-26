@@ -10,6 +10,9 @@ from isolation import HERE, native_command
 
 def main():
     no_dumps()
+    if sys.argv[1:2]==["work"]:
+        from pending_work import main as pending
+        return pending(sys.argv[2:])
     if sys.argv[1:2]==["extension"]:
         from pax_tool import main as extension
         return extension(sys.argv[2:])
