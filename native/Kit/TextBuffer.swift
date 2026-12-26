@@ -90,6 +90,17 @@ public final class TextBuffer {
         grouping=word
         return true
     }
+    /// Moves a part to another place, as one step of Undo. It stays chosen.
+    public func shift(_ range:Range<Int>,to:Int) {
+        guard !range.isEmpty,range.lowerBound>=0,range.upperBound<=chars.count,(0...chars.count).contains(to),to<range.lowerBound || to>range.upperBound else {return}
+        let back=to<range.lowerBound,rest=back ? to..<range.lowerBound:range.upperBound..<to
+        let order=back ? [range,rest]:[rest,range]
+        let next=order.flatMap{Array(chars[$0])},marks=order.flatMap{Array(styles[$0])}
+        select(back ? to..<range.upperBound:range.lowerBound..<to)
+        guard insert(String(next),styles:marks) else {return}
+        let at=back ? to:to-range.count
+        select(at..<at+range.count)
+    }
     public func delete(_ backward:Bool=true) {
         if selection.isEmpty {move(caret+(backward ? -1:1),extend:true)}
         insert("")

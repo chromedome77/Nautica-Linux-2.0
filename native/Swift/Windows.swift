@@ -216,7 +216,7 @@ func finder(_ r:Box) {
     if focusField=="files" && !query.isEmpty {
         action(Box(left+9,bottom-26,76,24),"Save…"){
             if query.contains("|") {complain("Choose a search without a vertical bar.");return}
-            if !savedSearches.contains(query) {savedSearches.append(query)}
+            if !favorites.has("Search "+query) {favorites.place(["Search "+query])}
             navigate("Search "+query)
         }
     }

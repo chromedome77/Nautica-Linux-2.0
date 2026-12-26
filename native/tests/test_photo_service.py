@@ -172,6 +172,17 @@ class Preview(unittest.TestCase):
             self.ask(*request)
         self.assertEqual(self.photo.read_bytes(), self.before)
 
+    def test_a_dropped_file(self):
+        own = self.home/".local/share/pacific-native/Documents"
+        own.mkdir(parents=True)
+        (own/"Süß 1.jpg").write_bytes(self.before)
+        (own/"Out.jpg").symlink_to(self.photo)
+        (own/"Text.txt").write_text("x")
+        for name in ("Documents/Out.jpg", "Documents/Text.txt", "Documents/Gone.jpg", "../../../Pictures/2026-12-20/One.jpg", "%2fetc%2fpasswd", str(self.photo), "%ff"):
+            self.assertEqual(self.ask("file", name)["state"][0][1], "empty", name)
+        self.ask("file", "Documents/S%c3%bc%c3%9f%201.jpg")
+        self.assertEqual(self.until(lambda s: s["state"][0][1] in ("ready", "failed"))["photo"][0][0], "Süß 1.jpg")
+
     def test_a_false_result_replaces_nothing(self):
         result = self.run/"result"
         for prepare in (lambda: result.write_bytes(b"#!/bin/sh"), lambda: (result.unlink(), result.symlink_to("/etc/passwd"))):

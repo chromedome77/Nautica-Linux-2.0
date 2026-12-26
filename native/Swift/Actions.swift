@@ -139,6 +139,7 @@ func shortcut(_ key:Int32)->Bool {
         switch key {
         case 108 where option:navigate("Downloads")
         case 103 where !shift:return true
+        case 116 where terminal_modifiers()&12==12:addToSidebar()
         case 116:newTab(folder)
         case 119:if page=="files" {closeTab()}
         case 107:serverDialog()
@@ -184,6 +185,7 @@ func disabledAction(_ menu:String,_ row:String)->Bool {
         }
     }
     if row=="Recent Items" {return recentKeys.isEmpty}
+    if row=="Add to Sidebar" {return sidebarCandidates().isEmpty}
     if row=="Open" {return chosenKeys.isEmpty}
     if row=="Rename…" {return filePaths(chosenKeys).count != 1}
     if row=="Duplicate" || row=="Move to Trash" {return !filePaths(chosenKeys).contains{!$0.hasPrefix("Trash/")}}

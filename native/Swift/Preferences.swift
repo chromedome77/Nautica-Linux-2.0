@@ -18,7 +18,7 @@ final class Preferences {
     private var database:PacificPreferences?
     private var pending=[String:String](),deletions=Set<String>()
     private var scheduled=false
-    private let arraySeparators:[String:Character]=["pins":",","reopen":",","loginApps":",","modules":",","hidden":",","collapsed":",","favorites":"|","searches":"|","servers":"|","icon.favorites":","]
+    private let arraySeparators:[String:Character]=["pins":",","reopen":",","loginApps":",","modules":",","hidden":",","collapsed":",","favorites":"|","sidebarItems":"|","searches":"|","servers":"|","icon.favorites":","]
     private func domain(_ key:String)->String {
         let name:String
         if key.hasPrefix("icon.") {return "org.pacific.appearance"}
@@ -154,10 +154,11 @@ final class Preferences {
         if let value=Int(saved["labelFont"] ?? ""),(10...18).contains(value) {fileFont=value}
         if let value=Int(saved["sidebar"] ?? ""),(148...258).contains(value) {finderWidth=value}
         if let value=Int(saved["inspector"] ?? ""),(160...360).contains(value) {inspectorWidth=value}
-        savedSearches=Array((saved["searches"] ?? "").split(separator:"|").map(String.init).prefix(24))
         favoriteServers=Array((saved["servers"] ?? "").split(separator:"|").map(String.init).filter(serverAddress).prefix(4))
         collapsed=Set((saved["collapsed"] ?? "").split(separator:",").compactMap{Int($0)}.filter{(0...2).contains($0)})
-        favoriteFolders=Array((saved["favorites"] ?? "").split(separator:"|").map(String.init).filter{indexByFolder[$0] != nil}.prefix(24))
+        // Older versions kept only what came after ten fixed rows.
+        func older(_ key:String)->[String] {(saved[key] ?? "").split(separator:"|").map(String.init)}
+        favorites=Favorites(saved["sidebarItems"],older:older("favorites")+older("searches").map{"Search "+$0}){$0.hasPrefix("Search ") || canBeFavorite($0)}
         showPreview=saved["preview"]=="1"
         toolbar=FolderToolbar(saved["toolbar"])
         stackStyle=StackStyle(rawValue:saved["stack"] ?? "") ?? .grid
@@ -194,9 +195,10 @@ final class Preferences {
         result["preview"]=showPreview ? "1":"0"
         result["toolbar"]=toolbar.saved
         result["collapsed"]=collapsed.sorted().map(String.init).joined(separator:",")
-        result["searches"]=savedSearches.joined(separator:"|")
+        result["searches"]=favorites.searches.joined(separator:"|")   // this and "favorites" for going back to 0.4.0-20
         result["servers"]=favoriteServers.joined(separator:"|")
-        result["favorites"]=favoriteFolders.filter{!$0.contains("|")}.joined(separator:"|")
+        result["favorites"]=favorites.folders.joined(separator:"|")
+        result["sidebarItems"]=favorites.saved
         result["stack"]=stackStyle.rawValue
         result["groupBy"]=fileGroup
         for (k,v) in itemTags {result["tag:"+k]=v.saved}

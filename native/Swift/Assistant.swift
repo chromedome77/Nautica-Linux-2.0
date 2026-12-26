@@ -141,6 +141,12 @@ private func submitChat() {
     chatError=send(draft,task:"chat")
     if chatError.isEmpty {transcript.append(("You",draft));draft="";chatOffset=0}
 }
+/// Text that was dropped goes to the end of the message, which is not sent by itself.
+func assistantTake(_ text:String) {
+    let more=(draft.isEmpty || draft.last?.isWhitespace==true ? "":"\n")+text
+    if draft.utf8.count+more.utf8.count<=3500 {draft+=more} else {complain("This is too long for one message to Pacific AI.")}
+    dirty()
+}
 func assistantShortcut(_ key:Int32) {
     if key==110 && !busy {clearChat()}
     if key==118 && (draft.utf8.count+pasteboard.utf8.count<=3500) {draft+=pasteboard}

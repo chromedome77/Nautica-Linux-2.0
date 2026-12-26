@@ -9,7 +9,7 @@ var fileInfoKey="",inspectorOpen=Set([5]),serverText="",serverSelected=true,serv
 var toolbarSlots=[Box]()
 var draggedTab:Int?,tabBoxes=[Box](),toolbarDrag:String?,toolbarArea=Box(0,0,0,0)
 var fileSpacing=2,fileFont=12,showPreview=false
-var favoriteFolders=[String](),savedSearches=[String](),expandedFolders=Set<String>(),listDepth=[String:Int]()
+var favorites=Favorites(),expandedFolders=Set<String>(),listDepth=[String:Int]()
 var sideOffset=0,maxSideOffset=0
 let sortFields=["Name","Kind","Application","Date Created","Date Modified","Date Added","Date Last Opened","Size","Tags"]
 var lastOpened=[String:Int]()
@@ -95,48 +95,6 @@ func pathBar(_ b:Box) {
         dropPlace(Box(x-9,b.y+3,w+26,b.h-6),path)
         if i+1<items.count {gpu.text("›",x+17+w,y,13,muted)}
         x+=w+38
-    }
-}
-func finderSide(_ r:Box,_ active:String) {
-    let links=[("AirDrop","airdrop"),("Recents","recent"),("Applications","apps"),("Desktop","desktop"),("Documents","documents"),("Screenshots","folder"),("Downloads","downloads"),("Pictures","pictures"),("Music","music"),("Videos","videos")]+favoriteFolders.map{($0,"folder")}+savedSearches.map{("Search "+$0,"search")}
-    let locations=[("Shared","shared"),(user,"home"),("Computer","computer")]+(otherShown ? [(OtherPlace.name,"computer")]:[])+[("Network","network"),("Trash","trash")]
-    let groups=[links,locations,tagColors.map{($0.0,"")}]
-    let rows=groups.indices.reduce(0){$0+(collapsed.contains($1) ? 0:groups[$1].count)}
-    maxSideOffset=max(0,52+groups.count*30+rows*28+8-r.h)
-    sideOffset=min(sideOffset,maxSideOffset)
-    var y=r.y+52-sideOffset
-    for (i,rows) in groups.enumerated() {
-        let header=Box(r.x+10,y,finderWidth-20,30)
-        button(header){if !collapsed.insert(i).inserted {collapsed.remove(i)}}
-        gpu.text(["Favorites","Locations","Tags"][i],r.x+14,y+18,11,colors.f_head.rgb,face:.bold)
-        if i<2 || collapsed.contains(i) {gpu.text(collapsed.contains(i) ? "›":i==0 ? "+":"…",r.x+finderWidth-27,y+18,13,colors.f_head.rgb,true)}
-        if i==0 {
-            button(header.child(header.w-25,2,25,26)){
-                if folder.hasPrefix("Search ") {savedSearches.removeAll{"Search "+$0==folder};navigate("home")}
-                else if let pos=favoriteFolders.firstIndex(of:folder) {favoriteFolders.remove(at:pos)}
-                else if folder.contains("/") && indexByFolder[folder] != nil {favoriteFolders.append(folder)}
-                else {complain("Open a Native subfolder to add it to Favorites.")}
-            }
-        }
-        y+=30
-        if collapsed.contains(i) {continue}
-        for (j,entry) in rows.enumerated() {
-            let row=Box(r.x,y,finderWidth-1,28),cy=row.cy
-            y+=28
-            if cy>r.bottom-3 {break}
-            let target=i==2 ? "Tag "+entry.0:entry.0==user ? "home":entry.0
-            if folder==target {gpu.paint(row.child(10,0,row.w-20,28),colors.f_on,5)}
-            button(row){
-                if target=="AirDrop" {openWidget(.airdrop,r.x+40)}
-                else if target=="Network" || target=="Shared" {serverDialog()}
-                else {navigate(target)}
-            }
-            if i<2 {dropPlace(row.child(10,0,row.w-20,28),target)}
-            if i==2 {gpu.rect(Box(r.x+20,cy-6,12,12),tagColors[j].1,6)}
-            else if let name=itemTags[folderKey(target)]?.tint,!on("noTagTint"),let color=tagColors.first(where:{$0.0==name}) {symbol(entry.1,r.x+26,cy,18,color.1)}
-            else {symbol(entry.1,r.x+26,cy,18,i==0 || j==0 ? (dark && tint==0x0a7aff ? 0x0091ff:tint):muted)}
-            gpu.text(gpu.fitted(NativeVolume.name(entry.0),finderWidth-49,13),r.x+42,cy,13,colors.f_ink.rgb)
-        }
     }
 }
 func inspect(_ key:String) {

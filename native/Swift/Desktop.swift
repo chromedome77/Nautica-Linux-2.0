@@ -289,8 +289,10 @@ func drawOverlay() {
     switch current {
     case "system": rows=["About This Computer","-","System Settings…","App Store…","-","Recent Items","-","Ask Pacific AI…","Force Quit…","-","Sleep","Restart…","Shut Down…","-","Lock Screen","Log Out "+user+"…"]
     case "File" where !isEditor(page) && frontID != "files":rows=["Close"]
-    case "File": rows=isEditor(page) ? ["New","Open…","-","Close","Save","Save As…"]:["New Finder Window","New Folder","New Tab","New Document","-","Open","Get Info","Rename…","Duplicate","Quick Look","-","Move to Trash","Empty Trash…","-","Close Tab","Close Window"]
+    case "File": rows=isEditor(page) ? ["New","Open…","-","Close","Save","Save As…"]:["New Finder Window","New Folder","New Tab","New Document","-","Open","Get Info","Rename…","Duplicate","Quick Look","-","Add to Sidebar","-","Move to Trash","Empty Trash…","-","Close Tab","Close Window"]
     case "item":drawMenu(current,fileMenu(chosenItem,contextFolder),minimum:chosenItem.isEmpty ? 201:204);return
+    case "sidebarRow":drawMenu(current,sidebarRowMenu(),minimum:180);return
+    case "sidebarAdd":drawMenu(current,sidebarAddMenu(),minimum:180);return
     case "dockItem":drawMenu(current,dockEntries(),minimum:120);return
     case "dockBar":drawMenu(current,dockBarMenu(),minimum:120);return
     case "sort":rows=sortFields
@@ -378,6 +380,7 @@ func activateMenu(_ menu:String,_ label:String) {
     case "Customize Toolbar…":popup("toolbar")
     case "Show Preview","Hide Preview":showPreview.toggle();openPage("files")
     case "Get Info":inspect(chosenItem)
+    case "Add to Sidebar":addToSidebar()
     case "Open","Quick Look","Rename…","Duplicate","Move to Trash":fileAction(label,chosenItem)
     case "Empty Trash…":emptyTrash()
     case "New":editDocument()

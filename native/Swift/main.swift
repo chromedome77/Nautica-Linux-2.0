@@ -317,7 +317,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if captureKeyPress(a) {return}
     // Print Screen opens the capture bar, for keyboards without ⌘.
     if a==0xff61 && pending==nil && !alerting {openCaptureBar();return}
-    if a==0xff1b && (cancelFileDrag() || cancelDockDrag()) {return}
+    if a==0xff1b && (cancelFileDrag() || cancelDockDrag() || cancelSidebarDrag()) {return}
     if let item=pending,asksItself(item.id) {
         if a==0xff1b {pending=nil;dirty()}
         return
@@ -439,7 +439,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         menuMotion()
         cornerMotion(x,y)
         settlePointer()
-        if dockMotion(x,y) {return}
+        if dockMotion(x,y) || sidebarMotion(x,y) {return}
         if captureMotion(x,y) {return}
         if calculatorMotion(x,y) {return}
         if fileMotion(x,y) {return}
@@ -470,10 +470,10 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         pointerDown=true
         pointerX=x; pointerY=y
         if let index=hitIndex() {
-            let hit=hits[index]
+            let hit=hits[index],order=stack
             if !hit.window.isEmpty && page != hit.window { focus(hit.window); clearInput() }
             else if !hit.window.isEmpty && overlay.isEmpty {outsideLeft();raisePanes()}
-            hit.action(); dirty()
+            hit.action(); holdBack(hit.window,order); dirty()
         } else if alerting || pending != nil {beep()}
     case 3:
         if scrollMenu(a>0 ? 1:-1) {return}
@@ -548,7 +548,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 27:commandReleased(a != 0)
     case 20:terminalReply(x,y);dirty()
     case 9:if !alerting {exitAfterSaving(leave)}
-    case 7: calculatorLift();dockLift();captureRelease(x,y);pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
+    case 7: calculatorLift();dockLift();sidebarLift();captureRelease(x,y);pointerDown=false;terminalSelecting=false;fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
     case 8:
         if let i=hitIndex(),!hits[i].window.isEmpty,questions[hits[i].window] != nil {return}
         guard !alerting && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
@@ -614,7 +614,7 @@ private func drawDesktop() {
     }
     if let item=pending { dialog(item) }
     filePanel()
-    drawFileDrag()
+    drawFileDrag();drawSidebarDrag()
     alertView()
     leaveView()
 }

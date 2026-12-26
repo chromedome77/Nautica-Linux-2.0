@@ -772,6 +772,13 @@ private func choosePhoto() {
     overlay=""
     popup("previewOpen");ask("browse")
 }
+/// A picture that was dropped on Preview, from any of Native's folders.
+func previewFile(_ path:String) {
+    openPage("preview")
+    guard saving==nil else {return}
+    settle();setAside();overlay=""
+    ask("file\t"+path.utf8.map{b in (48...57).contains(b) || (65...90).contains(b) || (97...122).contains(b) || b==47 ? String(UnicodeScalar(b)):"%"+(b<16 ? "0":"")+String(b,radix:16)}.joined())
+}
 private var choices:[[String]] {folders.filter{$0.count==2 && $0[0] != "at"}}
 private func openPicked() {
     guard let n=picked,choices.indices.contains(n) else {return}

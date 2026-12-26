@@ -15,6 +15,7 @@ import stat
 import subprocess
 import tempfile
 import threading
+from urllib.parse import unquote
 import camera_files as media
 from camera_service import Decoder, pictures_folder, plain, preview, stop
 from registry import REGISTRY, executable
@@ -336,7 +337,7 @@ class Controller:
             return None
         try:
             command, *values = packet.decode("ascii").split("\t")
-            action = {"open": self.pick, "close": self.leave, "browse": self.browse, "thumbs": self.look, "show": self.show,
+            action = {"open": self.pick, "file": self.drop, "close": self.leave, "browse": self.browse, "thumbs": self.look, "show": self.show,
                       "auto": self.auto, "balance": self.balance, "save": self.save, "aside": self.aside, "revert": self.revert}[command]
             with self.lock:
                 action(*values)
@@ -453,6 +454,14 @@ class Controller:
             raise ValueError
         path = self.photos[self.number(number, self.photos)]
         if not stat.S_ISREG(path.lstat().st_mode):
+            raise ValueError
+        self.begin(path)
+
+    def drop(self, name):
+        """A picture dragged from Finder. Only what lies in Native's own folders, by its real path."""
+        root = (self.home/".local/share/pacific-native").resolve()
+        path = (root/unquote(name, errors="strict")).resolve(strict=True)
+        if self.busy or not path.is_relative_to(root) or path.suffix.lower() not in PHOTOS or not stat.S_ISREG(path.lstat().st_mode):
             raise ValueError
         self.begin(path)
 

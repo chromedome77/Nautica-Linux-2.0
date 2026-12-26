@@ -142,7 +142,7 @@ let editRows=["Undo","Redo","-","Cut","Copy","Paste","-","Select All","Find…"]
 func commandMenu(_ current:String,_ rows:[String])->[MenuItem] {
     let menu=current=="contextEdit" ? "Edit":current
     let keys=["Undo":"⌘Z","Redo":"⇧⌘Z","Cut":"⌘X","Copy":"⌘C","Paste":"⌘V","Select All":"⌘A","Find…":"⌘F",
-              "New":"⌘N","New Finder Window":"⌘N","New Document":"⌥⌘N","New Folder":"⇧⌘N","Open…":"⌘O","Open":"⌘O","Get Info":"⌘I","Quick Look":"⌘Y","Duplicate":"⌘D","Move to Trash":"⌘⌫","Empty Trash…":"⇧⌘⌫",
+              "New":"⌘N","New Finder Window":"⌘N","New Document":"⌥⌘N","New Folder":"⇧⌘N","Open…":"⌘O","Open":"⌘O","Get Info":"⌘I","Add to Sidebar":"⌃⌘T","Quick Look":"⌘Y","Duplicate":"⌘D","Move to Trash":"⌘⌫","Empty Trash…":"⇧⌘⌫",
               "Save":"⌘S","Save As…":"⇧⌘S","New Tab":"⌘T","Connect to Server…":"⌘K","Go to Folder…":"⇧⌘G","Home":"⇧⌘H","Documents":"⇧⌘O","Desktop":"⇧⌘D","Downloads":"⌥⌘L","Applications":"⇧⌘A","Utilities":"⇧⌘U","Show View Options":"⌘J",
               "as Icons":"⌘1","as List":"⌘2","as Columns":"⌘3","as Gallery":"⌘4","Minimize":"⌘M","Close Window":"⌘W","Close":"⌘W","Show All Windows":"F3","Show Desktop":"F11"]
     let windows=menuWindows(),fixed=rows.count-windows.count

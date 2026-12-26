@@ -287,7 +287,7 @@ final class Editor {
         }
         let top=find ? 56:12
         area=body.child(16,top,body.w-32,body.h-top-12)
-        button(area){trackingText=true;self.find=false;self.point(pointerX,pointerY,drag:false)}
+        button(area){[self] in if lift(page) {return};trackingText=true;self.find=false;self.point(pointerX,pointerY,drag:false)}
         drawText(focused:editors[page]===self,ink:ink,selected:0xffffff,mark:Color(tint))
         if rows.count>visible {
             let h=max(28,area.h*visible/rows.count)

@@ -101,6 +101,7 @@ final class Sticky {
             if !note.collapsed {
                 editor.area=body(b)
                 button(b.child(0,strip.h,b.w,b.h-strip.h)) { [self] in
+                    if editor.lift(id) {return}
                     typing=nil;trackingText=true
                     editor.point(pointerX,pointerY,drag:false)
                 }

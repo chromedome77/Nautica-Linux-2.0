@@ -61,17 +61,10 @@ func desktopMenu()->[MenuItem] {
               MenuItem("Desktop & Dock Settings…"){settingsPage("dock")},MenuItem("Display Settings…"){settingsPage("displays")}]
     return items
 }
-private func favoriteItem(_ path:String)->MenuItem {
-    let exists=favoriteFolders.contains(path)
-    let allowed=path.contains("/") && indexByFolder[path] != nil && !path.contains("|") && !path.hasPrefix("Trash")
-    return MenuItem(exists ? "Remove from Favorites":"Add to Favorites",enabled:exists || (allowed && favoriteFolders.count<24)){
-        if exists {favoriteFolders.removeAll{$0==path}} else {favoriteFolders.append(path)}
-    }
-}
 func fileMenu(_ key:String,_ place:String)->[MenuItem] {
     if isOther(key) || (key.isEmpty && OtherPlace.has(place)) {return otherMenu(key,place)}
     if key.isEmpty {
-        var rows:[MenuItem]=place=="Trash" ? [MenuItem("Empty Trash…","⇧⌘⌫",enabled:trashFull){emptyTrash()},.divider]:[favoriteItem(place),.divider]
+        var rows:[MenuItem]=place=="Trash" ? [MenuItem("Empty Trash…","⇧⌘⌫",enabled:trashFull){emptyTrash()},.divider]:[sidebarItem(place),.divider]
         rows+=creationItems(place)
         rows += [.divider,MenuItem("Get Info","⌘I"){inspect(folderKey(place))},pasteItem(place),.divider,
                  MenuItem("View",children:commandMenu("viewMode",["as Icons","as List","as Columns","as Gallery"])),
@@ -114,7 +107,7 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
     rows += [.divider,.tags,operation(directory ? "Customize Folder…":"Edit Tags…")]
     if navigable {
         rows.append(.divider)
-        if local {rows.append(favoriteItem(path))}
+        rows.append(sidebarItem(path))
         rows.append(MenuItem("Open In",children:openIn(path)))
         rows.append(terminalItem(path))
     }
@@ -149,6 +142,7 @@ func contextClick(_ x:Int,_ y:Int) {
         if id != page {focus(id);clearInput()}
         if id=="files" {
             if y<frame.y+Metric.titleUnified {show("tools");return}
+            if x<frame.x+finderWidth {show(sidebarContext(x,y));return}
             contextChoose(fileAreas)
             contextFolder=folder;show("item")
         } else if isEditor(id) {show("contextEdit")}

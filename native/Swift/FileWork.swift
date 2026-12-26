@@ -43,8 +43,10 @@ func pressItem(_ key:String) {
     } else if selectedItem==key && now-lastClick<doubleClickTime {lastClick=0;enterFolder(key);return}
     else if fileSelection.count>1 && fileSelection.contains(key) {collapseTo=key;lastClick=now}
     else {selectedItem=key;lastClick=now}
-    let grabbed=filePaths(chosenKeys)+otherPaths(chosenKeys)
-    if !grabbed.isEmpty {fileDrag=FileDrag(paths:grabbed,lead:key,x:pointerX,y:pointerY)}
+    let grabbed=filePaths(chosenKeys)+otherPaths(chosenKeys),path=key.hasPrefix("group:") ? String(key.dropFirst(6)):key
+    if chosenKeys.count==1,canBeFavorite(path),!path.contains("/") || indexByFolder[path]==nil {
+        fileDrag=FileDrag(paths:[path],lead:key,x:pointerX,y:pointerY,fixed:true)
+    } else if !grabbed.isEmpty {fileDrag=FileDrag(paths:grabbed,lead:key,x:pointerX,y:pointerY)}
 }
 
 // MARK: A question with buttons
@@ -225,7 +227,7 @@ private func relocate(_ path:String,_ folder:String,_ name:String)->Bool {
     FolderTags.move(&comments,from:path,to:next)
     FolderTags.move(&lastOpened,from:path,to:next)
     func moved(_ old:String)->String {old==path ? next:old.hasPrefix(path+"/") ? next+old.dropFirst(path.count):old}
-    if inTrash(next) {favoriteFolders.removeAll{moved($0) != $0}} else {favoriteFolders=favoriteFolders.map(moved)}
+    favorites.follow{old in let new=moved(old);return new != old && inTrash(next) ? nil:new}
     expandedFolders=Set(expandedFolders.map{$0.hasPrefix("group:") ? "group:"+moved(String($0.dropFirst(6))):$0})
     fileClip.paths=fileClip.paths.map(moved)
     let from=NativeVolume.parent(path)=="Trash",to=folder=="Trash"
@@ -582,6 +584,10 @@ func fileShortcut(_ key:Int32,_ shift:Bool)->Bool {
 struct FileDrag {
     let paths:[String],lead:String,x:Int,y:Int
     var active=false,rest="",since=0.0
+    /// A place that only exists in Finder, such as Applications. It goes into the sidebar and nowhere else.
+    var fixed=false
+    /// Chosen text instead of files, its styles, and the window and range it comes from.
+    var text="",styles=[UInt8](),from="",range=0..<0
     /// Between the variants a drag always copies.
     func crosses(_ place:String)->Bool {OtherPlace.has(place) || paths.contains(where:OtherPlace.has)}
 }
@@ -589,7 +595,9 @@ struct Marquee {
     let x:Int,y:Int,offset:Int,before:Set<String>,finder:Bool
     var active=false,moved=0.0
 }
-struct DropArea {let box:Box,folder:String,radius:Int,window:String,tab:Int?}
+/// A place that takes what is dragged: a folder, or with `take` anything else. A line shows where it goes in between.
+struct DropArea {let box:Box,folder:String,radius:Int,window:String,tab:Int?;var line=false,take:(()->Void)?=nil}
+var dragCopies:Bool {held.option}
 var fileDrag:FileDrag?,marquee:Marquee?
 var dropAreas=[DropArea]()
 /// Where each item of Finder's list lies now, also one that is scrolled out of sight.
@@ -610,6 +618,8 @@ private func dropTarget()->DropArea? {
     guard let drag=fileDrag else {return nil}
     let x=pointerX,y=pointerY,copy=held.option
     func allowed(_ place:String)->Bool {
+        if drag.fixed {return false}
+        if !drag.text.isEmpty {return writableFolder(place)}
         if drag.crosses(place) {return receives(place,drag.paths)}
         if place=="Trash" {return drag.paths.contains{!inTrash($0)}}
         guard writableFolder(place),!drag.paths.contains(where:{place==$0 || place.hasPrefix($0+"/")}) else {return false}
@@ -620,10 +630,12 @@ private func dropTarget()->DropArea? {
             items.last{$0.0.has(x,y)}.flatMap{item in folderOf(item.1).map{DropArea(box:item.0,folder:$0,radius:7,window:window,tab:nil)}}
         return found.flatMap{allowed($0.folder) ? $0:nil}
     }
-    if showDock && dockBox.has(x,y) {return area("dock",[])}
+    if showDock && dockBox.has(x,y) {return area("dock",[]) ?? dockDrop(drag)}
     if let id=stack.reversed().first(where:{windowBox($0)?.has(x,y)==true}) {
-        guard id=="files" else {return nil}
-        if let found=area(id,fileAreas) {return found}
+        guard id=="files" else {return windowDrop(id,drag)}
+        let found=area(id,fileAreas)
+        if let row=sidebarDrop(drag.paths,into:found != nil) {return row}
+        if let found=found {return found}
         // Over an item that takes nothing, the whole folder is meant.
         return finderBody.has(x,y) && allowed(folder) ? DropArea(box:finderBody.inset(1),folder:folder,radius:3,window:id,tab:nil):nil
     }
@@ -673,9 +685,10 @@ func drawFileDrag() {
     guard let drag=fileDrag,drag.active else {return}
     let target=dropTarget()
     if let place=target {
-        if place.box.w>0 {if place.box != finderBody.inset(1) {gpu.rect(place.box,tint,place.radius,0.16)};gpu.outline(place.box,place.radius,tint,0.9)}
+        if place.line {gpu.rect(place.box,tint,1)}
+        else if place.box.w>0 {if place.box != finderBody.inset(1) {gpu.rect(place.box,tint,place.radius,0.16)};gpu.outline(place.box,place.radius,tint,0.9)}
         // Resting on a folder opens it, so that a file can go deeper.
-        let springs=place.window != "dock" && place.folder != "Trash" && place.box != finderBody.inset(1) && (place.folder != folder || page != "files")
+        let springs=place.take==nil && drag.text.isEmpty && place.window != "dock" && place.folder != "Trash" && place.box != finderBody.inset(1) && (place.folder != folder || page != "files")
         let id=springs ? place.folder:""
         if drag.rest != id {fileDrag?.rest=id;fileDrag?.since=frame_time()}
         else if springs && frame_time()-drag.since>0.75 {
@@ -688,6 +701,10 @@ func drawFileDrag() {
     for (n,path) in drag.paths.filter({"local:"+$0 != drag.lead && "group:"+$0 != drag.lead && otherKey($0) != drag.lead}).prefix(2).enumerated().reversed() {
         fileIcon(fileKey(path),x+7+n*6,y+7+n*6,44)
     }
+    if !drag.text.isEmpty {
+        let text=gpu.fitted(String(drag.text.prefix(60).map{$0.isNewline ? " ":$0}),220,13),chip=Box(x+10,y+6,gpu.measure(text,13)+16,24)
+        gpu.rect(chip,panel,5,0.85);gpu.outline(chip,5,stroke);gpu.text(text,chip.x+8,chip.cy,13,ink);return
+    }
     fileIcon(drag.lead,x,y,48)
     let name=gpu.fitted(itemTitle(drag.lead),150,12),w=gpu.measure(name,12)+12
     gpu.rect(Box(x-w/2,y+31,w,18),tint,5);gpu.text(name,x,y+40,12,0xffffff,center:true)
@@ -696,21 +713,39 @@ func drawFileDrag() {
         gpu.rect(b,color,9);gpu.text(text,b.cx,b.cy,11,0xffffff,center:true,face:.semibold)
     }
     if count>1 {badge(x+26,String(count),0xff3b30)}
-    if let place=target,held.option || drag.crosses(place.folder),place.folder != "Trash" {badge(x-26,"+",0x28a745)}
+    if let place=target,place.take==nil,held.option || drag.crosses(place.folder),place.folder != "Trash" {badge(x-26,"+",0x28a745)}
+}
+/// A window from which something is dragged stays behind the others, or it would cover the place it is meant for. A click brings it forward.
+private var behind=""
+func holdBack(_ window:String,_ order:[String]) {
+    guard fileDrag != nil,order.contains(window),order.last != window,!on("stage") else {return}
+    stack=order;behind=window
+}
+private func settleFront(_ dropped:String?) {
+    guard !behind.isEmpty else {return}
+    let id=dropped==nil || dropped==behind ? behind:stack.last ?? ""
+    behind="";focus(id);dirty()
 }
 func fileLift() {
+    if !behind.isEmpty {let active=fileDrag?.active==true;settleFront(active ? dropTarget()?.window ?? "none":nil)}
     defer {collapseTo="";fileDrag=nil;marquee=nil}
     if let drag=fileDrag,drag.active {
         dirty()
         guard let place=dropTarget() else {return}
         let copy=held.option
         fileDrag=nil
-        if place.folder=="Trash" {trashFiles(drag.paths)} else {transfer(drag.paths,to:place.folder,move:!copy)}
+        if let take=place.take {take()}
+        else if !drag.text.isEmpty {saveClipping(drag.text,in:place.folder)}
+        else if place.folder=="Trash" {trashFiles(drag.paths)} else {transfer(drag.paths,to:place.folder,move:!copy)}
+    } else if let drag=fileDrag,!drag.text.isEmpty {
+        // Chosen text was only clicked.
+        if let target=editors[drag.from] ?? stickies[drag.from]?.editor {target.buffer.move(target.place(pointerX,pointerY));target.lastDown=frame_time();dirty()}
     } else if !collapseTo.isEmpty {let at=lastClick;selectedItem=collapseTo;lastClick=at;dirty()}
     else if marquee?.active==true {dirty()}
 }
 func cancelFileDrag()->Bool {
     guard fileDrag?.active==true || marquee?.active==true else {return false}
     if let m=marquee {choose(m.before)}
+    settleFront("none")
     fileDrag=nil;marquee=nil;collapseTo="";dirty();return true
 }
