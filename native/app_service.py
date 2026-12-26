@@ -232,6 +232,7 @@ class Controller:
     def __init__(self, other=None):
         self.home = Path.home()
         self.other = other      # the service for Hybrid's folders. It knows whether they are shared.
+        self.seen = []          # the launcher folders at the last look
         self.shared = {}        # what opens: the copy, where there is one
         self.originals = {}     # Hybrid's own, by the same number
         self.copied = set()
@@ -245,7 +246,18 @@ class Controller:
         self.icons = folder/"icons"
         self.icons.mkdir(mode=0o700)
 
+    def launchers(self):
+        """Changes when an app is installed or removed: programs put a launcher in place by renaming it into the folder."""
+        found = []
+        for root in (str(self.home/".local/share"),*os.environ.get("XDG_DATA_DIRS","/usr/local/share:/usr/share").split(":")):
+            try:
+                found.append(os.stat(root+"/applications").st_mtime_ns)
+            except OSError:
+                found.append(0)
+        return found
+
     def look(self, icons=False):
+        self.seen = self.launchers()
         self.originals = shared_apps.scan(self.home,self.icons if icons else None)
         copies = {app.key:app for app in own_apps.copies(self.home).values()}
         self.shared, self.copied = self.originals | copies, set(copies)
@@ -276,7 +288,7 @@ class Controller:
         return "copied" if verb=="copy" else "removed"
 
     def timeout(self):
-        return 2 if self.children else None
+        return 2 if self.children else 5 if self.seen else None       # 5: new launchers
 
     def reap(self):
         """Whether the list of open apps has changed."""
@@ -418,15 +430,19 @@ class Controller:
             except OSError:
                 state = "missing"
             rows.append("\t".join((key,profile.name,state,"Swift" if profile.swift else "Pacific" if profile.part else "Linux",
-                                   str(int(key in self.children)),str(int(profile.tool)),"")))
+                                   str(int(key in self.children)),str(int(profile.tool)),"","")))
         for key,app in self.shared.items():
             rows.append("\t".join((key,app.name,"yes","Hybrid Swift" if app.native else "Hybrid",
-                                   str(int(key in self.children)),str(int(app.tool)),self.own(key))))
+                                   str(int(key in self.children)),str(int(app.tool)),self.own(key),self.originals.get(key,app).words)))
         return "\n".join(rows)+"\n"
 
     def handle(self, packet, stopped):
         changed = self.reap()
         if packet==b"timeout":
+            # New launchers count once their folder has been quiet for two seconds, so an update of many packages is one look.
+            if self.seen and (now := self.launchers())!=self.seen and time.time_ns()-max(now)>2*10**9:
+                self.look(icons=True)
+                changed = True
             return self.status("refresh") if changed else None
         try:
             if packet==b"list":

@@ -86,8 +86,8 @@ func receiveApplications() {
     let data=readRows("/run/applications/status")
     let status=data.first?.first ?? "error"
     let rows=data.dropFirst().compactMap { row -> Profile? in
-        guard row.count==7,isException(row[0]) else {return nil}
-        return Profile(app:App(row[0],row[1],row[0]),state:row[2],toolkit:row[3],running:row[4]=="1",tool:row[5]=="1",own:row[6])
+        guard row.count==8,isException(row[0]) else {return nil}
+        return Profile(app:App(row[0],row[1],row[0],words:row[7]),state:row[2],toolkit:row[3],running:row[4]=="1",tool:row[5]=="1",own:row[6])
     }
     profiles=rows
     apps.removeAll{isException($0.id)}

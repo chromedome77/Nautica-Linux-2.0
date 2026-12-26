@@ -66,6 +66,12 @@ def title(text):
     return " ".join("".join(c if c.isprintable() else " " for c in text).split())[:64]
 
 
+def keywords(found):
+    """What else Spotlight finds an app by. It has to fit into a line of 2048 bytes in Native, together with the name."""
+    text = " ".join("".join(c if c.isprintable() else " " for c in " ".join(found)).split()).casefold()
+    return text.encode()[:600].decode(errors="ignore").strip()
+
+
 @dataclass(frozen=True)
 class Shared:
     launcher: str
@@ -74,6 +80,7 @@ class Shared:
     folder: str
     tool: bool = False              # belongs into the Utilities folder, by the same rule as in Hybrid's Finder
     native: bool = False            # written in Swift
+    words: str = ""
     swift = False
     part = ()
     x11 = True
@@ -92,8 +99,8 @@ def read(data):
     found = {}
     for line in data.decode("utf-8").splitlines()[:MOST]:
         row = json.loads(line)
-        app = Shared(row["launcher"],row["name"],tuple(row["argv"]),row["folder"],row.get("tool") is True,row.get("swift") is True)
-        if (all(isinstance(v,str) for v in (app.launcher,app.name,app.folder,*app.argv)) and app.argv and app.name == title(app.name) != ""
+        app = Shared(row["launcher"],row["name"],tuple(row["argv"]),row["folder"],row.get("tool") is True,row.get("swift") is True,row.get("words",""))
+        if (all(isinstance(v,str) for v in (app.launcher,app.name,app.folder,app.words,*app.argv)) and app.words == keywords([app.words]) and app.argv and app.name == title(app.name) != ""
                 and len(app.launcher) <= 200 and os.path.isabs(app.argv[0]) and os.path.isabs(app.folder)):
             found.setdefault(app.key,app)
     return found
@@ -207,7 +214,8 @@ def listing(folder):
         except ValueError:
             continue
         print(json.dumps({"launcher":app.launcher,"name":app.name,"argv":app.argv,"folder":app.folder,
-                          "tool":apps.utility(name,info),"swift":is_swift(argv)}))
+                          "tool":apps.utility(name,info),"swift":is_swift(argv),
+                          "words":keywords(getattr(info,"get_keywords",lambda:())() or ())}))
         if folder:
             picture = original(info.get_icon()) or original(here.icon(name)) or original(Gio.ThemedIcon.new("application-x-executable"))
             save(picture,app.key)

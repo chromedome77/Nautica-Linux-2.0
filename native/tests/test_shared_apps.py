@@ -39,6 +39,14 @@ class Rules(unittest.TestCase):
                     '{"launcher":"a","name":"A","argv":["/bin/a",1],"folder":"/"}'):
             self.assertEqual(shared_apps.read(bad.encode()),{})
 
+    def test_keywords(self):
+        self.assertEqual(shared_apps.keywords(["Mail\tx","\n","ZIP files"]),"mail x zip files")
+        self.assertLessEqual(len(shared_apps.keywords(["ü"*900]).encode()),600)
+        row = '{"launcher":"a","name":"A","argv":["/bin/a"],"folder":"/","words":%s}'
+        self.assertEqual([a.words for a in shared_apps.read((row % '"mail zip"').encode()).values()],["mail zip"])
+        for bad in ('"mail\\tzip"','"a\\nb"','["a"]','1'):
+            self.assertEqual(shared_apps.read((row % bad).encode()),{},bad)
+
     def test_stay_waits_for_what_was_left_behind(self):
         with tempfile.TemporaryDirectory() as folder:
             subprocess.run([sys.executable,"-I",shared_apps.__file__,"stay",folder,"/bin/sh","-c","(sleep .4; touch late) & exit 0"],timeout=5,check=True)
@@ -54,7 +62,7 @@ class Service(unittest.TestCase):
         self.home, self.channel, runtime = self.root/"home", self.root/"channel", self.root/"run"
         self.launchers = self.home/".local/share/applications"
         self.launchers.mkdir(parents=True); self.channel.mkdir(); runtime.mkdir()
-        self.write("one.Garden",Name="Garden\tyes",Exec='/usr/bin/true --file=%f "two words" %U',Icon="../../../etc/passwd")
+        self.write("one.Garden",Name="Garden\tyes",Exec='/usr/bin/true --file=%f "two words" %U',Icon="../../../etc/passwd",Keywords="Plants;Tab\there;")
         self.write("one.Shell",Name="Shell; rm",Exec="/usr/bin/true ; touch /tmp/x")
         self.write("one.Top",Name="Top",Exec="/usr/bin/true",Terminal="true")
         self.write("one.Hidden",Name="Hidden",Exec="/usr/bin/true",NoDisplay="true")
@@ -79,11 +87,24 @@ class Service(unittest.TestCase):
         rows = [r.split("\t") for r in self.controller.handle(packet.encode(),lambda:False).splitlines()]
         return rows[0], {r[1]:r for r in rows[1:] if r[3:4] == ["Hybrid"]}
 
+    def test_new_launchers_appear_by_themselves(self):
+        self.assertIsNone(self.controller.handle(b"timeout",lambda:False))      # nobody asked for the list yet
+        self.ask("list")
+        self.assertIsNone(self.controller.handle(b"timeout",lambda:False))
+        self.assertEqual(self.controller.timeout(),5)
+        self.write("one.New",Name="New",Exec="/usr/bin/true")
+        self.assertIsNone(self.controller.handle(b"timeout",lambda:False))      # still being written, perhaps
+        os.utime(self.launchers,(1,1))
+        first, apps = self.ask("timeout")
+        self.assertEqual((first,"New" in apps),(["refresh"],True))
+        self.assertIsNone(self.controller.handle(b"timeout",lambda:False))
+
     def test_the_whole_way(self):
         _, apps = self.ask("list")
         self.assertEqual(sorted(apps),["Garden yes","Shell; rm"])
         key = apps["Garden yes"][0]
         self.assertEqual(apps["Garden yes"][2],"yes")
+        self.assertEqual((apps["Garden yes"][7],apps["Shell; rm"][7]),("plants tab here",""))
         self.assertRegex(key,"^shared-[0-9a-f]{16}$")
         self.assertEqual({p.name for p in (self.channel/"icons").iterdir()},{a[0]+".png" for a in apps.values()})
         self.assertTrue((self.channel/"icons"/(key+".png")).read_bytes().startswith(b"\x89PNG"))

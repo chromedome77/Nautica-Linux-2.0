@@ -2,9 +2,9 @@ import PacificNativeKit
 import Glibc
 
 struct App {
-    let id,name,icon:String
-    init(_ id:String,_ name:String,_ icon:String) {
-        self.id=id; self.name=name; self.icon=icon
+    let id,name,icon,words:String
+    init(_ id:String,_ name:String,_ icon:String,words:String="") {
+        self.id=id; self.name=name; self.icon=icon; self.words=words
     }
 }
 struct Hit {
@@ -90,13 +90,13 @@ var matches:[App] {
     return asksSomething(query) ? [question]+items.prefix(7):Array(items.prefix(7))+[question]
 }
 func results()->[App] {
-    return apps.filter { a in
-        query.isEmpty || a.name.lowercased().contains(query.lowercased())
-    }.sorted {
-        // A name that starts with what was typed comes before one that only contains it.
-        let a=$0.name.lowercased(),b=$1.name.lowercased(),q=query.lowercased()
-        return q.isEmpty || a.hasPrefix(q)==b.hasPrefix(q) ? a<b:a.hasPrefix(q)
-    }
+    // A name that starts with what was typed comes first, then one that contains it, then the keywords of the launcher.
+    let q=query.lowercased()
+    return apps.compactMap { a -> (Int,String,App)? in
+        let name=a.name.lowercased()
+        let rank=q.isEmpty || name.hasPrefix(q) ? 0:name.contains(q) ? 1:a.words.contains(q) ? 2:3
+        return rank<3 ? (rank,name,a):nil
+    }.sorted{($0.0,$0.1)<($1.0,$1.1)}.map{$0.2}
 }
 func app(_ id:String)->App { isOutsideWindow(id) ? outsideApp(id):apps.first(where:{$0.id==appID(id)}) ?? App(id,id,"folder") }
 func readRows(_ name:String)->[[String]] {
