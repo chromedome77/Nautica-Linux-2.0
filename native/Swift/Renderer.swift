@@ -14,7 +14,6 @@ private struct Letter {
 }
 
 private let vertex = """
-#version 300 es
 layout(location=0) in vec4 bounds;
 layout(location=1) in vec4 color;
 layout(location=2) in vec4 coords;
@@ -46,7 +45,6 @@ void main() {
 }
 """
 private let fragment = """
-#version 300 es
 precision highp float;
 in vec4 ink;
 in vec2 uv;
@@ -67,8 +65,36 @@ uniform sampler2D plot;
 uniform sampler2D shot;
 uniform vec3 displayTint;
 out vec4 result;
+
+// The atlas mixes exact-size glyphs and larger artwork. Filter only reductions, within the tile.
+vec4 artwork(vec2 at,vec2 dx,vec2 dy) {
+    vec2 size=vec2(textureSize(atlas,0));
+    float span=max(length(dx*size),length(dy*size));
+    if(span<1.5) return textureLod(atlas,at,0.);
+    int n=int(min(4.,floor(span+.5)));
+    float stepSize=min(1.,2.-2./span)/float(n);
+    vec2 lo=tile.xy+.5/size, hi=tile.xy+tile.zw-.5/size;
+    vec4 sum=vec4(0.);
+    for(int y=0;y<n;y++) for(int x=0;x<n;x++) {
+        vec2 p=(vec2(x,y)-.5*float(n-1))*stepSize;
+        vec4 s=textureLod(atlas,clamp(at+p.x*dx+p.y*dy,lo,hi),0.);
+        sum+=vec4(s.rgb*s.a,s.a);
+    }
+    return vec4(sum.rgb/max(sum.a,1e-6),sum.a/float(n*n));
+}
+
+float edge(vec2 p) {
+    vec2 q=abs(p)-spec.xy+abs(spec.z);
+    float d=length(max(q,0.))+min(max(q.x,q.y),0.)-abs(spec.z);
+    return spec.z<0. ? abs(d+.5)-.5 : d;
+}
+
 void main() {
     vec2 across=dFdx(uv),down=dFdy(uv);
+    float pixel=length(dFdx(local));
+#if __VERSION__ >= 320
+    gl_SampleMask[0]=-1;
+#endif
     if(any(lessThan(margins,vec4(0.)))) discard;
     vec4 c=ink;
     if(spec.w==-2.) {
@@ -82,7 +108,7 @@ void main() {
         result=vec4(0.,0.,0.,ink.a*exp((spec.w==-3. ? -0.043 : -0.004)*d*d));
         return;
     }
-    if (spec.w==1.) c*=texture(atlas,uv);
+    if (spec.w==1.) c*=artwork(uv,across,down);
     if (spec.w==2.) c*=texture(wallpaper,uv);
     if (spec.w==3.) c*=texture(previews,uv);
     if (spec.w==6.) c*=texture(localImages,uv);
@@ -103,7 +129,7 @@ void main() {
     if (spec.w==9.) {
         // An icon on a plate: its own size, nothing outside of it, and one colour from its brightness.
         vec2 at=local/(2.*spec.xy)/stops.y+.5;
-        vec4 s=textureGrad(atlas,tile.xy+clamp(at,0.,1.)*tile.zw,across/stops.y,down/stops.y);
+        vec4 s=artwork(tile.xy+clamp(at,0.,1.)*tile.zw,across/stops.y,down/stops.y);
         if(any(lessThan(at,vec2(0.)))||any(greaterThan(at,vec2(1.)))) s.a=0.;
         if(stops.x>=0.) {
             vec3 k=vec3(float((int(stops.x)>>16)&255),float((int(stops.x)>>8)&255),float(int(stops.x)&255))/255.;
@@ -118,10 +144,19 @@ void main() {
     if (spec.w==5.) c*=texture(quickImage,uv);
     if (spec.w==4.) c*=texture(glass,uv);
     if (spec.z!=0.) {
-        vec2 q=abs(local)-spec.xy+abs(spec.z);
-        float d=length(max(q,0.))+min(max(q.x,q.y),0.)-abs(spec.z);
-        if(spec.z<0.) d=abs(d+.5)-.5;
-        c.a*=clamp(.5-d,0.,1.);
+        float d=edge(local);
+#if __VERSION__ >= 320
+        // MSAA covers the quad. Its curved fill and rim must cover the same physical samples on every layer.
+        if(d>.708*pixel) discard;
+        if(d>-.708*pixel) {
+            int mask=0;
+            for(int i=0;i<gl_NumSamples;i++)
+                if(edge(interpolateAtSample(local,i))<=0.) mask|=1<<i;
+            gl_SampleMask[0]=mask;
+        }
+#else
+        c.a*=clamp(.5-d/pixel,0.,1.);
+#endif
     }
     result=vec4(c.rgb*displayTint,c.a);
 }
@@ -194,7 +229,11 @@ final class Renderer {
 
     func prepare() {
         let program=glCreateProgram()
-        for shader in [compile(vertex,GL_VERTEX_SHADER),compile(fragment,GL_FRAGMENT_SHADER)] {
+        var samples:GLint=0,minor:GLint=0
+        glGetIntegerv(GLenum(GL_SAMPLES),&samples)
+        glGetIntegerv(GLenum(GL_MINOR_VERSION),&minor)
+        let version=samples>1 && minor>=2 ? "#version 320 es\n":"#version 300 es\n"
+        for shader in [compile(version+vertex,GL_VERTEX_SHADER),compile(version+fragment,GL_FRAGMENT_SHADER)] {
             glAttachShader(program,shader)
             glDeleteShader(shader)
         }
