@@ -329,7 +329,7 @@ func stickyShortcut(_ key:Int32,_ shift:Bool)->Bool {
     case 122,121,120,99,118,97:
         if s.note.collapsed {return true}
         s.typing=nil
-        editor.edit(key==122 ? (shift ? "Redo":"Undo"):key==121 ? "Redo":key==120 ? "Cut":key==99 ? "Copy":key==118 ? "Paste":"Select All")
+        editor.edit(key==122 ? (shift ? "Redo":"Undo"):key==121 ? "Redo":key==120 ? "Cut":key==99 ? "Copy":key==118 ? (shift ? "Paste and Match Style":"Paste"):"Select All")
     case 102:break
     default:return false
     }

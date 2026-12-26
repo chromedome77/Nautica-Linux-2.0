@@ -2,23 +2,27 @@ import PacificNativeKit
 import Glibc
 
 /// The clipboard that Native shares with the other apps. See clipboard_service.py.
-private var known=(text:"",files:[String]())
+private var known=(text:"",styles:[UInt8](),files:[String]())
 private let mostText=1024*1024
 
 /// Called with every picture, so texts that are only lent for a moment, as in typeText, never leave Native.
 func clipboardTick() {
-    // Other apps have the files of Pacific-Hybrid themselves. They get the names.
-    let files=fileClip.paths.contains(where:OtherPlace.has) ? []:fileClip.paths
-    guard pasteboard != known.text || files != known.files else {return}
-    known=(pasteboard,files)
-    let body=files.isEmpty ? pasteboard:files.joined(separator:"\n")
-    guard !body.isEmpty else {return}
+    let files=fileClip.paths,styles=pasteStyles
+    guard pasteboard != known.text || styles != known.styles || files != known.files else {return}
+    known=(pasteboard,styles,files)
+    guard !pasteboard.isEmpty else {return}
+    let marks=files.isEmpty ? TextMarks.runs(pasteboard,styles):""
+    let kind=files.isEmpty ? (marks.isEmpty ? "text":"styled"):"files"
+    let body=files.isEmpty ? (marks.isEmpty ? "":marks+"\n")+pasteboard:files.joined(separator:"\n")
+    sendClipboard(kind,body)
+}
+func sendClipboard(_ kind:String,_ body:String) {
     let bytes=Array(body.utf8)
     guard bytes.count<=mostText else {message="This text is too large to paste into other apps.";return}
     let fd=open("/run/clipboard/text",O_WRONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC)
     guard fd>=0 else {return}
     defer {_=close(fd)}
-    let packet=Array("\(files.isEmpty ? "text":"files") \(bytes.count)\n".utf8)+bytes
+    let packet=Array("\(kind) \(bytes.count)\n".utf8)+bytes
     var sent=0
     while sent<packet.count {
         let count=packet.withUnsafeBytes{write(fd,$0.baseAddress!+sent,packet.count-sent)}
@@ -39,13 +43,17 @@ func receiveClipboard() {
     switch head[0] {
     case "text":
         let text=String(decoding:bytes[(line+1)..<count],as:UTF8.self)
-        if text != pasteboard || !fileClip.paths.isEmpty {pasteboard=text}
+        pasteboard=text;pasteStyles=TextMarks.styles(text,head[2])
+    case "files":
+        let names=String(decoding:bytes[(line+1)..<count],as:UTF8.self).split(separator:"\n").map(String.init)
+        refreshNativeFiles()
+        pasteboard=names.map(NativeVolume.name).joined(separator:"\n");fileClip=(names,false)
     case "picture":
         refreshNativeFiles()
         pasteboard=NativeVolume.name(head[2]);fileClip=([head[2]],false)
     case "clear":pasteboard=""
     default:return
     }
-    known=(pasteboard,fileClip.paths)
+    known=(pasteboard,pasteStyles,fileClip.paths)
     dirty()
 }

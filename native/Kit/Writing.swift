@@ -1,7 +1,7 @@
 /// Inert HTML fragments. Rendering never follows links, loads resources or runs code.
 /// Unsupported markup remains editable in source mode, without a lossy conversion.
 public enum RichText {
-    private static let tags:[(String,UInt8)]=[("strong",1),("em",2),("u",4)]
+    private static let tags:[(String,UInt8)]=[("strong",1),("em",2),("u",4),("s",8)]
     public static func encode(_ buffer:TextBuffer)->String {
         var result="",active:UInt8=0
         func switchTo(_ mark:UInt8) {
@@ -27,7 +27,7 @@ public enum RichText {
         var rest=source[...],text="",marks=[UInt8](),stack=[(String,UInt8)]()
         var active:UInt8=0
         func emit(_ c:Character){text.append(c);marks.append(active)}
-        let names:[String:UInt8]=["strong":1,"b":1,"i":2,"em":2,"u":4,"p":0,"div":0,"html":0,"body":0,"pre":0]
+        let names:[String:UInt8]=["strong":1,"b":1,"i":2,"em":2,"u":4,"s":8,"strike":8,"del":8,"p":0,"div":0,"html":0,"body":0,"pre":0]
         let entities:[String:Character]=["&amp;":"&","&lt;":"<","&gt;":">","&quot;":"\"","&apos;":"'","&nbsp;":"\u{a0}"]
         while let first=rest.first {
             if first=="<" {
@@ -49,6 +49,36 @@ public enum RichText {
         }
         guard stack.isEmpty,text.count==marks.count else {return nil}
         return TextBuffer(text,styles:marks)
+    }
+}
+
+/// The marks of a text on their way through the clipboard: “LENGTH:MASK LENGTH:MASK …”. Lengths are code points, because
+/// the service at the other end doesn't count characters as Swift does. See clipboard_styles.py.
+public enum TextMarks {
+    public static func runs(_ text:String,_ styles:[UInt8])->String {
+        guard styles.contains(where:{$0 != 0}),styles.count==text.count else {return ""}
+        var parts=[(Int,UInt8)]()
+        for (c,mark) in zip(text,styles) {
+            let n=c.unicodeScalars.count
+            if parts.last?.1==mark {parts[parts.count-1].0+=n} else {parts.append((n,mark))}
+        }
+        return parts.map{"\($0.0):\($0.1)"}.joined(separator:" ")
+    }
+    public static func styles(_ text:String,_ runs:String)->[UInt8] {
+        var ends=[(end:Int,mark:UInt8)](),end=0
+        for part in runs.split(separator:" ") {
+            let pair=part.split(separator:":")
+            guard pair.count==2,let n=Int(pair[0]),n>0,n<=1<<24,let mark=UInt8(pair[1]),mark<16 else {return []}
+            end+=n;ends.append((end,mark))
+        }
+        guard !ends.isEmpty,end==text.unicodeScalars.count else {return []}
+        var at=0,run=0,result=[UInt8]()
+        for c in text {
+            while at>=ends[run].end {run+=1}
+            result.append(ends[run].mark)
+            at+=c.unicodeScalars.count
+        }
+        return result
     }
 }
 

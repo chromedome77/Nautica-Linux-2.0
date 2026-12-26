@@ -57,8 +57,10 @@ func tabBar(_ b:Box) {
         }
         gpu.rect(row.child(w-1,0,1,28),stroke)
     }
-    gpu.text("+",b.right-16,b.cy,19,muted)
-    button(b.child(b.w-31,0,31,28)){newTab("home")}
+    // From the last divider on, so also what the division left over. The glyph sits 1 below its line's middle.
+    let plus=b.child(w*count,0,b.w-w*count,27)
+    gpu.text("+",plus.cx,plus.cy-1,19,muted,center:true)
+    button(plus){newTab("home")}
     gpu.rect(b.child(0,27,b.w,1),stroke)
 }
 func finishFinderDrag(_ x:Int,_ y:Int) {

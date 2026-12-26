@@ -221,6 +221,28 @@ class Exceptions(unittest.TestCase):
         for line in ("# mine","text/plain=t.desktop","application/pdf=b.desktop"):
             self.assertIn(line,own.read_text())
 
+    def test_mail_names_only_files_and_never_an_address(self):
+        docs=self.root/".local/share/pacific-native/Documents";docs.mkdir(parents=True);(docs/"--to=x").write_text("x");(docs/"Trip").mkdir()
+        (docs/"link").symlink_to("/etc/passwd")
+        self.assertEqual(self.ask("mail Documents/Trip")[0],"unmailed")        # no tool
+        self.assertNotIn("mailer\tyes",self.controller.status("refresh"))
+        tool=self.root/"Tools/mailme";tool.parent.mkdir()
+        tool.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > "+str(self.root/"said")+"\nread x && exit 9\necho \"mailme: Not set up yet.\" >&2\nexit $(cat "+str(self.root/"code")+")\n")
+        tool.chmod(0o775);self.assertIsNone(self.controller.mailer())          # others could change it
+        tool.chmod(0o755);self.assertIn("mailer\tyes",self.controller.status("refresh"))
+        for bad in ("mail Documents/link","mail Documents/../../x","mail /etc/passwd","mail Documents/Trip\tDocuments/none","mail Pacific-Hybrid/Documents/x"):
+            self.assertEqual(self.ask(bad)[0],"unmailed",bad)
+        for code,answer in (("0",["mailed"]),("1",["unmailed","Not set up yet."])):
+            (self.root/"code").write_text(code)
+            self.assertEqual(self.ask("mail Documents/--to=x\tDocuments/Trip"),["mailing"])
+            self.assertEqual(self.controller.timeout(),2)
+            self.assertEqual(self.ask("mail Documents/Trip")[0],"unmailed")    # one at a time
+            self.controller.mailing.wait(5)
+            self.assertEqual(self.ask("timeout"),answer)
+            self.assertEqual((self.root/"said").read_text().split("\n")[:3],["--",str(docs/"--to=x"),str(docs/"Trip")])
+        with patch.dict(os.environ,PACIFIC_TEST="1"):
+            self.assertEqual(self.ask("mail Documents/Trip")[0],"unmailed")
+
     def test_missing_module_is_unavailable(self):
         def absent(path,program=True):
             if str(path).endswith("imagecapture.py"):

@@ -327,6 +327,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if overlay=="firewallSheet" {firewallKey(a,b,false);return}
     if overlay=="networkSheet" {networkKey(a,b,false);return}
     if overlay=="server" {serverKey(a,b,false);return}
+    if overlay=="clipboard" {clipboardKey(a);return}
     if asking && overlay.isEmpty {questionKey(a,b);return}
     if overlay=="iconLibrary" {iconLibraryKey(a,b);return}
     if overlay=="quick" {
@@ -483,6 +484,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if overlay=="writing" || (overlay.isEmpty && page=="assistant") {scrollAssistant(a>0 ? 3:-3);return}
         if showingOverview {return}
         if calculatorScroll(a>0 ? 1:-1) {return}
+        if overlay=="clipboard" {scrollClipboard(a>0 ? 1:-1);return}
         if overlay=="quick" {quickScroll=max(0,min(quickMax,quickScroll+(a>0 ? 3:-3)));dirty();return}
         if isTerminal(page) && overlay.isEmpty && pending==nil {scrollTerminal(a>0 ? -3:3);return}
         if isText(page) && overlay.isEmpty {editor.offset=max(0,editor.offset+(a>0 ? 3:-3));dirty();return}
@@ -542,6 +544,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 25:receiveExtensions()
     case 26:receiveFront()
     case 28:receiveClipboard()
+    case 35:receiveHistory()
     case 29:receiveOutsideWindows()
     case 30:receiveVariants()
     case 32:receiveScreen()

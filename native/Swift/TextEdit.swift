@@ -2,8 +2,10 @@ import PacificNativeKit
 import Glibc
 
 // The clipboard. Clipboard.swift shares it with the other apps.
-/// New text takes the place of copied files.
-var pasteboard="" {didSet{fileClip=([],false)}}
+/// New text takes the place of copied files, and of the styles of the text before.
+var pasteboard="" {didSet{fileClip=([],false);pasteStyles=[]}}
+/// Bold and the like for each character of the pasteboard, or nothing. Only a formatted document uses them.
+var pasteStyles=[UInt8]()
 var editors=[String:Editor]()
 var editor=Editor()
 private var nextDocument=0
@@ -74,11 +76,14 @@ func editDocument(_ key:String="",in location:String="Documents") {
        unused.source.isEmpty && !unused.modified && !unused.buffer.canRedo {closePage(id)}
     if editors.count>=16 {complain("Close a TextEdit window before opening another.");return}
     let document=Editor(body)
+    var rich=false
     document.location=location
     document.source=key
     if !key.isEmpty {
         document.title=itemTitle(key)
         document.mode=htmlName(document.title) ? .html:.text
+        // A formatted document of TextEdit itself opens as one. Any other HTML shows its source.
+        if document.mode == .html,!body.isEmpty,let doc=RichText.decode(body),doc.styles.contains(where:{$0 != 0}),RichText.encode(doc)==body {rich=true}
         document.highlighting=NativeVolume.document(document.title) && !document.title.lowercased().hasSuffix(".txt")
         if key.hasPrefix("local:") && !key.hasPrefix("local:Trash/") {
             document.path=String(key.dropFirst(6))
@@ -89,6 +94,7 @@ func editDocument(_ key:String="",in location:String="Documents") {
         while editors.values.contains(where:{$0.title=="Untitled "+String(index)}) {index+=1}
         document.title="Untitled "+String(index)
     }
+    if rich {document.changeMode(.rich)}
     _=showEditor(document)
 }
 /// Opens a window for the document, a little below the one in front.
@@ -200,9 +206,9 @@ final class Editor {
         if !drag {lastDown=frame_time()}
         reveal=true;dirty()
     }
-    func insert(_ text:String) {
+    func insert(_ text:String,_ styles:[UInt8]?=nil) {
         if let admits=admits,!admits(text) {return}
-        if !buffer.insert(text) {complain("TextEdit supports documents up to 256 KiB.")}
+        if !buffer.insert(text,styles:styles) {complain("TextEdit supports documents up to 256 KiB.")}
     }
     func edit(_ label:String) {
         switch label {
@@ -211,10 +217,13 @@ final class Editor {
         case "Select All":buffer.select(0..<buffer.chars.count)
         case "Cut","Copy":
             if !buffer.selection.isEmpty {
+                let marks=mode == .rich ? Array(buffer.styles[buffer.selection]):[]
                 pasteboard=buffer.selected
+                if marks.contains(where:{$0 != 0}) {pasteStyles=marks}
                 if label=="Cut" {buffer.delete()}
             }
-        case "Paste":if !pasteboard.isEmpty {insert(pasteboard)}
+        case "Paste":if !pasteboard.isEmpty {insert(pasteboard,mode == .rich && pasteStyles.count==pasteboard.count ? pasteStyles:nil)}
+        case "Paste and Match Style":if !pasteboard.isEmpty {insert(pasteboard)}
         case "Find…":
             find=true;term="";hits=[]
             if !buffer.selection.isEmpty && buffer.selection.count<100 && !buffer.selected.contains("\n") {term=buffer.selected;locate(0)}

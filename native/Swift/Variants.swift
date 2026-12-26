@@ -157,7 +157,9 @@ private func readText(_ path:String)->String? {
 // MARK: Copying
 
 func otherPaths(_ keys:[String])->[String] {
-    outermost(keys.filter(isOther).map{isOtherFile($0) ? String($0.dropFirst(6)):$0}.filter{$0 != OtherPlace.name && $0 != otherApplications})
+    // Hybrid's text documents also stand in Native's Documents, as copies from the start of the session. The file itself is meant.
+    let keys=keys.map{$0.hasPrefix("snapshot:") && otherShown ? OtherPlace.path("Documents/"+$0.dropFirst(9)):$0}
+    return outermost(keys.filter(isOther).map{isOtherFile($0) ? String($0.dropFirst(6)):$0}.filter{$0 != OtherPlace.name && $0 != otherApplications})
 }
 /// Whether files of Native can be put there.
 func otherWritable(_ place:String)->Bool {
@@ -225,7 +227,7 @@ func otherMenu(_ key:String,_ place:String)->[MenuItem] {
     if one && canPreview(key) {rows.append(MenuItem("Quick Look","⌘Y"){quickLook(key)})}
     rows += [.divider,MenuItem("Copy","⌘C",enabled:!paths.isEmpty){copyFiles(paths)}]
     for place in ["Desktop","Documents","Downloads"] {rows.append(MenuItem("Copy to Native "+place,enabled:!paths.isEmpty){carry(paths,to:place)})}
-    return rows+[.divider,MenuItem(one ? "Copy Name":"Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]
+    return rows+mailItems(paths)+[.divider,MenuItem(one ? "Copy Name":"Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]
 }
 func sharingSections()->[PrefSection] {
     let words=["Off","Read Only","Read & Write"]

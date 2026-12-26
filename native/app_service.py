@@ -13,6 +13,7 @@ from types import MappingProxyType
 
 from isolation import HERE, display, stop
 from registry import REGISTRY, executable
+import clipboard_service
 import own_apps
 import shared_apps
 import variants_service
@@ -240,6 +241,7 @@ class Controller:
         self.children = {}
         self.started = {}       # when, and what starts it with X11 if it fails at once
         self.next_launch = 0
+        self.mailing = None
 
     def open(self, folder):
         """The channel's folder, which Native reads."""
@@ -288,7 +290,7 @@ class Controller:
         return "copied" if verb=="copy" else "removed"
 
     def timeout(self):
-        return 2 if self.children else 5 if self.seen else None       # 5: new launchers
+        return 2 if self.children or self.mailing else 5 if self.seen else None       # 5: new launchers
 
     def reap(self):
         """Whether the list of open apps has changed."""
@@ -385,6 +387,36 @@ class Controller:
         self.spawn([gio,"open",str(path)],env,"/")
         return "refresh"
 
+    def mailer(self):
+        """The person's own command mailme, which was emailme at first. It zips, and knows the address and the password; Native only names files."""
+        for place in (".local/bin/mailme","Tools/mailme",".local/bin/emailme","Tools/emailme"):
+            try:
+                path = (self.home/place).resolve(strict=True)
+                info = path.stat()
+                if stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid() and not info.st_mode & 0o022 and info.st_mode & 0o100:
+                    return str(path)
+            except OSError:
+                pass
+        return None
+
+    def mail(self, names):
+        """Without --to it only ever sends to the person's own address."""
+        if os.getenv("PACIFIC_TEST")=="1" or self.mailing or not (tool := self.mailer()):
+            raise PermissionError
+        paths = [str(clipboard_service.find(name,self.home/".local/share/pacific-native",self.other)) for name in names]
+        env = dict(HOME=str(self.home),LANG="C.UTF-8",PATH="/usr/bin",XDG_RUNTIME_DIR=os.environ["XDG_RUNTIME_DIR"],
+                   DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/"+str(os.getuid())+"/bus")
+        self.mailing = subprocess.Popen([tool,"--",*paths],cwd="/",env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=(said := tempfile.TemporaryFile()))
+        self.mail_said = said
+        return "mailing"
+
+    def mailed(self):
+        done,self.mailing = self.mailing.returncode==0,None
+        with self.mail_said as said:
+            said.seek(0)
+            last = said.read(65536).decode("utf-8","replace").strip().rpartition("\n")[2].removeprefix("mailme: ").removeprefix("emailme: ")
+        return "mailed" if done else "unmailed\t"+("".join(c for c in last if c.isprintable())[:300] or "The mail tool failed.")
+
     def close(self):
         # Only the private compositors we started. Never signal services by name.
         for child,folder in self.children.values():
@@ -423,6 +455,8 @@ class Controller:
 
     def status(self, result):
         rows = [result]
+        if self.mailer():
+            rows.append("mailer\tyes")
         for key,profile in PROFILES.items():
             try:
                 available(self.home,key)
@@ -439,6 +473,8 @@ class Controller:
     def handle(self, packet, stopped):
         changed = self.reap()
         if packet==b"timeout":
+            if self.mailing and self.mailing.poll() is not None:
+                return self.status(self.mailed())
             # New launchers count once their folder has been quiet for two seconds, so an update of many packages is one look.
             if self.seen and (now := self.launchers())!=self.seen and time.time_ns()-max(now)>2*10**9:
                 self.look(icons=True)
@@ -462,6 +498,12 @@ class Controller:
                 except (OSError,ValueError,KeyError,TypeError,StopIteration,subprocess.SubprocessError,variants_service.Problem):
                     audit("file_denied")
                     return self.status("unopened")
+            if verb=="mail":
+                try:
+                    return self.status(self.mail(key.split("\t")))
+                except (OSError,ValueError,KeyError,variants_service.Problem):
+                    audit("mail_denied")
+                    return self.status("unmailed\tOne of these items can’t be sent.")
             if verb in ("copy","drop"):
                 try:
                     return self.status(self.carry(verb,key))

@@ -6,6 +6,10 @@ precondition(disableTestDump(4,0,0,0,0)==0)
 
 let root=CommandLine.arguments[1]
 let storage=NativeVolume(root)
+// Paste reads the clipboard's pictures; the folder itself is no place that is listed, and nothing below it counts.
+mkdir(root+"/Clipboard",0o700);mkdir(root+"/Clipboard/x",0o700);mkdir(root+"/Other",0o700)
+fclose(fopen(root+"/Clipboard/a.png","w"));fclose(fopen(root+"/Clipboard/x/a.png","w"));fclose(fopen(root+"/Other/a.png","w"))
+precondition(storage.exists("Clipboard/a.png") && !storage.exists("Clipboard/x/a.png") && !storage.exists("Other/a.png") && !NativeVolume.roots.contains("Clipboard"))
 let path="Documents/Notes.txt"
 let text="Héllo, 世界 👋\n"
 precondition(storage.available && storage.save(text,at:path))
@@ -486,6 +490,9 @@ let styled=TextBuffer("Hello & <world>\nCafé 👋")
 styled.select(0..<5);styled.format(1)
 styled.select(3..<8);styled.format(2)
 let html=RichText.encode(styled)
+precondition(TextMarks.runs("a👩‍👧é b",[0,1,1,1,8])=="1:0 5:1 1:8" && TextMarks.styles("a👩‍👧é b","1:0 5:1 1:8")==[0,1,1,1,8])
+precondition(TextMarks.runs("ab",[0,0])=="" && TextMarks.runs("ab",[1])=="" && TextMarks.styles("ab","1:1")==[] && TextMarks.styles("ab","2:16")==[] && TextMarks.styles("ab","")==[])
+precondition(RichText.encode(RichText.decode("<s>a</s>b")!)=="<s>a</s>b")
 let rich=RichText.decode(html)!
 precondition(rich.text==styled.text && rich.styles==styled.styles && rich.styles[3]==3)
 rich.select(0..<5);rich.format(4);rich.undo()

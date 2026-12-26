@@ -27,13 +27,12 @@ private func creationItems(_ place:String)->[MenuItem] {
 }
 func pasteDocument(_ place:String) {
     guard writableFolder(place),!pasteboard.isEmpty else {return}
-    let text=pasteboard
-    showPrompt("Paste Text","Pacific-Native  ›  "+place,"Save","Pasted Text"){name in
-        let next=name.lowercased().hasSuffix(".txt") ? name:name+".txt"
-        guard NativeVolume.valid(name),NativeVolume.valid(next),volume.save(text,at:place+"/"+next) else {return "Choose a valid, unused name."}
-        newFile(place+"/"+next,"Paste")
-        return nil
-    }
+    // Text with styles becomes a document that TextEdit opens with them.
+    let rich=pasteStyles.count==pasteboard.count && pasteStyles.contains{$0 != 0}
+    let text=rich ? RichText.encode(TextBuffer(pasteboard,styles:pasteStyles)):pasteboard
+    let name=volume.unused("Pasted Text"+(rich ? ".html":".txt"),in:place)
+    guard volume.save(text,at:place+"/"+name) else {complain("This text is too large for a document, or can’t be saved here.");return}
+    newFile(place+"/"+name,"Paste")
 }
 private func pasteItem(_ place:String)->MenuItem {
     MenuItem(pasteTitle,"⌘V",enabled:writableFolder(place) && (!fileClip.paths.isEmpty || !pasteboard.isEmpty)){pasteFiles(place)}
@@ -102,6 +101,7 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
     if canPreview(key) {rows.append(operation("Quick Look","⌘Y"))}
     if local && canBeLogo(path) {rows.append(MenuItem("Use as Logo"){useAsLogo(path)})}
     if local {rows += [.divider,operation("Cut","⌘X"),operation("Copy","⌘C")]}
+    rows+=mailItems(filePaths([key])+otherPaths([key]))
     rows += [.divider,MenuItem("Copy Name"){pasteboard=itemTitle(key)}]
     if local {rows.append(MenuItem("Copy as Pathname"){pasteboard=path})}
     rows += [.divider,.tags,operation(directory ? "Customize Folder…":"Edit Tags…")]
@@ -122,7 +122,7 @@ private func severalMenu(_ key:String,_ keys:[String])->[MenuItem] {
     }
     var rows:[MenuItem]=[MenuItem("Open \(keys.count) Items","⌘O"){openFiles(keys)},.divider,operation("Move to Trash","⌘⌫"),.divider,operation("Duplicate","⌘D")]
     for place in ["Desktop","Documents"] where !paths.allSatisfy({NativeVolume.parent($0)==place}) {rows.append(operation("Move to "+place))}
-    rows += [.divider,operation("Cut","⌘X"),operation("Copy","⌘C"),MenuItem("Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")},.divider,.tags]
+    rows += [.divider,operation("Cut","⌘X"),operation("Copy","⌘C"),MenuItem("Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]+mailItems(paths+otherPaths(keys))+[.divider,.tags]
     return rows
 }
 func contextClick(_ x:Int,_ y:Int) {

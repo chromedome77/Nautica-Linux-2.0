@@ -163,6 +163,19 @@ Right-click a folder to toggle one of seven tags or choose **Customize Folder…
 
 A file opens in its associated app wherever it lies, in Native or in Pacific-Hybrid (the user's decision of 2026-12-26; before, Hybrid's files had to be copied first). Native's own views come first for text and pictures, unless **Always Open With** chose another app. The associations are Pacific's own list, ~/.config/pacific-mimeapps.list, which both desktops use. Native only names the file and one of the apps that `shared_apps.py openers` offered for it, never a command. Folders of Hybrid must be shared (Settings → Sharing). Programs and scripts have no associated app here: Finder doesn't start them.
 
+### The clipboard
+
+All apps share one clipboard, and one copy has several forms: plain text, text with styles, RTF, a picture, files. Each app takes the form it can use, and it is sent only when the app asks. `clipboard_service.py` offers the forms through the window server's data control, because `wl-copy` can hold only one, and keeps them after the app they came from has quit. Passwords are passed on only as text and go with their app.
+
+* TextEdit in Rich and Stickies keep bold, italic, underlined and struck out in both directions. **Paste and Match Style** (⇧⌘V) leaves them out. The plain form always decides which words are pasted; HTML that says something else is ignored.
+* Files that were copied in another app can be pasted in Finder if they lie in Native or in the folders that Pacific-Hybrid shares. Otherwise only their names arrive. Files of Pacific-Hybrid that are copied in Finder are files for other apps too. Pasting always copies between the two sides, also after Cut.
+* **Edit › Show Clipboard**, in Finder and TextEdit, shows what the clipboard holds and up to 30 things that were copied before. A click or Return puts one back, with all its forms. The history lies in the memory of the clipboard service, never on disk, and ends with the session. What an app marks as a password doesn't get in; most apps don't mark anything, so a password copied from an ordinary text does.
+* ⌘V in a folder makes a file at once: `Pasted Text.txt`, `Pasted Text.html` for text with styles, or the picture. Undo takes it back.
+
+### Email to Me
+
+If the person has the command `mailme` in `~/.local/bin` or `~/Tools`, the menu of files and folders has **Email to Me…**. It asks first. The program service only passes file names of Native or of the shared folders of Pacific-Hybrid, never an address, so everything goes to the person's own one.
+
 ### Data and isolation
 
 Native documents, settings and bookmarks live in the owner-only directory ~/.local/share/pacific-native. This is the persistent writable directory inside the Swift renderer’s namespace. Account shells and GNOME run outside it. Preferences/*.plist records overrides to the presentation imported at startup. Native edits never overwrite the original Hybrid documents. TextEdit supports UTF-8 documents up to 256 KiB and up to 16 windows. Saves use a temporary file and an atomic rename. The editor checks previous contents before replacing a previously saved file.
