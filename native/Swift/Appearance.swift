@@ -92,7 +92,9 @@ func appearanceChoices(_ b:Box) {
     symbol("down",picker.right-13,picker.cy,11,0xffffff)
     let scene=b.child(12,47,b.w-24,216)
     gpu.clipped(scene){themePreview(scene)}
-    segmented("Appearance",["Light","Dark"],dark ? 1:0,default:nativePrefs.inherited["dark"]=="0" ? 0:1){dark=$0==1}(b.child(0,267,b.w,51))
+    let footer=b.child(0,267,b.w,51)
+    logoGalleryButton(footer)
+    segmented("Mode",["Light","Dark"],dark ? 1:0,default:nativePrefs.inherited["dark"]=="0" ? 0:1){dark=$0==1}(footer.child(footer.w-298,0,298,footer.h))
 }
 
 private func themePreview(_ scene:Box) {

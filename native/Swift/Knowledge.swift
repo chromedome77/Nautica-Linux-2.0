@@ -103,10 +103,22 @@ let paneQuestions=[
     "displays":"What is the graphics card doing right now?",
     "about":"Describe this computer in a few sentences. What is it good at?",
     "login":"Which background services have a problem right now, and what do they do?"]
-let paneAskWidth=76
-func paneAsk(_ b:Box) {
-    guard let question=paneQuestions[pane] else {return}
-    smallButton(b,"Ask AI"){askAI(question)}
+var paneAskTool:TitleTool? {
+    guard let question=paneQuestions[pane] else {return nil}
+    // The label also identifies saved title bar order and visibility.
+    var tool=TitleTool("pk-ring-info","Ask AI"){_ in askAI(question)}
+    tool.paint=drawPaneAI
+    return tool
+}
+func drawPaneAI(_ hit:Box,_ over:Bool,_ alpha:Float) {
+    let pill=compactFrames ? Box(hit.cx-13,hit.cy-10,26,20):Box(hit.cx-19,hit.cy-12,38,24)
+    let hover=over && page=="settings" && outsideFront==nil && !asking && overlay.isEmpty
+    gpu.rect(pill,hover ? 0x005bbf:0x0867d9,pill.h/2,alpha)
+    gpu.text("AI",pill.cx,pill.cy,compactFrames ? 11:12,0xffffff,center:true,alpha:alpha,face:.bold)
+    if hover && !pointerDown {
+        let text="Ask Nautica AI",w=gpu.measure(text,12,face:.medium)+18
+        settingsBadge(text,compactFrames ? Box(pill.right-w,hit.bottom+6,w,25):Box(pill.x-w-8,pill.cy-12,w,25))
+    }
 }
 /// Search: a question goes to Nautica AI. It comes first when nothing else fits or when it reads like a question.
 func asksSomething(_ text:String)->Bool {

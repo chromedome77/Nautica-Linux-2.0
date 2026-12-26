@@ -21,7 +21,7 @@ func windowHeader(_ id:String)->WindowHeader {
     case "settings":
         var tools=[side,TitleTool("pk-back","Back",enabled:!paneHistory.isEmpty){_ in stepSettings(0)},
                    TitleTool("pk-forward","Forward",enabled:!paneForward.isEmpty){_ in stepSettings(1)},search]
-        if let question=paneQuestions[pane] {tools.insert(TitleTool("pk-ring-info","Ask AI"){_ in askAI(question)},at:0)}
+        if let ask=paneAskTool {tools.insert(ask,at:0)}
         return WindowHeader(title:pane=="docktheme" ? "Dock Theme":panes.first{$0.first==pane}?[1] ?? "Settings",tools:tools)
     case "textedit":
         let title=(editors[id]?.modified==true ? "• ":"")+name

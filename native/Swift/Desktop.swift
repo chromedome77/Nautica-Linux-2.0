@@ -43,6 +43,16 @@ func timeLabel()->String {
     if !date.isEmpty { fmt=date.joined(separator:" ")+"  "+fmt }
     return String(cString:clock_text(fmt))
 }
+private let statusSymbols=["Control Center":"bar-controls","Search":"bar-search","Sound":"bar-speaker",
+                           "Bluetooth":"bar-bluetooth","Focus":"bar-moon","Screenshot":"bar-camera"]
+func statusSymbol(_ title:String)->String {
+    title=="Network" ? wifiBarSymbol:statusSymbols[title] ?? "controls"
+}
+var menuBarModules:[Widget] {(optionalModules+utilityModules).filter{visibleModules.contains($0) && offered($0)}}
+func statusVisible(_ title:String)->Bool {
+    !hidden.contains(title) && (title != "Focus" || on("do_not_disturb"))
+}
+
 /// The menus of what is in front.
 var menuTitles:[String] {
     let front = outsideFront != nil ? outsideFront!.name:frontID=="files" ? "Finder" : app(frontID).name
@@ -56,12 +66,12 @@ func topBar() {
         gpu.rect(bar,gpu.lightTop ? 0xffffff:0,0,0.15)
         gpu.rect(Box(0,bar.h-1,width,1),0,0,0.12)
     }
-    let logo=Box(Metric.barInset,0,39,bar.h)
-    button(logo){ popup("system") }
-    if overlay=="system" { gpu.rect(logo,barInk,5,gpu.lightTop ? 0.1:0.2) }
-    drawLogo(27,15,barInk)
+    let logoBox=Box(Metric.barInset,0,39,bar.h)
+    button(logoBox){ popup("system") }
+    if overlay=="system" { gpu.rect(logoBox,barInk,5,gpu.lightTop ? 0.1:0.2) }
+    drawMark(logo,27,15,barInk,animate:true)
     let labels=menuTitles
-    var x=logo.right
+    var x=logoBox.right
     for (i,label) in labels.enumerated() {
         let font:Typeface=i==0 ? .bold:.medium
         let w=gpu.measure(label,13,face:font)+22
@@ -86,17 +96,14 @@ func topBar() {
         gpu.outline(dot.child(5,10,10,10),5,0x562300,0.4)
         button(dot){showModules=false;popup("controls",width-330)}
     }
-    let icons=["Control Center":"controls","Search":"search","Network":"wifi","Sound":"speaker",
-               "Bluetooth":"bluetooth","Focus":"moon","Screenshot":"camera"]
-    let extra=(optionalModules+utilityModules).filter{visibleModules.contains($0) && offered($0)}.map{$0.rawValue}
+    let extra=menuBarModules.map{$0.rawValue}
     for title in (extra+barOrder+["Control Center"]).reversed() {
         if extra.contains(title) {
             let span=title=="Battery" ? 80:title=="Weather" ? weatherBarWidth:35
             if right-span>=x && utilityBar(title,Box(right-span,0,span,30)) {right-=span}
             continue
         }
-        guard let span=Metric.statusWidths[title],let glyph=icons[title] else {continue}
-        if hidden.contains(title) || right-span<x || (title=="Focus" && prefs["do_not_disturb"] != "1") { continue }
+        guard let span=Metric.statusWidths[title],right-span>=x,statusVisible(title) else {continue}
         let b=Box(right-span,0,span,30)
         right-=span
         button(b){
@@ -113,7 +120,7 @@ func topBar() {
         }
         let opens=["Network":Widget.wifi,"Sound":.sound,"Bluetooth":.bluetooth,"Focus":.focus][title]
         if overlay=="controls" ? title=="Control Center":overlay=="widget" && opens==activeWidget {gpu.rect(Box(b.x-4,0,b.w+8,b.h),barInk,5,gpu.lightTop ? 0.1:0.2)}
-        symbol(title=="Network" ? wifiBarSymbol:"bar-"+glyph,b.cx,15,18,barInk)
+        symbol(statusSymbol(title),b.cx,15,18,barInk)
     }
     extensionBar(from:x,to:right)
 }

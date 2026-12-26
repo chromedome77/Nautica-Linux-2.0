@@ -23,7 +23,10 @@ func drawResetBadge(_ area:Box) {
     guard let layout=hoveredReset else {return}
     hoveredReset=nil
     let text="reset to defaults"
-    let b=layout.badge(in:area,textWidth:gpu.measure(text,12,face:.medium))
+    settingsBadge(text,layout.badge(in:area,textWidth:gpu.measure(text,12,face:.medium)))
+}
+
+func settingsBadge(_ text:String,_ b:Box) {
     gpu.rect(b.offset(0,2).inset(-1),0,8,0.14)
     gpu.rect(b,dark ? 0xf5f5f7:0x25262b,7)
     gpu.text(text,b.cx,b.cy,12,dark ? 0x191a1f:0xffffff,center:true,face:.medium)

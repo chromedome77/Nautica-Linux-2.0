@@ -2,6 +2,7 @@ import PacificNativeKit
 
 struct TitleTool {
     let symbol:String,label:String,enabled:Bool,selected:Bool,run:(Box)->Void
+    var paint:((Box,Bool,Float)->Void)?
     init(_ symbol:String,_ label:String="",enabled:Bool=true,selected:Bool=false,_ run:@escaping (Box)->Void) {
         self.symbol=symbol;self.label=label;self.enabled=enabled;self.selected=selected;self.run=run
     }

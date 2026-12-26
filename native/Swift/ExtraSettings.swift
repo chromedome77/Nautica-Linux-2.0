@@ -91,9 +91,9 @@ private func clockRows()->[PrefRow] {
      prefToggle("Show the date","clock_date"),prefToggle("24-hour clock","clock_24h"),
      prefToggle("Show AM and PM in 12-hour time","clock_ampm"),prefToggle("Show seconds","clock_seconds")]
 }
-private func moduleRows()->[PrefRow] {
-    (optionalModules+utilityModules).filter(offered).map {m in
-        prefSwitch(m.rawValue,visibleModules.contains(m),default:m == .weather || m == .battery){
+private func moduleRows(_ modules:[Widget]=optionalModules+utilityModules)->[PrefRow] {
+    modules.filter(offered).map {m in
+        barSwitch(m.rawValue,m.symbol,visibleModules.contains(m),default:m == .weather || m == .battery){
             if visibleModules.contains(m) {visibleModules.remove(m)} else {visibleModules.insert(m)}
         }
     }
@@ -184,9 +184,11 @@ private func extraSections()->[PrefSection] {
     case "sharing":return sharingSections()
     case "windows":return windowsSections()
     case "menubar":
-        let items=barOrder.map{id in prefSwitch(id,!hidden.contains(id),default:!nativePrefs.inheritedHidden.contains(id)){if hidden.contains(id){hidden.remove(id)}else{hidden.insert(id)}}}
-        return [("",[prefSwitch("Show the menu bar background",barBackground,default:nativePrefs.inherited["bar_background"] != "0"){barBackground.toggle()}]+logoRows()),
-                ("Menu Bar",items),("Clock",clockRows()),("Control Center",moduleRows()+[prefAction("Widgets","Widget Gallery…"){showGallery(.display)}])]
+        let background=prefSwitch("Show menu bar background",barBackground,default:nativePrefs.inherited["bar_background"] != "0"){barBackground.toggle()}
+        return [("",[menuBarLogoRow,background]),
+                ("Show in Menu Bar",barOrder.map(statusRow)+moduleRows(utilityModules)),
+                ("Menu Bar & Control Center",moduleRows(optionalModules)+[prefAction("Preview widgets","Widget Gallery…"){showGallery(.display)}]),
+                ("Clock",clockRows())]
     default:return []
     }
 }
@@ -203,7 +205,7 @@ private let descriptions=[
 func extraPane(_ b:Box,_ title:String) {
     let sections=extraSections()
     let header=descriptions[pane]
-    let offset=header != nil ? 153:pane=="appearance" ? 334:0
+    let offset=header != nil ? 153:pane=="appearance" ? 334:pane=="menubar" ? 108:0
     let compact=pane=="defaults"
     let (pitch,headingHeight,gap)=compact ? (34,26,10):(45,32,14)
     let area=compact ? b.child(0,40,b.w,b.h-40):b
@@ -222,6 +224,7 @@ func extraPane(_ b:Box,_ title:String) {
             gpu.text(title,r.cx,r.y+82,19,ink,true,center:true)
             gpu.text(gpu.fitted(subtitle,r.w-22,13),r.cx,r.y+109,13,muted,center:true)
         } else if pane=="appearance" {appearanceChoices(p)}
+        else if pane=="menubar" {menuBarPreview(p)}
         var y=offset
         for (heading,rows) in sections {
             if !heading.isEmpty {gpu.text(heading,p.x+13,p.y+y+12,14,ink,true);y+=headingHeight}

@@ -108,8 +108,9 @@ struct WindowHeader {
         }
         for (tool,box) in zip(visible,bar.tools.reversed()) {
             let hover=button(box){if tool.enabled {tool.run(box)}}
-            if hover && tool.enabled {gpu.rect(Box(box.cx-10,box.cy-10,20,20),m.tools,10,0.10)}
             let alpha:Float = !tool.enabled ? 0.32:active || hover || contrast ? 1:0.62
+            if let paint=tool.paint {paint(box,hover && tool.enabled,alpha);continue}
+            if hover && tool.enabled {gpu.rect(Box(box.cx-10,box.cy-10,20,20),m.tools,10,0.10)}
             let color=tool.symbol=="pk-ring-stop" ? 0xda3531:tool.selected ? theme.primary:m.tools
             if tool.symbol=="pk-ellipsis" {
                 for dx in [-4,0,4] {gpu.rect(Box(box.cx+dx-1,box.cy-1,2,2),color,1,alpha)}

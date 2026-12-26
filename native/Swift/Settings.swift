@@ -92,7 +92,8 @@ func paneMatches(_ row:[String])->Bool {
                  "ai":"assistant ollama claude codex model question memory knowledge facts","windows":"wine exe msi programs games compatibility setup install","games":"gaming steam vulkan gamemode drivers","keyboard":"repeat layout shortcuts delay input",
                  "mouse":"natural scrolling swap pointer buttons click","screenshots":"capture timer pictures save",
                  "sound":"audio speaker headset microphone input output volume mute alert effects feedback","extensions":"modules widgets control center pax add-ons helpers permissions temperature",
-                 "login":"autostart startup open login","sharing":"pacific-hybrid files folders finder network share read write variants","appearance":"dock theme letter icons accent color dark light theme title bar theme window controls gray acrylic frame color ocean lagoon sage honey rose iris graphite crystal solid minimal classic monochrome icons icon studio icon manager preview looks","menubar":"clock control center",
+                 "login":"autostart startup open login","sharing":"pacific-hybrid files folders finder network share read write variants","appearance":"dock theme letter icons accent color dark light theme title bar theme window controls gray acrylic frame color ocean lagoon sage honey rose iris graphite crystal solid minimal classic monochrome icons icon studio icon manager preview looks","menubar":"top bar status icons clock control center widgets spotlight",
+                 "logo":"menu bar logo custom picture png silver cube sunset cube outline cube star heart leaf bolt pulse",
                  "datetime":"clock zone time","users":"local accounts","language":"week temperature region locale","update":"ai claude codex assistant access allow control desktop packages version updates",
                  "notifications":"focus do not disturb notification center message buttons banners position", "about":"system report hardware processor model lumenos memory", "displays":"display monitor refresh rate resolution rotation scale night shift","storage":"disk space capacity available trash documents", "firewall":"ufw network ports rules incoming connections block allow ssh",
                  "network":"ethernet ip address ipv4 ipv6 tcp/ip dns router dhcp mtu proxy proxies bridge vlan hardware 802.1x wins",
@@ -107,9 +108,9 @@ func preferences(_ b:Box) {
     if !compactFrames {searchBox(layout.categorySearch,"panes")}
     let searching=focusField=="panes" && !query.isEmpty
     if drawing==page {firewallNavigation(pane);networkNavigation(pane)}
-    let selected=pane=="docktheme" ? "appearance":pane=="firewall" ? "network":generalPages.contains(pane) ? "general":pane
+    let selected=pane=="docktheme" || pane=="logo" ? "appearance":pane=="firewall" ? "network":generalPages.contains(pane) ? "general":pane
     let visible=panes.filter{row in
-        searching ? (row.count>=3 && paneMatches(row)):row[0] != "firewall" && !generalPages.contains(row[0])
+        searching ? (row.count>=3 && paneMatches(row)):row[0] != "firewall" && row[0] != "logo" && !generalPages.contains(row[0])
     }
     sidebarLimit=max(0,visible.count*Metric.settingsRow+(searching ? 88:162)-b.h)
     sidebarScroll=min(sidebarScroll,sidebarLimit)
@@ -161,8 +162,13 @@ func preferences(_ b:Box) {
             button(nav){stepSettings(i)}
         }
         gpu.text(label,x+312,y+26,15,ink,face:.bold)
-        paneAsk(Box(right.right-paneAskWidth,y+13,paneAskWidth,26))
+        if let ask=paneAskTool {
+            let hit=Box(right.right-40,y+11,42,30)
+            let hover=button(hit){ask.run(hit)}
+            drawPaneAI(hit,hover,1)
+        }
     }
+    if pane=="logo" {logoGallery(right);return}
     if pane=="docktheme" {dockThemePane(right);return}
     if pane=="notifications" {notificationPane(right);return}
     if pane=="general" {generalPane(right);return}

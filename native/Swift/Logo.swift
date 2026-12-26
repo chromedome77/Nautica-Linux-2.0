@@ -1,41 +1,85 @@
 import Glibc
 import PacificNativeKit
 
-/// The mark at the left end of the menu bar. Everybody can choose another one, or a picture of their own.
-let logoChoices=[("box","N"),("cube","Cube"),("outline","Cube, Outline"),("silver","Cube, Silver"),("sunset","Cube, Sunset"),
-                 ("star","Star"),("heart","Heart"),("leaf","Leaf"),("bolt","Bolt")]
-let logoPrefix="own:"
+private let logoChoices=[("box","Nautica"),("cube","Cube"),("outline","Outline Cube"),("silver","Silver Cube"),
+                         ("sunset","Sunset Cube"),("star","Star"),("heart","Heart"),("leaf","Leaf"),("bolt","Bolt")]
+private let logoPrefix="own:"
 var logo:String {prefs["logo"] ?? "box"}
-var logoSaved:Bool {logoChoices.contains{$0.0==logo} || logo.hasPrefix(logoPrefix) && NativeVolume.image(String(logo.dropFirst(logoPrefix.count)))}
+var logoSaved:Bool {logoChoices.contains{$0.0==logo} || logo.hasPrefix(logoPrefix) && canBeLogo(String(logo.dropFirst(logoPrefix.count)))}
 
-func drawLogo(_ x:Int,_ y:Int,_ color:Int) {
-    switch logo {
-    case "cube":gpu.icon("logo-cube",x,y,20,color)
-    case "outline":gpu.icon("logo-outline",x,y,20,color)
-    case "silver","sunset":gpu.icon("cube-"+logo,x,y,20)
-    case "star","heart","leaf","bolt":gpu.icon("pk-"+logo,x,y,16,color)
-    case let own where own.hasPrefix(logoPrefix):
-        if !gpu.ownPicture(String(own.dropFirst(logoPrefix.count)),x,y,20) {boxLogo(x,y,color)}
-    default:boxLogo(x,y,color)
+private func drawPictureLogo(_ mark:String,_ x:Int,_ y:Int)->Bool {
+    mark.hasPrefix(logoPrefix) && gpu.ownPicture(String(mark.dropFirst(logoPrefix.count)),x,y,20)
+}
+
+func drawMark(_ mark:String,_ x:Int,_ y:Int,_ color:Int,size:Int=20,animate:Bool=false) {
+    let suffix=size>20 ? "-large":""
+    switch mark {
+    case "cube","outline":gpu.icon("logo-"+mark+suffix,x,y,size,color)
+    case "silver","sunset":gpu.icon("cube-"+mark,x,y,size)
+    case "star","heart","leaf","bolt":gpu.icon("pk-"+mark,x,y,size*4/5,color)
+    default:
+        if drawPictureLogo(mark,x,y) {return}
+        gpu.icon("logo-frame"+suffix,x,y,size,color)
+        var strength=1.0
+        if animate && !on("logoStill") && !on("reduceMotion") && !on("lowPower") {
+            strength=pulse(frame_time())
+            pulse_at(frame_time()+0.1)
+        }
+        gpu.icon("logo-letter"+suffix,x,y,size,color,Float(strength))
     }
 }
-/// The N slowly fades and comes back. Ten small steps a second look smooth at this pace and leave the graphics card asleep in between.
-private func boxLogo(_ x:Int,_ y:Int,_ color:Int) {
-    gpu.icon("logo-frame",x,y,20,color)
-    var strength=1.0
-    if logoPulses {
-        strength=pulse(frame_time())
-        pulse_at(frame_time()+0.1)
+
+// Opening the gallery can put a different logo under the stationary pointer.
+private var galleryEntry:(Int,Int)?
+func logoGalleryButton(_ row:Box) {
+    drawMark(logo,row.x+27,row.cy,ink)
+    smallButton(Box(row.x+48,row.cy-13,124,27),"Logo Gallery…",primary:true){
+        galleryEntry=(pointerX,pointerY)
+        settingsPage("logo")
     }
-    gpu.icon("logo-letter",x,y,20,color,Float(strength))
 }
-var logoPulses:Bool {!on("logoStill") && !on("reduceMotion") && !on("lowPower")}
-func logoRows()->[PrefRow] {
-    var list=logoChoices
-    if logo.hasPrefix(logoPrefix) {list.append((logo,"Own Picture"))}
-    return [resettable(choiceRow("Logo","logo",171,logo,list),logo != "box"){prefs["logo"]=nil},
-            prefSwitch("The N slowly pulses",!on("logoStill"),default:true){toggle("logoStill")},
-            prefAction("Own picture: right-click a PNG in Finder, then “Use as Logo”","Show Pictures"){navigate("Pictures")}]
+
+func logoGallery(_ b:Box) {
+    let grid=Flow(b.child(0,108,b.w,0),minimum:142,rowHeight:96,gap:10,spacing:10,limit:3)
+    let controls=grid.cell(logoChoices.count-1).bottom-b.y+14
+    settingsScroll(b,controls+112){p in
+        if let entry=galleryEntry,entry != (pointerX,pointerY) {galleryEntry=nil}
+        var preview=logo,caption="Choose the logo that opens the system menu at the top left."
+        for (i,(mark,title)) in logoChoices.enumerated() {
+            let cell=grid.cell(i,scroll:b.y-p.y)
+            if cell.bottom<=b.y || cell.y>=b.bottom {continue}
+            let picked=logo==mark
+            let hover=button(cell,{prefs["logo"]=mark=="box" ? nil:mark}) && galleryEntry==nil && page=="settings" && overlay.isEmpty && !asking
+            if hover && !picked {
+                preview=mark
+                caption="Previewing "+title+". Click to use this logo."
+            }
+            card(cell,11,tile,colors.s_line.rgb)
+            if picked || hover {
+                gpu.rect(cell,tint,11,picked ? 0.10:0.05)
+                gpu.outline(cell,11,tint,picked ? 1:0.45)
+            }
+            if picked {
+                gpu.outline(cell.inset(1),10,tint)
+                gpu.rect(cell.child(cell.w-27,9,18,18),tint,9)
+                symbol("check",cell.right-18,cell.y+18,12,0xffffff)
+            }
+            drawMark(mark,cell.cx,cell.y+36,ink,size:40)
+            gpu.text(title,cell.cx,cell.y+75,13,ink,center:true,face:.medium)
+        }
+        menuBarPreview(p,mark:preview,caption:caption)
+        _=resetSpace(p.child(0,52,p.w,44),logo != "box"){prefs["logo"]=nil}
+        let group=SettingsGroup(p,2,pitch:49,offset:controls)
+        group.draw()
+        prefSwitch("Pulse the Nautica N",!on("logoStill"),default:true){toggle("logoStill")}(group.row(0))
+        let row=group.row(1)
+        let own=drawPictureLogo(logo,row.x+25,row.cy)
+        let x=row.x+(own ? 46:14)
+        let title=own ? "Custom picture selected":logo.hasPrefix(logoPrefix) ? "Picture unavailable. Using the Nautica N.":"Use your own picture"
+        gpu.text(title,x,row.cy-9,13,ink,face:.medium)
+        gpu.text("Right-click a PNG in Finder and choose “Use as Logo”.",x,row.cy+9,12,muted,limit:row.right-x-151)
+        smallButton(Box(row.right-137,row.cy-13,124,27),"Show Pictures",primary:true){navigate("Pictures")}
+    }
 }
 func canBeLogo(_ path:String)->Bool {path.lowercased().hasSuffix(".png") && NativeVolume.image(path)}
 func useAsLogo(_ path:String) {
