@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 # Only this fixed measurement runs in an isolated world. Page scripting stays off.
-MEASURE=r"""(bottom => {
+MEASURE=r"""((top, bottom) => {
     const walk = document.createTreeWalker(document, NodeFilter.SHOW_TEXT);
     const range = document.createRange(), segments = new Intl.Segmenter(), rows = [];
     let remaining = 65536;
@@ -17,7 +17,7 @@ MEASURE=r"""(bottom => {
             || parent.closest("head,textarea,select,svg,math,iframe,noscript")) continue;
         range.selectNodeContents(node);
         const rect = range.getBoundingClientRect();
-        if (!rect.width || rect.bottom <= 0 || rect.top >= bottom) continue;
+        if (!rect.width || rect.bottom <= top || rect.top >= bottom) continue;
         const css = getComputedStyle(parent);
         row.points = Math.round(parseFloat(css.fontSize));
         row.marks = (+css.fontWeight >= 600 ? 1 : 0) | (css.fontStyle !== "normal" ? 2 : 0);
@@ -30,9 +30,9 @@ MEASURE=r"""(bottom => {
             range.setStart(node, index);
             range.setEnd(node, index + segment.length);
             const r = range.getBoundingClientRect(), n = [...segment].length;
-            if (r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < bottom) {
-                const x = Math.round(r.left), y = Math.round(r.top);
-                boxes.push(offset,n,x,y,Math.max(1,Math.round(r.right)-x),Math.max(1,Math.round(r.bottom)-y));
+            if (r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > top && r.top < bottom) {
+                const x = Math.round(r.left), y = Math.round(r.top - top);
+                boxes.push(offset,n,x,y,Math.max(1,Math.round(r.right)-x),Math.max(1,Math.round(r.bottom - top)-y));
                 if (!--remaining) break;
             }
             offset += n;
@@ -102,14 +102,14 @@ def text_map(source,rows):
     return json.dumps(result,separators=(",",":")).encode()
 
 
-def measure(call,total):
+def measure(call,top,bottom):
     frame=call("Page.getFrameTree")["frameTree"]["frame"]["id"]
     world=call("Page.createIsolatedWorld",frameId=frame,worldName="TextEdit")
-    reply=call("Runtime.evaluate",contextId=world["executionContextId"],expression=f"{MEASURE}({total})",returnByValue=True)
+    reply=call("Runtime.evaluate",contextId=world["executionContextId"],expression=f"{MEASURE}({top},{bottom})",returnByValue=True)
     return text_map(Path("/item.html").read_bytes().decode("utf-8-sig"),reply["result"]["value"])
 
 
-def web(width,height,interactive=0):
+def web(width,height,interactive,offset):
     # Render at the editor's CSS viewport, including overflow below it. No debugging socket.
     import base64
     incoming,writer=os.pipe()
@@ -152,15 +152,21 @@ def web(width,height,interactive=0):
             call("Page.navigate",url="file:///item.html")
             while event().get("method")!="Page.loadEventFired":pass
             size=call("Page.getLayoutMetrics")["cssContentSize"]
-            total=min(8192,math.ceil(size["height"]),18000000//width)
+            # Limit the bitmap, not the document. Center the requested viewport in an
+            # overlapping slice so ordinary scrolling stays local in the Swift client.
+            total=min(1<<25,max(height,math.ceil(size["height"])))
+            span=min(total,8192,18000000//width)
+            top=min(total-span,max(0,offset-(span-height)//2))
             result=call("Page.captureScreenshot",format="png",captureBeyondViewport=True,
-                        clip=dict(x=0,y=0,width=width,height=total,scale=1))
+                        clip=dict(x=0,y=top,width=width,height=span,scale=1))
             image=base64.b64decode(result["data"])
-            if not interactive:return image
-            try:layout=measure(call,total)
-            except (KeyError,TypeError,IndexError,ValueError,AssertionError):layout=b"[]"
-            if len(layout)>min(8<<20,(48<<20)-len(image)-1):layout=b"[]"
-            return layout+b"\n"+image
+            header=f"{total} {top}\n".encode()
+            layout=b"[]"
+            if interactive:
+                try:layout=measure(call,top,top+span)
+                except (KeyError,TypeError,IndexError,ValueError,AssertionError):pass
+                if len(layout)>min(8<<20,(48<<20)-len(image)-len(header)-1):layout=b"[]"
+            return header+layout+b"\n"+image
         finally:
             browser.terminate()
 

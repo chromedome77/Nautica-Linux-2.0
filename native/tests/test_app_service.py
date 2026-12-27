@@ -165,6 +165,26 @@ class Exceptions(unittest.TestCase):
             self.assertTrue(c.target("x-scheme-handler/https","https://example.invalid/",interactive=True).startswith("webPermission"))
             prepare.assert_called_once()
 
+    def test_browser_profile_lease_across_launches(self):
+        sandbox=service.app_sandbox
+        first=sandbox.private(self.root,"browser")
+        other=sandbox.private(self.root,"other")
+        for program in sandbox.CHROMIUM+sandbox.PACIFIC_BROWSER:
+            plan=dict(args=[program,"https://example.invalid/"],network=True,store=first)
+            with self.assertRaises(InterruptedError):
+                with sandbox.browser_profile(plan) as active:
+                    self.assertIs(active,plan)
+                    for store,expected in [(first,None),(other,other),(None,None)]:
+                        concurrent=dict(plan,store=store,network=False)
+                        with sandbox.browser_profile(concurrent) as launched:
+                            self.assertEqual(launched,dict(concurrent,store=expected))
+                            self.assertEqual(concurrent["store"],store)
+                    with sandbox.browser_profile(dict(plan,args=["/usr/bin/true"])) as unrelated:
+                        self.assertEqual(unrelated["store"],first)
+                    raise InterruptedError
+            with sandbox.browser_profile(plan) as reopened:
+                self.assertEqual(reopened["store"],first)
+
     def test_browser_renderers_can_nest_only_for_installed_programs(self):
         import json,socket
         c=self.controller

@@ -1,6 +1,7 @@
 """One private compositor and one mount namespace per external launch."""
 from pathlib import Path
-import hashlib,json,os,re,shlex,stat,sys
+from contextlib import contextmanager
+import fcntl,hashlib,json,os,re,shlex,stat,sys
 from xml.etree import ElementTree as ET
 HERE=Path(__file__).resolve().parents[2]
 from host.core.safety import state_directory
@@ -187,13 +188,28 @@ def command(root,plan,wayland,x11):
     for k,v in env.items():args+=["--setenv",k,v]
     return args+["--",*launch]
 
+@contextmanager
+def browser_profile(plan):
+    # Different private displays cannot forward a URL to one another's Chromium
+    # singleton. Hold the directory lease in the supervisor until bwrap exits.
+    if not plan["store"] or plan["args"][0] not in PACIFIC_BROWSER+CHROMIUM:
+        yield plan
+        return
+    fd=os.open(plan["store"],os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
+    try:
+        try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:plan=dict(plan,store=None)
+        yield plan
+    finally:os.close(fd)
+
 if __name__=="__main__":
     root=Path(os.environ["XDG_RUNTIME_DIR"])
     plan=json.loads((root/"plan.json").read_text())
-    argv=command(root,plan,os.environ["WAYLAND_DISPLAY"],os.getenv("DISPLAY",""))
-    pid=os.fork()
-    if not pid:os.execve(argv[0],argv,{"PATH":"/usr/bin"})
-    _,status=os.waitpid(pid,0)
+    with browser_profile(plan) as launch:
+        argv=command(root,launch,os.environ["WAYLAND_DISPLAY"],os.getenv("DISPLAY",""))
+        pid=os.fork()
+        if not pid:os.execve(argv[0],argv,{"PATH":"/usr/bin"})
+        _,status=os.waitpid(pid,0)
     if status==0:
         try:(root/"success").touch()
         except FileNotFoundError:pass  # Parent already closed the private display.
