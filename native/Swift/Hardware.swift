@@ -35,7 +35,7 @@ private var hostWanted:String {
 }
 func hardwareNavigation(){
     let next=hostWanted
-    if inFlight && frame_time()-hostTime>(["privacy","icons"].contains(hostSection) ? 110:18) {inFlight=false;hardwareStatus="Service timeout."}
+    if inFlight && frame_time()-hostTime>(hostSection=="users" ? 245:["privacy","icons"].contains(hostSection) ? 110:18) {inFlight=false;hardwareStatus="Service timeout."}
     if next==lastHost || inFlight {return}
     lastHost=next
     if !next.isEmpty {requestDevices()}
@@ -71,6 +71,16 @@ func setSystemIcons(_ pack:IconPack) {
         return nil
     }
 }
+func usersPane()->[PrefSection] {
+    userSections(answers["users"]?.status ?? "Checking…",inFlight,hostToken){requestDevices()}
+}
+func editUser(_ token:String,_ action:String,_ uid:String,_ value:String) {
+    guard !inFlight,hostSection=="users",hostWanted=="users",token==hostToken,
+          sendSetting("hardware",[token,"users",action,uid,value].joined(separator:"\t")) else {
+        complain("Refresh Users and try again.");return
+    }
+    hostTime=frame_time();inFlight=true;hardwareStatus="Waiting for confirmation…"
+}
 func receiveHardware(){
     let rows=readRows("/run/hardware/status"),sent=asked
     inFlight=false;asked=nil
@@ -80,6 +90,7 @@ func receiveHardware(){
         hardwareStatus="Couldn’t read the device list.";return
     }
     hardwareStatus=h[3];hostToken=h[1]
+    if hostSection=="users" {receiveUsers(rows);return}
     for row in rows.dropFirst(){
         if row.count==3 && row[0]=="value" {values.append((row[1],row[2]))}
         if row.count==7 && row[0]=="device" {

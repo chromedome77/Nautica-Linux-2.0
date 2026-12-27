@@ -396,6 +396,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
         return
     }
     if overlay.isEmpty && pending==nil && isTerminal(page) && focusField != "terminalFind" {terminalKey(a,b);return}
+    if overlay.isEmpty && pending==nil && page=="player" && playerKey(a) {return}
     if overlay.isEmpty && pending==nil && page=="github" {gitKey(a);return}
     if overlay.isEmpty && pending==nil && page=="aibrief" {reportKey(a);return}
     if overlay.isEmpty && pending==nil && page=="assistant" {assistantKey(a,b);return}

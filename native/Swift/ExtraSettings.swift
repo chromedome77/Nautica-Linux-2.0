@@ -127,8 +127,7 @@ private func extraSections()->[PrefSection] {
     case "privacy":
         return audioPrivacy()+hostSections()+[("",[readout("Firewall",""){settingsPage("firewall")},readout("Traffic Monitor",""){settingsPage("traffic")},prefSwitch("Show recent files in Finder and Spotlight",!on("hideRecents"),default:true){toggle("hideRecents")},
                      readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}])]
-    case "users":
-        return hostSections()+[("Sign In",[readout("Session","Nautica OS Native"),readout("Login Items",""){settingsPage("login")},readout("Account changes","Host administrator")])]
+    case "users":return usersPane()
     case "keyboard":
         let navigation=(finderGo+finderBars).map(\.item).filter{!$0.hint.isEmpty}+finderTabItems
         let finderKeys=navigation.map{readout($0.title,$0.hint)}
@@ -152,7 +151,8 @@ private func extraSections()->[PrefSection] {
         return [("Open at Login",rows),("Background Items",[readout("External autostart","Blocked")])]
     case "defaults":return defaultAppSections()
     case "apps":
-        return [("",[readout("Default Apps",""){settingsPage("defaults")}])]+exceptionSections()+[
+        if !reviewedID.isEmpty {return packageSections()}
+        return [("",[readout("Default Apps",""){settingsPage("defaults")},readout("Pacman Repositories",""){inspectPackage("repositories")}])]+exceptionSections()+[
                 ("More",[prefAction("Applications","Open in Finder"){navigate("Applications")}])]
     case "extensions":
         return extensionSections()+[("Menu Bar Modules",moduleRows()+[prefAction("Built-in widgets","Widget Gallery…"){showGallery(.display)}])]
@@ -197,7 +197,7 @@ private let descriptions=[
     "sound":"Choose sound effects and devices. Mute the output to silence everything.",
     "accessibility":"Adjust the display, motion, and input controls.","screenshots":"Capture the Native session and save a PNG in Finder.",
     "games":"Check the graphics driver and installed gaming tools.","privacy":"Control recent files and review app access.","ai":"Ask about this computer, its security and its programs.","windows":"Programs for Windows, each in a sealed folder of its own.",
-    "users":"Review local accounts and manage your login items.","keyboard":"Adjust how keys repeat in Nautica OS Native.",
+    "keyboard":"Adjust how keys repeat in Nautica OS Native.",
     "mouse":"Change clicking and scrolling in Nautica OS Native.","update":"Updates install themselves and are used after the next login.",
     "login":"Select Native apps to open when this session starts.","apps":"External apps start isolated and offline. Permissions reset at logout.",
     "extensions":"Small helpers for the menu bar. Each one runs in a protected area of its own.","datetime":"Review the system clock and customize its display.",

@@ -1,5 +1,5 @@
 """Resolve launches on the host. Only explicit session grants may skip isolation."""
-import app_sandbox,svg_guard
+import app_sandbox,svg_guard,app_management
 from dataclasses import dataclass
 import json
 import os
@@ -251,6 +251,7 @@ class Controller:
         self.children = {}
         self.grants=app_sandbox.Grants()
         self.web_request=None
+        self.review=app_management.Review()
         self.files={}
         self.failed=False
         self.started = {}       # when, and what starts it with X11 if it fails at once
@@ -602,6 +603,11 @@ class Controller:
                 program = runtime/PROFILES[key].program
             argv,stamp=self.spec(key,shared)
             mode=self.grants.mode(key,stamp)
+            if mode!="account":
+                if argv[0]=="/usr/bin/nm-connection-editor":return "networkSettings"
+                if argv==("/usr/bin/steam","steam://rungameid/365670") and os.access("/usr/bin/blender",os.X_OK):
+                    return "installedBlender"
+                if Path(argv[0]).is_relative_to(self.home) and Path(argv[0]).is_symlink():return "localLauncher"
             if mode=="account":
                 args,env=command(key,program,runtime,self.home,shared)
             else:
@@ -683,6 +689,9 @@ class Controller:
                 except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
                     return self.status("defaultError")
             verb,key = packet.decode().split(" ",1)
+            if verb in ("inspectPackage","applyPackage") and not stopped():
+                try:return self.status(self.review.handle(self,verb,key,stopped))
+                except (OSError,ValueError,KeyError,subprocess.SubprocessError):return self.status("reviewFailed")
             if verb=="access" and not stopped():
                 key,expected,mode=key.split("\t")
                 if key not in PROFILES:

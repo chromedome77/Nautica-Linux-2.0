@@ -5,7 +5,7 @@ import safety
 import access
 import os
 from pathlib import Path
-import pwd
+import user_accounts
 import secrets
 import subprocess
 import time
@@ -94,7 +94,7 @@ def facts(pane):
     if pane=="icons":
         yield "Account type","Admin" if access.admin() else "Standard"
         yield "Policy",access.level()
-    if pane in ("privacy","users","update"):
+    if pane in ("privacy","update"):
         yield "Account type","Admin" if access.admin() else "Standard"
         yield "User Account Control",access.level()
         if pane=="privacy" and not access.admin():
@@ -105,14 +105,6 @@ def facts(pane):
         yield "Vulkan drivers", "Detected" if any(Path("/usr/share/vulkan/icd.d").glob("*.json")) else "None detected"
         for label, executable in (("Steam","steam"),("GameMode","gamemoded"),("MangoHud","mangohud"),("Wine","wine")):
             yield label, "Installed" if os.access("/usr/bin/"+executable,os.X_OK) else "Not detected"
-    elif pane == "users":
-        me = pwd.getpwuid(os.getuid())
-        yield "Signed in", me.pw_gecos.split(",")[0] or me.pw_name
-        yield "Short name", me.pw_name
-        yield "User ID", me.pw_uid
-        yield "Login shell", Path(me.pw_shell).name
-        for user in [p for p in pwd.getpwall() if 1000 <= p.pw_uid < 60000 and p.pw_uid != me.pw_uid][:32]:
-            yield "Local account", user.pw_name
     elif pane == "datetime":
         yield "Time zone", str(Path("/etc/localtime").resolve()).split("/zoneinfo/")[-1] if Path("/etc/localtime").is_symlink() else time.tzname[0]
         try:
@@ -146,10 +138,14 @@ class Controller:
     def __init__(self):
         self.token = self.pane = ""
         self.items = []
+        self.users=user_accounts.Controller()
 
     def handle(self, packet, stopped=lambda:False):
-        fields = packet.decode("ascii").split("\t")
+        fields = packet.decode("utf-8").split("\t")
         command,pane = fields[:2]
+        if pane=="users":
+            rows=self.users.handle(fields,stopped)
+            return "".join("\t".join(map(clean,row))+"\n" for row in rows)
         if pane not in PANES:
             raise ValueError
         message = ""

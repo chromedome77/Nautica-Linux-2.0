@@ -63,6 +63,7 @@ uniform sampler2D photos;
 uniform sampler2D canvas;
 uniform sampler2D plot;
 uniform sampler2D shot;
+uniform sampler2D movie;
 uniform vec3 displayTint;
 out vec4 result;
 
@@ -176,6 +177,7 @@ void main() {
     }
     if (spec.w==10.) c*=texture(plot,uv);
     // It was taken with the display's own colours already.
+    if (spec.w==18.) {result=vec4(texture(movie,uv).rgb,1.)*ink.a;return;}
     if (spec.w==11.) {result=vec4(texture(shot,uv).rgb,1.);return;}
     if (spec.w==5.) c*=texture(quickImage,uv);
     if (spec.w==4.) c*=texture(glass,uv);
@@ -283,6 +285,7 @@ final class Renderer {
         glUniform1i(glGetUniformLocation(program,"canvas"),11)
         glUniform1i(glGetUniformLocation(program,"plot"),12)
         glUniform1i(glGetUniformLocation(program,"shot"),13)
+        glUniform1i(glGetUniformLocation(program,"movie"),14)
         glGenTextures(1,&quickTexture)
         glass.prepare(program)
         screen=glGetUniformLocation(program,"screen")
@@ -386,6 +389,18 @@ final class Renderer {
     }
     func plot(_ b:Box) {if hasPlot {rect(b,0xffffff,0,1,10,V(0,0,1,1))}}
     // The whole screen as it was when the person began to choose a part of it.
+    private var movieTexture:GLuint=0
+    func video(_ rgb:UnsafeRawPointer) {
+        glActiveTexture(GLenum(GL_TEXTURE14))
+        if movieTexture==0 {
+            glGenTextures(1,&movieTexture);glBindTexture(target,movieTexture)
+            for (key,value) in [(GL_TEXTURE_MIN_FILTER,GL_LINEAR),(GL_TEXTURE_MAG_FILTER,GL_LINEAR),(GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE),(GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)] {glTexParameteri(target,GLenum(key),value)}
+            glTexImage2D(target,0,GL_RGB,960,540,0,GLenum(GL_RGB),GLenum(GL_UNSIGNED_BYTE),rgb)
+        } else {glTexSubImage2D(target,0,0,0,960,540,GLenum(GL_RGB),GLenum(GL_UNSIGNED_BYTE),rgb)}
+        glActiveTexture(GLenum(GL_TEXTURE0))
+    }
+    func movie(_ b:Box) {if movieTexture != 0 {rect(b,0xffffff,0,1,18,V(0,0,1,1))}}
+    func dropVideo() {if movieTexture != 0 {glDeleteTextures(1,&movieTexture);movieTexture=0}}
     private var shotTexture:GLuint=0
     func loadShot(_ rgb:UnsafePointer<UInt8>,_ w:Int,_ h:Int) {
         dropShot()

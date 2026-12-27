@@ -60,7 +60,7 @@ struct SettingsSearch {
         "privacy":"Recent files|Firewall|Microphone permissions|System audio recording|Recorder|App permissions",
         "ai":"Assistant|Ollama|Claude|Codex|Model|Questions|Memory|Knowledge|Facts|Remember conversations",
         "windows":"Wine|EXE|MSI|Programs|Games|Compatibility|Setup|Install",
-        "users":"Local accounts|Sign in",
+        "users":"Local accounts|Sign in|Add user|Change password|Login shell|Administrators",
         "keyboard":"Key repeat rate|Delay until repeat|Keyboard layout|Input|Shortcuts|Finder shortcuts|Search",
         "mouse":"Natural scrolling|Swap buttons|Pointer|Double-click interval|Tracking",
         "docktheme":"Dock icons|Icon set|Dock background|Dock texture|Dock theme",

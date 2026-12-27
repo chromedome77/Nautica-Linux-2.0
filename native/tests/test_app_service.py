@@ -56,7 +56,7 @@ class Exceptions(unittest.TestCase):
         import json,socket
         c=self.controller
         url="https://example.invalid/test?q=1&more=2"
-        for program in ("/usr/bin/chromium","/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser","/usr/bin/true"):
+        for program in ("/usr/bin/chromium","/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser","/usr/bin/code-oss","/usr/bin/claude-desktop","/usr/bin/true"):
             item=dict(id="chromium",name="Browser",argv=[program],folder=str(self.root))
             with patch.object(c,"catalogue",return_value=item),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
                 c.next_launch=0
@@ -79,7 +79,8 @@ class Exceptions(unittest.TestCase):
                 self.assertNotIn("--share-net",cmd)
                 self.assertNotIn("--no-sandbox",cmd)
                 self.assertEqual("--disable-userns" in cmd,program=="/usr/bin/true")
-                self.assertEqual("--disable-gpu" in cmd,program=="/usr/bin/chromium")
+                self.assertEqual("--disable-gpu" in cmd,program in ("/usr/bin/chromium","/usr/bin/code-oss","/usr/bin/claude-desktop"))
+                self.assertEqual("--wait" in cmd,program=="/usr/bin/code-oss")
                 self.assertEqual("PACIFICWEB_SWITCHES" in cmd,"pacific-browser" in program)
 
     def test_file_uses_actual_handler_and_one_readonly_selection(self):

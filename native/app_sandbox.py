@@ -109,12 +109,14 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None):
 def command(root,plan,wayland,x11):
     given=Path(wayland)
     if given.is_absolute() or given.name!=wayland or not (root/given).is_socket():raise PermissionError
-    # These installed browsers sandbox their renderers in nested user namespaces.
+    # These installed Chromium and Electron applications sandbox their renderers in nested user namespaces.
     # Our outer namespaces and grants still apply. Neither guest has a GPU device.
     program,*rest=plan["args"]
     chromium=program in ("/usr/bin/chromium","/usr/lib/chromium/chromium")
     pacific=program in ("/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser")
-    nested=[] if chromium or pacific else ["--disable-userns"]
+    code=program in ("/usr/bin/code-oss","/usr/bin/code")
+    claude=program=="/usr/bin/claude-desktop"
+    nested=[] if chromium or pacific or code or claude else ["--disable-userns"]
     args=["/usr/bin/bwrap","--unshare-all","--unshare-user",*nested,"--die-with-parent","--new-session","--cap-drop","ALL","--clearenv",
           "--ro-bind","/usr","/usr","--symlink","usr/bin","/bin","--symlink","usr/lib","/lib","--symlink","usr/lib","/lib64",
           "--proc","/proc","--dev","/dev","--size","536870912","--tmpfs","/tmp","--perms","0700","--dir","/run/app",
@@ -123,7 +125,19 @@ def command(root,plan,wayland,x11):
     env=dict(HOME="/home/app",USER="app",LOGNAME="app",PATH="/usr/bin",LANG="C.UTF-8",XDG_RUNTIME_DIR="/run/app",
              WAYLAND_DISPLAY="wayland-0",XDG_SESSION_TYPE="wayland",LIBGL_ALWAYS_SOFTWARE="1",MOZ_ENABLE_WAYLAND="1",
              GTK_USE_PORTAL="0",PACIFIC_FRAMED="1",NO_AT_BRIDGE="1",QT_QPA_PLATFORM="wayland;xcb")
-    if chromium:rest.insert(0,"--disable-gpu")
+    if chromium or claude:rest.insert(0,"--disable-gpu")
+    # The Code launcher normally exits once it has handed off to Electron.
+    if code:rest[:0]=["--wait","--disable-gpu","--ozone-platform=wayland"]
+    if program=="/usr/bin/blender":
+        # The Arch build links these runtimes even for software rendering. Expose just
+        # the system libraries ld.so looks up, without user data, GPU nodes or a toolkit tree.
+        for folder,patterns in (("rocm/lib",("libhiprt*.so*",)),("cuda/lib64",("libOpenCL.so*",)),
+                                ("intel/oneapi/compiler/latest/lib",("libsycl.so*","libsvml.so*","libirng.so*","libimf.so*","libintlc.so*"))):
+            for pattern in patterns:
+                for lib in Path("/opt",folder).glob(pattern):
+                    real=lib.resolve()
+                    if real.is_relative_to("/opt/"+folder.split("/")[0]) and real.is_file() and real.stat().st_uid==0 and not real.stat().st_mode&0o022:
+                        args+=["--ro-bind",str(real),str(lib)]
     if pacific:env["PACIFICWEB_SWITCHES"]="disable-gpu"
     if plan["bundle"]:args+=["--ro-bind",plan["bundle"],"/application"]
     if "selection" in plan:
@@ -159,4 +173,6 @@ if __name__=="__main__":
     pid=os.fork()
     if not pid:os.execve(argv[0],argv,{"PATH":"/usr/bin"})
     _,status=os.waitpid(pid,0)
-    if status==0:(root/"success").touch()
+    if status==0:
+        try:(root/"success").touch()
+        except FileNotFoundError:pass  # Parent already closed the private display.

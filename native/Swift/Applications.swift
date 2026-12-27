@@ -107,7 +107,7 @@ func mailItems(_ paths:[String])->[MenuItem] {
 }
 func applicationTick() {
     defaultAppTick()
-    if applicationBusy && frame_time()-requestTime>6 {
+    if applicationBusy && frame_time()-requestTime>(requestVerb=="applyPackage" ? 250:12) {
         applicationBusy=false
         if requestVerb=="defaults" || requestVerb=="default" {defaultAppFailure()}
         if !onlyLooking {complain("Application request timed out.")}
@@ -151,11 +151,23 @@ func receiveApplications() {
     if status=="openers" {openers=(wanted.key,data.compactMap{$0.count==4 && $0[0]=="opener" ? ($0[1],$0[2],$0[3]=="1"):nil})}
     if let next=later {later=nil;applicationRequest(next.verb,next.id)}
     switch status {
+    case "review":receivePackage(data)
+    case "managed":reviewedID="";scroll=0;complain("Package removed. Personal files were kept.")
+    case "reviewFailed":complain("The package or configuration changed, or the review expired. Refresh to check.")
     case "candidates":receiveCandidates(data)
     case "defaults":receiveDefaultApps(data)
     case "defaultError":defaultAppFailure();complain("Couldn’t read or save the default app. Try again.")
     case "folderError":complain("Can’t open this folder. Check Default Apps and sharing.")
     case "changed":message="Access updated for future launches. Quit and reopen the app."
+    case "networkSettings":
+        ask("Open Network settings?","Advanced Network Configuration needs the host NetworkManager service. Use Network settings here, or choose Account access for this app if you trust it.",["Network Settings","Cancel"]){answer,_ in
+            if answer==0 {settingsPage("network")}
+        }
+    case "installedBlender":
+        ask("Open the installed Blender?","This shortcut points to Steam. You can open the separate Linux installation using its own access setting.",["Open Blender","Cancel"]){answer,_ in
+            if answer==0 {openException(app("blender"))}
+        }
+    case "localLauncher":complain("This shortcut links to a program in your home folder. Review its source before choosing Account access in Applications.")
     case "isolation":complain("The isolated app couldn’t open. Review access in Settings → General → Applications. No automatic increase in access.")
     case "denied":complain("This app couldn’t be opened. It may have been removed.")
     case "linked":
@@ -192,12 +204,15 @@ func exceptionSections()->[PrefSection] {
         { r in
             let item=profile.app
             gpu.icon(item.icon,r.x+28,r.cy,30)
-            gpu.text(gpu.fitted(item.name,r.w-257,14),r.x+54,r.cy,14,ink,face:.medium)
+            let name=r.child(0,0,r.w-200,r.h)
+            if button(name,{inspectPackage(item.id)}) {gpu.rect(name.inset(3),tint,5,0.08)}
+            gpu.text(gpu.fitted(item.name,r.w-280,14),r.x+54,r.cy,14,ink,face:.medium)
+            symbol("forward",name.right-12,r.cy,13,muted)
             if profile.state=="yes" {manageAccess(item,r.child(r.w-190,10,105,25))}
             if profile.state=="missing" {
                 gpu.text("Not installed",r.right-93,r.cy,12,muted)
             }
-            else {smallButton(r.child(r.w-77,10,64,25),"Open",enabled:!applicationBusy){openException(item)}}
+            else {smallButton(r.child(r.w-77,10,64,25),profile.running ? "Show":"Open",enabled:!applicationBusy){openException(item)}}
         }
     }
     func rows(_ toolkit:String)->[PrefRow] {profiles.filter{$0.toolkit==toolkit}.map(row)}
@@ -232,6 +247,7 @@ func reportApplications(_ body:Box) {
             let r=p.child(0,i*32,p.w,32)
             if r.bottom<list.y || r.y>list.bottom {continue}
             if i%2==1 {gpu.rect(r,ink,4,0.035)}
+            if isException(item.id),button(r,{settingsPage("apps");inspectPackage(item.id)}) {gpu.rect(r,tint,5,0.09)}
             gpu.icon(item.icon,r.x+21,r.cy,22)
             let kind=isWindowsApp(item.id) ? "Windows":isException(item.id) ? outsideKind(item.id):"Native"
             let access=permissions[item.id].map{String($0.mode.prefix(1)).uppercased()+$0.mode.dropFirst()} ?? "—"
@@ -242,4 +258,45 @@ func reportApplications(_ body:Box) {
             }
         }
     }
+}
+
+var reviewedID=""
+private var packageRows=[[String]](),reviewOffset=0
+func inspectPackage(_ key:String) {
+    guard !applicationBusy else {return}
+    if reviewedID.isEmpty {reviewOffset=scroll}
+    reviewedID=key;packageRows=[];scroll=0
+    applicationRequest("inspectPackage",key)
+}
+private func receivePackage(_ data:[[String]]) {
+    guard data.first?.count==2,data[0][1]==reviewedID else {return}
+    packageRows=Array(data.dropFirst())
+}
+func packageSections()->[PrefSection] {
+    let key=reviewedID,repo=key=="repositories"
+    let name=repo ? "Pacman Repositories":profiles.first{$0.app.id==key}?.app.name ?? "Application"
+    var rows:[PrefRow]=[prefAction(name,"Back to Apps"){reviewedID="";scroll=reviewOffset}]
+    if applicationBusy {rows.append(readout("Status",requestVerb=="applyPackage" ? "Waiting for approval…":"Reading…"))}
+    else {rows.append(prefAction(repo ? "Local pacman configuration":"Installed application","Refresh"){inspectPackage(key)})}
+    var actions=[PrefRow]()
+    for data in packageRows {
+        if data.count==3 && data[0]=="detail" {rows.append(readout(data[1],data[2]))}
+        if data.count==4 && data[0]=="operation" {
+            let remove=data[2]=="Uninstall…"
+            actions.append({r in
+                let b=r.child(r.w-173,9,160,27)
+                gpu.text(remove ? "Remove this package":"Back up before applying",r.x+12,r.cy,13,muted)
+                let enabled = !applicationBusy
+                func confirm() {
+                    ask(data[2],data[3],["Continue","Cancel"],destroys:remove){answer,_ in
+                        if answer==0 && key==reviewedID {applicationRequest("applyPackage",data[1])}
+                    }
+                }
+                if remove && enabled {
+                    gpu.rect(b,0xd62d29,6);gpu.text(data[2],b.cx,b.cy,13,0xffffff,center:true);button(b,confirm)
+                } else {smallButton(b,data[2],enabled:enabled,confirm)}
+            })
+        }
+    }
+    return [("",rows)]+(actions.isEmpty ? []:[("Administrator Approval",actions)])
 }

@@ -122,8 +122,9 @@ public final class NativeVolume {
         }
     }
     /// Playback has its own list. Audio must never reach the text loader.
-    public func tracks()->[String] {
-        let fd=directory("Music")
+    public func tracks(in folder:String="Music")->[String] {
+        guard folder=="Music" || folder=="Videos" else {return []}
+        let fd=directory(folder)
         guard fd>=0 else {return []}
         guard let stream=fdopendir(fd) else {close(fd);return []}
         defer {closedir(stream)}
@@ -136,10 +137,10 @@ public final class NativeVolume {
             }
             guard let name=text,Self.valid(name),name.contains("."),
                   let ext=name.split(separator:".").last,
-                  ["mp3","wav","flac","ogg","opus","m4a","aac"].contains(ext.lowercased()) else {continue}
+                  ["mp3","wav","flac","ogg","opus","m4a","aac","mp4","m4v","mov","mkv","webm","avi","ogv"].contains(ext.lowercased()) else {continue}
             var meta=stat()
             if fstatat(fd,name,&meta,AT_SYMLINK_NOFOLLOW)==0,meta.st_mode & S_IFMT == S_IFREG,
-               meta.st_nlink==1,meta.st_uid==geteuid(),meta.st_size>0,meta.st_size<=536870912 {names.append(name)}
+               meta.st_nlink==1,meta.st_uid==geteuid(),meta.st_size>0,meta.st_size<=8589934592 {names.append(name)}
         }
         return names.sorted()
     }
