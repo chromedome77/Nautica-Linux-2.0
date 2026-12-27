@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import app_service as service
+from host.apps import app_service as service
 from broker import resolve
 
 
@@ -139,7 +139,7 @@ class Exceptions(unittest.TestCase):
             spawn.return_value.poll.return_value=None
             self.assertEqual(self.ask("open steam")[0],"started")
             args = spawn.call_args.args[0]
-            self.assertEqual(args[1:4],["-I",str(service.HERE/"x11_app.py"),str(service.HERE/"labwc")])
+            self.assertEqual(args[1:4],["-I",str(service.HERE/"host/apps/x11_app.py"),str(service.HERE/"labwc")])
             self.assertEqual(args[-2:],["--","/usr/bin/steam"])
             self.assertNotIn("shell",spawn.call_args.kwargs)
             env = spawn.call_args.kwargs["env"]
@@ -166,7 +166,7 @@ class Exceptions(unittest.TestCase):
             spawn.return_value.poll.return_value=spawn.return_value.returncode=1
             self.assertIsNone(self.controller.handle(b"timeout",lambda:False))
             self.assertEqual(spawn.call_count,2)
-            self.assertIn(str(service.HERE/"x11_app.py"),spawn.call_args.args[0])
+            self.assertIn(str(service.HERE/"host/apps/x11_app.py"),spawn.call_args.args[0])
             self.assertTrue(self.controller.handle(b"timeout",lambda:False).startswith("refresh"))
             self.assertEqual((spawn.call_count,self.controller.children),(2,{}))
 
@@ -254,7 +254,7 @@ class Exceptions(unittest.TestCase):
                         self.assertEqual(spawn.call_args.args,("application/zip" if name=="a.zip" else "application/pdf",root/name))
 
     def test_hybrids_files_open_only_while_shared(self):
-        import variants_service
+        from host.files import variants_service
         with tempfile.TemporaryDirectory() as home, patch.dict(os.environ,{"XDG_RUNTIME_DIR":home,"PACIFIC_TEST":"0"}):
             home=Path(home).resolve();docs=home/"Documents";docs.mkdir();(home/"Secret").mkdir()
             for f in (docs/"a b.pdf",docs/".hidden.pdf",docs/"twice.pdf",home/"Secret/x.pdf"):
@@ -297,7 +297,8 @@ class Exceptions(unittest.TestCase):
 
     @unittest.skipUnless(Path("/usr/lib/pacific-shell/pacificshell/apps.py").is_file(),"needs Pacific Shell")
     def test_a_choice_is_kept_for_both_desktops(self):
-        import json, shared_apps, subprocess
+        import json, subprocess
+        from host.apps import shared_apps
         apps=self.root/".local/share/applications";apps.mkdir(parents=True);(self.root/".config").mkdir()
         for n in "ab":
             (apps/(n+".desktop")).write_text(f"[Desktop Entry]\nType=Application\nName={n}\nExec=/usr/bin/true %f\nMimeType=application/pdf;\n")

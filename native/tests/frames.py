@@ -16,8 +16,8 @@ output = Path(sys.argv[2]).resolve()
 output.mkdir(parents=True,exist_ok=True)
 sys.path[:0] = [str(usr/"lib/pacific-native"), "/usr/lib/pacific-shell"]
 from pacificpilot.sandbox import Hands
-import front_service
-import session
+from host.desktop import front_service
+from host.desktop import session
 
 
 def stop(child):

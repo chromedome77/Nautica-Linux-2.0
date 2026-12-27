@@ -1,6 +1,6 @@
 pkgname=pacific-native
 pkgver=0.4.0
-pkgrel=74
+pkgrel=75
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
 license=('ISC' 'LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')
@@ -28,25 +28,28 @@ check() {
 package() {
     local dest="$pkgdir/usr/lib/pacific-native"
     cd "$startdir"
-    install -Dm644 -t "$dest" registry.py Info.plist app_service.py app_sandbox.py github_service.py security_audit.py svg_guard.py default_apps.py x11_app.py shared_apps.py own_apps.py fullscreen.py processes.py process_apps.py process_control.py process_devices.py media_service.py media_import.py mail_service.py audio_devices.py audio_clip.py recorder_service.py windows_audio.py sound_service.py lock_service.py front_service.py file_transfer.py clipboard_service.py clipboard_styles.py clipboard_wayland.py toplevel_list.py toplevel_manager.py toplevels.py knowledge.py knowledge_service.py computer_facts.py windows_service.py windows_inside.py variants_service.py document_service.py document_decode.py flow.py traffic_service.py traffic_sources.py pilot_service.py camera_service.py camera_files.py camera_decoder.py photo_service.py photo_engine.py photo_gpu.py assistant_service.py ai_files.py ai_decode.py ai_studio.py security_watch.py router_kit.py pending_work.py access.py safety.py hardware_service.py bluetooth_service.py system_service.py arch_updates.py report_facts.py settings_channel.py network_service.py forecast.py pax_format.py pax_store.py pax_box.py pax_client.py pax_service.py pax_tool.py appearance.py isolation.py broker.py session.py restrict.py guest.conf ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png
+    install -Dm644 -t "$dest" broker.py Info.plist guest.conf ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png "$srcdir/bin/GnomeDisplay.so"
+    local part file
+    for part in host/*/; do install -Dm644 -t "$dest/$part" "$part"*.py; done
+    # Pacific Admin and polkit start these at fixed places, and check them.
+    install -Dm755 host/core/access.py "$dest/pacific-access"
+    install -Dm755 -t "$dest" host/system/user_accounts.py host/apps/app_management.py host/network/dns_shield.py
+    install -Dm644 -t "$dest" host/network/ufw_model.py      # for pacific-firewall
+    # A session that started before 0.4.0-75 looks for the modules at their old places until the next sign-in.
+    for file in host/*/*.py; do [[ -e $dest/${file##*/} ]] || ln -s "$file" "$dest/${file##*/}"; done
     install -Dm644 share/xdg-desktop-portal/portals/pacificnative.portal "$dest/share/xdg-desktop-portal/portals/pacificnative.portal"
     install -Dm644 share/xdg-desktop-portal/pacificnative-portals.conf "$dest/share/xdg-desktop-portal/pacificnative-portals.conf"
-    install -Dm644 -t "$dest" filepanel_service.py screen_recorder.py file_handlers.py ai_bridge.py toolchain.py terminal_service.py gnome_desktop.py "$srcdir/bin/GnomeDisplay.so"
     install -Dm644 recorder.desktop "$pkgdir/usr/share/applications/local.pacific.Native.Recorder.desktop"
     install -Dm644 "$srcdir/bin/icons/recorder.png" "$pkgdir/usr/share/icons/hicolor/96x96/apps/local.pacific.Native.Recorder.png"
     install -Dm644 terminal.desktop "$pkgdir/usr/share/applications/local.pacific.Native.Terminal.desktop"
     install -Dm644 gnome.desktop "$pkgdir/usr/share/applications/local.pacific.Native.GNOME.desktop"
     install -Dm644 "$srcdir/bin/icons/terminal.png" "$pkgdir/usr/share/icons/hicolor/96x96/apps/local.pacific.Native.Terminal.png"
-    install -Dm644 ufw_model.py "$dest/ufw_model.py"
     install -Dm755 pacific-firewall "$dest/pacific-firewall"
     install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" local.pacific.native.firewall.policy
-    install -Dm644 -t "$dest" firewall_service.py firewalld_model.py
     install -Dm644 -t "$dest/extensions/Temperature.pax" extensions/Temperature.pax/*
     install -Dm644 AI.md "$pkgdir/usr/share/doc/$pkgname/AI.md"
     install -Dm644 Pasteboard.md "$pkgdir/usr/share/doc/$pkgname/Pasteboard.md"
     install -Dm644 Extensions.md "$pkgdir/usr/share/doc/$pkgname/Extensions.md"
-    install -Dm755 -t "$dest" user_accounts.py app_management.py dns_shield.py
-    install -Dm755 access.py "$dest/pacific-access"
     install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" local.pacific.access.policy
     install -Dm755 start.py "$dest/start.py"
     local theme
@@ -61,7 +64,8 @@ package() {
     install -Dm644 -t "$dest/updates" updates/{assessment.json,review.py,pacific-patch-review.service,pacific-patch-review.timer,pacific-heal.service,pacific-heal.timer,install.sh}
     install -Dm755 updates/heal.py "$dest/updates/heal.py"
     install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/updates" updates/README.md
-    install -Dm644 -t "$dest/Kit" "$srcdir/bin/Kit/"{libPacificNativeKit.a,PacificNativeKit.swiftmodule,PacificNativeKit.swiftdoc} Kit/*.swift
+    install -Dm644 -t "$dest/Kit" "$srcdir/bin/Kit/"{libPacificNativeKit.a,PacificNativeKit.swiftmodule,PacificNativeKit.swiftdoc}
+    for part in Kit/*/; do install -Dm644 -t "$dest/$part" "$part"*.swift; done
     install -Dm755 "$srcdir/bin/pacific-native-pilot" "$pkgdir/usr/bin/pacific-native-pilot"
     install -Dm755 "$srcdir/bin/pacific-native-check" "$pkgdir/usr/bin/pacific-native-check"
     install -Dm755 "$srcdir/bin/PacificNative" "$dest/PacificNative"

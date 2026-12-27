@@ -2,8 +2,8 @@ import json,os,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from traffic_sources import Sources,Samples,Observation,journal_row
-from traffic_service import History,Controller,DAY
+from host.network.traffic_sources import Sources,Samples,Observation,journal_row
+from host.network.traffic_service import History,Controller,DAY
 
 NOW=1800000000
 PEER="198.51.100.11"
@@ -15,7 +15,7 @@ class Capture(unittest.TestCase):
         sample="tcp ESTAB 0 0 192.0.2.2:5000 "+PEER+":443 ino:12 sk:a bytes_sent:7 bytes_received:90\n"
         v6="udp ESTAB 0 0 [::]:5001 [2001:db8::2]:53 sk:b\n"
         source=Sources()
-        with patch("safety.output",side_effect=[(sample+v6).encode(),sample.replace(":90",":135").encode()]):
+        with patch("host.core.safety.output",side_effect=[(sample+v6).encode(),sample.replace(":90",":135").encode()]):
             a,b=source.sockets(NOW)
             self.assertEqual((a.count,a.rx,a.tx,b.proto,b.remote),(1,0,0,"UDP",53))
             c,=source.sockets(NOW+1)
@@ -39,10 +39,10 @@ class Capture(unittest.TestCase):
         source=Sources()
         data=json.dumps({"__CURSOR":"one","__REALTIME_TIMESTAMP":NOW*1000000,"_TRANSPORT":"kernel",
             "MESSAGE":f"DROP IN=eth0 OUT= SRC={PEER} DST=192.0.2.2 PROTO=TCP SPT=51234 DPT=80"}).encode()
-        with patch("safety.output",side_effect=[b"{}",data,data]):
+        with patch("host.core.safety.output",side_effect=[b"{}",data,data]):
             self.assertEqual(len(source.logs(NOW)[0]),1)
             self.assertFalse(source.logs(NOW+1)[0])
-        with patch("safety.output",side_effect=PermissionError):
+        with patch("host.core.safety.output",side_effect=PermissionError):
             self.assertEqual(source.sample(NOW+2),([],"Sockets unavailable · Logs unavailable"))
 
 class Retention(unittest.TestCase):

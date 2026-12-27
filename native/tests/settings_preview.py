@@ -8,7 +8,7 @@ if __name__ != "__main__" or os.environ.get("PACIFIC_TEST") != "1":
     raise SystemExit("Run only on a disposable Pilot desktop.")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import start
-import firewall_service as f
+from host.network import firewall_service as f
 
 rules = tuple(f.ufw.read(f"allow tcp 22 {ip} any {ip} in")
               for ip in ("0.0.0.0/0", "::/0"))
@@ -42,7 +42,7 @@ def simulate(args):
 f.snapshot = lambda: state
 f.authorize = simulate
 f.output = lambda *args: 'tcp LISTEN 0 128 0.0.0.0:8000 0.0.0.0:* users:(("Demo",pid=1,fd=3))\n'
-import network_service as n
+from host.network import network_service as n
 import copy
 net = n.Network(radio="on", notice="Preview only. No host connections changed.")
 

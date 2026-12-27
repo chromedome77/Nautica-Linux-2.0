@@ -9,9 +9,9 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import firewall_service as f
-import network_service as n
-from settings_channel import channel
+from host.network import firewall_service as f
+from host.network import network_service as n
+from host.core.settings_channel import channel
 
 
 class Firewall(unittest.TestCase):

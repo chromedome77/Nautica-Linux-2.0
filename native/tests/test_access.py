@@ -9,10 +9,10 @@ import unittest
 import xml.etree.ElementTree as ET
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-import access
-import hardware_service as hardware
-import network_service as network
-import firewall_service as firewall
+from host.core import access
+from host.system import hardware_service as hardware
+from host.network import network_service as network
+from host.network import firewall_service as firewall
 
 class Access(unittest.TestCase):
     def test_roles_from_os_only(self):

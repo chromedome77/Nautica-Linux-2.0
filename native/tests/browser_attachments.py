@@ -18,9 +18,9 @@ from gi.repository import Gio, GLib
 BASE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(BASE),sys.argv[1]]
 from pacificpilot import native
-import filepanel_service as panel
-import file_transfer as files
-from variants_service import Controller
+from host.files import filepanel_service as panel
+from host.files import file_transfer as files
+from host.files.variants_service import Controller
 
 PAGE = """<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <title>Choose a file</title>

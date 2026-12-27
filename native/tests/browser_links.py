@@ -2,7 +2,7 @@
 import os,sys,subprocess,tempfile,time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import app_sandbox
+from host.apps import app_sandbox
 
 def launch(program,target):
     with tempfile.TemporaryDirectory() as tmp:

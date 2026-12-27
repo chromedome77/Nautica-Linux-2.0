@@ -5,8 +5,8 @@ import sys,unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import user_accounts as users
-import hardware_service
+from host.system import user_accounts as users
+from host.system import hardware_service
 
 
 class Users(unittest.TestCase):

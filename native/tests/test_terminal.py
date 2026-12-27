@@ -13,10 +13,10 @@ import unittest.mock
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from isolation import guest_command
-from terminal_service import Sessions, account_env, folder_of, spawn_pty
-import toolchain
-import gnome_desktop
+from host.core.isolation import guest_command
+from host.apps.terminal_service import Sessions, account_env, folder_of, spawn_pty
+from host.apps import toolchain
+from host.apps import gnome_desktop
 
 
 class Terminal(unittest.TestCase):
@@ -48,7 +48,7 @@ class Terminal(unittest.TestCase):
 
     def test_no_command_strings(self):
         session = Sessions()
-        with patch.dict(os.environ, HOME=str(self.home)), patch("terminal_service.subprocess.Popen") as launch:
+        with patch.dict(os.environ, HOME=str(self.home)), patch("host.apps.terminal_service.subprocess.Popen") as launch:
             for packet in (b"bash", b"shell -i", b"gnome\0", b"codex", b"gnome;ls", b"shell\n"):
                 left,right=socket.socketpair(type=socket.SOCK_SEQPACKET)
                 with left,right,self.assertRaises(PermissionError):
@@ -113,7 +113,7 @@ class Terminal(unittest.TestCase):
                 data,fds,_,_=socket.recv_fds(left,4096,1)
                 for fd in fds: os.close(fd)
                 return data
-        with patch.dict(os.environ,HOME=str(self.home)),patch("terminal_service.spawn_pty",shell):
+        with patch.dict(os.environ,HOME=str(self.home)),patch("host.apps.terminal_service.spawn_pty",shell):
             pty=b"pty\0"+os.fsencode(self.home/".local/share/pacific-native")
             self.assertEqual({ask() for _ in range(16)},{pty})
             self.assertEqual(ask(),b"full")

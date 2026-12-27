@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import media_service as m
+from host.media import media_service as m
 
 
 class Audio(unittest.TestCase):
@@ -53,7 +53,7 @@ class Audio(unittest.TestCase):
         self.assertEqual(max(m.samples(pcm,50)[1]),50)
 
     def test_import_scope_and_no_overwrite(self):
-        import media_import as imports
+        from host.media import media_import as imports
         from unittest.mock import patch
         self.assertEqual(imports.source("https://youtu.be/abcdefghijk?t=5")[0],"https://www.youtube.com/watch?v=abcdefghijk")
         for uri in ("file:///etc/passwd","https://localhost/test","https://youtu.be.evil/abcdefghijk","https://youtube.com/playlist?list=abc","https://user@vimeo.com/123"):

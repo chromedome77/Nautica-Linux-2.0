@@ -7,9 +7,9 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import app_service as service
-import own_apps
-from shared_apps import Shared
+from host.apps import app_service as service
+from host.apps import own_apps
+from host.apps.shared_apps import Shared
 
 
 class Copies(unittest.TestCase):

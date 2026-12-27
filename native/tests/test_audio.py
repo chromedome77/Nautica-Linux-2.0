@@ -9,11 +9,11 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import audio_clip as clip
-import audio_devices as devices
-import recorder_service as r
-import windows_audio as wa
-import windows_service as win
+from host.media import audio_clip as clip
+from host.media import audio_devices as devices
+from host.media import recorder_service as r
+from host.apps import windows_audio as wa
+from host.apps import windows_service as win
 
 
 class Recorder(unittest.TestCase):

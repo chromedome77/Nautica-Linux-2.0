@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from registry import Entry, Kind, classify, executable, native_views
+from host.core.registry import Entry, Kind, classify, executable, native_views
 from broker import resolve
-from isolation import guest_command, snapshots
+from host.core.isolation import guest_command, snapshots
 
 
 class Policy(unittest.TestCase):
@@ -26,12 +26,13 @@ class Policy(unittest.TestCase):
             self.assertFalse(app.program)
 
     def test_info_plist_has_no_launch_authority(self):
-        import registry,plistlib
+        import plistlib
+        from host.core import registry
         data=plistlib.loads((ROOT/"Info.plist").read_bytes())
         version=data["CFBundleShortVersionString"]
         self.assertIn("pkgver="+version,(ROOT/"PKGBUILD").read_text())
         self.assertIn("pkgrel="+data["CFBundleVersion"],(ROOT/"PKGBUILD").read_text())
-        self.assertIn('nativeVersion = "'+version+'"',(ROOT/"Kit/Style.swift").read_text())
+        self.assertIn('nativeVersion = "'+version+'"',(ROOT/"Kit/Style/Style.swift").read_text())
         for update in ({"Identifier":"editor"},{"Icon":"../bad"},{"Exec":"untrusted"},{"DisplayName":"Bad\tLabel"}):
             bad=plistlib.loads((ROOT/"Info.plist").read_bytes())
             bad["PacificViews"][0].update(update)

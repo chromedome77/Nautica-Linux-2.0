@@ -8,8 +8,8 @@ import xml.etree.ElementTree as ET
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-import front_service as front
-import session
+from host.desktop import front_service as front
+from host.desktop import session
 
 
 class Frames(TestCase):

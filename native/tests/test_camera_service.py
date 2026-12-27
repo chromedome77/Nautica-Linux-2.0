@@ -14,8 +14,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import camera_files as media
-import camera_service as service
+from host.media import camera_files as media
+from host.media import camera_service as service
 
 try:
     from PIL import Image

@@ -2,8 +2,8 @@ import sys,json,tempfile,unittest
 from unittest.mock import patch,Mock
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import ai_bridge as bridge
-import assistant_service as ai
+from host.ai import ai_bridge as bridge
+from host.ai import assistant_service as ai
 
 class Connections(unittest.TestCase):
     def ask(self,model="lmstudio",task="test"):

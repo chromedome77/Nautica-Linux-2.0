@@ -6,8 +6,8 @@ import sys
 import tempfile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import app_service
-import isolation
+from host.apps import app_service
+from host.core import isolation
 
 if len(sys.argv)==2 and sys.argv[1]=="probe":
     assert Path(os.environ["XDG_RUNTIME_DIR"]).resolve()==Path.cwd()

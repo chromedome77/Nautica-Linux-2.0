@@ -7,8 +7,8 @@ if os.environ.get("PACIFIC_TEST") != "1" or not str(Path.home()).startswith("/tm
     raise SystemExit("Run inside a disposable Pilot desktop.")
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import start
-import system_service as s
-import hardware_service as h
+from host.system import system_service as s
+from host.system import hardware_service as h
 
 modes=((1920,1080,60.,True),(1920,1080,75.,False),(1600,900,60.,False),(1280,720,60.,False),(1024,768,60.,False))
 outputs=tuple(s.Screen(n,t,inch,modes,0,1.0,"normal",i*1920,0)

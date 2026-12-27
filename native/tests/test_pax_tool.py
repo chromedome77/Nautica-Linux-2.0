@@ -13,8 +13,8 @@ from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
-import pax_format as pax
-import pax_tool
+from host.extensions import pax_format as pax
+from host.extensions import pax_tool
 from pax_samples import make
 
 EXAMPLE = HERE.parent/"extensions/Temperature.pax"

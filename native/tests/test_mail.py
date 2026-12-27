@@ -2,8 +2,8 @@ import os,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch,Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import mail_service as mail
-from variants_service import Controller
+from host.network import mail_service as mail
+from host.files.variants_service import Controller
 
 class Share(unittest.TestCase):
     def setUp(self):

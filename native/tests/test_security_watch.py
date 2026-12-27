@@ -3,7 +3,7 @@ import ipaddress,os,sys,tempfile,time,unittest
 from pathlib import Path
 from unittest.mock import patch,Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import security_watch as g,knowledge,knowledge_service
+from host.ai import security_watch as g, knowledge, knowledge_service
 
 def record(success=False):
     return dict(_COMM="sshd-session",_UID="0",MESSAGE=("Accepted publickey" if success else "Failed password")+" for test from 192.0.2.41 port 12000 ssh2",__CURSOR="c")

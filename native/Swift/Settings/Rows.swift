@@ -1,0 +1,92 @@
+// The rows that settings pages are made of.
+import PacificNativeKit
+import FoundationEssentials
+import Glibc
+
+typealias PrefRow=(Box)->Void
+typealias PrefSection=(String,[PrefRow])
+func readout(_ title:String,_ value:String,_ action:(()->Void)?=nil)->PrefRow {
+    {r in settingValue(r,gpu.fitted(title,r.w*2/3,14),value,action)}
+}
+func prefAction(_ title:String,_ label:String,enabled:Bool=true,_ perform:@escaping ()->Void)->PrefRow {
+    {r in
+        let w=gpu.measure(label,13,face:.medium)+25
+        gpu.text(gpu.fitted(title,r.w-w-44,13),r.x+13,r.cy,13,ink)
+        smallButton(r.child(r.w-w-13,(r.h-26)/2,w,26),label,enabled:enabled,perform)
+    }
+}
+func prefSwitch(_ title:String,_ enabled:Bool,default value:Bool?=nil,_ change:@escaping ()->Void)->PrefRow {
+    let draw:PrefRow={r in option(r,gpu.fitted(title,r.w-80,13),enabled,change)}
+    guard let value else {return draw}
+    return resettable(draw,enabled != value,change)
+}
+func prefToggle(_ title:String,_ key:String)->PrefRow {
+    prefSwitch(title,on(key),default:nativePrefs.inherited[key]=="1"){
+        toggle(key)
+        if ["leftHanded","naturalScroll"].contains(key) {configureInput()}
+        if key=="clock_seconds" {second_clock(on(key) ? 1:0)}
+    }
+}
+func prefScale(_ title:String,_ value:Int,_ low:Int,_ high:Int,_ unit:String,reserve:Bool=false,apply:(()->Void)?=nil,_ set:@escaping (Int)->Void)->PrefRow {
+    {r in
+        let w=min(220,r.w-254-(reserve ? 74:0))
+        let track=Box(r.right-w-(reserve ? 94:23),r.cy-13,w,26)
+        gpu.text(title,r.x+13,r.cy,13,ink)
+        trailing(String(value)+unit,track.x-21,r.cy,85)
+        let mark=(value-low)*w/(high-low)
+        gpu.rect(track.child(0,11,w,4),colors.track.rgb,2)
+        gpu.rect(track.child(0,11,mark,4),tint,2)
+        let knob=track.child(mark-8,5,16,16)
+        gpu.rect(knob.offset(0,1).inset(-1),0,9,0.17)
+        gpu.rect(knob,0xffffff,8)
+        slider(track){pos in set(low+((high-low)*pos+w/2)/w)}
+        if let apply=apply {smallButton(r.child(r.w-74,9,61,26),"Apply",primary:true,apply)}
+    }
+}
+func scalar(_ title:String,_ key:String,_ def:Int,_ low:Int,_ high:Int,_ unit:String)->PrefRow {
+    let initial=nativePrefs.inherited[key]
+    func set(_ value:String?) {
+        prefs[key]=value
+        if key=="keyDelay" || key=="keyRate" {configureInput()}
+    }
+    return resettable(prefScale(title,number(key,def),low,high,unit){set(String($0))},
+                      prefs[key] != initial){set(initial)}
+}
+func segmented(_ title:String,_ choices:[String],_ index:Int,default value:Int?=nil,_ change:@escaping (Int)->Void)->PrefRow {
+    let draw:PrefRow={r in
+        let w=min(91,(r.w-gpu.measure(title,13)-47)/choices.count)
+        let b=Box(r.right-14-w*choices.count,r.cy-13,w*choices.count,26)
+        gpu.text(title,r.x+13,r.cy,13,ink)
+        gpu.paint(b,colors.fill,6)
+        for (i,label) in choices.enumerated(){
+            let cell=b.child(i*w,0,w,26)
+            if i==index {card(cell,6,colors.key.rgb,colors.keyline.rgb)}
+            gpu.text(label,cell.cx,cell.cy,12,ink,center:true)
+            button(cell){change(i)}
+        }
+    }
+    guard let value,choices.indices.contains(value) else {return draw}
+    return resettable(draw,index != value){change(value)}
+}
+func settingsScroll(_ b:Box,_ height:Int,_ draw:(Box)->Void) {
+    let extra=max(0,height-b.h),offset=min(extra,scroll*24)
+    maxScroll=(extra+23)/24
+    gpu.clipped(b){draw(b.offset(0,-offset))}
+    scrollIndicator(b,offset,extra){scroll=($0+23)/24}
+}
+extension SettingsGroup {
+    func draw(){
+        guard count>0 else {return}
+        card(box,8,tile,colors.s_line.rgb)
+        let first=max(1,(gpu.clip.y-box.y)/pitch),end=min(count,(gpu.clip.bottom-box.y)/pitch+1)
+        if first<end {for i in first..<end {gpu.rect(separator(i),colors.s_line.rgb)}}
+    }
+}
+func settingValue(_ r:Box,_ key:String,_ value:String,_ route:(()->Void)?=nil) {
+    if let route=route {
+        if button(r,route){gpu.rect(r.inset(2),ink,6,0.045)}
+        symbol("forward",r.right-18,r.cy,15)
+    }
+    gpu.text(key,r.x+14,r.cy,14,ink)
+    trailing(value,r.right-(route==nil ? 14:36),r.cy,r.w-gpu.measure(key,14)-70,14)
+}

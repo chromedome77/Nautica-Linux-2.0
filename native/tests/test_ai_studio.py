@@ -2,7 +2,8 @@ import io,json,os,sqlite3,sys,tempfile,time,unittest,zipfile
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import ai_files as files,ai_decode,ai_studio as s,assistant_service as a,knowledge,router_kit as kit
+from host.ai import ai_files as files, ai_decode, ai_studio as s, assistant_service as a, knowledge
+from host.network import router_kit as kit
 
 class Studio(unittest.TestCase):
     def setUp(self):

@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 sys.dont_write_bytecode = True
 import numpy as np
-import photo_engine as engine
-from photo_gpu import Card
+from host.media import photo_engine as engine
+from host.media.photo_gpu import Card
 
 rng = np.random.default_rng(1)
 
@@ -41,7 +41,7 @@ recipes["everything"] = {"exposure":.2,"contrast":.3,"shadows":.5,"highlights":-
                          "vibrance":.3,"saturation":.1,"noise":.5,"sharpness":.6,"vignette":-.3,"look":"vivid"}
 
 with tempfile.TemporaryDirectory() as folder:
-    for name, place in (("photo_gpu.py",ROOT/"photo_gpu.py"),("libpacific-photo.so",Path(sys.argv[1]))):
+    for name, place in (("photo_gpu.py",ROOT/"host/media/photo_gpu.py"),("libpacific-photo.so",Path(sys.argv[1]))):
         shutil.copy(place,Path(folder)/name)
     ours, theirs = socket.socketpair(socket.AF_UNIX,socket.SOCK_SEQPACKET)
     helper = subprocess.Popen([sys.executable,"-I","-B",folder+"/photo_gpu.py","serve",str(theirs.fileno())],pass_fds=[theirs.fileno()])

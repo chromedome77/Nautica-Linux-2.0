@@ -9,8 +9,8 @@ from unittest import TestCase, mock
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import front_service as f
-import session
+from host.desktop import front_service as f
+from host.desktop import session
 
 
 class Service(TestCase):
@@ -234,7 +234,7 @@ class Outside(TestCase):
         self.assertEqual(self.rows()[-1][2], "glxgears")
 
     def test_a_windows_program_has_the_name_of_its_app(self):
-        import windows_service as w
+        from host.apps import windows_service as w
         home = self.place/"home"
         shelf = w.Shelf(home)
         shelf.open()

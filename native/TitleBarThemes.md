@@ -18,4 +18,4 @@ Drag a Finder folder to the section with Downloads and Trash. Right-click the fo
 
 ## Adding a preset
 
-Add the stable ID, display name, two palettes, material values and preferred controls in Kit/TitleBarTheme.swift. Include the ID in the front service allowlist. FrameThemes.swift exports the catalog to window_lights.py for both the Native atlas and server decorations. Run the Kit checks, then tests/check-frames.sh with a private evidence directory. Use supplied screenshots to compare both scales, idle and hover states, truncation, fallback colors and contrast. Screenshots are design references. They cannot install code.
+Add the stable ID, display name, two palettes, material values and preferred controls in Kit/Style/TitleBarTheme.swift. Include the ID in the front service allowlist. FrameThemes.swift exports the catalog to window_lights.py for both the Native atlas and server decorations. Run the Kit checks, then tests/check-frames.sh with a private evidence directory. Use supplied screenshots to compare both scales, idle and hover states, truncation, fallback colors and contrast. Screenshots are design references. They cannot install code.

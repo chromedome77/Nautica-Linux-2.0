@@ -12,7 +12,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT/"updates"), str(ROOT)]
 import heal
-import safety
+from host.core import safety
 
 
 def row(**extra):
@@ -57,7 +57,8 @@ class Heal(unittest.TestCase):
     def repo(self):
         folder = self.home/"source"
         (folder/"native/tests").mkdir(parents=True)
-        for name in ("front_service.py", "access.py", "tests/test_a.py"):
+        for name in ("host/desktop/front_service.py", "host/core/access.py", "host/network/dns_shield.py", "tests/test_a.py"):
+            (folder/"native"/name).parent.mkdir(parents=True, exist_ok=True)
             (folder/"native"/name).write_text("a = 1\nb = 2\n")
         heal.git(self.home, "init", "-q", str(folder))
         for key in ("user.name", "user.email"):
@@ -67,11 +68,12 @@ class Heal(unittest.TestCase):
         return folder
 
     def test_what_a_patch_may_change(self):
-        for name, text, good in (("front_service.py", "a = 3\nb = 2\n", True), ("access.py", "a = 3\n", False), ("tests/test_a.py", "a = 1\nb = 2\nc = 3\n", True),
-                                 ("tests/test_a.py", "a = 1\n", False), ("front_service.py", "x\n"*400, False), ("updates/heal.py", "x\n", False), ("../setup.sh", "x\n", False)):
+        for name, text, good in (("host/desktop/front_service.py", "a = 3\nb = 2\n", True), ("Swift/Shell/Dock/Dock.swift", "let a = 3\n", True),
+                                 ("host/core/access.py", "a = 3\n", False), ("host/network/dns_shield.py", "a = 3\nb = 2\n", False), ("tests/test_a.py", "a = 1\nb = 2\nc = 3\n", True),
+                                 ("tests/test_a.py", "a = 1\n", False), ("host/desktop/front_service.py", "x\n"*400, False), ("updates/heal.py", "x\n", False), ("../setup.sh", "x\n", False)):
             with self.subTest(name=name, good=good):
                 folder = self.repo()
-                (folder/"native"/name).parent.mkdir(exist_ok=True)
+                (folder/"native"/name).parent.mkdir(parents=True, exist_ok=True)
                 (folder/"native"/name).write_text(text)
                 if good:
                     self.assertIn("diff", heal.measured(folder))

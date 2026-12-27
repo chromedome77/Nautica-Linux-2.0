@@ -2,7 +2,8 @@ import sys,unittest,tempfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-import svg_guard as guard,ai_files
+from host.files import svg_guard as guard
+from host.ai import ai_files
 
 class StaticSVG(unittest.TestCase):
     def test_static_and_preview(self):

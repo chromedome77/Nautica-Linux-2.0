@@ -6,16 +6,16 @@ import tempfile
 import unittest
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import system_service as system
-import hardware_service as hardware
-import report_facts
+from host.system import system_service as system
+from host.system import hardware_service as hardware
+from host.system import report_facts
 
 
 class Displays(unittest.TestCase):
     def setUp(self):
         self.screen=system.Screen("DP-1","Panel",27,((1920,1080,60,True),(1280,720,60,False)),0,1,"normal",0,0)
         self.output=(self.screen,)
-        mock=patch("safety.audit");mock.start();self.addCleanup(mock.stop)
+        mock=patch("host.core.safety.audit");mock.start();self.addCleanup(mock.stop)
         self.service=system.Controller()
         for name in ("screens","configure","machine","volume"):
             mock=patch.object(system,name)

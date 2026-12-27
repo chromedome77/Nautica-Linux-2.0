@@ -9,15 +9,15 @@ import sys
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'native'))
-import ufw_model
-from appearance import appearance
+from host.network import ufw_model
+from host.core.appearance import appearance
 import json
 import os
 
 
 class Sessions(TestCase):
     def test_the_patched_window_server_is_only_used_when_it_can_be_trusted(self):
-        import session
+        from host.desktop import session
         with tempfile.TemporaryDirectory() as folder:
             home, program = Path(folder)/"home", Path(folder)/"labwc"
             home.mkdir()
@@ -94,7 +94,7 @@ class Sessions(TestCase):
             self.assertIn("active\t2",data)
 
     def test_private_storage(self):
-        from isolation import native_storage
+        from host.core.isolation import native_storage
         with tempfile.TemporaryDirectory() as tmp:
             home=Path(tmp)
             folder=home/'.local/share/pacific-native'
@@ -112,7 +112,7 @@ class Sessions(TestCase):
 class Fallback(TestCase):
     """A card without Vulkan must not send the person back to the login screen."""
     def starts(self, *results, software=False):
-        import session
+        from host.desktop import session
         asked, results = [], list(results)
         def call(command, env, cwd, **_):
             asked.append(("--software" in command[-1], env.get("WLR_RENDERER")))

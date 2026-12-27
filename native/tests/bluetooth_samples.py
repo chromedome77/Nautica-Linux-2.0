@@ -1,5 +1,5 @@
 import time
-from bluetooth_service import ADAPTER, DEVICE
+from host.system.bluetooth_service import ADAPTER, DEVICE
 
 class Sample:
     def __init__(self):

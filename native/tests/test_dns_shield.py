@@ -2,7 +2,7 @@ from pathlib import Path
 import sys,tempfile,unittest,os
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import dns_shield as dns
+from host.network import dns_shield as dns
 
 class Shield(unittest.TestCase):
     def setUp(self):

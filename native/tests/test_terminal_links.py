@@ -8,8 +8,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import app_service
-import variants_service
+from host.apps import app_service
+from host.files import variants_service
 
 
 class Links(unittest.TestCase):

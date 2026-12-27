@@ -6,7 +6,7 @@ import tempfile
 from unittest import TestCase, mock
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import file_transfer as f
+from host.files import file_transfer as f
 
 
 class Transfer(TestCase):

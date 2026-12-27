@@ -6,8 +6,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import access
-import hardware_service as hardware
+from host.core import access
+from host.system import hardware_service as hardware
 
 class IconPolicy(unittest.TestCase):
     def test_separate_destinations_and_safe_default(self):

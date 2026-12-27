@@ -58,7 +58,7 @@ I ran three fresh Native 0.4.0-63 sessions on a 1280 × 840 headless Wayland out
 
 Time from launching the isolated Swift process to its first submitted frame was 794 ms, 773 ms, 891 ms across the three runs. This launch test omits the full login and host services.
 
-The [timer](native/Swift/Bridge.c) starts in the input handler and stops when the next `eglSwapBuffers` returns. It excludes hardware input delay and the time until pixels appear on a monitor. These numbers describe two interactions on one machine. They don’t measure frame rate, overall desktop latency or performance relative to GNOME or Plasma.
+The [timer](native/Swift/Bridge/Bridge.c) starts in the input handler and stops when the next `eglSwapBuffers` returns. It excludes hardware input delay and the time until pixels appear on a monitor. These numbers describe two interactions on one machine. They don’t measure frame rate, overall desktop latency or performance relative to GNOME or Plasma.
 
 [Raw samples, renderer and binary hash](docs/showcase/response.json) · [Test code](native/tests/desktop_response.py) · [Launch harness](native/tests/profile.py)
 
@@ -129,6 +129,7 @@ Run `pacific-native terminal` for the Swift terminal and `pacific-native gnome` 
 
 ## Inside the source tree
 
+* [The map of all folders](docs/Modules.md) says what belongs where.
 * [Swift](native/Swift/) contains the shell, apps, renderer and a C bridge to Linux graphics and input APIs.
 * [PacificNativeKit](native/Kit/) contains reusable Swift widgets, preferences, geometry and application models. Its metrics and [vector symbols](native/symbols/) are kept in this repository.
 * [Native services](native/) use Python for policy checks, local service adapters and session setup. The [application registry](native/Info.plist) lists the built-in Swift views. App exceptions start disabled.

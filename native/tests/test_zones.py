@@ -4,7 +4,7 @@ from pathlib import Path
 from dataclasses import replace
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import firewall_service as f, firewalld_model as z
+from host.network import firewall_service as f, firewalld_model as z
 
 class Zones(unittest.TestCase):
     def setUp(self):
@@ -56,7 +56,7 @@ class Zones(unittest.TestCase):
             self.assertEqual(ask.call_count,1)
 
     def test_approval_and_denial(self):
-        with patch("access.admin",return_value=True) as admin,patch.object(f,"installed_helper",return_value=True), \
+        with patch("host.core.access.admin",return_value=True) as admin,patch.object(f,"installed_helper",return_value=True), \
              patch.object(f,"has_admin",return_value=True),patch.object(f,"trusted",return_value=True), \
              patch.dict(os.environ,PACIFIC_TEST="0"),patch.object(f.subprocess,"run") as run:
             run.return_value.returncode=126

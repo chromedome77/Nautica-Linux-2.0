@@ -7,7 +7,7 @@ import unittest
 import zipfile
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
-import pax_format as pax
+from host.extensions import pax_format as pax
 from pax_samples import make
 
 LIMIT = dict(Key="Limit", Title="Warn above", Type="Number", Default=85, Minimum=40, Maximum=110, Unit="°C")

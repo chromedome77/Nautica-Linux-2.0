@@ -7,7 +7,7 @@ import time
 from unittest import TestCase, mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import variants_service as v
+from host.files import variants_service as v
 
 
 class Variants(TestCase):
@@ -259,7 +259,7 @@ class Variants(TestCase):
 
     def test_through_the_channel(self):
         """The same as Native does it: a line into the pipe, and the answer appears as a file."""
-        import settings_channel
+        from host.core import settings_channel
         c, command = v.Controller(self.home, there=True), ["--"]
         with settings_channel.channel(command, "variants", c):
             place = Path(command[command.index("/run/variants")-1])

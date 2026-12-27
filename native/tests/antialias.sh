@@ -10,11 +10,11 @@ wayland-scanner private-code "$xml" "$work/xdg-shell.c"
 python3 -I - > "$work/shaders.h" <<'PY'
 import json
 from pathlib import Path
-code=Path("Swift/Renderer.swift").read_text()
+code=Path("Swift/Drawing/Renderer.swift").read_text()
 for stage in ("vertex","fragment"):
     source=code.split('private let '+stage+' = """')[1].split('"""')[0]
     print(f"static const char *{stage}={json.dumps(source)};")
 PY
-cc -O2 -I"$work" tests/Antialias.c Swift/Terminal.c "$work/xdg-shell.c" -o "$work/check" \
+cc -O2 -I"$work" tests/Antialias.c Swift/Bridge/Terminal.c "$work/xdg-shell.c" -o "$work/check" \
     $(pkg-config --cflags --libs wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg xkbcommon libseccomp vterm harfbuzz) -lm
 "$work/check" "$@"

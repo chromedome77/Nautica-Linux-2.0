@@ -11,7 +11,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 sys.dont_write_bytecode = True
 import numpy as np
 from PIL import Image
-import photo_service as service
+from host.media import photo_service as service
 
 here = Path(service.__file__).resolve().parent
 assert service.card(here), "no card, or not built"
@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory() as folder:
     print("with a profile: largest difference",off,"of 255, in",round(share*100,4),"% of the numbers, histogram",bars,"of 1000")
     assert share < .001 and bars <= 2         # one step beside in a wide profile can be several in sRGB
     # The same pixels without the profile, converted here, have to be the same picture to the last number.
-    import photo_engine
+    from host.media import photo_engine
     from PIL import ImageCms
     os.environ["PACIFIC_PHOTO_CPU"] = "0"
     engine = service.Engine(same,root/"card"); engine.ask(do="open",path=engine.inside,longest=2048); engine.ask(do="show",recipe=recipe); time.sleep(1)

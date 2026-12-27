@@ -5,7 +5,7 @@ import dbus,dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from bluetooth_service import ADAPTER,DEVICE,BlueZ,Controller
+from host.system.bluetooth_service import ADAPTER,DEVICE,BlueZ,Controller
 
 if len(sys.argv)==1:
     sys.exit(subprocess.call(["dbus-run-session","--",sys.executable,"-IB",__file__,"test"],

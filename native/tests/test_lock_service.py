@@ -10,8 +10,8 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
-import lock_service as l
-import settings_channel
+from host.desktop import lock_service as l
+from host.core import settings_channel
 
 # Stands in for gtklock: says that the lock is up (-L), then does what the file “plan” asks for next.
 SCREEN = """#!/bin/bash
@@ -44,7 +44,7 @@ class Lock(unittest.TestCase):
 
     def keeper(self, *plan):
         (self.run/"plan").write_text("".join(p+"\n" for p in plan))
-        code = f"import sys; sys.path.insert(0,{str(HERE)!r}); import lock_service as l; l.LOCKER={str(self.run/'gtklock')!r}; sys.exit(l.keep())"
+        code = f"import sys; sys.path.insert(0,{str(HERE)!r}); from host.desktop import lock_service as l; l.LOCKER={str(self.run/'gtklock')!r}; sys.exit(l.keep())"
         process = subprocess.Popen([sys.executable, "-I", "-B", "-c", code])
         self.addCleanup(process.wait)
         self.addCleanup((self.run/"password").touch)
@@ -87,10 +87,10 @@ class Lock(unittest.TestCase):
 
     def test_the_key_is_only_in_a_login_session(self):
         import xml.etree.ElementTree as ET
-        import session, front_service
+        from host.desktop import session, front_service
         made = ET.parse(session.seat_settings(self.run)/"rc.xml")
         starts = made.findall(".//action[@name='Execute']")
-        self.assertEqual(starts[0].get("command"), f"/usr/bin/python3 -I {HERE}/lock_service.py lock")
+        self.assertEqual(starts[0].get("command"), f"/usr/bin/python3 -I {HERE}/host/desktop/lock_service.py lock")
         self.assertEqual(len(starts), 1+len(front_service.KEYS)+len(front_service.OTHERS))
         shared = ET.parse(HERE/"labwc/rc.xml")
         self.assertEqual(len(made.findall(".//keybind")), len(shared.findall(".//keybind"))+1+len(front_service.KEYS))

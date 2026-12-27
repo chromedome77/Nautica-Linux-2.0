@@ -4,7 +4,7 @@ import subprocess,sys,tempfile,unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import app_management as m
+from host.apps import app_management as m
 
 SAMPLE=b"""[options]
 Architecture = auto

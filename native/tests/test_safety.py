@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import safety
+from host.core import safety
 import broker
 from broker import LaunchBudget,Revival
 
@@ -106,7 +106,7 @@ class Safeguards(unittest.TestCase):
     def test_core_policy_in_subprocess_only(self):
         script="""import sys,ctypes,resource
 sys.path.insert(0,sys.argv[1])
-import safety
+from host.core import safety
 safety.no_dumps()
 assert resource.getrlimit(resource.RLIMIT_CORE)==(0,0)
 assert ctypes.CDLL(None).prctl(3,0,0,0,0)==0

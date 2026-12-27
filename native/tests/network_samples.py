@@ -2,7 +2,7 @@
 import copy
 import time
 
-import network_service as n
+from host.network import network_service as n
 
 HOME, CAFE, AWAY = (f"{i}"*8+"-1111-4111-8111-"+f"{i}"*12 for i in (1, 2, 3))
 

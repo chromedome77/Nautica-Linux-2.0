@@ -5,8 +5,8 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from forecast import normalize,location_ids
-from isolation import battery_inputs
+from host.network.forecast import normalize,location_ids
+from host.core.isolation import battery_inputs
 
 class Sources(unittest.TestCase):
     def test_forecast_format(self):

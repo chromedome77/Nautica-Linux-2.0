@@ -6,9 +6,9 @@ import tempfile
 from unittest import TestCase, mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import filepanel_service as f
-import variants_service as v
-from file_transfer import Exports
+from host.files import filepanel_service as f
+from host.files import variants_service as v
+from host.files.file_transfer import Exports
 
 
 class Finder(TestCase):
@@ -152,7 +152,7 @@ class Requests(TestCase):
     """A private bus and a controllable stand-in for the sheet. No account services are contacted."""
     def setUp(self):
         import subprocess
-        from isolation import stop
+        from host.core.isolation import stop
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)

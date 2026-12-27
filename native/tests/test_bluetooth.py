@@ -2,7 +2,7 @@ import os,sys,unittest
 from pathlib import Path
 from unittest.mock import Mock,patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import bluetooth_service as bt
+from host.system import bluetooth_service as bt
 
 def action(reply,title):
     return next(row.split("\t")[1].encode() for row in reply.splitlines() if title in row)

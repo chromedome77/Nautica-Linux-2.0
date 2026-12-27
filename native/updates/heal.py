@@ -27,8 +27,8 @@ import time
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-import safety
-from assistant_service import program
+from host.core import safety
+from host.ai.assistant_service import program
 
 MODEL, EFFORT = "gpt-6.3-astra", "xhigh"       # chosen by the person, for the repair and for the review
 DAY = 86400
@@ -36,9 +36,10 @@ A_DAY = 2                       # tries
 OFTEN = 3                       # times that a fault has to come before it counts
 FILES, LINES = 6, 250
 GUARDED = frozenset("""access.py safety.py isolation.py broker.py restrict.py session.py lock_service.py firewall_service.py ufw_model.py pacific-firewall
+    dns_shield.py user_accounts.py app_management.py
     pax_box.py pax_format.py pax_service.py settings_channel.py app_service.py windows_service.py toolchain.py terminal_service.py
     PKGBUILD build.sh Info.plist""".split())
-ALLOWED = re.compile(r"native/(?:[a-z_]+\.py|(?:Swift|Kit)/[A-Za-z0-9_]+\.(?:swift|c|h)|tests/[A-Za-z0-9_]+\.(?:py|swift|c))")
+ALLOWED = re.compile(r"native/(?:(?:host/[a-z]+/)?[a-z_]+\.py|(?:Swift|Kit)/(?:[A-Za-z0-9_]+/){0,3}[A-Za-z0-9_]+\.(?:swift|c|h)|tests/[A-Za-z0-9_]+\.(?:py|swift|c))")
 CRITICAL = ("session_failed", "display_revert_failed", "preferences_failed")
 PATCH = {"type": "object", "additionalProperties": False, "required": ["fixed", "title", "explanation", "severity"], "properties": {
     "fixed": {"type": "boolean"}, "title": {"type": "string"}, "explanation": {"type": "string"},

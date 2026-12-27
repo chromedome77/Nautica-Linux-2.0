@@ -1,0 +1,78 @@
+// The small parts that every page is drawn with.
+import PacificNativeKit
+import FoundationEssentials
+import Glibc
+
+func slider(_ box:Box,_ update:@escaping (Int)->Void) {
+    button(box) {
+        slide={x in update(max(0,min(box.w,x-box.x)))}
+        slide?(pointerX)
+    }
+}
+func card(_ box:Box,_ radius:Int,_ color:Int,_ edge:Int) {
+    gpu.rect(box,edge,radius)
+    gpu.rect(box.inset(1),color,radius-1)
+}
+func blend(_ base:Int,_ over:Int,_ part:Double)->Int {
+    [16,8,0].reduce(0) { sum,at in
+        let a=Double((base>>at)&255),b=Double((over>>at)&255)
+        return sum|(Int((a+(b-a)*part).rounded())<<at)
+    }
+}
+/// A button. A disabled one lets half of the window through, with its edge no brighter than its middle.
+func keyFace(_ b:Box,_ enabled:Bool,_ primary:Bool) {
+    func half(_ c:Int)->Int {enabled ? c:blend(colors.window.rgb,c,0.5)}
+    if primary {gpu.rect(b,half(tint),6)} else {card(b,6,half(colors.key.rgb),half(colors.keyline.rgb))}
+}
+func shadow(_ b:Box,_ r:Int=11) {
+    gpu.rect(Box(b.x-32,b.y-27,b.w+64,b.h+64),0,r,dark ? 0.31:0.19,-1)
+}
+func sheet(_ b:Box,_ radius:Int=17) {
+    titleShadow(b,radius)
+    gpu.paint(b,colors.alert,radius)
+    gpu.outline(b,radius,colors.ring.rgb,colors.ring.opacity)
+}
+func symbol(_ name:String,_ x:Int,_ y:Int,_ size:Int=16,_ color:Int?=nil) {
+    gpu.icon("pk-"+name,x,y,size,color ?? muted)
+}
+func trim(_ text:String,_ n:Int)->String { text.count<=n ? text : String(text.prefix(max(0,n-1)))+"…" }
+func smallButton(_ b:Box,_ label:String,enabled:Bool=true,primary:Bool=false,_ action:@escaping ()->Void) {
+    let over=enabled && button(b,action)
+    if primary && enabled {gpu.rect(b,tint,6)}
+    else {card(b,6,colors.key.rgb,colors.keyline.rgb)}
+    if over {gpu.rect(b,ink,6,0.08)}
+    gpu.text(label,b.cx,b.cy,13,enabled ? (primary ? 0xffffff:ink):muted,center:true,face:.medium)
+}
+func action(_ r:Box,_ title:String,_ invoke:@escaping ()->Void) {
+    let over=button(r,invoke)
+    card(r,Metric.buttonRadius,colors.key.rgb,colors.keyline.rgb)
+    if over {gpu.rect(r,ink,Metric.buttonRadius,0.04)}
+    gpu.text(title,r.cx,r.cy,13,ink,center:true,limit:r.w-10,face:.medium)
+}
+func option(_ r:Box,_ title:String,_ state:Bool,_ change:@escaping ()->Void) {
+    gpu.text(title,r.x+13,r.cy,13,ink)
+    let track=r.child(r.w-13-Metric.switchWidth,(r.h-Metric.switchHeight)/2,Metric.switchWidth,Metric.switchHeight)
+    gpu.rect(track,state ? tint:colors.track.rgb,8)
+    gpu.rect(Box(state ? track.right-14:track.x+1,track.y+1,13,13),0xffffff,7)
+    button(r,change)
+}
+func scrollIndicator(_ b:Box,_ offset:Int,_ extra:Int,inside:Bool=false,_ change:@escaping (Int)->Void) {
+    guard extra>0,b.h>32 else {return}
+    let h=max(23,b.h*b.h/(b.h+extra))
+    let y=b.y+(b.h-h)*min(offset,extra)/extra,x=b.right+(inside ? -8:6)
+    gpu.rect(Box(x,y,6,h),muted,3,0.5)
+    button(Box(x-3,b.y,11,b.h)){
+        slide={_ in change(min(extra,max(0,(pointerY-b.y-h/2)*extra/max(1,b.h-h))))}
+        slide?(pointerX)
+    }
+}
+func trailing(_ value:String,_ edge:Int,_ y:Int,_ maxWidth:Int,_ size:Int=13,_ color:Int?=nil) {
+    let fitted=gpu.fitted(value,maxWidth,size)
+    gpu.text(fitted,edge-gpu.measure(fitted,size),y,size,color ?? muted)
+}
+func capacity(_ bytes:Int)->String {
+    if bytes<1000 {return "\(bytes) bytes"}
+    let (unit,name)=bytes>=1000000000000 ? (1000000000000,"TB"):bytes>=1000000000 ? (1000000000,"GB"):bytes>=1000000 ? (1000000,"MB"):(1000,"KB")
+    let n=Int64((Double(bytes)*100/Double(unit)).rounded())
+    return "\(n/100)."+(n%100<10 ? "0":"")+String(n%100)+" "+name
+}

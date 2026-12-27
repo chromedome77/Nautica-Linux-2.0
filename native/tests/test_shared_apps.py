@@ -9,8 +9,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import app_service as service
-import shared_apps
+from host.apps import app_service as service
+from host.apps import shared_apps
 
 PRESENT = Path("/usr/lib/pacific-shell/pacificshell/apps.py").is_file()
 

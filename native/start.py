@@ -4,20 +4,20 @@ import argparse
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from safety import audit, finish, no_dumps
-from isolation import HERE, native_command
+from host.core.safety import audit, finish, no_dumps
+from host.core.isolation import HERE, native_command
 
 
 def main():
     no_dumps()
     if sys.argv[1:2]==["flow"]:
-        from flow import main as flow
+        from host.desktop.flow import main as flow
         return flow(sys.argv[2:])
     if sys.argv[1:2]==["work"]:
-        from pending_work import main as pending
+        from host.ai.pending_work import main as pending
         return pending(sys.argv[2:])
     if sys.argv[1:2]==["extension"]:
-        from pax_tool import main as extension
+        from host.extensions.pax_tool import main as extension
         return extension(sys.argv[2:])
     parser = argparse.ArgumentParser()
     parser.add_argument("command", nargs="?", choices=("window", "terminal", "gnome", "tools", "recorder", "icons", "assistant", "login"), default="window",
@@ -25,14 +25,14 @@ def main():
     parser.add_argument("--software", action="store_true")
     options = parser.parse_args()
     if options.command == "tools":
-        from toolchain import build
+        from host.apps.toolchain import build
         print("Pacific CLI runtime", build(Path.home()))
         return 0
     if options.command == "gnome":
-        from gnome_desktop import launch
+        from host.apps.gnome_desktop import launch
         return launch()
     if options.command == "login":
-        from session import login
+        from host.desktop.session import login
         return login(options.software)
     assets = HERE if (HERE/"LumenOS-Wallpaper-Dark.png").is_file() else HERE.parent/"assets"
     audit("session_started")
@@ -43,17 +43,27 @@ def main():
     if options.command=="terminal":
         i=command.index("--")
         command[i:i]=["--setenv", "PACIFIC_OPEN_TERMINAL", "1"]
-    from forecast import supervise
-    import terminal_service, filepanel_service
-    import traffic_service
-    import firewall_service
-    import network_service
-    import system_service
-    import dns_shield, mail_service, hardware_service, recorder_service, bluetooth_service
-    import document_service, assistant_service, app_service, processes, media_service, camera_service, photo_service, sound_service, lock_service, front_service, clipboard_service, knowledge_service, windows_service, pax_service, variants_service, pilot_service
-    from knowledge import Store
-    from settings_channel import channel
-    import ai_studio, github_service
+    from host.network.forecast import supervise
+    from host.apps import terminal_service
+    from host.files import filepanel_service
+    from host.network import traffic_service
+    from host.network import firewall_service
+    from host.network import network_service
+    from host.system import system_service
+    from host.network import dns_shield, mail_service
+    from host.system import hardware_service, bluetooth_service
+    from host.media import recorder_service
+    from host.files import document_service, variants_service
+    from host.ai import assistant_service, knowledge_service, pilot_service
+    from host.apps import app_service, windows_service
+    from host.system import processes
+    from host.media import media_service, camera_service, photo_service, sound_service
+    from host.desktop import lock_service, front_service, clipboard_service
+    from host.extensions import pax_service
+    from host.ai.knowledge import Store
+    from host.core.settings_channel import channel
+    from host.ai import ai_studio
+    from host.network import github_service
     studio=ai_studio.Studio(Store())
     other = variants_service.Controller()
     preview=photo_service.Controller()
