@@ -21,30 +21,50 @@ public enum DockIcons {
     }
 }
 
-/// Measure from the resting slots. The zoomed plate can extend over an unrelated window.
+/// Move shared slot edges, keeping the point beneath the cursor fixed. The divider has no width
+/// in the lens, so its two edges always move together and it remains a usable resize handle.
 public struct DockZoom {
     public private(set) var item:Int?
     public private(set) var extra=0
-    private var amount=0.0
+    private var phase=0.0,focus=0.0,spread=0.0
+    private var split=0
     public init() {}
-    @discardableResult public mutating func update(axis:Int,depth:Int,plate:Int,size:Int,divider:Int,count:Int,limit:Int,dt:Double)->Bool {
-        let step=size+Metric.dockGap,split=divider*step
-        let along=axis<split ? axis:axis-Metric.dockDivider
-        let slot=along/step+(axis<split ? 0:1)
-        var goal=0.0
-        if limit>0,axis>=0,axis<split || axis>=split+Metric.dockDivider,slot<count,
-           depth>=0,depth<plate+(slot==item ? extra:0) {
-            // Ease through the seam so adjacent icons never share the magnification.
-            let offset=along%step
-            let t=min(1,Double(min(offset,step-offset))*4/Double(step))
-            goal=Double(limit)*t*t*(3-2*t)
-            if item != slot {item=slot;amount=0}
+
+    // Integral of a bell with zero slope at either end. Beyond two slots the whole row translates.
+    private static func curve(_ t:Double)->Double {
+        if t <= -1 {return -1}
+        if t >= 1 {return 1}
+        let s=t*t
+        return t*(15+s*(3*s-10))/8
+    }
+    private func displacement(_ boundary:Int)->Double {
+        let u=boundary>split ? boundary-1:boundary
+        return spread*Self.curve((Double(u)-focus)*0.5)
+    }
+    public func offset(_ boundary:Int)->Int {Int(displacement(boundary).rounded())}
+    public func growth(_ index:Int)->Int {
+        Int((displacement(index+1)-displacement(index)).rounded())
+    }
+
+    @discardableResult public mutating func update(axis:Int,depth:Int,plate:Int,size:Int,divider:Int,count:Int,limit:Int,dt:Double,room:Int = .max)->Bool {
+        guard limit>0,room>0 else {self=DockZoom();return false}
+        let step=size+Metric.dockGap,bar=divider*step,length=(count-1)*step+Metric.dockDivider
+        let along=axis-min(Metric.dockDivider,max(0,axis-bar))
+        let slot=axis<bar ? along/step:axis<bar+Metric.dockDivider ? nil:along/step+1
+        // An enlarged icon may extend over a window. Only stay there while still over the same icon.
+        let overTip=slot==item && item != nil && depth<plate+extra
+        let active=axis>=0 && axis<length && depth>=0 && (depth<plate || overTip)
+        if active {
+            focus=Double(along)/Double(step)
+            item=slot
         }
-        let delta=Double(max(extra,limit))*dt*7
-        amount+=max(-delta,min(delta,goal-amount))
-        extra=Int(amount.rounded())
-        if extra==0 && goal==0 {item=nil;amount=0}
-        return amount != goal
+        split=divider
+        phase=active ? min(1,phase+dt/0.14):max(0,phase-dt/0.18)
+        if phase==0 {self=DockZoom();return false}
+        let maximum=min(Double(room),Double(limit)/(2*Self.curve(0.25)))
+        spread=maximum*phase*phase*(3-2*phase)
+        extra=growth(item ?? (divider+1))
+        return !active || phase<1
     }
 }
 

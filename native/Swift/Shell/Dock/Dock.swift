@@ -28,7 +28,7 @@ func dock() {
     let near=full.has(pointerX,pointerY) && (dockBox.has(pointerX,pointerY) || (depth<=3 && abs(axis-top-span/2)<rest/2)) && overlay.isEmpty && pending==nil
     let visibility:Double = !hidesDock || movedIcon != nil || near || overDockChooser(pointerX,pointerY) || ["downloads","dockItem","dockBar"].contains(overlay) ? 1:0
     let enabled=magnify && movedIcon==nil && !on("reduceMotion") && !on("lowPower")
-    let dt=lastFrame==0 ? 0.016:min(0.033,now-lastFrame)
+    let dt=lastFrame==0 || now-lastFrame>0.1 ? 1.0/60:min(0.033,now-lastFrame)
     lastFrame=now
     dockShown=dockShown<visibility ? min(visibility,dockShown+dt*5):max(visibility,dockShown-dt*4)
     showDock=dockShown>0
@@ -36,12 +36,13 @@ func dock() {
     let inset=floor-Int(pow(1-dockShown,3)*Double(plate+floor+4))
     let base=inset+pad+Metric.dockMarker
     func place(_ u:Int,_ v:Int,_ a:Int,_ d:Int)->Box {edge.box(u,v,a,d,in:full)}
-    let limit=min(Int((Double(size)*(acrylic ? 0.35:Metric.dockGrow-1)).rounded()),max(0,(span-rest)/2-pad))
+    let limit=Int((Double(size)*(acrylic ? 0.35:Metric.dockGrow-1)).rounded())
     if !enabled {zoom=DockZoom()}
     else if zoom.update(axis:axis-start,depth:near ? depth:-1,plate:inset+plate,size:size,
-                        divider:pins.count+running.count,count:ids.count,limit:limit,dt:dt) {dirty()}
-    let grow=zoom.extra,total=rest+grow
-    let begin=start-(vertical ? 0:grow/2),b=place(begin-pad,inset,total+2*pad,plate)
+                        divider:pins.count+running.count,count:ids.count,limit:limit,dt:dt,room:max(0,(span-rest)/2-pad)) {dirty()}
+    let grow=zoom.extra,begin=start+zoom.offset(0)
+    let total=start+rest+zoom.offset(ids.count)-begin
+    let b=place(begin-pad,inset,total+2*pad,plate)
     dockBox=place(begin-pad,inset-floor,total+2*pad,plate+grow+floor)
     guard showDock else {return}
     let radius=pad+size/4
@@ -50,8 +51,8 @@ func dock() {
     defer {gpu.iconSurface=nil}
     var x=begin
     for (n,id) in ids.enumerated() {
-        let dim=id=="divider" ? divider:size+(n==zoom.item ? grow:0)
-        let length=dim+(id=="divider" ? 0:gap),u=x+length/2
+        let dim=id=="divider" ? divider:size+zoom.growth(n)
+        let length=(id=="divider" ? divider:size+gap)+zoom.offset(n+1)-zoom.offset(n),u=x+length/2
         x+=length
         if id=="divider" {
             folderStrip=place(u-5,inset-floor,max(0,begin+total-u+5),plate+grow+floor)

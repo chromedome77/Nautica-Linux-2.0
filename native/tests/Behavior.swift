@@ -586,7 +586,12 @@ do {
     precondition(zoom.item==nil && zoom.extra==0)
     hover(text)
     precondition(zoom.item==5 && zoom.extra==32)
-    for axis in [-1,6*54,7*54+6,9*54+12] {
+    precondition(zoom.growth(4)==zoom.growth(6) && zoom.growth(4)>0 && zoom.growth(4)<zoom.extra)
+    hover(6*54)
+    precondition(zoom.growth(5)==zoom.growth(6) && zoom.extra>=28 && zoom.offset(6)==0)
+    hover(7*54+6)
+    precondition(zoom.item==nil && zoom.extra>=28 && zoom.growth(7)==0 && zoom.offset(7)==zoom.offset(8))
+    for axis in [-1,9*54+12] {
         hover(axis)
         precondition(zoom.extra==0)
     }
@@ -594,6 +599,43 @@ do {
     precondition(zoom.item==8 && zoom.extra==32)
     hover(text,-1)
     precondition(zoom.item==nil && zoom.extra==0)
+}
+// Sweep the resting slots in both directions. The pointer must never have to chase a moving hit area.
+do {
+    for (size,limit,room) in [(32,11,80),(52,32,80),(96,60,12),(33,20,4)] {
+        let step=size+Metric.dockGap,divider=5,count=9,span=(count-1)*step+Metric.dockDivider
+        func edge(_ i:Int)->Int {min(divider,i)*step+(i>divider ? Metric.dockDivider+(i-divider-1)*step:0)}
+        var zoom=DockZoom(),previous=[Int]()
+        for x in Array(0..<span)+Array((0..<span).reversed()) {
+            let more=zoom.update(axis:x,depth:15,plate:70,size:size,divider:divider,count:count,limit:limit,dt:0.2,room:room)
+            precondition(!more && zoom.extra>0 && zoom.extra<=limit)
+            precondition(zoom.offset(0) >= -room && zoom.offset(count)<=room)
+            let sizes=(0..<count).map{zoom.growth($0)}
+            for i in 0..<count {
+                if !previous.isEmpty {precondition(abs(sizes[i]-previous[i])<=1)}
+                let left=edge(i)+zoom.offset(i),right=edge(i+1)+zoom.offset(i+1)
+                precondition(i==divider ? right-left==Metric.dockDivider:right-left>=size+sizes[i]+1)
+                if x>=edge(i) && x<edge(i+1) {precondition(x>=left && x<right)}
+            }
+            previous=sizes
+        }
+    }
+    for hz in [60,120] {
+        var zoom=DockZoom()
+        func frame(_ inside:Bool)->Bool {
+            zoom.update(axis:135,depth:inside ? 30:-1,plate:67,size:52,divider:5,count:9,limit:32,dt:1/Double(hz))
+        }
+        var previous=0
+        for inside in [true,false] {
+            for _ in 0..<hz/4 {
+                _=frame(inside)
+                let change=zoom.extra-previous
+                precondition(abs(change)<=6 && (inside ? change>=0:change<=0))
+                previous=zoom.extra
+            }
+            precondition(!frame(inside) && zoom.extra==(inside ? 32:0))
+        }
+    }
 }
 let overDock=MenuLayout.overDock(center:640,top:640,width:200,heights:[22,11,22])
 let dockMenuFrame=MenuLayout(screen:menuScreen,x:overDock.x,y:overDock.y,width:200,heights:[22,11,22]).frame
