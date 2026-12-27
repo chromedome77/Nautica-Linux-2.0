@@ -140,7 +140,7 @@ func barThemes() {
         else if over {gpu.rect(r,ink,7,0.08)}
         let color=i==selected ? 0xffffff:ink
         let values=look(entry).values
-        drawMark(values["logo"] ?? "box",r.x+19,r.cy,color,still:true)
+        drawMark(values["logo"] ?? "box",r.x+19,r.cy,color)
         gpu.text(gpu.fitted(entry,r.w-47,13,face:.medium),r.x+38,r.cy,13,color,face:.medium)
     }
     scrollIndicator(list,first,max(0,entries.count-capacity),inside:true){first=$0}

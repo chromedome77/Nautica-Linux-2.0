@@ -22,15 +22,15 @@ func menuBarLogoRow(_ r:Box) {
     smallButton(Box(r.right-162,r.cy-13,149,27),"Customize Items…",editBar)
 }
 
-func menuBarPreview(_ area:Box,mark:String=logo,caption:String="Click a menu or status icon here to change its artwork.") {
+func menuBarPreview(_ area:Box,mark:String=logo,caption:String="Click a menu or status icon here to change its artwork.",elapsed:Double=0) {
     let b=area.child(0,0,area.w,94)
     card(b,10,tile,colors.s_line.rgb)
     let scene=b.child(9,9,b.w-18,46)
-    drawBarSample(scene,settings:prefs,mark:mark,background:barBackground,items:statusItems(),editable:pane=="menubar")
+    drawBarSample(scene,settings:prefs,mark:mark,background:barBackground,items:statusItems(),editable:pane=="menubar",elapsed:elapsed)
     gpu.text(caption,b.x+14,b.y+74,12,ink,limit:b.w-40)
 }
 
-func drawBarSample(_ scene:Box,settings:[String:String],mark:String,background:Bool,items:[String],editable:Bool=false) {
+func drawBarSample(_ scene:Box,settings:[String:String],mark:String,background:Bool,items:[String],editable:Bool=false,elapsed:Double=0) {
     func edit(_ name:String,_ box:Box) {
         guard editable else {return}
         if button(box,{pickBarIcon(iconKey(name),extensionBarTitle(name) ?? name)}) && overlay.isEmpty {
@@ -40,7 +40,7 @@ func drawBarSample(_ scene:Box,settings:[String:String],mark:String,background:B
     let style=BarStyle(preview:true,settings:settings,background:background)
     style.paint(scene)
     let color=style.foreground
-    drawMark(mark,scene.x+22,scene.cy,color,still:settings["logoStill"]=="1")
+    drawMark(mark,scene.x+22,scene.cy,color,elapsed:elapsed)
     var left=scene.x+41
     for (i,label) in barLabels(["Finder","File","Edit","View","Go","Window","Help"],settings).prefix(3).enumerated() {
         let w=menuWidth(label,i==0,settings)

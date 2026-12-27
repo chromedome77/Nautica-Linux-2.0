@@ -81,6 +81,19 @@ PACIFIC_PILOT_VIEW=0 python3 -IB native/tests/desktop_response.py ../Desktop nat
 
 </details>
 
+### Menu bar idle work
+
+With **Animate logos** on, the N now pulses once when you move the pointer over it or switch to it. The [motion code](native/Kit/Style/Logo.swift) stops requesting frames after five seconds, even under a parked pointer. The three gradients each play one cycle. [The gallery test](native/tests/settings_logos.py) checks both the visible result and the Wayland updates between screenshots.
+
+| Renderer | Idle CPU on 0.5.0-103.2 | Idle CPU on 0.5.0-104.1 | Surface damage requests per 10 s, before → after |
+| --- | ---: | ---: | ---: |
+| Software, Pixman | 53.8% | 0.1% | 104 → 0 |
+| GeForce RTX 5080, Vulkan compositor | 1.6% | 0.0% | 102 → 0 |
+
+Each entry is the median of three fresh private desktops on a 1280 × 840 headless Wayland output at 60 Hz and 1× scale. Each run launched and closed a terminal, settled for five seconds and then idled for ten. CPU is the change in user and system ticks for the compositor, shell and persistent descendants as a share of one core. The software runs ranged from 53.6–54.0% before to 0.0–1.0% after. With the old animation switched off, software rendering used 0.1% at the median. One accounting tick is about 0.1 percentage point here. A reading of 0.0% means no ticks were recorded in that interval. These measurements exclude physical display output and GPU utilization.
+
+A pair of software captures taken 750 ms apart on the previous build differed at just 72 pixels inside the N. The Wayland trace still showed a 1280 × 840 damage rectangle roughly every 101 ms. Active animation still submits full frames. The saving comes from stopping that timer at rest.
+
 ### Finder and Spotlight file search
 
 On a 1280 × 840 private Wayland desktop at 60 Hz, 1× scale and software rendering, I compared an optimized build of 0812fc1 with the optimized 102.1 package. Both searched 12,000 generated text files in 15 folders. Fixed modification times put files in the same recent order on both runs, with names out of alphabetical order. The same timer measured key press to frame submission. Numbers are medians in milliseconds with the observed range in parentheses.

@@ -1152,7 +1152,24 @@ for logo in GradientLogo.allCases {
         }
     }
 }
-print("The logo pulses slowly. All gradient logos loop with contrasting palettes.")
+for (mark,duration) in [("box",5.0),("aurora",6.0),("prism",8.0),("solar",5.0)] {
+    var motion=LogoMotion()
+    func frame(_ t:Double,_ hover:Bool=true,_ enabled:Bool=true)->(elapsed:Double,next:Double)? {
+        motion.sample(mark,hovered:hover,enabled:enabled,at:t)
+    }
+    precondition(frame(0,false)==nil && frame(90,false)==nil,"idle desktop requested a logo frame")
+    let start=frame(100)!
+    precondition(start.elapsed==0 && start.next==100+(mark=="box" ? 0.1:1.0/15))
+    precondition(frame(102)?.elapsed==2 && frame(100+duration-0.01)?.next==100+duration)
+    precondition(frame(100+duration)==nil && frame(200)==nil,"parked pointer restarted animation")
+    precondition(frame(201,false)==nil && frame(202)?.elapsed==0)
+    precondition(frame(203,true,false)==nil && frame(204)==nil,"pause failed to cancel animation")
+    precondition(frame(205,false,false)==nil && frame(206,true,false)==nil)
+    precondition(motion.sample("cube",hovered:false,enabled:true,at:207)==nil)
+    precondition(frame(208,false)?.elapsed==0 && frame(208+duration,false)==nil,"selection should play once")
+    precondition(motion.sample("own:Pictures/Logo.png",hovered:true,enabled:true,at:220)==nil)
+}
+print("The N and gradient logos play once per hover or selection and rest without a timer.")
 // Screenshots: the bar's parts follow each other without overlapping, and the area and corner picture stay on the screen.
 do {
     let l=CaptureBarLayout(in:Box(0,30,1280,700),options:46,capture:48)

@@ -58,9 +58,9 @@ func topBar() {
     let bar=Box(0,0,width,Metric.barHeight)
     BarStyle().paint(bar)
     let logoBox=Box(Metric.barInset,0,39,bar.h)
-    button(logoBox){ popup("system") }
+    let overLogo=button(logoBox){ popup("system") }
     if overlay=="system" { gpu.rect(logoBox,barInk,5,gpu.lightTop ? 0.1:0.2) }
-    drawMark(logo,27,15,barInk)
+    drawMenuLogo(27,15,barInk,hovered:overLogo)
     let labels=barLabels(menuTitles,prefs)
     var x=logoBox.right
     for (i,label) in labels.enumerated() {

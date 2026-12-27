@@ -21,13 +21,22 @@ private var animationPause:String? {
     return nil
 }
 
-func drawMark(_ mark:String,_ x:Int,_ y:Int,_ color:Int,size:Int=20,still:Bool=on("logoStill")) {
+private var menuLogoMotion=LogoMotion(),galleryLogoMotion=LogoMotion()
+
+private func logoTime(_ motion:inout LogoMotion,_ mark:String,_ hovered:Bool)->Double {
+    guard let frame=motion.sample(mark,hovered:hovered,enabled:!on("logoStill") && animationPause==nil,at:frame_time()) else {return 0}
+    pulse_at(frame.next)
+    return frame.elapsed
+}
+
+func drawMenuLogo(_ x:Int,_ y:Int,_ color:Int,hovered:Bool) {
+    drawMark(logo,x,y,color,elapsed:logoTime(&menuLogoMotion,logo,hovered))
+}
+
+func drawMark(_ mark:String,_ x:Int,_ y:Int,_ color:Int,size:Int=20,elapsed:Double=0) {
     let suffix=size>20 ? "-large":""
-    let moving = !still && animationPause==nil
     if let gradient=GradientLogo(rawValue:mark) {
-        let now=frame_time()
-        let phase=gradient.phase(moving ? now:0)
-        if moving {pulse_at(now+1.0/15)}
+        let phase=gradient.phase(elapsed)
         let colors=gradient.colors(onDark:MenuColors.luminance(color)>0.5)
         let box=Box(x-size/2,y-size/2,size,size)
         func paint(_ mask:String) {gpu.gradientLogo("logo-"+mask+suffix,box,gradient,colors,phase)}
@@ -45,12 +54,7 @@ func drawMark(_ mark:String,_ x:Int,_ y:Int,_ color:Int,size:Int=20,still:Bool=o
     default:
         if drawPictureLogo(mark,x,y) {return}
         gpu.icon("logo-frame"+suffix,x,y,size,color)
-        var strength=1.0
-        if moving {
-            strength=pulse(frame_time())
-            pulse_at(frame_time()+0.1)
-        }
-        gpu.icon("logo-letter"+suffix,x,y,size,color,Float(strength))
+        gpu.icon("logo-letter"+suffix,x,y,size,color,Float(pulse(elapsed)))
     }
 }
 
@@ -69,12 +73,15 @@ func logoGallery(_ b:Box) {
     let controls=grid.cell(logoChoices.count-1).bottom-b.y+14
     settingsScroll(b,controls+112){p in
         if let entry=galleryEntry,entry != (pointerX,pointerY) {galleryEntry=nil}
+        var previewTime:Double?
         var preview=logo,caption="Choose the logo that opens the system menu at the top left."
         for (i,(mark,title)) in logoChoices.enumerated() {
             let cell=grid.cell(i,scroll:b.y-p.y)
             if cell.bottom<=b.y || cell.y>=b.bottom {continue}
             let picked=logo==mark
             let hover=button(cell,{prefs["logo"]=mark=="box" ? nil:mark}) && galleryEntry==nil && page=="settings" && overlay.isEmpty && !asking
+            let elapsed=hover ? logoTime(&galleryLogoMotion,mark,true):0
+            if hover {previewTime=elapsed}
             if hover && !picked {
                 preview=mark
                 caption="Previewing "+title+". Click to use this logo."
@@ -89,17 +96,18 @@ func logoGallery(_ b:Box) {
                 gpu.rect(cell.child(cell.w-27,9,18,18),tint,9)
                 symbol("check",cell.right-18,cell.y+18,12,0xffffff)
             }
-            drawMark(mark,cell.cx,cell.y+30,ink,size:40)
+            drawMark(mark,cell.cx,cell.y+30,ink,size:40,elapsed:elapsed)
             gpu.text(title,cell.cx,cell.y+62,13,ink,center:true,face:.medium)
         }
-        menuBarPreview(p,mark:preview,caption:caption)
+        if previewTime==nil {galleryLogoMotion=LogoMotion()}
+        menuBarPreview(p,mark:preview,caption:caption,elapsed:previewTime ?? 0)
         _=resetSpace(p.child(0,52,p.w,44),logo != "box"){prefs["logo"]=nil}
         let group=SettingsGroup(p,2,pitch:49,offset:controls)
         group.draw()
         let motion=group.row(0)
         prefSwitch("Animate logos",!on("logoStill"),default:true){toggle("logoStill")}(motion)
-        if !on("logoStill"),let reason=animationPause {
-            trailing(reason,motion.right-91,motion.cy,motion.w-215,12)
+        if !on("logoStill") {
+            trailing(animationPause ?? "Once on hover or selection",motion.right-91,motion.cy,motion.w-215,12)
         }
         let row=group.row(1)
         let own=drawPictureLogo(logo,row.x+25,row.cy)

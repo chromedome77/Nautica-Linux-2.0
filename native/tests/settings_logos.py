@@ -1,6 +1,7 @@
 """python3 -IB native/tests/settings_logos.py /path/to/Desktop Native/native evidence"""
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import sys
 import time
@@ -41,7 +42,7 @@ def check(desk,dark):
         expect("logo","cube")
         click(97,388)
         shot("menu")
-        click(350,206)
+        click(350,252)
         click(700,485)
         expect("logo","bolt")
         shot("selected")
@@ -75,13 +76,13 @@ def check(desk,dark):
         with Image.open(out/(name+".png")) as image:
             strip=image.crop((400,158,944,164))
             assert all(hi-lo<=1 for lo,hi in strip.getextrema()),"Wallpaper visible in the menu bar preview"
-    click(402,413)
+    click(402,548)
     expect("hidden",["Bluetooth"],"menubar")
     shot("camera")
-    click(943,413)
+    click(900,548)
     expect("hidden",["Bluetooth","Screenshot"],"menubar")
     assert values()["logo"]=="bolt"
-    click(488,276)
+    click(488,322)
     shot("from-menu")
     click(943,221)
     expect("logo",None)
@@ -120,11 +121,14 @@ def check(desk,dark):
     desk("click",x=393,y=228,button="right")
     shot("context")
     click(487,487)
-    expect("logo","own:Pictures/Logo.png")
+    shot("imported")
+    artwork=values()["logo"]
+    assert re.fullmatch("icon-[0-9a-f]{16}",artwork)
+    assert (prefs.parent/(".art-"+artwork)).stat().st_size==192*192*4
     desk("click",x=489,y=228,button="right")
     click(583,487)
     custom=shot("unreadable")[0]
-    assert values()["logo"]=="own:Pictures/Logo.png"
+    assert values()["logo"]==artwork
     click(795,56)
     desk("key",keys="super+w")
     assert shot("custom")[0]==custom
@@ -132,6 +136,42 @@ def check(desk,dark):
     expect("logo",None)
     print("All twelve logos, moving and paused gradients, transient hover, Back, Menu Bar, status visibility, independent resets, search and custom PNGs passed.")
 
+
+def check_idle(desk):
+    out=Path(sys.argv[3]).resolve()/"idle"
+    out.mkdir(parents=True,exist_ok=True)
+    def logo(name):
+        path=out/(name+".png")
+        desk("look",path=str(path),cursor=False)
+        with Image.open(path) as image:
+            return image.crop((14,4,40,26)).tobytes()
+    def updates(seconds):
+        # A still image can still be expensive. Count surface damage between captures.
+        with (desk.folder/"desktop.log").open("rb") as trace:
+            trace.seek(0,2)
+            time.sleep(seconds)
+            return len(re.findall(rb"wl_surface[#@]\d+\.damage",trace.read()))
+    rest=logo("default")
+    idle=updates(.75)
+    assert logo("idle")==rest,"The default logo moved without interaction"
+    desk("move",x=27,y=15)
+    playing=updates(1.2)
+    assert logo("hover")!=rest,"Pointer entry did not start a pulse"
+    time.sleep(4.1)
+    assert logo("parked")==rest
+    parked=updates(.75)
+    assert logo("still")==rest,"A stationary pointer restarted the pulse"
+    # Allow incidental frames such as the minute changing. Check the trace sees the active pulse too.
+    assert max(idle,parked)<4<=playing,(idle,playing,parked)
+    desk("move",x=640,y=400)
+    desk("wait",seconds=1,quiet=.2)
+    desk("move",x=27,y=15)
+    time.sleep(1.2)
+    assert logo("again")!=rest,"A second pointer entry did not start a pulse"
+    print("Default N rests, plays on hover, stops under a parked pointer and plays on re-entry.")
+
+with NativeSandbox(Path(sys.argv[2]).resolve(),width=1280,height=840,extra={"WAYLAND_DEBUG":"server"}) as desk:
+    check_idle(desk)
 
 for dark in (False,True):
     settings={"loginApps":"settings","dock_hide":1,"logo":"sunset","logoStill":1,
@@ -159,9 +199,15 @@ for pause in ("reduceMotion","lowPower"):
             desk("look",path=str(path),cursor=False)
             with Image.open(path) as image:
                 return (image.crop((14,4,40,26)).tobytes(),image.crop((380,252,962,336)).tobytes())
+        desk("move",x=27,y=15)
         before=sample("-start")
         time.sleep(.6)
         assert before==sample("-end"),pause
+        desk("move",x=670,y=292)
+        time.sleep(.25)
+        before=sample("-tile")
+        time.sleep(.6)
+        assert before==sample("-paused"),pause
         saved=desk.home/".local/share/pacific-native/Preferences/org.pacific.desktop.plist"
         assert plistlib.loads(saved.read_bytes())["values"]["logo"]=="prism"
         logs=desk.logs()
