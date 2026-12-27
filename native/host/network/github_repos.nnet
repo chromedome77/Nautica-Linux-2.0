@@ -1,0 +1,113 @@
+"""GitHub.com catalog and reviewed actions shared by the two GitHub Manager windows."""
+import json,os,re,selectors,subprocess,sys,tempfile,time,zipfile
+from pathlib import Path
+from host.core.safety import output
+
+class Problem(Exception):pass
+
+SLUG=r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}/(?!\.{1,2}$)[a-zA-Z0-9_.-]{1,100}"
+FIELDS='{id,full_name,visibility,archived,fork,admin:(.permissions.admin==true),description:((.description//"")[:160])}'
+CATALOG="user/repos?per_page=100&sort=full_name&direction=asc"
+ACTIONS={
+    "public":("Make Public","Anyone can read and copy the code, history and Actions logs. Check for secrets first. Stars and watchers may be lost."),
+    "private":("Make Private","Public forks and existing copies can stay public. Stars and watchers may be lost. Access and features can change."),
+    "delete":("Delete","This removes the GitHub repository, issues, settings and releases. Recovery may be impossible. Local folders stay in place."),
+    "download":("Download ZIP","Save the default branch in ~/Downloads without Git history. Existing files stay in place.")
+}
+
+def validate(row):
+    if (type(row["id"])!=int or row["id"]<=0 or not re.fullmatch(SLUG,row["full_name"])
+        or row["visibility"] not in ("public","private","internal")
+        or any(type(row[k])!=bool for k in ("admin","archived","fork"))):
+        raise Problem("Invalid GitHub repository data. Sync again.")
+    return row
+
+def allowed(row,action):
+    validate(row)
+    if action=="download":return
+    if action not in ACTIONS or not row["admin"]:raise Problem("Repository admin access required.")
+    if action!="delete" and (row["archived"] or row["fork"] or row["visibility"]==action):
+        raise Problem("Visibility cannot be changed here. Check GitHub settings.")
+
+class Repositories:
+    def __init__(self,home):
+        self.home=home
+        self.env={"PATH":"/usr/bin","LANG":"C.UTF-8","HOME":str(home),"GH_PROMPT_DISABLED":"1","GH_NO_UPDATE_NOTIFIER":"1",
+                  **{k:os.environ[k] for k in ("XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS") if k in os.environ}}
+
+    def api(self,*args):
+        try:
+            return output(["/usr/bin/gh","api","--hostname","github.com",*args],env=self.env,timeout=45,limit=16*1024*1024)
+        except (OSError,subprocess.SubprocessError):
+            raise Problem("Check your connection and gh auth login for github.com, then sync again.")
+
+    def catalog(self):
+        data=self.api(CATALOG,"--paginate","--jq",".[] | "+FIELDS+" | @json")
+        rows={}
+        for line in data.splitlines():
+            row=validate(json.loads(line))
+            row["description"]=" ".join(row["description"].split())[:160]
+            rows[row["id"]]=row
+        return sorted(rows.values(),key=lambda r:r["full_name"].lower())
+
+    def apply(self,row,action,typed):
+        allowed(row,action)
+        name=row["full_name"]
+        if action!="download" and typed!=name:raise Problem("Type the complete owner/name exactly.")
+        route="repos/"+name
+        now=validate(json.loads(self.api(route,"--jq",FIELDS)))
+        if any(now[k]!=row[k] for k in ("id","full_name","visibility","admin","fork","archived")):
+            raise Problem("Repository or access changed. Sync again before continuing.")
+        if action=="download":return self.download(route,name)
+        try:
+            if action=="delete":
+                self.api(route,"--method","DELETE","--silent")
+                return "Deleted "+name+" on GitHub"
+            result=json.loads(self.api(route,"--method","PATCH","-f","visibility="+action,"--jq","{id,visibility}"))
+            if result.get("id")==row["id"] and result.get("visibility")==action:return name+" is now "+action
+        except Problem:
+            if action=="delete":raise Problem("Delete unconfirmed. Sync first. Check admin rights and the delete_repo scope or use GitHub Settings.")
+        raise Problem("Visibility change unconfirmed. Sync and check GitHub permissions.")
+
+    def download(self,route,name):
+        base=self.home/"Downloads"
+        base.mkdir(mode=0o700,exist_ok=True)
+        if base.is_symlink() or base.stat().st_uid!=os.getuid():raise Problem("Choose a private Downloads folder first.")
+        stem=name.replace("/","-")
+        with tempfile.NamedTemporaryFile(dir=base,prefix=".github-",suffix=".part") as f:
+            self.stream(route+"/zipball",f)
+            f.flush()
+            if not zipfile.is_zipfile(f.name):raise Problem("GitHub did not return a ZIP archive.")
+            for n in range(1000):
+                leaf=stem+(" ("+str(n)+")" if n else "")+".zip"
+                try:os.link(f.name,base/leaf)
+                except FileExistsError:continue
+                return "Saved ~/Downloads/"+leaf
+            raise Problem("Too many downloads with this name.")
+
+    def stream(self,path,file):
+        end=time.monotonic()+100
+        with subprocess.Popen(["/usr/bin/gh","api","--hostname","github.com",path],env=self.env,
+                              stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL) as process:
+            try:
+                with selectors.DefaultSelector() as reader:
+                    reader.register(process.stdout,selectors.EVENT_READ)
+                    while True:
+                        left=end-time.monotonic()
+                        if left<=0 or not reader.select(left):raise Problem("Download timed out. Try Clone instead.")
+                        chunk=os.read(process.stdout.fileno(),65536)
+                        if not chunk:break
+                        if file.tell()+len(chunk)>1024**3:raise Problem("ZIP exceeds 1 GiB. Use Clone for large repositories.")
+                        file.write(chunk)
+                if process.wait(timeout=3):raise Problem("Download failed. Check access and that the default branch has files.")
+            finally:
+                if process.poll() is None:process.kill()
+
+if __name__=="__main__":
+    try:
+        repos=Repositories(Path.home())
+        q=json.loads(sys.stdin.buffer.read(4096))
+        reply=repos.catalog() if q["action"]=="list" else repos.apply(q["row"],q["action"],q["typed"])
+        print(json.dumps(reply,ensure_ascii=False))
+    except Problem as e:sys.exit(str(e))
+    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):sys.exit("Could not complete GitHub operation. Sync again.")

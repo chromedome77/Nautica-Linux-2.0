@@ -3,11 +3,11 @@ from pathlib import Path
 import json,os,re,secrets,stat,subprocess,tempfile,time
 from host.core.safety import bounded_file,output
 
-class Problem(Exception):pass
+from host.network.github_repos import Problem,Repositories,ACTIONS,allowed,SLUG
 BASE={"PATH":"/usr/bin","LANG":"C.UTF-8","GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_GLOBAL":"/dev/null",
       "GIT_TERMINAL_PROMPT":"0","GIT_LITERAL_PATHSPECS":"1","GIT_OPTIONAL_LOCKS":"0","GIT_NO_REPLACE_OBJECTS":"1"}
 PAGES=("changes","history","branches","issues","pulls","runs","cloud")
-SLUG=r"[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,99}"
+
 
 def clean(s,n=180):return " ".join(str(s or "").split())[:n]
 def secret():return secrets.token_hex(16)
@@ -129,16 +129,46 @@ def online(home):
 class Controller:
     def __init__(self,home=None):
         self.home=home or Path.home()
+        self.repos=Repositories(self.home)
         self.close()
     def close(self):
-        self.project=None;self.pending=None;self.items={};self.page="start";self.folder=None
-    def confirm(self,title,detail,action,run):
+        self.project=None;self.pending=None;self.items={};self.page="start";self.folder=None;self.remaining=[]
+    def confirm(self,title,detail,action,run,typed=""):
         token=secret()
-        self.pending=token,time.monotonic()+90,run
-        return dict(ticket=token,question=title,detail=detail,action=action)
+        self.pending=token,time.monotonic()+90,run,typed
+        return dict(ticket=token,question=title,detail=detail,action=action,typed=typed)
+    def catalog(self,note=""):
+        rows=self.repos.catalog()
+        self.page="cloud";self.items={};self.remaining=rows
+        return self.chunk(note or f"Synced {len(rows)} repositories")
+    def chunk(self,note=""):
+        # The session channel accepts up to 1 MiB per reply, including escaped descriptions.
+        batch,self.remaining=self.remaining[:400],self.remaining[400:]
+        rows=[]
+        for item in batch:
+            key=secret()
+            self.items[key]=item
+            access="Admin" if item["admin"] else "No admin access"
+            info=[access]+(["Archived"] if item["archived"] else [])+(["Fork"] if item["fork"] else [])
+            if item["description"]:info.append(item["description"])
+            rows.append(dict(key=key,label=item["full_name"],mark=item["visibility"].upper(),detail=" · ".join(info),
+                             admin=item["admin"],editable=item["admin"] and not item["archived"] and not item["fork"]))
+        return dict(page="cloud",rows=rows,more=bool(self.remaining),note=note)
+    def review(self,item,action):
+        allowed(item,action)
+        title,warning=ACTIONS[action]
+        name=item["full_name"]
+        def apply():
+            note=self.repos.apply(item,action,name)
+            if action=="download":return dict(note=note)
+            self.items={};self.remaining=[]
+            try:return self.catalog(note)
+            except (Problem,ValueError,KeyError,TypeError):
+                return dict(page="cloud",rows=[],note=note+". Sync again to reload the list.")
+        return self.confirm(title+"?",name+"\n"+warning,title,apply,"" if action=="download" else name)
     def view(self,page,rows,note=""):
         self.page=page
-        self.items={}
+        self.items={};self.remaining=[]
         result=[]
         for label,detail,mark,item in rows[:250]:
             key=secret()
@@ -174,9 +204,7 @@ class Controller:
     def load(self,page,note=""):
         p=self.project
         rows=[]
-        if page=="cloud":
-            for row in self.cloud("repo","list","--limit","100","--json","nameWithOwner,description,visibility,url"):
-                rows.append((row["nameWithOwner"],row["description"],row["visibility"],row))
+        if page=="cloud":return self.catalog(note)
         elif not p:raise Problem("Open a project first.")
         elif page=="changes":
             for raw in p.changes().split("\0"):
@@ -205,8 +233,10 @@ class Controller:
         pending,self.pending=self.pending,None
         if action=="close":self.close();return dict(page="closed")
         if action=="approve":
-            if not pending or pending[0]!=value or time.monotonic()>pending[1]:raise Problem("Confirmation expired. Review again.")
+            ticket,_,typed=value.partition(":")
+            if not pending or pending[0]!=ticket or pending[3]!=typed or time.monotonic()>pending[1]:raise Problem("Confirmation expired. Review again.")
             return pending[2]()
+        if action=="more" and self.page=="cloud" and self.remaining:return self.chunk()
         if action in PAGES:return self.load(action)
         if action=="browse":
             root=self.home/"Projects"
@@ -216,12 +246,16 @@ class Controller:
         item=self.items.get(value)
         if action=="pick" and self.page=="browse" and item:
             return self.request(item) if (item/".git").exists() else self.browse(item)
-        if action=="link" and self.page in ("cloud","issues","pulls","runs") and item:
+        if self.page=="cloud" and item:
+            if action in ACTIONS:return self.review(item,action)
+            if action in ("link","settings"):
+                return dict(link="https://github.com/"+item["full_name"]+("/settings" if action=="settings" else ""))
+        if action=="link" and self.page in ("issues","pulls","runs") and item:
             url=item["url"]
             if re.fullmatch(r"https://github\.com/[A-Za-z0-9._/-]+",url):return dict(link=url)
             raise Problem("Only GitHub links are supported.")
         if action=="clone" and self.page=="cloud" and item:
-            slug=item["nameWithOwner"]
+            slug=item["full_name"]
             if not re.fullmatch(SLUG,slug):raise ValueError
             def clone():
                 base=self.home/"Projects"

@@ -406,3 +406,9 @@ Separate instructions with spaces, newlines or semicolons. Quote arguments conta
 Drag from the Widget Gallery sidebar or fitted preview to the desktop. Move a widget by its header and remove it with the close control. Drag icons from Applications to the Dock or reorder them there. Escape cancels a drag. Finder and Applications can move and remain pinned. Drag a Music or Videos file onto Player to play it, or drag playlist rows to reorder them.
 
 Every title bar style has its own Frame color in Appearance, including custom colors. Neutral resets that style’s original color. Standard keeps its integrated toolbar and uses a colored edge. Alerts and sheets use an opaque surface independent of the frame.
+
+### GitHub repository controls
+
+**My repositories** syncs all repositories available to the GitHub CLI account on github.com, including collaborations. **Sync all** refreshes metadata only. Filter by name or visibility, then choose a repository to open, clone or download. **Download ZIP** saves a default-branch snapshot under `~/Downloads`, up to 1 GiB, without extracting or replacing files.
+
+Administrators can review **Make Public**, **Make Private** or **Delete** where supported. Type the exact owner/name and confirm separately. Check history and Actions logs for sensitive data before publishing. The service checks the current repository ID, name, permissions and visibility before submitting a change. GitHub policy can still deny it. Deletion needs separate GitHub permission (`delete_repo` for classic tokens). Use **GitHub settings** for the web flow. Deleting on GitHub leaves local folders alone. Sync before retrying an unconfirmed action.
