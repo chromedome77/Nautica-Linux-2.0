@@ -50,7 +50,11 @@ With the Pacific window server, use ⌘M to minimize, Alt-F10 to zoom or restore
 
 In System Settings → Users, select a local account to manage its name, shell, password or administrator role. New users start as standard accounts. Removing a user keeps the home folder. Pacific Admin checks that another administrator with an active password and usable shell will remain before removal or demotion.
 
-In Applications, review a launcher for package details. Only eligible standalone, explicitly installed graphical packages from extra have an uninstall action. Pacman asks for confirmation again. Repository controls keep core and extra enabled, check trusted package signatures and support multilib, the Arch HTTPS mirror and restoring the previous configuration. They leave unsupported configurations alone. Version comparisons use the local package index.
+In **General → Applications**, select an app name. You can also select a package in **Software Update** or open **Package repositories → Find** in either pane and enter the installed package name. Version comparisons use the local package index. Standalone, explicitly installed graphical apps in extra or a supported optional repository offer **Pause Updates** and **Uninstall** together. Required components stay protected. Uninstall needs the app to be closed and pacman asks again.
+
+**Pause Updates** adds a named IgnorePkg rule to pacman.conf for system upgrades. A paused app can miss security fixes and become incompatible with newer dependencies. Select it under **Package repositories → Paused updates** to resume. The rule stays until resumed, even if the app is uninstalled. Manual exclusions stay under administrator control.
+
+**Remove Repository** disables one directly configured optional HTTPS repository with trusted package signatures. It keeps installed packages and leaves other sources enabled. Review eligible apps before removing their source. **Restore Backup** restores the last configuration if it has not changed since. Core and extra stay enabled, and multilib can be disabled only when unused. Mirror and multilib changes require a standard stable configuration. Unsupported configurations stay read-only.
 
 ## Applications and exceptions
 

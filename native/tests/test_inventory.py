@@ -124,6 +124,7 @@ class Arch(unittest.TestCase):
             root=Path(tmp)
             def load(args,**kwargs):
                 if args[0]=="/usr/bin/pacman-conf":
+                    if args[-1]=="IgnorePkg":return b"demo\nexample-*\n"
                     return b"core\nother\nextra\n"
                 self.assertEqual(args[:4],["/usr/bin/curl","-q","--proto","=https"])
                 self.assertNotIn("-L",args)
@@ -133,7 +134,7 @@ class Arch(unittest.TestCase):
                 (root/"sync/download").write_bytes(b"data")
                 return b"200"
             fetch.side_effect=load
-            run.return_value=Mock(returncode=0,stdout=b"linux 1 -> 2\n",stderr=b"")
+            run.return_value=Mock(returncode=0,stdout=b"linux 1 -> 2\ndemo 1 -> 3\nexample-app 4 -> 5\n",stderr=b"")
             self.assertEqual(arch.compare(root,lambda:False),[("linux","1","2")])
             self.assertEqual(sorted(p.name for p in (root/"sync").iterdir()),["core.db","extra.db"])
             self.assertIn("Required TrustedOnly",(root/"pacman.conf").read_text())

@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Inspect apps and review local Trash actions. Only the installed helper changes system packages."""
 from pathlib import Path
-import configparser,fcntl,grp,hashlib,json,os,pwd,re,secrets,shlex,stat,subprocess,sys,tempfile
+import configparser,fcntl,fnmatch,grp,hashlib,json,os,pwd,re,secrets,shlex,stat,subprocess,sys,tempfile
 
 CONFIG=Path("/etc/pacman.conf")
 BACKUP=Path("/etc/pacman.conf.nautica-backup")
@@ -57,33 +57,56 @@ def packaged_program(program,pkg):
     return read("pacman","-Qqo","--",path)==pkg
 
 
+def package_details(pkg):
+    if not re.fullmatch(NAME,pkg):raise ValueError
+    info=fields(read("pacman","-Qi","--",pkg))
+    if info.get("Name")!=pkg:raise ValueError
+    try:source=fields(read("pacman","-Si","--",pkg).split("\n\n",1)[0])
+    except ValueError:source={}
+    meta={"Package":pkg,"Installed version":info["Version"],
+          "Repository version":source.get("Version","Not in local index"),"Source":source.get("Repository","Local package"),
+          "Installed or updated":info.get("Install Date"),"Built":info.get("Build Date"),"Disk space":info.get("Installed Size"),
+          "Architecture":info.get("Architecture"),"License":info.get("Licenses"),"Packager":info.get("Packager","").split("<")[0].strip(),
+          "Validated by":info.get("Validated By"),"Required by":info.get("Required By"),"Description":info.get("Description")}
+    return meta,info
+
+
 def inspect_package(launcher):
     if not re.fullmatch(NAME,launcher):raise ValueError
     path=Path("/usr/share/applications")/(launcher+".desktop")
     if path.is_symlink() or not path.is_file() or path.stat().st_size>262144:raise ValueError
     pkg=read("pacman","-Qqo","--",str(path))
     if not re.fullmatch(NAME,pkg):raise ValueError
-    info=fields(read("pacman","-Qi","--",pkg))
-    if info.get("Name")!=pkg:raise ValueError
-    try:source=fields(read("pacman","-Si","--",pkg))
-    except ValueError:source={}
-    meta={"Developer":author(launcher),"Package":pkg,"Installed version":info["Version"],
-          "Repository version":source.get("Version","Not in local index"),"Source":source.get("Repository","Local package"),
-          "Installed or updated":info.get("Install Date"),"Built":info.get("Build Date"),"Disk space":info.get("Installed Size"),
-          "Architecture":info.get("Architecture"),"License":info.get("Licenses"),"Packager":info.get("Packager","").split("<")[0].strip(),
-          "Validated by":info.get("Validated By"),"Required by":info.get("Required By"),"Description":info.get("Description")}
+    meta,info=package_details(pkg)
+    meta["Developer"]=author(launcher)
     try:
         parser=configparser.ConfigParser(interpolation=None,strict=False)
         parser.read(path)
         entry=parser["Desktop Entry"]
         program=shlex.split(entry["Exec"])[0]
-        if (source.get("Repository")!="extra" or entry.get("Type")!="Application" or entry.get("Terminal","false")!="false"
+        if (not application_source(meta["Source"]) or entry.get("Type")!="Application" or entry.get("Terminal","false")!="false"
             or {"System","Settings","Core","DesktopSettings","PackageManager"} & set(entry.get("Categories","").split(";"))
             or not packaged_program(program,pkg)
             or not eligible(info,read("pacman","-R","--print-format","%n %v","--",pkg).splitlines(),
                             read("pacman","-Qlq","--",pkg).splitlines())):return meta,None
         return meta,(pkg,info["Version"])
     except (ValueError,KeyError,IndexError,configparser.Error):return meta,None
+
+
+def launchers(pkg):
+    files=read("pacman","-Qlq","--",pkg).splitlines()
+    return {Path(f).stem for f in files if f.endswith(".desktop") and Path(f).parent==Path("/usr/share/applications")}
+
+
+def inspect_by_name(pkg):
+    if not re.fullmatch(NAME,pkg):raise ValueError
+    meta,_=package_details(pkg)
+    if meta["Source"] in ("core","multilib","Local package"):return meta,None,""
+    for launcher in sorted(launchers(pkg),key=lambda s:(len(s),s))[:12]:
+        try:details,plan=inspect_package(launcher)
+        except (ValueError,OSError):continue
+        if plan==(pkg,meta["Installed version"]):return details,plan,launcher
+    return meta,None,""
 
 
 def remove(launcher,pkg,version):
@@ -96,9 +119,25 @@ def digest(data):return hashlib.sha256(data).hexdigest()
 def repos(path):return read("pacman-conf","--config",str(path),"--repo-list").splitlines()
 
 
-def validate(path):
+STABLE=("core","extra","multilib")
+
+
+def optional(name):
+    return (re.fullmatch(NAME,name) and name not in (*STABLE,"options","testing","staging","community")
+            and not name.endswith(("-testing","-staging")))
+
+
+def application_source(name):
+    if name=="extra":return True
+    return bool(optional(name) and name in validate(CONFIG,custom=True))
+
+
+def validate(path,custom=False):
     names=repos(path)
-    if names not in (["core","extra"],["core","extra","multilib"]):raise ValueError
+    stable=[name for name in names if name in STABLE]
+    if stable not in (["core","extra"],["core","extra","multilib"]):raise ValueError
+    if len(names)!=len(set(names)) or len(names)>32:raise ValueError
+    if any(name not in STABLE and not (custom and optional(name)) for name in names):raise ValueError
     def get(*args):return read("pacman-conf","--config",str(path),*args).splitlines()
     global_policy=get("SigLevel")
     for name in names:
@@ -106,11 +145,50 @@ def validate(path):
         servers=get("-r",name,"Server")
         if (not {"PackageRequired","PackageTrustedOnly"}<=set(policy) or not servers or
                 any(not s.startswith("https://") for s in servers)):raise ValueError
+    return names
 
 
 def multilib_unused():
     packages=set(read("pacman","-Slq","multilib").splitlines())
     return bool(packages) and packages.isdisjoint(read("pacman","-Qq").splitlines())
+
+
+def paused(data):
+    return [p.decode() for p in re.findall(rb"(?m)^# Nautica OS: paused updates\nIgnorePkg = ("+NAME.encode()+rb")\n",data)]
+
+
+def ignored(path,pkg):
+    rules=read("pacman-conf","--config",str(path),"IgnorePkg").splitlines()
+    return any(fnmatch.fnmatchcase(pkg,rule) for rule in rules)
+
+
+def hold(data,pkg,pause):
+    if not re.fullmatch(NAME,pkg):raise ValueError
+    tag=b"# Nautica OS: paused updates\nIgnorePkg = "+pkg.encode()+b"\n"
+    if not pause:
+        if paused(data).count(pkg)!=1:raise ValueError
+        return data.replace(tag,b"",1)
+    if pkg in paused(data):raise ValueError
+    headers=list(re.finditer(rb"(?m)^[ \t]*\[options\][ \t]*\r?\n",data))
+    if len(headers)!=1:raise ValueError
+    i=headers[0].end()
+    return data[:i]+tag+data[i:]
+
+
+def drop_source(data,repo):
+    if not optional(repo):raise ValueError
+    # Only whole, directly declared sections. Never rewrite an included file.
+    lines=data.splitlines(keepends=True)
+    starts=[i for i,line in enumerate(lines) if line.strip()==b"["+repo.encode()+b"]"]
+    if len(starts)!=1:raise ValueError
+    start=starts[0]
+    for i in range(start,len(lines)):
+        line=lines[i].strip()
+        if i>start and line.startswith(b"["):break
+        if not line or line.startswith(b"#"):continue
+        if i>start and not re.match(rb"(Server|CacheServer|Include|SigLevel|Usage)\s*=",line):raise ValueError
+        lines[i]=b"# "+lines[i]
+    return b"".join(lines)
 
 
 def edited(before,action):
@@ -148,8 +226,19 @@ def safe_file(path):
 def configure(path,backup,action,expected):
     old=safe_file(path)
     if digest(old)!=expected:raise ValueError
-    validate(path)
-    if action=="restore":
+    verb,_,target=action.partition(":")
+    names=validate(path,custom=verb in ("drop","pause","resume","restore"))
+    if verb=="drop":
+        if target not in names:raise ValueError
+        after=drop_source(old,target)
+    elif verb=="pause":
+        launcher,pkg,version=target.split(":",2)
+        if inspect_package(launcher)[1]!=(pkg,version) or ignored(path,pkg):raise ValueError
+        after=hold(old,pkg,True)
+    elif verb=="resume":
+        pkg=target
+        after=hold(old,pkg,False)
+    elif action=="restore":
         header,after=safe_file(backup).split(b"\n",1)
         if header.decode()!=digest(old)+" "+digest(after):raise ValueError
     else:
@@ -163,12 +252,15 @@ def configure(path,backup,action,expected):
                 stream.write(data);stream.flush();os.fsync(stream.fileno())
             return f
         new=stage("pacman.conf",after,stat.S_IMODE(path.stat().st_mode))
-        validate(new)
+        current=validate(new,custom=verb in ("drop","pause","resume","restore"))
+        if verb=="drop" and current!=[r for r in names if r!=target]:raise ValueError
+        if verb in ("pause","resume"):
+            if current!=names or ignored(new,pkg)!=(verb=="pause"):raise ValueError
         if action=="mirror":
             for repo in repos(new):
                 if read("pacman-conf","--config",str(new),"-r",repo,"Server").splitlines()!=[MIRROR.replace("$repo",repo).replace("$arch","x86_64")]:
                     raise ValueError
-        if "multilib" in repos(path) and "multilib" not in repos(new) and not multilib_unused():raise ValueError
+        if "multilib" in names and "multilib" not in current and not multilib_unused():raise ValueError
         if safe_file(path)!=old:raise ValueError
         saved=stage("previous",(digest(after)+" "+digest(old)+"\n").encode()+old,0o600)
         os.replace(saved,backup)
@@ -227,6 +319,85 @@ def bundle_metadata(app):
     return {"Source":"Local or external launcher","Developer":"Not published","Version":"Not published"}
 
 
+def running(apps,key,launcher,pkg):
+    from host.apps import shared_apps
+    if apps.busy(key):return True
+    active={v for k,v in shared_apps.NAMED.items() if apps.busy(k)}
+    active.update(app.launcher for k,app in apps.shared.items() if apps.busy(k))
+    return launcher in active or bool(active and pkg and active.intersection(launchers(pkg)))
+
+
+def repository_review(details,buttons):
+    data=CONFIG.read_bytes()
+    state=digest(data)
+    active=repos(CONFIG)
+    links=[("Paused updates",pkg) for pkg in sorted(set(paused(data)))]
+    for repo in active:
+        servers=read("pacman-conf","--config",str(CONFIG),"-r",repo,"Server").splitlines()
+        details[repo]=("Arch Fastly · HTTPS" if len(servers)==1 and servers[0].startswith("https://fastly.mirror.pkgbuild.com/")
+                       else ("1 server" if len(servers)==1 else str(len(servers))+" servers")+" · "+("HTTPS" if servers and all(s.startswith("https://") for s in servers) else "Check transport"))
+    details["Backup"]="Available" if BACKUP.is_file() else "Created on first change"
+    try:validate(CONFIG,custom=True)
+    except ValueError:
+        details["Read only"]="Check repository sources and signature policy"
+        return links
+    details["Package signatures"]="Required · trusted keys"
+    other=[r for r in active if r not in STABLE]
+    installed=None
+    for repo in other:
+        try:drop_source(data,repo)
+        except ValueError:
+            details[repo]+=" · managed externally"
+            continue
+        buttons.append(("Remove Repository…",f"Remove {repo} from system updates? Installed packages stay. They may miss security fixes. A backup will be saved.",["drop:"+repo,state]))
+        try:
+            if installed is None:installed=set(read("pacman","-Qeq").splitlines())
+            packages=installed.intersection(read("pacman","-Slq","--",repo).splitlines())
+            links.extend(("Available from "+repo,pkg) for pkg in sorted(packages) if re.fullmatch(NAME,pkg))
+        except ValueError:details[repo]+=" · index unavailable"
+    if not other:
+        if any(details[r]!="Arch Fastly · HTTPS" for r in active):
+            buttons.append(("Use Arch Fastly","Use Arch’s HTTPS mirror for enabled stable repositories?",["mirror",state]))
+        if "multilib" not in active:
+            buttons.append(("Enable multilib","Enable the official 32-bit repository?",["enable",state]))
+        else:
+            try:unused=multilib_unused()
+            except ValueError:unused=False
+            if unused:buttons.append(("Disable multilib","Disable the unused 32-bit repository?",["disable",state]))
+            else:details["multilib protection"]="Installed packages or unknown usage"
+    if BACKUP.is_file():
+        buttons.append(("Restore Backup","Restore all repository and package update settings from the previous configuration?",["restore",state]))
+    return links
+
+
+def package_actions(details,buttons,removal,launcher,busy):
+    pkg=details.get("Package")
+    if pkg:
+        try:
+            data=CONFIG.read_bytes()
+            state=digest(data)
+            managed=pkg in paused(data)
+            external=ignored(CONFIG,pkg)
+            validate(CONFIG,custom=True)
+            if managed:
+                details["Updates"]="Paused"
+                buttons.append(("Resume Updates…",f"Allow {pkg} to update on the next system upgrade? This applies to all users.",["resume:"+pkg,state]))
+            elif external:details["Updates"]="Excluded by pacman configuration"
+            elif removal:
+                details["Updates"]="Enabled"
+                buttons.append(("Pause Updates…",f"Keep {pkg} installed and skip its system upgrades for all users? This can miss security fixes or break compatibility.",["pause:"+launcher+":"+pkg+":"+removal[1],state]))
+        except (ValueError,OSError,subprocess.SubprocessError):
+            details["Updates"]="Check pacman configuration"
+    if details.get("Status")=="Not installed":return
+    if removal and not busy:
+        pkg,version=removal
+        extra=" The update pause will remain." if details.get("Updates")=="Paused" else ""
+        buttons.append(("Uninstall…",f"Remove {pkg} {version} for every user? Pacman will ask again. Personal files stay in place."+extra,["remove",launcher,pkg,version]))
+    else:
+        required=details.get("Required by")
+        details["Uninstall"]=("Quit this app and refresh" if removal else "Required by "+required if required and required!="None" else "Protected or externally managed")
+
+
 class Review:
     def __init__(self):
         self.pending={}
@@ -242,8 +413,9 @@ class Review:
             pending,self.pending=self.pending,{}
             if key not in pending or time.monotonic()>self.deadline:raise ValueError
             key,args,why=pending[key]
-            if apps.busy(key):raise ValueError
+            if args[0]=="remove" and running(apps,key,args[1],args[2]):raise ValueError
             if args[0]=="trash":
+                if apps.busy(key):raise ValueError
                 own_apps.uninstall(apps,key,args[1],args[2],stopped)
                 return "trashed"
             msg=approve(args,why,stopped)
@@ -256,30 +428,17 @@ class Review:
         self.deadline=time.monotonic()+120
         details={}
         buttons=[]
+        links=[]
         if key=="repositories":
-            path=CONFIG
-            state=digest(path.read_bytes())
-            active=repos(path)
-            for repo in active:
-                servers=read("pacman-conf","--config",str(path),"-r",repo,"Server").splitlines()
-                details[repo]=("Arch Fastly · HTTPS" if len(servers)==1 and servers[0].startswith("https://fastly.mirror.pkgbuild.com/")
-                               else str(len(servers))+" servers · "+("HTTPS" if servers and all(s.startswith("https://") for s in servers) else "Check transport"))
-            details["Backup"]="Available" if BACKUP.is_file() else "Created on first change"
-            try:validate(path)
-            except ValueError:details["Read only"]="Check repository sources and signature policy"
-            else:
-                details["Package signatures"]="Required · trusted keys"
-                if any(details[r]!="Arch Fastly · HTTPS" for r in active):
-                    buttons.append(("Use Arch Fastly","Use Arch’s HTTPS mirror for enabled stable repositories?",["mirror",state]))
-                if "multilib" not in active:
-                    buttons.append(("Enable multilib","Enable the official 32-bit repository?",["enable",state]))
-                else:
-                    try:unused=multilib_unused()
-                    except ValueError:unused=False
-                    if unused:buttons.append(("Disable multilib","Disable the unused 32-bit repository?",["disable",state]))
-                    else:details["multilib protection"]="Installed packages or unknown usage"
-                if BACKUP.is_file():
-                    buttons.append(("Restore Backup","Restore the previous verified pacman configuration?",["restore",state]))
+            links=repository_review(details,buttons)
+        elif key.startswith("package:"):
+            pkg=key[8:]
+            if not re.fullmatch(NAME,pkg):raise ValueError
+            try:details,removal,launcher=inspect_by_name(pkg)
+            except ValueError:
+                if pkg in read("pacman","-Qq").splitlines():raise
+                details,removal,launcher={"Package":pkg,"Status":"Not installed"},None,""
+            package_actions(details,buttons,removal,launcher,removal and running(apps,key,launcher,removal[0]))
         elif key in REGISTRY and REGISTRY[key].kind==Kind.NATIVE:
             info=plistlib.loads((Path(__file__).resolve().parents[2]/"Info.plist").read_bytes())
             details={"Source":"Nautica OS Native","Version":info["CFBundleShortVersionString"],"Build":info["CFBundleVersion"],
@@ -310,12 +469,7 @@ class Review:
                         buttons.append(("Uninstall…",f"Move {original[0][0].name}{what} to Trash? Your documents and settings stay in place.",["trash",plan,False]))
                     if copy:
                         buttons.append(("Remove Copy…","Move only the Native copy to Trash? The original app and your files stay in place.",["trash",plan,True]))
-            elif removal and not apps.busy(key):
-                pkg,version=removal
-                buttons.append(("Uninstall…",f"Remove {pkg} {version} for every user? Pacman will ask again. Personal files stay in place.",["remove",launcher,pkg,version]))
-            else:
-                required=details.get("Required by")
-                details["Uninstall"]=("Quit this app and refresh" if removal else "Required by "+required if required and required!="None" else "Protected or externally managed")
+            else:package_actions(details,buttons,removal,launcher,removal and running(apps,key,launcher,removal[0]))
         if details.get("Source")=="Nautica OS Native" or details.get("Package") in ("pacific-browser","pacific-shell","pacific-native"):
             from host.core.safety import bounded_file
             try:details["Developer"]=bounded_file(apps.home/".config/pacific/developer",512).decode().strip()
@@ -324,9 +478,10 @@ class Review:
         rows=["review\t"+key]
         if msg:rows.append("detail\tResult\t"+msg)
         rows.extend("detail\t"+clean(k)+"\t"+clean(v) for k,v in details.items() if v)
+        rows.extend("package\t"+group+"\t"+pkg for group,pkg in links)
         for title,why,args in buttons:
             token=secrets.token_hex(12)
             self.pending[token]=key,args,why
-            kind="trash" if args[0]=="trash" else "operation"
+            kind="trash" if args[0]=="trash" else args[0] if args[0].startswith("drop:") else "operation"
             rows.append("\t".join((kind,token,title,clean(why))))
         return "\n".join(rows)

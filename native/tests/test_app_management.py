@@ -76,6 +76,107 @@ class Repo(unittest.TestCase):
         self.assertRaises(OSError,self.edit,"mirror")
         self.assertEqual(self.file.read_bytes(),SAMPLE)
 
+    def test_remove_one_custom_source_and_restore_exact_configuration(self):
+        other=b"[vendor]\nServer = https://example.invalid/apps\n# vendor comment\n"
+        original=SAMPLE+other+b"[another]\nServer = https://example.invalid/tools\n"
+        self.file.write_bytes(original)
+        for name in ("core","extra","multilib","options","unknown","vendor:extra","vendor\n"):
+            self.assertRaises(ValueError,self.edit,"drop:"+name)
+        self.edit("drop:vendor")
+        self.assertEqual(m.repos(self.file),["core","extra","another"])
+        self.assertIn(b"# vendor comment",self.file.read_bytes())
+        self.assertRaises(ValueError,self.edit,"drop:vendor")
+        self.edit("restore")
+        self.assertEqual(self.file.read_bytes(),original)
+
+    def test_no_changes_to_unsupported_repositories(self):
+        for name,section in (("extra-testing",b"Server = https://example.invalid"),("vendor",b"Server = http://example.invalid"),
+                             ("vendor",b"Server = https://example.invalid\nSigLevel = Never")):
+            data=SAMPLE+b"["+name.encode()+b"]\n"+section+b"\n"
+            self.file.write_bytes(data)
+            self.assertRaises(ValueError,self.edit,"drop:"+name)
+            self.assertEqual(self.file.read_bytes(),data)
+        child=self.dir/"included"
+        child.write_bytes(b"[vendor]\nServer = https://example.invalid\n")
+        self.file.write_bytes(SAMPLE+b"Include = "+bytes(child)+b"\n")
+        self.assertRaises(ValueError,self.edit,"drop:vendor")
+        self.assertFalse(self.backup.exists())
+
+    def test_pause_resume_epoch_preserves_other_settings(self):
+        data=SAMPLE.replace(b"[options]",b"[options]\nIgnorePkg = manual other-*")
+        self.file.write_bytes(data)
+        with patch.object(m,"inspect_package",return_value=({},("demo","1:2-3"))):
+            self.assertRaises(ValueError,self.edit,"pause:demo:demo:1:2-2")
+            self.edit("pause:demo:demo:1:2-3")
+            self.assertTrue(m.ignored(self.file,"demo"))
+            self.assertTrue(m.ignored(self.file,"other-one"))
+            self.assertEqual(m.paused(self.file.read_bytes()),["demo"])
+            self.assertRaises(ValueError,self.edit,"pause:demo:demo:1:2-3")
+            self.assertRaises(ValueError,self.edit,"resume:manual")
+            self.assertRaises(ValueError,self.edit,"resume:demo\nIgnorePkg = core")
+            self.edit("resume:demo")
+            self.assertFalse(m.ignored(self.file,"demo"))
+            self.assertEqual(self.file.read_bytes(),data)
+            self.edit("restore")
+            self.assertTrue(m.ignored(self.file,"demo"))
+
+    def test_pause_rechecks_package_and_configuration(self):
+        with patch.object(m,"inspect_package",return_value=({},None)):
+            self.assertRaises(ValueError,self.edit,"pause:demo:demo:1")
+        with patch.object(m,"inspect_package",return_value=({},("demo","1"))):
+            self.file.write_bytes(SAMPLE.replace(b"[options]",b"[options]\nIgnorePkg = de*"))
+            self.assertRaises(ValueError,self.edit,"pause:demo:demo:1")
+            self.assertRaises(ValueError,m.configure,self.file,self.backup,"pause:demo:demo:1",m.digest(SAMPLE))
+        self.assertFalse(self.backup.exists())
+
+    def test_package_review_matches_approved_action_and_rejects_newly_busy_app(self):
+        from unittest.mock import Mock
+        apps=Mock(shared={})
+        apps.busy.return_value=False
+        review=m.Review()
+        self.enterContext(patch.object(m,"CONFIG",self.file))
+        self.enterContext(patch.object(m,"BACKUP",self.backup))
+        meta={"Package":"demo","Installed version":"1","Source":"extra"}
+        def inspect(pkg):return dict(meta),(pkg,"1"),"blender"
+        self.enterContext(patch.object(m,"inspect_by_name",side_effect=inspect))
+        self.enterContext(patch.object(m,"inspect_package",return_value=(meta,("demo","1"))))
+        def approval(args,why,stopped):
+            m.configure(self.file,self.backup,*args)
+            return "Change completed."
+        approve=self.enterContext(patch.object(m,"approve",side_effect=approval))
+        def check(key):return review.handle(apps,"inspectPackage",key,lambda:False)
+        def apply(token):return review.handle(apps,"applyPackage",token,lambda:False)
+        def token(prefix):return next(k for k,(_,a,_) in review.pending.items() if a[0].startswith(prefix))
+        self.assertRaises(ValueError,check,"package:--help")
+        rows=check("package:demo")
+        self.assertIn("Pause Updates…",rows)
+        self.assertIn("Uninstall…",rows)
+        remove=token("remove")
+        apps.busy.side_effect=lambda key:key=="blender"
+        self.assertRaises(ValueError,apply,remove)
+        approve.assert_not_called()
+        self.assertNotIn("Uninstall…",check("package:demo"))
+        pause=token("pause:")
+        self.assertIn("Resume Updates…",apply(pause))
+        self.assertRaises(ValueError,apply,pause)
+        self.assertIn("package\tPaused updates\tdemo",check("repositories"))
+        check("package:demo")
+        self.assertIn("Pause Updates…",apply(token("resume:")))
+        self.assertEqual(self.file.read_bytes(),SAMPLE)
+
+    def test_review_custom_source_lists_packages_and_one_removal(self):
+        self.file.write_bytes(SAMPLE+b"[vendor]\nServer = https://example.invalid/\n")
+        real=m.read
+        def query(*cmd):
+            if cmd[0]=="pacman":return "demo\nignored" if cmd[1]=="-Slq" else "demo\nother"
+            return real(*cmd)
+        buttons=[]
+        with patch.object(m,"CONFIG",self.file),patch.object(m,"BACKUP",self.backup),patch.object(m,"read",side_effect=query):
+            self.assertEqual(m.repository_review({},buttons),[("Available from vendor","demo")])
+            self.assertTrue(m.application_source("vendor"))
+        self.assertEqual([b[2][0] for b in buttons],["drop:vendor"])
+        self.assertIn("vendor",buttons[0][1])
+
 
 class Removal(unittest.TestCase):
     def test_review_only_explicit_noncritical_leaf_gui(self):
@@ -105,6 +206,8 @@ class Removal(unittest.TestCase):
         review=m.Review()
         apps=Mock(shared={},children={},files={})
         apps.busy.return_value=False
+        self.enterContext(patch.object(m,"ignored",return_value=True))
+        self.enterContext(patch.object(m,"validate"))
         with patch.object(m,"inspect_package",return_value=({"Package":"demo"},("demo","1"))),patch.dict(os.environ,PACIFIC_TEST="1"),patch.object(m.subprocess,"run") as run:
             result=review.handle(apps,"inspectPackage","blender",lambda:False)
             token=result.split("operation\t")[1].split("\t")[0]

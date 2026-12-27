@@ -59,6 +59,7 @@ private func extraSections()->[PrefSection] {
         return [("Buttons",[prefToggle("Swap left and right buttons","leftHanded"),scalar("Double-click interval","clickDelay",460,200,800," ms")]),
                 ("Scrolling",[prefToggle("Natural scrolling","naturalScroll")]),("Pointer",[readout("Tracking and acceleration","System default")])]
     case "update":
+        if reviewingPackage {return packageSections()}
         return patchLogSections()+archSections()+patchSections()+hostSections()+[
             ("Desktop Check",[prefAction("Check for problems with Claude","Check Desktop…",checkDesktop)])]
     case "login":
@@ -70,7 +71,7 @@ private func extraSections()->[PrefSection] {
         return [("Open at Login",rows),("Background Items",[readout("External apps","Blocked at login"),paneLink("extensions")])]
     case "defaults":return defaultAppSections()
     case "apps":
-        if !reviewedID.isEmpty {return packageSections()}
+        if reviewingPackage {return packageSections()}
         let tools=[paneLink("defaults")]+SettingsNavigation.compatibility.map{paneLink($0)}
         return [("",tools),("",[prefAction("Applications folder","Show in Finder"){navigate("Applications")},
                                 readout("Package repositories","Pacman"){inspectPackage("repositories")}])]+exceptionSections()

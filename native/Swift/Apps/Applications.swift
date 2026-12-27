@@ -156,8 +156,8 @@ func receiveApplications() {
     if let next=later {later=nil;applicationRequest(next.verb,next.id)}
     switch status {
     case "review":receivePackage(data)
-    case "trashed":reviewedID="";scroll=reviewOffset;message="Moved to Trash. Personal files were kept."
-    case "managed":reviewedID="";scroll=0;complain("Package removed. Personal files were kept.")
+    case "trashed":leaveReview();message="Moved to Trash. Personal files were kept."
+    case "managed":leaveReview();complain("Package removed. Personal files were kept.")
     case "reviewFailed":complain("The package or configuration changed, or the review expired. Refresh to check.")
     case "candidates":receiveCandidates(data)
     case "defaults":receiveDefaultApps(data)
@@ -268,44 +268,79 @@ func reportApplications(_ body:Box) {
     }
 }
 
-var reviewedID=""
-private var packageRows=[[String]](),reviewOffset=0
+private var reviewedID="",packageRows=[[String]]()
+private var reviewTrail=[(id:String,offset:Int)]()
+var reviewingPackage:Bool {!reviewedID.isEmpty}
+func resetReview() {reviewedID="";packageRows=[];reviewTrail=[]}
+func leaveReview() {
+    guard let last=reviewTrail.popLast() else {resetReview();return}
+    reviewedID=last.id;packageRows=[];scroll=last.offset
+    if !reviewedID.isEmpty {applicationRequest("inspectPackage",reviewedID)}
+}
 func inspectPackage(_ key:String) {
     guard !applicationBusy else {return}
-    if reviewedID.isEmpty {reviewOffset=scroll}
-    reviewedID=key;packageRows=[];scroll=0
+    if key != reviewedID {reviewTrail.append((reviewedID,scroll));scroll=0}
+    reviewedID=key;packageRows=[]
     applicationRequest("inspectPackage",key)
 }
 private func receivePackage(_ data:[[String]]) {
     guard data.first?.count==2,data[0][1]==reviewedID else {return}
     packageRows=Array(data.dropFirst())
 }
+func updatePackage(_ name:String,_ title:String,_ detail:String)->PrefRow {
+    readout(title,detail){inspectPackage("package:"+name)}
+}
+private func packageLookup(){
+    showPrompt("Find Installed Package","Enter the exact pacman package name.","Review","",label:"Package"){name in
+        guard let first=name.first,first != "-" && first != "." && first != "+" && first != "@",
+              name.utf8.count<=150,name.allSatisfy({$0.isASCII && ($0.isLetter || $0.isNumber || "_-.@+".contains($0))}) else {return "Enter a valid package name."}
+        inspectPackage("package:"+name);return nil
+    }
+}
 func packageSections()->[PrefSection] {
     let key=reviewedID,repo=key=="repositories"
-    let name=repo ? "Pacman Repositories":profiles.first{$0.app.id==key}?.app.name ?? app(key).name
-    var rows:[PrefRow]=[prefAction(name,"Back to Apps"){reviewedID="";scroll=reviewOffset}]
+    let name=repo ? "Pacman Repositories":key.hasPrefix("package:") ? String(key.dropFirst(8)):profiles.first{$0.app.id==key}?.app.name ?? app(key).name
+    let back=reviewTrail.last?.id=="repositories" ? "Repositories":pane=="update" ? "Software Update":"Applications"
+    var rows:[PrefRow]=[prefAction(name,"Back to "+back,enabled:!applicationBusy){leaveReview()}]
     if applicationBusy {rows.append(readout("Status",requestVerb=="applyPackage" ? "Waiting for approval…":"Reading…"))}
-    else {rows.append(prefAction(repo ? "Local pacman configuration":"Installed application","Refresh"){inspectPackage(key)})}
-    var actions=[PrefRow]()
-    let local=packageRows.contains{$0.first=="trash"}
+    else if repo {rows.append(prefAction("Installed package","Find…",primary:true,packageLookup))}
+    var details=[PrefRow](),actions=[PrefRow](),links=[PrefSection]()
     for data in packageRows {
-        if data.count==3 && data[0]=="detail" {rows.append(readout(data[1],data[2]))}
-        if data.count==4 && (data[0]=="operation" || data[0]=="trash") {
-            let remove=local || data[2]=="Uninstall…"
+        if data.count==3 && data[0]=="detail" {
+            let row=readout(data[1],data[2])
+            if ["Result","Updates","Package","Source","Installed version","Status","Uninstall"].contains(data[1]) {rows.append(row)}
+            else {details.append(row)}
+        }
+        if data.count==3 && data[0]=="package" {
+            if links.last?.0 != data[1] {links.append((data[1],[]))}
+            links[links.count-1].1.append(updatePackage(data[2],data[2],"Review"))
+        }
+        if data.count==4 && (data[0]=="operation" || data[0]=="trash" || data[0].hasPrefix("drop:")) {
+            let local=data[0]=="trash",drop=data[0].hasPrefix("drop:"),uninstall=data[2]=="Uninstall…"
+            let hold=data[2]=="Pause Updates…",resume=data[2]=="Resume Updates…"
+            let destructive=local || drop || uninstall || data[2]=="Disable multilib"
+            let caption=local ? (uninstall ? "Move app to Trash":"Only the Native copy"):drop ? String(data[0].dropFirst(5)):uninstall ? "Remove for all users":hold ? "Keep installed":resume ? "Next system upgrade":"Back up before applying"
             actions.append({r in
-                let b=r.child(r.w-173,9,160,27)
-                gpu.text(local ? (data[2]=="Uninstall…" ? "Move app to Trash":"Only the Native copy"):remove ? "Remove this package":"Back up before applying",r.x+12,r.cy,13,muted)
-                let enabled = !applicationBusy
+                let w=gpu.measure(data[2],13,face:.medium)+26
+                let b=r.child(r.w-w-13,(r.h-26)/2,w,26)
+                gpu.text(gpu.fitted(caption,r.w-w-42,13),r.x+13,r.cy,13,ink)
                 func confirm() {
-                    ask(data[2],data[3],[local ? "Move to Trash":"Continue","Cancel"],destroys:remove){answer,_ in
+                    let title=data[2]
+                    let label=local ? "Move to Trash":drop ? "Remove":uninstall ? "Uninstall":hold ? "Pause":resume ? "Resume":"Continue"
+                    ask(title.hasSuffix("…") ? String(title.dropLast()):title,data[3],[label,"Cancel"],destroys:destructive,cautious:hold){answer,_ in
                         if answer==0 && key==reviewedID {applicationRequest("applyPackage",data[1])}
                     }
                 }
-                if remove && enabled {
-                    gpu.rect(b,0xd62d29,6);gpu.text(data[2],b.cx,b.cy,13,0xffffff,center:true);button(b,confirm)
-                } else {smallButton(b,data[2],enabled:enabled,confirm)}
+                if destructive && !applicationBusy {
+                    gpu.rect(b,0xcc332f,6);gpu.text(data[2],b.cx,b.cy,13,0xffffff,center:true,face:.medium);button(b,confirm)
+                } else {smallButton(b,data[2],enabled:!applicationBusy,primary:hold || resume,confirm)}
             })
         }
     }
-    return [("",rows)]+(actions.isEmpty ? []:[(local ? "This Account":"Administrator Approval",actions)])
+    var sections:[PrefSection]=[("",rows)]
+    if !actions.isEmpty {sections.append((packageRows.contains{$0.first=="trash"} ? "This Account":"Administrator Approval",actions))}
+    sections+=links
+    details.append(prefAction(repo ? "Repository settings":"Details","Refresh",enabled:!applicationBusy){inspectPackage(key)})
+    sections.append((repo ? "Configuration":"Details",details))
+    return sections
 }

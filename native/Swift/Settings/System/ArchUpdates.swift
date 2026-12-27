@@ -26,7 +26,7 @@ var archPending:Int {
     return report.total
 }
 func archSections()->[PrefSection] {
-    var rows=[readout("Source","fastly.mirror.pkgbuild.com · HTTPS")]
+    var rows=[readout("Package repositories","Pacman"){inspectPackage("repositories")},readout("Source","fastly.mirror.pkgbuild.com · HTTPS")]
     guard let report=arch,report.fresh,report.total>=0 else {
         rows.append(readout("Update check",arch==nil ? "Waiting for check":"Unavailable"))
         return [("Arch Linux",rows)]
@@ -36,7 +36,7 @@ func archSections()->[PrefSection] {
     strftime(&buffer,buffer.count,"%b %d at %H:%M",&local)
     rows.append(readout("Last checked",String(cString:buffer)))
     rows.append(readout("Official package updates",String(report.total)))
-    for row in report.items {rows.append(readout(row[0],row[1]+" → "+row[2]))}
+    for row in report.items {rows.append(updatePackage(row[0],row[0],row[1]+" → "+row[2]))}
     if report.total>report.items.count {rows.append(readout("Other packages",String(report.total-report.items.count)))}
     return [("Arch Linux",rows)]
 }

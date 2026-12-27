@@ -36,7 +36,7 @@ func choosePaper(_ index:Int) {
 var paneForward=[String]()
 func settingsPage(_ name:String) {
     if pane != name && name=="docktheme" {beginDockTheme()}
-    if pane != name {paneHistory.append(pane);if paneHistory.count>64 {paneHistory.removeFirst()};paneForward=[]}
+    if pane != name {resetReview();paneHistory.append(pane);if paneHistory.count>64 {paneHistory.removeFirst()};paneForward=[]}
     if name=="wallpaper" {forgetDesktop("settings")}
     pane=name; openPage("settings")
     if ["panes","traffic"].contains(focusField) {clearInput()}
@@ -130,7 +130,7 @@ func preferences(_ b:Box) {
         }
         for i in 0...1 {
             let nav=layout.navigation(i)
-            let enabled=i==0 ? !paneHistory.isEmpty:!paneForward.isEmpty
+            let enabled=i==0 ? reviewingPackage || !paneHistory.isEmpty:!paneForward.isEmpty
             symbol(i==0 ? "back":"forward",nav.cx,nav.cy,17,enabled ? ink:dark ? 0x686868:0xaaaaaa)
             if enabled && button(nav,{stepSettings(i)}) {gpu.rect(nav.inset(3),ink,7,0.06)}
         }
@@ -161,6 +161,8 @@ func preferences(_ b:Box) {
 }
 
 func stepSettings(_ i:Int) {
+    if reviewingPackage && i==0 {if !applicationBusy {leaveReview()};return}
+    if i==1 && !paneForward.isEmpty {resetReview()}
     if i==0,let past=paneHistory.popLast() {paneForward.append(pane);pane=past;clearInput()}
     if i==1,let next=paneForward.popLast() {paneHistory.append(pane);pane=next;clearInput()}
 }

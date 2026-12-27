@@ -102,7 +102,7 @@ func patchSections()->[PrefSection] {
         }
         for row in report.items {
             let suffix=row[3]=="critical" ? " · Critical":row[3]=="security" ? " · Security":""
-            rows.append(readout(row[0]+suffix,row[1]+" → "+row[2]))
+            rows.append(updatePackage(row[0],row[0]+suffix,row[1]+" → "+row[2]))
         }
         if report.total>report.items.count {rows.append(readout("Other packages",String(report.total-report.items.count)))}
         groups.append(("System packages",rows))
