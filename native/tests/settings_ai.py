@@ -31,7 +31,8 @@ def check(desk,mode):
         return band[0]+left,band[1]+top,band[0]+right,band[1]+bottom
     place=button(before)
     x,y=(place[0]+place[2])//2,(place[1]+place[3])//2
-    assert abs(x-560)<=2,(mode,"not in the middle",place)       # the window is in the middle of the display
+    middle=560 if compact else 672          # of the window, or of the page beside the sidebar that reaches to the top
+    assert abs(x-middle)<=2,(mode,"not in the middle",place)
     desk("move",x=x,y=y)
     hover=shot("hover")
     assert button(hover)==place and before.crop(place).tobytes()!=hover.crop(place).tobytes()

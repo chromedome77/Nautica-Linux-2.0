@@ -137,7 +137,7 @@ func preferences(_ b:Box) {
         gpu.text(label,x+312,y+26,15,ink,face:.bold)
         if let ask=paneAskTool {
             let from=x+312+gpu.measure(label,15,face:.bold)+14
-            if let box=DiminutiveTitleBar.centered(b,captionWidth(ask.caption),26,cy:y+26,from:from,to:right.right) {captionButton(box,ask,1)}
+            if let box=DiminutiveTitleBar.centered(right,captionWidth(ask.caption),26,cy:y+26,from:from,to:right.right) {captionButton(box,ask,1)}
             else {
                 let hit=Box(right.right-40,y+11,42,30)
                 let hover=button(hit){ask.run(hit)}
