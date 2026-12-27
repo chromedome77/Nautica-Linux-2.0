@@ -25,7 +25,7 @@ Run `python3 -I /usr/lib/pacific-native/ai_bridge.py list` to list model IDs. As
 printf '%s' '{"model":"lmstudio","task":"test","text":"Ready"}' | python3 -I /usr/lib/pacific-native/ai_bridge.py
 ```
 
-Use `test` to check connectivity, `chat` for one question, `graph` for a graph request or `tutor` for a math explanation. For editing use `proof`, `phrase`, `short` or `formal`. Remote writing requires explicit consent and the matching `review-` prefix. Limit text to 3,500 UTF-8 bytes. Check the returned `error` before showing `text`. The bridge does not include account history or computer facts. It accepts no file names as instructions, URLs to contact or tools to run. A client must treat all returned text as untrusted.
+Use `test` to check connectivity, `chat` for one question, `graph` for a graph request, `study` for an editable worksheet or graph, or `tutor` for a math explanation. For editing use `proof`, `phrase`, `short` or `formal`. Remote writing requires explicit consent and the matching `review-` prefix. Limit text to 3,500 UTF-8 bytes. Check the returned `error` before showing `text`. The bridge does not include account history or computer facts. It accepts no file names as instructions, URLs to contact or tools to run. A client must treat all returned text as untrusted.
 
 ## Pending Work
 

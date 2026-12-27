@@ -112,6 +112,19 @@ void main() {
             c.a=artwork(uv,across,down).a*(.89+.11*cos(2.*t));
         }
         c.rgb=mix(mid,f>0. ? end : ink.rgb,abs(f));
+    } else if(spec.w==-5.) {
+        // Tight contact at the true outline plus a wider, downward-shifted soft edge.
+        vec2 halfSize=spec.xy-tile.xy;
+        vec2 q=abs(local)-halfSize+spec.z;
+        if(max(q.x,q.y)<0.) discard;
+        float d=length(max(q,0.))-spec.z;
+        if(d < -pixel) discard;
+        q.y=abs(local.y-tile.w)-halfSize.y+spec.z;
+        float shifted=length(max(q,0.))+min(max(q.x,q.y),0.)-spec.z;
+        float soft=1./(1.+exp(1.7*shifted/tile.z));
+        float contact=exp(-max(0.,d)*3./tile.z);
+        result=vec4(0.,0.,0.,ink.a*mix(soft,contact,.22));
+        return;
     } else if(spec.w<0.) {
         vec2 q=abs(local)-spec.xy+spec.z+32.;
         float d=max(0.,length(max(q,0.))+min(max(q.x,q.y),0.)-spec.z);
@@ -1025,7 +1038,8 @@ extension Renderer {
             var tint=q.tint,params=q.params
             tint.w*=alpha
             params.x*=min(sx,sy)
-            stream[i]=Quad(rect:q.rect*scale+delta,tint:tint,uv:q.uv,params:params,clip:q.clip*scale+delta)
+            let uv=params.y == -5 ? q.uv*V(sx,sy,min(sx,sy),sy):q.uv
+            stream[i]=Quad(rect:q.rect*scale+delta,tint:tint,uv:uv,params:params,clip:q.clip*scale+delta)
         }
     }
     /// Where a window flies when it leaves the screen, and where it comes back from.
@@ -1058,7 +1072,7 @@ extension Renderer {
         let id=paneNumber(window)
         for q in stream[start...] {
             let kind=q.params.y
-            guard q.rect.z>=smallest,q.rect.w>=smallest,q.params.x>=0,kind != -1,kind != -3,kind != -4,q.tint.w>=0.8 || kind==4 else {continue}
+            guard q.rect.z>=smallest,q.rect.w>=smallest,q.params.x>=0,(kind>=0 || kind == -2),q.tint.w>=0.8 || kind==4 else {continue}
             let l=max(q.rect.x,q.clip.x),t=max(q.rect.y,q.clip.y)
             let r=min(q.rect.x+q.rect.z,q.clip.x+q.clip.z),b=min(q.rect.y+q.rect.w,q.clip.y+q.clip.w)
             guard r-l>=smallest,b-t>=smallest else {continue}

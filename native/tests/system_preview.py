@@ -21,7 +21,6 @@ def fake_configure(before, after):
     return True
 s.configure=fake_configure
 h.devices=lambda pane: {
-    "bluetooth":[h.Device("adapter","test","Bluetooth",True),h.Device("paired","test","Headphones",False)],
     "sound":[h.Device("sink","test","Built-in Speakers",True,62),h.Device("source","test","Microphone",True,45)],
     "energy":[h.Device("power","test","Balanced",True)]}.get(pane,[])
 dest=Path.home()/".local/share/pacific-native/Downloads"

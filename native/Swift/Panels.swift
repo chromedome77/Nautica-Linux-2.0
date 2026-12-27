@@ -78,7 +78,6 @@ func controlPanel(_ mode:String) {
         gpu.text(name,row.x+44,row.cy-7,13,ink,true)
         gpu.text(state,row.x+44,row.cy+9,11,ink,alpha:0.8)
     }
-    // The host’s Bluetooth is not exposed to this panel. Never simulate device state.
     for (i,name) in ["Wi-Fi","Bluetooth"].enumerated() {
         let r=pair.child(0,i*side/2,side,side/2)
         if i==0 {
@@ -87,7 +86,7 @@ func controlPanel(_ mode:String) {
             // As on a Mac, the disc switches and the name opens the list.
             button(Box(r.x,r.y,gap+Metric.controlCircle+4,r.h)){switchWifi()}
         } else {
-            label(r,"bluetooth",name,"Unavailable",false)
+            label(r,"bluetooth",name,gpu.fitted(bluetoothSummary,r.w-50,11),bluetoothOn)
             button(r){settingsPage("bluetooth")}
         }
     }

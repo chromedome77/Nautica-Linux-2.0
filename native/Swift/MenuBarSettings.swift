@@ -26,9 +26,9 @@ func menuBarPreview(_ area:Box,mark:String=logo,caption:String="The bar at the t
     let b=area.child(0,0,area.w,94)
     card(b,10,tile,colors.s_line.rgb)
     let scene=b.child(9,9,b.w-18,46)
-    gpu.thumbnail(max(0,gpu.wallpaperID),scene,7)
-    BarStyle().paint(scene,preview:true)
-    let color=barInk
+    let style=BarStyle(preview:true)
+    style.paint(scene)
+    let color=style.foreground
     drawMark(mark,scene.x+23,scene.cy,color)
     gpu.text("Finder",scene.x+44,scene.cy,13,color,face:.bold)
     gpu.text("File     Edit",scene.x+104,scene.cy,13,color,face:.medium)

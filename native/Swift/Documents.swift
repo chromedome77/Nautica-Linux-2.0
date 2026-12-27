@@ -48,7 +48,7 @@ func documentKey(_ key:Int32,_ command:Bool) {
 }
 func documentScroll(_ step:Int) {offset=max(0,min(overflow,offset+step*64));dirty()}
 
-private func copyFile(_ source:String,_ name:String,pdf:Bool)->String? {
+private func copyFile(_ source:String,_ name:String,pdf:Bool,art:Bool=false)->String? {
     guard let fp=fopen(source,"r") else {return nil}
     defer {fclose(fp)}
     guard fseek(fp,0,SEEK_END)==0 else {return nil}
@@ -57,12 +57,22 @@ private func copyFile(_ source:String,_ name:String,pdf:Bool)->String? {
     rewind(fp)
     var bytes=[UInt8](repeating:0,count:n)
     guard fread(&bytes,1,n,fp)==n else {return nil}
-    let stem=String(name.dropLast(ending(name).count+1).prefix(40))
+    let suffix=art ? (bytes.starts(with:[0xff,0xd8,0xff]) ? "jpg":"png"):ending(name)
+    let base=art ? name:String(name.dropLast(suffix.count+1))
+    let stem=NativeVolume.valid(base) ? String(base.prefix(40)):"Picture"
     for i in 1...100 {
-        let path=(pdf ? "Documents/":"Pictures/")+stem+" Edited"+(i==1 ? "":" \(i)")+"."+ending(name)
+        let path=(pdf ? "Documents/":"Pictures/")+stem+" Edited"+(i==1 ? "":" \(i)")+"."+suffix
         if pdf ? volume.savePaper(bytes,at:path):volume.saveNew(bytes,at:path) {return path}
     }
     return nil
+}
+func editPictureCopy(_ index:Int,_ tool:PhotoTool) {
+    guard artwork.indices.contains(index),
+          let copy=copyFile("/run/desktop/art/"+String(index),artwork[index].title,pdf:false,art:true) else {
+        complain("Couldn’t make an editable copy in Pictures.");return
+    }
+    refreshNativeFiles()
+    previewFile(copy,tool:tool)
 }
 func editImage(_ key:String,_ tool:PhotoTool) {
     if isOtherFile(key) {

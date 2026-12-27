@@ -5,7 +5,10 @@ public struct MathTutor {
     public enum Status:String,Decodable {case math,clarify,unrelated}
     public struct Reply:Decodable {
         public let status:Status,note:String?,formulas:[String]?,x:[Double]?
-        public init(_ status:Status,_ note:String?=nil,formulas:[String]?=nil) {self.status=status;self.note=note;self.formulas=formulas;x=nil}
+        public let lesson:String?,inputs:[String]?
+        public init(_ status:Status,_ note:String?=nil,formulas:[String]?=nil,lesson:String?=nil,inputs:[String]?=nil) {
+            self.status=status;self.note=note;self.formulas=formulas;x=nil;self.lesson=lesson;self.inputs=inputs
+        }
         public static func read(_ text:String)->Reply? {
             guard let i=text.firstIndex(of:"{"),let j=text.lastIndex(of:"}"),i<j,
                   let r=try? JSONDecoder().decode(Reply.self,from:Data(text[i...j].utf8)) else {return nil}

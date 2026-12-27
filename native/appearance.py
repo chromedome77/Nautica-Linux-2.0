@@ -62,7 +62,7 @@ def appearance(home, assets, icon_preview=False, assistant=False):
     data=settings(home)
     args=[]
     rows=[]
-    user=pwd.getpwuid(os.getuid()).pw_name
+    user="Guest" if os.getenv("PACIFIC_TEST")=="1" else pwd.getpwuid(os.getuid()).pw_name
     def put(key,*values):
         rows.append("\t".join(label(x) for x in (key,*values)))
     put("name",user)

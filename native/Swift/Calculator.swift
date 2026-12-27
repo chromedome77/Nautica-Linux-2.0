@@ -86,7 +86,7 @@ private func resetResponse() {
 private func beginMode() {
     if mode==3 {selectedLine=0;tapeTop=0}
     focus=mode==3 ? "expression":"ask"
-    resetResponse();grabbed=nil
+    resetResponse();grabbed=nil;questionView=nil
 }
 private func ask() {
     let wish=question.text
@@ -104,6 +104,14 @@ private func ask() {
             return
         }
         answer=tutor.receive(r);answerProblem=r.status != .math
+        if mode==4,r.status == .math {
+            do {try showStudy(r.study(),wish)}
+            catch {
+                showStudy(.answer,wish)
+                answerProblem=true
+                answer="I couldn’t draw that problem. "+((error as? FormulaError)?.text ?? "Check the inputs.")+"\n"+answer
+            }
+        }
         if question.text==wish {question=TextBuffer()}
         if r.status != .unrelated && !tutor.paused {
             previous="Last question: "+String(wish.prefix(200))+"\nLast reply: "+String(answer.prefix(240))
@@ -123,21 +131,29 @@ private func ask() {
         settle()
     }
     if let r=tutor.local(wish,graph:graph,degrees:calc.degrees) {finish(r);return}
+    if mode==4,let r=tutor.studyQuestion(wish) {finish(r);return}
     var context=""
     if graph {
         context="Formulas now:\n"+known.joined(separator:"\n")+"\nShown now: x from \(Formula.text(view2.x-view2.reach,digits:4)) to \(Formula.text(view2.x+view2.reach,digits:4))"
     } else if mode==4 {
-        context=worksheet+"\n"+(work.map{($0.steps+[$0.result]).joined(separator:" ")} ?? studyError)
+        if let view=questionView {
+            context="Current question: "+String(view.title.prefix(200))+"\n"+view.formulas.joined(separator:"\n")
+        } else {
+            context=worksheet+"\n"+(work.map{($0.steps+[$0.result]).joined(separator:" ")} ?? studyError)
+        }
     } else if let line=tapeLine {context="Selected calculation: "+line.sum+" = "+line.result}
     if !previous.isEmpty {context+="\n"+previous}
+    if mode==4 && context.utf8.count>2400 {
+        context="Long worksheet omitted. Ask for any missing inputs."
+    }
     if answererID=="none" {
-        if mode==4,let w=work,["why","explain","show steps","explain this"].contains(wish.lowercased()) {
-            finish(.init(.math,w.steps.joined(separator:" ")));return
+        if mode==4,questionView==nil,let w=work,["why","explain","show steps","explain this"].contains(wish.lowercased()) {
+            finish(.init(.math,w.steps.joined(separator:" "),lesson:"current"));return
         }
         if tutor.paused {question=TextBuffer();dirty();return}
         finish(nil,"Choose a provider in Settings → Nautica AI for tutoring. Calculations and study examples run locally.");return
     }
-    let problem=askModel(context+"\nRequest: "+wish,task:graph ? "graph":"tutor") {text,error in
+    let problem=askModel(context+"\nRequest: "+wish,task:graph ? "graph":mode==4 ? "study":"tutor") {text,error in
         finish(error.isEmpty ? MathTutor.Reply.read(text):nil,error)
     }
     if problem.isEmpty {since=frame_time()} else {finish(nil,problem)}
@@ -162,15 +178,15 @@ private func scrollReply(_ step:Int) {replyTop=max(0,min(replyMax,replyTop+step)
     }
     return min(capacity,parts.count)*16
 }
-private func tutorPanel(_ b:Box) {
+private func tutorPanel(_ b:Box,reply:Box?=nil) {
     gpu.rect(b.child(0,0,b.w,1),stroke)
     let input=b.child(0,11,b.w-74,32)
     card(input,7,colors.pane.rgb,focus=="ask" ? tint:stroke)
     gpu.icon("assistant",input.x+17,input.cy,19)
-    let hint=answererOnline ? "Send your question, last exchange and current "+(mode==4 ? "example":"entry")+" online…":mode==4 ? "Ask about this example or another math topic…":"Ask about the selected result or another math topic…"
+    let hint=answererOnline ? "Send your question, last exchange and current "+(mode==4 ? "example":"entry")+" online…":mode==4 ? "Ask a question or enter an equation, e.g. solve 3x + 4 = 19…":"Ask about the selected result or another math topic…"
     editable("ask",input.child(33,3,input.w-40,26),hint)
     smallButton(b.child(b.w-65,11,65,32),answererOnline ? "Online":"Ask",enabled:since==0 && !question.chars.isEmpty,primary:focus=="ask",ask)
-    drawReply(b.child(2,51,b.w-4,b.h-53))
+    drawReply(reply ?? b.child(2,51,b.w-4,b.h-53))
 }
 
 
@@ -236,7 +252,7 @@ private func field()->TextBuffer? {buffer(focus)}
 private func changed() {
     if focus=="guess" {feedback="";dirty();return}
     if focus=="ask" {dirty();return}
-    if mode>=3 {tapeError="";if mode==4 {resetResponse()};dirty();return}
+    if mode>=3 {tapeError="";if mode==4 {sourceQuestion="";resetResponse()};dirty();return}
     if focus.hasPrefix("f") {resetResponse();settle()} else {keep();dirty()}
 }
 /// True when the key was for Calculator.
@@ -377,11 +393,16 @@ func calculatorLift() {if grabbed != nil {grabbed=nil;dirty()}}
 private var flatKey="",flatSketch=Sketch(),sceneKey="",scene=GraphView.Scene(),solidKey="",solidLabels=[Sketch.Label]()
 private func graph(_ b:Box) {
     canvas=b
+    button(b){focus="";grabbed=(pointerX,pointerY)}
+    let list=drawn(spatial ? 3:2)
+    let key=readKey+rows.map{$0.hidden ? "0":"1"}.joined()+"|\(rows.map{$0.color})"
+    renderGraph(b,list,spatial,spatial ? view3:view2,key)
+}
+private func renderGraph(_ b:Box,_ list:[(Plot,Int)],_ spatial:Bool,_ view:GraphView,_ key:String) {
     let paper=colors.pane.rgb,look=GraphColors(paper:paper,grid:dark ? 0x3a3b3f:0xe1e3e8,axis:dark ? 0x85878e:0x8b8d94,text:dark ? 0xaeb0b6:0x5f6167)
     gpu.rect(b,paper)
-    button(b){focus="";grabbed=(pointerX,pointerY)}
-    let list=drawn(spatial ? 3:2),w=Double(b.w),h=Double(b.h)
-    let what=readKey+rows.map{$0.hidden ? "0":"1"}.joined()+"|\(rows.map{$0.color})|\(b.w)|\(b.h)|\(dark)"
+    let w=Double(b.w),h=Double(b.h)
+    let what=key+"|\(b.w)|\(b.h)|\(dark)"
     gpu.clipped(b) {
         func labels(_ all:[Sketch.Label]) {
             for l in all {
@@ -390,24 +411,24 @@ private func graph(_ b:Box) {
             }
         }
         if spatial {
-            let place="\(view3.x)|\(view3.y)|\(view3.reach)"
-            if sceneKey != what+place {sceneKey=what+place;scene=view3.scene(list)}
+            let place="\(view.x)|\(view.y)|\(view.reach)"
+            if sceneKey != what+place {sceneKey=what+place;scene=view.scene(list)}
             // Still, it is drawn with four samples for each pixel. While it turns, one is enough.
-            let factor=grabbed != nil ? gpu.scale:gpu.scale*2,key=sceneKey+"\(view3.yaw)|\(view3.pitch)|\(factor)"
+            let factor=grabbed != nil ? gpu.scale:gpu.scale*2,key=sceneKey+"\(view.yaw)|\(view.pitch)|\(factor)"
             if key != solidKey || !gpu.hasPlot {
                 solidKey=key
-                let s=view3.seen(scene,w,h,look)
+                let s=view.seen(scene,w,h,look)
                 gpu.loadPlot(s.pixels(b.w,b.h,factor:factor,paper:paper),b.w*factor,b.h*factor);solidLabels=s.labels
             }
             gpu.plot(b);labels(solidLabels)
         } else {
-            let key=what+"\(view2)"
-            if key != flatKey {flatKey=key;flatSketch=view2.flat(list,w,h,look)}
+            let key=what+"\(view)"
+            if key != flatKey {flatKey=key;flatSketch=view.flat(list,w,h,look)}
             let ox=Double(b.x),oy=Double(b.y)
             for l in flatSketch.lines {
                 for (p,q) in zip(l.points,l.points.dropFirst()) {gpu.stroke(ox+p.x,oy+p.y,ox+q.x,oy+q.y,l.width,l.rgb)}
             }
-            labels(flatSketch.labels);trace(b,list)
+            labels(flatSketch.labels);if mode==2 {trace(b,list)}
         }
         if list.isEmpty {
             let wrong=rows.contains{!$0.text.chars.isEmpty}
@@ -614,7 +635,7 @@ private var values:[TextBuffer] {
 }
 private var tabOrder:[String] {
     if mode==3 {return ["expression","ask"]}
-    if mode==4 {return values.indices.map{"v\($0)"}+(practice && work?.value != nil ? ["guess"]:[])+["ask"]}
+    if mode==4 {return questionView != nil ? ["ask"]:values.indices.map{"v\($0)"}+(practice && work?.value != nil ? ["guess"]:[])+["ask"]}
     return ["ask"]+rows.indices.map{"f\($0)"}+["note"]
 }
 private var tapeLine:Calculator.Line? {calc.history.reversed().dropFirst(selectedLine).first}
@@ -677,7 +698,23 @@ private var worksheet:String {
     return lesson.rawValue+"   ·   "+rows.joined(separator:"   ·   ")
 }
 private var work:MathLesson.Work?,studyError="",workKey=""
+private var sourceQuestion=""
+private var questionView:(title:String,formulas:[String],plots:[Plot],view:GraphView)?
+private var beforeQuestion:(selection:MathLesson,inputs:[TextBuffer]?,source:String)?
+private func showStudy(_ target:MathTutor.Study,_ wish:String) {
+    switch target {
+    case .current:return
+    case .answer:questionView=(wish,[],[],GraphView())
+    case .graph(let formulas,let plots,let view):questionView=(wish,formulas,plots,view)
+    case .worksheet(let item,let fields):
+        beforeQuestion=(lesson,sheets[item],sourceQuestion)
+        lesson=item;sheets[item]=fields.map{TextBuffer($0)}
+        sourceQuestion=wish;questionView=nil;workKey=""
+    }
+    focus="ask";stepsTop=0;practice=false
+}
 private func selectLesson(_ item:MathLesson,reset:Bool=false) {
+    questionView=nil;sourceQuestion="";beforeQuestion=nil
     lesson=item
     if reset {sheets[item]=nil}
     workKey="";focus="ask";stepsTop=0;practice=false;resetResponse();dirty()
@@ -700,11 +737,34 @@ private func studyWindow(_ b:Box) {
             gpu.text(subject,b.x+16,y+12,12,muted,true)
             section=subject;y+=22
         }
-        let r=Box(b.x+8,y,side-16,h-1),active=lesson==item
+        let r=Box(b.x+8,y,side-16,h-1),active=questionView==nil && lesson==item
         let over=button(r){selectLesson(item)}
         if over || active {gpu.rect(r,tint,6,active ? 0.18:0.07)}
         gpu.text(item.rawValue,r.x+9,r.cy,13,ink,active)
         y+=h
+    }
+    if let view=questionView {
+        gpu.text("Your question",x,top+26,19,ink,true)
+        smallButton(Box(x+w-140,top+13,140,26),"Back to Worksheet"){questionView=nil;focus="ask";resetResponse();dirty()}
+        let lines=wrapped(view.title,w,14).prefix(3)
+        for (i,line) in lines.enumerated() {gpu.text(line,x,top+57+i*19,14,ink,limit:w)}
+        let start=top+57+lines.count*19,foot=b.bottom-57
+        var area=Box(x,start,w,foot-start-14)
+        if !view.plots.isEmpty {
+            let graph=area.child(0,0,w*3/5,area.h)
+            let list=view.plots.enumerated().map{($1,inks[$0])}
+            card(graph,10,colors.pane.rgb,stroke)
+            renderGraph(graph.inset(5),list,view.plots.contains{$0.dimension==3},view.view,"study|"+view.formulas.joined(separator:"\n"))
+            area=Box(graph.right+18,start,x+w-graph.right-18,graph.h)
+            for (i,f) in view.formulas.enumerated() {
+                gpu.dot(Double(area.x+5),Double(area.y+9),4,inks[i])
+                gpu.text(f,area.x+18,area.y+9,13,ink,true,limit:area.w-18)
+                area.y+=20;area.h-=20
+            }
+            area.y+=10;area.h-=10
+        }
+        tutorPanel(Box(x,foot,w,50),reply:area)
+        return
     }
     let key=worksheet
     if key != workKey {
@@ -714,9 +774,15 @@ private func studyWindow(_ b:Box) {
     }
     let info=lesson.lesson
     gpu.text(lesson.rawValue,x,top+26,19,ink,true)
+    if let old=beforeQuestion {
+        let right=x+w-(work?.value != nil ? 316:200)
+        smallButton(Box(right-65,top+13,65,26),"Undo"){
+            sheets[lesson]=old.inputs;selectLesson(old.selection);sourceQuestion=old.source
+        }
+    }
     if work?.value != nil {
         smallButton(Box(x+w-306,top+13,106,26),practice ? "Show Steps":"Practice") {
-            practice.toggle();focus=practice ? "guess":"ask";feedback="";guess=TextBuffer();dirty()
+            revision+=1;practice.toggle();focus=practice ? "guess":"ask";feedback="";guess=TextBuffer();dirty()
         }
     }
     smallButton(Box(x+w-190,top+13,75,26),"Reset"){selectLesson(lesson,reset:true)}
@@ -724,7 +790,7 @@ private func studyWindow(_ b:Box) {
         guard let v=work else {return}
         calc.record(worksheet,v.result,number:v.value);tapeTop=0;selectedLine=0;setMode(3)
     }
-    gpu.text(info.question,x,top+53,13,muted,limit:w)
+    gpu.text(sourceQuestion.isEmpty ? info.question:sourceQuestion,x,top+53,13,muted,limit:w)
     let count=info.inputs.count
     var left=x
     for (i,input) in info.inputs.enumerated() {

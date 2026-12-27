@@ -5,7 +5,7 @@ import Glibc
 /// The host opens, calculates and saves. This view keeps the recipe, and shows the newest picture that has arrived.
 private var state=PreviewState(),recipe=PhotoRecipe(),steps=PhotoHistory()
 private var outbox=[String](),waiting=0.0,running=false,answered = -1
-enum PhotoTool {case edit,rotate}
+enum PhotoTool {case edit,crop,rotate}
 private var nextTool:(name:String,tool:PhotoTool,after:Int)?
 private var editing=false,flight:(from:Box,to:Box,since:Double)?,turnSaves=0.0
 private var tab="adjust",panelOffset=0,sideLimit=0
@@ -83,7 +83,7 @@ func receivePreview() {
     if let intent=nextTool,next.generation>intent.after,next.phase=="ready" || next.phase=="failed" {
         nextTool=nil
         if ready,next.name==intent.name {
-            if !editing {edit()}
+            setTab(intent.tool == .crop ? "crop":"adjust")
             // A Quick Look rotation is an undoable edit, never an automatic write.
             if intent.tool == .rotate {turn(-1)}
         }

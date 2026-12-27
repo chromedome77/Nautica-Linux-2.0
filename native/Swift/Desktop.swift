@@ -157,26 +157,6 @@ func launchpad() {
         gpu.text(label,x,y+56,13,0xffffff,center:true)
     }
 }
-func spotlight() {
-    let results=query.isEmpty ? []:Array(matches.prefix(8))
-    let w=min(640,width-60)
-    let b=Box((width-w)/2,height/5,w,54+results.count*Metric.resultHeight+(results.isEmpty ? 0:8))
-    shadow(b,14)
-    gpu.frost(b,14); gpu.rect(b,dark ? 0x17171c:0xfafafb,14,0.92); rim(b,14)
-    button(b){}
-    textAreas.append((b.child(0,0,b.w,52),"","spotlight"))
-    symbol("search",b.x+21,b.y+26,17)
-    gpu.text(query.isEmpty ? "Search or ask a question":gpu.fittedEnd(query,b.w-56,21),b.x+34,b.y+26,21,query.isEmpty ? muted:ink)
-    for (i,a) in results.enumerated() {
-        let row=Box(b.x+9,b.y+53+i*Metric.resultHeight,b.w-18,Metric.resultHeight)
-        let selected=max(0,cursor)==i
-        let over=button(row){select(a)}
-        if selected || over { gpu.rect(row,selected ? tint:hover,6) }
-        gpu.icon(a.icon,row.x+23,row.cy,28)
-        gpu.text(gpu.fitted(a.name,row.w-156,13),row.x+48,row.cy,13,selected ? 0xffffff:ink)
-        gpu.text(a.id.hasPrefix("ask:") ? "AI":a.id.hasPrefix("settings:") ? "Setting":a.id.hasPrefix("match:snapshot:") ? "Hybrid copy":a.id.hasPrefix("match:") ? "Document":a.id.hasPrefix("answer:") ? "Calculator":isException(a.id) ? outsideKind(a.id):"Application",row.x+row.w-92,row.cy,13,selected ? 0xffffff:muted)
-    }
-}
 func drawOverlay() {
     let current=overlay
     hits.removeAll(keepingCapacity:true)

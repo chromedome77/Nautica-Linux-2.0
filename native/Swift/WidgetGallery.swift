@@ -16,7 +16,7 @@ func widgetDetail(_ w:Widget)->(String,String,String) {
     case .mirror:return ("No external displays available","Mirroring is managed by the host.","Display Settings…")
     case .vpn:return ("VPN & Filters","Review host VPN connections.","VPN Settings…")
     case .wifi:return ("Wi-Fi","View known networks and connection details.","Wi-Fi Settings…")
-    case .bluetooth:return ("Bluetooth","See your devices and connect them.","Bluetooth Settings…")
+    case .bluetooth:return ("Bluetooth",bluetoothSummary,"Bluetooth Settings…")
     case .recognition:return ("Music recognition unavailable","No Shazam service is connected.","Sound Settings…")
     default:return ("Unavailable in this session","Hardware controls are managed by the host.",w == .keyboard ? "Keyboard Settings…":w == .bluetooth ? "Bluetooth Settings…":w == .wifi ? "Wi-Fi Settings…":"Sound Settings…")
     }

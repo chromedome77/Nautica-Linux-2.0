@@ -20,6 +20,14 @@ Python services handle session setup, the registry and permission checks outside
 
 Open Applications from the Dock. Ctrl+Space opens Search, and the command key also works when the host passes it through. Search finds approved Native entries, text documents and simple calculations. Selecting a calculation opens Calculator and copies its value to the clipboard. Type a name and press Return to open it. Ctrl+W closes the current view and Escape backs out.
 
+**Spotlight** opens with Command+Space or Ctrl+Space. Click a category or press Command+1 for Applications, Command+2 for Files, Command+3 for Actions or Command+4 for Clipboard. Use Left and Right to change category and Up and Down to choose a result. Return on a clipboard entry copies it again. Backspace on an empty category returns to All. Files searches the local index, and clipboard history stays out of All.
+
+**Pictures** has three editing icons. Select a picture, then choose Adjust, Crop or Rotate Left. Each opens an editable copy in Preview under Pictures, keeping the wallpaper source intact. Right-click a picture to see the names. Rotate starts an undoable edit. Choose Save in Preview to keep changes.
+
+**Bluetooth** starts a 30-second scan when you open the pane with a powered adapter. Put accessories into pairing mode. Look under Nearby Devices and use Pair. My Devices shows saved connections, connection status and battery percentage when reported. Stop ends this desktop’s discovery session. Scan Again starts a new one. Leaving Bluetooth releases the scan. Control Center checks status without starting discovery.
+
+The host needs BlueZ and python-dbus. Pairing uses the host’s Bluetooth agent for authentication. If a device needs a PIN or confirmation and no agent is available, pairing can fail. Pairing does not automatically grant permanent trust. A private test desktop uses sample accessories only.
+
 ## Pending work
 
 Open **Nautica AI → File → Pending Work** or run `pacific-native work` on the host. [Review open fixes, audit findings and handoffs](AI.md#pending-work) without starting an AI request.
@@ -43,6 +51,7 @@ With the Pacific window server, use ⌘M to minimize, Alt-F10 to zoom or restore
 Open **System Settings → General → Applications** to change a Linux application's access. This includes launchers from Hybrid and Pacific apps that still depend on Hybrid. Finder, Open With, default handlers and links from Terminal use the same host launch policy. The old exception preference files are ignored.
 
 * **Isolated** is the default. Each app receives a private, persistent home, a nested display and a separate bus. It runs offline with software rendering and can read a selected file or the contents of a selected folder. It can keep copies. Private homes stay under the Native state directory in `app-homes`. A launch failure never grants more access.
+* The installed Chromium and Pacific Browser executables can create nested user namespaces for their renderer sandboxes. In Isolated and Network modes they use software rendering. Links open offline unless you grant the selected browser network access above. Pacific Browser needs the software paint support in 3.0-6.3 or later.
 * **Network** adds access to the network, including the LAN. It reuses that app’s private data, including earlier copies. The network policy restricts TCP connections to ports already listening on the host when the app starts. It does not filter every protocol or destination.
 * **Account** allows normal host access, including personal files, services, devices, helpers and network. Only grant it to apps and publishers you trust. An X11 wrapper alone provides no file protection. Compatibility features such as hardware acceleration, sign-in, access to the account’s keychain and existing profiles can require this setting.
 * Changes apply to future starts. Quit all copies first. Grants end at logout and are tied to the launcher command and file metadata. They do not authenticate publishers or verify an entire application. The signed-in account, installed system and host broker remain trusted. Terminal, GNOME, actions such as Email to Me and the separate Hybrid session have their own access. Windows, .pax extensions and Isolated Bash have separate policies.

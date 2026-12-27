@@ -353,7 +353,8 @@ private var windowMenus:[String:()->[MenuItem]] {[
     "mathMenu":calculatorContext,
     "pictureMenu":{
         guard let i=pickedPhoto,artwork.indices.contains(i) else {return []}
-        return [MenuItem("Quick Look"){quickLook("photo:\(i)")},MenuItem("Set as Wallpaper"){choosePaper(i)},.divider,MenuItem("Copy Name"){pasteboard=artwork[i].title}]
+        let edits=pictureEdits.map{edit in MenuItem(edit.label){editPictureCopy(i,edit.tool)}}
+        return [MenuItem("Quick Look"){quickLook("photo:\(i)")},MenuItem("Set as Wallpaper"){choosePaper(i)},.divider]+edits+[.divider,MenuItem("Copy Name"){pasteboard=artwork[i].title}]
     },
     "previewMenu":previewContextMenu
 ]}

@@ -130,6 +130,7 @@ struct ListGroup {
     }
 }
 private func networkGroups(_ data:NetworkReport?)->[ListGroup] {
+    if pane=="bluetooth" {return bluetoothGroups()}
     if pane=="wifi" {return wifiGroups(data)}
     let items=data?.services ?? []
     if pane=="vpn" {
@@ -185,7 +186,8 @@ private func networkGroups(_ data:NetworkReport?)->[ListGroup] {
 }
 func networkPane(_ b:Box) {
     let groups=networkGroups(network).filter{!$0.entries.isEmpty}
-    var required=pane=="wifi" ? 0:44
+    let hasTools=pane != "wifi" && pane != "bluetooth"
+    var required=hasTools ? 44:0
     for group in groups {
         required+=group.entries.reduce(0){$0+$1.0}+(group.name.isEmpty ? 11:56)
     }
@@ -195,9 +197,9 @@ func networkPane(_ b:Box) {
     gpu.clipped(b) {
         var y=b.y-offset
         let status=networkBusy ? "Checking NetworkManager…":!networkFault.isEmpty ? networkFault:network?.message ?? ""
-        let first=pane != "wifi" && extra>0 && !status.isEmpty
+        let first=hasTools && extra>0 && !status.isEmpty
         func tools(_ top:Int) {
-            if pane=="wifi" {return}
+            if !hasTools {return}
             gpu.text(gpu.fitted(status,b.w-106,12),b.x+7,top+16,12,muted)
             smallButton(Box(b.right-85,top+3,85,26),"Refresh",enabled:!networkBusy){request()}
         }

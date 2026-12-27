@@ -122,7 +122,7 @@ func preferences(_ b:Box) {
     if pane=="wallpaper" {gallery(right);return}
     if pane=="traffic" {trafficPanel(right);return}
     if pane=="firewall" {firewallPane(right);return}
-    if ["network","wifi","vpn"].contains(pane) {networkPane(right);return}
+    if ["network","wifi","vpn","bluetooth"].contains(pane) {networkPane(right);return}
     if pane=="extensions" && extensionDetails(right) {return}
     extraPane(right,label)
 }

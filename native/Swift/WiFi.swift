@@ -33,7 +33,7 @@ private func fan(_ point:AccessPoint?)->String {
     guard let arcs=point?.arcs else {return "wifi-0"}
     return arcs==3 ? "wifi":"wifi-\(arcs)"
 }
-private func spinner(_ x:Int,_ y:Int,_ size:Int=16) {
+func spinner(_ x:Int,_ y:Int,_ size:Int=16) {
     symbol("spinner-\(Int(frame_time()*10)%8)",x,y,size,ink)
     networkWake(0.1)
 }

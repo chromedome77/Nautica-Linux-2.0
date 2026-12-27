@@ -70,31 +70,7 @@ var matches:[App] {
     guard overlay=="spotlight" else {
         return query.isEmpty ? base.filter{!opensOutside($0.id)}+[App("match:group:"+outsideFolder,"Non-Native Apps","folder")]:base
     }
-    if query.isEmpty {return []}
-    if query.hasPrefix(":s ") {
-        let destination=query.dropFirst(3).lowercased()
-        return panes.filter{$0.count>=3 && ($0[0]==destination || $0[1].lowercased()==destination)}.map{App("settings:"+$0[0],$0[1],"settings")}
-    }
-    var items=[App]()
-    if let number=Arithmetic.evaluate(query) {
-        var value=String(number)
-        if value.hasSuffix(".0") {value.removeLast(2)}
-        items.append(App("answer:"+value,value,"math"))
-    }
-    items+=base
-    let needle=query.lowercased()
-    if needle=="about pacific os" {items.append(app("about"))}
-    if needle.count>=2 {
-        for result in settingsSearch.matches(needle) {
-            items.append(App("settings:"+result.row[0],result.row[1],"settings"))
-        }
-    }
-    for key in recentKeys where items.count<8 && itemTitle(key).lowercased().contains(needle) {
-        items.append(App("match:"+key,itemTitle(key),"file"))
-    }
-    // Nautica AI is always one of the results, so that every question can be asked from here.
-    let question=App("ask:"+query,"Ask Nautica AI: “"+query+"”","assistant")
-    return asksSomething(query) ? [question]+items.prefix(7):Array(items.prefix(7))+[question]
+    return spotlightResults(base)
 }
 func results()->[App] {
     // A name that starts with what was typed comes first, then one that contains it, then the keywords of the launcher.
@@ -226,6 +202,7 @@ func clearInput() { query=""; cursor = -1; focusField=""; scroll=0; maxScroll=0;
 func popup(_ name:String,_ x:Int=8,_ y:Int=30) {
     resetMenu()
     overlay=overlay==name ? "" : name
+    if name=="spotlight" {spotlightScope(0)}
     monthDelta=0; menuX=x; menuY=y
     if name=="spotlight" || name=="launcher" {clearInput()}
     dirty()
@@ -315,6 +292,7 @@ func closePage(_ id:String,_ minimize:Bool=false) {
 }
 func select(_ item:App) {
     overlay="";frontChosen()
+    if performSpotlightItem(item.id) {return}
     if item.id.hasPrefix("settings:") {settingsPage(String(item.id.dropFirst(9)));return}
     if item.id.hasPrefix("ask:") {askAI(String(item.id.dropFirst(4)));return}
     if item.id.hasPrefix("match:") {enterFolder(String(item.id.dropFirst(6)));return}
@@ -365,6 +343,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if overlay=="networkSheet" {networkKey(a,b,false);return}
     if overlay=="server" {serverKey(a,b,false);return}
     if overlay=="clipboard" {clipboardKey(a);return}
+    if overlay=="spotlight" && spotlightKey(a) {return}
     if asking && overlay.isEmpty {questionKey(a,b);return}
     if overlay=="iconLibrary" {iconLibraryKey(a,b);return}
     if overlay=="quick" {
@@ -448,7 +427,10 @@ func keyPress(_ a:Int32,_ b:Int32) {
     switch a {
     case 0xff08: if !query.isEmpty { query.removeLast() }
     case 0xff0d:
-        if search && !matches.isEmpty { select(matches[max(0,min(matches.count-1,cursor))]) }
+        if search {
+            let choices=matches
+            if !choices.isEmpty {select(choices[min(choices.count-1,max(0,cursor))])}
+        }
         else if focusField=="wallpapers", let item=galleryItems.first { choosePaper(item) }
         return
     case 0xff51,0xff52,0xff53,0xff54,0xff09:
@@ -536,6 +518,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
             hit.action(); holdBack(hit.window,order); dirty()
         } else if alerting || pending != nil {beep()}
     case 3:
+        if overlay=="spotlight" {moveSpotlight(a>0 ? 2:-2);return}
         if overlay=="barEditor" {scrollBarEditor(a>0 ? 2:-2);return}
         if scrollMenu(a>0 ? 1:-1) {return}
         if scrollWifi(a>0 ? 1:-1) {return}
@@ -581,6 +564,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if asking && overlay.isEmpty && !questionPasses(a) {questionKey(a,b,command:true);return}
         guard pending==nil else { return }
         if renameKey(a,b,true) {return}
+        if overlay=="spotlight" && (48...52).contains(a) {spotlightScope(Int(a-48));return}
         if appShortcut(a) {return}
         if frontID=="files" && overlay.isEmpty && finderCommand(a) {return}
         if page=="settings",a==102,overlay.isEmpty {findSettings();return}
@@ -605,6 +589,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 14:receiveHardware();dirty()
     case 15:receivePatchReview();receivePatchLog();dirty()
     case 41:receiveTraffic();dirty()
+    case 42:receiveBluetooth();dirty()
     case 40:receiveDocument()
     case 39:receiveGitHub();dirty()
     case 38:receiveInsight();dirty()
@@ -661,7 +646,7 @@ func draw() {
 private func drawDesktop() {
     // The window went away by itself, for example because the program in it ended.
     for id in questions.keys where !id.isEmpty && !stack.contains(id) && !stashed.contains(id) {questions[id]=nil}
-    activityTick();gitTick();applicationTick();assistantTick();insightTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick();networkTick();trafficTick();arrivalTick()
+    activityTick();gitTick();applicationTick();assistantTick();insightTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick();networkTick();bluetoothTick();trafficTick();arrivalTick()
     documentTick();readConditions()
     collectStickies();keepDrafts()
     let previous=gpu.wallpaperID

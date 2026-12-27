@@ -13,8 +13,10 @@ func toggleSide(_ id:String) {
 }
 
 func titleShadow(_ b:Box,_ radius:Int,active:Bool=true) {
-    if compactFrames {gpu.rect(b.inset(-32).offset(0,7),0,radius,active ? 0.35:0.16,-4)}
-    else {shadow(b,radius)}
+    // Padding, blur width and vertical offset are logical points, scaled with the window.
+    let pad=active ? 40:24
+    let opacity:Float=active ? (dark ? 0.34:0.24):(dark ? 0.18:0.12)
+    gpu.rect(b.inset(-pad),0,radius,opacity,-5,V(Float(pad),Float(pad),active ? 11:6,active ? 8:3))
 }
 
 func windowControlsFor(_ id:String,option:Bool)->[FrameAction?] {

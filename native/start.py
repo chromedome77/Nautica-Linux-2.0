@@ -49,7 +49,7 @@ def main():
     import firewall_service
     import network_service
     import system_service
-    import hardware_service, recorder_service
+    import hardware_service, recorder_service, bluetooth_service
     import document_service, assistant_service, app_service, processes, media_service, camera_service, photo_service, sound_service, lock_service, front_service, clipboard_service, knowledge_service, windows_service, pax_service, variants_service, pilot_service
     from knowledge import Store
     from settings_channel import channel
@@ -86,6 +86,7 @@ def main():
             ("pilot",pilot_service.Controller()),
             ("system",system_service.Controller()),
             ("hardware",hardware_service.Controller()),
+            ("bluetooth",bluetooth_service.Controller()),
             ("firewall",firewall_service.Controller()),
             ("network",network_service.controller()),
         ):

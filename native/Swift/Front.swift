@@ -55,7 +55,7 @@ func receiveFront() {
     }
     guard row[0]=="spotlight" else {return}
     // One that was left open behind an app is shown again. In front of everything, the key closes it.
-    if row[1]=="app" && overlay=="spotlight" {clearInput();dirty()} else {onInput(5,32,0)}
+    if row[1]=="app" && overlay=="spotlight" {clearInput();spotlightScope(0)} else {onInput(5,32,0)}
     summoned=overlay=="spotlight"
 }
 /// Something was chosen, so Native or the chosen app stays in front.

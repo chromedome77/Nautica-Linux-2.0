@@ -7,7 +7,7 @@ struct Device {
     let id,kind,title:String
     let active:Bool,level:Int,muted:Bool
 }
-private let hostPages=["privacy","games","users","update","energy","language","datetime","bluetooth","sound"]
+private let hostPages=["privacy","games","users","update","energy","language","datetime","sound"]
 /// What the host last said about one section. Each keeps its own, because the Sound menu opens above other pages.
 private struct HostAnswer {
     var status="Checking…",devices=[Device](),values=[(String,String)]()
@@ -206,7 +206,7 @@ func hostSections()->[PrefSection] {
     guard let shown=answers[pane] else {return [("",[readout("Checking…","")])]}
     let hardwareStatus=shown.status,devices=shown.devices,values=shown.values
     var groups=[PrefSection]()
-    let label=hardwareStatus.isEmpty ? ["privacy":"Account protection","update":"Local package information","games":"Gaming software","users":"Local accounts","energy":"Power profiles","sound":"Audio devices","bluetooth":"Bluetooth devices","language":"Host format","datetime":"System clock"][pane] ?? "Devices":hardwareStatus
+    let label=hardwareStatus.isEmpty ? ["privacy":"Account protection","update":"Local package information","games":"Gaming software","users":"Local accounts","energy":"Power profiles","sound":"Audio devices","language":"Host format","datetime":"System clock"][pane] ?? "Devices":hardwareStatus
     groups.append(("",[prefAction(label,"Refresh",enabled:!inFlight){requestDevices()}]))
     if !values.isEmpty {groups.append(("",values.map{readout($0.0,$0.1)}))}
     if (inFlight && pane != "sound") || !hardwareStatus.isEmpty {return groups}
@@ -238,12 +238,6 @@ func hostSections()->[PrefSection] {
             }
             groups.append((title,rows.isEmpty ? [readout("No device available","")]:rows))
         }
-    } else if pane=="bluetooth" {
-        let radios=devices.filter{$0.kind=="adapter"},paired=devices.filter{$0.kind=="paired"}
-        if radios.isEmpty {groups.append(("",[readout("No Bluetooth adapter detected","")]))}
-        else {groups.append(("",radios.map{d in prefSwitch(d.title,d.active){requestDevices(d,"toggle")}}))}
-        let rows=paired.map{d in prefAction(d.title,d.active ? "Disconnect":"Connect"){requestDevices(d,"toggle")}}
-        groups.append(("My Devices",rows.isEmpty ? [readout("No paired devices","")]:rows))
     } else if pane=="energy" && !devices.isEmpty {
         groups.append(("",devices.map{d in prefAction(d.title,d.active ? "Selected":"Use",enabled:!d.active){requestDevices(d,"select")}}))
     }

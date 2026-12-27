@@ -52,6 +52,33 @@ class Exceptions(unittest.TestCase):
         self.assertEqual(self.controller.grants.mode("mpv","changed"),"isolated")
         self.assertEqual(self.controller.grants.mode("mpv",stamp),"isolated")
 
+    def test_browser_renderers_can_nest_only_for_installed_programs(self):
+        import json,socket
+        c=self.controller
+        url="https://example.invalid/test?q=1&more=2"
+        for program in ("/usr/bin/chromium","/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser","/usr/bin/true"):
+            item=dict(id="chromium",name="Browser",argv=[program],folder=str(self.root))
+            with patch.object(c,"catalogue",return_value=item),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
+                c.next_launch=0
+                self.assertEqual(c.link(url),"refresh")
+                outer,_,folder=spawn.call_args.args
+                self.assertIn("/usr/bin/swaybg",outer[outer.index("-s")+1])
+                config=service.app_sandbox.ET.parse(folder/"rc.xml")
+                rule=config.find('windowRules/windowRule[@type="normal"][@matchOnce="true"]')
+                self.assertEqual(rule.find("action").get("name"),"Maximize")
+                plan=json.loads((folder/"plan.json").read_text())
+                with socket.socket(socket.AF_UNIX) as sock:
+                    sock.bind(str(folder/"wayland-0"))
+                    cmd=service.app_sandbox.command(folder,plan,"wayland-0","")
+                self.assertEqual(cmd[-1],url)
+                self.assertIn("--unshare-all",cmd)
+                self.assertIn("--unshare-user",cmd)
+                self.assertNotIn("--share-net",cmd)
+                self.assertNotIn("--no-sandbox",cmd)
+                self.assertEqual("--disable-userns" in cmd,program=="/usr/bin/true")
+                self.assertEqual("--disable-gpu" in cmd,program=="/usr/bin/chromium")
+                self.assertEqual("PACIFICWEB_SWITCHES" in cmd,"pacific-browser" in program)
+
     def test_file_uses_actual_handler_and_one_readonly_selection(self):
         import json
         c=self.controller

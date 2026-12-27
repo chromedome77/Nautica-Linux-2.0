@@ -43,7 +43,7 @@ func windowHeader(_ id:String)->WindowHeader {
     case "player":return playerHeader()
     case "pictures":
         let title=album.isEmpty ? "Pictures":album
-        return WindowHeader(title:title,tools:[side],action:pickedPhoto.map{idx in ("Set as Wallpaper",{choosePaper(idx)})})
+        return WindowHeader(title:title,tools:[side]+pictureTools(),action:pickedPhoto.map{idx in ("Set as Wallpaper",{choosePaper(idx)})})
     case "stickies":return WindowHeader(title:name,tools:[TitleTool("pk-down","Collapse"){_ in stickies[id]?.collapse()}])
     default:return WindowHeader(title:name)
     }

@@ -4,6 +4,14 @@ Open **Calculator → Study** (⌘5). Choose a topic on the left. Each example s
 
 Try **Practice** to hide the steps on a single-number problem. Type a number or an expression, then press Return to check it. For example, `9/3` and `3` give the same answer. Use **Show Steps** to compare methods. Practice checks the value within 0.1% or a small absolute tolerance near zero. Enter the number without units.
 
+## Start with a question
+
+You can type a problem from any worksheet. Try `solve 3x + 4 = 19`, `x^2 - 4 = 0`, `derivative of x^2 at x=3` or `integrate x^2 from 0 to 2`. Study selects the topic, fills the fields and computes the steps and plot locally. Signed area uses a trapezoid estimate. **Undo** restores the previous worksheet after an automatic change.
+
+Try `graph y=sin(x)` for a separate graph inside Study. **Back to Worksheet** returns to the last example. Your Graph tab keeps its own formulas. A question with no useful plot gets the space to itself.
+
+With a tutor selected, try “A ball leaves level ground at 30 m/s and 45°. How far does it go without drag?” Then ask “What if the angle is 60°?” Both axes use the same distance scale so you can see the steeper launch. Check the filled values against your question. Calculator validates and solves the inputs, but a tutor can misinterpret the problem.
+
 ## Experiments to try
 
 | Example | Try this | What to look for |

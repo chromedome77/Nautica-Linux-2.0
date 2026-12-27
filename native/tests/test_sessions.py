@@ -75,7 +75,8 @@ class Sessions(TestCase):
             (folder/'settings.json').write_text(json.dumps({
                 'dock_size':44,'dock':['firefox','fake.desktop','local.pacific.Finder','pacific:apps','local.pacific.Calculator','local.pacific.Finder'],'bar_background':False,
                 'wallpaper':'/etc/passwd','bar_hidden':[]}))
-            args=appearance(home,ROOT/'assets')
+            with patch.dict(os.environ,PACIFIC_TEST='1'):
+                args=appearance(home,ROOT/'assets')
             fd=int(args[-2])
             try:
                 data=os.read(fd,65536).decode()
@@ -83,6 +84,7 @@ class Sessions(TestCase):
                 os.close(fd)
                 for i,arg in enumerate(args):
                     if arg=="--ro-bind-fd": os.close(int(args[i+1]))
+            self.assertIn("name\tGuest\n",data)
             self.assertIn("dock_size\t44",data)
             self.assertIn("bar_background\t0",data)
             self.assertIn("pins\tfiles\tlauncher\tmath\n",data)

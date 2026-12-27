@@ -1,10 +1,83 @@
 # Nautica OS Native
 
-**Work in progress.** We're building a Swift-first desktop for Arch Linux. We hope to publish updates frequently. Source changes can arrive before packaged releases.
+**My personal desktop for Arch Linux, built with Pacific UI and Swift.**
 
-![How applications, Finder, Native, Hybrid and Setup fit together](docs/nautica-os.svg)
+I wanted a desktop where I could change both the window manager and the tools I use every day. I describe how I want an interaction to feel, use ChatGPT and Claude to turn that idea into code, then try it on a private test desktop. Calculator is a good example. Ask about a curve and the worksheet, steps and plot should all follow the question.
 
-[Desktop and package versions](https://github.com/chromedome77/nautica-os) · [Native](https://github.com/chromedome77/nautica-os-native) · [Setup](https://github.com/chromedome77/nautica-os-setup)
+**This is a proof of concept.** My goal is to use it every day. I’m sharing the design, experiments and rough edges along the way. I wouldn’t recommend replacing a daily desktop with it. Keep a working login and a recovery path if you try it.
+
+[![Nautica OS with Pictures and Calculator on an Arch Linux test desktop](docs/showcase/desktop.png)](docs/showcase/motion.mp4)
+
+[Watch the desktop](docs/showcase/motion.mp4) · [See the measurements](#measured-response) · [Explore the framework](#inside-pacific-ui) · [Desktop and packages](https://github.com/chromedome77/nautica-os) · [Setup](https://github.com/chromedome77/nautica-os-setup)
+
+## A tour of my test desktop
+
+Select a picture for the full screenshot or follow a video link to play or download the silent MP4. I recorded these at normal speed on disposable Wayland desktops. The captures use sample data.
+
+| [Window themes](docs/showcase/themes.mp4) | [Firewall controls](docs/showcase/firewall.mp4) |
+| --- | --- |
+| [![Appearance with an Acrylic frame and live window preview](docs/showcase/themes.png)](docs/showcase/themes.png) | [![Dark firewall panel showing sample services and ports](docs/showcase/firewall.png)](docs/showcase/firewall.png) |
+| Change the frame color and controls, then inspect the [menu bar](docs/showcase/menu-bar.png). | Switch between runtime and saved rules. Review adding a port and removing a rule. The demo uses simulated firewalld state and cancels both changes. |
+| **[Study and 3D graphs](docs/showcase/graphs.mp4)** | **[Spotlight and moving windows](docs/showcase/motion.mp4)** |
+| [![A blue surface plotted from a trigonometric function](docs/showcase/graph.png)](docs/showcase/graph.png) | [![Spotlight open over Pictures with the Applications category selected](docs/showcase/spotlight.png)](docs/showcase/spotlight.png) |
+| Go from [quadratic roots](docs/showcase/roots.png) to a [tangent](docs/showcase/tangent.png), then [plot a function](docs/showcase/study.png) and turn the surface. | Launch Pictures, filter Spotlight to Applications, open Calculator, drag it in front and minimize it. |
+
+| **[Bluetooth discovery](docs/showcase/bluetooth.mp4)** | **[Editing in Pictures](docs/showcase/pictures.mp4)** |
+| --- | --- |
+| [![A saved keyboard and a nearby headset during a simulated discovery scan](docs/showcase/bluetooth.png)](docs/showcase/bluetooth.png) | [![Preview showing image adjustment controls and a tone curve](docs/showcase/preview.png)](docs/showcase/preview.png) |
+| Stop a scan, start another and pair sample headphones. This tests the interface with a simulated adapter. | Open the [gallery](docs/showcase/pictures.png), select a wallpaper and adjust or [crop a copy](docs/showcase/crop.png). |
+
+## Why build another window manager?
+
+I like having one menu bar, a Dock, Finder and a consistent set of controls across my tools. [GNOME’s Activities overview](https://help.gnome.org/gnome-help/shell-introduction.html) brings windows, search and workspaces together, with [Mutter](https://mutter.gnome.org/) managing windows. [KDE Plasma](https://kde.org/plasma-desktop/) lets you assemble panels and widgets and [script KWin](https://develop.kde.org/docs/plasma/kwin/). My experiment goes deeper into a smaller set of apps. I can edit the way every built-in window draws, how the file picker grants access and what a graph does with a question in the same project.
+
+| Design choice | What I get | What I give up |
+| --- | --- | --- |
+| One Swift renderer for the shell and built-in apps | Shared type, menus, shortcuts, shadows and window controls | A crash or a slow draw can affect several tools at once. |
+| [Patched labwc](native/windowserver/README.md) on Wayland | A Linux window can sit between two windows from the same Swift surface. | Maintaining compositor patches takes work. Apps with their own title bars can still look different. |
+| Spotlight and a shared menu bar | Applications, Files, Actions and Clipboard are a shortcut away. | File results cover the desktop’s indexed items. Linux app menus and shortcuts vary. |
+| Linux apps start isolated | Separate app data, offline by default, explicit file selection | Software rendering costs CPU. Web links need Network access. Account mode, Terminal and the separate GNOME session have broader access. |
+| Built-in Study, Preview and Settings | A question can redraw a plot. An album photo can open in Preview as an editable copy. | Local math recognition covers selected forms. More open-ended questions can require an AI provider. Photo edits use extra storage. |
+| A personal Arch setup | I can test small changes to the whole experience quickly. | Packaging, graphics drivers, assistive technology and third-party app compatibility need more testing. |
+
+### What I’m still testing
+
+- Repeat launch, sleep, resume, scaling and display changes on physical machines. Check intermittent blank frames during test desktop transitions.
+- Check real link handoff after login from several apps. Isolated Pacific Browser also needs the software rendering update in 3.0-6.3. Older builds can display a blank page.
+- Verify Bluetooth pairing with a physical accessory and a PIN prompt, then reconnect after sleep and a fresh login. Test firewall changes on a dedicated machine with administrator approval and a recovery path. Reviewing a sample rule only exercises the UI.
+- Expand keyboard and accessibility coverage and verify how the shell recovers when a built-in tool fails. Treat app isolation as experimental.
+
+## Measured response
+
+I ran three fresh Native 0.4.0-63 sessions on a 1280 × 840 headless Wayland output at 60 Hz and 1× scaling, using software rendering. Each run switched between two Settings rows ten times and between two Study lessons ten times. The test read back the selected row after each click. No screen recorder was running.
+
+| From pointer press to frame submission | Clicks | Median | 95th percentile | Slowest |
+| --- | ---: | ---: | ---: | ---: |
+| Settings | 30 | 7.86 ms | 12.77 ms | 14.32 ms |
+| Calculator Study | 30 | 10.92 ms | 13.26 ms | 15.59 ms |
+
+Time from launching the isolated Swift process to its first submitted frame was 794 ms, 773 ms, 891 ms across the three runs. This launch test omits the full login and host services.
+
+The [timer](native/Swift/Bridge.c) starts in the input handler and stops when the next `eglSwapBuffers` returns. It excludes hardware input delay and the time until pixels appear on a monitor. These numbers describe two interactions on one machine. They don’t measure frame rate, overall desktop latency or performance relative to GNOME or Plasma.
+
+[Raw samples, renderer and binary hash](docs/showcase/response.json) · [Test code](native/tests/desktop_response.py) · [Launch harness](native/tests/profile.py)
+
+<details>
+<summary>Repeat the measurement</summary>
+
+Use sibling Native and Desktop checkouts. Build Native, or extract the package and point `Native/Packages/native-build` at the extracted `usr/lib/pacific-native`. From Native, run the script with Pilot, a working headless Wayland setup and Pillow installed.
+
+```sh
+PACIFIC_PILOT_VIEW=0 python3 -IB native/tests/desktop_response.py ../Desktop native > results.json
+```
+
+</details>
+
+## Inside Pacific UI
+
+The Native session draws built-in tools with [PacificNativeKit](native/Kit/). Swift supplies the window geometry to the compositor. A host broker checks requests that need access outside the desktop. The [Hybrid project](https://github.com/chromedome77/nautica-os) houses PacificKit and the Swift app framework.
+
+![How applications, Finder, Native, Hybrid and Setup fit together on Arch Linux](docs/nautica-os.svg)
 
 ## Current source
 

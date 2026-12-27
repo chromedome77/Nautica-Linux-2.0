@@ -101,7 +101,6 @@ private func moduleRows(_ modules:[Widget]=optionalModules+utilityModules)->[Pre
 var barColorOffset=0
 private func extraSections()->[PrefSection] {
     switch pane {
-    case "bluetooth":return hostSections()
     case "sound":return soundEffectRows()+hostSections()
     case "accessibility":
         return [("Vision",[prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast"),
@@ -195,7 +194,7 @@ private func extraSections()->[PrefSection] {
     }
 }
 private let descriptions=[
-    "bluetooth":"Connect to devices paired with this computer.","sound":"Choose sound effects and devices. Mute the output to silence everything.",
+    "sound":"Choose sound effects and devices. Mute the output to silence everything.",
     "accessibility":"Adjust the display, motion, and input controls.","screenshots":"Capture the Native session and save a PNG in Finder.",
     "games":"Check the graphics driver and installed gaming tools.","privacy":"Control recent files and review app access.","ai":"Ask about this computer, its security and its programs.","windows":"Programs for Windows, each in a sealed folder of its own.",
     "users":"Review local accounts and manage your login items.","keyboard":"Adjust how keys repeat in Nautica OS Native.",

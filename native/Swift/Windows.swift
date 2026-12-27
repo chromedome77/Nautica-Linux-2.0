@@ -78,9 +78,11 @@ private func drawClient(_ id:String,_ b:Box,_ radius:Int) {
         if compactFrames {
             gpu.rect(b,dark ? 0x2b2c30:0xe8e9ed)
         } else {gpu.paint(b,isFinder(id) ? colors.f_side:id=="report" ? material:colors.side,radius)}
-        gpu.paint(Box(b.x+side,b.y,b.w-side,b.h),color,radius)
-        gpu.paint(Box(b.x+side,b.y,12,b.h),color)
-        gpu.paint(Box(b.x+side-1,b.y,1,b.h),isFinder(id) ? colors.f_edge:colors.line)
+        if id != "pictures" {
+            gpu.paint(Box(b.x+side,b.y,b.w-side,b.h),color,radius)
+            gpu.paint(Box(b.x+side,b.y,12,b.h),color)
+            gpu.paint(Box(b.x+side-1,b.y,1,b.h),isFinder(id) ? colors.f_edge:colors.line)
+        }
         if isFinder(id) { finder(b) }
         else if id=="settings" { preferences(b) }
         else if id=="report" { systemReport(b) }

@@ -41,7 +41,7 @@ struct SettingsSearch {
 
     private static let topics=[
         "wifi":"Wireless networks|SSID|Password|Auto-join",
-        "bluetooth":"Paired devices|Wireless devices",
+        "bluetooth":"Paired devices|Wireless devices|Nearby devices|My devices|Scan|Pair",
         "network":"Ethernet|IP address|IPv4|IPv6|TCP/IP|DNS|Router|DHCP|MTU|Proxy|Proxies|Bridge|VLAN|Hardware|802.1X|WINS",
         "vpn":"WireGuard|OpenVPN|Proxy",
         "energy":"Battery|Power source|Low Power Mode|Screen lock|Idle timeout",

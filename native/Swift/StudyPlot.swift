@@ -11,6 +11,11 @@ func studyPlot(_ box:Box,_ work:MathLesson.Work,_ lesson:MathLesson,_ select:@es
     let blue=dark ? 0x56adff:0x146fd2,orange=dark ? 0xffb356:0xd65d08
     var left=xmin,right=xmax,low=ymin,high=ymax
     if lesson == .quadratic || lesson == .integral || lesson == .newton {low=min(low,0);high=max(high,0)}
+    if lesson == .flight {
+        // Independent axis scaling would make every launch trace the same arc.
+        let metres=max(right/width,high/height)
+        low=0;high=height*metres;right=width*metres
+    }
     if lesson == .matrix {
         let unit=max(max(abs(left),abs(right))/width,max(abs(low),abs(high))/height,0.01)
         left = -unit*width;right = -left;low = -unit*height;high = -low

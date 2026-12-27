@@ -16,7 +16,7 @@ func receiveHistory() {
     now=rows.first?.first ?? ""
     copies=rows.dropFirst().compactMap{$0.count==4 ? Copy(number:$0[0],kind:$0[1],forms:$0[2],lines:$0[3].split(separator:"\u{1f}",omittingEmptySubsequences:false).map(String.init)):nil}
     marked=min(marked,max(0,copies.count-1));scrollClipboard(0)
-    if overlay=="clipboard" {dirty()}
+    if overlay=="clipboard" || overlay=="spotlight" {dirty()}
 }
 func scrollClipboard(_ step:Int) {first=max(0,min(copies.count-shown,first+step));dirty()}
 private func pick(_ index:Int) {
@@ -72,4 +72,15 @@ func clipboardPanel() {
     let foot=b.bottom-24
     gpu.text("Kept until you sign out. Marked passwords aren’t.",b.x+16,foot,11,muted)
     if copies.count>1 {action(Box(b.right-124,foot-13,110,26),"Clear History"){sendClipboard("wipe","1")}}
+}
+
+func matchingCopies(_ term:String)->[App] {
+    copies.compactMap {copy in
+        guard let line=copy.lines.first(where:{!$0.isEmpty && (term.isEmpty || $0.lowercased().contains(term))}) else {return nil}
+        return App("clip:"+copy.number,line,copy.kind=="picture" ? "pictures":copy.kind=="files" ? "folder":copy.kind=="audio" ? "player":"file")
+    }
+}
+func restoreCopy(_ number:String) {
+    if let i=copies.firstIndex(where:{$0.number==number}) {pick(i)}
+    clearInput()
 }

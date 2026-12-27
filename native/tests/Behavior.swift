@@ -1447,6 +1447,35 @@ do {
     let math=R.read(#"{"status":"math","note":"Speed is distance divided by time."}"#)!
     precondition(tutor.receive(math).hasPrefix("Speed") && !tutor.paused)
     precondition(tutor.receive(.init(.clarify,"Which axis?"))=="Which axis?")
+    func question(_ text:String,_ lesson:MathLesson,_ fields:[String]) {
+        guard let reply=tutor.studyQuestion(text),case .worksheet(let item,let values)=try! reply.study() else {fatalError(text)}
+        precondition(lesson==item && values==fields,text)
+    }
+    question("Solve 3x + 4 = 19",.line,["3","4","19"])
+    question("2(x-1)=x+7",.line,["1","-2","7"])
+    question("x² − 5x + 6 = 0",.quadratic,["1","-5","6"])
+    question("roots of (x-3)^2",.quadratic,["1","-6","9"])
+    question("What is the derivative of x^2 at x = 3?",.tangent,["x^2","3"])
+    question("integrate x^3 from 0 to 4",.integral,["x^3","0,4","80"])
+    for q in ["solve x^3=x","solve 1/x=1","explain this","Why does a ball follow a parabola?"] {
+        precondition(tutor.studyQuestion(q)==nil,q)
+    }
+    guard case .graph(let lines,_,_)=try tutor.studyQuestion("graph y=sin(x)")?.study(),lines==["y=sin(x)"],
+          case .graph(_,let plots,let view)=try R.read(#"{"status":"math","lesson":"graph","formulas":["y=x^2","y=4"],"x":[-5,7]}"#)?.study(),
+          plots.count==2,view.x==1,view.reach==6,
+          case .answer=try math.study(),case .current=try stray.study(),
+          case .current=try R(.math,"Explanation",lesson:"current").study(),
+          case .current=try R(.clarify,"Which angle?",lesson:"flight").study() else {fatalError("Study response routing")}
+    let launch=R.read(#"{"status":"math","lesson":"flight","inputs":["10","45","10"],"note":"Range is 10 m."}"#)!
+    guard case .worksheet(.flight,let fields)=try launch.study() else {fatalError("Expected projectile motion")}
+    let path=try MathLesson.flight.evaluate(fields)
+    precondition(abs(path.highlights[0].0-5)<1e-8 && abs(path.highlights[0].1-2.5)<1e-8)
+    for bad in [R(.math,"?",lesson:"other",inputs:[]),R(.math,"?",lesson:"line",inputs:["1"]),
+                R(.math,"?",lesson:"flight",inputs:["1","95","9.81"]),R(.math,"?",lesson:"line",inputs:["1","2","3\n"]),
+                R(.math,"?",formulas:["y=x","bad"]),R(.math,"?",formulas:["a=1"]),R(.math,"?",formulas:["y=x","z=x+y"]),
+                R.read(#"{"status":"math","formulas":["y=x"],"x":[2,1]}"#)!] {
+        precondition((try? bad.study())==nil)
+    }
     func run(_ item:MathLesson,_ fields:[String]?=nil)->MathLesson.Work {
         try! item.evaluate(fields ?? item.lesson.inputs.map{$0.example})
     }

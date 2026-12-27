@@ -31,7 +31,7 @@ public enum MathLesson:String,CaseIterable {
         case .paired:return ("Psych statistics","Did scores change? Keep participants in the same order in both lists.",
             [Input("Before","7, 9, 6, 8, 10, 7"),Input("After","6, 6, 7, 6, 7, 5")])
         case .pearson:return ("Psych statistics","How strong is the linear relationship? Change a score to see its influence.",
-            [Input("Study hours (x)","1, 2, 3, 4, 5, 6"),Input("Test scores (y)","62, 67, 78, 75, 89, 91")])
+            [Input("Values (x)","1, 2, 3, 4, 5, 6"),Input("Values (y)","62, 67, 78, 75, 89, 91")])
         case .line:return ("Algebra","Where does ax + b meet c? Change the slope to move the crossing.",
             [Input("Slope a","2",0.5),Input("Intercept b","1",1),Input("Target c","7",1)])
         case .system:return ("Linear algebra","Solve ax + by = c and dx + ey = f. Try making the lines parallel.",
@@ -125,7 +125,7 @@ public enum MathLesson:String,CaseIterable {
                 let v=centered(b),yy=dot(v,v),xy=dot(u,v)
                 guard ss>0,yy>0,!b.allSatisfy({$0==b[0]}) else {throw FormulaError("Both variables must vary for Pearson’s r.")}
                 let slope=xy/ss,offset=mean(b)-slope*m,r=xy/sqrt(ss*yy)
-                w.axes=("Hours","Score");w.points=Array(zip(a,b))
+                w.points=Array(zip(a,b))
                 w.curve(a.min()!,a.max()!){offset+slope*$0}
                 w.title="Linear fit";w.result="r = "+n(r);w.value=r
                 w.steps=["Center both lists on their means.","r = \(n(xy)) / √(\(n(ss)) × \(n(yy)))","Fitted y = \(n(offset)) + (\(n(slope)))x","R² = \(n(r*r)). Correlation alone cannot show cause."]

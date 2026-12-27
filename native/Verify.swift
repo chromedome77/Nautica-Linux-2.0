@@ -68,7 +68,7 @@ for part in ["Kit/libPacificNativeKit.a","Kit/PacificNativeKit.swiftmodule","ico
              "labwc/rc.xml","labwc/autostart","labwc/environment","labwc/menu.xml","labwc/shutdown",
              "filepanel_service.py","file_transfer.py","terminal_service.py","toolchain.py","gnome_desktop.py","GnomeDisplay.so",
              "guest.conf","registry.py","processes.py","process_apps.py","process_control.py","process_devices.py","app_service.py","app_sandbox.py","github_service.py","security_audit.py","svg_guard.py","default_apps.py","shared_apps.py","fullscreen.py","media_service.py","audio_devices.py","audio_clip.py","recorder_service.py","windows_audio.py","sound_service.py","sounds/pebble.wav","broker.py",
-             "photo_gpu.py","isolation.py","session.py","restrict.py","hardware_service.py","firewall_service.py","firewalld_model.py","flow.py","traffic_service.py","traffic_sources.py",
+             "photo_gpu.py","isolation.py","session.py","restrict.py","hardware_service.py","bluetooth_service.py","firewall_service.py","firewalld_model.py","flow.py","traffic_service.py","traffic_sources.py",
              "settings_channel.py","pending_work.py","assistant_service.py","ai_files.py","ai_decode.py","ai_studio.py","security_watch.py","router_kit.py","pax_format.py","pax_store.py","pax_box.py","pax_client.py","pax_service.py","pax_tool.py",
              "extensions/Temperature.pax/Info.plist","extensions/Temperature.pax/Main.py","system_service.py","network_service.py","safety.py","ufw_model.py",
              "LumenOS-Wallpaper-Light.png","LumenOS-Wallpaper-Dark.png"] {check(library+"/"+part)}

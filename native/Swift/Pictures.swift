@@ -4,10 +4,12 @@ var album="", pickedPhoto:Int?
 func pictures(_ b:Box) {
     let layout=PicturesLayout(b)
     let left=DesktopLayout.sidebar("pictures")
-    gpu.clipped(b.child(left,0,b.w-left,52)) {
-        gpu.paint(b,colors.bar,Metric.windowRadius)
-        gpu.paint(b.child(left,51,b.w-left,1),colors.line)
+    if !compactFrames {
+        gpu.clipped(b.child(left,0,b.w-left,52)) {gpu.paint(b,colors.bar,Metric.windowRadius)}
     }
+    let gallery=b.child(left,52,b.w-left,b.h-52)
+    gpu.paint(gallery,colors.pane,compactFrames ? DiminutiveTitleBar.inner:Metric.windowRadius)
+    gpu.outline(gallery,compactFrames ? DiminutiveTitleBar.inner:Metric.windowRadius,ink,0.07)
     let groups=artwork.reduce(into:[String]()){if !$0.contains($1.group) {$0.append($1.group)}}
     let items=artwork.indices.filter{album=="" || artwork[$0].group==album}
     for (i,name) in (["Pictures"]+groups).enumerated() {
@@ -19,9 +21,23 @@ func pictures(_ b:Box) {
         button(row){album=i==0 ? "":name;scroll=0;pickedPhoto=nil}
     }
     let title=album.isEmpty ? "Pictures":album
-    gpu.text(title,b.x+208,b.y+26,15,ink,limit:220,face:.bold)
-    let dx=min(220,gpu.measure(title,15,face:.bold))
-    gpu.text("\(items.count) pictures",b.x+214+dx,b.y+26,12,muted)
+    if !compactFrames {
+        let tools=pictureTools()
+        let start=b.w-190-tools.count*32
+        let label=gpu.fitted(title,max(0,min(220,start-216)),15,face:.bold)
+        let dx=gpu.measure(label,15,face:.bold)
+        gpu.text(label,b.x+208,b.y+26,15,ink,face:.bold)
+        if start-214-dx>90 {gpu.text("\(items.count) pictures",b.x+214+dx,b.y+26,12,muted)}
+        for (i,tool) in tools.enumerated() {
+            let hit=b.child(start+i*32,11,30,30)
+            let over=button(hit){if tool.enabled {tool.run(hit)}}
+            if over && tool.enabled {gpu.rect(hit,ink,7,0.08)}
+            gpu.icon(tool.symbol,hit.cx,hit.cy,19,ink,tool.enabled ? 1:0.32)
+        }
+        smallButton(b.child(b.w-181,12,164,28),"Set as Wallpaper",enabled:pickedPhoto != nil,primary:true) {
+            if let idx=pickedPhoto {choosePaper(idx)}
+        }
+    }
     let grid=layout.grid
     maxScroll=(grid.overflow(items.count)+grid.pitch-1)/grid.pitch
     gpu.clipped(grid.bounds){
@@ -41,7 +57,15 @@ func pictures(_ b:Box) {
             gpu.text(name,r.cx,r.y+164,12,ink,center:true)
         }
     }
-    if let idx=pickedPhoto {
-        action(b.child(b.w-181,12,164,28),"Set as Wallpaper"){choosePaper(idx)}
+}
+
+let pictureEdits:[(symbol:String,label:String,tool:PhotoTool)]=[
+    ("pk-photo-adjust","Adjust a Copy",.edit),("pk-photo-crop","Crop a Copy",.crop),
+    ("pk-fine-look-turn","Rotate a Copy Left",.rotate)]
+func pictureTools()->[TitleTool] {
+    pictureEdits.map {edit in
+        TitleTool(edit.symbol,edit.label,enabled:pickedPhoto != nil){_ in
+            if let i=pickedPhoto {editPictureCopy(i,edit.tool)}
+        }
     }
 }

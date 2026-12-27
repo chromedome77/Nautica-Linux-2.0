@@ -1,6 +1,7 @@
 """One private compositor and one mount namespace per external launch."""
 from pathlib import Path
 import hashlib,json,os,re,shlex,stat,sys
+from xml.etree import ElementTree as ET
 HERE=Path(__file__).resolve().parent
 if __name__=="__main__":sys.path.insert(0,str(HERE))
 from safety import state_directory
@@ -92,14 +93,25 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None):
     env=dict(PATH="/usr/bin",LANG="C.UTF-8",HOME=str(root),XDG_RUNTIME_DIR=str(root),
              XDG_DATA_DIRS=str(HERE/"share")+":/usr/share",WAYLAND_DISPLAY=display,WLR_BACKENDS="wayland",
              WLR_WL_OUTPUTS="1",WLR_RENDERER="pixman",WLR_NO_HARDWARE_CURSORS="1")
+    # Windows uses the same base theme but places each program independently.
+    config=ET.parse(HERE/"labwc-windows/rc.xml")
+    rule=ET.SubElement(config.find("windowRules"),"windowRule",identifier="*",matchOnce="true",type="normal")
+    ET.SubElement(rule,"action",name="Maximize")
+    config.write(root/"rc.xml")
     # No launcher-controlled data is ever a session command.
-    return ["/usr/bin/labwc","-C",str(HERE/"labwc-windows"),"-t","Nautica · "+name[:60],
+    return ["/usr/bin/labwc","-C",str(root),"-s","/usr/bin/swaybg -c '#e5e8ee'","-t","Nautica · "+name[:60],
             "-S",shlex.join(["/usr/bin/python3","-IB",str(HERE/"app_sandbox.py")])],env
 
 def command(root,plan,wayland,x11):
     given=Path(wayland)
     if given.is_absolute() or given.name!=wayland or not (root/given).is_socket():raise PermissionError
-    args=["/usr/bin/bwrap","--unshare-all","--unshare-user","--disable-userns","--die-with-parent","--new-session","--cap-drop","ALL","--clearenv",
+    # These installed browsers sandbox their renderers in nested user namespaces.
+    # Our outer namespaces and grants still apply. Neither guest has a GPU device.
+    program,*rest=plan["args"]
+    chromium=program in ("/usr/bin/chromium","/usr/lib/chromium/chromium")
+    pacific=program in ("/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser")
+    nested=[] if chromium or pacific else ["--disable-userns"]
+    args=["/usr/bin/bwrap","--unshare-all","--unshare-user",*nested,"--die-with-parent","--new-session","--cap-drop","ALL","--clearenv",
           "--ro-bind","/usr","/usr","--symlink","usr/bin","/bin","--symlink","usr/lib","/lib","--symlink","usr/lib","/lib64",
           "--proc","/proc","--dev","/dev","--size","536870912","--tmpfs","/tmp","--perms","0700","--dir","/run/app",
           "--ro-bind",str(root/given),"/run/app/wayland-0","--bind",plan["store"],"/home/app","--chdir","/home/app",
@@ -107,6 +119,8 @@ def command(root,plan,wayland,x11):
     env=dict(HOME="/home/app",USER="app",LOGNAME="app",PATH="/usr/bin",LANG="C.UTF-8",XDG_RUNTIME_DIR="/run/app",
              WAYLAND_DISPLAY="wayland-0",XDG_SESSION_TYPE="wayland",LIBGL_ALWAYS_SOFTWARE="1",MOZ_ENABLE_WAYLAND="1",
              GTK_USE_PORTAL="0",NO_AT_BRIDGE="1",QT_QPA_PLATFORM="wayland;xcb")
+    if chromium:rest.insert(0,"--disable-gpu")
+    if pacific:env["PACIFICWEB_SWITCHES"]="disable-gpu"
     if plan["bundle"]:args+=["--ro-bind",plan["bundle"],"/application"]
     if "selection" in plan:
         name,dev,ino=plan["selection"]
@@ -123,7 +137,7 @@ def command(root,plan,wayland,x11):
     for name in ("fonts","ld.so.cache","localtime",*(("resolv.conf","ssl","ca-certificates","nsswitch.conf","gai.conf","services") if plan["network"] else ())):
         p=Path("/etc")/name
         if p.exists():args+=["--ro-bind",str(p.resolve()),str(p)]
-    launch=["/usr/bin/dbus-run-session","--config-file=/run/bus.conf","--",*plan["args"]]
+    launch=["/usr/bin/dbus-run-session","--config-file=/run/bus.conf","--",program,*rest]
     if plan["network"]:
         from windows_service import listening
         args+=["--share-net","--ro-bind",str(HERE/"windows_inside.py"),"/run/wall.py"]

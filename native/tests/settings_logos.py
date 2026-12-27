@@ -71,6 +71,10 @@ def check(desk,dark):
     shot("back")
     click(216,540)
     shot("menu")
+    for name in ("menu","gallery"):
+        with Image.open(out/(name+".png")) as image:
+            strip=image.crop((400,158,944,164))
+            assert all(hi-lo<=1 for lo,hi in strip.getextrema()),"Wallpaper visible in the menu bar preview"
     click(402,413)
     expect("hidden",["Bluetooth"],"menubar")
     shot("camera")

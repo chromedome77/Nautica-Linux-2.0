@@ -46,38 +46,6 @@ def audio():
     return result
 
 
-def bluetooth(change=None):
-    try:
-        import dbus
-        bus = dbus.SystemBus(private=True)
-        try:
-            if change:
-                obj = bus.get_object("org.bluez", change.key, introspect=False)
-                if change.kind == "adapter":
-                    dbus.Interface(obj, "org.freedesktop.DBus.Properties").Set(
-                        "org.bluez.Adapter1", "Powered", dbus.Boolean(not change.active), timeout=5)
-                else:
-                    interface = dbus.Interface(obj, "org.bluez.Device1")
-                    (interface.Disconnect if change.active else interface.Connect)(timeout=8)
-                return
-            root = bus.get_object("org.bluez", "/", introspect=False)
-            objects = dbus.Interface(root, "org.freedesktop.DBus.ObjectManager").GetManagedObjects(timeout=3)
-            result = []
-            for path, interfaces in objects.items():
-                for key, kind, state in (("Adapter1","adapter","Powered"), ("Device1","paired","Connected")):
-                    device = interfaces.get("org.bluez."+key)
-                    if device and (kind == "adapter" or device.get("Paired")):
-                        result.append(Device(kind, str(path), str(device.get("Alias") or "Bluetooth"),
-                                             bool(device.get(state))))
-            return result[:64]
-        finally:
-            bus.close()
-    except ImportError as error:
-        raise OSError("Bluetooth service missing") from error
-    except dbus.DBusException as error:
-        raise OSError("BlueZ unavailable") from error
-
-
 def devices(pane):
     if pane=="icons":
         return [Device("icons","policy",access.icon_theme(),access.admin() and access.available())]
@@ -85,8 +53,6 @@ def devices(pane):
         return [Device("protection","policy",access.level(),True)]
     if pane == "sound":
         return audio()
-    if pane == "bluetooth":
-        return bluetooth()
     if pane == "energy":
         current = run("powerprofilesctl", "get")
         text = run("powerprofilesctl", "list")
@@ -120,8 +86,6 @@ def apply(device, action):
             raise ValueError
     elif device.kind == "power" and action == "select":
         run("powerprofilesctl","set",device.key)
-    elif device.kind in ("adapter","paired") and action == "toggle":
-        bluetooth(device)
     else:
         raise ValueError
 
@@ -175,7 +139,7 @@ def facts(pane):
         yield "Local data read", time.strftime("%H:%M:%S")
 
 
-PANES = ("icons","privacy","games","users","update","energy","language","datetime","bluetooth","sound")
+PANES = ("icons","privacy","games","users","update","energy","language","datetime","sound")
 
 
 class Controller:
