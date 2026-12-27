@@ -53,6 +53,12 @@ public struct FrameAppearance {
            let value=Int(color.dropFirst(),radix:16) {strokeColor=value} else {strokeColor=0xffffff}
     }
 
+    // Sidebar labels keep their light/dark colors even on a fully transparent frame.
+    public func sidebar(contrast:Bool,reduceTransparency:Bool)->Color? {
+        guard theme != nil,transparency>0,!contrast,!reduceTransparency else {return nil}
+        return Color(dark ? 0x14161c:0xfcfcff,1-Float(transparency)*(dark ? 0.0039:0.0042))
+    }
+
     private static func shaded(_ rgb:Int,_ level:Int)->Int {
         if level==0 {return rgb}
         let weight=100-abs(level),bias=max(0,level)*255+50

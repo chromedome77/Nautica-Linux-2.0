@@ -1,6 +1,7 @@
 import PacificNativeKit
 
 let settingsSearch=SettingsSearch(panes)
+private var secondaryInk:Int {sidebarDetailInk ?? muted}
 private let sidebarRows=SettingsNavigation.sidebar(panes)
 private let sidebarGaps=sidebarRows.indices.filter{sidebarRows[$0].count<3}
 private func gapsBefore(_ index:Int)->Int {sidebarGaps.prefix(while:{$0<index}).count}
@@ -61,9 +62,9 @@ private func searchResults(_ layout:SettingsLayout) {
     let list=layout.list,grid=layout.results
     guard !paneHits.isEmpty else {
         let y=list.y+min(72,list.h/3)
-        symbol("search",list.cx,y,26,muted)
+        symbol("search",list.cx,y,26,secondaryInk)
         gpu.text("No settings found",list.cx,y+30,13,ink,center:true,face:.semibold)
-        gpu.text("Try a different word.",list.cx,y+49,12,muted,center:true)
+        gpu.text("Try a different word.",list.cx,y+49,12,secondaryInk,center:true)
         return
     }
     let limit=grid.overflow(paneHits.count)
@@ -72,7 +73,7 @@ private func searchResults(_ layout:SettingsLayout) {
         resultScroll=layout.revealResult(resultIndex,offset:resultScroll)
     }
     resultScroll=min(resultScroll,limit)
-    gpu.text(paneHits.count==1 ? "1 Result":"\(paneHits.count) Results",list.x+17,list.y+10,11,muted,face:.semibold)
+    gpu.text(paneHits.count==1 ? "1 Result":"\(paneHits.count) Results",list.x+17,list.y+10,11,secondaryInk,face:.semibold)
     gpu.clipped(grid.bounds) {
         for (i,match) in paneHits.enumerated() {
             let row=grid.cell(i,scroll:resultScroll)
@@ -89,7 +90,7 @@ private func searchResults(_ layout:SettingsLayout) {
             let width=row.w-48
             gpu.text(gpu.fitted(p[1],width,13,face:.semibold),row.x+40,row.cy-(detail.isEmpty ? 0:8),13,selected ? 0xffffff:ink,face:.semibold)
             if !detail.isEmpty {
-                gpu.text(gpu.fitted(detail,width,11),row.x+40,row.cy+9,11,selected ? 0xffffff:muted)
+                gpu.text(gpu.fitted(detail,width,11),row.x+40,row.cy+9,11,selected ? 0xffffff:secondaryInk)
             }
         }
     }
@@ -121,7 +122,7 @@ func settingsSidebar(_ frame:Box) {
         gpu.gradient(Box(account.x,account.cy-18,36,36),18,Color(0x81a6d3),Color(0x648bb9),Color(0x526fa5))
         gpu.text(String(user.prefix(1)).uppercased(),account.x+18,account.cy,14,0xffffff,center:true,face:.bold)
         gpu.text(gpu.fitted(user,account.w-45,13,face:.bold),account.x+45,account.cy-8,13,ink,face:.bold)
-        gpu.text("Local Account",account.x+45,account.cy+9,11,muted)
+        gpu.text("Local Account",account.x+45,account.cy+9,11,secondaryInk)
         for (index,p) in visible.enumerated() where p.count>=3 {
             let row=layout.row(index,scroll:sidebarScroll,gaps:gapsBefore(index))
             if row.bottom<=layout.list.y || row.y>=layout.list.bottom {continue}

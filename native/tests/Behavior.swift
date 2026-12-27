@@ -5,6 +5,19 @@ import FoundationEssentials
 precondition(disableTestDump(4,0,0,0,0)==0)
 
 let root=CommandLine.arguments[1]
+do {
+    func release(_ version:String,_ build:String)->NativeRelease? {
+        let info=["CFBundleIdentifier":"org.pacific.desktop","CFBundleShortVersionString":version,
+                  "CFBundleVersion":build,"CFBundleDeveloperName":"Studio"]
+        return NativeRelease(try! PropertyListEncoder().encode(info))
+    }
+    let first=release("2.5.8","99.2")!,next=release("2.5.8","100.1")!
+    precondition(next.package=="2.5.8-100.1" && next.details.contains("Version 2.5.8 (Build 100.1)\nStudio"))
+    precondition(next.newer(than:first) && !first.newer(than:next) && !next.newer(than:next))
+    precondition(release("2.5.8","100.2")!.newer(than:next) && release("2.6.0","1")!.newer(than:next))
+    precondition(release("2.5","1")==nil && release("2.5.8","10..2")==nil && release("2.5.8","10x")==nil)
+    precondition(NativeRelease(Data())==nil && NativeRelease.read(root+"/missing.plist")==nil)
+}
 let storage=NativeVolume(root)
 // Paste reads the clipboard's pictures; the folder itself is no place that is listed, and nothing below it counts.
 mkdir(root+"/Clipboard",0o700);mkdir(root+"/Clipboard/x",0o700);mkdir(root+"/Other",0o700)
@@ -1825,6 +1838,14 @@ do {
             precondition(adjusted.transparency==max(0,initial.transparency-7) && adjusted.blur==initial.blur+8)
             let fixed=style(["acrylic":"68","transparency":"-7"])
             precondition(fixed.transparency==68)
+            precondition(solid.sidebar(contrast:false,reduceTransparency:false)==nil)
+            precondition(clear.sidebar(contrast:true,reduceTransparency:false)==nil)
+            precondition(clear.sidebar(contrast:false,reduceTransparency:true)==nil)
+            if theme != nil {
+                let a=clear.sidebar(contrast:false,reduceTransparency:false)!
+                let b=fixed.sidebar(contrast:false,reduceTransparency:false)!
+                precondition(a.opacity>0.5 && a.opacity<b.opacity && b.opacity<1 && a.rgb==b.rgb)
+            } else {precondition(clear.sidebar(contrast:false,reduceTransparency:false)==nil)}
             for flags in [(true,false,true),(false,true,true),(false,false,false)] {
                 precondition(fixed.material.background(contrast:flags.0,reduceTransparency:flags.1,backdrop:flags.2)==Color(fixed.material.fallback))
             }

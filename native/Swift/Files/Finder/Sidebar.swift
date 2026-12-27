@@ -116,12 +116,14 @@ func finderSide(_ r:Box,_ active:String) {
     maxSideOffset=max(0,52+groups.count*30+count*28+8-r.h)
     sideOffset=min(sideOffset,maxSideOffset)
     rowsShown=[];sideBox=r.child(0,52,finderWidth,r.h-52)
+    let detail=sidebarDetailInk
+    let heading=detail ?? colors.f_head.rgb,label=detail==nil ? colors.f_ink.rgb:ink
     var y=r.y+52-sideOffset
     for (i,rows) in groups.enumerated() {
         let header=Box(r.x+10,y,finderWidth-20,30),shut=collapsed.contains(i)
         button(header){if !collapsed.insert(i).inserted {collapsed.remove(i)}}
-        gpu.text(["Favorites","Locations","Tags"][i],r.x+14,y+18,11,colors.f_head.rgb,face:.bold)
-        if i<2 || shut {gpu.text(shut ? "›":i==0 ? "+":"…",r.x+finderWidth-27,y+18,13,colors.f_head.rgb,true)}
+        gpu.text(["Favorites","Locations","Tags"][i],r.x+14,y+18,11,heading,face:.bold)
+        if i<2 || shut {gpu.text(shut ? "›":i==0 ? "+":"…",r.x+finderWidth-27,y+18,13,heading,true)}
         if i==0 && !shut {
             let plus=header.child(header.w-25,2,25,26)
             button(plus){popup("sidebarAdd",plus.x,plus.bottom)}
@@ -140,8 +142,8 @@ func finderSide(_ r:Box,_ active:String) {
             if i<2 {dropPlace(row.child(10,0,row.w-20,28),target)}
             if i==2 {gpu.rect(Box(r.x+20,cy-6,12,12),tagColors[j].1,6)}
             else if let name=itemTags[folderKey(target)]?.tint,!on("noTagTint"),let color=tagColors.first(where:{$0.0==name}) {symbol(entry.1,r.x+26,cy,18,color.1)}
-            else {symbol(entry.1,r.x+26,cy,18,i==0 || j==0 ? (dark && tint==0x0a7aff ? 0x0091ff:tint):muted)}
-            gpu.text(gpu.fitted(NativeVolume.name(entry.0),finderWidth-49,13),r.x+42,cy,13,colors.f_ink.rgb)
+            else {symbol(entry.1,r.x+26,cy,18,i==0 || j==0 ? (dark && tint==0x0a7aff ? 0x0091ff:tint):(detail ?? muted))}
+            gpu.text(gpu.fitted(NativeVolume.name(entry.0),finderWidth-49,13),r.x+42,cy,13,label)
         }
     }
 }

@@ -8,7 +8,21 @@ private var lastSection="",requestedSystem=0.0
 private let systemPages=["general","about","displays","storage"]
 var reportOffset=0,reportLimit=0
 private var category="hardware",unfolded=Set(["hardware","network","software"])
-private var versionDetail=false
+private var nextVersionCheck=0.0
+private(set) var installedUpdate:String?
+private func checkVersion(_ now:Double) {
+    guard shownStack.contains("about") || (shownStack.contains("settings") && ["about","update"].contains(pane)) else {
+        nextVersionCheck=0
+        return
+    }
+    if now>=nextVersionCheck {
+        if let current=NativeRelease.running,let installed=NativeRelease.read("/usr/lib/pacific-native/Info.plist") {
+            installedUpdate=installed.newer(than:current) ? installed.package:nil
+        }
+        nextVersionCheck=now+5
+    }
+    pulse_at(nextVersionCheck)
+}
 private var processor:String {prefs["cpu"] ?? "Unknown"}
 private var graphics:String {String(cString:graphics_card()).split(separator:"/").first.map(String.init) ?? "Unknown"}
 private var memory:String {(prefs["ram"] ?? "—")+" GB"}
@@ -23,6 +37,7 @@ private let deviceKeys=Set(["ethernet","wifi","network","diagnostics"]+hardwareP
 func systemNavigation(){
     if pane != "about" || !stack.contains("settings") {stackOpened=nil}
     let now=frame_time()
+    checkVersion(now)
     let settings=page=="settings" && systemPages.contains(pane) ? "settings:"+pane:page=="about" ? page:""
     let visible=shownStack.contains("report") && !showingOverview
     let section=visible && settings.isEmpty ? "report:"+category:settings
@@ -116,13 +131,14 @@ private func aboutComponent(_ part:(String,String),_ x:Int,_ y:Int,_ room:Int,_ 
     gpu.text(gpu.fitted(part.0,room,14,face:.semibold),x,y-8,14,ink,alpha:alpha,face:.semibold)
     gpu.text(gpu.fitted(part.1,room,12),x,y+11,12,muted,alpha:alpha)
 }
-private func aboutHeading(_ title:String,_ x:Int,_ y:Int,details:Bool=false) {
+@discardableResult private func aboutHeading(_ title:String,_ x:Int,_ y:Int,_ edge:Int)->Int {
     gpu.text(title,x,y,24,ink,face:.semibold)
-    let version=details && versionDetail ? "Native "+Metric.nativeVersion:Metric.nativeVersion
     let start=x+10+gpu.measure(title,24,face:.semibold)
+    let version=gpu.fitted(Metric.nativeVersion,edge-start,15,face:.medium)
     let box=Box(start-5,y-13,gpu.measure(version,15,face:.medium)+10,26)
-    if details && button(box,{versionDetail.toggle()}) {gpu.rect(box,tint,6,0.1)}
+    if button(box,{ask("About Nautica OS",builtInDetails,icon:"about",["OK"]){_,_ in}}) {gpu.rect(box,tint,6,0.1)}
     gpu.text(version,start,y,15,dark ? 0x449bfc:0x0861c1,face:.medium)
+    return box.right
 }
 private func aboutFact(_ label:String,_ value:String,_ x:Int,_ edge:Int,_ y:Int,_ detail:String="") {
     let room=edge-x-gpu.measure(label,13)-20
@@ -163,7 +179,7 @@ func about(_ b:Box) {
         gpu.paint(b.child(0,43,b.w,1),colors.line)
     }
     let top=b.y+76
-    aboutHeading(laptop ? "Nautica Laptop":"Nautica Desktop",left,top,details:true)
+    aboutHeading(laptop ? "Nautica Laptop":"Nautica Desktop",left,top,right)
     let rows=[("processor","Processor",processor,""),("graphics","Graphics",graphics,""),("memory","Memory",memory,""),
               ("system","Operating system",distribution,kernel),("display","Display",display,"")]
     let pitch=max(29,min(42,(footer-top-92)/8))
@@ -185,6 +201,10 @@ func about(_ b:Box) {
         }
     }
     gpu.paint(Box(left,footer,right-left,1),colors.line)
+    if let installedUpdate {
+        gpu.text("Installed "+installedUpdate,left,footer+21,12,ink,limit:right-left-138,face:.medium)
+        gpu.text("Sign in again to use this version.",left,footer+39,12,muted,limit:right-left-138)
+    }
     smallButton(Box(right-128,footer+15,128,30),"System details",primary:true){closePage("about");settingsPage("about")}
 }
 
@@ -223,14 +243,15 @@ func aboutPane(_ b:Box) {
     let year=machine?["hardware","Firmware Date"].suffix(4) ?? ""
     let inches=machine?.outputs.first.map{(9..<100).contains($0.inches) ? "\($0.inches)-inch":""} ?? ""
     let detail=[laptop ? "Laptop":"Desktop",inches,year.allSatisfy{$0.isNumber} ? String(year):""].filter{!$0.isEmpty}.joined(separator:", ")
-    let facts=[("Processor",processor),("Graphics",graphics),("Memory",memory),("Startup disk","Pacific HD"),
+    var facts=[("Processor",processor),("Graphics",graphics),("Memory",memory),("Startup disk","Pacific HD"),
                ("Kernel",prefs["kernel"] ?? "—"),("Runtime","Swift"),
                ("Motherboard",machine?["hardware","Main Board"] ?? ""),("Cores",machine?["hardware","Logical Processors"] ?? "")].filter{!$0.1.isEmpty}
+    if let installedUpdate {facts.insert(("After next sign-in",installedUpdate),at:0)}
     settingsScroll(b,10+282+14+facts.count*45+14+199+14){p in
         let head=p.child(0,10,p.w,282)
         card(head,7,tile,colors.s_line.rgb)
-        aboutHeading("Nautica OS",head.x+20,head.y+30)
-        trailing(detail,head.right-20,head.y+30,head.w-260,12)
+        let end=aboutHeading("Nautica OS",head.x+20,head.y+30,head.right-20)
+        trailing(detail,head.right-20,head.y+30,max(0,head.right-end-30),12)
         aboutStack(head)
         let group=SettingsGroup(p,facts.count,pitch:45,offset:306)
         group.draw()

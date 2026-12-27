@@ -58,6 +58,8 @@ In **General → Applications**, select an app name. You can also select a packa
 
 ## Applications and exceptions
 
+**About Nautica OS** shows the full running version including its build. Select the blue number for the developer and build details. When a newer release is installed, About lists it separately until the next sign-in. General → About and Software Update use the same running version.
+
 In **System Settings → General → Applications**, select an app’s name to check its developer, version and build. **System Information → Applications** also opens these details for built-in apps. Built-in apps share the desktop release.
 
 **Uninstall** moves a registered local app and any Native copy to the account’s Trash. **Remove Copy** keeps the original. Both preserve documents, settings and private app storage. Quit that app first. For eligible Linux packages, Uninstall opens a review for all users, followed by Pacific Admin and pacman's own confirmation. Dependencies and system components remain protected.

@@ -5,7 +5,7 @@ import Glibc
 // Offline diagnostics shared by the package build, installer and field checks.
 // No subprocesses, app activation, networking or privilege changes.
 struct Metadata: Decodable {
-    let CFBundleIdentifier,CFBundleExecutable,CFBundleShortVersionString:String
+    let CFBundleExecutable:String
     struct View: Decodable {let Identifier,DisplayName,Icon:String}
     let PacificViews:[View]
 }
@@ -43,7 +43,7 @@ check(root+"/bin/pacific-native-pilot",X_OK)
 let file=URL(fileURLWithPath:library+"/Info.plist")
 guard let bytes=try? Data(contentsOf:file),bytes.count<32768,
       let info=try? PropertyListDecoder().decode(Metadata.self,from:bytes),
-      info.CFBundleIdentifier=="org.pacific.desktop",info.CFBundleExecutable=="PacificNative" else {fail("Desktop metadata")}
+      let release=NativeRelease(bytes),info.CFBundleExecutable=="PacificNative" else {fail("Desktop metadata")}
 var ids=Set<String>()
 for view in info.PacificViews {
     guard !view.Identifier.isEmpty,ids.insert(view.Identifier).inserted,
@@ -77,4 +77,4 @@ check(library+"/share/xdg-desktop-portal/pacificnative-portals.conf")
 let session=root+"/share/wayland-sessions/pacific-native.desktop"
 guard let entry=try? String(contentsOfFile:session,encoding:.utf8),
       entry.split(separator:"\n").contains("Exec=/usr/bin/pacific-native login") else {fail("Wayland entry")}
-print("Pacific-Native "+info.CFBundleShortVersionString+" · \(ids.count) Swift views · assets, layout, broker and Wayland files passed.")
+print("Pacific-Native "+release.package+" · \(ids.count) Swift views · assets, layout, broker and Wayland files passed.")

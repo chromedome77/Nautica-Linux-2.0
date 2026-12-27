@@ -101,7 +101,6 @@ public struct Palette {
   }
 }
 public enum Metric {
-    public static let nativeVersion = "0.4.0"
   public static let titleLight = 12
   public static let titlePitch = 20
   public static let titleInset = 11

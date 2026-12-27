@@ -768,9 +768,9 @@ final class Renderer {
         if on("reduceTransparency") {rect(b,panel,radius);return}
         rect(b,0xffffff,radius,1,4,b.vector/V(Float(width),Float(height),Float(width),Float(height)))
     }
-    func acrylic(_ box:Box,_ radius:Int,_ rgb:Int,_ opacity:Float) {
+    func acrylic(_ box:Box,_ radius:Int,_ rgb:Int,_ opacity:Float,blur:Int?=nil) {
         guard !on("reduceTransparency"),opacity<1 else {rect(box,rgb,radius);return}
-        let blur=max(12,frameAppearance.blur)
+        let blur=blur ?? max(12,frameAppearance.blur)
         let style=V(Float(radius),19,opacity,log2f(Float(blur*scale)))
         stream.append(Quad(rect:box.vector,tint:tone(rgb),uv:.zero,params:style,clip:clip.vector))
     }

@@ -62,8 +62,11 @@ def run(stack, seat, scenario=None):
         assert (session.HERE/"PacificNative").is_file(), "use an extracted Native package"
         data=seat/".local/share/pacific-native"
         data.mkdir(parents=True,mode=0o700)
-        theme={"focus":"GrayAcrylic","mixed":"Crystal","stage":"Graphite","desktops":"Crystal"}[scenario]
+        sidebars=scenario in ("opaque","acrylic")
+        theme="GrayAcrylic" if sidebars else {"focus":"GrayAcrylic","mixed":"Crystal","stage":"Graphite","desktops":"Crystal"}[scenario]
         stage="" if scenario=="focus" else f"stage\t{int(scenario=='stage')}\n"
+        if sidebars:
+            stage+=f"frame.GrayAcrylic.acrylic\t{100 if scenario=='acrylic' else 0}\n"
         (data/"Preferences.txt").write_text(f"titleBarTheme\t{theme}\n{stage}reduceMotion\t{int(scenario!='mixed')}\n")
         subprocess.run(["wlr-randr","--output","HEADLESS-1","--custom-mode","1280x800","--scale","1"],env=env,check=True,timeout=4)
         env.update(XDG_CURRENT_DESKTOP="PacificNative",XDG_SESSION_TYPE="wayland")
@@ -104,6 +107,15 @@ def run(stack, seat, scenario=None):
         desk("wait",seconds=3)
         desk("click",x=600,y=400)
         blank=snap(scenario+"-desktop")
+        if sidebars:
+            # Empty left margins on this 1280×800 seat. Settings overlaps Finder.
+            for app,x,top,bottom in (("Finder",201,205,652),("System Settings",94,283,722)):
+                launch(app)
+                image=snap(scenario+"-"+app)
+                samples={image.getpixel((x,y)) for y in range(top,bottom,3)}
+                print(scenario,app,len(samples),"sidebar colors",file=log)
+                assert len(samples)>12 if scenario=="acrylic" else len(samples)<=3, (scenario,app,len(samples))
+            return
         launch("TextEdit")
         check(["pane 1"])
         if scenario=="focus":
@@ -507,7 +519,10 @@ app.exec()
 
 with (output/"frames.log").open("w") as log:
     try:
-        for scenario in (("focus","stage","mixed","desktops") if "--stacking" in sys.argv else (None,)):
+        scenarios=("focus","stage","mixed","desktops") if "--stacking" in sys.argv else ()
+        if "--sidebars" in sys.argv:
+            scenarios+=("opaque","acrylic")
+        for scenario in scenarios or (None,):
             with ExitStack() as attempt:
                 run(attempt,Path(attempt.enter_context(tempfile.TemporaryDirectory())),scenario)
     except Exception:

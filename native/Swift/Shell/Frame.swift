@@ -10,6 +10,8 @@ func dialog(_ app:App) {
 }
 private var windowsDrawn=0
 private(set) var frameAppearance=FrameAppearance(theme:nil,dark:true,settings:[:])
+var sidebarGlass:Color? {frameAppearance.sidebar(contrast:on("contrast"),reduceTransparency:on("reduceTransparency"))}
+var sidebarDetailInk:Int? {sidebarGlass == nil ? nil:dark ? 0xdde1e9:0x262932}
 func draw() {
     frameAppearance=FrameAppearance(theme:titleTheme,dark:dark,settings:prefs)
     settleLayer()

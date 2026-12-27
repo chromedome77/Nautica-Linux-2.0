@@ -59,9 +59,8 @@ func textLines(_ text:String,_ width:Int,_ size:Int)->[String] {
 }
 func patchLogSections()->[PrefSection] {
     let waiting=patchLog.last{$0.used && $0.time>sessionStart}
-    let current=patchLog.last{$0.used && $0.time<=sessionStart}
-    let title=waiting==nil ? "Nautica OS Native is up to date":"Log out to finish updating"
-    let version="Nautica OS Native "+(waiting?.version ?? current?.version ?? Metric.nativeVersion)
+    let title=installedUpdate==nil && waiting==nil ? "Nautica OS Native is up to date":"Log out to finish updating"
+    let version="Nautica OS Native "+(installedUpdate ?? waiting?.version ?? Metric.nativeVersion)
     var groups:[PrefSection]=[
         ("",[{r in
             gpu.rect(Box(r.x+13,r.cy-14,28,28),0x788290,7)

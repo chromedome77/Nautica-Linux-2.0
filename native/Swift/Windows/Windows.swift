@@ -64,7 +64,8 @@ func drawWindow(_ id:String) {
     if let theme=titleTheme,id != "preview" {
         let body=DiminutiveTitleBar.content(b,tiled:tiled)
         gpu.clipped(body) {
-            gpu.rect(body,panel)
+            // Capture the sidebar before painting any part of this window's content.
+            if !isFinder(id) && id != "settings" {gpu.rect(body,panel)}
             drawClient(id,clientWindow(id,b),0)
         }
         windowHeader(id).draw(b,theme,id:id,tiled:tiled,active:active)
@@ -91,7 +92,10 @@ private func drawClient(_ id:String,_ b:Box,_ radius:Int) {
         if !compactFrames {gpu.frost(b,radius)}
         let material=Color(dark ? 0x1e2023:0xe7e8ea,0.96)
         if compactFrames {
-            gpu.rect(b,dark ? 0x2b2c30:0xe8e9ed)
+            if (isFinder(id) || id=="settings"),!sideHidden(id),let tint=sidebarGlass {
+                let area=b.child(0,0,side,b.h).intersection(gpu.clip)
+                if area.w>0 && area.h>0 {gpu.acrylic(area,0,tint.rgb,tint.opacity,blur:frameAppearance.blur)}
+            } else {gpu.rect(b,dark ? 0x2b2c30:0xe8e9ed)}
         } else {gpu.paint(b,isFinder(id) ? colors.f_side:id=="report" ? material:colors.side,radius)}
         if id != "pictures" {
             gpu.paint(Box(b.x+side,b.y,b.w-side,b.h),color,radius)

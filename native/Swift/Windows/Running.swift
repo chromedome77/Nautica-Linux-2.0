@@ -251,14 +251,7 @@ func appSwitcher() {
 
 // MARK: Menus
 
-private let builtInDetails:String = {
-    struct Release:Decodable {
-        let CFBundleShortVersionString,CFBundleVersion,CFBundleDeveloperName:String
-    }
-    guard let data=try? Data(contentsOf:URL(fileURLWithPath:"/opt/pacific-native/Info.plist")),
-          let info=try? PropertyListDecoder().decode(Release.self,from:data) else {return "Nautica OS Native "+Metric.nativeVersion}
-    return "Nautica OS Native\nVersion "+info.CFBundleShortVersionString+" (Build "+info.CFBundleVersion+")\n"+info.CFBundleDeveloperName
-}()
+let builtInDetails=NativeRelease.running?.details ?? "Nautica OS Native\nVersion unavailable"
 
 func appMenu()->[MenuItem] {
     let id=frontID,name=id=="files" ? "Finder":app(id).name

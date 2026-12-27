@@ -9,6 +9,10 @@ labwc 0.20.3 (GPL-2.0-only) with `panes.patch`, `frames.patch`, `file-drag.patch
 - wlroots marks a surface as hidden as soon as one of the nodes that show it is. `panes_keep_drawing` corrects that; without it Native freezes after a window was minimized.
 
 
+## Acrylic sidebars
+
+Run `python3 -IB native/tests/frames.py /path/to/extracted-package /path/to/evidence --sidebars` to check Finder and System Settings against the wallpaper and an overlapping window. The test compares empty sidebar margins at 0% and 100% transparency on private seats.
+
 ## Focus and stacking
 
 Swift owns the order of Native windows and their keyboard target. The compositor owns the order between Native panes and other clients. Focusing a window raises it, including a sibling selected after a close or minimize. An explicit selection in Overview requests a raise even when that pane was the last Native one used. Floating notes remain above the key window.

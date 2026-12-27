@@ -30,10 +30,9 @@ class Policy(unittest.TestCase):
         import plistlib
         from host.core import registry
         data=plistlib.loads((ROOT/"Info.plist").read_bytes())
-        version=data["CFBundleShortVersionString"]
-        self.assertIn("pkgver="+version,(ROOT/"PKGBUILD").read_text())
-        self.assertIn("pkgrel="+data["CFBundleVersion"],(ROOT/"PKGBUILD").read_text())
-        self.assertIn('nativeVersion = "'+version+'"',(ROOT/"Kit/Style/Style.swift").read_text())
+        recipe=(ROOT/"PKGBUILD").read_text().splitlines()
+        self.assertIn("pkgver="+data["CFBundleShortVersionString"],recipe)
+        self.assertIn("pkgrel="+data["CFBundleVersion"],recipe)
         for update in ({"Identifier":"editor"},{"Icon":"../bad"},{"Exec":"untrusted"},{"DisplayName":"Bad\tLabel"}):
             bad=plistlib.loads((ROOT/"Info.plist").read_bytes())
             bad["PacificViews"][0].update(update)

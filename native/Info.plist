@@ -11,11 +11,11 @@
 	<key>CFBundleExecutable</key>
 	<string>PacificNative</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.4.0</string>
+	<string>0.5.0</string>
 	<key>CFBundleDeveloperName</key>
 	<string>User 0101 + Codex / Claude</string>
 	<key>CFBundleVersion</key>
-	<string>102.1</string>
+	<string>103.2</string>
 	<key>CFBundleIconFile</key>
 	<string>portal.png</string>
 	<key>LSUIElement</key>
