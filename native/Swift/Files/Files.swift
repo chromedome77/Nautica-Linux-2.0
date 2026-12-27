@@ -21,6 +21,7 @@ func ending(_ key:String)->String {
     let name=NativeVolume.name(key)
     return name.lastIndex(of:".").map{name[name.index(after:$0)...].lowercased()} ?? ""
 }
+func isPictureFile(_ path:String)->Bool {NativeVolume.image(path) || ["webp","avif"].contains(ending(path))}
 private func isFile(_ key:String)->Bool {(key.hasPrefix("local:") || isOtherFile(key)) && !isExtension(key)}
 /// Whether opening this file leaves Native.
 func goesOutside(_ key:String)->Bool {isFile(key) && (!canPreview(key) || hasAssociation(ending(key)) || outsideEndings.contains(ending(key)))}

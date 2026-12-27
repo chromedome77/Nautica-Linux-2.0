@@ -83,6 +83,27 @@ class Variants(TestCase):
         self.assertNotIn("Music", self.names("")[0])
         self.assertEqual(self.names("Music")[0], [])
 
+    def test_thumbnail_is_separate_from_quick_look_and_stops_with_sharing(self):
+        from PIL import Image
+        image=self.home/"Downloads/Photo.jpg"
+        Image.new("RGB",(600,400),"teal").save(image,comment=b"not for preview")
+        (image.parent/"Alias.jpg").symlink_to(image)
+        self.ask("mode","read")
+        self.ask("look","Documents/Letter.txt")
+        before=list((self.run/"look").iterdir())
+        for number,path in (("../1","Downloads/Photo.jpg"),("1","Downloads/Alias.jpg"),("1","Documents/Letter.txt")):
+            self.ask("thumb",number,path)
+        self.assertFalse(self.c.thumbs)
+        self.ask("thumb","1","Downloads/Photo.jpg")
+        file=self.run/"thumb-1.jpg"
+        with Image.open(file) as small:self.assertEqual(small.size,(180,120))
+        self.assertNotIn(b"not for preview",file.read_bytes())
+        self.assertEqual(list((self.run/"look").iterdir()),before)
+        self.ask("mode","off")
+        self.assertFalse(file.exists())
+        self.ask("thumb","2","Downloads/Photo.jpg")
+        self.assertFalse(self.c.thumbs)
+
     def test_a_look_is_a_private_copy(self):
         row = self.ask("look", "Documents/Letter.txt")["look"][0]
         self.assertEqual(row, ["1", "Documents/Letter.txt", "1.txt", ""])

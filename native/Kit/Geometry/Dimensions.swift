@@ -183,7 +183,8 @@ public struct DownloadLayout {
     public let bounds:Box
     public let count,tipX,tipY:Int
     public let mode:StackStyle
-    private let pitch,bend:Int
+    public let pitch:Int
+    private let bend:Int
     public let columns:Int
     private let edge:DockEdge
     public init(mode requested:StackStyle,items:Int,anchorX:Int,dockTop:Int,screen:Box,edge:DockEdge = .bottom,anchorY:Int=0) {
@@ -194,19 +195,19 @@ public struct DownloadLayout {
         let mode:StackStyle=requested == .automatic ? (items>0 && items<8 && (items+1)*71<=base-safe ? .fan:.grid):requested
         self.mode=mode
         let fan=mode == .fan,grid=mode == .grid
-        pitch=grid ? 110:fan ? 65:32
+        pitch=grid ? 104:fan ? 65:32
         let bottom=base-(fan ? 0:10)
-        let title=grid ? 17:fan ? 0:40
-        let rows=max(1,(bottom-safe-title)/pitch)
+        let title=grid ? 80:fan ? 0:40
+        let rows=max(1,min(grid ? 4:Int.max,(bottom-safe-title)/pitch))
         let space=screen.w-(side ? depth+20:0)
-        columns=grid ? max(1,min(items+1,max(3,min(6,(items+rows)/rows)),(space-40)/102)):1
+        columns=grid ? max(1,min(max(3,min(5,(items+rows-1)/rows)),(space-40)/122)):1
         var capacity=rows*columns
         if fan {
             capacity=min(12,capacity)
             while capacity>1 && bottom-capacity*pitch-6*(capacity-1)<safe-6 {capacity-=1}
         }
-        count=min(items+1,capacity)
-        let w=grid ? 28+102*columns:286
+        count=min(grid ? max(1,items):items+1,capacity)
+        let w=grid ? 28+122*columns:286
         let h=title+((count+columns-1)/columns)*pitch
         bend=fan ? min(max(0,space-w-12),(81*(count-1)*(count-1)+50)/100):0
         if side {
@@ -229,6 +230,6 @@ public struct DownloadLayout {
             return bounds.child(edge == .right ? bend-dx:dx,bounds.h-pitch*(index+1),bounds.w,pitch)
         }
         if mode == .list {return bounds.child(8,34+pitch*index,bounds.w-16,pitch)}
-        return bounds.child(14+102*(index%columns),19+pitch*(index/columns),102,pitch-2)
+        return bounds.child(16+122*(index%columns),47+pitch*(index/columns),118,pitch-4)
     }
 }

@@ -49,7 +49,9 @@ def instruction(options,text):
     return effort,message
 
 class Studio:
-    def __init__(self,store,home=None):
+    def __init__(self,store,home=None,sharing=None):
+        self.sharing=sharing
+        self.folder=None
         self.store=store
         self.auditor=security_audit.Auditor(store)
         self.home=home or Path.home()
@@ -59,16 +61,28 @@ class Studio:
         self.cancelled=set()
         self.pictures={}
 
+    def open(self,folder):
+        self.folder=folder
+
+    def _remove_images(self,ref):
+        images=self.pictures.pop(ref,())
+        if self.folder:
+            for i in range(len(images)):(self.folder/f"{ref}-{i}.jpg").unlink(missing_ok=True)
+        return images
+
+    def take_images(self,ref):
+        with self.lock:return self._remove_images(ref)
+
     def close(self):
         with self.lock:
             self.cache.clear()
-            self.pictures.clear()
+            for ref in list(self.pictures):self._remove_images(ref)
 
     def hold(self,title,text,chart=None):
         ref=secrets.token_hex(12)
         with self.lock:
             self.cache[ref]=(title[:110],text[:24000],chart if chart is not None else points(text))
-            while len(self.cache)>48:self.pictures.pop(self.cache.popitem(last=False)[0],None)
+            while len(self.cache)>48:self._remove_images(self.cache.popitem(last=False)[0])
         return ref
 
     def get(self,ref):
@@ -159,7 +173,7 @@ class Studio:
         elif action in ("health","briefing","traffic","simulation"):
             title,text,chart=self.local(action)
         elif action=="attach":
-            text,chart=ai_files.attachments(self.home,d["paths"],d.get("query",""),pictures)
+            text,chart=ai_files.attachments(self.home,d["paths"],d.get("query",""),pictures,self.sharing)
             title="Attachment review"
         elif action=="entry":
             with self.store.open() as db:
@@ -193,7 +207,13 @@ class Studio:
         if pictures:
             with self.lock:
                 self.pictures[token]=pictures
-                while len(self.pictures)>5:self.pictures.pop(next(iter(self.pictures)))
+                while len(self.pictures)>5:self._remove_images(next(iter(self.pictures)))
+                if self.folder:
+                    try:
+                        for i,image in enumerate(pictures):(self.folder/f"{token}-{i}.jpg").write_bytes(image)
+                    except OSError:
+                        self._remove_images(token)
+                        raise
         return dict(title=title,text=text,points=chart,ref=token,images=len(pictures))
 
     def timeout(self):

@@ -51,7 +51,7 @@ private struct AIOptions:Encodable {
 }
 private var makeReport=false,research=false,forceChart=false,partial=false
 var chatWorking:Bool {busy}
-func prepareChat(){if !busy {research=false;stopBrowsing()}}
+func prepareChat(){if !busy {research=false;chatError="";stopBrowsing()}}
 private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?;var instruction:String?}
 private struct Response:Decodable {
     let id,rate:Int;let text,error,by:String
@@ -324,8 +324,8 @@ private func submitChat() {
     if draft.lowercased()=="/pending" {draft="";pendingWork();return}
     if research || (approvedEvidence != nil && answererOnline) {
         let count=approvedEvidence?.images ?? 0
-        let media=count>0 && answererID=="codex" ? " and "+String(count)+" resized image(s)":""
-        let body=research ? "Codex can search the public web for this question. Local facts and files are excluded.":"Send the reviewed text"+media+" and question to "+answererName+"? Its answer can contain private information. No fallback will be used."
+        let media=count>0 && answererID=="codex" ? ", reviewed text and "+imageSummary(count):" and reviewed text"
+        let body=research ? "Codex can search the public web for this question. Local facts and files are excluded.":"Send your question"+media+" to "+answererName+"? The answer can include private information. No other provider will be used."
         ask("Review online sharing",body,icon:"assistant",["Send Online","Cancel"]){n,_ in if n==0 {commitChat()}}
         return
     }
@@ -363,7 +363,7 @@ func assistantMenu()->[MenuItem] {
         MenuItem("Redo","⇧⌘Z",enabled:edit && b.canRedo){assistantShortcut(121)},.divider,
         MenuItem("Cut","⌘X",enabled:edit && !b.selection.isEmpty){assistantShortcut(120)},
         MenuItem("Copy","⌘C",enabled:!b.selection.isEmpty || !edit || (!browsingChats && chat.reply != nil)){assistantShortcut(99)},
-        MenuItem("Paste","⌘V",enabled:!pasteboard.isEmpty){assistantShortcut(118)},
+        MenuItem("Paste","⌘V",enabled:canPasteAttachment || !pasteboard.isEmpty){assistantShortcut(118)},
         MenuItem("Select All","⌘A",enabled:!b.chars.isEmpty){assistantShortcut(97)}]
     if !browsingChats {items += [.divider,MenuItem("Copy Chat",enabled:!chat.messages.isEmpty && !busy){copyChat()},MenuItem("Chat History","⌘F",enabled:!busy){browse()}]}
     return items+[.divider,clipboardItem,symbolsItem]
@@ -386,6 +386,15 @@ func assistantMenu()->[MenuItem] {
         chat.focus()
         if browsingChats {
             chat.search.insert(String(pasteboard.map{$0.isNewline ? " ":$0}));chat.search.reveal=true
+        } else if canPasteAttachment {
+            if !fileClip.paths.isEmpty {attachAI(fileClip.paths)}
+            else {
+                let target=conversation
+                loadClipboardMedia {path in
+                    guard target==conversation,!browsingChats,!workPanel.open,overlay.isEmpty,pending==nil else {return}
+                    attachAI([path])
+                }
+            }
         } else {chat.draft.edit("Paste")}
     case 120,121,122:
         if chat.selected==nil {view.edit(key==120 ? "Cut":key==121 || shift_pressed() != 0 ? "Redo":"Undo")}
@@ -461,7 +470,7 @@ func assistantWindow(_ b:Box) {
     } else if chat.messages.isEmpty {
         gpu.icon("assistant",body.cx,body.cy-104,58)
         gpu.text("How can I help?",body.cx,body.cy-52,20,ink,true,center:true)
-        gpu.text(aiFacts ? "Ask about this computer, or anything else.":"Ask a question or paste text from a Native app.",body.cx,body.cy-24,13,muted,center:true)
+        gpu.text(aiFacts ? "Ask about this computer, or anything else.":"Ask a question, paste a screenshot or drop a file here.",body.cx,body.cy-24,13,muted,center:true)
         let ideas=aiFacts ? ["Has anyone tried to get into this computer?","How well is this computer protected?","What happened on this computer this week?","What makes this computer busy right now?"]:[]
         for (i,idea) in ideas.enumerated() {
             let w=min(340,b.w-60)
@@ -483,7 +492,11 @@ func assistantWindow(_ b:Box) {
     if makeReport {hints.append("Report")}
     if research {hints.append("Public research")}
     if forceChart {hints.append("Chart")}
-    if let r=approvedEvidence {hints.append("Attached · "+(r.title ?? "Evidence")+"   ×")}
+    if let r=approvedEvidence {
+        let count=r.images ?? 0
+        let label=count>0 ? imageSummary(count)+"  ·  "+imageDestination:r.title ?? "Evidence"
+        hints.append("Attached  ·  "+label+"   ×")
+    }
     if approvedEvidence != nil && !busy {button(Box(b.x+12,body.bottom,b.w-26,28)){approvedEvidence=nil;chatError=""}}
     let detailLine=hints.isEmpty ? info:hints.joined(separator:"   ·   ")
     let elapsed=max(0,frame_time()-sentAt)
@@ -535,20 +548,29 @@ func assistantHeader()->WindowHeader {
         TitleTool("pk-plus","New Chat",enabled:!busy){_ in clearChat()}])
 }
 
+private var canPasteAttachment:Bool {
+    guard typedText==nil,!browsingChats,!workPanel.open,!busy,!insightBusy else {return false}
+    let paths=fileClip.paths
+    return paths.isEmpty ? canPastePicture:paths.allSatisfy{isPictureFile($0)}
+}
 func chooseAttachment(){
     guard !busy else {return}
     FinderSheet.present(title:"Review attachment",format:"Documents, images and captures",includeBinary:true,accepts:{name in
-        let ext=name.lowercased().split(separator:".").last.map(String.init) ?? ""
-        return ["txt","md","log","csv","tsv","json","xml","yaml","yml","conf","swift","py","js","html","css","cef","pdf","docx","xlsx","pcap","pcapng","png","jpeg","jpg","webp","svg"].contains(ext)
+        let ext=ending(name)
+        return isPictureFile(name) || ["txt","md","log","csv","tsv","json","xml","yaml","yml","conf","swift","py","js","html","css","cef","pdf","docx","xlsx","pcap","pcapng","svg"].contains(ext)
     }){path,_ in
-        guard !OtherPlace.has(path) else {return "Copy the attachment to a Nautica folder first."}
+        guard !OtherPlace.has(path) || isPictureFile(path) else {return "Copy the attachment to a Nautica folder first."}
         attachAI([path]);return nil
     }
 }
 func attachAI(_ paths:[String]){
     guard !busy,!paths.isEmpty,paths.count<=5 else {complain("Wait for the current reply or choose up to five files.");return}
     var q=InsightRequest("attach");q.paths=paths;q.query=String(draft.prefix(400))
-    insight(q,displayInsight)
+    let target=conversation
+    insight(q){r in
+        guard conversation==target else {return}
+        displayInsight(r)
+    }
 }
 func explainAudit(_ report:Insight){
     guard !busy,draft.isEmpty,approvedEvidence==nil else {complain("Finish your current draft or remove the attachment first.");return}

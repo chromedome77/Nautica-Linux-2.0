@@ -4,7 +4,7 @@ import FoundationEssentials
 
 let insightFilters=[("activity","Activity"),("critical","Critical"),("updates","Updates"),("security","Security"),("network","Network"),("chats","Chats"),("library","Reports")]
 private var preview:Insight?,filter="activity",term="",listStart=0,position=0,maximum=0,zoom=13,format="pdf"
-private var bodyLines=[String](),bodyWidth=0
+private var bodyLines=[String](),bodyWidth=0,selectedImage=0
 private var drawer=[(String,String)](),revealed=0.0
 var approvedEvidence:Insight?
 var aiReportTitle:String {preview?.title ?? "Nautica AI"}
@@ -41,7 +41,7 @@ func inspectRef(_ ref:String,_ action:String="view",thread:Int=0) {
     }
 }
 func displayInsight(_ value:Insight) {
-    preview=value;position=0;bodyWidth=0;zoom=13
+    preview=value;position=0;bodyWidth=0;zoom=13;selectedImage=0
     openPage("aibrief")
 }
 func openInsight(_ kind:String,query:String="",start:Int=0){
@@ -55,6 +55,7 @@ func openInsight(_ kind:String,query:String="",start:Int=0){
         displayInsight(r)
     }
 }
+func selectReviewImage(_ index:Int){selectedImage=index;dirty()}
 func insightScroll(_ delta:Int) {position=max(0,min(maximum,position+delta));dirty()}
 private func reportName(_ r:Insight,_ ext:String)->String {
     let name=(r.title ?? "").split(whereSeparator:{!$0.isLetter && !$0.isNumber}).prefix(7).joined(separator:" ")
@@ -85,9 +86,17 @@ private func saveReport(_ r:Insight,_ ext:String,choose:Bool=false) {
         }
     }
 }
+private func useImageReview(_ r:Insight) {
+    guard !chatWorking else {return}
+    closePage("aibrief")
+    approvedEvidence=r;openPage("assistant");prepareChat()
+}
 func reportKey(_ key:Int32) {
     switch key {
     case 0xff1b:closePage("aibrief")
+    case 0xff0d:if let r=preview,(r.images ?? 0)>0 {useImageReview(r)}
+    case 0xff51,0xff53:
+        if let count=preview?.images,count>1 {selectedImage=max(0,min(count-1,selectedImage+(key==0xff51 ? -1:1)));dirty()}
     case 0xff52,0xff54:insightScroll(key==0xff52 ? -1:1)
     case 0xff55,0xff56:insightScroll(key==0xff55 ? -8:8)
     default:break
@@ -131,7 +140,20 @@ func reportWindow(_ b:Box) {
     gpu.paint(box,colors.pane)
     if let items=r.items {listBody(box,r,items);return}
     let text=r.text ?? "",chart=r.points ?? [],size=zoom+7
-    let contents=box.child(22,12,box.w-44,box.h-69)
+    let pictures=r.images ?? 0
+    var contents=box.child(22,12,box.w-44,box.h-69)
+    if pictures>0,let ref=r.ref {
+        let pane=contents.child(0,0,contents.w*55/100,contents.h)
+        reviewPictures(pane,ref,pictures,selectedImage)
+        contents=contents.child(pane.w+20,0,contents.w-pane.w-20,contents.h)
+        gpu.text(imageSummary(pictures),contents.x+4,contents.y+13,16,ink,true)
+        let note=on("aiPrivate") ? "Private mode shares text only.":answererID=="codex" ? "Codex receives images only after you confirm.":"Choose Codex in chat to share images."
+        let lines=assistantWrap(note,contents.w-12)
+        for (i,line) in lines.enumerated() {gpu.text(line,contents.x+4,contents.y+39+i*18,13,muted)}
+        let gap=54+lines.count*18
+        gpu.rect(contents.child(4,gap-12,contents.w-8,1),stroke)
+        contents=contents.child(0,gap,contents.w,max(1,contents.h-gap))
+    }
     let bar=box.bottom-25
     if contents.w != bodyWidth {
         bodyWidth=contents.w
@@ -184,6 +206,19 @@ func reportWindow(_ b:Box) {
                 }
             }
         }
+        return
+    }
+    if pictures>0 {
+        let more=Box(box.x+15,bar-14,85,28)
+        smallButton(more,"More  ↑"){
+            let save=["pdf","md","txt"].map{kind in MenuItem("Save as "+kind.uppercased()+"…"){saveReport(r,kind,choose:true)}}
+            titlePopup(more,[MenuItem("Copy Text"){pasteboard=text},
+                             MenuItem("Larger Text",enabled:zoom<19){zoom+=1;bodyWidth=0},
+                             MenuItem("Smaller Text",enabled:zoom>11){zoom-=1;bodyWidth=0},
+                             .divider,MenuItem("Export Text",children:save),MenuItem("Library"){openInsight("library")}])
+        }
+        smallButton(Box(box.right-212,bar-14,77,28),"Cancel"){closePage("aibrief")}
+        smallButton(Box(box.right-126,bar-15,110,30),"Use in chat",enabled:!chatWorking,primary:true){useImageReview(r)}
         return
     }
     smallButton(Box(box.x+14,bar-14,60,28),"Library"){openInsight("library")}

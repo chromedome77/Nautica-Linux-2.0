@@ -65,8 +65,8 @@ def main():
     from host.core.settings_channel import channel
     from host.ai import ai_studio
     from host.network import github_service
-    studio=ai_studio.Studio(Store())
     other = variants_service.Controller()
+    studio=ai_studio.Studio(Store(),sharing=other)
     preview=photo_service.Controller()
     apps=app_service.Controller(other)
     studio.auditor.grants=apps.grants

@@ -109,6 +109,55 @@ class Studio(unittest.TestCase):
         doc.write_text("API key: example")
         self.assertIn("error",self.go("attach",paths=["Documents/reading.txt"]))
 
+    def test_reviewed_picture_is_the_one_sent_once(self):
+        from PIL import Image
+        from host.files import variants_service as v
+        other=v.Controller(self.home,there=True)
+        self.studio.sharing=other
+        run=self.home/"insights"
+        run.mkdir()
+        self.studio.open(run)
+        clip=self.folder.parent/"Clipboard"
+        shared=self.home/"Downloads"
+        clip.mkdir()
+        shared.mkdir()
+        image=Image.new("RGB",(80,40),"purple")
+        image.save(clip/"Screenshot.png")
+        image.save(shared/"View.jpg",comment=b"private metadata")
+        path="Pacific-Hybrid/Downloads/View.jpg"
+        self.assertIn("error",self.go("attach",paths=[path]))
+        other.allow("read")
+        (shared/"link.jpg").symlink_to(shared/"View.jpg")
+        for bad in ("Pacific-Hybrid/Downloads/link.jpg","Pacific-Hybrid/Downloads/../View.jpg","Clipboard/sub/X.png","Clipboard/log.txt"):
+            self.assertIn("error",self.go("attach",paths=[bad]))
+        with self.assertRaises(kit.Problem):files.publish(self.home,"Clipboard/test.txt","Test","Test",[])
+        r=self.go("attach",paths=["Clipboard/Screenshot.png",path],query="Which colors?")
+        self.assertEqual(r.get("images"),2,r)
+        self.assertNotIn("unavailable",r["text"])
+        self.assertNotIn("Check relevance",r["text"])
+        ref=r["ref"]
+        data=[(run/f"{ref}-{i}.jpg").read_bytes() for i in range(2)]
+        self.assertNotIn(b"private metadata",data[1])
+        (shared/"View.jpg").unlink()
+        ctl=a.Controller(self.store,self.studio)
+        def send(model="codex",**opts):
+            ctl.last=-1
+            return json.loads(ctl.handle(json.dumps(dict(task="chat",text="Describe",id=2,session=7,model=model,
+                keep=False,facts=False,options=dict(mode="quick",charts="off",vision=True,ref=ref,**opts))),lambda:False))
+        with patch.object(a,"program",return_value="sample"),patch.object(a,"reachable",return_value={"codex"}),patch.object(a,"ask_online",return_value="Purple") as online:
+            self.assertTrue(send("claude")["error"])
+            self.assertTrue(send(private=True)["error"])
+            online.assert_not_called()
+            self.assertEqual(send()["text"],"Purple")
+            self.assertEqual(online.call_args.args[-1],data)
+            self.assertTrue(send()["error"])
+            online.assert_called_once()
+        self.assertFalse(list(run.iterdir()))
+        self.go("attach",paths=["Clipboard/Screenshot.png"])
+        self.assertTrue(list(run.iterdir()))
+        self.go("clear")
+        self.assertFalse(list(run.iterdir()))
+
     def test_activity_and_filter(self):
         self.studio.record("critical","Network event","Check firewall","Firewall")
         self.studio.record("update","Updated Native","Current","System")

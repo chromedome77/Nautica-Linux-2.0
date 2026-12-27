@@ -99,29 +99,33 @@ func drawDockFolder(_ path:String,_ r:Box) {
 }
 var stackPath="",stackAnchor=Box(0,0,0,0)
 private var offset=0,limit=0,columns=1,chosen = -1
-private var contents:[String] {sortedItems[stackPath] ?? []}
+private var imagesOnly=false
+private var allItems:[String] {sortedItems[stackPath] ?? []}
+private var stackContents:[String] {imagesOnly ? allItems.filter{!isFolderItem($0) && isPictureFile($0)}:allItems}
 func openStack(_ path:String) {
     refreshNativeFiles()
     guard canDock(path) else {complain("This folder is unavailable.");return}
     if terminal_modifiers()&8 != 0 {navigate(path);return}
     if OtherPlace.has(path) {_=otherItems(path)} else {_=homeItems(path)}
-    stackPath=path;offset=0;chosen = -1;popup("downloads")
+    stackPath=path;imagesOnly=false;offset=0;chosen = -1;popup("downloads")
 }
 func scrollStack(_ step:Int) {offset=min(limit,max(0,offset+step));chosen = -1;dirty()}
 private func launch(_ i:Int) {
     overlay=""
-    if i==contents.count {navigate(stackPath)}
-    else if contents.indices.contains(i) {enterFolder(contents[i])}
+    if i==stackContents.count {navigate(stackPath)}
+    else if stackContents.indices.contains(i) {enterFolder(stackContents[i])}
 }
 func stackKey(_ key:Int32) {
-    let fan=plan()?.mode == .fan
+    let layout=plan(),fan=layout?.mode == .fan
     switch key {
     case 0xff1b:overlay=""
     case 0xff0d,32:if chosen>=0 {launch(chosen)}
     case 0xff51...0xff54:
         let step=key==0xff51 ? -1:key==0xff53 ? 1:((key==0xff52)==fan ? columns:-columns)
-        chosen=chosen<0 ? offset*columns:min(contents.count,max(0,chosen+step))
-        let rows=max(1,((plan()?.count ?? 1)+columns-1)/columns)
+        let last=stackContents.count-(layout?.mode == .grid ? 1:0)
+        guard last>=0 else {return}
+        chosen=chosen<0 ? min(last,offset*columns):min(last,max(0,chosen+step))
+        let rows=max(1,((layout?.count ?? 1)+columns-1)/columns)
         offset=max(0,min(limit,min(chosen/columns,max(offset,chosen/columns-rows+1))))
     default:return
     }
@@ -130,14 +134,57 @@ func stackKey(_ key:Int32) {
 private func plan()->DownloadLayout? {
     guard let folder=entry(stackPath) else {return nil}
     let depth=Metric.dockFloor+dockHeight
-    return DownloadLayout(mode:folder.style,items:contents.count,anchorX:stackAnchor.cx,dockTop:height-depth,screen:full,edge:dockEdge,anchorY:stackAnchor.cy)
+    return DownloadLayout(mode:imagesOnly ? .grid:folder.style,items:stackContents.count,anchorX:stackAnchor.cx,dockTop:height-depth,screen:full,edge:dockEdge,anchorY:stackAnchor.cy)
+}
+
+private func stackPress(_ key:String) {
+    let paths=filePaths([key])+otherPaths([key])
+    guard !paths.isEmpty else {overlay="";enterFolder(key);return}
+    let x=pointerX,y=pointerY,source=stackPath
+    beginDrag(move:{
+        if fileDrag==nil {
+            overlay=""
+            fileDrag=FileDrag(paths:paths,lead:key,x:x,y:y)
+        }
+        _=fileMotion(pointerX,pointerY)
+    },click:{
+        guard overlay=="downloads",source==stackPath,stackContents.contains(key) else {return}
+        overlay="";enterFolder(key)
+    },drop:fileLift,cancel:{_=cancelFileDrag()})
+}
+
+private func stackIcon(_ key:String,_ x:Int,_ y:Int,_ size:Int) {
+    guard !isFolderItem(key) else {fileIcon(key,x,y,size);return}
+    let ext=ending(key)
+    if isPictureFile(key) {
+        if !on("noPreview") {
+            if isOtherFile(key),sharedThumbnail(key,Box(x-50,y-34,100,68)) {return}
+            if let index=localPhotos[key],gpu.localThumbnail(index,photoPath(key),x,y,size) {return}
+        }
+        gpu.icon("pk-pictures",x,y-5,44,tint)
+    } else {fileIcon(key,x,y,size)}
+    guard !ext.isEmpty,ext.count<=6,ext.allSatisfy({$0.isASCII && ($0.isLetter || $0.isNumber)}) else {return}
+    let color:Int
+    switch ext {
+    case "csv","tsv","xls","xlsx":color=0x218357
+    case "pdf":color=0xc14243
+    case "gz","tar","zip","bz2","xz","zst","7z":color=0x956127
+    case "pkg","deb","img","iso","bundle":color=0x7255af
+    case "sh","py","swift","html","js":color=0x43516a
+    default:color=0x266bbb
+    }
+    let label=ext.uppercased(),w=gpu.measure(label,10,face:.semibold)+12
+    gpu.rect(Box(x-w/2,y+10,w,16),color,4)
+    gpu.text(label,x,y+18,10,0xffffff,center:true,face:.semibold)
 }
 
 func folderStack() {
     guard let layout=plan() else {overlay="";return}
     let b=layout.bounds,fan=layout.mode == .fan,grid=layout.mode == .grid
+    let items=stackContents
+    var detail=""
     columns=layout.columns
-    limit=max(0,(contents.count+columns)/columns-(layout.count+columns-1)/columns)
+    limit=max(0,(items.count+columns-(grid ? 1:0))/columns-(layout.count+columns-1)/columns)
     offset=min(offset,limit)
     if !fan {
         _=menuMaterial(b,12);button(b){}
@@ -147,51 +194,69 @@ func folderStack() {
                 Box(dockEdge == .left ? b.x-1-n:b.right+n,layout.tipY-half,1,2*half)
             gpu.paint(line,colors.menu)
         }
-        let title=NativeVolume.name(stackPath)+(contents.isEmpty ? "  ·  Empty":"")
-        gpu.text(gpu.fittedMiddle(title,b.w-22,12,face:.semibold),b.cx,b.y+(grid ? 13:17),12,ink,center:true,face:.semibold)
-
+        let title=NativeVolume.name(stackPath)
+        if grid {
+            gpu.text(gpu.fittedMiddle(title,b.w-232,15,face:.semibold),b.x+19,b.y+22,15,ink,face:.semibold)
+            let filter=b.child(b.w-206,9,72,26)
+            smallButton(filter,imagesOnly ? "All Files":"Images"){imagesOnly.toggle();offset=0;chosen = -1}
+            smallButton(b.child(b.w-126,9,111,26),"Open in Finder",primary:true){overlay="";navigate(stackPath)}
+            gpu.rect(b.child(0,42,b.w,1),stroke)
+            gpu.rect(b.child(0,b.h-34,b.w,1),stroke)
+            if items.isEmpty {gpu.text(imagesOnly ? "No images in this folder":"Empty folder",b.cx,b.cy,14,muted,center:true)}
+        } else {
+            gpu.text(gpu.fittedMiddle(title+(items.isEmpty ? "  ·  Empty":""),b.w-22,12,face:.semibold),b.cx,b.y+17,12,ink,center:true,face:.semibold)
+        }
     }
     for i in 0..<layout.count {
-        let more=contents.count-layout.count+1
-        let index=fan && i==layout.count-1 ? contents.count:offset*columns+i
-        if index>contents.count {break}
-        let open=index==contents.count,r=layout.cell(i),onLeft=fan && dockEdge == .left
-        let title=open ? (fan && more>0 ? "\(more) More in Finder":"Open in Finder"):itemTitle(contents[index])
+        let more=items.count-layout.count+1
+        let index=fan && i==layout.count-1 ? items.count:offset*columns+i
+        if index>items.count || (grid && index==items.count) {break}
+        let open=index==items.count,r=layout.cell(i),onLeft=fan && dockEdge == .left
+        let title=open ? (fan && more>0 ? "\(more) More in Finder":"Open in Finder"):itemTitle(items[index])
         let cx=fan ? (onLeft ? r.x+31:r.right-31):grid ? r.cx:r.x+18
-        let cy=grid ? r.y+49:r.cy
-        let size=fan ? 60:grid ? 74:22
+        let cy=grid ? r.y+40:r.cy
+        let size=fan ? 60:grid ? 66:22
         let angle=layout.angle(i)
-        let text=gpu.fittedMiddle(title,fan ? 192:r.w-5,fan ? 12:10)
+        let text=gpu.fittedMiddle(title,fan ? 192:r.w-8,12)
         let labelW=gpu.measure(text,12)+20
         let label=Box(onLeft ? cx+39:cx-labelW-39,cy-14,labelW,28)
         let target=fan ? Box(onLeft ? cx-31:label.x,cy-31,labelW+70,62):r
-        let hit=Hit(box:target,window:drawing,action:{launch(index)},pivot:fan ? (cx,cy,angle):nil)
+        let key=open ? "":items[index]
+        let hit=Hit(box:target,window:drawing,action:{if open {launch(index)} else {stackPress(key)}},pivot:fan ? (cx,cy,angle):nil)
         hits.append(hit)
         let over=hit.contains(pointerX,pointerY) || chosen==index
-        let fg=over ? 0xffffff:ink
+        if grid && over {detail=title}
+        let fg=over && !grid ? 0xffffff:ink
         gpu.rotated(cx,cy,angle) {
-            if !fan && over {gpu.rect(r,tint,6,0.78)}
+            if !fan && over {gpu.rect(r,tint,8,grid ? 0.17:0.78);if grid {gpu.outline(r,8,tint,0.5)}}
             if fan {
                 gpu.rect(label.offset(0,1).inset(-1),0,5,0.12)
                 card(label,4,over ? tint:dark ? 0x343437:0xf4f4f4,over ? tint:dark ? 0x69696b:0xd4d4d4)
                 gpu.text(text,label.cx,label.cy,12,fg,center:true)
             }
             if open {
-                let radius=grid ? 25:fan ? 29:10
+                let radius=fan ? 29:10
                 let ring=Box(cx-radius,cy-radius,radius*2,radius*2)
                 if fan {card(ring,radius,over ? tint:tile,stroke)}
-                else {gpu.outline(ring,radius,fg);if grid {gpu.outline(ring.inset(1),radius-1,fg)}}
+                else {gpu.outline(ring,radius,fg)}
                 symbol("finder-arrow",cx,cy,radius*5/4,fan && !over ? muted:fg)
-            } else {
-                if fan || grid {shadow(Box(cx-size/2+6,cy-size/3,size-12,size*2/3),5)}
-                fileIcon(contents[index],cx,cy,size)
+            } else if grid {stackIcon(key,cx,cy,size)} else {
+                if fan {shadow(Box(cx-size/2+6,cy-size/3,size-12,size*2/3),5)}
+                fileIcon(items[index],cx,cy,size)
             }
-            if grid {gpu.text(text,r.cx,r.y+96,10,fg,center:true)}
+            if grid {gpu.text(text,r.cx,r.y+86,12,fg,center:true)}
             else if !fan {gpu.text(gpu.fittedMiddle(title,r.w-43,13),r.x+37,r.cy,13,fg)}
         }
     }
+    if grid {
+        let count=items.count
+        let amount=limit>0 ? "\(offset*columns+1)–\(min(count,offset*columns+layout.count)) of \(count)":"\(count) "+(count==1 ? "item":"items")
+        let w=gpu.measure(amount,12)
+        gpu.text(amount,b.right-w-17,b.bottom-17,12,muted)
+        gpu.text(gpu.fittedMiddle(detail.isEmpty ? "Drag a file to an app or click to open it.":detail,b.w-w-52,12),b.x+17,b.bottom-17,12,detail.isEmpty ? muted:ink)
+    }
     if !fan && limit>0 {
-        let pitch=grid ? 110:32
-        scrollIndicator(b.child(0,28,b.w-2,b.h-36),offset*pitch,limit*pitch,inside:true){offset=($0+pitch/2)/pitch}
+        let pitch=layout.pitch
+        scrollIndicator(b.child(0,grid ? 45:28,b.w-2,b.h-(grid ? 82:36)),offset*pitch,limit*pitch,inside:true){offset=($0+pitch/2)/pitch}
     }
 }

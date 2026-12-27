@@ -105,7 +105,7 @@ final class FinderSheet {
     private func others(_ items:[(String,String)])->[FilePanel.Item] {
         items.filter{$0.0 != otherApplications}.map{key,_ in
             FilePanel.Item(isOtherFile(key) ? String(key.dropFirst(6)):key,folder:!isOtherFile(key),
-                           enabled:!isOtherFile(key) || (canPreview(key) && accepts(key)),bytes:itemInfo[key]?.bytes ?? 0)
+                           enabled:!isOtherFile(key) || ((canPreview(key) || (includeBinary && isPictureFile(key))) && accepts(key)),bytes:itemInfo[key]?.bytes ?? 0)
         }
     }
     func showOther(_ path:String) {

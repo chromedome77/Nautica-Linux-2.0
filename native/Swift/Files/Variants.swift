@@ -42,7 +42,7 @@ func variantsTick() {
 }
 func shareOther(_ mode:String) {
     prefs["otherFiles"]=mode
-    lists=[:];asked=[];opening=[:];imports=[:]
+    lists=[:];asked=[];opening=[:];imports=[:];thumbnails=[]
     ask("mode\t"+mode)
     refreshNativeFiles();askHome()
 }
@@ -140,6 +140,26 @@ func otherKind(_ key:String)->String {
     let name=itemTitle(key)
     guard let dot=name.lastIndex(of:"."),dot != name.startIndex,name.distance(from:dot,to:name.endIndex)<8 else {return "Document"}
     return name[name.index(after:dot)...].uppercased()+" file"
+}
+
+// One visible thumbnail at a time, behind any pending Finder work. Quick Look has its own copy.
+private var thumbnails=[(key:String,time:Int,bytes:Int,path:String)](),thumbNumber=0
+func sharedThumbnail(_ key:String,_ box:Box)->Bool {
+    guard otherShown,isOtherFile(key),let info=itemInfo[key],info.bytes<=16<<20 else {return false}
+    if let item=thumbnails.last(where:{$0.key==key && $0.time==info.time && $0.bytes==info.bytes}) {
+        guard let (w,h)=gpu.photoSize(item.path),w>0 else {return false}
+        let r=CameraLayout.fit(box,w,h)
+        gpu.photo(item.path,r,5,1);gpu.outline(r,5,ink,0.12)
+        return true
+    }
+    if waiting==0,outbox.isEmpty {
+        thumbNumber+=1
+        let path=OtherPlace.inner(String(key.dropFirst(6)))
+        thumbnails.append((key,info.time,info.bytes,"/run/variants/thumb-\(thumbNumber).jpg"))
+        if thumbnails.count>64 {thumbnails.removeFirst()}
+        ask("thumb\t\(thumbNumber)\t"+path)
+    }
+    return false
 }
 
 // MARK: Looking at a file

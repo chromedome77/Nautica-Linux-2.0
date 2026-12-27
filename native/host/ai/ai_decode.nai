@@ -102,8 +102,11 @@ def extract(path,ext):
             clean.save(buf,"JPEG",quality=quality)
             if buf.tell()<=400000:break
         jpeg=base64.b64encode(buf.getvalue()).decode() if buf.tell()<=400000 else None
-    if not Path("/usr/bin/tesseract").is_file():return dict(text=desc+"\nLocal OCR unavailable. Use Codex to analyze the picture or install Tesseract and a language pack.",picture=jpeg)
-    return dict(text=desc+"\nOCR\n"+(run("tesseract","/tmp/scan.png","stdout")[:32000].strip() or "No text recognized."),picture=jpeg)
+    try:words=run("tesseract","/tmp/scan.png","stdout")[:32000].strip()
+    except (OSError,subprocess.SubprocessError):
+        if ext=="pdf":raise FileNotFoundError("Tesseract for scanned PDFs")
+        words=""
+    return dict(text=desc+("\n"+words if words else ""),picture=jpeg)
 
 if __name__=="__main__":
     try:reply=extract("/item",sys.argv[1])

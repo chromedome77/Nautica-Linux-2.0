@@ -8,6 +8,7 @@ Only TextEdit changes a file there, by “save”: a text that is still the way 
 Requests, with tabs between the words:
     mode off|read|write                             what is allowed. Off until Native says otherwise.
     list FOLDER                                     “Documents/Letters”, or nothing for the six folders
+    thumb NUMBER FILE                                a small image for a visible file in the Dock
     look FILE                                       a text or a picture for Quick Look and TextEdit
     take more|last TARGET SOURCE NAME…              copies from Hybrid's folder SOURCE to Native's folder TARGET
     give more|last TARGET SOURCE NAME…              the other way. The copy begins with “last”.
@@ -388,6 +389,8 @@ class Controller:
         self.watched, self.changed = {}, []
         self.job, self.waiting = None, []
         self.fresh = threading.Event()
+        self.thumbs=[]
+        self.decoder=None
 
     def open(self, place):
         self.place = place
@@ -397,6 +400,7 @@ class Controller:
         """Also called after a request that makes no sense, so nothing ends here."""
 
     def finish(self):
+        self.clear_thumbs()
         if self.job and self.job.running:
             self.job.stopped.set()
             self.job.thread.join(8)
@@ -427,7 +431,7 @@ class Controller:
             return self.status() if self.fresh.is_set() or self.moved() else None
         try:
             command, *words = packet.decode("utf-8").split("\t")
-            action = {"mode": self.allow, "list": self.show, "look": self.look, "save": self.save, "take": self.take, "give": self.give,
+            action = {"mode": self.allow, "list": self.show, "look": self.look, "thumb": self.thumb, "save": self.save, "take": self.take, "give": self.give,
                       "stop": self.stop}[command]
             action(*words)
         except (KeyError, TypeError, ValueError):
@@ -445,6 +449,7 @@ class Controller:
             self.folder = self.looked = self.saved = None
             self.watched = {}
             self.clear()
+            self.clear_thumbs()
 
     def shared(self):
         if self.mode == "off" or not self.there:
@@ -472,6 +477,33 @@ class Controller:
     def clear(self):
         for old in (self.place/"look").iterdir():
             old.unlink()
+
+    def clear_thumbs(self):
+        for file in self.thumbs:file.unlink(missing_ok=True)
+        self.thumbs.clear()
+        if self.decoder:
+            self.decoder.close()
+            self.decoder=None
+
+    def thumb(self, number, path):
+        if not number.isascii() or not number.isdigit() or len(number)>16 or Path(path).suffix.lower() not in PICTURES+(".avif",".webp"):return
+        try:
+            self.shared()
+            fd,info=self.other.file(path)
+            with os.fdopen(fd,"rb") as source:
+                if not 0<info.st_size<=16*1024*1024:return
+                data=source.read(info.st_size)
+            if self.decoder is None:
+                from host.media.camera_service import Decoder
+                self.decoder=Decoder()
+            jpeg=self.decoder.picture(data,180)
+            if not jpeg or len(jpeg)>128*1024:return
+            file=self.place/f"thumb-{number}.jpg"
+            if file in self.thumbs:return
+            file.write_bytes(jpeg)
+            self.thumbs.append(file)
+            if len(self.thumbs)>64:self.thumbs.pop(0).unlink(missing_ok=True)
+        except (Problem,OSError):pass
 
     def look(self, path):
         name = problem = ""

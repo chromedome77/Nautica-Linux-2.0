@@ -173,8 +173,8 @@ for items in [FolderToolbar.standard,FolderToolbar.available] {
     precondition(edge==sheet.tray.right)
 }
 let stack=DownloadLayout(mode:.grid,items:5,anchorX:753,dockTop:645,screen:screen)
-precondition(stack.bounds==Box(502,393,334,237) && stack.tipX==753 && stack.tipY==640)
-precondition(stack.cell(0).cx==567 && stack.cell(5).cx==771 && stack.cell(5).y==522)
+precondition(stack.bounds==Box(442,342,394,288) && stack.tipX==753 && stack.tipY==640)
+precondition(stack.cell(0).cx==517 && stack.cell(4).cx==639 && stack.cell(4).y==493)
 // A new document, another app and a return from Stage Manager share the same placement.
 do {
     for work in [Box(66,30,1214,770),Box(0,30,1920,984),Box(66,30,894,610)] {
@@ -233,6 +233,10 @@ for size in [(800,500),(1024,600),(1280,720),(1920,1080),(3840,2160)] {
                 for items in [0,1,5,21,500] {
                     let panel=DownloadLayout(mode:mode,items:items,anchorX:x,dockTop:work.bottom,screen:output)
                     precondition(panel.bounds.intersection(work)==panel.bounds)
+                    if mode == .grid {
+                        precondition(panel.count<=20 && panel.columns<=5 && panel.cell(0).y>=panel.bounds.y+44)
+                        precondition(panel.cell(panel.count-1).bottom<=panel.bounds.bottom-32)
+                    }
                     for i in 0..<panel.count {
                         let r=panel.cell(i)
                         precondition(r.intersection(work)==r)
@@ -369,7 +373,7 @@ precondition(MachineInfo([reportHead,["volume","1000","400","800"]])==nil)
 print("Passed the wider search field, grouped rows, compact About, System Report and display modes.")
 
 let gridReference=DownloadLayout(mode:.grid,items:5,anchorX:832,dockTop:702,screen:Box(0,0,1280,720))
-precondition(gridReference.bounds.w==334 && gridReference.bounds.h==237)
+precondition(gridReference.bounds.w==394 && gridReference.bounds.h==288)
 let fanReference=DownloadLayout(mode:.fan,items:12,anchorX:360,dockTop:890,screen:Box(0,0,900,900))
 precondition(fanReference.count==12 && fanReference.cell(11).x-fanReference.cell(0).x==98)
 let notice=NotificationLayout(Box(0,0,586,840))

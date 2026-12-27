@@ -4,16 +4,18 @@ from pathlib import Path
 import base64,io,json,os,stat,subprocess,tempfile,re,time
 from host.network.router_kit import Problem
 from host.core import safety
+from host.files import variants_service as variants
 
 ROOTS={"Documents","Desktop","Downloads","Pictures","Screenshots","Music","Videos"}
 TEXT={"txt","md","log","csv","tsv","json","xml","yaml","yml","conf","swift","py","js","html","css","rtf","cef"}
-IMAGES={"png","jpg","jpeg","webp"}
+IMAGES={"png","jpg","jpeg","webp","avif"}
 LIMIT=16*1024*1024
 
 @contextmanager
-def location(home,path):
+def location(home,path,*,clipboard=False):
     parts=path.split("/")
-    if not 2<=len(parts)<=32 or parts[0] not in ROOTS or any(not p or p.startswith(".") or not p.isprintable() or len(p.encode())>220 for p in parts):
+    clip=clipboard and len(parts)==2 and parts[0]=="Clipboard" and parts[1].lower().endswith(".png")
+    if not 2<=len(parts)<=32 or (parts[0] not in ROOTS and not clip) or any(not p or p.startswith(".") or not p.isprintable() or len(p.encode())>220 for p in parts):
         raise Problem("Choose a file in a Nautica folder.")
     flags=os.O_DIRECTORY|os.O_NOFOLLOW|os.O_RDONLY
     fd=os.open(home,flags)
@@ -26,17 +28,25 @@ def location(home,path):
     finally:
         os.close(fd)
 
-def read(home,path):
-    with location(home,path) as (folder,name):
-        fd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=folder)
+def read(home,path,sharing=None):
+    if path.startswith("Pacific-Hybrid/"):
+        if sharing is None or Path(path).suffix.lower()[1:] not in IMAGES:
+            raise Problem("Copy this file to a Nautica folder first.")
         try:
-            m=os.fstat(fd)
-            if not stat.S_ISREG(m.st_mode) or m.st_nlink!=1 or not 0<m.st_size<=LIMIT:
-                raise Problem("Choose a nonempty regular file up to 16 MB.")
-            data=os.read(fd,LIMIT+1)
-            if len(data)!=m.st_size:raise Problem("File changed. Attach it again.")
-            return data
-        finally:os.close(fd)
+            sharing.shared()
+            fd,_=sharing.other.file(path.split("/",1)[1])
+        except variants.Problem as e:raise Problem(str(e)) from e
+    else:
+        with location(home,path,clipboard=True) as (folder,name):
+            fd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=folder)
+    try:
+        m=os.fstat(fd)
+        if not stat.S_ISREG(m.st_mode) or m.st_nlink!=1 or not 0<m.st_size<=LIMIT:
+            raise Problem("Choose a nonempty regular file up to 16 MB.")
+        data=os.read(fd,LIMIT+1)
+        if len(data)!=m.st_size or os.fstat(fd).st_mtime_ns!=m.st_mtime_ns:raise Problem("File changed. Attach it again.")
+        return data
+    finally:os.close(fd)
 
 def decode(ext,data,pictures=None):
     if ext=="svg":
@@ -62,12 +72,14 @@ def decode(ext,data,pictures=None):
         except (OSError,ValueError,subprocess.SubprocessError):
             raise Problem("Couldn’t extract this file. Check its format and installed readers.")
         if out.get("error"):raise Problem(out["error"])
-        if pictures is not None and out.get("picture") and ext in IMAGES:
+        if pictures is not None and ext in IMAGES:
+            if not out.get("picture"):raise Problem("Couldn’t prepare this image. Try a smaller picture.")
             image=base64.b64decode(out["picture"],validate=True)
-            if image.startswith(b"\xff\xd8") and len(image)<=400000:pictures.append(image)
+            if not image.startswith(b"\xff\xd8") or len(image)>400000:raise Problem("Invalid image preview.")
+            pictures.append(image)
         return out["text"],out.get("chart")
 
-def attachments(home,paths,goal,pictures=None):
+def attachments(home,paths,goal,pictures=None,sharing=None):
     from host.ai.knowledge import SECRET
     if not isinstance(paths,list) or not 1<=len(paths)<=5:raise Problem("Attach one to five files.")
     words=lambda s:{x for x in re.findall(r"\w{4,}",s.casefold()) if x not in {"with","this","that","from","have","file","what","please","these","about","document","report","attached","review","summarize","compare"}}
@@ -76,11 +88,12 @@ def attachments(home,paths,goal,pictures=None):
     points=[]
     for i,path in enumerate(paths,1):
         name=path.split("/")[-1]
-        text,chart=decode(name.split(".")[-1].lower(),read(home,path),pictures)
+        ext=name.split(".")[-1].lower()
+        text,chart=decode(ext,read(home,path,sharing),pictures)
         if SECRET.search(text):raise Problem("Possible credential in attachment. Remove it before sharing.")
         if not text.strip():raise Problem("No readable text. Try an OCR copy.")
         note=""
-        if len(terms)>=2 and not terms & words(text+" "+name):
+        if ext not in IMAGES|{"svg"} and len(terms)>=2 and not terms & words(text+" "+name):
             note=" · Check relevance, no shared keywords"
         limit=8000//len(paths)
         sample=text[:limit].replace("\0","")
