@@ -28,7 +28,7 @@ def settings(provider):
         raise ValueError("Configure base_url and model in ~/.config/pacific/ai.json") from None
 
 
-def complete(provider, messages):
+def complete(provider, messages, *, max_tokens=1536):
     base,model=settings(provider)
     url=urlsplit(base)
     headers={"Content-Type":"application/json"}
@@ -54,7 +54,7 @@ def complete(provider, messages):
                     and row["id"] and "embed" not in row["id"].casefold()),None)
         if not model:
             raise ValueError
-    response=call("/chat/completions",dict(model=model,messages=messages,stream=False,max_tokens=1536))
+    response=call("/chat/completions",dict(model=model,messages=messages,stream=False,max_tokens=max_tokens))
     choice=response["choices"][0]
     message=choice["message"]
     if choice.get("finish_reason")!="stop" or message.get("role")!="assistant" or message.get("tool_calls") or message.get("function_call"):

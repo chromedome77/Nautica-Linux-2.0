@@ -38,7 +38,7 @@ Open **Nautica AI → File → Pending Work** or run `pacific-native work` on th
 
 In System Settings, hover over the curved arrow beside a preference to see **reset to defaults**. A blue arrow restores only that setting. A muted arrow means the setting is already at its default. For preferences inherited from the desktop, the default is the value read at sign-in. Device controls and permissions have no reset arrow.
 
-See [Title bar themes and the Dock](TitleBarThemes.md) and [Icon Studio](IconThemes.md). With no saved preference the Dock starts on the left, app icons use Dark Pastels and the title bar is Standard. Choose Acrylic in System Settings → Appearance for the compact frame, then choose a frame color. The default Acrylic frame is Neutral. It follows Light and Dark mode without picking up wallpaper colors.
+See [Title bar themes and the Dock](TitleBarThemes.md) and [Icon Studio](IconThemes.md). With no saved preference the Dock starts on the left, app icons use Dark Pastels and the title bar is Standard. Choose Acrylic in System Settings → Appearance for the compact frame, then choose a frame color. The custom color picker adjusts saturation, RGB and hex together. The default Acrylic frame is Neutral. It follows Light and Dark mode without picking up wallpaper colors.
 
 ## Window controls in other apps
 
@@ -137,7 +137,7 @@ The **Text**, **Rich** and **HTML** tabs are views of one document. Each remembe
 
 Ctrl+B, Ctrl+I and Ctrl+U apply bold, italic and underline. These shortcuts switch Text to Rich, or insert tags when editing HTML.
 
-Select text, open **Writing Tools**, choose an edit, then review what will be sent before pressing **Generate**. The model button cycles through installed choices. Review the suggestion before pressing **Replace**. Undo with Ctrl+Z. Replacements preserve styling on the unchanged prefix and suffix, with one inherited style for the changed span. There is no document-wide background scan.
+Open **Writing Tools** for a custom edit, a new draft or an HTML design. In HTML mode choose **AI Design** to edit the page or insert a component. The review shows the request and any source text. Choose **Generate** or **Send Online** to use the selected provider. Preview HTML offline before applying. [See what TextEdit sends](AI.md#write-and-design-in-textedit). Undo with Ctrl+Z. Replacements preserve styling on the unchanged prefix and suffix, with one inherited style for the changed span. There is no document-wide background scan.
 
 Open **Nautica AI** from Applications, the system menu, **Help**, or with **Ask AI** in System Settings. Every question typed into Search can be sent to it, and Activity Monitor can ask about the chosen program. Enter sends and Shift+Enter adds a line. Drag over text to select it. Use **Edit** or Ctrl+A, X, C, V and Z to select all, cut, copy, paste and undo. With the cursor in an empty draft, Ctrl+C copies the last reply. **Copy** takes one message and **Copy Chat** takes the whole conversation, including earlier pages. **Software Update** beside an update question opens Settings for review.
 

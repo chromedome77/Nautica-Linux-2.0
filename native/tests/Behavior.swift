@@ -1577,3 +1577,13 @@ do {
         precondition(draft.overrides[.finder]==draft.overrides[.launcher])
     }
 }
+
+do {
+    let teal=SaturationRamp(0x21b5b0)
+    precondition(teal.percent==82 && teal.rgb(at:0)==0xb5b5b5 && teal.rgb(at:100)==0x00b5af)
+    precondition(teal.rgb(at:82)==0x21b5b0 && teal.rgb(at:-1)==teal.rgb(at:0))
+    precondition(SaturationRamp(0x808080,hue:0xff0000).rgb(at:50)==0x804040)
+    precondition(SaturationRamp(0).rgb(at:100)==0 && SaturationRamp(0xffffff).percent==0)
+    precondition(SaturationRamp(0x0000ff).rgb(at:120)==0x0000ff)
+    print("Passed saturation endpoints, hue restoration, grays and clamping.")
+}

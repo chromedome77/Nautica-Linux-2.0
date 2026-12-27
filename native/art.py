@@ -4,6 +4,7 @@ import plistlib
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent
 THEME = ROOT/"artwork"
@@ -70,10 +71,29 @@ for name,asset in (("finder","finder"),("hybrid-imagecapture","imagecapture"),("
     source=THEME/(asset+".svg")
     render(name,source)
 # About: drawn for both densities, so that nothing is made smaller while it runs. The white symbols take the colour of the text.
-for source in sorted(THEME.glob("about-*.svg")):
-    wide, high = (262,216) if source.stem.startswith("about-layers") else (25,25) if "-kit-" in source.stem else (18,18) if source.stem == "about-forward" else (27,27)
+def about(name, data, wide, high):
     for density in (1,2):
-        subprocess.run(["rsvg-convert","-w",str(wide*density),"-h",str(high*density),"-o",OUT/f"pk-{source.stem}-{density}.png",source],check=True)
+        subprocess.run(["rsvg-convert","-w",str(wide*density),"-h",str(high*density),"-o",OUT/f"pk-{name}-{density}.png"],input=data,check=True)
+
+
+for source in sorted(THEME.glob("about-*.svg")):
+    if source.stem.startswith("about-layers"):
+        # Independent plates share the original gradients. The guide stays behind the stack.
+        svg=ET.parse(source).getroot()
+        plates=svg.findall("{*}g")
+        for plate in plates:svg.remove(plate)
+        about(source.stem,ET.tostring(svg),262,216)
+        svg.remove(svg.find("{*}path"))
+        for i in range(4):
+            plate=next(g for g in plates if g.get("id")==f"layer-{i}")
+            svg.set("viewBox",f"0 {48*i} 262 72")
+            svg.set("height","72")
+            svg.append(plate)
+            about(f"{source.stem}-{i}",ET.tostring(svg),262,72)
+            svg.remove(plate)
+    else:
+        size=25 if "-kit-" in source.stem else 18 if source.stem=="about-forward" else 27
+        about(source.stem,source.read_bytes(),size,size)
 for name,source in (('logo-solar','logo-solar-symbolic'),('logo-frame','logo-frame-symbolic'),('logo-letter','logo-letter-symbolic'),('logo-cube','cube-symbolic'),('logo-outline','cube-outline-symbolic')):
     drawing=(THEME/(source+'.svg')).read_text().replace('#363636','#ffffff')
     render(name,drawing,40)

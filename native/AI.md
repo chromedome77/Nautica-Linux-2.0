@@ -15,7 +15,15 @@ Use HTTPS for remote servers. HTTP works only on loopback IPs. A workflow can re
 
 ## What an app shares
 
-Finder drafts a request containing the file type. Review it before sending. In TextEdit, select a short passage and use Writing Tools. For remote models choose **Send Online**. Check the result before replacing. Calculator handles numeric expressions, graphs and study examples locally. Asking for tutoring can send the current question, previous math exchange and the selected tape line, study example or graph formulas to the chosen provider. Use a local provider for private data. Calculator asks for missing information and gives two reminders for unrelated requests. On the third unrelated request replies pause until a math question arrives. Chat can include computer facts, relevant memories and previous turns. Review those switches in Settings. A generated reply is text. Pacific does not install or execute generated code.
+Finder drafts a request containing the file type. Review it before sending. Calculator handles numeric expressions, graphs and study examples locally. Asking for tutoring can send the current question, previous math exchange and the selected tape line, study example or graph formulas to the chosen provider. Use a local provider for private data. Calculator asks for missing information and gives two reminders for unrelated requests. On the third unrelated request replies pause until a math question arrives. Chat can include computer facts, relevant memories and previous turns. Review those switches in Settings. A generated reply is text. Pacific does not install or execute generated code.
+
+## Write and design in TextEdit
+
+Use **Writing Tools → Edit with AI** to describe a change. On a blank page choose **Write with AI**. Select a passage to share just that passage. Without a selection the review shows the entire document. **Write at Cursor** sends only the request. The request and source together can use up to 3,500 UTF-8 bytes. For a longer file, select a smaller part. The four preset rewrites work on selected text.
+
+Choose **Design HTML** to turn text into a new unsaved HTML document or design a page from scratch. In HTML mode use **AI Design** to revise the page, replace selected markup or insert a component at the cursor. **Preview** renders the proposed page offline with scripts disabled. **Back to Review** returns to the source comparison. Review generated code before using it elsewhere.
+
+Check the provider and source before choosing **Generate** or **Send Online**. Writing requests use only the chosen provider without chat history, attachments or computer facts. **Edit Request** lets you change the prompt before trying again. Cancel leaves the document alone. Inserting or replacing is one Undo step. Save separately when ready.
 
 ## Connect another app
 

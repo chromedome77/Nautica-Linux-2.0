@@ -2,11 +2,13 @@ import PacificNativeKit
 
 private var barTint=false
 func chooseBarTint(_ color:Int) {barTint=true;pick(color);popup("frameColor")}
-private var rgb=0,hex="",selected=true
+private var rgb=0,hex="",selected=true,ramp=SaturationRamp(0),saturation=0
 private let swatches=[0xf55555,0xff923a,0xffce40,0x54c76a,0x21b5b0,0x3699f5,0x575ad8,0xaf63ea,0xe556a4,0x737880,0x22252b,0xffffff]
 
-private func pick(_ color:Int) {
+private func pick(_ color:Int,level:Int?=nil) {
     rgb=color
+    if let level {saturation=level}
+    else {ramp=SaturationRamp(color);saturation=ramp.percent}
     hex=String(String(0x1000000|rgb,radix:16,uppercase:true).suffix(6))
     selected=true
 }
@@ -61,13 +63,13 @@ func frameColorKey(_ key:Int32,_ code:Int32,_ command:Bool) {
             if hex.count<6 {hex+=String(scalar).uppercased()}
         } else {return}
     }
+    if hex.count==6,let color=Int(hex,radix:16) {pick(color)}
     selected=false
-    if hex.count==6,let color=Int(hex,radix:16) {rgb=color}
 }
 
 func frameColorPicker() {
     let parent=windowBox("settings") ?? full
-    let b=DesktopLayout.constrained(Box(parent.cx-191,parent.cy-161,382,322),to:full)
+    let b=DesktopLayout.constrained(Box(parent.cx-191,parent.cy-178,382,356),to:full)
     button(full){overlay=""}
     gpu.rect(full,0,0,0.20)
     sheet(b);button(b){}
@@ -85,24 +87,27 @@ func frameColorPicker() {
         let over=button(cell.inset(-3)){pick(color)}
         if over || rgb==color {gpu.outline(cell.inset(-2),14,rgb==color ? tint:muted)}
     }
-    for (i,name) in ["Red","Green","Blue"].enumerated() {
-        let shift=16-8*i,value=(rgb>>shift)&255,base=rgb & ~(255<<shift)
-        let track=b.child(76,143+i*34,232,10)
+    func channel(_ i:Int,_ name:String,_ value:Int,_ maximum:Int,_ color:@escaping (Int)->Int) {
+        let track=b.child(102,143+i*34,204,10)
         gpu.text(name,b.x+20,track.cy,13,ink)
-        trailing(String(value),b.right-20,track.cy,44)
+        trailing(String(value)+(maximum==100 ? "%":""),b.right-20,track.cy,46)
         for step in 0..<track.w {
-            gpu.rect(track.child(step,0,1,track.h),base|((step*255/(track.w-1))<<shift))
+            gpu.rect(track.child(step,0,1,track.h),color(step*maximum/(track.w-1)))
         }
         gpu.outline(track,2,ink,0.18)
-        let knob=Box(track.x+value*(track.w-1)/255-8,track.cy-8,16,16)
+        let knob=Box(track.x+value*(track.w-1)/maximum-8,track.cy-8,16,16)
         gpu.rect(knob.inset(-1),0,9,0.32);gpu.rect(knob,0xffffff,8)
-        let hit=track.inset(-8)
-        slider(hit){pos in
-            let channel=max(0,min(255,((pos-8)*255+track.w/2)/(track.w-1)))
-            pick(base|(channel<<shift))
+        slider(track.inset(-8)){pos in
+            let next=max(0,min(maximum,((pos-8)*maximum+track.w/2)/(track.w-1)))
+            pick(color(next),level:maximum==100 ? next:nil)
         }
     }
-    let field=b.child(76,237,103,26)
+    for (i,name) in ["Red","Green","Blue"].enumerated() {
+        let shift=16-8*i,base=rgb & ~(255<<shift)
+        channel(i,name,(rgb>>shift)&255,255){base|($0<<shift)}
+    }
+    channel(3,"Saturation",saturation,100,ramp.rgb)
+    let field=b.child(102,271,103,26)
     gpu.text("Hex",b.x+20,field.cy,13,ink)
     card(field,6,colors.field.rgb,tint)
     gpu.text("#",field.x+10,field.cy,13,muted)
@@ -112,6 +117,6 @@ func frameColorPicker() {
     gpu.text(hex,field.x+23,field.cy,13,ink,face:.mono)
     button(field){selected=true}
     if hex.count != 6 {gpu.text("Enter six hex digits",field.right+10,field.cy,12,muted)}
-    smallButton(b.child(b.w-188,278,79,27),"Cancel"){overlay=""}
-    smallButton(b.child(b.w-99,278,79,27),"Apply",enabled:hex.count==6,primary:true,applyColor)
+    smallButton(b.child(b.w-188,312,79,27),"Cancel"){overlay=""}
+    smallButton(b.child(b.w-99,312,79,27),"Apply",enabled:hex.count==6,primary:true,applyColor)
 }

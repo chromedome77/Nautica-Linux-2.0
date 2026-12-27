@@ -173,7 +173,7 @@ func drawOverlay() {
     case "assistantModel":drawMenu(current,modelItems());return
     case "routerSetup":drawRouter();return
     case "aiSetup":drawAISetup();return
-    case "writing":writingReview();return
+    case "writing":suggestion?.draw();return
     case "nightShift":nightShiftSheet();return
     case "notificationChoice":notificationChoices();return
     case "notifications":notificationCenter();return
@@ -258,7 +258,7 @@ func drawOverlay() {
         entries += [.divider,MenuItem("Save Search",action:saveFinderSearch)]
     }
     if (current=="Edit" || current=="contextEdit") && isEditor(page) {
-        entries += [.divider,MenuItem("Writing Tools",children:writingItems())]
+        entries += [.divider,MenuItem(editor.mode == .html ? "HTML Design":"Writing Tools",children:writingItems())]
     }
     if current=="Edit" || current=="contextEdit" {entries += [clipboardItem,.divider,symbolsItem]}
     if current=="View" && !page.isEmpty || current=="Window" && !["View"].contains(where:menuTitles.contains) {entries += [.divider,fullScreenItem()]}

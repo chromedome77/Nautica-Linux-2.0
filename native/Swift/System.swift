@@ -20,6 +20,7 @@ private var computerName:String {
 }
 private var laptop:Bool {machine?["hardware","Computer Type"]=="Notebook"}
 func systemNavigation(){
+    if pane != "about" || !stack.contains("settings") {stackOpened=nil}
     let section=page=="settings" && systemPages.contains(pane) ? "settings:"+pane:
         ["about","report"].contains(page) ? page:""
     if systemBusy && frame_time()-requestedSystem>12 {systemBusy=false;systemNotice="The system service didn’t respond."}
@@ -117,20 +118,60 @@ private var display:String {
     guard let first=machine?.outputs.first else {return "\(width*gpu.scale) × \(height*gpu.scale)"}
     return (9..<100).contains(first.inches) ? "\(first.inches)-inch":first.summary
 }
+private let toolkit=("PacificNativeKit","Swift toolkit for the desktop and built-in apps")
+private let compositor=("Wayland / labwc","Display and window management")
+private func aboutComponent(_ part:(String,String),_ x:Int,_ y:Int,_ room:Int,_ alpha:Float=1) {
+    gpu.text(gpu.fitted(part.0,room,14,face:.semibold),x,y-8,14,ink,alpha:alpha,face:.semibold)
+    gpu.text(gpu.fitted(part.1,room,12),x,y+11,12,muted,alpha:alpha)
+}
+private func aboutHeading(_ title:String,_ x:Int,_ y:Int,details:Bool=false) {
+    gpu.text(title,x,y,24,ink,face:.semibold)
+    let version=details && versionDetail ? "Native "+Metric.nativeVersion:Metric.nativeVersion
+    let start=x+10+gpu.measure(title,24,face:.semibold)
+    let box=Box(start-5,y-13,gpu.measure(version,15,face:.medium)+10,26)
+    if details && button(box,{versionDetail.toggle()}) {gpu.rect(box,tint,6,0.1)}
+    gpu.text(version,start,y,15,dark ? 0x449bfc:0x0861c1,face:.medium)
+}
+private func aboutFact(_ label:String,_ value:String,_ x:Int,_ edge:Int,_ y:Int,_ detail:String="") {
+    let room=edge-x-gpu.measure(label,13)-20
+    gpu.text(label,x,y,13,ink)
+    trailing(value,edge,y-(detail.isEmpty ? 0:9),room)
+    if !detail.isEmpty {trailing(detail,edge,y+9,room,12)}
+}
+
+private var stackOpened:Double?
+private func aboutStack(_ head:Box) {
+    let now=frame_time()
+    if stackOpened==nil {stackOpened=now}
+    if on("reduceMotion") || on("lowPower") {stackOpened=now-1}
+    let t=min(1,max(0,(now-stackOpened!-0.10)/0.72))
+    if t<1 {pulse_at(now+1/60.0)}
+    let spread=t*t*(3-2*t)
+    let words=head.x+max(270,head.w/2+6),art=Box(words-272,head.y+51,262,216)
+    let name=dark ? "layers-dark":"layers-light"
+    let inset=Int((1-spread)*94)
+    gpu.clipped(art.child(0,inset,art.w,art.h-2*inset)){gpu.sketch(name,art)}
+    let layers=[("Nautica OS Native","Desktop, menu bar and Dock"),toolkit,compositor,(distribution,kernel)]
+    for i in layers.indices.reversed() {
+        let reveal=min(1,max(0,(t-0.59-0.04*Double(i))/0.29))
+        let y=108+Int(((Double(i)-1.5)*(8+40*spread)).rounded())
+        let plate=art.child(0,y-36,262,72)
+        gpu.clipped(plate.child(0,0,207+Int(55*reveal),72)){gpu.sketch(name+"-\(i)",plate)}
+        let x=words+Int(8*(1-reveal)),room=head.right-words-12
+        aboutComponent(layers[i],x,art.y+y,room,Float(reveal))
+    }
+}
+
 func about(_ b:Box) {
     let left=b.x+Metric.aboutInset,right=b.right-Metric.aboutInset
-    let value=left+168,footer=b.bottom-60
+    let footer=b.bottom-60
     gpu.rect(b,panel,compactFrames ? 0:20)
     if !compactFrames {
         gpu.text("About Nautica OS",b.x+88,b.y+21,14,ink,face:.semibold)
         gpu.paint(b.child(0,43,b.w,1),colors.line)
     }
     let top=b.y+76
-    gpu.text(laptop ? "Nautica Laptop":"Nautica Desktop",left,top,16,ink,face:.semibold)
-    let versionWidth=gpu.measure(releaseText,13)
-    let release=Box(right-versionWidth-6,top-13,versionWidth+12,26)
-    if button(release,{versionDetail.toggle()}) {gpu.rect(release,tint,6,0.1)}
-    gpu.text(releaseText,release.x+6,top,13,muted)
+    aboutHeading(laptop ? "Nautica Laptop":"Nautica Desktop",left,top,details:true)
     let rows=[("processor","Processor",processor,""),("graphics","Graphics",graphics,""),("memory","Memory",memory,""),
               ("system","Operating system",distribution,kernel),("display","Display",display,"")]
     let pitch=max(29,min(42,(footer-top-92)/8))
@@ -139,25 +180,21 @@ func about(_ b:Box) {
         let height=pitch+(row.3.isEmpty ? 0:16),cy=y+height/2
         if i>0 {gpu.paint(Box(left+40,y,right-left-40,1),colors.line)}
         gpu.sketch(row.0,Box(left,cy-13,27,27),muted)
-        gpu.text(row.1,left+40,cy,13,muted)
-        gpu.text(gpu.fitted(row.2,right-value,13),value,cy-(row.3.isEmpty ? 0:9),13,ink)
-        if !row.3.isEmpty {gpu.text(gpu.fitted(row.3,right-value,12),value,cy+9,12,muted)}
+        aboutFact(row.1,row.2,left+40,right,cy,row.3)
         y+=height
     }
     if y+96<=footer {
-        let step=min(44,(footer-y-40)/2)
+        let step=min(66,(footer-y-4)/2)
         gpu.paint(Box(left,y+4,right-left,1),colors.line)
-        gpu.text("PacificKit",left,y+25,16,ink,face:.semibold)
-        for (i,part) in [("layers","Swift desktop and apps"),("box","Linux apps in windows of their own")].enumerated() {
-            let cy=y+37+step/2+i*step
+        for (i,part) in [("layers",toolkit),("box",compositor)].enumerated() {
+            let cy=y+4+step/2+i*step
             gpu.sketch("kit-"+part.0,Box(left,cy-12,25,25),muted)
-            gpu.text(part.1,left+40,cy,13,ink)
+            aboutComponent(part.1,left+40,cy,right-left-40)
         }
     }
     gpu.paint(Box(left,footer,right-left,1),colors.line)
     smallButton(Box(right-128,footer+15,128,30),"System details",primary:true){closePage("about");settingsPage("about")}
 }
-private var releaseText:String {versionDetail ? "Nautica OS Native "+Metric.nativeVersion:Metric.nativeVersion}
 
 func generalPane(_ b:Box) {
     settingsScroll(b,722){p in
@@ -195,23 +232,14 @@ func aboutPane(_ b:Box) {
     settingsScroll(b,10+282+14+facts.count*45+14+199+14){p in
         let head=p.child(0,10,p.w,282)
         card(head,7,tile,colors.s_line.rgb)
-        gpu.text("Nautica OS",head.x+20,head.y+30,24,ink,face:.semibold)
-        gpu.text(Metric.nativeVersion,head.x+30+gpu.measure("Nautica OS",24,face:.semibold),head.y+30,15,dark ? 0x449bfc:0x0861c1,face:.medium)
+        aboutHeading("Nautica OS",head.x+20,head.y+30)
         trailing(detail,head.right-20,head.y+30,head.w-260,12)
-        let words=head.x+head.w/2+6
-        gpu.sketch("layers-"+(dark ? "dark":"light"),Box(max(head.x+4,words-272),head.y+51,262,216))
-        for (i,layer) in [("Nautica OS Native","Desktop, menu bar and Dock"),("PacificKit","App framework and Swift runtime"),
-                          ("Wayland / labwc","Display and window management"),(distribution,kernel)].enumerated() {
-            let y=head.y+87+i*48
-            gpu.text(gpu.fitted(layer.0,head.right-words-12,14,face:.semibold),words,y-8,14,ink,face:.semibold)
-            gpu.text(gpu.fitted(layer.1,head.right-words-12,12),words,y+11,12,muted)
-        }
+        aboutStack(head)
         let group=SettingsGroup(p,facts.count,pitch:45,offset:306)
         group.draw()
         for (i,row) in facts.enumerated() {
             let r=group.row(i)
-            gpu.text(row.0,r.x+13,r.cy,13,ink)
-            trailing(row.1,r.right-13,r.cy,r.w-gpu.measure(row.0,13)-50)
+            aboutFact(row.0,row.1,r.x+13,r.right-13,r.cy)
         }
         let links=p.child(0,306+group.box.h+14,p.w,199)
         card(links,7,tile,colors.s_line.rgb)

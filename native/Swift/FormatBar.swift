@@ -136,18 +136,23 @@ extension Editor {
             tool("Mono",51,monoModes.contains(mode)){self.mono()}
         } else {
             let active:UInt8=mode == .rich ? buffer.activeMarks:0
-            for (i,item) in Self.marks.enumerated() {
-                tool(["B","I","U","S"][i],26,active & item.mask != 0,[Typeface.bold,.italic,.medium,.medium][i]){self.format(item.mask)}
+            if mode != .html || b.w>=580 {
+                for (i,item) in Self.marks.enumerated() {
+                    tool(["B","I","U","S"][i],26,active & item.mask != 0,[Typeface.bold,.italic,.medium,.medium][i]){self.format(item.mask)}
+                }
             }
             if mode == .rich {
                 tool("Clear",49){self.format(0)}
                 menu("Lists  ",55)
-            } else {menu("Tags  ",55)}
+            } else if b.w>=470 {menu("Tags  ",55)}
         }
-        if mode != .rich && (mode != .html || b.w>=584) {tool("Syntax",56,highlighting){self.syntax()}}
-        if mode == .html {webToggle(b);return}
-        let wide=b.w>=552
-        let tools=Box(b.right-(wide ? 147:43),b.y+5,wide ? 135:31,26)
+        let html=mode == .html
+        if html {webToggle(b)}
+        let right=b.right-(html ? 194:12)
+        let wide=right-x>=(html ? 104:142)
+        let toolWidth=wide ? (html ? 99:135):31
+        let tools=Box(right-toolWidth,b.y+5,toolWidth,26)
+        if mode != .rich && tools.x-x>=60 {tool("Syntax",56,highlighting){self.syntax()}}
         if tools.x-x>=85 {
             x+=6
             gpu.rect(Box(x-3,b.cy-8,1,16),stroke)
@@ -156,11 +161,10 @@ extension Editor {
             tool("+",24){self.edit("Larger")}
         }
         let over=button(tools){popup("writingTools",tools.right-235,tools.bottom+2)}
-        card(tools,7,over ? hover:colors.key.rgb,colors.keyline.rgb)
-        gpu.icon("assistant",tools.x+15,tools.cy,17)
-        if wide {
-            gpu.text("Writing Tools",tools.x+30,tools.cy,12,ink,face:.medium)
-            symbol("down",tools.right-12,tools.cy,11,ink)
-        }
+        gpu.rect(tools,blue,7)
+        if over {gpu.rect(tools,0xffffff,7,0.12)}
+        let label=wide ? (html ? "AI Design":"Writing Tools"):"AI"
+        gpu.text(label,tools.cx-(wide ? 7:0),tools.cy,12,0xffffff,center:true,face:.semibold)
+        if wide {symbol("down",tools.right-14,tools.cy,11,0xffffff)}
     }
 }

@@ -41,7 +41,15 @@ def check(desk):
     key("super+f");type_in("frame color")
     assert shot("results").getpixel((330,198))[2]>210
     key("Return");shot("appearance");click(893,481);shot("picker")
-    type_in("237abc");click(691,545);shot("custom")
+    click(516,350)
+    click(471,487)
+    assert shot("desaturated").getpixel((630,300))==(181,181,181)
+    click(674,487)
+    assert shot("saturated").getpixel((630,300))==(0,181,175)
+    key("Escape")
+    assert values("appearance")["frame.GrayAcrylic.color"]=="Ocean"
+    click(893,481)
+    type_in("237abc");click(691,562);shot("custom")
     assert values("appearance")["frame.GrayAcrylic.color"].lower()=="#237abc"
     search("menu bar");shot("menu")
     click(740,259);shot("colors")

@@ -52,7 +52,7 @@ private struct AIOptions:Encodable {
 private var makeReport=false,research=false,forceChart=false,partial=false
 var chatWorking:Bool {busy}
 func prepareChat(){if !busy {research=false;stopBrowsing()}}
-private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?}
+private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?;var instruction:String?}
 private struct Response:Decodable {
     let id,rate:Int;let text,error,by:String
     let ref,title:String?,partial,chart:Bool?
@@ -63,13 +63,7 @@ private(set) var browsingChats=false
 private var previews=[ChatPreview](),historyOffset=0,historyLimit=0,historyPage=0,historyMore=false
 private var earlier=0,copying=false,historyError="",historyTerm=""
 private var localRequest:Request?
-private struct Suggestion {
-    let owner:Editor, revision:Int, range:Range<Int>, original:String, task:String, title:String
-    var result="", error=""
-    var current:Bool {editor===owner && isEditor(page) && owner.buffer.revision==revision && owner.buffer.selection==range && owner.buffer.selected==original}
-}
-private var suggestion:Suggestion?
-private var reviewOffset=0,reviewLimit=0,writingRequest=false
+private var writingRequest=false
 func modelItems()->[MenuItem] {
     let choices:[MenuItem]=installedModels.flatMap { i -> [MenuItem] in
         let item=MenuItem(models[i].1,isOnline(i) ? "Online":"",enabled:!busy,checked:i==model){
@@ -79,31 +73,28 @@ func modelItems()->[MenuItem] {
     }
     return choices+[.divider,MenuItem("Set Up AI…"){connectAI()}]
 }
-func writingItems()->[MenuItem] {
-    var items=writingTools.map { task,title in
-        MenuItem(title,enabled:!editor.buffer.selection.isEmpty && !busy){
-            let b=editor.buffer
-            suggestion=Suggestion(owner:editor,revision:b.revision,range:b.selection,original:b.selected,task:task,title:title)
-            reviewOffset=0;overlay="writing"
-        }
-    }
-    items += [.divider,MenuItem("Open Nautica AI"){openPage("assistant")}]
-    return items
+func sendWriting(_ text:String,task:String,instruction:String?)->String {
+    send(text,task:(answererOnline ? "review-":"")+task,instruction:instruction)
 }
-private func send(_ input:String,task:String,testing:Int?=nil)->String {
+func closeWriting() {
+    if busy && writingRequest {stopAnswer()}
+    suggestion=nil;overlay="";dirty()
+}
+private func send(_ input:String,task:String,testing:Int?=nil,instruction:String?=nil)->String {
     guard !busy else {return "Wait for the current reply."}
-    guard input.contains(where:{!$0.isWhitespace}) else {return "Enter some text first."}
+    guard (instruction ?? input).contains(where:{!$0.isWhitespace}) else {return "Enter some text first."}
     generation+=1
     let choice=testing ?? (task=="facts" ? (installedModels.first ?? 1):model)
     guard choice != 0 else {connectAI();return "Select an AI provider in Settings › Nautica AI."}
     let isChat=task=="chat" || task=="resume"
     if on("aiPrivate") && isOnline(choice) && task != "facts" {return "Private mode requires a local model."}
     var request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:aiRemembers && !on("aiPrivate") && (isChat || testing==nil))
+    request.instruction=instruction
     if isChat {
         let charts=forceChart ? "always":prefs["aiCharts"] ?? "auto"
         request.options=AIOptions(mode:prefs["aiMode"] ?? "auto",charts:charts,ref:approvedEvidence?.ref ?? "",report:makeReport,research:research,investigate:on("aiInvestigate"),local:on("aiPrivate"),vision:answererID=="codex" && (approvedEvidence?.images ?? 0)>0)
     }
-    guard input.utf8.count<=3500,let data=try? JSONEncoder().encode(request),data.count<4096 else {
+    guard input.utf8.count+(instruction?.utf8.count ?? 0)<=3500,let data=try? JSONEncoder().encode(request),data.count<4096 else {
         return "Passage too long. Use a shorter selection (up to 3,500 UTF-8 bytes)."
     }
     guard sendSetting("assistant",String(decoding:data,as:UTF8.self)) else {return "The local assistant service is unavailable."}
@@ -157,7 +148,7 @@ func receiveAssistant() {
     if !reply.error.isEmpty {failRequest(reply.error);return}
     if let request=localRequest {showLocal(request,reply);return}
     if let t=taker {taker=nil;t(reply.text,"");return}
-    if writingRequest {suggestion?.result=reply.text;reviewOffset=0}
+    if writingRequest {suggestion?.receive(reply.text)}
     else {
         rate=reply.rate
         chat.messages.append(ChatMessage(showingFacts ? "What Nautica AI sees of this computer":modelName(reply.by),reply.text));chatError=reply.saved==false ? "This exchange wasn’t saved to History.":""
@@ -420,7 +411,7 @@ func assistantKey(_ key:Int32,_ code:Int32) {
     dirty()
 }
 func scrollAssistant(_ step:Int) {
-    if overlay=="writing" {reviewOffset=max(0,min(reviewLimit,reviewOffset+step))}
+    if overlay=="writing" {suggestion?.scroll(step)}
     else if workPanel.open {workPanel.scroll(step)}
     else if browsingChats {historyOffset=max(0,min(historyLimit,historyOffset+step))}
     else {chat.offset=max(0,min(chat.limit,chat.offset-step))}
@@ -522,41 +513,6 @@ func assistantWindow(_ b:Box) {
         smallButton(Box(b.right-90,pick.y,73,27),"Stop"){stopAnswer()}
     } else {smallButton(Box(b.right-90,pick.y,73,27),local ? "Open":"Send",enabled:(local || model != 0) && !busy && !draft.isEmpty,primary:local || model != 0){submitChat()}}
 }
-
-func writingReview() {
-    guard let edit=suggestion else {overlay="";return}
-    let w=min(756,width-24),h=min(437,height-52),b=Box((width-w)/2,(height-h)/2,w,h)
-    button(full){};gpu.rect(full,0,0,0.16)
-    sheet(b)
-    gpu.icon("assistant",b.x+33,b.y+30,29)
-    gpu.text(edit.title,b.x+56,b.y+30,16,ink,true)
-    smallButton(Box(b.right-164,b.y+16,145,28),models[model].1+"   ›",enabled:!busy && edit.result.isEmpty){
-        connectAI()
-    }
-    let half=(b.w-52)/2,visible=max(1,(b.h-184)/19)
-    let columns=[assistantWrap(edit.original,half-25),assistantWrap(edit.result,half-25)]
-    reviewLimit=max(0,max(columns[0].count,columns[1].count)-visible)
-    reviewOffset=min(reviewLimit,reviewOffset)
-    for i in 0...1 {
-        let r=b.child(20+(half+12)*i,84,half,h-161)
-        gpu.text(i==0 ? "Selected Text":"Suggestion",r.x+2,r.y-15,13,ink,true)
-        card(r,9,colors.pane.rgb,stroke)
-        let start=min(reviewOffset,max(0,columns[i].count-visible))
-        for (n,line) in columns[i].dropFirst(start).prefix(visible).enumerated() {gpu.text(line,r.x+12,r.y+19+n*19,13,ink)}
-        if i==1 && edit.result.isEmpty {gpu.text(busy ? "Waiting for "+answererName+"…":"Review the result here",r.cx,r.cy,13,muted,center:true)}
-    }
-    let info=edit.error.isEmpty ? (edit.result.isEmpty ? (model==0 ? "Set up AI to review this selection.":"Only the selection goes to "+answererName+(isOnline(model) ? " (online).":" (local).")):"Review before replacing. Undo is available.") : edit.error
-    gpu.text(gpu.fitted(info,b.w-40,12),b.x+20,b.bottom-59,12,muted)
-    smallButton(Box(b.right-219,b.bottom-42,88,28),"Cancel"){suggestion=nil;overlay=""}
-    smallButton(Box(b.right-121,b.bottom-42,101,28),edit.result.isEmpty ? (model==0 ? "Set Up AI…":isOnline(model) ? "Send Online":"Generate"):"Replace",enabled:!busy && edit.current,primary:true){
-        guard edit.current else {return}
-        if model==0 && edit.result.isEmpty {connectAI();return}
-        if edit.result.isEmpty {suggestion?.error=send(edit.original,task:(isOnline(model) ? "review-":"")+edit.task);return}
-        guard edit.owner.buffer.replaceSelection(edit.result) else {suggestion?.error="The result exceeds the document size limit.";return}
-        edit.owner.reveal=true;suggestion=nil;overlay=""
-    }
-}
-func closeWriting() {suggestion=nil;overlay=""}
 
 func testProvider(_ index:Int,_ done:@escaping (String)->Void) {
     let message=send("Reply only with Ready.",task:"test",testing:index)

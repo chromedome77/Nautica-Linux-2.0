@@ -354,7 +354,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if overlay=="frameColor" {frameColorKey(a,b,false);return}
     if overlay=="routerSetup" {routerKey(a,b,false);return}
     if overlay=="aiSetup" {if a==0xff1b {cancelAISetup()};return}
-    if overlay=="writing" {if a==0xff1b {closeWriting();dirty()};return}
+    if overlay=="writing" {suggestion?.key(a,b);return}
     if overlay=="displayPreview" {if a==0xff1b {endDisplayPreview(false)};return}
     if overlay=="firewallSheet" {firewallKey(a,b,false);return}
     if overlay=="networkSheet" {networkKey(a,b,false);return}
@@ -575,7 +575,8 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 5:
         if overlay=="frameColor" {frameColorKey(a,b,true);return}
         if overlay=="routerSetup" {routerKey(a,b,true);return}
-        if overlay=="displayPreview" || overlay=="aiSetup" || overlay=="writing" {return}
+        if overlay=="writing" {suggestion?.key(a,b,command:true);return}
+        if overlay=="displayPreview" || overlay=="aiSetup" {return}
         if overlay=="firewallSheet" {firewallKey(a,b,true);return}
         if overlay=="networkSheet" {networkKey(a,b,true);return}
         if overlay=="server" {serverKey(a,b,true);return}

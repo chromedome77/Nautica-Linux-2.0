@@ -1,7 +1,7 @@
 import Glibc
 import PacificNativeKit
 
-private var closing=false
+private var closing=false,reviewing=false
 private var serial=0,waiting=false,web=false,modified=false,problem="",documentName=""
 private var paperSize=(0,0),at=0,count=0,undo=false,offset=0,overflow=0,actual=false
 private var viewport=Box(0,0,0,0),began=0.0
@@ -17,7 +17,7 @@ private func requestDocument(_ packet:String) {
     dirty()
 }
 private func beginDocument(_ name:String,_ html:Bool) {
-    documentName=name;web=html;closing=false;waiting=false;modified=false;undo=false;actual=false
+    documentName=name;web=html;reviewing=false;closing=false;waiting=false;modified=false;undo=false;actual=false
     paperSize=(0,0);at=0;count=0;offset=0;overlay="document"
 }
 func openPaper(_ key:String) {
@@ -26,7 +26,7 @@ func openPaper(_ key:String) {
     requestDocument(isOtherFile(key) ? "shared\t"+OtherPlace.inner(path):"pdf\t"+path)
 }
 private func dismissDocument() {
-    if modified {closing=true} else {overlay=""}
+    if modified {closing=true} else {overlay=reviewing && suggestion != nil ? "writing":""}
     dirty()
 }
 func documentTick() {
@@ -96,6 +96,22 @@ func receiveDocument() {
     offset=0;paperSize=gpu.loadDocumentPage()
     if paperSize.0==0 {problem="The page image couldn’t be displayed."}
 }
+func previewWeb(_ source:String,review:Bool=false) {
+    guard !waiting,let frame=windowBox(page) else {complain("Wait for the previous preview to finish.");return}
+    let data=Array(source.utf8)
+    guard data.count<=NativeVolume.limit else {complain("Web preview supports up to 256 KiB.");return}
+    unlink(webPath)
+    let fd=open(webPath,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0o600)
+    guard fd>=0 else {complain("Can’t prepare the web preview.");return}
+    let complete=data.withUnsafeBytes{write(fd,$0.baseAddress,$0.count)==$0.count}
+    close(fd)
+    guard complete else {unlink(webPath);complain("Can’t prepare the web preview.");return}
+    let body=DesktopLayout.editorBody(clientWindow(page,frame))
+    viewport=body.child(0,37,body.w,max(1,body.h-37))
+    beginDocument(editor.title,true)
+    reviewing=review
+    requestDocument("web\t\(viewport.w)\t\(viewport.h)")
+}
 func webToggle(_ b:Box,showing:Bool=false) {
     let group=b.child(b.w-186,5,174,27)
     gpu.rect(group,ink,7,0.09)
@@ -106,17 +122,7 @@ func webToggle(_ b:Box,showing:Bool=false) {
         gpu.text(label,cell.cx,cell.cy,12,ink,center:true,face:active ? .semibold:.regular)
         if !active {button(cell){
             if showing {dismissDocument();return}
-            let data=Array(editor.buffer.text.utf8)
-            unlink(webPath)
-            let fd=open(webPath,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0o600)
-            guard fd>=0 else {complain("Can’t prepare the web preview.");return}
-            let complete=data.withUnsafeBytes{write(fd,$0.baseAddress,$0.count)==$0.count}
-            close(fd)
-            guard complete,let frame=windowBox(page) else {unlink(webPath);return}
-            let body=DesktopLayout.editorBody(clientWindow(page,frame))
-            viewport=Box(b.x,b.bottom,b.w,max(1,body.bottom-b.bottom))
-            beginDocument(editor.title,true)
-            requestDocument("web\t\(viewport.w)\t\(viewport.h)")
+            previewWeb(editor.buffer.text)
         }}
     }
 }
@@ -127,7 +133,9 @@ func documentViewer() {
         let tools=Box(viewport.x,viewport.y-37,viewport.w,37)
         gpu.paint(tools,colors.bar);button(tools){}
         gpu.text("Offline preview   ·   1:1",tools.x+14,tools.cy,12,muted)
-        webToggle(tools,showing:true)
+        if reviewing {
+            smallButton(tools.child(tools.w-162,5,150,27),"Back to Review",primary:true,dismissDocument)
+        } else {webToggle(tools,showing:true)}
     } else {
         let b=quickFrame(min(width-42,1000),min(height-70,784))
         titleShadow(b,DiminutiveTitleBar.corner)
