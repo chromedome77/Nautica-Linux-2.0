@@ -63,7 +63,7 @@ class Controller:
             pass
         self.monitor=self.process=self.worker=self.until=None
         self.state,self.source,self.note="idle","mic",""
-        self.revision=0
+        self.revision=self.peak=0
         self.edited=False
         self.clip=b""
         self.undo=None
@@ -121,6 +121,14 @@ class Controller:
             self.worker=threading.Thread(target=read,daemon=True)
             self.worker.start()
 
+    def meter(self):
+        # One explicit test grants no permission to the recorder.
+        if not self.simulation:
+            self.process=devices.stream("mic","Sound Settings")
+            os.set_blocking(self.process.stdout.fileno(),False)
+        self.source,self.state,self.peak="mic","meter",0
+        self.until=time.monotonic()+15
+
     def play(self,data):
         if self.simulation:
             self.until=time.monotonic()+len(data)/192000
@@ -151,9 +159,21 @@ class Controller:
                 self.revision+=1
                 self.note="No samples received. Check your input in Sound."
             self.pending=None
+        self.peak=0
         self.state="idle"
 
     def tick(self):
+        if self.state=="meter":
+            left=self.until-time.monotonic()
+            if left<=0:
+                self.halt()
+                return
+            if self.simulation:
+                self.peak=round(50+30*math.sin(8*left))
+            else:
+                # Discard each block immediately. Never put the test into the recording or undo buffer.
+                samples=self.process.stdout.read(65536) or b""
+                self.peak=max(peaks(samples),default=0)
         if self.state=="recording":
             elapsed=time.monotonic()-self.started
             if self.simulation:
@@ -168,7 +188,7 @@ class Controller:
                 self.halt()
                 return
         if self.process and self.process.poll() is not None:
-            failed=self.process.returncode!=0 or self.state=="recording"
+            failed=self.process.returncode!=0 or self.state in ("recording","meter")
             self.halt()
             if failed:self.note="Audio device unavailable. Check Sound settings."
         elif self.state=="playing" and self.simulation and time.monotonic()>=self.until:
@@ -194,7 +214,10 @@ class Controller:
             case ["status"]:pass
             case ["permission",source,value]:self.permission(source,value)
             case ["stop"]:self.halt()
+            case ["end-meter"]:
+                if self.state=="meter":self.halt()
             case _ if self.state!="idle":return
+            case ["allow-meter"]:self.meter()
             case [verb,source] if verb in ("allow-record","record"):
                 if verb=="allow-record":self.permission(source,"on")
                 self.begin(source)
@@ -230,11 +253,12 @@ class Controller:
                 for command in packet.decode("ascii").rstrip(";").split(";"):
                     if not stopped():self.command(command.split())
         except (ValueError,OSError,subprocess.SubprocessError,RuntimeError,asyncio.CancelledError):
+            if self.state=="meter":self.halt()
             self.note="Audio unavailable. Check the device or clip and try again."
         live=self.state=="recording"
         size=len(self.pending if live else self.clip)//clip.MS
         fields=[self.state,self.source,*(int(s in self.allowed) for s in devices.SOURCES),size,self.revision,
-                int(self.edited),int(self.simulation),self.note,int(self.undo is not None)]
+                int(self.edited),int(self.simulation),self.note,int(self.undo is not None),self.peak]
         if live:
             # Keep the UI snapshot small even at the five-minute limit.
             with self.lock:

@@ -10,7 +10,7 @@ import threading
 
 def framed(receive):
     # A FIFO read may contain several complete writes. Preserve their order and the last visible reply.
-    def handle(self,packet,stopped):
+    def handle(self,packet,stopped=lambda:False):
         reply=None
         for record in packet.split(b"\x1e"):
             if record:

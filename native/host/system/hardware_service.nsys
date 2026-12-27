@@ -1,6 +1,7 @@
 """Small, per-pane host adapters. No commands, bus paths or device names from the UI."""
 from dataclasses import dataclass
-import json
+from host.media import mixer
+from host.core.settings_channel import framed
 from host.core import safety
 from host.core import access
 import os
@@ -16,6 +17,7 @@ from host.system.system_service import clean
 def run(program, *args):
     env = {k: os.environ[k] for k in ("HOME", "XDG_RUNTIME_DIR") if k in os.environ}
     env.update(PATH="/usr/bin", LC_ALL="C")
+    if program=="pactl":env=mixer.environment()
     return safety.output(["/usr/bin/"+program,*args],env=env,timeout=3).decode(errors="replace").strip()
 
 
@@ -29,30 +31,13 @@ class Device:
     muted: bool = False
 
 
-def audio():
-    result = []
-    for kind in ("sink", "source"):
-        default = run("pactl", "get-default-"+kind)
-        for item in json.loads(run("pactl", "-f", "json", "list", kind+"s"))[:64]:
-            if kind == "source" and item.get("monitor_of_sink") not in (None, "n/a", 4294967295):
-                continue
-            name = item["name"]
-            if not name or name.startswith("-") or name.endswith(".monitor"):
-                continue
-            levels = [v["value"] for v in item["volume"].values()]
-            level = round(max(levels)*100/65536) if levels else -1
-            result.append(Device(kind, name, item.get("description") or name,
-                                 default == name, level, bool(item["mute"])))
-    return result
-
-
 def devices(pane):
     if pane=="icons":
         return [Device("icons","policy",access.icon_theme(),access.admin() and access.available())]
     if pane=="privacy" and access.admin() and access.available():
         return [Device("protection","policy",access.level(),True)]
     if pane == "sound":
-        return audio()
+        return mixer.read(run)
     if pane == "energy":
         current = run("powerprofilesctl", "get")
         text = run("powerprofilesctl", "list")
@@ -64,7 +49,7 @@ def devices(pane):
 
 def apply(device, action):
     # A trial that plays sounds must also be able to turn them down.
-    audible = device.kind in ("sink","source") and os.environ.get("PACIFIC_SOUNDS") == "1"
+    audible = device.kind in mixer.KINDS and os.environ.get("PACIFIC_SOUNDS") == "1"
     if os.environ.get("PACIFIC_TEST") == "1" and not audible:
         raise PermissionError
     if device.kind=="icons":
@@ -73,8 +58,8 @@ def apply(device, action):
     elif device.kind=="protection":
         if not access.change(action):
             raise PermissionError
-    elif device.kind in ("sink","source"):
-        if action == "select":
+    elif device.kind in mixer.KINDS:
+        if action == "select" and device.kind!="sink-input":
             run("pactl","set-default-"+device.kind,device.key)
         elif action == "mute":
             run("pactl","set-"+device.kind+"-mute",device.key,"0" if device.muted else "1")
@@ -139,10 +124,40 @@ class Controller:
         self.token = self.pane = ""
         self.items = []
         self.users=user_accounts.Controller()
+        self.changes=None
+        self.identities={}
 
-    def handle(self, packet, stopped=lambda:False):
+    @property
+    def realtime(self):
+        return self.pane=="sound"
+
+    def open(self,path):
+        self.changes=mixer.Changes(path)
+
+    def close(self):
+        if self.changes:self.changes.close()
+
+    def timeout(self):
+        if self.changes and self.pane=="sound":
+            return 0.25 if self.changes.process else 3
+
+    @framed
+    def handle(self, packet, stopped):
+        if packet==b"timeout":
+            if self.changes:self.changes.tick()
+            return
+        if packet==b"leave":
+            self.close()
+            self.token=self.pane=""
+            self.items=[]
+            self.identities.clear()
+            return
         fields = packet.decode("utf-8").split("\t")
         command,pane = fields[:2]
+        if pane!="sound":
+            self.close()
+            if self.pane=="sound":self.pane=""
+        elif self.changes:self.changes.connect()
         if pane=="users":
             rows=self.users.handle(fields,stopped)
             return "".join("\t".join(map(clean,row))+"\n" for row in rows)
@@ -155,7 +170,10 @@ class Controller:
                 if command != self.token or pane != self.pane or len(fields) != 4 or not self.token or not fields[2].isdecimal():
                     raise ValueError
                 item = self.items[int(fields[2])]
-                if stopped() or item not in devices(pane):
+                if stopped():raise ValueError
+                current=devices(pane)
+                if item not in current:
+                    if pane=="sound":items=current
                     raise ValueError
                 apply(item,fields[3])
             items = devices(pane)
@@ -166,5 +184,13 @@ class Controller:
             message = "Service unavailable." if command == "refresh" else "Couldn’t apply this change. Refresh to check the device."
         self.token,self.pane,self.items = secrets.token_hex(12),pane,items
         rows.insert(0,("status",self.token,pane,message))
-        rows.extend(("device",i,d.kind,d.label,int(d.active),d.volume,int(d.muted)) for i,d in enumerate(items))
+        # A slider drag must never follow a new default, or an app that reused a stream index.
+        previous,self.identities=self.identities,{}
+        for i,d in enumerate(items):
+            row=("device",i,d.kind,d.label,int(d.active),d.volume,int(d.muted))
+            if pane=="sound":
+                key=(d.kind,d.key,getattr(d,"serial",""))
+                self.identities[key]=previous.get(key) or secrets.token_hex(8)
+                row+= (self.identities[key],)
+            rows.append(row)
         return "".join("\t".join(map(clean,row))+"\n" for row in rows)

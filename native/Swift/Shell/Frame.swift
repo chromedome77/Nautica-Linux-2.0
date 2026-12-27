@@ -32,6 +32,7 @@ private func drawDesktop() {
     textAreas.removeAll(keepingCapacity:true);launcherAreas.removeAll(keepingCapacity:true);pictureAreas.removeAll(keepingCapacity:true);desktopAreas.removeAll(keepingCapacity:true);fileAreas.removeAll(keepingCapacity:true);dockItems.removeAll(keepingCapacity:true)
     gpu.background(width,height,overlay=="launcher")
     windowsDrawn=gpu.drawn
+    if page != "settings" || pane != "sound" || overlay=="launcher" {checkInputMeter(nil)}
     if overlay=="launcher" { launchpad() }
     else {
         drawing=""

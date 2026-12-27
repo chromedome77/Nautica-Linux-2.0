@@ -4,6 +4,7 @@ import PacificNativeKit
 private var input="mic",state="offline",allowed=Set<String>(),note="",simulation=false
 private var duration=0,revision = -1,startMS=0,endMS=0,unsaved=false,undoable=false
 private var levels=[Int](),observed=[String](),monitorAvailable=false
+private var testingInput:String?,peak=0
 private var recordingAudio:Bool {state=="recording"}
 private var idle:Bool {state=="idle"}
 private var hasClip:Bool {idle && duration>0}
@@ -21,6 +22,11 @@ func receiveAudio() {
         state="offline";note="The audio service stopped.";dirty();return
     }
     state=row[0]
+    peak=row.count>10 ? min(100,max(0,Int(row[10]) ?? 0)):0
+    if state != "meter",testingInput != nil {
+        testingInput=nil
+        if !row[8].isEmpty {complain(row[8])}
+    }
     if recordingAudio {input=row[1]}
     allowed=Set(["mic","system"].enumerated().compactMap{row[$0.offset+2]=="1" ? $0.element:nil})
     duration=ms
@@ -38,8 +44,35 @@ func receiveListeners() {
     dirty()
 }
 var audioListeners:[String] {
-    let own="Voice Recorder  ·  "+(input=="mic" ? "Microphone":"System audio")
-    return recordingAudio && !observed.contains(own) ? [own]+observed:observed
+    let own=state=="meter" ? "Sound Settings  ·  Microphone":"Voice Recorder  ·  "+(input=="mic" ? "Microphone":"System audio")
+    return (recordingAudio || state=="meter") && !observed.contains(own) ? [own]+observed:observed
+}
+func checkInputMeter(_ identity:String?) {
+    if let current=testingInput,current != identity {
+        testingInput=nil
+        audio("end-meter")
+    }
+}
+func inputMeter(_ identity:String)->PrefRow {
+    {r in
+        let running=state=="meter"
+        gpu.text("Input level",r.x+13,r.cy,13,ink)
+        let pitch=max(3,min(10,(r.w-215)/16))
+        let x=r.right-111-16*pitch
+        for i in 0..<16 {
+            let lit=running && i*100<peak*16
+            gpu.rect(Box(x+i*pitch,r.cy-6,pitch-2,12),lit ? (i>=14 ? 0xff9328:tint):colors.track.rgb,2)
+        }
+        smallButton(Box(r.right-96,r.cy-13,83,26),running ? "Stop":"Test…",enabled:running || idle,primary:!running && idle){
+            if running {checkInputMeter(nil);return}
+            let message="Sound Settings will use the selected microphone for up to 15 seconds. No audio is saved. This does not grant Voice Recorder access."
+            ask("Test the selected microphone?",message,over:"settings",["Allow Once","Cancel"]){i,_ in
+                guard i==0,idle,page=="settings",pane=="sound",soundDevice("source")?.identity==identity else {return}
+                testingInput=identity
+                audio("allow-meter")
+            }
+        }
+    }
 }
 func audioActivity(_ b:Box)->Int {
     let now=audioListeners

@@ -31,7 +31,7 @@ private func moduleRows(_ modules:[Widget]=optionalModules+utilityModules)->[Pre
 var barColorOffset=0
 private func extraSections()->[PrefSection] {
     switch pane {
-    case "sound":return soundEffectRows()+hostSections()
+    case "sound":return hostSections()+soundEffectRows()
     case "accessibility":
         return [("Vision",[prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast"),
                             paneLink("displays","Size and brightness")]),

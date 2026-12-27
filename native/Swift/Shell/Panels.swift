@@ -106,10 +106,16 @@ func controlPanel(_ mode:String) {
     }
     let sound=module(0,side+gap,Metric.controlWide,small)
     gpu.text("Sound",sound.x+10,sound.y+16,13,ink,true)
+    if let d=soundDevice() {
+        let level=d.muted ? "Muted":"\(shownLevel(d))%"
+        let name=gpu.fitted(d.title,sound.w-79-gpu.measure(level,11),11)
+        let label=name+"  ·  "+level
+        gpu.text(label,sound.right-10-gpu.measure(label,11),sound.y+16,11,muted)
+    }
     button(sound){settingsPage("sound")}
     let rail=sound.child(10,29,sound.w-54,22)
     volumeBar(rail,ink)
-    if soundDevice()==nil {gpu.text(soundTrouble.isEmpty ? "Looking for devices…":"Unavailable",sound.x+36,sound.y+40,11,muted)}
+    if soundDevice()==nil {gpu.text(gpu.fitted(soundTrouble,rail.w-35,11),sound.x+36,sound.y+40,11,muted)}
     let output=Box(sound.right-34,sound.y+29,22,22)
     if button(output,{openWidget(.sound,b.x)}) {gpu.rect(output,ink,11,0.12)}
     symbol("headphones",output.cx,output.cy,16,soundDevice()==nil ? muted:ink)

@@ -4,7 +4,7 @@ import Glibc
 struct Device {
     /// The page that it was listed for. A number means something else in another list.
     let section:String
-    let id,kind,title:String
+    let id,kind,title,identity:String
     let active:Bool,level:Int,muted:Bool
 }
 private let hostPages=["privacy","games","users","update","energy","language","datetime","sound"]
@@ -26,8 +26,12 @@ private var values:[(String,String)] {
     get {answers[hostSection]?.values ?? []}
     set {answers[hostSection,default:HostAnswer()].values=newValue}
 }
-/// The level that was chosen with a slider, by kind, until the device reports it.
-private var wanted=[String:Int](),asked:(kind:String,level:Int)?,sliding=false
+private var soundPending=false
+func soundChanged() {
+    if hostWanted=="sound" {soundPending=true;dirty()}
+}
+/// A drag stays with the endpoint where it began, even when the default changes.
+private var wanted=[String:Int](),asked:(identity:String,level:Int)?,sliding=false
 private var hostWanted:String {
     if (overlay=="widget" && activeWidget == .sound) || (overlay=="controls" && !showModules) {return "sound"}
     if page=="iconpreview" {return "icons"}
@@ -36,19 +40,31 @@ private var hostWanted:String {
 func hardwareNavigation(){
     let next=hostWanted
     if inFlight && frame_time()-hostTime>(hostSection=="users" ? 245:["privacy","icons"].contains(hostSection) ? 110:18) {inFlight=false;hardwareStatus="Service timeout."}
-    if next==lastHost || inFlight {return}
+    if inFlight {return}
+    if next==lastHost {
+        if next=="sound" && soundPending && !sliding {requestDevices()}
+        return
+    }
+    if lastHost=="sound" {
+        wanted=[:];soundPending=false;sliding=false
+        if next.isEmpty {_=sendRecord("hardware","leave")}
+    }
     lastHost=next
     if !next.isEmpty {requestDevices()}
 }
 private func requestDevices(_ item:Device?=nil,_ action:String="") {
     let section=hostWanted
     guard !inFlight,section==lastHost,item==nil || (item?.section==section && hostSection==section) else {return}
+    if section=="sound" {
+        if let item=item,!devices.contains(where:{$0.identity==item.identity && $0.id==item.id}) {return}
+        if item==nil {soundPending=false}
+    }
     let packet=item.map{[hostToken,section,$0.id,action]} ?? ["refresh",section]
-    inFlight=sendSetting("hardware",packet.joined(separator:"\t"))
+    inFlight=sendRecord("hardware",packet.joined(separator:"\t"))
     hostSection=section;hostTime=frame_time()
-    asked=item.flatMap{d in Int(action).map{(d.kind,$0)}}
+    asked=item.flatMap{d in Int(action).map{(d.identity,$0)}}
     // The sliders stay where they are while the host answers.
-    if section=="sound" && inFlight && devices.contains(where:{$0.kind=="sink"}) {return}
+    if section=="sound" && inFlight && !devices.isEmpty {return}
     // A page that was only covered by the Sound menu keeps what it shows until the new answer.
     if item==nil && inFlight && answers[section]?.status=="" {return}
     hardwareStatus=inFlight ? "Checking…":"Service unavailable."
@@ -76,7 +92,7 @@ func usersPane()->[PrefSection] {
 }
 func editUser(_ token:String,_ action:String,_ uid:String,_ value:String) {
     guard !inFlight,hostSection=="users",hostWanted=="users",token==hostToken,
-          sendSetting("hardware",[token,"users",action,uid,value].joined(separator:"\t")) else {
+          sendRecord("hardware",[token,"users",action,uid,value].joined(separator:"\t")) else {
         complain("Refresh Users and try again.");return
     }
     hostTime=frame_time();inFlight=true;hardwareStatus="Waiting for confirmation…"
@@ -84,7 +100,6 @@ func editUser(_ token:String,_ action:String,_ uid:String,_ value:String) {
 func receiveHardware(){
     let rows=readRows("/run/hardware/status"),sent=asked
     inFlight=false;asked=nil
-    let before=devices
     values=[];devices=[]
     guard let h=rows.first,h.count==4,h[0]=="status",h[1].count==24,h[2]==hostSection else {
         hardwareStatus="Couldn’t read the device list.";return
@@ -93,20 +108,22 @@ func receiveHardware(){
     if hostSection=="users" {receiveUsers(rows);return}
     for row in rows.dropFirst(){
         if row.count==3 && row[0]=="value" {values.append((row[1],row[2]))}
-        if row.count==7 && row[0]=="device" {
-            devices.append(Device(section:hostSection,id:row[1],kind:row[2],title:row[3],active:row[4]=="1",level:Int(row[5]) ?? -1,muted:row[6]=="1"))
+        if row.count==(hostSection=="sound" ? 8:7) && row[0]=="device" {
+            devices.append(Device(section:hostSection,id:row[1],kind:row[2],title:row[3],identity:row.count==8 ? row[7]:"",active:row[4]=="1",level:Int(row[5]) ?? -1,muted:row[6]=="1"))
         }
     }
     if hostSection=="sound" {
         if h[3].isEmpty {
-            if let sent=sent,wanted[sent.kind]==sent.level,!sliding {
-                wanted[sent.kind]=nil
-                if sent.kind=="sink" {hear(.volume)}
+            wanted=wanted.filter{pair in devices.contains{$0.active && $0.identity==pair.key}}
+            if let sent=sent,wanted[sent.identity]==sent.level,!sliding {
+                wanted[sent.identity]=nil
+                if sent.identity==soundDevice()?.identity {hear(.volume)}
             }
         } else {
             wanted=[:]
-            if !before.isEmpty && devices.isEmpty {hardwareStatus=h[3]}
+            if devices.isEmpty && h[3].hasPrefix("Couldn’t apply") {soundPending=true}
         }
+        checkInputMeter(soundDevice("source")?.identity)
         pushLevel()
     }
     if hostSection=="icons" {
@@ -121,20 +138,24 @@ func receiveHardware(){
 /// The device in use, once the host has listed it.
 func soundDevice(_ kind:String="sink")->Device? {hostSection=="sound" ? devices.first{$0.kind==kind && $0.active}:nil}
 var soundOutputs:[Device] {hostSection=="sound" ? devices.filter{$0.kind=="sink"}:[]}
-var soundTrouble:String {hostSection=="sound" && !inFlight ? hardwareStatus:""}
-func shownLevel(_ d:Device)->Int {min(100,max(0,wanted[d.kind] ?? d.level))}
-func chooseLevel(_ kind:String,_ level:Int) {
-    sliding=true
-    guard wanted[kind] ?? soundDevice(kind)?.level != level else {return}
-    wanted[kind]=level;pushLevel()
+var soundTrouble:String {
+    if hostSection != "sound" || inFlight {return "Looking for devices…"}
+    if !hardwareStatus.isEmpty {return "Audio service unavailable"}
+    return soundOutputs.isEmpty ? "No output connected":"Choose an output"
 }
-/// One request at a time. The newest level follows when the last one is answered.
+func shownLevel(_ d:Device)->Int {min(100,max(0,wanted[d.identity] ?? d.level))}
+func chooseLevel(_ device:Device,_ level:Int) {
+    guard let d=devices.first(where:{$0.active && $0.identity==device.identity}),hostWanted=="sound" else {return}
+    sliding=true
+    guard (wanted[d.identity] ?? d.level) != level || (d.muted && level>0) else {return}
+    wanted[d.identity]=level;pushLevel()
+}
 private func pushLevel() {
     guard !inFlight,hostWanted=="sound" else {return}
-    for (kind,level) in wanted {
-        guard let d=soundDevice(kind) else {continue}
+    for (identity,level) in wanted {
+        guard let d=devices.first(where:{$0.identity==identity && $0.active}) else {wanted[identity]=nil;continue}
         if d.level==level && (level==0 || !d.muted) {
-            if !sliding {wanted[kind]=nil}
+            if !sliding {wanted[identity]=nil}
             continue
         }
         requestDevices(d,String(level));return
@@ -144,12 +165,17 @@ func volumeLift() {
     guard sliding else {return}
     sliding=false
     if inFlight {return}
-    let settled=wanted["sink"] != nil && soundDevice()?.level==wanted["sink"]
+    let settled=soundDevice().map {wanted[$0.identity]==$0.level} ?? false
     pushLevel()
     if settled {hear(.volume)}
 }
 func muteOutput() {if let d=soundDevice() {requestDevices(d,"mute")}}
-func useOutput(_ d:Device) {if !d.active {wanted=[:];requestDevices(d,"select")}}
+func selectAudio(_ d:Device) {
+    if !d.active {
+        if d.kind=="source" {checkInputMeter(nil)}
+        wanted=[:];requestDevices(d,"select")
+    }
+}
 /// The slider of the menu bar and Control Center: a white bar in a groove, with a speaker that mutes.
 func volumeBar(_ rail:Box,_ fg:Int) {
     gpu.rect(rail,fg,rail.h/2,0.12)
@@ -157,18 +183,19 @@ func volumeBar(_ rail:Box,_ fg:Int) {
         symbol("speaker-off",rail.x+rail.h/2+2,rail.cy,rail.h*7/11,muted)
         return
     }
-    let level=d.muted && wanted["sink"]==nil ? 0:shownLevel(d),r=rail.h/2,run=rail.w-rail.h
+    let level=d.muted && wanted[d.identity]==nil ? 0:shownLevel(d),r=rail.h/2,run=rail.w-rail.h
     let thumb=Box(rail.x+run*level/100,rail.y,rail.h,rail.h)
     gpu.rect(Box(rail.x,rail.y,thumb.right-rail.x,rail.h),0xffffff,r)
     gpu.outline(rail,r,0,0.2)
     gpu.rect(thumb.offset(0,1),0,r,0.12)
     gpu.rect(thumb,0xffffff,r);gpu.outline(thumb,r,0,0.18)
-    slider(rail){x in chooseLevel("sink",min(100,max(0,((x-r)*100+run/2)/max(1,run))))}
+    slider(rail){x in chooseLevel(d,min(100,max(0,((x-r)*100+run/2)/max(1,run))))}
     symbol(level==0 ? "speaker-off":"speaker-3",rail.x+r+1,rail.cy,rail.h*7/11,0x77777d)
 }
 func soundPanel(_ left:Int,_ top:Int) {
     let outputs=soundOutputs,known=soundDevice(),fg=dark ? 0xf6f6f8:0x19191c
-    let rows=max(1,outputs.count),w=299,h=74+27+rows*30+8+36+37
+    let limit=max(1,(height-top-190)/30)
+    let rows=max(1,min(limit,outputs.count)),w=299,h=74+27+rows*30+8+36+37
     let b=Box(max(6,min(left,width-w-8)),top,w,h)
     if let theme=titleTheme {titleShadow(b,13);gpu.titleMaterial(b,13,theme,panel:true)} else {
         shadow(b,13);gpu.frost(b,13)
@@ -186,9 +213,11 @@ func soundPanel(_ left:Int,_ top:Int) {
     line(74)
     gpu.text("Output",b.x+14,b.y+89,11,muted,face:.bold)
     var y=b.y+101
-    for d in outputs {
+    var listed=Array(outputs.prefix(limit))
+    if let selected=known,!listed.contains(where:{$0.active}) {listed[listed.count-1]=selected}
+    for d in listed {
         let r=Box(b.x+6,y,w-12,30)
-        if button(r,{useOutput(d)}) {gpu.rect(r,fg,7,0.08)}
+        if button(r,{selectAudio(d)}) {gpu.rect(r,fg,7,0.08)}
         let disc=Box(r.x+8,r.cy-11,22,22)
         gpu.rect(disc,d.active ? tint:fg,11,d.active ? 1:0.13)
         symbol("speaker-3",disc.cx,disc.cy,13,d.active ? 0xffffff:fg)
@@ -196,7 +225,7 @@ func soundPanel(_ left:Int,_ top:Int) {
         y+=30
     }
     if outputs.isEmpty {
-        gpu.text(gpu.fitted(soundTrouble.isEmpty ? "Looking for devices…":soundTrouble,w-28,13),b.x+14,y+15,13,fg);y+=30
+        gpu.text(gpu.fitted(soundTrouble,w-28,13),b.x+14,y+15,13,fg);y+=30
     }
     line(y+4-b.y)
     let mute=Box(b.x+6,y+8,w-12,34)
@@ -209,7 +238,7 @@ func soundPanel(_ left:Int,_ top:Int) {
     let foot=Box(b.x+6,mute.bottom+6,w-12,28)
     let over=button(foot){settingsPage("sound")}
     if over {gpu.rect(foot,tint,7)}
-    gpu.text("Sound Settings…",b.x+14,foot.cy,13,over ? 0xffffff:fg)
+    gpu.text(outputs.count>limit ? "All Outputs in Sound Settings…":"Sound Settings…",b.x+14,foot.cy,13,over ? 0xffffff:fg)
 }
 func hostSections()->[PrefSection] {
     guard hostPages.contains(pane) else {return []}
@@ -220,7 +249,9 @@ func hostSections()->[PrefSection] {
     let label=hardwareStatus.isEmpty ? ["privacy":"Account protection","update":"Local package information","games":"Gaming software","users":"Local accounts","energy":"Power profiles","sound":"Audio devices","language":"Host format","datetime":"System clock"][pane] ?? "Devices":hardwareStatus
     let refresh=prefAction(label,"Refresh",enabled:!inFlight){requestDevices()}
     groups.append(("",[refresh]+values.map{readout($0.0,$0.1)}))
-    if (inFlight && pane != "sound") || !hardwareStatus.isEmpty {return groups}
+    if pane=="sound" {
+        if devices.isEmpty && !hardwareStatus.isEmpty {return groups}
+    } else if inFlight || !hardwareStatus.isEmpty {return groups}
     if pane=="privacy",let device=devices.first(where:{$0.kind=="protection"}) {
         let modes=["High","Medium","Off"]
         let row=segmented("Admin prompts",modes,modes.firstIndex(of:device.title) ?? 0){i in
@@ -240,15 +271,27 @@ func hostSections()->[PrefSection] {
     } else if pane=="sound" {
         for (kind,title) in [("sink","Output"),("source","Input")] {
             let available=devices.filter{$0.kind==kind}
-            var rows=available.map{d in prefAction(d.title,d.active ? "Selected":"Use",enabled:!d.active){requestDevices(d,"select")}}
+            var rows=available.map{d in prefAction(d.title,d.active ? "Selected":"Use",enabled:!d.active){selectAudio(d)}}
             if let d=available.first(where:{$0.active}) {
                 if d.level>=0 {
-                    rows.append(prefScale(title+" volume",shownLevel(d),0,100,"%"){chooseLevel(kind,$0)})
+                    rows.append(prefScale(title+" volume",shownLevel(d),0,100,"%"){chooseLevel(d,$0)})
                 }
                 rows.append(prefSwitch("Mute",d.muted){requestDevices(d,"mute")})
+                if kind=="source" {rows.append(inputMeter(d.identity))}
             }
             groups.append((title,rows.isEmpty ? [readout("No device available","")]:rows))
         }
+        let streams=devices.filter{$0.kind=="sink-input" && $0.level>=0}
+        var names=[String:Int]()
+        var apps=[PrefRow]()
+        for d in streams {
+            let number=names[d.title,default:0]+1
+            names[d.title]=number
+            let name=number==1 ? d.title:d.title+" (\(number))"
+            apps.append(prefScale(name,shownLevel(d),0,100,"%"){chooseLevel(d,$0)})
+            apps.append(prefSwitch("Mute "+name,d.muted){requestDevices(d,"mute")})
+        }
+        groups.append(("App Volume",apps.isEmpty ? [readout("No apps playing audio","")]:apps))
     } else if pane=="energy" && !devices.isEmpty {
         groups.append(("",devices.map{d in prefAction(d.title,d.active ? "Selected":"Use",enabled:!d.active){requestDevices(d,"select")}}))
     }

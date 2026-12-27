@@ -543,6 +543,7 @@ int wait_for_events(void) {
                 else if (event->wd==shield && event->len && !strcmp(event->name,"status")) input(45,0,0);
                 else if (event->wd==mail && event->len && !strcmp(event->name,"status")) input(44,0,0);
                 else if (event->wd==hardware && event->len && !strcmp(event->name,"status")) input(14,0,0);
+                else if (event->wd==hardware && event->len && !strcmp(event->name,"sound")) input(46,0,0);
                 else if (event->wd==system_info && event->len && !strcmp(event->name,"Arch.plist")) input(43,0,0);
                 else if (event->wd==system_info && event->len && !strcmp(event->name,"status")) input(13,0,0);
                 else input(10,0,0);
