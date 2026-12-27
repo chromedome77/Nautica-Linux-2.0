@@ -270,7 +270,7 @@ func drawOverlay() {
     if current=="File" && isFinder(page) && focusField=="files" && !query.isEmpty {
         entries += [.divider,MenuItem("Save Search",action:saveFinderSearch)]
     }
-    if (current=="Edit" || current=="contextEdit") && isEditor(page) {
+    if (current=="Edit" || current=="contextEdit") && isEditor(page) && !editor.reading {
         entries += [.divider,MenuItem(editor.mode == .html ? "HTML Design":"Writing Tools",children:writingItems())]
     }
     if current=="Edit" || current=="contextEdit" {entries += [clipboardItem,.divider,symbolsItem]}

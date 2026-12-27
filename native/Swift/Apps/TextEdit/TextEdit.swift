@@ -146,7 +146,20 @@ final class Editor {
         if let source=sourceBuffer,renderRevision==buffer.revision {return source.text}
         return RichText.encode(buffer)
     }
-    var source="",title="Untitled",path="",location="Documents",saved:String
+    var source="",path="",location="Documents",saved:String
+    var markdown:MarkdownReader?
+    var title="Untitled" {
+        didSet {
+            if !Markdown.matches(title) {markdown=nil}
+            else if markdown==nil {markdown=MarkdownReader();find=false}
+        }
+    }
+    var reading:Bool {mode == .text && markdown?.reading==true}
+    func showReader(_ read:Bool) {
+        guard mode == .text,let markdown else {return}
+        markdown.reading=read;find=false;trackingText=false
+        buffer.breakGroup();dirty()
+    }
     /// Its original can't be written, so Save makes a new document.
     var copyOnly:Bool {path.isEmpty && !source.isEmpty && (NativeVolume.previewOnly(source) || !(isOtherFile(source) && otherMode=="write"))}
     var size=13,offset=0,find=false,term="",findIndex=0
@@ -241,6 +254,13 @@ final class Editor {
         if !buffer.insert(text,styles:styles) {complain("TextEdit supports documents up to 256 KiB.")}
     }
     func edit(_ label:String) {
+        if reading {
+            switch label {
+            case "Find…","Select All":showReader(false)
+            case "Larger","Smaller","Actual Size":markdown?.zoom(label);return
+            default:return
+            }
+        }
         switch label {
         case "Undo":buffer.undo()
         case "Redo":buffer.redo()
@@ -278,6 +298,7 @@ final class Editor {
         locate(0)
     }
     func key(_ key:Int32,_ code:Int32) {
+        if reading {markdown?.key(key);return}
         defer {reveal=true;dirty()}
         let extending=shift_pressed() != 0
         if find {
@@ -319,6 +340,10 @@ final class Editor {
         let main=DesktopLayout.editorBody(b)
         drawFormatBar(main.child(0,0,b.w,37))
         let body=main.child(0,37,b.w,main.h-37)
+        if reading,let markdown {
+            markdown.draw(body,buffer.revision){buffer.text}
+            return
+        }
         if find {
             let bar=body.child(0,0,b.w,44)
             gpu.paint(bar,colors.window)

@@ -124,6 +124,7 @@ func shortcut(_ key:Int32)->Bool {
     if isSticky(page) {return stickyShortcut(key,shift)}
     if isEditor(page) {
         switch key {
+        case 101 where editor.markdown != nil && editor.mode == .text:editor.showReader(!editor.reading)
         case 98,105,117:editor.format(key==98 ? 1:key==105 ? 2:4)
         case 115:saveEditor(as:shift)
         case 110:editDocument()
@@ -176,6 +177,7 @@ func disabledAction(_ menu:String,_ row:String)->Bool {
     if row=="Bring All to Front" {return menuWindows().isEmpty}
     if menu=="Edit" {
         if !isText(page) || stickies[page]?.note.collapsed==true {return true}
+        if editor.reading && ["Undo","Redo","Cut","Copy","Paste","Paste and Match Style"].contains(row) {return true}
         switch row {
         case "Undo":return !editor.buffer.canUndo
         case "Redo":return !editor.buffer.canRedo

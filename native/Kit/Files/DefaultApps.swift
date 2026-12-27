@@ -25,7 +25,7 @@ public struct DefaultApp {
     }
     public static func endings(_ key:String)->Set<String> {
         switch key {
-        case "text":return ["txt","md"]
+        case "text":return Markdown.extensions.union(["txt"])
         case "pdf":return ["pdf"]
         case "images":return ["png","jpg","jpeg"]
         case "browser":return ["htm","html"]

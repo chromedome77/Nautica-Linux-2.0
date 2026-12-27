@@ -86,7 +86,7 @@ def compact_light(cr, role, cx, cy, material, *, hover=False, active=True, resto
     _, fill, symbol, color, contrast, scale = material
     cr.save()
     cr.translate(cx,cy)
-    cr.scale(scale/100,scale/100)
+    cr.scale(scale/50,scale/50)
     if color or (hover and active):
         fill = {"close":0xff6059, "minimize":0xffbe2e, "zoom":0x28c941}[role]
         symbol = 0x151719
@@ -155,10 +155,10 @@ window.inactive.shadow.color: #0000003c
         icons.mkdir(exist_ok=True)
         for i,role in enumerate(ROLES):
             for mode in ("idle","marked","restore"):
-                image=cairo.ImageSurface(cairo.FORMAT_ARGB32,48,52)
+                image=cairo.ImageSurface(cairo.FORMAT_ARGB32,48,50)
                 cr=cairo.Context(image)
-                cr.scale(4,4)
-                compact_light(cr,role,6,6.5,material,hover=bool(material[3]) and mode!="idle",restore=mode=="restore")
+                cr.scale(2,2)
+                compact_light(cr,role,12,12.5,material,hover=bool(material[3]) and mode!="idle",restore=mode=="restore")
                 image.write_to_png(str(icons/f"{name}-{i}-{mode}.png"))
     for part, role in (("close","close"), ("iconify","minimize"), ("max","zoom"), ("max_toggled","zoom")):
         for state in ("active","inactive"):
@@ -167,7 +167,7 @@ window.inactive.shadow.color: #0000003c
                 with cairo.SVGSurface(str(path),pitch,button_height) as surface:
                     surface.set_document_unit(cairo.SVGUnit.PX)
                     if material:
-                        compact_light(cairo.Context(surface),role,pitch/2,height/2-border,material,
+                        compact_light(cairo.Context(surface),role,pitch/2,button_height/2,material,
                                       active=state=="active",hover=bool(hover),restore=part=="max_toggled")
                         continue
                     draw_light(cairo.Context(surface), role, (pitch-diameter)/2, top-1-pad,

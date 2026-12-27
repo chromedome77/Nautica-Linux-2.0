@@ -70,8 +70,10 @@ private func wheelTurned(_ a:Int32) {
     if calculatorScroll(a>0 ? 1:-1) {return}
     if overlay=="clipboard" {scrollClipboard(a>0 ? 1:-1);return}
     if overlay=="downloads" {scrollStack(a>0 ? 1:-1);return}
+    if overlay=="quick",let reader=quickMarkdown {reader.move(a>0 ? 60:-60);return}
     if overlay=="quick" {quickScroll=max(0,min(quickMax,quickScroll+(a>0 ? 3:-3)));dirty();return}
     if isTerminal(page) && overlay.isEmpty && pending==nil {scrollTerminal(a>0 ? -3:3);return}
+    if isText(page) && overlay.isEmpty && editor.reading {editor.markdown?.move(a>0 ? 60:-60);return}
     if isText(page) && overlay.isEmpty {editor.offset=max(0,editor.offset+(a>0 ? 3:-3));dirty();return}
     if overlay=="notifications" || (overlay=="date" && on("date_notifications") && pointerY>Metric.widgetSize+42) {scrollNotices(a>0 ? 1:-1);return}
     if cameraScroll(a>0 ? 1:-1) || previewScroll(a>0 ? 1:-1) || iconScroll(a>0 ? 1:-1) || activityScroll(a>0 ? 1:-1) {return}

@@ -3,6 +3,7 @@ import PacificNativeKit
 import FoundationEssentials
 import Glibc
 
+var quickMarkdown:MarkdownReader?
 var quickKey="",quickRows=[String](),quickScroll=0,quickMax=0
 private struct QuickTable {
     let lines:[Substring],weights:[Int]
@@ -49,6 +50,7 @@ func quickLook(_ key:String,stepping:Bool=false) {
     if NativeVolume.paper(key) && canPreview(key) {openPaper(key);return}
     if isOtherFile(key),otherText(key)==nil,otherPicture(key)==nil {fetchOther(key,open:false,from:stepping ? quickKey:nil);return}
     if htmlName(key) {editDocument(key);return}
+    quickMarkdown=nil
     if overlay != "quick" {quickWhole=true}
     if localPhotos[key] != nil || imageID(key) != nil {
         quickPictures=QuickPictures(key);picturesChanged=false
@@ -64,6 +66,7 @@ func quickLook(_ key:String,stepping:Bool=false) {
     quickKey=key;quickScroll=0;quickRows=[]
     quickTable=ending(key)=="tsv" ? QuickTable(text):nil
     if quickTable != nil {overlay="quick";dirty();return}
+    if Markdown.matches(itemTitle(key)) {quickMarkdown=MarkdownReader();quickRows=[text];overlay="quick";dirty();return}
     let columns=max(18,(min(width-40,680)-60)/10)
     for part in text.split(omittingEmptySubsequences:false,whereSeparator:{$0.isNewline}) {
         var span=part.split(separator:"\t",omittingEmptySubsequences:false).joined(separator:"    ")[...]
@@ -195,6 +198,7 @@ func quickView() {
         return
     }
     if let quickTable {quickTable.draw(body.inset(10));return}
+    if let reader=quickMarkdown {reader.draw(body,0){quickRows.first ?? ""};return}
     let text=body.inset(18),count=max(1,text.h/21)
     quickMax=max(0,quickRows.count-count)
     quickScroll=min(quickScroll,quickMax)

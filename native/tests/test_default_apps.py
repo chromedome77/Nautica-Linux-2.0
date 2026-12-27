@@ -61,6 +61,7 @@ class Defaults(unittest.TestCase):
     def test_choices_and_reopening(self):
         rows = self.ask("defaults")
         self.assertEqual(len([r for r in rows if r.startswith("category\t")]),9)
+        self.assertIn("choice\ttext\tviewer.desktop\tviewer\ttxt|md|markdown",rows)
         self.assertIn("choice\timages\tviewer.desktop\tviewer\tpng|jpg|jpeg",rows)
         self.assertIn("choice\timages\tother.desktop\tother\tpng",rows)
         for key in ("text","music","video","images","archives","pdf"):

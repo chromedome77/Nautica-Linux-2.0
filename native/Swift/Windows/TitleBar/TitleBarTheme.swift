@@ -79,7 +79,7 @@ func titleMarks(_ theme:TitleBarTheme,_ bar:DiminutiveTitleBar,_ controls:Window
             button(box){if enabled {run(i)}}
         }
         if focus==i {
-            gpu.outline(box.inset(1),8,theme.primary)
+            gpu.outline(box.inset(1),12,theme.primary)
             label=actions[i]?.rawValue
         }
         let marked=hover || focus != nil || contrast || style == .monochrome

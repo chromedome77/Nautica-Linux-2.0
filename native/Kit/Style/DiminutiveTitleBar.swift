@@ -7,9 +7,9 @@ public struct DiminutiveTitleBar {
 
     public init(_ frame:Box,zoom:Bool=false,threeControls:Bool=false,tools:Int=0,actionWidth:Int?=nil) {
         content=Self.content(frame)
-        close=Self.leading(0,frame)
-        minimize=threeControls ? Self.leading(1,frame):nil
-        self.zoom=threeControls ? Self.leading(2,frame):zoom ? Self.leading(1,frame):nil
+        close=Self.leading(0,frame,wide:threeControls)
+        minimize=threeControls ? Self.leading(1,frame,wide:true):nil
+        self.zoom=threeControls ? Self.leading(2,frame,wide:true):zoom ? Self.leading(1,frame):nil
         let start=(self.zoom ?? close).right+5
         let available=frame.right-8-start-6-(threeControls ? 32:0)
         let requested=max(0,tools)
@@ -40,7 +40,10 @@ public struct DiminutiveTitleBar {
         return Box(min(to-width,max(from,frame.cx-width/2)),cy-height/2,width,height)
     }
     private static let pitch=30
-    static func leading(_ i:Int,_ b:Box)->Box {b.child(6+22*i,3,22,25)}
+    static func leading(_ i:Int,_ b:Box,wide:Bool=false)->Box {
+        wide ? b.child(6+28*i,2,28,27):b.child(6+22*i,3,22,25)
+    }
+    public static func mark(_ hit:Box)->Box {Box(hit.cx-12,hit.cy-12,24,25)}
     static func trailing(_ i:Int,_ b:Box,pill:Int)->Box {b.child(b.w-8-(pill>0 ? pill+5:0)-pitch*(i+1),3,pitch,25)}
     static func pill(_ b:Box,_ words:Int)->Box {b.child(b.w-8-(words+20),6,words+20,19)}
 }

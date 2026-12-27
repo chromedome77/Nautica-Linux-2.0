@@ -133,6 +133,7 @@ private func quickLookKey(_ a:Int32,_ b:Int32)->Bool {
         else if a==0xff51 || a==0xff53 {
             stepQuickLook(a==0xff51 ? -1:1)
         }
+        else if let reader=quickMarkdown,a != 32 && a != 0xff1b {reader.key(a)}
         else if a==0xff52 || a==0xff54 {quickScroll=min(quickMax,max(0,quickScroll+(a==0xff54 ? 1:-1)))}
         else if a==32 || a==0xff1b {overlay=""}
         dirty();return true

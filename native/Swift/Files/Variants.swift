@@ -147,7 +147,7 @@ func textKind(_ key:String)->String {
     switch ending(key) {
     case "sh":return "Shell script"
     case "tsv":return "TSV table"
-    case "md":return "Markdown"
+    case "md","markdown":return "Markdown"
     default:return "Plain text"
     }
 }

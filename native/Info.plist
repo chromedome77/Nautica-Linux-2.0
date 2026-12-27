@@ -15,7 +15,7 @@
 	<key>CFBundleDeveloperName</key>
 	<string>User 0101 + Codex / Claude</string>
 	<key>CFBundleVersion</key>
-	<string>92.2</string>
+	<string>93.3</string>
 	<key>CFBundleIconFile</key>
 	<string>portal.png</string>
 	<key>LSUIElement</key>
@@ -36,6 +36,7 @@
 				<string>json</string>
 				<string>css</string>
 				<string>md</string>
+				<string>markdown</string>
 			</array>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>

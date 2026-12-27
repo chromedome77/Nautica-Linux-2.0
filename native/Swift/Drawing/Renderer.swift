@@ -739,7 +739,7 @@ final class Renderer {
         }
     }
     func frameMark(_ name:String,_ target:Box,_ alpha:Float) {
-        if let uv=tile(name) {rect(Box(target.cx-6,target.cy-6,12,13),0xffffff,0,alpha,1,uv)}
+        if let uv=tile(name) {rect(DiminutiveTitleBar.mark(target),0xffffff,0,alpha,1,uv)}
     }
     func frost(_ b:Box,_ radius:Int) {
         if on("reduceTransparency") {rect(b,panel,radius);return}

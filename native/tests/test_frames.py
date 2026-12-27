@@ -130,7 +130,7 @@ class Frames(TestCase):
                 for state in ("active","inactive"):
                     self.assertEqual(values[f"window.{state}.border.color"],values[f"window.{state}.title.bg.color"])
             self.assertEqual(values["window.label.text.justify"],"left")
-            self.assertEqual(values["window.button.width"],"22")
+            self.assertEqual(values["window.button.width"],"28")
             self.assertEqual(values["window.button.spacing"],"0")
             self.assertEqual(int(values["border.width"])+int(values["window.button.height"]),31)
             for i in range(3):
@@ -139,6 +139,25 @@ class Frames(TestCase):
             for part in ("close","iconify","max","max_toggled"):
                 for state in ("active","inactive"):
                     for suffix in ("","_hover"):
-                        self.assertEqual(ET.parse(lab/f"{part}{suffix}-{state}.svg").getroot().get("viewBox"),"0 0 22 26")
+                        self.assertEqual(ET.parse(lab/f"{part}{suffix}-{state}.svg").getroot().get("viewBox"),"0 0 28 26")
         for name in (b"PacificNativeUnknownColorLight",b"PacificNativeGrayAcrylicLight",b"PacificNative../Light"):
             self.assertIsNone(re.fullmatch(front.THEME,name))
+
+    @skipUnless(os.environ.get("PACIFIC_FRAME_THEMES"),"run tests/check-frames.sh for generated art")
+    def test_centered_marks(self):
+        import cairo
+        import numpy as np
+        icons=Path(os.environ["PACIFIC_FRAME_THEMES"]).parent/"icons"
+        for style,diameter in (("Minimal",37.4),("GrayAcrylic",45.6)):
+            for shade in ("Light","Dark"):
+                for mode in ("Monochrome","Color"):
+                    for role in range(3):
+                        for state in ("idle","marked","restore"):
+                            path=icons/f"PacificNative{style}{mode}{shade}-{role}-{state}.png"
+                            image=cairo.ImageSurface.create_from_png(str(path))
+                            pixels=np.frombuffer(image.get_data(),dtype=np.uint8).reshape(50,48,4)
+                            alpha=pixels[:,:,3].astype(float)/255
+                            self.assertAlmostEqual(alpha[:,23].sum(),diameter,delta=.25)
+                            # Both the disk and the symbol should have 180° symmetry about the tile midpoint.
+                            rgb=pixels[:,:,:3].astype(float)
+                            self.assertLess(np.abs(rgb-rgb[::-1,::-1]).mean(),1.0,path.name)

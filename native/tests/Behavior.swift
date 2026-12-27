@@ -1459,13 +1459,16 @@ do {
             let bar=DiminutiveTitleBar(b,threeControls:true,tools:8,actionWidth:label)
             let lights=[bar.close,bar.minimize!,bar.zoom!]
             for (i,r) in lights.enumerated() {
-                precondition(r==b.child(6+22*i,3,22,25))
+                precondition(r==b.child(6+28*i,2,28,27))
+                let mark=DiminutiveTitleBar.mark(r)
+                precondition(mark.intersection(r)==mark && mark.w==24 && mark.h==25)
+                precondition(mark.x+mark.right==r.x+r.right && mark.y+mark.bottom==2*b.y+DiminutiveTitleBar.height)
                 for scale in [1,2] {
                     let x=(r.right-b.x)*scale
                     if i<2 {precondition(x==(lights[i+1].x-b.x)*scale && !r.has(r.right,r.cy))}
                 }
             }
-            precondition(bar.title.x==b.x+77 && bar.title.w>=32 && bar.content==b.child(5,31,width-10,264))
+            precondition(bar.title.x==b.x+95 && bar.title.w>=32 && bar.content==b.child(5,31,width-10,264))
             for r in bar.tools {precondition(r.w==30 && r.h==25 && r.y==b.y+3)}
             let row=lights+[bar.title]+bar.tools.reversed()+[bar.actionHit].compactMap{$0}
             for (a,z) in zip(row,row.dropFirst()) {precondition(a.right<=z.x && z.intersection(b)==z)}
@@ -1882,4 +1885,19 @@ do {
     owners.register(browser,name:"Chromium",running:true)
     precondition(owners.owner(window,name:"Chromium")==browser)
     print("Outside window ownership and launcher identity passed.")
+}
+
+do {
+    for name in ["Read me.md","a.b.MD","notes.Markdown","a.MARKDOWN"] {
+        precondition(Markdown.matches(name) && NativeVolume.document(name))
+    }
+    for name in ["draft.md.txt","md","group.md/file","site.html","a.mdx"] {precondition(!Markdown.matches(name))}
+    precondition(DefaultApp.endings("text")==["txt","md","markdown"])
+    let source="# Title\r\nfirst\r\nsecond\r\n\r\n| Name | Value |\n|:---|---:|\n| a | `p|q` |\n\n~~~swift\n# raw\n  **a**\n~~~\n- [x] ok\n2. next\n> text\n\n***"
+    precondition(Markdown.parse(source)==[.heading(1,"Title"),.paragraph("first second"),.table([["Name","Value"],["a","`p|q`"]]),.code("# raw\n  **a**"),.item("☑",0,"ok"),.item("2.",0,"next"),.quote("text"),.rule])
+    precondition(Markdown.parse("Title\n===\n\n```\n*raw*")==[.heading(1,"Title"),.code("*raw*")])
+    let runs=Markdown.inline("**Bold** *italic* [label](path) `**literal**` \\*raw\\* file_name_here")
+    precondition(runs.map(\.text).joined()=="Bold italic label **literal** *raw* file_name_here")
+    precondition(runs[0].bold && runs[2].italic && runs[4].link && runs[6].code)
+    print("Markdown extensions, paragraphs, headings, tables, lists, quotes, fences and inline styles passed.")
 }

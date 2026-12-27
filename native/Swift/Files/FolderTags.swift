@@ -23,7 +23,7 @@ func setTag(_ key:String,_ color:String) {
 func itemIcon(_ key:String,_ fallback:String,_ x:Int,_ y:Int,_ size:Int) {
     if isExtension(key) {extensionIcon(key,x,y,size);return}
     if fallback=="file",size<=20 {
-        let glyph=["tsv":"pk-grid","sh":"pk-code","md":"pk-documents"][ending(key)]
+        let glyph=["tsv":"pk-grid","sh":"pk-code","md":"pk-documents","markdown":"pk-documents"][ending(key)]
         if let glyph {gpu.icon(glyph,x,y,size-2,fileSelection.contains(key) ? 0xffffff:tint);return}
     }
     if let index=localPhotos[key],!isOtherFile(key),size>=20,!on("noPreview"),gpu.localThumbnail(index,photoPath(key),x,y,size) {return}

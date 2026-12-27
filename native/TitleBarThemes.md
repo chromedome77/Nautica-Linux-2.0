@@ -1,6 +1,6 @@
 # Title bar themes and the Dock
 
-In **System Settings → Appearance**, choose Standard, Acrylic, Classic, Graphite, Crystal, Solid or Minimal. The preview shows Finder, Quick Look and a dialog together. The selection applies immediately across the desktop. Standard keeps its original layout. Compact themes have separate control and material settings. With monochrome controls, hover for colors. Use F6, arrow keys and Return for the window controls. Hover over the expansion button for tiling. Alt-click it for zoom or restore.
+In **System Settings → Appearance**, choose Standard, Acrylic, Classic, Graphite, Crystal, Solid or Minimal. The preview shows Finder, Quick Look and a dialog together. The selection applies immediately across the desktop. Standard keeps its original layout. Compact themes have separate control and material settings. Each of the three controls has a 28-point-wide target. The circles are about 19 points across in Minimal and 23 in the other compact themes. With monochrome controls, hover for colors. Use F6, arrow keys and Return for the window controls. Hover over the expansion button for tiling. Alt-click it for zoom or restore.
 
 All seven themes have **Frame color**, **Dark to light**, **Acrylic transparency**, **Active window stroke** and **Blur**. Each theme remembers its own choices. A thin white line follows the active window. Click the sample next to the switch to change the stroke color or switch it off. Click the reset arrow to restore white and turn the stroke back on.
 

@@ -144,6 +144,10 @@ Open Search with Ctrl+Space. Use Ctrl in the preview when the host intercepts th
 
 ### TextEdit and Nautica AI
 
+Open a **.md** or **.markdown** document in TextEdit to read it, including uppercase extensions. Choose **Edit** to change the source, then **Read** to see unsaved changes. Command-E switches between the two. Find and Select All take you to the source. The reader has its own text size and scroll position. Use the arrow keys, Page Up, Page Down, Home and End to move through a document. Quick Look uses the same reader.
+
+Headings, emphasis, quotes, lists, pipe tables, inline code and fenced code are supported. **Copy** beside a code block copies its text. Links and images show their labels. Nothing in the document runs or loads from the web. The reader handles a subset of Markdown. TextEdit's 256 KiB document limit and existing choices for opening files in other apps still apply.
+
 The **Text**, **Rich** and **HTML** tabs are views of one document. Each remembers its own display size. The Format menu follows the current tab. The size controls change the view and leave the saved file alone.
 
 Finder opens .html and .htm in the browser by default. To edit the source, choose **Open With → TextEdit (Native)**. Existing file choices take priority. For isolated Chromium and Pacific Browser launches, only the selected page is mounted read-only in a temporary profile. Embed images and styles that need to work offline. Native uses Chromium for the legacy Web shortcut and for Pacific Browser 3.0-6.1 in isolation because that version needs a graphics device to display the page.

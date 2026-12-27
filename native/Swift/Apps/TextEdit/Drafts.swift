@@ -49,7 +49,7 @@ func restoreDrafts() {
             // The desktop ended while this text was being opened. Now it becomes a document and stays closed.
             var base=draft.title
             if NativeVolume.document(base),let dot=base.lastIndex(of:".") {base=String(base[..<dot])}
-            let name=volume.unused(base+" (Recovered)"+(draft.html ? ".html":".txt"),in:"Documents",directory:false)
+            let name=volume.unused(base+" (Recovered)"+(draft.html ? ".html":Markdown.matches(draft.title) ? ".md":".txt"),in:"Documents",directory:false)
             if volume.save(draft.text,at:"Documents/"+name) {store.clear(slot);files.append(name)}
             continue
         }

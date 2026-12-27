@@ -288,7 +288,7 @@ def run(stack, seat, scenario=None):
             assert len(xx)>30,c
             points.append((round(xx.mean()/scale),round(yy.mean()/scale)))
         (a,b),second,third=points
-        assert second==(a+22,b) and third==(a+44,b),points
+        assert second==(a+28,b) and third==(a+56,b),points
         assert mono.getpixel(((a+100)*scale,(b-10)*scale))==(213,214,215)
         assert not ((np.asarray(mono)==(255,96,89)).all(axis=2)).any()
         custom=switch("GrayAcrylicMonochromeDark #14507F")
@@ -303,13 +303,13 @@ def run(stack, seat, scenario=None):
             assert ocean.getpixel(point)==(29,59,96), (point,scale)
         outlined=switch("OceanAcrylicMonochromeDark #1D3B60 stroke #EE1177")
         assert outlined.getpixel((left+2*scale,y))==(238,17,119)
-        assert outlined.getpixel(((a+100)*scale,(b-6)*scale))==(29,59,96)
+        assert outlined.getpixel(((a+100)*scale,(b-10)*scale))==(29,59,96)
         switch("GrayAcrylicMonochromeDarkContrast")
         hand=desk if scale==1 else high
         hand("move",x=a,y=b)
         rgb=np.asarray(snap(f"accent-hover-{scale}"))
         assert ((rgb==(255,96,89)).all(axis=2)).any()
-        hand("click",x=a+44,y=b)
+        hand("click",x=a+56,y=b)
         state(fullscreen=True)
         hand("key",keys="ctrl+super+f")
         state(fullscreen=False)

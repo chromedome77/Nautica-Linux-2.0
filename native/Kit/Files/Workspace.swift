@@ -58,7 +58,7 @@ public final class NativeVolume {
     }
     public static func document(_ name:String)->Bool {
         guard let ext=name.split(separator:".",omittingEmptySubsequences:false).last,name.contains(".") else {return false}
-        return ["txt","html","htm","swift","js","py","json","css","md"].contains(ext.lowercased())
+        return ["txt","html","htm","swift","js","py","json","css"].contains(ext.lowercased()) || Markdown.extensions.contains(ext.lowercased())
     }
     public static func previewOnly(_ name:String)->Bool {
         let lower=name.lowercased()

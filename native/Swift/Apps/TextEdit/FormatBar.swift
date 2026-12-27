@@ -33,6 +33,7 @@ extension Editor {
         revision = -1;checkedRevision = -1;reveal=true;find=false;offset=0
     }
     func format(_ mask:UInt8) {
+        if reading {return}
         if mode == .html {
             if let tag=Self.marks.first(where:{$0.mask==mask})?.tag {wrap(tag)}
             return
@@ -70,7 +71,12 @@ extension Editor {
         if !monoModes.insert(mode).inserted {monoModes.remove(mode)}
         revision = -1;reveal=true;dirty()
     }
+    private func readerItems()->[MenuItem] {
+        [MenuItem(reading ? "Edit Markdown":"Read Markdown","⌘E"){self.showReader(!self.reading)},
+         MenuItem("Copy Markdown"){pasteboard=self.buffer.text}]
+    }
     func modeItems()->[MenuItem] {
+        if reading {return readerItems()}
         switch mode {
         case .text:
             let selected = !buffer.selection.isEmpty
@@ -88,6 +94,7 @@ extension Editor {
          MenuItem("Indent"){self.lines(.indent)},MenuItem("Outdent"){self.lines(.outdent)}]
     }
     func formatItems()->[MenuItem] {
+        if reading {return readerItems()+[.divider]+["Larger","Smaller","Actual Size"].map{label in MenuItem(label){self.edit(label)}}}
         let active:UInt8=mode == .rich ? buffer.activeMarks:0
         var entries=Self.marks.map { mark in
             let title=mode == .html ? mark.name+"  <"+mark.tag+">":mark.name
@@ -99,21 +106,27 @@ extension Editor {
             entries += [.divider,MenuItem("Monospaced",checked:monoModes.contains(mode)){self.mono()},
                         MenuItem("Syntax Highlighting",checked:highlighting){self.syntax()}]
         }
-        return entries+[.divider]+modeItems()
+        return (markdown != nil && mode == .text ? readerItems()+[.divider]:[])+entries+[.divider]+modeItems()
     }
     func drawFormatBar(_ b:Box) {
         gpu.paint(b,colors.bar)
         gpu.rect(b.child(0,b.h-1,b.w,1),stroke)
-        let segment=b.child(12,5,162,26)
+        let md=markdown != nil && mode == .text
+        let labels=md ? ["Read","Edit"]:EditorMode.allCases.map(\.rawValue)
+        let step=md ? 62:53
+        let segment=b.child(12,5,labels.count*step+3,26)
         gpu.rect(segment,ink,7,0.075)
-        for (i,item) in EditorMode.allCases.enumerated() {
-            let cell=segment.child(2+i*53,2,52,22)
-            let over=button(cell){self.changeMode(item)}
-            if item==mode {card(cell,5,colors.key.rgb,colors.keyline.rgb)}
+        for (i,label) in labels.enumerated() {
+            let selected=md ? reading==(i==0):mode.rawValue==label
+            let cell=segment.child(2+i*step,2,step-1,22)
+            let over=button(cell){
+                if md {self.showReader(i==0)} else {self.changeMode(EditorMode.allCases[i])}
+            }
+            if selected {card(cell,5,colors.key.rgb,colors.keyline.rgb)}
             else if over {gpu.rect(cell,ink,5,0.055)}
-            gpu.text(item.rawValue,cell.cx,cell.cy,12,ink,center:true,face:item==mode ? .semibold:.regular)
+            gpu.text(label,cell.cx,cell.cy,12,ink,center:true,face:selected ? .semibold:.regular)
         }
-        var x=b.x+182
+        var x=segment.right+8
         let blue=colors.accent("blue")
         func tool(_ label:String,_ width:Int,_ active:Bool=false,_ face:Typeface = .medium,_ run:@escaping ()->Void) {
             let r=Box(x,b.y+6,width,24)
@@ -128,6 +141,14 @@ extension Editor {
             let left=x
             tool(label,w){popup("editorOptions",left,b.bottom-2)}
             symbol("down",left+w-8,b.cy,10,muted)
+        }
+        if reading,let reader=markdown {
+            gpu.text("Markdown",x+6,b.cy,12,muted,limit:max(0,b.right-x-112),face:.medium)
+            x=b.right-104
+            tool("−",28){reader.zoom("Smaller")}
+            tool(String(reader.size),36){reader.zoom("Actual Size")}
+            tool("+",28){reader.zoom("Larger")}
+            return
         }
         if mode == .text {
             menu("Aa  ",46)
