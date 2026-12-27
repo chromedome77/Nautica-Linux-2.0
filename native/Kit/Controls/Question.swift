@@ -16,6 +16,9 @@ public struct QuestionLayout {
         return Box(max(screen.x+8,min(screen.right-w-8,home.cx-w/2)),max(top+8,min(screen.bottom-h-8,home.cy-h/2)),w,h)
     }
     static func wrap(_ text:String,_ width:Int,_ size:Int,_ face:QuestionFace,_ measure:Measure)->[String] {
+        if text.contains("\n") {
+            return text.split(separator:"\n").flatMap{wrap(String($0),width,size,face,measure)}
+        }
         var words=text.split(separator:" ").map(String.init)[...],out=[String]()
         while var line=words.popFirst() {
             while let next=words.first,measure(line+" "+next,size,face)<=width {line+=" "+next;words.removeFirst()}

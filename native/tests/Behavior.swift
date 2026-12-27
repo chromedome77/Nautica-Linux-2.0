@@ -1314,6 +1314,8 @@ let terminalPath="/home/test/Projects/view.png"
 let labeled=Array("Output [View a screenshot]("+terminalPath+") end")
 precondition(TerminalLink.visible(labeled,at:15)==terminalPath)
 precondition(TerminalLink.visible(labeled,at:2)==nil)
+precondition(TerminalLink.visible(Array("[Inventory](<~/Documents/Review files/Inventory.tsv>)"),at:4)=="~/Documents/Review files/Inventory.tsv")
+precondition(TerminalLink.visible(Array("[Script](<terminal:run>)"),at:3)==nil)
 precondition(TerminalLink.visible(Array(terminalPath+"."),at:2)==terminalPath)
 let webLink="https://example.invalid/Wiki_(term)?n=1&lang=en"
 for label in [webLink,"URL="+webLink,"("+webLink+").","[URL]("+webLink+")"] {
@@ -1322,6 +1324,13 @@ for label in [webLink,"URL="+webLink,"("+webLink+").","[URL]("+webLink+")"] {
 precondition(TerminalLink.target("file:///home/test/a%20b.png") != nil)
 precondition(TerminalLink.target("file:///home/test/x\nquit")==nil)
 precondition(TerminalLink.target("terminal:rm")==nil && TerminalLink.target("open foo")==nil)
+precondition(OtherPlace.terminalFolder("Pacific-Hybrid/Documents/Review notes"))
+precondition(!OtherPlace.terminalFolder("Pacific-Hybrid/Applications") && !OtherPlace.terminalFolder("Pacific-Hybrid"))
+for name in ["Review.sh","Inventory.TSV"] {
+    precondition(NativeVolume.previewOnly(name) && !NativeVolume.document(name))
+}
+let folderAccess=VariantReport.items([["folder","Review","0","3","1","448"]]).first?.permissions
+precondition(folderAccess?.mine==true && folderAccess?.bits==0o700)
 print("Terminal link targets and visible labels passed.")
 
 do {

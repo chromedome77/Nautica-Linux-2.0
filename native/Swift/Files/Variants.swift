@@ -134,9 +134,26 @@ func otherNote(_ path:String)->String {
 }
 /// The folders that are known, for Go to Folder.
 var otherFolders:[String] {otherShown ? [OtherPlace.name]+homeFolders.map{OtherPlace.name+"/"+$0.0}+lists.keys.filter{$0.split(separator:"/").count>2}:[]}
+func sharedPermissions(_ key:String)->(mine:Bool,bits:UInt32)? {
+    let path=isOtherFile(key) ? String(key.dropFirst(6)):key
+    guard otherShown,let list=lists[NativeVolume.parent(path)] else {return nil}
+    return list.items.first{$0.name==NativeVolume.name(path)}?.permissions
+}
+func sharedItemCount(_ key:String)->Int? {
+    guard otherShown,let list=lists[key],list.problem.isEmpty,list.others==0 else {return nil}
+    return list.items.count
+}
+func textKind(_ key:String)->String {
+    switch ending(key) {
+    case "sh":return "Shell script"
+    case "tsv":return "TSV table"
+    case "md":return "Markdown"
+    default:return "Plain text"
+    }
+}
 func otherKind(_ key:String)->String {
     if NativeVolume.image(key) {return "Image"}
-    if NativeVolume.document(key) {return "Plain text"}
+    if NativeVolume.document(key) || NativeVolume.previewOnly(key) {return textKind(key)}
     if NativeVolume.paper(key) {return "PDF document"}
     let name=itemTitle(key)
     guard let dot=name.lastIndex(of:"."),dot != name.startIndex,name.distance(from:dot,to:name.endIndex)<8 else {return "Document"}
@@ -198,7 +215,7 @@ private func receiveLook(_ path:String,_ look:VariantReport.Look) {
         guard let text=readText(lookFolder+look.file) else {complain("“"+itemTitle(key)+"” isn’t a text that can be shown.");return}
         arrived=(key,text,nil,look.file)
     }
-    if open && arrived.picture==nil {editDocument(key)} else {quickLook(key,stepping:from != nil)}
+    if open && arrived.picture==nil && !NativeVolume.previewOnly(key) {editDocument(key)} else {quickLook(key,stepping:from != nil)}
 }
 private func readText(_ path:String)->String? {
     guard let fp=fopen(path,"r") else {return nil}
@@ -293,16 +310,23 @@ var otherProgress:FileProgress? {
 
 func otherMenu(_ key:String,_ place:String)->[MenuItem] {
     if key.isEmpty {
-        return [MenuItem(pasteTitle,"⌘V",enabled:receives(place,fileClip.paths)){pasteFiles(place)},.divider,
+        var rows=[MenuItem(pasteTitle,"⌘V",enabled:receives(place,fileClip.paths)){pasteFiles(place)},.divider,
                 MenuItem("Get Info","⌘I"){inspect(folderKey(place))},.divider,
                 MenuItem("View",children:commandMenu("viewMode",["as Icons","as List","as Columns","as Gallery"])),
                 MenuItem("Sort By",children:commandMenu("sort",sortFields)),MenuItem("Show View Options","⌘J"){popup("options")},.divider,
                 MenuItem("Sharing Settings…"){settingsPage("sharing")}]
+        if OtherPlace.terminalFolder(place) {
+            rows.insert(terminalItem(place),at:rows.count-1)
+        }
+        return rows
     }
     let keys=targets(key),paths=otherPaths(keys),one=keys.count==1
     var rows=[MenuItem(one ? "Open":"Open \(keys.count) Items","⌘O"){openFiles(keys)}]
     if one {rows+=openWithItems(key);if !isOtherFile(key),canDock(key) {rows.append(dockFolderItem(key))}}
-    if one && !isOtherFile(key) {rows.append(MenuItem("Open in New Tab"){newTab(key)})}
+    if one && !isOtherFile(key) {
+        rows.append(MenuItem("Open in New Tab"){newTab(key)})
+        if OtherPlace.terminalFolder(key) {rows.append(terminalItem(key))}
+    }
     if one {rows += [.divider,MenuItem("Get Info","⌘I"){inspect(key)}]}
     if one && canPreview(key) {rows.append(MenuItem("Quick Look","⌘Y"){quickLook(key)})}
     rows += [.divider,MenuItem("Copy","⌘C",enabled:!paths.isEmpty){copyFiles(paths)}]

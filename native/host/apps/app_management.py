@@ -441,7 +441,8 @@ class Review:
             package_actions(details,buttons,removal,launcher,removal and running(apps,key,launcher,removal[0]))
         elif key in REGISTRY and REGISTRY[key].kind==Kind.NATIVE:
             info=plistlib.loads((Path(__file__).resolve().parents[2]/"Info.plist").read_bytes())
-            details={"Source":"Nautica OS Native","Version":info["CFBundleShortVersionString"],"Build":info["CFBundleVersion"],
+            details={"Source":"Nautica OS Native","Developer":info["CFBundleDeveloperName"],
+                     "Version":info["CFBundleShortVersionString"],"Build":info["CFBundleVersion"],
                      "Uninstall":"Built into the desktop"}
         else:
             app=apps.shared.get(key)

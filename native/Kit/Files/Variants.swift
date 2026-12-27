@@ -4,6 +4,10 @@ public enum OtherPlace {
     public static let name="Pacific-Hybrid"
     /// The folders that both variants have.
     public static let folders=["Desktop","Documents","Downloads","Music","Pictures","Videos"]
+    public static func terminalFolder(_ path:String)->Bool {
+        guard has(path),let first=inner(path).split(separator:"/",omittingEmptySubsequences:false).first else {return false}
+        return folders.contains(String(first))
+    }
     public static let modes=["off","read","write"]
     public static func has(_ path:String)->Bool {path==name || path.hasPrefix(name+"/")}
     public static func inner(_ path:String)->String {path==name ? "":String(path.dropFirst(name.count+1))}
@@ -47,8 +51,12 @@ public struct VariantReport {
     /// The items of a folder. A damaged row is left out.
     public static func items(_ rows:[[String]])->[NativeItem] {
         rows.compactMap{row in
-            guard row.count==4,["folder","file"].contains(row[0]),NativeVolume.valid(row[1]),let bytes=Int(row[2]),let time=Int(row[3]) else {return nil}
-            return NativeItem(name:row[1],directory:row[0]=="folder",bytes:max(0,bytes),modified:time)
+            guard row.count==4 || row.count==6,["folder","file"].contains(row[0]),NativeVolume.valid(row[1]),let bytes=Int(row[2]),let time=Int(row[3]) else {return nil}
+            var item=NativeItem(name:row[1],directory:row[0]=="folder",bytes:max(0,bytes),modified:time)
+            if row.count==6,["0","1"].contains(row[4]),let bits=UInt32(row[5]),bits<=0o777 {
+                item.permissions=(row[4]=="1",bits)
+            }
+            return item
         }
     }
 }

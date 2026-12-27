@@ -11,6 +11,7 @@ public struct NativeItem {
     public let directory:Bool
     public let bytes:Int
     public let modified:Int
+    public var permissions:(mine:Bool,bits:UInt32)?=nil
     public var changed=0
     /// Whether Native has a view for it. Everything else is listed all the same, and opens in the person's own program.
     public var shown=true
@@ -59,6 +60,10 @@ public final class NativeVolume {
         guard let ext=name.split(separator:".",omittingEmptySubsequences:false).last,name.contains(".") else {return false}
         return ["txt","html","htm","swift","js","py","json","css","md"].contains(ext.lowercased())
     }
+    public static func previewOnly(_ name:String)->Bool {
+        let lower=name.lowercased()
+        return lower.hasSuffix(".tsv") || lower.hasSuffix(".sh")
+    }
     public static func image(_ name:String)->Bool {
         let lower=name.lowercased()
         return lower.hasSuffix(".png") || lower.hasSuffix(".jpg") || lower.hasSuffix(".jpeg")
@@ -82,7 +87,7 @@ public final class NativeVolume {
         guard fstatat(fd,name,&meta,AT_SYMLINK_NOFOLLOW)==0 else {return nil}
         let folder=meta.st_mode & S_IFMT == S_IFDIR
         let shown=folder || (meta.st_mode & S_IFMT == S_IFREG && meta.st_nlink==1 &&
-                             meta.st_size<=(Self.document(name) ? Self.limit:Self.image(name) || name.lowercased().hasSuffix(".pax") ? 48*1024*1024:-1))
+                             meta.st_size<=(Self.document(name) || Self.previewOnly(name) ? Self.limit:Self.image(name) || name.lowercased().hasSuffix(".pax") ? 48*1024*1024:-1))
         return NativeItem(name:name,directory:folder,bytes:meta.st_size,modified:meta.st_mtim.tv_sec,changed:meta.st_ctim.tv_sec &* 1_000_000_000 &+ meta.st_ctim.tv_nsec,shown:shown,link:meta.st_mode & S_IFMT == S_IFLNK)
     }
     public func list(_ path:String)->[NativeItem] {listing(path).items}

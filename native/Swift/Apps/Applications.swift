@@ -184,7 +184,9 @@ func receiveApplications() {
     case "linked":
         if let row=data.first,row.count==2 {
             refreshNativeFiles()
-            if itemInfo[row[1]] != nil {enterFolder(row[1])}
+            if isOtherFile(row[1]),otherShown {fetchOther(row[1],open:!on("quickText"))}
+            else if row[1].hasPrefix("local:"),NativeVolume.previewOnly(row[1]) {quickLook(row[1])}
+            else if itemInfo[row[1]] != nil {enterFolder(row[1])}
             else {complain("The link points to a file that is no longer available.")}
         }
     case "browserPermission","webPermission":

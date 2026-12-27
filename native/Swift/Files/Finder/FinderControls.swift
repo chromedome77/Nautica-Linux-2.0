@@ -109,7 +109,7 @@ func fileInfo() {
     let name=itemTitle(key)
     let info=itemInfo[key]
     let work=desktopWork
-    let b=DesktopLayout.constrained(infoFrame ?? Box((width-304)/2,(height-475)/2,304,475),to:work)
+    let b=DesktopLayout.constrained(infoFrame ?? Box((width-340)/2,(height-456)/2,340,456),to:work)
 
     if compactFrames {floatingPanel(b,name+" Info")} else {
         shadow(b,15);card(b,15,colors.pane.rgb,stroke);button(b){}
@@ -124,53 +124,78 @@ func fileInfo() {
         let dx=pointerX-b.x,dy=pointerY-b.y
         slide={x in
             guard overlay=="info" else {return}
-            infoFrame=DesktopLayout.constrained(Box(x-dx,pointerY-dy,304,475),to:desktopWork)
+            infoFrame=DesktopLayout.constrained(Box(x-dx,pointerY-dy,b.w,b.h),to:desktopWork)
         }
     }
-    fileIcon(key,b.x+30,b.y+67,36)
-    let size=info?.size ?? "—",edge=b.right-10-gpu.measure(size,14)
-    gpu.text(gpu.fittedMiddle(name,edge-b.x-66,14,face:.semibold),b.x+56,b.y+56,14,ink,true)
-    gpu.text(size,edge,b.y+56,14,ink)
-    let modified=info.map{"Modified: "+$0.date} ?? (key.hasPrefix("snapshot:") ? "Hybrid copy":isOther(key) ? OtherPlace.name:"Nautica OS Native")
-    gpu.text(gpu.fitted(modified,228,12),b.x+56,b.y+77,12,muted)
-    let tags=b.child(5,95,b.w-10,38)
-    gpu.outline(tags,1,stroke)
-    gpu.text(gpu.fitted(itemTags[key]?.names.joined(separator:", ") ?? (isOther(key) ? "No Tags":"Add Tags…"),tags.w-6,13),tags.x+2,tags.y+10,13,muted)
-    if !isOther(key) {button(tags){selectedItem=key;popup("tags",b.x,b.y+118)}}
-    var y=b.y+137
+    let directory=isFolderItem(key)
+    let path=key.hasPrefix("group:") || key.hasPrefix("local:") || isOtherFile(key) ? String(key.dropFirst(6)):key
+    let count=sharedItemCount(key) ?? indexByFolder[path]?.count
+    let size=directory ? count.map{$0==1 ? "1 item":"\($0) items"}:info?.size
+    let kind=fileKind((key,directory ? "folder":"file"))
+    fileIcon(key,b.x+37,b.y+70,44)
+    gpu.text(gpu.fittedMiddle(name,b.w-86,15,face:.semibold),b.x+70,b.y+59,15,ink,true)
+    let summary=kind+(size.map{"  ·  "+$0} ?? "")
+    gpu.text(gpu.fitted(summary,b.w-86,12),b.x+70,b.y+81,12,muted)
+    let tags=b.child(14,105,b.w-28,28)
+    card(tags,6,panel,stroke)
+    gpu.text(gpu.fitted(itemTags[key]?.names.joined(separator:", ") ?? (isOther(key) ? "No Tags":"Add Tags…"),tags.w-20,12),tags.x+10,tags.cy,12,muted)
+    if !isOther(key) {button(tags){selectedItem=key;popup("tags",tags.x,tags.bottom)}}
+    var y=b.y+145
     for (i,title) in ["General","More Info","Name & Extension","Comments","Preview","Sharing & Permissions"].enumerated() {
-        let row=Box(b.x+7,y,b.w-14,23)
+        let row=Box(b.x+8,y,b.w-16,27)
         let open=inspectorOpen.contains(i)
-        gpu.rect(Box(b.x,y,b.w,1),stroke)
-        symbol(open ? "down":"forward",row.x+9,row.cy,13)
-        gpu.text(title,row.x+19,row.cy,12,ink,true)
+        gpu.rect(Box(row.x+4,y,row.w-8,1),stroke)
+        symbol(open ? "down":"forward",row.x+12,row.cy,13)
+        gpu.text(title,row.x+26,row.cy,13,ink,true)
         button(row){inspectorOpen=open ? []:[i]}
-        y+=23
+        y+=row.h
         if !open {continue}
+        func detail(_ line:Int,_ label:String,_ text:String) {
+            let cy=y+16+line*24
+            gpu.text(label,b.x+26,cy,12,muted)
+            gpu.text(gpu.fittedMiddle(text,b.w-126,12),b.x+106,cy,12,ink)
+        }
         switch i {
-        case 0:gpu.text("Size    "+(info?.size ?? "Unavailable"),b.x+16,y+18,13,ink)
-        case 1:gpu.text("Modified    "+(info?.date ?? "Unavailable"),b.x+16,y+18,13,ink)
-        case 2:action(Box(b.x+12,y+5,280,28),key.hasPrefix("local:") || key.hasPrefix("group:") ? "Rename":name){overlay="";fileAction("Rename",key)}
+        case 0:
+            detail(0,"Kind",kind)
+            detail(1,directory ? "Contents":"Size",size ?? "Unavailable")
+            detail(2,"Where",NativeVolume.parent(path).isEmpty ? "Nautica OS":NativeVolume.parent(path))
+            detail(3,"Modified",info?.date ?? "Unavailable")
+        case 1:
+            detail(0,"Name",name)
+            detail(1,"Location",isOther(key) ? OtherPlace.name:"Nautica OS Native")
+            if let info,!directory {detail(2,"Bytes",String(info.bytes))}
+        case 2:
+            detail(0,"Name",name)
+            if !directory {detail(1,"Extension",ending(key).isEmpty ? "None":ending(key))}
+            if key.hasPrefix("local:") || key.hasPrefix("group:") {
+                action(Box(b.x+26,y+63,120,28),"Rename…"){overlay="";fileAction("Rename",key)}
+            }
         case 3:
-            gpu.text(gpu.fitted(comments[key] ?? "No comments",271,12),b.x+16,y+20,12,muted)
-            action(Box(b.x+15,y+46,120,26),"Edit Comment"){showPrompt("Comments",name,"Save",comments[key] ?? ""){value in comments[key]=value;return nil}}
+            gpu.text(gpu.fitted(comments[key] ?? "No comments",b.w-52,12),b.x+26,y+20,12,muted)
+            action(Box(b.x+26,y+46,128,26),"Edit Comment…"){showPrompt("Comments",name,"Save",comments[key] ?? ""){value in comments[key]=value;return nil}}
         case 4:
-            fileIcon(key,b.cx,y+69,115)
-            if canPreview(key){button(Box(b.x,y,b.w,144)){quickLook(key)}}
+            fileIcon(key,b.cx,y+63,96)
+            if canPreview(key){button(Box(b.x,y,b.w,128)){overlay="";quickLook(key)}}
         default:
-            // Pictures and texts that come with Native have no permissions of their own.
-            let own=key.hasPrefix("local:") || key.hasPrefix("group:") ? volume.permissions(String(key.dropFirst(6))):nil
-            let bits=own?.bits ?? 0o444,mine=NativeVolume.privilege(own?.mine==false ? bits:bits>>6)
-            gpu.text(["Read & Write":"You can read and write","Read only":"You can only read","Write only":"You can only write"][mine] ?? "You have no access",b.x+15,y+15,13,ink)
-            for (j,item) in [("Name","Privilege"),(user+" (Me)",mine),("Group",NativeVolume.privilege(bits>>3)),("Everyone",NativeVolume.privilege(bits))].enumerated() {
-                let row=Box(b.x+16,y+31+24*j,b.w-32,24)
-                gpu.rect(row,j%2==0 ? tile:panel)
-                gpu.text(gpu.fitted(item.0,126,12),row.x+10,row.cy,12,ink)
-                gpu.text(item.1,row.x+148,row.cy,12,ink)
-                gpu.rect(Box(row.x+134,row.y,1,row.h),stroke)
+            let access=isOther(key) ? sharedPermissions(key):volume.permissions(path)
+            let sharing=otherShown ? (otherMode=="write" ? "Read & Write":"Read only"):"Off"
+            gpu.text(isOther(key) ? "Finder sharing  ·  "+sharing:"On disk",b.x+20,y+13,12,muted)
+            if let access {
+                let bits=access.bits
+                let rows=[("Name","Disk privilege"),(access.mine ? user+" (Me)":"Owner",NativeVolume.privilege(bits>>6)),
+                          ("Group",NativeVolume.privilege(bits>>3)),("Everyone",NativeVolume.privilege(bits))]
+                for (j,item) in rows.enumerated() {
+                    let line=Box(b.x+18,y+29+24*j,b.w-36,24)
+                    if j%2==0 {gpu.rect(line,tile,4)}
+                    gpu.text(gpu.fitted(item.0,138,12),line.x+10,line.cy,12,j==0 ? muted:ink,j==0)
+                    gpu.text(item.1,line.x+165,line.cy,12,j==0 ? muted:ink,j==0)
+                }
+            } else {
+                gpu.text("Disk permissions unavailable",b.x+20,y+45,12,muted)
             }
         }
-        y+=153
+        y+=134
     }
 }
 var comments=[String:String]()

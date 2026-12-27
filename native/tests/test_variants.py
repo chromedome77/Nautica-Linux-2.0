@@ -104,6 +104,25 @@ class Variants(TestCase):
         self.ask("thumb","2","Downloads/Photo.jpg")
         self.assertFalse(self.c.thumbs)
 
+    def test_permissions_and_read_only_previews(self):
+        folder=self.home/"Documents/Review"
+        folder.mkdir(mode=0o700)
+        self.names("Documents")
+        rows=[line.split("\t") for line in (self.run/"list").read_text().splitlines()]
+        row=next(r for r in rows if r[1]=="Review")
+        self.assertEqual(row[4:],["1",str(0o700)])
+        for name in ("Review.sh","Inventory.tsv"):
+            p=folder/name
+            p.write_text("sample\tdata\n")
+            relative=str(p.relative_to(self.home))
+            row=self.ask("look",relative)["look"][0]
+            self.assertEqual(row[-1],"")
+            self.assertEqual((self.run/"look"/row[2]).read_text(),p.read_text())
+            self.assertTrue(self.ask("save",relative)["saved"][0][-1])
+            self.assertEqual(p.read_text(),"sample\tdata\n")
+        self.ask("mode","off")
+        self.assertTrue(self.ask("look",relative)["look"][0][-1])
+
     def test_a_look_is_a_private_copy(self):
         row = self.ask("look", "Documents/Letter.txt")["look"][0]
         self.assertEqual(row, ["1", "Documents/Letter.txt", "1.txt", ""])

@@ -71,7 +71,7 @@ func dockDrop(_ drag:FileDrag)->DropArea? {
         }
     case "assistant" where !drag.paths.isEmpty:take={openPage("assistant");attachAI(drag.paths)}
     case "assistant" where !drag.text.isEmpty || !texts(drag).isEmpty:take={openPage("assistant");assistantTake(words(drag) ?? "")}
-    case "terminal" where drag.paths.count==1 && writableFolder(drag.paths[0]):take={newTerminal(at:drag.paths[0])}
+    case "terminal" where drag.paths.count==1 && terminalFolder(drag.paths[0]):take={newTerminal(at:drag.paths[0])}
     case "preview" where drag.visitor?.picture==true:take={}
     case "preview" where photo(drag) != nil:take={previewFile(drag.paths[0])}
     default:return nil

@@ -44,7 +44,12 @@ private func openIn(_ place:String)->[MenuItem] {
     [MenuItem("Finder"){navigate(place)},MenuItem("New Window"){newFinderWindow(place)},MenuItem("New Tab"){newTab(place)}]
 }
 /// A Terminal window that begins in this folder.
-func terminalItem(_ place:String)->MenuItem {MenuItem("New Terminal at Folder",enabled:writableFolder(place)){newTerminal(at:place)}}
+func terminalFolder(_ path:String)->Bool {
+    OtherPlace.has(path) ? otherShown && otherMode=="write" && OtherPlace.terminalFolder(path) && !isOtherFile(otherKey(path)):writableFolder(path)
+}
+func terminalItem(_ place:String)->MenuItem {
+    MenuItem("Open in Terminal",enabled:terminalFolder(place)){newTerminal(at:place)}
+}
 func desktopMenu()->[MenuItem] {
     var items=creationItems("Desktop")
     items += [pasteItem("Desktop"),.divider,MenuItem("Get Info","⌘I"){inspect("Desktop")},

@@ -17,7 +17,7 @@ func fileKind(_ item:(String,String))->String {
     if let kind=foreignKind(item.0) {return kind}
     if item.0.hasPrefix("snapshot:") {return "Hybrid copy"}
     if item.0.hasPrefix("app:") {let id=String(item.0.dropFirst(4));return isException(id) ? outsideKind(id):isWindowsApp(id) ? "Windows App":"Application"}
-    return item.1=="file" ? "Plain text":"Folder"
+    return item.1=="file" ? textKind(item.0):"Folder"
 }
 /// grip is what drags the item. A drag that starts beside it draws a box, as in the rows of a list.
 func handleFile(_ key:String,_ box:Box,grip:Int?=nil) {
@@ -99,7 +99,7 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
         for (i,name) in ["Name","Date Modified","Size","Kind"].prefix(positions.count-1).enumerated() {
             let b=Box(positions[i],body.y,positions[i+1]-positions[i],31)
             button(b){fileSort=name;scroll=0}
-            gpu.text(name,b.x+12,b.cy,12,muted,true)
+            gpu.text(name,b.x+(i==0 ? 12:8),b.cy,12,muted,true)
             if fileSort==name {symbol("down",b.right-16,b.cy,12)}
         }
     }
@@ -126,7 +126,7 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
             let info=itemInfo[item.0]
             if positions.count>2 {gpu.text(info?.date ?? "--",positions[1]+8,cell.cy,13,fg,limit:180)}
             if positions.count>3 {gpu.text(info?.size ?? "--",positions[2]+8,cell.cy,13,fg,limit:75)}
-            if positions.count>4 {gpu.text(fileKind(item),positions[3]+8,cell.cy,13,fg,limit:106)}
+            if positions.count>4 {gpu.text(gpu.fitted(fileKind(item),positions[4]-positions[3]-13,13),positions[3]+8,cell.cy,13,fg)}
         }
     }
     // After the rows and the preview, so that it wins over both.

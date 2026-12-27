@@ -1,4 +1,5 @@
 import PacificNativeKit
+import FoundationEssentials
 
 /// Apps and their windows are two things, as on a Mac: an app can run without a window, and it is hidden or quits as a whole.
 
@@ -250,10 +251,19 @@ func appSwitcher() {
 
 // MARK: Menus
 
+private let builtInDetails:String = {
+    struct Release:Decodable {
+        let CFBundleShortVersionString,CFBundleVersion,CFBundleDeveloperName:String
+    }
+    guard let data=try? Data(contentsOf:URL(fileURLWithPath:"/opt/pacific-native/Info.plist")),
+          let info=try? PropertyListDecoder().decode(Release.self,from:data) else {return "Nautica OS Native "+Metric.nativeVersion}
+    return "Nautica OS Native\nVersion "+info.CFBundleShortVersionString+" (Build "+info.CFBundleVersion+")\n"+info.CFBundleDeveloperName
+}()
+
 func appMenu()->[MenuItem] {
     let id=frontID,name=id=="files" ? "Finder":app(id).name
     let others=runningApps.contains{$0 != id && !opensOutside($0) && stack.contains{w in appID(w) != id}} || outsideWindows.contains{!$0.minimized}
-    var rows=[MenuItem("About "+name){ask(name,"This app is part of Nautica OS Native.",icon:app(id).icon,["OK"]){_,_ in}},.divider,
+    var rows=[MenuItem("About "+name){ask(name,builtInDetails,icon:id,["OK"]){_,_ in}},.divider,
               MenuItem("Settings…","⌘,"){activateMenu("front","Settings…")},.divider]
     if id=="files" {rows += [MenuItem("Empty Trash…","⇧⌘⌫",enabled:trashFull,action:emptyTrash),.divider]}
     rows += [MenuItem("Hide "+name,"⌘H",enabled:id != "files" || stack.contains(where:isFinder)){hideApp(id)},MenuItem("Hide Others","⌥⌘H",enabled:others,action:hideOthers),

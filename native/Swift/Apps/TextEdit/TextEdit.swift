@@ -111,7 +111,7 @@ func editDocument(_ key:String="",in location:String="Documents") {
         // A formatted document of TextEdit itself opens as one. Any other HTML shows its source.
         if document.mode == .html,!body.isEmpty,let doc=RichText.decode(body),doc.styles.contains(where:{$0 != 0}),RichText.encode(doc)==body {rich=true}
         document.highlighting=NativeVolume.document(document.title) && !document.title.lowercased().hasSuffix(".txt")
-        if key.hasPrefix("local:") && !key.hasPrefix("local:Trash/") {
+        if key.hasPrefix("local:") && !key.hasPrefix("local:Trash/") && !NativeVolume.previewOnly(key) {
             document.path=String(key.dropFirst(6))
             document.location=NativeVolume.parent(document.path)
         }
@@ -148,7 +148,7 @@ final class Editor {
     }
     var source="",title="Untitled",path="",location="Documents",saved:String
     /// Its original can't be written, so Save makes a new document.
-    var copyOnly:Bool {path.isEmpty && !source.isEmpty && !(isOtherFile(source) && otherMode=="write")}
+    var copyOnly:Bool {path.isEmpty && !source.isEmpty && (NativeVolume.previewOnly(source) || !(isOtherFile(source) && otherMode=="write"))}
     var size=13,offset=0,find=false,term="",findIndex=0
     var hits=[Range<Int>]()
     var rows=[Range<Int>](),advances=[Int]()

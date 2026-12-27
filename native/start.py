@@ -74,7 +74,7 @@ def main():
     from contextlib import ExitStack
     with ExitStack() as services:
         services.enter_context(filepanel_service.session(other))
-        services.enter_context(terminal_service.channel(command))
+        services.enter_context(terminal_service.channel(command,other))
         services.enter_context(pax_service.channel(command))
         for name,controller in (
             ("player",media_service.Controller()),

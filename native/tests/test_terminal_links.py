@@ -56,6 +56,24 @@ class Links(unittest.TestCase):
         page.chmod(0o700)
         with self.assertRaises(ValueError):self.controller.link(page.as_uri())
 
+    def test_review_links_prefer_finder_without_executing_scripts(self):
+        sharing=variants_service.Controller(self.home,there=True)
+        self.controller.other=sharing
+        sharing.mode="read"
+        docs=self.home/"Documents/Review files"
+        docs.mkdir(parents=True)
+        for name in ("Read me.md","Review.sh","Inventory.tsv"):
+            p=docs/name
+            p.write_text("example")
+            self.assertEqual(self.controller.link(p.as_uri()),"linked\tother:Pacific-Hybrid/Documents/Review files/"+name)
+        script=docs/"Review.sh"
+        script.chmod(0o700)
+        with self.assertRaises(ValueError):self.controller.link(script.as_uri())
+        script.chmod(0o600)
+        sharing.mode="off"
+        with self.assertRaises(ValueError):self.controller.link(script.as_uri())
+        self.spawn.assert_not_called()
+
     def test_denials(self):
         (self.desktop/"hidden.png").symlink_to(self.file)
         (self.file.parent/"alias.png").symlink_to(self.file)

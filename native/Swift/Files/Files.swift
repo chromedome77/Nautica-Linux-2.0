@@ -27,7 +27,8 @@ private func isFile(_ key:String)->Bool {(key.hasPrefix("local:") || isOtherFile
 func goesOutside(_ key:String)->Bool {isFile(key) && (!canPreview(key) || hasAssociation(ending(key)) || outsideEndings.contains(ending(key)))}
 private func openHere(_ key:String) {
     if NativeVolume.paper(key) {openPaper(key);return}
-    if isOtherFile(key) {fetchOther(key,open:!on("quickText"))}
+    if NativeVolume.previewOnly(key) {quickLook(key)}
+    else if isOtherFile(key) {fetchOther(key,open:!on("quickText"))}
     else if NativeVolume.image(key) || on("quickText") {quickLook(key)}
     else {editDocument(key)}
 }
@@ -38,7 +39,7 @@ func openWithItems(_ key:String)->[MenuItem] {
     func rows(_ always:Bool)->[MenuItem] {
         var rows=[MenuItem]()
         if here {
-            rows=[MenuItem(NativeVolume.paper(key) ? "Document Viewer":NativeVolume.image(key) || on("quickText") ? "Quick Look":"TextEdit (Native)",checked:!out){
+            rows=[MenuItem(NativeVolume.paper(key) ? "Document Viewer":NativeVolume.image(key) || NativeVolume.previewOnly(key) || on("quickText") ? "Quick Look":"TextEdit (Native)",checked:!out){
                 if always {
                     let ext=ending(key)
                     if hasAssociation(ext) {applicationRequest("default","."+ext+"\treset")}
@@ -83,7 +84,7 @@ func canPreview(_ key:String)->Bool {
     if isOtherFile(key) {
         // As much as the host brings here: TEXT and PICTURE in variants_service.py.
         let bytes=itemInfo[key]?.bytes ?? 0
-        return NativeVolume.image(key) ? bytes<=48<<20:NativeVolume.document(key) && bytes<=NativeVolume.limit
+        return NativeVolume.image(key) ? bytes<=48<<20:(NativeVolume.document(key) || NativeVolume.previewOnly(key)) && bytes<=NativeVolume.limit
     }
     return imageID(key) != nil || (key.hasPrefix("local:") && !isForeign(key)) || key.hasPrefix("snapshot:")
 }
@@ -102,7 +103,7 @@ func fileFacts(_ item:NativeItem)->(size:String,date:String,bytes:Int,time:Int) 
     var local=tm(),stamp=[CChar](repeating:0,count:64)
     localtime_r(&seconds,&local)
     strftime(&stamp,stamp.count,"%b %-d, %Y at %-I:%M %p",&local)
-    let size=item.directory ? "--":item.bytes<1024 ? "\(item.bytes) bytes":"\((item.bytes+512)/1024) KB"
+    let size=item.directory ? "—":item.bytes<1024 ? "\(item.bytes) bytes":"\((item.bytes+512)/1024) KB"
     return (size,String(cString:stamp),item.bytes,item.modified)
 }
 func refreshNativeFiles() {
@@ -211,7 +212,7 @@ func enterFolder(_ key:String) {
         playInPlayer(String(key.dropFirst(6)));return
     }
     if goesOutside(key) {openForeign(key);return}
-    if localPhotos[key] != nil || imageID(key) != nil || (canPreview(key) && (on("quickText") || NativeVolume.paper(key))) {quickLook(key);return}
+    if localPhotos[key] != nil || imageID(key) != nil || (canPreview(key) && (on("quickText") || NativeVolume.paper(key) || NativeVolume.previewOnly(key))) {quickLook(key);return}
     if key.hasPrefix("app:") {
         if let view=apps.first(where:{$0.id==String(key.dropFirst(4))}) { select(view) }
     } else if key.hasPrefix("group:") {navigate(String(key.dropFirst(6)))}

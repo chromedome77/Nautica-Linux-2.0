@@ -20,6 +20,7 @@ if __name__=="__main__":
     os.execve(os.environ["SHELL"], ["bash", "--noprofile", "--norc", "-i"], os.environ)
 
 from host.apps.app_service import trusted
+from host.files import variants_service
 from host.apps.toolchain import environment, prefix, build
 
 
@@ -39,7 +40,7 @@ def account_env(home):
 
 
 def folder_of(home, words):
-    """The folder that Finder asked for. Finder only knows what lies in Native's own, so nothing else is taken."""
+    """Local Finder folders are relative to the Native volume."""
     root = (home/".local/share/pacific-native").resolve()
     folder = (root/words.decode()).resolve(strict=True)
     if not folder.is_relative_to(root) or not folder.is_dir():
@@ -68,8 +69,24 @@ def spawn_pty(home, folder=None):
 
 
 class Sessions:
-    def __init__(self):
-        self.shells, self.desktop = [], None
+    def __init__(self, sharing=None):
+        self.shells, self.desktop, self.sharing = [], None, sharing
+
+    def shell(self, home, words):
+        if not words:
+            return spawn_pty(home)
+        if not words.startswith(b"Pacific-Hybrid/"):
+            return spawn_pty(home, folder_of(home, words))
+        path = words.split(b"/",1)[1].decode()
+        if not path or not self.sharing or self.sharing.mode != "write":
+            raise PermissionError
+        self.sharing.shared()
+        # Keep the checked directory open until the child has changed into it.
+        fd = self.sharing.other.open(path)
+        try:
+            return spawn_pty(home, f"/proc/self/fd/{fd}")
+        finally:
+            os.close(fd)
 
     def handle(self, client):
         client.settimeout(1)
@@ -97,7 +114,7 @@ class Sessions:
             if len(self.shells) >= SHELLS:
                 client.send(b"full")
                 return
-            shell, master = spawn_pty(Path.home(), *([folder_of(Path.home(), words)] if words else []))
+            shell, master = self.shell(Path.home(),words)
             self.shells.append(shell)
             try:
                 # A pasted image needs a literal path in the PTY's namespace.
@@ -120,7 +137,7 @@ class Sessions:
             with client:
                 try:
                     self.handle(client)
-                except (OSError, ValueError, subprocess.SubprocessError, KeyError):
+                except (OSError, ValueError, subprocess.SubprocessError, KeyError, variants_service.Problem):
                     pass
         # The last master closes with Swift. GNOME is a separate desktop
         # window and may outlive the terminal that opened it.
@@ -137,7 +154,7 @@ class Sessions:
 
 
 @contextmanager
-def channel(command):
+def channel(command, sharing=None):
     with tempfile.TemporaryDirectory(prefix="pacific-console-") as name, \
             socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as listener:
         listener.bind(name+"/control")
@@ -146,7 +163,7 @@ def channel(command):
         index = command.index("--")
         command[index:index] = ["--ro-bind", name, "/run/console"]
         stopped = threading.Event()
-        worker = threading.Thread(target=Sessions().serve, args=(listener, stopped), daemon=True)
+        worker = threading.Thread(target=Sessions(sharing).serve, args=(listener, stopped), daemon=True)
         worker.start()
         try:
             yield

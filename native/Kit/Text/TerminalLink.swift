@@ -21,7 +21,11 @@ public enum TerminalLink {
         }
         if let start=line[...index].lastIndex(of:"["),let end=line[start...].firstIndex(of:"]"),
            end+2<line.count, line[end+1]=="(",case let close=endOfLink(end+2),close<line.count,index<=close,
-           let link=target(String(line[(end+2)..<close])) {return link}
+           end+2<close {
+            let value=line[(end+2)..<close]
+            if value.first=="<",value.last==">" {return target(String(value.dropFirst().dropLast()))}
+            if let link=target(String(value)) {return link}
+        }
         // Preserve paired parentheses in URLs, including the ones inside Markdown.
         if !line[index].isWhitespace {
             let token=line[..<index].lastIndex(where:{$0.isWhitespace}).map{$0+1} ?? 0
