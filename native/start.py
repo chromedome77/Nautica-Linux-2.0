@@ -57,7 +57,7 @@ def main():
     from host.files import document_service, variants_service
     from host.ai import assistant_service, knowledge_service, pilot_service
     from host.apps import app_service, windows_service
-    from host.system import processes
+    from host.system import power_service, processes
     from host.media import media_service, camera_service, photo_service, sound_service
     from host.desktop import lock_service, front_service, clipboard_service
     from host.extensions import pax_service
@@ -80,6 +80,7 @@ def main():
             ("player",media_service.Controller()),
             ("sound",sound_service.Controller()),
             ("lock",lock_service.Controller()),
+            ("power",power_service.Controller()),
             ("front",front_service.Controller()),
             ("clipboard",board),
             ("recorder",recorder_service.Controller(board)),

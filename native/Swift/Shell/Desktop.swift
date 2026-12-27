@@ -318,6 +318,9 @@ func activateMenu(_ menu:String,_ label:String) {
         }
     case "System Settings…":openPage("settings")
     case "Lock Screen":lockScreen()
+    case "Sleep":sleepNow()
+    case "Restart…":askToLeave(.restart)
+    case "Shut Down…":askToLeave(.shutdown)
     case "Ask Nautica AI…":openPage("assistant")
     case "Check Desktop…":checkDesktop()
     case "Change Wallpaper…":settingsPage("wallpaper")

@@ -3,15 +3,17 @@ import PacificNativeKit
 
 /// Logging out, asked and done as on a Mac: a question that counts down, then every app closes, so that one with unsaved work
 /// can hold it up, and then the screen fades to black. The login screen begins there.
-private enum Stage {case none,asking(until:Double),closing(since:Double),fading(since:Double)}
+private enum Stage {case none,asking(until:Double),closing(since:Double),fading(since:Double),ending(since:Double)}
 private var stage=Stage.none
 private let countdown=60.0,patience=1.6,fadeTime=0.7
 private var again=[String]()
+private var ending=Ending.logout
 
-func askToLeave() {
+func askToLeave(_ wish:Ending = .logout) {
     guard case .none=stage,!alerting else {return}
+    ending=wish
     stage = .asking(until:frame_time()+countdown)
-    ask("Are you sure you want to quit all applications and log out now?",remaining(countdown),over:"",icon:"logo",["Log Out","Cancel"],
+    ask(wish.question,remaining(countdown),over:"",icon:"logo",[wish.button,"Cancel"],
         tick:"Reopen windows when logging back in") {index,ticked in
         stage = .none
         if index==0 {frontChosen();beginLeaving(ticked)}
@@ -20,7 +22,7 @@ func askToLeave() {
 }
 private func remaining(_ seconds:Double)->String {
     let n=max(0,Int(seconds.rounded(.up)))
-    return "If you do nothing, you will be logged out automatically in \(n) second\(n==1 ? "":"s")."
+    return "If you do nothing, \(ending.outcome) automatically in \(n) second\(n==1 ? "":"s")."
 }
 private func beginLeaving(_ reopen:Bool) {
     prefs["noReopen"]=reopen ? nil:"1"
@@ -35,6 +37,7 @@ private func beginLeaving(_ reopen:Bool) {
 /// ⌥⇧⌘Q asks nothing. Unsaved documents still do.
 func leaveAtOnce() {
     guard case .none=stage,!alerting else {return}
+    ending = .logout
     beginLeaving(!on("noReopen"))
 }
 /// In a window on another desktop, the other windows belong to that desktop and stay.
@@ -51,7 +54,12 @@ private func fade() {
     overlay="";message="";stage = .fading(since:frame_time());dirty()
 }
 /// Nothing else is answered once the screen goes dark.
-var leavingNow:Bool {if case .fading=stage {return true};return false}
+var leavingNow:Bool {
+    switch stage {
+    case .fading,.ending:return true
+    default:return false
+    }
+}
 
 /// Drawn above everything else.
 func leaveView() {
@@ -72,16 +80,27 @@ func leaveView() {
         hits.removeAll(keepingCapacity:true)
         gpu.rect(Box(0,0,width,height),0,0,Float(part*part*(3-2*part)))
         if part<1 || now-since<0.5 {dirty();return}
-        leave()
+        if ending == .logout {leave();return}
+        // The screen stays black until the system ends this session. If it refuses, the desktop comes back and says so.
+        if ending.send() {stage = .ending(since:now);pulse_at(now+0.1)} else {stayHere()}
+    case .ending(let since):
+        hits.removeAll(keepingCapacity:true)
+        gpu.rect(Box(0,0,width,height),0,0,1)
+        if ending.failed || now-since>30 {stayHere()} else {pulse_at(now+0.1)}
     }
+}
+private func stayHere() {
+    stage = .none;prefs["reopen"]=nil
+    complain(ending.refusal)
+    dirty()
 }
 private func stillOpen(_ w:OutsideWindow) {
     let b=Box(width-270,Metric.barHeight+10,260,152)
     alertPanel(b)
     gpu.text(gpu.fitted("“"+w.name+"” is still open",228,13,face:.bold),b.cx,b.y+26,13,ink,center:true,face:.bold)
     gpu.text("It may be asking about unsaved work.",b.cx,b.y+50,11,ink,center:true)
-    gpu.text("When it has closed, logging out continues.",b.cx,b.y+65,11,ink,center:true)
-    for (i,name) in ["Cancel","Log Out Anyway"].enumerated() {
+    gpu.text("When it has closed, \(ending.progress) continues.",b.cx,b.y+65,11,ink,center:true)
+    for (i,name) in ["Cancel",ending.button+" Anyway"].enumerated() {
         let r=b.child(16,82+i*32,228,28)
         let over=button(r){if i==0 {stage = .none;dirty()} else {fade()}}
         gpu.rect(r,ink,6,over ? 0.17:0.13)
