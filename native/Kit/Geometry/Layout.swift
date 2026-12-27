@@ -125,7 +125,11 @@ public enum DesktopLayout {
 public struct SettingsLayout {
     public let window:Box
     public let compact:Bool
-    public init(_ window:Box,compact:Bool=false) {self.window=window;self.compact=compact}
+    private let categoryCount,groupBreaks:Int
+    public init(_ window:Box,compact:Bool=false,categories:Int=0,breaks:Int=0) {
+        self.window=window;self.compact=compact
+        categoryCount=categories;groupBreaks=breaks
+    }
     public var search:Box {window.child(27,52,168,28)}
     // Compact clients start 52 points below their virtual origin.
     public var categorySearch:Box {window.child(9,compact ? 62:51,DesktopLayout.sidebar("settings")-19,29)}
@@ -143,12 +147,16 @@ public struct SettingsLayout {
         let top=categorySearch.bottom+8
         return Box(window.x,top,DesktopLayout.sidebar("settings")-1,window.bottom-top)
     }
-    public func row(_ index:Int, scroll:Int=0) -> Box {
-        window.child(10,162+index*Metric.settingsRow-scroll,203,Metric.settingsRow)
+    public func row(_ index:Int, scroll:Int=0, gaps:Int=0) -> Box {
+        let room=list.bottom-account.bottom-17
+        let pitch=categoryCount==0 ? Metric.settingsRow:min(Metric.settingsRow,max(25,(room-groupBreaks*8)/categoryCount))
+        let gap=groupBreaks==0 ? 13:min(14,max(8,(room-pitch*categoryCount)/groupBreaks))
+        let top=categoryCount==0 ? window.y+162:account.bottom+9
+        return Box(window.x+10,top+(index-gaps)*pitch+gaps*gap-scroll,203,pitch)
     }
     /// Reveal the selected pane only on navigation or resize, preserving manual scroll.
-    public func reveal(_ index:Int, offset:Int) -> Int {
-        let selected=row(index,scroll:offset)
+    public func reveal(_ index:Int, offset:Int, gaps:Int=0) -> Int {
+        let selected=row(index,scroll:offset,gaps:gaps)
         if selected.y<list.y {return max(0,offset+selected.y-list.y)}
         return offset+max(0,selected.bottom-list.bottom)
     }

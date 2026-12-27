@@ -4,9 +4,9 @@ public struct NotificationLayout {
         "notification_size":[("small","Small"),("regular","Standard"),("large","Large")],
         "notification_seconds":[("0","Automatic"),("3","3 seconds"),("5","5 seconds"),("10","10 seconds"),("30","30 seconds"),("-1","Until dismissed")]]
     public let header,group,screen:Box
-    public init(_ b:Box) {
-        header=b.child(0,10,b.w,129)
-        group=b.child(0,153,b.w,402)
+    public init(_ b:Box,showsHeader:Bool=true) {
+        header=b.child(0,showsHeader ? 10:0,b.w,showsHeader ? 129:0)
+        group=b.child(0,showsHeader ? 153:0,b.w,402)
         screen=group.child((b.w-248)/2,11,248,155)
     }
     public func row(_ index:Int)->Box {group.child(0,176+45*index,group.w,45)}

@@ -1,6 +1,9 @@
 import PacificNativeKit
 
 let settingsSearch=SettingsSearch(panes)
+private let sidebarRows=SettingsNavigation.sidebar(panes)
+private let sidebarGaps=sidebarRows.indices.filter{sidebarRows[$0].count<3}
+private func gapsBefore(_ index:Int)->Int {sidebarGaps.prefix(while:{$0<index}).count}
 var revealedPane=""
 private var sidebarScroll=0,sidebarLimit=0,sidebarHeight=0
 private var resultScroll=0,resultIndex=0,resultHeight=0
@@ -53,15 +56,6 @@ func scrollSettingsSidebar(_ frame:Box,_ delta:Int)->Bool {
     dirty();return true
 }
 
-private func paneParent(_ key:String)->String {
-    if generalPages.contains(key) {return "general"}
-    switch key {
-    case "docktheme","logo":return "appearance"
-    case "firewall","traffic":return "network"
-    default:return key
-    }
-}
-
 private func searchResults(_ layout:SettingsLayout) {
     updateResults()
     let list=layout.list,grid=layout.results
@@ -87,8 +81,9 @@ private func searchResults(_ layout:SettingsLayout) {
             let over=button(row){settingsPage(key)}
             if selected {gpu.rect(row,tint,8)}
             else if over {gpu.paint(row,colors.fill,8)}
-            let parent=paneParent(key)
-            let detail=match.detail.isEmpty && parent != key ? panes.first{$0.first==parent}?[1] ?? "":match.detail
+            let parent=SettingsNavigation.parent(key)
+            let section=parent != key ? panes.first{$0.first==parent}?[1] ?? "":""
+            let detail=[section,match.detail].filter{!$0.isEmpty}.joined(separator:"  ›  ")
             gpu.rect(Box(row.x+8,row.cy-12,24,24),Int(p[2],radix:16) ?? tint,6)
             gpu.icon("pref-"+key,row.x+20,row.cy,16)
             let width=row.w-48
@@ -101,36 +96,39 @@ private func searchResults(_ layout:SettingsLayout) {
     scrollIndicator(Box(list.x,grid.bounds.y,list.w,grid.bounds.h),resultScroll,limit,inside:true){resultScroll=$0}
 }
 
-func settingsSidebar(_ layout:SettingsLayout) {
+func settingsSidebar(_ frame:Box) {
+    let layout=SettingsLayout(frame,compact:compactFrames,categories:sidebarRows.count-sidebarGaps.count,breaks:sidebarGaps.count)
     guard !sideHidden("settings") else {return}
     searchBox(layout.categorySearch,"panes","Search Settings")
     if searchingPanes {searchResults(layout);return}
     lastQuery=""
-    let selected=paneParent(pane)
-    let visible=panes.filter{paneParent($0[0])==$0[0]}
-    sidebarLimit=max(0,layout.row(visible.count).y-layout.list.bottom)
+    let selected=SettingsNavigation.root(pane)
+    let visible=sidebarRows
+    sidebarLimit=max(0,layout.row(visible.count,gaps:sidebarGaps.count).y+8-layout.list.bottom)
     sidebarScroll=min(sidebarScroll,sidebarLimit)
     if pane != revealedPane || layout.list.h != sidebarHeight {
         if let index=visible.firstIndex(where:{$0.first==selected}) {
-            sidebarScroll=layout.reveal(index,offset:sidebarScroll)
-            if sidebarScroll<52 && layout.reveal(index,offset:0)==0 {sidebarScroll=0}
+            let gaps=gapsBefore(index)
+            sidebarScroll=layout.reveal(index,offset:sidebarScroll,gaps:gaps)
+            if sidebarScroll<52 && layout.reveal(index,offset:0,gaps:gaps)==0 {sidebarScroll=0}
         }
         revealedPane=pane
         sidebarHeight=layout.list.h
     }
     gpu.clipped(layout.list) {
         let account=layout.account.offset(0,-sidebarScroll)
-        gpu.rect(Box(account.x,account.cy-18,36,36),0x8b92a5,18)
+        if button(account,{settingsPage("users")}) {gpu.paint(account.inset(-4),colors.fill,9)}
+        gpu.gradient(Box(account.x,account.cy-18,36,36),18,Color(0x81a6d3),Color(0x648bb9),Color(0x526fa5))
         gpu.text(String(user.prefix(1)).uppercased(),account.x+18,account.cy,14,0xffffff,center:true,face:.bold)
-        gpu.text(user,account.x+45,account.cy-8,13,ink,face:.bold)
-        gpu.text("Local Account",account.x+45,account.cy+8,10,muted)
-        button(account){settingsPage("users")}
+        gpu.text(gpu.fitted(user,account.w-45,13,face:.bold),account.x+45,account.cy-8,13,ink,face:.bold)
+        gpu.text("Local Account",account.x+45,account.cy+9,11,muted)
         for (index,p) in visible.enumerated() where p.count>=3 {
-            let row=layout.row(index,scroll:sidebarScroll)
+            let row=layout.row(index,scroll:sidebarScroll,gaps:gapsBefore(index))
             if row.bottom<=layout.list.y || row.y>=layout.list.bottom {continue}
             let key=p[0],on=key==selected
-            button(row){settingsPage(key)}
+            let hover=button(row){settingsPage(key)}
             if on {gpu.rect(row,tint,Metric.settingsRadius)}
+            else if hover {gpu.paint(row,colors.fill,Metric.settingsRadius)}
             gpu.rect(Box(row.x+8,row.cy-10,20,20),Int(p[2],radix:16) ?? tint,5)
             gpu.icon("pref-"+key,row.x+18,row.cy,14)
             gpu.text(p[1],row.x+36,row.cy,13,on ? 0xffffff:ink)

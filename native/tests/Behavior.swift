@@ -376,7 +376,8 @@ let gridReference=DownloadLayout(mode:.grid,items:5,anchorX:832,dockTop:702,scre
 precondition(gridReference.bounds.w==394 && gridReference.bounds.h==288)
 let fanReference=DownloadLayout(mode:.fan,items:12,anchorX:360,dockTop:890,screen:Box(0,0,900,900))
 precondition(fanReference.count==12 && fanReference.cell(11).x-fanReference.cell(0).x==98)
-let notice=NotificationLayout(Box(0,0,586,840))
+let notice=NotificationLayout(Box(0,0,586,840),showsHeader:false)
+precondition(notice.group.y==0 && notice.header.h==0)
 precondition(notice.screen.w==248 && notice.screen.h==155 && notice.row(4).bottom<=notice.group.bottom)
 for corner in ["top left","top right","bottom left","bottom right"] {
     precondition(notice.sample(corner,size:"regular").intersection(notice.screen)==notice.sample(corner,size:"regular"))

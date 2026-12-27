@@ -33,13 +33,13 @@ def check(desk,dark):
 
     if dark:
         # Compact title bar, 800 logical points wide at double density.
-        click(94,441)
+        click(94,363)
         shot("appearance")
         click(350,368)
         shot("gallery")
         click(515,308)
         expect("logo","cube")
-        click(97,468)
+        click(97,388)
         shot("menu")
         click(350,206)
         click(700,485)
@@ -51,7 +51,7 @@ def check(desk,dark):
         print("Double density, narrow Acrylic window, both entry points and independent reset passed.")
         return
 
-    click(216,512)
+    click(216,423)
     shot("appearance")
     click(490,440)
     original=shot("gallery")
@@ -69,7 +69,7 @@ def check(desk,dark):
     assert len(marks)==12,"The real menu bar should show twelve distinct logos"
     click(387,111)
     shot("back")
-    click(216,540)
+    click(216,448)
     shot("menu")
     for name in ("menu","gallery"):
         with Image.open(out/(name+".png")) as image:
@@ -117,16 +117,16 @@ def check(desk,dark):
     click(877,685)
     desk("key",keys="super+r")
     shot("pictures")
-    desk("click",x=313,y=228,button="right")
+    desk("click",x=393,y=228,button="right")
     shot("context")
-    click(408,487)
+    click(487,487)
     expect("logo","own:Pictures/Logo.png")
-    desk("click",x=410,y=228,button="right")
-    click(504,487)
+    desk("click",x=489,y=228,button="right")
+    click(583,487)
     custom=shot("unreadable")[0]
     assert values()["logo"]=="own:Pictures/Logo.png"
     click(795,56)
-    click(107,151)
+    desk("key",keys="super+w")
     assert shot("custom")[0]==custom
     click(943,221)
     expect("logo",None)

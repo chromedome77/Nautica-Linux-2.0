@@ -54,15 +54,16 @@ func knowledgeSections()->[PrefSection] {
     let m=memory ?? Memory()
     let size=m.size>=1_000_000 ? "\(m.size/1_000_000) MB":"\(max(1,m.size/1000)) KB"
     var rows:[PrefSection]=[
-        ("",[prefAction("Connect Claude, Codex or a local model","Set Up AI…"){connectAI()},
-             resettable(choiceRow("Answers come from","aiModel",171,answererID,answererList.map{($0.id,$0.name)}),
+        ("AI Provider",[prefAction("Claude, Codex or a local model","Set Up AI…",primary:true){connectAI()},
+             resettable(choiceRow("Model","aiModel",171,answererID,answererList.map{($0.id,$0.name)}),
                         answererID != "none"){prefs["aiModel"]=nil},
-             fact("Provider",providerDetail),
-             prefSwitch("Answers may use facts about this computer",aiFacts){toggle("aiNoFacts");setupKnowledge()},
+             fact("Connection",answererID=="none" ? "Not configured":providerDetail)]),
+        ("Privacy",[
+             prefSwitch("Use facts about this computer",aiFacts){toggle("aiNoFacts");setupKnowledge()},
              prefSwitch("Remember conversations",aiRemembers){toggle("aiForgets")},
-             prefAction("Everything that Nautica AI sees of this computer","Show Facts",enabled:aiFacts){showFacts()}]),
+             prefAction("Information available to Nautica AI","Show Facts",enabled:aiFacts){showFacts()}]),
 
-        ("Intelligence",[
+        ("Responses",[
             choiceRow("Reasoning","aiMode",160,prefs["aiMode"] ?? "auto",[("auto","Automatic"),("quick","Quick"),("normal","Intelligent"),("deep","Deep analysis")]),
             choiceRow("Charts","aiCharts",160,prefs["aiCharts"] ?? "auto",[("auto","Automatic"),("always","Always request"),("off","Text only")]),
             prefSwitch("Private mode · local models, no history",on("aiPrivate"),default:false){toggle("aiPrivate");newConversation();approvedEvidence=nil},
@@ -71,11 +72,11 @@ func knowledgeSections()->[PrefSection] {
                 var q=InsightRequest("schedule");q.enabled = !on("aiBriefing")
                 insight(q){_ in toggle("aiBriefing")}
             }]),
-        ("Security reports",[
+        ("Security Reports",[
             prefAction("Check this system locally","Run Audit"){openInsight("audit")},
             prefSwitch("Save a weekly report in Library",!on("aiNoWeekly"),default:true){toggle("aiNoWeekly");if !scheduleAudit(){toggle("aiNoWeekly")}},
             prefAction("Reports and comparisons","Library"){openInsight("library")}]),
-        ("Security alerts",[
+        ("Security Alerts",[
             prefSwitch("Remote sign-ins and possible floods",!on("aiMuteSecurity"),default:true){toggle("aiMuteSecurity");setupKnowledge()},
             prefAction("Grouped alerts · 10-minute cooldown","Critical"){openInsight("critical")},
             prefAction("LAN honeypot · timed lockout","Review…",enabled:!on("aiMuteSecurity")){openInsight("trap")}]),
@@ -102,6 +103,7 @@ func knowledgeSections()->[PrefSection] {
 
 /// A question that fits the page of System Settings.
 let paneQuestions=[
+    "general":"Help me find the right settings on this computer.",
     "firewall":"Has anyone tried to connect to this computer lately, and is that a danger?",
     "privacy":"How well is this computer protected, and what should I improve first?",
     "users":"Who signed in to this computer lately, and were there wrong passwords?",

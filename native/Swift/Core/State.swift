@@ -29,7 +29,7 @@ var query="" {didSet{resultFocus=false}}
 var focusField="" {didSet{resultFocus=false}}
 var searchTyping:Bool {!focusField.isEmpty && !resultFocus}
 var lastClick=0.0, history=[String]()
-var pane="about", group="", paneHistory=["general"]
+var pane="general", group="", paneHistory=[String]()
 var dockSize=52, magnify=true, autoHide=false, barBackground=true
 var dockShown=1.0
 var dockBox=Box(0,0,0,0), showDock=true
@@ -37,7 +37,7 @@ var colors:Palette { Palette(dark:dark) }
 var ink:Int { colors.text.rgb }
 var muted:Int { colors.secondaryText(contrast:on("contrast")).rgb }
 var panel:Int { colors.window.rgb }
-var tile:Int { colors.s_group.rgb }
+var tile:Int { drawing=="settings" ? colors.card.rgb:colors.s_group.rgb }
 var stroke:Int { colors.line.rgb }
 var tint:Int { colors.accent(prefs["accent"] ?? "blue") }
 var hover:Int { dark ? 0x393b46 : 0xe6e8f0 }

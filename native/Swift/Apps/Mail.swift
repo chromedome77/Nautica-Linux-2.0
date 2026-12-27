@@ -50,7 +50,7 @@ func mailPane()->[PrefSection] {
             }
         })
     }
-    return [("Email",items),("Sharing",[readout("Account security","2-Step Verification"),
+    return [("Gmail",items),("Sending Mail",[readout("Account security","2-Step Verification"),
         readout("Delivery","Gmail over TLS"),readout("Before sending","Review every message"),
         readout("Attachments","One file up to 16 MiB")])]
 }

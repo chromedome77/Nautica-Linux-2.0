@@ -2,18 +2,13 @@ import PacificNativeKit
 import Glibc
 
 private var preference="",choiceList=[(String,String)](),chosen=""
-private let controls=[("Position","notification_corner",119),("Size","notification_size",95),("Stay on the screen","notification_seconds",134)]
+private let controls=[("Position","notification_corner",119),("Size","notification_size",95),("Duration","notification_seconds",134)]
 private func noticeSwitch(_ area:Box,_ label:String,_ key:String){
     func change() {
         toggle(key)
         if key=="do_not_disturb" && on(key) {dismissBanner()}
     }
-    let row=resetSpace(area,on(key) != (nativePrefs.inherited[key]=="1"),change)
-    let track=row.child(row.w-45,(row.h-16)/2,32,16)
-    gpu.text(label,row.x+13,row.cy,13,ink)
-    gpu.rect(track,on(key) ? tint:colors.track.rgb,8)
-    gpu.rect(track.child(on(key) ? 17:1,1,14,14),0xffffff,7)
-    button(row,change)
+    prefSwitch(label,on(key),default:nativePrefs.inherited[key]=="1",change)(area)
 }
 private func noticeIcon(_ x:Int,_ y:Int,_ size:Int) {
     gpu.rect(Box(x-size/2,y-size/2,size,size),0xff3b30,size/4)
@@ -32,13 +27,9 @@ func choiceRow(_ title:String,_ key:String,_ w:Int,_ value:String,_ list:[(Strin
     }
 }
 func notificationPane(_ area:Box) {
-    settingsScroll(area,820){b in
-        let layout=NotificationLayout(b),head=layout.header,group=layout.group
-        card(head,7,tile,colors.s_line.rgb)
-        noticeIcon(head.cx,head.y+37,52)
-        gpu.text("Notifications",head.cx,head.y+82,19,ink,true,center:true)
-        gpu.text("Where notifications appear, and when apps may interrupt you.",head.cx,head.y+109,13,muted,center:true)
-        card(group,7,tile,colors.s_line.rgb)
+    settingsScroll(area,645){b in
+        let layout=NotificationLayout(b,showsHeader:false),group=layout.group
+        card(group,10,tile,colors.s_line.rgb)
         let screen=layout.screen
         gpu.thumbnail(gpu.wallpaperID,screen,10)
         gpu.clipped(screen.child(0,0,screen.w,9)){gpu.rect(screen,0xffffff,10,0.55)}
@@ -66,18 +57,17 @@ func notificationPane(_ area:Box) {
                 let original=nativePrefs.inherited[key]
                 let field=resetSpace(row,prefs[key] != original){prefs[key]=original}
                 choiceRow(title,key,w,prefs[key] ?? "",NotificationLayout.choices[key] ?? [])(field)
-            } else if i==3 {noticeSwitch(row,"Show the message text","notification_text")}
+            } else if i==3 {noticeSwitch(row,"Show message text","notification_text")}
             else {noticeSwitch(row,"Show buttons","notification_buttons")}
         }
-        gpu.text("Right-click a notification for its settings, and for its buttons when they are turned off here.",b.x+6,b.y+569,12,muted)
-        let calendar=b.child(0,590,b.w,46),quiet=b.child(0,671,b.w,46),center=b.child(0,752,b.w,48)
-        for row in [calendar,quiet,center] {card(row,7,tile,colors.s_line.rgb)}
-        noticeSwitch(calendar,"Show notifications with the calendar","date_notifications")
-        gpu.text("When you click the date in the menu bar. You can always right-click the date to see them.",b.x+6,b.y+650,12,muted)
-        noticeSwitch(quiet,"Do Not Disturb","do_not_disturb")
-        gpu.text("Notifications still collect in Notification Center, but nothing pops up.",b.x+6,b.y+731,12,muted)
-        gpu.text("Notification Center",center.x+13,center.cy,13,ink)
-        smallButton(center.child(center.w-73,10,60,28),"Open"){noticeOffset=0;overlay="notifications"}
+        gpu.text("Right-click a notification to see its actions and settings.",b.x+5,group.bottom+17,12,muted)
+        let options=SettingsGroup(b,3,pitch:45,offset:group.h+74)
+        gpu.text("Notification Center",b.x+4,options.box.y-20,14,ink,face:.semibold)
+        options.draw()
+        noticeSwitch(options.row(0),"Show notifications with the calendar","date_notifications")
+        noticeSwitch(options.row(1),"Do Not Disturb","do_not_disturb")
+        prefAction("Notification history","Open Notification Center",primary:true){noticeOffset=0;overlay="notifications"}(options.row(2))
+        gpu.text("Do Not Disturb silences banners. Notifications stay in Notification Center.",b.x+5,options.box.bottom+17,12,muted,limit:b.w-10)
     }
 }
 func notificationChoices() {

@@ -159,7 +159,7 @@
 			<key>Title</key>
 			<string>Privacy &amp; Security</string>
 			<key>Color</key>
-			<string>0a7aff</string>
+			<string>397cab</string>
 		</dict>
 		<dict>
 			<key>Identifier</key>
@@ -167,7 +167,7 @@
 			<key>Title</key>
 			<string>Nautica AI</string>
 			<key>Color</key>
-			<string>5e5ce6</string>
+			<string>6357df</string>
 		</dict>
 		<dict>
 			<key>Identifier</key>
@@ -181,7 +181,7 @@
 			<key>Identifier</key>
 			<string>users</string>
 			<key>Title</key>
-			<string>Users</string>
+			<string>Users &amp; Accounts</string>
 			<key>Color</key>
 			<string>0a7aff</string>
 		</dict>
@@ -259,7 +259,7 @@
 			<key>Title</key>
 			<string>Storage</string>
 			<key>Color</key>
-			<string>8e8e93</string>
+			<string>549493</string>
 		</dict>
 		<dict>
 			<key>Identifier</key>
@@ -267,7 +267,7 @@
 			<key>Title</key>
 			<string>Login Items</string>
 			<key>Color</key>
-			<string>8e8e93</string>
+			<string>788290</string>
 		</dict>
 		<dict>
 			<key>Identifier</key>
@@ -275,7 +275,7 @@
 			<key>Title</key>
 			<string>Applications</string>
 			<key>Color</key>
-			<string>8e8e93</string>
+			<string>397edb</string>
 		</dict>
 		<dict>
 			<key>Identifier</key>
@@ -283,7 +283,7 @@
 			<key>Title</key>
 			<string>Extensions</string>
 			<key>Color</key>
-			<string>8e8e93</string>
+			<string>6461c6</string>
 		</dict>
 		<dict>
 			<key>Identifier</key>
@@ -307,7 +307,15 @@
 			<key>Title</key>
 			<string>Sharing</string>
 			<key>Color</key>
-			<string>0a7aff</string>
+			<string>197ddb</string>
+		</dict>
+		<dict>
+			<key>Identifier</key>
+			<string>shortcuts</string>
+			<key>Title</key>
+			<string>Keyboard Shortcuts</string>
+			<key>Color</key>
+			<string>8e8e93</string>
 		</dict>
 	</array>
 </array>

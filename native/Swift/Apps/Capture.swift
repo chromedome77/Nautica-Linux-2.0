@@ -8,6 +8,8 @@ import Glibc
 //   With ⌃ held as well, the picture goes to Native's clipboard instead of a folder. Escape cancels.
 // A new picture waits in the lower right corner for a few seconds. Drag to copy the saved file, or click for Quick Look.
 
+let captureFolders=["Desktop","Documents","Screenshots","Pictures"]
+let captureTimers=[(0,"None"),(5,"5 Seconds"),(10,"10 Seconds")]
 var captureFolder:String {prefs["captureFolder"] ?? "Desktop"}
 /// The folder that Native's clipboard keeps pictures in.
 private let clipFolder="Clipboard"
@@ -475,16 +477,16 @@ private func runBar() {
 }
 /// Options of the bar: where pictures go, the timer, and the small picture.
 func optionItems()->[MenuItem] {
-    let places=[("Desktop","Desktop"),("Documents","Documents"),("Screenshots","Screenshots"),("Pictures","Pictures"),(clipFolder,"Clipboard")]
+    let places=captureFolders+[clipFolder]
     var rows=[MenuItem("Save to",enabled:false)]
-    for (folder,title) in places {
-        rows.append(MenuItem(title,checked:folder==clipFolder ? toClipboard:!toClipboard && captureFolder==folder){
+    for folder in places {
+        rows.append(MenuItem(folder,checked:folder==clipFolder ? toClipboard:!toClipboard && captureFolder==folder){
             if folder==clipFolder {toClipboard=true} else {toClipboard=false;prefs["captureFolder"]=folder}
             reopenBar()
         })
     }
     rows+=[.divider,MenuItem("Timer",enabled:false)]
-    for (seconds,title) in [(0,"None"),(5,"5 Seconds"),(10,"10 Seconds")] {
+    for (seconds,title) in captureTimers {
         rows.append(MenuItem(title,checked:number("captureDelay",0)==seconds){prefs["captureDelay"]=String(seconds);reopenBar()})
     }
     rows+=[.divider,MenuItem("Options",enabled:false),

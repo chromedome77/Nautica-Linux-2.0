@@ -122,9 +122,9 @@ func windowsSections()->[PrefSection] {
         gpu.text(size(offer.size),r.right-160,r.cy,12,muted)
         smallButton(r.child(r.w-95,10,82,25),"Set Up…",enabled:waiting.isEmpty){review(offer)}
     }}
-    rows.append(("In Your Downloads",(files.isEmpty ? [readout("Put an .exe or .msi file into Downloads","None yet")]:files)+[prefAction("New files appear after looking again","Look Again",enabled:waiting.isEmpty){windowsRequest("list")}]))
+    rows.append(("Installers in Downloads",(files.isEmpty ? [readout("No .exe or .msi files in Downloads","")]:files)+[prefAction("Check for installers","Refresh",enabled:waiting.isEmpty){windowsRequest("list")}]))
     for b in bottles {rows.append((b.programs.count==1 ? b.programs[0].name:b.name,bottleRows(b)))}
-    rows.append(("About",[readout("Wine",version),readout("Not every app works","No drivers, no .NET, no anti-cheat games")]))
+    rows.append(("Compatibility",[readout("Wine version",version),readout("Unsupported","Drivers, .NET and games with anti-cheat")]))
     return rows
 }
 

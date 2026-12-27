@@ -10,7 +10,9 @@ func resetSpace(_ row:Box,_ changed:Bool,inOverlay:String="",_ restore:@escaping
         hoveredReset=layout
         gpu.rect(box.inset(2),blue,12,0.16)
     }
-    gpu.icon("pk-reset",box.cx,box.cy,18,hover || changed ? blue:muted,hover || changed ? 1:0.65)
+    if changed || row.intersection(gpu.clip).has(pointerX,pointerY) && overlay==inOverlay {
+        gpu.icon("pk-reset",box.cx,box.cy,17,hover || changed ? blue:muted,hover || changed ? 1:0.65)
+    }
     return layout.content
 }
 

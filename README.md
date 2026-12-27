@@ -93,7 +93,7 @@ Open [Calculator’s study guide](docs/Calculator.md) for the tape, practice pro
 
 ## Screenshots and recording
 
-Use Command (the Windows key on a PC keyboard) with Shift. Press **3** for the whole screen, **4** to drag an area or **4 then Space** to choose a window. Add Control to copy instead of saving, then paste with Command V. Escape cancels selection. **5** or **Print Screen** opens the toolbar. New profiles save screenshots to the Desktop. Existing folder choices are preserved.
+Use Command (the Windows key on a PC keyboard) with Shift. Press **3** for the whole screen, **4** to drag an area or **4 then Space** to choose a window. Add Control to copy instead of saving, then paste with Command V. Escape cancels selection. **5** or **Print Screen** opens the toolbar. Choose the save folder, timer and thumbnail behavior in **System Settings → General → Screenshots**. New profiles save screenshots to the Desktop. Existing folder choices are preserved.
 
 A Native login can record the screen to a silent MKV on its Desktop with `wf-recorder`. Select **Stop Recording** when finished. A windowed preview cannot record the host screen.
 

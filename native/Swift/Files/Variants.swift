@@ -311,8 +311,8 @@ func sharingSections()->[PrefSection] {
     let words=["Off","Read Only","Read & Write"]
     guard report.there else {return [("Pacific-Hybrid",[readout("Files of Pacific-Hybrid","Not installed")])]}
     let open:PrefRow=prefAction("Pacific-Hybrid in Finder","Show in Finder",enabled:otherShown){navigate(OtherPlace.name)}
-    return [("Pacific-Hybrid",[segmented("Access to its files",words,OtherPlace.modes.firstIndex(of:otherMode) ?? 2){shareOther(OtherPlace.modes[$0])},open]),
-            ("What is shared",[readout("Folders","Desktop, Documents, Downloads, Music, Pictures, Videos"),
+    return [("Pacific-Hybrid",[segmented("Folder access",words,OtherPlace.modes.firstIndex(of:otherMode) ?? 2){shareOther(OtherPlace.modes[$0])},open]),
+            ("Shared Folders",[readout("Folders","Desktop, Documents, Downloads, Music, Pictures, Videos"),
                                readout("Hidden files and all other folders","Never"),
-                               readout("Files that are there","Changed only by TextEdit, never deleted")])]
+                               readout("Existing files","Editable in TextEdit only · No deletion")])]
 }

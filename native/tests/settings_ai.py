@@ -40,9 +40,9 @@ def check(desk,mode):
     assert 25<max(hover.getpixel((x-31,y)))<50
     desk("move",x=783,y=281)
     assert shot("away").crop(place).tobytes()==before.crop(place).tobytes()
-    desk("click",x=215,y=491 if compact else 512)
+    desk("click",x=215,y=414 if compact else 423)
     assert not pill(shot("appearance"))
-    desk("click",x=215,y=238 if compact else 261)
+    desk("click",x=215,y=230 if compact else 240)
     assert pill(shot("wifi"))==pill(before)
     desk("click",x=x,y=y)
     setup=shot("setup")

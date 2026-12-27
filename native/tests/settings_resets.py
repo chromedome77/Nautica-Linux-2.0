@@ -26,7 +26,7 @@ def check(desk,dark):
         return subprocess.check_output(["grim","-t","ppm","-g","797,434 155x32","-"],env=desk.env)
     def click(x,y):
         desk("click",x=x,y=y)
-    click(216,491)
+    click(216,414)
     idle=shot("before")
     desk("move",x=938,y=482)
     badge=shot("hover")
@@ -69,18 +69,18 @@ def check(desk,dark):
     click(938,704)
     wait_for(lambda d:d["frame.borderless"]=="0")
     for pane,row,domain,key,expected,neighbor,untouched in [
-        (547,225,"dock","dock_size",52,"dock_hide",True),
-        (632,301,"desktop","captureFolder","Desktop","captureDelay",10),
-        (687,522,"notifications","notification_size","regular","notification_seconds",10),
-        (715,378,"sound","alertVolume",75,"soundEffects",False)
+        ("desktop dock",225,"dock","dock_size",52,"dock_hide",True),
+        ("screenshots",189,"desktop","captureFolder","Desktop","captureDelay",10),
+        ("notifications",369,"notifications","notification_size","regular","notification_seconds",10),
+        ("sound",225,"sound","alertVolume",75,"soundEffects",False)
     ]:
-        click(216,pane)
+        desk("key",keys="super+f");desk("type",text=pane);desk("key",keys="Return")
         shot(domain)
         assert values(domain)[key]!=expected
         click(938,row)
         wait_for(lambda d:d[key]==expected,domain)
         assert values(domain)[neighbor]==untouched
-    click(216,575)
+    click(216,489)
     shot("displays")
     click(898,597)
     click(680,364)
@@ -93,21 +93,21 @@ def check(desk,dark):
     click(727,364)
     wait_for(lambda d:d["night"] is False,"display")
     click(696,477)
-    click(216,491)
+    click(216,414)
     click(938,149)
     wait_for(lambda d:d["titleBarTheme"]=="Standard")
     assert values()[frame+"shade"]=="15"
-    click(226,485)
+    click(226,398)
     shot("accessibility")
-    click(943,354)
+    click(943,201)
     wait_for(lambda d:d["reduceTransparency"] is False)
     assert values()["contrast"] is True
-    click(891,635)
+    click(891,483)
     shot("keyboard")
-    click(943,322)
+    click(943,201)
     wait_for(lambda d:"keyRate" not in d,"input")
     assert values("input")["keyDelay"]==975
-    click(868,412)
+    click(868,291)
     wait_for(lambda d:"keyDelay" not in d,"input")
     logs=desk.logs()
     assert "Pacific-Native is running." in logs and "Traceback" not in logs,logs

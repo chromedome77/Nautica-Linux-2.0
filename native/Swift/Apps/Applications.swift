@@ -225,15 +225,15 @@ func exceptionSections()->[PrefSection] {
     }
     func rows(_ toolkit:String)->[PrefRow] {profiles.filter{$0.toolkit==toolkit}.map(row)}
     let shared=profiles.filter{$0.toolkit.hasPrefix("Hybrid")}
-    return [("App access · until logout",[
+    return [("App Access Until Logout",[
             readout("Isolated","Private storage · offline"),
             readout("Network","Private storage · network on"),
             readout("Account","Full access as you"),
             readout("After a change","Quit and reopen the app")]),
-            ("From Hybrid",shared.isEmpty ? [readout("Pacific-Hybrid","No apps found")]:shared.map(row)),
-            ("Pacific Apps Not Yet Native",rows("Pacific")),
+            ("Hybrid Apps",shared.isEmpty ? [readout("Pacific-Hybrid","No apps found")]:shared.map(row)),
+            ("Pacific Apps",rows("Pacific")),
             ("Linux Apps",rows("Linux")),
-            ("Swift Apps Requiring Compatibility",rows("Swift")),
+            ("Swift Compatibility",rows("Swift")),
             ("Background Services",[readout("System services and CLI tools","Unchanged")])]
 }
 

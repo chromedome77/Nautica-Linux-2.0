@@ -67,7 +67,7 @@ func patchSections()->[PrefSection] {
     var status=[readout("Running version","Nautica OS Native "+Metric.nativeVersion)]
     guard let report=latestReview else {
         status.append(readout("Scheduled review","No report yet"))
-        return [("",status)]
+        return [("Patch Review",status)]
     }
     status.append(readout("Patch review",report.date))
     if report.stale {status.append(readout("Report outdated","Recheck before updating"))}
@@ -85,7 +85,7 @@ func patchSections()->[PrefSection] {
         let focus=["security":"Security fixes","native":"Nautica OS Native","system":"System packages"][report.first] ?? "Review"
         status.append(readout("Codex priority",focus+" · "+report.restart))
     }
-    var groups:[PrefSection]=[("",status)]
+    var groups:[PrefSection]=[("Patch Review",status)]
     if !report.missing.isEmpty {groups.append(("Incomplete checks",report.missing.map{readout($0,"Unavailable")}))}
     var native=[PrefRow]()
     if !report.candidate.isEmpty {native.append(readout("Local build · Source unverified",report.installed+" → "+report.candidate))}

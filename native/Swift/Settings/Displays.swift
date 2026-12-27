@@ -16,8 +16,8 @@ func endDisplayPreview(_ keep:Bool) {
 }
 private func picker(_ row:Box,_ title:String,_ value:String,_ kind:String,_ selected:String,_ items:[(String,String)]){
     let canEdit=items.count>1 && !systemBusy
-    gpu.text(title,row.x+13,row.cy,14,ink)
-    trailing(value,row.right-(canEdit ? 37:13),row.cy,row.w-188,14,canEdit ? ink:muted)
+    gpu.text(title,row.x+13,row.cy,13,ink)
+    trailing(value,row.right-(canEdit ? 37:13),row.cy,row.w-188,13,canEdit ? ink:muted)
     if canEdit {
         let x=row.right-22
         gpu.rect(Box(x-9,row.cy-9,18,18),ink,9,0.08)
@@ -71,7 +71,8 @@ func displayPane(_ b:Box){
                 let id=list[i],m=s.modes[id],active=id==s.current
                 let recommended=s.modes.contains{$0.preferred && $0.size==m.size}
                 let over = !active && !systemBusy && button(line){preview("mode",String(id))}
-                if active || over {gpu.rect(line,ink,2,active ? 0.20:0.06)}
+                if active || over {gpu.rect(line,active ? tint:ink,6,active ? 0.13:0.06)}
+                if active {symbol("check",line.right-14,line.cy,15,tint)}
                 gpu.text(m.size+(recommended ? " (Default)":""),line.x+10,line.cy,14,ink)
             } else {gpu.text("\(width*gpu.scale) × \(height*gpu.scale)",line.x+10,line.cy,14,ink)}
         }
@@ -101,7 +102,7 @@ func displayPane(_ b:Box){
             }
         }
         smallButton(Box(p.x+(outputs.count>1 ? 107:0),y,84,26),"Refresh",enabled:!systemBusy){requestSystem()}
-        let note=systemBusy ? "Reading display settings…":!systemNotice.isEmpty ? systemNotice:"Output changes affect the host. Unconfirmed changes revert after 15 seconds."
+        let note=systemBusy ? "Reading display settings…":!systemNotice.isEmpty ? systemNotice:"Display changes revert after 15 seconds unless you confirm them."
         gpu.text(gpu.fitted(note,p.w-6,12),p.x+4,y+47,12,muted)
     }
 }

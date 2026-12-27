@@ -151,10 +151,12 @@ class Devices(unittest.TestCase):
         root=Path(__file__).resolve().parents[2]
         ids={page["Identifier"] for group in plistlib.loads((root/"native/panes.plist").read_bytes()) for page in group}
         swift=root/"native/Swift"
-        handlers=(swift/"Settings/Settings.swift").read_text().split("func preferences(")[1]+(swift/"Settings/ExtraSettings.swift").read_text().split("private func extraSections")[1].split("private let descriptions")[0]
+        handlers=(swift/"Settings/Settings.swift").read_text().split("func preferences(")[1]+(swift/"Settings/ExtraSettings.swift").read_text().split("private func extraSections")[1].split("func extraPane(")[0]
         self.assertIn("defaults",ids)
         self.assertIn("logo",ids)
-        self.assertEqual(len(ids),37)
+        self.assertIn("screenshots",ids)
+        self.assertIn("shortcuts",ids)
+        self.assertEqual(len(ids),38)
         for key in ids:
             self.assertIn('"'+key+'"',handlers,key)
         self.assertNotIn("Managed outside Pacific-Native",handlers)

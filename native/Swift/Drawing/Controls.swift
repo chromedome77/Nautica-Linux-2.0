@@ -51,9 +51,10 @@ func action(_ r:Box,_ title:String,_ invoke:@escaping ()->Void) {
 }
 func option(_ r:Box,_ title:String,_ state:Bool,_ change:@escaping ()->Void) {
     gpu.text(title,r.x+13,r.cy,13,ink)
-    let track=r.child(r.w-13-Metric.switchWidth,(r.h-Metric.switchHeight)/2,Metric.switchWidth,Metric.switchHeight)
-    gpu.rect(track,state ? tint:colors.track.rgb,8)
-    gpu.rect(Box(state ? track.right-14:track.x+1,track.y+1,13,13),0xffffff,7)
+    let (w,h)=drawing=="settings" ? (32,18):(Metric.switchWidth,Metric.switchHeight)
+    let track=r.child(r.w-13-w,(r.h-h)/2,w,h)
+    gpu.rect(track,state ? tint:colors.track.rgb,(h+1)/2)
+    gpu.rect(Box(state ? track.right-h+1:track.x+1,track.y+1,h-2,h-2),0xffffff,(h-1)/2)
     button(r,change)
 }
 func scrollIndicator(_ b:Box,_ offset:Int,_ extra:Int,inside:Bool=false,_ change:@escaping (Int)->Void) {

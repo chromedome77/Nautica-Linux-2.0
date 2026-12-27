@@ -218,8 +218,8 @@ func hostSections()->[PrefSection] {
     let hardwareStatus=shown.status,devices=shown.devices,values=shown.values
     var groups=[PrefSection]()
     let label=hardwareStatus.isEmpty ? ["privacy":"Account protection","update":"Local package information","games":"Gaming software","users":"Local accounts","energy":"Power profiles","sound":"Audio devices","language":"Host format","datetime":"System clock"][pane] ?? "Devices":hardwareStatus
-    groups.append(("",[prefAction(label,"Refresh",enabled:!inFlight){requestDevices()}]))
-    if !values.isEmpty {groups.append(("",values.map{readout($0.0,$0.1)}))}
+    let refresh=prefAction(label,"Refresh",enabled:!inFlight){requestDevices()}
+    groups.append(("",[refresh]+values.map{readout($0.0,$0.1)}))
     if (inFlight && pane != "sound") || !hardwareStatus.isEmpty {return groups}
     if pane=="privacy",let device=devices.first(where:{$0.kind=="protection"}) {
         let modes=["High","Medium","Off"]

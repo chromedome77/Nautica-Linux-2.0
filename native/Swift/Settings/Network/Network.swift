@@ -134,12 +134,12 @@ private func networkGroups(_ data:NetworkReport?)->[ListGroup] {
     if pane=="wifi" {return wifiGroups(data)}
     let items=data?.services ?? []
     if pane=="vpn" {
-        var vpns=ListGroup(),filters=ListGroup("Filters & Proxies")
+        var vpns=ListGroup("VPN"),filters=ListGroup("Filters & Proxies")
         for item in items where item.tunnel {vpns.service(item)}
         if vpns.entries.isEmpty {vpns.empty("No saved VPN profiles")}
         if data?.managed==true {
             vpns.add {r in
-                smallButton(r.child(r.w-195,10,184,25),"Add WireGuard VPN…",enabled:!networkBusy){createService(true)}
+                smallButton(r.child(r.w-195,10,184,25),"Add WireGuard VPN…",enabled:!networkBusy,primary:true){createService(true)}
             }
         }
         filters.add(33){r in
@@ -155,7 +155,7 @@ private func networkGroups(_ data:NetworkReport?)->[ListGroup] {
                 symbol("forward",r.right-18,r.cy);button(r){details(item);section="Proxies"}
             }
         }
-        if filters.entries.count==1 {filters.empty("No automatic proxies configured in NetworkManager")}
+        if filters.entries.count==1 {filters.entries=[];filters.empty("No proxies configured")}
         return [vpns,dnsGroup(),filters]
     }
     var services=ListGroup(),security=ListGroup(),virtual=ListGroup("Virtual Interfaces"),saved=ListGroup("Saved Connections")
@@ -179,7 +179,8 @@ private func networkGroups(_ data:NetworkReport?)->[ListGroup] {
     security.add(50){r in firewallLink(r,0,grouped:true)}
     if data?.managed==true {
         virtual.add {r in
-            smallButton(r.child(r.w-140,10,128,25),"Add Service…",enabled:!networkBusy){createService(false)}
+            gpu.text("Bridge, bond or VLAN",r.x+13,r.cy,13,ink)
+            smallButton(r.child(r.w-140,10,128,25),"Add Service…",enabled:!networkBusy,primary:true){createService(false)}
         }
     }
     return [services,security,virtual,saved]
@@ -205,13 +206,13 @@ func networkPane(_ b:Box) {
         }
         if first {tools(y);y+=39}
         for group in groups {
-            if !group.name.isEmpty {gpu.text(group.name,b.x+10,y+28,13,ink,face:.bold);group.beside?(b.right-20,y+28);y+=45}
+            if !group.name.isEmpty {gpu.text(group.name,b.x+4,y+28,14,ink,face:.semibold);group.beside?(b.right-20,y+28);y+=45}
             let height=group.entries.reduce(0){$0+$1.0}
-            if y<b.bottom && y+height>b.y {card(Box(b.x,y,b.w,height),8,tile,stroke)}
+            if y<b.bottom && y+height>b.y {card(Box(b.x,y,b.w,height),10,tile,colors.s_line.rgb)}
             for (index,entry) in group.entries.enumerated() {
                 let r=Box(b.x,y,b.w,entry.0)
                 if r.y<b.bottom && r.bottom>b.y {
-                    if index>0 {gpu.rect(r.child(10,0,r.w-20,1),stroke)}
+                    if index>0 {gpu.rect(r.child(13,0,r.w-26,1),colors.s_line.rgb)}
                     entry.1(r)
                 }
                 y+=r.h
@@ -220,10 +221,7 @@ func networkPane(_ b:Box) {
         }
         if !first {tools(y)}
     }
-    if extra>0 {
-        let length=max(20,b.h*b.h/required)
-        gpu.rect(Box(b.right+6,b.y+(b.h-length)*offset/extra,6,length),muted,3,0.58)
-    }
+    scrollIndicator(b,offset,extra){scroll=($0+23)/24}
 }
 
 private let names=["auto":"Connect automatically","method4":"Configure IPv4","ip4":"IP address","mask":"Subnet mask","router4":"Router","client":"DHCP client ID (if required)","method6":"Configure IPv6","ip6":"IPv6 address","prefix":"Prefix length","router6":"Router","dns4":"IPv4 DNS servers","domains":"Search domains","override4":"Ignore automatic IPv4 DNS","dns6":"IPv6 DNS servers","override6":"Ignore automatic IPv6 DNS","metric":"IPv4 route metric","mtu":"MTU","proxy":"Automatic proxy URL","http":"Web proxy (HTTP)","https":"Secure web proxy (HTTPS)","socks":"SOCKS proxy","exclude":"Bypass proxies for"]

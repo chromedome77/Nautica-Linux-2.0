@@ -47,7 +47,7 @@ func gallery(_ b:Box) {
     guard solid != nil || artwork.indices.contains(current) else {return}
     let layout=GalleryLayout(b)
     let r=layout.card
-    card(r,Metric.wallpaperRadius,colors.s_group.rgb,colors.s_line.rgb)
+    card(r,Metric.wallpaperRadius,tile,colors.s_line.rgb)
     if let original=Int(nativePrefs.inherited["active"] ?? ""),artwork.indices.contains(original) {
         _=resetSpace(r.child(0,0,r.w,42),current != original){choosePaper(original)}
     }
@@ -120,7 +120,7 @@ func preferences(_ b:Box) {
     let right=layout.content
     defer {drawResetBadge(right)}
     if drawing==page {firewallNavigation(pane);networkNavigation(pane)}
-    settingsSidebar(layout)
+    settingsSidebar(b)
     let label=pane=="docktheme" ? "Dock Theme":panes.first(where:{$0.first==pane})?[1] ?? "About"
     if !compactFrames {
         if dark {
@@ -132,7 +132,7 @@ func preferences(_ b:Box) {
             let nav=layout.navigation(i)
             let enabled=i==0 ? !paneHistory.isEmpty:!paneForward.isEmpty
             symbol(i==0 ? "back":"forward",nav.cx,nav.cy,17,enabled ? ink:dark ? 0x686868:0xaaaaaa)
-            button(nav){stepSettings(i)}
+            if enabled && button(nav,{stepSettings(i)}) {gpu.rect(nav.inset(3),ink,7,0.06)}
         }
         gpu.text(label,x+312,y+26,15,ink,face:.bold)
         if let ask=paneAskTool {
@@ -157,7 +157,7 @@ func preferences(_ b:Box) {
     if pane=="firewall" {firewallPane(right);return}
     if ["network","wifi","vpn","bluetooth"].contains(pane) {networkPane(right);return}
     if pane=="extensions" && extensionDetails(right) {return}
-    extraPane(right,label)
+    extraPane(right)
 }
 
 func stepSettings(_ i:Int) {

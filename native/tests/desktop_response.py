@@ -36,7 +36,7 @@ def trial():
                 return values
             result=dict(first_frame_ms=round(stamp("first frame")-stamp("launch"),3),
                 renderer=re.search(r"^Swift shell · (.*)$",logs(),re.M)[1])
-            result["settings"]=switches(439,[512,540])
+            result["settings"]=switches(439,[434,459])
             desk("key",keys="super+space")
             time.sleep(.35)
             desk("type",text="Calculator")
@@ -44,7 +44,7 @@ def trial():
             time.sleep(.65)
             desk("key",keys="super+5")
             time.sleep(.6)
-            result["study"]=switches(323,[338,565])
+            result["study"]=switches(235,[292,518])
             assert "Traceback" not in logs() and "Pacific-Native is running." in desk.logs()
             return result
 

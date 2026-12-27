@@ -189,37 +189,42 @@ func about(_ b:Box) {
 }
 
 func generalPane(_ b:Box) {
-    settingsScroll(b,722){p in
-        let summary=SettingsGroup(p,7,pitch:41)
-        summary.draw()
-        settingValue(summary.row(0),"About","Nautica OS"){settingsPage("about")}
-        settingValue(summary.row(1),"Desktop","Nautica OS Native")
-        settingValue(summary.row(2),"Processor",processor)
-        settingValue(summary.row(3),"Memory",memory)
-        settingValue(summary.row(4),"Kernel",prefs["kernel"] ?? "—")
-        settingValue(summary.row(5),"Runtime","Swift")
-        settingValue(summary.row(6),"Graphics",graphics)
-        let links=SettingsGroup(p,3,pitch:42,offset:301)
-        links.draw()
-        settingValue(links.row(0),"Storage",machine.map{capacity($0.available)+" available"} ?? ""){settingsPage("storage")}
-        settingValue(links.row(1),"System Report",""){openPage("report")}
-        settingValue(links.row(2),"Software Update",""){settingsPage("update")}
-        for (offset,ids) in [(441,["login","apps","extensions"]),(581,["datetime","language","sharing"])] {
-            let block=SettingsGroup(p,ids.count,pitch:42,offset:offset)
-            block.draw()
-            for (i,id) in ids.enumerated(){
-                let title=panes.first{$0.first==id}?[1] ?? id
-                settingValue(block.row(i),title,""){settingsPage(id)}
+    let groups=SettingsNavigation.general,pitch=43,gap=14
+    let height=groups.reduce(0){$0+$1.count*pitch+gap}
+    settingsScroll(b,height){p in
+        var y=0
+        for ids in groups {
+            let group=SettingsGroup(p,ids.count,pitch:pitch,offset:y)
+            group.draw()
+            for (i,id) in ids.enumerated() {
+                let r=group.row(i)
+                guard r.bottom>b.y,r.y<b.bottom else {continue}
+                if id=="report" {
+                    gpu.rect(Box(r.x+13,r.cy-12,24,24),0x647589,6)
+                    gpu.icon("info-system",r.x+25,r.cy,16,0xffffff)
+                    settingValue(r,"System Report","",leading:46){openPage("report")}
+                    continue
+                }
+                let value:String
+                switch id {
+                case "about":value="Nautica OS "+Metric.nativeVersion
+                case "storage":value=machine.map{capacity($0.available)+" available"} ?? ""
+                case "screenshots":value="Save to "+captureFolder
+                case "datetime":value=timeLabel()
+                default:value=""
+                }
+                paneLink(id,value)(r)
             }
+            y+=group.box.h+gap
         }
     }
 }
-/// The first page of Settings, laid out like Hybrid's.
 func aboutPane(_ b:Box) {
     let year=machine?["hardware","Firmware Date"].suffix(4) ?? ""
     let inches=machine?.outputs.first.map{(9..<100).contains($0.inches) ? "\($0.inches)-inch":""} ?? ""
     let detail=[laptop ? "Laptop":"Desktop",inches,year.allSatisfy{$0.isNumber} ? String(year):""].filter{!$0.isEmpty}.joined(separator:", ")
     let facts=[("Processor",processor),("Graphics",graphics),("Memory",memory),("Startup disk","Pacific HD"),
+               ("Kernel",prefs["kernel"] ?? "—"),("Runtime","Swift"),
                ("Motherboard",machine?["hardware","Main Board"] ?? ""),("Cores",machine?["hardware","Logical Processors"] ?? "")].filter{!$0.1.isEmpty}
     settingsScroll(b,10+282+14+facts.count*45+14+199+14){p in
         let head=p.child(0,10,p.w,282)
@@ -258,7 +263,7 @@ func storagePane(_ b:Box) {
         let name=String(key.dropFirst(6).prefix(while:{$0 != "/"}))
         sizes[name,default:0]+=info.bytes
     }
-    let entries=[("Documents","tag-folder-Blue","Review Documents","See your largest Native documents first."),
+    let entries=[("Documents","tag-folder-Blue","Review Documents","See your largest documents first."),
                  ("Downloads","tag-folder-Green","Review Downloads","Check saved downloads and move files you no longer need to Trash."),
                  ("Trash","trash","Review Trash","Inspect or restore files you’ve moved to Trash.")]
     settingsScroll(b,710){p in
@@ -283,7 +288,7 @@ func storagePane(_ b:Box) {
                 x+=w
             }
         } else {gpu.text(systemBusy ? "Checking volume…":systemNotice,p.x+12,p.y+59,13,muted)}
-        gpu.text("Recommendations",p.x+10,p.y+131,14,ink,true)
+        gpu.text("Recommendations",p.x+4,p.y+131,14,ink,face:.semibold)
         let rec=SettingsGroup(p,entries.count,pitch:65,offset:151);rec.draw()
         for (i,e) in entries.enumerated() {
             let row=rec.row(i)
@@ -295,7 +300,7 @@ func storagePane(_ b:Box) {
                 navigate(e.0)
             }
         }
-        gpu.text("Native Workspace",p.x+10,p.y+380,14,ink,true)
+        gpu.text("Folders",p.x+4,p.y+380,14,ink,face:.semibold)
         smallButton(p.child(p.w-84,367,84,24),"Refresh",enabled:!systemBusy){refreshNativeFiles();requestSystem()}
         let list=SettingsGroup(p,folders.count,pitch:38,offset:400);list.draw()
         for (i,name) in folders.enumerated() {
@@ -306,7 +311,7 @@ func storagePane(_ b:Box) {
             symbol("forward",row.right-16,row.cy,15)
             button(row){navigate(name)}
         }
-        gpu.text("Folder sizes count indexed Native files. The bar shows the entire volume.",p.x+8,p.y+688,12,muted)
+        gpu.text("Folder sizes include indexed files. The bar shows the whole disk.",p.x+8,p.y+688,12,muted)
     }
 }
 

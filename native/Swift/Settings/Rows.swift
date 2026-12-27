@@ -5,14 +5,22 @@ import Glibc
 
 typealias PrefRow=(Box)->Void
 typealias PrefSection=(String,[PrefRow])
-func readout(_ title:String,_ value:String,_ action:(()->Void)?=nil)->PrefRow {
-    {r in settingValue(r,gpu.fitted(title,r.w*2/3,14),value,action)}
+func paneLink(_ id:String,_ detail:String="")->PrefRow {
+    {r in
+        guard let item=panes.first(where:{$0.first==id && $0.count>=3}) else {return}
+        gpu.rect(Box(r.x+13,r.cy-12,24,24),Int(item[2],radix:16) ?? tint,6)
+        gpu.icon(id=="about" ? "pk-ring-info":"pref-"+id,r.x+25,r.cy,16)
+        settingValue(r,item[1],detail,leading:46){settingsPage(id)}
+    }
 }
-func prefAction(_ title:String,_ label:String,enabled:Bool=true,_ perform:@escaping ()->Void)->PrefRow {
+func readout(_ title:String,_ value:String,_ action:(()->Void)?=nil)->PrefRow {
+    {r in settingValue(r,title,value,action)}
+}
+func prefAction(_ title:String,_ label:String,enabled:Bool=true,primary:Bool=false,_ perform:@escaping ()->Void)->PrefRow {
     {r in
         let w=gpu.measure(label,13,face:.medium)+25
         gpu.text(gpu.fitted(title,r.w-w-44,13),r.x+13,r.cy,13,ink)
-        smallButton(r.child(r.w-w-13,(r.h-26)/2,w,26),label,enabled:enabled,perform)
+        smallButton(r.child(r.w-w-13,(r.h-26)/2,w,26),label,enabled:enabled,primary:primary,perform)
     }
 }
 func prefSwitch(_ title:String,_ enabled:Bool,default value:Bool?=nil,_ change:@escaping ()->Void)->PrefRow {
@@ -31,8 +39,9 @@ func prefScale(_ title:String,_ value:Int,_ low:Int,_ high:Int,_ unit:String,gra
     {r in
         let w=min(220,r.w-254-(reserve ? 74:0))
         let track=Box(r.right-w-(reserve ? 94:23),r.cy-13,w,26)
-        gpu.text(title,r.x+13,r.cy,13,ink)
-        trailing(String(value)+unit,track.x-21,r.cy,85)
+        let label=String(value)+unit
+        gpu.text(gpu.fitted(title,track.x-r.x-gpu.measure(label,13)-44,13),r.x+13,r.cy,13,ink)
+        trailing(label,track.x-21,r.cy,85)
         let mark=(value-low)*w/(high-low)
         if let gradient {
             let bar=track.child(0,8,w,10)
@@ -67,8 +76,9 @@ func segmented(_ title:String,_ choices:[String],_ index:Int,default value:Int?=
         for (i,label) in choices.enumerated(){
             let cell=b.child(i*w,0,w,26)
             if i==index {card(cell,6,colors.key.rgb,colors.keyline.rgb)}
-            gpu.text(label,cell.cx,cell.cy,12,ink,center:true)
-            button(cell){change(i)}
+            let over=button(cell){change(i)}
+            if over && i != index {gpu.rect(cell.inset(1),ink,5,0.055)}
+            gpu.text(gpu.fitted(label,w-4,12),cell.cx,cell.cy,12,ink,center:true)
         }
     }
     guard let value,choices.indices.contains(value) else {return draw}
@@ -83,16 +93,18 @@ func settingsScroll(_ b:Box,_ height:Int,_ draw:(Box)->Void) {
 extension SettingsGroup {
     func draw(){
         guard count>0 else {return}
-        card(box,8,tile,colors.s_line.rgb)
+        card(box,10,tile,colors.s_line.rgb)
         let first=max(1,(gpu.clip.y-box.y)/pitch),end=min(count,(gpu.clip.bottom-box.y)/pitch+1)
         if first<end {for i in first..<end {gpu.rect(separator(i),colors.s_line.rgb)}}
     }
 }
-func settingValue(_ r:Box,_ key:String,_ value:String,_ route:(()->Void)?=nil) {
+func settingValue(_ r:Box,_ key:String,_ value:String,leading:Int=13,_ route:(()->Void)?=nil) {
     if let route=route {
         if button(r,route){gpu.rect(r.inset(2),ink,6,0.045)}
         symbol("forward",r.right-18,r.cy,15)
     }
-    gpu.text(key,r.x+14,r.cy,14,ink)
-    trailing(value,r.right-(route==nil ? 14:36),r.cy,r.w-gpu.measure(key,14)-70,14)
+    let edge=r.right-(route==nil ? 13:36),room=edge-r.x-leading
+    let title=gpu.fitted(key,value.isEmpty ? room:room*2/3,13)
+    gpu.text(title,r.x+leading,r.cy,13,ink)
+    if !value.isEmpty {trailing(value,edge,r.cy,room-gpu.measure(title,13)-14)}
 }
