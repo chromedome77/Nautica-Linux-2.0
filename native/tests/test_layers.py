@@ -2,10 +2,14 @@
 import ast
 from pathlib import Path
 import re
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-ORDER = ("core", "files", "network", "media", "system", "ai", "desktop", "apps", "extensions")
+sys.path.insert(0, str(ROOT))
+import naut
+
+ORDER = tuple(naut.ENDINGS)
 # Root starts these alone, at a fixed place outside host/. So they load nothing of ours at the top.
 ALONE = {"access", "user_accounts", "app_management", "dns_shield", "ufw_model"}
 
@@ -15,7 +19,7 @@ class Layers(unittest.TestCase):
         self.assertEqual({p.name for p in (ROOT/"host").iterdir() if p.name != "__pycache__"}, set(ORDER))
         self.assertEqual({p.stem for p in ROOT.glob("*.py") if not p.is_symlink()} - ALONE, {"start", "broker", "naut"})
         modules = [p for p in ROOT.glob("host/*/*") if p.is_file()]
-        self.assertEqual({p.stem for p in modules if p.suffix != ".naut"}, ALONE, "the system's modules are .naut")
+        self.assertEqual({p.stem for p in modules if p.suffix != naut.ENDINGS[p.parent.name]}, ALONE, "the ending is that of the layer")
         names = [p.stem for p in modules]
         self.assertEqual(len(names), len(set(names)), "one name, one module")
         for path in modules:

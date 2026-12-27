@@ -30,13 +30,13 @@ package() {
     cd "$startdir"
     install -Dm644 -t "$dest" broker.py Info.plist guest.conf ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png "$srcdir/bin/GnomeDisplay.so"
     local part file
-    for part in host/*/; do install -Dm644 -t "$dest/$part" $(find "$part" -maxdepth 1 -name '*.naut' -o -maxdepth 1 -name '*.py'); done
+    for part in host/*/; do install -Dm644 -t "$dest/$part" $(find "$part" -maxdepth 1 -type f); done
     # Pacific Admin and polkit start these at fixed places, and check them.
     install -Dm755 host/core/access.py "$dest/pacific-access"
     install -Dm755 -t "$dest" host/system/user_accounts.py host/apps/app_management.py host/network/dns_shield.py
     install -Dm644 -t "$dest" host/core/access.py host/network/ufw_model.py      # for pacific-firewall
     # The old module names. AI clients use ai_bridge.py, and a session from before 0.4.0-78 the others until the next sign-in.
-    for file in host/*/*.naut; do file=${file##*/}; ln -s naut.py "$dest/${file%.naut}.py"; done
+    for file in host/*/*.n*; do file=${file##*/}; ln -s naut.py "$dest/${file%.*}.py"; done
     install -Dm644 share/xdg-desktop-portal/portals/pacificnative.portal "$dest/share/xdg-desktop-portal/portals/pacificnative.portal"
     install -Dm644 share/xdg-desktop-portal/pacificnative-portals.conf "$dest/share/xdg-desktop-portal/pacificnative-portals.conf"
     install -Dm644 recorder.desktop "$pkgdir/usr/share/applications/local.pacific.Native.Recorder.desktop"

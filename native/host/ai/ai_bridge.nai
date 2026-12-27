@@ -68,7 +68,7 @@ def main():
         print(json.dumps(list(service.answerers())))
         return
     if sys.argv[1:]:
-        sys.exit("Use ai_bridge.naut list or provide one JSON request on stdin.")
+        sys.exit("Use ai_bridge.nai list or provide one JSON request on stdin.")
     try:
         raw=sys.stdin.buffer.read(16385)
         if len(raw)>16384:

@@ -2,8 +2,8 @@
 """Asks the desktop around Native to make one app exception's window full screen, or to bring an app to the front.
 Optional: without it the window opens as usual.
 
-    fullscreen.naut TITLE             full screen
-    fullscreen.naut raise NAME...     to the front: the windows of the app with one of these names
+    fullscreen.ndesk TITLE             full screen
+    fullscreen.ndesk raise NAME...     to the front: the windows of the app with one of these names
 """
 import os
 from pathlib import Path

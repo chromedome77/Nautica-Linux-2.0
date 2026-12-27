@@ -16,7 +16,7 @@ def decode(source,*args):
              "--clearenv","--ro-bind","/usr","/usr","--symlink","usr/bin","/bin","--symlink","usr/lib","/lib","--symlink","usr/lib","/lib64",
              "--ro-bind","/etc/fonts","/etc/fonts","--proc","/proc","--dev","/dev","--size","268435456","--tmpfs","/tmp","--chdir","/tmp","--setenv","HOME","/tmp",
              "--setenv","PATH","/usr/bin","--setenv","LANG","C.UTF-8","--ro-bind",str(item),"/item.html" if web else "/item.pdf",
-             "--ro-bind",str(Path(__file__).with_name("document_decode.naut")),"/decode.py",
+             "--ro-bind",str(Path(__file__).with_name("document_decode.nfiles")),"/decode.py",
              "/usr/bin/prlimit","--cpu=12","--fsize="+str(LIMIT),"--nofile=512"]
         if not web:cmd+=["--as=1073741824"]
         return safety.output(cmd+["--","/usr/bin/python3","-I","/decode.py",*args],timeout=18,limit=LIMIT)

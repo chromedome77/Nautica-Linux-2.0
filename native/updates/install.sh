@@ -6,7 +6,7 @@ lib="$HOME/.local/lib/pacific-patch-review"
 units="$HOME/.config/systemd/user"
 install -d -m700 "$lib"
 mkdir -p "$units" "$HOME/.local/bin"
-for part in core ai; do install -d -m700 "$lib/host/$part"; install -m600 -t "$lib/host/$part" ../host/$part/*.{naut,py}; done
+for part in core ai; do install -d -m700 "$lib/host/$part"; install -m600 -t "$lib/host/$part" ../host/$part/*.{n$part,py}; done
 install -m600 ../naut.py "$lib/"
 install -m600 assessment.json "$lib/"
 install -m700 review.py "$lib/review.py"

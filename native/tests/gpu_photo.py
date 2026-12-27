@@ -42,7 +42,7 @@ recipes["everything"] = {"exposure":.2,"contrast":.3,"shadows":.5,"highlights":-
                          "vibrance":.3,"saturation":.1,"noise":.5,"sharpness":.6,"vignette":-.3,"look":"vivid"}
 
 with tempfile.TemporaryDirectory() as folder:
-    for name, place in (("photo_gpu.py",ROOT/"host/media/photo_gpu.naut"),("libpacific-photo.so",Path(sys.argv[1]))):
+    for name, place in (("photo_gpu.py",ROOT/"host/media/photo_gpu.nmedia"),("libpacific-photo.so",Path(sys.argv[1]))):
         shutil.copy(place,Path(folder)/name)
     ours, theirs = socket.socketpair(socket.AF_UNIX,socket.SOCK_SEQPACKET)
     helper = subprocess.Popen([sys.executable,"-I","-B",folder+"/photo_gpu.py","serve",str(theirs.fileno())],pass_fds=[theirs.fileno()])

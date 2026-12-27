@@ -167,7 +167,7 @@ def fill_screen(profile, env):
     if not profile.full or os.getenv("PACIFIC_NATIVE_SEAT")=="1":
         return False
     try:
-        args = [interpreter(),"-I",str(HERE/"naut.py"),str(HERE/"host/desktop/fullscreen.naut"),title(profile)]
+        args = [interpreter(),"-I",str(HERE/"naut.py"),str(HERE/"host/desktop/fullscreen.ndesk"),title(profile)]
     except OSError:
         return False
     env = {key:env[key] for key in ("PATH","HOME","LANG","XDG_RUNTIME_DIR","WAYLAND_DISPLAY")}
@@ -184,7 +184,7 @@ def fill_screen(profile, env):
 def raise_window(names):
     """Best effort: the window of an app that is open comes in front of Native."""
     try:
-        args = [interpreter(),"-I",str(HERE/"naut.py"),str(HERE/"host/desktop/fullscreen.naut"),"raise",*names]
+        args = [interpreter(),"-I",str(HERE/"naut.py"),str(HERE/"host/desktop/fullscreen.ndesk"),"raise",*names]
         env = dict(PATH="/usr/bin",HOME=str(Path.home()),LANG="C.UTF-8",XDG_RUNTIME_DIR=os.environ["XDG_RUNTIME_DIR"],WAYLAND_DISPLAY=display())
         subprocess.Popen(args,env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     except OSError:
@@ -200,12 +200,12 @@ def command(identifier, program, runtime, home, shared=None, boxed=None):
     profile = shared or PROFILES[identifier]
     boxed = needs_box(identifier,shared) if boxed is None else boxed
     user = pwd.getpwuid(os.getuid()).pw_name
-    # x11_app.naut runs the app beside an X server of its own. It gets no host bus. The app gets a bus without activation.
+    # x11_app.napp runs the app beside an X server of its own. It gets no host bus. The app gets a bus without activation.
     user_runtime = "/run/user/"+str(os.getuid())
     start = [interpreter(),"-I",str(program),*profile.part] if profile.part else [str(program)]
     if shared:
         # The account's own bus, as in Hybrid: a browser that can't reach the saved keys would lose its sign-ins.
-        start = [interpreter(),"-I","-B",str(HERE/"naut.py"),str(HERE/"host/apps/shared_apps.naut"),"stay",shared.folder,*shared.argv]
+        start = [interpreter(),"-I","-B",str(HERE/"naut.py"),str(HERE/"host/apps/shared_apps.napp"),"stay",shared.folder,*shared.argv]
     if os.getenv("PACIFIC_NATIVE_SEAT")=="1":
         socket = user_runtime+"/bus" if shared or profile.bus else os.environ["XDG_RUNTIME_DIR"]+"/panel-bus"
         args = [trusted("/usr/bin/env"), "DBUS_SESSION_BUS_ADDRESS=unix:path="+socket,
@@ -226,7 +226,7 @@ def command(identifier, program, runtime, home, shared=None, boxed=None):
         if shared:
             env.update(shared_apps.surroundings(home))
         return args, env
-    parent = [interpreter(),"-I",str(HERE/"naut.py"),str(HERE/"host/apps/x11_app.naut"),str(HERE/"labwc"),title(profile),*args]
+    parent = [interpreter(),"-I",str(HERE/"naut.py"),str(HERE/"host/apps/x11_app.napp"),str(HERE/"labwc"),title(profile),*args]
     env = dict(PATH="/usr/bin",HOME=str(home),USER=user,LOGNAME=user,LANG="C.UTF-8",
                XDG_RUNTIME_DIR=str(runtime), XDG_SESSION_TYPE="wayland",
                XDG_CURRENT_DESKTOP="PacificException", WLR_BACKENDS="wayland",
@@ -382,7 +382,7 @@ class Controller:
         return self.handlers(self.find(name), prefer)
 
     def catalogue(self,*query):
-        args = [interpreter(),"-I","-B",str(HERE/"naut.py"),str(HERE/"host/apps/shared_apps.naut"),*query]
+        args = [interpreter(),"-I","-B",str(HERE/"naut.py"),str(HERE/"host/apps/shared_apps.napp"),*query]
         env = {k:os.environ[k] for k in ("LANG","XDG_RUNTIME_DIR","XDG_DATA_DIRS") if k in os.environ}
         if Path(shared_apps.SHELL).exists():
             trusted(shared_apps.SHELL+"/pacificshell/apps.py",False)

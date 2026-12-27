@@ -140,7 +140,7 @@ class Exceptions(unittest.TestCase):
             spawn.return_value.poll.return_value=None
             self.assertEqual(self.ask("open steam")[0],"started")
             args = spawn.call_args.args[0]
-            self.assertEqual(args[1:5],["-I",str(service.HERE/"naut.py"), str(service.HERE/"host/apps/x11_app.naut"),str(service.HERE/"labwc")])
+            self.assertEqual(args[1:5],["-I",str(service.HERE/"naut.py"), str(service.HERE/"host/apps/x11_app.napp"),str(service.HERE/"labwc")])
             self.assertEqual(args[-2:],["--","/usr/bin/steam"])
             self.assertNotIn("shell",spawn.call_args.kwargs)
             env = spawn.call_args.kwargs["env"]
@@ -167,7 +167,7 @@ class Exceptions(unittest.TestCase):
             spawn.return_value.poll.return_value=spawn.return_value.returncode=1
             self.assertIsNone(self.controller.handle(b"timeout",lambda:False))
             self.assertEqual(spawn.call_count,2)
-            self.assertIn(str(service.HERE/"host/apps/x11_app.naut"),spawn.call_args.args[0])
+            self.assertIn(str(service.HERE/"host/apps/x11_app.napp"),spawn.call_args.args[0])
             self.assertTrue(self.controller.handle(b"timeout",lambda:False).startswith("refresh"))
             self.assertEqual((spawn.call_count,self.controller.children),(2,{}))
 

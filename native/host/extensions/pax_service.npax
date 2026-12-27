@@ -25,7 +25,7 @@ from host.extensions.pax_store import Store
 from host.core.safety import audit
 
 HERE = Path(__file__).resolve().parents[2]
-INTERFACE = 1                           # the same number is in pax_client.naut, which must not be imported here
+INTERFACE = 1                           # the same number is in pax_client.npax, which must not be imported here
 CRASHES, WITHIN, TRIAL = 3, 600, 60
 DELAYS = (2, 10)
 MESSAGE, PAGE, PAGE_TIME = 16384, 4*1024*1024, 15

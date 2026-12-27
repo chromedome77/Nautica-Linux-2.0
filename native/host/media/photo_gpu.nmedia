@@ -1,9 +1,9 @@
 """Preview's graphics card helper, and the door between it and the photo.
 
-    photo_gpu.naut                starts the helper, gives up the card's devices, and becomes photo_engine.naut
-    photo_gpu.naut serve FD       is the helper: it gets pixels and tables of numbers over a socket, and never sees a file
+    photo_gpu.nmedia                starts the helper, gives up the card's devices, and becomes photo_engine.nmedia
+    photo_gpu.nmedia serve FD       is the helper: it gets pixels and tables of numbers over a socket, and never sees a file
 
-Both run in the sealed namespace that photo_service.naut makes. Landlock keeps the devices away from everything that decodes a photo.
+Both run in the sealed namespace that photo_service.nmedia makes. Landlock keeps the devices away from everything that decodes a photo.
 """
 import ctypes as c
 import json
@@ -188,7 +188,7 @@ def main():
     theirs.close()
     give_up_devices()
     os.set_inheritable(ours.fileno(),True)
-    os.execv("/usr/bin/python3",["/usr/bin/python3","-I","-B",str(HERE/"photo_engine.naut"),"--card",str(ours.fileno())])
+    os.execv("/usr/bin/python3",["/usr/bin/python3","-I","-B",str(HERE/"photo_engine.nmedia"),"--card",str(ours.fileno())])
 
 
 # ---------------------------------------------------------------- the engine's end of the line

@@ -36,11 +36,11 @@ DAY = 86400
 A_DAY = 2                       # tries
 OFTEN = 3                       # times that a fault has to come before it counts
 FILES, LINES = 6, 250
-GUARDED = frozenset("""access.py safety.naut isolation.naut broker.py naut.py restrict.naut session.naut lock_service.naut firewall_service.naut ufw_model.py pacific-firewall
+GUARDED = frozenset("""access.py safety.ncore isolation.ncore broker.py naut.py restrict.ncore session.ndesk lock_service.ndesk firewall_service.nnet ufw_model.py pacific-firewall
     dns_shield.py user_accounts.py app_management.py
-    pax_box.naut pax_format.naut pax_service.naut settings_channel.naut app_service.naut windows_service.naut toolchain.naut terminal_service.naut
+    pax_box.npax pax_format.npax pax_service.npax settings_channel.ncore app_service.napp windows_service.napp toolchain.napp terminal_service.napp
     PKGBUILD build.sh Info.plist""".split())
-ALLOWED = re.compile(r"native/(?:host/[a-z]+/[a-z_]+\.(?:naut|py)|start\.py|(?:Swift|Kit)/(?:[A-Za-z0-9_]+/){0,3}[A-Za-z0-9_]+\.(?:swift|c|h)|tests/[A-Za-z0-9_]+\.(?:py|swift|c))")
+ALLOWED = re.compile(r"native/(?:host/[a-z]+/[a-z_]+\.(?:n[a-z]+|py)|start\.py|(?:Swift|Kit)/(?:[A-Za-z0-9_]+/){0,3}[A-Za-z0-9_]+\.(?:swift|c|h)|tests/[A-Za-z0-9_]+\.(?:py|swift|c))")
 CRITICAL = ("session_failed", "display_revert_failed", "preferences_failed")
 PATCH = {"type": "object", "additionalProperties": False, "required": ["fixed", "title", "explanation", "severity"], "properties": {
     "fixed": {"type": "boolean"}, "title": {"type": "string"}, "explanation": {"type": "string"},

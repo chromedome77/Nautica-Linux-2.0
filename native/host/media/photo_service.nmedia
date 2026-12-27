@@ -1,6 +1,6 @@
 """Preview's host side: which photo is open, what is kept of it, and every file that is written.
 
-The pixels are made by photo_engine.naut, sealed off with one photo and one folder for its answers. The desktop asks with row
+The pixels are made by photo_engine.nmedia, sealed off with one photo and one folder for its answers. The desktop asks with row
 numbers of the last list, never with a path. Photos come from the account's Pictures folder. The original of a photo that
 Save replaces is kept first, in the same place as Pacific Shell does, so both know each other's edits.
 """
@@ -248,7 +248,7 @@ def card(here):
     from host.media.photo_gpu import landlock
     if not landlock():
         return []
-    args = ["--ro-bind", str(here/"photo_gpu.naut"), "/engine/photo_gpu.py", "--ro-bind", str(library), "/engine/libpacific-photo.so"]
+    args = ["--ro-bind", str(here/"photo_gpu.nmedia"), "/engine/photo_gpu.py", "--ro-bind", str(library), "/engine/libpacific-photo.so"]
     for place in system:
         args += ["--ro-bind", str(place), str(place)]
     for node in nodes:
@@ -265,7 +265,7 @@ class Engine:
             [executable(REGISTRY["bwrap"]), "--unshare-user", "--unshare-net", "--unshare-pid", "--unshare-ipc", "--unshare-uts",
              "--disable-userns", "--die-with-parent", "--new-session", "--clearenv", "--setenv", "PATH", "/usr/bin", "--cap-drop", "ALL",
              "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib", "/lib64",
-             "--ro-bind", str(here/"photo_engine.naut"), "/engine/photo_engine.py", "--ro-bind", str(here/"camera_files.naut"), "/engine/camera_files.py",
+             "--ro-bind", str(here/"photo_engine.nmedia"), "/engine/photo_engine.py", "--ro-bind", str(here/"camera_files.nmedia"), "/engine/camera_files.py",
              "--ro-bind", str(photo), self.inside, "--bind", str(out), "/out", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", *fast,
              "--", "/usr/bin/python3", "-I", "-B", "/engine/photo_gpu.py" if fast else "/engine/photo_engine.py"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin"})

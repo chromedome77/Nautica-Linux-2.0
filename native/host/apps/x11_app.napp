@@ -1,7 +1,7 @@
 #!/usr/lib/pacific-native/naut.py
 """Runs one app that needs X11, with an X server of its own and no window around it.
 
-    x11_app.naut CONFIG TITLE PROGRAM [ARGUMENT…]
+    x11_app.napp CONFIG TITLE PROGRAM [ARGUMENT…]
 
 xwayland-satellite shows each of the app's windows as an ordinary window of the desktop. Each app has its own, so no app
 can read the keys or the picture of another one, as between Wayland apps. Where it is missing or doesn't start, labwc with

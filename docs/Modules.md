@@ -26,21 +26,21 @@ PacificNativeKit draws nothing and knows no services, so tests run it directly. 
 
 From the lowest to the highest. A module loads only from its own layer or a lower one (checked). An import inside a function may point upwards, when two services need each other.
 
-1. **core**: safety, isolation, the list of programs, text and settings
-2. **files**: other folders, documents, transfers, the file panel
-3. **network**: Wi-Fi, firewall, DNS, traffic, mail, GitHub, weather
-4. **media**: sound, camera, photos, recordings
-5. **system**: hardware, displays, processes, accounts, updates
-6. **ai**: assistant, knowledge, reports, security review
-7. **desktop**: session, windows, lock, clipboard
-8. **apps**: own, shared, Windows and isolated apps, Terminal
-9. **extensions**: `.pax`
+1. **core** `.ncore`: safety, isolation, the list of programs, text and settings
+2. **files** `.nfiles`: other folders, documents, transfers, the file panel
+3. **network** `.nnet`: Wi-Fi, firewall, DNS, traffic, mail, GitHub, weather
+4. **media** `.nmedia`: sound, camera, photos, recordings
+5. **system** `.nsys`: hardware, displays, processes, accounts, updates
+6. **ai** `.nai`: assistant, knowledge, reports, security review
+7. **desktop** `.ndesk`: session, windows, lock, clipboard
+8. **apps** `.napp`: own, shared, Windows and isolated apps, Terminal
+9. **extensions** `.npax`: `.pax`
 
 `start.py` and `broker.py` stay outside, they are what gets started. `native/generators` makes pictures and sounds during the build.
 
-## The ending `.naut`
+## Endings and interpreter
 
-The system's modules are `.naut` files. The language is Python. [naut.py](../native/naut.py) is their interpreter: `import naut` lets a program load them, `naut.py FILE.naut` starts one. The ending counts only inside `host/`.
+The name of a module says its layer. The language is Python in all of them. [naut.py](../native/naut.py) is their interpreter: `import naut` lets a program load them, `naut.py FILE` starts one. An ending counts only in its own folder (checked), so `find -name '*.nnet'` lists all of the network and nothing else. A new layer needs one entry in `ENDINGS`, at its place in the order.
 
 * `start.py`, `broker.py` and `naut.py` are what Python itself starts, so they keep `.py`. So do the tests and the build tools.
 * Modules that a sealed box gets as a single file (decoders, `restrict`, the photo engine) use nothing of ours, and plain Python runs them there.

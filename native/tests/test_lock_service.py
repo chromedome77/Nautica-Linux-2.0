@@ -91,7 +91,7 @@ class Lock(unittest.TestCase):
         from host.desktop import session, front_service
         made = ET.parse(session.seat_settings(self.run)/"rc.xml")
         starts = made.findall(".//action[@name='Execute']")
-        self.assertEqual(starts[0].get("command"), f"/usr/bin/python3 -I {HERE}/naut.py {HERE}/host/desktop/lock_service.naut lock")
+        self.assertEqual(starts[0].get("command"), f"/usr/bin/python3 -I {HERE}/naut.py {HERE}/host/desktop/lock_service.ndesk lock")
         self.assertEqual(len(starts), 1+len(front_service.KEYS)+len(front_service.OTHERS))
         shared = ET.parse(HERE/"labwc/rc.xml")
         self.assertEqual(len(made.findall(".//keybind")), len(shared.findall(".//keybind"))+1+len(front_service.KEYS))

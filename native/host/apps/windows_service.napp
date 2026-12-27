@@ -1,7 +1,7 @@
 #!/usr/lib/pacific-native/naut.py
 """Windows apps for Pacific-Native. Wine runs them, each in a sealed Windows folder of its own.
 
-    windows_service.naut run ID NUMBER|setup    is what x11_app.naut starts for one app, outside the sandbox
+    windows_service.napp run ID NUMBER|setup    is what x11_app.napp starts for one app, outside the sandbox
 
 A Windows app sees its own Windows folder and one folder for files, ~/Windows Files/NAME, as drive D. It has no home folder, no
 session bus, no other app and no connection to this computer's own services. Internet and sound are choices of the person.
@@ -223,7 +223,7 @@ def sandbox(etc, folder, exchange, *, internet=False, sound=False, x11=None, ren
             "--new-session", "--cap-drop", "ALL", "--clearenv", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib", "/lib64",
             "--symlink", "usr/bin", "/bin", "--symlink", "usr/bin", "/sbin", "--proc", "/proc", "--dev", "/dev",
             "--size", str(2*1024**3), "--tmpfs", "/tmp", "--perms", "0700", "--dir", "/run/windows", "--perms", "0700", "--dir", HOME,
-            "--ro-bind", str(HERE/"host/apps/windows_inside.naut"), "/run/inside.py", "--hostname", "windows", "--chdir", HOME]
+            "--ro-bind", str(HERE/"host/apps/windows_inside.napp"), "/run/inside.py", "--hostname", "windows", "--chdir", HOME]
     for name in names():
         args += ["--ro-bind", str(etc/name), "/etc/"+name]
     for name in ("fonts", "ld.so.cache", "localtime", "alsa", *(("resolv.conf", "ssl", "ca-certificates", "nsswitch.conf", "gai.conf", "services") if internet else ())):
@@ -533,8 +533,8 @@ class Controller:
                "WLR_BACKENDS": "wayland", "WLR_WL_OUTPUTS": "1", "WAYLAND_DISPLAY": display(), "WLR_XWAYLAND": "/usr/bin/Xwayland",
                "XCURSOR_THEME": "Pacific", "XCURSOR_SIZE": "24"}
         try:
-            child = subprocess.Popen(["/usr/bin/python3", "-I", str(HERE/"naut.py"), str(HERE/"host/apps/x11_app.naut"), str(HERE/"labwc-windows"), "Windows · "+app.name,
-                                      "/usr/bin/python3", "-I", str(HERE/"naut.py"), str(HERE/"host/apps/windows_service.naut"), "run", app.id, what], cwd="/", env=env,
+            child = subprocess.Popen(["/usr/bin/python3", "-I", str(HERE/"naut.py"), str(HERE/"host/apps/x11_app.napp"), str(HERE/"labwc-windows"), "Windows · "+app.name,
+                                      "/usr/bin/python3", "-I", str(HERE/"naut.py"), str(HERE/"host/apps/windows_service.napp"), "run", app.id, what], cwd="/", env=env,
                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         except BaseException:
             folder.cleanup()

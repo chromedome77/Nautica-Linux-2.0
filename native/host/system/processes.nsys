@@ -1,4 +1,4 @@
-"""Activity Monitor samples. Reads only; process_control.naut is the one part that acts on a process.
+"""Activity Monitor samples. Reads only; process_control.nsys is the one part that acts on a process.
 
 The words that a process was started with can hold secrets. Only the name of its script or module crosses into the session. The inspector gets the program's file, folder and open files of one process that the person chose.
 """

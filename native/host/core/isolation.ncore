@@ -57,7 +57,7 @@ def namespace(env, socket_path, *, guest):
         for name in ("passwd","group"):
             command+=["--ro-bind",str(directory/("guest."+name)),"/etc/"+name]
         command += ["--disable-userns", "--ro-bind", str(HERE/"guest.conf"), "/etc/guest.conf",
-                    "--ro-bind", str(HERE/"host/core/restrict.naut"), "/etc/restrict.py"]
+                    "--ro-bind", str(HERE/"host/core/restrict.ncore"), "/etc/restrict.py"]
     # Neither environment discovers handlers, XDG autostarts or activatable apps.
     for path in ("applications", "dbus-1/services", "dbus-1/system-services"):
         command += ["--tmpfs", "/usr/share/"+path]

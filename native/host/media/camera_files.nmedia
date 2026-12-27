@@ -1,7 +1,7 @@
 """Read-only camera discovery, photo dates and non-destructive downloads.
 
 The engine of Hybrid's Image Capture, without its toolkit. Nothing here writes to a card,
-and nothing here decodes a picture: headers are read with struct, pixels in camera_decoder.naut."""
+and nothing here decodes a picture: headers are read with struct, pixels in camera_decoder.nmedia."""
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
