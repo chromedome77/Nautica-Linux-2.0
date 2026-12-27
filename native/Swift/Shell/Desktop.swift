@@ -213,7 +213,10 @@ func drawOverlay() {
     if current=="date" || current=="controls" { controlPanel(current); return }
     if calculatorOverlay(current) || captureOverlay(current) || cameraOverlay(current) || previewOverlay(current) || iconOverlay(current) || activityOverlay(current) || windowMenu(current) {return}
     if current=="alertSounds" {alertSoundMenu();return}
-    if let items=stickyMenu(current) {drawMenu(current,items);return}
+    if let items=stickyMenu(current) {
+        drawMenu(current,items,paper:items.first?.swatch==nil ? nil:stickies[page]?.note.color.paper)
+        return
+    }
     if let items=wifiRowMenu() {drawMenu(current,items,minimum:190);return}
     if let items=windowlessMenu(current) {drawMenu(current,items,minimum:200);return}
     var rows:[String]

@@ -7,7 +7,8 @@ sys.path.insert(0,sys.argv[1])
 from pacificpilot.native import NativeSandbox
 
 out=Path(sys.argv[3]);out.mkdir(exist_ok=True)
-settings={"loginApps":"settings","dock_hide":1,"titleBarTheme":"GrayAcrylic","frame.GrayAcrylic.color":"Ocean","reduceMotion":1}
+settings={"loginApps":"settings","dock_hide":1,"titleBarTheme":"GrayAcrylic","frame.GrayAcrylic.color":"Ocean","reduceMotion":1,
+          "openOutside":""}  # Exercise the built-in TextEdit association for HTML.
 
 
 def check(desk):

@@ -7,6 +7,16 @@ from host.files import svg_guard as guard
 from host.ai import ai_files
 
 class StaticSVG(unittest.TestCase):
+    def test_only_standalone_svg_is_rasterized(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder=Path(d)
+            page=folder/"Chart.HTM"
+            for header in ("<!DOCTYPE html>","<!-- export -->\n<html>","\ufeff<title>Chart</title>"):
+                page.write_text(header+'<body><svg><text>Chart</text></svg></body>')
+                self.assertEqual(guard.preview(page,folder,"text/html"),page)
+            page.write_text("<!-- <html> -->\n<svg><script/></svg>")
+            with self.assertRaises(ValueError):guard.preview(page,folder,"text/html")
+
     def test_static_and_preview(self):
         data=(ROOT/"icons/github.svg").read_bytes()
         self.assertIn(b"url(#g)",guard.static(data))

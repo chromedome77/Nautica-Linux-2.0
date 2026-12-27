@@ -534,6 +534,13 @@ let desktopMenuLayout=MenuLayout(screen:menuScreen,x:171,y:201,width:206,
     heights:[22,22,22,11,22,22,11,22,22,22,11,22,11,22,22])
 precondition(desktopMenuLayout.frame==Box(171,201,206,296))
 precondition(desktopMenuLayout.rows[0]==Box(177,206,194,22))
+let paletteMenu=MenuLayout(screen:menuScreen,x:100,y:100,width:253,heights:[38,38,38,38,38,38,11,22],swatches:6)
+precondition(paletteMenu.frame.h==81 && paletteMenu.rows[6].y==143 && paletteMenu.rows[7].y==154)
+precondition(paletteMenu.rows[0].x==106 && paletteMenu.rows[5].right==347)
+for i in 1...5 {
+    let cell=paletteMenu.rows[i],before=paletteMenu.rows[i-1]
+    precondition(cell.y==105 && before.right==cell.x && !before.has(cell.x,cell.cy) && cell.has(cell.x,cell.cy))
+}
 let finderMenuLayout=MenuLayout(screen:menuScreen,x:1279,y:710,width:201,
     heights:[22,11,22,22,11,22,22,11,22,22,22,11,22])
 precondition(finderMenuLayout.frame==Box(1075,464,201,252))
@@ -677,6 +684,8 @@ precondition(storage.tracks()==["Track.wav"] && storage.load("Music/Track.wav")=
 print("Audio track listing and text isolation passed.")
 
 var note=StickyNote(id:"1a",now:1000)
+precondition(note.translucent)
+note.translucent=false
 note.text="Héllo 👩‍💻\n-\tMilk";note.styles=Array(repeating:0,count:note.text.count)
 for i in 0..<5 {note.styles[i]=9}
 note.color = .pink;note.frame=Box(-40,50,300,120);note.floating=true;note.size=16

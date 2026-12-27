@@ -439,7 +439,7 @@ class Controller:
         fd, info = place.file(relative)
         os.close(fd)
         if info.st_uid!=os.getuid() or info.st_mode & 0o111 or path.suffix.lower() not in (
-                ".png",".jpg",".jpeg",".webp",".gif",".pdf",".md",".txt",".json",".csv"):
+                ".png",".jpg",".jpeg",".webp",".gif",".pdf",".md",".txt",".json",".csv",".htm",".html"):
             raise ValueError
         return self.open_outside(path, document=True)
 
@@ -481,7 +481,7 @@ class Controller:
         if not kind or kind in PROGRAMS:
             return "program" if kind else "unopened"
         if document and kind not in ("image/png","image/jpeg","image/gif","image/webp","application/pdf",
-                                     "text/plain","text/markdown","text/csv","application/json"):
+                                     "text/plain","text/markdown","text/csv","application/json","text/html"):
             return "badlink"
         try:
             choices = self.handlers(path)
@@ -563,6 +563,18 @@ class Controller:
         else:
             args,stamp=self.spec(key,item)
         mode=self.grants.mode(key,stamp)
+        name=item.name
+        # A legacy Web symlink can't run by itself. A per-user Pacific wrapper
+        # also loses the engine's sandbox flags when mounted as /application.
+        if mode=="isolated" and isinstance(target,Path) and target.suffix.lower() in (".html",".htm"):
+            program=Path(args[0])
+            legacy=item.launcher=="wslg-web" and program==self.home/".local/bin/wslg-web" and program.is_symlink()
+            if item.launcher=="org.pacific.WebBrowser" and program==self.home/".local/bin/pacific-browser":
+                args=(PROFILES["browser"].program,)
+            # 3.0-6.1 discards software frames. The isolated guest has no GPU.
+            if legacy or (args[0] in app_sandbox.PACIFIC_BROWSER and
+                          (not os.access(args[0],os.X_OK) or Path("/var/lib/pacman/local/pacific-browser-3.0-6.1").is_dir())):
+                args,name=(trusted("/usr/bin/chromium"),),"Chromium"
         if approved is not None:
             if (key,stamp)!=approved or mode!="isolated":
                 raise PermissionError
@@ -581,7 +593,7 @@ class Controller:
                 selected=shared_apps.Shared(item.launcher,item.name,(*args,str(target)),item.folder)
                 commandline,env=command(key,args[0],runtime,self.home,selected)
             else:
-                commandline,env=app_sandbox.prepare(self.home,key,item.name,args,mode,runtime,display(),target)
+                commandline,env=app_sandbox.prepare(self.home,key,name,args,mode,runtime,display(),target)
             self.files[self.spawn(commandline,env,runtime)]=folder
         except BaseException:
             folder.cleanup()

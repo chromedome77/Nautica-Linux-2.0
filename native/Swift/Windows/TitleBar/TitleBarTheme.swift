@@ -93,7 +93,7 @@ struct WindowHeader {
     var title:String
     var tools:[TitleTool]=[]
     var action:(String,()->Void)?
-    func draw(_ frame:Box,_ theme:TitleBarTheme,id:String?,close:(()->Void)?=nil,tiled:Bool=false,active:Bool=true) {
+    func draw(_ frame:Box,_ theme:TitleBarTheme,id:String?,close:(()->Void)?=nil,tiled:Bool=false,active:Bool=true,rim:Color?=nil) {
         let search=id=="settings" ? nil:id.flatMap(titleSearchField).flatMap{field in id==page && focusField==field ? field:nil}
         let reserve=search==nil ? 0:min(218,max(85,frame.w-155))
         var tools=orderedTools(self.tools,id).filter{search==nil || $0.symbol != "pk-search"}
@@ -106,12 +106,12 @@ struct WindowHeader {
             let all=(tools,bar),tool=tools.remove(at:i)
             bar=layout()
             let from=bar.title.x+gpu.measure(title,12,face:.bold)+12
-            if bar.tools.count==tools.count,let box=DiminutiveTitleBar.centered(frame,captionWidth(tool.caption),21,cy:bar.title.cy,from:from,to:bar.title.right-6) {
+            if bar.tools.count==tools.count,let box=DiminutiveTitleBar.centered(frame,captionWidth(tool.caption),captionHeight,cy:bar.title.cy,from:from,to:bar.title.right-6) {
                 middle=(tool,box)
             } else {(tools,bar)=all}
         }
         let m=frameAppearance.material,contrast=on("contrast")
-        gpu.titleMaterial(frame,tiled ? 0:DiminutiveTitleBar.corner,theme)
+        gpu.titleMaterial(frame,tiled ? 0:DiminutiveTitleBar.corner,theme,rim:rim)
         let actions:[FrameAction?]=id.map{windowControlsFor($0,option:terminal_modifiers()&2 != 0)} ?? [.close,nil,nil]
         let focus=id==page && overlay.isEmpty && !asking ? focusedControl:nil
         let label=titleMarks(theme,bar,windowControls,active,actions,focus){i in

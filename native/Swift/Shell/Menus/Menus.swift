@@ -7,9 +7,10 @@ struct MenuItem {
         self.children=children;self.action=action
     }
     var preview:((Box)->Void)?
+    var swatch:Int?
     static let divider=MenuItem("-",enabled:false)
     static let tags=MenuItem("",enabled:false)
-    var height:Int {preview != nil ? 44:title=="-" ? MenuLayout.separator:title.isEmpty ? MenuLayout.tags:MenuLayout.row}
+    var height:Int {swatch != nil ? 38:preview != nil ? 44:title=="-" ? MenuLayout.separator:title.isEmpty ? MenuLayout.tags:MenuLayout.row}
 }
 var currentMenuName:String {currentMenu}
 private var currentMenu="", rootItems=[MenuItem](), activeRow = -1, childRow = -1
@@ -34,6 +35,9 @@ func menuKey(_ key:Int32)->Bool {
     let children=rootItems.indices.contains(activeRow) ? rootItems[activeRow].children:[]
     let nested=childRow>=0 && !children.isEmpty
     switch key {
+    case let arrow where (arrow==0xff51 || arrow==0xff53) && !nested && rootItems.first?.swatch != nil:
+        let count=rootItems.prefix{$0.swatch != nil}.count
+        if activeRow<count {activeRow=MenuLayout.next(activeRow,by:key==0xff51 ? -1:1,enabled:Array(repeating:true,count:count))}
     case 0xff1b,0xff51:
         if nested {childRow = -1} else if key==0xff1b {overlay="";resetMenu();dirty();return true}
     case 0xff52,0xff54:
@@ -55,26 +59,33 @@ func windowBox(_ id:String)->Box? {
     if isFull(id) {return showingOverview ? full:id==fullPage ? full.offset(0,barDrop):nil}
     return tiledFrame(id) ?? frames[id]
 }
-func menuMaterial(_ b:Box,_ radius:Int,child:Bool=false)->MenuColors {
+func menuMaterial(_ b:Box,_ radius:Int,child:Bool=false,paper:Int?=nil)->MenuColors {
     let covered=child || shownStack.contains { id in
         guard let box=windowBox(id)?.intersection(b) else {return false}
         return box.w>0 && box.h>0
     } || (dockBox.intersection(b).w>0 && dockBox.intersection(b).h>0)
     let palette=MenuColors(dark:dark,accent:tint,overWindow:covered,opaque:on("reduceTransparency"),contrast:on("contrast"))
     gpu.rect(Box(b.x-32,b.y-30,b.w+64,b.h+64),0,radius,dark ? 0.26:0.14,-3)
+    if let paper {
+        let surface=blend(dark ? 0x101217:0xffffff,paper,dark ? 0.10:0.33)
+        gpu.acrylic(b,radius,surface,on("contrast") ? 0.90:0.82)
+        gpu.outline(b,radius,palette.text,on("contrast") ? 0.64:0.20)
+        return palette
+    }
     if let theme=titleTheme {gpu.titleMaterial(b,radius,theme,panel:true);return palette}
     if palette.useWallpaper {gpu.frost(b,radius)}
     gpu.paint(b,palette.background,radius)
     gpu.outline(b,radius,colors.menuline.rgb,on("contrast") ? 0.52:colors.menuline.opacity)
     return palette
 }
-func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175) {
+func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175,paper:Int?=nil) {
     if currentMenu != name {resetMenu();currentMenu=name}
     rootItems=entries
     let screen=Box(4,Metric.barHeight,width-8,max(1,height-Metric.barHeight-4))
     func panel(_ items:[MenuItem],at y:Int,parent:Box?=nil) {
         let nested=parent != nil
-        var w=nested ? 148:minimum
+        let swatches=items.prefix{$0.swatch != nil}.count
+        var w=max(nested ? 148:minimum,swatches*38+2*MenuLayout.inset)
         for item in items {
             let suffix=item.children.isEmpty ? item.hint.isEmpty ? 0:gpu.measure(item.hint,13)+22:22
             w=max(w,MenuLayout.label+gpu.measure(item.title,13)+suffix+MenuLayout.trailing+(item.preview==nil ? 0:72))
@@ -93,7 +104,7 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175) {
             }
         }
         func layout()->MenuLayout {
-            MenuLayout(screen:screen,x:x,y:y,width:min(362,w),heights:heights,parent:parent,scroll:nested ? 0:menuScroll)
+            MenuLayout(screen:screen,x:x,y:y,width:min(362,w),heights:heights,parent:parent,scroll:nested ? 0:menuScroll,swatches:swatches)
         }
         var plan=layout()
         if !nested {
@@ -104,7 +115,7 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175) {
                 menuScroll=min(plan.overflow,max(menuScroll,0));plan=layout()
             }
         }
-        let b=plan.frame, palette=menuMaterial(b,6,child:nested)
+        let b=plan.frame, palette=menuMaterial(b,paper==nil ? 6:11,child:nested,paper:paper)
         if !nested && !usingKeys,let hover=plan.rows.firstIndex(where:{$0.has(pointerX,pointerY)}) {
             activeRow=hover;childRow = -1
         }
@@ -114,6 +125,19 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175) {
             for (i,entry) in items.enumerated() {
                 let box=plan.rows[i]
                 if box.intersection(content).h==0 {continue}
+                if let rgb=entry.swatch {
+                    let over=button(box){invoke(entry)}
+                    let circle=Box(box.cx-13,box.cy-13,26,26)
+                    gpu.rect(circle,rgb,13)
+                    gpu.outline(circle,13,0,on("contrast") ? 0.5:0.18)
+                    if entry.checked {
+                        let x=Double(box.cx),y=Double(box.cy),ink=MenuColors.luminance(rgb)>0.18 ? 0:0xffffff
+                        gpu.stroke(x-5,y,x-1,y+4,2,ink)
+                        gpu.stroke(x-1,y+4,x+6,y-4,2,ink)
+                    }
+                    if usingKeys ? activeRow==i:over {gpu.outline(circle.inset(-3),16,palette.highlight)}
+                    continue
+                }
                 if entry.title=="-" {
                     gpu.rect(Box(b.x+14,box.cy,b.w-28,1),palette.text,0,on("contrast") ? 0.33:0.14)
                     continue

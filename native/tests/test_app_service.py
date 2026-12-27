@@ -102,6 +102,36 @@ class Exceptions(unittest.TestCase):
             with self.assertRaises(ValueError):c.target("image/svg+xml",path)
             spawn.assert_called_once()
 
+    def test_html_legacy_web_and_selection_isolation(self):
+        import json,socket
+        c=self.controller
+        program=self.root/".local/bin/wslg-web"
+        program.parent.mkdir(parents=True)
+        program.symlink_to("/usr/bin/true")
+        item=dict(id="wslg-web",name="Web",argv=[str(program)],folder=str(self.root))
+        page=self.root/".local/share/pacific-native/Documents/Local #1.HTML"
+        page.parent.mkdir(parents=True)
+        page.write_text("<!DOCTYPE html><svg><text>One</text></svg>")
+        with patch.object(c,"catalogue",return_value=item),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
+            c.target("text/html",c.find("Documents/"+page.name))
+            folder=spawn.call_args.args[2]
+            plan=json.loads((folder/"plan.json").read_text())
+            self.assertEqual(plan["args"],["/usr/bin/chromium","/home/app/Selected/"+page.name])
+            self.assertIsNone(plan["store"])
+            self.assertFalse(plan["network"])
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.bind(str(folder/"wayland-0"))
+                cmd=service.app_sandbox.command(folder,plan,"wayland-0","")
+                fd=int(cmd[cmd.index("--ro-bind-fd")+1])
+                self.addCleanup(os.close,fd)
+                self.assertEqual(cmd[cmd.index("/home/app")-1],"--tmpfs")
+                self.assertEqual(os.fstat(fd).st_ino,page.stat().st_ino)
+                self.assertEqual(cmd[cmd.index("--ro-bind-fd")+2],cmd[-1])
+                self.assertNotIn(str(page.parent),cmd)
+                page.rename(page.with_suffix(".bak"))
+                page.touch()
+                with self.assertRaises(PermissionError):service.app_sandbox.command(folder,plan,"wayland-0","")
+
     def test_user_bundle_without_access_to_other_apps(self):
         bundle=self.root/"Applications/Example.app"
         program=bundle/"Contents/MacOS/Manager"

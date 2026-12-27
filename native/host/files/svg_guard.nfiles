@@ -65,8 +65,15 @@ def preview(path,folder,kind):
         info=os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1:raise PermissionError
         start=os.read(fd,8192)
-        if path.suffix.lower() not in (".svg",".svgz") and not kind.startswith("image/svg") and not re.search(br"<(?:\w+:)?svg\b",start.replace(b"\0",b""),re.I):
-            return path
+        if path.suffix.lower() not in (".svg",".svgz") and not kind.startswith("image/svg"):
+            prefix=start.replace(b"\0",b"")
+            svg=re.search(br"<(?:\w+:)?svg\b",prefix,re.I)
+            if not svg:return path
+            # An embedded diagram does not make the whole web page an SVG.
+            if path.suffix.lower() in (".html",".htm") and re.match(
+                    br"\s*(?:<!--.*?-->\s*)*<(?:!doctype\s+html|html|head|body|meta|title|style|div|main|p)\b",
+                    prefix[:svg.start()].removeprefix(b"\xef\xbb\xbf"),re.I|re.S):
+                return path
         if info.st_size>LIMIT:raise ValueError
         data=start+os.read(fd,LIMIT+1)
     finally:os.close(fd)

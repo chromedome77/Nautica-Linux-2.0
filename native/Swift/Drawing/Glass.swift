@@ -9,10 +9,13 @@ final class GlassTexture {
     private var program:GLuint=0, normal:GLuint=0, framebuffer:GLuint=0
     private var source:GLint=0, crop:GLint=0, blur:GLint=0
     private var textures=[GLuint](repeating:0,count:5)
+    private var scene:GLuint=0
 
     func prepare(_ main:GLuint) {
         normal=main
         glUniform1i(glGetUniformLocation(main,"glass"),3)
+        glUniform1i(glGetUniformLocation(main,"scene"),4)
+        glGenTextures(1,&scene)
         glUniform1i(glGetUniformLocation(main,"acrylic"),15)
         glGenTextures(2,&passes)
         program=glCreateProgram()
@@ -77,6 +80,27 @@ final class GlassTexture {
         blur=glGetUniformLocation(program,"soften")
         glGenFramebuffers(1,&framebuffer)
         glGenTextures(5,&textures)
+    }
+
+    /// Copy just the panel and its blur margin after the windows below it have
+    /// drawn. Unit 4 is scratch space between wallpaper updates. No CPU readback.
+    func capture(_ rect:V,_ width:Int,_ height:Int,_ scale:Int,_ margin:Int)->V? {
+        let x=max(0,Int(rect.x)-margin),y=max(0,Int(rect.y)-margin)
+        let w=min(width,Int(ceilf(rect.x+rect.z))+margin)-x
+        let h=min(height,Int(ceilf(rect.y+rect.w))+margin)-y
+        guard w>0,h>0 else {return nil}
+        let target=GLenum(GL_TEXTURE_2D)
+        glActiveTexture(GLenum(GL_TEXTURE4))
+        defer {glActiveTexture(GLenum(GL_TEXTURE0))}
+        glBindTexture(target,scene)
+        glTexParameteri(target,GLenum(GL_TEXTURE_MIN_FILTER),GL_LINEAR_MIPMAP_LINEAR)
+        glTexParameteri(target,GLenum(GL_TEXTURE_MAG_FILTER),GL_LINEAR)
+        glTexParameteri(target,GLenum(GL_TEXTURE_WRAP_S),GL_CLAMP_TO_EDGE)
+        glTexParameteri(target,GLenum(GL_TEXTURE_WRAP_T),GL_CLAMP_TO_EDGE)
+        glCopyTexImage2D(target,0,GLenum(GL_RGB),Int32(x*scale),Int32((height-y-h)*scale),Int32(w*scale),Int32(h*scale),0)
+        glGenerateMipmap(target)
+        guard glGetError()==GL_NO_ERROR else {return nil}
+        return V(rect.x-Float(x),Float(y+h)-rect.y,rect.z,-rect.w)/V(Float(w),Float(h),Float(w),Float(h))
     }
 
     // Blur only the wallpaper. Two quarter-resolution passes are reused across windows and frames.

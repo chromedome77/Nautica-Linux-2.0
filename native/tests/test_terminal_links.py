@@ -47,6 +47,15 @@ class Links(unittest.TestCase):
         self.assertEqual(self.controller.link(self.desktop.as_uri()),"linked\tgroup:Desktop")
         self.spawn.assert_not_called()
 
+    def test_project_html_reaches_registered_browser(self):
+        page=self.file.with_name("Page #1.HTM")
+        page.write_text("<!doctype html><title>Local</title>")
+        with patch.object(self.controller,"handlers",return_value=[dict(file="web.desktop",chosen=True)]):
+            self.assertEqual(self.controller.link(page.as_uri()),"refresh")
+        self.spawn.assert_called_once_with("web.desktop",page)
+        page.chmod(0o700)
+        with self.assertRaises(ValueError):self.controller.link(page.as_uri())
+
     def test_denials(self):
         (self.desktop/"hidden.png").symlink_to(self.file)
         (self.file.parent/"alias.png").symlink_to(self.file)

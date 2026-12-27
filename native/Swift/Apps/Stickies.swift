@@ -91,11 +91,14 @@ final class Sticky {
         if note.collapsed {b.h=compactFrames ? 36:StickyNote.strip}
         b=DesktopLayout.constrained(b,to:work)
         frames[id]=b
-        let active=page==id && outsideFront==nil,alpha:Float=note.translucent ? 0.5:1,color=note.color
-        defer {if active && overlay != "quick" {activeWindowStroke(b,compactFrames ? DiminutiveTitleBar.corner:0)}}
+        let active=page==id && outsideFront==nil,color=note.color
+        let opacity:Float=note.translucent ? (on("contrast") ? 0.71:0.57):1
+        let corner=compactFrames ? DiminutiveTitleBar.corner:0
+        titleShadow(b,corner,active:active)
+        gpu.acrylic(b,corner,color.paper,opacity)
+        button(b){focusField=""}
+        defer {if active && overlay != "quick" {activeWindowStroke(b,corner)}}
         if let theme=titleTheme {
-            titleShadow(b,DiminutiveTitleBar.corner,active:active)
-            button(b){focusField=""}
             button(b.child(0,0,b.w,DiminutiveTitleBar.height)){[self] in
                 let now=frame_time()
                 if now-lastStrip<doubleClickTime {lastStrip=0;collapse();return}
@@ -104,7 +107,6 @@ final class Sticky {
             let area=DiminutiveTitleBar.content(b)
             if !note.collapsed {
                 gpu.clipped(area) {
-                    gpu.rect(area,color.paper,0,alpha)
                     editor.area=body(b)
                     button(area){[self] in
                         if editor.lift(id) {return}
@@ -113,16 +115,15 @@ final class Sticky {
                     editor.drawText(focused:active,ink:0,selected:0,mark:Color(0,0.2))
                 }
             }
-            windowHeader(id).draw(b,theme,id:id,active:active)
+            let lightInk=MenuColors.luminance(frameAppearance.material.text)>0.5
+            let rim=lightInk ? Color(blend(0x101016,color.strip,0.19),0.95):Color(color.strip,0.55)
+            windowHeader(id).draw(b,theme,id:id,active:active,rim:rim)
             grips(id,b,note.collapsed ? [.left,.right]:.all)
             return
         }
-        gpu.rect(Box(b.x-32,b.y-29,b.w+64,b.h+64),0,1,(active ? 0.36:0.22)*alpha,-3)
         let strip=b.child(0,0,b.w,StickyNote.strip)
-        button(b){focusField=""}
         gpu.clipped(b) {
-            gpu.rect(b.child(0,strip.h,b.w,b.h-strip.h),color.paper,0,alpha)
-            gpu.rect(strip,color.strip,0,alpha)
+            gpu.rect(strip,color.strip,0,on("reduceTransparency") ? 1:opacity)
             if !note.collapsed {
                 editor.area=body(b)
                 button(b.child(0,strip.h,b.w,b.h-strip.h)) { [self] in
@@ -306,8 +307,10 @@ private func stamp(_ seconds:Int)->String {
 func stickyMenu(_ name:String)->[MenuItem]? {
     guard let s=stickies[page] else {return nil}
     let id=page
-    let colors=StickyColor.allCases.enumerated().map { i,color in
-        MenuItem(color.title,"⌘\(i+1)",checked:s.note.color==color){s.note.color=color;s.save()}
+    let colors=StickyColor.allCases.map { color in
+        var item=MenuItem(color.title,checked:s.note.color==color){s.note.color=color;s.save()}
+        item.swatch=color.strip
+        return item
     }
     let looks=[MenuItem("Float on Top",checked:s.note.floating){s.note.floating.toggle();s.save();focus(id)},
                MenuItem("Translucent",checked:s.note.translucent){s.note.translucent.toggle();s.save()}]
@@ -339,7 +342,7 @@ func stickyMenu(_ name:String)->[MenuItem]? {
         return rows
     case "sticky":
         let edit=s.note.collapsed ? []:commandMenu("contextEdit",["Cut","Copy","Paste","Paste and Match Style"])+[symbolsItem,.divider]
-        return edit+[MenuItem("Color",children:colors)]+looks+[.divider,new,delete,.divider,
+        return colors+[.divider]+edit+looks+[.divider,new,delete,.divider,
             MenuItem("Created "+stamp(s.note.made),enabled:false),MenuItem("Modified "+stamp(s.note.changed),enabled:false)]
     default:return nil
     }

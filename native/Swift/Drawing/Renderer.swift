@@ -30,7 +30,7 @@ flat out vec4 tile;
 void main() {
     vec2 p=vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vec2 pos=bounds.xy+p*bounds.zw;
-    if (style.y!=-2. && style.y!=9. && style.y!=12. && (style.y<15. || style.y>17.) && style.w!=0.) {
+    if (style.y!=-2. && style.y!=9. && style.y!=12. && style.y!=19. && (style.y<15. || style.y>17.) && style.w!=0.) {
         pos=bounds.xy+0.5*bounds.zw+mat2(style.z,style.w,-style.w,style.z)*((p-0.5)*bounds.zw);
     }
     vec2 xy=pos/screen;
@@ -56,7 +56,7 @@ flat in vec4 tile;
 uniform sampler2D atlas;
 uniform sampler2D wallpaper;
 uniform sampler2D previews;
-uniform sampler2D glass, acrylic;
+uniform sampler2D glass, acrylic, scene;
 uniform sampler2D quickImage;
 uniform sampler2D localImages;
 uniform sampler2D photos;
@@ -133,6 +133,16 @@ void main() {
         return;
     }
     if (spec.w==14.) c.rgb=mix(texture(acrylic,uv).rgb,ink.rgb,stops.x);
+    if (spec.w==19.) {
+        // Filter at the blur scale. The captured pixels already include display tint.
+        vec2 d=exp2(stops.y)/vec2(textureSize(scene,0));
+        vec3 blurred=vec3(0.);
+        for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) {
+            float weight=(x==0?.5:.25)*(y==0?.5:.25);
+            blurred+=weight*textureLod(scene,uv+d*vec2(x,y),stops.y).rgb;
+        }
+        c.rgb=mix(blurred/max(displayTint,vec3(.001)),ink.rgb,stops.x);
+    }
     if (spec.w==12. || spec.w==13.) {
         // Draw the rim over the clipped client. Its cutout shares the client's logical bounds.
         float scale=spec.z>0. ? spec.z/\(DiminutiveTitleBar.corner). : 1.;
@@ -223,7 +233,7 @@ func compile(_ code: String,_ kind: Int32) -> GLuint {
     return id
 }
 
-// All rectangles, icons and cached glyphs share one instanced draw per changed frame.
+// Rectangles, icons and cached glyphs share an instanced draw until a live backdrop needs the pixels below it.
 final class Renderer {
     private let target=GLenum(GL_TEXTURE_2D)
     var clip=Box(0,0,100000,100000)
@@ -710,16 +720,18 @@ final class Renderer {
         }
         for i in 0...1 {paint(b.inset(i),-max(1,radius-i),1)}
     }
-    func titleMaterial(_ b:Box,_ radius:Int,_ theme:TitleBarTheme,panel:Bool=false,dock:DockLook?=nil) {
+    func titleMaterial(_ b:Box,_ radius:Int,_ theme:TitleBarTheme,panel:Bool=false,dock:DockLook?=nil,rim:Color?=nil) {
         let contrast=on("contrast")
         let neutralPanel=panel && dock==nil && (theme.acrylicColor != nil || theme.id=="Graphite" && !dark)
         let panelTheme=neutralPanel && theme.acrylicColor != TitleBarTheme.neutralAcrylic.acrylicColor ? TitleBarTheme.grayAcrylic:theme
         let palette = !panel || dock == .match ? frameAppearance.material:panelTheme.material(dark:dark)
-        let (bg,ready)=frameBackground(palette)
+        let (bg,ready)=rim.map{($0,false)} ?? frameBackground(palette)
         let v=b.vector/V(Float(width),Float(height),Float(width),Float(height))
         let kind:Float=panel ? (ready ? 14:0):(ready ? 12:13)
         let foreground:Float=kind==12 ? (MenuColors.luminance(palette.text)>0.5 ? 1:-1):0
-        stream.append(Quad(rect:b.vector,tint:tone(bg.rgb),uv:v,params:V(Float(radius),kind,bg.opacity,foreground),clip:clip.vector))
+        var fill=tone(bg.rgb)
+        fill.w=rim?.opacity ?? 1
+        stream.append(Quad(rect:b.vector,tint:fill,uv:v,params:V(Float(radius),kind,bg.opacity,foreground),clip:clip.vector))
         if radius>0 && (theme.rimmed || contrast) {
             outline(b,radius,0,contrast ? 1:0.24)
             outline(b.inset(1),radius-1,0xffffff,contrast ? 1:dark ? 0.15:0.55)
@@ -731,6 +743,12 @@ final class Renderer {
     func frost(_ b:Box,_ radius:Int) {
         if on("reduceTransparency") {rect(b,panel,radius);return}
         rect(b,0xffffff,radius,1,4,b.vector/V(Float(width),Float(height),Float(width),Float(height)))
+    }
+    func acrylic(_ box:Box,_ radius:Int,_ rgb:Int,_ opacity:Float) {
+        guard !on("reduceTransparency"),opacity<1 else {rect(box,rgb,radius);return}
+        let blur=max(12,frameAppearance.blur)
+        let style=V(Float(radius),19,opacity,log2f(Float(blur*scale)))
+        stream.append(Quad(rect:box.vector,tint:tone(rgb),uv:.zero,params:style,clip:clip.vector))
     }
     func desktopPicture(_ index:Int,_ box:Box,_ radius:Int) {
         if index==wallpaperID && index>=0 {rect(box,0xffffff,radius,1,2,visibleUV)}
@@ -1073,8 +1091,22 @@ final class Renderer {
         glUniform2f(screen,Float(w),Float(h))
         let t=displayAdjustments()
         glUniform3f(displayUniform,t.0,t.1,t.2)
-        stream.withUnsafeBytes { glBufferData(GLenum(GL_ARRAY_BUFFER),$0.count,$0.baseAddress,GLenum(GL_STREAM_DRAW)) }
-        glDrawArraysInstanced(GLenum(GL_TRIANGLE_STRIP),0,4,GLsizei(stream.count))
+        var first=0
+        func submit(_ end:Int) {
+            guard end>first else {return}
+            stream[first..<end].withUnsafeBytes {glBufferData(GLenum(GL_ARRAY_BUFFER),$0.count,$0.baseAddress,GLenum(GL_STREAM_DRAW))}
+            glDrawArraysInstanced(GLenum(GL_TRIANGLE_STRIP),0,4,GLsizei(end-first))
+            first=end
+        }
+        for i in stream.indices where stream[i].params.y==19 {
+            submit(i)
+            let q=stream[i]
+            var style=q.params
+            let uv=glass.capture(q.rect,w,h,scale,Int(ceilf(3*exp2f(style.w)/Float(scale))))
+            if uv==nil {style=V(style.x,0,0,0)}
+            stream[i]=Quad(rect:q.rect,tint:q.tint,uv:uv ?? .zero,params:style,clip:q.clip)
+        }
+        submit(stream.count)
         stream.removeAll(keepingCapacity:true)
         readCapture()
         present()

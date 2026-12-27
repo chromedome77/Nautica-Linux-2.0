@@ -18,30 +18,32 @@ def check(desk,mode):
         return sum(b>170 and g<145 and r<60 for r,g,b in image.crop(area).get_flattened_data())
     compact=mode!="standard"
     before=shot("idle")
-    band=(300,85,1000,130)          # the title bar beside the search field
+    middle=560 if compact else 672
+    band=(middle-50,85,middle+50,130)
+    def pill(image):
+        mask=Image.new("L",(100,45))
+        mask.putdata([int(max(rgb)<12) for rgb in image.crop(band).get_flattened_data()])
+        return mask.getbbox()
     if mode=="hidden":
-        assert blue(before,band)<20
+        assert not pill(before)
         return
-    def button(image):
-        mask=Image.new("L",(band[2]-band[0],band[3]-band[1]))
-        mask.putdata([int(b>170 and g<145 and r<60) for r,g,b in image.crop(band).get_flattened_data()])
-        left,top,right,bottom=mask.getbbox()
-        assert right-left>120 and bottom-top==(21 if compact else 26),(mode,mask.getbbox())
-        assert all(not mask.getpixel((i,j)) for i in (left,right-1) for j in (top,bottom-1))
-        return band[0]+left,band[1]+top,band[0]+right,band[1]+bottom
-    place=button(before)
+    left,top,right,bottom=pill(before)
+    assert 68<=right-left<=78 and 17<=bottom-top<=19,(mode,pill(before))
+    place=(band[0]+left,band[1]+top,band[0]+right,band[1]+bottom)
     x,y=(place[0]+place[2])//2,(place[1]+place[3])//2
-    middle=560 if compact else 672          # of the window, or of the page beside the sidebar that reaches to the top
-    assert abs(x-middle)<=2,(mode,"not in the middle",place)
+    assert abs(x-middle)<=2 and abs(y-(100 if compact else 111))<=1,(mode,place)
+    text=[j for j in range(y-7,y+8) for i in range(x-28,x+28) if min(before.getpixel((i,j)))>175]
+    assert len(text)>80 and abs((min(text)+max(text))/2-y)<=1,(mode,text)
+    assert all(max(before.getpixel((i,j)))>12 for i in (place[0],place[2]-1) for j in (place[1],place[3]-1))
     desk("move",x=x,y=y)
     hover=shot("hover")
-    assert button(hover)==place and before.crop(place).tobytes()!=hover.crop(place).tobytes()
+    assert 25<max(hover.getpixel((x-31,y)))<50
     desk("move",x=783,y=281)
     assert shot("away").crop(place).tobytes()==before.crop(place).tobytes()
     desk("click",x=215,y=491 if compact else 512)
-    assert blue(shot("appearance"),band)<20
+    assert not pill(shot("appearance"))
     desk("click",x=215,y=238 if compact else 261)
-    assert blue(shot("wifi"),band)>250
+    assert pill(shot("wifi"))==pill(before)
     desk("click",x=x,y=y)
     setup=shot("setup")
     # With no provider, the setup sheet opens on the first of three steps.

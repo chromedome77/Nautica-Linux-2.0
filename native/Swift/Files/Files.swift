@@ -14,7 +14,7 @@ func openForeign(_ key:String) {applicationRequest("file",String(key.dropFirst(6
 
 /// Endings of files that Native could show, but that the person always wants in another app.
 var outsideEndings:Set<String> {
-    get {Set((prefs["openOutside"] ?? "").split(separator:"|").map(String.init))}
+    get {prefs["openOutside"].map{Set($0.split(separator:"|").map(String.init))} ?? DefaultApp.endings("browser")}
     set {prefs["openOutside"]=newValue.sorted().joined(separator:"|")}
 }
 func ending(_ key:String)->String {

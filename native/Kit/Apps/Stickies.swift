@@ -16,7 +16,7 @@ public struct StickyNote:Equatable {
     public let id:String
     public var text="",styles=[UInt8](),size=12,color=StickyColor.yellow
     public var frame=Box(60,100,240,200)
-    public var collapsed=false,floating=false,translucent=false
+    public var collapsed=false,floating=false,translucent=true
     public var made=0,changed=0
     public var key:String {"note."+id}
 
