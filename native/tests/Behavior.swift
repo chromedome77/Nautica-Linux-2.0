@@ -330,8 +330,17 @@ for work in [Box(0,30,720,337),Box(0,30,720,390),Box(12,45,850,495),Box(0,30,128
     precondition(panel.row(4).bottom<panel.more.y && panel.more.cy==panel.report.cy)
     precondition(panel.more.right<panel.report.x && panel.report.right<panel.bounds.right)
     precondition(panel.report.bottom+10<panel.footerY && panel.footerY+8<panel.bounds.bottom)
-    let report=ReportLayout(DesktopLayout.window("report",in:work))
-    precondition(report.header.bottom==report.content.y && report.content.bottom==report.footer.y)
+    let frame=DesktopLayout.window("report",in:work)
+    for compact in [true,false] {
+        let panel=compact ? DiminutiveTitleBar.content(frame):frame
+        let report=ReportLayout(panel,compact:compact)
+        let first=report.node(0,offset:0)
+        if compact {precondition(first.cy==report.header.cy && first.y>panel.y)}
+        else {precondition(first.y>DesktopLayout.lightTarget(DesktopLayout.light(frame,"report",0)).bottom)}
+        precondition(report.tree.bottom==panel.bottom-9 && report.tree.right<report.header.x)
+        precondition(report.node(1,offset:ReportLayout.rowHeight)==first)
+        precondition(report.header.bottom==report.content.y && report.content.bottom==report.footer.y)
+    }
     let settings=SettingsLayout(work)
     let search=settings.categorySearch
     precondition(search.x-work.x==9 && search.w==205 && search.right==settings.list.right-9 && search.bottom<settings.list.y)
