@@ -14,33 +14,33 @@ def check(desk,mode):
         desk("look",path=str(path),cursor=False)
         with Image.open(path) as image:
             return image.convert("RGB")
-    def blue(image,area=(815,91,972,125)):
+    def blue(image,area):
         return sum(b>170 and g<145 and r<60 for r,g,b in image.crop(area).get_flattened_data())
     compact=mode!="standard"
-    x,y=(842,100) if compact else (946,111)
-    target=(750,118,843,142) if compact else (815,99,915,123)
     before=shot("idle")
+    band=(300,85,1000,130)          # the title bar beside the search field
     if mode=="hidden":
-        assert blue(before)<20
+        assert blue(before,band)<20
         return
-    def circle(image):
-        diameter=22 if compact else 28
-        mask=Image.new("L",(40,30))
-        mask.putdata([int(b>170 and g<145 and r<60) for r,g,b in image.crop((x-20,y-15,x+20,y+15)).get_flattened_data()])
+    def button(image):
+        mask=Image.new("L",(band[2]-band[0],band[3]-band[1]))
+        mask.putdata([int(b>170 and g<145 and r<60) for r,g,b in image.crop(band).get_flattened_data()])
         left,top,right,bottom=mask.getbbox()
-        assert right-left==bottom-top==diameter,(mode,mask.getbbox())
+        assert right-left>120 and bottom-top==(21 if compact else 26),(mode,mask.getbbox())
         assert all(not mask.getpixel((i,j)) for i in (left,right-1) for j in (top,bottom-1))
-    circle(before)
+        return band[0]+left,band[1]+top,band[0]+right,band[1]+bottom
+    place=button(before)
+    x,y=(place[0]+place[2])//2,(place[1]+place[3])//2
+    assert abs(x-560)<=2,(mode,"not in the middle",place)       # the window is in the middle of the display
     desk("move",x=x,y=y)
     hover=shot("hover")
-    circle(hover)
-    assert before.crop(target).tobytes()!=hover.crop(target).tobytes()
+    assert button(hover)==place and before.crop(place).tobytes()!=hover.crop(place).tobytes()
     desk("move",x=783,y=281)
-    assert shot("away").crop(target).tobytes()==before.crop(target).tobytes()
+    assert shot("away").crop(place).tobytes()==before.crop(place).tobytes()
     desk("click",x=215,y=491 if compact else 512)
-    assert blue(shot("appearance"))<20
+    assert blue(shot("appearance"),band)<20
     desk("click",x=215,y=238 if compact else 261)
-    assert blue(shot("wifi"))>250
+    assert blue(shot("wifi"),band)>250
     desk("click",x=x,y=y)
     setup=shot("setup")
     # With no provider, the setup sheet opens on the first of three steps.

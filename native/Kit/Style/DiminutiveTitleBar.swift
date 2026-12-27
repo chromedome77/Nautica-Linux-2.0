@@ -34,6 +34,11 @@ public struct DiminutiveTitleBar {
         let inset=tiled ? 0:rim
         return b.child(inset,height,max(0,b.w-2*inset),max(0,b.h-height-inset))
     }
+    /// A button in the middle of the frame. It moves aside for the title and the tools, and is nil where it doesn't fit between them.
+    public static func centered(_ frame:Box,_ width:Int,_ height:Int,cy:Int,from:Int,to:Int)->Box? {
+        guard width>0,to-from>=width else {return nil}
+        return Box(min(to-width,max(from,frame.cx-width/2)),cy-height/2,width,height)
+    }
     private static let pitch=30
     static func leading(_ i:Int,_ b:Box)->Box {b.child(6+22*i,3,22,25)}
     static func trailing(_ i:Int,_ b:Box,pill:Int)->Box {b.child(b.w-8-(pill>0 ? pill+5:0)-pitch*(i+1),3,pitch,25)}

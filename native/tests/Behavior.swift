@@ -1407,6 +1407,15 @@ do {
             if width>=600 && (label ?? 0)<150 {precondition(bar.tools.count==8)}
         }
     }
+    // The words in the middle of a title bar: exactly in the middle when there is room, never over the title or the tools.
+    for width in 200...1100 {
+        let b=Box(-13,25,width,300),bar=DiminutiveTitleBar(b,threeControls:true,tools:4)
+        let from=bar.title.x+90,to=bar.title.right-6
+        guard let middle=DiminutiveTitleBar.centered(b,160,21,cy:bar.title.cy,from:from,to:to) else {precondition(to-from<160);continue}
+        precondition(middle.w==160 && middle.x>=from && middle.right<=to && middle.y>b.y && middle.bottom<b.y+DiminutiveTitleBar.height)
+        if width>=620 {precondition(abs(middle.cx-b.cx)<=1)}
+    }
+    precondition(DiminutiveTitleBar.centered(Box(0,0,900,300),0,21,cy:15,from:0,to:900)==nil)
     let entries=["Search","Share","Back","Forward"]
     var order=TitleToolOrder(entries,saved:"!Share|Back|Missing|Back")
     precondition(order.visible==["Back","Search","Forward"])

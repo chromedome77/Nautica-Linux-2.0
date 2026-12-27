@@ -118,7 +118,15 @@ var paneAskTool:TitleTool? {
     // The label also identifies saved title bar order and visibility.
     var tool=TitleTool("pk-ring-info","Ask AI"){_ in askAI(question)}
     tool.paint=drawPaneAI
+    tool.caption="Chat with NauticaOS"
     return tool
+}
+func captionWidth(_ caption:String)->Int {gpu.measure(caption,12,face:.semibold)+26}
+/// A tool with its words, in the blue of the round AI button.
+func captionButton(_ b:Box,_ tool:TitleTool,_ alpha:Float) {
+    let over=button(b.inset(-3)){tool.run(b)}
+    gpu.rect(b,over ? 0x005bbf:0x0867d9,b.h/2,alpha)
+    gpu.text(tool.caption,b.cx,b.cy,12,0xffffff,center:true,alpha:alpha,face:.semibold)
 }
 func drawPaneAI(_ hit:Box,_ over:Bool,_ alpha:Float) {
     let radius=compactFrames ? 11:14

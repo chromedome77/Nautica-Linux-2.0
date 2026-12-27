@@ -3,6 +3,8 @@ import PacificNativeKit
 struct TitleTool {
     let symbol:String,label:String,enabled:Bool,selected:Bool,run:(Box)->Void
     var paint:((Box,Bool,Float)->Void)?
+    /// Where there is room, the tool is a button with these words in the middle of the bar.
+    var caption=""
     init(_ symbol:String,_ label:String="",enabled:Bool=true,selected:Bool=false,_ run:@escaping (Box)->Void) {
         self.symbol=symbol;self.label=label;self.enabled=enabled;self.selected=selected;self.run=run
     }
