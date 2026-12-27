@@ -82,7 +82,9 @@ class Installation:
         self.backup=root/"nautica-dns.backup"
 
     def current(self):
-        if not os.path.lexists(self.drop):return "off"
+        if not os.path.lexists(self.drop):
+            if os.path.lexists(self.backup):raise ValueError
+            return "off"
         if self.drop.is_symlink():raise ValueError
         data=self.drop.read_text()
         header,_,_=data.partition("\n")
@@ -94,10 +96,13 @@ class Installation:
     def restore(self,saved):
         if saved["file"] is not None:atomic(self.resolv,base64.b64decode(saved["file"]),saved["mode"])
         self.drop.unlink(missing_ok=True)
-        run("nmcli","general","reload")
+        try:run("nmcli","general","reload")
+        finally:self.restore_unit(saved)
+        self.backup.unlink()
+
+    def restore_unit(self,saved):
         if not saved["enabled"]:run("systemctl","disable",UNIT)
         run("systemctl","restart" if saved["active"] else "stop",UNIT)
-        self.backup.unlink()
 
     def change(self,provider,identifier,expected):
         old=self.current()
@@ -179,6 +184,9 @@ class Controller:
 if __name__=="__main__":
     if os.geteuid()!=0 or Path(__file__)!=HELPER or len(sys.argv)!=4:sys.exit(1)
     try:
+        import grp,pwd
+        user=pwd.getpwuid(int(os.environ["SUDO_UID"]))
+        if grp.getgrnam("wheel").gr_gid not in os.getgrouplist(user.pw_name,user.pw_gid):sys.exit(1)
         with open("/run/pacific-native-dns.lock","a") as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
             Installation().change(*sys.argv[1:])

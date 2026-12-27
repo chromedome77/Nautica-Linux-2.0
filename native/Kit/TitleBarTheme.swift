@@ -86,10 +86,30 @@ public struct TitleBarTheme {
         }
         return catalog.first{$0.id==id}
     }
+    // Reuse the picker’s light/dark pair while preserving each style’s own geometry and material.
+    public static func styled(_ id:String?,color:String?)->Self? {
+        if id==neutralAcrylic.id {return resolve(id,acrylicColor:color)}
+        guard let base=resolve(id),let color,color != "Neutral",
+              let choice=resolve(neutralAcrylic.id,acrylicColor:color),choice.acrylicColor != "Neutral" else {return resolve(id)}
+        func material(_ base:Material,_ chosen:Material)->Material {
+            let opacity=choice.customTint==nil ? base.tint.opacity:1
+            return Material(tint:Color(chosen.tint.rgb,opacity),fallback:chosen.fallback,text:chosen.text,tools:chosen.tools,fill:chosen.fill,symbol:chosen.symbol)
+        }
+        return Self(id:base.id,name:base.name,light:material(base.light,choice.light),dark:material(base.dark,choice.dark),
+                    primary:base.primary,sigma:base.sigma,saturation:base.saturation,preferred:base.preferred,
+                    controlScale:base.controlScale,rimmed:base.rimmed,acrylicColor:choice.acrylicColor)
+    }
     public var customTint:String? {acrylicColor?.first=="#" ? acrylicColor:nil}
     public func material(dark:Bool)->Material {dark ? self.dark:light}
     public func frame(dark:Bool,contrast:Bool,controls:WindowControls)->String {
         // Custom colors reuse the shipped controls with the contrasting foreground.
+        if id != Self.neutralAcrylic.id && acrylicColor != nil {
+            let m=material(dark:dark)
+            let bright=MenuColors.luminance(m.text)>0.5
+            let base=Self.catalog.first{$0.id==id}!
+            let matching=MenuColors.luminance(base.material(dark:bright).text)>0.5
+            return (matching==bright ? base:Self.grayAcrylic).frame(dark:bright,contrast:contrast,controls:controls)
+        }
         if customTint != nil {return Self.grayAcrylic.frame(dark:light.text != 0,contrast:contrast,controls:controls)}
         let variant=acrylicColor.map{$0+"Acrylic"} ?? id
         return "PacificNative"+variant+controls.rawValue+(dark ? "Dark":"Light")+(contrast ? "Contrast":"")

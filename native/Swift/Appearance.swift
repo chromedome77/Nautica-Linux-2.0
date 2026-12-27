@@ -7,29 +7,46 @@ func frameAdjustment(_ key:String)->Int {
     return value
 }
 func chooseTitleTheme(_ id:String?) {
-    titleTheme=TitleBarTheme.resolve(id,acrylicColor:prefs["frame.GrayAcrylic.color"])
+    titleTheme=TitleBarTheme.styled(id,color:prefs["frame."+(id ?? "Standard")+".color"])
     windowControls=WindowControls(rawValue:prefs[setting("controls")] ?? "") ?? titleTheme?.preferred ?? .monochrome
     if titleTheme==nil {leaveTitleControls()}
 }
-private func selectAcrylic(_ theme:TitleBarTheme) {
-    prefs[setting("color")]=theme.acrylicColor==TitleBarTheme.neutralAcrylic.acrylicColor ? nil:theme.acrylicColor
-    titleTheme=theme
+func selectFrameColor(_ color:String?) {
+    prefs[setting("color")]=color=="Neutral" ? nil:color
+    titleTheme=TitleBarTheme.styled(titleTheme?.id,color:color)
+}
+var framePalette:TitleBarTheme? {
+    if let theme=titleTheme {return theme}
+    guard let value=prefs["frame.Standard.color"] else {return nil}
+    return TitleBarTheme.resolve("GrayAcrylic",acrylicColor:value)
+}
+func frameOverride()->String? {
+    guard let palette=framePalette else {return nil}
+    if titleTheme?.id==TitleBarTheme.neutralAcrylic.id {return palette.customTint}
+    guard palette.acrylicColor != nil else {return nil}
+    let rgb=palette.material(dark:dark).fallback
+    return "#"+String(String(0x1000000|rgb,radix:16,uppercase:true).suffix(6))
+}
+/// Standard windows have integrated toolbars and their own backgrounds. Keep the controls readable.
+func standardFrame(_ b:Box,_ radius:Int) {
+    guard !compactFrames,let color=framePalette?.material(dark:dark).fallback else {return}
+    if !on("contrast") {
+        gpu.clipped(b.child(0,0,b.w,Metric.titleHeight)){gpu.rect(b,color,radius,dark ? 0.15:0.2)}
+    }
+    for i in 0...1 {gpu.outline(b.inset(i),max(1,radius-i),color)}
 }
 func themeOptions()->[PrefRow] {
-    guard let theme=titleTheme else {return []}
+    let color=framePalette?.acrylicColor ?? "Neutral"
+    let picker=resettable(frameColors(color),color != "Neutral"){selectFrameColor(nil)}
+    guard let theme=titleTheme else {return [picker]}
     let controls=segmented("Window controls",WindowControls.allCases.map{$0.rawValue},windowControls == .color ? 1:0){index in
         windowControls=WindowControls.allCases[index]
         prefs[setting("controls")]=windowControls.rawValue
     }
-    var rows=[resettable(controls,windowControls != theme.preferred){
+    var rows=[picker,resettable(controls,windowControls != theme.preferred){
         prefs[setting("controls")]=nil
         windowControls=theme.preferred
     }]
-    if let color=theme.acrylicColor {
-        rows.insert(resettable(frameColors(color),color != TitleBarTheme.neutralAcrylic.acrylicColor){
-            selectAcrylic(.neutralAcrylic)
-        },at:0)
-    }
     func adjust(_ name:String,_ label:String,_ base:Int,_ unit:String) {
         let limits=ranges[name]!
         let low=name=="transparency" ? max(0,base+limits.lowerBound):base+limits.lowerBound
@@ -61,7 +78,7 @@ private func frameColors(_ selected:String)->PrefRow {
         for (i,theme) in choices.enumerated() {
             let cell=Box(start+i*pitch,r.cy-19,pitch,38)
             let swatch=cell.inset(6),m=theme.material(dark:dark)
-            let hover=button(cell){selectAcrylic(theme)}
+            let hover=button(cell){selectFrameColor(theme.acrylicColor)}
             if hover,let color=theme.acrylicColor {label=color}
             if theme.acrylicColor==selected {gpu.rect(swatch.inset(-4),0x087aff,9)}
             else if hover {gpu.rect(swatch.inset(-4),ink,9,0.18)}
@@ -112,7 +129,7 @@ private func themePreview(_ scene:Box) {
             gpu.titleMaterial(b,corner,theme)
             _=titleMarks(theme,bar,windowControls,viewer,[.close,.minimize,.enter])
         } else {
-            gpu.paint(b,colors.bar,corner)
+            gpu.paint(b,colors.bar,corner);standardFrame(b,corner)
             for i in 0..<3 {gpu.light(i,viewer ? "on":dark ? "dark":"light",b.x+17+20*i,b.y+15,12)}
         }
         let color=theme?.material(dark:dark).text ?? ink

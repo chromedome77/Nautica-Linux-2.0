@@ -163,7 +163,7 @@ class Controller:
         override = self.rules.with_name("themerc-override")
         palette = b""
         if color:
-            if not name.startswith(b"PacificNativeGrayAcrylic"):
+            if not re.fullmatch(THEME,name) or not re.fullmatch(rb"#[A-F0-9]{6}",color):
                 return
             ink = b"#ffffff" if b"Dark" in name else b"#000000"
             border = ink if name.endswith(b"Contrast") else color

@@ -33,11 +33,11 @@ def canonical(data):
 
 
 def convert(data, compress=False):
-    command=media_service.decoder()
-    if compress:
-        command=command[:-3]+["-c:a","libopus","-b:a","96k","-f","ogg","pipe:1"]
-    command[command.index("-i") : command.index("-i")] = ["-f","wav"] if compress else []
-    command[-1:-1]=["-t","300.01"]
+    command=media_service.decoder(pipe=True)+["-nostdin","-threads","2"]
+    if compress:command+=["-f","wav"]
+    command+=["-i","pipe:0","-map","0:a:0","-vn","-sn","-dn","-ar","48000","-ac","2","-t","300.01"]
+    command+=["-c:a","libopus","-b:a","96k","-f","ogg"] if compress else ["-f","s16le"]
+    command.append("pipe:1")
     result=subprocess.run(command,input=data,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
                           env={"PATH":"/usr/bin"},timeout=12,check=True)
     if not 0 < len(result.stdout) <= LIMIT:

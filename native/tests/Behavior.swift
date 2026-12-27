@@ -1655,3 +1655,23 @@ do {
     }
     precondition(NativeVolume.media("Film.webm") && NativeVolume.media("Music.M4A") && !NativeVolume.media("Not a track.txt"))
 }
+
+do {
+    for base in TitleBarTheme.catalog {
+        for color in ["Lagoon","Rose","#102030","#FEDCBA"] {
+            let colored=TitleBarTheme.styled(base.id,color:color)!
+            precondition(colored.id==base.id && colored.acrylicColor==color)
+            precondition(colored.controlScale==base.controlScale && colored.rimmed==base.rimmed)
+            precondition(colored.sigma==base.sigma && colored.preferred==base.preferred)
+            for dark in [false,true] {
+                let picked=TitleBarTheme.resolve("GrayAcrylic",acrylicColor:color)!
+                precondition(colored.material(dark:dark).fallback==picked.material(dark:dark).fallback)
+                let name=colored.frame(dark:dark,contrast:true,controls:.monochrome)
+                precondition(TitleBarTheme.variants.contains{theme in [true,false].contains{theme.frame(dark:$0,contrast:true,controls:.monochrome)==name}})
+            }
+        }
+        precondition(TitleBarTheme.styled(base.id,color:nil)!.light.fallback==base.light.fallback)
+        precondition(TitleBarTheme.styled(base.id,color:"bad")!.light.fallback==base.light.fallback)
+    }
+    precondition(TitleBarTheme.styled("Standard",color:"Iris")==nil)
+}

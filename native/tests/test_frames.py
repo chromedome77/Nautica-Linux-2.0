@@ -66,8 +66,14 @@ class Frames(TestCase):
                     override=rc.with_name("themerc-override")
                     for invalid in (b"#12345",b"#AB1234\n",b"red",b"../path"):
                         send(b"frame PacificNativeGrayAcrylicMonochromeDark "+invalid+b" 460;")
-                    send(b"frame PacificNativeLight #123456 460;")
+                    send(b"frame PacificNativeUnknownLight #123456 460;")
                     self.assertFalse(override.exists())
+                    for style in (b"",b"ClassicColor",b"GraphiteMonochrome",b"CrystalColor",b"SolidColor",b"MinimalMonochrome"):
+                        send(b"frame PacificNative"+style+b"Light #DDF5F1 460;")
+                        self.assertIn(b"window.active.title.bg.color: #DDF5F1",override.read_bytes())
+                        self.assertIn(b"window.inactive.label.text.color: #000000",override.read_bytes())
+                        send(b"frame PacificNative"+style+b"Light 460;")
+                        self.assertFalse(override.exists())
                     for rgb in (b"#234567",b"#123456"):
                         send(b"frame PacificNativeGrayAcrylicMonochromeDark "+rgb+b" 460;")
                         self.assertIn(b"window.active.title.bg.color: "+rgb,override.read_bytes())

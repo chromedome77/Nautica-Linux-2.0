@@ -71,6 +71,7 @@ func drawWindow(_ id:String) {
     } else {
         gpu.clipped(b) {
             drawClient(id,b,radius)
+            if id != "preview" && !isFull(id) {standardFrame(b,radius)}
             if id != "preview" && (!isFull(id) || barDrop>0) {lights(id,b)}
             if editors[id]?.modified==true {gpu.rect(b.child(15,14,4,4),0x6c1617,2)}
         }

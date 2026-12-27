@@ -16,15 +16,14 @@ private func pick(_ color:Int,level:Int?=nil) {
 func frameColorWell(_ cell:Box,_ custom:Bool) {
     let box=Box(cell.cx-12,cell.cy-12,24,24)
     let over=button(cell){
-        guard let m=titleTheme?.material(dark:dark) else {return}
-        barTint=false;pick(m.tint.rgb)
+        barTint=false;pick(framePalette?.material(dark:dark).tint.rgb ?? colors.bar.rgb)
         popup("frameColor")
     }
     if custom || over {gpu.outline(box.inset(-3),15,custom ? tint:muted)}
     for (i,offset) in [(0,-9),(6,-6),(9,0),(6,6),(0,9),(-6,6),(-9,0),(-6,-6)].enumerated() {
         gpu.rect(Box(box.cx+offset.0-4,box.cy+offset.1-4,8,8),swatches[i],4)
     }
-    let center=custom ? titleTheme!.material(dark:dark).fallback:colors.field.rgb
+    let center=custom ? (framePalette?.material(dark:dark).fallback ?? colors.field.rgb):colors.field.rgb
     gpu.rect(box.inset(4),center,8)
     symbol("plus",box.cx,box.cy,12,MenuColors.luminance(center)>0.179 ? 0:0xffffff)
 }
@@ -36,8 +35,7 @@ private func applyColor() {
         if BarStyle().strength==0 {prefs["bar.strength"]="65"}
         overlay="";return
     }
-    prefs["frame.GrayAcrylic.color"]=color
-    titleTheme=theme
+    selectFrameColor(color)
     overlay=""
 }
 

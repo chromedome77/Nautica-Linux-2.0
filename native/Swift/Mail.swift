@@ -2,6 +2,7 @@ import PacificNativeKit
 import Glibc
 
 private var account="",notice="",mailCommand="",inSettings=false,since=0.0
+private var resumeShare:(()->Void)?
 private var free:Bool {mailCommand.isEmpty}
 
 @discardableResult private func requestMail(_ fields:String...)->Bool {
@@ -14,7 +15,7 @@ private var free:Bool {mailCommand.isEmpty}
 func mailNavigation() {
     if !free && frame_time()-since>95 {
         notice=mailCommand=="send" ? "Delivery unconfirmed. Check Gmail before retrying.":"Email timed out."
-        mailCommand=""
+        mailCommand="";resumeShare=nil
     }
     let visible=page=="settings" && pane=="email"
     if visible && !inSettings && free {requestMail("refresh")}
@@ -65,7 +66,10 @@ func shareFile(_ key:String,_ name:String,edited:Bool=false) {
 }
 private func compose(_ name:String,_ body:String,_ key:String) {
     guard free else {complain("Please wait for Email.");return}
-    if account.isEmpty {settingsPage("email");return}
+    if account.isEmpty {
+        if requestMail("refresh") {resumeShare={compose(name,body,key)}}
+        return
+    }
     showPrompt("Email","From "+account+". "+(key.isEmpty ? "Send the current document as plain text.":"Attach the saved file."),"Continue","",label:"To"){to in
         guard valid(to) else {return "Enter one email address."}
         showPrompt("Subject","To "+to,"Review",String(name.prefix(120)),label:"Subject"){subject in
@@ -90,7 +94,8 @@ private func compose(_ name:String,_ body:String,_ key:String) {
 }
 
 func receiveMail() {
-    let verb=mailCommand
+    let verb=mailCommand,resume=resumeShare
+    resumeShare=nil
     mailCommand=""
     guard let row=readRows("/run/mail/status").first else {notice="Email unavailable.";return}
     if row.count==6,row[0]=="review",verb=="prepare",row[1]==account {
@@ -108,6 +113,9 @@ func receiveMail() {
         }
     } else if row.count==3,row[0]=="mail" {
         account=row[1];notice=row[2]
+        if let resume,verb=="refresh",!asking {
+            if account.isEmpty {settingsPage("email")} else {resume()}
+        }
         if ["send","prepare","save"].contains(verb) {postNotice("Email",notice,"settings:email")}
     } else {notice="Email service unavailable.";complain(notice)}
 }

@@ -10,8 +10,9 @@ private var summoned=false
 func frontTick() {
     let work=desktopWork
     let needed=(dockEdge == .bottom ? "":dockEdge == .left ? "L":"R")+String(max(0,full.w-work.w+full.bottom-work.bottom))
-    let theme=titleTheme?.frame(dark:dark,contrast:on("contrast"),controls:windowControls) ?? colors.frameTheme(contrast:on("contrast"))
-    let frame=(theme+(titleTheme?.customTint.map{" "+$0} ?? ""),prefs["clickDelay"] ?? "460")
+    let standardDark=framePalette.map{MenuColors.luminance($0.material(dark:dark).text)>0.5} ?? dark
+    let theme=titleTheme?.frame(dark:dark,contrast:on("contrast"),controls:windowControls) ?? Palette(dark:standardDark).frameTheme(contrast:on("contrast"))
+    let frame=(theme+(frameOverride().map{" "+$0} ?? ""),prefs["clickDelay"] ?? "460")
     if frame != sentFrame && !pointerDown && sendSetting("front","frame \(frame.0) \(frame.1);") {sentFrame=frame}
     if needed != room && !pointerDown && sendSetting("front","room \(needed);") {room=needed}
     guard summoned && overlay != "spotlight" && overlay != "apps" && !asking && !capturing else {return}

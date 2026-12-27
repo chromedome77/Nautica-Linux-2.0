@@ -41,13 +41,13 @@ def track(home, name):
     return handle
 
 
-def decoder(probe=False):
+def decoder(probe=False,*,pipe=False):
     return [executable(REGISTRY["bwrap"]), "--unshare-user","--unshare-net","--unshare-pid",
             "--unshare-ipc","--unshare-uts","--disable-userns","--die-with-parent",
             "--new-session","--clearenv","--cap-drop","ALL","--ro-bind","/usr","/usr",
             "--symlink","usr/lib","/lib","--symlink","usr/lib","/lib64","--proc","/proc",
             "--dev","/dev","--","/usr/bin/ffprobe" if probe else "/usr/bin/ffmpeg","-v","error",
-            "-protocol_whitelist","fd","-fd","0"]
+            "-protocol_whitelist"]+(["pipe"] if pipe else ["fd","-fd","0"])
 
 
 SIZE=960*540*3

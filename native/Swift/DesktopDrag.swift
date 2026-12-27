@@ -70,7 +70,7 @@ func drawDesktopWidgets() {
         if over {
             let r=b.child(b.w-34,6,26,26)
             gpu.rect(r,tile,13)
-            symbol("close",r.cx,r.cy,14,ink)
+            gpu.text("×",r.cx,r.cy,18,ink,true,center:true)
             button(r){desktopWidgets.remove(w)}
         }
     }
