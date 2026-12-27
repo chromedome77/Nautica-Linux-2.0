@@ -1,8 +1,8 @@
-"""The inner side of a Windows app's sandbox. windows_service.py shows this file to the sandbox, which has no other code of Pacific.
+"""The inner side of a Windows app's sandbox. windows_service.naut shows this file to the sandbox, which has no other code of Pacific.
 
-    windows_inside.py run BLOCKED FILE [ARGUMENT…]    a Windows program, and everything that it starts
-    windows_inside.py prepare BLOCKED                 a new Windows folder
-    windows_inside.py icon FILE                       the program's own icon as a PNG, to standard output
+    windows_inside.naut run BLOCKED FILE [ARGUMENT…]    a Windows program, and everything that it starts
+    windows_inside.naut prepare BLOCKED                 a new Windows folder
+    windows_inside.naut icon FILE                       the program's own icon as a PNG, to standard output
 """
 import ctypes as c
 import io

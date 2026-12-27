@@ -1,11 +1,11 @@
-#!/usr/bin/python3 -I
+#!/usr/lib/pacific-native/naut.py
 """Lets Native and the windows of other apps share the screen of a login session.
 
 There, Native is one window among others for the window server around it. So that server keeps the Dock's place free for
 large windows, and it takes ⌘Space while another app has the keyboard: it brings Native to the front, and this service
 tells Native to open Spotlight. Leaving Spotlight without a choice brings the app back.
 
-    front_service.py watch FOLDER      a helper of its own that knows the open windows; it needs Pacific Shell and is optional
+    front_service.naut watch FOLDER      a helper of its own that knows the open windows; it needs Pacific Shell and is optional
 
 It also tells Native which windows other apps have, whoever started them, for the Dock and the overview of all windows.
 While that overview is open, there is a picture of each window, only in memory.
@@ -28,7 +28,6 @@ import threading
 import time
 
 HERE = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(HERE))
 from host.core.safety import audit
 from host.media.screen_recorder import Recorder
 from host.core.text import printable
@@ -54,7 +53,7 @@ def pipe(seat):
 
 
 def panes(seat):
-    """Where the window server hears about the places of Native's windows. Only its patched copy has it, see session.py."""
+    """Where the window server hears about the places of Native's windows. Only its patched copy has it, see session.naut."""
     return Path(seat)/"panes"
 
 
@@ -84,7 +83,7 @@ class Controller:
 
     def open(self, place):
         self.place = place
-        # Only session.py makes these settings, for a login session.
+        # Only session.naut makes these settings, for a login session.
         if not self.rules.is_file():
             return
         try:
@@ -102,7 +101,7 @@ class Controller:
     def watch(self):
         try:
             from host.apps.app_service import interpreter
-            self.helper = subprocess.Popen([interpreter(), "-I", "-B", str(HERE/"host/desktop/front_service.py"), "watch", str(self.place)], stdin=subprocess.PIPE,
+            self.helper = subprocess.Popen([interpreter(), "-I", "-B", str(HERE/"naut.py"), str(HERE/"host/desktop/front_service.naut"), "watch", str(self.place)], stdin=subprocess.PIPE,
                                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         except OSError:
             self.helper = None      # then no app comes back by itself

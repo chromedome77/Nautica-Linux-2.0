@@ -2,6 +2,7 @@ import sys,unittest,tempfile,subprocess
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import naut
 from host.network import github_service as hub
 
 class Repository(unittest.TestCase):

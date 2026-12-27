@@ -63,13 +63,12 @@ def complete(provider, messages, *, max_tokens=1536):
 
 
 def main():
-    sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
     from host.ai import assistant_service as service
     if sys.argv[1:]==["list"]:
         print(json.dumps(list(service.answerers())))
         return
     if sys.argv[1:]:
-        sys.exit("Use ai_bridge.py list or provide one JSON request on stdin.")
+        sys.exit("Use ai_bridge.naut list or provide one JSON request on stdin.")
     try:
         raw=sys.stdin.buffer.read(16385)
         if len(raw)>16384:

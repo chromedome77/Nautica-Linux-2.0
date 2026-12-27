@@ -7,6 +7,7 @@ from unittest import mock
 import wave
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import naut
 from host.media import sound_service as s
 from generators import sounds
 

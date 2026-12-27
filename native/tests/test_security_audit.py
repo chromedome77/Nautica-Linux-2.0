@@ -2,6 +2,7 @@ import sys,unittest,tempfile,json
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import naut
 from host.ai import security_audit as audit, ai_studio, knowledge
 
 class Audit(unittest.TestCase):

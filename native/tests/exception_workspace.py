@@ -6,6 +6,7 @@ import sys
 import tempfile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import naut
 from host.apps import app_service
 from host.core import isolation
 

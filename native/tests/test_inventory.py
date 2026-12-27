@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch, Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import naut
 from host.apps import app_service
 from host.system import arch_updates as arch
 from host.system import report_facts as facts

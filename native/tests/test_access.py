@@ -9,6 +9,7 @@ import unittest
 import xml.etree.ElementTree as ET
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
+import naut
 from host.core import access
 from host.system import hardware_service as hardware
 from host.network import network_service as network

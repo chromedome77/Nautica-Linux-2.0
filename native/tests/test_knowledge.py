@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import naut
 from host.ai import assistant_service as a
 from host.ai import computer_facts as f
 from host.ai import knowledge as k

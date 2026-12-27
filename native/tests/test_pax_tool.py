@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
+import naut
 from host.extensions import pax_format as pax
 from host.extensions import pax_tool
 from pax_samples import make

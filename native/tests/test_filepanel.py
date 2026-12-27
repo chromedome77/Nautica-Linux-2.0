@@ -6,6 +6,7 @@ import tempfile
 from unittest import TestCase, mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import naut
 from host.files import filepanel_service as f
 from host.files import variants_service as v
 from host.files.file_transfer import Exports

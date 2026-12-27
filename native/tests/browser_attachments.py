@@ -18,6 +18,7 @@ from gi.repository import Gio, GLib
 BASE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(BASE),sys.argv[1]]
 from pacificpilot import native
+import naut
 from host.files import filepanel_service as panel
 from host.files import file_transfer as files
 from host.files.variants_service import Controller

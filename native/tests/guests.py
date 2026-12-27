@@ -4,6 +4,7 @@ import time
 import subprocess
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import naut
 from host.core.registry import terminal, REGISTRY
 from host.core.isolation import Workspace, guest_command
 

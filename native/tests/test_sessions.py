@@ -9,6 +9,7 @@ import sys
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'native'))
+import naut
 from host.network import ufw_model
 from host.core.appearance import appearance
 import json

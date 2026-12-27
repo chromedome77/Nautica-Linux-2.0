@@ -10,6 +10,7 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
+import naut
 from host.desktop import lock_service as l
 from host.core import settings_channel
 
@@ -44,7 +45,7 @@ class Lock(unittest.TestCase):
 
     def keeper(self, *plan):
         (self.run/"plan").write_text("".join(p+"\n" for p in plan))
-        code = f"import sys; sys.path.insert(0,{str(HERE)!r}); from host.desktop import lock_service as l; l.LOCKER={str(self.run/'gtklock')!r}; sys.exit(l.keep())"
+        code = f"import sys; sys.path.insert(0,{str(HERE)!r}); import naut; from host.desktop import lock_service as l; l.LOCKER={str(self.run/'gtklock')!r}; sys.exit(l.keep())"
         process = subprocess.Popen([sys.executable, "-I", "-B", "-c", code])
         self.addCleanup(process.wait)
         self.addCleanup((self.run/"password").touch)
@@ -90,7 +91,7 @@ class Lock(unittest.TestCase):
         from host.desktop import session, front_service
         made = ET.parse(session.seat_settings(self.run)/"rc.xml")
         starts = made.findall(".//action[@name='Execute']")
-        self.assertEqual(starts[0].get("command"), f"/usr/bin/python3 -I {HERE}/host/desktop/lock_service.py lock")
+        self.assertEqual(starts[0].get("command"), f"/usr/bin/python3 -I {HERE}/naut.py {HERE}/host/desktop/lock_service.naut lock")
         self.assertEqual(len(starts), 1+len(front_service.KEYS)+len(front_service.OTHERS))
         shared = ET.parse(HERE/"labwc/rc.xml")
         self.assertEqual(len(made.findall(".//keybind")), len(shared.findall(".//keybind"))+1+len(front_service.KEYS))

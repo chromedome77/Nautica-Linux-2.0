@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import naut
 from host.media import media_service as m
 
 

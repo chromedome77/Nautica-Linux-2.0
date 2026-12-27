@@ -1,6 +1,6 @@
 """The calculation behind Preview: from a photo and a recipe to pixels, and into a new file.
 
-Runs sealed off: it sees one photo, writes into one folder and has no network. photo_service.py talks to it in lines of JSON.
+Runs sealed off: it sees one photo, writes into one folder and has no network. photo_service.naut talks to it in lines of JSON.
 The same functions make the picture on the screen and the one that is saved. They are those of Pacific Shell's Preview,
 so that a recipe gives the same photo in both. A RAW file is only ever read, and developed in 16 bits.
 """
@@ -607,7 +607,7 @@ def straight(source, recipe, into, shown):
     return on_card(source,recipe,tables,None if plain else tone_table(recipe),region_table(recipe),False,into,shown)
 
 
-CARD = None         # the graphics card, when photo_gpu.py has one
+CARD = None         # the graphics card, when photo_gpu.naut has one
 
 
 def on_card(source, recipe, tables, tones, regions, deep_out, into=None, shown=False):

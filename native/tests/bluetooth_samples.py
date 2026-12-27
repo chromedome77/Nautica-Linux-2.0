@@ -1,4 +1,5 @@
 import time
+import naut
 from host.system.bluetooth_service import ADAPTER, DEVICE
 
 class Sample:

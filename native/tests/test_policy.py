@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import naut
 from host.core.registry import Entry, Kind, classify, executable, native_views
 from broker import resolve
 from host.core.isolation import guest_command, snapshots

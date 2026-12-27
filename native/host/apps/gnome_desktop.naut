@@ -275,5 +275,4 @@ if __name__ == "__main__":
                 or not os.getenv("DBUS_SESSION_BUS_ADDRESS")):
             sys.exit("Use pacific-native gnome")
         sys.exit(viewer(sys.argv[2]))
-    sys.path.insert(0, str(HERE))
     sys.exit(launch())

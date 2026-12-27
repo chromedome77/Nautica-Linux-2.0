@@ -57,7 +57,7 @@ def namespace(env, socket_path, *, guest):
         for name in ("passwd","group"):
             command+=["--ro-bind",str(directory/("guest."+name)),"/etc/"+name]
         command += ["--disable-userns", "--ro-bind", str(HERE/"guest.conf"), "/etc/guest.conf",
-                    "--ro-bind", str(HERE/"host/core/restrict.py"), "/etc/restrict.py"]
+                    "--ro-bind", str(HERE/"host/core/restrict.naut"), "/etc/restrict.py"]
     # Neither environment discovers handlers, XDG autostarts or activatable apps.
     for path in ("applications", "dbus-1/services", "dbus-1/system-services"):
         command += ["--tmpfs", "/usr/share/"+path]
@@ -169,7 +169,7 @@ def native_command(assets, software, icon_preview=False, assistant=False):
     binaries = HERE if (HERE/"PacificNative").is_file() else HERE.parent/"Packages/native-build"
     for name in ("PacificNative", "icons"):
         args += ["--ro-bind", str(binaries/name), MOUNT+"/"+name]
-    for name in ("labwc", "guest.conf", "Info.plist", "host/core", "broker.py"):
+    for name in ("labwc", "guest.conf", "Info.plist", "host/core", "naut.py", "broker.py"):
         args += ["--ro-bind", str(HERE/name), MOUNT+"/"+name]
     args += native_storage(Path.home())
     # A failed review store must never block a desktop login.

@@ -2,6 +2,7 @@ import sys,unittest,tempfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
+import naut
 from host.files import svg_guard as guard
 from host.ai import ai_files
 

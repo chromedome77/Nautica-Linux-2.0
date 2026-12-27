@@ -13,10 +13,12 @@ ALONE = {"access", "user_accounts", "app_management", "dns_shield", "ufw_model"}
 class Layers(unittest.TestCase):
     def test_services_load_downwards(self):
         self.assertEqual({p.name for p in (ROOT/"host").iterdir() if p.name != "__pycache__"}, set(ORDER))
-        self.assertEqual({p.stem for p in ROOT.glob("*.py") if not p.is_symlink()} - ALONE, {"start", "broker"})
-        names = [p.stem for p in ROOT.glob("host/*/*.py")]
+        self.assertEqual({p.stem for p in ROOT.glob("*.py") if not p.is_symlink()} - ALONE, {"start", "broker", "naut"})
+        modules = [p for p in ROOT.glob("host/*/*") if p.is_file()]
+        self.assertEqual({p.stem for p in modules if p.suffix != ".naut"}, ALONE, "the system's modules are .naut")
+        names = [p.stem for p in modules]
         self.assertEqual(len(names), len(set(names)), "one name, one module")
-        for path in ROOT.glob("host/*/*.py"):
+        for path in modules:
             here = ORDER.index(path.parent.name)
             for node in ast.parse(path.read_text()).body:
                 for name in [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []:

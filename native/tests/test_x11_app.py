@@ -9,6 +9,7 @@ import time
 from unittest import TestCase, mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import naut
 from host.apps import x11_app
 
 BRIDGE = """#!/usr/bin/python3 -I
@@ -34,7 +35,7 @@ class Apps(TestCase):
 
     def start(self, script):
         """x11_app.py in a process of its own, with the stand-in."""
-        code = f"import sys; sys.path.insert(0, {str(Path(x11_app.__file__).resolve().parents[2])!r}); from host.apps import x11_app; x11_app.SATELLITE = {str(self.bridge)!r}; sys.exit(x11_app.main(*sys.argv[1:]))"
+        code = f"import sys; sys.path.insert(0, {str(Path(x11_app.__file__).resolve().parents[2])!r}); import naut; from host.apps import x11_app; x11_app.SATELLITE = {str(self.bridge)!r}; sys.exit(x11_app.main(*sys.argv[1:]))"
         return subprocess.Popen([sys.executable, "-I", "-c", code, "config", "Title", "/bin/sh", "-c", script], stdout=subprocess.PIPE, text=True,
                                 env={"PATH": "/usr/bin", "XDG_RUNTIME_DIR": str(self.run), "WLR_BACKENDS": "wayland"})
 

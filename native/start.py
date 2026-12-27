@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import naut
 from host.core.safety import audit, finish, no_dumps
 from host.core.isolation import HERE, native_command
 

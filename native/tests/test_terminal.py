@@ -13,6 +13,7 @@ import unittest.mock
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import naut
 from host.core.isolation import guest_command
 from host.apps.terminal_service import Sessions, account_env, folder_of, spawn_pty
 from host.apps import toolchain

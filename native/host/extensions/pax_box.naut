@@ -108,7 +108,7 @@ def command(code, entry, unit, filt, folders=()):
             "--symlink", "usr/lib", "/lib64", "--symlink", "usr/lib", "/lib"]
     for path in needed:
         args += ["--ro-bind", os.path.realpath(path), "/usr/lib/"+os.path.basename(path)]
-    args += ["--ro-bind", str(code), "/extension", "--ro-bind", str(HERE/"host/extensions/pax_client.py"), "/pacific/pacific.py", "--dir", "/folders"]
+    args += ["--ro-bind", str(code), "/extension", "--ro-bind", str(HERE/"host/extensions/pax_client.naut"), "/pacific/pacific.py", "--dir", "/folders"]
     for name, fd, write in folders:
         args += ["--bind-fd" if write else "--ro-bind-fd", str(fd), "/folders/"+name]
     return args+["--dev", "/dev", "--size", "8388608", "--tmpfs", "/tmp", "--remount-ro", library+"/site-packages",

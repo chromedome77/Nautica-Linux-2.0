@@ -3,7 +3,6 @@ from pathlib import Path
 import hashlib,json,os,re,shlex,stat,sys
 from xml.etree import ElementTree as ET
 HERE=Path(__file__).resolve().parents[2]
-if __name__=="__main__":sys.path.insert(0,str(HERE))
 from host.core.safety import state_directory
 
 def bundle_binary(p):
@@ -104,7 +103,7 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None):
     config.write(root/"rc.xml")
     # No launcher-controlled data is ever a session command.
     return ["/usr/bin/labwc","-C",str(root),"-s","/usr/bin/swaybg -c '#e5e8ee'","-t","Nautica · "+name[:60],
-            "-S",shlex.join(["/usr/bin/python3","-IB",str(HERE/"host/apps/app_sandbox.py")])],env
+            "-S",shlex.join(["/usr/bin/python3","-IB",str(HERE/"naut.py"),str(HERE/"host/apps/app_sandbox.naut")])],env
 
 def command(root,plan,wayland,x11):
     given=Path(wayland)
@@ -159,7 +158,7 @@ def command(root,plan,wayland,x11):
     launch=["/usr/bin/dbus-run-session","--config-file=/run/bus.conf","--",program,*rest]
     if plan["network"]:
         from host.apps.windows_service import listening
-        args+=["--share-net","--ro-bind",str(HERE/"host/apps/windows_inside.py"),"/run/wall.py"]
+        args+=["--share-net","--ro-bind",str(HERE/"host/apps/windows_inside.naut"),"/run/wall.py"]
         launch=["/usr/bin/python3","-IB","-c",
                 "import runpy,sys,os;guard=runpy.run_path('/run/wall.py')['wall'];guard(set(map(int,sys.argv[1].split(',')))) or sys.exit(126);os.execv(sys.argv[2],sys.argv[2:])",
                 ",".join(map(str,sorted(listening()))),*launch]

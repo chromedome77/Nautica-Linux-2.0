@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
+import naut
 from host.extensions import pax_service as service
 from host.extensions import pax_format as pax
 from pax_samples import make

@@ -38,8 +38,16 @@ From the lowest to the highest. A module loads only from its own layer or a lowe
 
 `start.py` and `broker.py` stay outside, they are what gets started. `native/generators` makes pictures and sounds during the build.
 
+## The ending `.naut`
+
+The system's modules are `.naut` files. The language is Python. [naut.py](../native/naut.py) is their interpreter: `import naut` lets a program load them, `naut.py FILE.naut` starts one. The ending counts only inside `host/`.
+
+* `start.py`, `broker.py` and `naut.py` are what Python itself starts, so they keep `.py`. So do the tests and the build tools.
+* Modules that a sealed box gets as a single file (decoders, `restrict`, the photo engine) use nothing of ours, and plain Python runs them there.
+* For compiled modules, put their loader first in `finder` in `naut.py`, and build next to the source. Before that, the starts of single files in sealed boxes need a compiled form too, as those boxes don't have the interpreter.
+
 ## Fixed places
 
-* `pacific-access`, `user_accounts.py`, `app_management.py`, `dns_shield.py` and `ufw_model.py` are also installed next to `start.py`. Administrator rights are bound to these paths, so they load nothing else of Pacific at the top (checked).
+* `pacific-access`, `user_accounts.py`, `app_management.py`, `dns_shield.py` and `ufw_model.py` are also installed next to `start.py`. Administrator rights are bound to these paths, so they stay `.py` and load nothing else of Pacific at the top (checked).
 * The sealed photo engine sees its files side by side, without the folders.
-* The package links the old flat module names to the new places. A session from before 0.4.0-76 needs them until the next sign-in. The loop in PKGBUILD can go once nobody updates from an older release.
+* The package links the old flat module names to `naut.py`, which finds the module by its name. AI clients use `ai_bridge.py`. The other names are for a session from before 0.4.0-76, until the next sign-in. If that session's inner desktop has to start again before then, it can't, because its sandbox leaves out the new folders.

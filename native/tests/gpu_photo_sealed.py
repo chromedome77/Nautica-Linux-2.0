@@ -11,6 +11,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 sys.dont_write_bytecode = True
 import numpy as np
 from PIL import Image
+import naut
 from host.media import photo_service as service
 
 here = Path(service.__file__).resolve().parent

@@ -186,7 +186,7 @@ def sealed():
     return [executable(REGISTRY["bwrap"]), "--unshare-user", "--unshare-net", "--unshare-pid", "--unshare-ipc",
             "--unshare-uts", "--disable-userns", "--die-with-parent", "--new-session", "--clearenv", "--cap-drop", "ALL",
             "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib", "/lib64",
-            "--ro-bind", str(here/"camera_decoder.py"), "/decoder.py", "--proc", "/proc", "--dev", "/dev",
+            "--ro-bind", str(here/"camera_decoder.naut"), "/decoder.py", "--proc", "/proc", "--dev", "/dev",
             "--size", "268435456", "--tmpfs", "/tmp", "--", "/usr/bin/python3", "-I", "/decoder.py"]
 
 

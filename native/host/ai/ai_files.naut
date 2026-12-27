@@ -56,7 +56,7 @@ def decode(ext,data,pictures=None):
         args=["/usr/bin/bwrap","--unshare-all","--die-with-parent","--new-session","--cap-drop","ALL","--clearenv",
               "--setenv","LANG","C.UTF-8","--setenv","HOME","/tmp","--setenv","PATH","/usr/bin","--ro-bind","/usr","/usr",
               "--symlink","usr/lib","/lib64","--symlink","usr/lib","/lib","--dev","/dev","--proc","/proc","--tmpfs","/tmp",
-              "--ro-bind",str(source),"/item","--ro-bind",str(Path(__file__).with_name("ai_decode.py")),"/decode.py",
+              "--ro-bind",str(source),"/item","--ro-bind",str(Path(__file__).with_name("ai_decode.naut")),"/decode.py",
               "/usr/bin/prlimit","--as=1073741824","--cpu=12","--fsize=33554432","--","/usr/bin/python3","-I","/decode.py",ext]
         try:out=json.loads(safety.output(args,timeout=18,limit=800000))
         except (OSError,ValueError,subprocess.SubprocessError):

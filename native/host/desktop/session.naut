@@ -22,13 +22,13 @@ def seat_settings(seat):
     text, end = (folder/"rc.xml").read_text(), "  </keyboard>\n"
     if text.count(end) != 1:
         raise ValueError("The window server's settings have changed")
-    # A zoomed app leaves the menu bar free. front_service.py keeps the Dock's place.
+    # A zoomed app leaves the menu bar free. front_service.naut keeps the Dock's place.
     # Native itself is full screen, which this doesn't touch.
     core = "  </core>\n"
     if text.count(core) != 1:
         raise ValueError("The window server's settings have changed")
     text = text.replace(core, core+'  <margin top="30"/>\n')
-    key = f'    <keybind key="C-W-q"><action name="Execute" command="/usr/bin/python3 -I {HERE}/host/desktop/lock_service.py lock"/></keybind>\n'
+    key = f'    <keybind key="C-W-q"><action name="Execute" command="/usr/bin/python3 -I {HERE}/naut.py {HERE}/host/desktop/lock_service.naut lock"/></keybind>\n'
     (folder/"rc.xml").write_text(text.replace(end, key+binding(seat)+end))
     return folder
 
@@ -94,7 +94,7 @@ def login(software):
                "XDG_VTNR", "XDG_SESSION_ID", "XDG_SESSION_CLASS") if k in os.environ}
         env.update(PATH="/usr/bin", LANG="C.UTF-8", XDG_SESSION_TYPE="wayland",
                    XDG_RUNTIME_DIR=seat, XDG_CURRENT_DESKTOP="PacificNative", PACIFIC_NATIVE_SEAT="1",
-                   __GL_4718a5="0",  # as in isolation.py: the driver would keep memory for each picture
+                   __GL_4718a5="0",  # as in isolation.naut: the driver would keep memory for each picture
                    XDG_CONFIG_HOME=seat, XDG_DATA_HOME=seat, XDG_CONFIG_DIRS=seat, XDG_DATA_DIRS=FRAME_DATA,
                    XDG_CACHE_HOME=seat, WLR_XWAYLAND="/usr/bin/false",
                    DBUS_SESSION_BUS_ADDRESS="unix:path="+seat+"/no-session-bus")

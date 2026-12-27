@@ -2,7 +2,7 @@
 Somebody who chooses a local model gets answers from that one only, and nothing leaves the computer.
 
 Public research is opt-in and separate from private context. Chats include the question and, when the
-person allows it, the page of computer_facts.py and what fits from the memory in knowledge.py.
+person allows it, the page of computer_facts.naut and what fits from the memory in knowledge.naut.
 Before a question goes to Claude or Codex, names of accounts, the computer's name and addresses are replaced."""
 from collections import deque
 import hashlib

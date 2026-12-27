@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import naut
 from host.apps import app_service as service
 from broker import resolve
 
@@ -139,7 +140,7 @@ class Exceptions(unittest.TestCase):
             spawn.return_value.poll.return_value=None
             self.assertEqual(self.ask("open steam")[0],"started")
             args = spawn.call_args.args[0]
-            self.assertEqual(args[1:4],["-I",str(service.HERE/"host/apps/x11_app.py"),str(service.HERE/"labwc")])
+            self.assertEqual(args[1:5],["-I",str(service.HERE/"naut.py"), str(service.HERE/"host/apps/x11_app.naut"),str(service.HERE/"labwc")])
             self.assertEqual(args[-2:],["--","/usr/bin/steam"])
             self.assertNotIn("shell",spawn.call_args.kwargs)
             env = spawn.call_args.kwargs["env"]
@@ -166,7 +167,7 @@ class Exceptions(unittest.TestCase):
             spawn.return_value.poll.return_value=spawn.return_value.returncode=1
             self.assertIsNone(self.controller.handle(b"timeout",lambda:False))
             self.assertEqual(spawn.call_count,2)
-            self.assertIn(str(service.HERE/"host/apps/x11_app.py"),spawn.call_args.args[0])
+            self.assertIn(str(service.HERE/"host/apps/x11_app.naut"),spawn.call_args.args[0])
             self.assertTrue(self.controller.handle(b"timeout",lambda:False).startswith("refresh"))
             self.assertEqual((spawn.call_count,self.controller.children),(2,{}))
 
@@ -308,7 +309,7 @@ class Exceptions(unittest.TestCase):
         env=dict(HOME=str(self.root),PATH="/usr/bin",XDG_DATA_DIRS=str(self.root/"data"),XDG_CURRENT_DESKTOP=shared_apps.DESKTOP)
         (self.root/"data").mkdir();(self.root/"data/mime").symlink_to("/usr/share/mime")
         def ask(*more):
-            return subprocess.run([sys.executable,"-I","-B",shared_apps.__file__,"openers",str(pdf),*more],env=env,capture_output=True)
+            return subprocess.run([sys.executable,"-I","-B",str(service.HERE/"naut.py"),shared_apps.__file__,"openers",str(pdf),*more],env=env,capture_output=True)
         self.assertNotEqual(ask("t.desktop").returncode,0)
         self.assertNotIn("application/pdf",own.read_text())
         done=ask("b.desktop");self.assertEqual(done.returncode,0,done.stderr)

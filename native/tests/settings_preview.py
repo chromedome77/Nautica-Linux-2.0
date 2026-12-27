@@ -8,6 +8,7 @@ if __name__ != "__main__" or os.environ.get("PACIFIC_TEST") != "1":
     raise SystemExit("Run only on a disposable Pilot desktop.")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import start
+import naut
 from host.network import firewall_service as f
 
 rules = tuple(f.ufw.read(f"allow tcp 22 {ip} any {ip} in")

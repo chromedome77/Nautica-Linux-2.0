@@ -1,10 +1,10 @@
-#!/usr/bin/python3 -I
+#!/usr/lib/pacific-native/naut.py
 """The applications that Pacific-Hybrid shows, for Native's Applications. Nothing is copied: the launchers stay where they are.
 
-    shared_apps.py list [FOLDER]    is a short helper of its own: one line of JSON for each app, and its icon into FOLDER
-    shared_apps.py stay DIR ARGV    runs one app and waits for all that it started, as many launchers return at once
+    shared_apps.naut list [FOLDER]    is a short helper of its own: one line of JSON for each app, and its icon into FOLDER
+    shared_apps.naut stay DIR ARGV    runs one app and waits for all that it started, as many launchers return at once
 
-app_service.py enforces the launch policy. Only display metadata crosses into Native. Paths and command arguments stay here.
+app_service.naut enforces the launch policy. Only display metadata crosses into Native. Paths and command arguments stay here.
 """
 import ctypes
 from dataclasses import dataclass
@@ -19,15 +19,14 @@ import shutil
 import subprocess
 import sys
 
-if __name__=='__main__':sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 SHELL = "/usr/lib/pacific-shell"
 DESKTOP = "Pacific:wlroots"         # as in Hybrid: launchers are hidden, and browsers find their saved passwords, by this name
 MOST = 400
-# Native has these as views, or app_service.py knows them by name.
+# Native has these as views, or app_service.naut knows them by name.
 KNOWN = frozenset("local.pacific."+n for n in ("About","Activity","Assistant","Calculator","Console","Disks","FilePanel","Finder",
     "IconPreview","ImageCapture","Keychain","Pictures","Player","Preview","QuickLookFiles","Settings","Stickies","Swift",
     "SystemInformation","Terminal","TextEdit")) | {"local.app.GitHubManager","steam","blender","mpv","org.pacific.WebBrowser","local.swift.CitrixDesk"}
-# Apps that app_service.py knows by name, and their launchers. Native shows their own pictures as well.
+# Apps that app_service.naut knows by name, and their launchers. Native shows their own pictures as well.
 NAMED = {"steam":"steam","blender":"blender","mpv":"mpv","browser":"org.pacific.WebBrowser","citrix":"local.swift.CitrixDesk"}
 # The launchers of the old desktop only name a white sign of its theme. These say the same in WhiteSur.
 SAME = {"wslg-"+a:b for a,b in {"terminal":"utilities-terminal","documents":"libreoffice-writer","sheets":"libreoffice-calc","music":"multimedia-audio-player",
@@ -122,7 +121,7 @@ def scan(home, icons=None):
     from host.core.safety import output
     try:
         trusted(SHELL+"/pacificshell/apps.py",False)
-        args = [interpreter(),"-I","-B",str(Path(__file__).resolve()),"list"]+([str(icons)] if icons else [])
+        args = [interpreter(),"-I","-B",str(Path(__file__).resolve().parents[2]/"naut.py"),str(Path(__file__).resolve()),"list"]+([str(icons)] if icons else [])
         env = {k:os.environ[k] for k in ("LANG","XDG_RUNTIME_DIR","WAYLAND_DISPLAY","XDG_DATA_DIRS") if k in os.environ}
         return read(output(args,timeout=5,env={**env,"HOME":str(home),"PATH":search(home),"XDG_CURRENT_DESKTOP":DESKTOP}))
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
@@ -281,7 +280,6 @@ if __name__ == "__main__":
         print(json.dumps(dict(id=key,name=title(app.get_name()),argv=argv,folder=folder if os.path.isdir(folder) else os.environ["HOME"])))
         sys.exit()
     if sys.argv[1] in ("openers","defaults","folder","associations"):
-        sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
         from host.apps import default_apps
         query = {"openers":default_apps.openers,"defaults":default_apps.defaults,"folder":default_apps.folder,"associations":default_apps.associations}
         print(json.dumps(query[sys.argv[1]](*sys.argv[2:])))

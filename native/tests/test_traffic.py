@@ -2,6 +2,7 @@ import json,os,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import naut
 from host.network.traffic_sources import Sources,Samples,Observation,journal_row
 from host.network.traffic_service import History,Controller,DAY
 

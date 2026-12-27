@@ -3,6 +3,7 @@ import ipaddress,os,sys,tempfile,time,unittest
 from pathlib import Path
 from unittest.mock import patch,Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import naut
 from host.ai import security_watch as g, knowledge, knowledge_service
 
 def record(success=False):

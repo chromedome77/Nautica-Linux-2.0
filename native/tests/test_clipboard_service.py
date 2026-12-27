@@ -7,6 +7,7 @@ import time
 from unittest import TestCase
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import naut
 from host.desktop import clipboard_service as c
 from host.desktop import clipboard_styles as styles
 from host.files.variants_service import Controller as Variants

@@ -2,6 +2,7 @@ import os,sys,unittest
 from pathlib import Path
 from unittest.mock import Mock,patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import naut
 from host.system import bluetooth_service as bt
 
 def action(reply,title):

@@ -4,6 +4,7 @@ from pathlib import Path
 from dataclasses import replace
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import naut
 from host.network import firewall_service as f, firewalld_model as z
 
 class Zones(unittest.TestCase):

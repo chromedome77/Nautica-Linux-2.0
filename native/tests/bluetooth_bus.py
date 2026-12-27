@@ -5,6 +5,7 @@ import dbus,dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import naut
 from host.system.bluetooth_service import ADAPTER,DEVICE,BlueZ,Controller
 
 if len(sys.argv)==1:

@@ -8,6 +8,7 @@ import sys
 import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import naut
 from host.core.safety import no_dumps, report
 from host.core.isolation import HERE, Workspace, stop
 from host.core.registry import REGISTRY, terminal, native_views

@@ -20,6 +20,7 @@ import time
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE if (HERE/"host").is_dir() else HERE.parent))
+import naut
 from host.core.safety import bounded_file, no_dumps, output, review_directory
 
 ERRORS = (ValueError, OSError, subprocess.SubprocessError, UnicodeError, plistlib.InvalidFileException)
