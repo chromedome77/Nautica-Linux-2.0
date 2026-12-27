@@ -1798,6 +1798,19 @@ do {
             let initial=style([:])
             precondition(initial.strokeEnabled && initial.strokeColor==0xffffff && initial.shade==0)
             precondition(initial.decoration(contrast:false,controls:.color).hasSuffix(" stroke #FFFFFF"))
+            let limits=10...(theme==nil ? 18:24)
+            let normal=theme==nil ? 12:theme?.id=="Minimal" ? 19:23
+            precondition(initial.buttonRange==limits && initial.buttonSize==normal && initial.buttonScale==1)
+            for size in limits {
+                let sized=style(["buttonSize":String(size)])
+                let name=sized.decoration(contrast:true,controls:.color)
+                precondition(sized.buttonSize==size && name.contains(" buttons ") == (size != normal))
+                let diameter=theme.map{22.8 * $0.controlScale} ?? 12
+                precondition(abs(sized.buttonScale*diameter-Float(size))<0.5)
+            }
+            for value in ["", "-1", "9", String(limits.upperBound+1), "9999999999999999999999999", "12px"] {
+                precondition(style(["buttonSize":value]).buttonSize==normal)
+            }
             if theme==nil || theme?.id=="Solid" {precondition(initial.transparency==0)}
             let clear=style(["acrylic":"100","stroke":"#ff9900","shade":"100"])
             precondition(clear.blur>0 && clear.material.tint==Color(0xffffff,0) && clear.material.text==0)

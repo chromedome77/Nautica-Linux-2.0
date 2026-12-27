@@ -53,7 +53,16 @@ def check(desk,dark):
     click(865 if dark else 775,418)
     wait_for(lambda d:d.get("dark") is dark)
     assert values()[frame+"shade"]=="15" and frame+"color" not in values()
-    click(938,662)
+    size=frame+"buttonSize"
+    for x,expected in [(625,"10"),(923,"24")]:
+        desk("drag",x=790,y=527,to_x=x,to_y=527,seconds=.25)
+        wait_for(lambda d:d.get(size)==expected)
+        shot("size-"+expected)
+    click(938,527)
+    wait_for(lambda d:size not in d)
+    assert values()[frame+"shade"]=="15" and values()[frame+"controls"]=="Color"
+    desk("scroll",x=790,y=615,clicks=2)
+    click(938,659)
     wait_for(lambda d:frame+"blur" not in d)
     assert values()[frame+"shade"]=="15" and values()[frame+"transparency"]=="-7"
     click(938,707)

@@ -36,7 +36,8 @@ extension DiminutiveTitleBar {
             if selected || over {
                 gpu.rect(Box(box.cx-10,box.cy-10,20,20),selected ? blue:ink,10,selected ? 1:0.09)
             }
-            gpu.icon(symbol,box.cx,box.cy,20,selected ? 0xffffff:ink,!enabled ? 0.32:over || selected || contrast ? 1:active ? 0.8:0.52)
+            let size=box==bar.close || box==bar.zoom ? min(24,frameAppearance.buttonSize+8):20
+            gpu.icon(symbol,box.cx,box.cy,size,selected ? 0xffffff:ink,!enabled ? 0.32:over || selected || contrast ? 1:active ? 0.8:0.52)
         }
         icon(bar.close,"pk-fine-look-close"){close()}
         if let zoom,let box=bar.zoom {icon(box,"pk-fine-look-full"){zoom()}}

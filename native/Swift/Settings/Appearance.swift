@@ -44,7 +44,11 @@ func themeOptions()->[PrefRow] {
     let blur=prefScale("Blur",style.blur,style.baseBlur-4,style.baseBlur+14," pt"){
         prefs[setting("blur")]=String($0-style.baseBlur)
     }
-    var rows=[picker,resettable(shade,style.shade != 0){prefs[setting("shade")]=nil},
+    let size=prefScale("Window button size",style.buttonSize,style.buttonRange.lowerBound,style.buttonRange.upperBound," pt"){
+        prefs[setting("buttonSize")] = $0==style.defaultButtonSize ? nil:String($0)
+    }
+    var rows=[picker,resettable(size,style.buttonSize != style.defaultButtonSize){prefs[setting("buttonSize")]=nil},
+              resettable(shade,style.shade != 0){prefs[setting("shade")]=nil},
               resettable(acrylic,prefs[setting("acrylic")] != nil || prefs[setting("transparency")] != nil){
                   prefs[setting("acrylic")]=nil
                   prefs[setting("transparency")]=nil
@@ -62,7 +66,7 @@ func themeOptions()->[PrefRow] {
         rows.append(prefAction("Title bar actions","Customize…"){customizeTitles()})
     }
     rows.append(prefAction("Theme settings","Restore Defaults"){
-        for name in ["controls","color","shade","acrylic","transparency","blur","stroke","strokeEnabled"] {prefs[setting(name)]=nil}
+        for name in ["controls","buttonSize","color","shade","acrylic","transparency","blur","stroke","strokeEnabled"] {prefs[setting(name)]=nil}
         chooseTitleTheme(titleTheme?.id)
     })
     return rows

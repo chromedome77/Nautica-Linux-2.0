@@ -113,12 +113,13 @@ for i, role in enumerate(title["ROLES"]):
     for mode, options in [("on",{}),("hover",dict(hover=True)),
                           ("restore",dict(hover=True,mark="restore")),
                           ("dark",dict(active=False,dark=True)),("light",dict(active=False))]:
-        for size in (11,12,14,16,22,24,28,32):
-            face=cairo.ImageSurface(cairo.FORMAT_ARGB32,size,size)
-            context=cairo.Context(face)
-            context.scale(size/12,size/12)
-            title["draw_light"](context,role,**options)
-            face.write_to_png(str(OUT/f"light-{size}-{i}-{mode}.png"))
+        for size in range(10,19):
+            for pixels in (size,2*size):
+                face=cairo.ImageSurface(cairo.FORMAT_ARGB32,pixels,pixels)
+                context=cairo.Context(face)
+                context.scale(pixels/12,pixels/12)
+                title["draw_light"](context,role,**options)
+                face.write_to_png(str(OUT/f"light-{pixels}-{i}-{mode}.png"))
 
 # Single-colour masks, sampled by the native renderer in either theme.
 def mask(name, body, size=72):

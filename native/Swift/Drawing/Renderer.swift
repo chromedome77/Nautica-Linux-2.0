@@ -759,7 +759,10 @@ final class Renderer {
         }
     }
     func frameMark(_ name:String,_ target:Box,_ alpha:Float) {
-        if let uv=tile(name) {rect(DiminutiveTitleBar.mark(target),0xffffff,0,alpha,1,uv)}
+        guard let uv=tile(name) else {return}
+        let box=DiminutiveTitleBar.mark(target).vector
+        let w=box.z*frameAppearance.buttonScale,h=box.w*frameAppearance.buttonScale
+        quad(V(box.x+(box.z-w)/2,box.y+(box.w-h)/2,w,h),0xffffff,0,alpha,1,uv)
     }
     func frost(_ b:Box,_ radius:Int) {
         if on("reduceTransparency") {rect(b,panel,radius);return}
@@ -788,8 +791,12 @@ final class Renderer {
         rect(box,0xffffff,radius,1,3,V(Float(x)+(236-u)/2,Float(y)+(133-v)/2,u,v)/Float(side))
     }
     func light(_ id:Int,_ mode:String,_ x:Int,_ y:Int,_ size:Int) {
+        let size=frameAppearance.buttonScale==1 ? size:frameAppearance.buttonSize
         let pixels=size*min(2,scale)
-        icon("light-\(pixels)-\(id)-"+mode,x,y,size)
+        if let uv=tile("light-\(pixels)-\(id)-"+mode) {
+            let d=Float(size)
+            quad(V(Float(x)-d/2,Float(y)-d/2,d,d),0xffffff,0,1,1,uv)
+        }
     }
     var iconSurface:Int?
     func icon(_ name: String,_ x: Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1) {

@@ -274,6 +274,14 @@ def run(stack, seat, scenario=None):
         assert lights(image)==(x,y)
         assert image.getpixel((x+80,y))==((244,244,246) if mode.startswith("Light") else (44,44,49))
         state(active=True)
+    front.handle(b"frame PacificNativeLight buttons 1500 460;",lambda:False)
+    time.sleep(.25)
+    large=snap("standard-large")
+    assert lights(large)==(x,y)
+    assert large.getpixel((x+7,y))==(255,95,87)
+    front.handle(b"frame PacificNativeLight 460;",lambda:False)
+    time.sleep(.25)
+    assert snap("standard-reset").getpixel((x+7,y))!=large.getpixel((x+7,y))
     def compact(scale):
         def switch(mode):
             front.handle(f"frame PacificNative{mode} 460;".encode(),lambda:False)
@@ -289,6 +297,12 @@ def run(stack, seat, scenario=None):
             points.append((round(xx.mean()/scale),round(yy.mean()/scale)))
         (a,b),second,third=points
         assert second==(a+28,b) and third==(a+56,b),points
+        for mode,ratio in [("GrayAcrylicColorDark buttons 526",12),("MinimalColorLight buttons 1284",24),("GrayAcrylicColorDark",23)]:
+            sample=np.asarray(switch(mode))
+            for i,c in enumerate([(255,96,89),(255,190,46),(40,201,65)]):
+                yy,xx=np.where((sample==c).all(axis=2))
+                assert abs(xx.mean()/scale-a-28*i)<1 and abs(yy.mean()/scale-b)<1
+                assert abs((xx.max()-xx.min()+1)/scale-ratio)<=2,(mode,i,scale,np.ptp(xx))
         assert mono.getpixel(((a+100)*scale,(b-10)*scale))==(213,214,215)
         assert not ((np.asarray(mono)==(255,96,89)).all(axis=2)).any()
         custom=switch("GrayAcrylicMonochromeDark #14507F")

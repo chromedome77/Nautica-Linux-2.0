@@ -76,6 +76,12 @@ class Frames(TestCase):
                         send(b"frame PacificNative"+style+b"Light 460;")
                         self.assertFalse(override.exists())
                     send(b"frame PacificNativeLight stroke #FFFFFF 460;")
+                    calls=reload.call_count
+                    for value in (b"0", b"-250", b"399", b"1501", b"1000text", b"1.5", b"../other"):
+                        send(b"frame PacificNativeDark buttons "+value+b" 460;")
+                    send(b"frame PacificNativeSolidColorLight buttons 1500 460;")
+                    self.assertEqual(reload.call_count,calls)
+                    self.assertFalse((Path(d)/"themes").exists())
                     self.assertEqual(override.read_bytes(),b"window.active.border.color: #FFFFFF\n")
                     for invalid in (b"#ABCDEFx",b"red",b"#12345",b"#001200\n"):
                         send(b"frame PacificNativeLight stroke "+invalid+b" 460;")

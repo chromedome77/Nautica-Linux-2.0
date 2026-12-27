@@ -3,6 +3,8 @@ public struct FrameAppearance {
     public let palette:TitleBarTheme?
     public let base:TitleBarTheme.Material,material:TitleBarTheme.Material
     public let shade,transparency,baseBlur,blur:Int
+    public let buttonRange:ClosedRange<Int>,defaultButtonSize:Int,buttonSize:Int
+    public let buttonScale:Float
     public let saturation:Float
     public let strokeEnabled:Bool,strokeColor:Int
     public let standardTint:Bool
@@ -19,6 +21,12 @@ public struct FrameAppearance {
             guard let value=saved(key).flatMap(Int.init),range.contains(value) else {return nil}
             return value
         }
+        // Keep the original artwork at its native size until an override is chosen.
+        let diameter=theme.map{22.8 * $0.controlScale} ?? Float(Metric.titleLight)
+        buttonRange=10...(theme==nil ? 18:24)
+        defaultButtonSize=Int(diameter.rounded())
+        buttonSize=number("buttonSize",buttonRange) ?? defaultButtonSize
+        buttonScale=buttonSize==defaultButtonSize ? 1:Float(buttonSize)/diameter
         let standard=Palette(dark:dark)
         palette=theme ?? saved("color").flatMap{TitleBarTheme.resolve("GrayAcrylic",acrylicColor:$0)}
         base=palette?.material(dark:dark) ?? .init(tint:standard.bar,fallback:standard.bar.rgb,text:standard.text.rgb,
@@ -56,6 +64,7 @@ public struct FrameAppearance {
             name+=" "+Self.hex(material.fallback)
         }
         if strokeEnabled {name+=" stroke "+Self.hex(strokeColor)}
+        if buttonScale != 1 {name+=" buttons "+String(Int((buttonScale*1000).rounded()))}
         return name
     }
 }
