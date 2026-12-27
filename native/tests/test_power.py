@@ -66,6 +66,12 @@ class Power(unittest.TestCase):
         self.assertRaises(ValueError, c.handle, b"restart 1", lambda: True)
         self.assertEqual(self.actions(), [])
 
+    def test_leaves_the_battery_its_folder(self):
+        """isolation.battery_inputs puts files into /run/power, so no service may cover that folder."""
+        source = (Path(p.__file__).parents[2]/"start.py").read_text()
+        self.assertIn('("ending",power_service.Controller())', source)
+        self.assertNotIn('("power",', source)
+
 
 if __name__ == "__main__":
     unittest.main()

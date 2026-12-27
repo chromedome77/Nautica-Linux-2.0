@@ -13,7 +13,7 @@ out = Path(sys.argv[3]).resolve()
 out.mkdir(parents=True, exist_ok=True)
 with NativeSandbox(Path(sys.argv[2]).resolve(), width=1280, height=840, dark=False, settings=dict(logoStill=1, aiNoWeekly=1, do_not_disturb=1)) as desk:
     assert desk.env["PACIFIC_TEST"] == "1"
-    channel = max(Path("/tmp").glob("pacific-power-*"), key=lambda p: p.stat().st_mtime)
+    channel = max(Path("/tmp").glob("pacific-ending-*"), key=lambda p: p.stat().st_mtime)
     def status(): return (channel/"status").read_text().rstrip("\n").split("\t")
     def shot(name):
         path = out/f"power-{name}.png"
@@ -30,7 +30,7 @@ with NativeSandbox(Path(sys.argv[2]).resolve(), width=1280, height=840, dark=Fal
         desk("click", x=27, y=15)
         desk("wait")
         shot("menu")
-        desk("click", x=80, y={"restart": 215, "shutdown": 237}[row])
+        desk("click", x=80, y={"restart": 243, "shutdown": 265}[row])
         desk("wait")
 
     assert status()[1:4] == ["yes"]*3, status()

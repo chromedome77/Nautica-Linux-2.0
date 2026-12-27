@@ -80,7 +80,7 @@ def main():
             ("player",media_service.Controller()),
             ("sound",sound_service.Controller()),
             ("lock",lock_service.Controller()),
-            ("power",power_service.Controller()),
+            ("ending",power_service.Controller()),
             ("front",front_service.Controller()),
             ("clipboard",board),
             ("recorder",recorder_service.Controller(board)),

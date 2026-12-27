@@ -22,7 +22,7 @@ enum Ending:String {
     var refusal:String {
         "The computer couldn’t \(self == .sleep ? "sleep":self == .restart ? "restart":"shut down"). Another person may be signed in, or a program is holding it up."
     }
-    private var row:[String] {readRows("/run/power/status").first ?? []}
+    private var row:[String] {readRows("/run/ending/status").first ?? []}
     /// What the system allows right now. The computer only sleeps when its screen can be locked first.
     var possible:Bool {
         guard let i=["sleep","restart","shutdown"].firstIndex(of:rawValue) else {return true}
@@ -31,7 +31,7 @@ enum Ending:String {
     }
     func send()->Bool {
         Self.number+=1
-        return sendSetting("power","\(rawValue) \(Self.number)")
+        return sendSetting("ending","\(rawValue) \(Self.number)")
     }
     var failed:Bool {row.last=="\(rawValue) \(Self.number) failed" || row.first=="error"}
 }
