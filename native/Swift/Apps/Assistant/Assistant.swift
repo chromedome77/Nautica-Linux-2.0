@@ -55,7 +55,8 @@ func prepareChat(){if !busy {research=false;chatError="";stopBrowsing()}}
 private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?;var instruction:String?}
 private struct Response:Decodable {
     let id,rate:Int;let text,error,by:String
-    let ref,title:String?,partial,chart:Bool?
+    let ref,title,illustration:String?,partial,chart:Bool?
+    let points:[InsightPoint]?
     let chats:[ChatPreview]?,turns:[Turn]?,more:Bool?,saved:Bool?
     let work:[WorkItem]?,total:Int?,page:Int?,start:Int?,completed:Bool?
 }
@@ -90,7 +91,7 @@ private func send(_ input:String,task:String,testing:Int?=nil,instruction:String
     guard choice != 0 else {connectAI();return "Select an AI provider in Settings › Nautica AI."}
     let isChat=task=="chat" || task=="resume"
     if on("aiPrivate") && isOnline(choice) && task != "facts" {return "Private mode requires a local model."}
-    var request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:!examples && aiRemembers && !on("aiPrivate") && (isChat || testing==nil))
+    var request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:task != "image" && !examples && aiRemembers && !on("aiPrivate") && (isChat || testing==nil))
     request.instruction=instruction
     if examples {
         request.options=AIOptions(mode:"quick",charts:"off",ref:"",report:false,research:true,investigate:false,local:false,vision:false)
@@ -102,7 +103,7 @@ private func send(_ input:String,task:String,testing:Int?=nil,instruction:String
         return "Passage too long. Use a shorter selection (up to 3,500 UTF-8 bytes)."
     }
     guard sendSetting("assistant",String(decoding:data,as:UTF8.self)) else {return "The local assistant service is unavailable."}
-    busy=true;writingRequest = !isChat;sentAt=frame_time()
+    busy=true;writingRequest = !isChat && task != "image";sentAt=frame_time()
     return ""
 }
 /// A question of another app to the chosen model. The answer comes once: the text, or an error.
@@ -155,7 +156,7 @@ func receiveAssistant() {
     if writingRequest {suggestion?.receive(reply.text)}
     else {
         rate=reply.rate
-        chat.messages.append(ChatMessage(showingFacts ? "What Nautica AI sees of this computer":modelName(reply.by),reply.text));chatError=reply.saved==false ? "This exchange wasn’t saved to History.":""
+        chat.messages.append(ChatMessage(showingFacts ? "What Nautica AI sees of this computer":modelName(reply.by),reply.text,points:reply.points,image:reply.illustration,facts:showingFacts));chatError=reply.saved==false ? "This exchange wasn’t saved to History.":""
         if !showingFacts,let ref=reply.ref {
             chat.messages.last?.ref=ref
             if makeReport {queueReport(ref,reply.title ?? "Report");if !insightBusy {inspectRef(ref,"report",thread:conversation)}}
@@ -166,7 +167,7 @@ func receiveAssistant() {
         if aiRemembers && !showingFacts {_=sendSetting("knowledge","show;")}
         // The facts are read from their beginning, an answer from its end.
         chat.fromStart=showingFacts;chat.offset=0
-        if !showingFacts {resuming=false}
+        if !showingFacts && reply.illustration==nil {resuming=false}
         showingFacts=false
     }
 }
@@ -319,6 +320,22 @@ func discussWork(_ item:WorkItem) {
 }
 private func submitChat() {
     guard !busy else {return}
+    if draft.lowercased().hasPrefix("/image ") {
+        guard answererID=="codex",!on("aiPrivate") else {complain("Choose Codex with private mode off to create an image.");return}
+        guard approvedEvidence==nil,!research,!makeReport,!forceChart else {complain("Clear attachments and other AI tools before generating an image.");return}
+        let prompt=String(draft.dropFirst(7))
+        guard prompt.contains(where:{!$0.isWhitespace}) else {complain("Describe the picture after /image.");return}
+        ask("Create an image with Codex?","Only your description goes online. Codex may use your image quota. Choose Save to Pictures to keep a copy in Nautica.",icon:"assistant",["Create Image","Cancel"]){n,_ in
+            guard n==0,String(draft.dropFirst(7))==prompt,answererID=="codex" else {return}
+            chatError=send(prompt,task:"image")
+            if chatError.isEmpty {chat.messages.append(ChatMessage("You",draft));draft="";chat.focus();chat.offset=0}
+        }
+        return
+    }
+    if draft.lowercased()=="/facts" {
+        if aiFacts {draft="";showFacts()} else {complain("Computer facts are turned off in Nautica AI settings.")}
+        return
+    }
     if draft.lowercased()=="/audit" {draft="";openInsight("audit");return}
     if draft.lowercased()=="/briefing" {draft="";openInsight("briefing");return}
     if draft.lowercased()=="/pending" {draft="";pendingWork();return}
@@ -486,7 +503,8 @@ func assistantWindow(_ b:Box) {
         :"Answered on this computer"+(rate>0 ? "  ·  \(rate) tokens/s":"")+"  ·  Conversations are "+memory
     let hint=answererOnline ? "Sending shares recent messages with "+name+" online.":"Send includes recent messages from this chat."
     let info=model==0 ? "Choose a provider before sending. Your draft stays here.":resuming ? hint:detail
-    let waiting=localRequest != nil ? "Loading messages…":showingFacts ? "Reading the facts…":name+(makeReport ? " is preparing a report…":" is answering…")
+    let drawing=chat.messages.last?.role=="You" && chat.messages.last?.text.lowercased().hasPrefix("/image ")==true
+    let waiting=drawing ? "Creating image with Codex…":localRequest != nil ? "Loading messages…":showingFacts ? "Reading the facts…":name+(makeReport ? " is preparing a report…":" is answering…")
     var hints=[String]()
     if on("aiPrivate"){hints.append("Private")}
     if makeReport {hints.append("Report")}
@@ -591,6 +609,7 @@ private func aiTools()->[MenuItem] {
     let ref=chat.reply?.ref ?? ""
     let last=chat.messages.last{$0.role=="You"}?.text ?? ""
     let local=[MenuItem("System health",enabled:aiFacts){openInsight("health")},
+               MenuItem("Computer facts",enabled:aiFacts){showFacts()},
                MenuItem("Firewall activity"){openInsight("traffic")},
                MenuItem("LAN honeypot…",enabled:!on("aiMuteSecurity")){openInsight("trap")},
                MenuItem("Simulated slowdown"){openInsight("simulation")},
@@ -600,6 +619,10 @@ private func aiTools()->[MenuItem] {
                MenuItem("Configure Site Manager…",enabled:!on("aiPrivate")){setupRouter("isp")}]
     return [MenuItem("Prepare report",checked:makeReport){makeReport.toggle()},
             MenuItem("Include a chart",checked:forceChart){forceChart.toggle()},
+            MenuItem("Create illustration…",enabled:answererID=="codex" && !on("aiPrivate") && approvedEvidence==nil && !busy){
+                if !draft.lowercased().hasPrefix("/image ") {draft="/image "+draft}
+                chat.focus();dirty()
+            },
             MenuItem("Public research · Codex",enabled:answererID=="codex" && !on("aiPrivate") && approvedEvidence==nil && !resuming,checked:research){research.toggle()},
             MenuItem("Review attachment",enabled:approvedEvidence != nil){if let r=approvedEvidence {displayInsight(r)}},
             .divider,MenuItem("Extensions",children:local),

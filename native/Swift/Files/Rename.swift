@@ -7,11 +7,7 @@ func beginRename(_ key:String) {
     guard filePaths([key]).count==1,!working else {beep();return}
     let name=itemTitle(key),folder=key.hasPrefix("group:")
     let end=folder ? nil:name.lastIndex(of:".").map{name.distance(from:name.startIndex,to:$0)}.flatMap{$0>0 ? $0:nil}
-    if isFinder(page),let i=shownKeys.firstIndex(of:key) {
-        // The row has to be in sight.
-        let rows=(shownKeys.count+fileColumns-1)/fileColumns-maxScroll,row=i/max(1,fileColumns)
-        scroll=max(0,min(row,max(scroll,row-rows+1)))
-    }
+    if isFinder(page),let i=shownKeys.firstIndex(of:key) {revealFinderRow(i)}
     overlay="";selectedItem=key
     renaming=(key,page,NameEntry(name,chosen:end))
     dirty()

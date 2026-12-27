@@ -3,6 +3,7 @@ import FoundationEssentials
 
 var dockFolders=[DockFolder("Downloads")] {didSet {updateDockContents()}}
 private var sortedItems=[String:[String]]()
+func dockFolderOrder(_ path:String)->[String]? {sortedItems[path]}
 private var added=[String:Int]()
 private func entry(_ path:String)->DockFolder? {dockFolders.first{$0.path==path}}
 func canDock(_ path:String)->Bool {DockFolder.valid(path) && (OtherPlace.has(path) ? otherShown && otherKey(path)==path:indexByFolder[path] != nil)}

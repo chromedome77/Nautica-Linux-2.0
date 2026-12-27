@@ -15,7 +15,7 @@ Use HTTPS for remote servers. HTTP works only on loopback IPs. A workflow can re
 
 ## What an app shares
 
-Finder drafts a request containing the file type. Review it before sending. Calculator handles numeric expressions, graphs and study examples locally. Asking for tutoring can send the current question, previous math exchange and the selected tape line, study example or graph formulas to the chosen provider. Use a local provider for private data. Calculator asks for missing information and gives two reminders for unrelated requests. On the third unrelated request replies pause until a math question arrives. Chat can include computer facts, relevant memories and previous turns. Review those switches in Settings. A generated reply is text. Pacific does not install or execute generated code.
+Finder drafts a request containing the file type. Review it before sending. Calculator handles numeric expressions, graphs and study examples locally. Asking for tutoring can send the current question, previous math exchange and the selected tape line, study example or graph formulas to the chosen provider. Use a local provider for private data. Calculator asks for missing information and gives two reminders for unrelated requests. On the third unrelated request replies pause until a math question arrives. Chat can include computer facts, relevant memories and previous turns. Review those switches in Settings. Nautica AI formats Markdown headings, bullets, emphasis and code in replies. **Copy** keeps the original message. Pacific does not install or execute generated code.
 
 ## Write and design in TextEdit
 
@@ -46,6 +46,10 @@ Open **File → Pending Work** in Nautica AI, click **Pending Work** beside the 
 On the host, `pacific-native work` lists open and blocked items, `pacific-native work list --completed` shows closed items and `pacific-native work history 7` shows every revision of item 7. Use `pacific-native work --help` for commands and `pacific-native work --json list` for structured output. Updates require the displayed revision. The store is private to this account at `~/.local/state/pacific-native/work.sqlite3` and independent of chat retention. It does not sync across computers or scan chat transcripts.
 
 ## AI Tools and reports
+
+Use **AI Tools → Create illustration** or start a message with `/image ` and describe the picture. Choose Codex first. After confirmation, only the description goes to the Codex image generator. It uses your account’s image allowance. Computer facts, chat history and attachments are excluded. This request is kept out of chat history. Codex may retain its generated file. Use **Save to Pictures** to keep the full PNG in Nautica. New Chat removes the picture from view. A temporary cache holds up to six pictures until you clear chat history or sign out.
+
+Use `/chart ` followed by a question with comparable values. Switch between **Bars**, **Line** and **Table** directly in the reply. Hover over a point for the label and amount. For the daily records in **AI Tools → Extensions → Computer facts** (or `/facts`), choose a measurement above the chart. A dash indicates a missing reading. The chart uses the figures supplied by the service. Check model-generated figures against the source.
 
 In Nautica AI, choose **AI Tools** beside the message field. Use **Prepare report** or **Include a chart** for the next question. The shortcuts are `/report ` and `/chart ` followed by a question. The provider must supply comparable numeric values for a chart. Preview opens the native reader. Scroll or use the arrow and page keys. Choose PDF, MD or TXT, then Save. Reports go to the Native Documents folder under a new name. Save As lets you choose a different folder. A missing Documents folder opens the same chooser. PDF is also suitable for printing in a PDF viewer.
 

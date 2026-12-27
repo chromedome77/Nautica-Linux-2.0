@@ -1793,3 +1793,18 @@ do {
     precondition(tape.entries.count==60 && tape.entries.last!.sources.isEmpty)
 }
 print("Formula factors, notation, graph families, history bounds and source links passed.")
+
+do {
+    let page=ReplyText("## Review\n- **Strong** and *gentle* with `code`\n```swift\nlet n = **2**\n```").buffer
+    precondition(page.text=="Review\n•  Strong and gentle with code\nlet n = **2**")
+    precondition(page.styles[0]==ReplyText.heading && page.styles[7]==ReplyText.bullet && page.styles[10]==1)
+    precondition(page.styles.contains(2) && page.styles.last==ReplyText.code)
+    precondition(ReplyText("unfinished **mark and `code").buffer.text=="unfinished **mark and `code")
+    let header="## Day by day\n- day: connection attempts blocked / harmless packets blocked / wrong passwords / administrator uses / program crashes / hottest processor"
+    let days=header+"\n- Mon 01 Jan: 1 / 200 / 0 / 1 / 9 / not measured\n- Tue 02 Jan: 0 / 90 / 0 / 0 / 0 / 45 °C"
+    let parsed=DailyReadings(days)!
+    precondition(parsed.days==["Mon 01 Jan","Tue 02 Jan"] && parsed.body=="## Day by day")
+    precondition(parsed.values==[[1,200,0,1,9,nil],[0,90,0,0,0,45]])
+    precondition(DailyReadings(days+"\n- partial")==nil && DailyReadings(days+"\n- Wed 03 Jan: 0 / 1 / 2 / 3 / 4 / NaN °C")==nil)
+    print("Rich replies, literal code and daily chart readings passed.")
+}

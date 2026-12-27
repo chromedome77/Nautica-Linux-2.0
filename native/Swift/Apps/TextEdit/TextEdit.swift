@@ -155,6 +155,7 @@ final class Editor {
     var area=Box(0,0,0,0),revision = -1,lastWidth=0
     var reveal=true,lastDown=0.0
     var admits:((String)->Bool)?
+    var lettering:((Int)->(face:Typeface,points:Int,color:Int?))?
     var rowHeight:Int {size+4}
     var visible:Int {max(1,area.h/rowHeight)}
     var checkedRevision=0,changed=false
@@ -208,9 +209,9 @@ final class Editor {
         var widths=[Character:Int]()
         for i in start..<buffer.chars.count {
             let char=buffer.chars[i]
-            let font=fontAt(i)
-            let next=(mode != .rich ? widths[char]:nil) ?? gpu.measure(char=="\t" ? "    ":String(char),size,face:font)
-            if mode != .rich {widths[char]=next}
+            let style=lettering?(i),simple=mode != .rich && style==nil
+            let next=(simple ? widths[char]:nil) ?? gpu.measure(char=="\t" ? "    ":String(char),style?.points ?? size,face:style?.face ?? fontAt(i))
+            if simple {widths[char]=next}
             advances.append(advances[i]+next)
             if char.isNewline {rows.append(start..<i);start=i+1;wrap=start;continue}
             if advances[i+1]-advances[start]>area.w && i>start {
@@ -361,9 +362,10 @@ final class Editor {
                     gpu.rect(Box(x+advances[range.lowerBound],y,advances[range.upperBound]-advances[range.lowerBound],rowHeight),mark.rgb,0,mark.opacity)
                 }
                 for at in row where buffer.chars[at] != "\t" {
-                    let base=tokens.indices.contains(at) ? tokens[at].ink(dark:dark,normal:ink):ink
+                    let style=lettering?(at)
+                    let base=style?.color ?? (tokens.indices.contains(at) ? tokens[at].ink(dark:dark,normal:ink):ink)
                     let color=range.contains(at) ? selected:base
-                    gpu.text(String(buffer.chars[at]),x+advances[at],y+rowHeight/2,size,color,face:fontAt(at))
+                    gpu.text(String(buffer.chars[at]),x+advances[at],y+rowHeight/2,style?.points ?? size,color,face:style?.face ?? fontAt(at))
                     if mode == .rich && buffer.styles[at] & 4 != 0 {gpu.rect(Box(x+advances[at],y+rowHeight-2,advances[at+1]-advances[at],1),color)}
                     if mode == .rich && buffer.styles[at] & 8 != 0 {gpu.rect(Box(x+advances[at],y+rowHeight/2,advances[at+1]-advances[at],1),color)}
                 }

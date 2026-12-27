@@ -60,9 +60,24 @@ class Studio:
         self.lock=Lock()
         self.cancelled=set()
         self.pictures={}
+        self.drawings=OrderedDict()
 
     def open(self,folder):
         self.folder=folder
+
+    def illustration(self,data):
+        with self.lock:
+            if not self.folder:raise ValueError
+            token=secrets.token_hex(12)
+            path=self.folder/(token+".png")
+            with path.open("xb") as out:
+                try:out.write(data)
+                except OSError:
+                    path.unlink(missing_ok=True)
+                    raise
+            self.drawings[token]=path
+            while len(self.drawings)>6:self.drawings.popitem(last=False)[1].unlink(missing_ok=True)
+            return token
 
     def _remove_images(self,ref):
         images=self.pictures.pop(ref,())
@@ -76,6 +91,8 @@ class Studio:
     def close(self):
         with self.lock:
             self.cache.clear()
+            for path in self.drawings.values():path.unlink(missing_ok=True)
+            self.drawings.clear()
             for ref in list(self.pictures):self._remove_images(ref)
 
     def hold(self,title,text,chart=None):

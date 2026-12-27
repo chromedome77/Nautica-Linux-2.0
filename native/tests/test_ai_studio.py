@@ -242,6 +242,48 @@ class Studio(unittest.TestCase):
             self.assertEqual(response["text"],self.store.turns(8)["turns"][-1]["answer"])
             self.assertEqual(len(self.go("view",ref=response["ref"])["points"]),2)
 
+    def test_rich_reply_and_pts(self):
+        service=a.Controller(self.store,self.studio)
+        q=dict(task="chat",text="Compare",id=53,session=8,model="codex",keep=False,facts=False,options={"charts":"always","mode":"auto"})
+        raw="## Results\n- **First** and `last`\nCHART | First | 0\nCHART | Last | 2.25"
+        with patch.object(a,"reachable",return_value={"codex"}),patch.object(a,"ask_online",return_value=raw):
+            result=json.loads(service.handle(json.dumps(q),lambda:False))
+            self.assertEqual(result["points"],[["First",0],["Last",2.25]])
+            self.assertTrue(result["text"].startswith("## Results\n- **First** and `last`"))
+            self.assertNotIn("CHART |",result["text"])
+
+    def test_illustration_isolation(self):
+        service=a.Controller(self.store,self.studio)
+        self.studio.open(self.home)
+        service.history.append(("earlier chat","another answer"))
+        q=dict(task="image",text="Ocean",id=54,session=8,model="codex",keep=False,facts=False)
+        png=b"\x89PNG\r\n\x1a\n"+bytes(8)+bytes.fromhex("0000000200000002")
+        thread="1a1a1a1a-1111-2222-3333-444444444444"
+        def result(args,prompt,stop,seconds):
+            self.assertIn("--json",args)
+            self.assertIn("read-only",args)
+            self.assertIn("Ocean",prompt)
+            self.assertNotIn("earlier chat",prompt)
+            folder=self.home/".codex"/"generated_images"/thread
+            folder.mkdir(parents=True)
+            (folder/"example.png").write_bytes(png)
+            return 0,json.dumps(dict(type="thread.started",thread_id=thread))
+        def send(**kw):return json.loads(service.handle(json.dumps(q|kw),lambda:False))
+        with patch.object(a,"program",return_value="codex"),patch.object(a.Path,"home",return_value=self.home),patch.object(a,"converse",side_effect=result) as call:
+            for wrong in [dict(keep=True),dict(facts=True),dict(model="claude")]:
+                self.assertTrue(send(**wrong)["error"])
+            call.assert_not_called()
+            info=send()
+            self.assertFalse(info["error"],info)
+            image=self.home/(info["illustration"]+".png")
+            self.assertEqual(image.read_bytes(),png)
+            self.assertEqual(list(service.history),[("earlier chat","another answer")])
+            self.studio.close()
+            self.assertFalse(image.exists())
+            call.side_effect=None
+            call.return_value=0,json.dumps(dict(type="thread.started",thread_id="../../Pictures"))
+            self.assertTrue(send()["error"])
+
     def test_stream(self):
         chunks=[dict(message=dict(role="assistant",content=s),model="local",done=i==1) for i,s in enumerate(["Hel","lo"])]
         with patch.object(a,"HTTPConnection") as c:

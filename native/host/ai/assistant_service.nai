@@ -235,6 +235,31 @@ def converse(args, prompt, stopped, seconds, pictures=()):
 SECONDS = 45        # for each of the two. After that the next one is asked
 
 
+def codex_args(path,effort="low",research=False):
+    return [path,"exec","--ignore-user-config","--ephemeral","--no-subagents","--model",CODEX_MODEL,
+            "-c",f'model_reasoning_effort="{effort}"',"--skip-git-repo-check","--sandbox","read-only","--disable","shell_tool",
+            "--disable","apps","--disable","hooks","-c",'web_search="live"' if research else 'web_search="disabled"']
+
+def illustration(prompt,stopped):
+    path=program("codex")
+    if not path:raise Refused("Set up Codex to create illustrations.")
+    start=int(time.time())-1  # Filesystem timestamps can trail the clock by one tick.
+    code,log=converse([*codex_args(path),"--json","-"],
+        "Use the built-in image_gen tool exactly once to make one image. No other tools. Return a brief caption. Image description:\n"+prompt,stopped,195)
+    if stopped():raise Refused("Stopped.")
+    if code:raise Refused("Codex couldn’t create an image. Check your sign-in and image generation access.")
+    # Only the CLI's fresh thread directory is eligible. Never follow a filename from model text.
+    first=json.loads(log.split("\n",1)[0])
+    thread=first.get("thread_id") if isinstance(first,dict) and first.get("type")=="thread.started" else None
+    if not isinstance(thread,str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",thread):raise ValueError
+    folder=Path.home()/".codex"/"generated_images"/thread
+    if folder.is_symlink() or folder.stat().st_ctime<start:raise ValueError
+    files=list(folder.glob("*.png"))
+    if len(files)!=1 or files[0].lstat().st_mtime<start:raise ValueError
+    png=bounded_file(files[0],16<<20)
+    if not png.startswith(b"\x89PNG\r\n\x1a\n") or not 1<=int.from_bytes(png[16:20],"big")*int.from_bytes(png[20:24],"big")<=16_000_000:raise ValueError
+    return png
+
 def ask_online(name, system, prompt, stopped, effort="low", research=False, pictures=()):
     path = program(name)
     if not path:
@@ -249,9 +274,7 @@ def ask_online(name, system, prompt, stopped, effort="low", research=False, pict
         except ValueError:
             pass
     else:
-        code, text = converse([path,"exec","--ignore-user-config","--ephemeral","--no-subagents","--model",CODEX_MODEL,
-                               "-c",f'model_reasoning_effort="{effort}"' ,"--skip-git-repo-check","--sandbox","read-only","--disable","shell_tool",
-                               "--disable","apps","--disable","hooks","-c",'web_search="live"' if research else 'web_search="disabled"',"--output-last-message","{work}/answer","-"],
+        code, text = converse([*codex_args(path,effort,research),"--output-last-message","{work}/answer","-"],
                               system+"\n\n"+prompt, stopped, 150 if effort=="high" else SECONDS,pictures)
         if code==0 and text.strip():
             return text
@@ -259,7 +282,7 @@ def ask_online(name, system, prompt, stopped, effort="low", research=False, pict
 
 
 def plain(text):
-    """The window shows text as it is, so signs that only Markdown needs are taken out."""
+    """The plain-text bridge and older clients do not render Markdown."""
     text = re.sub("[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]", " ", re.sub("[\u00ad\u200b-\u200f\u2060\ufeff]", "", text)).replace("\u2011","-")
     text = re.sub(r"(?m)^\s{0,3}#{1,6}\s+", "", text.strip())
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
@@ -392,6 +415,7 @@ class Controller:
                 extra.update(ref=ref,chart=bool(chart),title=title)
                 if chart:
                     from host.ai.ai_studio import chat_text
+                    if opts.get("charts")!="off":extra["points"]=chart
                     answer=chat_text(answer,chart)
             if self.studio and keep and (task in writing or task in ("chat","resume","graph","tutor","study","dock")) and not opts.get("private") and (error or task!="chat"):
                 try:self.studio.record("interaction",task+(" failed" if error else " completed"),"No content recorded.",str(by or model)[:35],session)
@@ -408,6 +432,18 @@ class Controller:
         if opts.get("research"):
             if model!="codex" or opts.get("ref") or task=="resume":return reply(error="Web research requires Codex and a public question without attachments.")
             use_facts=False
+        if task=="image":
+            if model!="codex" or not self.studio or opts or keep or use_facts or not text.strip():
+                return reply(error="Choose Codex and a standalone image description.")
+            try:
+                cancelled=stopped
+                stop=lambda:cancelled() or token in self.studio.cancelled
+                data=illustration(text,stop)
+                if stop():return reply(error="Stopped.")
+                return reply("Generated illustration",illustration=self.studio.illustration(data))
+            except Refused as error:return reply(error=str(error))
+            except (ValueError,OSError,subprocess.SubprocessError):
+                return reply(error="No usable image came back from Codex. Try again or check image generation access.")
         if task=="work":
             if model!="none" or keep or use_facts or self.store is None:
                 raise ValueError
@@ -486,11 +522,10 @@ class Controller:
                 if opts:
                     from host.ai import ai_studio
                     self.effort,hint=ai_studio.instruction(opts,text)
-                    if opts.get("report"):
-                        system=system.replace("in plain text without Markdown, tables or headings","with section headings")
+                    system=system.replace("in plain text without Markdown, tables or headings","with light Markdown").replace("Use plain text. ","")
                     if opts.get("research"):
                         system="Answer the public research question. Search only public material. Cite source URLs and distinguish facts from inferences."
-                    system=system+"\n"+hint
+                    system+="\nUse brief Markdown headings, lists, **emphasis** and backticks for code where useful. No HTML. "+hint
                     if opts.get("investigate"):
                         system+=" Maintain a concise investigation record of objective, evidence, alternatives and unknowns. Challenge assumptions."
                     if opts.get("ref"):
@@ -594,7 +629,7 @@ class Controller:
                 return reply(error="Response limit reached. Try a shorter passage.")
             message = result["message"]
             answer = message["content"]
-            if task=="chat" and not opts.get("report") and isinstance(answer,str):
+            if task=="chat" and not opts and isinstance(answer,str):
                 answer = plain(answer)
             if (result.get("done") is not True or result.get("model")!=model or message.get("role")!="assistant" or
                     message.get("tool_calls") or not isinstance(answer,str) or not answer.strip() or
@@ -623,7 +658,7 @@ class Controller:
         try:
             raw=ask_online(*args,self.effort,self.options.get("research",False),self.pictures) if self.options else ask_online(*args)
         finally:self.pictures=()
-        answer=mask.show((str.strip if history is None or self.options.get("report") else plain)(raw))
+        answer=mask.show((str.strip if history is None or self.options else plain)(raw))
         if not answer or len(answer.encode())>16384 or any(not c.isprintable() and c not in "\n\t\r" for c in answer):
             raise ValueError
         return answer

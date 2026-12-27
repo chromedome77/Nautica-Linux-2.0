@@ -4,7 +4,7 @@ import FoundationEssentials
 
 let insightFilters=[("activity","Activity"),("critical","Critical"),("updates","Updates"),("security","Security"),("network","Network"),("chats","Chats"),("library","Reports")]
 private var preview:Insight?,filter="activity",term="",listStart=0,position=0,maximum=0,zoom=13,format="pdf"
-private var bodyLines=[String](),bodyWidth=0,selectedImage=0
+private var reportBody=Editor(),bodyWidth=0,selectedImage=0
 private var drawer=[(String,String)](),revealed=0.0
 var approvedEvidence:Insight?
 var aiReportTitle:String {preview?.title ?? "Nautica AI"}
@@ -15,7 +15,7 @@ func queueReport(_ ref:String,_ title:String) {
     revealed=frame_time()
 }
 func clearReports(){
-    drawer=[];preview=nil;approvedEvidence=nil;bodyLines=[]
+    drawer=[];preview=nil;approvedEvidence=nil;reportBody=Editor()
     if stack.contains("aibrief") || stashed.contains("aibrief"){closePage("aibrief")}
     if !insightBusy {insight(InsightRequest("clear")){_ in}}
 }
@@ -158,10 +158,15 @@ func reportWindow(_ b:Box) {
     if contents.w != bodyWidth {
         bodyWidth=contents.w
         let value=text.split(separator:"\n",omittingEmptySubsequences:false).filter{chart.isEmpty || !$0.hasPrefix("CHART | ")}.joined(separator:"\n")
-        bodyLines=assistantWrap(value,max(100,(contents.w-28)*12/zoom))
+        reportBody=Editor(value)
+        reportBody.size=zoom+3
+        if r.title != "Attachment review" {typesetReply(reportBody,value,zoom)}
+        else {reportBody.lettering={_ in (.regular,zoom,nil)}}
+        reportBody.area=contents.inset(4)
+        reportBody.layout()
     }
     let chartHeight=chart.isEmpty ? 0:chart.count*27+20
-    maximum=max(0,(chartHeight+bodyLines.count*size-contents.h+size-1)/size)
+    maximum=max(0,(chartHeight+reportBody.rows.count*size-contents.h+size-1)/size)
     position=min(position,maximum)
     let origin=contents.y-position*size
     gpu.clipped(contents){
@@ -176,10 +181,11 @@ func reportWindow(_ b:Box) {
             gpu.text(gpu.fitted(amount,93,12),track.right+10,y,12,ink,true)
         }
         let first=max(0,(contents.y-origin-chartHeight)/size)
-        for i in first..<max(first,min(bodyLines.count,first+contents.h/size+3)){
-            let line=bodyLines[i],heading=line.hasPrefix("#")
-            let s=heading ? String(line.drop(while:{$0=="#" || $0==" "})):line
-            gpu.text(s,contents.x+4,origin+chartHeight+i*size+size/2,zoom,heading ? tint:ink,heading)
+        let y=origin+chartHeight+first*size
+        if first<reportBody.rows.count && y<contents.bottom {
+            reportBody.area=Box(contents.x+4,y,contents.w-8,min(contents.bottom-y,(reportBody.rows.count-first)*size))
+            reportBody.offset=first;reportBody.reveal=false
+            reportBody.drawText(focused:false,ink:ink,selected:ink,mark:Color(tint))
         }
     }
     if maximum>0 {

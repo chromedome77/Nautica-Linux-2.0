@@ -10,7 +10,7 @@ private var outbox=[String](),sent="",waiting=0.0,begun=false
 private var lists=[String:(items:[NativeItem],problem:String,others:Int,time:Double)](),asked=Set<String>()
 /// What was brought here to be shown: the only text, and a picture with the number that the renderer knows it by.
 private var arrived=(key:"",text:nil as String?,picture:nil as Int?,file:"")
-private var opening=[String:Bool]()
+private var opening=[String:(open:Bool,from:String?)]()
 private var carrying:(words:String,step:String,folder:String,began:Double,after:Int,running:Bool)?
 private var chosenLater=(folder:"",names:[String]())
 
@@ -95,6 +95,7 @@ func mergeOther() {
     }
     if let picture=arrived.picture {localPhotos[arrived.key]=picture}
     updateDockContents()
+    invalidateQuickPictures()
 }
 func sharedDockItems(_ folder:String)->[(String,String)] {
     guard otherShown,OtherPlace.has(folder) || OtherPlace.folders.contains(folder) else {return []}
@@ -167,9 +168,9 @@ func sharedThumbnail(_ key:String,_ box:Box)->Bool {
 func otherText(_ key:String)->String? {arrived.key==key ? arrived.text:nil}
 func otherPicture(_ key:String)->String? {arrived.key==key && arrived.picture != nil ? lookFolder+arrived.file:nil}
 /// Brings a file here to show it in Quick Look, or to open it.
-func fetchOther(_ key:String,open:Bool) {
+func fetchOther(_ key:String,open:Bool,from:String?=nil) {
     guard canPreview(key) else {complain("No preview available for this kind of file.");return}
-    guard opening.updateValue(open,forKey:key)==nil else {return}
+    guard opening.updateValue((open,from),forKey:key)==nil else {return}
     ask("look\t"+OtherPlace.inner(String(key.dropFirst(6))))
 }
 private var imports=[String:(String)->Void]()
@@ -180,7 +181,8 @@ func importSharedPNG(_ path:String,_ take:@escaping (String)->Void) {
 }
 private func receiveLook(_ path:String,_ look:VariantReport.Look) {
     let key="other:"+OtherPlace.path(path)
-    guard let open=opening.removeValue(forKey:key) else {return}
+    guard let (open,from)=opening.removeValue(forKey:key) else {return}
+    if let from,overlay != "quick" || quickKey != from {return}
     if let take=imports.removeValue(forKey:key) {
         guard otherShown,look.problem.isEmpty,look.file.lowercased().hasSuffix(".png") else {complain("Couldn’t import this PNG.");return}
         take(lookFolder+look.file);return
@@ -196,7 +198,7 @@ private func receiveLook(_ path:String,_ look:VariantReport.Look) {
         guard let text=readText(lookFolder+look.file) else {complain("“"+itemTitle(key)+"” isn’t a text that can be shown.");return}
         arrived=(key,text,nil,look.file)
     }
-    if open && arrived.picture==nil {editDocument(key)} else {quickLook(key)}
+    if open && arrived.picture==nil {editDocument(key)} else {quickLook(key,stepping:from != nil)}
 }
 private func readText(_ path:String)->String? {
     guard let fp=fopen(path,"r") else {return nil}

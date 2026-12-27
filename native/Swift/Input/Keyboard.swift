@@ -69,8 +69,7 @@ private func itemKey(_ a:Int32,_ b:Int32)->Bool {
             let old=shownKeys.firstIndex(of:selectedItem),extend=shift_pressed() != 0 && old != nil
             let next=max(0,min(shownKeys.count-1,old.map{$0+delta} ?? 0))
             if extend {extendSelection(to:shownKeys[next])} else {selectedItem=shownKeys[next]}
-            let visible=(shownKeys.count+fileColumns-1)/fileColumns-maxScroll
-            scroll=max(0,min(next/fileColumns,max(scroll,next/fileColumns-visible+1)))
+            revealFinderRow(next)
             dirty();return true
         }
     }
@@ -132,12 +131,7 @@ private func quickLookKey(_ a:Int32,_ b:Int32)->Bool {
     if overlay=="quick" {
         if a==0xff0d {openPreviewItem()}
         else if a==0xff51 || a==0xff53 {
-            let documents=shownKeys.filter(canPreview)
-            if let i=documents.firstIndex(of:quickKey) {
-                let j=min(documents.count-1,max(0,i+(a==0xff51 ? -1:1)))
-                selectedItem=documents[j]
-                quickLook(selectedItem)
-            }
+            stepQuickLook(a==0xff51 ? -1:1)
         }
         else if a==0xff52 || a==0xff54 {quickScroll=min(quickMax,max(0,quickScroll+(a==0xff54 ? 1:-1)))}
         else if a==32 || a==0xff1b {overlay=""}

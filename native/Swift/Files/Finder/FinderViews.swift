@@ -60,6 +60,11 @@ private func columnItems(_ rect:Box,_ entries:[(String,String)],highlight:String
     }
 }
 
+func revealFinderRow(_ index:Int) {
+    let columns=max(1,fileColumns),row=index/columns
+    let visible=(shownKeys.count+columns-1)/columns-maxScroll
+    scroll=max(0,min(row,max(scroll,row-visible+1)))
+}
 func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
     let body=layout.body
     let columns=finderView == .columns
