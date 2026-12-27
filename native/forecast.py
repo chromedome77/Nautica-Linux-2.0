@@ -5,6 +5,7 @@ import json
 import math
 import os
 from pathlib import Path
+import plistlib
 import select
 import stat
 import subprocess
@@ -28,20 +29,31 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def location_ids(folder):
+def private(path, limit):
+    """The contents of a plain file, or nothing. The session could have put anything else in its place."""
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
     try:
-        fd=os.open(folder/"Weather.txt",os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
-        try:
-            meta=os.fstat(fd)
-            if not stat.S_ISREG(meta.st_mode) or meta.st_nlink!=1 or meta.st_size>32:
-                return ()
-            values=os.read(fd,33).decode("ascii").split(",")
-        finally:
-            os.close(fd)
+        meta=os.fstat(fd)
+        if not stat.S_ISREG(meta.st_mode) or meta.st_nlink!=1 or meta.st_size>limit:
+            raise ValueError
+        return os.read(fd,limit+1)
+    finally:
+        os.close(fd)
+
+
+def location_ids(folder):
+    values=None
+    try:
+        values=plistlib.loads(private(folder/"Preferences/org.pacific.weather.plist",262144))["values"].get("weatherPlaces")
+    except (OSError,ValueError,KeyError,TypeError,AttributeError,OverflowError,plistlib.InvalidFileException):
+        pass
+    try:
+        if values is None:      # chosen before the places moved into the preferences
+            values=private(folder/"Weather.txt",32).decode("ascii").split(",")
         if len(values)!=4 or len(set(values))!=4 or not all(v in {str(i) for i in range(len(PLACES))} for v in values):
             return ()
         return tuple(map(int,values))
-    except (OSError,ValueError):
+    except (OSError,ValueError,TypeError):
         return ()
 
 
@@ -102,7 +114,8 @@ def supervise(command,folder):
         watch=libc.inotify_init1(os.O_NONBLOCK|os.O_CLOEXEC)
         exit_fd=os.pidfd_open(process.pid)
         try:
-            if watch<0 or libc.inotify_add_watch(watch,os.fsencode(folder),0x80|0x200)<0:
+            (folder/"Preferences").mkdir(mode=0o700,exist_ok=True)
+            if watch<0 or libc.inotify_add_watch(watch,os.fsencode(folder/"Preferences"),0x80|0x200)<0:
                 return process.wait()
             previous=()
             next_update=0

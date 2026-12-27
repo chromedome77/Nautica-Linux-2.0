@@ -62,7 +62,7 @@ for letters in [LetterSet.deep,.pastel] {
 }
 for name in IconRole.library where LetterSet.downloads[name]==nil {check(library+"/icons/"+name+".png")}
 for name in IconRole.extensionShapes.flatMap({s in ExtensionReport.Face.colors.map{s.name+"-"+$0}})+ExtensionReport.Face.signs.values.filter({!$0.isEmpty}) {check(library+"/icons/"+name+".png")}
-for part in ["Kit/libPacificNativeKit.a","Kit/PacificNativeKit.swiftmodule","icons/panes.tsv","icons/characters.tsv","icons/pk-reset.png",
+for part in ["Kit/libPacificNativeKit.a","Kit/PacificNativeKit.swiftmodule","icons/panes.plist","icons/characters.tsv","icons/pk-reset.png",
              "icons/pref-logo.png","icons/pref-menubar.png","icons/logo-cube-large.png","icons/logo-outline-large.png",
              "icons/logo-solar.png","icons/logo-solar-large.png",
              "labwc/rc.xml","labwc/autostart","labwc/environment","labwc/menu.xml","labwc/shutdown",
@@ -70,7 +70,7 @@ for part in ["Kit/libPacificNativeKit.a","Kit/PacificNativeKit.swiftmodule","ico
              "guest.conf","registry.py","processes.py","process_apps.py","process_control.py","process_devices.py","app_service.py","app_sandbox.py","github_service.py","security_audit.py","svg_guard.py","default_apps.py","shared_apps.py","fullscreen.py","media_service.py","audio_devices.py","audio_clip.py","recorder_service.py","windows_audio.py","sound_service.py","sounds/pebble.wav","broker.py",
              "photo_gpu.py","isolation.py","session.py","restrict.py","hardware_service.py","bluetooth_service.py","firewall_service.py","firewalld_model.py","flow.py","traffic_service.py","traffic_sources.py",
              "settings_channel.py","pending_work.py","assistant_service.py","ai_files.py","ai_decode.py","ai_studio.py","security_watch.py","router_kit.py","pax_format.py","pax_store.py","pax_box.py","pax_client.py","pax_service.py","pax_tool.py",
-             "extensions/Temperature.pax/Info.plist","extensions/Temperature.pax/Main.py","system_service.py","network_service.py","safety.py","ufw_model.py",
+             "extensions/Temperature.pax/Info.plist","extensions/Temperature.pax/Main.py","system_service.py","report_facts.py","network_service.py","safety.py","ufw_model.py",
              "LumenOS-Wallpaper-Light.png","LumenOS-Wallpaper-Dark.png"] {check(library+"/"+part)}
 check(library+"/share/xdg-desktop-portal/portals/pacificnative.portal")
 check(library+"/share/xdg-desktop-portal/pacificnative-portals.conf")

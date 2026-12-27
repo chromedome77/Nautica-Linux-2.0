@@ -113,10 +113,15 @@ struct WindowHeader {
         }
         for (tool,box) in zip(visible,bar.tools.reversed()) {
             let hover=button(box){if tool.enabled {tool.run(box)}}
-            let alpha:Float = !tool.enabled ? 0.32:active || hover || contrast ? 1:0.62
+            let alpha:Float = !tool.enabled ? 0.32:active || hover || contrast || tool.selected ? 1:0.62
             if let paint=tool.paint {paint(box,hover && tool.enabled,alpha);continue}
-            if (hover || tool.selected) && tool.enabled {gpu.rect(Box(box.cx-10,box.cy-10,20,20),m.tools,10,0.10)}
-            let color=tool.symbol=="pk-ring-stop" ? 0xda3531:tool.selected ? theme.primary:m.tools
+            // The bar can have the theme's own colour, where an icon in that colour fades. A frame marks the choice instead.
+            if tool.selected {
+                let mark=Box(box.cx-13,box.cy-11,26,22)
+                gpu.rect(mark,m.tools,6,hover && tool.enabled ? 0.16:0.08)
+                gpu.outline(mark,6,m.tools,contrast ? 1:0.7)
+            } else if hover && tool.enabled {gpu.rect(Box(box.cx-10,box.cy-10,20,20),m.tools,10,0.10)}
+            let color=tool.symbol=="pk-ring-stop" ? 0xda3531:m.tools
             if tool.symbol=="pk-ellipsis" {
                 for dx in [-4,0,4] {gpu.rect(Box(box.cx+dx-1,box.cy-1,2,2),color,1,alpha)}
             } else {gpu.icon(tool.symbol,box.cx,box.cy,tool.symbol.hasPrefix("pk-fine-") ? 20:14,color,alpha)}

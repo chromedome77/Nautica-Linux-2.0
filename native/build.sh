@@ -82,7 +82,8 @@ photo() {
         photo_gpu.cu -o "$out/libpacific-photo.so"
 }
 search() {
-    "$compiler" -static-stdlib Swift/SettingsSearch.swift tests/Search.swift -o "$work/search" && "$work/search" < panes.tsv
+    "$compiler" -static-stdlib Swift/SettingsSearch.swift tests/Search.swift -o "$work/search" &&
+        python3 -IB -c 'import plistlib; print("\n-\n".join("\n".join("\t".join(p.values()) for p in g) for g in plistlib.load(open("panes.plist","rb"))))' | "$work/search"
 }
 together search
 together desktop

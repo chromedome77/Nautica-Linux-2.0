@@ -122,7 +122,7 @@ def wanted(home):
 
 def faults(home):
     try:
-        found = json.loads(safety.bounded_file(home/".local/state/pacific-native/faults.json", 65536))
+        found = plistlib.loads(safety.bounded_file(home/".local/state/pacific-native/Faults.plist", 65536))
         return {k: v for k, v in found.items() if type(v["count"]) is int and all(len(p) == 3 for p in v["places"])}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}

@@ -3,7 +3,7 @@ import Glibc
 
 var tabs=FolderTabs(),toolbar=FolderToolbar()
 var folder:String {tabs.current.location}
-var inspectorWidth=220,finderWidth=176
+var inspectorWidth=220,finderWidth=176,lastColumnWidth:Int?
 var collapsed=Set<Int>(),favoriteServers=[String]()
 var fileInfoKey="",inspectorOpen=Set([5]),serverText="",serverSelected=true,serverNote=""
 var toolbarSlots=[Box]()

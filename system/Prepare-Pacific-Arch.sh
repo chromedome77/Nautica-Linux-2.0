@@ -76,7 +76,7 @@ if [[ $mode == plan || $mode == prerequisites ]]; then
 fi
 pacman -T "${packages[@]}" "${support[@]}" || fail 'Missing packages above. Run prerequisites.'
 for file in ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png \
-            ufw_model.py Kit/Style.swift panes.tsv symbols/36/pk-lock.svg window_lights.py \
+            ufw_model.py Kit/Style.swift panes.plist symbols/36/pk-lock.svg window_lights.py \
             artwork/set-WhiteSur-finder.svg labwc/{rc.xml,environment,autostart,shutdown,menu.xml} \
             Info.plist /usr/share/fonts/inter/Inter.ttc; do
     [[ -r $file ]] || fail "Missing input $file"

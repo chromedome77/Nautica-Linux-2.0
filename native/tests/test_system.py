@@ -1,11 +1,14 @@
 import os
 from pathlib import Path
+import plistlib
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import system_service as system
 import hardware_service as hardware
+import report_facts
 
 
 class Displays(unittest.TestCase):
@@ -56,6 +59,42 @@ class Displays(unittest.TestCase):
         self.assertEqual(new[0].x,1920)
 
 
+class Report(unittest.TestCase):
+    def test_every_page_says_something(self):
+        with patch.dict(os.environ,PACIFIC_TEST="1",PACIFIC_SAMPLES="1"),tempfile.TemporaryDirectory() as folder:
+            report_facts.write(Path(folder))
+            data=plistlib.loads((Path(folder)/"Report.plist").read_bytes(),fmt=plistlib.FMT_BINARY)
+        for key in report_facts.NONE:
+            self.assertTrue(data["Categories"][key],key)
+        radio,keyboard,mouse=data["Categories"]["bluetooth"]
+        self.assertEqual({f["Key"]:f["Value"] for f in keyboard["Facts"]},{"Kind":"Keyboard","Connected":"Yes","Paired":"Yes","Battery":"82 %"})
+        self.assertIn({"Key":"Shown to others as","Value":"Test Desktop"},radio["Facts"])
+
+    def test_nothing_connected(self):
+        with tempfile.TemporaryDirectory() as folder,patch.object(report_facts,"SYS",Path(folder)):
+            found=report_facts.report()["Categories"]
+        self.assertEqual(found["camera"],[{"Name":"No cameras connected","Facts":[]}])
+        self.assertEqual(found["usb"][0]["Name"],"No USB devices connected")
+
+    def test_names_and_privacy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            (root/"pci.ids").write_text("# list\n10de  NVIDIA\n\t2c02  GeForce\n\t\t1 2  Board\nC 03  Display\n\t00  VGA\n\t\t01  mode\n")
+            (root/"usb.ids").write_text("8087  Intel\n\t0033  Radio\n")
+            names=report_facts.Names(root/"pci.ids")
+            card=root/"bus/pci/devices/0000:01:00.0"
+            stick=root/"bus/usb/devices/3-14"
+            for place,values in ((card,dict(vendor="0x10de",device="0x2c02")),(stick,dict(idVendor="8087",idProduct="0033",serial="SECRET",speed="5000"))):
+                place.mkdir(parents=True)
+                for name,value in {"class":"0x030000",**values}.items():(place/name).write_text(value+"\n")
+            with patch.object(report_facts,"SYS",root):
+                self.assertEqual(names.pci(card),("GeForce","NVIDIA","VGA"))
+                found,=report_facts.usb(names)
+            self.assertEqual(found["Name"],"Radio")
+            self.assertIn({"Key":"Speed","Value":"5 Gb/s"},found["Facts"])
+            self.assertNotIn("SECRET",str(found))
+
+
 class Devices(unittest.TestCase):
     def setUp(self):
         self.device=hardware.Device("sink","speaker","Name\twith\nlines",True,75)
@@ -103,8 +142,7 @@ class Devices(unittest.TestCase):
 
     def test_catalogue(self):
         root=Path(__file__).resolve().parents[2]
-        rows=(root/"native/panes.tsv").read_text().splitlines()
-        ids={row.split("\t")[0] for row in rows if row!="-"}
+        ids={page["Identifier"] for group in plistlib.loads((root/"native/panes.plist").read_bytes()) for page in group}
         swift=root/"native/Swift"
         handlers=(swift/"Settings.swift").read_text().split("func preferences(")[1]+(swift/"ExtraSettings.swift").read_text().split("private func extraSections")[1].split("private let descriptions")[0]
         self.assertIn("defaults",ids)

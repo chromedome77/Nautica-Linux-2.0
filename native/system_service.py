@@ -1,6 +1,7 @@
 """Read-only machine inventory and reversible Wayland output previews for Native Settings."""
 from dataclasses import dataclass, replace
 import json
+import report_facts
 import safety
 import os
 from pathlib import Path
@@ -28,13 +29,6 @@ def read(path):
 
 def clean(value):
     return "".join(c if c.isprintable() else " " for c in str(value))[:150]
-
-
-def first(root, pattern, attr, limit=32):
-    for path in sorted(Path(root).glob(pattern))[:limit]:
-        title = read(path/attr)
-        if title:
-            yield path.name, title
 
 
 def machine():
@@ -81,31 +75,6 @@ def machine():
         for line in read("/proc/meminfo").splitlines():
             if line.startswith(key+":") and len(line.split())>=2:
                 yield "memory",label, f"{int(line.split()[1])/1048576:.2f} GiB"
-    for category, root, pattern, attr in (
-        ("audio","/proc/asound","card[0-9]*","id"), ("camera","/sys/class/video4linux","video*","name"),
-        ("usb","/sys/bus/usb/devices","*","product"), ("bluetooth","/sys/class/bluetooth","hci*","name"),
-        ("nvme","/sys/class/nvme","nvme*","model"), ("storage","/sys/block","*","device/model"),
-        ("power","/sys/class/power_supply","*","type"), ("network","/sys/class/net","*","operstate"),
-        ("thunderbolt","/sys/bus/thunderbolt/devices","*","device_name"),
-        ("pci","/sys/bus/pci/devices","*","class"), ("graphics","/sys/class/drm","card*-*","status")):
-        for ident, value in first(root,pattern,attr,96):
-            if category=="pci":
-                driver=Path(root,ident,"driver")
-                value=(driver.resolve().name if driver.is_symlink() else "No driver")+"  ·  "+value
-            yield category,ident,value
-    for interface in sorted(Path("/sys/class/net").glob("*")):
-        if interface.name=="lo":
-            continue
-        kind="wifi" if (interface/"wireless").exists() else "ethernet"
-        if kind=="ethernet" and not (interface/"device").exists():
-            continue
-        yield kind,interface.name,read(interface/"operstate")
-        speed=read(interface/"speed")
-        if speed.isdecimal():
-            yield kind,"Link speed",speed+" Mb/s"
-        yield kind,"MTU",read(interface/"mtu")
-    yield "power","Sleep States",read("/sys/power/state")
-    yield "power","Suspend Mode",read("/sys/power/mem_sleep")
 
 
 def volume():
@@ -218,6 +187,10 @@ class Controller:
         self.current=()
         self.previous=()
         self.deadline=0
+        self.folder=None
+
+    def open(self,folder):
+        self.folder=folder
 
     def timeout(self):
         return max(0,self.deadline-time.monotonic()) if self.previous else None
@@ -265,6 +238,8 @@ class Controller:
         self.token=secrets.token_hex(12)
         if self.inventory is None or packet==b"refresh":
             self.inventory=list(machine())
+            if self.folder:
+                report_facts.write(self.folder)     # before the reply, which makes Settings read it
         rows=[("status",self.token,int(bool(self.previous)),message),("volume",*volume())]
         rows.extend(("info",key,name,value) for key,name,value in self.inventory if value)
         for i,s in enumerate(self.current):

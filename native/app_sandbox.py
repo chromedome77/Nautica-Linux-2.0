@@ -89,6 +89,8 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None):
     for filename,data in {"passwd":f"app:x:{os.getuid()}:{os.getgid()}:Application:/home/app:/usr/bin/nologin\n",
                           "group":f"app:x:{os.getgid()}:\n","hosts":"127.0.0.1 localhost\n::1 localhost\n"}.items():
         (root/filename).write_text(data)
+    # GTK apps with a toolbar of their own keep it, without window buttons.
+    (root/"gtk.ini").write_text("[Settings]\ngtk-decoration-layout=:\n")
     (root/"plan.json").write_text(json.dumps(plan))
     env=dict(PATH="/usr/bin",LANG="C.UTF-8",HOME=str(root),XDG_RUNTIME_DIR=str(root),
              XDG_DATA_DIRS=str(HERE/"share")+":/usr/share",WAYLAND_DISPLAY=display,WLR_BACKENDS="wayland",
@@ -97,6 +99,8 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None):
     config=ET.parse(HERE/"labwc-windows/rc.xml")
     rule=ET.SubElement(config.find("windowRules"),"windowRule",identifier="*",matchOnce="true",type="normal")
     ET.SubElement(rule,"action",name="Maximize")
+    # The main window fills this display, whose own frame already has the title bar. Later windows float and keep a frame.
+    config.find("theme/maximizedDecoration").text="none"
     config.write(root/"rc.xml")
     # No launcher-controlled data is ever a session command.
     return ["/usr/bin/labwc","-C",str(root),"-s","/usr/bin/swaybg -c '#e5e8ee'","-t","Nautica · "+name[:60],
@@ -118,7 +122,7 @@ def command(root,plan,wayland,x11):
           "--ro-bind",str(HERE/"guest.conf"),"/run/bus.conf","--hostname","isolated"]
     env=dict(HOME="/home/app",USER="app",LOGNAME="app",PATH="/usr/bin",LANG="C.UTF-8",XDG_RUNTIME_DIR="/run/app",
              WAYLAND_DISPLAY="wayland-0",XDG_SESSION_TYPE="wayland",LIBGL_ALWAYS_SOFTWARE="1",MOZ_ENABLE_WAYLAND="1",
-             GTK_USE_PORTAL="0",NO_AT_BRIDGE="1",QT_QPA_PLATFORM="wayland;xcb")
+             GTK_USE_PORTAL="0",PACIFIC_FRAMED="1",NO_AT_BRIDGE="1",QT_QPA_PLATFORM="wayland;xcb")
     if chromium:rest.insert(0,"--disable-gpu")
     if pacific:env["PACIFICWEB_SWITCHES"]="disable-gpu"
     if plan["bundle"]:args+=["--ro-bind",plan["bundle"],"/application"]
@@ -134,6 +138,7 @@ def command(root,plan,wayland,x11):
         if Path(socket).is_socket():
             args+=["--ro-bind",socket,socket];env["DISPLAY"]="unix:"+socket
     for name in ("passwd","group","hosts"):args+=["--ro-bind",str(root/name),"/etc/"+name]
+    for version in ("3.0","4.0"):args+=["--ro-bind",str(root/"gtk.ini"),f"/etc/gtk-{version}/settings.ini"]
     for name in ("fonts","ld.so.cache","localtime",*(("resolv.conf","ssl","ca-certificates","nsswitch.conf","gai.conf","services") if plan["network"] else ())):
         p=Path("/etc")/name
         if p.exists():args+=["--ro-bind",str(p.resolve()),str(p)]

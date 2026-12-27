@@ -35,16 +35,16 @@ func degrees(_ f:Int)->String {
 func weatherSetup() {
     let names=readRows("/run/forecast/places").compactMap{$0.count==2 ? $0[1]:nil}
     if names.count>=4 {locations=names}
-    let current=volume.load("Weather.txt") ?? ""
-    let saved=current.split(separator:",").compactMap{Int($0)}.filter{locations.indices.contains($0)}
+}
+/// Four places mean that live forecasts are on. Before they were a preference, they had a file of their own.
+func restoreWeather(_ value:String?) {
+    let saved=(value ?? volume.load("Weather.txt") ?? "").split(separator:",").compactMap{Int($0)}.filter{locations.indices.contains($0)}
     if saved.count==4 && Set(saved).count==4 {chosenPlaces=saved;weatherEnabled=true}
     readConditions()
 }
 func commitWeather(_ new:[Int],_ enabled:Bool) {
-    let old=volume.load("Weather.txt")
-    let text=enabled ? new.map(String.init).joined(separator:","):""
-    guard volume.save(text,at:"Weather.txt",previous:old) else {complain("Couldn’t save Weather settings.");return}
     chosenPlaces=new;weatherEnabled=enabled;liveWeather=[];observedAt=0;cityIndex=0
+    nativePrefs.changed()
     readConditions();dirty()
 }
 func readConditions() {

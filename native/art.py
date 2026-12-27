@@ -1,5 +1,6 @@
 """Export trusted vector sources for the Swift renderer at build time."""
 from pathlib import Path
+import plistlib
 import re
 import subprocess
 import sys
@@ -329,12 +330,10 @@ ringed("pk-ring-info")
 ringed("pk-ring-stop","src/actions/symbolic/window-close-symbolic.svg",0.8)
 ringed("pk-ring-more","src/actions/symbolic/view-more-symbolic.svg",0.75)
 
-panes=(ROOT/"panes.tsv").read_text()
-for row in panes.splitlines():
-    if row=="-":
-        continue
-    key="pref-"+row.split("\t")[0]
+panes=(ROOT/"panes.plist").read_bytes()
+for page in (p for group in plistlib.loads(panes) for p in group):
+    key="pref-"+page["Identifier"]
     if key=="pref-vpn" or key not in kit.items:
         kit.copy(key,{"pref-vpn":"pk-lock","pref-traffic":"pref-network","pref-docktheme":"pref-dock","pref-sharing":"pk-shared"}.get(key,"pk-controls"))
-(OUT/"panes.tsv").write_text(panes)
+(OUT/"panes.plist").write_bytes(panes)
 kit.export()

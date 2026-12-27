@@ -66,12 +66,15 @@ class Exceptions(unittest.TestCase):
                 config=service.app_sandbox.ET.parse(folder/"rc.xml")
                 rule=config.find('windowRules/windowRule[@type="normal"][@matchOnce="true"]')
                 self.assertEqual(rule.find("action").get("name"),"Maximize")
+                self.assertEqual(config.find("theme/maximizedDecoration").text,"none")
                 plan=json.loads((folder/"plan.json").read_text())
                 with socket.socket(socket.AF_UNIX) as sock:
                     sock.bind(str(folder/"wayland-0"))
                     cmd=service.app_sandbox.command(folder,plan,"wayland-0","")
                 self.assertEqual(cmd[-1],url)
                 self.assertIn("--unshare-all",cmd)
+                self.assertEqual(cmd[cmd.index("PACIFIC_FRAMED")+1],"1")
+                self.assertIn("gtk-decoration-layout=:",Path(cmd[cmd.index("/etc/gtk-4.0/settings.ini")-1]).read_text())
                 self.assertIn("--unshare-user",cmd)
                 self.assertNotIn("--share-net",cmd)
                 self.assertNotIn("--no-sandbox",cmd)
@@ -112,6 +115,7 @@ class Exceptions(unittest.TestCase):
         self.assertIn("DBUS_SESSION_BUS_ADDRESS=unix:path="+str(self.root/"panel-bus"),args)
         self.assertIn("GTK_USE_PORTAL=1",args)
         self.assertIn("GTK_CSD=0",args)
+        self.assertIn("PACIFIC_FRAMED=1",args)
         self.assertIn("PACIFIC_NATIVE_PANEL=1",args)
         self.assertNotIn("DBUS_SESSION_BUS_ADDRESS",env)
 

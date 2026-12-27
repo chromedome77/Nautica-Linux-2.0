@@ -18,7 +18,7 @@ final class Preferences {
     private var database:PacificPreferences?
     private var pending=[String:String](),deletions=Set<String>()
     private var scheduled=false
-    private let arraySeparators:[String:Character]=["desktopPapers":",","pins":",","reopen":",","loginApps":",","modules":",","hidden":",","collapsed":",","favorites":"|","sidebarItems":"|","searches":"|","servers":"|","icon.favorites":","]
+    private let arraySeparators:[String:Character]=["desktopPapers":",","pins":",","reopen":",","loginApps":",","modules":",","hidden":",","collapsed":",","favorites":"|","sidebarItems":"|","searches":"|","servers":"|","icon.favorites":",","weatherPlaces":","]
     private func domain(_ key:String)->String {
         let name:String
         if key.hasPrefix("icon.") || key.hasPrefix("frame.") {return "org.pacific.appearance"}
@@ -36,7 +36,7 @@ final class Preferences {
         case "quickText":name="launcher"
         case "aiMode","aiCharts","loginApps","reopen","noReopen","lastReview","lastPatch","noSelfRepair","calculator","aiModel","aiNoFacts","aiForgets":name="services"
         case "hideRecents","otherFiles":name="privacy"
-        case "celsius":name="weather"
+        case "celsius","weatherPlaces":name="weather"
         case "soundEffects","soundFeedback","soundNotices","alertSound","alertVolume":name="sound"
         case "characters_recent","characters_tone":name="input"
         case _ where activityChoices.contains(key):name="activity"
@@ -51,7 +51,7 @@ final class Preferences {
             return .boolean(value=="1")
         }
         if let sep=arraySeparators[key] {return .array(value.split(separator:sep).map{.string(String($0))})}
-        if key.hasPrefix("opened:") || inputRanges[key] != nil || ["iconSize","alertVolume","camera_size","desktop_icon_size","dock_size","finderView","warmth","brightness","spacing","labelFont","sidebar","inspector","captureDelay","lockAfter","notification_seconds"].contains(key),let n=Int(value) {return .integer(n)}
+        if key.hasPrefix("opened:") || inputRanges[key] != nil || ["iconSize","alertVolume","camera_size","desktop_icon_size","dock_size","finderView","warmth","brightness","spacing","labelFont","sidebar","inspector","lastColumn","captureDelay","lockAfter","notification_seconds"].contains(key),let n=Int(value) {return .integer(n)}
         return .string(value)
     }
     private func untyped(_ key:String,_ value:PropertyValue)->String? {
@@ -146,6 +146,7 @@ final class Preferences {
         if let list=saved["openOutside"],list.utf8.count<=2048 {prefs["openOutside"]=list}
         for key in HotCorners.keys {if let value=saved[key],CornerAction(rawValue:value) != nil {prefs[key]=value}}
         weatherCelsius=saved["celsius"]=="1"
+        restoreWeather(saved["weatherPlaces"])
         for key in toggles+["dark","dock_hide","dock_magnify","bar_background"] {
             if let s=saved[key],s=="0" || s=="1" {prefs[key]=s}
         }
@@ -165,6 +166,7 @@ final class Preferences {
         if let value=Int(saved["labelFont"] ?? ""),(10...18).contains(value) {fileFont=value}
         if let value=Int(saved["sidebar"] ?? ""),(148...258).contains(value) {finderWidth=value}
         if let value=Int(saved["inspector"] ?? ""),(160...360).contains(value) {inspectorWidth=value}
+        if let value=Int(saved["lastColumn"] ?? ""),(1...8000).contains(value) {lastColumnWidth=value}
         favoriteServers=Array((saved["servers"] ?? "").split(separator:"|").map(String.init).filter(serverAddress).prefix(4))
         collapsed=Set((saved["collapsed"] ?? "").split(separator:",").compactMap{Int($0)}.filter{(0...2).contains($0)})
         // Older versions kept only what came after ten fixed rows.
@@ -205,6 +207,7 @@ final class Preferences {
         result["labelFont"]=String(fileFont)
         result["sidebar"]=String(finderWidth)
         result["inspector"]=String(inspectorWidth)
+        result["lastColumn"]=lastColumnWidth.map(String.init)
         result["preview"]=showPreview ? "1":"0"
         result["toolbar"]=toolbar.saved
         result["collapsed"]=collapsed.sorted().map(String.init).joined(separator:",")
@@ -224,6 +227,7 @@ final class Preferences {
         for (k,v) in lastOpened {result["opened:"+k]=String(v)}
         result["modules"]=visibleModules.map{$0.rawValue}.sorted().joined(separator:",")
         result["celsius"]=weatherCelsius ? "1":"0"
+        result["weatherPlaces"]=weatherEnabled ? chosenPlaces.map(String.init).joined(separator:","):""
         for key in Array(NotificationLayout.choices.keys)+HotCorners.keys {result[key]=prefs[key]}
         result["warmth"]=prefs["warmth"] ?? "75"
         result["brightness"]=prefs["brightness"] ?? "100"

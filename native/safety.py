@@ -208,8 +208,7 @@ def places(error):
 
 
 def note_fault(event, error, home=None):
-    """Counts the same fault at the same place in faults.json, for updates/heal.py. At most 40 different ones."""
-    import json
+    """Counts the same fault at the same place in Faults.plist, for updates/heal.py. At most 40 different ones."""
     import plistlib
     try:
         found = places(error)
@@ -220,8 +219,8 @@ def note_fault(event, error, home=None):
             def opener(name, flags):
                 return os.open(name, flags | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=folder)
             try:
-                with open("faults.json", opener=opener) as file:
-                    known = json.loads(file.read(65536))
+                with open("Faults.plist", "rb", opener=opener) as file:
+                    known = plistlib.loads(file.read(65536))
             except (OSError, ValueError):
                 known = {}
             try:
@@ -236,9 +235,9 @@ def note_fault(event, error, home=None):
                 old = {"first": now, "count": 0}
             known[name] = {**old, **found, "event": event, "version": version, "count": min(9999, old["count"]+1), "last": now}
             kept = dict(sorted(known.items(), key=lambda row: row[1]["last"])[-40:])
-            with open("faults.new", "w", opener=opener) as file:
-                json.dump(kept, file)
-            os.replace("faults.new", "faults.json", src_dir_fd=folder, dst_dir_fd=folder)
+            with open("Faults.new", "wb", opener=opener) as file:
+                plistlib.dump(kept, file, fmt=plistlib.FMT_BINARY)
+            os.replace("Faults.new", "Faults.plist", src_dir_fd=folder, dst_dir_fd=folder)
         finally:
             os.close(folder)
     except Exception:

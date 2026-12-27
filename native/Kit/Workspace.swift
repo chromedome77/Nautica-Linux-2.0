@@ -198,7 +198,7 @@ public final class NativeVolume {
     public static func paper(_ name:String)->Bool {name.lowercased().hasSuffix(".pdf")}
     func write(_ bytes:[UInt8],_ dir:String,_ name:String,_ previous:String?)->Bool {
         guard dir.split(separator:"/").first != "Trash" else {return false}
-        let fd=dir.isEmpty && (["Preferences.txt","Weather.txt"].contains(name) || name.hasPrefix(".art-")) ? openat(root,".",Self.flags):directory(dir)
+        let fd=dir.isEmpty && (name=="Preferences.txt" || name.hasPrefix(".art-")) ? openat(root,".",Self.flags):directory(dir)
         guard fd>=0 else {return false}
         defer {close(fd)}
         guard lockfForDirectory(fd) else {return false}

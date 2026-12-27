@@ -1,3 +1,4 @@
+import FoundationEssentials
 /// Native replacements for the compact system window and Settings search field.
 /// The original AboutLayout and SettingsLayout.search remain for Hybrid clients.
 public struct ComputerLayout {
@@ -94,6 +95,31 @@ public struct MachineInfo {
             }
         }
         guard total>0,outputs.allSatisfy({$0.modes.indices.contains($0.current)}) else {return nil}
+    }
+}
+
+/// What the host found out about its devices: categories, their items, and facts in order. Written by report_facts.py.
+public struct HardwareReport:Decodable {
+    public struct Fact:Decodable {public let Key,Value:String}
+    public struct Item:Decodable {public let Name:String;public let Facts:[Fact]}
+    public let Version:Int
+    public let Categories:[String:[Item]]
+    public static func read(_ data:Data)->Self? {
+        guard data.count<=1048576,let report=try? PropertyListDecoder().decode(Self.self,from:data),report.Version==1 else {return nil}
+        return report
+    }
+    /// A row without a value is the heading of the rows after it.
+    public func rows(_ category:String)->[(String,String)] {
+        (Categories[category] ?? []).flatMap{[($0.Name,"")]+$0.Facts.map{($0.Key,$0.Value)}}
+    }
+}
+
+/// The pages of Settings, in groups. The interface keeps them as rows, with "-" between two groups.
+public struct SettingsPage:Decodable {
+    public let Identifier,Title,Color:String
+    public static func rows(_ data:Data)->[[String]] {
+        let groups=(try? PropertyListDecoder().decode([[Self]].self,from:data)) ?? []
+        return Array(groups.map{$0.map{[$0.Identifier,$0.Title,$0.Color]}}.joined(separator:[["-"]]))
     }
 }
 

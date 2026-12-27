@@ -124,6 +124,8 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
             if positions.count>4 {gpu.text(fileKind(item),positions[3]+8,cell.cy,13,fg,limit:106)}
         }
     }
+    // After the rows and the preview, so that it wins over both.
+    if columns {divider(Box(layout.detail.x,body.y,1,body.h)){x in lastColumnWidth=layout.detailWidth(body.right-x)}}
     if items.isEmpty {gpu.text(emptyFolder,first.cx,body.cy,13,muted,center:true)}
 }
 

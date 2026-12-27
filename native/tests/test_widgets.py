@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import plistlib
 import sys
 import tempfile
 import unittest
@@ -31,6 +32,13 @@ class Sources(unittest.TestCase):
                 self.assertEqual(location_ids(home),())
             options.write_text("0,1,2,3")
             self.assertEqual(location_ids(home),(0,1,2,3))
+            saved=home/"Preferences/org.pacific.weather.plist"
+            saved.parent.mkdir()
+            for places,result in ((None,(0,1,2,3)),(["4","5","6","7"],(4,5,6,7)),([],()),(["0","1","2","99"],()),([[],[],[],[]],()),(7,())):
+                values={"celsius":True} if places is None else {"weatherPlaces":places}
+                saved.write_bytes(plistlib.dumps({"version":1,"values":values},fmt=plistlib.FMT_BINARY))
+                self.assertEqual(location_ids(home),result)
+            saved.unlink()
             options.rename(home/"other")
             options.symlink_to(home/"other")
             self.assertEqual(location_ids(home),())

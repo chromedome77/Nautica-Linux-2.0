@@ -220,6 +220,15 @@ for sidebar in [148,176,258] {
         let detail=FinderLayout(window,sidebar:sidebar).inspector(360)
         let layout=FinderLayout(Box(0,0,width-detail,380),sidebar:sidebar)
         precondition(detail>=160 && layout.body.w>=280 && layout.nameCell(0,columns:false).w>=114)
+        // The divider of the column view follows the pointer and never squeezes a column away.
+        let usual=FinderLayout(window,sidebar:sidebar),body=usual.body,least=min(160,body.w/3)
+        precondition(usual.detail.w==min(260,body.w/3))
+        for wish in [-50,0,200,300,500,5000] {
+            let l=FinderLayout(window,sidebar:sidebar,lastColumn:wish)
+            precondition(l.detail.right==body.right && l.detail.w>=least && l.detail.x-l.parents.right>=least)
+            precondition(l.nameCell(0,columns:true).right+2==l.detail.x && l.detailWidth(l.detail.w)==l.detail.w)
+            if (least...(body.w-l.parents.w-least)).contains(wish) {precondition(l.detail.w==wish)}
+        }
     }
 }
 print("Passed \(checks) gallery zoom checks, server and toolbar bounds, Dock stacks and resize checks.")

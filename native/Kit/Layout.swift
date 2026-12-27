@@ -179,8 +179,10 @@ public struct FinderLayout {
     public init(_ window:Box) {self.init(window,sidebar:DesktopLayout.sidebar("files"))}
     public let sidebar:Int
     public let pathBar:Box?,statusBar:Box?
-    public init(_ window:Box, sidebar:Int,path:Bool=true,status:Bool=true) {
-        self.window=window;self.sidebar=sidebar
+    /// The chosen width of the last column. Without one it has its measured size.
+    public let lastColumn:Int?
+    public init(_ window:Box, sidebar:Int,path:Bool=true,status:Bool=true,lastColumn:Int?=nil) {
+        self.window=window;self.sidebar=sidebar;self.lastColumn=lastColumn
         let x=window.x+sidebar,w=window.w-sidebar
         statusBar=status ? Box(x,window.bottom-28,w,28):nil
         pathBar=path ? Box(x,(statusBar?.y ?? window.bottom)-27,w,27):nil
@@ -211,8 +213,13 @@ public struct FinderLayout {
     public var body:Box {window.child(sidebar,56,window.w-sidebar,(pathBar?.y ?? statusBar?.y ?? window.bottom)-window.y-56)}
     public var parents:Box {body.child(0,0,min(172,body.w/4),body.h)}
     public var detail:Box {
-        let width=min(260,body.w/3)
+        let width=lastColumn.map(detailWidth) ?? min(260,body.w/3)
         return body.child(body.w-width,0,width,body.h)
+    }
+    /// Both columns beside the divider keep 160, or a third of a body too narrow for that.
+    public func detailWidth(_ requested:Int)->Int {
+        let least=min(160,body.w/3)
+        return max(least,min(requested,body.w-parents.w-least))
     }
     public func nameCell(_ index:Int,columns:Bool)->Box {
         let left=columns ? parents.right:body.x

@@ -158,7 +158,7 @@ func finder(_ r:Box) {
     let active=folder=="home" ? user:NativeVolume.name(folder)
     gpu.clipped(r.child(0,52,finderWidth,r.h-52)){finderSide(r,active)}
     let left=content.x
-    button(Box(left-3,y+52,7,r.h-56)){slide={xx in finderWidth=max(148,min(258,xx-r.x))}}
+    divider(Box(left,y+52,1,r.h-56)){x in finderWidth=max(148,min(258,x-r.x))}
     if !compactFrames {
         if toolbar.items != FolderToolbar.standard {customTools(content.child(0,0,content.w,56),active)}
         else {
@@ -211,7 +211,7 @@ func finder(_ r:Box) {
     let tabHeight=tabs.tabs.count>1 ? 28:0
     if tabHeight>0 {tabBar(content.child(0,56,content.w,28))}
     let pw=showPreview && (finderView == .icons || finderView == .list) ? layout.inspector(inspectorWidth):0
-    let view=FinderLayout(r.child(0,tabHeight,r.w-pw,r.h-tabHeight),sidebar:finderWidth,path:layout.pathBar != nil,status:layout.statusBar != nil)
+    let view=FinderLayout(r.child(0,tabHeight,r.w-pw,r.h-tabHeight),sidebar:finderWidth,path:layout.pathBar != nil,status:layout.statusBar != nil,lastColumn:lastColumnWidth)
     button(view.body){
         if focusField=="files" && !query.isEmpty {resultFocus=true} else {focusField=""}
         startMarquee(finder:true)
@@ -225,7 +225,7 @@ func finder(_ r:Box) {
     if pw>0 {
         let detail=Box(view.body.right,view.body.y,pw,view.body.h)
         gpu.rect(Box(detail.x,detail.y,1,detail.h),stroke)
-        button(Box(detail.x-4,detail.y,9,detail.h)){slide={xx in inspectorWidth=max(160,min(360,r.right-xx))}}
+        divider(Box(detail.x,detail.y,1,detail.h)){x in inspectorWidth=max(160,min(360,r.right-x))}
         gpu.clipped(detail) {
             guard let item=items.first(where:{$0.0==selectedItem}) else {
                 gpu.text("Select an item",detail.cx,detail.cy,13,muted,center:true)

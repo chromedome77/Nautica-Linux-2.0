@@ -1,7 +1,9 @@
 import PacificNativeKit
+import FoundationEssentials
 import Glibc
 
 var machine:MachineInfo?
+private var devices:HardwareReport?
 var systemBusy=false,systemNotice=""
 private var lastSection="",requestedSystem=0.0
 private let systemPages=["general","about","displays","storage"]
@@ -39,6 +41,7 @@ func receiveSystem(){
         return
     }
     machine=next
+    devices=(try? Data(contentsOf:URL(filePath:"/run/system/Report.plist"))).flatMap(HardwareReport.read)
     systemNotice=next.message
     if next.preview {overlay="displayPreview"}
     else if overlay=="displayPreview" {overlay=""}
@@ -293,14 +296,14 @@ private let reportSections:[(String,String,[(String,String)])]=[
     ("software","Software",[("runtime","Application Runtime"),("session","Desktop Session"),("diagnostics","Diagnostics")]),
     ("preferences","Preferences",PacificPreferences.domains.map{($0,String($0.dropFirst(12)))})]
 private func reportRows(_ key:String)->[(String,String)] {
-    var rows=machine?.fields[key] ?? []
+    var rows=(machine?.fields[key] ?? [])+(devices?.rows(key) ?? [])
     if key=="hardware" {
         rows.insert(("Processor",processor),at:min(3,rows.count))
         rows.insert(("Memory",memory),at:min(4,rows.count))
         rows.append(("Graphics",graphics))
     }
     if key=="graphics" {
-        rows.insert(("GPU",graphics),at:0)
+        rows.insert(("In use",graphics),at:0)
         for output in (machine?.outputs ?? []).reversed() {rows.insert((output.title,output.summary+"  ·  "+output.active.hertz),at:1)}
     }
     if key=="runtime" {rows=[("Application Runtime","Swift"),("Framework","PacificKit"),("Renderer",String(cString:graphics_card())),("Display Protocol","Wayland")]}
@@ -309,7 +312,7 @@ private func reportRows(_ key:String)->[(String,String)] {
         rows=[("Renderer core limit","0 bytes"),("Session events","SQLite · up to 512 records"),("Database size limit","256 KiB"),("Retention","Oldest minutes expire first")]+rows
     }
     if key=="session" {rows=[("Desktop","Nautica OS Native "+Metric.nativeVersion),("Session size","\(width*gpu.scale) × \(height*gpu.scale)"),("Buffer scale","\(gpu.scale)×"),("Theme",dark ? "Dark":"Light")]}
-    if key=="storage",let volume=machine {rows+=[("Volume","Pacific HD"),("Capacity",capacity(volume.total)),("Used",capacity(volume.used)),("Available",capacity(volume.available))]}
+    if key=="storage",let volume=machine {rows=[("Volume","Pacific HD"),("Capacity",capacity(volume.total)),("Used",capacity(volume.used)),("Available",capacity(volume.available))]+rows}
     return rows
 }
 func systemReport(_ b:Box){
@@ -370,11 +373,17 @@ private func reportDetails(_ body:Box,_ title:String) {
         }
         return (item.0,parts+[part])
     }
-    settingsScroll(body.inset(6),64+details.reduce(0){$0+$1.1.count*19}) {r in
+    settingsScroll(body.inset(6),64+details.reduce(0){$0+$1.1.count*19+($1.1==[""] ? 14:0)}) {r in
         gpu.text(title+(category=="hardware" || category=="software" || category=="network" ? " Overview":""),r.x+15,r.y+17,15,ink,true)
         var y=r.y+54
         if details.isEmpty {gpu.text(systemBusy ? "Reading…":"No information reported.",r.x+23,y,14,muted)}
-        for (label,lines) in details {
+        for (i,(label,lines)) in details.enumerated() {
+            if lines==[""] {
+                if i>0 {y+=10}
+                gpu.text(gpu.fitted(label,r.w-46,14,face:.semibold),r.x+23,y,14,ink,face:.semibold)
+                y+=i>0 ? 23:33
+                continue
+            }
             gpu.text(gpu.fitted(label,split-40,14),r.x+23,y,14,ink)
             for line in lines {gpu.text(line,body.x+split,y,14,ink);y+=19}
         }

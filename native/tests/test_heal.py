@@ -34,7 +34,7 @@ class Heal(unittest.TestCase):
                 safety.note_fault("service_failed", error, self.home)
         found = heal.faults(self.home)
         self.assertEqual([v["count"] for v in found.values()], [3])
-        self.assertNotIn("secret", (self.home/".local/state/pacific-native/faults.json").read_text())
+        self.assertNotIn(b"secret", (self.home/".local/state/pacific-native/Faults.plist").read_bytes())
 
     def test_tests_dont_count_as_faults(self):
         account=Path(pwd.getpwuid(os.getuid()).pw_dir)

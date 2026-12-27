@@ -1,4 +1,5 @@
 import PacificNativeKit
+import FoundationEssentials
 import Glibc
 
 struct App {
@@ -14,6 +15,8 @@ struct Hit {
     var pivot:(Int,Int,Float)?
     /// A window border: the edges that a drag from here moves.
     var edges=WindowEdges()
+    /// The shape the pointer takes over this area.
+    var pointer=""
     func contains(_ x:Int,_ y:Int)->Bool {
         guard let (cx,cy,angle)=pivot else {return box.has(x,y)}
         let dx=Float(x-cx),dy=Float(y-cy)
@@ -111,7 +114,7 @@ func setup() {
         else if row[0]=="desktop" && row.count==2 { desktopFolders.append(row[1]) }
         else if row.count==2 { prefs[row[0]]=row[1] }
     }
-    panes=readRows("icons/panes.tsv")
+    panes=SettingsPage.rows((try? Data(contentsOf:URL(filePath:"icons/panes.plist"))) ?? Data())
     refreshNativeFiles()
     weatherSetup()
     nativePrefs.restore()
@@ -158,6 +161,8 @@ func settlePointer() {
     var name=capturePointer.isEmpty ? pointerWish:capturePointer
     if let r=resizing {name=r.edges.pointer}
     else if drag==nil && slide==nil,let i=hitIndex(),!hits[i].edges.isEmpty {name=hits[i].edges.pointer}
+    else if !dividing.isEmpty {name=dividing}
+    else if name.isEmpty && !pointerDown,let i=hitIndex(),!hits[i].pointer.isEmpty {name=hits[i].pointer}
     else if name.isEmpty && !pointerDown && terminalLinkHovered() {name="pointer"}
     if name != shownPointer {shownPointer=name;pointer_shape(name.isEmpty ? "left_ptr":name)}
 }
@@ -165,6 +170,17 @@ func settlePointer() {
     let target=b.intersection(gpu.clip)
     hits.append(Hit(box:target,window:drawing,action:action))
     return target.has(pointerX,pointerY)
+}
+private var dividing=""
+/// A line between two columns that can be dragged. It moves by as much as the pointer, wherever it was grabbed.
+func divider(_ line:Box,_ move:@escaping (Int)->Void) {
+    var hit=Hit(box:Box(line.x-4,line.y,9,line.h).intersection(gpu.clip),window:drawing) {
+        let grab=pointerX-line.x
+        slide={x in move(x-grab)}
+        dividing="ew-resize";settlePointer()
+    }
+    hit.pointer="ew-resize"
+    hits.append(hit)
 }
 func slider(_ box:Box,_ update:@escaping (Int)->Void) {
     button(box) {
@@ -618,7 +634,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 27:commandReleased(a != 0)
     case 20:terminalReply(x,y);dirty()
     case 9:if !alerting {exitAfterSaving(leave)}
-    case 7: overviewRelease(x,y);calculatorLift();dockLift();sidebarLift();captureRelease(x,y);pointerDown=false;liftTerminal(x,y);fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
+    case 7: overviewRelease(x,y);calculatorLift();dockLift();sidebarLift();captureRelease(x,y);pointerDown=false;liftTerminal(x,y);fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;dividing="";resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
     case 8:
         if let i=hitIndex(),!hits[i].window.isEmpty,questions[hits[i].window] != nil {return}
         guard !alerting && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
