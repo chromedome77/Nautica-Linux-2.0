@@ -28,16 +28,19 @@ public struct ComputerLayout {
     public var footerY:Int {bounds.bottom-23}
 }
 public struct ReportLayout {
+    public static let rowHeight=21
     public let bounds,tree,content,header,footer:Box
-    public init(_ window:Box) {
+    public init(_ window:Box,compact:Bool=false) {
         bounds=window
         let w=DesktopLayout.sidebar("report")
-        tree=window.child(0,39,w-1,window.h-48)
         header=window.child(w,0,window.w-w,41)
+        // Only Standard puts window controls inside the sidebar.
+        let top=compact ? (header.h-Self.rowHeight)/2:39
+        tree=window.child(0,top,w-1,window.h-top-9)
         footer=window.child(w,window.h-41,window.w-w,41)
         content=window.child(w,41,window.w-w,window.h-82)
     }
-    public func node(_ i:Int,offset:Int)->Box {tree.child(14,i*21-offset,tree.w-28,21)}
+    public func node(_ i:Int,offset:Int)->Box {tree.child(14,i*Self.rowHeight-offset,tree.w-28,Self.rowHeight)}
 }
 public struct DisplayMode:Equatable {
     public let w,h:Int,rate:Double,preferred:Bool

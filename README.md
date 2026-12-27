@@ -1,25 +1,27 @@
-# Nautica OS Native
+# Nautica Linux Native
 
-**My personal desktop for Arch Linux, built with Pacific UI and Swift.**
+**The Nautica OS window manager and built-in Swift apps for Arch Linux.**
 
-I wanted a desktop where I could change both the window manager and the tools I use every day. I describe how I want an interaction to feel, use ChatGPT and Claude to turn that idea into code, then try it on a private test desktop. Calculator is a good example. Ask about a curve and the worksheet, steps and plot should all follow the question.
+[![The Orion Nebula open in Preview beside Finder on the light desktop, with the Dock at the bottom](docs/showcase/desktop.png)](docs/showcase/desktop.png)
 
-**This is a proof of concept.** My goal is to use it every day. I’m sharing the design, experiments and rough edges along the way. I wouldn’t recommend replacing a daily desktop with it. Keep a working login and a recovery path if you try it.
+I build the window manager and the apps together so I can follow an interaction from one window to another. Here I opened a photo from Finder in Preview. Finder keeps its place behind the photo, the menu bar switches to Preview, and both windows stay within reach.
 
-[![Nautica OS with Pictures and Calculator on an Arch Linux test desktop](docs/showcase/desktop.png)](docs/showcase/motion.mp4)
+I use ChatGPT and Claude to turn those ideas into code and try them on a private Wayland desktop. **This is a proof of concept.** Keep a working login and a recovery path if you try it.
 
-[Watch the desktop](docs/showcase/motion.mp4) · [See the measurements](#measured-response) · [Explore the framework](#inside-pacific-ui) · [Desktop and packages](https://github.com/chromedome77/nautica-os) · [Setup](https://github.com/chromedome77/nautica-os-setup)
+[Watch the desktop](docs/showcase/motion.mp4) · [See the measurements](#measured-response) · [Explore the framework](#inside-pacific-ui) · [Desktop and packages](https://github.com/chromedome77/nautica-linux) · [Setup](https://github.com/chromedome77/nautica-linux-setup)
 
 ## A tour of my test desktop
 
-Select a picture for the full screenshot or follow a video link to play or download the silent MP4. I recorded these at normal speed on disposable Wayland desktops. The captures use sample data.
+Select a picture for the full screenshot. The desktop, Appearance, [solid wallpaper palette](docs/showcase/wallpaper.png) and graph show Native 0.4.0-75. The silent recordings show earlier builds at normal speed. All captures use test desktops and sample data.
+
+The Orion image comes from NASA, ESA and the Hubble team. The Earth and ocean bloom backgrounds are NASA images. All three are in the COSMIC wallpaper collection.
 
 | [Window themes](docs/showcase/themes.mp4) | [Firewall controls](docs/showcase/firewall.mp4) |
 | --- | --- |
 | [![Appearance with an Acrylic frame and live window preview](docs/showcase/themes.png)](docs/showcase/themes.png) | [![Dark firewall panel showing sample services and ports](docs/showcase/firewall.png)](docs/showcase/firewall.png) |
-| Change the frame color and controls, then inspect the [menu bar](docs/showcase/menu-bar.png). | Switch between runtime and saved rules. Review adding a port and removing a rule. The demo uses simulated firewalld state and cancels both changes. |
+| See the Lagoon frame color in dark mode, then inspect the [menu bar](docs/showcase/menu-bar.png). | Switch between runtime and saved rules. Review adding a port and removing a rule. The demo uses simulated firewalld state and cancels both changes. |
 | **[Study and 3D graphs](docs/showcase/graphs.mp4)** | **[Spotlight and moving windows](docs/showcase/motion.mp4)** |
-| [![A blue surface plotted from a trigonometric function](docs/showcase/graph.png)](docs/showcase/graph.png) | [![Spotlight open over Pictures with the Applications category selected](docs/showcase/spotlight.png)](docs/showcase/spotlight.png) |
+| [![Calculator plotting concentric ripples from a radial cosine function](docs/showcase/graph.png)](docs/showcase/graph.png) | [![Spotlight open over Pictures with the Applications category selected](docs/showcase/spotlight.png)](docs/showcase/spotlight.png) |
 | Go from [quadratic roots](docs/showcase/roots.png) to a [tangent](docs/showcase/tangent.png), then [plot a function](docs/showcase/study.png) and turn the surface. | Launch Pictures, filter Spotlight to Applications, open Calculator, drag it in front and minimize it. |
 
 | **[Bluetooth discovery](docs/showcase/bluetooth.mp4)** | **[Editing in Pictures](docs/showcase/pictures.mp4)** |
@@ -75,13 +77,13 @@ PACIFIC_PILOT_VIEW=0 python3 -IB native/tests/desktop_response.py ../Desktop nat
 
 ## Inside Pacific UI
 
-The Native session draws built-in tools with [PacificNativeKit](native/Kit/). Swift supplies the window geometry to the compositor. A host broker checks requests that need access outside the desktop. The [Hybrid project](https://github.com/chromedome77/nautica-os) houses PacificKit and the Swift app framework.
+The Native session draws built-in tools with [PacificNativeKit](native/Kit/). Swift supplies the window geometry to the compositor. A host broker checks requests that need access outside the desktop. The [Hybrid project](https://github.com/chromedome77/nautica-linux) houses PacificKit and the Swift app framework.
 
 ![How applications, Finder, Native, Hybrid and Setup fit together on Arch Linux](docs/nautica-os.svg)
 
 ## Current source
 
-See the [shared release record](https://github.com/chromedome77/nautica-os/blob/main/nautica.json) for the packaged revision. Open [Pending Work](native/AI.md#pending-work) for audits, patch reviews and unfinished changes.
+See the [shared release record](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json) for the packaged revision. Open [Pending Work](native/AI.md#pending-work) for audits, patch reviews and unfinished changes.
 
 Native runs Swift desktop tools in an isolated workspace. The host broker handles requests from other applications. Finder supports file and folder selection, filters, previews, drag and paste. Open requests default to read access. A portal cannot restrict an application that already has full account access.
 

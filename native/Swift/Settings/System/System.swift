@@ -338,13 +338,13 @@ private func reportRows(_ key:String)->[(String,String)] {
     return rows
 }
 func systemReport(_ b:Box){
-    let layout=ReportLayout(b),tree=layout.tree,top=layout.header,body=layout.content,foot=layout.footer
+    let layout=ReportLayout(b,compact:compactFrames),tree=layout.tree,top=layout.header,body=layout.content,foot=layout.footer
     var nodes=[(String,String,Bool)]()
     for (key,title,children) in reportSections {
         nodes.append((key,title,true))
         if unfolded.contains(key) {nodes+=children.map{($0.0,$0.1,false)}}
     }
-    reportLimit=max(0,nodes.count*21-tree.h)
+    reportLimit=max(0,nodes.count*ReportLayout.rowHeight-tree.h)
     reportOffset=min(reportOffset,reportLimit)
     gpu.clipped(tree){
         for (index,node) in nodes.enumerated() {
@@ -356,7 +356,7 @@ func systemReport(_ b:Box){
             button(r){category=node.0;scroll=0}
             if node.2 {
                 symbol(unfolded.contains(node.0) ? "down":"forward",r.x+11,r.cy,14,color)
-                button(r.child(0,0,23,21)){
+                button(r.child(0,0,23,r.h)){
                     if unfolded.contains(node.0) {
                         unfolded.remove(node.0)
                         if reportSections.first(where:{$0.0==node.0})?.2.contains(where:{$0.0==category})==true {category=node.0;scroll=0}

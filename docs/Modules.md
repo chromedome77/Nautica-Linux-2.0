@@ -50,4 +50,4 @@ The system's modules are `.naut` files. The language is Python. [naut.py](../nat
 
 * `pacific-access`, `user_accounts.py`, `app_management.py`, `dns_shield.py` and `ufw_model.py` are also installed next to `start.py`. Administrator rights are bound to these paths, so they stay `.py` and load nothing else of Pacific at the top (checked).
 * The sealed photo engine sees its files side by side, without the folders.
-* The package links the old flat module names to `naut.py`, which finds the module by its name. AI clients use `ai_bridge.py`. The other names are for a session from before 0.4.0-76, until the next sign-in. If that session's inner desktop has to start again before then, it can't, because its sandbox leaves out the new folders.
+* The package links the old flat module names to `naut.py`, which finds the module by its name. AI clients use `ai_bridge.py`. The other names are for a session from before 0.4.0-78, until the next sign-in. If that session's inner desktop has to start again before then, it can't, because its sandbox leaves out the new folders.

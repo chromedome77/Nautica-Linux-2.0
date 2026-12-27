@@ -65,6 +65,7 @@ private func settle() {
 }
 private func addRow(_ s:String="") {
     guard rows.count<24 else {beep();return}
+    replaced=nil
     let used=rows.map{$0.color}
     rows.append(Row(s,inks.min{a,b in used.filter{$0==a}.count<used.filter{$0==b}.count}!));focus="f\(rows.count-1)"
 }
@@ -79,7 +80,17 @@ private func buffer(_ id:String)->TextBuffer? {
 
 // MARK: Nautica AI
 private var tutor=MathTutor(),answerMode=0,replyBox=Box(0,0,0,0),replyTop=0,replyMax=0
-private var revision=0,previous=""
+private var revision=0,previous="",graphTab=0
+private let histories=(0..<3).map{_ in MathHistory()}
+private var mathHistory:MathHistory {histories[mode-2]}
+private func restorePlot(_ values:[String]) {
+    guard !values.isEmpty,values != rows.map({$0.text.text}) else {return}
+    let old=rows.map{$0.text.text}
+    replaced=rows
+    rows=values.enumerated().map{Row($1,inks[$0%inks.count])}
+    resetResponse();focus="ask";settle()
+    mathHistory.record("","",before:old,after:values,searchable:false)
+}
 private func resetResponse() {
     answer="";answerProblem=false;replyTop=0;previous="";revision+=1
 }
@@ -104,6 +115,14 @@ private func ask() {
             return
         }
         answer=tutor.receive(r);answerProblem=r.status != .math
+        defer {
+            if !tutor.paused && (!answer.isEmpty || r.formulas != nil) {
+                let current=graph ? rows.map{$0.text.text}:mode==4 ? questionView?.formulas ?? []:[]
+                let topic=mode==4 && questionView==nil ? lesson.rawValue:"Calculation"
+                mathHistory.record(wish,answer,before:graph ? known:[],after:current,topic:topic,searchable:!answerProblem)
+                if graph && graphTab != 1 {graphTab=current==known ? 1:0}
+            }
+        }
         if mode==4,r.status == .math {
             do {try showStudy(r.study(),wish)}
             catch {
@@ -129,6 +148,8 @@ private func ask() {
             view2=v;v.yaw=view3.yaw;v.pitch=view3.pitch;view3=v
         }
         settle()
+        // Provider replies arrive outside the input events that normally flush preferences.
+        nativePrefs.changed()
     }
     if let r=tutor.local(wish,graph:graph,degrees:calc.degrees) {finish(r);return}
     if mode==4,let r=tutor.studyQuestion(wish) {finish(r);return}
@@ -166,7 +187,7 @@ private func scrollReply(_ step:Int) {replyTop=max(0,min(replyMax,replyTop+step)
     let description=answererOnline ? "\(answererName) online receives your question, last exchange and \(share).":answererID=="none" ? "Enter an expression, or select a tutor in Settings → Nautica AI.":"\(answererName) answers on this computer."
     let status=tutor.paused ? "Paused until a math question arrives.":since>0 ? answererName+" is thinking…":answer.isEmpty ? description:answer
     let capacity=max(1,b.h/16)
-    let t=TextBuffer(status),parts=lines(t,b.w-22)
+    let t=TextBuffer(status),parts=mathLines(t,b.w-22)
     replyMax=max(0,parts.count-capacity);replyTop=min(replyTop,replyMax)
     let size=compact ? 12:13
     for (i,r) in parts.dropFirst(replyTop).prefix(capacity).enumerated() {
@@ -180,13 +201,18 @@ private func scrollReply(_ step:Int) {replyTop=max(0,min(replyMax,replyTop+step)
 }
 private func tutorPanel(_ b:Box,reply:Box?=nil) {
     gpu.rect(b.child(0,0,b.w,1),stroke)
-    let input=b.child(0,11,b.w-74,32)
+    mathHistory.webButton(b.child(b.w-186,11,112,32))
+    let input=b.child(0,11,b.w-195,32)
     card(input,7,colors.pane.rgb,focus=="ask" ? tint:stroke)
     gpu.icon("assistant",input.x+17,input.cy,19)
     let hint=answererOnline ? "Send your question, last exchange and current "+(mode==4 ? "example":"entry")+" online…":mode==4 ? "Ask a question or enter an equation, e.g. solve 3x + 4 = 19…":"Ask about the selected result or another math topic…"
     editable("ask",input.child(33,3,input.w-40,26),hint)
     smallButton(b.child(b.w-65,11,65,32),answererOnline ? "Online":"Ask",enabled:since==0 && !question.chars.isEmpty,primary:focus=="ask",ask)
-    drawReply(reply ?? b.child(2,51,b.w-4,b.h-53))
+    let area=reply ?? b.child(2,51,b.w-4,b.h-53)
+    if mathHistory.hasChat && !tutor.paused && since==0 && !answerProblem && area.h>=45 {
+        replyBox=Box(0,0,0,0)
+        mathHistory.draw(area,chat:true)
+    } else {mathHistory.hide();drawReply(area)}
 }
 
 // MARK: The note as a PDF
@@ -252,7 +278,7 @@ private func changed() {
     if focus=="guess" {feedback="";dirty();return}
     if focus=="ask" {dirty();return}
     if mode>=3 {tapeError="";if mode==4 {sourceQuestion="";resetResponse()};dirty();return}
-    if focus.hasPrefix("f") {resetResponse();settle()} else {keep();dirty()}
+    if focus.hasPrefix("f") {replaced=nil;resetResponse();settle()} else {keep();dirty()}
 }
 /// True when the key was for Calculator.
 func calculatorKey(_ key:Int32,_ code:Int32)->Bool {
@@ -296,7 +322,7 @@ func calculatorKey(_ key:Int32,_ code:Int32)->Bool {
     case 0xff52,0xff54:
         let step=key==0xff52 ? -1:1
         if focus=="note" {
-            let l=lines(t,noteWidth),i=l.lastIndex{$0.lowerBound<=t.caret} ?? 0
+            let l=mathLines(t,noteWidth),i=l.lastIndex{$0.lowerBound<=t.caret} ?? 0
             if l.indices.contains(i+step) {t.move(min(l[i+step].upperBound,l[i+step].lowerBound+t.caret-l[i].lowerBound),extend:extend)} else {t.move(step<0 ? 0:t.chars.count,extend:extend)}
         } else if let i=Int(focus.dropFirst()),rows.indices.contains(i+step) {focus="f\(i+step)"}
     default:
@@ -313,7 +339,7 @@ private func type(_ s:String) {
 }
 private func remove(_ i:Int) {
     guard rows.indices.contains(i) else {return}
-    rows.remove(at:i);focus=rows.isEmpty ? "ask":"f\(max(0,i-1))";settle()
+    replaced=nil;rows.remove(at:i);focus=rows.isEmpty ? "ask":"f\(max(0,i-1))";settle()
 }
 func calculatorShortcut(_ key:Int32,_ shift:Bool)->Bool {
     guard page=="math",overlay.isEmpty else {return false}
@@ -360,6 +386,7 @@ private func zoomGraph(_ f:Double) {if spatial {view3.zoom(f)} else {view2.zoom(
 private func resetGraph() {if spatial {view3=GraphView()} else {view2=GraphView()};dirty()}
 func calculatorScroll(_ step:Int)->Bool {
     guard page=="math",mode>=2,overlay.isEmpty else {return false}
+    if mathHistory.scroll(step) {return true}
     if replyBox.has(pointerX,pointerY) {scrollReply(step);return true}
     if mode>=3 {
         if mode==3 {tapeTop=max(0,tapeTop+step)} else {stepsTop=max(0,stepsTop+step)}
@@ -466,7 +493,7 @@ private func segments(_ b:Box,_ names:[String],_ chosen:Int,_ pick:@escaping (In
         gpu.text(n,r.cx,r.cy,12,ink,center:true,face:i==chosen ? .medium:.regular)
     }
 }
-private func lines(_ t:TextBuffer,_ w:Int)->[Range<Int>] {
+func mathLines(_ t:TextBuffer,_ w:Int)->[Range<Int>] {
     var out=[Range<Int>](),from=0,used=0,gap = -1
     for (i,c) in t.chars.enumerated() {
         if c.isNewline {out.append(from..<i);from=i+1;used=0;gap = -1;continue}
@@ -486,7 +513,7 @@ private func editable(_ id:String,_ b:Box,_ hint:String,many:Bool=false) {
     let active=focus==id && page=="math" && overlay.isEmpty
     gpu.clipped(b) {
         if t.chars.isEmpty {gpu.text(hint,b.x+1,b.y+(many ? 9:b.h/2),13,muted,limit:b.w)}
-        let rows=many ? lines(t,b.w-4):[0..<t.chars.count],visible=max(1,b.h/18)
+        let rows=many ? mathLines(t,b.w-4):[0..<t.chars.count],visible=max(1,b.h/18)
         var shift=0
         func width(_ a:Int,_ z:Int)->Int {gpu.measure(String(t.chars[a..<max(a,z)]),13)}
         if many {
@@ -501,7 +528,9 @@ private func editable(_ id:String,_ b:Box,_ hint:String,many:Bool=false) {
                 let a=max(r.lowerBound,t.selection.lowerBound),z=min(r.upperBound,t.selection.upperBound)
                 if a<z {gpu.rect(Box(x+width(r.lowerBound,a),y,width(a,z),18),tint,2,0.35)}
             }
-            gpu.text(String(t.chars[r]),x,y+9,13,ink,limit:4000)
+            if id.hasPrefix("f"),let i=Int(id.dropFirst()),let marks=mathHistory.marks(i,t.text) {
+                markedFormula(t.chars,marks,r,x:x,y:y+9,size:13)
+            } else {gpu.text(String(t.chars[r]),x,y+9,13,ink,limit:4000)}
             if active && t.caret>=r.lowerBound && t.caret<=r.upperBound && (n==rows.count-1 || t.caret<rows[n+1].lowerBound) {gpu.rect(Box(x+width(r.lowerBound,t.caret),y+1,1,16),tint)}
         }
         button(b) {
@@ -567,13 +596,20 @@ private func graphWindow(_ b:Box) {
     editable("ask",Box(box.x+32,box.y+4,w-32-54,26),"Describe a graph…")
     smallButton(Box(box.right-50,box.y+5,45,24),"Ask",enabled:since==0 && !question.chars.isEmpty,primary:true,ask)
     y+=40
-    let height=min(5,max(2,(b.h-400)/16))*16
+    let height=min(4,max(2,(b.h-480)/16))*16
     let used=drawReply(Box(x+2,y,w-4,height),compact:true)
     y+=used
-    if let old=replaced,since==0 {smallButton(Box(x,y+3,112,22),"Undo Change"){rows=old;replaced=nil;answer="";settle()};y+=27}
-    y+=8
+    if let old=replaced,since==0 {
+        smallButton(Box(x,y+3,112,22),"Undo Change"){
+            let known=rows.map{$0.text.text}
+            rows=old;replaced=nil;resetResponse();focus="ask";settle()
+            mathHistory.record("","",before:known,after:old.map{$0.text.text},searchable:false)
+        }
+    }
+    mathHistory.webButton(Box(x+w-114,y+3,114,22)){graphTab=1}
+    y+=36
     // Formulas
-    let bottom=b.bottom-216,results=plots()
+    let bottom=b.bottom-(graphTab==2 ? 250:210),results=plots()
     gpu.text("Formulas",x+2,y+8,12,ink,true)
     smallButton(Box(x+w-60,y-3,60,22),"+ Add"){addRow()}
     y+=26
@@ -597,7 +633,20 @@ private func graphWindow(_ b:Box) {
     if let i=Int(focus.dropFirst()),focus.hasPrefix("f"),results.indices.contains(i),case .failure(let e)=results[i],!rows[i].text.chars.isEmpty,y+16<bottom+8 {
         for l in wrapped(e.text,w-4,12).prefix(2) {gpu.text(l,x+2,y+6,12,muted);y+=16}
     }
-    // The note
+    y+=4
+    let chat=mathHistory.status.isEmpty ? "AI Chat":"AI Chat •"
+    segments(Box(x,y,w,27),["Formula Tape",chat,"PDF Note"],graphTab){
+        graphTab=$0
+        if graphTab != 2 && focus=="note" {focus="ask"}
+        dirty()
+    }
+    y+=33
+    if graphTab != 2 {
+        if graphTab==0 {MathHistory.legend(Box(x,y,w,22));y+=25}
+        mathHistory.draw(Box(x,y,w,max(1,b.bottom-y-14)),chat:graphTab==1,restore:restorePlot)
+        return
+    }
+    mathHistory.hide()
     y=b.bottom-206
     gpu.text("Note",x+2,y+8,12,ink,true)
     y+=20
@@ -635,7 +684,7 @@ private var values:[TextBuffer] {
 private var tabOrder:[String] {
     if mode==3 {return ["expression","ask"]}
     if mode==4 {return questionView != nil ? ["ask"]:values.indices.map{"v\($0)"}+(practice && work?.value != nil ? ["guess"]:[])+["ask"]}
-    return ["ask"]+rows.indices.map{"f\($0)"}+["note"]
+    return ["ask"]+rows.indices.map{"f\($0)"}+(graphTab==2 ? ["note"]:[])
 }
 private var tapeLine:Calculator.Line? {calc.history.reversed().dropFirst(selectedLine).first}
 private func clearTape() {

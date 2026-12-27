@@ -236,6 +236,14 @@ Use Ctrl+Space to find **Network**, **Wi-Fi**, **VPN & Filters** or **Firewall**
 
 Right-click a folder to toggle one of seven tags or choose **Customize Folder…** for a live preview and 16 symbols. The last tag applied controls the color. Removing that tag restores the previous color. Turn off **Tint folders based on tags** to keep the labels and use the default folder color. This preference and per-item tags and symbols live in Native preferences. They do not edit host file attributes.
 
+### Calculator graph history
+
+In **Graph** (⌘3), type an equation or ask for a change. The Formula Tape shows the newest version first. Changed numbers appear in red and new symbols and functions in blue. Follow a family inside one rounded block. Click an earlier version to plot it again, or use Undo Change to go back. Grouping uses the parsed expression and graph type. It cannot establish algebraic equivalence.
+
+**AI Chat** keeps the related questions, replies and graphs together. **PDF Note** holds the editable note and export controls. Calculator keeps up to 60 history entries per mode for this session. It saves the current graph and PDF note separately.
+
+**Web examples** in Graph, Tape and Study uses Codex public search after you enable it for the session. Each successful math question can send the question and applicable graph formulas. Searches exclude the PDF note, prior chat and computer facts. A source opens for review before navigation. Select **Web on** to turn it off. Private mode disables public search.
+
 ### Finder Open and Save
 
 TextEdit opens and saves documents with the Finder sheet. Calculator uses it to choose a location for a PDF. Double-click a folder to enter it. ⌘F searches the current list, ⌘[ and ⌘] move through the history, and Space previews a supported file. In a panel that allows multiple items, use ⌘ to toggle a file, Shift for a range, and ⌘A for all eligible items. Ctrl works in place of ⌘.

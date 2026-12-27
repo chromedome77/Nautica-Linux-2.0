@@ -3,7 +3,7 @@
 
     import naut                         afterwards “from host.core import safety” finds host/core/safety.naut
     naut.py FILE.naut [ARGUMENT…]       runs one module as a program, with the layers in reach
-    OLDNAME.py, as a link to this       is what a session from before 0.4.0-76 starts or imports. It gets the module of that name.
+    OLDNAME.py, as a link to this       is what a session from before 0.4.0-78 starts or imports. It gets the module of that name.
 
 When modules get compiled, their loader goes first in the list below. Nothing else has to know."""
 from importlib import import_module

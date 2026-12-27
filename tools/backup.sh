@@ -6,7 +6,7 @@ shopt -s inherit_errexit; here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd
 projects=("$@")
 if [[ $# == 0 ]]; then
     root=${NAUTICA_WORKSPACE:-$HOME/Projects/NauticaOS}
-    projects=("$root/Native=nautica-os-native" "$root/Setup=nautica-os-setup" "$root/Desktop=nautica-os")
+    projects=("$root/Native=nautica-linux-native" "$root/Setup=nautica-linux-setup" "$root/Desktop=nautica-linux")
 fi
 say() { echo "  $*"; }
 conf=${GH_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/gh}; mkdir -p "$conf" 2> /dev/null
@@ -34,8 +34,8 @@ backup() { # FOLDER REPOSITORY
     cd "$1" || return 1; url=https://github.com/$repo.git
     branch=$(git symbolic-ref --short HEAD) || { say "This project is on no branch."; return 1; }
     case "$2" in
-        nautica-os-native) branch=native-0.4 ;;
-        nautica-os|nautica-os-setup) branch=main ;;
+        nautica-linux-native) branch=native-0.4 ;;
+        nautica-linux|nautica-linux-setup) branch=main ;;
     esac
     # Exactly what was searched is sent, even if someone commits in the meantime.
     head=$(git rev-parse HEAD) && all=$(snapshot) || return 1

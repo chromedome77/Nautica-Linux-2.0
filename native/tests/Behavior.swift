@@ -330,8 +330,17 @@ for work in [Box(0,30,720,337),Box(0,30,720,390),Box(12,45,850,495),Box(0,30,128
     precondition(panel.row(4).bottom<panel.more.y && panel.more.cy==panel.report.cy)
     precondition(panel.more.right<panel.report.x && panel.report.right<panel.bounds.right)
     precondition(panel.report.bottom+10<panel.footerY && panel.footerY+8<panel.bounds.bottom)
-    let report=ReportLayout(DesktopLayout.window("report",in:work))
-    precondition(report.header.bottom==report.content.y && report.content.bottom==report.footer.y)
+    let frame=DesktopLayout.window("report",in:work)
+    for compact in [true,false] {
+        let panel=compact ? DiminutiveTitleBar.content(frame):frame
+        let report=ReportLayout(panel,compact:compact)
+        let first=report.node(0,offset:0)
+        if compact {precondition(first.cy==report.header.cy && first.y>panel.y)}
+        else {precondition(first.y>DesktopLayout.lightTarget(DesktopLayout.light(frame,"report",0)).bottom)}
+        precondition(report.tree.bottom==panel.bottom-9 && report.tree.right<report.header.x)
+        precondition(report.node(1,offset:ReportLayout.rowHeight)==first)
+        precondition(report.header.bottom==report.content.y && report.content.bottom==report.footer.y)
+    }
     let settings=SettingsLayout(work)
     let search=settings.categorySearch
     precondition(search.x-work.x==9 && search.w==205 && search.right==settings.list.right-9 && search.bottom<settings.list.y)
@@ -1702,3 +1711,32 @@ do {
     }
     precondition(TitleBarTheme.styled("Standard",color:"Iris")==nil)
 }
+do {
+    let sine="z=sin(sqrt(x^2+y^2))",cap="z=min(0.1284, sin(sqrt(x^2+y^2)))"
+    var tape=MathTape()
+    tape.record("Flatten the peak","Capped",before:[sine],after:[cap])
+    precondition(tape.entries.count==2 && tape.entries[0].family==tape.entries[1].family)
+    let line=tape.entries[1].formulas[0]
+    func marked(_ change:FormulaChange,_ mark:FormulaChange.Mark)->String {
+        String(zip(change.text,change.marks).compactMap{$1==mark ? $0:nil})
+    }
+    precondition(marked(line,.value)=="0.1284" && marked(line,.notation)=="min(,)")
+    precondition(marked(FormulaChange("y=5.3e-2x",from:"y=3x"),.value)=="5.3e-2")
+    precondition(marked(FormulaChange("y = 3 x",from:"y=3x"),.value).isEmpty)
+    precondition(marked(FormulaChange("y=cos(x)",from:"y=sin(x)"),.notation)=="cos")
+    precondition(Plot.family(["y=x*x"])==Plot.family(["f(x)=4x^2+3x-6"]))
+    precondition(Plot.family(["y=x"]) != Plot.family(["y=x^2"]))
+    precondition(Plot.family(["y=sin(2x)"])==Plot.family(["y=cos(x)"]))
+    precondition(Plot.family(["y=exp(x)"]) != Plot.family(["y=ln(x)"]))
+    precondition(Plot.family(["y=sin(x)"]) != Plot.family([sine]))
+    tape.record("Switch","",before:[cap],after:["y=x^2"])
+    precondition(tape.entries[1].family != tape.entries[2].family)
+    tape.record("Move","",before:["y=x","y=2x"],after:["y=2x","y=3x"])
+    precondition(marked(tape.entries.last!.formulas[0],.value)=="" && marked(tape.entries.last!.formulas[1],.value)=="3")
+    let sources=MathTutor.Source.read(#"[{"title":"Quadratic","url":"https://example.org/curve","example":"y=x^2"},{"title":"Bad","url":"file:///bad","example":"2"},{"title":"Wrong","url":"https://x@example.invalid/","example":"3"}]"#)
+    precondition(sources.count==1)
+    for _ in 0..<64 {tape.record("Another","Step")}
+    tape.searched(1,sources:sources,status:"stale")
+    precondition(tape.entries.count==60 && tape.entries.last!.sources.isEmpty)
+}
+print("Formula factors, notation, graph families, history bounds and source links passed.")

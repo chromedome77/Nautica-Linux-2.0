@@ -87,7 +87,7 @@ private func wheelTurned(_ a:Int32) {
         } else if isFinder(page),let r=frame,pointerX<r.x+finderWidth {
             sideOffset=min(maxSideOffset,max(0,sideOffset+(a>0 ? 56:-56)));dirty()
         } else if page=="report",let r=frame,pointerX<r.x+DesktopLayout.sidebar("report") {
-            reportOffset=max(0,min(reportLimit,reportOffset+(a>0 ? 42:-42)));dirty()
+            reportOffset=max(0,min(reportLimit,reportOffset+(a>0 ? 2:-2)*ReportLayout.rowHeight));dirty()
         } else if page=="settings",let r=frame,scrollSettingsSidebar(r,a>0 ? 56:-56) {return}
         else { shift(a>0 ? 1 : -1) }
     }
