@@ -90,7 +90,7 @@ def check(desk):
     moved=shot("moved")
     assert info.getpixel((432,176))[2]>130 and moved.getpixel((432,176))[2]<90
     assert moved.getpixel((565,227))[2]>130
-    click(555,230);assert shot("closed").getpixel((565,227))[2]<100
+    click(540,240);assert shot("closed").getpixel((565,227))[2]<100
     print("Switching desktops, restoring Finder and dragging and closing Get Info passed.")
 
     spotlight("PageProof")

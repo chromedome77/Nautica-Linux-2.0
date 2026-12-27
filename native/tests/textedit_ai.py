@@ -60,8 +60,14 @@ def check(desk):
             if len(requests)>n:break
             time.sleep(.05)
         assert requests[n:]==[dict(request=name,source=source)],requests
-    def tools(index,html=False):
-        click(670 if html else 792,227)
+    def tools(index):
+        # TextEdit cascades each new window. Locate its blue toolbar button.
+        image=shot("toolbar")
+        blue=bytes((10,122,255))
+        at=image.tobytes().find(blue*72)
+        assert at>=0,"Missing Writing Tools or AI Design button"
+        y,x=divmod(at//3,image.width)
+        click(x+36,y+8)
         for _ in range(index+1):key("Down")
         key("Return")
     desk.app("textedit")
@@ -95,7 +101,7 @@ def check(desk):
     # The new page has its own undo history.
     key("ctrl+z");drafts("Field notes")
     key("ctrl+y");drafts("Field notes",page)
-    tools(1,html=True)
+    tools(1)
     request("Add aside","")
     shot("fragment")
     click(879,616)

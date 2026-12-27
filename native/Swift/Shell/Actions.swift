@@ -178,6 +178,14 @@ func disabledAction(_ menu:String,_ row:String)->Bool {
     if menu=="Edit" {
         if !isText(page) || stickies[page]?.note.collapsed==true {return true}
         if editor.reading && ["Undo","Redo","Cut","Copy","Paste","Paste and Match Style"].contains(row) {return true}
+        if let web=editor.webView {
+            switch row {
+            case "Copy":return !web.selected
+            case "Select All":return !web.selectable
+            case "Cut","Paste","Paste and Match Style","Find…":return true
+            default:break
+            }
+        }
         switch row {
         case "Undo":return !editor.buffer.canUndo
         case "Redo":return !editor.buffer.canRedo

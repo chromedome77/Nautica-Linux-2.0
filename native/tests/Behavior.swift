@@ -1901,3 +1901,24 @@ do {
     precondition(runs[0].bold && runs[2].italic && runs[4].link && runs[6].code)
     print("Markdown extensions, paragraphs, headings, tables, lists, quotes, fences and inline styles passed.")
 }
+
+do {
+    let source="<p>é &amp; <b>🌊</b></p>"
+    let buffer=TextBuffer(source)
+    let raw=#"[{"text":"é & ","boxes":[3,4,0,0,11,20,4,5,11,0,4,20,5,10,15,0,12,20,10,11,27,0,4,20],"marks":0,"points":16},{"text":"🌊","boxes":[14,15,31,0,22,20],"marks":1,"points":16}]"#
+    let runs=try! JSONDecoder().decode([WebText.Run].self,from:Data(raw.utf8))
+    let web=WebText(runs,in:buffer)
+    web.point(19,8,word:true)
+    precondition(web.selected=="&" && web.highlights==[Box(15,0,12,20)])
+    web.point(54,5);web.point(1,9,extend:true)
+    precondition(web.selected=="é & 🌊" && web.points==16 && web.marks==0)
+    precondition(web.style("font-weight:bold"))
+    precondition(buffer.text=="<p><span data-textedit style=\"font-weight:bold\">é &amp; </span><b><span data-textedit style=\"font-weight:bold\">🌊</span></b></p>")
+    precondition(!web.current && !web.style("font-style:italic"))
+    buffer.undo();precondition(buffer.text==source && !buffer.canUndo)
+    let full=TextBuffer(source+String(repeating:"x",count:NativeVolume.limit-source.utf8.count))
+    let overflow=WebText(runs,in:full)
+    overflow.move(1,extend:true)
+    precondition(!overflow.style("font-size:24px") && full.revision==0 && full.selection.isEmpty)
+    print("Web View selection, entity boundaries, atomic formatting, undo and stale map rejection passed.")
+}

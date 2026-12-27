@@ -132,6 +132,7 @@ func showEditor(_ document:Editor)->String {
 }
 
 final class Editor {
+    var webView:WebView?
     var buffer:TextBuffer
     var mode=EditorMode.text,tokens=[SyntaxToken]()
     var syntaxModes:Set<EditorMode>=[.html],monoModes:Set<EditorMode>=[.html]
@@ -254,6 +255,7 @@ final class Editor {
         if !buffer.insert(text,styles:styles) {complain("TextEdit supports documents up to 256 KiB.")}
     }
     func edit(_ label:String) {
+        if let webView {webView.edit(label);return}
         if reading {
             switch label {
             case "Find…","Select All":showReader(false)
@@ -298,6 +300,7 @@ final class Editor {
         locate(0)
     }
     func key(_ key:Int32,_ code:Int32) {
+        if let webView {webView.key(key);return}
         if reading {markdown?.key(key);return}
         defer {reveal=true;dirty()}
         let extending=shift_pressed() != 0
@@ -340,6 +343,7 @@ final class Editor {
         let main=DesktopLayout.editorBody(b)
         drawFormatBar(main.child(0,0,b.w,37))
         let body=main.child(0,37,b.w,main.h-37)
+        if let webView {webView.draw(body);return}
         if reading,let markdown {
             markdown.draw(body,buffer.revision){buffer.text}
             return

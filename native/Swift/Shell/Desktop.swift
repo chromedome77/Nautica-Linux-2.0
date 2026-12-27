@@ -249,7 +249,12 @@ func drawOverlay() {
     case "Edit" where isTerminal(page):drawMenu(current,terminalMenu());return
     case "View" where isTerminal(page):drawMenu(current,terminalViewMenu());return
     case "Edit" where (isFinder(page) || page.isEmpty) && !searchTyping:drawMenu(current,finderEditMenu()+[clipboardItem,.divider,symbolsItem]);return
-    case "Edit","contextEdit":rows=editRows
+    case "Edit","contextEdit":
+        if isEditor(page),let web=editor.webView {
+            drawMenu(current,commandMenu("Edit",["Undo","Redo","-"])+web.items)
+            return
+        }
+        rows=editRows
     case "View" where frontID=="files":
         var view=commandMenu("View",["as Icons","as List","as Columns","as Gallery","-"])+finderBars.map(\.item)
         view+=commandMenu("View",["-","Show View Options","Customize Toolbar…","-","Light","Dark","-","Show Desktop"])

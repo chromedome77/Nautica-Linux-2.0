@@ -33,6 +33,7 @@ extension Editor {
         revision = -1;checkedRevision = -1;reveal=true;find=false;offset=0
     }
     func format(_ mask:UInt8) {
+        if let webView {webView.format(mask);return}
         if reading {return}
         if mode == .html {
             if let tag=Self.marks.first(where:{$0.mask==mask})?.tag {wrap(tag)}
@@ -76,6 +77,7 @@ extension Editor {
          MenuItem("Copy Markdown"){pasteboard=self.buffer.text}]
     }
     func modeItems()->[MenuItem] {
+        if let webView {return webView.items}
         if reading {return readerItems()}
         switch mode {
         case .text:
@@ -94,6 +96,7 @@ extension Editor {
          MenuItem("Indent"){self.lines(.indent)},MenuItem("Outdent"){self.lines(.outdent)}]
     }
     func formatItems()->[MenuItem] {
+        if let webView {return webView.items}
         if reading {return readerItems()+[.divider]+["Larger","Smaller","Actual Size"].map{label in MenuItem(label){self.edit(label)}}}
         let active:UInt8=mode == .rich ? buffer.activeMarks:0
         var entries=Self.marks.map { mark in
@@ -111,6 +114,7 @@ extension Editor {
     func drawFormatBar(_ b:Box) {
         gpu.paint(b,colors.bar)
         gpu.rect(b.child(0,b.h-1,b.w,1),stroke)
+        if let webView {webView.toolbar(b);webToggle(b);return}
         let md=markdown != nil && mode == .text
         let labels=md ? ["Read","Edit"]:EditorMode.allCases.map(\.rawValue)
         let step=md ? 62:53

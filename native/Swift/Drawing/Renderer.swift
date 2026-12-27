@@ -488,17 +488,37 @@ final class Renderer {
         if photoTexture != 0 {glDeleteTextures(1,&photoTexture);photoTexture=0}
         photoLoader.forget()
     }
-    func loadDocumentPage()->(Int,Int) {
+    // Window layers and overview can replay several pages in the same frame.
+    // Never reuse a layer's identifier for another window or for Quick Look.
+    private var webPages=[Float:GLuint](),nextPage:Float=20
+    func loadWebPage(_ id:inout Float)->(Int,Int) {
+        if id==0 {
+            id=nextPage;nextPage+=1
+            var texture:GLuint=0
+            glGenTextures(1,&texture)
+            webPages[id]=texture
+        }
+        return loadDocumentPage(webPages[id])
+    }
+    func forgetWebPage(_ id:Float) {
+        if var texture=webPages.removeValue(forKey:id) {glDeleteTextures(1,&texture)}
+    }
+    func loadDocumentPage(_ page:GLuint?=nil)->(Int,Int) {
         var w:Int32=0,h:Int32=0
         guard let data=load_png("/run/documents/page.png",&w,&h) else {return (0,0)}
         defer {free(data)}
-        glActiveTexture(GLenum(GL_TEXTURE8));glBindTexture(target,quickTexture)
+        glActiveTexture(GLenum(GL_TEXTURE8));glBindTexture(target,page ?? quickTexture)
         glTexParameteri(target,GLenum(GL_TEXTURE_MIN_FILTER),GL_LINEAR_MIPMAP_LINEAR)
         glTexParameteri(target,GLenum(GL_TEXTURE_MAG_FILTER),GL_LINEAR)
         glTexImage2D(target,0,GL_RGBA,w,h,0,GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),data)
-        glGenerateMipmap(target)
+        if page != nil {
+            glTexParameteri(target,GLenum(GL_TEXTURE_MIN_FILTER),GL_LINEAR)
+            glBindTexture(target,quickTexture)
+        } else {
+            glGenerateMipmap(target)
+            currentQuick = -1;largePhoto=""
+        }
         glActiveTexture(GLenum(GL_TEXTURE0))
-        currentQuick = -1;largePhoto=""
         return (Int(w),Int(h))
     }
     private func receivePhotos() {
@@ -1099,10 +1119,19 @@ final class Renderer {
             glDrawArraysInstanced(GLenum(GL_TRIANGLE_STRIP),0,4,GLsizei(end-first))
             first=end
         }
-        for i in stream.indices where stream[i].params.y==19 {
+        for i in stream.indices where stream[i].params.y>=19 {
             submit(i)
             let q=stream[i]
             var style=q.params
+            if style.y>=20 {
+                guard let texture=webPages[style.y] else {first=i+1;continue}
+                glActiveTexture(GLenum(GL_TEXTURE8));glBindTexture(target,texture)
+                style.y=5
+                stream[i]=Quad(rect:q.rect,tint:q.tint,uv:q.uv,params:style,clip:q.clip)
+                submit(i+1)
+                glBindTexture(target,quickTexture);glActiveTexture(GLenum(GL_TEXTURE0))
+                continue
+            }
             let uv=glass.capture(q.rect,w,h,scale,Int(ceilf(3*exp2f(style.w)/Float(scale))))
             if uv==nil {style=V(style.x,0,0,0)}
             stream[i]=Quad(rect:q.rect,tint:q.tint,uv:uv ?? .zero,params:style,clip:q.clip)

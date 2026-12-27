@@ -99,10 +99,10 @@ final class WritingReview {
     }
     private func preview() {
         guard let result,current,limitError.isEmpty else {return}
-        if newPage {previewWeb(result.saved,review:true);return}
+        if newPage {previewDesign(result.saved);return}
         var chars=buffer.chars
         chars.replaceSubrange(target,with:result.buffer.chars)
-        previewWeb(String(chars),review:true)
+        previewDesign(String(chars))
     }
     func key(_ key:Int32,_ code:Int32,command:Bool=false) {
         defer {dirty()}

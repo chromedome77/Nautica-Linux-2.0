@@ -31,7 +31,7 @@ func windowDrop(_ id:String,_ drag:FileDrag)->DropArea? {
         return files.isEmpty ? nil:whole{for file in files {editDocument(file)}}
     case "textedit","stickies":
         guard stickies[id]?.note.collapsed != true,let target=editors[id] ?? stickies[id]?.editor,!target.reading,
-              drag.text.isEmpty ? !texts(drag).isEmpty:target.area.inset(-10).has(pointerX,pointerY) else {return nil}
+              target.webView==nil,drag.text.isEmpty ? !texts(drag).isEmpty:target.area.inset(-10).has(pointerX,pointerY) else {return nil}
         let at=target.place(pointerX,pointerY)
         return DropArea(box:target.mark(at),folder:"",radius:0,window:id,tab:nil,line:true){
             openPage(id)

@@ -79,6 +79,27 @@ class Documents(TestCase):
         self.assertEqual(bytes(data[396:399]),bytes.fromhex("0000ff"))
         self.assertEqual(bytes(data[400:403]),bytes.fromhex("bb5500"))
 
+    def test_web_text_in_source_order(self):
+        html=('<style>body{margin:0;font:20px sans-serif}</style><script>document.body.remove()</script>'
+              '<p title="Proof">Proof <b>café &amp; 🌊</b></p><p hidden>Proof</p><p>Proof</p>')
+        (self.root/".web-source").write_text(html)
+        self.assertEqual(self.run_command("web\t600\t400\tmap")[0],"web")
+        runs=self.view()
+        self.assertEqual([r["text"] for r in runs],["Proof ","café & 🌊","Proof"])
+        self.assertEqual(runs[1]["marks"],1)
+        self.assertEqual(runs[1]["points"],20)
+        for run in runs:
+            data=run["boxes"]
+            self.assertEqual(len(data),len(run["text"])*6)
+            for i in range(0,len(data),6):
+                lo,hi,x,y,w,h=data[i:i+6]
+                c=run["text"][i//6]
+                self.assertEqual(html[lo:hi],"&amp;" if c=="&" else c)
+                self.assertTrue(0<=x<600 and 0<=y<400 and w>0 and h>0)
+        self.assertEqual(runs[-1]["boxes"][0],html.rindex("Proof"))
+        self.controller.close()
+        self.assertFalse(any(self.folder.iterdir()))
+
     def view(self):
         return json.loads((self.folder/"view.json").read_text())
 

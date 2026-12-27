@@ -3,7 +3,113 @@ import io,json,math,os,subprocess,sys
 from pathlib import Path
 
 
-def web(width,height):
+# Only this fixed measurement runs in an isolated world. Page scripting stays off.
+MEASURE=r"""(bottom => {
+    const walk = document.createTreeWalker(document, NodeFilter.SHOW_TEXT);
+    const range = document.createRange(), segments = new Intl.Segmenter(), rows = [];
+    let remaining = 65536;
+    for (let node; (node = walk.nextNode());) {
+        const parent = node.parentElement, text = node.data;
+        if (!parent || parent.closest("script,style")) continue;
+        const boxes = [], row = {text, boxes};
+        rows.push(row);
+        if (!remaining || !parent.checkVisibility({opacityProperty:true, visibilityProperty:true})
+            || parent.closest("head,textarea,select,svg,math,iframe,noscript")) continue;
+        range.selectNodeContents(node);
+        const rect = range.getBoundingClientRect();
+        if (!rect.width || rect.bottom <= 0 || rect.top >= bottom) continue;
+        const css = getComputedStyle(parent);
+        row.points = Math.round(parseFloat(css.fontSize));
+        row.marks = (+css.fontWeight >= 600 ? 1 : 0) | (css.fontStyle !== "normal" ? 2 : 0);
+        if (parent.hasAttribute("data-textedit") && parent.childNodes.length === 1) {
+            if (css.textDecorationLine.includes("underline")) row.marks |= 4;
+            if (css.textDecorationLine.includes("line-through")) row.marks |= 8;
+        }
+        let offset = 0;
+        for (const {segment, index} of segments.segment(text)) {
+            range.setStart(node, index);
+            range.setEnd(node, index + segment.length);
+            const r = range.getBoundingClientRect(), n = [...segment].length;
+            if (r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < bottom) {
+                const x = Math.round(r.left), y = Math.round(r.top);
+                boxes.push(offset,n,x,y,Math.max(1,Math.round(r.right)-x),Math.max(1,Math.round(r.bottom)-y));
+                if (!--remaining) break;
+            }
+            offset += n;
+        }
+    }
+    return rows;
+})"""
+
+
+def text_map(source,rows):
+    # Join whole text nodes, including hidden duplicates, never search for a selected substring.
+    from collections import Counter,defaultdict,deque
+    from html import unescape
+    from html.parser import HTMLParser
+    import re
+
+    lines=[0]+[m.end() for m in re.finditer("\n",source)]
+    chunks=[]
+
+    class Source(HTMLParser):
+        end=-1
+        def add(self,raw,decoded):
+            line,col=self.getpos()
+            start=lines[line-1]+col
+            if self.end!=start:chunks.append(([],[]))
+            chars,spans=chunks[-1]
+            self.end=start+len(raw)
+            if decoded is not None:
+                chars.append(decoded)
+                spans.extend([(start,self.end)]*len(decoded))
+            else:
+                for m in re.finditer(r"\r\n?|[^\r]",raw):
+                    chars.append("\n" if m[0][0]=="\r" else m[0])
+                    spans.append((start+m.start(),start+m.end()))
+        def handle_data(self,data):
+            if self.cdata_elem not in ("script","style"):self.add(data,None)
+        def handle_entityref(self,name):
+            line,col=self.getpos()
+            raw="&"+name
+            if source.startswith(";",lines[line-1]+col+len(raw)):raw+=";"
+            self.add(raw,unescape(raw))
+        def handle_charref(self,name):self.handle_entityref("#"+name)
+
+    parser=Source(convert_charrefs=False)
+    parser.feed(source)
+    parser.close()
+    by_text=defaultdict(deque)
+    for parts,spans in chunks:by_text["".join(parts)].append(spans)
+    counts=Counter(row["text"] for row in rows)
+    matched={s:q for s,q in by_text.items() if len(q)==counts[s]}
+    result=[]
+    end=0
+    for row in rows:
+        text=row["text"]
+        if text not in matched:continue
+        spans=matched[text].popleft()
+        letters=[];boxes=[]
+        data=row["boxes"]
+        for i in range(0,len(data),6):
+            at,n,x,y,w,h=data[i:i+6]
+            lo,hi=spans[at][0],spans[at+n-1][1]
+            if lo<end or (at and lo==spans[at-1][0]) or (at+n<len(spans) and hi==spans[at+n][1]):continue
+            end=hi
+            letters.append(text[at:at+n])
+            boxes.extend((lo,hi,x,y,w,h))
+        if boxes:result.append(dict(text="".join(letters),boxes=boxes,marks=row["marks"],points=row["points"]))
+    return json.dumps(result,separators=(",",":")).encode()
+
+
+def measure(call,total):
+    frame=call("Page.getFrameTree")["frameTree"]["frame"]["id"]
+    world=call("Page.createIsolatedWorld",frameId=frame,worldName="TextEdit")
+    reply=call("Runtime.evaluate",contextId=world["executionContextId"],expression=f"{MEASURE}({total})",returnByValue=True)
+    return text_map(Path("/item.html").read_bytes().decode("utf-8-sig"),reply["result"]["value"])
+
+
+def web(width,height,interactive=0):
     # Render at the editor's CSS viewport, including overflow below it. No debugging socket.
     import base64
     incoming,writer=os.pipe()
@@ -49,7 +155,12 @@ def web(width,height):
             total=min(8192,math.ceil(size["height"]),18000000//width)
             result=call("Page.captureScreenshot",format="png",captureBeyondViewport=True,
                         clip=dict(x=0,y=0,width=width,height=total,scale=1))
-            return base64.b64decode(result["data"])
+            image=base64.b64decode(result["data"])
+            if not interactive:return image
+            try:layout=measure(call,total)
+            except (KeyError,TypeError,IndexError,ValueError,AssertionError):layout=b"[]"
+            if len(layout)>min(8<<20,(48<<20)-len(image)-1):layout=b"[]"
+            return layout+b"\n"+image
         finally:
             browser.terminate()
 

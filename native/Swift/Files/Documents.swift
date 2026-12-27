@@ -1,7 +1,8 @@
 import Glibc
 import PacificNativeKit
 
-private var closing=false,reviewing=false
+private var closing=false
+private var webReply:((Bool)->Void)?
 private var serial=0,waiting=false,web=false,modified=false,problem="",documentName=""
 private var paperSize=(0,0),offset=0,overflow=0,reader=PDFReader()
 private var viewport=Box(0,0,0,0),began=0.0
@@ -17,7 +18,8 @@ func requestDocument(_ packet:String) {
     dirty()
 }
 private func beginDocument(_ name:String,_ html:Bool) {
-    documentName=name;web=html;reviewing=false;closing=false;waiting=false;modified=false;reader=PDFReader()
+    webReply=nil
+    documentName=name;web=html;closing=false;waiting=false;modified=false;reader=PDFReader()
     paperSize=(0,0);offset=0;overlay="document"
 }
 func openPaper(_ key:String) {
@@ -29,11 +31,14 @@ func openPaper(_ key:String) {
 private func dismissDocument() {
     if waiting && !web && reader.writing {return}
     reader.cancelMark();reader.stopScan()
-    if modified {closing=true} else {overlay=reviewing && suggestion != nil ? "writing":""}
+    if modified {closing=true} else {overlay=web && suggestion != nil ? "writing":""}
     dirty()
 }
 func documentTick() {
     if waiting && frame_time()-began>23 {reader.stopScan();waiting=false;problem="The viewer timed out. Try opening the document again.";dirty()}
+    if !waiting,let reply=webReply {
+        webReply=nil;unlink(webPath);reply(false)
+    }
     if !documentName.isEmpty && overlay != "document" && !waiting {
         documentName="";unlink(webPath)
         reader=PDFReader()
@@ -88,10 +93,17 @@ func editImage(_ key:String,_ tool:PhotoTool) {
 func receiveDocument() {
     guard waiting,let row=readRows("/run/documents/status").first,row.first==String(serial) else {return}
     waiting=false;dirty()
+    if let reply=webReply {
+        webReply=nil
+        reply(row.count==6 && row[1]=="web")
+        unlink(webPath)
+        _=sendRecord("documents","\(serial)\tclose")
+        return
+    }
     guard row.count==6 else {
         reader.stopScan();reader.searched=""
         if row.last=="missing-ocr" {problem="OCR needs Tesseract and English language data.";return}
-        problem=web ? "Web preview unavailable. Return to Code View to edit the source.":"Couldn’t read this PDF or apply the change."
+        problem=web ? "Web preview unavailable.":"Couldn’t read this PDF or apply the change."
         return
     }
     if web {offset=0;paperSize=gpu.loadDocumentPage()}
@@ -109,35 +121,31 @@ func receiveDocument() {
     }
     if paperSize.0==0 {problem="The page image couldn’t be displayed."}
 }
-func previewWeb(_ source:String,review:Bool=false) {
-    guard !waiting,let frame=windowBox(page) else {complain("Wait for the previous preview to finish.");return}
+private func prepareWeb(_ source:String)->Bool {
     let data=Array(source.utf8)
-    guard data.count<=NativeVolume.limit else {complain("Web preview supports up to 256 KiB.");return}
+    guard data.count<=NativeVolume.limit else {return false}
     unlink(webPath)
     let fd=open(webPath,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0o600)
-    guard fd>=0 else {complain("Can’t prepare the web preview.");return}
+    guard fd>=0 else {return false}
     let complete=data.withUnsafeBytes{write(fd,$0.baseAddress,$0.count)==$0.count}
     close(fd)
-    guard complete else {unlink(webPath);complain("Can’t prepare the web preview.");return}
+    if !complete {unlink(webPath)}
+    return complete
+}
+// PDF operations and review previews own the same service until their overlays close.
+func requestWebPage(_ buffer:TextBuffer,_ bounds:Box,_ receive:@escaping (Bool)->Void) {
+    guard !waiting,webReply==nil,documentName.isEmpty,overlay != "document",resizing==nil else {return}
+    guard prepareWeb(buffer.text) else {receive(false);return}
+    webReply=receive
+    requestDocument("web\t\(bounds.w)\t\(bounds.h)\tmap")
+}
+func previewDesign(_ source:String) {
+    guard !waiting,let frame=windowBox(page) else {complain("Wait for the previous preview to finish.");return}
+    guard prepareWeb(source) else {complain("Can’t prepare the web preview.");return}
     let body=DesktopLayout.editorBody(clientWindow(page,frame))
     viewport=body.child(0,37,body.w,max(1,body.h-37))
     beginDocument(editor.title,true)
-    reviewing=review
     requestDocument("web\t\(viewport.w)\t\(viewport.h)")
-}
-func webToggle(_ b:Box,showing:Bool=false) {
-    let group=b.child(b.w-186,5,174,27)
-    gpu.rect(group,ink,7,0.09)
-    for (i,label) in ["Web View","Code View"].enumerated() {
-        let cell=group.child(2+85*i,2,85,23)
-        let active=showing==(i==0)
-        if active {card(cell,5,colors.key.rgb,colors.keyline.rgb)}
-        gpu.text(label,cell.cx,cell.cy,12,ink,center:true,face:active ? .semibold:.regular)
-        if !active {button(cell){
-            if showing {dismissDocument();return}
-            previewWeb(editor.buffer.text)
-        }}
-    }
 }
 func documentViewer() {
     button(full,dismissDocument)
@@ -146,9 +154,7 @@ func documentViewer() {
         let tools=Box(viewport.x,viewport.y-37,viewport.w,37)
         gpu.paint(tools,colors.bar);button(tools){}
         gpu.text("Offline preview   ·   1:1",tools.x+14,tools.cy,12,muted)
-        if reviewing {
-            smallButton(tools.child(tools.w-162,5,150,27),"Back to Review",primary:true,dismissDocument)
-        } else {webToggle(tools,showing:true)}
+        smallButton(tools.child(tools.w-162,5,150,27),"Back to Review",primary:true,dismissDocument)
     } else {
         let b=quickFrame(min(width-42,1160),min(height-70,940))
         titleShadow(b,DiminutiveTitleBar.corner)
