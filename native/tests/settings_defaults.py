@@ -39,14 +39,16 @@ def check(desk,dark):
         time.sleep(.75)
     def reopen():
         click(321,438)
-        click(314,467)
+        key("super+f")
+        find_defaults()
+    def find_defaults():
+        desk("type",text="default apps")
+        key("Return")
         time.sleep(1)
     try:
         desk.app("settings")
         click(312,159)
-        desk("type",text="default apps")
-        key("Return")
-        time.sleep(1)
+        find_defaults()
         picture("default-apps")
         click(967,378)
         pick(2)

@@ -16,7 +16,7 @@ def key(keys):
     desk("key",keys=keys)
 
 def click(x,y):
-    desk("click",x=x,y=y)
+    desk("click",x=x,y=y+dy)
 
 def submit(text):
     desk("type",text=text)
@@ -28,7 +28,8 @@ def shot(label,area=None):
     desk("look",path=str(path),cursor=False)
     if area:
         with Image.open(path) as image:
-            return image.crop(area).tobytes()
+            x,y,r,b=area
+            return image.crop((x,y+dy,r,b+dy)).tobytes()
 
 def check_mode(index):
     path=desk.home/".local/share/pacific-native/Preferences/org.pacific.services.plist"
@@ -41,6 +42,7 @@ def check_mode(index):
     raise AssertionError(("expected Calculator mode",index))
 
 native=Path(sys.argv[2]).resolve()
+dy=75
 with NativeSandbox(native,width=1200,height=840,dark=False,settings={"titleBarTheme":"Original"}) as desk:
     desk.app("calculator")
     time.sleep(.45)
@@ -93,6 +95,7 @@ with NativeSandbox(native,width=1200,height=840,dark=False,settings={"titleBarTh
     assert "Pacific-Native is running." in desk.logs() and "Traceback" not in desk.logs()
     print("Light mode tape, recall, examples, practice, tutor pause and recovery, graph passed.")
 
+dy=0
 with NativeSandbox(native,width=980,height=660,dark=True,settings={"titleBarTheme":"GrayAcrylic"}) as desk:
     desk.app("calculator")
     time.sleep(.45)
@@ -101,6 +104,36 @@ with NativeSandbox(native,width=980,height=660,dark=True,settings={"titleBarThem
     for y,label in [(209,"correlation"),(319,"linear"),(350,"matrix"),(405,"roots"),(487,"calculus"),(521,"area"),(574,"flight")]:
         click(165,y)
         shot(label)
+    check_mode(4)
+    graph=(285,250,608,514)
+    def part(name,area):
+        with Image.open(out/(name+".png")) as image:return image.crop(area).tobytes()
+    def selected(name,y):
+        r,g,b=Image.open(out/(name+".png")).getpixel((235,y))
+        return b>r+25
+    flight=part("flight",graph)
+    assert selected("flight",574)
+    click(709,205)
+    assert shot("angle",(325,277,590,485))!=part("flight",(325,277,590,485))
+    key("Return")
+    submit("solve 3x+4=19")
+    line=shot("asked-line",graph)
+    assert line!=flight and selected("asked-line",263)
+    submit("solve 3x+4=10")
+    assert shot("edited-line",graph)!=line
+    click(610,130)
+    assert shot("undo",graph)==line
+    submit("derivative of x^2 at x=3")
+    tangent=shot("asked-tangent",graph)
+    assert tangent!=line and selected("asked-tangent",489)
+    submit("help")
+    assert shot("clarification",graph)==tangent
+    submit("graph y=sin(x)")
+    assert shot("asked-graph",graph)!=tangent and not selected("asked-graph",489)
+    submit("6*7")
+    shot("plain")
+    click(876,130)
+    assert shot("back",graph)==tangent
     check_mode(4)
     key("super+2")
     shot("scientific")

@@ -13,10 +13,11 @@ import unittest.mock
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from isolation import guest_command
-from terminal_service import Sessions, account_env, folder_of, spawn_pty
-import toolchain
-import gnome_desktop
+import naut
+from host.core.isolation import guest_command
+from host.apps.terminal_service import Sessions, account_env, folder_of, spawn_pty
+from host.apps import toolchain
+from host.apps import gnome_desktop
 
 
 class Terminal(unittest.TestCase):
@@ -48,7 +49,7 @@ class Terminal(unittest.TestCase):
 
     def test_no_command_strings(self):
         session = Sessions()
-        with patch.dict(os.environ, HOME=str(self.home)), patch("terminal_service.subprocess.Popen") as launch:
+        with patch.dict(os.environ, HOME=str(self.home)), patch("host.apps.terminal_service.subprocess.Popen") as launch:
             for packet in (b"bash", b"shell -i", b"gnome\0", b"codex", b"gnome;ls", b"shell\n"):
                 left,right=socket.socketpair(type=socket.SOCK_SEQPACKET)
                 with left,right,self.assertRaises(PermissionError):
@@ -110,14 +111,15 @@ class Terminal(unittest.TestCase):
             with left,right:
                 left.send(b"shell")
                 session.handle(right)
-                data,fds,_,_=socket.recv_fds(left,32,1)
+                data,fds,_,_=socket.recv_fds(left,4096,1)
                 for fd in fds: os.close(fd)
                 return data
-        with patch.dict(os.environ,HOME=str(self.home)),patch("terminal_service.spawn_pty",shell):
-            self.assertEqual({ask() for _ in range(16)},{b"pty"})
+        with patch.dict(os.environ,HOME=str(self.home)),patch("host.apps.terminal_service.spawn_pty",shell):
+            pty=b"pty\0"+os.fsencode(self.home/".local/share/pacific-native")
+            self.assertEqual({ask() for _ in range(16)},{pty})
             self.assertEqual(ask(),b"full")
             made[4].poll=lambda:0
-            self.assertEqual(ask(),b"pty")
+            self.assertEqual(ask(),pty)
         self.assertEqual((len(made),len(session.shells)),(17,16))
 
     def test_a_folder_from_finder(self):
@@ -129,6 +131,29 @@ class Terminal(unittest.TestCase):
         for wrong in (b"../..", b"/etc", b"out", b"Documents/file.txt", b"missing"):
             with self.assertRaises((OSError, ValueError)):
                 folder_of(self.home, wrong)
+
+    def test_shared_finder_folder_starts_inside_checked_directory(self):
+        from host.files import variants_service as v
+        folder=self.home/"Documents/Review notes"
+        folder.mkdir(parents=True)
+        (self.home/"Documents/Alias").symlink_to(folder)
+        sharing=v.Controller(self.home,there=True)
+        sessions=Sessions(sharing)
+        request=b"Pacific-Hybrid/Documents/Review notes"
+        for mode in ("off","read"):
+            sharing.mode=mode
+            with self.assertRaises(PermissionError):sessions.shell(self.home,request)
+        sharing.mode="write"
+        for suffix in (b"",b"Documents/../Documents",b"Documents/Alias",b"Applications",b"Documents/.private"):
+            with self.assertRaises((OSError,v.Problem)):
+                sessions.shell(self.home,b"Pacific-Hybrid/"+suffix)
+        child,master=sessions.shell(self.home,request)
+        try:
+            self.assertTrue(Path(f"/proc/{child.pid}/cwd").samefile(folder))
+        finally:
+            os.close(master)
+            child.kill()
+            child.wait()
 
     def test_different_libc_requires_refresh(self):
         (self.root/"manifest.json").write_text('{"glibc":"other"}')

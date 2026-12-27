@@ -1,0 +1,9 @@
+*.ncore linguist-language=Python diff=python
+*.nfiles linguist-language=Python diff=python
+*.nnet linguist-language=Python diff=python
+*.nmedia linguist-language=Python diff=python
+*.nsys linguist-language=Python diff=python
+*.nai linguist-language=Python diff=python
+*.ndesk linguist-language=Python diff=python
+*.napp linguist-language=Python diff=python
+*.npax linguist-language=Python diff=python

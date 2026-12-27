@@ -2,8 +2,9 @@ import os, signal, sys, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from front_service import Controller
-from screen_recorder import Recorder
+import naut
+from host.desktop.front_service import Controller
+from host.media.screen_recorder import Recorder
 
 
 class Recording(unittest.TestCase):
@@ -12,7 +13,7 @@ class Recording(unittest.TestCase):
         self.enterContext(patch.dict(os.environ,HOME=str(root),PACIFIC_NATIVE_SEAT="0"))
         self.desktop=root/".local/share/pacific-native/Desktop"
         self.desktop.mkdir(parents=True)
-        self.spawn=self.enterContext(patch("screen_recorder.subprocess.Popen"))
+        self.spawn=self.enterContext(patch("host.media.screen_recorder.subprocess.Popen"))
 
     def test_window_and_links(self):
         self.assertIn("window",Controller().handle(b"record;",lambda:False))

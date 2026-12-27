@@ -15,7 +15,7 @@ def check(desk):
         time.sleep(.25)
 
     def toolbar(x):
-        desk("click",x=x,y=185)
+        desk("click",x=x,y=226)
         time.sleep(.25)
 
     def capture(name):
@@ -29,25 +29,25 @@ def check(desk):
     desk.app("textedit")
     desk("type",text="field notes")
     key("ctrl+a")
-    toolbar(525)
+    toolbar(554)
     capture("Text")
     key("Down")
     key("Return")
     key("Right")
     key("Return")
     desk("type",text="Review the ")
-    toolbar(413)  # Rich
-    toolbar(516)
-    toolbar(541)
+    toolbar(445)  # Rich
+    toolbar(547)
+    toolbar(573)
     desk("type",text="new draft")
     capture("Rich")
-    toolbar(638)  # Clear future typing
+    toolbar(661)  # Clear future typing
     desk("type",text=" today.")
-    toolbar(463)  # HTML
+    toolbar(498)  # HTML
     key("ctrl+a")
-    toolbar(567)  # Underline the markup
+    toolbar(598)  # Underline the markup
     capture("HTML")
-    toolbar(412)
+    toolbar(448)
     capture("Preview")
     key("ctrl+s")
     desk("type",text="Format.html")

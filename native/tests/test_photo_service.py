@@ -10,7 +10,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import photo_service as service
+import naut
+from host.media import photo_service as service
 
 try:
     import numpy
@@ -204,6 +205,17 @@ class Preview(unittest.TestCase):
             time.sleep(.01)
         with Image.open(picture) as image:
             self.assertEqual(image.size, (320, 200))
+
+
+class Box(unittest.TestCase):
+    def test_the_sealed_programs_find_each_other(self):
+        """In the box the files have plain names. The card's helper starts the engine there, so both sides must mean the same one."""
+        import re
+        here = Path(service.__file__).parent
+        inside = set(re.findall(r'"/engine/([a-z_]+\.py)"', (here/"photo_service.nmedia").read_text()))
+        self.assertEqual(inside, {"photo_engine.py", "photo_gpu.py", "camera_files.py"})
+        started = re.findall(r'HERE/"([a-z_.]+)"\),"--card"', (here/"photo_gpu.nmedia").read_text())
+        self.assertEqual(started, ["photo_engine.py"])
 
 
 if __name__ == "__main__":

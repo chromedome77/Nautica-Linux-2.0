@@ -27,18 +27,20 @@ import time
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-import safety
-from assistant_service import program
+import naut
+from host.core import safety
+from host.ai.assistant_service import program
 
 MODEL, EFFORT = "gpt-6.3-astra", "xhigh"       # chosen by the person, for the repair and for the review
 DAY = 86400
 A_DAY = 2                       # tries
 OFTEN = 3                       # times that a fault has to come before it counts
 FILES, LINES = 6, 250
-GUARDED = frozenset("""access.py safety.py isolation.py broker.py restrict.py session.py lock_service.py firewall_service.py ufw_model.py pacific-firewall
-    pax_box.py pax_format.py pax_service.py settings_channel.py app_service.py windows_service.py toolchain.py terminal_service.py
+GUARDED = frozenset("""access.py safety.ncore isolation.ncore broker.py naut.py restrict.ncore session.ndesk lock_service.ndesk power_service.nsys firewall_service.nnet ufw_model.py pacific-firewall
+    dns_shield.py user_accounts.py app_management.py
+    pax_box.npax pax_format.npax pax_service.npax settings_channel.ncore app_service.napp windows_service.napp toolchain.napp terminal_service.napp
     PKGBUILD build.sh Info.plist""".split())
-ALLOWED = re.compile(r"native/(?:[a-z_]+\.py|(?:Swift|Kit)/[A-Za-z0-9_]+\.(?:swift|c|h)|tests/[A-Za-z0-9_]+\.(?:py|swift|c))")
+ALLOWED = re.compile(r"native/(?:host/[a-z]+/[a-z_]+\.(?:n[a-z]+|py)|start\.py|(?:Swift|Kit)/(?:[A-Za-z0-9_]+/){0,3}[A-Za-z0-9_]+\.(?:swift|c|h)|tests/[A-Za-z0-9_]+\.(?:py|swift|c))")
 CRITICAL = ("session_failed", "display_revert_failed", "preferences_failed")
 PATCH = {"type": "object", "additionalProperties": False, "required": ["fixed", "title", "explanation", "severity"], "properties": {
     "fixed": {"type": "boolean"}, "title": {"type": "string"}, "explanation": {"type": "string"},
@@ -122,7 +124,7 @@ def wanted(home):
 
 def faults(home):
     try:
-        found = json.loads(safety.bounded_file(home/".local/state/pacific-native/faults.json", 65536))
+        found = plistlib.loads(safety.bounded_file(home/".local/state/pacific-native/Faults.plist", 65536))
         return {k: v for k, v in found.items() if type(v["count"]) is int and all(len(p) == 3 for p in v["places"])}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}

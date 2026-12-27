@@ -2,7 +2,7 @@ Pacific-Native offline installation for Arch Linux x86_64
 
 This ZIP contains a precompiled Swift desktop, PacificNativeKit, the Labwc
 session and input bindings, native apps, a verifier and the signed Arch package
-closure. It contains no GTK, Qt, Cocoa, Nix, Hybrid, CEF or Steam packages.
+closure. Host tools require GTK 3. The Swift renderer runs independently.
 No compiler or network connection is required to install.
 
 Start with bootable Arch Linux x86_64, a working kernel, firmware, graphics
@@ -36,7 +36,7 @@ signature verification. The root-owned staging cache remains in /var/cache.
    /usr/bin/pacific-native-pilot for a private graphical smoke test. From an existing
    Wayland session run /usr/bin/pacific-native window. A successful preview
    does not prove a physical display or login will work.
-6. After saving work, select Pacific-Native in a Wayland-capable login manager.
+6. After saving work, select Nautica OS Native in a Wayland-capable login manager.
    Without a login manager, sign in on a text console and run
    /usr/bin/pacific-native login
    Try /usr/bin/pacific-native login --software for nested graphics fallback.

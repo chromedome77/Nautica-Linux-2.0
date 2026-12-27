@@ -31,7 +31,7 @@ if ! nmcli -g NAME connection show | grep -qx Studio; then cat /tmp/nm.log;exit 
 python3 -I - <<'PY'
 import sys
 sys.path.insert(0,"/test")
-import network_service as n
+from host.network import network_service as n
 state=n.snapshot()
 assert state.managed, state.notice
 uid, item=next((uid,s) for uid,s in state.services.items() if s["name"]=="Studio")

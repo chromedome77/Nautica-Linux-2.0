@@ -5,8 +5,9 @@ import subprocess
 import sys
 import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from isolation import Workspace, guest_command
-from registry import REGISTRY
+import naut
+from host.core.isolation import Workspace, guest_command
+from host.core.registry import REGISTRY
 
 probe = """
 import os, pathlib, socket, subprocess, sys

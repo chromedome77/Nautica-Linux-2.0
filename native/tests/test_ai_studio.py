@@ -2,7 +2,9 @@ import io,json,os,sqlite3,sys,tempfile,time,unittest,zipfile
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import ai_files as files,ai_decode,ai_studio as s,assistant_service as a,knowledge,router_kit as kit
+import naut
+from host.ai import ai_files as files, ai_decode, ai_studio as s, assistant_service as a, knowledge
+from host.network import router_kit as kit
 
 class Studio(unittest.TestCase):
     def setUp(self):
@@ -107,6 +109,55 @@ class Studio(unittest.TestCase):
         doc.write_text("API key: example")
         self.assertIn("error",self.go("attach",paths=["Documents/reading.txt"]))
 
+    def test_reviewed_picture_is_the_one_sent_once(self):
+        from PIL import Image
+        from host.files import variants_service as v
+        other=v.Controller(self.home,there=True)
+        self.studio.sharing=other
+        run=self.home/"insights"
+        run.mkdir()
+        self.studio.open(run)
+        clip=self.folder.parent/"Clipboard"
+        shared=self.home/"Downloads"
+        clip.mkdir()
+        shared.mkdir()
+        image=Image.new("RGB",(80,40),"purple")
+        image.save(clip/"Screenshot.png")
+        image.save(shared/"View.jpg",comment=b"private metadata")
+        path="Pacific-Hybrid/Downloads/View.jpg"
+        self.assertIn("error",self.go("attach",paths=[path]))
+        other.allow("read")
+        (shared/"link.jpg").symlink_to(shared/"View.jpg")
+        for bad in ("Pacific-Hybrid/Downloads/link.jpg","Pacific-Hybrid/Downloads/../View.jpg","Clipboard/sub/X.png","Clipboard/log.txt"):
+            self.assertIn("error",self.go("attach",paths=[bad]))
+        with self.assertRaises(kit.Problem):files.publish(self.home,"Clipboard/test.txt","Test","Test",[])
+        r=self.go("attach",paths=["Clipboard/Screenshot.png",path],query="Which colors?")
+        self.assertEqual(r.get("images"),2,r)
+        self.assertNotIn("unavailable",r["text"])
+        self.assertNotIn("Check relevance",r["text"])
+        ref=r["ref"]
+        data=[(run/f"{ref}-{i}.jpg").read_bytes() for i in range(2)]
+        self.assertNotIn(b"private metadata",data[1])
+        (shared/"View.jpg").unlink()
+        ctl=a.Controller(self.store,self.studio)
+        def send(model="codex",**opts):
+            ctl.last=-1
+            return json.loads(ctl.handle(json.dumps(dict(task="chat",text="Describe",id=2,session=7,model=model,
+                keep=False,facts=False,options=dict(mode="quick",charts="off",vision=True,ref=ref,**opts))),lambda:False))
+        with patch.object(a,"program",return_value="sample"),patch.object(a,"reachable",return_value={"codex"}),patch.object(a,"ask_online",return_value="Purple") as online:
+            self.assertTrue(send("claude")["error"])
+            self.assertTrue(send(private=True)["error"])
+            online.assert_not_called()
+            self.assertEqual(send()["text"],"Purple")
+            self.assertEqual(online.call_args.args[-1],data)
+            self.assertTrue(send()["error"])
+            online.assert_called_once()
+        self.assertFalse(list(run.iterdir()))
+        self.go("attach",paths=["Clipboard/Screenshot.png"])
+        self.assertTrue(list(run.iterdir()))
+        self.go("clear")
+        self.assertFalse(list(run.iterdir()))
+
     def test_activity_and_filter(self):
         self.studio.record("critical","Network event","Check firewall","Firewall")
         self.studio.record("update","Updated Native","Current","System")
@@ -136,6 +187,25 @@ class Studio(unittest.TestCase):
     def test_charts(self):
         for value in ("NaN","-2","inf","1e82","word"):
             self.assertFalse(s.points("CHART | One | 4\nCHART | Two | "+value))
+
+    def test_calculator_examples_are_public_only(self):
+        ctl=a.Controller(self.store,self.studio)
+        ctl.history.append(("unrelated chat","other answer"))
+        def search(model="codex",keep=False,facts=False,**options):
+            ctl.last=-1
+            packet=dict(task="examples",id=12,session=7,model=model,text="sine wave",facts=facts,keep=keep,
+                        options={"mode":"quick","charts":"off","research":True,**options})
+            return json.loads(ctl.handle(json.dumps(packet),lambda:False))
+        with patch.object(a,"ask_online",return_value="[]") as online:
+            for invalid in (dict(model="claude"),dict(private=True),dict(facts=True),dict(ref="data"),dict(keep=True),dict(research=False)):
+                self.assertTrue(search(**invalid)["error"])
+            online.assert_not_called()
+            response=search()
+            self.assertEqual(response["text"],"[]")
+            self.assertNotIn("ref",response)
+            self.assertEqual(online.call_args.args[2],"sine wave")
+            self.assertIs(online.call_args.args[5],True)
+            self.assertEqual(list(ctl.history),[("unrelated chat","other answer")])
 
     def test_chat_options_and_privacy(self):
         controller=a.Controller(self.store,self.studio)
@@ -171,6 +241,48 @@ class Studio(unittest.TestCase):
             self.assertNotIn("CHART |",response["text"])
             self.assertEqual(response["text"],self.store.turns(8)["turns"][-1]["answer"])
             self.assertEqual(len(self.go("view",ref=response["ref"])["points"]),2)
+
+    def test_rich_reply_and_pts(self):
+        service=a.Controller(self.store,self.studio)
+        q=dict(task="chat",text="Compare",id=53,session=8,model="codex",keep=False,facts=False,options={"charts":"always","mode":"auto"})
+        raw="## Results\n- **First** and `last`\nCHART | First | 0\nCHART | Last | 2.25"
+        with patch.object(a,"reachable",return_value={"codex"}),patch.object(a,"ask_online",return_value=raw):
+            result=json.loads(service.handle(json.dumps(q),lambda:False))
+            self.assertEqual(result["points"],[["First",0],["Last",2.25]])
+            self.assertTrue(result["text"].startswith("## Results\n- **First** and `last`"))
+            self.assertNotIn("CHART |",result["text"])
+
+    def test_illustration_isolation(self):
+        service=a.Controller(self.store,self.studio)
+        self.studio.open(self.home)
+        service.history.append(("earlier chat","another answer"))
+        q=dict(task="image",text="Ocean",id=54,session=8,model="codex",keep=False,facts=False)
+        png=b"\x89PNG\r\n\x1a\n"+bytes(8)+bytes.fromhex("0000000200000002")
+        thread="1a1a1a1a-1111-2222-3333-444444444444"
+        def result(args,prompt,stop,seconds):
+            self.assertIn("--json",args)
+            self.assertIn("read-only",args)
+            self.assertIn("Ocean",prompt)
+            self.assertNotIn("earlier chat",prompt)
+            folder=self.home/".codex"/"generated_images"/thread
+            folder.mkdir(parents=True)
+            (folder/"example.png").write_bytes(png)
+            return 0,json.dumps(dict(type="thread.started",thread_id=thread))
+        def send(**kw):return json.loads(service.handle(json.dumps(q|kw),lambda:False))
+        with patch.object(a,"program",return_value="codex"),patch.object(a.Path,"home",return_value=self.home),patch.object(a,"converse",side_effect=result) as call:
+            for wrong in [dict(keep=True),dict(facts=True),dict(model="claude")]:
+                self.assertTrue(send(**wrong)["error"])
+            call.assert_not_called()
+            info=send()
+            self.assertFalse(info["error"],info)
+            image=self.home/(info["illustration"]+".png")
+            self.assertEqual(image.read_bytes(),png)
+            self.assertEqual(list(service.history),[("earlier chat","another answer")])
+            self.studio.close()
+            self.assertFalse(image.exists())
+            call.side_effect=None
+            call.return_value=0,json.dumps(dict(type="thread.started",thread_id="../../Pictures"))
+            self.assertTrue(send()["error"])
 
     def test_stream(self):
         chunks=[dict(message=dict(role="assistant",content=s),model="local",done=i==1) for i,s in enumerate(["Hel","lo"])]

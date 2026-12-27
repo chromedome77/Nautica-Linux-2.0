@@ -12,7 +12,7 @@ python3 -IB -m unittest discover -s tests -p test_frames.py
 if [[ -n $evidence ]]; then
     dest="$work/usr/lib/pacific-native"
     mkdir -p "$dest/windowserver"
-    cp -r *.py Info.plist labwc "$dest"
+    cp -r *.py Info.plist labwc host "$dest"
     cp windowserver/{build.sh,*.patch,file-drag.c} "$dest/windowserver/"
     "$dest/windowserver/build.sh" "${LABWC_SOURCE:-}" > "$work/build.log" || { cat "$work/build.log"; exit 1; }
     python3 -IB tests/frames.py "$work" "$evidence"

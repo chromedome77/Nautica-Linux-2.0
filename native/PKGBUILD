@@ -1,21 +1,21 @@
 pkgname=pacific-native
 pkgver=0.4.0
-pkgrel=50.1
+pkgrel=98.1
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
-license=('LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')
-depends=('xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-dbus-proxy' 'polkit' 'labwc' 'python' 'wayland' 'libglvnd' 'libpng' 'libjpeg-turbo' 'freetype2' 'harfbuzz' 'noto-fonts-emoji' 'libxkbcommon' 'mesa' 'gcc-libs' 'inter-font' 'bubblewrap' 'dbus' 'foot' 'grim' 'libseccomp' 'vulkan-icd-loader'
-         'libvterm>=0.3' 'ttf-jetbrains-mono' 'binutils' 'git' 'ripgrep' 'curl' 'openssl' 'ca-certificates' 'iproute2' 'iputils' 'openssh' 'gtklock' 'swayidle' 'wl-clipboard' 'python-pywayland' 'python-gobject' 'python-cairo' 'gtk3' 'gtk-layer-shell')
-optdepends=('libpcap: basic offline packet summaries' 'nftables: temporary local inbound TCP blocks' 'libsecret: UniFi keyring' 'tesseract: image text recognition' 'tesseract-data-eng: English OCR' 'python-defusedxml: Office attachments' 'wireshark-cli: offline packet capture reports' 'wf-recorder: screen recordings in the capture toolbar' 'poppler: Quick Look for PDF attachments' 'ffmpeg: Player and compressed audio clips' 'pipewire: recording indicators and private Windows audio' 'wireplumber: private Windows audio routing' 'pipewire-pulse: audio server for Windows apps' 'steam: optional Steam exception' 'xwayland-satellite: windows of Steam, Citrix and Windows apps without a frame around them' 'xorg-xwayland: the same apps, inside a frame' 'wine: Windows apps'
-            'pacific-browser: optional Swift browser exception' 'pacific-shell: photo, camera, disk, password and log apps that are not native yet' 'ollama: local Pacific AI and TextEdit writing tools' 'pacman-contrib: scheduled package review' 'arch-audit: advisory severity for patch reviews'
-            'python-pillow: Image Capture and Preview' 'python-numpy: Preview' 'libraw: RAW photos' 'nvidia-utils: Preview on the graphics card' 'udisks2: open camera cards'
+license=('ISC' 'LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')
+depends=('swaybg' 'hwdata' 'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-dbus-proxy' 'polkit' 'labwc' 'python' 'wayland' 'libglvnd' 'libpng' 'libjpeg-turbo' 'freetype2' 'harfbuzz' 'noto-fonts-emoji' 'libxkbcommon' 'mesa' 'gcc-libs' 'inter-font' 'bubblewrap' 'dbus' 'foot' 'grim' 'libseccomp' 'vulkan-icd-loader'
+         'libvterm>=0.3' 'ttf-jetbrains-mono' 'binutils' 'git' 'ripgrep' 'curl' 'openssl' 'ca-certificates' 'iproute2' 'iputils' 'openssh' 'gtklock' 'swayidle' 'wl-clipboard' 'python-pywayland' 'python-gobject' 'python-cairo' 'poppler-glib' 'chromium' 'gtk3' 'gtk-layer-shell' 'librsvg' 'python-defusedxml')
+optdepends=('github-cli: online features in GitHub Manager' 'libpcap: basic offline packet summaries' 'nftables: temporary local inbound TCP blocks' 'libsecret: Gmail and UniFi keyring' 'tesseract: image text recognition' 'tesseract-data-eng: English OCR' 'wireshark-cli: offline packet capture reports' 'wf-recorder: screen recordings in the capture toolbar' 'poppler: Quick Look for PDF attachments' 'ffmpeg: Player and compressed audio clips' 'yt-dlp: optional authorized media imports' 'pipewire: recording indicators and private Windows audio' 'wireplumber: private Windows audio routing' 'pipewire-pulse: audio server for Windows apps' 'steam: optional Steam exception' 'xwayland-satellite: windows of Steam, Citrix and Windows apps without a frame around them' 'xorg-xwayland: the same apps, inside a frame' 'wine: Windows apps'
+            'pacific-browser: optional Swift browser exception' 'pacific-shell: Pilot for Flow, photo, camera, disk, password and log apps that are not native yet' 'ollama: local Pacific AI and TextEdit writing tools' 'pacman-contrib: scheduled package review' 'arch-audit: advisory severity for patch reviews'
+            'python-pillow: Image Capture, Preview and Flow screen checks' 'python-numpy: Preview' 'libraw: RAW photos' 'nvidia-utils: Preview on the graphics card' 'udisks2: open camera cards'
             'libnotify: host patch prompts' 'libpulse: sound devices and volume' 'bluez: Bluetooth connections' 'power-profiles-daemon: power profiles'
-            'wlr-randr: Wayland display configuration' 'networkmanager: host connection management' 'python-dbus: NetworkManager profiles and devices'
-            'ufw: firewall configuration' 'openai-codex: Codex CLI for Terminal'
+            'wlr-randr: Wayland display configuration' 'networkmanager: host connection management' 'python-dbus: NetworkManager and Bluetooth device controls'
+            'ufw: firewall configuration' 'firewalld: zone configuration' 'pacific-admin: approve account and firewall changes' 'openai-codex: Codex CLI for Terminal'
             'gnome-shell: GNOME desktop' 'gnome-terminal: GNOME desktop' 'nautilus: GNOME desktop' 'firefox: GNOME desktop'
             'pipewire: GNOME display' 'wireplumber: GNOME display')
 options=('!debug' 'staticlibs')
-makedepends=('libpipewire' 'python-numpy' 'python-cairo' 'licenses' 'desktop-file-utils' 'wayland-protocols' 'librsvg' 'pkgconf')
+makedepends=('libpipewire' 'python-numpy' 'python-cairo' 'licenses' 'desktop-file-utils' 'wayland-protocols' 'pkgconf')
 build() {
     "$startdir/build.sh" "$srcdir/bin"
     "$startdir/windowserver/build.sh"
@@ -28,44 +28,49 @@ check() {
 package() {
     local dest="$pkgdir/usr/lib/pacific-native"
     cd "$startdir"
-    install -Dm644 -t "$dest" registry.py Info.plist app_service.py default_apps.py x11_app.py shared_apps.py spaces.py space_keys.py spaces_inside.py own_apps.py fullscreen.py processes.py process_apps.py process_control.py process_devices.py media_service.py audio_devices.py audio_clip.py recorder_service.py windows_audio.py sound_service.py lock_service.py front_service.py file_transfer.py clipboard_service.py clipboard_styles.py clipboard_wayland.py toplevel_list.py toplevel_manager.py toplevels.py knowledge.py knowledge_service.py computer_facts.py windows_service.py windows_inside.py variants_service.py pilot_service.py camera_service.py camera_files.py camera_decoder.py photo_service.py photo_engine.py photo_gpu.py assistant_service.py ai_files.py ai_decode.py ai_studio.py security_watch.py router_kit.py pending_work.py access.py safety.py hardware_service.py system_service.py settings_channel.py network_service.py forecast.py pax_format.py pax_store.py pax_box.py pax_client.py pax_service.py pax_tool.py appearance.py isolation.py broker.py session.py restrict.py guest.conf ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png
+    install -Dm644 -t "$dest" broker.py Info.plist guest.conf ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png "$srcdir/bin/GnomeDisplay.so"
+    local part file
+    for part in host/*/; do install -Dm644 -t "$dest/$part" $(find "$part" -maxdepth 1 -type f); done
+    # Pacific Admin and polkit start these at fixed places, and check them.
+    install -Dm755 host/core/access.py "$dest/pacific-access"
+    install -Dm755 -t "$dest" host/system/user_accounts.py host/apps/app_management.py host/network/dns_shield.py
+    install -Dm644 -t "$dest" host/core/access.py host/network/ufw_model.py      # for pacific-firewall
+    # The old module names. AI clients use ai_bridge.py, and a session from before 0.4.0-78 the others until the next sign-in.
+    for file in host/*/*.n*; do file=${file##*/}; ln -s naut.py "$dest/${file%.*}.py"; done
     install -Dm644 share/xdg-desktop-portal/portals/pacificnative.portal "$dest/share/xdg-desktop-portal/portals/pacificnative.portal"
     install -Dm644 share/xdg-desktop-portal/pacificnative-portals.conf "$dest/share/xdg-desktop-portal/pacificnative-portals.conf"
-    install -Dm644 -t "$dest" filepanel_service.py screen_recorder.py file_handlers.py ai_bridge.py toolchain.py terminal_service.py gnome_desktop.py "$srcdir/bin/GnomeDisplay.so"
     install -Dm644 recorder.desktop "$pkgdir/usr/share/applications/local.pacific.Native.Recorder.desktop"
     install -Dm644 "$srcdir/bin/icons/recorder.png" "$pkgdir/usr/share/icons/hicolor/96x96/apps/local.pacific.Native.Recorder.png"
     install -Dm644 terminal.desktop "$pkgdir/usr/share/applications/local.pacific.Native.Terminal.desktop"
     install -Dm644 gnome.desktop "$pkgdir/usr/share/applications/local.pacific.Native.GNOME.desktop"
     install -Dm644 "$srcdir/bin/icons/terminal.png" "$pkgdir/usr/share/icons/hicolor/96x96/apps/local.pacific.Native.Terminal.png"
-    install -Dm644 ufw_model.py "$dest/ufw_model.py"
     install -Dm755 pacific-firewall "$dest/pacific-firewall"
     install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" local.pacific.native.firewall.policy
-    install -Dm644 firewall_service.py "$dest/firewall_service.py"
     install -Dm644 -t "$dest/extensions/Temperature.pax" extensions/Temperature.pax/*
     install -Dm644 AI.md "$pkgdir/usr/share/doc/$pkgname/AI.md"
     install -Dm644 Pasteboard.md "$pkgdir/usr/share/doc/$pkgname/Pasteboard.md"
     install -Dm644 Extensions.md "$pkgdir/usr/share/doc/$pkgname/Extensions.md"
-    install -Dm755 access.py "$dest/pacific-access"
     install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" local.pacific.access.policy
-    install -Dm755 start.py "$dest/start.py"
+    install -Dm755 -t "$dest" start.py naut.py
     local theme
     for theme in "$srcdir/bin/themes"/PacificNative*; do
         install -Dm644 -t "$dest/share/themes/${theme##*/}/labwc" "$theme/labwc/"*
     done
     install -Dm644 -t "$dest/labwc" labwc/*
     install -Dm755 windowserver/labwc "$dest/windowserver/labwc"
-    install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/windowserver" windowserver/{README.md,panes.patch,frames.patch,file-drag.patch,file-drag.c,build.sh}
+    install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/windowserver" windowserver/{README.md,panes.patch,frames.patch,file-drag.patch,file-drag.c,app-clipboard.patch,app-clipboard.c,build.sh}
     install -Dm644 desktop-check.md "$dest/desktop-check.md"
     install -Dm644 -t "$dest/labwc-windows" labwc-windows/*
     install -Dm644 -t "$dest/updates" updates/{assessment.json,review.py,pacific-patch-review.service,pacific-patch-review.timer,pacific-heal.service,pacific-heal.timer,install.sh}
     install -Dm755 updates/heal.py "$dest/updates/heal.py"
     install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/updates" updates/README.md
-    install -Dm644 -t "$dest/Kit" "$srcdir/bin/Kit/"{libPacificNativeKit.a,PacificNativeKit.swiftmodule,PacificNativeKit.swiftdoc} Kit/*.swift
+    install -Dm644 -t "$dest/Kit" "$srcdir/bin/Kit/"{libPacificNativeKit.a,PacificNativeKit.swiftmodule,PacificNativeKit.swiftdoc}
+    for part in Kit/*/; do install -Dm644 -t "$dest/$part" "$part"*.swift; done
     install -Dm755 "$srcdir/bin/pacific-native-pilot" "$pkgdir/usr/bin/pacific-native-pilot"
     install -Dm755 "$srcdir/bin/pacific-native-check" "$pkgdir/usr/bin/pacific-native-check"
     install -Dm755 "$srcdir/bin/PacificNative" "$dest/PacificNative"
     [[ ! -e "$srcdir/bin/libpacific-photo.so" ]] || install -Dm755 -t "$dest" "$srcdir/bin/libpacific-photo.so"
-    install -Dm644 -t "$dest/icons" "$srcdir/bin/icons/"*.png "$srcdir/bin/icons/panes.tsv" "$srcdir/bin/icons/characters.tsv"
+    install -Dm644 -t "$dest/icons" "$srcdir/bin/icons/"*.png "$srcdir/bin/icons/panes.plist" "$srcdir/bin/icons/characters.tsv"
     install -Dm644 -t "$dest/sounds" "$srcdir/bin/sounds/"*.wav
     install -Dm644 icons/portal.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/local.pacific.Native.svg"
     install -Dm644 pacific-native-session.desktop "$pkgdir/usr/share/wayland-sessions/pacific-native.desktop"
@@ -76,6 +81,7 @@ package() {
     install -Dm644 artwork/README.md "$pkgdir/usr/share/doc/$pkgname/icons/README.md"
     install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/icons" IconThemes.md "$srcdir/bin/sources/"*.svg
     install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" /usr/share/licenses/spdx/GPL-{2.0-only,3.0-only,3.0-or-later}.txt
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" artwork/LICENSE-Lucide
     install -Dm644 pacific-native.desktop "$pkgdir/usr/share/applications/local.pacific.Native.desktop"
     install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md TitleBarThemes.md ../assets/LumenOS.txt
     "$pkgdir/usr/bin/pacific-native-check" --root "$pkgdir"

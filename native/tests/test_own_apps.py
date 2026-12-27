@@ -7,9 +7,10 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import app_service as service
-import own_apps
-from shared_apps import Shared
+import naut
+from host.apps import app_service as service
+from host.apps import own_apps
+from host.apps.shared_apps import Shared
 
 
 class Copies(unittest.TestCase):
@@ -99,7 +100,8 @@ class Copies(unittest.TestCase):
             c.open(channel)
             def ask(packet):
                 rows = [r.split("\t") for r in c.handle(packet.encode(),lambda:False).splitlines()]
-                rows = [r for r in rows if r[0] != "space"]        # what each app may reach: test_spaces.py
+                self.assertTrue(any(r[0]=="access" and len(r)==4 for r in rows[1:]))
+                rows=[r for r in rows if r[0] not in ("access","space")]
                 self.assertTrue(all(len(r) == 8 for r in rows[1:]))
                 return rows[0][0],{r[0]:r[6] for r in rows[1:]}
             self.assertEqual({k:v for k,v in ask("list")[1].items() if v},{self.app.key:"original"})

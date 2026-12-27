@@ -26,7 +26,7 @@ def check(desk,dark):
         return subprocess.check_output(["grim","-t","ppm","-g","797,434 155x32","-"],env=desk.env)
     def click(x,y):
         desk("click",x=x,y=y)
-    click(216,491)
+    click(216,414)
     idle=shot("before")
     desk("move",x=938,y=482)
     badge=shot("hover")
@@ -43,33 +43,53 @@ def check(desk,dark):
     desk("move",x=938,y=482)
     assert shot("default-hover")!=plain
     click(938,482)
-    click(938,617)
+    click(622,482)
+    wait_for(lambda d:d.get(frame+"color")=="Gray")
+    click(584,482)
+    wait_for(lambda d:frame+"color" not in d)
+    click(775 if dark else 865,418)
+    wait_for(lambda d:d.get("dark")==(not dark))
+    assert frame+"color" not in values()
+    click(865 if dark else 775,418)
+    wait_for(lambda d:d.get("dark") is dark)
+    assert values()[frame+"shade"]=="15" and frame+"color" not in values()
+    size=frame+"buttonSize"
+    for x,expected in [(625,"10"),(923,"24")]:
+        desk("drag",x=790,y=527,to_x=x,to_y=527,seconds=.25)
+        wait_for(lambda d:d.get(size)==expected)
+        shot("size-"+expected)
+    click(938,527)
+    wait_for(lambda d:size not in d)
+    assert values()[frame+"shade"]=="15" and values()[frame+"controls"]=="Color"
+    desk("scroll",x=790,y=615,clicks=2)
+    click(938,659)
     wait_for(lambda d:frame+"blur" not in d)
     assert values()[frame+"shade"]=="15" and values()[frame+"transparency"]=="-7"
-    click(938,527)
+    click(938,707)
     wait_for(lambda d:d["windowControls"]=="Monochrome")
-    click(938,707)
+    desk("scroll",x=790,y=615,clicks=2)
+    click(938,704)
     wait_for(lambda d:d["frame.borderless"]=="0")
-    click(938,707)
+    click(938,704)
     shot("reset")
     assert values()["frame.borderless"]=="0"
-    click(883,707)
+    click(883,704)
     wait_for(lambda d:d["frame.borderless"]=="1")
-    click(938,707)
+    click(938,704)
     wait_for(lambda d:d["frame.borderless"]=="0")
     for pane,row,domain,key,expected,neighbor,untouched in [
-        (547,225,"dock","dock_size",52,"dock_hide",True),
-        (632,301,"desktop","captureFolder","Desktop","captureDelay",10),
-        (687,522,"notifications","notification_size","regular","notification_seconds",10),
-        (715,378,"sound","alertVolume",75,"soundEffects",False)
+        ("desktop dock",225,"dock","dock_size",52,"dock_hide",True),
+        ("screenshots",189,"desktop","captureFolder","Desktop","captureDelay",10),
+        ("notifications",369,"notifications","notification_size","regular","notification_seconds",10),
+        ("sound",284,"sound","alertVolume",75,"soundEffects",False)
     ]:
-        click(216,pane)
+        desk("key",keys="super+f");desk("type",text=pane);desk("key",keys="Return")
         shot(domain)
         assert values(domain)[key]!=expected
         click(938,row)
         wait_for(lambda d:d[key]==expected,domain)
         assert values(domain)[neighbor]==untouched
-    click(216,575)
+    click(216,489)
     shot("displays")
     click(898,597)
     click(680,364)
@@ -82,25 +102,25 @@ def check(desk,dark):
     click(727,364)
     wait_for(lambda d:d["night"] is False,"display")
     click(696,477)
-    click(216,491)
+    click(216,414)
     click(938,149)
     wait_for(lambda d:d["titleBarTheme"]=="Standard")
     assert values()[frame+"shade"]=="15"
-    click(226,485)
+    click(226,398)
     shot("accessibility")
-    click(943,354)
+    click(943,201)
     wait_for(lambda d:d["reduceTransparency"] is False)
     assert values()["contrast"] is True
-    click(891,635)
+    click(891,483)
     shot("keyboard")
-    click(943,322)
+    click(943,201)
     wait_for(lambda d:"keyRate" not in d,"input")
     assert values("input")["keyDelay"]==975
-    click(868,412)
+    click(868,291)
     wait_for(lambda d:"keyDelay" not in d,"input")
     logs=desk.logs()
     assert "Pacific-Native is running." in logs and "Traceback" not in logs,logs
-    print("Badge, hover exit, swatch, slider, controls, switch, Accessibility, Dock, Screenshots, Notifications, Sound, Night Shift and Keyboard passed.",flush=True)
+    print("Badge, hover exit, Neutral, Gray, mode switching, swatch, slider, controls, switch, Accessibility, Dock, Screenshots, Notifications, Sound, Night Shift and Keyboard passed.",flush=True)
 
 if __name__=="__main__":
     settings={"loginApps":"settings","dock_hide":1,"dock_size":74,"titleBarTheme":"GrayAcrylic","windowControls":"Color",

@@ -19,8 +19,9 @@ import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE if (HERE/"safety.py").is_file() else HERE.parent))
-from safety import bounded_file, no_dumps, output, review_directory
+sys.path.insert(0, str(HERE if (HERE/"host").is_dir() else HERE.parent))
+import naut
+from host.core.safety import bounded_file, no_dumps, output, review_directory
 
 ERRORS = (ValueError, OSError, subprocess.SubprocessError, UnicodeError, plistlib.InvalidFileException)
 PACKAGE = r"[a-zA-Z0-9@_+][a-zA-Z0-9@+_.-]{0,127}"
@@ -140,7 +141,7 @@ LOCAL_LABELS=("security","native","system","uncertain","unavailable","skipped")
 
 def local_check(facts):
     try:
-        from assistant_service import patch_priority
+        from host.ai.assistant_service import patch_priority
     except ImportError:
         return "unavailable"
     def expire(*_):

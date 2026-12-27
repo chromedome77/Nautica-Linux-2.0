@@ -15,7 +15,15 @@ Use HTTPS for remote servers. HTTP works only on loopback IPs. A workflow can re
 
 ## What an app shares
 
-Finder drafts a request containing the file type. Review it before sending. In TextEdit, select a short passage and use Writing Tools. For remote models choose **Send Online**. Check the result before replacing. Calculator handles numeric expressions, graphs and study examples locally. Asking for tutoring can send the current question, previous math exchange and the selected tape line, study example or graph formulas to the chosen provider. Use a local provider for private data. Calculator asks for missing information and gives two reminders for unrelated requests. On the third unrelated request replies pause until a math question arrives. Chat can include computer facts, relevant memories and previous turns. Review those switches in Settings. A generated reply is text. Pacific does not install or execute generated code.
+Finder drafts a request containing the file type. Review it before sending. Calculator handles numeric expressions, graphs and study examples locally. Asking for tutoring can send the current question, previous math exchange and the selected tape line, study example or graph formulas to the chosen provider. Use a local provider for private data. Calculator asks for missing information and gives two reminders for unrelated requests. On the third unrelated request replies pause until a math question arrives. Chat can include computer facts, relevant memories and previous turns. Review those switches in Settings. Nautica AI formats Markdown headings, bullets, emphasis and code in replies. **Copy** keeps the original message. Pacific does not install or execute generated code.
+
+## Write and design in TextEdit
+
+Use **Writing Tools → Edit with AI** to describe a change. On a blank page choose **Write with AI**. Select a passage to share just that passage. Without a selection the review shows the entire document. **Write at Cursor** sends only the request. The request and source together can use up to 3,500 UTF-8 bytes. For a longer file, select a smaller part. The four preset rewrites work on selected text.
+
+Choose **Design HTML** to turn text into a new unsaved HTML document or design a page from scratch. In HTML mode use **AI Design** to revise the page, replace selected markup or insert a component at the cursor. **Preview** renders the proposed page offline with scripts disabled. **Back to Review** returns to the source comparison. Review generated code before using it elsewhere.
+
+Check the provider and source before choosing **Generate** or **Send Online**. Writing requests use only the chosen provider without chat history, attachments or computer facts. **Edit Request** lets you change the prompt before trying again. Cancel leaves the document alone. Inserting or replacing is one Undo step. Save separately when ready.
 
 ## Connect another app
 
@@ -25,7 +33,7 @@ Run `python3 -I /usr/lib/pacific-native/ai_bridge.py list` to list model IDs. As
 printf '%s' '{"model":"lmstudio","task":"test","text":"Ready"}' | python3 -I /usr/lib/pacific-native/ai_bridge.py
 ```
 
-Use `test` to check connectivity, `chat` for one question, `graph` for a graph request or `tutor` for a math explanation. For editing use `proof`, `phrase`, `short` or `formal`. Remote writing requires explicit consent and the matching `review-` prefix. Limit text to 3,500 UTF-8 bytes. Check the returned `error` before showing `text`. The bridge does not include account history or computer facts. It accepts no file names as instructions, URLs to contact or tools to run. A client must treat all returned text as untrusted.
+Use `test` to check connectivity, `chat` for one question, `graph` for a graph request, `study` for an editable worksheet or graph, or `tutor` for a math explanation. For editing use `proof`, `phrase`, `short` or `formal`. Remote writing requires explicit consent and the matching `review-` prefix. Limit text to 3,500 UTF-8 bytes. Check the returned `error` before showing `text`. The bridge does not include account history or computer facts. It accepts no file names as instructions, URLs to contact or tools to run. A client must treat all returned text as untrusted.
 
 ## Pending Work
 
@@ -39,13 +47,36 @@ On the host, `pacific-native work` lists open and blocked items, `pacific-native
 
 ## AI Tools and reports
 
+### Illustrated answers
+
+Choose **Codex**, then **AI Tools → Illustrated answer**. Pick a style and type your question. To illustrate an earlier answer, choose **Illustrate** beside it. Review the editable draft before sending. Select part of the answer first to use just that passage.
+
+| Style | Try a question |
+| --- | --- |
+| Illustration | `/image What would a coral reef look like at night?` |
+| Cartoon | `/cartoon Why do socks stick together after drying?` |
+| Diagram | `/diagram How does a bicycle pump move air into a tire?` |
+| Academic graph | `/plot Plot displacement in cm against time in seconds for (0, 4), (1, 0), (4, -4).` |
+
+Choose **Send**. Check **Include a written explanation** for a short answer alongside the figure, or leave it off for the visual alone. Choose **Create** to send only the draft text to Codex. A copied question or answer is part of that draft. Computer facts, other turns and attachments stay out of the request. Private mode blocks it. Illustrated requests stay out of saved chat history. Codex may retain generated files and charge against your image allowance for artwork.
+
+The figure opens in a separate window while you’re in chat. Click the thumbnail or **Pop Out** to reopen it. Press Space to hide or show the explanation, use the arrow keys to scroll and Escape to close. **Save to Pictures** keeps the full PNG without the optional explanation. New Chat dismisses the figure. A temporary cache holds up to six pictures until you clear chat history or sign out.
+
+Academic graphs use numeric coordinates from Codex. Nautica draws the axes, labels and up to four line or scatter series locally. Include the data or equation, range and units in the draft. The source line identifies the basis reported by the model. Use **Copy Data** to paste the plotted values into a spreadsheet and check them against the original before relying on them.
+
+### Charts and reports
+
+Use `/chart ` followed by a question with comparable values. Switch between **Bars**, **Line** and **Table** directly in the reply. Hover over a point for the label and amount. For the daily records in **AI Tools → Extensions → Computer facts** (or `/facts`), choose a measurement above the chart. A dash indicates a missing reading. The chart uses the figures supplied by the service. Check model-generated figures against the source.
+
 In Nautica AI, choose **AI Tools** beside the message field. Use **Prepare report** or **Include a chart** for the next question. The shortcuts are `/report ` and `/chart ` followed by a question. The provider must supply comparable numeric values for a chart. Preview opens the native reader. Scroll or use the arrow and page keys. Choose PDF, MD or TXT, then Save. Reports go to the Native Documents folder under a new name. Save As lets you choose a different folder. A missing Documents folder opens the same chooser. PDF is also suitable for printing in a PDF viewer.
 
 **Settings → Nautica AI → Intelligence** chooses the depth and chart preference. Automatic requests deeper reasoning on security, investigation and report questions. Codex supports reasoning effort and opt-in web research. The public search starts without previous turns, attachments, memories or computer facts. Only enter information suitable for a public search. Ollama streams locally when supported. Stop discards a late reply. Some providers may finish requests already sent.
 
-**Attach** opens the Native file chooser. Drop up to five local files onto the chat to review them together. Review the extracted text, then choose **Use in chat** to include it once. Look for relevance warnings based on shared words. An unrelated file may still be relevant, or vice versa. Check it yourself. Click the attachment line to detach it. The next online submission requires confirmation. Review any sensitive data first. Replies may include excerpts. Remembered answers are searchable and can be sent on a later chat turn. Private mode requires a local provider and excludes chat retention and automatic computer facts.
+Choose **Attach…**, paste a screenshot with **⌘V** or **Ctrl+V**, or drag up to five files onto the chat. The Downloads grid in the Dock has an **Images** filter. You can drag a photo straight from there into Nautica AI. Images in shared folders are available while sharing is enabled.
 
-Supported files include plain UTF-8 documents, CSV, logs, PDF text from the first 25 pages, DOCX, the first XLSX sheet, PNG, JPEG and WebP. The file limit is 16 MB each. Previews use excerpts. Local readers run in a separate namespace without network or home access. Poppler reads PDF, python-defusedxml reads Office files, Pillow prepares pictures and Tesseract with language data enables OCR. Codex can receive resized images after confirmation. Other providers receive extracted text only. TShark from wireshark-cli summarizes up to 15,000 frames of an existing PCAP or PCAPNG locally, including protocol counts, observed destination ports and possible retransmissions. With only libpcap installed, the basic reader groups frames by transport and counts observed ports. No packet payload goes to chat.
+Check the image and text, then choose **Use in chat** or press Return to attach the image once. For multiple images, click a thumbnail or use the left and right arrows. Select **Codex** in chat to share the images. Check the attachment line, type your question, choose **Send**, then confirm with **Send Online**. Codex receives the resized pictures shown in the preview even when local text recognition is unavailable. Other providers receive only the file descriptions and extracted text. Look for relevance warnings based on shared words. An unrelated file may still be relevant, or vice versa. Check it yourself. Click the attachment line to detach it. Review any sensitive data first. Replies may include excerpts. Remembered answers are searchable and can be sent on a later chat turn. Private mode requires a local provider and excludes chat retention and automatic computer facts.
+
+Supported files include plain UTF-8 documents, CSV, logs, PDF text from the first 25 pages, DOCX, the first XLSX sheet, PNG, JPEG, WebP and AVIF. The file limit is 16 MB each and images can contain up to 16 million pixels. Previews use excerpts. Local readers run in a separate namespace without network or home access. Poppler reads PDF, python-defusedxml reads Office files, Pillow prepares pictures and Tesseract with language data enables OCR. TShark from wireshark-cli summarizes up to 15,000 frames of an existing PCAP or PCAPNG locally, including protocol counts, observed destination ports and possible retransmissions. With only libpcap installed, the basic reader groups frames by transport and counts observed ports. No packet payload goes to chat.
 
 ## Router Kit v1
 
@@ -73,3 +104,9 @@ Open **AI Tools → Activity and alerts** to filter and search the local databas
 The security alerts switch controls a local check about every 12 seconds while Native is running. It uses journal records visible to this account, including recognized SSH successes and failures, remote PAM failures and UFW blocks. Forty logged non-announcement blocks in a minute, or at least twenty new TCP listen overflows or SYN cookies between samples, flag possible pressure. These are heuristics. A busy service can trigger them, and restricted or rate-limited logs may miss incidents. Repeated warnings share a ten-minute cooldown. Accepted remote logins have their own cooldown. Click a notice to open Critical locally. The monitor sends nothing to a model.
 
 **LAN honeypot** is opt-in for one hour on a trusted private IPv4 LAN. It listens on TCP 49273 without changing the firewall or reading data. Three completed connections from the same eligible peer in one minute trigger immediate resets for that peer on the decoy for 15 minutes. This does not identify a person. Review the source before extending a block to other services. Block 15 min requires Pacific Admin and nftables, drops new incoming TCP from that peer to the selected local address, and exempts ports 22, 3389 and 5900 and existing connections. It cannot block the gateway or local address. The timed set entries expire automatically. A blocked firewall port can prevent contacts. Stop the decoy before changing networks. The reader never requests passwords or sends traffic back to test a peer.
+
+## Security reports
+
+Choose **Security audit** in Nautica AI or type `/audit`. Settings → Nautica AI → Security reports has **Run Audit** and the weekly switch. With weekly reporting on, Native checks after login, then checks the due time hourly. One missed report is caught up. Saved weekly reports and a single desktop notice are independent of chat memory and daily briefings. The next weekly report is due seven days after the last successful weekly run. Pausing weekly reports keeps your library intact.
+
+Checks use local package metadata, kernel and firmware state, service status, file modes, app grants and recorded alerts. No live vulnerability feed, probing, repairs or model calls run on a timer. Only statuses, counts and recommendations are saved. Unknown means evidence was unavailable. A difference can be an intentional configuration change. Compare with the last saved report. On-demand previews follow the chat memory and private-mode switches. Use **Save** to export or **Explain…** to draft a question for the selected model. Review the draft and destination before sending.

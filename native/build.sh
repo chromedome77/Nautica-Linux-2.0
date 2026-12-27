@@ -14,14 +14,16 @@ elif [[ -x $HOME/.local/share/pacific-swift/toolchain/usr/bin/swiftc ]]; then
     export LD_LIBRARY_PATH="$HOME/.local/share/pacific-swift/compat"
 fi
 mkdir -p "$out/Kit"
+mapfile -t kit < <(find Kit -name '*.swift' | sort)
+mapfile -t sources < <(find Swift -name '*.swift' | sort)
 frames() {
     "$compiler" -static-stdlib -I "${1:-$out/Kit}" FrameThemes.swift "$work/Kit.o" -o "$work/frames" &&
-    "$work/frames" | python3 -IB window_lights.py "$out/themes"
+    "$work/frames" | python3 -IB generators/window_lights.py "$out/themes"
 }
 if [[ ${2:-} == --frames ]]; then
     "$compiler" -Onone -whole-module-optimization -parse-as-library -static-stdlib \
         -emit-module -module-name PacificNativeKit -emit-module-path "$work/PacificNativeKit.swiftmodule" \
-        -emit-object Kit/{Layout,Style,Camera,DiminutiveTitleBar,TitleBarTheme}.swift -o "$work/Kit.o"
+        -emit-object Kit/Geometry/Layout.swift Kit/Style/{Style,DiminutiveTitleBar,TitleBarTheme}.swift Kit/Controls/Menu.swift Kit/Apps/Camera.swift -o "$work/Kit.o"
     frames "$work"
     exit
 fi
@@ -42,15 +44,15 @@ for protocol in unstable/xdg-foreign/xdg-foreign-unstable-v{1,2} staging/xdg-dia
     objects+=("$work/$name.o")
 done
 deps="wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg xkbcommon libseccomp vterm harfbuzz"
-cc -Wall -Wextra -Wno-unused-parameter -fstack-protector-strong -fPIC -O3 -I"$work" $(pkg-config --cflags $deps) -c Swift/Bridge.c -o "$work/bridge.o"
-cc -Wall -Wextra -Wno-unused-parameter -fPIC -O2 $(pkg-config --cflags vterm) -c Swift/Terminal.c -o "$work/terminal.o"
+cc -Wall -Wextra -Wno-unused-parameter -fstack-protector-strong -fPIC -O3 -I"$work" $(pkg-config --cflags $deps) -c Swift/Bridge/Bridge.c -o "$work/bridge.o"
+cc -Wall -Wextra -Wno-unused-parameter -fPIC -O2 $(pkg-config --cflags vterm) -c Swift/Bridge/Terminal.c -o "$work/terminal.o"
 cc -Wall -Wextra -Wno-unused-parameter -O2 tests/Terminal.c $(pkg-config --cflags --libs vterm) -o "$work/terminal-test"
 "$work/terminal-test"
 cc -Wall -fPIC -O2 -shared GnomeDisplay.c $(pkg-config --cflags --libs libpipewire-0.3) -o "$out/GnomeDisplay.so"
 cc -fPIC -O2 -c "$work/xdg-shell.c" -o "$work/xdg.o"
 "$compiler" -O -whole-module-optimization -parse-as-library -static-stdlib \
     -emit-module -module-name PacificNativeKit -emit-module-path "$out/Kit/PacificNativeKit.swiftmodule" \
-    -emit-object Kit/*.swift -o "$work/Kit.o"
+    -emit-object "${kit[@]}" -o "$work/Kit.o"
 ar rcs "$out/Kit/libPacificNativeKit.a" "$work/Kit.o"
 geometry() {
     "$compiler" -O -static-stdlib -I "$out/Kit" tests/Geometry.swift "$out/Kit/libPacificNativeKit.a" -o "$work/geometry" &&
@@ -61,8 +63,8 @@ behavior() {
     mkdir "$work/storage" && "$work/behavior" "$work/storage"
 }
 desktop() {
-    "$compiler" -O -whole-module-optimization -static-stdlib -I "$out/Kit" "$work/Kit.o" -import-objc-header Swift/Bridge.h \
-        Swift/*.swift "$work/terminal.o" "$work/bridge.o" "$work/xdg.o" "${objects[@]}" $(pkg-config --libs $deps) \
+    "$compiler" -O -whole-module-optimization -static-stdlib -I "$out/Kit" "$work/Kit.o" -import-objc-header Swift/Bridge/Bridge.h \
+        "${sources[@]}" "$work/terminal.o" "$work/bridge.o" "$work/xdg.o" "${objects[@]}" $(pkg-config --libs $deps) \
         -Xlinker -z -Xlinker relro -Xlinker -z -Xlinker now -o "$out/PacificNative"
 }
 pictures() {
@@ -70,7 +72,7 @@ pictures() {
     for icon in icons/*.svg; do
         rsvg-convert -w 96 -h 96 "$icon" > "$out/icons/$(basename "$icon" .svg).png" || return 1
     done
-    python3 -I art.py "$out/icons"
+    python3 -I generators/art.py "$out/icons"
 }
 # Optional: Preview's colours on an NVIDIA card. Without it they are calculated on the processor.
 photo() {
@@ -81,6 +83,11 @@ photo() {
         -Xlinker=-z,relro,-z,now,-z,noexecstack --generate-code=arch=compute_120,code=sm_120 --generate-code=arch=compute_75,code=compute_75 \
         photo_gpu.cu -o "$out/libpacific-photo.so"
 }
+search() {
+    "$compiler" -static-stdlib Swift/Settings/{SettingsNavigation,SettingsSearch}.swift tests/Search.swift -o "$work/search" &&
+        python3 -IB -c 'import plistlib; print("\n-\n".join("\n".join("\t".join(p.values()) for p in g) for g in plistlib.load(open("panes.plist","rb"))))' | "$work/search"
+}
+together search
 together desktop
 together geometry
 together behavior
@@ -89,7 +96,7 @@ together "$compiler" -O -static-stdlib Pilot.swift -o "$out/pacific-native-pilot
 together pictures
 together frames
 together photo
-together python3 -I sounds.py "$out/sounds"
+together python3 -I generators/sounds.py "$out/sounds"
 finish
 cp artwork/letters/*.png "$out/icons/"
 cp artwork/letters/*.svg "$out/sources/"

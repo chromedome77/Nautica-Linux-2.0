@@ -17,3 +17,5 @@ The seven folders with metal rims follow user-supplied references. `folder-metal
 `hybrid-*.svg` are the icons of the Pacific Shell apps that run as exceptions. Photos uses WhiteSur, as do the native `imagecapture.svg` and `preview.svg`. The other five also use WhiteSur, from `../originals`.
 
 The package installs the original selected vectors under /usr/share/doc/pacific-native/icons and license texts under /usr/share/licenses/pacific-native. See [GPL v3](https://www.gnu.org/licenses/gpl-3.0.html).
+
+The Appearance symbol in `symbols/28/pref-appearance.svg` is [Contrast by Lucide](https://lucide.dev/icons/contrast), with a white stroke for the mask. The [ISC license](LICENSE-Lucide) accompanies the installed icons.

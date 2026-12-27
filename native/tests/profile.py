@@ -4,7 +4,8 @@ import os
 import sys
 import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from isolation import HERE, native_command
+import naut
+from host.core.isolation import HERE, native_command
 
 argv=native_command(HERE.parent/"assets", "--software" in sys.argv)
 at=argv.index("--")

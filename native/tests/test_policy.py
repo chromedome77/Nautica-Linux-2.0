@@ -9,9 +9,10 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from registry import Entry, Kind, classify, executable, native_views
+import naut
+from host.core.registry import Entry, Kind, classify, executable, native_views
 from broker import resolve
-from isolation import guest_command, snapshots
+from host.core.isolation import guest_command, snapshots
 
 
 class Policy(unittest.TestCase):
@@ -21,17 +22,18 @@ class Policy(unittest.TestCase):
         self.assertEqual(classify("portal"), Kind.UNKNOWN)
         self.assertEqual(classify("foot"), Kind.INTERNAL)
         self.assertEqual(classify("local.pacific.Browser"), Kind.UNKNOWN)
-        self.assertEqual({item.id for item in native_views()}, {"imagecapture","preview","care","screenshot","player","recorder","activity","assistant","iconpreview","terminal","about","settings","files","pictures","math","textedit","stickies","widgets","weather","report"})
+        self.assertEqual({item.id for item in native_views()}, {"imagecapture","preview","care","screenshot","player","recorder","activity","assistant","github","iconpreview","terminal","about","settings","files","pictures","math","textedit","stickies","widgets","weather","report"})
         for app in native_views():
             self.assertFalse(app.program)
 
     def test_info_plist_has_no_launch_authority(self):
-        import registry,plistlib
+        import plistlib
+        from host.core import registry
         data=plistlib.loads((ROOT/"Info.plist").read_bytes())
         version=data["CFBundleShortVersionString"]
         self.assertIn("pkgver="+version,(ROOT/"PKGBUILD").read_text())
         self.assertIn("pkgrel="+data["CFBundleVersion"],(ROOT/"PKGBUILD").read_text())
-        self.assertIn('nativeVersion = "'+version+'"',(ROOT/"Kit/Style.swift").read_text())
+        self.assertIn('nativeVersion = "'+version+'"',(ROOT/"Kit/Style/Style.swift").read_text())
         for update in ({"Identifier":"editor"},{"Icon":"../bad"},{"Exec":"untrusted"},{"DisplayName":"Bad\tLabel"}):
             bad=plistlib.loads((ROOT/"Info.plist").read_bytes())
             bad["PacificViews"][0].update(update)

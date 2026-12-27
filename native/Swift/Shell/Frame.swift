@@ -1,0 +1,66 @@
+// One picture of the desktop, from the back to the front.
+import PacificNativeKit
+import FoundationEssentials
+import Glibc
+
+func dialog(_ app:App) {
+    hits.removeAll(keepingCapacity:true)
+    gpu.rect(Box(0,0,width,height),0x000000,0,0.56)
+    windowsDialog()
+}
+private var windowsDrawn=0
+private(set) var frameAppearance=FrameAppearance(theme:nil,dark:true,settings:[:])
+func draw() {
+    frameAppearance=FrameAppearance(theme:titleTheme,dark:dark,settings:prefs)
+    settleLayer()
+    drawBeneath(drawDesktop)
+    drawLayer()
+    activeFileSheet?.draw()
+    sendPanes(since:windowsDrawn)
+    gpu.flush(width,height)
+}
+private func drawDesktop() {
+    // The window went away by itself, for example because the program in it ended.
+    for id in questions.keys where !id.isEmpty && !stack.contains(id) && !stashed.contains(id) {questions[id]=nil}
+    activityTick();gitTick();applicationTick();assistantTick();insightTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick();sleepTick();networkTick();bluetoothTick();trafficTick();arrivalTick()
+    documentTick();readConditions()
+    collectStickies();keepDrafts()
+    gpu.receiveImages()
+    nativePrefs.check();checkCapture();stepFiles()
+    dropAreas.removeAll(keepingCapacity:true)
+    hits.removeAll(keepingCapacity:true)
+    textAreas.removeAll(keepingCapacity:true);launcherAreas.removeAll(keepingCapacity:true);pictureAreas.removeAll(keepingCapacity:true);desktopAreas.removeAll(keepingCapacity:true);fileAreas.removeAll(keepingCapacity:true);dockItems.removeAll(keepingCapacity:true)
+    gpu.background(width,height,overlay=="launcher")
+    windowsDrawn=gpu.drawn
+    if page != "settings" || pane != "sound" || overlay=="launcher" {checkInputMeter(nil)}
+    if overlay=="launcher" { launchpad() }
+    else {
+        drawing=""
+        button(full) { focus(""); clearInput(); startMarquee(finder:false) }
+        systemNavigation();hardwareNavigation();mailNavigation();dnsNavigation((stack.contains("settings") || stashed.contains("settings")) && pane=="vpn")
+        if !showingOverview && (fullPage==nil || placingWidget) {desktopIcons();drawDesktopWidgets()}
+        maxScroll=0
+        if showingOverview {gpu.drawOverview()} else {gpu.drawWindows()}
+        windowsDrawn=gpu.drawn
+        dock()
+        gpu.rememberDock()
+        if stepBar() {topBar()}
+        // The capture tools lie over the windows and the bar, under their own menus.
+        drawCapture()
+        if !showingOverview {tilePicker();dockChooser()}
+        if !overlay.isEmpty {drawOverlay()}
+        else if pending==nil && !alerting {notificationBanner()}
+    }
+    if overlay != "titleActions" {titleMenuItems=[]}
+    if !message.isEmpty {
+        let b=Box(width/2-249,39,498,36)
+        button(b,{message=""})
+        card(b,9,tile,stroke)
+        gpu.text(message+"   ×",b.cx,b.cy,13,ink,center:true)
+    }
+    if let item=pending { dialog(item) }
+    filePanel()
+    drawFileDrag();drawSidebarDrag();drawIconDrag();drawCarriedWidget()
+    alertView()
+    leaveView()
+}

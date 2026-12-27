@@ -1,6 +1,6 @@
 # A pure system: Native and everything else
 
-Design, 25 December 2026. Part 5 says what exists and what is still to be built.
+Design, 25 December 2026. The target design below includes proposed permissions and performance goals. The [current policy](../native/README.md#applications-and-exceptions) uses private offline homes by default, with Network and Account grants until logout.
 
 ## 1. The idea
 
@@ -126,10 +126,7 @@ Because native apps share Native's memory, **only code that we wrote ourselves m
 | Folder Non-Native Apps, by rule; nothing foreign on the desktop | built, in 0.4.0-12 |
 | Opening without a question, the apps' own icons | built, in 0.4.0-12 |
 | Walls for extensions (`pax_box.py`) and Windows apps (`windows_service.py`) | exist, are the pattern for spaces |
-| Spaces for Linux apps (`spaces.py`): files, passwords, screen, bus, X11 | built. The person chooses between Downloads, My Files and Everything |
-| Spaces for Steam, programming tools, assistants, Citrix and Hybrid's apps | **missing: they run with all rights of the account** until they can ask for more while they run |
-| Permissions for the microphone, the camera, the internet and services on this computer | missing: sound and internet are open to every app, cameras to browsers and calls |
-| Pacific Browser through the system's file panel | missing: it asks Finder directly and gets plain paths, so it needs My Files |
+| Walls for Linux and Hybrid apps | Offline sandbox by default for launches from Native. Downloads and My Files are per-app choices with the real profile and walls around everything else. Account access is a per-app exception. |
 
 1. **Memory:** a control group for each app and the guarantee for Native. Small, breaks nothing.
 2. **Spaces** with files, screen and bus, beginning with one harmless app. Measure speed inside and outside; more than 2% slower counts as a fault.

@@ -8,7 +8,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import pilot_service as service
+import naut
+from host.ai import pilot_service as service
 
 A, B = "a"*16, "b"*16
 
@@ -47,6 +48,31 @@ class Requests(unittest.TestCase):
         self.assertEqual(self.answer(),"deny")
         self.ask("allow "+A)                                    # a request that is over stays over
         self.assertEqual(self.answer(),"deny")
+
+    def test_first_frame_and_coalesced_navigation(self):
+        self.c.testing=True
+        result=self.c.handle(b"list\x1enavigation desktop none none\x1enavigation settings traffic none\x1e",None)
+        self.assertTrue(result.startswith("state"))
+        self.assertEqual(json.loads((self.folder/"navigation").read_text())["pane"],"traffic")
+
+    def test_navigation_visibility(self):
+        path=self.folder/"navigation"
+        self.c.testing=False
+        self.c.handle(b"navigation settings traffic none",None)
+        self.request()
+        self.ask("list")
+        self.assertFalse(path.exists())
+        self.ask("allow "+A)
+        self.assertEqual(json.loads(path.read_text()),dict(app="settings",pane="traffic",overlay="none"))
+        self.c.handle(b"navigation files /path/filename private",None)
+        self.assertEqual(json.loads(path.read_text())["pane"],"traffic")
+        self.ask("deny "+A)
+        self.assertFalse(path.exists())
+        self.c.testing=True
+        self.c.handle(b"navigation files none none",None)
+        self.assertTrue(path.exists())
+        self.c.finish()
+        self.assertFalse(path.exists())
 
     def test_the_switch(self):
         self.request()

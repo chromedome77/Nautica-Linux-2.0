@@ -5,7 +5,8 @@ import subprocess
 import sys
 import threading
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from terminal_service import account_env
+import naut
+from host.apps.terminal_service import account_env
 
 class Request(BaseHTTPRequestHandler):
     def do_GET(self):

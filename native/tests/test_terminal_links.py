@@ -8,8 +8,9 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import app_service
-import variants_service
+import naut
+from host.apps import app_service
+from host.files import variants_service
 
 
 class Links(unittest.TestCase):
@@ -20,7 +21,7 @@ class Links(unittest.TestCase):
         self.enterContext(patch.dict(os.environ,HOME=tmp.name,XDG_RUNTIME_DIR=tmp.name,PACIFIC_TEST="0"))
         self.enterContext(patch.object(app_service,"display",return_value="/test/display"))
         self.controller=app_service.Controller()
-        self.spawn=self.enterContext(patch.object(self.controller,"spawn"))
+        self.spawn=self.enterContext(patch.object(self.controller,"target"))
         self.file=self.home/"Projects"/"Field Notes"/"desktop.png"
         self.file.parent.mkdir(parents=True)
         self.file.write_bytes(b"fixture")
@@ -35,9 +36,7 @@ class Links(unittest.TestCase):
                      subprocess.CompletedProcess([],0,"Default application for image/png: Pictures.desktop")]
             with patch.object(app_service.subprocess,"run",side_effect=replies), patch.object(self.controller,"handlers",return_value=[]):
                 self.assertEqual(self.controller.link(link),"fallback\timage/png")
-            args,env,_=self.spawn.call_args.args
-            self.assertEqual(args,["/usr/bin/gio","open",str(self.file)])
-            self.assertEqual(env["WAYLAND_DISPLAY"],"/test/display")
+            self.assertEqual(self.spawn.call_args.args,("image/png",self.file))
             self.spawn.reset_mock()
 
     def test_native_files_use_finder(self):
@@ -46,6 +45,33 @@ class Links(unittest.TestCase):
         for link in [image.as_uri(),"~/.local/share/pacific-native/Desktop/Title bars.png","/run/native-data/Desktop/Title bars.png"]:
             self.assertEqual(self.controller.link(link),"linked\tlocal:Desktop/Title bars.png")
         self.assertEqual(self.controller.link(self.desktop.as_uri()),"linked\tgroup:Desktop")
+        self.spawn.assert_not_called()
+
+    def test_project_html_reaches_registered_browser(self):
+        page=self.file.with_name("Page #1.HTM")
+        page.write_text("<!doctype html><title>Local</title>")
+        with patch.object(self.controller,"handlers",return_value=[dict(file="web.desktop",chosen=True)]):
+            self.assertEqual(self.controller.link(page.as_uri()),"refresh")
+        self.spawn.assert_called_once_with("web.desktop",page)
+        page.chmod(0o700)
+        with self.assertRaises(ValueError):self.controller.link(page.as_uri())
+
+    def test_review_links_prefer_finder_without_executing_scripts(self):
+        sharing=variants_service.Controller(self.home,there=True)
+        self.controller.other=sharing
+        sharing.mode="read"
+        docs=self.home/"Documents/Review files"
+        docs.mkdir(parents=True)
+        for name in ("Read me.md","Review.sh","Inventory.tsv"):
+            p=docs/name
+            p.write_text("example")
+            self.assertEqual(self.controller.link(p.as_uri()),"linked\tother:Pacific-Hybrid/Documents/Review files/"+name)
+        script=docs/"Review.sh"
+        script.chmod(0o700)
+        with self.assertRaises(ValueError):self.controller.link(script.as_uri())
+        script.chmod(0o600)
+        sharing.mode="off"
+        with self.assertRaises(ValueError):self.controller.link(script.as_uri())
         self.spawn.assert_not_called()
 
     def test_denials(self):
@@ -65,10 +91,40 @@ class Links(unittest.TestCase):
 
     def test_no_shell_and_no_program(self):
         self.controller.link("https://example.com/?a=1&b=2")
-        self.assertEqual(self.spawn.call_args.args[0],["/usr/bin/gio","open","https://example.com/?a=1&b=2"])
+        self.assertEqual(self.spawn.call_args.args,("x-scheme-handler/https","https://example.com/?a=1&b=2"))
         self.controller.next_launch=0
         self.spawn.reset_mock()
         reply=subprocess.CompletedProcess([],0,"standard::content-type: application/x-executable")
         with patch.object(app_service.subprocess,"run",return_value=reply):
             self.assertEqual(self.controller.link(str(self.file)),"program")
         self.spawn.assert_not_called()
+
+    def test_site_access_applies_only_to_approved_launch(self):
+        # Exercise the real dispatch with a dummy browser and no actual process.
+        controller=app_service.Controller()
+        controller.catalogue=lambda *args:dict(id="sample",name="Browser",argv=["/usr/bin/true"],folder="/")
+        url="https://example.invalid/hello?text=1&extra=2"
+        with patch.object(app_service.app_sandbox,"prepare",return_value=([],{})) as prepare, \
+                patch.object(controller,"spawn") as start,patch.object(controller,"status",side_effect=lambda value:value):
+            def click():
+                controller.next_launch=0
+                notice,token,title=controller.handle(("link "+url).encode(),lambda:False).split("\t")
+                self.assertEqual((notice,title),("webPermission","Browser"))
+                return ("openOnline "+token).encode()
+            request=click()
+            start.assert_not_called()
+            self.assertEqual(controller.handle(request,lambda:False),"refresh")
+            self.assertEqual(prepare.call_args.args[4],"network")
+            self.assertEqual(prepare.call_args.args[-1],url)
+            self.assertFalse(controller.grants.allowed)
+            self.assertEqual(controller.handle(request,lambda:False),"badlink")
+            request=click()
+            with patch.object(app_service.time,"monotonic",return_value=controller.web_request[1]+1):
+                controller.handle(b"timeout",lambda:False)
+                self.assertIsNone(controller.web_request)
+                self.assertEqual(controller.handle(request,lambda:False),"badlink")
+            request=click()
+            controller.catalogue=lambda *args:dict(id="other",name="Browser",argv=["/usr/bin/false"],folder="/")
+            self.assertEqual(controller.handle(request,lambda:False),"badlink")
+            self.assertEqual(start.call_count,1)
+            for _,folder in controller.files.values():folder.cleanup()

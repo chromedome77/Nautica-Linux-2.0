@@ -4,10 +4,12 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import app_service as service
+import naut
+from host.apps import app_service as service
+from host.desktop import front_service
 from broker import resolve
 
 
@@ -29,12 +31,236 @@ class Exceptions(unittest.TestCase):
     def ask(self, packet):
         return self.controller.handle(packet.encode(),lambda:False).splitlines()[0].split("\t")
 
+    def trust(self,key):
+        _,stamp=self.controller.spec(key)
+        self.assertEqual(self.ask(f"access {key}\t{stamp}\taccount")[0],"changed")
+
+    def test_offline_default_and_no_account_retry(self):
+        import json
+        _,stamp=self.controller.spec("mpv")
+        self.assertEqual(self.ask("access mpv\twrong\taccount")[0],"denied")
+        self.assertEqual(self.ask("access mpv\t"+stamp+"\tunknown")[0],"denied")
+        with patch.object(self.controller,"spawn") as spawn,patch.object(service,"stop"):
+            spawn.return_value.poll.return_value=1
+            self.assertEqual(self.ask("open mpv")[0],"started")
+            command,env,runtime=spawn.call_args.args
+            self.assertEqual(command[0],str(service.HERE/"windowserver/labwc"))
+            self.assertEqual(env["PACIFIC_APP_CLIPBOARD"],"1")
+            self.assertNotIn("DBUS_SESSION_BUS_ADDRESS",env)
+            self.assertFalse(json.loads((runtime/"plan.json").read_text())["network"])
+            self.ask("timeout")
+            self.assertEqual(spawn.call_count,1)
+        self.assertEqual(self.ask(f"access mpv\t{stamp}\tnetwork")[0],"changed")
+        self.assertEqual(self.controller.grants.mode("mpv",stamp),"network")
+        self.assertEqual(self.controller.grants.mode("mpv","changed"),"isolated")
+        self.assertEqual(self.controller.grants.mode("mpv",stamp),"isolated")
+
+    def test_browser_offer_is_once_and_offline_is_available(self):
+        import json
+        c=self.controller
+        with patch.object(c,"spawn") as spawn,patch.object(service,"stop"),patch.object(service,"isolated_browser",return_value=None):
+            for verb,network in (("openOnline",True),("openOffline",False)):
+                c.next_launch=0
+                notice,token,title=self.ask("open browser")
+                self.assertEqual((notice,title),("browserPermission","Pacific Browser"))
+                self.assertFalse(c.children)
+                spawn.return_value.poll.return_value=None
+                self.assertEqual(self.ask(verb+" "+token)[0],"started")
+                folder=spawn.call_args.args[2]
+                plan=json.loads((folder/"plan.json").read_text())
+                self.assertEqual(plan["network"],network)
+                self.assertFalse(c.grants.allowed)
+                self.assertEqual(self.ask(verb+" "+token),["badlink"])
+                c.close()
+            self.assertEqual(spawn.call_count,2)
+
+    def test_legacy_web_prompts_for_actual_program_and_rechecks_handler(self):
+        c=self.controller
+        program=self.root/".local/bin/wslg-web"
+        program.parent.mkdir(parents=True)
+        program.symlink_to("/usr/bin/true")
+        app=service.shared_apps.Shared("wslg-web","Web",(str(program),),str(self.root))
+        c.shared[app.key]=app
+        with patch.object(c,"look"),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
+            notice,token,name=self.ask("open "+app.key)
+            self.assertEqual((notice,name),("browserPermission","Chromium"))
+            program.unlink()
+            program.symlink_to("/usr/bin/false")
+            self.assertEqual(self.ask("openOnline "+token),["badlink"])
+            spawn.assert_not_called()
+            token=self.ask("open "+app.key)[1]
+            self.assertEqual(self.ask("openOffline "+token)[0],"started")
+            import json
+            plan=json.loads((spawn.call_args.args[2]/"plan.json").read_text())
+            self.assertEqual(plan["args"],["/usr/bin/chromium"])
+            self.assertFalse(plan["network"])
+
+    def test_window_follows_launcher_even_when_the_program_changes(self):
+        c=self.controller
+        app=service.shared_apps.Shared("local.TestWeb","Web",("/usr/bin/true",),"/")
+        c.shared[app.key]=app
+        child=Mock()
+        child.poll.return_value=None
+        with patch.object(c,"look"),patch.object(c,"spawn",return_value=child) as spawn, \
+                patch.object(service,"isolated_browser",return_value=("/usr/bin/chromium","Chromium")):
+            notice,token,name=self.ask("open "+app.key)
+            self.assertEqual((notice,name),("browserPermission","Chromium"))
+            self.assertNotIn("window\t",c.status("refresh"))
+            self.assertEqual(self.ask("openOffline "+token),["started"])
+            args=spawn.call_args.args[0]
+            window=Mock(app="labwc",title=args[args.index("-t")+1])
+            key,name=front_service.Outside(Mock(),self.root).name(window)
+            self.assertEqual(name,"Chromium")
+            self.assertIn("window\t"+key+"\t"+app.key,c.status("refresh").splitlines())
+            child.poll.return_value=child.returncode=0
+            self.assertTrue(c.reap())
+            self.assertNotIn("window\t",c.status("refresh"))
+
+    def test_same_named_launchers_and_several_documents(self):
+        c=self.controller
+        name="A"*60+"%o B"
+        apps=[service.shared_apps.Shared("local."+word,name,("/usr/bin/true",),"/") for word in ("Read","View")]
+        c.shared={app.key:app for app in apps}
+        clients=[Mock() for _ in range(3)]
+        for child in clients:child.poll.return_value=None
+        with patch.object(c,"spawn",side_effect=clients) as spawn,patch.object(service,"stop"):
+            for app in [*apps,apps[0]]:
+                with patch.object(c,"catalogue",return_value=dict(id=app.launcher,name=name,argv=app.argv,folder="/")):
+                    c.target("text/plain","sample")
+            titles=[args[args.index("-t")+1] for (args,_,_),_ in spawn.call_args_list]
+            self.assertNotIn("%o","".join(titles))
+            self.assertEqual(titles[0],titles[2])
+            self.assertNotEqual(titles[0],titles[1])
+            def bindings():
+                return [row for row in c.status("refresh").splitlines() if row.startswith("window\t")]
+            expected=["window\t"+service.app_key(title)+"\t"+app.key for app,title in zip(apps,titles)]
+            self.assertEqual(bindings(),expected)
+            clients[0].poll.return_value=0
+            c.reap()
+            self.assertCountEqual(bindings(),expected)
+            clients[2].poll.return_value=0
+            c.reap()
+            self.assertEqual(bindings(),expected[1:])
+            c.close()
+            self.assertFalse(bindings())
+
+    def test_cancelled_launch_leaves_no_dock_binding(self):
+        c=self.controller
+        with patch.object(c,"spawn") as spawn,self.assertRaises(PermissionError):
+            c.launch("mpv",lambda:True)
+        spawn.assert_not_called()
+        self.assertNotIn("window\t",c.status("refresh"))
+
+    def test_browser_wrapper_uses_same_grant_as_dock_only_for_exact_command(self):
+        c=self.controller
+        item=dict(id="org.pacific.WebBrowser",name="Browser",argv=["/usr/bin/pacific-browser"],folder="/")
+        _,stamp=c.spec("browser")
+        c.grants.change("browser",stamp,stamp,"network")
+        with patch.object(c,"catalogue",return_value=item),patch.object(c,"spawn"),patch.object(service,"stop"), \
+                patch.object(service.app_sandbox,"prepare",return_value=([],{})) as prepare:
+            c.target("x-scheme-handler/https","https://example.invalid/",interactive=True)
+            self.assertEqual(prepare.call_args.args[1],"browser")
+            self.assertEqual(prepare.call_args.args[4],"network")
+            item["argv"].append("--other")
+            self.assertTrue(c.target("x-scheme-handler/https","https://example.invalid/",interactive=True).startswith("webPermission"))
+            prepare.assert_called_once()
+
+    def test_browser_renderers_can_nest_only_for_installed_programs(self):
+        import json,socket
+        c=self.controller
+        url="https://example.invalid/test?q=1&more=2"
+        for program in ("/usr/bin/chromium","/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser","/usr/bin/code-oss","/usr/bin/claude-desktop","/usr/bin/true"):
+            item=dict(id="chromium",name="Browser",argv=[program],folder=str(self.root))
+            with patch.object(c,"catalogue",return_value=item),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
+                c.next_launch=0
+                self.assertEqual(c.link(url),"refresh")
+                outer,_,folder=spawn.call_args.args
+                self.assertIn("/usr/bin/swaybg",outer[outer.index("-s")+1])
+                config=service.app_sandbox.ET.parse(folder/"rc.xml")
+                rule=config.find('windowRules/windowRule[@type="normal"][@matchOnce="true"]')
+                self.assertEqual(rule.find("action").get("name"),"Maximize")
+                self.assertEqual(config.find("theme/maximizedDecoration").text,"none")
+                plan=json.loads((folder/"plan.json").read_text())
+                with socket.socket(socket.AF_UNIX) as sock:
+                    sock.bind(str(folder/"wayland-0"))
+                    cmd=service.app_sandbox.command(folder,plan,"wayland-0","")
+                self.assertEqual(cmd[-1],url)
+                self.assertIn("--unshare-all",cmd)
+                self.assertEqual(cmd[cmd.index("PACIFIC_FRAMED")+1],"1")
+                self.assertIn("gtk-decoration-layout=:",Path(cmd[cmd.index("/etc/gtk-4.0/settings.ini")-1]).read_text())
+                self.assertIn("--unshare-user",cmd)
+                self.assertNotIn("--share-net",cmd)
+                self.assertNotIn("--no-sandbox",cmd)
+                self.assertEqual("--disable-userns" in cmd,program=="/usr/bin/true")
+                self.assertEqual("--disable-gpu" in cmd,program in ("/usr/bin/chromium","/usr/bin/code-oss","/usr/bin/claude-desktop"))
+                self.assertEqual("--wait" in cmd,program=="/usr/bin/code-oss")
+                self.assertEqual("PACIFICWEB_SWITCHES" in cmd,"pacific-browser" in program)
+
+    def test_file_uses_actual_handler_and_one_readonly_selection(self):
+        import json
+        c=self.controller
+        item=dict(id="sample",name="Sample",argv=["/usr/bin/true"],folder=str(self.root))
+        path=self.root/"drawing.svg"
+        path.write_text('<svg viewBox="0 0 5 5"><rect width="5" height="5"/></svg>')
+        with patch.object(c,"catalogue",return_value=item),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
+            c.target("image/svg+xml",path)
+            command,env,folder=spawn.call_args.args
+            self.assertEqual(command[0],str(service.HERE/"windowserver/labwc"))
+            self.assertEqual(env["PACIFIC_APP_CLIPBOARD"],"1")
+            plan=json.loads((folder/"plan.json").read_text())
+            self.assertEqual(plan["args"],["/usr/bin/true","/selected/Drawing.png"])
+            self.assertTrue(Path(plan["selection"][0]).read_bytes().startswith(b"\x89PNG"))
+            self.assertNotIn(str(path),str(plan))
+            path.write_text("<svg><script/></svg>")
+            with self.assertRaises(ValueError):c.target("image/svg+xml",path)
+            spawn.assert_called_once()
+
+    def test_html_legacy_web_and_selection_isolation(self):
+        import json,socket
+        c=self.controller
+        program=self.root/".local/bin/wslg-web"
+        program.parent.mkdir(parents=True)
+        program.symlink_to("/usr/bin/true")
+        item=dict(id="wslg-web",name="Web",argv=[str(program)],folder=str(self.root))
+        page=self.root/".local/share/pacific-native/Documents/Local #1.HTML"
+        page.parent.mkdir(parents=True)
+        page.write_text("<!DOCTYPE html><svg><text>One</text></svg>")
+        with patch.object(c,"catalogue",return_value=item),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
+            c.target("text/html",c.find("Documents/"+page.name))
+            folder=spawn.call_args.args[2]
+            plan=json.loads((folder/"plan.json").read_text())
+            self.assertEqual(plan["args"],["/usr/bin/chromium","/home/app/Selected/"+page.name])
+            self.assertIsNone(plan["store"])
+            self.assertFalse(plan["network"])
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.bind(str(folder/"wayland-0"))
+                cmd=service.app_sandbox.command(folder,plan,"wayland-0","")
+                fd=int(cmd[cmd.index("--ro-bind-fd")+1])
+                self.addCleanup(os.close,fd)
+                self.assertEqual(cmd[cmd.index("/home/app")-1],"--tmpfs")
+                self.assertEqual(os.fstat(fd).st_ino,page.stat().st_ino)
+                self.assertEqual(cmd[cmd.index("--ro-bind-fd")+2],cmd[-1])
+                self.assertNotIn(str(page.parent),cmd)
+                page.rename(page.with_suffix(".bak"))
+                page.touch()
+                with self.assertRaises(PermissionError):service.app_sandbox.command(folder,plan,"wayland-0","")
+
+    def test_user_bundle_without_access_to_other_apps(self):
+        bundle=self.root/"Applications/Example.app"
+        program=bundle/"Contents/MacOS/Manager"
+        program.parent.mkdir(parents=True)
+        program.touch(mode=0o700)
+        args,visible=service.app_sandbox.application(self.root,("/usr/bin/pacific","open",str(bundle)),self.root)
+        self.assertEqual(visible,str(bundle))
+        self.assertEqual(args,["/application/Contents/MacOS/Manager"])
+
     def test_login_browser_uses_the_filtered_finder_connection(self):
         with patch.dict(os.environ,PACIFIC_NATIVE_SEAT="1"):
             args, env = service.command("browser","/usr/bin/browser",self.root,self.root)
         self.assertIn("DBUS_SESSION_BUS_ADDRESS=unix:path="+str(self.root/"panel-bus"),args)
         self.assertIn("GTK_USE_PORTAL=1",args)
         self.assertIn("GTK_CSD=0",args)
+        self.assertIn("PACIFIC_FRAMED=1",args)
         self.assertIn("PACIFIC_NATIVE_PANEL=1",args)
         self.assertNotIn("DBUS_SESSION_BUS_ADDRESS",env)
 
@@ -52,11 +278,12 @@ class Exceptions(unittest.TestCase):
             spawn.assert_not_called()
 
     def test_only_fixed_commands_and_a_private_x_server(self):
+        self.trust("steam")
         with patch.object(service.subprocess,"Popen") as spawn:
             spawn.return_value.poll.return_value=None
             self.assertEqual(self.ask("open steam")[0],"started")
             args = spawn.call_args.args[0]
-            self.assertEqual(args[1:4],["-I",str(service.HERE/"x11_app.py"),str(service.HERE/"labwc")])
+            self.assertEqual(args[1:5],["-I",str(service.HERE/"naut.py"), str(service.HERE/"host/apps/x11_app.napp"),str(service.HERE/"labwc")])
             self.assertEqual(args[-2:],["--","/usr/bin/steam"])
             self.assertNotIn("shell",spawn.call_args.kwargs)
             env = spawn.call_args.kwargs["env"]
@@ -68,6 +295,7 @@ class Exceptions(unittest.TestCase):
             spawn.assert_called_once()
 
     def test_running_apps_and_the_second_try(self):
+        self.trust("mpv")
         with patch.object(service.subprocess,"Popen") as spawn, patch.object(service,"raise_window") as front, patch.object(service,"stop"):
             spawn.return_value.poll.return_value=None
             self.assertEqual(self.ask("show mpv")[0],"refresh")
@@ -82,7 +310,7 @@ class Exceptions(unittest.TestCase):
             spawn.return_value.poll.return_value=spawn.return_value.returncode=1
             self.assertIsNone(self.controller.handle(b"timeout",lambda:False))
             self.assertEqual(spawn.call_count,2)
-            self.assertIn(str(service.HERE/"x11_app.py"),spawn.call_args.args[0])
+            self.assertIn(str(service.HERE/"host/apps/x11_app.napp"),spawn.call_args.args[0])
             self.assertTrue(self.controller.handle(b"timeout",lambda:False).startswith("refresh"))
             self.assertEqual((spawn.call_count,self.controller.children),(2,{}))
 
@@ -126,6 +354,7 @@ class Exceptions(unittest.TestCase):
         with patch.object(service.subprocess,"Popen") as spawn:
             spawn.return_value.poll.return_value=None
             for key in ("hybrid-disks","hybrid-keychain"):
+                self.trust(key)
                 self.controller.next_launch=0
                 self.assertEqual(self.ask("open "+key)[0],"started")
             # They open directly: no window server, and so no black window, around them.
@@ -145,7 +374,7 @@ class Exceptions(unittest.TestCase):
             root=Path(home).resolve()/".local/share/pacific-native/Documents";root.mkdir(parents=True)
             (root/"My note.pdf").write_bytes(b"%PDF");(root/"a.zip").write_bytes(b"PK\x05\x06"+bytes(18));(root/"a.xyzzy").write_bytes(b"\0\1");(root/"run.sh").write_text("#!/bin/sh\n");(root/"a.py").write_text("x");(root/"a.exe").write_bytes(b"MZ\0\0");(root/"a.desktop").write_text("[Desktop Entry]\nType=Application\n");(root/"link.pdf").symlink_to(root/"a.zip");(Path(home)/"out.pdf").write_bytes(b"%PDF")
             c=service.Controller();c.home=Path(home).resolve()
-            with patch.object(service,"display",return_value="wayland-9"),patch.object(c,"spawn") as spawn:
+            with patch.object(service,"display",return_value="wayland-9"),patch.object(c,"target") as spawn:
                 for name in ("Documents","Documents/link.pdf","../../../out.pdf","/etc/x.pdf","Documents/none.pdf"):
                     c.next_launch=0;self.assertTrue(c.handle(("file "+name).encode(),lambda:False).startswith("unopened"),name)
                 real,handler=service.subprocess.run,{}
@@ -166,10 +395,10 @@ class Exceptions(unittest.TestCase):
                     handler.update({"application/zip":"zip.desktop","application/pdf":"pdf.desktop"})
                     for name in ("a.zip","My note.pdf"):
                         self.assertEqual(ask(name),"fallback")
-                        self.assertEqual(spawn.call_args.args[0],["/usr/bin/gio","open",str(root/name)])
+                        self.assertEqual(spawn.call_args.args,("application/zip" if name=="a.zip" else "application/pdf",root/name))
 
     def test_hybrids_files_open_only_while_shared(self):
-        import variants_service
+        from host.files import variants_service
         with tempfile.TemporaryDirectory() as home, patch.dict(os.environ,{"XDG_RUNTIME_DIR":home,"PACIFIC_TEST":"0"}):
             home=Path(home).resolve();docs=home/"Documents";docs.mkdir();(home/"Secret").mkdir()
             for f in (docs/"a b.pdf",docs/".hidden.pdf",docs/"twice.pdf",home/"Secret/x.pdf"):
@@ -178,7 +407,7 @@ class Exceptions(unittest.TestCase):
             other=variants_service.Controller(home,True)
             (home/"place").mkdir();other.open(home/"place")
             c=service.Controller(other);c.home=home
-            with patch.object(c,"spawn") as spawn,patch.object(c,"openers",return_value=[{"id":"v.desktop","file":"/usr/share/applications/v.desktop"}]) as openers:
+            with patch.object(c,"target") as spawn,patch.object(c,"openers",return_value=[{"id":"v.desktop","file":"/usr/share/applications/v.desktop"}]) as openers:
                 def ask(packet):
                     c.next_launch=0;return c.handle(packet.encode(),lambda:False).split("\n")[0]
                 good="with v.desktop\tPacific-Hybrid/Documents/a b.pdf"
@@ -190,7 +419,7 @@ class Exceptions(unittest.TestCase):
                 self.assertEqual(ask("with v.desktop"),"unopened")
                 spawn.assert_not_called()
                 self.assertEqual(ask(good),"refresh")
-                self.assertEqual(spawn.call_args.args[0],["/usr/bin/gio","launch","/usr/share/applications/v.desktop",str(docs/"a b.pdf")])
+                self.assertEqual(spawn.call_args.args,("/usr/share/applications/v.desktop",docs/"a b.pdf"))
                 self.assertNotIn((("Pacific-Hybrid/Documents/a b.pdf","v.desktop"),),openers.call_args_list)
                 self.assertEqual(ask(good.replace("with","always",1)),"refresh")
                 openers.assert_called_with("Pacific-Hybrid/Documents/a b.pdf","v.desktop")
@@ -212,7 +441,8 @@ class Exceptions(unittest.TestCase):
 
     @unittest.skipUnless(Path("/usr/lib/pacific-shell/pacificshell/apps.py").is_file(),"needs Pacific Shell")
     def test_a_choice_is_kept_for_both_desktops(self):
-        import json, shared_apps, subprocess
+        import json, subprocess
+        from host.apps import shared_apps
         apps=self.root/".local/share/applications";apps.mkdir(parents=True);(self.root/".config").mkdir()
         for n in "ab":
             (apps/(n+".desktop")).write_text(f"[Desktop Entry]\nType=Application\nName={n}\nExec=/usr/bin/true %f\nMimeType=application/pdf;\n")
@@ -222,7 +452,7 @@ class Exceptions(unittest.TestCase):
         env=dict(HOME=str(self.root),PATH="/usr/bin",XDG_DATA_DIRS=str(self.root/"data"),XDG_CURRENT_DESKTOP=shared_apps.DESKTOP)
         (self.root/"data").mkdir();(self.root/"data/mime").symlink_to("/usr/share/mime")
         def ask(*more):
-            return subprocess.run([sys.executable,"-I","-B",shared_apps.__file__,"openers",str(pdf),*more],env=env,capture_output=True)
+            return subprocess.run([sys.executable,"-I","-B",str(service.HERE/"naut.py"),shared_apps.__file__,"openers",str(pdf),*more],env=env,capture_output=True)
         self.assertNotEqual(ask("t.desktop").returncode,0)
         self.assertNotIn("application/pdf",own.read_text())
         done=ask("b.desktop");self.assertEqual(done.returncode,0,done.stderr)

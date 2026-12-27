@@ -1,18 +1,22 @@
 import os
 from pathlib import Path
+import plistlib
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import system_service as system
-import hardware_service as hardware
+import naut
+from host.system import system_service as system
+from host.system import hardware_service as hardware
+from host.system import report_facts
 
 
 class Displays(unittest.TestCase):
     def setUp(self):
         self.screen=system.Screen("DP-1","Panel",27,((1920,1080,60,True),(1280,720,60,False)),0,1,"normal",0,0)
         self.output=(self.screen,)
-        mock=patch("safety.audit");mock.start();self.addCleanup(mock.stop)
+        mock=patch("host.core.safety.audit");mock.start();self.addCleanup(mock.stop)
         self.service=system.Controller()
         for name in ("screens","configure","machine","volume"):
             mock=patch.object(system,name)
@@ -54,6 +58,48 @@ class Displays(unittest.TestCase):
                 system.propose(self.output,("0",*change))
         new=system.propose((self.screen,self.screen),("0","arrange","1,0"))
         self.assertEqual(new[0].x,1920)
+
+
+class Report(unittest.TestCase):
+    def test_every_page_says_something(self):
+        with patch.dict(os.environ,PACIFIC_TEST="1",PACIFIC_SAMPLES="1"),tempfile.TemporaryDirectory() as folder:
+            inventory=report_facts.Inventory(Path(folder))
+            for key in [*report_facts.SECTIONS,"bluetooth"]:
+                inventory.publish(key)
+                data=plistlib.loads((Path(folder)/"Report.plist").read_bytes(),fmt=plistlib.FMT_BINARY)
+                self.assertEqual(list(data["Categories"]),[key])
+                self.assertTrue(data["Categories"][key],key)
+        radio,keyboard,mouse=data["Categories"]["bluetooth"]
+        self.assertEqual({f["Key"]:f["Value"] for f in keyboard["Facts"]},{"Kind":"Keyboard","Connected":"Yes","Paired":"Yes","Battery":"82 %"})
+        self.assertIn({"Key":"Shown to others as","Value":"Test Desktop"},radio["Facts"])
+
+    def test_nothing_connected(self):
+        with tempfile.TemporaryDirectory() as folder,patch.object(report_facts,"SYS",Path(folder)):
+            inventory=report_facts.Inventory(Path(folder))
+            found={}
+            for key in ("usb","camera"):
+                inventory.publish(key)
+                found.update(plistlib.loads((Path(folder)/"Report.plist").read_bytes())["Categories"])
+        self.assertEqual(found["camera"],[{"Name":"No cameras connected","Facts":[]}])
+        self.assertEqual(found["usb"][0]["Name"],"No USB devices connected")
+
+    def test_names_and_privacy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            (root/"pci.ids").write_text("# list\n10de  NVIDIA\n\t2c02  GeForce\n\t\t1 2  Board\nC 03  Display\n\t00  VGA\n\t\t01  mode\n")
+            (root/"usb.ids").write_text("8087  Intel\n\t0033  Radio\n")
+            names=report_facts.Names(root/"pci.ids")
+            card=root/"bus/pci/devices/0000:01:00.0"
+            stick=root/"bus/usb/devices/3-14"
+            for place,values in ((card,dict(vendor="0x10de",device="0x2c02")),(stick,dict(idVendor="8087",idProduct="0033",serial="SECRET",speed="5000"))):
+                place.mkdir(parents=True)
+                for name,value in {"class":"0x030000",**values}.items():(place/name).write_text(value+"\n")
+            with patch.object(report_facts,"SYS",root):
+                self.assertEqual(names.pci(card),("GeForce","NVIDIA","VGA"))
+                found,=report_facts.usb(names)
+            self.assertEqual(found["Name"],"Radio")
+            self.assertIn({"Key":"Speed","Value":"5 Gb/s"},found["Facts"])
+            self.assertNotIn("SECRET",str(found))
 
 
 class Devices(unittest.TestCase):
@@ -103,12 +149,14 @@ class Devices(unittest.TestCase):
 
     def test_catalogue(self):
         root=Path(__file__).resolve().parents[2]
-        rows=(root/"native/panes.tsv").read_text().splitlines()
-        ids={row.split("\t")[0] for row in rows if row!="-"}
+        ids={page["Identifier"] for group in plistlib.loads((root/"native/panes.plist").read_bytes()) for page in group}
         swift=root/"native/Swift"
-        handlers=(swift/"Settings.swift").read_text().split("func preferences(")[1]+(swift/"ExtraSettings.swift").read_text().split("private func extraSections")[1].split("private let descriptions")[0]
+        handlers=(swift/"Settings/Settings.swift").read_text().split("func preferences(")[1]+(swift/"Settings/ExtraSettings.swift").read_text().split("private func extraSections")[1].split("func extraPane(")[0]
         self.assertIn("defaults",ids)
-        self.assertEqual(len(ids),33)
+        self.assertIn("logo",ids)
+        self.assertIn("screenshots",ids)
+        self.assertIn("shortcuts",ids)
+        self.assertEqual(len(ids),38)
         for key in ids:
             self.assertIn('"'+key+'"',handlers,key)
         self.assertNotIn("Managed outside Pacific-Native",handlers)

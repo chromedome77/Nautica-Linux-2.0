@@ -13,10 +13,11 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import assistant_service as a
-import computer_facts as f
-import knowledge as k
-import knowledge_service as service
+import naut
+from host.ai import assistant_service as a
+from host.ai import computer_facts as f
+from host.ai import knowledge as k
+from host.ai import knowledge_service as service
 
 NOW = 1_800_000_000
 ME = pwd.getpwuid(os.getuid()).pw_name

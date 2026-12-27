@@ -7,9 +7,10 @@ import time
 from unittest import TestCase
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import clipboard_service as c
-import clipboard_styles as styles
-from variants_service import Controller as Variants
+import naut
+from host.desktop import clipboard_service as c
+from host.desktop import clipboard_styles as styles
+from host.files.variants_service import Controller as Variants
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"x"*20
 CELL = "org.example.cell"
@@ -185,8 +186,8 @@ class Clipboard(TestCase):
         self.assertLess(max(len("\t".join(row).encode()) for row in rows), 2000)
 
     def test_audio_in_both_directions(self):
-        import audio_clip as ac
-        import recorder_service
+        from host.media import audio_clip as ac
+        from host.media import recorder_service
         rec=recorder_service.Controller(self.service,self.home,True)
         data=b"\x03\0\x42\0"*4800
         rec.replace(data)

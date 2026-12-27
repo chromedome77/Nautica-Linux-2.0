@@ -6,9 +6,10 @@ import tempfile
 from unittest import TestCase, mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import filepanel_service as f
-import variants_service as v
-from file_transfer import Exports
+import naut
+from host.files import filepanel_service as f
+from host.files import variants_service as v
+from host.files.file_transfer import Exports
 
 
 class Finder(TestCase):
@@ -152,7 +153,7 @@ class Requests(TestCase):
     """A private bus and a controllable stand-in for the sheet. No account services are contacted."""
     def setUp(self):
         import subprocess
-        from isolation import stop
+        from host.core.isolation import stop
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -170,7 +171,9 @@ class Requests(TestCase):
         docs = sharing.own.root/"Documents"
         docs.mkdir(parents=True)
         (docs/"one.txt").write_text("one")
-        self.enterContext(f.backend(sharing,tmp.name))
+        with mock.patch.dict(os.environ,WAYLAND_DISPLAY="existing-seat"), mock.patch.object(f,"display") as display:
+            self.enterContext(f.backend(sharing,tmp.name))
+            display.assert_not_called()
         self.client = self.connect("unix:path="+tmp.name+"/panel-bus")
         self.handle = f.PATH+"/request/example/one"
         self.args = f.V("(osssa{sv})",(self.handle,"test","","Choose",{}))

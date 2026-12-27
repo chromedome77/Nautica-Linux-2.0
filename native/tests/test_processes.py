@@ -9,9 +9,10 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import process_apps
-import process_control as control
-import processes
+import naut
+from host.system import process_apps
+from host.system import process_control as control
+from host.system import processes
 
 HERE = Path(__file__).resolve().parents[1]
 

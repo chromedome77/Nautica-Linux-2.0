@@ -1,0 +1,308 @@
+import PacificNativeKit
+import Glibc
+
+var tabs=FolderTabs(),toolbar=FolderToolbar()
+var folder:String {tabs.current.location}
+var inspectorWidth=220,finderWidth=176,lastColumnWidth:Int?
+var collapsed=Set<Int>(),favoriteServers=[String]()
+var fileInfoKey="",inspectorOpen=Set([5]),serverText="",serverSelected=true,serverNote=""
+var toolbarSlots=[Box]()
+var draggedTab:Int?,tabBoxes=[Box](),toolbarDrag:String?,toolbarArea=Box(0,0,0,0)
+var fileSpacing=2,fileFont=12,showPreview=false
+var favorites=Favorites(),expandedFolders=Set<String>(),listDepth=[String:Int]()
+var sideOffset=0,maxSideOffset=0
+let sortFields=["Name","Kind","Application","Date Created","Date Modified","Date Added","Date Last Opened","Size","Tags"]
+var lastOpened=[String:Int]()
+func newTab(_ dir:String) {tabs.create(dir);openPage(finderID)}
+func closeTab() {
+    if tabs.tabs.count==1 {closePage(finderID)}
+    else {tabs.close(tabs.index);openPage(finderID)}
+}
+func folderStep(_ dir:Int) {tabs.step(dir);openPage(finderID)}
+func ancestors()->[String] {
+    var list=OtherPlace.has(folder) ? []:["home"]
+    if folder != "home" {
+        var path=""
+        for part in folder.split(separator:"/") {
+            path+=(path.isEmpty ? "":"/")+part
+            list.append(path)
+        }
+    }
+    return list
+}
+func folderPrompt() {
+    showPrompt("Go to Folder","Nautica OS Native","Go",folder){raw in
+        let value=raw.hasPrefix("~/") ? String(raw.dropFirst(2)):raw
+        let all=Array(indexByFolder.keys)+["Applications",utilityFolder,outsideFolder,"Computer","Recents","Wallpapers","home"]+otherFolders
+        let found=all.filter{$0.lowercased().hasPrefix(value.lowercased())}
+        guard let dir=found.first(where:{$0.lowercased()==value.lowercased()}) ?? (found.count==1 ? found[0]:nil) else {return "Enter a folder name or a unique prefix."}
+        navigate(dir);return nil
+    }
+}
+func tabBar(_ b:Box) {
+    let count=tabs.tabs.count
+    tabBoxes=[]
+    let w=(b.w-32)/count
+    for (i,item) in tabs.tabs.enumerated() {
+        let row=b.child(i*w,0,w,28)
+        tabBoxes.append(row)
+        if i != tabs.index {gpu.paint(row,colors.window)}
+        let name=item.location=="home" ? user:NativeVolume.name(item.location)
+        gpu.text(gpu.fitted(name,w-34,12),row.cx,row.cy,12,ink,center:true)
+        button(row){tabs.select(i);draggedTab=i;openPage(finderID)}
+        dropPlace(row,item.location,0,tab:i)
+        if w>50 {
+            gpu.text("×",row.x+12,row.cy,14,muted)
+            button(row.child(1,2,23,24)){tabs.close(i);openPage(finderID)}
+        }
+        gpu.rect(row.child(w-1,0,1,28),stroke)
+    }
+    // From the last divider on, so also what the division left over. The glyph sits 1 below its line's middle.
+    let plus=b.child(w*count,0,b.w-w*count,27)
+    gpu.text("+",plus.cx,plus.cy-1,19,muted,center:true)
+    button(plus){newTab("home")}
+    gpu.rect(b.child(0,27,b.w,1),stroke)
+}
+func finishFinderDrag(_ x:Int,_ y:Int) {
+    if let index=draggedTab,let to=tabBoxes.firstIndex(where:{$0.has(x,y)}) {tabs.move(index,to);dirty()}
+    if let item=toolbarDrag {
+        if toolbarArea.has(x,y) {
+            if item=="Default" {toolbar=FolderToolbar()}
+            else {toolbar.place(item,at:toolbarSlots.firstIndex{$0.has(x,y)} ?? toolbar.items.count)}
+        } else if overlay=="toolbar" && !toolbarArea.has(pointerX,pointerY) && toolbarFromRow {
+            toolbar.place(item,at:nil)
+        }
+        dirty()
+    }
+    draggedTab=nil;toolbarDrag=nil;toolbarFromRow=false
+}
+func pathBar(_ b:Box) {
+    let y=b.cy
+    let items=ancestors()
+    var x=b.x+110
+    if OtherPlace.has(folder) {x=b.x+22}
+    else {
+        symbol("disk",b.x+22,y,14)
+        gpu.text("Pacific HD  ›",b.x+33,y,11,muted)
+        button(b.child(8,0,90,b.h)){navigate("Computer")}
+    }
+    for (i,path) in items.enumerated() {
+        let name=path=="home" ? user:NativeVolume.name(path)
+        let text=gpu.fitted(name,max(28,min(140,(b.w-118)/items.count-31)),11)
+        if x+32>=b.right {break}
+        let w=gpu.measure(text,11)
+        if path==OtherPlace.name {symbol("computer",x,y,14)} else {itemIcon(folderKey(path),"folder",x,y,16)}
+        gpu.text(text,x+12,y,11,muted)
+        button(Box(x-9,b.y,w+26,b.h)){navigate(path)}
+        dropPlace(Box(x-9,b.y+3,w+26,b.h-6),path)
+        if i+1<items.count {gpu.text("›",x+17+w,y,13,muted)}
+        x+=w+38
+    }
+}
+func inspect(_ key:String) {
+    guard !key.isEmpty else {complain("Select an item in Finder.");return}
+    fileInfoKey=key;overlay="info";dirty()
+}
+private var infoFrame:Box?
+func fileInfo() {
+    let key=fileInfoKey
+    let name=itemTitle(key)
+    let info=itemInfo[key]
+    let work=desktopWork
+    let b=DesktopLayout.constrained(infoFrame ?? Box((width-340)/2,(height-456)/2,340,456),to:work)
+
+    if compactFrames {floatingPanel(b,name+" Info")} else {
+        shadow(b,15);card(b,15,colors.pane.rgb,stroke);button(b){}
+        for i in 0...2 {gpu.light(i,"on",b.x+18+i*26,b.y+18,16)}
+        button(b.child(6,6,24,24)){overlay=""}
+        fileIcon(key,b.x+103,b.y+17,17)
+        gpu.text(gpu.fitted(name+" Info",164,14,face:.semibold),b.x+117,b.y+18,14,ink,true)
+        gpu.rect(b.child(0,35,b.w,1),stroke)
+    }
+    let start=compactFrames ? DiminutiveTitleBar(b,threeControls:true).zoom!.right-b.x:84
+    button(b.child(start,0,b.w-start,compactFrames ? DiminutiveTitleBar.height:35)){
+        let dx=pointerX-b.x,dy=pointerY-b.y
+        slide={x in
+            guard overlay=="info" else {return}
+            infoFrame=DesktopLayout.constrained(Box(x-dx,pointerY-dy,b.w,b.h),to:desktopWork)
+        }
+    }
+    let directory=isFolderItem(key)
+    let path=key.hasPrefix("group:") || key.hasPrefix("local:") || isOtherFile(key) ? String(key.dropFirst(6)):key
+    let count=sharedItemCount(key) ?? indexByFolder[path]?.count
+    let size=directory ? count.map{$0==1 ? "1 item":"\($0) items"}:info?.size
+    let kind=fileKind((key,directory ? "folder":"file"))
+    fileIcon(key,b.x+37,b.y+70,44)
+    gpu.text(gpu.fittedMiddle(name,b.w-86,15,face:.semibold),b.x+70,b.y+59,15,ink,true)
+    let summary=kind+(size.map{"  ·  "+$0} ?? "")
+    gpu.text(gpu.fitted(summary,b.w-86,12),b.x+70,b.y+81,12,muted)
+    let tags=b.child(14,105,b.w-28,28)
+    card(tags,6,panel,stroke)
+    gpu.text(gpu.fitted(itemTags[key]?.names.joined(separator:", ") ?? (isOther(key) ? "No Tags":"Add Tags…"),tags.w-20,12),tags.x+10,tags.cy,12,muted)
+    if !isOther(key) {button(tags){selectedItem=key;popup("tags",tags.x,tags.bottom)}}
+    var y=b.y+145
+    for (i,title) in ["General","More Info","Name & Extension","Comments","Preview","Sharing & Permissions"].enumerated() {
+        let row=Box(b.x+8,y,b.w-16,27)
+        let open=inspectorOpen.contains(i)
+        gpu.rect(Box(row.x+4,y,row.w-8,1),stroke)
+        symbol(open ? "down":"forward",row.x+12,row.cy,13)
+        gpu.text(title,row.x+26,row.cy,13,ink,true)
+        button(row){inspectorOpen=open ? []:[i]}
+        y+=row.h
+        if !open {continue}
+        func detail(_ line:Int,_ label:String,_ text:String) {
+            let cy=y+16+line*24
+            gpu.text(label,b.x+26,cy,12,muted)
+            gpu.text(gpu.fittedMiddle(text,b.w-126,12),b.x+106,cy,12,ink)
+        }
+        switch i {
+        case 0:
+            detail(0,"Kind",kind)
+            detail(1,directory ? "Contents":"Size",size ?? "Unavailable")
+            detail(2,"Where",NativeVolume.parent(path).isEmpty ? "Nautica OS":NativeVolume.parent(path))
+            detail(3,"Modified",info?.date ?? "Unavailable")
+        case 1:
+            detail(0,"Name",name)
+            detail(1,"Location",isOther(key) ? OtherPlace.name:"Nautica OS Native")
+            if let info,!directory {detail(2,"Bytes",String(info.bytes))}
+        case 2:
+            detail(0,"Name",name)
+            if !directory {detail(1,"Extension",ending(key).isEmpty ? "None":ending(key))}
+            if key.hasPrefix("local:") || key.hasPrefix("group:") {
+                action(Box(b.x+26,y+63,120,28),"Rename…"){overlay="";fileAction("Rename",key)}
+            }
+        case 3:
+            gpu.text(gpu.fitted(comments[key] ?? "No comments",b.w-52,12),b.x+26,y+20,12,muted)
+            action(Box(b.x+26,y+46,128,26),"Edit Comment…"){showPrompt("Comments",name,"Save",comments[key] ?? ""){value in comments[key]=value;return nil}}
+        case 4:
+            fileIcon(key,b.cx,y+63,96)
+            if canPreview(key){button(Box(b.x,y,b.w,128)){overlay="";quickLook(key)}}
+        default:
+            let access=isOther(key) ? sharedPermissions(key):volume.permissions(path)
+            let sharing=otherShown ? (otherMode=="write" ? "Read & Write":"Read only"):"Off"
+            gpu.text(isOther(key) ? "Finder sharing  ·  "+sharing:"On disk",b.x+20,y+13,12,muted)
+            if let access {
+                let bits=access.bits
+                let rows=[("Name","Disk privilege"),(access.mine ? user+" (Me)":"Owner",NativeVolume.privilege(bits>>6)),
+                          ("Group",NativeVolume.privilege(bits>>3)),("Everyone",NativeVolume.privilege(bits))]
+                for (j,item) in rows.enumerated() {
+                    let line=Box(b.x+18,y+29+24*j,b.w-36,24)
+                    if j%2==0 {gpu.rect(line,tile,4)}
+                    gpu.text(gpu.fitted(item.0,138,12),line.x+10,line.cy,12,j==0 ? muted:ink,j==0)
+                    gpu.text(item.1,line.x+165,line.cy,12,j==0 ? muted:ink,j==0)
+                }
+            } else {
+                gpu.text("Disk permissions unavailable",b.x+20,y+45,12,muted)
+            }
+        }
+        y+=134
+    }
+}
+var comments=[String:String]()
+func fileIcon(_ key:String,_ x:Int,_ y:Int,_ size:Int) {
+    if let index=imageID(key) {gpu.thumbnail(index,Box(x-size/2,y-size*5/16,size,size*5/8),4)}
+    else {itemIcon(key,key.hasPrefix("app:") ? app(String(key.dropFirst(4))).icon:key==OtherPlace.name ? "about":canPreview(key) || isOtherFile(key) || isForeign(key) ? "file":"folder",x,y,size)}
+}
+func imageID(_ key:String)->Int? {
+    guard key.hasPrefix("photo:"),let index=Int(key.dropFirst(6)),artwork.indices.contains(index) else {return nil}
+    return index
+}
+func serverDialog() {
+    serverText=favoriteServers.first ?? "smb://"
+    serverNote="";serverSelected=true;overlay="server";dirty()
+}
+func serverKey(_ key:Int32,_ code:Int32,_ command:Bool) {
+    defer {dirty()}
+    if key==0xff1b {overlay="";return}
+    if key==0xff0d {connectServer();return}
+    if command && key==97 {serverSelected=true;return}
+    if key==0xff08 {
+        if serverSelected {serverText=""} else if !serverText.isEmpty {serverText.removeLast()}
+    } else if (command && key==118) || (!command && code>=32 && code<127) {
+        let value=command ? pasteboard:Unicode.Scalar(Int(code)).map(String.init) ?? ""
+        if value.utf8.count>179 || value.contains("@") {serverNote="Use an address without credentials.";return}
+        if serverSelected {serverText=""}
+        if serverText.count+value.count<180 {serverText+=value}
+    } else {return}
+    serverSelected=false;serverNote=""
+}
+func connectServer() {
+    serverNote=serverAddress(serverText) ? "Remote mounts are unavailable in the isolated session.":"Enter a server address without credentials."
+}
+func cycleFavorite() {
+    guard !favoriteServers.isEmpty else {serverNote="Add an address with + to save it here.";return}
+    let current=favoriteServers.firstIndex(of:serverText) ?? -1
+    serverText=favoriteServers[(current+1)%favoriteServers.count]
+    serverSelected=true;serverNote=""
+}
+func serverPanel() {
+    let layout=ServerLayout(in:full,feedback:!serverNote.isEmpty)
+    let b=layout.bounds
+    if compactFrames {floatingPanel(b,"Connect to Server")} else {
+        shadow(b,11);card(b,11,panel,stroke);button(b){}
+        for i in 0...2 {gpu.light(i,i==2 ? (dark ? "dark":"light"):"on",b.x+13+i*19,b.y+14,12)}
+        button(b.child(3,4,20,20)){overlay=""}
+        gpu.text("Connect to Server",b.cx,b.y+13,13,ink,true,center:true)
+        gpu.rect(b.child(0,27,b.w,1),stroke)
+    }
+    let field=layout.field
+    gpu.rect(field.inset(-3),tint,8,0.42)
+    card(field,5,colors.field.rgb,tint)
+    let room=field.w-35
+    let length=gpu.measure(serverText,13)
+    gpu.clipped(field.child(9,1,room,field.h-2)) {
+        let x=field.x+9-max(0,length+1-room)
+        if serverSelected {gpu.rect(Box(x,field.y+1,length,field.h-2),tint,1,0.32)}
+        else {gpu.rect(Box(x+length,field.y+2,1,field.h-4),tint)}
+        gpu.text(serverText,x,field.cy,13,ink,limit:length+1)
+    }
+    button(field){serverSelected=false}
+    let picker=field.child(field.w-17,1,16,16)
+    gpu.rect(picker,tint,4)
+    symbol("down",picker.cx,picker.cy,13,0xffffff)
+    button(picker.inset(-2)){cycleFavorite()}
+    gpu.text("Favourite Servers:",b.x+19,b.y+82,11,ink)
+    for i in 0..<4 {
+        let row=layout.row(i)
+        gpu.rect(row,i%2==0 ? colors.pane.rgb:tile)
+        if i<favoriteServers.count {
+            let server=favoriteServers[i]
+            if serverSelected && serverText==server {gpu.rect(row,tint,2,0.16)}
+            symbol("network",row.x+24,row.cy,15)
+            gpu.text(gpu.fitted(server,row.w-42,12),row.x+35,row.cy,12,ink)
+            button(row){serverSelected=true;serverText=server;serverNote=""}
+        }
+    }
+    gpu.outline(layout.list,2,stroke)
+    if !serverNote.isEmpty {gpu.text(serverNote,b.x+19,b.y+184,11,muted,limit:422)}
+    let group=layout.actions
+    card(group,6,colors.key.rgb,colors.keyline.rgb)
+    let saved=favoriteServers.contains(serverText)
+    for i in 0...1 {
+        let r=group.child(i*25,0,25,20)
+        let color=i==1 && !saved ? muted:ink
+        gpu.rect(Box(r.cx-5,r.cy,10,1),color)
+        if i==0 {gpu.rect(Box(r.cx,r.cy-5,1,10),ink)}
+        gpu.rect(Box(r.right,r.y+4,1,12),stroke)
+        button(r) {
+            if i==1 {favoriteServers.removeAll{$0==serverText};serverNote=""}
+            else if serverAddress(serverText) {
+                favoriteServers.removeAll{$0==serverText}
+                favoriteServers=Array(([serverText]+favoriteServers).prefix(4));serverSelected=true;serverNote=""
+            } else {serverNote="Enter a valid address without credentials."}
+        }
+    }
+    symbol("more-circle",group.x+62,group.cy,15,ink)
+    symbol("down",group.x+76,group.cy,11,ink)
+    button(group.child(50,0,34,20)){cycleFavorite()}
+    card(layout.help,10,colors.key.rgb,colors.keyline.rgb)
+    gpu.text("?",layout.help.cx,layout.help.cy,13,ink,true,center:true)
+    button(layout.help){serverNote="Save up to four addresses. Supported formats include smb:// and sftp://."}
+    let browse=layout.browse
+    card(browse,6,colors.key.rgb,colors.keyline.rgb)
+    gpu.text("Browse",browse.cx,browse.cy,12,ink,center:true)
+    button(browse){navigate("Computer")}
+    let go=layout.connect
+    gpu.rect(go,tint,5);gpu.text("Connect",go.cx,go.cy,12,0xffffff,center:true,face:.medium)
+    button(go){connectServer()}
+}

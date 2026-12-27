@@ -10,8 +10,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import windows_inside as inside
-import windows_service as w
+import naut
+from host.apps import windows_inside as inside
+from host.apps import windows_service as w
 
 
 def link(target, flags=2, idlist=b""):
@@ -200,7 +201,7 @@ class Walls(Case):
             self.assertIn("--clearenv", args)
             shown = [args[i+1] for i, word in enumerate(args) if word in ("--bind", "--ro-bind", "--dev-bind")]
             for path in shown:
-                self.assertTrue(path.startswith(("/usr", "/etc/", str(self.shelf.etc), str(self.home/"bottle"), str(self.home/"files"), str(w.HERE/"windows_inside.py"),
+                self.assertTrue(path.startswith(("/usr", "/etc/", str(self.shelf.etc), str(self.home/"bottle"), str(self.home/"files"), str(w.HERE/"host/apps/windows_inside.napp"),
                                                  "/tmp/.X11-unix/X7", "/run/user/", "/run/systemd/resolve", "/run/NetworkManager")) or path == str(Path("/etc/resolv.conf").resolve()), path)
             self.assertFalse([path for path in shown if path.endswith(("/bus", "wayland-1"))])
             self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", args)
@@ -221,7 +222,8 @@ class Walls(Case):
         program = """
 import socket, sys
 sys.path.insert(0, sys.argv[1])
-import windows_inside
+import naut
+from host.apps import windows_inside
 server = socket.socket(); server.bind(("127.0.0.1", 0)); server.listen()
 other = socket.socket(); other.bind(("127.0.0.1", 0)); other.listen()
 hidden = socket.socket(socket.AF_UNIX); hidden.bind("\\0pacific-test-%d" % server.getsockname()[1]); hidden.listen()

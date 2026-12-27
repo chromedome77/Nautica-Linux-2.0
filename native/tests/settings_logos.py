@@ -1,0 +1,169 @@
+"""python3 -IB native/tests/settings_logos.py /path/to/Desktop Native/native evidence"""
+from pathlib import Path
+import plistlib
+import shutil
+import sys
+import time
+from PIL import Image
+
+sys.path.insert(0,sys.argv[1])
+from pacificpilot.native import NativeSandbox
+
+
+def check(desk,dark):
+    out=Path(sys.argv[3]).resolve()/("dark" if dark else "light")
+    out.mkdir(parents=True,exist_ok=True)
+    prefs=desk.home/".local/share/pacific-native/Preferences"
+    def values(domain="desktop"):
+        path=prefs/f"org.pacific.{domain}.plist"
+        return plistlib.loads(path.read_bytes())["values"] if path.exists() else {}
+    def expect(key,value,domain="desktop"):
+        until=time.monotonic()+4
+        while values(domain).get(key)!=value:
+            assert time.monotonic()<until,(key,value,values(domain))
+            time.sleep(.05)
+    def click(x,y):
+        desk("click",x=x,y=y)
+    def shot(name):
+        desk("wait",seconds=2,quiet=.22)
+        path=out/(name+".png")
+        desk("look",path=str(path),cursor=False)
+        with Image.open(path) as image:
+            return image.crop((14,4,40,26)).tobytes(), image.crop((398,167,424,191)).tobytes()
+
+    if dark:
+        # Compact title bar, 800 logical points wide at double density.
+        click(94,363)
+        shot("appearance")
+        click(350,368)
+        shot("gallery")
+        click(515,308)
+        expect("logo","cube")
+        click(97,388)
+        shot("menu")
+        click(350,206)
+        click(700,485)
+        expect("logo","bolt")
+        shot("selected")
+        click(752,150)
+        expect("logo",None)
+        assert values()["logoStill"]
+        print("Double density, narrow Acrylic window, both entry points and independent reset passed.")
+        return
+
+    click(216,423)
+    shot("appearance")
+    click(490,440)
+    original=shot("gallery")
+    desk("move",x=848,y=296)
+    hovering=shot("hover")
+    assert original[0]==hovering[0] and original[1]!=hovering[1]
+    assert values()["logo"]=="sunset"
+    desk("move",x=977,y=470)
+    assert shot("away")==original
+    marks=set()
+    for i,key in enumerate(["aurora","prism","solar",None,"cube","outline","silver","sunset","star","heart","leaf","bolt"]):
+        click(474+198*(i%3),292+88*(i//3))
+        expect("logo",key)
+        marks.add(shot(key or "default")[0])
+    assert len(marks)==12,"The real menu bar should show twelve distinct logos"
+    click(387,111)
+    shot("back")
+    click(216,448)
+    shot("menu")
+    for name in ("menu","gallery"):
+        with Image.open(out/(name+".png")) as image:
+            strip=image.crop((400,158,944,164))
+            assert all(hi-lo<=1 for lo,hi in strip.getextrema()),"Wallpaper visible in the menu bar preview"
+    click(402,413)
+    expect("hidden",["Bluetooth"],"menubar")
+    shot("camera")
+    click(943,413)
+    expect("hidden",["Bluetooth","Screenshot"],"menubar")
+    assert values()["logo"]=="bolt"
+    click(488,276)
+    shot("from-menu")
+    click(943,221)
+    expect("logo",None)
+    assert values()["logoStill"]
+    click(902,637)
+    expect("logoStill",False)
+    for i,key in enumerate(["aurora","prism","solar"]):
+        click(474+198*i,292)
+        expect("logo",key)
+        first=shot(key+"-start")
+        time.sleep(.4)
+        last=shot(key+"-moving")
+        assert first[0]!=last[0] and first[1]!=last[1],key
+        click(902,637)
+        expect("logoStill",True)
+        assert shot(key+"-paused")==shot(key+"-still")
+        click(902,637)
+        expect("logoStill",False)
+    click(387,111)
+    desk("key",keys="super+f")
+    desk("type",text="gradient")
+    shot("search")
+    desk("key",keys="Return")
+    click(670,558)
+    expect("logo","leaf")
+    shot("from-search")
+    pictures=prefs.parent/"Pictures"
+    icons=Path(sys.argv[2])/"icons"
+    if not (icons/"cube-sunset.png").exists():
+        icons=Path(sys.argv[2]).parent/"Packages/native-build/icons"
+    shutil.copyfile(icons/"cube-sunset.png",pictures/"Logo.png")
+    (pictures/"Test.png").write_bytes(b"bad png")
+    click(877,685)
+    desk("key",keys="super+r")
+    shot("pictures")
+    desk("click",x=393,y=228,button="right")
+    shot("context")
+    click(487,487)
+    expect("logo","own:Pictures/Logo.png")
+    desk("click",x=489,y=228,button="right")
+    click(583,487)
+    custom=shot("unreadable")[0]
+    assert values()["logo"]=="own:Pictures/Logo.png"
+    click(795,56)
+    desk("key",keys="super+w")
+    assert shot("custom")[0]==custom
+    click(943,221)
+    expect("logo",None)
+    print("All twelve logos, moving and paused gradients, transient hover, Back, Menu Bar, status visibility, independent resets, search and custom PNGs passed.")
+
+
+for dark in (False,True):
+    settings={"loginApps":"settings","dock_hide":1,"logo":"sunset","logoStill":1,
+              "hidden":"Bluetooth,Screenshot","titleBarTheme":"GrayAcrylic" if dark else "Standard"}
+    with NativeSandbox(Path(sys.argv[2]).resolve(),width=1600 if dark else 1120,height=1400 if dark else 800,
+                       dark=dark,scale=2 if dark else 1,settings=settings) as desk:
+        try:
+            check(desk,dark)
+        except Exception:
+            desk("look",path=str(Path(sys.argv[3]).resolve()/"failure.png"))
+            raise
+        finally:
+            logs=desk.logs()
+            assert "Pacific-Native is running." in logs and "Traceback" not in logs,logs
+
+for pause in ("reduceMotion","lowPower"):
+    settings={"loginApps":"settings","dock_hide":1,"logo":"prism",pause:1,"bar.base":1}
+    with NativeSandbox(Path(sys.argv[2]).resolve(),width=1120,height=800,dark=True,settings=settings) as desk:
+        desk("key",keys="super+f")
+        desk("type",text="gradient")
+        desk("key",keys="Return")
+        desk("wait",seconds=2,quiet=.3)
+        def sample(name):
+            path=Path(sys.argv[3]).resolve()/(pause+name+".png")
+            desk("look",path=str(path),cursor=False)
+            with Image.open(path) as image:
+                return (image.crop((14,4,40,26)).tobytes(),image.crop((380,252,962,336)).tobytes())
+        before=sample("-start")
+        time.sleep(.6)
+        assert before==sample("-end"),pause
+        saved=desk.home/".local/share/pacific-native/Preferences/org.pacific.desktop.plist"
+        assert plistlib.loads(saved.read_bytes())["values"]["logo"]=="prism"
+        logs=desk.logs()
+        assert "Pacific-Native is running." in logs and "Traceback" not in logs,logs
+        print(pause,"keeps the menu and gallery still with a saved gradient.")

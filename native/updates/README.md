@@ -36,7 +36,7 @@ Run `pacific-patches` to inspect the last report. Run `pacific-patches --check` 
 
 `heal.py` repairs faults of Pacific-Native that keep coming, with Codex. `pacific-heal.timer` starts it 20 minutes after sign-in and every three hours. The switch is **System Settings → General → Software Update → Automatic updates**.
 
-1. The services note a fault in `~/.local/state/pacific-native/faults.json`: the kind, and the file, function and line in Pacific's own code. Never a message or a value.
+1. The services note a fault in `~/.local/state/pacific-native/Faults.plist`: the kind, and the file, function and line in Pacific's own code. Never a message or a value.
 2. A fault that came three times in the installed version is given to Codex (`gpt-6.3-astra`, `xhigh`). It works on a copy of the source, in a sandbox without the person's files. The parts of the source that it reads are sent to OpenAI.
 3. The patch must be small, must not touch the files in `GUARDED`, and may only add to tests. It is measured with git, not by what Codex says.
 4. A second Codex reviews it. All tests that passed before must still pass, the package must build, and the desktop must start on a hidden screen.

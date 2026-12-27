@@ -7,7 +7,8 @@ import time
 from unittest import TestCase, mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import variants_service as v
+import naut
+from host.files import variants_service as v
 
 
 class Variants(TestCase):
@@ -81,6 +82,46 @@ class Variants(TestCase):
         (self.home/"Music").symlink_to(self.home/".ssh")
         self.assertNotIn("Music", self.names("")[0])
         self.assertEqual(self.names("Music")[0], [])
+
+    def test_thumbnail_is_separate_from_quick_look_and_stops_with_sharing(self):
+        from PIL import Image
+        image=self.home/"Downloads/Photo.jpg"
+        Image.new("RGB",(600,400),"teal").save(image,comment=b"not for preview")
+        (image.parent/"Alias.jpg").symlink_to(image)
+        self.ask("mode","read")
+        self.ask("look","Documents/Letter.txt")
+        before=list((self.run/"look").iterdir())
+        for number,path in (("../1","Downloads/Photo.jpg"),("1","Downloads/Alias.jpg"),("1","Documents/Letter.txt")):
+            self.ask("thumb",number,path)
+        self.assertFalse(self.c.thumbs)
+        self.ask("thumb","1","Downloads/Photo.jpg")
+        file=self.run/"thumb-1.jpg"
+        with Image.open(file) as small:self.assertEqual(small.size,(180,120))
+        self.assertNotIn(b"not for preview",file.read_bytes())
+        self.assertEqual(list((self.run/"look").iterdir()),before)
+        self.ask("mode","off")
+        self.assertFalse(file.exists())
+        self.ask("thumb","2","Downloads/Photo.jpg")
+        self.assertFalse(self.c.thumbs)
+
+    def test_permissions_and_read_only_previews(self):
+        folder=self.home/"Documents/Review"
+        folder.mkdir(mode=0o700)
+        self.names("Documents")
+        rows=[line.split("\t") for line in (self.run/"list").read_text().splitlines()]
+        row=next(r for r in rows if r[1]=="Review")
+        self.assertEqual(row[4:],["1",str(0o700)])
+        for name in ("Review.sh","Inventory.tsv"):
+            p=folder/name
+            p.write_text("sample\tdata\n")
+            relative=str(p.relative_to(self.home))
+            row=self.ask("look",relative)["look"][0]
+            self.assertEqual(row[-1],"")
+            self.assertEqual((self.run/"look"/row[2]).read_text(),p.read_text())
+            self.assertTrue(self.ask("save",relative)["saved"][0][-1])
+            self.assertEqual(p.read_text(),"sample\tdata\n")
+        self.ask("mode","off")
+        self.assertTrue(self.ask("look",relative)["look"][0][-1])
 
     def test_a_look_is_a_private_copy(self):
         row = self.ask("look", "Documents/Letter.txt")["look"][0]
@@ -259,7 +300,7 @@ class Variants(TestCase):
 
     def test_through_the_channel(self):
         """The same as Native does it: a line into the pipe, and the answer appears as a file."""
-        import settings_channel
+        from host.core import settings_channel
         c, command = v.Controller(self.home, there=True), ["--"]
         with settings_channel.channel(command, "variants", c):
             place = Path(command[command.index("/run/variants")-1])

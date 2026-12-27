@@ -19,6 +19,21 @@ let compact=SettingsLayout(Box(0,0,850,475))
 precondition(compact.row(11,scroll:compact.reveal(11,offset:0)).bottom==compact.list.bottom)
 precondition(compact.reveal(0,offset:300)==74)
 precondition(settings.reveal(11,offset:0)==0)
+precondition(compact.row(6,gaps:1).y-compact.row(4).bottom==13)
+let down=compact.reveal(22,offset:0,gaps:3)
+precondition(compact.row(22,scroll:down,gaps:3).bottom==compact.list.bottom)
+let up=compact.reveal(6,offset:down,gaps:1)
+precondition(compact.row(6,scroll:up,gaps:1).y==compact.list.y)
+for theme in [true,false] {
+    let full=SettingsLayout(Box(0,0,850,theme ? 676:660),compact:theme,categories:19,breaks:4)
+    precondition(full.row(22,gaps:4).bottom<=full.list.bottom-8)
+    precondition(full.row(0).y>=full.account.bottom+8 && full.row(0).h>=25)
+    for height in [420,580,660,850] {
+        let list=SettingsLayout(Box(0,0,782,height),compact:theme,categories:19,breaks:4)
+        let selected=list.row(22,scroll:list.reveal(22,offset:0,gaps:4),gaps:4)
+        precondition(selected.intersection(list.list)==selected)
+    }
+}
 let gallery=GalleryLayout(settings.content)
 actual["settings.search"]=settings.search
 actual["settings.account"]=settings.account

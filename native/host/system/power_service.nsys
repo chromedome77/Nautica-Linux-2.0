@@ -1,0 +1,51 @@
+"""Sleep, restart and shut down, through logind. It lets the person at the screen do that without a password, and says no
+while someone else is signed in or a program holds it up. Nothing here goes around such a no."""
+import os
+import subprocess
+import threading
+
+ACTIONS = {"sleep": "Suspend", "restart": "Reboot", "shutdown": "PowerOff"}
+CALL = ("/usr/bin/busctl", "--system", "--timeout=5", "call", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager")
+
+
+def ask(method, *arguments):
+    """logind's answer, or None when it refused or isn't there."""
+    try:
+        done = subprocess.run([*CALL, method, *arguments], capture_output=True, text=True, timeout=8, stdin=subprocess.DEVNULL,
+                              env={"PATH": "/usr/bin", "LC_ALL": "C.UTF-8"})
+        return done.stdout.strip() if done.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+class Controller:
+    """Requests are “ACTION NUMBER”. The reply repeats them with “done” or “failed”, so an old reply is never taken for a new one."""
+    def __init__(self, ask=ask):
+        self.ask, self.testing = ask, os.getenv("PACIFIC_TEST") == "1"
+        self.mine = os.getenv("PACIFIC_NATIVE_SEAT") == "1"      # in a window, the computer belongs to the desktop around it
+
+    def able(self, action):
+        return self.testing or self.mine and self.ask("Can"+ACTIONS[action]) == 's "yes"'
+
+    def status(self, answer=""):
+        return "power\t"+"\t".join("yes" if self.able(a) else "no" for a in ACTIONS)+f"\t{answer}\n"
+
+    def open(self, place):
+        (place/"status").write_text("power\tno\tno\tno\t\n")
+
+        def first():                # logind may take its time, the desktop doesn't wait for it
+            (place/"first").write_text(self.status())
+            os.replace(place/"first", place/"status")
+        self.starting = threading.Thread(target=first, daemon=True)
+        self.starting.start()
+
+    def close(self):
+        """Also called after a request that makes no sense."""
+
+    def handle(self, packet, stopped):
+        action, _, number = packet.decode("ascii").partition(" ")
+        if action not in ACTIONS or not number.isdecimal() or len(number) > 9 or stopped():
+            raise ValueError
+        self.starting.join()
+        done = self.able(action) and (self.testing or self.ask(ACTIONS[action], "b", "false") is not None)
+        return self.status(f"{action} {number} {'done' if done else 'failed'}")

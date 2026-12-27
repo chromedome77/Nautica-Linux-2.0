@@ -12,8 +12,10 @@
 	<string>PacificNative</string>
 	<key>CFBundleShortVersionString</key>
 	<string>0.4.0</string>
+	<key>CFBundleDeveloperName</key>
+	<string>User 0101 + Codex / Claude</string>
 	<key>CFBundleVersion</key>
-	<string>50.1</string>
+	<string>98.1</string>
 	<key>CFBundleIconFile</key>
 	<string>portal.png</string>
 	<key>LSUIElement</key>
@@ -34,6 +36,7 @@
 				<string>json</string>
 				<string>css</string>
 				<string>md</string>
+				<string>markdown</string>
 			</array>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
@@ -212,6 +215,14 @@
 			<string>Nautica AI</string>
 			<key>Icon</key>
 			<string>assistant</string>
+		</dict>
+		<dict>
+			<key>Identifier</key>
+			<string>github</string>
+			<key>DisplayName</key>
+			<string>GitHub Manager</string>
+			<key>Icon</key>
+			<string>github</string>
 		</dict>
 	</array>
 </dict>

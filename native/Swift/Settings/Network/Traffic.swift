@@ -1,0 +1,146 @@
+import PacificNativeKit
+
+private var rangeIndex=0,category=0,offset=0,numberOfRows=6,total=0,metric=0
+private var status="Reading sources…",stamp="",resolution="",sent="",selected="",requestError=""
+private var recording=false,confirming=false
+private var records=[[String]](),bins=[[Int]]()
+private func selection(_ row:[String])->String {row[2...6].joined(separator:" ")}
+private func setView(_ first:Bool=true) {
+    if first {offset=0}
+    selected="";resolution="";confirming=false;sent="";dirty()
+}
+private func send(_ packet:String) {
+    requestError=sendRecord("traffic",packet) ? "":"Monitor unavailable"
+}
+func trafficTick() {
+    if page != "settings" || pane != "traffic" {
+        if !sent.isEmpty {send("leave");sent="";records=[];bins=[];selected="";resolution="";confirming=false}
+    }
+}
+func receiveTraffic() {
+    let rows=readRows("/run/traffic/status")
+    guard let first=rows.first,first.first != "hidden" else {return}
+    guard first.count==7,first.first=="state",rows.count>=2 else {
+        requestError=first.count>1 ? first[1]:"Traffic data unavailable"
+        records=[];bins=[];return
+    }
+    requestError=""
+    recording=first[1]=="1";status=first[2];total=Int(first[3]) ?? 0;offset=Int(first[4]) ?? 0
+    resolution=first[5];stamp=first[6]
+    bins=rows[1].dropFirst().map{$0.split(separator:",").compactMap{Int($0)}}.filter{$0.count==3}
+    records=rows.dropFirst(2).filter{$0.count==11 && $0[0]=="peer"}
+}
+private func control(_ b:Box,_ names:[String],_ active:Int,_ change:@escaping (Int)->Void) {
+    gpu.paint(b,colors.fill,7)
+    for (i,label) in names.enumerated() {
+        let x=i*b.w/names.count
+        let cell=b.child(x+1,1,(i+1)*b.w/names.count-x-2,b.h-2)
+        if active==i {card(cell,6,colors.key.rgb,colors.keyline.rgb)}
+        else if button(cell,{change(i)}) {gpu.rect(cell,ink,6,0.08)}
+        gpu.text(label,cell.cx,cell.cy,12,active==i ? ink:muted,center:true,face:.medium)
+    }
+}
+private func chart(_ b:Box) {
+    card(b,10,tile,stroke)
+    let data=metric==0 ? 0:2
+    let sum=bins.reduce(0){$0+$1[data]},flagged=bins.reduce(0){$0+$1[1]}
+    let amount=metric==0 ? "\(sum) events   ·   \(flagged) suspect":capacity(sum)+"   ·   TCP"
+    gpu.text(amount,b.x+14,b.y+20,14,ink,limit:b.w-196,face:.semibold)
+    control(b.child(b.w-175,7,163,26),["Events","Bytes"],metric){metric=$0}
+    let plot=b.child(14,42,b.w-28,b.h-64)
+    for i in 0...2 {gpu.rect(plot.child(0,i*plot.h/2,plot.w,1),ink,0,0.11)}
+    let peak=max(1,bins.map{$0[data]}.max() ?? 0)
+    for (i,bucket) in bins.enumerated() {
+        let x=i*plot.w/bins.count,w=(i+1)*plot.w/bins.count-x-3
+        let h=max(bucket[data]>0 ? 2:0,Int(Double(bucket[data])/Double(peak)*Double(plot.h)))
+        let flag=metric==0 ? max(bucket[1]>0 ? 2:0,Int(Double(bucket[1])/Double(peak)*Double(plot.h))):0
+        if h>0 {gpu.rect(plot.child(x,plot.h-h,w,h),0x2489ff,2,0.90)}
+        if flag>0 {gpu.rect(plot.child(x,plot.h-flag,w,flag),0xff9f0a,2)}
+    }
+    gpu.text(["5 minutes ago","1 hour ago","24 hours ago","7 days ago","30 days ago"][rangeIndex],plot.x,b.bottom-11,11,muted)
+    gpu.text("Now",plot.right-24,b.bottom-11,11,muted)
+    if metric==0 && flagged>0 {
+        gpu.rect(Box(plot.cx-40,b.bottom-15,8,8),0xff9f0a,4)
+        gpu.text("Suspect",plot.cx-27,b.bottom-11,11,muted)
+    }
+}
+private func table(_ b:Box) {
+    let w=b.w
+    card(b,9,tile,stroke)
+    let starts=[12,w-310,w-202,w-112,w-52]
+    let labels=["Remote IP","Local / Remote","Status","Type",metric==0 ? "Hits":"Bytes"]
+    for (i,title) in labels.enumerated() {gpu.text(title,b.x+starts[i],b.y+15,11,muted,face:.semibold)}
+    gpu.rect(b.child(0,29,w,1),stroke)
+    for (i,row) in records.prefix(numberOfRows).enumerated() {
+        let line=b.child(4,31+30*i,w-8,29)
+        let key=selection(row)
+        let over=button(line){selected=key;resolution="";confirming=false}
+        let suspect = !row[10].isEmpty
+        let name=suspect ? "Suspect":row[6]
+        let tone=suspect || row[6]=="Failed" ? 0xff9f0a:ink
+        if selected==key {gpu.rect(line,tint,6,0.24)}
+        else if over {gpu.rect(line,ink,6,0.06)}
+        let ports=[row[4],row[5]].map{$0=="0" ? "–":$0}.joined(separator:" / ")
+        let bytes=(Int(row[8]) ?? 0)+(Int(row[9]) ?? 0)
+        let n=metric==0 ? row[7]:(bytes<1000 ? "\(bytes) B":capacity(bytes))
+        for (j,title) in [row[2],ports,name,row[3],n].enumerated() {
+            let width=(j<4 ? starts[j+1]:w)-starts[j]-5
+            gpu.text(gpu.fitted(title,width,j==4 ? 11:12),b.x+starts[j],line.cy,j==4 ? 11:12,j==2 ? tone:ink)
+        }
+    }
+    if records.isEmpty {gpu.text("No matching traffic",b.cx,b.cy+13,13,muted,center:true)}
+}
+private func footer(_ b:Box) {
+    if confirming {
+        gpu.text("Stop recording and erase all history?",b.x,b.y+18,13,ink)
+        smallButton(b.child(b.w-168,5,75,26),"Cancel"){confirming=false}
+        let erase=b.child(b.w-85,5,85,26)
+        gpu.rect(erase,0xd53232,6)
+        gpu.text("Erase",erase.cx,erase.cy,13,0xffffff,center:true,face:.medium)
+        button(erase){send("erase");rangeIndex=0;setView()}
+    } else if let row=records.first(where:{selection($0)==selected}) {
+        let reason=row[10].isEmpty ? row[6]:row[6]+" · "+row[10]
+        gpu.text(gpu.fitted(row[2]+"   ·   "+reason,b.w-110,12),b.x,b.y+12,12,ink,face:.medium)
+        let volume="↓ "+capacity(Int(row[8]) ?? 0)+"    ↑ "+capacity(Int(row[9]) ?? 0)
+        let detail=resolution.isEmpty ? row[1]+"    "+(row[6]=="Connected" && row[3]=="TCP" ? volume:"\(row[7]) events"):resolution
+        gpu.text(gpu.fitted(detail,b.w-110,12),b.x,b.y+32,12,muted)
+        smallButton(b.child(b.w-95,7,95,26),"Resolve IP"){resolution="Looking up name…";send("resolve\t"+row[2])}
+    } else {
+        gpu.text("Select an address to review details or resolve its name.",b.x,b.y+11,12,muted,limit:b.w)
+        gpu.text("Samples connected sockets and available logs. Short connections may be missed.",b.x,b.y+30,11,muted,limit:b.w)
+    }
+    let bottom=b.bottom-15
+    let count=total==0 ? "0 rows":"\(offset*numberOfRows+1)–\(min(total,(offset+1)*numberOfRows)) of \(total)"
+    gpu.text(count,b.x,bottom,12,muted)
+    gpu.text(gpu.fitted(requestError.isEmpty ? status+"  ·  "+stamp:requestError,b.w-200,11),b.x+100,bottom,11,requestError.isEmpty ? muted:0xff9f0a)
+    smallButton(Box(b.right-82,bottom-12,37,24),"‹",enabled:offset>0){offset-=1;setView(false)}
+    smallButton(Box(b.right-38,bottom-12,37,24),"›",enabled:(offset+1)*numberOfRows<total){offset+=1;setView(false)}
+}
+func trafficPanel(_ b:Box) {
+    guard drawing==page else {return}
+    let w=b.w
+    let h=max(400,b.h)
+    maxScroll=max(0,(h-b.h+23)/24)
+    let root=b.offset(0,-min(h-b.h,scroll*24))
+    numberOfRows=min(50,max(1,(h-352)/30))
+    let text=focusField=="traffic" ? query:""
+    let allowed=text.utf8.allSatisfy{(48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0==46 || $0==58}
+    let needle=allowed && text.utf8.count<=64 && (text.count<=5 || !text.allSatisfy{$0.isNumber}) ? text:"invalid"
+    let packet="view\t\(rangeIndex)\t\(category)\t\(needle)\t\(offset)\t\(numberOfRows)"
+    if sent != packet {send(packet);sent=packet;resolution="";selected=""}
+    gpu.clipped(b) {
+        gpu.rect(root.child(1,11,9,9),recording ? 0xff9500:0x31be72,5)
+        gpu.text(recording ? "Recording · 30 days":"Live · Memory only",root.x+17,root.y+15,13,ink,face:.semibold)
+        smallButton(root.child(w-263,1,104,28),"Firewall…"){settingsPage("firewall")}
+        smallButton(root.child(w-151,1,151,28),recording ? "Stop & Clear…":"Save 30-Day History",primary:!recording) {
+            if recording {confirming=true} else {send("record");setView()}
+        }
+        control(root.child(0,40,w,28),["Live","1 hour","24 hours","7 days","30 days"],rangeIndex){i in rangeIndex=i;setView()}
+        chart(root.child(0,78,w,124))
+        let field=max(118,min(188,w/3))
+        searchBox(root.child(0,212,field,28),"traffic","IP, port or type")
+        control(root.child(field+8,212,w-field-8,28),["All","Suspect","Blocked","Failed","Routine"],category){i in category=i;setView()}
+        table(root.child(0,250,w,33+numberOfRows*30))
+        footer(root.child(2,h-68,w-4,68))
+    }
+}

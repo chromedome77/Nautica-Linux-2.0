@@ -16,8 +16,9 @@ output = Path(sys.argv[2]).resolve()
 output.mkdir(parents=True,exist_ok=True)
 sys.path[:0] = [str(usr/"lib/pacific-native"), "/usr/lib/pacific-shell"]
 from pacificpilot.sandbox import Hands
-import front_service
-import session
+import naut
+from host.desktop import front_service
+from host.desktop import session
 
 
 def stop(child):
@@ -61,8 +62,9 @@ def run(stack, seat, scenario=None):
         assert (session.HERE/"PacificNative").is_file(), "use an extracted Native package"
         data=seat/".local/share/pacific-native"
         data.mkdir(parents=True,mode=0o700)
-        theme={"focus":"GrayAcrylic","mixed":"Crystal","stage":"Graphite"}[scenario]
-        (data/"Preferences.txt").write_text(f"titleBarTheme\t{theme}\nstage\t{int(scenario=='stage')}\nreduceMotion\t{int(scenario!='mixed')}\n")
+        theme={"focus":"GrayAcrylic","mixed":"Crystal","stage":"Graphite","desktops":"Crystal"}[scenario]
+        stage="" if scenario=="focus" else f"stage\t{int(scenario=='stage')}\n"
+        (data/"Preferences.txt").write_text(f"titleBarTheme\t{theme}\n{stage}reduceMotion\t{int(scenario!='mixed')}\n")
         subprocess.run(["wlr-randr","--output","HEADLESS-1","--custom-mode","1280x800","--scale","1"],env=env,check=True,timeout=4)
         env.update(XDG_CURRENT_DESKTOP="PacificNative",XDG_SESSION_TYPE="wayland")
         shell=start(sys.executable,"-IB",session.HERE/"start.py","window","--software")
@@ -91,8 +93,9 @@ def run(stack, seat, scenario=None):
         def client():
             return next(w for w in desk("windows")["windows"] if w["title"]=="Survey")
 
+        expectedTheme="NeutralAcrylic" if theme=="GrayAcrylic" else theme
         for _ in range(160):
-            if theme in front.rules.read_text() and "native " in front_service.where(seat):
+            if expectedTheme in front.rules.read_text() and "native " in front_service.where(seat):
                 break
             assert shell.poll() is None
             time.sleep(.05)
@@ -109,7 +112,20 @@ def run(stack, seat, scenario=None):
                 desk("click",x=550,y=190)
                 key("super+n")
                 check([other,"pane 1"])
-                desk("drag",x=640,y=190,to_x=905,to_y=62,seconds=.35)
+                # The full-screen Applications pane must leave the window order underneath intact.
+                if action=="w":
+                    desk("click",x=36,y=282)
+                    search=np.s_[68:92,519:761]
+                    region=np.asarray(snap("applications"),dtype=float)[search]
+                    assert np.abs(region-np.asarray(blank)[search]).mean()>15
+                    key("Escape")
+                    check([other,"pane 1"])
+                # Both title bars must be reachable with no Stage Manager preference.
+                desk("click",x=550,y=190)
+                check(["pane 1",other])
+                desk("click",x=1040,y=420)
+                check([other,"pane 1"])
+                desk("drag",x=640,y=230,to_x=905,to_y=62,seconds=.35)
                 desk("click",x=36,y=222)
                 check([finder,other,"pane 1"])
                 desk("click",x=828,y=61)
@@ -119,7 +135,7 @@ def run(stack, seat, scenario=None):
                 desk("type",text="Visible")
                 snap("focus-"+action)
                 # Remove Finder before opening another document.
-                desk("click",x=270,y=141)
+                desk("click",x=300,y=236)
                 check([finder,"pane 1"])
                 key("super+w")
                 check(["pane 1"])
@@ -139,11 +155,51 @@ def run(stack, seat, scenario=None):
             # The two tiles stay in the same places. Ignore the menu bar, Dock and blinking caret.
             delta=np.any(before[45:,90:]!=again[45:,90:],axis=2).sum()
             assert delta<1000, delta
+            key("Escape")
+            # Switch off through Control Center. Previously staged windows need real positions.
+            for x,y in [(1111,15),(1101,355),(1177,160),(1130,168)]:
+                desk("click",x=x,y=y)
+                desk("wait",seconds=1,quiet=.24)
+            check(["pane 2","pane 1"])
+            snap("stage-off")
+            desk("click",x=550,y=190)
+            check(["pane 1","pane 2"])
+        elif scenario=="desktops":
+            key("F3")
+            desk("drag",x=650,y=440,to_x=730,to_y=90,seconds=.45)
+            key("Escape")
+            check([])
+            start("foot","-o","csd.preferred=server","-T","Survey","-w","510x241","sleep","90")
+            desk("wait",window="Survey",seconds=6)
+            check(["Survey"])
+            key("F3")
+            snap("outside-overview")
+            desk("drag",x=650,y=440,to_x=730,to_y=90,seconds=.45)
+            desk("wait",seconds=2,quiet=.4)
+            snap("outside-dropped")
+            assert client().get("minimized")
+            key("Escape")
+            check([])
+            key("ctrl+super+Right")
+            until=time.monotonic()+5
+            while set(order())!={"Survey","pane 1"}:
+                assert time.monotonic()<until, order()
+                time.sleep(.05)
+            assert not client().get("minimized")
+            snap("outside-returned")
         else:
             desk("drag",x=645,y=190,to_x=441,to_y=146,seconds=.35)
             start("foot","-o","csd.preferred=server","-T","Survey","-w","510x241","sleep","90")
             desk("wait",window="Survey",seconds=6)
             check(["Survey","pane 1"])
+            # Leaving for a different client used to park Native's pointer on the left Dock.
+            desk("move",x=1170,y=100)
+            time.sleep(.65)
+            rest=np.asarray(snap("dock-rest"))[50:755,:90]
+            desk("move",x=640,y=400)
+            time.sleep(.65)
+            away=np.asarray(snap("dock-away"))[50:755,:90]
+            assert np.any(rest!=away,axis=2).sum()<100
             key("F11")
             assert np.array_equal(np.asarray(snap("external-away"))[100:660,160:975],np.asarray(blank)[100:660,160:975])
             key("F11")
@@ -154,6 +210,16 @@ def run(stack, seat, scenario=None):
             key("Return")
             check(["pane 1","Survey"])
             assert not client().get("active")
+            desk("window",window="Survey")
+            check(["Survey","pane 1"])
+            key("ctrl+super+Right")
+            check([])
+            assert client().get("minimized")
+            key("ctrl+super+Left")
+            until=time.monotonic()+5
+            while set(order())!={"Survey","pane 1"}:
+                assert time.monotonic()<until, order()
+                time.sleep(.1)
             desk("window",window="Survey")
             check(["Survey","pane 1"])
             launch("Calculator")
@@ -208,6 +274,14 @@ def run(stack, seat, scenario=None):
         assert lights(image)==(x,y)
         assert image.getpixel((x+80,y))==((244,244,246) if mode.startswith("Light") else (44,44,49))
         state(active=True)
+    front.handle(b"frame PacificNativeLight buttons 1500 460;",lambda:False)
+    time.sleep(.25)
+    large=snap("standard-large")
+    assert lights(large)==(x,y)
+    assert large.getpixel((x+7,y))==(255,95,87)
+    front.handle(b"frame PacificNativeLight 460;",lambda:False)
+    time.sleep(.25)
+    assert snap("standard-reset").getpixel((x+7,y))!=large.getpixel((x+7,y))
     def compact(scale):
         def switch(mode):
             front.handle(f"frame PacificNative{mode} 460;".encode(),lambda:False)
@@ -222,20 +296,34 @@ def run(stack, seat, scenario=None):
             assert len(xx)>30,c
             points.append((round(xx.mean()/scale),round(yy.mean()/scale)))
         (a,b),second,third=points
-        assert second==(a+22,b) and third==(a+44,b),points
+        assert second==(a+28,b) and third==(a+56,b),points
+        for mode,ratio in [("GrayAcrylicColorDark buttons 526",12),("MinimalColorLight buttons 1284",24),("GrayAcrylicColorDark",23)]:
+            sample=np.asarray(switch(mode))
+            for i,c in enumerate([(255,96,89),(255,190,46),(40,201,65)]):
+                yy,xx=np.where((sample==c).all(axis=2))
+                assert abs(xx.mean()/scale-a-28*i)<1 and abs(yy.mean()/scale-b)<1
+                assert abs((xx.max()-xx.min()+1)/scale-ratio)<=2,(mode,i,scale,np.ptp(xx))
         assert mono.getpixel(((a+100)*scale,(b-10)*scale))==(213,214,215)
         assert not ((np.asarray(mono)==(255,96,89)).all(axis=2)).any()
+        custom=switch("GrayAcrylicMonochromeDark #14507F")
+        assert custom.getpixel(((a+100)*scale,(b-10)*scale))==(20,80,127)
+        for shade,level in (("Light",234),("Dark",41)):
+            neutral=switch("NeutralAcrylicMonochrome"+shade)
+            assert neutral.getpixel(((a+100)*scale,(b-10)*scale))==(level,)*3
         ocean=switch("OceanAcrylicMonochromeDark")
         left,top,right,bottom=ocean.getbbox()
         x,y=(left+right)//2,(top+bottom)//2
         for point in [(x,top+5*scale),(left+2*scale,y),(right-2*scale,y),(x,bottom-2*scale)]:
             assert ocean.getpixel(point)==(29,59,96), (point,scale)
+        outlined=switch("OceanAcrylicMonochromeDark #1D3B60 stroke #EE1177")
+        assert outlined.getpixel((left+2*scale,y))==(238,17,119)
+        assert outlined.getpixel(((a+100)*scale,(b-10)*scale))==(29,59,96)
         switch("GrayAcrylicMonochromeDarkContrast")
         hand=desk if scale==1 else high
         hand("move",x=a,y=b)
         rgb=np.asarray(snap(f"accent-hover-{scale}"))
         assert ((rgb==(255,96,89)).all(axis=2)).any()
-        hand("click",x=a+44,y=b)
+        hand("click",x=a+56,y=b)
         state(fullscreen=True)
         hand("key",keys="ctrl+super+f")
         state(fullscreen=False)
@@ -332,7 +420,7 @@ def run(stack, seat, scenario=None):
         # Exercise the actual Swift sender and seat service from the extracted package.
         data=seat/".local/share/pacific-native"
         data.mkdir(parents=True,mode=0o700)
-        (data/"Preferences.txt").write_text("dark\t0\ncontrast\t1\nclickDelay\t535\n")
+        (data/"Preferences.txt").write_text("dark\t0\ncontrast\t1\nclickDelay\t535\nframe.Standard.stroke\t#EE1177\n")
         subprocess.run(["wlr-randr","--output","HEADLESS-1","--custom-mode","1440x900","--scale","1"],
                        env=env,check=True,timeout=4)
         env.update(XDG_CURRENT_DESKTOP="PacificNative",XDG_SESSION_TYPE="wayland")
@@ -346,6 +434,7 @@ def run(stack, seat, scenario=None):
             time.sleep(.05)
         assert "PacificNativeLightContrast" in rc and "<doubleClickTime>535</doubleClickTime>" in rc
         assert "pane " in front_service.where(seat)
+        assert front.rules.with_name("themerc-override").read_bytes()==b"window.active.border.color: #EE1177\n"
         desktop=Hands(env,log)
         stack.callback(desktop.close)
         # Exercise a real PTY, including a labelled link with a percent-encoded space and a drag that must only select.
@@ -412,7 +501,7 @@ app.exec()
 
 with (output/"frames.log").open("w") as log:
     try:
-        for scenario in (("focus","stage","mixed") if "--stacking" in sys.argv else (None,)):
+        for scenario in (("focus","stage","mixed","desktops") if "--stacking" in sys.argv else (None,)):
             with ExitStack() as attempt:
                 run(attempt,Path(attempt.enter_context(tempfile.TemporaryDirectory())),scenario)
     except Exception:

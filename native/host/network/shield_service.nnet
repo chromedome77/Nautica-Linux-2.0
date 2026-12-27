@@ -1,0 +1,162 @@
+"""DNS Shield's unprivileged checks. A direct TLS answer and the system's resolver are independent."""
+import ipaddress,json,os,re,secrets,subprocess,time
+from pathlib import Path
+from urllib.parse import urlsplit
+from host.core import access
+from host.network import dns_shield as dns
+
+
+def network_nextdns(path):
+    try:
+        servers=[ipaddress.ip_address(fields[1]) for line in path.read_text().splitlines()
+                 if len(fields:=line.split())>=2 and fields[0]=="nameserver"]
+    except (OSError,ValueError):return False
+    ranges=[ipaddress.ip_network(n) for n in ("45.90.28.0/24","45.90.30.0/24","2a07:a8c0::/32","2a07:a8c1::/32")]
+    return bool(servers) and all(any(ip in net for net in ranges) for ip in servers)
+
+
+def diagnostic(identifier=""):
+    # NextDNS issues a unique hostname so an earlier lookup cannot answer the test.
+    # For a direct test, pin HTTPS to the A record returned through this profile's TLS stream.
+    def fetch(url,redirect=False):
+        name=urlsplit(url).hostname
+        args=["/usr/bin/curl","-q","-fs","--noproxy","*","--max-time","6","--max-filesize","8192"]
+        if identifier:
+            rr=dns.query("next",identifier,name)
+            if len(rr)<16 or rr[:6]!=b"\xc0\x0c\x00\x01\x00\x01" or rr[10:12]!=b"\x00\x04":raise OSError
+            ip=ipaddress.IPv4Address(rr[12:16])
+            if not ip.is_global:raise OSError
+            args+=["--resolve",f"{name}:443:{ip}"]
+        if redirect:args+=["-o","/dev/null","-w","%{redirect_url}"]
+        return subprocess.check_output([*args,url],stdin=subprocess.DEVNULL,timeout=8,env=dns.ENV)
+
+    url=fetch("https://test.nextdns.io/",True).decode("ascii")
+    if not re.fullmatch(r"https://[a-zA-Z0-9-]{1,63}\.test\.nextdns\.io/[^\s]{0,512}",url):raise ValueError
+    reply=json.loads(fetch(url))
+    if not isinstance(reply,dict):raise ValueError
+    protocol=reply.get("protocol")
+    if protocol not in ("DOT","UDP","TCP","DOQ","DOH","DOH3"):protocol="unknown"
+    profile=reply.get("profile")
+    return protocol,profile if reply.get("status")=="ok" and isinstance(profile,str) else ""
+
+
+def check(installation,provider,identifier):
+    saved=installation.profile()==(provider,identifier)
+    start=time.monotonic()
+    try:dns.probe(provider,identifier)
+    except (OSError,subprocess.SubprocessError):
+        return "error","No encrypted response","Check your network and TCP port 853."
+    direct=f"Direct test passed · DNS over TLS · {round((time.monotonic()-start)*1000)} ms"
+    if provider=="next":
+        try:
+            transport,target=diagnostic(identifier)
+            if transport!="DOT" or not target:
+                return "error","NextDNS did not confirm this profile","Check the configuration ID."
+            protocol,active=diagnostic()
+        except (ValueError,OSError,subprocess.SubprocessError):
+            return "warning",direct,"NextDNS could not verify the system profile."
+        if not active:return "warning",direct,"System DNS · No active NextDNS profile detected"
+        if target!=active:return "warning",direct,f"System DNS · {protocol} · Different NextDNS profile"
+        if protocol!="DOT":return "warning",direct,f"System DNS · {protocol} · Same profile, no DNS over TLS"
+        if not saved:return "direct",direct,"Network uses this NextDNS profile over TLS outside DNS Shield."
+    if not saved:return "direct",direct,"Apply to use this provider for system DNS."
+    try:
+        if os.readlink(installation.resolv)!=dns.STUB:raise OSError
+        dns.verify(provider,identifier)
+        if installation.profile()!=(provider,identifier):raise OSError
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return "warning",direct,"System resolver unverified. Check your network and retry."
+    title="NextDNS profile verified" if provider=="next" else "Control D verified"
+    return "verified",title,"System DNS · DNS over TLS · Fresh lookup passed"
+
+
+def apply(provider,identifier,previous):
+    if not access.admin() or not dns.HELPER.is_file():
+        return "error","Administrator access required","Use an administrator account on the installed desktop."
+    why="Restore previous DNS settings" if provider=="off" else "Enable DNS over TLS for all users and save the previous settings"
+    result=subprocess.run(["/usr/bin/pacific-admin","--why",why,str(dns.HELPER),provider,identifier,previous],
+        stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=230)
+    if result.returncode==0:return None
+    if result.returncode==126:return "cancelled","Approval cancelled","DNS settings were left unchanged."
+    if result.returncode==125 and b"No desktop is open" in result.stderr:
+        return "login","Pacific Admin can’t reach this desktop","Sign out and back in, then try again."
+    if result.returncode in (125,127):
+        return "error","Pacific Admin unavailable","Check the installation and administrator permissions."
+    return "error","DNS change failed","Test the profile and check the system resolver."
+
+
+class Controller:
+    def __init__(self):
+        self.token=""
+        self.selected=("off","")
+        self.installation=dns.Installation()
+        self.draft=Path.home()/".local/state/pacific-native/nextdns-draft"
+
+    def pending(self):
+        try:
+            name=dns.regular(self.draft).decode("ascii")
+            dns.endpoint("next",name)
+            return name
+        except (ValueError,OSError):return ""
+
+    def request(self,packet,stopped):
+        token,verb,provider,identifier=packet.decode("ascii").split("\t")
+        if not self.token or token!=self.token or stopped():raise ValueError
+        self.token=""
+        if verb=="discard" and (provider,identifier)==("off",""):
+            self.draft.unlink(missing_ok=True)
+            return "","",""
+        if verb not in ("apply","probe"):raise ValueError
+        if provider=="off":
+            if identifier:raise ValueError
+            if verb=="probe":
+                if self.selected!=("off","") or self.installation.current()!="off":raise ValueError
+                try:protocol,active=diagnostic()
+                except (OSError,ValueError,subprocess.SubprocessError):
+                    return "warning","Network DNS unverified","NextDNS could not confirm the active resolver."
+                if not active:return "warning","Network DNS","No active NextDNS profile detected."
+                return "network","NextDNS is working on this network",f"System DNS · {protocol} · Network profile"
+        else:
+            if not identifier and verb=="probe" and provider==self.selected[0]:identifier=self.selected[1]
+            dns.endpoint(provider,identifier)
+        if self.installation.profile()!=self.selected:
+            return "error","DNS settings changed","Review the current provider and try again."
+        if verb=="apply":
+            error=apply(provider,identifier,self.selected[0])
+            if error:
+                if error[0]=="login" and provider=="next" and self.selected[0]=="off":
+                    try:
+                        self.draft.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+                        dns.atomic(self.draft,identifier.encode(),0o600)
+                    except OSError:pass
+                return error
+            if self.installation.profile()!=(provider,identifier):
+                return "error","DNS change unconfirmed","Review the current settings."
+            self.draft.unlink(missing_ok=True)
+            if provider=="off":return "restored","Previous DNS settings restored","DNS Shield is off."
+        result=check(self.installation,provider,identifier)
+        if result[0]=="verified" and self.installation.profile()!=(provider,identifier):
+            return "warning","DNS settings changed","Test the current provider again."
+        return result
+
+    def handle(self,packet,stopped=lambda:False):
+        result=("","","")
+        draft=network=""
+        if os.getenv("PACIFIC_TEST")=="1":
+            self.selected=("off","")
+            if packet!=b"refresh":result=("test","Test desktop. No DNS changes.","")
+        else:
+            try:
+                if packet!=b"refresh":result=self.request(packet,stopped)
+            except (OSError,subprocess.SubprocessError):result=("error","DNS request unconfirmed","Refresh to check the current settings.")
+            except ValueError:result=("error","Invalid request","Check your profile ID and try again.")
+            try:self.selected=self.installation.profile()
+            except (OSError,ValueError):
+                self.selected=("unknown","")
+                result=("error","Can’t read DNS Shield settings","Check the resolver configuration.")
+            if self.selected[0]=="off":
+                draft=self.pending()
+                if network_nextdns(self.installation.resolv):network="next"
+
+        self.token=secrets.token_hex(12)
+        return "\t".join(("shield",self.token,self.selected[0],*result,draft,network))+"\n"

@@ -9,8 +9,9 @@ from unittest import TestCase, mock
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import front_service as f
-import session
+import naut
+from host.desktop import front_service as f
+from host.desktop import session
 
 
 class Service(TestCase):
@@ -106,6 +107,54 @@ class Service(TestCase):
         c.handle(b"panes 1 2;panes 1440 900 0 1 1|2,x;", lambda: False)
         with self.assertRaises(BlockingIOError):
             os.read(fd, 4096)
+
+    def test_retry_only_the_latest_layout(self):
+        session.seat_settings(self.run)
+        c = self.service()
+        os.mkfifo(c.layers)
+        fd = os.open(c.layers, os.O_RDWR|os.O_NONBLOCK)
+        self.addCleanup(os.close, fd)
+        with self.assertRaises(BlockingIOError):
+            while True:
+                os.write(fd, b"x"*4096)
+        for size in (800, 900):
+            c.handle(b"panes 1440 %d 0 1 1;" % size, lambda: False)
+        self.assertIsNotNone(c.timeout())
+        with self.assertRaises(BlockingIOError):
+            while os.read(fd, 4096):
+                pass
+        c.handle(b"panes invalid;timeout", lambda: False)
+        self.assertEqual(os.read(fd, 4096), b"1440 900 0 1 1\n")
+        self.assertIsNone(c.timeout())
+        c.handle(b"timeout", lambda: False)
+        with self.assertRaises(BlockingIOError):
+            os.read(fd, 4096)
+
+    def test_late_layout_reader_and_shutdown(self):
+        session.seat_settings(self.run)
+        c = self.service()
+        layout = b"panes 1440 900 0 1 1"
+        c.handle(layout, lambda: False)
+        self.assertIsNone(c.timeout())
+        c.layers.write_bytes(b"file")
+        c.handle(layout, lambda: False)
+        self.assertEqual(c.layers.read_bytes(), b"file")
+        self.assertIsNone(c.timeout())
+        c.layers.unlink()
+        os.mkfifo(c.layers)
+        c.handle(layout+b";stoprecord", lambda: False)
+        self.assertIsNotNone(c.timeout())
+        fd = os.open(c.layers, os.O_RDONLY|os.O_NONBLOCK)
+        try:
+            c.handle(b"timeout", lambda: False)
+            self.assertEqual(os.read(fd, 4096), b"1440 900 0 1 1\n")
+            self.assertIsNone(c.timeout())
+        finally:
+            os.close(fd)
+        c.handle(layout, lambda: False)
+        self.assertIsNotNone(c.timeout())
+        c.close()
+        self.assertIsNone(c.timeout())
 
     def test_without_the_helper_the_key_still_works(self):
         session.seat_settings(self.run)
@@ -234,7 +283,7 @@ class Outside(TestCase):
         self.assertEqual(self.rows()[-1][2], "glxgears")
 
     def test_a_windows_program_has_the_name_of_its_app(self):
-        import windows_service as w
+        from host.apps import windows_service as w
         home = self.place/"home"
         shelf = w.Shelf(home)
         shelf.open()

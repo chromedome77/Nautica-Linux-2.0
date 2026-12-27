@@ -1,0 +1,33 @@
+@main struct SearchTests {
+    static func main() {
+        var rows=[[String]]()
+        while let line=readLine() {rows.append(line.split(separator:"\t").map(String.init))}
+        let search=SettingsSearch(rows)
+        for row in rows where row.count>=3 {
+            precondition(search.matches(row[1]).first?.row==row,row[1])
+        }
+        for (term,id) in [("pacman","update"),("paused updates","update"),("uninstall","apps"),("WiFi","wifi"),(" WI-FI password ","wifi"),("Date and Time","datetime"),
+                          ("dark MODE","appearance"),("neutral frame","appearance"),("stroke","appearance"),("acrylic transparency","appearance"),("gradient logo","logo"),("size dock","dock"),("default browser","defaults"),
+                          ("solid colors","wallpaper"),("background","wallpaper"),("system report","about"),("nextdns","vpn"),("control d","vpn"),("gmail","email"),("logo","logo"),("firewall","firewall")] {
+            precondition(search.matches(term).first?.row[0]==id,term)
+        }
+        let sidebar=SettingsNavigation.sidebar(rows).map{$0[0]}
+        let nested=SettingsNavigation.general.flatMap{$0}.filter{$0 != "report"}
+        precondition(nested.contains("screenshots") && Set(nested).count==nested.count)
+        for id in nested {
+            precondition(rows.contains{$0.first==id} && !sidebar.contains(id) && SettingsNavigation.parent(id)=="general",id)
+        }
+        precondition(sidebar.last != "-" && sidebar.first != "-" && !zip(sidebar,sidebar.dropFirst()).contains{$0=="-" && $1=="-"})
+        for id in ["general","keyboard","dock","notifications","wallpaper"] {precondition(sidebar.contains(id))}
+        for term in ["print screen","screen capture","remember last selection","screenshot timer","screenshots clipboard"] {
+            precondition(search.matches(term).first?.row[0]=="screenshots",term)
+        }
+        for (id,root) in [("games","general"),("windows","general"),("defaults","general"),("shortcuts","keyboard"),("email","users"),("logo","menubar"),("docktheme","dock")] {
+            precondition(!sidebar.contains(id) && SettingsNavigation.root(id)==root && sidebar.contains(root))
+        }
+        let mic=search.matches("microphone")
+        precondition(mic.map{$0.row[0]}==["sound","privacy"] && mic[1].detail=="Microphone permissions")
+        for term in ["","  ","---","no such setting"] {precondition(search.matches(term).isEmpty)}
+        print("Passed settings titles, nested pages, related terms, ranking and empty results.")
+    }
+}

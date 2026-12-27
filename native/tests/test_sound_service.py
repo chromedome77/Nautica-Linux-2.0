@@ -7,8 +7,9 @@ from unittest import mock
 import wave
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import sound_service as s
-import sounds
+import naut
+from host.media import sound_service as s
+from generators import sounds
 
 
 class Playing:
@@ -54,7 +55,7 @@ class Sound(unittest.TestCase):
             self.assertIs(s.Controller().player, s.note)
 
     def test_names_agree(self):
-        swift = (Path(s.__file__).parent/"Kit/Sounds.swift").read_text()
+        swift = next((Path(__file__).resolve().parents[1]/"Kit").rglob("Sounds.swift")).read_text()
         names = {n for line in re.findall(r"^    case ([a-z,]+)$", swift, re.M) for n in line.split(",")}
         self.assertEqual(names, s.NAMES)
         self.assertEqual(set(sounds.SOUNDS), s.NAMES)

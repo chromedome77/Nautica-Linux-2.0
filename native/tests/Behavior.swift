@@ -173,8 +173,36 @@ for items in [FolderToolbar.standard,FolderToolbar.available] {
     precondition(edge==sheet.tray.right)
 }
 let stack=DownloadLayout(mode:.grid,items:5,anchorX:753,dockTop:645,screen:screen)
-precondition(stack.bounds==Box(502,393,334,237) && stack.tipX==753 && stack.tipY==640)
-precondition(stack.cell(0).cx==567 && stack.cell(5).cx==771 && stack.cell(5).y==522)
+precondition(stack.bounds==Box(442,342,394,288) && stack.tipX==753 && stack.tipY==640)
+precondition(stack.cell(0).cx==517 && stack.cell(4).cx==639 && stack.cell(4).y==493)
+// A new document, another app and a return from Stage Manager share the same placement.
+do {
+    for work in [Box(66,30,1214,770),Box(0,30,1920,984),Box(66,30,894,610)] {
+        for ids in [["textedit","textedit","files"],["math","files"],["files","files"],["terminal","terminal"]] {
+            var open=[Box]()
+            for id in ids {
+                let usual=DesktopLayout.window(id,in:work)
+                let minimum=id=="terminal" || id=="math" ? (usual.w,usual.h):DesktopLayout.least(id)
+                let b=DesktopLayout.opening(usual,in:work,among:open,minimum:minimum)
+                if open.isEmpty {
+                    precondition(b.cx==usual.cx && b.cy==usual.cy)
+                    if usual.w<work.w {precondition(b==usual)}
+                }
+                precondition(!open.contains(b) && b.intersection(work)==b)
+                precondition(b.w>=min(usual.w,minimum.0) && b.h>=min(usual.h,minimum.1))
+                open.append(b)
+            }
+            for b in open {
+                // Any one can be clicked, regardless of the order of the windows.
+                precondition((b.x+32..<b.right-32).contains{x in
+                    !open.contains{$0 != b && $0.inset(-DesktopLayout.gripOutside).has(x,b.y+16)}
+                })
+            }
+        }
+    }
+    let tiny=Box(8,30,300,180)
+    precondition(DesktopLayout.opening(tiny,in:tiny,among:[tiny],minimum:(454,320))==tiny)
+}
 // Every border resizes. Left and top move the frame. Nothing gets smaller than the app allows or leaves the work area.
 do {
     let work=Box(0,30,1440,800),start=Box(300,200,800,500)
@@ -205,6 +233,10 @@ for size in [(800,500),(1024,600),(1280,720),(1920,1080),(3840,2160)] {
                 for items in [0,1,5,21,500] {
                     let panel=DownloadLayout(mode:mode,items:items,anchorX:x,dockTop:work.bottom,screen:output)
                     precondition(panel.bounds.intersection(work)==panel.bounds)
+                    if mode == .grid {
+                        precondition(panel.count<=20 && panel.columns<=5 && panel.cell(0).y>=panel.bounds.y+44)
+                        precondition(panel.cell(panel.count-1).bottom<=panel.bounds.bottom-32)
+                    }
                     for i in 0..<panel.count {
                         let r=panel.cell(i)
                         precondition(r.intersection(work)==r)
@@ -220,6 +252,15 @@ for sidebar in [148,176,258] {
         let detail=FinderLayout(window,sidebar:sidebar).inspector(360)
         let layout=FinderLayout(Box(0,0,width-detail,380),sidebar:sidebar)
         precondition(detail>=160 && layout.body.w>=280 && layout.nameCell(0,columns:false).w>=114)
+        // The divider of the column view follows the pointer and never squeezes a column away.
+        let usual=FinderLayout(window,sidebar:sidebar),body=usual.body,least=min(160,body.w/3)
+        precondition(usual.detail.w==min(260,body.w/3))
+        for wish in [-50,0,200,300,500,5000] {
+            let l=FinderLayout(window,sidebar:sidebar,lastColumn:wish)
+            precondition(l.detail.right==body.right && l.detail.w>=least && l.detail.x-l.parents.right>=least)
+            precondition(l.nameCell(0,columns:true).right+2==l.detail.x && l.detailWidth(l.detail.w)==l.detail.w)
+            if (least...(body.w-l.parents.w-least)).contains(wish) {precondition(l.detail.w==wish)}
+        }
     }
 }
 print("Passed \(checks) gallery zoom checks, server and toolbar bounds, Dock stacks and resize checks.")
@@ -255,6 +296,11 @@ precondition(wireless.known.map{$0.id}==["b","a"] && wireless.saved.count==3)
 precondition(wireless.nearby.map{$0.id}==["new"] && wireless.signal(wireless.wifi!)?.arcs==1)
 precondition(wireless.wifi!.wifiDetails.map{$0.1}==["192.0.2.24","36","5 GHz","WPA3","866.7 Mb/s"])
 precondition(wireless.known[1].wifiDetails.isEmpty)
+let radioLabel=WifiLabel("🌊 (5 GHz)")
+precondition(radioLabel.name=="🌊" && radioLabel.suffix=="5 GHz")
+precondition(radioLabel.status(wireless.wifi!)=="Connected  ·  WPA3")
+precondition(WifiLabel("Studio (2.4 GHz)").status(wireless.wifi!).contains("5 GHz"))
+for raw in [" (5 GHz)","Studio (Guest)","5 GHz","Home (6 GHz) 2"] {precondition(WifiLabel(raw).name==raw)}
 var ipv6Only=NetworkService("v6","IPv6","Wi-Fi")
 ipv6Only.values=["active6":"2001:db8::1/64","state":"Connected","speed":"0"]
 precondition(ipv6Only.wifiDetails.map{$0.1}==["2001:db8::1"])
@@ -288,11 +334,30 @@ for work in [Box(0,30,720,337),Box(0,30,720,390),Box(12,45,850,495),Box(0,30,128
     precondition(panel.row(4).bottom<panel.more.y && panel.more.cy==panel.report.cy)
     precondition(panel.more.right<panel.report.x && panel.report.right<panel.bounds.right)
     precondition(panel.report.bottom+10<panel.footerY && panel.footerY+8<panel.bounds.bottom)
-    let report=ReportLayout(DesktopLayout.window("report",in:work))
-    precondition(report.header.bottom==report.content.y && report.content.bottom==report.footer.y)
+    let frame=DesktopLayout.window("report",in:work)
+    for compact in [true,false] {
+        let panel=compact ? DiminutiveTitleBar.content(frame):frame
+        let report=ReportLayout(panel,compact:compact)
+        let first=report.node(0,offset:0)
+        if compact {precondition(first.cy==report.header.cy && first.y>panel.y)}
+        else {precondition(first.y>DesktopLayout.lightTarget(DesktopLayout.light(frame,"report",0)).bottom)}
+        precondition(report.tree.bottom==panel.bottom-9 && report.tree.right<report.header.x)
+        precondition(report.node(1,offset:ReportLayout.rowHeight)==first)
+        precondition(report.header.bottom==report.content.y && report.content.bottom==report.footer.y)
+    }
     let settings=SettingsLayout(work)
     let search=settings.categorySearch
     precondition(search.x-work.x==9 && search.w==205 && search.right==settings.list.right-9 && search.bottom<settings.list.y)
+    for compact in [true,false] {
+        let layout=SettingsLayout(work,compact:compact)
+        let field=layout.categorySearch,results=layout.results
+        precondition(field.y>=work.y+(compact ? 52:0)+8 && field.bottom+8==layout.account.y)
+        precondition(layout.account.bottom<layout.row(0).y && field.x==results.bounds.x && field.w==results.bounds.w)
+        precondition(results.bounds.y>layout.list.y && results.bounds.bottom<work.bottom)
+        let end=layout.revealResult(33,offset:0)
+        precondition(end==results.overflow(34) && layout.revealResult(0,offset:end)==0)
+        precondition(results.cell(33,scroll:end).bottom==results.bounds.bottom)
+    }
     let group=SettingsGroup(settings.content,7,pitch:41)
     for n in 1..<7 {
         precondition(group.row(n-1).bottom==group.row(n).y && group.separator(n).w==group.box.w-26)
@@ -308,10 +373,11 @@ precondition(MachineInfo([reportHead,["volume","1000","400","800"]])==nil)
 print("Passed the wider search field, grouped rows, compact About, System Report and display modes.")
 
 let gridReference=DownloadLayout(mode:.grid,items:5,anchorX:832,dockTop:702,screen:Box(0,0,1280,720))
-precondition(gridReference.bounds.w==334 && gridReference.bounds.h==237)
+precondition(gridReference.bounds.w==394 && gridReference.bounds.h==288)
 let fanReference=DownloadLayout(mode:.fan,items:12,anchorX:360,dockTop:890,screen:Box(0,0,900,900))
 precondition(fanReference.count==12 && fanReference.cell(11).x-fanReference.cell(0).x==98)
-let notice=NotificationLayout(Box(0,0,586,840))
+let notice=NotificationLayout(Box(0,0,586,840),showsHeader:false)
+precondition(notice.group.y==0 && notice.header.h==0)
 precondition(notice.screen.w==248 && notice.screen.h==155 && notice.row(4).bottom<=notice.group.bottom)
 for corner in ["top left","top right","bottom left","bottom right"] {
     precondition(notice.sample(corner,size:"regular").intersection(notice.screen)==notice.sample(corner,size:"regular"))
@@ -469,6 +535,13 @@ let desktopMenuLayout=MenuLayout(screen:menuScreen,x:171,y:201,width:206,
     heights:[22,22,22,11,22,22,11,22,22,22,11,22,11,22,22])
 precondition(desktopMenuLayout.frame==Box(171,201,206,296))
 precondition(desktopMenuLayout.rows[0]==Box(177,206,194,22))
+let paletteMenu=MenuLayout(screen:menuScreen,x:100,y:100,width:253,heights:[38,38,38,38,38,38,11,22],swatches:6)
+precondition(paletteMenu.frame.h==81 && paletteMenu.rows[6].y==143 && paletteMenu.rows[7].y==154)
+precondition(paletteMenu.rows[0].x==106 && paletteMenu.rows[5].right==347)
+for i in 1...5 {
+    let cell=paletteMenu.rows[i],before=paletteMenu.rows[i-1]
+    precondition(cell.y==105 && before.right==cell.x && !before.has(cell.x,cell.cy) && cell.has(cell.x,cell.cy))
+}
 let finderMenuLayout=MenuLayout(screen:menuScreen,x:1279,y:710,width:201,
     heights:[22,11,22,22,11,22,22,11,22,22,22,11,22])
 precondition(finderMenuLayout.frame==Box(1075,464,201,252))
@@ -497,6 +570,73 @@ precondition(Favorites.slot(y:110,rows:sideRows,into:false)==0 && Favorites.slot
 precondition(DockIcons.slot(x:5,centers:[20,80,140],fixed:1)==1 && DockIcons.slot(x:90,centers:[20,80,140])==2 && DockIcons.slot(x:900,centers:[20,80])==2)
 precondition(DockIcons.placed(["a","b","c"],"c",at:1)==["a","c","b"] && DockIcons.placed(["a","b"],"b",at:nil)==["a"] && DockIcons.placed(["a"],"z",at:9)==["a","z"])
 precondition(DockIcons.bounce(0.31,open:true)==1 && DockIcons.bounce(0.7,open:true)==nil && DockIcons.bounce(0.7,open:false) != nil && DockIcons.bounce(12,open:false)==nil)
+do {
+    var zoom=DockZoom()
+    func hover(_ along:Int,_ depth:Int=30,_ dt:Double=0.2) {
+        zoom.update(axis:along,depth:depth,plate:67,size:52,divider:7,count:10,limit:32,dt:dt)
+    }
+    let text=5*54+27,browser=text+54
+    hover(browser)
+    precondition(zoom.item==6 && zoom.extra==32)
+    hover(browser,84)
+    precondition(zoom.item==6 && zoom.extra==32)
+    hover(text,84,0.02)
+    precondition(zoom.item==6 && zoom.extra>0 && zoom.extra<32)
+    hover(text,84)
+    precondition(zoom.item==nil && zoom.extra==0)
+    hover(text)
+    precondition(zoom.item==5 && zoom.extra==32)
+    precondition(zoom.growth(4)==zoom.growth(6) && zoom.growth(4)>0 && zoom.growth(4)<zoom.extra)
+    hover(6*54)
+    precondition(zoom.growth(5)==zoom.growth(6) && zoom.extra>=28 && zoom.offset(6)==0)
+    hover(7*54+6)
+    precondition(zoom.item==nil && zoom.extra>=28 && zoom.growth(7)==0 && zoom.offset(7)==zoom.offset(8))
+    for axis in [-1,9*54+12] {
+        hover(axis)
+        precondition(zoom.extra==0)
+    }
+    hover(7*54+12+27)
+    precondition(zoom.item==8 && zoom.extra==32)
+    hover(text,-1)
+    precondition(zoom.item==nil && zoom.extra==0)
+}
+// Sweep the resting slots in both directions. The pointer must never have to chase a moving hit area.
+do {
+    for (size,limit,room) in [(32,11,80),(52,32,80),(96,60,12),(33,20,4)] {
+        let step=size+Metric.dockGap,divider=5,count=9,span=(count-1)*step+Metric.dockDivider
+        func edge(_ i:Int)->Int {min(divider,i)*step+(i>divider ? Metric.dockDivider+(i-divider-1)*step:0)}
+        var zoom=DockZoom(),previous=[Int]()
+        for x in Array(0..<span)+Array((0..<span).reversed()) {
+            let more=zoom.update(axis:x,depth:15,plate:70,size:size,divider:divider,count:count,limit:limit,dt:0.2,room:room)
+            precondition(!more && zoom.extra>0 && zoom.extra<=limit)
+            precondition(zoom.offset(0) >= -room && zoom.offset(count)<=room)
+            let sizes=(0..<count).map{zoom.growth($0)}
+            for i in 0..<count {
+                if !previous.isEmpty {precondition(abs(sizes[i]-previous[i])<=1)}
+                let left=edge(i)+zoom.offset(i),right=edge(i+1)+zoom.offset(i+1)
+                precondition(i==divider ? right-left==Metric.dockDivider:right-left>=size+sizes[i]+1)
+                if x>=edge(i) && x<edge(i+1) {precondition(x>=left && x<right)}
+            }
+            previous=sizes
+        }
+    }
+    for hz in [60,120] {
+        var zoom=DockZoom()
+        func frame(_ inside:Bool)->Bool {
+            zoom.update(axis:135,depth:inside ? 30:-1,plate:67,size:52,divider:5,count:9,limit:32,dt:1/Double(hz))
+        }
+        var previous=0
+        for inside in [true,false] {
+            for _ in 0..<hz/4 {
+                _=frame(inside)
+                let change=zoom.extra-previous
+                precondition(abs(change)<=6 && (inside ? change>=0:change<=0))
+                previous=zoom.extra
+            }
+            precondition(!frame(inside) && zoom.extra==(inside ? 32:0))
+        }
+    }
+}
 let overDock=MenuLayout.overDock(center:640,top:640,width:200,heights:[22,11,22])
 let dockMenuFrame=MenuLayout(screen:menuScreen,x:overDock.x,y:overDock.y,width:200,heights:[22,11,22]).frame
 precondition(dockMenuFrame.cx==640 && dockMenuFrame.bottom==634)
@@ -587,6 +727,8 @@ precondition(storage.tracks()==["Track.wav"] && storage.load("Music/Track.wav")=
 print("Audio track listing and text isolation passed.")
 
 var note=StickyNote(id:"1a",now:1000)
+precondition(note.translucent)
+note.translucent=false
 note.text="Héllo 👩‍💻\n-\tMilk";note.styles=Array(repeating:0,count:note.text.count)
 for i in 0..<5 {note.styles[i]=9}
 note.color = .pink;note.frame=Box(-40,50,300,120);note.floating=true;note.size=16
@@ -868,6 +1010,82 @@ for area in [Box(34,64,1212,540),Box(34,64,650,250),Box(34,64,3772,1960)] {
     }
 }
 print("Hot corners and the window overview passed.")
+do {
+    let keys=["coast","light","dark","sky","stars","moon","dunes","sun"]
+    var papers=DesktopWallpapers(keys:keys,count:2,inherited:1,saved:["paper":"dark"])
+    precondition(papers[1]==2 && papers[2]==0)
+    let before=papers.saved
+    papers.choose(3,on:2)
+    precondition(papers.saved==before && papers.nextLoad(on:2,displaying:0)==3)
+    papers.choose(4,on:2)
+    papers.decoded(3,success:true)
+    precondition(papers[2]==4 && papers.nextLoad(on:1,displaying:0)==2)
+    precondition(papers.nextLoad(on:1,displaying:2)==4)
+    papers.decoded(4,success:true)
+    precondition(papers[1]==2 && papers[2]==4 && papers.saved["paper"]=="dark")
+    papers.choose(1,on:1);papers.decoded(1,success:false)
+    precondition(papers[1]==2 && papers.nextLoad(on:1,displaying:2)==nil)
+    let reordered=DesktopWallpapers(keys:keys.reversed(),saved:papers.saved)
+    precondition(reordered[1]==5 && reordered[2]==3)
+    let missing=DesktopWallpapers(keys:["coast","dark"],saved:papers.saved)
+    precondition(missing[1]==1 && missing[2]==0)
+    papers.add()
+    precondition(papers[3]==0)
+    papers.choose(6,on:3);papers.remove(1);papers.decoded(6,success:true)
+    precondition(papers.count==2 && papers[1]==4 && papers[2]==6)
+    papers.remove(2);papers.remove(1);precondition(papers.count==1)
+    papers.add();precondition(papers[2]==0)
+    var all=DesktopWallpapers(keys:keys,count:1)
+    for _ in 1...10 {all.add()}
+    precondition(all.count==8 && Set((1...8).map{all[$0]}).count==8)
+    let empty=DesktopWallpapers(keys:[],count:0)
+    precondition(empty.count==1 && empty.saved.isEmpty && empty.nextLoad(on:1,displaying:-1)==nil)
+    for screen in [Box(0,0,640,480),Box(0,0,1120,800),Box(0,0,3840,2160),Box(0,0,720,1280)] {
+        for n in 1...8 {
+            let strip=DesktopStrip(screen,count:n)
+            precondition(strip.previews.count==n && (strip.add==nil)==(n==8))
+            let area=strip.windowArea(screen.inset(34))
+            precondition(area.y>strip.band.bottom && area.bottom<=screen.bottom)
+            for (i,p) in strip.previews.enumerated() {
+                precondition(p.w>0 && p.h>0 && p.intersection(strip.band)==p)
+                precondition(strip.target(p.cx,p.cy,from:1)==(i==0 ? nil:i+1))
+                precondition(strip.target(p.right+4,p.cy,from:1)==nil)
+            }
+            if let add=strip.add {
+                precondition(strip.target(add.cx,add.cy,from:1)==n+1)
+                precondition(add.x>strip.previews.last!.right+4)
+            }
+        }
+    }
+}
+print("Desktop wallpapers, loading order and preview targets passed.")
+
+do {
+    for rgb in [0,1,0x012345,0x80abff,0xffffff] {
+        let color=SolidWallpaper(rgb:rgb)
+        precondition(SolidWallpaper(id:color.id)==color && SolidWallpaper(key:color.key)==color)
+    }
+    for invalid in ["","#12345","#1234567","123456","#FFFFFF00","#-00001","#GGGGGG"] {
+        precondition(SolidWallpaper(key:invalid)==nil)
+    }
+    for invalid in [-1,0,119,120,0xffffff,0x2000000] {precondition(SolidWallpaper(id:invalid)==nil)}
+    let color=SolidWallpaper(key:"#0a4b6c")!
+    var desktops=DesktopWallpapers(keys:["sea","land","cloud"],inherited:1)
+    desktops.choose(2,on:1)
+    desktops.choose(color.id,on:1)
+    desktops.decoded(2,success:true)
+    precondition(desktops[1]==color.id && desktops.saved["paper"]=="#0A4B6C")
+    precondition(desktops.nextLoad(on:1,displaying:color.id)==nil)
+    desktops.choose(1,on:1);desktops.decoded(1,success:false)
+    precondition(desktops[1]==color.id)
+    var restored=DesktopWallpapers(keys:["cloud","sea"],saved:desktops.saved)
+    precondition(restored[1]==color.id && restored[2]==1)
+    restored.choose(0,on:1);restored.decoded(0,success:true)
+    precondition(restored.saved["paper"]=="cloud")
+    restored.choose(color.id,on:2);restored.remove(1)
+    precondition(restored[1]==color.id)
+}
+print("Solid wallpaper identity, persistence, replacement and late decodes passed.")
 
 do {
     let head=[["state","ready",""],["say","3","Hello"]]
@@ -911,7 +1129,17 @@ do {
 // The logo breathes between full strength and a third, once in five seconds.
 precondition(abs(pulse(0)-1)<1e-9 && abs(pulse(2.5)-0.34)<1e-9 && abs(pulse(5)-1)<1e-9)
 precondition((0...500).allSatisfy{abs(pulse(Double($0)/10)-pulse(Double($0+1)/10))<0.05},"the pulse jumps")
-print("The logo pulses slowly.")
+for logo in GradientLogo.allCases {
+    precondition(logo.phase(0)==0 && logo.phase(120)==0 && logo.phase(1)>0)
+    for dark in [false,true] {
+        let (a,b,c)=logo.colors(onDark:dark)
+        for rgb in [a,b,c] {
+            let light=MenuColors.luminance(rgb)
+            precondition((dark ? (light+0.05)/0.05:1.05/(light+0.05))>=4.5)
+        }
+    }
+}
+print("The logo pulses slowly. All gradient logos loop with contrasting palettes.")
 // Screenshots: the bar's parts follow each other without overlapping, and the area and corner picture stay on the screen.
 do {
     let l=CaptureBarLayout(in:Box(0,30,1280,700),options:46,capture:48)
@@ -925,6 +1153,10 @@ do {
     precondition(terminalFilePaths([shot])=="~/.local/share/pacific-native/Screenshots/Screenshot\\ 2026-12-26\\ at\\ 3.03.38\\ PM.png ")
     precondition(terminalFilePaths(["Desktop/a'b;$(x)","Documents/é"])=="~/.local/share/pacific-native/Desktop/a\\'b\\;\\$\\(x\\) ~/.local/share/pacific-native/Documents/é ")
     precondition(terminalFilePaths(["Clipboard/Screen shot.png"])=="~/.local/share/pacific-native/Clipboard/Screen\\ shot.png ")
+    precondition(terminalFilePaths(["Clipboard/Screen shot.png"],imageRoot:"/tmp/Test Files")=="/tmp/Test\\ Files/Clipboard/Screen\\ shot.png")
+    precondition(terminalFilePaths(["Pictures/test.JPG"],imageRoot:"~/Desktop")==nil)
+    precondition(terminalFilePaths([shot],imageRoot:"/bad\nroot")==nil)
+    precondition(terminalFilePaths(["Desktop/file.txt"],imageRoot:"/tmp")=="~/.local/share/pacific-native/Desktop/file.txt ")
     for invalid in ["Desktop/../file","Screenshots/line\nbreak","Pacific-Hybrid/Desktop/a","/tmp/a","Desktop//file"] {
         precondition(terminalFilePaths([shot,invalid])==nil)
     }
@@ -1082,10 +1314,23 @@ let terminalPath="/home/test/Projects/view.png"
 let labeled=Array("Output [View a screenshot]("+terminalPath+") end")
 precondition(TerminalLink.visible(labeled,at:15)==terminalPath)
 precondition(TerminalLink.visible(labeled,at:2)==nil)
+precondition(TerminalLink.visible(Array("[Inventory](<~/Documents/Review files/Inventory.tsv>)"),at:4)=="~/Documents/Review files/Inventory.tsv")
+precondition(TerminalLink.visible(Array("[Script](<terminal:run>)"),at:3)==nil)
 precondition(TerminalLink.visible(Array(terminalPath+"."),at:2)==terminalPath)
+let webLink="https://example.invalid/Wiki_(term)?n=1&lang=en"
+for label in [webLink,"URL="+webLink,"("+webLink+").","[URL]("+webLink+")"] {
+    precondition(TerminalLink.visible(Array(label),at:14)==webLink)
+}
 precondition(TerminalLink.target("file:///home/test/a%20b.png") != nil)
 precondition(TerminalLink.target("file:///home/test/x\nquit")==nil)
 precondition(TerminalLink.target("terminal:rm")==nil && TerminalLink.target("open foo")==nil)
+precondition(OtherPlace.terminalFolder("Pacific-Hybrid/Documents/Review notes"))
+precondition(!OtherPlace.terminalFolder("Pacific-Hybrid/Applications") && !OtherPlace.terminalFolder("Pacific-Hybrid"))
+for name in ["Review.sh","Inventory.TSV"] {
+    precondition(NativeVolume.previewOnly(name) && !NativeVolume.document(name))
+}
+let folderAccess=VariantReport.items([["folder","Review","0","3","1","448"]]).first?.permissions
+precondition(folderAccess?.mine==true && folderAccess?.bits==0o700)
 print("Terminal link targets and visible labels passed.")
 
 do {
@@ -1152,8 +1397,16 @@ print("Drops from other programs get safe names.")
 do {
     let ids=TitleBarTheme.catalog.map{$0.id}
     precondition(Set(ids).count==ids.count && TitleBarTheme.resolve(nil)==nil && TitleBarTheme.resolve("../foo")==nil)
-    let gray=TitleBarTheme.resolve("GrayAcrylic")!
-    precondition(gray.acrylicColor=="Gray" && TitleBarTheme.resolve(gray.id,acrylicColor:"unknown")?.acrylicColor=="Gray")
+    let neutral=TitleBarTheme.resolve("GrayAcrylic")!
+    precondition(neutral.acrylicColor=="Neutral" && neutral.saturation==0)
+    precondition(neutral.light.fallback>neutral.dark.fallback)
+    for m in [neutral.light,neutral.dark] {
+        for rgb in [m.tint.rgb,m.fallback,m.text,m.tools,m.fill,m.symbol] {
+            precondition(rgb==(rgb & 255)*0x010101)
+        }
+    }
+    let gray=TitleBarTheme.resolve(neutral.id,acrylicColor:"Gray")!
+    precondition(gray.acrylicColor=="Gray" && gray.saturation>0)
     precondition(TitleBarTheme.resolve("Solid",acrylicColor:"Ocean")?.acrylicColor==nil)
     precondition(TitleBarTheme.resolve(nil,acrylicColor:"Rose")==nil)
     func luminance(_ color:Int)->Double {
@@ -1167,7 +1420,17 @@ do {
         let x=luminance(a)+0.05,y=luminance(b)+0.05
         return max(x,y)/min(x,y)
     }
+    for invalid in ["unknown","#abc","#GGGGGG","#1234567","112233","#+12345"] {
+        precondition(TitleBarTheme.resolve(gray.id,acrylicColor:invalid)?.acrylicColor==neutral.acrylicColor)
+    }
     for dark in [false,true] {
+        for rgb in ["#000000","#ffffff","#757575","#239bdd","#970027"] {
+            let theme=TitleBarTheme.resolve(gray.id,acrylicColor:rgb)!
+            let m=theme.material(dark:dark)
+            precondition(theme.customTint==rgb.uppercased() && m.fallback==Int(rgb.dropFirst(),radix:16))
+            precondition(ratio(m.text,m.fallback)>=4.5 && m.tools==m.text)
+            precondition(theme.frame(dark:dark,contrast:false,controls:.color)==gray.frame(dark:m.text != 0,contrast:false,controls:.color))
+        }
         let acrylics=TitleBarTheme.acrylics
         precondition(Set(acrylics.map{$0.material(dark:dark).fallback}).count==acrylics.count)
         for theme in acrylics {
@@ -1196,19 +1459,31 @@ do {
             let bar=DiminutiveTitleBar(b,threeControls:true,tools:8,actionWidth:label)
             let lights=[bar.close,bar.minimize!,bar.zoom!]
             for (i,r) in lights.enumerated() {
-                precondition(r==b.child(6+22*i,3,22,25))
+                precondition(r==b.child(6+28*i,2,28,27))
+                let mark=DiminutiveTitleBar.mark(r)
+                precondition(mark.intersection(r)==mark && mark.w==24 && mark.h==25)
+                precondition(mark.x+mark.right==r.x+r.right && mark.y+mark.bottom==2*b.y+DiminutiveTitleBar.height)
                 for scale in [1,2] {
                     let x=(r.right-b.x)*scale
                     if i<2 {precondition(x==(lights[i+1].x-b.x)*scale && !r.has(r.right,r.cy))}
                 }
             }
-            precondition(bar.title.x==b.x+77 && bar.title.w>=32 && bar.content==b.child(5,31,width-10,264))
+            precondition(bar.title.x==b.x+95 && bar.title.w>=32 && bar.content==b.child(5,31,width-10,264))
             for r in bar.tools {precondition(r.w==30 && r.h==25 && r.y==b.y+3)}
             let row=lights+[bar.title]+bar.tools.reversed()+[bar.actionHit].compactMap{$0}
             for (a,z) in zip(row,row.dropFirst()) {precondition(a.right<=z.x && z.intersection(b)==z)}
             if width>=600 && (label ?? 0)<150 {precondition(bar.tools.count==8)}
         }
     }
+    // The words in the middle of a title bar: exactly in the middle when there is room, never over the title or the tools.
+    for width in 200...1100 {
+        let b=Box(-13,25,width,300),bar=DiminutiveTitleBar(b,threeControls:true,tools:4)
+        let from=bar.title.x+90,to=bar.title.right-6
+        guard let middle=DiminutiveTitleBar.centered(b,160,21,cy:bar.title.cy,from:from,to:to) else {precondition(to-from<160);continue}
+        precondition(middle.w==160 && middle.x>=from && middle.right<=to && middle.y>b.y && middle.bottom<b.y+DiminutiveTitleBar.height)
+        if width>=620 {precondition(abs(middle.cx-b.cx)<=1)}
+    }
+    precondition(DiminutiveTitleBar.centered(Box(0,0,900,300),0,21,cy:15,from:0,to:900)==nil)
     let entries=["Search","Share","Back","Forward"]
     var order=TitleToolOrder(entries,saved:"!Share|Back|Missing|Back")
     precondition(order.visible==["Back","Search","Forward"])
@@ -1375,6 +1650,35 @@ do {
     let math=R.read(#"{"status":"math","note":"Speed is distance divided by time."}"#)!
     precondition(tutor.receive(math).hasPrefix("Speed") && !tutor.paused)
     precondition(tutor.receive(.init(.clarify,"Which axis?"))=="Which axis?")
+    func question(_ text:String,_ lesson:MathLesson,_ fields:[String]) {
+        guard let reply=tutor.studyQuestion(text),case .worksheet(let item,let values)=try! reply.study() else {fatalError(text)}
+        precondition(lesson==item && values==fields,text)
+    }
+    question("Solve 3x + 4 = 19",.line,["3","4","19"])
+    question("2(x-1)=x+7",.line,["1","-2","7"])
+    question("x² − 5x + 6 = 0",.quadratic,["1","-5","6"])
+    question("roots of (x-3)^2",.quadratic,["1","-6","9"])
+    question("What is the derivative of x^2 at x = 3?",.tangent,["x^2","3"])
+    question("integrate x^3 from 0 to 4",.integral,["x^3","0,4","80"])
+    for q in ["solve x^3=x","solve 1/x=1","explain this","Why does a ball follow a parabola?"] {
+        precondition(tutor.studyQuestion(q)==nil,q)
+    }
+    guard case .graph(let lines,_,_)=try tutor.studyQuestion("graph y=sin(x)")?.study(),lines==["y=sin(x)"],
+          case .graph(_,let plots,let view)=try R.read(#"{"status":"math","lesson":"graph","formulas":["y=x^2","y=4"],"x":[-5,7]}"#)?.study(),
+          plots.count==2,view.x==1,view.reach==6,
+          case .answer=try math.study(),case .current=try stray.study(),
+          case .current=try R(.math,"Explanation",lesson:"current").study(),
+          case .current=try R(.clarify,"Which angle?",lesson:"flight").study() else {fatalError("Study response routing")}
+    let launch=R.read(#"{"status":"math","lesson":"flight","inputs":["10","45","10"],"note":"Range is 10 m."}"#)!
+    guard case .worksheet(.flight,let fields)=try launch.study() else {fatalError("Expected projectile motion")}
+    let path=try MathLesson.flight.evaluate(fields)
+    precondition(abs(path.highlights[0].0-5)<1e-8 && abs(path.highlights[0].1-2.5)<1e-8)
+    for bad in [R(.math,"?",lesson:"other",inputs:[]),R(.math,"?",lesson:"line",inputs:["1"]),
+                R(.math,"?",lesson:"flight",inputs:["1","95","9.81"]),R(.math,"?",lesson:"line",inputs:["1","2","3\n"]),
+                R(.math,"?",formulas:["y=x","bad"]),R(.math,"?",formulas:["a=1"]),R(.math,"?",formulas:["y=x","z=x+y"]),
+                R.read(#"{"status":"math","formulas":["y=x"],"x":[2,1]}"#)!] {
+        precondition((try? bad.study())==nil)
+    }
     func run(_ item:MathLesson,_ fields:[String]?=nil)->MathLesson.Work {
         try! item.evaluate(fields ?? item.lesson.inputs.map{$0.example})
     }
@@ -1406,3 +1710,228 @@ do {
     for (item,fields) in invalid {precondition((try? item.evaluate(fields))==nil,item.rawValue)}
 }
 print("Calculator tape, math tutoring, statistics, linear and nonlinear algebra, calculus and physics passed.")
+
+do {
+    precondition(HotCorners.at(-1,-1,900,720,HotCorners.reach)==nil)
+    for set in LetterSet.allCases {
+        var draft=IconSelection(["icon.letters":set.rawValue,"icon.finder":"finder-smile"])
+        draft.copyIcon(from:.terminal,to:.finder,system:.whiteSur)
+        let restored=IconSelection(draft.preferences)
+        precondition(restored==draft && restored.face(.finder,system:.whiteSur).mark==restored.face(.terminal,system:.whiteSur).mark)
+        draft.copyIcon(from:.finder,to:.launcher,system:.whiteSur)
+        precondition(draft.overrides[.finder]==draft.overrides[.launcher])
+    }
+}
+
+do {
+    let teal=SaturationRamp(0x21b5b0)
+    precondition(teal.percent==82 && teal.rgb(at:0)==0xb5b5b5 && teal.rgb(at:100)==0x00b5af)
+    precondition(teal.rgb(at:82)==0x21b5b0 && teal.rgb(at:-1)==teal.rgb(at:0))
+    precondition(SaturationRamp(0x808080,hue:0xff0000).rgb(at:50)==0x804040)
+    precondition(SaturationRamp(0).rgb(at:100)==0 && SaturationRamp(0xffffff).percent==0)
+    precondition(SaturationRamp(0x0000ff).rgb(at:120)==0x0000ff)
+    print("Passed saturation endpoints, hue restoration, grays and clamping.")
+}
+
+do {
+    var panes=PaneIdentifiers()
+    let kept=panes.number("minimized")
+    precondition(kept==1 && panes.number("")==0)
+    for i in 1...1_000_000 {
+        let key="document-\(i)",n=panes.number(key)
+        precondition(n>1 && n<=999999 && panes.window(n)==key)
+        panes.forget(key)
+        precondition(panes.window(n)==nil)
+    }
+    precondition(panes.number("minimized")==kept && panes.window(kept)=="minimized")
+}
+print("A million document closures released pane identifiers without losing a minimized window.")
+
+do {
+    var gesture=DragGesture(300,260)
+    precondition(!gesture.update(302,256) && gesture.update(301,265) && gesture.update(300,260))
+    let work=Box(70,30,850,570)
+    var saved=DesktopWidgets("Unknown,20,30|Clock,-1,200|Weather,30,40")
+    precondition(saved.entries.count==1)
+    for widget in Widget.allCases where widget.works {
+        let box=DesktopWidgets.box(widget,-10,9000,in:work)
+        precondition(box.x>=work.x && box.bottom<=work.bottom)
+        saved.place(widget,box.x,box.y)
+        saved.place(widget,box.x+10,box.y)
+    }
+    precondition(DesktopWidgets(saved.saved).saved==saved.saved)
+    precondition(saved.entries.count==Widget.allCases.filter{$0.works}.count)
+    saved.remove(.weather);precondition(!saved.contains(.weather))
+    for dark in [true,false] {
+        let palette=Palette(dark:dark)
+        precondition(palette.pane.rgb==palette.alert.rgb && palette.alert.opacity==1)
+    }
+    precondition(NativeVolume.media("Film.webm") && NativeVolume.media("Music.M4A") && !NativeVolume.media("Not a track.txt"))
+}
+
+do {
+    for base in TitleBarTheme.catalog {
+        for color in ["Lagoon","Rose","#102030","#FEDCBA"] {
+            let colored=TitleBarTheme.styled(base.id,color:color)!
+            precondition(colored.id==base.id && colored.acrylicColor==color)
+            precondition(colored.controlScale==base.controlScale && colored.rimmed==base.rimmed)
+            precondition(colored.sigma==base.sigma && colored.preferred==base.preferred)
+            for dark in [false,true] {
+                let picked=TitleBarTheme.resolve("GrayAcrylic",acrylicColor:color)!
+                precondition(colored.material(dark:dark).fallback==picked.material(dark:dark).fallback)
+                let name=colored.frame(dark:dark,contrast:true,controls:.monochrome)
+                precondition(TitleBarTheme.variants.contains{theme in [true,false].contains{theme.frame(dark:$0,contrast:true,controls:.monochrome)==name}})
+            }
+        }
+        precondition(TitleBarTheme.styled(base.id,color:nil)!.light.fallback==base.light.fallback)
+        precondition(TitleBarTheme.styled(base.id,color:"bad")!.light.fallback==base.light.fallback)
+    }
+    precondition(TitleBarTheme.styled("Standard",color:"Iris")==nil)
+}
+do {
+    for theme in [nil]+TitleBarTheme.catalog.map(Optional.some) {
+        let prefix=FrameAppearance.prefix(theme)
+        for dark in [true,false] {
+            func style(_ values:[String:String])->FrameAppearance {
+                FrameAppearance(theme:theme,dark:dark,settings:Dictionary(uniqueKeysWithValues:values.map{(prefix+$0.key,$0.value)}))
+            }
+            let initial=style([:])
+            precondition(initial.strokeEnabled && initial.strokeColor==0xffffff && initial.shade==0)
+            precondition(initial.decoration(contrast:false,controls:.color).hasSuffix(" stroke #FFFFFF"))
+            let limits=10...(theme==nil ? 18:24)
+            let normal=theme==nil ? 12:theme?.id=="Minimal" ? 19:23
+            precondition(initial.buttonRange==limits && initial.buttonSize==normal && initial.buttonScale==1)
+            for size in limits {
+                let sized=style(["buttonSize":String(size)])
+                let name=sized.decoration(contrast:true,controls:.color)
+                precondition(sized.buttonSize==size && name.contains(" buttons ") == (size != normal))
+                let diameter=theme.map{22.8 * $0.controlScale} ?? 12
+                precondition(abs(sized.buttonScale*diameter-Float(size))<0.5)
+            }
+            for value in ["", "-1", "9", String(limits.upperBound+1), "9999999999999999999999999", "12px"] {
+                precondition(style(["buttonSize":value]).buttonSize==normal)
+            }
+            if theme==nil || theme?.id=="Solid" {precondition(initial.transparency==0)}
+            let clear=style(["acrylic":"100","stroke":"#ff9900","shade":"100"])
+            precondition(clear.blur>0 && clear.material.tint==Color(0xffffff,0) && clear.material.text==0)
+            precondition(clear.decoration(contrast:false,controls:.color).hasSuffix("Light #FFFFFF stroke #FF9900"))
+            let solid=style(["acrylic":"0","strokeEnabled":"0","shade":"-100"])
+            precondition(solid.material.tint==Color(0) && solid.material.tools==0xffffff)
+            precondition(solid.decoration(contrast:false,controls:.monochrome).hasSuffix("Dark #000000"))
+            let invalid=style(["shade":"-101","acrylic":"101","stroke":"#00000X","blur":"200"])
+            precondition(invalid.strokeColor==0xffffff && invalid.shade==0 && invalid.blur==initial.blur)
+            precondition(invalid.transparency==initial.transparency)
+            let adjusted=style(["transparency":"-7","shade":"15","blur":"8"])
+            precondition(adjusted.transparency==max(0,initial.transparency-7) && adjusted.blur==initial.blur+8)
+            let fixed=style(["acrylic":"68","transparency":"-7"])
+            precondition(fixed.transparency==68)
+            for flags in [(true,false,true),(false,true,true),(false,false,false)] {
+                precondition(fixed.material.background(contrast:flags.0,reduceTransparency:flags.1,backdrop:flags.2)==Color(fixed.material.fallback))
+            }
+        }
+    }
+}
+do {
+    let sine="z=sin(sqrt(x^2+y^2))",cap="z=min(0.1284, sin(sqrt(x^2+y^2)))"
+    var tape=MathTape()
+    tape.record("Flatten the peak","Capped",before:[sine],after:[cap])
+    precondition(tape.entries.count==2 && tape.entries[0].family==tape.entries[1].family)
+    let line=tape.entries[1].formulas[0]
+    func marked(_ change:FormulaChange,_ mark:FormulaChange.Mark)->String {
+        String(zip(change.text,change.marks).compactMap{$1==mark ? $0:nil})
+    }
+    precondition(marked(line,.value)=="0.1284" && marked(line,.notation)=="min(,)")
+    precondition(marked(FormulaChange("y=5.3e-2x",from:"y=3x"),.value)=="5.3e-2")
+    precondition(marked(FormulaChange("y = 3 x",from:"y=3x"),.value).isEmpty)
+    precondition(marked(FormulaChange("y=cos(x)",from:"y=sin(x)"),.notation)=="cos")
+    precondition(Plot.family(["y=x*x"])==Plot.family(["f(x)=4x^2+3x-6"]))
+    precondition(Plot.family(["y=x"]) != Plot.family(["y=x^2"]))
+    precondition(Plot.family(["y=sin(2x)"])==Plot.family(["y=cos(x)"]))
+    precondition(Plot.family(["y=exp(x)"]) != Plot.family(["y=ln(x)"]))
+    precondition(Plot.family(["y=sin(x)"]) != Plot.family([sine]))
+    tape.record("Switch","",before:[cap],after:["y=x^2"])
+    precondition(tape.entries[1].family != tape.entries[2].family)
+    tape.record("Move","",before:["y=x","y=2x"],after:["y=2x","y=3x"])
+    precondition(marked(tape.entries.last!.formulas[0],.value)=="" && marked(tape.entries.last!.formulas[1],.value)=="3")
+    let sources=MathTutor.Source.read(#"[{"title":"Quadratic","url":"https://example.org/curve","example":"y=x^2"},{"title":"Bad","url":"file:///bad","example":"2"},{"title":"Wrong","url":"https://x@example.invalid/","example":"3"}]"#)
+    precondition(sources.count==1)
+    for _ in 0..<64 {tape.record("Another","Step")}
+    tape.searched(1,sources:sources,status:"stale")
+    precondition(tape.entries.count==60 && tape.entries.last!.sources.isEmpty)
+}
+print("Formula factors, notation, graph families, history bounds and source links passed.")
+
+do {
+    let page=ReplyText("## Review\n- **Strong** and *gentle* with `code`\n```swift\nlet n = **2**\n```").buffer
+    precondition(page.text=="Review\n•  Strong and gentle with code\nlet n = **2**")
+    precondition(page.styles[0]==ReplyText.heading && page.styles[7]==ReplyText.bullet && page.styles[10]==1)
+    precondition(page.styles.contains(2) && page.styles.last==ReplyText.code)
+    precondition(ReplyText("unfinished **mark and `code").buffer.text=="unfinished **mark and `code")
+    let header="## Day by day\n- day: connection attempts blocked / harmless packets blocked / wrong passwords / administrator uses / program crashes / hottest processor"
+    let days=header+"\n- Mon 01 Jan: 1 / 200 / 0 / 1 / 9 / not measured\n- Tue 02 Jan: 0 / 90 / 0 / 0 / 0 / 45 °C"
+    let parsed=DailyReadings(days)!
+    precondition(parsed.days==["Mon 01 Jan","Tue 02 Jan"] && parsed.body=="## Day by day")
+    precondition(parsed.values==[[1,200,0,1,9,nil],[0,90,0,0,0,45]])
+    precondition(DailyReadings(days+"\n- partial")==nil && DailyReadings(days+"\n- Wed 03 Jan: 0 / 1 / 2 / 3 / 4 / NaN °C")==nil)
+    print("Rich replies, literal code and daily chart readings passed.")
+}
+
+do {
+    var owners=WindowOwners()
+    let web="shared-0000000000000001",browser="shared-0000000000000002",window="0000000000000003"
+    precondition(owners.owner(window,name:"Chromium")=="window-"+window)
+    owners.register(web,name:"Web",running:true)
+    owners.register(browser,name:"Chromium",running:false)
+    owners.bind(window,to:web)
+    let views=[window,window].map{owners.owner($0,name:"Chromium")}
+    precondition(Set([web]+views)==[web])
+    precondition(owners.owner("0000000000000002",name:"Web")==browser)
+    owners.bind("unknown",to:"files")
+    precondition(owners.owner("unknown",name:"Other")=="window-unknown")
+    owners.register("first",name:"Viewer",running:false)
+    owners.register("second",name:"Viewer",running:true)
+    precondition(owners.owner("legacy",name:"Viewer")=="second")
+    owners.bind("a",to:"first")
+    owners.bind("b",to:"second")
+    precondition(owners.owner("a",name:"Viewer")=="first" && owners.owner("b",name:"Viewer")=="second")
+    owners=WindowOwners()
+    owners.register(browser,name:"Chromium",running:true)
+    precondition(owners.owner(window,name:"Chromium")==browser)
+    print("Outside window ownership and launcher identity passed.")
+}
+
+do {
+    for name in ["Read me.md","a.b.MD","notes.Markdown","a.MARKDOWN"] {
+        precondition(Markdown.matches(name) && NativeVolume.document(name))
+    }
+    for name in ["draft.md.txt","md","group.md/file","site.html","a.mdx"] {precondition(!Markdown.matches(name))}
+    precondition(DefaultApp.endings("text")==["txt","md","markdown"])
+    let source="# Title\r\nfirst\r\nsecond\r\n\r\n| Name | Value |\n|:---|---:|\n| a | `p|q` |\n\n~~~swift\n# raw\n  **a**\n~~~\n- [x] ok\n2. next\n> text\n\n***"
+    precondition(Markdown.parse(source)==[.heading(1,"Title"),.paragraph("first second"),.table([["Name","Value"],["a","`p|q`"]]),.code("# raw\n  **a**"),.item("☑",0,"ok"),.item("2.",0,"next"),.quote("text"),.rule])
+    precondition(Markdown.parse("Title\n===\n\n```\n*raw*")==[.heading(1,"Title"),.code("*raw*")])
+    let runs=Markdown.inline("**Bold** *italic* [label](path) `**literal**` \\*raw\\* file_name_here")
+    precondition(runs.map(\.text).joined()=="Bold italic label **literal** *raw* file_name_here")
+    precondition(runs[0].bold && runs[2].italic && runs[4].link && runs[6].code)
+    print("Markdown extensions, paragraphs, headings, tables, lists, quotes, fences and inline styles passed.")
+}
+
+do {
+    let source="<p>é &amp; <b>🌊</b></p>"
+    let buffer=TextBuffer(source)
+    let raw=#"[{"text":"é & ","boxes":[3,4,0,0,11,20,4,5,11,0,4,20,5,10,15,0,12,20,10,11,27,0,4,20],"marks":0,"points":16},{"text":"🌊","boxes":[14,15,31,0,22,20],"marks":1,"points":16}]"#
+    let runs=try! JSONDecoder().decode([WebText.Run].self,from:Data(raw.utf8))
+    let web=WebText(runs,in:buffer)
+    web.point(19,8,word:true)
+    precondition(web.selected=="&" && web.highlights==[Box(15,0,12,20)])
+    web.point(54,5);web.point(1,9,extend:true)
+    precondition(web.selected=="é & 🌊" && web.points==16 && web.marks==0)
+    precondition(web.style("font-weight:bold"))
+    precondition(buffer.text=="<p><span data-textedit style=\"font-weight:bold\">é &amp; </span><b><span data-textedit style=\"font-weight:bold\">🌊</span></b></p>")
+    precondition(!web.current && !web.style("font-style:italic"))
+    buffer.undo();precondition(buffer.text==source && !buffer.canUndo)
+    let full=TextBuffer(source+String(repeating:"x",count:NativeVolume.limit-source.utf8.count))
+    let overflow=WebText(runs,in:full)
+    overflow.move(1,extend:true)
+    precondition(!overflow.style("font-size:24px") && full.revision==0 && full.selection.isEmpty)
+    print("Web View selection, entity boundaries, atomic formatting, undo and stale map rejection passed.")
+}

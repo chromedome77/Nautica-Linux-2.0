@@ -12,8 +12,9 @@ import time
 import unittest
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
-import pax_box
-import pax_service as service
+import naut
+from host.extensions import pax_box
+from host.extensions import pax_service as service
 from pax_samples import make
 
 

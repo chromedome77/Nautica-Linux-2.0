@@ -1,0 +1,293 @@
+"""Run only inside the document sandbox. A single input and no desktop, profile or network."""
+import io,json,math,os,subprocess,sys
+from pathlib import Path
+
+
+# Only this fixed measurement runs in an isolated world. Page scripting stays off.
+MEASURE=r"""(bottom => {
+    const walk = document.createTreeWalker(document, NodeFilter.SHOW_TEXT);
+    const range = document.createRange(), segments = new Intl.Segmenter(), rows = [];
+    let remaining = 65536;
+    for (let node; (node = walk.nextNode());) {
+        const parent = node.parentElement, text = node.data;
+        if (!parent || parent.closest("script,style")) continue;
+        const boxes = [], row = {text, boxes};
+        rows.push(row);
+        if (!remaining || !parent.checkVisibility({opacityProperty:true, visibilityProperty:true})
+            || parent.closest("head,textarea,select,svg,math,iframe,noscript")) continue;
+        range.selectNodeContents(node);
+        const rect = range.getBoundingClientRect();
+        if (!rect.width || rect.bottom <= 0 || rect.top >= bottom) continue;
+        const css = getComputedStyle(parent);
+        row.points = Math.round(parseFloat(css.fontSize));
+        row.marks = (+css.fontWeight >= 600 ? 1 : 0) | (css.fontStyle !== "normal" ? 2 : 0);
+        if (parent.hasAttribute("data-textedit") && parent.childNodes.length === 1) {
+            if (css.textDecorationLine.includes("underline")) row.marks |= 4;
+            if (css.textDecorationLine.includes("line-through")) row.marks |= 8;
+        }
+        let offset = 0;
+        for (const {segment, index} of segments.segment(text)) {
+            range.setStart(node, index);
+            range.setEnd(node, index + segment.length);
+            const r = range.getBoundingClientRect(), n = [...segment].length;
+            if (r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < bottom) {
+                const x = Math.round(r.left), y = Math.round(r.top);
+                boxes.push(offset,n,x,y,Math.max(1,Math.round(r.right)-x),Math.max(1,Math.round(r.bottom)-y));
+                if (!--remaining) break;
+            }
+            offset += n;
+        }
+    }
+    return rows;
+})"""
+
+
+def text_map(source,rows):
+    # Join whole text nodes, including hidden duplicates, never search for a selected substring.
+    from collections import Counter,defaultdict,deque
+    from html import unescape
+    from html.parser import HTMLParser
+    import re
+
+    lines=[0]+[m.end() for m in re.finditer("\n",source)]
+    chunks=[]
+
+    class Source(HTMLParser):
+        end=-1
+        def add(self,raw,decoded):
+            line,col=self.getpos()
+            start=lines[line-1]+col
+            if self.end!=start:chunks.append(([],[]))
+            chars,spans=chunks[-1]
+            self.end=start+len(raw)
+            if decoded is not None:
+                chars.append(decoded)
+                spans.extend([(start,self.end)]*len(decoded))
+            else:
+                for m in re.finditer(r"\r\n?|[^\r]",raw):
+                    chars.append("\n" if m[0][0]=="\r" else m[0])
+                    spans.append((start+m.start(),start+m.end()))
+        def handle_data(self,data):
+            if self.cdata_elem not in ("script","style"):self.add(data,None)
+        def handle_entityref(self,name):
+            line,col=self.getpos()
+            raw="&"+name
+            if source.startswith(";",lines[line-1]+col+len(raw)):raw+=";"
+            self.add(raw,unescape(raw))
+        def handle_charref(self,name):self.handle_entityref("#"+name)
+
+    parser=Source(convert_charrefs=False)
+    parser.feed(source)
+    parser.close()
+    by_text=defaultdict(deque)
+    for parts,spans in chunks:by_text["".join(parts)].append(spans)
+    counts=Counter(row["text"] for row in rows)
+    matched={s:q for s,q in by_text.items() if len(q)==counts[s]}
+    result=[]
+    end=0
+    for row in rows:
+        text=row["text"]
+        if text not in matched:continue
+        spans=matched[text].popleft()
+        letters=[];boxes=[]
+        data=row["boxes"]
+        for i in range(0,len(data),6):
+            at,n,x,y,w,h=data[i:i+6]
+            lo,hi=spans[at][0],spans[at+n-1][1]
+            if lo<end or (at and lo==spans[at-1][0]) or (at+n<len(spans) and hi==spans[at+n][1]):continue
+            end=hi
+            letters.append(text[at:at+n])
+            boxes.extend((lo,hi,x,y,w,h))
+        if boxes:result.append(dict(text="".join(letters),boxes=boxes,marks=row["marks"],points=row["points"]))
+    return json.dumps(result,separators=(",",":")).encode()
+
+
+def measure(call,total):
+    frame=call("Page.getFrameTree")["frameTree"]["frame"]["id"]
+    world=call("Page.createIsolatedWorld",frameId=frame,worldName="TextEdit")
+    reply=call("Runtime.evaluate",contextId=world["executionContextId"],expression=f"{MEASURE}({total})",returnByValue=True)
+    return text_map(Path("/item.html").read_bytes().decode("utf-8-sig"),reply["result"]["value"])
+
+
+def web(width,height,interactive=0):
+    # Render at the editor's CSS viewport, including overflow below it. No debugging socket.
+    import base64
+    incoming,writer=os.pipe()
+    reader,outgoing=os.pipe()
+    # Chromium has its own empty user, mount, IPC, PID and network namespaces supplied by bwrap.
+    # Do not attempt nested user namespaces. The renderer never sees the session bus or display.
+    args=["/usr/lib/chromium/chromium","--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage",
+          "--no-first-run","--disable-background-networking","--user-data-dir=/tmp/profile","--remote-debugging-pipe","about:blank"]
+    def connect():
+        os.dup2(incoming,3)
+        os.dup2(outgoing,4)
+        os.set_inheritable(3,True)
+        os.set_inheritable(4,True)
+    with subprocess.Popen(args,preexec_fn=connect,close_fds=False,stdout=subprocess.DEVNULL) as browser:
+        os.close(incoming)
+        os.close(outgoing)
+        queue=bytearray()
+        def event():
+            while 0 not in queue:
+                data=os.read(reader,65536)
+                if not data or len(queue)>68000000:raise ValueError
+                queue.extend(data)
+            end=queue.index(0)
+            record=json.loads(queue[:end])
+            del queue[:end+1]
+            return record
+        session={}
+        def call(method,**params):
+            raw=json.dumps(dict(session,id=1,method=method,params=params)).encode()+b'\0'
+            os.write(writer,raw)
+            while True:
+                packet=event()
+                if packet.get("id")==1:return packet["result"]
+        try:
+            target=next(t for t in call("Target.getTargets")["targetInfos"] if t["type"]=="page")
+            session.update(call("Target.attachToTarget",targetId=target["targetId"],flatten=True))
+            call("Page.enable")
+            call("Emulation.setScriptExecutionDisabled",value=True)
+            call("Emulation.setDeviceMetricsOverride",width=width,height=height,deviceScaleFactor=1,mobile=False)
+            call("Page.navigate",url="file:///item.html")
+            while event().get("method")!="Page.loadEventFired":pass
+            size=call("Page.getLayoutMetrics")["cssContentSize"]
+            total=min(8192,math.ceil(size["height"]),18000000//width)
+            result=call("Page.captureScreenshot",format="png",captureBeyondViewport=True,
+                        clip=dict(x=0,y=0,width=width,height=total,scale=1))
+            image=base64.b64decode(result["data"])
+            if not interactive:return image
+            try:layout=measure(call,total)
+            except (KeyError,TypeError,IndexError,ValueError,AssertionError):layout=b"[]"
+            if len(layout)>min(8<<20,(48<<20)-len(image)-1):layout=b"[]"
+            return layout+b"\n"+image
+        finally:
+            browser.terminate()
+
+
+def recognize(image):
+    local=Path("/ocr/bin/tesseract")
+    env=dict(os.environ,OMP_THREAD_LIMIT="1")
+    if local.exists():
+        env.update(LD_LIBRARY_PATH="/ocr/lib",TESSDATA_PREFIX="/ocr/share/tessdata")
+    else:local=Path("/usr/bin/tesseract")
+    if not local.exists():return b"null"
+    buf=io.BytesIO()
+    image.write_to_png(buf)
+    result=subprocess.run([local,"stdin","stdout","-l","eng","--dpi","220","-c","tessedit_create_tsv=1"],
+                          env=env,input=buf.getvalue(),capture_output=True,timeout=13)
+    if result.returncode:return b"null"
+    w,h=image.get_width(),image.get_height()
+    words=[]
+    for line in result.stdout.decode("utf8","replace").splitlines():
+        row=line.split("\t",11)
+        if len(row)!=12 or row[0]!="5" or not row[11].strip():continue
+        x,y,a,b=map(int,row[6:10])
+        words.append([row[11],x/w,y/h,a/w,b/h])
+        if len(words)>=5000:break
+    return json.dumps(words).encode()
+
+
+def annotate(c,marks,w,h):
+    for kind,turn,x,y,a,b,text in marks:
+        c.save()
+        u,v=(h,w) if turn%2 else (w,h)
+        c.translate(w/2,h/2)
+        c.rotate(-turn*math.pi/2)
+        c.translate(-u/2,-v/2)
+        x,y,a,b=x*u,y*v,a*u,b*v
+        if kind=="note":
+            size=min(u,v)*.024
+            c.select_font_face("DejaVu Sans",0,0)
+            c.set_font_size(size)
+            # Wrap long notes at the page edge, keeping the whole label on the paper.
+            lines=[""]
+            for ch in text:
+                if c.text_extents(lines[-1]+ch).x_advance>u*.63:lines.append("")
+                lines[-1]+=ch
+            a=max(c.text_extents(line).x_advance for line in lines)+size
+            b=size*(.5+len(lines)*1.3)
+            x=min(x,u-a);y=min(y,v-b)
+            c.set_source_rgba(1,.941,.61,.96)
+            c.rectangle(x,y,a,b);c.fill()
+            c.set_source_rgb(.14,.12,.07)
+            for i,line in enumerate(lines):
+                c.move_to(x+size*.5,y+size*(1.15+i*1.3));c.show_text(line)
+        elif kind=="highlight":
+            c.set_source_rgba(1,.82,0,.38)
+            c.rectangle(x,y,a,b);c.fill()
+        else:
+            c.set_source_rgb(.91,.22,.16)
+            c.set_line_width(min(u,v)*.004)
+            c.rectangle(x,y,a,b);c.stroke()
+        c.restore()
+
+
+def paper(op):
+    import gi,cairo
+    gi.require_version("Poppler","0.18")
+    from gi.repository import Poppler,GLib
+    doc=Poppler.Document.new_from_bytes(GLib.Bytes.new(Path("/item.pdf").read_bytes()),None)
+    count=doc.get_n_pages()
+    if not 0<count<=2000:raise ValueError
+    # An already signed-in session launches the decoder with its original argument format.
+    legacy=not Path("/options").exists()
+    if legacy:
+        args=dict(pages=[(*map(int,s.split(":")),[]) for s in sys.argv[2].split(",")],bookmarks=[])
+    else:args=json.loads(Path("/options").read_bytes())
+    if op=="find":
+        hits=[]
+        for n in args["indices"]:
+            page=doc.get_page(n)
+            w,h=page.get_size()
+            for r in page.find_text(args["query"]):
+                hits.append([n,r.x1/w,1-r.y2/h,(r.x2-r.x1)/w,(r.y2-r.y1)/h])
+                if len(hits)>=5000:return json.dumps(hits).encode()
+        return json.dumps(hits).encode()
+    output=io.BytesIO()
+    exporting=op=="export"
+    pages=args["pages"]
+    sizes=[]
+    for n,turn,_ in pages:
+        w,h=doc.get_page(n).get_size()
+        if not (1<=w<=32000 and 1<=h<=32000):raise ValueError
+        sizes.append((h,w) if turn%2 else (w,h))
+    if exporting:surface=cairo.PDFSurface(output,1,1)
+    else:
+        ratios=[(1600 if len(pages)>1 else 2200)/max(x,y) for x,y in sizes]
+        pixels=[(math.ceil(x*r),math.ceil(y*r)) for (x,y),r in zip(sizes,ratios)]
+        surface=cairo.ImageSurface(cairo.FORMAT_RGB24,sum(w for w,h in pixels),max(h for w,h in pixels))
+        background=cairo.Context(surface)
+        background.set_source_rgb(1,1,1);background.paint()
+    for i,(n,turn,marks) in enumerate(pages):
+        page=doc.get_page(n)
+        w,h=page.get_size()
+        x,y=sizes[i]
+        if exporting:surface.set_size(x,y)
+        c=cairo.Context(surface)
+        if not exporting:
+            c.translate(sum(a for a,b in pixels[:i]),0)
+            c.rectangle(0,0,*pixels[i]);c.clip()
+            c.set_source_rgb(1,1,1);c.paint()
+            c.scale(ratios[i],ratios[i])
+        c.translate(x/2,y/2)
+        c.rotate(math.pi*turn/2)
+        c.translate(-w/2,-h/2)
+        c.save()
+        if exporting:page.render_for_printing(c)
+        else:page.render(c)
+        c.restore()
+        if op=="ocr":return recognize(surface)
+        annotate(c,marks,w,h)
+        if exporting:
+            if n in args["bookmarks"]:surface.add_outline(0,f"Page {i+1}",f"page={i+1}",0)
+            c.show_page()
+    if not exporting:
+        output.write(json.dumps(count if legacy else [count,pixels]).encode()+b"\n")
+        surface.write_to_png(output)
+    surface.finish()
+    return output.getvalue()
+
+
+if __name__=="__main__":
+    sys.stdout.buffer.write(web(*map(int,sys.argv[2:])) if sys.argv[1]=="web" else paper(sys.argv[1]))
