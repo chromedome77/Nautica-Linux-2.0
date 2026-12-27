@@ -326,7 +326,7 @@ private func choices()->[(id:String,box:Box)] {
         switch $0 {
         case .window(let n,let b):return ("outside-\(n)",b)
         case .pane(let n):
-            guard let id=paneWindow(n),stack.contains(id),!stashed.contains(id),let b=windowBox(id) else {return nil}
+            guard let id=paneIDs.window(n),stack.contains(id),!stashed.contains(id),let b=windowBox(id) else {return nil}
             return (id,b)
         }
     }

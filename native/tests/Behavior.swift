@@ -175,6 +175,34 @@ for items in [FolderToolbar.standard,FolderToolbar.available] {
 let stack=DownloadLayout(mode:.grid,items:5,anchorX:753,dockTop:645,screen:screen)
 precondition(stack.bounds==Box(502,393,334,237) && stack.tipX==753 && stack.tipY==640)
 precondition(stack.cell(0).cx==567 && stack.cell(5).cx==771 && stack.cell(5).y==522)
+// A new document, another app and a return from Stage Manager share the same placement.
+do {
+    for work in [Box(66,30,1214,770),Box(0,30,1920,984),Box(66,30,894,610)] {
+        for ids in [["textedit","textedit","files"],["math","files"],["files","files"],["terminal","terminal"]] {
+            var open=[Box]()
+            for id in ids {
+                let usual=DesktopLayout.window(id,in:work)
+                let minimum=id=="terminal" || id=="math" ? (usual.w,usual.h):DesktopLayout.least(id)
+                let b=DesktopLayout.opening(usual,in:work,among:open,minimum:minimum)
+                if open.isEmpty {
+                    precondition(b.cx==usual.cx && b.cy==usual.cy)
+                    if usual.w<work.w {precondition(b==usual)}
+                }
+                precondition(!open.contains(b) && b.intersection(work)==b)
+                precondition(b.w>=min(usual.w,minimum.0) && b.h>=min(usual.h,minimum.1))
+                open.append(b)
+            }
+            for b in open {
+                // Any one can be clicked, regardless of the order of the windows.
+                precondition((b.x+32..<b.right-32).contains{x in
+                    !open.contains{$0 != b && $0.inset(-DesktopLayout.gripOutside).has(x,b.y+16)}
+                })
+            }
+        }
+    }
+    let tiny=Box(8,30,300,180)
+    precondition(DesktopLayout.opening(tiny,in:tiny,among:[tiny],minimum:(454,320))==tiny)
+}
 // Every border resizes. Left and top move the frame. Nothing gets smaller than the app allows or leaves the work area.
 do {
     let work=Box(0,30,1440,800),start=Box(300,200,800,500)
@@ -1195,6 +1223,10 @@ let labeled=Array("Output [View a screenshot]("+terminalPath+") end")
 precondition(TerminalLink.visible(labeled,at:15)==terminalPath)
 precondition(TerminalLink.visible(labeled,at:2)==nil)
 precondition(TerminalLink.visible(Array(terminalPath+"."),at:2)==terminalPath)
+let webLink="https://example.invalid/Wiki_(term)?n=1&lang=en"
+for label in [webLink,"URL="+webLink,"("+webLink+").","[URL]("+webLink+")"] {
+    precondition(TerminalLink.visible(Array(label),at:14)==webLink)
+}
 precondition(TerminalLink.target("file:///home/test/a%20b.png") != nil)
 precondition(TerminalLink.target("file:///home/test/x\nquit")==nil)
 precondition(TerminalLink.target("terminal:rm")==nil && TerminalLink.target("open foo")==nil)
@@ -1587,3 +1619,17 @@ do {
     precondition(SaturationRamp(0x0000ff).rgb(at:120)==0x0000ff)
     print("Passed saturation endpoints, hue restoration, grays and clamping.")
 }
+
+do {
+    var panes=PaneIdentifiers()
+    let kept=panes.number("minimized")
+    precondition(kept==1 && panes.number("")==0)
+    for i in 1...1_000_000 {
+        let key="document-\(i)",n=panes.number(key)
+        precondition(n>1 && n<=999999 && panes.window(n)==key)
+        panes.forget(key)
+        precondition(panes.window(n)==nil)
+    }
+    precondition(panes.number("minimized")==kept && panes.window(kept)=="minimized")
+}
+print("A million document closures released pane identifiers without losing a minimized window.")

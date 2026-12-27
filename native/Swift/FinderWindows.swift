@@ -49,15 +49,11 @@ func newFinderWindow(_ place:String="home") {
     guard !open.isEmpty else {overlay="";tabs=FolderTabs();tabs.visit(place);openPage(finderID);return}
     guard open.count<16 else {complain("Close a Finder window before opening another one.");return}
     let id=(["files"]+(2...17).map{"files-\($0)"}).first{!open.contains($0)}!
-    let work=desktopWork,usual=DesktopLayout.window("files",in:work),old=frames[finderID] ?? usual
+    customSize[id]=frames[finderID]
     clearInput()
     var next=FinderState()
     next.rest(false)
     next.tabs=FolderTabs();next.tabs.visit(place);next.expandedFolders=[];next.sideOffset=0
     waiting[id]=next
-    // A little lower to the right, and at the top left again where there is no more room.
-    var box=Box(old.x+22,old.y+22,old.w,old.h)
-    if box.right>work.right || box.bottom>work.bottom {box=Box(work.x+22+(open.count*22)%88,work.y+22,old.w,old.h)}
-    frames[id]=DesktopLayout.constrained(box,to:work);customSize[id]=frames[id];placed.insert(id)
     openPage(id)
 }

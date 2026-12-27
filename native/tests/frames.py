@@ -62,7 +62,8 @@ def run(stack, seat, scenario=None):
         data=seat/".local/share/pacific-native"
         data.mkdir(parents=True,mode=0o700)
         theme={"focus":"GrayAcrylic","mixed":"Crystal","stage":"Graphite","desktops":"Crystal"}[scenario]
-        (data/"Preferences.txt").write_text(f"titleBarTheme\t{theme}\nstage\t{int(scenario=='stage')}\nreduceMotion\t{int(scenario!='mixed')}\n")
+        stage="" if scenario=="focus" else f"stage\t{int(scenario=='stage')}\n"
+        (data/"Preferences.txt").write_text(f"titleBarTheme\t{theme}\n{stage}reduceMotion\t{int(scenario!='mixed')}\n")
         subprocess.run(["wlr-randr","--output","HEADLESS-1","--custom-mode","1280x800","--scale","1"],env=env,check=True,timeout=4)
         env.update(XDG_CURRENT_DESKTOP="PacificNative",XDG_SESSION_TYPE="wayland")
         shell=start(sys.executable,"-IB",session.HERE/"start.py","window","--software")
@@ -110,7 +111,20 @@ def run(stack, seat, scenario=None):
                 desk("click",x=550,y=190)
                 key("super+n")
                 check([other,"pane 1"])
-                desk("drag",x=640,y=190,to_x=905,to_y=62,seconds=.35)
+                # The full-screen Applications pane must leave the window order underneath intact.
+                if action=="w":
+                    desk("click",x=36,y=282)
+                    search=np.s_[68:92,519:761]
+                    region=np.asarray(snap("applications"),dtype=float)[search]
+                    assert np.abs(region-np.asarray(blank)[search]).mean()>15
+                    key("Escape")
+                    check([other,"pane 1"])
+                # Both title bars must be reachable with no Stage Manager preference.
+                desk("click",x=550,y=190)
+                check(["pane 1",other])
+                desk("click",x=1040,y=420)
+                check([other,"pane 1"])
+                desk("drag",x=640,y=230,to_x=905,to_y=62,seconds=.35)
                 desk("click",x=36,y=222)
                 check([finder,other,"pane 1"])
                 desk("click",x=828,y=61)
@@ -120,7 +134,7 @@ def run(stack, seat, scenario=None):
                 desk("type",text="Visible")
                 snap("focus-"+action)
                 # Remove Finder before opening another document.
-                desk("click",x=270,y=141)
+                desk("click",x=300,y=236)
                 check([finder,"pane 1"])
                 key("super+w")
                 check(["pane 1"])
@@ -140,6 +154,15 @@ def run(stack, seat, scenario=None):
             # The two tiles stay in the same places. Ignore the menu bar, Dock and blinking caret.
             delta=np.any(before[45:,90:]!=again[45:,90:],axis=2).sum()
             assert delta<1000, delta
+            key("Escape")
+            # Switch off through Control Center. Previously staged windows need real positions.
+            for x,y in [(1111,15),(1101,355),(1177,160),(1130,168)]:
+                desk("click",x=x,y=y)
+                desk("wait",seconds=1,quiet=.24)
+            check(["pane 2","pane 1"])
+            snap("stage-off")
+            desk("click",x=550,y=190)
+            check(["pane 1","pane 2"])
         elif scenario=="desktops":
             key("F3")
             desk("drag",x=650,y=440,to_x=730,to_y=90,seconds=.45)

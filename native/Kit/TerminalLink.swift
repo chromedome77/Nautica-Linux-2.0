@@ -11,9 +11,28 @@ public enum TerminalLink {
 
     public static func visible(_ line:[Character],at index:Int)->String? {
         guard line.indices.contains(index) else {return nil}
+        func endOfLink(_ start:Int)->Int {
+            var nesting=0
+            for i in start..<line.count {
+                if line[i]=="(" {nesting+=1}
+                if line[i]==")" {if nesting==0 {return i};nesting-=1}
+            }
+            return line.count
+        }
         if let start=line[...index].lastIndex(of:"["),let end=line[start...].firstIndex(of:"]"),
-           end+2<line.count, line[end+1]=="(",let close=line[(end+2)...].firstIndex(of:")"), index<=close,
+           end+2<line.count, line[end+1]=="(",case let close=endOfLink(end+2),close<line.count,index<=close,
            let link=target(String(line[(end+2)..<close])) {return link}
+        // Preserve paired parentheses in URLs, including the ones inside Markdown.
+        if !line[index].isWhitespace {
+            let token=line[..<index].lastIndex(where:{$0.isWhitespace}).map{$0+1} ?? 0
+            for i in token...index where line[i]=="h" && (i==token || "<>\"'\u{201c}\u{2018}\u{0060}[(=".contains(line[i-1])) {
+                if !line[i...].starts(with:"https://") && !line[i...].starts(with:"http://") {continue}
+                let bound=line[i...].firstIndex(where:{$0.isWhitespace || "<>\"'\u{201d}\u{2019}\u{0060}]".contains($0)}) ?? line.count
+                var to=min(bound,endOfLink(i))
+                while to>i && ".,;:!?".contains(line[to-1]) {to-=1}
+                if index<to {return target(String(line[i..<to]))}
+            }
+        }
         func separator(_ c:Character)->Bool {c.isWhitespace || "<>\"'`[]()".contains(c)}
         guard !separator(line[index]) else {return nil}
         let from=line[..<index].lastIndex(where:separator).map{$0+1} ?? 0

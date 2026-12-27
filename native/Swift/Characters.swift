@@ -349,7 +349,7 @@ func characterScroll(_ direction:Int) {
 // MARK: Menus of windows that had none
 
 private var windowMenus:[String:()->[MenuItem]] {[
-    "terminalMenu":terminalMenu,
+    "terminalMenu":terminalContextMenu,
     "assistantMenu":assistantMenu,
     "mathMenu":calculatorContext,
     "pictureMenu":{
@@ -366,7 +366,7 @@ func windowMenu(_ name:String)->Bool {
 var pictureAreas=[(Box,Int)]()
 func windowContext(_ id:String,_ x:Int,_ y:Int)->String? {
     switch id {
-    case _ where isTerminal(id):return "terminalMenu"
+    case _ where isTerminal(id):terminalContext(x,y);return "terminalMenu"
     case "assistant":focusMessage(x,y);return "assistantMenu"
     case "math":return "mathMenu"
     case "preview":return "previewMenu"

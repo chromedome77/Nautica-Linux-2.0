@@ -269,6 +269,7 @@ func dropSticky(_ id:String) {
     guard let s=stickies.removeValue(forKey:id) else {return}
     stickyOrder.removeAll{$0==id}
     stack.removeAll{$0==id};stashed.removeAll{$0==id}
+    paneIDs.forget(id);forgetDesktop(id);forgetPosition(id);staged.remove(id)
     frames[id]=nil;customSize[id]=nil;placed.remove(id)
     nativePrefs.saveNotes([s.note.key:nil]);saveOrder()
     leaveStickies()

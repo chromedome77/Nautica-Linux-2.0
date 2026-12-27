@@ -43,7 +43,7 @@ class Defaults(unittest.TestCase):
         self.enterContext(patch.dict(os.environ,HOME=str(self.home),PACIFIC_TEST="0",XDG_RUNTIME_DIR=str(self.home),XDG_DATA_DIRS=str(data)))
         self.enterContext(patch.object(app_service,"display",return_value="/test/display"))
         self.controller = app_service.Controller()
-        self.spawn = self.enterContext(patch.object(self.controller,"target"))
+        self.spawn = self.enterContext(patch.object(self.controller,"target",return_value=None))
         self.docs = self.home/".local/share/pacific-native/Documents"
         self.docs.mkdir(parents=True)
 

@@ -88,6 +88,16 @@ func topBar() {
         gpu.outline(dot.child(5,10,10,10),5,0x562300,0.4)
         button(dot){showModules=false;popup("controls",width-330)}
     }
+    if archPending>0 {
+        let text="Arch ↑ "+String(archPending),w=gpu.measure(text,12,face:.semibold)+18
+        if right-w>=x {
+            let b=Box(right-w,4,w,22)
+            gpu.rect(b,0x0869d6,11)
+            gpu.text(text,b.cx,b.cy,12,0xffffff,center:true,face:.semibold)
+            button(b){overlay="";settingsPage("update")}
+            right=b.x-3
+        }
+    }
     for title in statusItems().reversed() {
         if title=="Clock" {
             let now=timeLabel(),tw=gpu.measure(now,13,face:.medium)
@@ -262,6 +272,9 @@ func drawOverlay() {
     }
     if current=="Edit" || current=="contextEdit" {entries += [clipboardItem,.divider,symbolsItem]}
     if current=="View" && !page.isEmpty || current=="Window" && !["View"].contains(where:menuTitles.contains) {entries += [.divider,fullScreenItem()]}
+    if current=="system",archPending>0 {
+        entries.insert(MenuItem("Arch Linux Updates…  ("+String(archPending)+")"){settingsPage("update")},at:3)
+    }
     drawMenu(current,entries)
 }
 func activateMenu(_ menu:String,_ label:String) {

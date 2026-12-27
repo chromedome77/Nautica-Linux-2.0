@@ -3,7 +3,7 @@ import Glibc
 
 func widgetDetail(_ w:Widget)->(String,String,String) {
     switch w {
-    case .stage:return (on("stage") ? "On":"Off","Show one window at a time and keep the others in the Dock.",on("stage") ? "Show All Windows":"Turn On Stage Manager")
+    case .stage:return (on("stage") ? "On":"Off","Show one window at a time when turned on.",on("stage") ? "Show All Windows":"Turn On Stage Manager")
     case .focus:return ("Do Not Disturb",on("do_not_disturb") ? "On":"Off",on("do_not_disturb") ? "Turn Off":"Turn On")
     case .clock:return (timeLabel(),"Date and calendar","Show Calendar")
     case .search:return ("Search apps, documents and calculations","Press Ctrl + Space from any window.","Open Spotlight")

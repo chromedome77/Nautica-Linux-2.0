@@ -302,7 +302,13 @@ func closePage(_ id:String,_ minimize:Bool=false) {
     stack.removeAll{$0==id}
     if id=="settings" {firewallNavigation("");networkNavigation("")}
     // An app with a single window opens it again where it was.
-    if !minimize { if app != id || id=="preview" {frames[id]=nil; customSize[id]=nil; placed.remove(id); expanded.remove(id)}; if id=="settings" {revealedPane=""} }
+    if !minimize {
+        if app != id || id=="preview" {
+            paneIDs.forget(id)
+            frames[id]=nil;customSize[id]=nil;placed.remove(id);expanded.remove(id)
+        }
+        if id=="settings" {revealedPane=""}
+    }
     if !minimize && isFinder(id) {finderClosed(id)}
     overlay=""; clearInput(); dirty()
     windowLeft(app,wasFront:wasFront,minimized:minimize)
@@ -604,6 +610,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 10:observedAt=0;dirty()
     case 11:receiveFirewall();dirty()
     case 12:receiveNetwork();dirty()
+    case 43:receiveArchUpdates();dirty()
     case 13:receiveSystem();dirty()
     case 14:receiveHardware();dirty()
     case 15:receivePatchReview();receivePatchLog();dirty()
@@ -658,8 +665,7 @@ func draw() {
     drawBeneath(drawDesktop)
     drawLayer()
     activeFileSheet?.draw()
-    gpu.collectPanes("",since:windowsDrawn,from:10)
-    sendPanes()
+    sendPanes(since:windowsDrawn)
     gpu.flush(width,height)
 }
 private func drawDesktop() {
@@ -723,6 +729,7 @@ restoreDrafts()
 applicationRequest("list")
 windowsRequest("list")
 receivePatchReview()
+receiveArchUpdates()
 receivePatchLog()
 receiveExtensions()
 while wait_for_events() != 0 { draw() }

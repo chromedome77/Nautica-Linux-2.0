@@ -42,6 +42,14 @@ static void check_links(void) {
 }
 int main(void) {
     check_links();
+    cur=sessions[0]=calloc(1,sizeof(Session));
+    cur->master=cur->request=-1;cur->rows=4;cur->cols=12;
+    screen_for(cur);
+    feed("https://exam" "ple.org/a?b=1\r\nhard");
+    assert(!terminal_continuation(0) && terminal_continuation(1) && terminal_continuation(2) && !terminal_continuation(3));
+    feed("\r\nmore\r\nmore");
+    assert(terminal_scroll(2)==2 && !terminal_continuation(0) && terminal_continuation(1) && terminal_continuation(2) && !terminal_continuation(3));
+    terminal_close();
     int pair[2],pty,slave;
     assert(!socketpair(AF_UNIX,SOCK_SEQPACKET,0,pair));
     assert(!openpty(&pty,&slave,NULL,NULL,NULL));
@@ -70,7 +78,11 @@ int main(void) {
     assert(terminal_cursor()==-1 && terminal_cell(2,1).chars[0]=='!');
     feed("\033[?25h\033[?1049l");
     assert(terminal_cell(0,0).chars[0]=='H');
-    terminal_key(XKB_KEY_c,'c',VTERM_MOD_CTRL);
+    assert(!terminal_key(XKB_KEY_Control_L,0,0) && !terminal_key(XKB_KEY_Shift_L,0,VTERM_MOD_CTRL));
+    assert(terminal_key(XKB_KEY_ISO_Left_Tab,0,VTERM_MOD_SHIFT));
+    assert(cur->pending==3 && !memcmp(cur->queue,"\033[Z",3));
+    cur->pending=0;
+    assert(terminal_key(XKB_KEY_c,'c',VTERM_MOD_CTRL));
     terminal_key(XKB_KEY_Up,0,0);
     assert(cur->pending==4 && !memcmp(cur->queue,"\003\033[A",4));
     cur->pending=0;

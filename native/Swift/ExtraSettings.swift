@@ -142,7 +142,7 @@ private func extraSections()->[PrefSection] {
         return [("Buttons",[prefToggle("Swap left and right buttons","leftHanded"),scalar("Double-click interval","clickDelay",460,200,800," ms")]),
                 ("Scrolling",[prefToggle("Natural scrolling","naturalScroll")]),("Pointer",[readout("Tracking and acceleration","Wayland compositor")])]
     case "update":
-        return patchLogSections()+[("Desktop Check",[prefAction("Claude looks for faults","Check Desktop…",checkDesktop)])]+patchSections()+hostSections()
+        return archSections()+patchLogSections()+[("Desktop Check",[prefAction("Claude looks for faults","Check Desktop…",checkDesktop)])]+patchSections()+hostSections()
     case "login":
         let rows=loginIDs.filter{id in apps.contains{$0.id==id}}.map{id in
             prefSwitch(app(id).name,loginApps.contains(id),default:false){

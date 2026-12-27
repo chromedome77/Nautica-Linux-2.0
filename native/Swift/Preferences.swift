@@ -249,20 +249,47 @@ final class Preferences {
         for (key,value) in desktopPapers.saved {result[key]=value}
         return result
     }
-    func inspect(_ name:String)->[(String,String,String)] {
-        var rows=[(String,String,String)]()
-        for key in last.keys.sorted() where !key.contains(":") && domain(key)==name {
-            let raw=last[key]!
-            let kind:String,value:String
-            switch typed(key,raw) {
-            case .boolean(let v):kind="Boolean";value=v ? "YES":"NO"
-            case .integer:kind="Integer";value=raw
-            case .array(let a):kind="Array";value="\(a.count) items"
-            default:kind="String";value=key=="paper" ? "Selected wallpaper":raw
-            }
-            rows.append((key,kind,value))
+    private var inspected="",inspecting=false,saved:PacificPreferences.Values?
+    func readSaved(_ name:String) {
+        resultLock.wait()
+        if inspecting {resultLock.signal();return}
+        inspecting=true
+        resultLock.signal()
+        queue.async { [self] in
+            let values:PacificPreferences.Values?
+            do {
+                try database?.reload(name)
+                values=try database?.values(name)
+            } catch {values=nil}
+            resultLock.wait()
+            inspected=name;saved=values;inspecting=false
+            resultLock.signal()
+            pixels_ready()
         }
-        return rows
+    }
+    func inspect(_ name:String)->(String,[(String,String,String,String)]) {
+        resultLock.wait()
+        let current=inspected,values=saved
+        resultLock.signal()
+        guard current==name else {return ("Reading…",[])}
+        guard let values=values else {return ("Couldn’t read saved values",[])}
+        var rows=[(String,String,String,String)]()
+        for key in last.keys.sorted() where !key.contains(":") && (domain(key)==name || name=="org.pacific.global" && values[key] != nil) {
+            let kind:String,value:String
+            switch values[key] ?? typed(key,last[key]!) {
+            case .boolean(let v):kind="Boolean";value=v ? "YES":"NO"
+            case .integer(let n):kind="Integer";value=String(n)
+            case .real(let n):kind="Real";value=String(n)
+            case .array(let a):kind="Array";value="\(a.count) items"
+            case .string(let v):
+                kind="String"
+                value=["paper","camera_destination","captureFolder","calculator","characters_recent","lastReview","otherFiles"].contains(key) ||
+                    v.contains("/") || v.contains("@") || v.utf8.count>64 ? "Private":v
+            default:kind="Other";value="Private"
+            }
+            rows.append((key,kind,value,values[key]==nil ? "Inherited":"Saved"))
+        }
+        return (rows.isEmpty ? "No public settings in this domain":"",rows)
     }
     func start() {last=snapshot()}
     func changed() {

@@ -1,8 +1,8 @@
 """Read-only machine inventory and reversible Wayland output previews for Native Settings."""
 from dataclasses import dataclass, replace
 import json
-import report_facts
 import safety
+from report_facts import Inventory, SECTIONS
 import os
 from pathlib import Path
 import re
@@ -32,8 +32,6 @@ def clean(value):
 
 
 def machine():
-    for name,count in safety.diagnostic_counts():
-        yield "diagnostics",name.replace("_"," ").capitalize(),str(count)
     dmi=Path("/sys/class/dmi/id")
     board=read(dmi/"board_name")
     model=read(dmi/"product_name")
@@ -70,11 +68,6 @@ def machine():
     yield "software","Window Server","Wayland"
     yield "software","Compositor","Labwc"
     yield "software","Desktop","Pacific-Native"
-    for key, label in (("MemTotal","Physical Memory"), ("MemAvailable","Available Memory"),
-                       ("Cached","Cached Files"), ("SwapTotal","Swap Space"), ("SwapFree","Free Swap")):
-        for line in read("/proc/meminfo").splitlines():
-            if line.startswith(key+":") and len(line.split())>=2:
-                yield "memory",label, f"{int(line.split()[1])/1048576:.2f} GiB"
 
 
 def volume():
@@ -181,19 +174,32 @@ def configure(before, target):
 
 
 class Controller:
-    def __init__(self):
+    def __init__(self, updates=False):
+        self.updates=updates
+        self.expire=0
         self.inventory=None
         self.token=""
         self.current=()
         self.previous=()
         self.deadline=0
-        self.folder=None
 
-    def open(self,folder):
-        self.folder=folder
+    def open(self, folder):
+        self.report=Inventory(folder)
+        if self.updates and os.environ.get("PACIFIC_TEST")!="1":
+            import arch_updates
+            import threading
+            self.updates=threading.Event()
+            threading.Thread(target=arch_updates.monitor,args=(folder,self.updates),daemon=True).start()
+        else:
+            self.updates=None
+
+    def finish(self):
+        if self.updates:
+            self.updates.set()
 
     def timeout(self):
-        return max(0,self.deadline-time.monotonic()) if self.previous else None
+        deadline=self.deadline if self.previous else self.expire
+        return max(0,deadline-time.monotonic()) if deadline else None
 
     def close(self):
         if not self.previous:
@@ -208,6 +214,22 @@ class Controller:
 
     def handle(self, packet, stopped=lambda:False):
         message=""
+        if packet==b"timeout" and not self.previous:
+            if self.expire:
+                self.report.release()
+                self.expire=0
+            return None
+        if packet.startswith(b"report\t"):
+            key=packet[7:].decode("ascii")
+            if self.previous:
+                return None
+            if key not in SECTIONS:
+                return "error\n"
+            self.expire=time.monotonic()+30
+            revision=self.report.publish(key)
+            if key not in ("graphics","storage") and self.inventory is not None:
+                return f"report\t{key}\t{revision}\n"
+            packet=b"refresh"
         if self.previous:
             if packet==(self.token+"\tkeep").encode() and self.timeout()>0 and not stopped():
                 self.previous=()
@@ -238,8 +260,6 @@ class Controller:
         self.token=secrets.token_hex(12)
         if self.inventory is None or packet==b"refresh":
             self.inventory=list(machine())
-            if self.folder:
-                report_facts.write(self.folder)     # before the reply, which makes Settings read it
         rows=[("status",self.token,int(bool(self.previous)),message),("volume",*volume())]
         rows.extend(("info",key,name,value) for key,name,value in self.inventory if value)
         for i,s in enumerate(self.current):

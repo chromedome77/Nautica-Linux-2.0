@@ -66,7 +66,7 @@ func applicationRequest(_ verb:String,_ id:String="") {
     // A click never gets lost because a menu is still asking.
     guard !applicationBusy else {
         if onlyLooking && verb != "apps" {later=(verb,id)}
-        else if ["link","default","folder","with","always","file"].contains(verb) {complain("Another file is opening. Try again in a moment.")}
+        else if ["link","openOnline","default","folder","with","always","file"].contains(verb) {complain("Another file is opening. Try again in a moment.")}
         return
     }
     onlyLooking=verb=="apps" || verb=="defaults"
@@ -164,7 +164,12 @@ func receiveApplications() {
             if itemInfo[row[1]] != nil {enterFolder(row[1])}
             else {complain("The link points to a file that is no longer available.")}
         }
-    case "badlink":complain("This link can’t be opened. Check its location and file type.")
+    case "webPermission":
+        guard let row=data.first,row.count==3,row[1].count==32,row[1].allSatisfy({$0.isHexDigit}) else {return}
+        ask("Allow "+row[2]+" online?","The browser is isolated. Allow internet and local network access for this launch only? Your saved access setting stays the same.",["Allow Once","Cancel"],destroys:true){answer,_ in
+            if answer==0 {applicationRequest("openOnline",row[1])}
+        }
+    case "badlink":complain("Can’t open this link. Check its location and default app in Settings.")
     case "unopened":complain("This file couldn’t be opened.")
     case "program":complain("This is a program or a script. It isn’t started from Finder.")
     case "unknown","fallback":
@@ -207,4 +212,34 @@ func exceptionSections()->[PrefSection] {
             ("Linux Apps",rows("Linux")),
             ("Swift Apps Requiring Compatibility",rows("Swift")),
             ("Background Services",[readout("System services and CLI tools","Unchanged")])]
+}
+
+func reportApplications(_ body:Box) {
+    let running=Set(runningApps)
+    let items=(apps.filter{!isException($0.id)}+profiles.filter{$0.state=="yes"}.map{$0.app})
+        .sorted{($0.name.lowercased(),$0.id)<($1.name.lowercased(),$1.id)}
+    let area=body.inset(12),list=area.child(0,63,area.w,area.h-63)
+    let columns=[10,area.w*43/100,area.w*64/100,area.w*83/100,area.w]
+    let count=items.filter{running.contains($0.id)}.count
+    gpu.text("Applications",area.x+5,area.y+16,15,ink,true)
+    trailing("\(items.count) listed  ·  \(count) running",area.right-6,area.y+16,area.w-130)
+    gpu.paint(area.child(0,35,area.w,28),colors.fill,5)
+    for (i,title) in ["Name","Kind","Access","Status"].enumerated() {
+        gpu.text(title,area.x+columns[i],area.y+49,13,ink,true)
+    }
+    settingsScroll(list,max(46,items.count*32)){p in
+        for (i,item) in items.enumerated() {
+            let r=p.child(0,i*32,p.w,32)
+            if r.bottom<list.y || r.y>list.bottom {continue}
+            if i%2==1 {gpu.rect(r,ink,4,0.035)}
+            gpu.icon(item.icon,r.x+21,r.cy,22)
+            let kind=isWindowsApp(item.id) ? "Windows":isException(item.id) ? outsideKind(item.id):"Native"
+            let access=permissions[item.id].map{String($0.mode.prefix(1)).uppercased()+$0.mode.dropFirst()} ?? "—"
+            let open=running.contains(item.id)
+            for (j,field) in [item.name,kind,access,open ? "Running":"—"].enumerated(){
+                let start=columns[j]+(j==0 ? 29:0)
+                gpu.text(gpu.fitted(field,columns[j+1]-start-7,13),r.x+start,r.cy,13,j==0 ? ink:(j==3 && open ? tint:muted))
+            }
+        }
+    }
 }

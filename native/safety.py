@@ -66,7 +66,7 @@ BROKER_EVENTS = {b"D":"launch_denied",b"R":"rate_limited",b"F":"guest_failed",
                  b"C":"renderer_failed",b"A":"guest_started",b"S":"renderer_ready"}
 EVENTS = frozenset(BROKER_EVENTS.values()) | {
     "session_started","session_stopped","session_failed","forecast_unavailable",
-    "exception_enabled","exception_disabled","exception_started","exception_failed",
+    "exception_enabled","exception_disabled","exception_started","exception_failed","windowserver_failed","application_crashed",
     "request_rejected","service_failed","service_timeout","invalid_reply","preferences_failed",
     "display_revert","display_revert_failed","invalid_media",
     "extension_installed","extension_removed","extension_started","extension_failed"
@@ -264,6 +264,35 @@ def audit(event):
 def finish():
     if _log is not None:
         _log.flush()
+
+
+def recent_failures(home=None):
+    """Query a bounded, read-only snapshot. Only known codes and validated numbers leave the host."""
+    import sqlite3
+    path = (home or Path.home())/".local/state/pacific-native/events.sqlite3"
+    try:
+        data = bounded_file(path, EventLog.CAP)
+        db = sqlite3.connect(":memory:")
+        try:
+            db.deserialize(data)
+            db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, EventLog.CAP)
+            db.set_progress_handler(lambda: 1, 100000)
+            db.execute("PRAGMA trusted_schema=OFF")
+            db.execute("PRAGMA temp_store=MEMORY")
+            db.execute("PRAGMA query_only=ON")
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='events' AND type='table'").fetchone():
+                return None
+            codes = FAULTS | {"renderer_failed","guest_failed","exception_failed","windowserver_failed","application_crashed"}
+            now = int(time.time())//60
+            return [(minute,kind,count) for minute,kind,count in db.execute(
+                "SELECT minute,kind,count FROM events ORDER BY minute DESC,kind LIMIT 512")
+                if kind in codes and type(minute)==type(count)==int and 0<minute<=now and 0<count<2**31][:24]
+        finally:
+            db.close()
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, sqlite3.Error):
+        return None
 
 
 def diagnostic_counts():

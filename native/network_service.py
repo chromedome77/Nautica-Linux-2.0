@@ -211,6 +211,12 @@ def profile(settings):
     return m
 
 
+def access_security(ap):
+    flags = ap.get("RsnFlags", 0) | ap.get("WpaFlags", 0)
+    return ("WPA2/WPA3" if flags & 0x500 == 0x500 else "WPA2" if flags & 0x100 else "WPA3" if flags & 0x400 else
+            "Secured" if flags or ap.get("Flags", 0) & 1 else "Open")
+
+
 def wifi_link(wireless, point):
     link = {}
     rate = int(wireless.get("Bitrate") or 0)
@@ -320,9 +326,7 @@ class Manager:
                 name = bytes(ap["Ssid"]).decode("utf8")
                 if not name or not name.isprintable() or len(name.encode()) > 32:
                     continue
-                flags = ap["RsnFlags"] | ap["WpaFlags"]
-                security = ("WPA2/WPA3" if flags & 0x500 == 0x500 else "WPA2" if flags & 0x100 else "WPA3" if flags & 0x400 else
-                            "Secured" if flags or ap["Flags"] & 1 else "Open")
+                security = access_security(ap)
                 state.nearby[str(path)] = dict(name=name, security=security, strength=int(ap["Strength"]), frequency=int(ap.get("Frequency", 0)),
                                                device=str(device), bssid=str(ap["HwAddress"]))
             except (dbus.DBusException, UnicodeError, KeyError):

@@ -1094,7 +1094,7 @@ extension Renderer {
     /// So a window, the Dock or a menu tells its place by itself, also while it moves.
     func collectPanes(_ window:String,since start:Int,from smallest:Float) {
         var found=[(box:Box,radius:Int)]()
-        let id=paneNumber(window)
+        let id=paneIDs.number(window)
         for q in stream[start...] {
             let kind=q.params.y
             guard q.rect.z>=smallest,q.rect.w>=smallest,q.params.x>=0,(kind>=0 || kind == -2),q.tint.w>=0.8 || kind==4 else {continue}
@@ -1181,7 +1181,7 @@ extension Renderer {
             var moving:Box?
             defer {
                 // A fading window still owns a slot. Otherwise its raise goes to the window below it.
-                if let r=moving {paneBoxes.append(Pane(id:paneNumber(id),box:r,radius:isTiled(id) ? 0:Metric.windowRadius))}
+                if let r=moving {paneBoxes.append(Pane(id:paneIDs.number(id),box:r,radius:isTiled(id) ? 0:Metric.windowRadius))}
                 else {collectPanes(id,since:start,from:24)}
             }
             guard animate,let b=windowBox(id),b.w>0,b.h>0 else {continue}

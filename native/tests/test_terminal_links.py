@@ -70,3 +70,33 @@ class Links(unittest.TestCase):
         with patch.object(app_service.subprocess,"run",return_value=reply):
             self.assertEqual(self.controller.link(str(self.file)),"program")
         self.spawn.assert_not_called()
+
+    def test_site_access_applies_only_to_approved_launch(self):
+        # Exercise the real dispatch with a dummy browser and no actual process.
+        controller=app_service.Controller()
+        controller.catalogue=lambda *args:dict(id="sample",name="Browser",argv=["/usr/bin/true"],folder="/")
+        url="https://example.invalid/hello?text=1&extra=2"
+        with patch.object(app_service.app_sandbox,"prepare",return_value=([],{})) as prepare, \
+                patch.object(controller,"spawn") as start,patch.object(controller,"status",side_effect=lambda value:value):
+            def click():
+                controller.next_launch=0
+                notice,token,title=controller.handle(("link "+url).encode(),lambda:False).split("\t")
+                self.assertEqual((notice,title),("webPermission","Browser"))
+                return ("openOnline "+token).encode()
+            request=click()
+            start.assert_not_called()
+            self.assertEqual(controller.handle(request,lambda:False),"refresh")
+            self.assertEqual(prepare.call_args.args[4],"network")
+            self.assertEqual(prepare.call_args.args[-1],url)
+            self.assertFalse(controller.grants.allowed)
+            self.assertEqual(controller.handle(request,lambda:False),"badlink")
+            request=click()
+            with patch.object(app_service.time,"monotonic",return_value=controller.web_request[1]+1):
+                controller.handle(b"timeout",lambda:False)
+                self.assertIsNone(controller.web_request)
+                self.assertEqual(controller.handle(request,lambda:False),"badlink")
+            request=click()
+            controller.catalogue=lambda *args:dict(id="other",name="Browser",argv=["/usr/bin/false"],folder="/")
+            self.assertEqual(controller.handle(request,lambda:False),"badlink")
+            self.assertEqual(start.call_count,1)
+            for folder in controller.files.values():folder.cleanup()

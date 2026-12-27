@@ -62,17 +62,23 @@ class Displays(unittest.TestCase):
 class Report(unittest.TestCase):
     def test_every_page_says_something(self):
         with patch.dict(os.environ,PACIFIC_TEST="1",PACIFIC_SAMPLES="1"),tempfile.TemporaryDirectory() as folder:
-            report_facts.write(Path(folder))
-            data=plistlib.loads((Path(folder)/"Report.plist").read_bytes(),fmt=plistlib.FMT_BINARY)
-        for key in report_facts.NONE:
-            self.assertTrue(data["Categories"][key],key)
+            inventory=report_facts.Inventory(Path(folder))
+            for key in [*report_facts.SECTIONS,"bluetooth"]:
+                inventory.publish(key)
+                data=plistlib.loads((Path(folder)/"Report.plist").read_bytes(),fmt=plistlib.FMT_BINARY)
+                self.assertEqual(list(data["Categories"]),[key])
+                self.assertTrue(data["Categories"][key],key)
         radio,keyboard,mouse=data["Categories"]["bluetooth"]
         self.assertEqual({f["Key"]:f["Value"] for f in keyboard["Facts"]},{"Kind":"Keyboard","Connected":"Yes","Paired":"Yes","Battery":"82 %"})
         self.assertIn({"Key":"Shown to others as","Value":"Test Desktop"},radio["Facts"])
 
     def test_nothing_connected(self):
         with tempfile.TemporaryDirectory() as folder,patch.object(report_facts,"SYS",Path(folder)):
-            found=report_facts.report()["Categories"]
+            inventory=report_facts.Inventory(Path(folder))
+            found={}
+            for key in ("usb","camera"):
+                inventory.publish(key)
+                found.update(plistlib.loads((Path(folder)/"Report.plist").read_bytes())["Categories"])
         self.assertEqual(found["camera"],[{"Name":"No cameras connected","Facts":[]}])
         self.assertEqual(found["usb"][0]["Name"],"No USB devices connected")
 

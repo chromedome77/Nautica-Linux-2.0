@@ -35,18 +35,12 @@ var frontTerminal:String? {stack.last(where:isTerminal) ?? stashed.last(where:is
 private func clearSelection() {shells[page]?.anchor=nil;shells[page]?.end=nil;terminalSelecting=false}
 private func frame(_ columns:Int,_ rows:Int)->(w:Int,h:Int) {(columns*advance+2*edge,Metric.titleHeight+rows*pitch+2*edge)}
 
-/// A new window, a little below the one in front. The command is typed into its shell.
+/// The command is typed into the new window’s shell.
 func newTerminal(_ command:String="",at folder:String="") {
     let number=terminal_open(24,80,folder)
     guard number>=0 else {complain(shells.count>=16 ? "Close a Terminal window before opening another.":"Terminal service unavailable.");return}
     let id="terminal-"+String(number),size=frame(80,24)
-    let work=desktopWork
-    var place=Box(work.cx-size.w/2,work.cy-size.h/2,size.w,size.h)
-    if let front=frontTerminal,let old=frames[front] {
-        let next=Box(old.x+22,old.y+22,size.w,size.h)
-        place=next.right<work.right && next.bottom<work.bottom ? next:Box(work.x+22,work.y+22,size.w,size.h)
-    }
-    frames[id]=DesktopLayout.constrained(place,to:work);customSize[id]=place;placed.insert(id)
+    customSize[id]=Box(0,0,size.w,size.h)
     shells[id]=Shell(command:command)
     openPage(id)
 }
@@ -78,6 +72,7 @@ func closeTerminal(_ id:String,_ then:@escaping ()->Void)->Bool {
 }
 private func dropTerminal(_ id:String) {
     if use(id) {terminal_close()}
+    if contextLink?.id==id {contextLink=nil}
     shells[id]=nil;terminalSelecting=false
 }
 private var quitting=false
@@ -120,7 +115,7 @@ private func destination(_ id:String,_ shell:Shell,_ cell:Int)->String? {
 func terminalLinkHovered()->Bool {
     guard let s=shells[page],s.grid.has(pointerX,pointerY),overlay.isEmpty,!asking,
           !terminalSelecting,use(page) else {return false}
-    return terminal_link(Int32((pointerY-s.grid.y)/pitch),Int32((pointerX-s.grid.x)/advance)) != nil
+    return destination(page,s,(pointerY-s.grid.y)/pitch*s.columns+(pointerX-s.grid.x)/advance) != nil
 }
 
 func liftTerminal(_ x:Int,_ y:Int) {
@@ -130,12 +125,17 @@ func liftTerminal(_ x:Int,_ y:Int) {
           shell.anchor==link.cell,shell.end==link.cell,overlay.isEmpty,!asking,
           destination(page,shell,link.cell)==link.target else {return}
     clearSelection()
-    let mail=link.target.hasPrefix("mailto:")
-    if mail || link.target.hasPrefix("https://") || link.target.hasPrefix("http://") {
-        ask(mail ? "Open an email draft?":"Open this website?",link.target,over:page,["Open","Cancel"]) {answer,_ in
-            if answer==0 {applicationRequest("link",link.target)}
+    offerLink(link.target)
+}
+
+private func offerLink(_ target:String) {
+    let mail=target.hasPrefix("mailto:")
+    if mail || target.hasPrefix("https://") || target.hasPrefix("http://") {
+        ask(mail ? "Open an email draft?":"Open this website?",target,over:page,["Open","Copy Link","Cancel"]) {answer,_ in
+            if answer==0 {applicationRequest("link",target)}
+            if answer==1 {pasteboard=target}
         }
-    } else {applicationRequest("link",link.target)}
+    } else {applicationRequest("link",target)}
 }
 
 func terminalPoint(_ x:Int,_ y:Int) {
@@ -172,7 +172,7 @@ private func copySelection() {
         if i%columns==columns-1 || i==range.upperBound {
             while line.last==" " {line.removeLast()}
             result+=line
-            if i<range.upperBound {result+="\n"}
+            if i<range.upperBound && terminal_continuation(Int32(i/columns+1))==0 {result+="\n"}
             line=""
         }
     }
@@ -216,6 +216,16 @@ private func fontSize(_ size:Int) {
     dirty()
 }
 private var running:Bool {shells[page]?.phase == .running}
+private var contextLink:(id:String,target:String)?
+func terminalContext(_ x:Int,_ y:Int) {
+    contextLink=nil
+    guard let s=shells[page],s.grid.has(x,y),let target=destination(page,s,(y-s.grid.y)/pitch*s.columns+(x-s.grid.x)/advance) else {return}
+    contextLink=(page,target)
+}
+func terminalContextMenu()->[MenuItem] {
+    guard let link=contextLink,link.id==page else {return terminalMenu()}
+    return [MenuItem("Open Link…"){offerLink(link.target)},MenuItem("Copy Link"){pasteboard=link.target},.divider]+terminalMenu()
+}
 func terminalMenu()->[MenuItem] {
     [MenuItem("Copy","⌘C",enabled:shells[page]?.selection != nil,action:copySelection),MenuItem("Paste","⌘V",enabled:running && (!fileClip.paths.isEmpty || canPastePicture || !pasteboard.isEmpty)){pasteText(preferImage:false)},
      MenuItem("Select All","⌘A",action:selectAll),.divider,MenuItem("Clear to Start","⌘K",enabled:running,action:clearScreen),.divider,symbolsItem]
@@ -264,8 +274,8 @@ func terminalKey(_ key:Int32,_ scalar:Int32) {
         scrollTerminal((key==0xff55 ? 1 : -1)*((shells[page]?.rows ?? 24)-1))
         return
     }
+    guard terminal_key(UInt32(bitPattern:key),UInt32(bitPattern:scalar),terminal_modifiers()) != 0 else {return}
     clearSelection()
-    terminal_key(UInt32(bitPattern:key),UInt32(bitPattern:scalar),terminal_modifiers())
     dirty()
 }
 func terminalShortcut(_ key:Int32,_ scalar:Int32)->Bool {
@@ -273,6 +283,9 @@ func terminalShortcut(_ key:Int32,_ scalar:Int32)->Bool {
     let command=modifiers&8 != 0
     // Bash uses ^V to quote the next character. Codex tries a display clipboard unavailable in this PTY.
     if key==118 && modifiers==4 && codex {pasteText(preferImage:true);dirty();return true}
+    if modifiers==4 && key==99,let range=shells[page]?.selection,range.count>1 {
+        copySelection();clearSelection();dirty();return true
+    }
     if command || modifiers&1 != 0 {
         if key==99 {copySelection();return true}
         if key==118 {pasteText(preferImage:false);dirty();return true}

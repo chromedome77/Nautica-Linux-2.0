@@ -32,7 +32,7 @@ typedef struct {
     VTermScreen *screen;
     int visible, alternate, offset, head, count, busy;
     Links *links;
-    struct { int cols; VTermScreenCell *cells; uint32_t *links; } lines[HISTORY];
+    struct { int cols, wraps; VTermScreenCell *cells; uint32_t *links; } lines[HISTORY];
     char files[4096];
     char queue[131072], title[256], program[64], mark[80];
     size_t pending;
@@ -108,6 +108,9 @@ static int push(int n, const VTermScreenCell *cells, void *user) {
             break;
         }
     }
+    const VTermLineInfo *info=vterm_state_get_lineinfo(vterm_obtain_state(t->term),0);
+    // libvterm has already shifted the line flags. Row zero is the next line.
+    t->lines[t->head].wraps=info && info->continuation;
     t->lines[t->head].cells=copy; t->lines[t->head].cols=n;
     t->head=(t->head+1)%HISTORY;
     if (t->count<HISTORY) ++t->count;
@@ -361,6 +364,12 @@ static int rgb(VTermColor c) {
     vterm_screen_convert_color_to_rgb(cur->screen,&c);
     return c.rgb.red<<16 | c.rgb.green<<8 | c.rgb.blue;
 }
+int terminal_continuation(int row) {
+    if (!cur || row<=0 || row>=cur->rows) return 0;
+    if (row<=cur->offset) return cur->lines[(cur->head+HISTORY+row-1-cur->offset)%HISTORY].wraps;
+    const VTermLineInfo *info=vterm_state_get_lineinfo(vterm_obtain_state(cur->term),row-cur->offset);
+    return info && info->continuation;
+}
 const char *terminal_link(int row,int col) {
     if (!cur || !cur->links || row<0 || row>=cur->rows || col<0 || col>=cur->cols) return NULL;
     Links *l=cur->links;
@@ -396,8 +405,8 @@ int terminal_paste(const char *text) {
     vterm_keyboard_end_paste(cur->term);
     return 1;
 }
-void terminal_key(uint32_t sym,uint32_t scalar,int mods) {
-    if (!terminal_running()) return;
+int terminal_key(uint32_t sym,uint32_t scalar,int mods) {
+    if (!terminal_running()) return 0;
     VTermKey key=VTERM_KEY_NONE;
     switch(sym) {
         case XKB_KEY_Return:case XKB_KEY_KP_Enter:key=VTERM_KEY_ENTER;break;
@@ -419,6 +428,7 @@ void terminal_key(uint32_t sym,uint32_t scalar,int mods) {
     if (key) vterm_keyboard_key(cur->term,key,mods&7);
     else if ((mods&4) && sym>=32 && sym<=126) vterm_keyboard_unichar(cur->term,sym,mods&7);
     else if (scalar>=32) vterm_keyboard_unichar(cur->term,scalar,mods&VTERM_MOD_ALT);
-    else return;
+    else return 0;
     cur->offset=0;
+    return 1;
 }

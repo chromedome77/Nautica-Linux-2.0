@@ -27,20 +27,33 @@ func lights(_ id:String,_ b:Box) {
         gpu.light(i,mode,r.cx,r.cy,r.w)
     }
 }
+private func regularFrame(_ id:String)->Box {
+    let work=desktopWork,kind=id=="math" ? calculatorKind:appID(id)
+    let size=customSize[id] ?? DesktopLayout.window(kind,in:work)
+    let b:Box
+    if placed.contains(id),let old=frames[id] {
+        b=DesktopLayout.constrained(Box(old.x,old.y,size.w,size.h),to:work)
+    } else {
+        // Windows opened on stage get their ordinary positions only when they return.
+        let assign = !on("stage") && !showingOverview && stack.contains(id)
+        let others=assign ? stack.filter{placed.contains($0) || isTiled($0) || isSticky($0)}.compactMap(windowBox):[]
+        let fixed=isTerminal(id) || id=="about" || id=="math" || !assign
+        let minimum=fixed ? (size.w,size.h):DesktopLayout.least(kind)
+        b=DesktopLayout.opening(size,in:work,among:others,minimum:minimum)
+        if assign {
+            placed.insert(id)
+            if b.w<min(size.w,work.w) || b.h<min(size.h,work.h) {customSize[id]=b}
+        }
+    }
+    frames[id]=b
+    return b
+}
 func drawWindow(_ id:String) {
     if isFinder(id) && id != finderID {asFinder(id){drawWindow(id)};return}
     if isSticky(id) {stickies[id]?.draw();return}
     if id=="preview" {previewFlight()}
-    let work=desktopWork
-    let initial=DesktopLayout.window(id=="math" ? calculatorKind:appID(id),in:work)
-    var b=placed.contains(id) ? (frames[id] ?? initial):initial
     let tiled=isTiled(id)
-    if tiled { b=windowBox(id) ?? work }
-    else {
-        b.w=min(work.w,customSize[id]?.w ?? initial.w); b.h=min(work.h,customSize[id]?.h ?? initial.h)
-        b=DesktopLayout.constrained(b,to:work)
-        frames[id]=b
-    }
+    let b=tiled ? (windowBox(id) ?? desktopWork):regularFrame(id)
     let radius=tiled ? 0 : compactFrames ? DiminutiveTitleBar.corner:id=="about" ? 20:id=="math" ? Metric.calcRadius:id=="preview" ? PreviewLayout.corner:Metric.windowRadius
     let active=page==id && outsideFront==nil
     if !tiled {titleShadow(b,radius,active:active)}

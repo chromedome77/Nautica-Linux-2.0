@@ -3,8 +3,10 @@ import app_sandbox,svg_guard
 from dataclasses import dataclass
 import json
 import os
+import signal
 from pathlib import Path
 import pwd
+import secrets
 import re
 import stat
 import subprocess
@@ -248,6 +250,7 @@ class Controller:
         self.generic = set()
         self.children = {}
         self.grants=app_sandbox.Grants()
+        self.web_request=None
         self.files={}
         self.failed=False
         self.started = {}       # when, and what starts it with X11 if it fails at once
@@ -321,6 +324,8 @@ class Controller:
             if child.poll() is None:
                 continue
             when,again = self.started.pop(key,(0,None))
+            if child.returncode in (-signal.SIGSEGV, -signal.SIGABRT, -signal.SIGBUS, -signal.SIGILL, -signal.SIGFPE):
+                audit("application_crashed")
             if child.returncode and again and time.monotonic()-when < QUICK:
                 try:
                     self.children[key] = self.spawn(*again),folder
@@ -387,7 +392,7 @@ class Controller:
         # Scripts have openers too, and one of them could be what runs them.
         return [] if answer["kind"] in PROGRAMS else [app for app in answer["apps"] if app["id"] not in RUNNERS]
 
-    def link(self, target):
+    def link(self, target, *, interactive=False):
         """Resolve a clicked terminal link. No command strings, hidden account files or remote file hosts."""
         if not target.isprintable() or len(target.encode())>2048:
             raise ValueError
@@ -402,7 +407,7 @@ class Controller:
         if uri.scheme in ("https","http"):
             if not uri.hostname or uri.username is not None or any(c.isspace() for c in target):
                 raise ValueError
-            return self.open_outside(target, web=True)
+            return self.open_outside(target, web=True, interactive=interactive)
         if uri.scheme:
             if not ((uri.scheme=="file" and uri.netloc in ("","localhost")) or
                     (uri.scheme in ("vscode","vscode-insiders") and uri.netloc=="file")):
@@ -446,7 +451,7 @@ class Controller:
             raise PermissionError
         return self.open_outside(place.root/inner,folder=key)
 
-    def open_outside(self, path, name=None, app=None, always=False, *, web=False, document=False, folder=None):
+    def open_outside(self, path, name=None, app=None, always=False, *, web=False, interactive=False, document=False, folder=None):
         """Keep the same desktop environment and file associations as Finder."""
         if os.getenv("PACIFIC_TEST")=="1" or time.monotonic()<self.next_launch:
             raise PermissionError
@@ -460,8 +465,7 @@ class Controller:
             self.target(launcher,path)
             return "refresh"
         if web:
-            self.target("x-scheme-handler/"+urlsplit(path).scheme,path)
-            return "refresh"
+            return self.target("x-scheme-handler/"+urlsplit(path).scheme,path,interactive=interactive) or "refresh"
         if app:
             chosen = next(a for a in self.openers(name) if a["id"]==app)
             if always:
@@ -543,7 +547,7 @@ class Controller:
         argv=(os.path.realpath("/usr/bin/python3"),"-I",path,*profile.part) if profile.part else (path,)
         return argv,app_sandbox.stamp(key,argv,"")
 
-    def target(self,launcher,target):
+    def target(self,launcher,target,*,approved=None,interactive=False):
         # Resolve the exact handler once. Never use host gio launch/open to dispatch untrusted desktop files.
         d=self.catalogue("resolve",launcher)
         item=shared_apps.Shared(d["id"],d["name"],tuple(d["argv"]),d["folder"])
@@ -557,6 +561,15 @@ class Controller:
         else:
             args,stamp=self.spec(key,item)
         mode=self.grants.mode(key,stamp)
+        if approved is not None:
+            if (key,stamp)!=approved or mode!="isolated":
+                raise PermissionError
+            mode="network"
+        elif interactive and mode=="isolated" and launcher in {"x-scheme-handler/https","x-scheme-handler/http"}:
+            # Bind approval to one handler and link. A changed default cannot inherit it.
+            token=secrets.token_hex(16)
+            self.web_request=(token,time.monotonic()+90,launcher,target,(key,stamp))
+            return "webPermission\t"+token+"\t"+item.name
         if len(self.files)>=24:raise PermissionError
         folder=tempfile.TemporaryDirectory(prefix="pacific-file-",dir=os.environ["XDG_RUNTIME_DIR"])
         try:
@@ -632,6 +645,8 @@ class Controller:
     def handle(self, packet, stopped):
         changed = self.reap()
         if packet==b"timeout":
+            if self.web_request and time.monotonic()>self.web_request[1]:
+                self.web_request=None
             if self.failed:
                 self.failed=False
                 return self.status("isolation")
@@ -683,9 +698,15 @@ class Controller:
                     return self.status(self.folder(app,name))
                 except (OSError,ValueError,KeyError,subprocess.SubprocessError,variants_service.Problem):
                     return self.status("folderError")
-            if verb=="link" and not stopped():
+            if verb in ("link","openOnline") and not stopped():
                 try:
-                    return self.status(self.link(key))
+                    pending,self.web_request=self.web_request,None
+                    if verb=="openOnline":
+                        if not pending or pending[0]!=key or time.monotonic()>pending[1] or os.getenv("PACIFIC_TEST")=="1":
+                            raise PermissionError
+                        self.target(pending[2],pending[3],approved=pending[4])
+                        return self.status("refresh")
+                    return self.status(self.link(key,interactive=True))
                 except (OSError, ValueError, KeyError, subprocess.SubprocessError, variants_service.Problem):
                     return self.status("badlink")
             if verb=="apps":

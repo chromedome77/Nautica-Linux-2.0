@@ -84,7 +84,7 @@ def main():
             ("documents",document_service.Controller(other)),
             ("traffic",traffic_service.Controller()),
             ("pilot",pilot_service.Controller()),
-            ("system",system_service.Controller()),
+            ("system",system_service.Controller(updates=options.command=="window")),
             ("hardware",hardware_service.Controller()),
             ("bluetooth",bluetooth_service.Controller()),
             ("firewall",firewall_service.Controller()),

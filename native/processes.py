@@ -59,6 +59,33 @@ def rate(new, old, seconds):
     return max(0, new-old)/seconds if seconds > 0 else 0
 
 
+def memory_sample():
+    names = b"MemTotal MemAvailable MemFree Shmem SReclaimable AnonPages Buffers Cached Zswap SwapTotal SwapFree".split()
+    total, available, free, shared, slab, own, buffers, cached, squeezed, swap, unswapped = (
+        max(0, n)*1024 for n in fields(read(PROC/"meminfo"), *names))
+    files = cached+buffers+slab-min(shared, cached)
+    used = total-min(total, free+files)
+    for n in range(8):
+        try:
+            squeezed += int(Path(f"/sys/block/zram{n}/mm_stat").read_text().split()[2])
+        except (OSError, ValueError, IndexError):
+            break
+    app = min(used-min(used, squeezed), own+shared)
+    wired = used-app-min(used-app, squeezed)
+    waits = {"some": [0, 0, 0], "full": [0, 0, 0]}
+    try:
+        for line in read(PROC/"pressure/memory").decode().splitlines():
+            word = line.split()
+            waits[word[0]] = [float(w.partition("=")[2]) for w in word[1:4]]
+    except (OSError, ValueError, KeyError, IndexError):
+        pass
+    part = available/total if total else 1
+    level = 2 if waits["full"][0] >= 5 or part < .04 else 1 if waits["some"][0] >= 5 or part < .1 else 0
+    numbers = (total, available, used, files, swap-min(swap, unswapped), swap, app, wired, min(used, squeezed), level,
+               *waits["some"], *waits["full"])
+    return numbers
+
+
 class Controller:
     def __init__(self):
         self.stamp = 0
@@ -139,30 +166,7 @@ class Controller:
         return out+"".join(f"core\t{r}\t{int(i in self.small)}\n" for i, r in enumerate(rows[1:]))
 
     def memory(self):
-        names = b"MemTotal MemAvailable MemFree Shmem SReclaimable AnonPages Buffers Cached Zswap SwapTotal SwapFree".split()
-        total, available, free, shared, slab, own, buffers, cached, squeezed, swap, unswapped = (
-            max(0, n)*1024 for n in fields(read(PROC/"meminfo"), *names))
-        files = cached+buffers+slab-min(shared, cached)
-        used = total-min(total, free+files)
-        for n in range(8):
-            try:
-                squeezed += int(Path(f"/sys/block/zram{n}/mm_stat").read_text().split()[2])
-            except (OSError, ValueError, IndexError):
-                break
-        app = min(used-min(used, squeezed), own+shared)
-        wired = used-app-min(used-app, squeezed)
-        waits = {"some": [0, 0, 0], "full": [0, 0, 0]}
-        try:
-            for line in read(PROC/"pressure/memory").decode().splitlines():
-                word = line.split()
-                waits[word[0]] = [float(w.partition("=")[2]) for w in word[1:4]]
-        except (OSError, ValueError, KeyError, IndexError):
-            pass
-        part = available/total if total else 1
-        level = 2 if waits["full"][0] >= 5 or part < .04 else 1 if waits["some"][0] >= 5 or part < .1 else 0
-        numbers = (total, available, used, files, swap-min(swap, unswapped), swap, app, wired, min(used, squeezed), level,
-                   *waits["some"], *waits["full"])
-        return "mem\t"+"\t".join(map(str, numbers))+"\n"
+        return "mem\t"+"\t".join(map(str, memory_sample()))+"\n"
 
     def flows(self, seconds):
         disk, net = [0]*4, [0]*4                # count in, count out, bytes in, bytes out

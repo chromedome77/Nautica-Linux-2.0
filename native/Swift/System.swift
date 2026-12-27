@@ -1,14 +1,13 @@
 import PacificNativeKit
-import FoundationEssentials
 import Glibc
+import FoundationEssentials
 
 var machine:MachineInfo?
-private var devices:HardwareReport?
 var systemBusy=false,systemNotice=""
 private var lastSection="",requestedSystem=0.0
 private let systemPages=["general","about","displays","storage"]
 var reportOffset=0,reportLimit=0
-private var category="hardware",unfolded=Set(["hardware"])
+private var category="hardware",unfolded=Set(["hardware","network","software"])
 private var versionDetail=false
 private var processor:String {prefs["cpu"] ?? "Unknown"}
 private var graphics:String {String(cString:graphics_card()).split(separator:"/").first.map(String.init) ?? "Unknown"}
@@ -19,30 +18,65 @@ private var computerName:String {
     return String(board.prefix(while:{$0 != "("}).reversed().drop(while:{$0==" "}).reversed())
 }
 private var laptop:Bool {machine?["hardware","Computer Type"]=="Notebook"}
+private var livePage:HardwareReport?,revision="",requestedPage="",refreshAt=0.0
+private let deviceKeys=Set(["ethernet","wifi","network","diagnostics"]+hardwarePages.map{$0.0})
 func systemNavigation(){
     if pane != "about" || !stack.contains("settings") {stackOpened=nil}
-    let section=page=="settings" && systemPages.contains(pane) ? "settings:"+pane:
-        ["about","report"].contains(page) ? page:""
-    if systemBusy && frame_time()-requestedSystem>12 {systemBusy=false;systemNotice="The system service didn’t respond."}
-    if section==lastSection {return}
+    let now=frame_time()
+    let settings=page=="settings" && systemPages.contains(pane) ? "settings:"+pane:page=="about" ? page:""
+    let visible=shownStack.contains("report") && !showingOverview
+    let section=visible && settings.isEmpty ? "report:"+category:settings
+    if systemBusy && now-requestedSystem>12 {
+        systemBusy=false;systemNotice="The system service didn’t respond."
+        livePage=nil;revision="";formatted=nil
+    }
+    if !visible {livePage=nil;revision="";formatted=nil}
+    let live=visible && settings.isEmpty && (deviceKeys.contains(category) || category.hasPrefix("org.pacific."))
+    if live {pulse_at(now>=refreshAt ? now+0.5:refreshAt)}
+    guard !systemBusy,machine?.preview != true,section != lastSection || live && now>=refreshAt else {return}
     lastSection=section
-    if !section.isEmpty && machine?.preview != true {requestSystem()}
+    if !settings.isEmpty {requestSystem()}
+    else if visible {refreshReport(automatic:true)}
 }
-func requestSystem(_ fields:[String]=[]){
+private func refreshReport(automatic:Bool=false) {
+    refreshAt=frame_time()+5
+    if category.hasPrefix("org.pacific.") {nativePrefs.readSaved(category)}
+    if category=="applications" && !automatic && !applicationBusy {applicationRequest("list")}
+    if deviceKeys.contains(category) {requestSystem(report:category)}
+    else if machine==nil || category=="hardware" || category=="software" {requestSystem()}
+}
+func requestSystem(_ fields:[String]=[],report:String=""){
     if systemBusy {return}
-    let packet=fields.isEmpty ? "refresh":([machine?.token ?? ""]+fields).joined(separator:"\t")
+    requestedPage=report
+    let packet=report.isEmpty ? (fields.isEmpty ? "refresh":([machine?.token ?? ""]+fields).joined(separator:"\t")):"report\t"+report
     systemBusy=sendSetting("system",packet)
     requestedSystem=frame_time()
     systemNotice=systemBusy ? "":"System information is unavailable."
 }
 func receiveSystem(){
     systemBusy=false
-    guard let next=MachineInfo(readRows("/run/system/status")) else {
+    let rows=readRows("/run/system/status")
+    let reply=rows.first ?? []
+    if reply.first=="report" || !requestedPage.isEmpty {
+        defer {requestedPage=""}
+        let simple=reply.count==3 && reply.first=="report" && reply[1]==requestedPage
+        let stamp=simple ? reply[2]:""
+        if stamp.isEmpty || stamp != revision || livePage?.Categories[requestedPage]==nil {
+            let data=try? Data(contentsOf:URL(filePath:"/run/system/Report.plist"))
+            livePage=data.flatMap(HardwareReport.read)
+            if !simple && reply.first != "status" || livePage?.Categories[requestedPage]==nil {livePage=nil}
+            revision=stamp
+            formatted=nil
+        }
+        if livePage==nil {systemNotice="Report unavailable. Retrying…";return}
+        if simple {systemNotice="";return}
+    }
+    guard let next=MachineInfo(rows) else {
         systemNotice="Some system information is unavailable."
         return
     }
+    formatted=nil
     machine=next
-    devices=(try? Data(contentsOf:URL(filePath:"/run/system/Report.plist"))).flatMap(HardwareReport.read)
     systemNotice=next.message
     if next.preview {overlay="displayPreview"}
     else if overlay=="displayPreview" {overlay=""}
@@ -318,29 +352,31 @@ func storagePane(_ b:Box) {
     }
 }
 
+private let hardwarePages=[("processor","Processor"),("memory","Memory"),("graphics","Graphics/Displays"),("audio","Audio"),("bluetooth","Bluetooth"),("camera","Camera"),("nvme","NVMExpress"),("pci","PCI"),("power","Power"),("storage","Storage"),("thermal","Temperatures & Fans"),("thunderbolt","Thunderbolt/USB4"),("usb","USB")]
 private let reportSections:[(String,String,[(String,String)])]=[
-    ("hardware","Hardware",[("audio","Audio"),("bluetooth","Bluetooth"),("camera","Camera"),("graphics","Graphics/Displays"),("memory","Memory"),("nvme","NVMExpress"),("pci","PCI"),("power","Power"),("storage","Storage"),("thunderbolt","Thunderbolt/USB4"),("usb","USB")]),
+    ("hardware","Hardware",hardwarePages),
     ("network","Network",[("ethernet","Ethernet"),("wifi","Wi-Fi")]),
-    ("software","Software",[("runtime","Application Runtime"),("session","Desktop Session"),("diagnostics","Diagnostics")]),
+    ("software","Software",[("applications","Applications"),("runtime","Application Runtime"),("session","Desktop Session"),("diagnostics","Diagnostics")]),
     ("preferences","Preferences",PacificPreferences.domains.map{($0,String($0.dropFirst(12)))})]
 private func reportRows(_ key:String)->[(String,String)] {
-    var rows=(machine?.fields[key] ?? [])+(devices?.rows(key) ?? [])
+    var rows=machine?.fields[key] ?? []
     if key=="hardware" {
         rows.insert(("Processor",processor),at:min(3,rows.count))
         rows.insert(("Memory",memory),at:min(4,rows.count))
         rows.append(("Graphics",graphics))
+    }
+    if key=="processor" {
+        rows=[("Processor",processor)]+(machine?.fields["hardware"] ?? []).filter{["Physical Cores","Logical Processors","Architecture"].contains($0.0)}
     }
     if key=="graphics" {
         rows.insert(("In use",graphics),at:0)
         for output in (machine?.outputs ?? []).reversed() {rows.insert((output.title,output.summary+"  ·  "+output.active.hertz),at:1)}
     }
     if key=="runtime" {rows=[("Application Runtime","Swift"),("Framework","PacificKit"),("Renderer",String(cString:graphics_card())),("Display Protocol","Wayland")]}
-    if key=="preferences" {rows=[("Format","Binary property lists · schema 1"),("Reading order","Runtime, app, global, defaults"),("Domains","Expand Preferences to see active values. Private entries are hidden.")]}
-    if key=="diagnostics" {
-        rows=[("Renderer core limit","0 bytes"),("Session events","SQLite · up to 512 records"),("Database size limit","256 KiB"),("Retention","Oldest minutes expire first")]+rows
-    }
+    if key=="preferences" {rows=[("Format","Binary property lists · schema 1"),("Reading order","Runtime, app, global, defaults"),("Domains","Saved values come from the selected file. Inherited values come from global settings, the host or defaults. Private entries are hidden.")]}
     if key=="session" {rows=[("Desktop","Nautica OS Native "+Metric.nativeVersion),("Session size","\(width*gpu.scale) × \(height*gpu.scale)"),("Buffer scale","\(gpu.scale)×"),("Theme",dark ? "Dark":"Light")]}
-    if key=="storage",let volume=machine {rows=[("Volume","Pacific HD"),("Capacity",capacity(volume.total)),("Used",capacity(volume.used)),("Available",capacity(volume.available))]+rows}
+    if key=="storage",let volume=machine {rows+=[("Volume","Pacific HD"),("Capacity",capacity(volume.total)),("Used",capacity(volume.used)),("Available",capacity(volume.available))]}
+    if let page=livePage {rows+=page.rows(key).map{$0.1.isEmpty ? ("",$0.0):$0}}
     return rows
 }
 func systemReport(_ b:Box){
@@ -376,9 +412,11 @@ func systemReport(_ b:Box){
     gpu.rect(Box(top.x,top.bottom-1,top.w,1),stroke)
     gpu.text(gpu.fitted(computerName,top.w-96,17,face:.semibold),top.cx,top.cy,17,ink,true,center:true)
     symbol("rotate",top.right-21,top.cy,17)
-    button(top.child(top.w-41,0,41,top.h)){requestSystem()}
+    button(top.child(top.w-41,0,41,top.h)){if !systemBusy {refreshReport()}}
     if category.hasPrefix("org.pacific.") {
         preferenceInspector(body,category)
+    } else if category=="applications" {
+        reportApplications(body)
     } else {
         reportDetails(body,title)
     }
@@ -388,50 +426,65 @@ func systemReport(_ b:Box){
     gpu.text(caption,foot.x+48,foot.cy,14,muted)
     let end=foot.x+60+gpu.measure(caption,14)
     symbol("forward",end,foot.cy,13)
-    gpu.text(gpu.fitted(title,foot.right-end-20,14),end+13,foot.cy,14,muted)
+    let live=deviceKeys.contains(category)
+    let note=live ? (systemNotice.isEmpty ? "Live · 5 s":systemNotice):""
+    let room=min(foot.w/3,gpu.measure(note,12)+16)
+    gpu.text(gpu.fitted(title,max(20,foot.right-end-room-24),14),end+13,foot.cy,14,muted)
+    trailing(note,foot.right-14,foot.cy,room,12)
 }
+private struct ReportLine {
+    let label:String,lines:[String],y:Int
+}
+private var formatted:(key:String,width:Int,height:Int,rows:[ReportLine])?
 private func reportDetails(_ body:Box,_ title:String) {
-    let rows=reportRows(category)
-    let split=min(229,body.w*39/100)
-    let details=rows.map{item -> (String,[String]) in
-        var parts=[String](),part=""
-        for ch in item.1 {
-            if gpu.measure(part+String(ch),14)>body.w-split-25 {parts.append(part);part=""}
-            part.append(ch)
+    let split=min(218,body.w*38/100)
+    if formatted?.key != category || formatted?.width != body.w {
+        var y=48
+        let details=reportRows(category).map{label,value -> ReportLine in
+            let heading=label.isEmpty
+            let lines=wrapped(value,body.w-(heading ? 54:split+25)){gpu.measure($0,14,face:heading ? .semibold:.regular)}
+            if heading {y+=10}
+            defer {y+=max(1,lines.count)*20+(heading ? 5:1)}
+            return ReportLine(label:label,lines:lines,y:y)
         }
-        return (item.0,parts+[part])
+        formatted=(category,body.w,y+16,details)
     }
-    settingsScroll(body.inset(6),64+details.reduce(0){$0+$1.1.count*19+($1.1==[""] ? 14:0)}) {r in
-        gpu.text(title+(category=="hardware" || category=="software" || category=="network" ? " Overview":""),r.x+15,r.y+17,15,ink,true)
-        var y=r.y+54
-        if details.isEmpty {gpu.text(systemBusy ? "Reading…":"No information reported.",r.x+23,y,14,muted)}
-        for (i,(label,lines)) in details.enumerated() {
-            if lines==[""] {
-                if i>0 {y+=10}
-                gpu.text(gpu.fitted(label,r.w-46,14,face:.semibold),r.x+23,y,14,ink,face:.semibold)
-                y+=i>0 ? 23:33
-                continue
+    guard let details=formatted else {return}
+    settingsScroll(body.inset(6),details.height) {r in
+        gpu.text(title+(["hardware","software","network"].contains(category) ? " Overview":""),r.x+15,r.y+17,15,ink,true)
+        if details.rows.isEmpty {
+            let note = !systemNotice.isEmpty ? systemNotice:systemBusy ? "Reading…":"No devices reported."
+            gpu.text(note,r.x+18,r.y+54,14,muted)
+        }
+        for row in details.rows {
+            var y=r.y+row.y
+            if y>body.bottom+12 {break}
+            if y+row.lines.count*20<body.y {continue}
+            let header=row.label.isEmpty
+            if header {gpu.rect(Box(r.x+12,y-14,r.w-24,1),stroke)}
+            else {gpu.text(gpu.fitted(row.label,split-32,14),r.x+17,y,14,muted)}
+            for line in row.lines {
+                gpu.text(line,header ? r.x+15:body.x+split,y,14,ink,header)
+                y+=20
             }
-            gpu.text(gpu.fitted(label,split-40,14),r.x+23,y,14,ink)
-            for line in lines {gpu.text(line,body.x+split,y,14,ink);y+=19}
         }
     }
 }
 
 private func preferenceInspector(_ body:Box,_ name:String){
-    let rows=nativePrefs.inspect(name)
+    let (note,rows)=nativePrefs.inspect(name)
     let area=body.inset(12)
     gpu.text(gpu.fitted(name+".plist",area.w,15,face:.semibold),area.x+5,area.y+16,15,ink,true)
-    let columns=[12,area.w*42/100,area.w*68/100,area.w]
+    let columns=[12,area.w*35/100,area.w*53/100,area.w*79/100,area.w]
     gpu.paint(area.child(0,35,area.w,28),colors.fill,5)
-    for (i,title) in ["Key","Type","Value"].enumerated() {gpu.text(title,area.x+columns[i],area.y+49,13,ink,true)}
+    for (i,title) in ["Key","Type","Value","Source"].enumerated() {gpu.text(title,area.x+columns[i],area.y+49,13,ink,true)}
     let list=area.child(0,63,area.w,area.h-63)
     settingsScroll(list,max(46,rows.count*26)){p in
-        if rows.isEmpty {gpu.text("No active overrides",p.x+12,p.y+21,13,muted)}
+        if rows.isEmpty {gpu.text(note,p.x+12,p.y+21,13,muted)}
         for (i,row) in rows.enumerated() {
             let r=p.child(0,i*26,p.w,26)
             if i%2==1 {gpu.rect(r,ink,4,0.035)}
-            for (j,field) in [row.0,row.1,row.2].enumerated(){
+            for (j,field) in [row.0,row.1,row.2,row.3].enumerated(){
                 gpu.text(gpu.fitted(field,columns[j+1]-columns[j]-10,13),r.x+columns[j],r.cy,13,j==1 ? muted:ink)
             }
         }

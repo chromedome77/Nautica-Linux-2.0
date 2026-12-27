@@ -124,14 +124,9 @@ func editDocument(_ key:String="",in location:String="Documents") {
     if rich {document.changeMode(.rich)}
     _=showEditor(document)
 }
-/// Opens a window for the document, a little below the one in front.
 func showEditor(_ document:Editor)->String {
     nextDocument+=1
     let id="textedit-"+String(nextDocument)
-    if let previous=frontEditor,let frame=frames[previous] {
-        let next=frame.offset(22,22)
-        if next.right<width && next.bottom<height {frames[id]=next}
-    }
     editors[id]=document
     openPage(id)
     return id

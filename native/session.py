@@ -5,6 +5,7 @@ import stat
 import subprocess
 import tempfile
 import time
+import safety
 
 from front_service import binding, panes
 from isolation import FRAME_DATA, HERE
@@ -120,6 +121,7 @@ def login(software):
             came_up, status = attempt(software, patched, PACIFIC_PANES=str(panes(seat)))
             if status < 0 or not came_up:
                 remember_crash(env["HOME"])
+                safety.audit("windowserver_failed")
             if not came_up:
                 panes(seat).unlink(missing_ok=True)
         if not came_up:
