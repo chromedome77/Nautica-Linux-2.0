@@ -152,6 +152,25 @@ def remove(home, launcher):
         raise OSError("trash") from None
 
 
+def bundle_path(home,app,copied):
+    """The bundle itself, relative to the account home. Never a launch command or an app's private data."""
+    if copied and len(app.argv)==1 and NAME.fullmatch(app.launcher):
+        base=store(home)/app.launcher/"files"
+        program=Path(app.argv[0])
+        parts=program.relative_to(base).parts
+        if len(parts)!=4 or parts[1:3] not in (("Contents","MacOS"),("Contents","Linux")):raise PermissionError
+        bundle=base/parts[0]
+    elif not copied and len(app.argv)==3 and tuple(app.argv[:2])==("/usr/bin/pacific","open"):
+        bundle=Path(app.argv[2])
+        if not bundle.is_relative_to(home/"Applications"):raise PermissionError
+    else:raise PermissionError
+    name=str(bundle.relative_to(home))
+    if (bundle.suffix!=".app" or len(name.encode())>1024 or not name.isprintable() or
+            any(part.startswith(".") for part in bundle.relative_to(base if copied else home/"Applications").parts)):
+        raise PermissionError
+    return name
+
+
 def local_bundle(home,app):
     """Only an installed Pacific bundle with its own generated launcher can be uninstalled."""
     import plistlib

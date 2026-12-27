@@ -776,6 +776,11 @@ class Controller:
             rows.append("\t".join((key,profile.name,state,"Swift" if profile.swift else "Pacific" if profile.part else "Linux",
                                    str(int(key in self.children)),str(int(profile.tool)),"","")))
         for key,app in self.shared.items():
+            try:
+                own_apps.bundle_path(self.home,app,key in self.copied)
+                rows.append("bundleOffer\t"+key)
+            except (ValueError,OSError):
+                pass
             source = self.originals.get(key,app)
             row = (key,app.name,"yes","Hybrid Swift" if app.native else "Hybrid",
                    str(int(key in self.children)),str(int(app.tool)),self.own(key),source.words)
@@ -826,6 +831,22 @@ class Controller:
             if verb in ("inspectPackage","applyPackage") and not stopped():
                 try:return self.status(self.review.handle(self,verb,key,stopped))
                 except (OSError,ValueError,KeyError,subprocess.SubprocessError):return self.status("reviewFailed")
+            if verb=="bundle" and not stopped():
+                try:
+                    key,expected,ticket=key.split("\t")
+                    if not re.fullmatch("[0-9]{1,20}",ticket) or key not in self.shared:raise PermissionError
+                    self.look()
+                    app=self.shared[key]
+                    path=own_apps.bundle_path(self.home,app,key in self.copied)
+                    _,current=self.spec(key,app)
+                    if current!=expected:raise PermissionError
+                    root=self.home/path
+                    binary=app_sandbox.bundle_binary(root)
+                    if (binary.resolve(strict=True)!=binary or not binary.is_file() or
+                            not os.access(binary,os.X_OK) or root.resolve(strict=True)!=root):raise PermissionError
+                    return self.status("bundle\t"+ticket+"\t"+path)
+                except (OSError,ValueError,KeyError,RuntimeError):
+                    return self.status("bundleMissing")
             if verb=="access" and not stopped():
                 key,expected,mode=key.split("\t")
                 if key not in PROFILES:

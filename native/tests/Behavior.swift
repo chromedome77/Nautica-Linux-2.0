@@ -1180,6 +1180,11 @@ do {
     precondition(captureArea(from:(700,450),to:(300,200),in:Box(0,0,1280,800))==Box(300,200,400,250))
     precondition(captureArea(from:(-20,700),to:(100,900),in:Box(0,0,1280,800))==Box(0,700,100,100))
     let shot="Screenshots/Screenshot 2026-12-26 at 3.03.38 PM.png"
+    precondition(terminalBundlePath("Applications/Games/A b'$(x);.app")=="~/Applications/Games/A\\ b\\'\\$\\(x\\)\\;.app ")
+    precondition(terminalBundlePath(".local/share/pacific-native-apps/test/files/My.app")=="~/.local/share/pacific-native-apps/test/files/My.app ")
+    for path in ["Applications/../Test.app","Applications/Bad\n.app","Applications/Bad\u{1b}.app","/tmp/X.app","Applications/Tool","Applications//A.app"] {
+        precondition(terminalBundlePath(path)==nil)
+    }
     precondition(terminalFilePaths([shot])=="~/.local/share/pacific-native/Screenshots/Screenshot\\ 2026-12-26\\ at\\ 3.03.38\\ PM.png ")
     precondition(terminalFilePaths(["Desktop/a'b;$(x)","Documents/é"])=="~/.local/share/pacific-native/Desktop/a\\'b\\;\\$\\(x\\) ~/.local/share/pacific-native/Documents/é ")
     precondition(terminalFilePaths(["Clipboard/Screen shot.png"])=="~/.local/share/pacific-native/Clipboard/Screen\\ shot.png ")

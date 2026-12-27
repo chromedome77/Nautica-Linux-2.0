@@ -7,6 +7,16 @@ private struct Profile {
 }
 private var profiles=[Profile]()
 private var permissions=[String:(mode:String,stamp:String)]()
+private var bundleOffers=Set<String>()
+private var bundleTicket:UInt64=0
+private var bundleReply:((String)->Void)?
+func bundleStamp(_ id:String)->String? {bundleOffers.contains(id) ? permissions[id]?.stamp:nil}
+func requestBundle(_ id:String,_ stamp:String,_ take:@escaping (String)->Void) {
+    guard !applicationBusy,bundleStamp(id)==stamp else {complain("Try dragging the app again.");return}
+    bundleTicket &+= 1
+    applicationRequest("bundle",id+"\t"+stamp+"\t"+String(bundleTicket))
+    if applicationBusy {bundleReply=take}
+}
 private var spaced=Set<String>()        // apps that can have a space of their own, see spaces.napp
 private func accessTitle(_ mode:String)->String {
     ["network":"Network","closed":"Downloads","files":"My Files","account":"Account"][mode] ?? "Isolated"
@@ -116,7 +126,7 @@ func mailItems(_ paths:[String])->[MenuItem] {
 func applicationTick() {
     defaultAppTick()
     if applicationBusy && frame_time()-requestTime>(requestVerb=="applyPackage" ? 250:12) {
-        applicationBusy=false
+        applicationBusy=false;bundleReply=nil
         if requestVerb=="defaults" || requestVerb=="default" {defaultAppFailure()}
         if !onlyLooking {complain("Application request timed out.")}
         if let next=later {later=nil;applicationRequest(next.verb,next.id)}
@@ -147,6 +157,17 @@ func receiveApplications() {
     }
     permissions.removeAll()
     for row in data where row.count==4 && row[0]=="access" {permissions[row[1]]=(row[2],row[3])}
+    bundleOffers=Set(data.filter{$0.count==2 && $0[0]=="bundleOffer"}.map{$0[1]})
+    if applicationBusy && requestVerb=="bundle" {
+        guard ["bundle","bundleMissing","error","denied"].contains(status) else {return}
+        let take=bundleReply
+        bundleReply=nil;applicationBusy=false
+        guard let row=data.first,row.count==3,status=="bundle",row[1]==String(bundleTicket),
+              let text=terminalBundlePath(row[2]),frame_time()-requestTime<3 else {
+            complain("This app is no longer available for Terminal.");return
+        }
+        take?(text);return
+    }
     spaced=Set(data.filter{$0.count==2 && $0[0]=="space"}.map{$0[1]})
     apps.removeAll{isException($0.id)}
     apps+=rows.filter{$0.state=="yes" && !quiet.contains($0.app.id)}.map{$0.app}

@@ -179,6 +179,17 @@ private func copySelection() {
     pasteboard=result
 }
 private var codex:Bool {use(page) && String(cString:terminal_program())=="codex"}
+func terminalBundleDrop(_ id:String,_ app:String,_ stamp:String)->DropArea? {
+    guard let shell=shells[id],shell.phase == .running,let box=windowBox(id),
+          overlay.isEmpty,!asking,pending==nil,bundleStamp(app)==stamp else {return nil}
+    return DropArea(box:box.inset(2),folder:"",radius:Metric.windowRadius-2,window:id,tab:nil) {
+        openPage(id)
+        requestBundle(app,stamp) { text in
+            guard page==id,shells[id]?.opened==shell.opened,overlay.isEmpty,!asking,pending==nil,
+                  running,terminalPaste(text) else {complain("Terminal couldn’t take the app path. Try again.");return}
+        }
+    }
+}
 func terminalPasteFiles(_ paths:[String])->Bool {
     let root=codex ? String(validatingCString:terminal_files()):nil
     return terminalFilePaths(paths,imageRoot:root).map(terminalPaste) == true

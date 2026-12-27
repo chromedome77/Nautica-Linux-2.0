@@ -412,3 +412,7 @@ Every title bar style has its own Frame color in Appearance, including custom co
 **My repositories** syncs all repositories available to the GitHub CLI account on github.com, including collaborations. **Sync all** refreshes metadata only. Filter by name or visibility, then choose a repository to open, clone or download. **Download ZIP** saves a default-branch snapshot under `~/Downloads`, up to 1 GiB, without extracting or replacing files.
 
 Administrators can review **Make Public**, **Make Private** or **Delete** where supported. Type the exact owner/name and confirm separately. Check history and Actions logs for sensitive data before publishing. The service checks the current repository ID, name, permissions and visibility before submitting a change. GitHub policy can still deny it. Deletion needs separate GitHub permission (`delete_repo` for classic tokens). Use **GitHub settings** for the web flow. Deleting on GitHub leaves local folders alone. Sync before retrying an unconfirmed action.
+
+### App paths in Terminal
+
+Drag a registered local .app from Finder, Applications or the Dock onto a running Terminal window. **Insert Path** means the shell will receive one escaped argument and a trailing space. It never submits the line. Escape cancels the drag. The Dock keeps its pin. For an app with a Native copy, this inserts the active copy’s path. The host checks the launcher again at drop time. Built-in views, system commands and private app data are not offered.

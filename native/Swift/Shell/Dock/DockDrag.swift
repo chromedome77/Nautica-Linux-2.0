@@ -2,12 +2,12 @@ import PacificNativeKit
 
 /// A Dock icon that is held. It opens on release, as on a Mac, unless it was moved. In the Dock it takes a new place, a running
 /// app that is put among the others stays there, and one that is pulled out is removed. Finder and Applications cannot be unpinned.
-private struct DockHold {let id:String,fromApps:Bool,open:()->Void;var moving=false,slot:Int?}
+private struct DockHold {let id:String,fromApps:Bool,stamp:String?,open:()->Void;var moving=false,slot:Int?}
 private var hold:DockHold?
 private var bounces=[String:Double]()
 
 func dockPress(_ id:String,fromApps:Bool=false,_ open:@escaping ()->Void) {
-    hold=DockHold(id:id,fromApps:fromApps,open:open)
+    hold=DockHold(id:id,fromApps:fromApps,stamp:bundleStamp(id),open:open)
     beginDrag(move:{dockMotion(pointerX,pointerY)},click:dockLift,drop:dockLift,cancel:{hold=nil})
 }
 /// The icon that is being moved.
@@ -27,12 +27,18 @@ private func dockMotion(_ x:Int,_ y:Int) {
     hold=h
 }
 private func leavesDock(_ h:DockHold)->Bool {h.moving && !h.fromApps && h.slot==nil && h.id != "files" && h.id != "launcher" && (pins.contains(h.id) || dockFolderPath(h.id) != nil)}
+private func terminalTarget(_ h:DockHold)->DropArea? {
+    guard h.slot==nil,let stamp=h.stamp,
+          let id=shownStack.reversed().first(where:{windowBox($0)?.has(pointerX,pointerY)==true}) else {return nil}
+    return terminalBundleDrop(id,h.id,stamp)
+}
 func dockLift() {
     guard hold != nil else {return}
     if hold!.moving {dockMotion(pointerX,pointerY)}
     let h=hold!
     hold=nil;dirty()
     if !h.moving {h.open();return}
+    if let take=terminalTarget(h)?.take {take();return}
     if let path=dockFolderPath(h.id) {
         if let slot=h.slot {pinFolders([path],at:slot)} else {unpinFolder(path)}
         return
@@ -51,8 +57,10 @@ func drawMovedIcon(_ size:Int) {
     let icon=h.id=="launcher" ? launcher.icon:app(h.id).icon
     if let path=dockFolderPath(h.id) {drawDockFolder(path,Box(pointerX-size/2,pointerY-size/2,size,size))}
     else {gpu.icon(icon,pointerX,pointerY,size)}
-    guard leavesDock(h) else {return}
-    let label="Remove",w=gpu.measure(label,13)+24
+    let target=terminalTarget(h)
+    guard target != nil || leavesDock(h) else {return}
+    if let target {gpu.outline(target.box,target.radius,tint,0.9)}
+    let label=target==nil ? "Remove":"Insert Path",w=gpu.measure(label,13)+24
     let hint=Box(pointerX-w/2,pointerY-size/2-35,w,27)
     card(hint,7,tile,stroke);gpu.text(label,hint.cx,hint.cy,13,ink,center:true)
 }

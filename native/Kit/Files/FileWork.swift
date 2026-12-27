@@ -1,5 +1,23 @@
 import Glibc
 
+private func shellPath(_ argument:String)->String {
+    var text=""
+    for scalar in argument.unicodeScalars {
+        if scalar.isASCII && !scalar.properties.isAlphabetic && !"/._-+,:@%0123456789".unicodeScalars.contains(scalar) {text+="\\"}
+        text.unicodeScalars.append(scalar)
+    }
+    return text
+}
+
+public func terminalBundlePath(_ path:String)->String? {
+    let parts=path.split(separator:"/",omittingEmptySubsequences:false).map(String.init)
+    let copy=parts.count==6 && parts.prefix(3).elementsEqual([".local","share","pacific-native-apps"]) && parts[4]=="files"
+    guard (copy || parts.first=="Applications"),parts.count>1,path.hasSuffix(".app"),
+          parts.dropFirst().allSatisfy(NativeVolume.valid),
+          path.unicodeScalars.allSatisfy({$0.properties.generalCategory != .control && $0.properties.generalCategory != .format}) else {return nil}
+    return "~/"+shellPath(path)+" "
+}
+
 /// Native file drops and clipboard pastes insert shell arguments without a final newline.
 public func terminalFilePaths(_ paths:[String],imageRoot:String?=nil)->String? {
     guard !paths.isEmpty else {return nil}
@@ -14,10 +32,7 @@ public func terminalFilePaths(_ paths:[String],imageRoot:String?=nil)->String? {
               parts.allSatisfy(NativeVolume.valid) else {return nil}
         if picture==nil {text+="~/.local/share/pacific-native/"}
         let argument=picture.map{$0+"/"+path} ?? path
-        for scalar in argument.unicodeScalars {
-            if scalar.isASCII && !scalar.properties.isAlphabetic && !"/._-+,:@%0123456789".unicodeScalars.contains(scalar) {text+="\\"}
-            text.unicodeScalars.append(scalar)
-        }
+        text+=shellPath(argument)
         if picture==nil {text+=" "}
     }
     return text
