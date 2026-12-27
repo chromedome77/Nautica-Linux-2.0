@@ -40,10 +40,10 @@ for theme,action,x,y in [("Standard","adjust",942,111),("GrayAcrylic","crop",104
         assert app()=="preview",(theme,action,app())
         if action=="rotate":
             # A portrait canvas with Save enabled only after the turn.
-            assert sum(b>r+140 for r,g,b in (edited.getpixel((x,y)) for x in range(934,1040) for y in range(732,758)))>1000
+            assert sum(b>r+140 for r,g,b in (edited.getpixel((x,y)) for x in range(831,930) for y in range(671,693)))>1000
         else:
-            assert (edited.getpixel((1078,188))[0]>248)==(action=="adjust")
-            assert (edited.getpixel((1170,184))[0]>248)==(action=="crop")
+            assert (edited.getpixel((1059,78))[0]>248)==(action=="adjust")
+            assert (edited.getpixel((1168,78))[0]>248)==(action=="crop")
         assert len(copies())==1 and copies()[0].stem=="Nautica OS Light Edited",copies()
         assert fingerprint(copies()[0])==fingerprint(native.parent/"assets/LumenOS-Wallpaper-Light.png")
         assert "Traceback" not in desk.logs()

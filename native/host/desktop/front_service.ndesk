@@ -14,6 +14,7 @@ Screenshots come from here as well: Native can only read back what it drew itsel
 screen in memory, with a list of what lies where, and “seen” removes it.
 
 In a window on another desktop, that desktop arranges the windows, and nothing here does anything."""
+import errno
 from functools import partial
 import os
 from pathlib import Path
@@ -79,6 +80,8 @@ class Controller:
         self.place = self.helper = None
         self.count = 0
         self.recorder = Recorder()
+        self.pending = None
+        self.retry = .05
 
     def open(self, place):
         self.place = place
@@ -137,22 +140,28 @@ class Controller:
     def arrange(self, places):
         try:
             fd = os.open(self.layers, os.O_WRONLY|os.O_NONBLOCK|os.O_NOFOLLOW|os.O_CLOEXEC)
-        except OSError:
-            return              # the ordinary window server, which doesn't know panes
-        try:
-            if stat.S_ISFIFO(os.fstat(fd).st_mode):
-                os.write(fd, places[len(b"panes "):]+b"\n")
-        except OSError:
-            pass
-        finally:
-            os.close(fd)
+            try:
+                if stat.S_ISFIFO(os.fstat(fd).st_mode):
+                    # The channel limits each layout to less than PIPE_BUF.
+                    os.write(fd, places[len(b"panes "):]+b"\n")
+            finally:
+                os.close(fd)
+        except OSError as error:
+            if error.errno in (errno.ENXIO, errno.EAGAIN, errno.EPIPE):
+                self.retry = min(.5, self.retry*2) if self.pending == places else .05
+                self.pending = places
+                return
+        self.pending = None
 
     def close(self):
         """Also called after a request that makes no sense. The key must go on working."""
 
+        self.pending = None
         self.recorder.stop()
 
     def timeout(self):
+        if self.pending:
+            return self.retry
         return 0.5 if self.recorder.process else None
 
     def frame(self, name, color, stroke, delay):
@@ -213,6 +222,12 @@ class Controller:
         if stopped():
             return None
         requests = packet.split(b";")
+        # Swift sends only changes. Keep the newest complete layout until the server takes it.
+        places = next((r for r in reversed(requests) if PANES.fullmatch(r)), self.pending)
+        if places and self.rules.is_file():
+            self.arrange(places)
+        elif self.pending:
+            self.pending = None
         def state(value):
             return f"record\t{value}\t{time.monotonic_ns()}\n"
         for word in requests:
@@ -226,10 +241,6 @@ class Controller:
             return state(self.recorder.stop())
         if not self.rules.is_file():
             return None
-        # Several may have come together. The last one counts.
-        places = [r for r in requests if PANES.fullmatch(r)]
-        if places:
-            self.arrange(places[-1])
         frame = None
         for request in [r for r in requests if not r.startswith(b"panes")][:8]:
             if request == b"back":

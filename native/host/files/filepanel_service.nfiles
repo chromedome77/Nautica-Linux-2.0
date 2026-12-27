@@ -455,7 +455,7 @@ def backend(sharing,runtime):
     context = GLib.MainContext.new()
     loop = GLib.MainLoop.new(context,False)
     context.push_thread_default()
-    bus = service = frontend = worker = proxy = None
+    bus = service = frontend = gtk = worker = proxy = None
     desktop = "org.freedesktop.portal.Desktop"
     try:
         try:
@@ -465,6 +465,8 @@ def backend(sharing,runtime):
             def dbus(method, args):
                 return bus.call_sync("org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus",method,args,
                                      None,Gio.DBusCallFlags.NONE,3000,None).unpack()[0]
+            def owned(name):
+                return dbus("NameHasOwner",V("(s)",(name,)))
             if dbus("RequestName",V("(su)",(BUS,4)))!=1:
                 raise OSError("The backend already has an owner.")
             def run():
@@ -474,10 +476,21 @@ def backend(sharing,runtime):
                 finally:
                     context.pop_thread_default()
             worker = threading.Thread(target=run,daemon=True)
-            if not dbus("NameHasOwner",V("(s)",(desktop,))):
+            if not owned(desktop):
                 env = dict(PATH="/usr/bin",LANG="C.UTF-8",HOME=str(Path.home()),XDG_RUNTIME_DIR=runtime,
                            XDG_CURRENT_DESKTOP="PacificNative",XDG_SESSION_TYPE="wayland",
                            XDG_DATA_DIRS=NATIVE["XDG_DATA_DIRS"],DBUS_SESSION_BUS_ADDRESS=address)
+                # The user manager has no seat display. Give it only to our own GTK backend.
+                gtk_name = "org.freedesktop.impl.portal.desktop.gtk"
+                if os.getenv("WAYLAND_DISPLAY") and not owned(gtk_name):
+                    try:
+                        gtk = subprocess.Popen(["/usr/lib/xdg-desktop-portal-gtk"],stdin=subprocess.DEVNULL,
+                                               env=dict(env,WAYLAND_DISPLAY=display(),GDK_BACKEND="wayland"))
+                        deadline = time.monotonic()+2
+                        while gtk.poll() is None and time.monotonic()<deadline and not owned(gtk_name):
+                            time.sleep(.025)
+                    except (OSError,GLib.Error):
+                        pass  # Finder can still serve file requests without GTK.
                 frontend = subprocess.Popen(["/usr/lib/xdg-desktop-portal"],env=env,stdin=subprocess.DEVNULL)
             # Fixed exception profiles previously had a private bus. Preserve that boundary.
             rules = [f"--call={desktop}=org.freedesktop.portal.FileChooser.*@{PATH}",
@@ -501,7 +514,7 @@ def backend(sharing,runtime):
             deadline = time.monotonic()+3
             try:
                 while time.monotonic()<deadline:
-                    if frontend and frontend.poll() is None and not dbus("NameHasOwner",V("(s)",(desktop,))):
+                    if frontend and frontend.poll() is None and not owned(desktop):
                         time.sleep(.025)
                     elif proxy and proxy.poll() is None and not socket.is_socket():
                         time.sleep(.01)
@@ -516,6 +529,8 @@ def backend(sharing,runtime):
             socket.unlink(missing_ok=True)
         if frontend:
             stop(frontend)
+        if gtk:
+            stop(gtk)
         if worker:
             context.invoke_full(GLib.PRIORITY_DEFAULT,lambda *_:loop.quit())
             worker.join(3)

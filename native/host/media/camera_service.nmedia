@@ -322,11 +322,15 @@ class Controller:
         return self.status()
 
     def background(self, work, *values):
+        # Each open owns a fresh history, even when the same card is reopened.
+        history = self.history
         def run():
             try:
-                work(*values)
+                work(history, *values)
             except OSError:
                 with self.lock:
+                    if not self.active or history is not self.history:
+                        return
                     self.fault = "Couldn’t read the camera. Reconnect it and click Refresh."
                     self.changed = True
         thread = threading.Thread(target=run, daemon=True)
@@ -348,20 +352,12 @@ class Controller:
             worker = threading.Thread(target=self.work, daemon=True)
             self.workers.append(worker)
             worker.start()
-        self.background(self.find)
-
-    def find(self):
-        connect()
-        self.discover()
+        self.background(self.discover, True)
 
     def refresh(self):
         if self.active and not self.busy:
             self.fault = ""
-            self.background(self.again)
-
-    def again(self):
-        connect()
-        self.discover(force=True)
+            self.background(self.discover, True, True)
 
     def leave(self):
         if self.busy:
@@ -400,10 +396,12 @@ class Controller:
 
     # -------------------------------------------------------- cameras
 
-    def discover(self, force=False):
+    def discover(self, history, reconnect=False, force=False):
+        if reconnect:
+            connect()
         found = cameras()
         with self.lock:
-            if not self.active or self.busy:
+            if not self.active or history is not self.history or self.busy:
                 return
             if self.manual and self.manual.root.is_dir() and all(s.root != self.manual.root for s in found):
                 found.append(self.manual)
@@ -429,15 +427,17 @@ class Controller:
         self.scanning = bool(source)
         self.write_list()
         if source:
-            self.background(self.scan, source, event)
+            self.background(self.scan, source, event, self.pictures)
 
-    def scan(self, source, event):
+    def scan(self, history, source, event, pictures):
         problem = ""
         written = 0
         try:
-            library = media.Library(self.pictures)
+            library = media.Library(pictures)
             for batch in media.scan(source.folders, event, source.remote):
-                saved = {i.path: place for i in batch if (place := self.history.existing(i) or library.existing(i))}
+                if event.is_set():
+                    return
+                saved = {i.path: place for i in batch if (place := history.existing(i) or library.existing(i))}
                 with self.lock:
                     if event.is_set():
                         return
@@ -466,9 +466,11 @@ class Controller:
             while True:
                 with self.lock:
                     # The card is quicker with one reader.
-                    while self.active and (not self.queue or self.busy):
+                    while self.active and threading.current_thread() in self.workers:
+                        if self.queue and not self.busy:
+                            break
                         self.wake.wait()
-                    if not self.active:
+                    else:
                         return
                     key, _ = self.queue.popitem(last=False)
                     generation, item = self.generation, self.items[key[0]]

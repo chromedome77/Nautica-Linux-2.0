@@ -100,6 +100,55 @@ class Camera(unittest.TestCase):
     def generation(self):
         return self.camera.generation
 
+    def test_close_during_scan(self):
+        paused, resume = threading.Event(), threading.Event()
+        scan = media.scan
+        threads = []
+        def hold(*args):
+            for batch in scan(*args):
+                threads.append(threading.current_thread())
+                paused.set()
+                if not resume.wait(5):
+                    raise TimeoutError
+                yield batch
+        with patch.object(media, "scan", hold), patch.object(threading, "excepthook") as error:
+            self.ask("open")
+            try:
+                self.assertTrue(paused.wait(5))
+                self.ask("close")
+            finally:
+                resume.set()
+            threads[0].join(5)
+            self.assertFalse(threads[0].is_alive())
+            error.assert_not_called()
+        self.assertFalse(self.camera.items)
+        self.ready()
+        self.assertEqual(len(self.camera.items), 4)
+
+    def test_reopen_during_discovery(self):
+        paused, resume = threading.Event(), threading.Event()
+        threads = []
+        def hold():
+            threads.append(threading.current_thread())
+            paused.set()
+            resume.wait(5)
+            return []
+        with patch.object(service, "cameras", hold):
+            self.ask("open")
+            self.assertTrue(paused.wait(5))
+        with self.camera.lock:
+            workers = self.camera.workers
+            self.ask("close")
+            self.ask("open")
+        try:
+            self.ready()
+        finally:
+            resume.set()
+        for thread in workers+threads:
+            thread.join(2)
+            self.assertFalse(thread.is_alive())
+        self.assertEqual(len(self.camera.items), 4)
+
     def test_list(self):
         self.ready()
         rows = self.listing()

@@ -72,7 +72,7 @@ def check(desk,dark):
         ("desktop dock",225,"dock","dock_size",52,"dock_hide",True),
         ("screenshots",189,"desktop","captureFolder","Desktop","captureDelay",10),
         ("notifications",369,"notifications","notification_size","regular","notification_seconds",10),
-        ("sound",225,"sound","alertVolume",75,"soundEffects",False)
+        ("sound",284,"sound","alertVolume",75,"soundEffects",False)
     ]:
         desk("key",keys="super+f");desk("type",text=pane);desk("key",keys="Return")
         shot(domain)

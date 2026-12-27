@@ -29,6 +29,7 @@ def check(desk,mode):
                 if note["color"]==color and note["translucent"]==glass:return
         raise AssertionError((mode,color,glass))
     compact=mode!="standard"
+    key("super+f");desk("type",text="Appearance");key("Return")
     source=shot("source")
     desk.app("stickies")
     key("super+2")

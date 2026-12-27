@@ -171,7 +171,9 @@ class Requests(TestCase):
         docs = sharing.own.root/"Documents"
         docs.mkdir(parents=True)
         (docs/"one.txt").write_text("one")
-        self.enterContext(f.backend(sharing,tmp.name))
+        with mock.patch.dict(os.environ,WAYLAND_DISPLAY="existing-seat"), mock.patch.object(f,"display") as display:
+            self.enterContext(f.backend(sharing,tmp.name))
+            display.assert_not_called()
         self.client = self.connect("unix:path="+tmp.name+"/panel-bus")
         self.handle = f.PATH+"/request/example/one"
         self.args = f.V("(osssa{sv})",(self.handle,"test","","Choose",{}))
