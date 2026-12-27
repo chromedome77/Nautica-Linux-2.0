@@ -123,7 +123,7 @@ def choices(home):
     from host.core.safety import bounded_file
     try:
         found = json.loads(bounded_file(home/".config/pacific-spaces.json", 262144))
-        return {k: v for k, v in found.items() if isinstance(v, dict) and v.get("level") in LEVELS and isinstance(v.get("command"), list)}
+        return {k: v for k, v in found.items() if isinstance(v, dict) and v.get("level") in (*LEVELS,"isolated") and isinstance(v.get("command"), list)}
     except (OSError, ValueError, AttributeError):
         return {}
 
@@ -134,7 +134,7 @@ def choose(home, app, level):
     if level is None:
         if found.pop(app["launcher"], None) is None:
             return
-    elif level in LEVELS and usual(app, home) != "full":
+    elif level == "isolated" or level in LEVELS and usual(app, home) != "full":
         found[app["launcher"]] = {"level": level, "command": app["argv"]}
     else:
         raise ValueError
@@ -144,7 +144,7 @@ def choose(home, app, level):
 def chosen(app, home, found=None):
     """What the person chose, or None. A launcher that starts another program now has to be chosen anew."""
     one = (choices(home) if found is None else found).get(app["launcher"], {})
-    return one["level"] if one and one["command"] == app["argv"] and usual(app, home) != "full" else None
+    return one["level"] if one and one["command"] == app["argv"] and (one["level"] == "isolated" or usual(app, home) != "full") else None
 
 
 def save(path, text):
@@ -235,7 +235,7 @@ def publish(apps, env, home, account=()):
     for old in place.iterdir():
         if old.name not in wanted:
             old.unlink()
-    return tuple(a["launcher"] for a in apps if a["level"] != "full" and chosen(a, home, found))
+    return tuple(a["launcher"] for a in apps if a["level"] in LEVELS and chosen(a, home, found))
 
 
 def redirect(text, launcher):
@@ -666,6 +666,7 @@ def start(app, env, home, extra=()):
         command = words(app, extra)
         os.chdir(app["folder"])
         os.execvpe(command[0], command, {**env, "HOME": str(home), "USER": home.name, "LOGNAME": home.name, "DBUS_SESSION_BUS_ADDRESS": address})
+    if here not in LEVELS:raise Closed("This app is set to Isolated. Open it from Applications.")
     ask = documents(address)
     argv = words(app, [shown(app, here, home, w, ask) for w in extra])
     if len(json.dumps(argv).encode()) > WORDS:

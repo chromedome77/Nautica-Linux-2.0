@@ -1,0 +1,99 @@
+#!/usr/bin/python3 -I
+"""Open a disposable browser through Native's real handler and verify the page title."""
+import argparse
+from contextlib import ExitStack
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+root=Path(__file__).resolve().parents[1]
+sys.path[:0]=[str(root/"native") if (root/"native/naut.py").is_file() else "/usr/lib/pacific-native","/usr/lib/pacific-shell"]
+import naut
+from host.apps import app_service
+from host.core.isolation import stop,display
+try:
+    from pacificpilot.sandbox import Hands
+    from pacificpilot.server import native_seat
+except ImportError:
+    sys.exit("Install pacific-shell for Pacific Pilot browser checks")
+
+def current_display():
+    if os.environ.get("WAYLAND_DISPLAY"):return display()
+    # Terminal starts without display variables. Only an interactive invocation
+    # there can select a login display in the absence of one in the environment.
+    if os.getenv("TERM_PROGRAM")=="Pacific-Native" and sys.stdin.isatty() and os.getenv("PACIFIC_TEST")!="1":
+        if seat:=native_seat():return str(seat)
+    raise RuntimeError("Run --current from Nautica Terminal or a Wayland desktop")
+
+def wait_for_socket(child,folder):
+    end=time.monotonic()+8
+    while time.monotonic()<end:
+        if child.poll() is not None:raise RuntimeError("The test compositor closed during startup")
+        if (folder/"wayland-0").is_socket():return
+        time.sleep(.05)
+    raise RuntimeError("No private display opened")
+
+def check(browser,current,offline):
+    with ExitStack() as scope:
+        home=Path(scope.enter_context(tempfile.TemporaryDirectory(prefix="browser-check-")))
+        if current:
+            outer=current_display()
+        else:
+            env=dict(PATH="/usr/bin",HOME=str(home),XDG_RUNTIME_DIR=str(home),WLR_RENDERER="pixman",
+                     WLR_BACKENDS="headless",WLR_HEADLESS_OUTPUTS="1",WLR_XWAYLAND="/usr/bin/false")
+            seat=subprocess.Popen(["/usr/bin/labwc","-C",str(home)],env=env,stderr=subprocess.DEVNULL)
+            scope.callback(stop,seat)
+            wait_for_socket(seat,home)
+            outer=str(home/"wayland-0")
+        os.environ.update(HOME=str(home),XDG_RUNTIME_DIR=str(home),WAYLAND_DISPLAY=outer,XDG_DATA_DIRS="/usr/share")
+        (home/".config").mkdir(exist_ok=True)
+        (home/".config/mimeapps.list").write_text(f"[Default Applications]\nx-scheme-handler/https={browser}.desktop\n")
+        service=app_service.Controller()
+        scope.callback(service.close)
+        scheme="x-scheme-handler/https"
+        item=service.catalogue("resolve",scheme)
+        programs=(f"/usr/bin/{browser}",f"/usr/lib/{browser}/{browser}")
+        if item["id"]!=browser or len(item["argv"])!=1 or item["argv"][0] not in programs:
+            raise RuntimeError("The requested system browser is unavailable")
+        if offline:
+            title="Nautica offline check"
+            target=home/"check.html"
+            target.write_text(f"<!DOCTYPE html><title>{title}</title><h1>{title}</h1>")
+            scheme="/usr/share/applications/"+browser+".desktop"
+        else:
+            title="Example Domain"
+            target="https://example.org/"
+        if service.target(scheme,target,interactive=True) or len(service.files)!=1:
+            raise RuntimeError("The browser did not open directly with its default access")
+        child,(_,folder)=next(iter(service.files.items()))
+        run=Path(folder.name)
+        plan=json.loads((run/"plan.json").read_text())
+        if plan["network"]==offline or plan["args"][0] not in programs:
+            raise RuntimeError("Wrong browser or network mode")
+        wait_for_socket(child,run)
+        # Only observe the new app's nested display, never the desktop behind it.
+        log=scope.enter_context(tempfile.TemporaryFile())
+        hands=Hands(dict(PATH="/usr/bin",HOME=str(home),XDG_RUNTIME_DIR=str(run),WAYLAND_DISPLAY="wayland-0"),log)
+        scope.callback(hands.close)
+        end=time.monotonic()+30
+        while time.monotonic()<end:
+            if child.poll() is not None:raise RuntimeError("The browser closed before loading the page")
+            if any(w["title"].startswith(title) for w in hands("windows")["windows"]):
+                print(browser,"offline" if offline else "HTTPS",title,"passed")
+                return
+            time.sleep(.2)
+        raise RuntimeError(f"The browser did not show {title!r} within 30 seconds")
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("browser",choices=("firefox","chromium"),default="firefox",nargs="?")
+    parser.add_argument("--current",action="store_true",help="show the test window on this Wayland desktop")
+    parser.add_argument("--offline",action="store_true",help="open a local page instead of https://example.org/")
+    args=parser.parse_args()
+    try:check(args.browser,args.current,args.offline)
+    except (KeyError,RuntimeError,OSError,subprocess.SubprocessError) as error:
+        sys.exit(f"Browser check failed: {error}")

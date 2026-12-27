@@ -204,11 +204,13 @@ class Service(Home):
         with patch.object(self.controller, "spawn") as spawn, patch.object(service.os, "geteuid", return_value=1000):
             spawn.return_value.poll.return_value = None
             result = self.ask(packet)[0][0]
+        for _,folder in self.controller.children.values():folder.cleanup()
         self.controller.children.clear()
         return result, spawn.call_args.args[0] if spawn.called else None
 
     def test_isolated_stays_the_usual_mode(self):
         modes, offered = self.modes()
+        self.assertEqual(modes.pop("browser")[0],"network")
         self.assertEqual({m[0] for m in modes.values()}, {"isolated"})
         self.assertIn(self.fox.key, offered)
         self.assertNotIn(self.term.key, offered)
@@ -229,6 +231,16 @@ class Service(Home):
         self.assertEqual(self.modes()[0][key][0], "closed")
         self.assertEqual(self.change(key, "isolated"), "changed")
         self.assertEqual((self.modes()[0][key][0], spaces.choices(self.home), self.controller.grants.spaces), ("isolated", {}, ()))
+
+    def test_isolated_browser_never_gets_a_networked_space(self):
+        app=self.controller.spaces["firefox"]
+        spaces.choose(self.home,app,"isolated")
+        self.controller.publish()
+        self.assertEqual(self.controller.grants.spaces,())
+        published,env=spaces.listed("firefox")
+        self.assertEqual(published["level"],"isolated")
+        with self.assertRaises(spaces.Closed):
+            spaces.start(published,env,self.home)
 
     def test_what_gets_no_space(self):
         self.assertEqual(self.change(self.term.key, "files"), "denied")

@@ -1,4 +1,5 @@
 """All launches are simulated. No host app, account or service is modified."""
+import json
 import os
 from pathlib import Path
 import sys
@@ -55,66 +56,109 @@ class Exceptions(unittest.TestCase):
         self.assertEqual(self.controller.grants.mode("mpv","changed"),"isolated")
         self.assertEqual(self.controller.grants.mode("mpv",stamp),"isolated")
 
-    def test_browser_offer_is_once_and_offline_is_available(self):
-        import json
+    def test_browser_defaults_match_status_launch_and_web_links(self):
         c=self.controller
-        with patch.object(c,"spawn") as spawn,patch.object(service,"stop"),patch.object(service,"isolated_browser",return_value=None):
-            for verb,network in (("openOnline",True),("openOffline",False)):
-                c.next_launch=0
-                notice,token,title=self.ask("open browser")
-                self.assertEqual((notice,title),("browserPermission","Pacific Browser"))
-                self.assertFalse(c.children)
-                spawn.return_value.poll.return_value=None
-                self.assertEqual(self.ask(verb+" "+token)[0],"started")
-                folder=spawn.call_args.args[2]
-                plan=json.loads((folder/"plan.json").read_text())
-                self.assertEqual(plan["network"],network)
-                self.assertFalse(c.grants.allowed)
-                self.assertEqual(self.ask(verb+" "+token),["badlink"])
-                c.close()
-            self.assertEqual(spawn.call_count,2)
+        with patch.object(c,"look"),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
+            for program in service.app_sandbox.BROWSERS:
+                with self.subTest(program=program),patch.object(service.os,"access",return_value=True):
+                    app=service.shared_apps.Shared("sample","Sample",(program,),str(self.root))
+                    c.shared={app.key:app}
+                    c.next_launch=0
+                    spawn.side_effect=lambda *args:Mock(poll=Mock(return_value=None))
+                    self.assertIn("access\t"+app.key+"\tnetwork\t",c.status("refresh"))
+                    self.assertEqual(self.ask("open "+app.key),["started"])
+                    self.assertTrue(json.loads((spawn.call_args.args[2]/"plan.json").read_text())["network"])
+                    item=dict(id=app.launcher,name=app.name,argv=[program],folder=str(self.root))
+                    with patch.object(c,"catalogue",return_value=item):
+                        for scheme in ("http","https"):
+                            c.next_launch=0
+                            url=scheme+"://example.invalid/page"
+                            self.assertEqual(self.ask("link "+url),["refresh"])
+                            plan=json.loads((spawn.call_args.args[2]/"plan.json").read_text())
+                            self.assertEqual((plan["args"],plan["network"]),([program,url],True))
+                        page=self.root/"file.htm"
+                        page.touch()
+                        c.target("text/html",page)
+                        plan=json.loads((spawn.call_args.args[2]/"plan.json").read_text())
+                        self.assertFalse(plan["network"])
+                        self.assertIsNone(plan["store"])
+                    self.assertFalse(c.grants.allowed)
+                    self.assertIsNone(c.web_request)
+                    c.close()
 
-    def test_legacy_web_prompts_for_actual_program_and_rechecks_handler(self):
+    def test_explicit_offline_survives_logout_and_network_restores_browser_default(self):
+        c=self.controller
+        app=service.shared_apps.Shared("firefox","Firefox",("/usr/lib/firefox/firefox",),"/")
+        c.shared[app.key]=app
+        item=dict(id=app.launcher,name=app.name,argv=app.argv,folder="/")
+        _,stamp=c.spec(app.key,app)
+        with patch.object(c,"catalogue",return_value=item),patch.object(c,"look"),patch.object(c,"publish"),patch.object(c,"spawn") as spawn,patch.object(service,"stop"),patch.object(service.os,"access",return_value=True):
+            change=f"access {app.key}\t{stamp}\t"
+            self.assertEqual(self.ask(change+"isolated"),["changed"])
+            c.close()
+            self.assertEqual(c.mode(app.key,stamp),"isolated")
+            self.assertEqual(self.ask("open "+app.key),["started"])
+            self.assertFalse(json.loads((spawn.call_args.args[2]/"plan.json").read_text())["network"])
+            c.next_launch=0
+            notice,token,title=self.ask("link https://example.invalid")
+            self.assertEqual((notice,title),("webPermission","Firefox"))
+            self.assertEqual(self.ask("openOnline "+token),["refresh"])
+            self.assertTrue(json.loads((spawn.call_args.args[2]/"plan.json").read_text())["network"])
+            self.assertEqual(self.ask("openOnline "+token),["badlink"])
+            self.assertEqual(c.mode(app.key,stamp),"isolated")
+            self.assertEqual(self.ask(change+"network"),["changed"])
+            c.close()
+            self.assertEqual(c.mode(app.key,stamp),"network")
+            self.assertFalse(service.spaces.choices(self.root))
+
+    def test_system_browser_category_requires_exact_installed_command(self):
+        launch="sample"
+        app=dict(launcher=launch,argv=["/usr/bin/sample"],kinds=["WebBrowser"],file="/usr/share/applications/sample.desktop")
+        check=lambda *args:service.browser_command(self.root,launch,args,app)
+        self.assertTrue(check("/usr/bin/sample"))
+        self.assertFalse(check("/usr/bin/true"))
+        self.assertFalse(check("/usr/bin/chromium","--other"))
+        app["file"]=str(self.root/"sample.desktop")
+        self.assertFalse(check("/usr/bin/sample"))
+        self.assertFalse(check(str(self.root/"firefox")))
+
+    def test_legacy_web_uses_installed_chromium_and_tracks_actual_window(self):
         c=self.controller
         program=self.root/".local/bin/wslg-web"
         program.parent.mkdir(parents=True)
         program.symlink_to("/usr/bin/true")
-        app=service.shared_apps.Shared("wslg-web","Web",(str(program),),str(self.root))
-        c.shared[app.key]=app
         with patch.object(c,"look"),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
-            notice,token,name=self.ask("open "+app.key)
-            self.assertEqual((notice,name),("browserPermission","Chromium"))
-            program.unlink()
-            program.symlink_to("/usr/bin/false")
-            self.assertEqual(self.ask("openOnline "+token),["badlink"])
-            spawn.assert_not_called()
-            token=self.ask("open "+app.key)[1]
-            self.assertEqual(self.ask("openOffline "+token)[0],"started")
-            import json
-            plan=json.loads((spawn.call_args.args[2]/"plan.json").read_text())
-            self.assertEqual(plan["args"],["/usr/bin/chromium"])
-            self.assertFalse(plan["network"])
+            for suffix,flags,expected in (("",(),[]),("-private",("--private",),["--incognito"])):
+                c.next_launch=0
+                app=service.shared_apps.Shared("wslg-web"+suffix,"Web",(str(program),*flags),str(self.root))
+                c.shared[app.key]=app
+                child=spawn.return_value
+                child.poll.return_value=None
+                self.assertNotIn("window\t",c.status("refresh"))
+                self.assertEqual(self.ask("open "+app.key),["started"])
+                args,_,folder=spawn.call_args.args
+                plan=json.loads((folder/"plan.json").read_text())
+                self.assertEqual(plan["args"],["/usr/bin/chromium",*expected])
+                self.assertTrue(plan["network"])
+                key,name=front_service.Outside(Mock(),self.root).name(Mock(app="labwc",title=args[args.index("-t")+1]))
+                self.assertEqual(name,"Chromium")
+                self.assertIn("window\t"+key+"\t"+app.key,c.status("refresh").splitlines())
+                child.poll.return_value=child.returncode=0
+                self.assertTrue(c.reap())
+                self.assertNotIn("window\t",c.status("refresh"))
 
-    def test_window_follows_launcher_even_when_the_program_changes(self):
+    def test_pacific_browser_and_its_local_launcher_use_same_fallback_and_setting(self):
         c=self.controller
-        app=service.shared_apps.Shared("local.TestWeb","Web",("/usr/bin/true",),"/")
-        c.shared[app.key]=app
-        child=Mock()
-        child.poll.return_value=None
-        with patch.object(c,"look"),patch.object(c,"spawn",return_value=child) as spawn, \
-                patch.object(service,"isolated_browser",return_value=("/usr/bin/chromium","Chromium")):
-            notice,token,name=self.ask("open "+app.key)
-            self.assertEqual((notice,name),("browserPermission","Chromium"))
-            self.assertNotIn("window\t",c.status("refresh"))
-            self.assertEqual(self.ask("openOffline "+token),["started"])
-            args=spawn.call_args.args[0]
-            window=Mock(app="labwc",title=args[args.index("-t")+1])
-            key,name=front_service.Outside(Mock(),self.root).name(window)
-            self.assertEqual(name,"Chromium")
-            self.assertIn("window\t"+key+"\t"+app.key,c.status("refresh").splitlines())
-            child.poll.return_value=child.returncode=0
-            self.assertTrue(c.reap())
-            self.assertNotIn("window\t",c.status("refresh"))
+        item=dict(id="org.pacific.WebBrowser",name="Browser",argv=[str(self.root/".local/bin/pacific-browser")],folder="/")
+        with patch.object(c,"catalogue",return_value=item),patch.object(c,"spawn") as spawn,patch.object(service,"stop"),patch.object(Path,"is_dir",return_value=True):
+            self.assertEqual(self.ask("open browser"),["started"])
+            first=json.loads((spawn.call_args.args[2]/"plan.json").read_text())
+            self.assertEqual(first["args"],["/usr/bin/chromium"])
+            self.assertTrue(first["network"])
+            c.target("x-scheme-handler/https","https://example.invalid",interactive=True)
+            link=json.loads((spawn.call_args.args[2]/"plan.json").read_text())
+            self.assertEqual(link["store"],first["store"])
+            self.assertTrue(link["network"])
 
     def test_same_named_launchers_and_several_documents(self):
         c=self.controller
@@ -157,6 +201,7 @@ class Exceptions(unittest.TestCase):
         _,stamp=c.spec("browser")
         c.grants.change("browser",stamp,stamp,"network")
         with patch.object(c,"catalogue",return_value=item),patch.object(c,"spawn"),patch.object(service,"stop"), \
+                patch.object(Path,"is_dir",return_value=False),patch.object(service.os,"access",return_value=True), \
                 patch.object(service.app_sandbox,"prepare",return_value=([],{})) as prepare:
             c.target("x-scheme-handler/https","https://example.invalid/",interactive=True)
             self.assertEqual(prepare.call_args.args[1],"browser")
@@ -169,7 +214,7 @@ class Exceptions(unittest.TestCase):
         sandbox=service.app_sandbox
         first=sandbox.private(self.root,"browser")
         other=sandbox.private(self.root,"other")
-        for program in sandbox.CHROMIUM+sandbox.PACIFIC_BROWSER:
+        for program in sandbox.BROWSERS:
             plan=dict(args=[program,"https://example.invalid/"],network=True,store=first)
             with self.assertRaises(InterruptedError):
                 with sandbox.browser_profile(plan) as active:
@@ -189,7 +234,7 @@ class Exceptions(unittest.TestCase):
         import json,socket
         c=self.controller
         url="https://example.invalid/test?q=1&more=2"
-        for program in ("/usr/bin/chromium","/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser","/usr/bin/code-oss","/usr/bin/claude-desktop","/usr/bin/true"):
+        for program in ("/usr/lib/firefox/firefox","/usr/bin/chromium","/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser","/usr/bin/code-oss","/usr/bin/claude-desktop","/usr/bin/true"):
             item=dict(id="chromium",name="Browser",argv=[program],folder=str(self.root))
             with patch.object(c,"catalogue",return_value=item),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
                 c.next_launch=0
@@ -209,9 +254,9 @@ class Exceptions(unittest.TestCase):
                 self.assertEqual(cmd[cmd.index("PACIFIC_FRAMED")+1],"1")
                 self.assertIn("gtk-decoration-layout=:",Path(cmd[cmd.index("/etc/gtk-4.0/settings.ini")-1]).read_text())
                 self.assertIn("--unshare-user",cmd)
-                self.assertNotIn("--share-net",cmd)
+                self.assertEqual("--share-net" in cmd,program in service.app_sandbox.BROWSERS)
                 self.assertNotIn("--no-sandbox",cmd)
-                self.assertEqual("--disable-userns" in cmd,program=="/usr/bin/true")
+                self.assertEqual("--disable-userns" in cmd,program=="/usr/bin/true" or program in service.app_sandbox.FIREFOX)
                 self.assertEqual("--disable-gpu" in cmd,program in ("/usr/bin/chromium","/usr/bin/code-oss","/usr/bin/claude-desktop"))
                 self.assertEqual("--wait" in cmd,program=="/usr/bin/code-oss")
                 self.assertEqual("PACIFICWEB_SWITCHES" in cmd,"pacific-browser" in program)

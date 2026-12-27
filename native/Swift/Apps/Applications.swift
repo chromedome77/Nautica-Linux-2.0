@@ -17,6 +17,7 @@ func requestBundle(_ id:String,_ stamp:String,_ take:@escaping (String)->Void) {
     applicationRequest("bundle",id+"\t"+stamp+"\t"+String(bundleTicket))
     if applicationBusy {bundleReply=take}
 }
+private var webBrowsers=Set<String>()
 private var spaced=Set<String>()        // apps that can have a space of their own, see spaces.napp
 private func accessTitle(_ mode:String)->String {
     ["network":"Network","closed":"Downloads","files":"My Files","account":"Account"][mode] ?? "Isolated"
@@ -29,7 +30,8 @@ private func manageAccess(_ item:App,_ r:Box){
         if mode=="isolated" {apply();return}
         let space=mode=="closed" || mode=="files"
         let text=space ? "Use the app’s real profile, the network, sound, the graphics card and "+(mode=="closed" ? "your Downloads folder":"your personal folders")+". Your other files and the passwords of other apps stay out of reach.":mode=="network" ? "Keep private files separate and allow network access including the local network. Previously opened files may have been copied by the app.":"Trust this app with your Linux account, files, network, services and programs. Only allow apps and updates you trust."
-        ask("Change access for "+item.name+"?",text+(space ? " Applies to new launches, also after logout.":" Applies to new launches until logout.")+" Quit running copies first.",icon:"settings",[mode=="account" ? "Trust App":"Allow "+accessTitle(mode),"Cancel"],destroys:true){i,_ in if i==0 {apply()}}
+        let saved=space || (mode=="network" && webBrowsers.contains(item.id))
+        ask("Change access for "+item.name+"?",text+(saved ? " Applies to new launches, also after logout.":" Applies to new launches until logout.")+" Quit running copies first.",icon:"settings",[mode=="account" ? "Trust App":"Allow "+accessTitle(mode),"Cancel"],destroys:true){i,_ in if i==0 {apply()}}
     }
     let choices=["isolated","network"]+(spaced.contains(item.id) ? ["closed","files"]:[])+["account"]
     smallButton(r,accessTitle(state.mode)+"  ↓",enabled:!applicationBusy){
@@ -80,7 +82,7 @@ func applicationRequest(_ verb:String,_ id:String="") {
     // A click never gets lost because a menu is still asking.
     guard !applicationBusy else {
         if onlyLooking && verb != "apps" {later=(verb,id)}
-        else if ["link","openOnline","openOffline","default","folder","with","always","file"].contains(verb) {complain("Another file is opening. Try again in a moment.")}
+        else if ["link","openOnline","default","folder","with","always","file"].contains(verb) {complain("Another file is opening. Try again in a moment.")}
         return
     }
     onlyLooking=verb=="apps" || verb=="defaults"
@@ -168,6 +170,7 @@ func receiveApplications() {
         }
         take?(text);return
     }
+    webBrowsers=Set(data.filter{$0.count==2 && $0[0]=="webBrowser"}.map{$0[1]})
     spaced=Set(data.filter{$0.count==2 && $0[0]=="space"}.map{$0[1]})
     apps.removeAll{isException($0.id)}
     apps+=rows.filter{$0.state=="yes" && !quiet.contains($0.app.id)}.map{$0.app}
@@ -216,13 +219,10 @@ func receiveApplications() {
             else if itemInfo[row[1]] != nil {enterFolder(row[1])}
             else {complain("The link points to a file that is no longer available.")}
         }
-    case "browserPermission","webPermission":
+    case "webPermission":
         guard let row=data.first,row.count==3,row[1].count==32,row[1].allSatisfy({$0.isHexDigit}) else {return}
-        let direct=status=="browserPermission"
-        let choices=direct ? ["Allow Once","Open Offline","Cancel"]:["Allow Once","Cancel"]
-        ask("Allow "+row[2]+" online?","Allow internet and local network access for this launch only? Your files stay private and your saved access setting stays the same.",choices,cautious:true){answer,_ in
+        ask("Allow "+row[2]+" online?","Allow internet and local network access for this launch only? Your files stay private and your saved access setting stays the same.",["Allow Once","Cancel"],cautious:true){answer,_ in
             if answer==0 {applicationRequest("openOnline",row[1])}
-            else if direct && answer==1 {applicationRequest("openOffline",row[1])}
         }
     case "badlink":complain("Can’t open this link. Check its location and default app in Settings.")
     case "unopened":complain("This file couldn’t be opened.")
@@ -266,7 +266,8 @@ func exceptionSections()->[PrefSection] {
             readout("Downloads","Real profile · network on · Downloads folder"),
             readout("My Files","Real profile · network on · personal folders"),
             readout("Account","Full access as you"),
-            readout("At logout","Network and Account end"),
+            readout("Web browsers","Network by default · local files open offline"),
+            readout("At logout","Temporary Network and Account grants end"),
             readout("Clipboard","Focused apps can read and copy text and images"),
             readout("After a change","Quit and reopen the app")]),
             ("Hybrid Apps",shared.isEmpty ? [readout("Pacific-Hybrid","No apps found")]:shared.map(row)),

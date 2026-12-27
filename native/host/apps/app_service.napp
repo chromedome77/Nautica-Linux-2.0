@@ -97,19 +97,36 @@ def interpreter():
     return trusted(os.path.realpath("/usr/bin/python3"))
 
 
-def isolated_browser(home,launcher,argv):
-    """Resolve only the known single-program shortcuts. Old Web cannot run as a lone symlink."""
+@dataclass(frozen=True)
+class Launch:
+    mode: str
+    argv: tuple
+    storage: str
+    title: str | None = None
+    browser: bool = False
+
+
+def browser_command(home,launcher,argv,app):
+    """Only installed browser commands. Never execute a local shortcut with implicit access."""
+    if launcher in ("wslg-web","wslg-web-private") and argv[0]==str(home/".local/bin/wslg-web") and Path(argv[0]).is_symlink():
+        private=launcher=="wslg-web-private"
+        if argv[1:]==(("--private",) if private else ()):
+            return (trusted("/usr/bin/chromium"),*(("--incognito",) if private else ())),"Chromium"
     if len(argv)!=1:return None
-    program=Path(argv[0])
-    if launcher=="wslg-web" and program==home/".local/bin/wslg-web" and program.is_symlink():
-        return trusted("/usr/bin/chromium"),"Chromium"
-    if launcher!=shared_apps.NAMED["browser"]:return None
-    if argv[0] not in app_sandbox.PACIFIC_BROWSER and program!=home/".local/bin/pacific-browser":return None
-    # Release 6.1 discards software frames. The isolated guest has no GPU.
-    installed=PROFILES["browser"].program
-    if not os.access(installed,os.X_OK) or Path("/var/lib/pacman/local/pacific-browser-3.0-6.1").is_dir():
-        return trusted("/usr/bin/chromium"),"Chromium"
-    return trusted(installed),PROFILES["browser"].name
+    program=argv[0]
+    if launcher==shared_apps.NAMED["browser"] and (program in app_sandbox.PACIFIC_BROWSER or program==str(home/".local/bin/pacific-browser")):
+        # Release 6.1 discards software frames. The isolated guest has no GPU.
+        installed=PROFILES["browser"].program
+        if not os.access(installed,os.X_OK) or Path("/var/lib/pacman/local/pacific-browser-3.0-6.1").is_dir():
+            return (trusted("/usr/bin/chromium"),),"Chromium"
+        return (trusted(installed),),PROFILES["browser"].name
+    if program in app_sandbox.BROWSERS:return (trusted(program),),None
+    # A category in a user-writable .desktop file is not authority.
+    if app and "WebBrowser" in app["kinds"] and list(argv)==app["argv"] and app.get("file")=="/usr/share/applications/"+launcher+".desktop":
+        try:
+            trusted(app["file"],False)
+            return (trusted(program),),None
+        except OSError:pass
 
 
 def available(home, identifier, shared=None):
@@ -347,11 +364,27 @@ class Controller:
         """The launcher of an app that Native shows. A copied app and those that only exist in Pacific have none."""
         return None if key in self.copied else self.shared[key].launcher if key in self.shared else shared_apps.NAMED.get(key)
 
-    def mode(self, key, stamp, launcher=None):
-        """What an app may do now: a grant until logout first, then a space that the person chose, and Isolated for all others."""
-        mode = self.grants.mode(key,stamp)
-        app = self.spaces.get(launcher or self.launcher(key)) if key not in self.copied else None
-        return spaces.chosen(app,self.home) or mode if app and mode=="isolated" else mode
+    def access_app(self,key,launcher,argv):
+        if key in self.copied or not launcher:return None
+        # Even without a space catalogue, remember an explicit offline choice.
+        if app:=self.spaces.get(launcher):return app
+        if len(argv)==1 and argv[0] in app_sandbox.BROWSERS:
+            return dict(launcher=launcher,argv=list(argv),name=launcher,kinds=["WebBrowser"])
+
+    def policy(self,key,stamp,argv,launcher,*,web=True):
+        """Session grants, saved choices, then Network for browsing or Isolated for everything else."""
+        app=self.access_app(key,launcher,argv)
+        mode=self.grants.mode(key,stamp)
+        if mode=="isolated":mode=spaces.chosen(app,self.home) if app else None
+        browser=browser_command(self.home,launcher,argv,app)
+        if not browser or mode in ("account",*spaces.LEVELS):return Launch(mode or "isolated",argv,key,browser=bool(browser))
+        args,title=browser
+        storage=key+"-chromium" if title and args[0] in app_sandbox.CHROMIUM else key
+        return Launch(mode or ("network" if web else "isolated"),args,storage,title,True)
+
+    def mode(self,key,stamp):
+        argv,_=self.spec(key,self.shared.get(key))
+        return self.policy(key,stamp,argv,self.launcher(key)).mode
 
     def own(self, key):
         """What Native may do with it: “original” can be copied, “both” is copied, “copy” is only here. Empty for all others."""
@@ -625,10 +658,10 @@ class Controller:
         argv=(os.path.realpath("/usr/bin/python3"),"-I",path,*profile.part) if profile.part else (path,)
         return argv,app_sandbox.stamp(key,argv,"")
 
-    def browser_prompt(self,name,identity,launcher=None,target=None):
+    def browser_prompt(self,name,identity,launcher,target):
         token=secrets.token_hex(16)
         self.web_request=(token,time.monotonic()+90,launcher,target,identity)
-        return ("webPermission" if launcher else "browserPermission")+"\t"+token+"\t"+name
+        return "webPermission\t"+token+"\t"+name
 
     def busy(self,key):
         return key in self.children or any(owner==key for owner,_ in self.files.values())
@@ -655,30 +688,24 @@ class Controller:
         item=shared_apps.Shared(d["id"],d["name"],tuple(d["argv"]),d["folder"])
         if not item.argv or not os.path.isabs(item.argv[0]):raise PermissionError
         key=item.key
-        if item.launcher==shared_apps.NAMED["browser"] and item.argv==("/usr/bin/pacific-browser",):
+        if item.launcher==shared_apps.NAMED["browser"] and item.argv in (("/usr/bin/pacific-browser",),(str(self.home/".local/bin/pacific-browser"),)):
             key="browser"  # Packaged wrapper and Dock both run the fixed executable.
         for k,n in shared_apps.NAMED.items():
-            if n==item.launcher and k!="citrix" and item.argv[0]==PROFILES[k].program:
+            if n==item.launcher and k!="citrix" and item.argv[0]==PROFILES[k].program and (k!="browser" or len(item.argv)==1):
                 key=k
         if key in PROFILES:
             args,stamp=self.spec(key)
         else:
             args,stamp=self.spec(key,item)
-        mode=self.mode(key,stamp,item.launcher)
-        name=item.name
-        storage=key
-        if mode=="isolated" and (isinstance(target,str) or target.suffix.lower() in (".html",".htm")):
-            browser=isolated_browser(self.home,item.launcher,args)
-            if browser:
-                program,name=browser
-                args=(program,)
-                stamp=(stamp,app_sandbox.stamp(key,args,""))
-                if program in app_sandbox.CHROMIUM:storage=key+"-chromium"
+        web=launcher in ("x-scheme-handler/https","x-scheme-handler/http") and isinstance(target,str)
+        plan=self.policy(key,stamp,args,item.launcher,web=web)
+        mode,args,name=plan.mode,plan.argv,plan.title or item.name
+        if plan.title:stamp=(stamp,app_sandbox.stamp(key,args,""))
         if approved is not None:
             if (key,stamp)!=approved or mode!="isolated":
                 raise PermissionError
             mode="network"
-        elif interactive and mode=="isolated" and launcher in {"x-scheme-handler/https","x-scheme-handler/http"}:
+        elif interactive and web and mode=="isolated":
             # Bind approval to one handler and link. A changed default cannot inherit it.
             return self.browser_prompt(name,(key,stamp),launcher,target)
         if len(self.files)>=24:raise PermissionError
@@ -693,13 +720,13 @@ class Controller:
             elif mode in spaces.LEVELS:
                 child=self.spawn(*command(key,args[0],runtime,self.home,item,space=(item.launcher,str(target))),runtime)
             else:
-                child=self.isolated(key,storage,name,args,mode,runtime,target)
+                child=self.isolated(key,plan.storage,name,args,mode,runtime,target)
             self.files[child]=key,folder
         except BaseException:
             folder.cleanup()
             raise
 
-    def launch(self, key, stopped, *, decision=None):
+    def launch(self, key, stopped):
         if os.getenv("PACIFIC_TEST")=="1" or os.geteuid()==0 or time.monotonic()<self.next_launch:
             raise PermissionError
         if key in self.children:
@@ -708,22 +735,8 @@ class Controller:
         shared = self.shared.get(key)
         program = available(self.home,key,shared)
         argv,stamp=self.spec(key,shared)
-        mode=self.mode(key,stamp)
-        name=(shared or PROFILES[key]).name
-        storage=key
-        if mode=="isolated":
-            browser=isolated_browser(self.home,shared.launcher if shared else shared_apps.NAMED.get(key),argv)
-            if browser:
-                executable,name=browser
-                argv=(executable,)
-                stamp=(stamp,app_sandbox.stamp(key,argv,""))
-                if executable in app_sandbox.CHROMIUM:storage=key+"-chromium"
-        if decision:
-            identity,mode_once=decision
-            if identity!=(key,stamp) or mode!="isolated" or argv[0] not in (app_sandbox.PACIFIC_BROWSER+app_sandbox.CHROMIUM):raise PermissionError
-            mode=mode_once
-        elif mode=="isolated" and argv[0] in (app_sandbox.PACIFIC_BROWSER+app_sandbox.CHROMIUM):
-            return self.browser_prompt(name,(key,stamp))
+        plan=self.policy(key,stamp,argv,self.launcher(key))
+        mode,argv,name=plan.mode,plan.argv,plan.title or (shared or PROFILES[key]).name
         self.next_launch = time.monotonic()+.5
         folder = tempfile.TemporaryDirectory(prefix="pacific-app-",dir=os.environ["XDG_RUNTIME_DIR"])
         try:
@@ -745,7 +758,7 @@ class Controller:
             else:
                 if key=="citrix":argv=(str(runtime/"Citrix Desk.app"),)
                 if key=="mpv":argv=(*argv,"--player-operation-mode=pseudo-gui")
-                child=self.isolated(key,storage,name,argv,mode,runtime,stopped=stopped)
+                child=self.isolated(key,plan.storage,name,argv,mode,runtime,stopped=stopped)
             self.children[key] = child,folder
             again = None if not direct or needs_box(key,shared) else (*command(key,program,runtime,self.home,shared,True,space),runtime)
             self.started[key] = time.monotonic(),again
@@ -761,8 +774,10 @@ class Controller:
         for owner,window in dict.fromkeys(self.boxes.values()):
             rows.append("\t".join(("window",app_key(window),owner)))
         for key in (*PROFILES,*self.shared):
-            _,stamp=self.spec(key,self.shared.get(key))
-            rows.append("\t".join(("access",key,self.mode(key,stamp),stamp)))
+            argv,stamp=self.spec(key,self.shared.get(key))
+            plan=self.policy(key,stamp,argv,self.launcher(key))
+            if plan.browser:rows.append("webBrowser\t"+key)
+            rows.append("\t".join(("access",key,plan.mode,stamp)))
             app=self.spaces.get(self.launcher(key))
             if app and spaces.usual(app,self.home)!="full":rows.append("space\t"+key)
         if self.mailer():
@@ -852,11 +867,18 @@ class Controller:
                 if key not in PROFILES:
                     self.look()
                     if key not in self.shared:raise PermissionError
-                _,current=self.spec(key,self.shared.get(key))
-                self.grants.change(key,current,expected,"isolated" if mode in spaces.LEVELS else mode)
-                app=self.spaces.get(self.launcher(key))
-                if mode in spaces.LEVELS and not app:raise PermissionError
-                if app and mode in ("isolated",*spaces.LEVELS):spaces.choose(self.home,app,mode if mode in spaces.LEVELS else None)
+                argv,current=self.spec(key,self.shared.get(key))
+                launcher=self.launcher(key)
+                app=self.access_app(key,launcher,argv)
+                if current!=expected or mode in spaces.LEVELS and launcher not in self.spaces:raise PermissionError
+                grant=mode
+                if mode in ("isolated","network") and browser_command(self.home,launcher,argv,app):
+                    if not app:raise PermissionError
+                    spaces.choose(self.home,app,"isolated" if mode=="isolated" else None)
+                    grant="isolated"  # Clear any session grant. Network restores the browser default.
+                elif app and mode in ("isolated",*spaces.LEVELS):
+                    spaces.choose(self.home,app,mode if mode in spaces.LEVELS else None)
+                self.grants.change(key,current,expected,"isolated" if mode in spaces.LEVELS else grant)
                 self.publish()
                 audit("exception_disabled" if mode=="isolated" else "exception_enabled")
                 return self.status("changed")
@@ -866,18 +888,12 @@ class Controller:
                     return self.status(self.folder(app,name))
                 except (OSError,ValueError,KeyError,subprocess.SubprocessError,variants_service.Problem):
                     return self.status("folderError")
-            if verb in ("link","openOnline","openOffline") and not stopped():
+            if verb in ("link","openOnline") and not stopped():
                 try:
                     pending,self.web_request=self.web_request,None
                     if verb!="link":
                         if not pending or pending[0]!=key or time.monotonic()>pending[1] or os.getenv("PACIFIC_TEST")=="1":
                             raise PermissionError
-                        if pending[2] is None:
-                            app,stamp=pending[4]
-                            if app not in PROFILES:self.look()
-                            mode="network" if verb=="openOnline" else "isolated"
-                            return self.status(self.launch(app,stopped,decision=((app,stamp),mode)))
-                        if verb!="openOnline":raise PermissionError
                         self.target(pending[2],pending[3],approved=pending[4])
                         return self.status("refresh")
                     return self.status(self.link(key,interactive=True))

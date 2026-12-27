@@ -8,11 +8,13 @@ from host.core.safety import state_directory
 
 PACIFIC_BROWSER=("/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser")
 CHROMIUM=("/usr/bin/chromium","/usr/lib/chromium/chromium")
+FIREFOX=("/usr/bin/firefox","/usr/lib/firefox/firefox")
+BROWSERS=PACIFIC_BROWSER+CHROMIUM+FIREFOX
 
 def selection_path(program,path):
     # Pacific Browser admits only visible documents in its Home. Each page
     # gets its own profile so another browser can't take over the launch.
-    if program in PACIFIC_BROWSER+CHROMIUM and path.suffix.lower() in (".html",".htm"):
+    if program in BROWSERS and path.suffix.lower() in (".html",".htm"):
         return "/home/app/Selected/"+path.name
     return "/selected/"+path.name
 
@@ -191,9 +193,9 @@ def command(root,plan,wayland,x11):
 
 @contextmanager
 def browser_profile(plan):
-    # Different private displays cannot forward a URL to one another's Chromium
+    # Different private displays cannot forward a URL to one another's browser
     # singleton. Hold the directory lease in the supervisor until bwrap exits.
-    if not plan["store"] or plan["args"][0] not in PACIFIC_BROWSER+CHROMIUM:
+    if not plan["store"] or plan["args"][0] not in BROWSERS:
         yield plan
         return
     fd=os.open(plan["store"],os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
