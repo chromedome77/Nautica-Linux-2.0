@@ -17,31 +17,53 @@ func statusRow(_ id:String)->PrefRow {
 }
 
 func menuBarLogoRow(_ r:Box) {
-    logoGalleryButton(r)
+    logoGalleryButton(r,primary:false)
     if r.w>448 {smallButton(Box(r.right-265,r.cy-13,94,27),"Colors…"){scroll=barColorOffset}}
     smallButton(Box(r.right-162,r.cy-13,149,27),"Customize Items…",editBar)
 }
 
-func menuBarPreview(_ area:Box,mark:String=logo,caption:String="The bar at the top of your screen shows app menus, status icons and the clock.") {
+func menuBarPreview(_ area:Box,mark:String=logo,caption:String="Click a menu or status icon here to change its artwork.") {
     let b=area.child(0,0,area.w,94)
     card(b,10,tile,colors.s_line.rgb)
     let scene=b.child(9,9,b.w-18,46)
-    let style=BarStyle(preview:true)
-    style.paint(scene)
-    let color=style.foreground
-    drawMark(mark,scene.x+23,scene.cy,color)
-    gpu.text("Finder",scene.x+44,scene.cy,13,color,face:.bold)
-    gpu.text("File     Edit",scene.x+104,scene.cy,13,color,face:.medium)
-    var x=scene.right-9
-    for name in statusItems().reversed() {
-        if name=="Clock" && prefs["bar.icon.Clock"]==nil {
-            let now=timeLabel()
-            x-=gpu.measure(now,13,face:.medium)+5
-            if x>=scene.x+195 {gpu.text(now,x,scene.cy,13,color,face:.medium)}
-        } else {
-            guard x>=scene.x+218 else {break}
-            statusIcon(name,Box(x-29,scene.cy-15,29,30),color);x-=29
+    drawBarSample(scene,settings:prefs,mark:mark,background:barBackground,items:statusItems(),editable:pane=="menubar")
+    gpu.text(caption,b.x+14,b.y+74,12,ink,limit:b.w-40)
+}
+
+func drawBarSample(_ scene:Box,settings:[String:String],mark:String,background:Bool,items:[String],editable:Bool=false) {
+    func edit(_ name:String,_ box:Box) {
+        guard editable else {return}
+        if button(box,{pickBarIcon(iconKey(name),extensionBarTitle(name) ?? name)}) && overlay.isEmpty {
+            gpu.rect(box,ink,6,0.12)
         }
     }
-    gpu.text(caption,b.x+14,b.y+74,12,ink,limit:b.w-40)
+    let style=BarStyle(preview:true,settings:settings,background:background)
+    style.paint(scene)
+    let color=style.foreground
+    drawMark(mark,scene.x+22,scene.cy,color,still:settings["logoStill"]=="1")
+    var left=scene.x+41
+    for (i,label) in barLabels(["Finder","File","Edit","View","Go","Window","Help"],settings).prefix(3).enumerated() {
+        let w=menuWidth(label,i==0,settings)
+        guard left+w<=scene.right-115 else {break}
+        let b=Box(left,scene.cy-15,w,30)
+        if i>0 {edit(label,b)}
+        if i==0 || !drawBarIcon(settings[iconKey(label)],b,color) {
+            gpu.text(label,b.cx,b.cy,13,color,center:true,face:i==0 ? .bold:.medium)
+        }
+        left+=w
+    }
+    var x=scene.right-6
+    for name in items.reversed() {
+        if name=="Clock" && !hasBarIcon(settings[iconKey(name)]) {
+            let now=timeLabel(settings)
+            let w=gpu.measure(now,13,face:.medium)+17
+            if x-w>=left {x-=w;edit(name,Box(x,scene.cy-15,w,30));gpu.text(now,x+8,scene.cy,13,color,face:.medium)}
+        } else {
+            let pitch=BarSpacing.pitch(settings)
+            guard x-pitch>=left else {break}
+            x-=pitch
+            let box=Box(x,scene.cy-15,pitch,30)
+            edit(name,box);statusIcon(name,box,color,settings)
+        }
+    }
 }

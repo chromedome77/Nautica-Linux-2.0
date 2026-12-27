@@ -119,7 +119,7 @@ func fileInfo() {
         gpu.text(gpu.fitted(name+" Info",164,14,face:.semibold),b.x+117,b.y+18,14,ink,true)
         gpu.rect(b.child(0,35,b.w,1),stroke)
     }
-    let start=compactFrames ? DiminutiveTitleBar(b,threeControls:true).zoom!.right-b.x:84
+    let start=compactFrames ? frameAppearance.titleBar(b).zoom!.right-b.x:84
     button(b.child(start,0,b.w-start,compactFrames ? DiminutiveTitleBar.height:35)){
         let dx=pointerX-b.x,dy=pointerY-b.y
         slide={x in

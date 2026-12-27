@@ -108,7 +108,7 @@ final class Preferences {
         inheritedHidden=hidden
         // The cube took the place of an older set of marks. Icons that were chosen from it carry on as the same finish.
         let saved=savedSettings().reduce(into:[String:String]()){$0[$1.key]=$1.key.hasPrefix("icon.") ? $1.value.split(separator:"apple-",omittingEmptySubsequences:false).joined(separator:"cube-"):$1.value}
-        for (key,value) in saved where key.hasPrefix("frame.") && key.utf8.count<72 && value.utf8.count<=512 {prefs[key]=value}
+        for (key,value) in saved where key.hasPrefix("frame.") && key.utf8.count<128 && value.utf8.count<=(key.hasPrefix("frame.icon.") ? 4096:512) {prefs[key]=value}
         for (key,value) in saved where key.hasPrefix("bar.") && key.utf8.count<128 && value.utf8.count<=4096 {prefs[key]=value}
         desktopWidgets=DesktopWidgets(saved["desktopWidgets"] ?? "")
         desktopPapers=DesktopWallpapers(keys:artKeys,count:Int(saved["desktopCount"] ?? "") ?? 2,inherited:number("active",2),saved:saved)
@@ -250,6 +250,16 @@ final class Preferences {
         result["fileSort"]=fileSort
         for (key,value) in desktopPapers.saved {result[key]=value}
         return result
+    }
+    // Explicit library edits finish on the preferences queue before the sheet confirms them.
+    func barLibrary(_ edit:((inout PacificPreferences.Values)throws->Void)?=nil)throws->[String:BarTheme] {
+        try queue.sync {
+            guard let database else {throw PreferenceError.unavailable}
+            let domain="org.pacific.bar-themes"
+            if let edit {try database.update(domain,edit)}
+            else {try database.reload(domain)}
+            return try database.values(domain).compactMapValues{BarTheme(record:$0)}
+        }
     }
     private var inspected="",inspecting=false,saved:PacificPreferences.Values?
     func readSaved(_ name:String) {

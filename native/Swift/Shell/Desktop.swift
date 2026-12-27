@@ -32,14 +32,14 @@ func desktopIcons() {
 // One physical pixel along the outside of Pacific's glass panels.
 func rim(_ b:Box,_ radius:Int) { gpu.outline(b,radius,dark ? 0xffffff:0x15151e,dark ? 0.26:0.18) }
 
-func timeLabel()->String {
+func timeLabel(_ settings:[String:String]=prefs)->String {
     var date=[String]()
-    if prefs["clock_day"] != "0" { date.append("%a") }
-    if prefs["clock_date"] != "0" { date.append(on("dayFirst") ? "%-d %b":"%b %-d") }
-    let fullDay=prefs["clock_24h"]=="1"
+    if settings["clock_day"] != "0" { date.append("%a") }
+    if settings["clock_date"] != "0" { date.append(settings["dayFirst"]=="1" ? "%-d %b":"%b %-d") }
+    let fullDay=settings["clock_24h"]=="1"
     var fmt=fullDay ? "%H:%M":"%-I:%M"
-    if prefs["clock_seconds"]=="1" { fmt+=":%S" }
-    if !fullDay && prefs["clock_ampm"] != "0" { fmt+=" %p" }
+    if settings["clock_seconds"]=="1" { fmt+=":%S" }
+    if !fullDay && settings["clock_ampm"] != "0" { fmt+=" %p" }
     if !date.isEmpty { fmt=date.joined(separator:" ")+"  "+fmt }
     return String(cString:clock_text(fmt))
 }
@@ -48,11 +48,6 @@ private let statusSymbols=["Control Center":"bar-controls","Search":"bar-search"
 func statusSymbol(_ title:String)->String {
     title=="Network" ? wifiBarSymbol:statusSymbols[title] ?? "controls"
 }
-var menuBarModules:[Widget] {(optionalModules+utilityModules).filter{visibleModules.contains($0) && offered($0)}}
-func statusVisible(_ title:String)->Bool {
-    !hidden.contains(title) && (title != "Focus" || on("do_not_disturb"))
-}
-
 /// The menus of what is in front.
 var menuTitles:[String] {
     let front = outsideFront != nil ? outsideFront!.name:frontID=="files" ? "Finder" : app(frontID).name
@@ -66,12 +61,11 @@ func topBar() {
     button(logoBox){ popup("system") }
     if overlay=="system" { gpu.rect(logoBox,barInk,5,gpu.lightTop ? 0.1:0.2) }
     drawMark(logo,27,15,barInk)
-    let standard=menuTitles
-    let labels=prefs["bar.menus"]==nil ? standard:[standard[0]]+appMenuLayout.visible.filter{standard.dropFirst().contains($0)}
+    let labels=barLabels(menuTitles,prefs)
     var x=logoBox.right
     for (i,label) in labels.enumerated() {
         let font:Typeface=i==0 ? .bold:.medium
-        let w=i != 0 && prefs["bar.icon."+label] != nil ? max(36,gpu.measure(label,13,face:font)+8):gpu.measure(label,13,face:font)+22
+        let w=menuWidth(label,i==0,prefs)
         if x+w>width-140 { break }
         let b=Box(x,0,w,30)
         button(b){ popup(i==0 ? "front":label,b.x) }
@@ -98,29 +92,33 @@ func topBar() {
             right=b.x-3
         }
     }
-    for title in statusItems().reversed() {
+    let items=statusItems().reversed().map{title -> (String,String?,Int) in
+        if hasBarIcon(prefs[iconKey(title)]) {return (title,nil,0)}
         if title=="Clock" {
-            let now=timeLabel(),tw=gpu.measure(now,13,face:.medium)
-            let b=Box(right-tw-17,0,tw+17,30)
-            guard b.x>=x else {continue}
-            if overlay=="date" {gpu.rect(b,barInk,5,0.1)}
-            if !barPicture(title,b) {gpu.text(now,b.x+8,15,13,barInk,face:.medium)}
-            dateArea=b;button(b){popup("date",width-326);noticeOffset=0}
-            right=b.x;continue
+            let now=timeLabel()
+            return (title,now,gpu.measure(now,13,face:.medium)+17)
         }
         if let text=extensionBarTitle(title) {
-            let label=gpu.fitted(text,150,13,face:.medium),span=gpu.measure(label,13,face:.medium)+16
-            guard right-span>=x else {continue}
-            right-=span;extensionBar(title,label,Box(right,0,span,30));continue
+            let label=gpu.fitted(text,150,13,face:.medium)
+            return (title,label,gpu.measure(label,13,face:.medium)+16)
         }
-        if menuBarModules.contains(where:{$0.rawValue==title}) {
-            let span=title=="Battery" ? 80:title=="Weather" ? weatherBarWidth:35
-            if right-span>=x && utilityBar(title,Box(right-span,0,span,30)) {right-=span}
+        return (title,nil,title=="Battery" ? 80:title=="Weather" ? weatherBarWidth:0)
+    }
+    let pitch=BarSpacing.fitted(BarSpacing.pitch(prefs),icons:items.filter{$0.2==0}.count,available:right-x-items.reduce(0){$0+$1.2})
+    for (title,label,fixed) in items {
+        let span=fixed==0 ? pitch:fixed
+        guard right-span>=x else {continue}
+        let b=Box(right-span,0,span,30)
+        right=b.x
+        if title=="Clock" {
+            if overlay=="date" {gpu.rect(b,barInk,5,0.1)}
+            if let label {gpu.text(label,b.x+8,15,13,barInk,face:.medium)}
+            else {statusIcon(title,b,barInk)}
+            dateArea=b;button(b){popup("date",width-326);noticeOffset=0}
             continue
         }
-        guard let span=title=="Desktops" ? 32:Metric.statusWidths[title],right-span>=x else {continue}
-        let b=Box(right-span,0,span,30)
-        right-=span
+        if title.hasPrefix("extension:") {extensionBar(title,label ?? "",b);continue}
+        if let module=Widget(rawValue:title),module.group != .core,utilityBar(title,b) {continue}
         button(b){
             switch title {
             case "Desktops":popup("desktops",b.x)
@@ -135,7 +133,7 @@ func topBar() {
             }
         }
         let opens=["Network":Widget.wifi,"Sound":.sound,"Bluetooth":.bluetooth,"Focus":.focus][title]
-        if overlay=="controls" ? title=="Control Center":overlay=="widget" && opens==activeWidget {gpu.rect(Box(b.x-4,0,b.w+8,b.h),barInk,5,gpu.lightTop ? 0.1:0.2)}
+        if overlay=="controls" ? title=="Control Center":overlay=="widget" && opens==activeWidget {gpu.rect(b,barInk,5,gpu.lightTop ? 0.1:0.2)}
         statusIcon(title,b,barInk)
     }
 }
@@ -173,6 +171,8 @@ func drawOverlay() {
     button(full){ if !showingOverview && overlay != "titleActions" {clearInput()}; overlay="" }
     switch current {
     case "desktops":drawMenu(current,desktopChoices());return
+    case "barIcon":barIconPicker();return
+    case "barThemes":barThemes();return
     case "barEditor":barEditor();return
     case "document":documentViewer();return
     case "frameColor":frameColorPicker();return

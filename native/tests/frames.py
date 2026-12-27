@@ -297,6 +297,12 @@ def run(stack, seat, scenario=None):
             points.append((round(xx.mean()/scale),round(yy.mean()/scale)))
         (a,b),second,third=points
         assert second==(a+28,b) and third==(a+56,b),points
+        for pitch in (24, 37, 40):
+            sample=np.asarray(switch(f"GrayAcrylicColorDark buttons 526 pitch {pitch}"))
+            for i,c in enumerate([(255,96,89),(255,190,46),(40,201,65)]):
+                yy,xx=np.where((sample==c).all(axis=2))
+                assert abs(xx.mean()/scale-a-(pitch-28)/2-pitch*i)<=1.1,(pitch,i,scale,xx.mean(),a)
+                assert abs((xx.max()-xx.min()+1)/scale-12)<=2,(pitch,i,scale,np.ptp(xx))
         for mode,ratio in [("GrayAcrylicColorDark buttons 526",12),("MinimalColorLight buttons 1284",24),("GrayAcrylicColorDark",23)]:
             sample=np.asarray(switch(mode))
             for i,c in enumerate([(255,96,89),(255,190,46),(40,201,65)]):

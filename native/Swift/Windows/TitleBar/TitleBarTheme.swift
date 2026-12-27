@@ -65,12 +65,12 @@ func titlePopup(_ box:Box,_ items:[MenuItem]) {
     popup("titleActions",box.x,box.bottom+3)
 }
 func titleMarks(_ theme:TitleBarTheme,_ bar:DiminutiveTitleBar,_ controls:WindowControls,_ active:Bool,
-                _ actions:[FrameAction?],_ focus:Int?=nil,run:((Int)->Void)?=nil)->String? {
+                _ actions:[FrameAction?],_ focus:Int?=nil,style appearance:FrameAppearance=frameAppearance,settings:[String:String]=prefs,run:((Int)->Void)?=nil)->String? {
     let boxes=[bar.close,bar.minimize!,bar.zoom!]
     let contrast=on("contrast"),hover=run != nil && boxes.contains{$0.has(pointerX,pointerY)}
     let style:WindowControls=hover || focus != nil ? .color:active ? controls:.monochrome
-    let bright=MenuColors.luminance(frameAppearance.material.text)>0.5
-    let name=theme.frame(dark:dark,contrast:contrast,controls:style,foreground:frameAppearance.shade==0 ? nil:bright)
+    let bright=MenuColors.luminance(appearance.material.text)>0.5
+    let name=theme.frame(dark:dark,contrast:contrast,controls:style,foreground:appearance.shade==0 ? nil:bright)
     var label:String?
     for (i,box) in boxes.enumerated() {
         let enabled=actions[i] != nil
@@ -84,7 +84,10 @@ func titleMarks(_ theme:TitleBarTheme,_ bar:DiminutiveTitleBar,_ controls:Window
         }
         let marked=hover || focus != nil || contrast || style == .monochrome
         let mode = !marked ? "idle":actions[i] == .restore || actions[i] == .exit ? "restore":"marked"
-        gpu.frameMark(name+"-"+String(i)+"-"+mode,box,!enabled ? 0.31:active || hover || contrast ? 1:0.58)
+        let alpha:Float = !enabled ? 0.31:active || hover || contrast ? 1:0.58
+        // Always reveal the standard action marks on hover or keyboard focus.
+        if !hover && focus==nil && !contrast && drawBarIcon(settings[controlIconKey(i)],box,appearance.material.tools,size:appearance.buttonSize,alpha:alpha) {continue}
+        gpu.frameMark(name+"-"+String(i)+"-"+mode,box,alpha,scale:appearance.buttonScale)
     }
     return label
 }
@@ -99,10 +102,14 @@ struct WindowHeader {
         var tools=orderedTools(self.tools,id).filter{search==nil || $0.symbol != "pk-search"}
         let bounds=frame.child(0,0,frame.w-reserve,frame.h)
         func layout()->DiminutiveTitleBar {
-            DiminutiveTitleBar(bounds,threeControls:true,tools:tools.count,actionWidth:action.map{gpu.measure($0.0,11,face:.semibold)})
+            frameAppearance.titleBar(bounds,tools:tools.count,actionWidth:action.map{gpu.measure($0.0,11,face:.semibold)})
         }
         var bar=layout(),middle:(tool:TitleTool,box:Box)?
-        if let i=tools.firstIndex(where:{!$0.caption.isEmpty}) {
+        func icon(_ tool:TitleTool)->String? {
+            guard let id,!tool.label.isEmpty else {return nil}
+            return prefs[toolIconKey(appID(id),tool.label)]
+        }
+        if let i=tools.firstIndex(where:{!$0.caption.isEmpty && !hasBarIcon(icon($0))}) {
             let all=(tools,bar),tool=tools.remove(at:i)
             bar=layout()
             let from=bar.title.x+gpu.measure(title,12,face:.bold)+12
@@ -131,7 +138,8 @@ struct WindowHeader {
         for (tool,box) in zip(visible,bar.tools.reversed()) {
             let hover=button(box){if tool.enabled {tool.run(box)}}
             let alpha:Float = !tool.enabled ? 0.32:active || hover || contrast || tool.selected ? 1:0.62
-            if let paint=tool.paint {paint(box,hover && tool.enabled,alpha);continue}
+            let custom=icon(tool)
+            if let paint=tool.paint,!hasBarIcon(custom) {paint(box,hover && tool.enabled,alpha);continue}
             // The bar can have the theme's own colour, where an icon in that colour fades. A frame marks the choice instead.
             if tool.selected {
                 let mark=Box(box.cx-13,box.cy-11,26,22)
@@ -139,6 +147,7 @@ struct WindowHeader {
                 gpu.outline(mark,6,m.tools,contrast ? 1:0.7)
             } else if hover && tool.enabled {gpu.rect(Box(box.cx-10,box.cy-10,20,20),m.tools,10,0.10)}
             let color=tool.symbol=="pk-ring-stop" ? 0xda3531:m.tools
+            if drawBarIcon(custom,box,m.tools,size:17,alpha:alpha) {continue}
             if tool.symbol=="pk-ellipsis" {
                 for dx in [-4,0,4] {gpu.rect(Box(box.cx+dx-1,box.cy-1,2,2),color,1,alpha)}
             } else {gpu.icon(tool.symbol,box.cx,box.cy,tool.symbol.hasPrefix("pk-fine-") ? 20:14,color,alpha)}

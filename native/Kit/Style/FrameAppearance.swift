@@ -5,6 +5,7 @@ public struct FrameAppearance {
     public let shade,transparency,baseBlur,blur:Int
     public let buttonRange:ClosedRange<Int>,defaultButtonSize:Int,buttonSize:Int
     public let buttonScale:Float
+    public let buttonPitch,toolPitch:Int
     public let saturation:Float
     public let strokeEnabled:Bool,strokeColor:Int
     public let standardTint:Bool
@@ -27,6 +28,8 @@ public struct FrameAppearance {
         defaultButtonSize=Int(diameter.rounded())
         buttonSize=number("buttonSize",buttonRange) ?? defaultButtonSize
         buttonScale=buttonSize==defaultButtonSize ? 1:Float(buttonSize)/diameter
+        buttonPitch=theme == nil ? 28:number("buttonPitch",24...40) ?? 28
+        toolPitch=theme == nil ? 30:number("toolPitch",26...48) ?? 30
         let standard=Palette(dark:dark)
         palette=theme ?? saved("color").flatMap{TitleBarTheme.resolve("GrayAcrylic",acrylicColor:$0)}
         base=palette?.material(dark:dark) ?? .init(tint:standard.bar,fallback:standard.bar.rgb,text:standard.text.rgb,
@@ -56,6 +59,10 @@ public struct FrameAppearance {
         return [16,8,0].reduce(0){($0<<8) | ((((rgb>>$1)&255)*weight+bias)/100)}
     }
 
+    public func titleBar(_ frame:Box,tools:Int=0,actionWidth:Int?=nil)->DiminutiveTitleBar {
+        DiminutiveTitleBar(frame,threeControls:true,tools:tools,actionWidth:actionWidth,buttonPitch:buttonPitch,toolPitch:toolPitch)
+    }
+
     public func decoration(contrast:Bool,controls:WindowControls)->String {
         let bright=MenuColors.luminance(material.text)>0.5
         var name=theme?.frame(dark:dark,contrast:contrast,controls:controls,foreground:shade==0 ? nil:bright)
@@ -65,6 +72,7 @@ public struct FrameAppearance {
         }
         if strokeEnabled {name+=" stroke "+Self.hex(strokeColor)}
         if buttonScale != 1 {name+=" buttons "+String(Int((buttonScale*1000).rounded()))}
+        if buttonPitch != 28 {name+=" pitch "+String(buttonPitch)}
         return name
     }
 }
