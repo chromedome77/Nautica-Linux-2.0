@@ -18,9 +18,11 @@ final class ChatMessage {
     var ref=""
     let role:String,view:Editor
     let updates:Bool
-    private var chart:ChatChart?,illustration:String?,savedImage:String?
-    var extra:Int {illustration != nil ? 14:chart?.rows ?? 0}
-    init(_ role:String,_ value:String,points:[InsightPoint]?=nil,image:String?=nil,facts:Bool=false) {
+    private var chart:ChatChart?
+    let figure:AnswerFigure?,canIllustrate:Bool
+    var extra:Int {figure != nil ? 12:chart?.rows ?? 0}
+    init(_ role:String,_ value:String,points:[InsightPoint]?=nil,figure:AnswerFigure?=nil,facts:Bool=false) {
+        self.figure=figure;canIllustrate=role != "You" && !facts && figure==nil
         self.role=role;view=Editor(value)
         view.size=16
         if role=="You" {
@@ -39,7 +41,6 @@ final class ChatMessage {
                     if body.isEmpty {body="Chart"}
                 }
             }
-            if let image,image.utf8.count==24,image.allSatisfy(\.isHexDigit) {illustration="/run/insights/"+image+".png"}
             typesetReply(view,body,14)
         }
         let words=value.lowercased()
@@ -49,23 +50,7 @@ final class ChatMessage {
     var text:String {view.saved}
     func visual(_ box:Box,large:Bool) {
         if let chart {chart.draw(box);return}
-        guard let path=illustration else {return}
-        let picture=box.child(0,0,box.w,box.h-38)
-        gpu.rect(picture,ink,9,0.04)
-        guard access(path,R_OK)==0 else {
-            gpu.text("Image preview expired.",picture.cx,picture.cy,13,muted,center:true);return
-        }
-        if !large || !gpu.photo(path,filling:picture,corner:9) {
-            if let (w,h)=gpu.photoSize(path),w>0 {gpu.photo(path,CameraLayout.fit(picture,w,h),9,1)}
-        }
-        smallButton(Box(box.right-142,box.bottom-30,142,27),savedImage==nil ? "Save to Pictures":"Open Picture"){
-            if let saved=self.savedImage {quickLook("local:"+saved);return}
-            let target="Pictures/"+volume.unused("Illustration.png",in:"Pictures")
-            guard let data=try? Data(contentsOf:URL(filePath:path)),data.count<volume.free,volume.saveNew(Array(data),at:target)
-            else {complain("Couldn’t save this picture.");return}
-            self.savedImage=target;refreshNativeFiles()
-            postNotice("Picture saved",target,"files")
-        }
+        figure?.preview(box,large:large)
     }
 }
 
@@ -152,7 +137,14 @@ final class ChatText {
                 }
             }
             if top-height*2>=body.y {
-                gpu.text(message.role,view.area.x,top-17,13,muted,true,limit:body.w-(message.updates ? 262:134))
+                gpu.text(message.role,view.area.x,top-17,13,muted,true,limit:body.w-(message.canIllustrate ? 374:message.updates ? 262:194))
+                if message.canIllustrate {
+                    let x=body.right-(message.updates ? 326:message.ref.isEmpty ? 177:258)
+                    let anchor=Box(x,top-29,88,23)
+                    smallButton(anchor,"Illustrate ↓",enabled:!chatWorking){
+                        titlePopup(anchor,figureItems(message))
+                    }
+                }
                 if message.updates {
                     smallButton(Box(body.right-230,top-29,141,23),"Software Update…"){settingsPage("update")}
                 }

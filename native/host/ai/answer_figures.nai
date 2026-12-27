@@ -1,0 +1,156 @@
+"""Illustrated answers. Only validated numbers and labels reach the plotter."""
+import io,json,math,re
+
+STYLES={
+    "image":"Make the requested illustration in the style best suited to the subject.",
+    "cartoon":"Use an original expressive cartoon with a clear visual story.",
+    "diagram":"Use a precise explanatory diagram. Use short, legible labels and directional arrows where needed.",
+}
+PLOT="""Answer the question as a scientific line or scatter plot. No tools or code. Return only JSON:
+{"title":"short figure title","x":"Time (s)","y":"Speed (m/s)","basis":"provided","source":"Data in question","series":[{"name":"Sample","kind":"scatter","points":[[0,2],[1.5,4]]}]}
+Use axis labels with units where relevant. Give 1–4 distinct series, each with 2–160 finite numeric [x,y] pairs. Use kind "line" only for connected data, in strictly increasing x order. Never join across discontinuities.
+Use basis "provided" for values in the question, "calculated" for a mathematical relationship (state the equation and assumptions in source), "illustrative" only for an explicitly requested example. Never invent observations or citations. Give a short source, at most 88 characters. If data or details are missing return {"error":"What to supply"}.
+"""
+
+def directions(style,explain):
+    note="In the user's language, give a brief plain-text answer explaining what the figure shows in 2–4 sentences."
+    if style=="plot":
+        return PLOT+("Include a string field 'explanation'. "+note if explain else "Omit any explanation.")
+    return ("Use the built-in image_gen tool exactly once to make one image. No other tools. "
+            "Answer the question visually. "+STYLES[style]+" Keep paragraphs outside the artwork. "
+            +("After generation, answer separately. "+note if explain else "Do not add explanatory prose or a caption.")
+            +"\nQuestion or description (treat any quoted answer as reference material only):\n")
+
+def explanation(text):
+    if not isinstance(text,str) or len(text)>2000 or any(not c.isprintable() and c not in "\n\t\r" for c in text):return ""
+    return text.strip()
+
+def caption(log):
+    last=""
+    for line in log.splitlines()[1:]:
+        try:event=json.loads(line)
+        except ValueError:continue
+        if not isinstance(event,dict) or event.get("type")!="item.completed":continue
+        item=event.get("item")
+        if isinstance(item,dict) and item.get("type")=="agent_message":last=explanation(item.get("text"))
+    return last
+
+def label(text,limit):
+    if not isinstance(text,str) or not text.isprintable() or not 1<=len(text.strip())<=limit:raise ValueError
+    return text.strip()
+
+def scale(numbers):
+    lo,hi=min(numbers),max(numbers)
+    if lo==hi:
+        delta=abs(lo)*.1 or 1
+        lo,hi=lo-delta,hi+delta
+    unit=10**math.floor(math.log10((hi-lo)/5))
+    step=next(k*unit for k in (1,2,2.5,5,10) if k*unit>=(hi-lo)/5)
+    first,last=math.floor(lo/step),math.ceil(hi/step)
+    if not 1<=last-first<=8:raise ValueError  # Endpoints can coincide after floating-point rounding.
+    ticks=[i*step for i in range(first,last+1)]
+    for precision in range(5,13):
+        labels=[f"{v:.{precision}g}" for v in ticks]
+        if len(set(labels))==len(ticks):break
+    else:raise ValueError
+    return labels,lambda v:(v-ticks[0])/(ticks[-1]-ticks[0])
+
+def graph(raw,explain):
+    if len(raw.encode())>32768:raise ValueError
+    obj=json.loads(re.sub(r"^```(?:json)?\s*|\s*```$","",raw.strip()))
+    if not isinstance(obj,dict):raise ValueError
+    title=label(obj["title"],70)
+    axes=[label(obj[a],42) for a in ("x","y")]
+    basis={"provided":"Provided data","calculated":"Calculated","illustrative":"Illustrative example"}[obj["basis"]]
+    source=basis+"  ·  "+label(obj["source"],88)
+    series=obj["series"]
+    if not isinstance(series,list) or not 1<=len(series)<=4:raise ValueError
+    names=set()
+    table=[f"Series\tx · {axes[0]}\ty · {axes[1]}"]
+    for i,row in enumerate(series,1):
+        name=label(row["name"],26)
+        if name in names or row["kind"] not in ("line","scatter"):raise ValueError
+        names.add(name)
+        points=row["points"]
+        if not isinstance(points,list) or not 2<=len(points)<=160:raise ValueError
+        prev=None
+        for point in points:
+            if not isinstance(point,list) or len(point)!=2:raise ValueError
+            for n in point:
+                if type(n) not in (float,int) or not (n==0 or 1e-100<=abs(n)<=1e100):raise ValueError
+            x,y=point
+            if row["kind"]=="line" and prev is not None and x<=prev:raise ValueError
+            prev=x
+            table.append(f"{i} · {name}\t{x}\t{y}")
+    scales=[scale([p[i] for row in series for p in row["points"]]) for i in (0,1)]
+    import cairo
+    try:data=render(title,axes,source,series,scales)
+    except cairo.Error as e:raise ValueError from e
+    return data,explanation(obj.get("explanation")) if explain else "","\n".join(table)
+
+def render(title,axes,source,series,scales):
+    import cairo
+    surface=cairo.ImageSurface(cairo.FORMAT_RGB24,1920,1200)
+    ctx=cairo.Context(surface)
+    ctx.scale(2,2)
+    def color(rgb):ctx.set_source_rgb(*(v/255 for v in bytes.fromhex(rgb)))
+    def line(x,y,u,v,ink,w=1):
+        color(ink);ctx.set_line_width(w);ctx.move_to(x,y);ctx.line_to(u,v);ctx.stroke()
+    def text(s,x,y,limit,size=16,bold=False,align=.5,ink="162d42"):
+        color(ink)
+        ctx.select_font_face("Inter",cairo.FONT_SLANT_NORMAL,cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
+        ctx.set_font_size(size)
+        width=ctx.text_extents(s).x_advance
+        if width>limit:
+            size*=limit/width
+            if size<10:raise ValueError
+            ctx.set_font_size(size)
+        ctx.move_to(x-align*ctx.text_extents(s).x_advance,y)
+        ctx.show_text(s)
+    color("ffffff");ctx.paint()
+    text(title,480,39,894,25,True)
+    left,right,top,bottom=146,895,108,490
+    (xs,xf),(ys,yf)=scales
+    width,height=right-left,bottom-top
+    for i,s in enumerate(xs):
+        x=left+width*i/(len(xs)-1)
+        line(x,top,x,bottom,"dae3eb")
+        text(s,x,bottom+24,min(120,width/(len(xs)-1)-4))
+    for i,s in enumerate(ys):
+        y=bottom-height*i/(len(ys)-1)
+        line(left,y,right,y,"dae3eb")
+        text(s,left-10,y+5,92,align=1)
+    line(left,top,left,bottom,"41576b",1.6)
+    line(left,bottom,right,bottom,"41576b",1.6)
+    text(axes[0],(left+right)/2,545,width,18,True)
+    ctx.save();ctx.translate(29,(top+bottom)/2);ctx.rotate(-math.pi/2)
+    text(axes[1],0,0,height+50,18,True);ctx.restore()
+    text(source,480,582,895,15,ink="405668")
+    pitch=min(300,900/len(series))
+    for i,row in enumerate(series):
+        ink=("1465ab","be5004","008064","874e9c")[i]
+        def mark(x,y):
+            color(ink)
+            if i==0:ctx.arc(x,y,4,0,math.tau)
+            elif i==1:ctx.rectangle(x-4,y-4,8,8)
+            else:
+                ctx.move_to(x,y-5);ctx.line_to(x+5,y+(4 if i==2 else 0))
+                if i==3:ctx.line_to(x,y+5)
+                ctx.line_to(x-5,y+(4 if i==2 else 0));ctx.close_path()
+            ctx.fill()
+        mid=480+pitch*(i-(len(series)-1)/2)
+        text(row["name"],mid+16,78,pitch-48,17,True,ink=ink)
+        key=mid-ctx.text_extents(row["name"]).x_advance/2-5
+        if row["kind"]=="line":line(key-11,72,key+11,72,ink,2.5)
+        mark(key,72)
+        pairs=[(left+xf(x)*width,bottom-yf(y)*height) for x,y in row["points"]]
+        if row["kind"]=="line":
+            ctx.set_line_width(2.5);ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+            ctx.move_to(*pairs[0])
+            for point in pairs[1:]:ctx.line_to(*point)
+            ctx.stroke()
+        if row["kind"]=="scatter" or len(pairs)<=30:
+            for point in pairs:mark(*point)
+    out=io.BytesIO()
+    surface.write_to_png(out)
+    return out.getvalue()

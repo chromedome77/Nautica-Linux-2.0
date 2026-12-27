@@ -113,6 +113,7 @@ private func drawClient(_ id:String,_ b:Box,_ radius:Int) {
         if isTerminal(id) {terminalWindow(id,b)}
         if id=="activity" {activityWindow(b)}
         if id=="github" {gitWindow(b)}
+        if id=="aifigure" {currentFigure?.draw(b)}
         if id=="aibrief" {reportWindow(b)}
         if id=="assistant" {assistantWindow(b)}
         if id=="iconpreview" {iconPreview(b)}

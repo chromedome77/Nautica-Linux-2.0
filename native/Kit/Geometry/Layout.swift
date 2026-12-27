@@ -70,6 +70,7 @@ public enum DesktopLayout {
         case "player": size=(884,548)
         case "activity": size=(1000,620)
         case "github": size=(988,636)
+        case "aifigure": size=(900,680)
         case "aibrief": size=(745,626)
         case "assistant": size=(692,546)
         case "iconpreview": size=(990,780)

@@ -52,10 +52,10 @@ private struct AIOptions:Encodable {
 private var makeReport=false,research=false,forceChart=false,partial=false
 var chatWorking:Bool {busy}
 func prepareChat(){if !busy {research=false;chatError="";stopBrowsing()}}
-private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?;var instruction:String?}
+private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?;var instruction,style:String?;var explain:Bool?}
 private struct Response:Decodable {
     let id,rate:Int;let text,error,by:String
-    let ref,title,illustration:String?,partial,chart:Bool?
+    let ref,title,illustration,explanation,table:String?,partial,chart:Bool?
     let points:[InsightPoint]?
     let chats:[ChatPreview]?,turns:[Turn]?,more:Bool?,saved:Bool?
     let work:[WorkItem]?,total:Int?,page:Int?,start:Int?,completed:Bool?
@@ -81,7 +81,7 @@ func closeWriting() {
     if busy && writingRequest {stopAnswer()}
     suggestion=nil;overlay="";dirty()
 }
-private func send(_ input:String,task:String,testing:Int?=nil,instruction:String?=nil)->String {
+private func send(_ input:String,task:String,testing:Int?=nil,instruction:String?=nil,style:FigureStyle?=nil,explain:Bool?=nil)->String {
     guard !busy else {return "Wait for the current reply."}
     guard (instruction ?? input).contains(where:{!$0.isWhitespace}) else {return "Enter some text first."}
     generation+=1
@@ -92,7 +92,7 @@ private func send(_ input:String,task:String,testing:Int?=nil,instruction:String
     let isChat=task=="chat" || task=="resume"
     if on("aiPrivate") && isOnline(choice) && task != "facts" {return "Private mode requires a local model."}
     var request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:task != "image" && !examples && aiRemembers && !on("aiPrivate") && (isChat || testing==nil))
-    request.instruction=instruction
+    request.instruction=instruction;request.style=style?.rawValue;request.explain=explain
     if examples {
         request.options=AIOptions(mode:"quick",charts:"off",ref:"",report:false,research:true,investigate:false,local:false,vision:false)
     } else if isChat {
@@ -156,7 +156,9 @@ func receiveAssistant() {
     if writingRequest {suggestion?.receive(reply.text)}
     else {
         rate=reply.rate
-        chat.messages.append(ChatMessage(showingFacts ? "What Nautica AI sees of this computer":modelName(reply.by),reply.text,points:reply.points,image:reply.illustration,facts:showingFacts));chatError=reply.saved==false ? "This exchange wasn’t saved to History.":""
+        let figure=AnswerFigure(reply.illustration,reply.title,reply.explanation,reply.table)
+        chat.messages.append(ChatMessage(showingFacts ? "What Nautica AI sees of this computer":modelName(reply.by),reply.text,points:reply.points,figure:figure,facts:showingFacts));chatError=reply.saved==false ? "This exchange wasn’t saved to History.":""
+        if page=="assistant" && overlay.isEmpty && !asking && pending==nil {figure?.open()}
         if !showingFacts,let ref=reply.ref {
             chat.messages.last?.ref=ref
             if makeReport {queueReport(ref,reply.title ?? "Report");if !insightBusy {inspectRef(ref,"report",thread:conversation)}}
@@ -172,6 +174,7 @@ func receiveAssistant() {
     }
 }
 private func clearChat() {
+    clearFigure()
     approvedEvidence=nil;makeReport=false;research=false;forceChart=false;partial=false
     conversation=Int.random(in:1...Int.max);rate=0;answeredBy="";chat=ChatText();chatError=""
     earlier=0;resuming=false;showingFacts=false;stopBrowsing()
@@ -229,6 +232,7 @@ private func showLocal(_ request:Request,_ response:Response) {
         if browsingChats {
             stopBrowsing()
             approvedEvidence=nil;research=false;makeReport=false;forceChart=false
+            clearFigure()
             conversation=request.session;chat.messages=[];chat.offset=0
             resuming=true;rate=0;answeredBy="";chatError="";showingFacts=false
         }
@@ -318,16 +322,35 @@ func discussWork(_ item:WorkItem) {
     chat.focus()
     dirty()
 }
+func figureItems(_ reply:ChatMessage?=nil)->[MenuItem] {
+    FigureStyle.allCases.map{style in
+        MenuItem(style.title,style.command) {
+            guard !busy else {return}
+            var content=FigureStyle.parse(draft)?.1 ?? draft
+            if let reply {
+                guard draft.isEmpty else {complain("Finish your current draft first.");return}
+                guard let i=chat.messages.firstIndex(where:{$0===reply}) else {return}
+                let selected=reply.view.buffer.selected
+                let question=i>0 && chat.messages[i-1].role=="You" ? chat.messages[i-1].text:""
+                content=selected.isEmpty ? "Question: "+question+"\nAnswer: "+reply.text:selected
+            }
+            let next=style.command+" "+content
+            guard next.utf8.count<=3500 else {complain("Select a shorter part of the answer to illustrate.");return}
+            stopBrowsing();draft=next;chat.focus();chatError="";dirty()
+        }
+    }
+}
 private func submitChat() {
     guard !busy else {return}
-    if draft.lowercased().hasPrefix("/image ") {
-        guard answererID=="codex",!on("aiPrivate") else {complain("Choose Codex with private mode off to create an image.");return}
-        guard approvedEvidence==nil,!research,!makeReport,!forceChart else {complain("Clear attachments and other AI tools before generating an image.");return}
-        let prompt=String(draft.dropFirst(7))
-        guard prompt.contains(where:{!$0.isWhitespace}) else {complain("Describe the picture after /image.");return}
-        ask("Create an image with Codex?","Only your description goes online. Codex may use your image quota. Choose Save to Pictures to keep a copy in Nautica.",icon:"assistant",["Create Image","Cancel"]){n,_ in
-            guard n==0,String(draft.dropFirst(7))==prompt,answererID=="codex" else {return}
-            chatError=send(prompt,task:"image")
+    if let (style,prompt)=FigureStyle.parse(draft) {
+        guard answererID=="codex",!on("aiPrivate") else {complain("Choose Codex with private mode off for illustrated answers.");return}
+        guard approvedEvidence==nil,!research,!makeReport,!forceChart else {complain("Clear attachments and other AI tools before requesting a figure.");return}
+        guard !prompt.isEmpty else {complain("Enter a question after "+style.command+".");return}
+        let sent=draft
+        let detail=style == .plot ? "Nautica plots the numbers Codex returns. Check them against your source.":"This may use your Codex image allowance."
+        ask(style.title+" with Codex?","Only the text in your draft goes online, including any copied answer. "+detail,icon:"assistant",["Create","Cancel"],tick:"Include a written explanation"){n,explain in
+            guard n==0,draft==sent,answererID=="codex",!on("aiPrivate"),approvedEvidence==nil,!research,!makeReport,!forceChart else {return}
+            chatError=send(prompt,task:"image",style:style,explain:explain)
             if chatError.isEmpty {chat.messages.append(ChatMessage("You",draft));draft="";chat.focus();chat.offset=0}
         }
         return
@@ -367,7 +390,7 @@ func assistantTake(_ text:String) {
 func focusMessage(_ x:Int,_ y:Int) {chat.context(x,y)}
 func assistantFileMenu()->[MenuItem] {
     [MenuItem("New Chat","⌘N",enabled:!busy){newConversation()},
-     MenuItem("AI Tools",enabled:!busy,children:aiTools()),
+     MenuItem("AI Tools",enabled:!busy,children:aiTools(nested:true)),
      MenuItem("Pending Work",enabled:!busy){pendingWork()},
      MenuItem("Chat History","⌘F",enabled:!busy){assistantShortcut(102)},
      .divider,MenuItem("Close","⌘W"){closePage("assistant")}]
@@ -503,10 +526,11 @@ func assistantWindow(_ b:Box) {
         :"Answered on this computer"+(rate>0 ? "  ·  \(rate) tokens/s":"")+"  ·  Conversations are "+memory
     let hint=answererOnline ? "Sending shares recent messages with "+name+" online.":"Send includes recent messages from this chat."
     let info=model==0 ? "Choose a provider before sending. Your draft stays here.":resuming ? hint:detail
-    let drawing=chat.messages.last?.role=="You" && chat.messages.last?.text.lowercased().hasPrefix("/image ")==true
-    let waiting=drawing ? "Creating image with Codex…":localRequest != nil ? "Loading messages…":showingFacts ? "Reading the facts…":name+(makeReport ? " is preparing a report…":" is answering…")
+    let drawing=chat.messages.last.flatMap{$0.role=="You" ? FigureStyle.parse($0.text)?.0:nil}
+    let waiting=drawing.map{"Creating "+$0.title.lowercased()+" with Codex…"} ?? (localRequest != nil ? "Loading messages…":showingFacts ? "Reading the facts…":name+(makeReport ? " is preparing a report…":" is answering…"))
     var hints=[String]()
     if on("aiPrivate"){hints.append("Private")}
+    if let (style,_)=FigureStyle.parse(draft) {hints.append(style.title+"  ·  Review draft before sending to Codex")}
     if makeReport {hints.append("Report")}
     if research {hints.append("Public research")}
     if forceChart {hints.append("Chart")}
@@ -605,7 +629,10 @@ private func stopAnswer() {
     if !insightBusy {insight(q){_ in}}
     generation+=1;failRequest("Stopped. Your draft is ready.")
 }
-private func aiTools()->[MenuItem] {
+private func aiTools(nested:Bool=false)->[MenuItem] {
+    // File → AI Tools already uses the one submenu level.
+    let illustrated=nested ? MenuItem("Illustrated answer…"){titlePopup(Box(pointerX,pointerY,0,0),figureItems())}
+        :MenuItem("Illustrated answer",children:figureItems())
     let ref=chat.reply?.ref ?? ""
     let last=chat.messages.last{$0.role=="You"}?.text ?? ""
     let local=[MenuItem("System health",enabled:aiFacts){openInsight("health")},
@@ -619,10 +646,7 @@ private func aiTools()->[MenuItem] {
                MenuItem("Configure Site Manager…",enabled:!on("aiPrivate")){setupRouter("isp")}]
     return [MenuItem("Prepare report",checked:makeReport){makeReport.toggle()},
             MenuItem("Include a chart",checked:forceChart){forceChart.toggle()},
-            MenuItem("Create illustration…",enabled:answererID=="codex" && !on("aiPrivate") && approvedEvidence==nil && !busy){
-                if !draft.lowercased().hasPrefix("/image ") {draft="/image "+draft}
-                chat.focus();dirty()
-            },
+            illustrated,
             MenuItem("Public research · Codex",enabled:answererID=="codex" && !on("aiPrivate") && approvedEvidence==nil && !resuming,checked:research){research.toggle()},
             MenuItem("Review attachment",enabled:approvedEvidence != nil){if let r=approvedEvidence {displayInsight(r)}},
             .divider,MenuItem("Extensions",children:local),

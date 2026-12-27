@@ -47,7 +47,24 @@ On the host, `pacific-native work` lists open and blocked items, `pacific-native
 
 ## AI Tools and reports
 
-Use **AI Tools → Create illustration** or start a message with `/image ` and describe the picture. Choose Codex first. After confirmation, only the description goes to the Codex image generator. It uses your account’s image allowance. Computer facts, chat history and attachments are excluded. This request is kept out of chat history. Codex may retain its generated file. Use **Save to Pictures** to keep the full PNG in Nautica. New Chat removes the picture from view. A temporary cache holds up to six pictures until you clear chat history or sign out.
+### Illustrated answers
+
+Choose **Codex**, then **AI Tools → Illustrated answer**. Pick a style and type your question. To illustrate an earlier answer, choose **Illustrate** beside it. Review the editable draft before sending. Select part of the answer first to use just that passage.
+
+| Style | Try a question |
+| --- | --- |
+| Illustration | `/image What would a coral reef look like at night?` |
+| Cartoon | `/cartoon Why do socks stick together after drying?` |
+| Diagram | `/diagram How does a bicycle pump move air into a tire?` |
+| Academic graph | `/plot Plot displacement in cm against time in seconds for (0, 4), (1, 0), (4, -4).` |
+
+Choose **Send**. Check **Include a written explanation** for a short answer alongside the figure, or leave it off for the visual alone. Choose **Create** to send only the draft text to Codex. A copied question or answer is part of that draft. Computer facts, other turns and attachments stay out of the request. Private mode blocks it. Illustrated requests stay out of saved chat history. Codex may retain generated files and charge against your image allowance for artwork.
+
+The figure opens in a separate window while you’re in chat. Click the thumbnail or **Pop Out** to reopen it. Press Space to hide or show the explanation, use the arrow keys to scroll and Escape to close. **Save to Pictures** keeps the full PNG without the optional explanation. New Chat dismisses the figure. A temporary cache holds up to six pictures until you clear chat history or sign out.
+
+Academic graphs use numeric coordinates from Codex. Nautica draws the axes, labels and up to four line or scatter series locally. Include the data or equation, range and units in the draft. The source line identifies the basis reported by the model. Use **Copy Data** to paste the plotted values into a spreadsheet and check them against the original before relying on them.
+
+### Charts and reports
 
 Use `/chart ` followed by a question with comparable values. Switch between **Bars**, **Line** and **Table** directly in the reply. Hover over a point for the label and amount. For the daily records in **AI Tools → Extensions → Computer facts** (or `/facts`), choose a measurement above the chart. A dash indicates a missing reading. The chart uses the figures supplied by the service. Check model-generated figures against the source.
 

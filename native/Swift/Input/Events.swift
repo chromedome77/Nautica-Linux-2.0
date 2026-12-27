@@ -64,6 +64,7 @@ private func wheelTurned(_ a:Int32) {
     if asking && overlay.isEmpty {return}
     if overlay=="extensionAsk" {scrollExtensionQuestion(a>0 ? 1:-1);return}
     if overlay.isEmpty && page=="github" {gitScroll(a>0 ? 3:-3);return}
+    if overlay.isEmpty && page=="aifigure" {currentFigure?.scroll(a>0 ? 3:-3);return}
     if overlay.isEmpty && page=="aibrief" {insightScroll(a>0 ? 3:-3);return}
     if overlay=="writing" || (overlay.isEmpty && page=="assistant") {scrollAssistant(a>0 ? 3:-3);return}
     if showingOverview {return}

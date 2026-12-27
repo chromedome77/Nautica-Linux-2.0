@@ -18,7 +18,7 @@ import tempfile
 import threading
 import time
 from host.core.safety import bounded_file
-from host.ai import ai_bridge
+from host.ai import ai_bridge, answer_figures
 from host.ai import pending_work
 
 # The first one that is installed is the backup. It was the most careful and the fastest with the page of facts.
@@ -240,12 +240,12 @@ def codex_args(path,effort="low",research=False):
             "-c",f'model_reasoning_effort="{effort}"',"--skip-git-repo-check","--sandbox","read-only","--disable","shell_tool",
             "--disable","apps","--disable","hooks","-c",'web_search="live"' if research else 'web_search="disabled"']
 
-def illustration(prompt,stopped):
+def illustration(prompt,stopped,style,explain):
     path=program("codex")
     if not path:raise Refused("Set up Codex to create illustrations.")
     start=int(time.time())-1  # Filesystem timestamps can trail the clock by one tick.
     code,log=converse([*codex_args(path),"--json","-"],
-        "Use the built-in image_gen tool exactly once to make one image. No other tools. Return a brief caption. Image description:\n"+prompt,stopped,195)
+        answer_figures.directions(style,explain)+prompt,stopped,195)
     if stopped():raise Refused("Stopped.")
     if code:raise Refused("Codex couldn’t create an image. Check your sign-in and image generation access.")
     # Only the CLI's fresh thread directory is eligible. Never follow a filename from model text.
@@ -258,7 +258,7 @@ def illustration(prompt,stopped):
     if len(files)!=1 or files[0].lstat().st_mtime<start:raise ValueError
     png=bounded_file(files[0],16<<20)
     if not png.startswith(b"\x89PNG\r\n\x1a\n") or not 1<=int.from_bytes(png[16:20],"big")*int.from_bytes(png[20:24],"big")<=16_000_000:raise ValueError
-    return png
+    return png,answer_figures.caption(log) if explain else "",""
 
 def ask_online(name, system, prompt, stopped, effort="low", research=False, pictures=()):
     path = program(name)
@@ -384,6 +384,10 @@ class Controller:
         self.pictures=()
         self.effort="low"
         if not isinstance(obj.get("task"),str):raise ValueError
+        if obj["task"]=="image":
+            style=obj.pop("style","image")
+            explain=obj.pop("explain",False)
+            if not isinstance(style,str) or style not in (*answer_figures.STYLES,"plot") or type(explain) is not bool:raise ValueError
         action=obj["task"].removeprefix("review-")
         instruction=obj.pop("instruction",None) if action in DESIGN else None
         if set(obj) != {"model","task","text","id","session","facts","keep"}:
@@ -438,11 +442,20 @@ class Controller:
             try:
                 cancelled=stopped
                 stop=lambda:cancelled() or token in self.studio.cancelled
-                data=illustration(text,stop)
                 if stop():return reply(error="Stopped.")
-                return reply("Generated illustration",illustration=self.studio.illustration(data))
+                if style=="plot":
+                    raw=ask_online("codex",answer_figures.directions(style,explain),text,stop,"medium")
+                    if stop():return reply(error="Stopped.")
+                    data,note,table=answer_figures.graph(raw,explain)
+                else:
+                    data,note,table=illustration(text,stop,style,explain)
+                if stop():return reply(error="Stopped.")
+                title={"image":"Illustration","cartoon":"Cartoon","diagram":"Diagram","plot":"Academic graph"}[style]
+                message=note or (title+" · No explanation returned." if explain else title)
+                return reply(message,title=title,illustration=self.studio.illustration(data),explanation=note,table=table)
             except Refused as error:return reply(error=str(error))
-            except (ValueError,OSError,subprocess.SubprocessError):
+            except (ValueError,OSError,TypeError,KeyError,OverflowError,RecursionError,subprocess.SubprocessError):
+                if style=="plot":return reply(error="No usable plot. Supply paired values or a formula, axis units and a range.")
                 return reply(error="No usable image came back from Codex. Try again or check image generation access.")
         if task=="work":
             if model!="none" or keep or use_facts or self.store is None:
