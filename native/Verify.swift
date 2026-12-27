@@ -38,6 +38,9 @@ for dark in [false,true] {
     }
 }
 check(library+"/PacificNative",X_OK)
+check(library+"/pacific-preferences",X_OK)
+guard let catalog=try? PreferenceCatalog(Data(contentsOf:URL(fileURLWithPath:library+"/icons/PreferenceDefaults.plist"))),
+      !catalog.fields.isEmpty else {fail("Preference defaults")}
 check(library+"/start.py",X_OK)
 check(root+"/bin/pacific-native-pilot",X_OK)
 let file=URL(fileURLWithPath:library+"/Info.plist")

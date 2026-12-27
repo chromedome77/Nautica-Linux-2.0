@@ -2034,3 +2034,27 @@ do {
     }
     print("Bar theme isolation, scope, icons, preference round trip and spacing passed.")
 }
+
+do {
+    let book=try PreferenceCatalog(Data(contentsOf:URL(fileURLWithPath:"PreferenceDefaults.plist")))
+    let store=try PacificPreferences(root:root)
+    for domain in PacificPreferences.domains {
+        try book.seed(store,domain,inheriting:[])
+        let initial=try store.values(domain)
+        for field in book.sections[domain]! {
+            precondition(initial[field.key]==field.value)
+            let alternate=field.choices.first{$0 != field.value}!
+            try book.commit(store,domain,[field.key:alternate],expecting:initial)
+            let saved=try PacificPreferences(root:root).values(domain)
+            precondition(saved[field.key]==alternate)
+            do {try book.commit(store,domain,[field.key:field.value],expecting:initial);fatalError()} catch PreferenceError.conflict {}
+            try book.commit(store,domain,[field.key:field.value],expecting:saved)
+        }
+        let final=try PacificPreferences(root:root).values(domain)
+        precondition(final==initial)
+    }
+    for pair:(String,PropertyValue) in [("networkIdleSeconds",.integer(0)),("wifiScanSeconds",.string("30")),("wifiScanSeconds",.integer(-1)),("pins",.boolean(true)),("noSelfRepair",.boolean(true))] {
+        do {try book.commit(store,"org.pacific.network",[pair.0:pair.1],expecting:[:]);fatalError()} catch PreferenceError.invalidValue {}
+    }
+    print("Passed lock conflicts, defaults and round trips for \(book.fields.count) preferences across \(book.sections.count) domains.")
+}

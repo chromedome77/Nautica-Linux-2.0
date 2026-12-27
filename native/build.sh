@@ -93,6 +93,7 @@ search() {
 }
 together search
 together desktop
+together "$compiler" -O -static-stdlib -I "$out/Kit" PreferencesCLI.swift "$out/Kit/libPacificNativeKit.a" -o "$out/pacific-preferences"
 together geometry
 together behavior
 together "$compiler" -O -static-stdlib -I "$out/Kit" Verify.swift "$out/Kit/libPacificNativeKit.a" -o "$out/pacific-native-check"
@@ -104,4 +105,5 @@ together python3 -I generators/sounds.py "$out/sounds"
 finish
 cp artwork/letters/*.png "$out/icons/"
 cp artwork/letters/*.svg "$out/sources/"
+cp PreferenceDefaults.plist "$out/icons/"
 cp characters.tsv "$out/icons/characters.tsv"

@@ -14,6 +14,10 @@ def main():
     if sys.argv[1:2]==["flow"]:
         from host.desktop.flow import main as flow
         return flow(sys.argv[2:])
+    if sys.argv[1:2]==["preferences"]:
+        import os
+        tool=HERE/"pacific-preferences"
+        os.execv(tool, [str(tool),*sys.argv[2:]])
     if sys.argv[1:2]==["work"]:
         from host.ai.pending_work import main as pending
         return pending(sys.argv[2:])

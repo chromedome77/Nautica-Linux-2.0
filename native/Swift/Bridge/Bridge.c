@@ -420,11 +420,12 @@ void present(void) {
     }
 }
 int wait_for_events(void) {
-    static int bluetooth=-1,traffic=-1,recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, mail=-1, shield=-1, system_info=-1, patches=-1, documents=-1, github=-1, insights=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
+    static int preferences=-1,bluetooth=-1,traffic=-1,recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, mail=-1, shield=-1, system_info=-1, patches=-1, documents=-1, github=-1, insights=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
     if (forecast==-2) {
         forecast=inotify_init1(IN_CLOEXEC|IN_NONBLOCK);
         if (forecast>=0) {
             inotify_add_watch(forecast,"/run/forecast",IN_MOVED_TO|IN_DELETE);
+            preferences=inotify_add_watch(forecast,"/run/native-data/Preferences",IN_MOVED_TO|IN_CLOSE_WRITE|IN_DELETE);
             patches=inotify_add_watch(forecast,"/run/patch-review",IN_MOVED_TO|IN_DELETE);
             applications=inotify_add_watch(forecast,"/run/applications",IN_MOVED_TO);
             recorder=inotify_add_watch(forecast,"/run/recorder",IN_MOVED_TO);
@@ -503,7 +504,10 @@ int wait_for_events(void) {
             ssize_t length=read(forecast,changes,sizeof changes);
             for (ssize_t pos=0;pos<length;) {
                 const struct inotify_event *event=(const struct inotify_event *)(changes+pos);
-                if (event->wd==firewall && event->len && !strcmp(event->name,"status"))
+                if (event->wd==preferences && event->len && !strncmp(event->name,"org.pacific.",12)) {
+                    extern void preference_event(const char *);
+                    preference_event(event->name);
+                } else if (event->wd==firewall && event->len && !strcmp(event->name,"status"))
                     input(11,0,0);
                 else if (event->wd==network && event->len && !strcmp(event->name,"status")) input(12,0,0);
                 else if (event->wd==patches && event->len && (!strcmp(event->name,"Review.plist") || !strcmp(event->name,"Patches.plist"))) input(15,0,0);

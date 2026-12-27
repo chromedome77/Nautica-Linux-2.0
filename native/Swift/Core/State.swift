@@ -46,4 +46,4 @@ var user:String { prefs["name"] ?? "Home" }
 var full:Box { Box(0,0,width,height) }
 /// Whole rows of the launcher that fit under its search field.
 var launchRows:Int { max(1,(height-145)/141) }
-var launchColumns:Int { min(7,max(3,(width-160)/170)) }
+var launchColumns:Int { min(preferenceNumber("launcherColumns"),max(3,(width-160)/170)) }

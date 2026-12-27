@@ -27,7 +27,7 @@ func networkWake(_ seconds:Double) {
 }
 /// Keeps the menu bar's symbol right, and what is on the screen fresh. Sheets are left alone, because they show one state.
 func networkTick() {
-    let now=frame_time(),pace=wifiShown ? 3.0:30.0
+    let now=frame_time(),pace=Double(preferenceNumber(wifiShown ? "wifiVisibleSeconds":"networkIdleSeconds"))
     if looking || networkBusy {
         let remaining=(looking ? looked:started)+65-now
         if remaining>0 {networkWake(remaining);return}
@@ -37,7 +37,8 @@ func networkTick() {
     }
     guard overlay != "networkSheet" else {return}
     if looked<0 || now-looked>=pace {
-        let scan=wifiShown && now-scanned>15
+        let interval=preferenceNumber("wifiScanSeconds")
+        let scan=wifiShown && interval>0 && now-scanned>=Double(interval)
         looked=now
         looking=sendSetting("network",scan ? "scan":"refresh")
         networkFault=looking ? networkFault:"Network service unavailable."

@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+<key>global</key><array>
+  <dict><key>key</key><string>scrollLines</string><key>title</key><string>Lines per wheel step</string><key>note</key><string>Terminal, TextEdit, Quick Look and Nautica AI</string><key>value</key><integer>3</integer><key>options</key><array><integer>1</integer><integer>2</integer><integer>3</integer><integer>5</integer><integer>8</integer></array></dict>
+</array>
+<key>desktop</key><array>
+  <dict><key>key</key><string>desktop_icons</string><key>title</key><string>Show desktop items</string><key>value</key><true/></dict>
+  <dict><key>key</key><string>desktop_folders_first</string><key>title</key><string>Sort folders first</string><key>value</key><false/></dict>
+  <dict><key>key</key><string>monday</string><key>title</key><string>Start calendar weeks on Monday</string><key>value</key><false/></dict>
+</array>
+<key>appearance</key><array>
+  <dict><key>key</key><string>contrast</string><key>title</key><string>Increase contrast</string><key>value</key><false/></dict>
+  <dict><key>key</key><string>reduceTransparency</string><key>title</key><string>Reduce transparency</string><key>value</key><false/></dict>
+</array>
+<key>windowmanager</key><array>
+  <dict><key>key</key><string>reduceMotion</string><key>title</key><string>Reduce motion across the desktop</string><key>value</key><false/></dict>
+</array>
+<key>menubar</key><array>
+  <dict><key>key</key><string>clock_seconds</string><key>title</key><string>Show seconds</string><key>value</key><false/></dict>
+  <dict><key>key</key><string>clock_24h</string><key>title</key><string>Use a 24-hour clock</string><key>value</key><false/></dict>
+  <dict><key>key</key><string>clock_date</string><key>title</key><string>Show the date</string><key>value</key><true/></dict>
+</array>
+<key>dock</key><array>
+  <dict><key>key</key><string>dockPreviews</string><key>title</key><string>Show window previews</string><key>value</key><false/></dict>
+  <dict><key>key</key><string>noIndicators</string><key>title</key><string>Hide running app indicators</string><key>value</key><false/></dict>
+</array>
+<key>display</key><array>
+  <dict><key>key</key><string>night</string><key>title</key><string>Night Shift</string><key>value</key><false/></dict>
+  <dict><key>key</key><string>tone</string><key>title</key><string>Adjust colors to the wallpaper</string><key>value</key><false/></dict>
+</array>
+<key>input</key><array>
+  <dict><key>key</key><string>naturalScroll</string><key>title</key><string>Natural scrolling</string><key>value</key><false/></dict>
+  <dict><key>key</key><string>leftHanded</string><key>title</key><string>Swap left and right buttons</string><key>value</key><false/></dict>
+</array>
+<key>power</key><array>
+  <dict><key>key</key><string>lowPower</string><key>title</key><string>Low Power Mode</string><key>note</key><string>Skip window transitions and Dock magnification</string><key>value</key><false/></dict>
+</array>
+<key>network</key><array>
+  <dict><key>key</key><string>networkIdleSeconds</string><key>title</key><string>NetworkManager refresh</string><key>note</key><string>Background status interval in seconds</string><key>value</key><integer>30</integer><key>options</key><array><integer>15</integer><integer>30</integer><integer>60</integer><integer>120</integer></array></dict>
+  <dict><key>key</key><string>wifiVisibleSeconds</string><key>title</key><string>Wi-Fi status refresh</string><key>note</key><string>Seconds between updates while Wi-Fi is visible</string><key>value</key><integer>3</integer><key>options</key><array><integer>3</integer><integer>5</integer><integer>10</integer></array></dict>
+  <dict><key>key</key><string>wifiScanSeconds</string><key>title</key><string>Automatic Wi-Fi scans</string><key>note</key><string>Minimum seconds between scan requests while visible</string><key>value</key><integer>15</integer><key>options</key><array><integer>0</integer><integer>15</integer><integer>30</integer><integer>60</integer></array><key>labels</key><array><string>Off</string><string>15</string><string>30</string><string>60</string></array></dict>
+</array>
+<key>compositor</key><array>
+  <dict><key>key</key><string>windowTransitions</string><key>title</key><string>Animate window transitions</string><key>note</key><string>Reduce Motion and Low Power Mode take priority</string><key>value</key><true/></dict>
+  <dict><key>key</key><string>liveBlur</string><key>title</key><string>Sample the scene behind panels</string><key>note</key><string>Turn off to skip live texture copies and blur passes</string><key>value</key><true/></dict>
+</array>
+<key>notifications</key><array>
+  <dict><key>key</key><string>notification_text</string><key>title</key><string>Show message text</string><key>value</key><true/></dict>
+  <dict><key>key</key><string>notification_buttons</string><key>title</key><string>Show action buttons</string><key>value</key><true/></dict>
+  <dict><key>key</key><string>do_not_disturb</string><key>title</key><string>Do Not Disturb</string><key>value</key><false/></dict>
+</array>
+<key>launcher</key><array>
+  <dict><key>key</key><string>spotlightStart</string><key>title</key><string>Start Spotlight in</string><key>note</key><string>Applies the next time you open Spotlight</string><key>value</key><integer>0</integer><key>options</key><array><integer>0</integer><integer>1</integer><integer>2</integer><integer>3</integer></array><key>labels</key><array><string>All</string><string>Apps</string><string>Files</string><string>Actions</string></array></dict>
+  <dict><key>key</key><string>launcherColumns</string><key>title</key><string>Maximum app columns</string><key>note</key><string>Controls the grid and keyboard navigation</string><key>value</key><integer>7</integer><key>options</key><array><integer>3</integer><integer>4</integer><integer>5</integer><integer>6</integer><integer>7</integer></array></dict>
+  <dict><key>key</key><string>quickText</string><key>title</key><string>Use Quick Look for plain text</string><key>value</key><false/></dict>
+</array>
+<key>services</key><array>
+  <dict><key>key</key><string>reportSeconds</string><key>title</key><string>System Report refresh</string><key>note</key><string>Seconds between requests for visible device details</string><key>value</key><integer>5</integer><key>options</key><array><integer>5</integer><integer>10</integer><integer>30</integer><integer>60</integer></array></dict>
+  <dict><key>key</key><string>noReopen</string><key>title</key><string>Skip window recovery at login</string><key>note</key><string>Sets the initial choice in the logout dialog</string><key>value</key><false/></dict>
+</array>
+<key>privacy</key><array>
+  <dict><key>key</key><string>hideRecents</string><key>title</key><string>Hide recent files in Finder and Spotlight</string><key>value</key><false/></dict>
+</array>
+<key>finder</key><array>
+  <dict><key>key</key><string>noPreview</string><key>title</key><string>Skip image thumbnails</string><key>value</key><false/></dict>
+  <dict><key>key</key><string>hidePathBar</string><key>title</key><string>Hide path bar</string><key>value</key><false/></dict>
+  <dict><key>key</key><string>hideStatusBar</string><key>title</key><string>Hide status bar</string><key>value</key><false/></dict>
+</array>
+<key>weather</key><array>
+  <dict><key>key</key><string>celsius</string><key>title</key><string>Show temperatures in Celsius</string><key>value</key><false/></dict>
+</array>
+<key>camera</key><array>
+  <dict><key>key</key><string>camera_formats</string><key>title</key><string>Image Capture import</string><key>value</key><string>both</string><key>options</key><array><string>both</string><string>raw</string><string>jpeg</string></array><key>labels</key><array><string>Both</string><string>RAW</string><string>JPEG</string></array></dict>
+</array>
+<key>sound</key><array>
+  <dict><key>key</key><string>soundEffects</string><key>title</key><string>Play interface sounds</string><key>value</key><true/></dict>
+  <dict><key>key</key><string>soundFeedback</string><key>title</key><string>Play feedback when changing volume</string><key>value</key><false/></dict>
+  <dict><key>key</key><string>soundNotices</string><key>title</key><string>Play notification sounds</string><key>value</key><true/></dict>
+</array>
+<key>activity</key><array>
+  <dict><key>key</key><string>activity_step</string><key>title</key><string>Activity Monitor refresh</string><key>note</key><string>Seconds between samples</string><key>value</key><string>2</string><key>options</key><array><string>1</string><string>2</string><string>5</string></array></dict>
+</array>
+</dict>
+</plist>

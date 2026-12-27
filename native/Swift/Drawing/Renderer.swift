@@ -1142,7 +1142,7 @@ final class Renderer {
                 glBindTexture(target,quickTexture);glActiveTexture(GLenum(GL_TEXTURE0))
                 continue
             }
-            let uv=glass.capture(q.rect,w,h,scale,Int(ceilf(3*exp2f(style.w)/Float(scale))))
+            let uv=on("liveBlur") ? glass.capture(q.rect,w,h,scale,Int(ceilf(3*exp2f(style.w)/Float(scale)))):nil
             if uv==nil {style=V(style.x,0,0,0)}
             stream[i]=Quad(rect:q.rect,tint:q.tint,uv:uv ?? .zero,params:style,clip:q.clip)
         }
@@ -1242,7 +1242,7 @@ extension Renderer {
     }
     /// All windows side by side. They are drawn live, as everywhere, and only their primitives are moved.
     func drawOverview() {
-        let now=frame_time(),animate = !on("reduceMotion") && !on("lowPower")
+        let now=frame_time(),animate = on("windowTransitions") && !on("reduceMotion") && !on("lowPower")
         let ids=overviewWindows()+overviewOutside(),base=desktopWork.inset(34)
         let area=overlay=="overview" ? desktopStrip.windowArea(base):base
         let boxes=ids.map{windowBox($0) ?? outsideBox($0)},layout=OverviewLayout(boxes,in:area)
@@ -1277,7 +1277,7 @@ extension Renderer {
     }
     func drawWindows() {
         let now=frame_time()
-        let animate = !on("reduceMotion") && !on("lowPower")
+        let animate = on("windowTransitions") && !on("reduceMotion") && !on("lowPower")
         if let shown=shownPlaces {
             for (id,place) in shown {
                 if stack.contains(id),let b=windowBox(id) {layers[id]?.motion=WindowMotion(place,b.vector,at:now,duration:0.22)}

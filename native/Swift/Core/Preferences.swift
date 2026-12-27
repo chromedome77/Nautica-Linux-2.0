@@ -1,5 +1,6 @@
 import Glibc
 import Dispatch
+import FoundationEssentials
 import PacificNativeKit
 
 let volume=NativeVolume("/run/native-data")
@@ -16,10 +17,13 @@ final class Preferences {
     private let resultLock=DispatchSemaphore(value:1)
     private var failed=false
     private var database:PacificPreferences?
+    let book=try! PreferenceCatalog(Data(contentsOf:URL(fileURLWithPath:"icons/PreferenceDefaults.plist")))
+    private var inheritance=[String:String]()
     private var pending=[String:String](),deletions=Set<String>()
     private var scheduled=false
     private let arraySeparators:[String:Character]=["desktopPapers":",","pins":",","reopen":",","loginApps":",","modules":",","hidden":",","collapsed":",","favorites":"|","sidebarItems":"|","searches":"|","servers":"|","icon.favorites":",","weatherPlaces":","]
     private func domain(_ key:String)->String {
+        if let name=book.owners[key] {return name}
         let name:String
         if key.hasPrefix("icon.") || key.hasPrefix("frame.") {return "org.pacific.appearance"}
         if key.hasPrefix("bar.") {return "org.pacific.menubar"}
@@ -47,6 +51,7 @@ final class Preferences {
         return "org.pacific."+name
     }
     private func typed(_ key:String,_ value:String)->PropertyValue {
+        if let value=book.fields[key]?.parse(value) {return value}
         if toggles.contains(key) || ["dark","dock_hide","dock_magnify","bar_background","preview","celsius","soundEffects","soundFeedback","soundNotices"].contains(key) {
             return .boolean(value=="1")
         }
@@ -55,6 +60,7 @@ final class Preferences {
         return .string(value)
     }
     private func untyped(_ key:String,_ value:PropertyValue)->String? {
+        if let field=book.fields[key] {return field.choices.contains(value) ? PreferenceField.text(value):nil}
         let raw:String
         switch value {
         case .boolean(let b):raw=b ? "1":"0"
@@ -82,8 +88,11 @@ final class Preferences {
                 }
                 try db.update(desktop){$0["migrated"] = .boolean(true)}
             }
+            let global=try db.values("org.pacific.global")
+            let linked=Set(inherited.keys).union(global.keys)
             for name in PacificPreferences.domains {
                 do {
+                    try book.seed(db,name,inheriting:linked)
                     for (key,value) in try db.values(name) where name=="org.pacific.global" || domain(key)==name {
                         if let s=untyped(key,value) {saved[key]=s}
                     }
@@ -108,6 +117,11 @@ final class Preferences {
         inheritedHidden=hidden
         // The cube took the place of an older set of marks. Icons that were chosen from it carry on as the same finish.
         let saved=savedSettings().reduce(into:[String:String]()){$0[$1.key]=$1.key.hasPrefix("icon.") ? $1.value.split(separator:"apple-",omittingEmptySubsequences:false).joined(separator:"cube-"):$1.value}
+        for (key,field) in book.fields {
+            let base=inherited[key].flatMap(field.parse) ?? field.value
+            inheritance[key]=PreferenceField.text(base)
+            prefs[key]=saved[key].flatMap(field.parse).map(PreferenceField.text) ?? inheritance[key]
+        }
         for (key,value) in saved where key.hasPrefix("frame.") && key.utf8.count<128 && value.utf8.count<=(key.hasPrefix("frame.icon.") ? 4096:512) {prefs[key]=value}
         for (key,value) in saved where key.hasPrefix("bar.") && key.utf8.count<128 && value.utf8.count<=4096 {prefs[key]=value}
         desktopWidgets=DesktopWidgets(saved["desktopWidgets"] ?? "")
@@ -116,7 +130,7 @@ final class Preferences {
         if let controls=saved["windowControls"] {windowControls=WindowControls(saved:controls)}
         savedIcons=IconSelection.desktop(saved)
         favoriteIcons=Set((saved["icon.favorites"] ?? "").split(separator:",").map(String.init)).intersection(IconRole.library)
-        sounds=SoundSettings(saved)
+        sounds=SoundSettings(prefs.merging(saved){_,latest in latest})
         iconLooks=IconLook.read(saved)
         systemIcons=IconPack(rawValue:prefs["systemIconTheme"] ?? "") ?? .whiteSur
         refreshIconStyle()
@@ -146,7 +160,7 @@ final class Preferences {
         if let id=saved["folderManager"],id.hasSuffix(".desktop"),id.utf8.count<=255,!id.contains("\t") {prefs["folderManager"]=id}
         if let list=saved["openOutside"],list.utf8.count<=2048 {prefs["openOutside"]=list}
         for key in HotCorners.keys {if let value=saved[key],CornerAction(rawValue:value) != nil {prefs[key]=value}}
-        weatherCelsius=saved["celsius"]=="1"
+        weatherCelsius=on("celsius")
         restoreWeather(saved["weatherPlaces"])
         for key in toggles+["dark","dock_hide","dock_magnify","bar_background"] {
             if let s=saved[key],s=="0" || s=="1" {prefs[key]=s}
@@ -197,6 +211,7 @@ final class Preferences {
     }
     private func snapshot()->[String:String] {
         var result=savedIcons.desktopPreferences.merging(IconLook.preferences(iconLooks)){a,_ in a}.merging(sounds.preferences){a,_ in a}
+        for key in book.fields.keys where result[key]==nil {result[key]=prefs[key]}
         if !favoriteIcons.isEmpty {result["icon.favorites"]=favoriteIcons.sorted().joined(separator:",")}
         for key in toggles+["camera_size","camera_formats","camera_destination","desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
         for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","logo","aiModel","aiMode","aiCharts","otherFiles","openOutside","folderManager","calculator"]+activityChoices+characterChoices {result[key]=prefs[key]}
@@ -286,7 +301,7 @@ final class Preferences {
         guard current==name else {return ("Reading…",[])}
         guard let values=values else {return ("Couldn’t read saved values",[])}
         var rows=[(String,String,String,String)]()
-        for key in last.keys.sorted() where !key.contains(":") && (domain(key)==name || name=="org.pacific.global" && values[key] != nil) {
+        for key in last.keys.sorted() where book.fields[key]==nil && !key.contains(":") && (domain(key)==name || name=="org.pacific.global" && values[key] != nil) {
             let kind:String,value:String
             switch values[key] ?? typed(key,last[key]!) {
             case .boolean(let v):kind="Boolean";value=v ? "YES":"NO"
@@ -304,6 +319,73 @@ final class Preferences {
         return (rows.isEmpty ? "No public settings in this domain":"",rows)
     }
     func start() {last=snapshot()}
+    func beginEditing(_ name:String)throws->PreferenceDraft {
+        changed()
+        return try queue.sync {
+            guard let db=database,book.sections[name] != nil else {throw PreferenceError.unavailable}
+            flush()
+            guard pending.isEmpty,deletions.isEmpty else {throw PreferenceError.unavailable}
+            try db.reload(name)
+            let old=try db.values(name)
+            return PreferenceDraft(name:name,old:old)
+        }
+    }
+    func current(_ row:PreferenceField)->PropertyValue {
+        last[row.key].flatMap(row.parse) ?? row.value
+    }
+    func commit(_ draft:PreferenceDraft)throws {
+        let changes=draft.changes
+        guard !changes.isEmpty else {return}
+        changed()
+        try queue.sync {
+            guard let db=database else {throw PreferenceError.unavailable}
+            flush()
+            guard pending.isEmpty,deletions.isEmpty else {throw PreferenceError.unavailable}
+            try book.commit(db,draft.name,changes,expecting:draft.old)
+        }
+        apply(changes)
+        readSaved(draft.name)
+    }
+    private func apply(_ changes:PacificPreferences.Values) {
+        for (key,value) in changes {prefs[key]=PreferenceField.text(value)}
+        if changes["clock_seconds"] != nil {refreshSecondClock()}
+        if changes["naturalScroll"] != nil || changes["leftHanded"] != nil {configureInput()}
+        if changes["celsius"] != nil {weatherCelsius=on("celsius")}
+        if changes.keys.contains(where:{$0.hasPrefix("sound")}) {
+            sounds=SoundSettings(sounds.preferences.merging(changes.mapValues(PreferenceField.text)){_,v in v})
+        }
+        if changes["reportSeconds"] != nil {rescheduleReport()}
+        let values=snapshot()
+        for key in changes.keys {last[key]=values[key]}
+        dirty()
+    }
+    func reloadFile(_ file:String) {
+        guard file.hasSuffix(".plist") else {return}
+        let name=String(file.dropLast(6))
+        guard let rows=book.sections[name] else {return}
+        queue.async { [self] in
+            do {
+                guard let db=database else {return}
+                let before=try db.values(name)
+                try db.reload(name)
+                let after=try db.values(name)
+                var changes=PacificPreferences.Values()
+                for row in rows where before[row.key] != after[row.key] && pending[row.key]==nil && !deletions.contains(row.key) {
+                    let value=try db.value(row.key,in:name) ?? inheritance[row.key].flatMap(row.parse) ?? row.value
+                    guard row.choices.contains(value) else {continue}
+                    changes[row.key]=value
+                }
+                resultLock.wait()
+                if inspected==name {saved=after}
+                reloaded.merge(changes){_,v in v}
+                resultLock.signal()
+                if !changes.isEmpty {pixels_ready()}
+            } catch {
+                resultLock.wait();failed=true;resultLock.signal();pixels_ready()
+            }
+        }
+    }
+    private var reloaded=PacificPreferences.Values()
     func changed() {
         let values=snapshot()
         if last.isEmpty || last==values {return}
@@ -337,9 +419,11 @@ final class Preferences {
     }
     func check() {
         resultLock.wait()
+        let changes=reloaded;reloaded.removeAll()
         let error=failed;failed=false
         let unsaved=notesFailed;notesFailed=false
         resultLock.signal()
+        if !changes.isEmpty {apply(changes)}
         if unsaved {complain("Couldn’t save Stickies. Copy your last changes before you log out.")}
         if error {complain("Couldn’t save Native preferences. Check the data folder.")}
     }

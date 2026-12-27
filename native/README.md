@@ -228,9 +228,24 @@ The Swift module provides a queue-confined cache in Kit/Settings/PacificPreferen
 
 The first launch imports Preferences.txt without deleting it. A version 1 envelope contains a values dictionary and optional type hints for integer-valued reals. Each domain is stored as a private binary plist, with XML available through the Swift API. Writes merge against current data under a directory lock, sync a fresh file and rename it atomically. Files over 256 KiB, unsupported versions and unsafe links are rejected. Malformed source files are preserved. The application validates supported values and restricts login IDs during restoration. System Report → Preferences reads the selected plist on the preferences queue. Saved rows show its stored types and values. Inherited rows show the active fallback. Paths and per-file metadata stay hidden. Some domains are reserved for future settings. Credentials and host network profiles stay outside these plists. Weather.txt remains the fixed four-ID input to the separate forecast helper.
 
+#### Editing and recovery
+
+Choose **Control Center → Preferences** or expand **System Report → Preferences**. Select a domain and choose **Unlock** to start a draft. **Restore Defaults** stages the shipped values for the editable controls in that domain. **Save & Lock** writes only changed controls. Cancel, switching domains and closing the window discard the draft. Another writer changing the same key prevents a stale save. Other values, including private data, stay outside the editor.
+
+[PreferenceDefaults.plist](PreferenceDefaults.plist) supplies types, allowed choices and defaults for the editor, desktop and command line. User records live in the private directory at `~/.local/share/pacific-native/Preferences/org.pacific.DOMAIN.plist`. Missing domains are created on startup. Values supplied by the host or the global domain can remain inherited. Inotify delivers supported changes to open desktops. Use the tools to preserve the versioned envelope, types and other keys.
+
+    pacific-native preferences list
+    pacific-native preferences list network
+    pacific-native preferences get compositor windowTransitions
+    pacific-native preferences set launcher spotlightStart 1
+    pacific-native preferences reset launcher spotlightStart
+    pacific-native preferences reset network
+
+Run from the host account. Writes require membership in wheel and sudo credential validation. The command refuses root and writes only as the signed-in user. Unlock protects against accidental edits. A person who owns these files can edit them independently. No plist grants machine privileges. Network settings here control refresh and scan timing, never network profiles, passwords or firewall policy. Device, account and service administration stay with their own permission checks.
+
 ### Diagnostics and crash policy
 
-System Report reads the selected hardware page every five seconds while it is visible. The host sends that page in a binary property list through shared memory. Unchanged pages keep their existing snapshot. The host drops cached device names under memory pressure and releases the page and name databases after 30 seconds without requests. NetworkManager supplies the active Wi-Fi link when available. Opening the report never initiates a scan. Software → Applications follows the launch catalog and running apps.
+System Report reads the selected hardware page on the Services interval, initially five seconds, while it is visible. The host sends that page in a binary property list through shared memory. Unchanged pages keep their existing snapshot. The host drops cached device names under memory pressure and releases the page and name databases after 30 seconds without requests. NetworkManager supplies the active Wi-Fi link when available. Opening the report never initiates a scan. Software → Applications follows the launch catalog and running apps.
 
 The Arch count on the menu bar opens Software Update. The desktop checks enabled stable core, extra and multilib repositories at startup and every 12 hours and checks for local package changes each minute. It uses only fastly.mirror.pkgbuild.com over HTTPS, without redirects. Repository metadata stays in a private temporary directory in shared memory. The comparison is advisory. It leaves the system databases, mirror configuration and package installation to the package manager. A failed check suppresses the count and retries after 30 minutes. Scheduled patch reviews are separate.
 

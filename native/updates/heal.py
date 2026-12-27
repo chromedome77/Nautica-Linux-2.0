@@ -114,9 +114,19 @@ class Log:
 def wanted(home):
     """The switch in Software Update. It is on until the person turns it off."""
     try:
-        for path in (home/".local/share/pacific-native/Preferences").glob("*.plist"):
-            if str(plistlib.loads(safety.bounded_file(path, 262144)).get("noSelfRepair", "0")) in ("1", "True"):
+        for domain in ("services", "global"):
+            path = home/".local/share/pacific-native/Preferences"/f"org.pacific.{domain}.plist"
+            try:
+                record = plistlib.loads(safety.bounded_file(path, 262144))
+            except FileNotFoundError:
+                continue
+            if not isinstance(record, dict):
                 return False
+            values = record.get("values", record)
+            if not isinstance(values, dict):
+                return False
+            if "noSelfRepair" in values:
+                return str(values["noSelfRepair"]) in ("0", "False")
     except (OSError, ValueError, plistlib.InvalidFileException):
         return False
     return True

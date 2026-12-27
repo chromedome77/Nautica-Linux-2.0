@@ -56,6 +56,7 @@ private func pointerPressed(_ x:Int,_ y:Int) {
 }
 /// The wheel turned, down when a is above 0. What lies on top scrolls.
 private func wheelTurned(_ a:Int32) {
+    let lines=(a>0 ? 1:-1)*preferenceNumber("scrollLines")
     if overlay=="spotlight" {moveSpotlight(a>0 ? 2:-2);return}
     if overlay=="barThemes" {scrollThemes(a>0 ? 1:-1);return}
     if overlay=="barEditor" {scrollBarEditor(a>0 ? 2:-2);return}
@@ -64,20 +65,20 @@ private func wheelTurned(_ a:Int32) {
     if overlay=="displayActions" {scrollDisplayMenu(a>0 ? 1:-1);return}
     if asking && overlay.isEmpty {return}
     if overlay=="extensionAsk" {scrollExtensionQuestion(a>0 ? 1:-1);return}
-    if overlay.isEmpty && page=="github" {gitScroll(a>0 ? 3:-3);return}
-    if overlay.isEmpty && page=="aifigure" {currentFigure?.scroll(a>0 ? 3:-3);return}
-    if overlay.isEmpty && page=="aibrief" {insightScroll(a>0 ? 3:-3);return}
-    if overlay=="writing" || (overlay.isEmpty && page=="assistant") {scrollAssistant(a>0 ? 3:-3);return}
+    if overlay.isEmpty && page=="github" {gitScroll(lines);return}
+    if overlay.isEmpty && page=="aifigure" {currentFigure?.scroll(lines);return}
+    if overlay.isEmpty && page=="aibrief" {insightScroll(lines);return}
+    if overlay=="writing" || (overlay.isEmpty && page=="assistant") {scrollAssistant(lines);return}
     if showingOverview {return}
     if calculatorScroll(a>0 ? 1:-1) {return}
     if overlay=="clipboard" {scrollClipboard(a>0 ? 1:-1);return}
     if overlay=="downloads" {scrollStack(a>0 ? 1:-1);return}
     if overlay=="quick",let reader=quickMarkdown {reader.move(a>0 ? 60:-60);return}
-    if overlay=="quick" {quickScroll=max(0,min(quickMax,quickScroll+(a>0 ? 3:-3)));dirty();return}
-    if isTerminal(page) && overlay.isEmpty && pending==nil {scrollTerminal(a>0 ? -3:3);return}
+    if overlay=="quick" {quickScroll=max(0,min(quickMax,quickScroll+(lines)));dirty();return}
+    if isTerminal(page) && overlay.isEmpty && pending==nil {scrollTerminal(-lines);return}
     if isText(page) && overlay.isEmpty && editor.reading {editor.markdown?.move(a>0 ? 60:-60);return}
     if isEditor(page),overlay.isEmpty,let web=editor.webView {web.scroll(a>0 ? 64:-64);return}
-    if isText(page) && overlay.isEmpty {editor.offset=max(0,editor.offset+(a>0 ? 3:-3));dirty();return}
+    if isText(page) && overlay.isEmpty {editor.offset=max(0,editor.offset+(lines));dirty();return}
     if overlay=="notifications" || (overlay=="date" && on("date_notifications") && pointerY>Metric.widgetSize+42) {scrollNotices(a>0 ? 1:-1);return}
     if cameraScroll(a>0 ? 1:-1) || previewScroll(a>0 ? 1:-1) || iconScroll(a>0 ? 1:-1) || activityScroll(a>0 ? 1:-1) {return}
     if overlay=="date" {monthDelta=max(-1200,min(1200,monthDelta+(a>0 ? 1:-1)));dirty();return}

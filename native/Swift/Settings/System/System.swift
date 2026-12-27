@@ -34,6 +34,15 @@ private var computerName:String {
 private var laptop:Bool {machine?["hardware","Computer Type"]=="Notebook"}
 private var livePage:HardwareReport?,revision="",requestedPage="",refreshAt=0.0
 private let deviceKeys=Set(["ethernet","wifi","network","diagnostics"]+hardwarePages.map{$0.0})
+func openPreferences() {
+    lockPreferences()
+    unfolded=["preferences"]
+    reportOffset=0
+    category="org.pacific.network"
+    openPage("report")
+    nativePrefs.readSaved(category)
+}
+func rescheduleReport() {refreshAt=0}
 func systemNavigation(){
     if pane != "about" || !stack.contains("settings") {stackOpened=nil}
     let now=frame_time()
@@ -54,7 +63,7 @@ func systemNavigation(){
     else if visible {refreshReport(automatic:true)}
 }
 private func refreshReport(automatic:Bool=false) {
-    refreshAt=frame_time()+5
+    refreshAt=frame_time()+Double(preferenceNumber("reportSeconds"))
     if category.hasPrefix("org.pacific.") {nativePrefs.readSaved(category)}
     if category=="applications" && !automatic && !applicationBusy {applicationRequest("list")}
     if deviceKeys.contains(category) {requestSystem(report:category)}
@@ -357,7 +366,7 @@ private func reportRows(_ key:String)->[(String,String)] {
         for output in (machine?.outputs ?? []).reversed() {rows.insert((output.title,output.summary+"  ·  "+output.active.hertz),at:1)}
     }
     if key=="runtime" {rows=[("Application Runtime","Swift"),("Framework","PacificKit"),("Renderer",String(cString:graphics_card())),("Display Protocol","Wayland")]}
-    if key=="preferences" {rows=[("Format","Binary property lists · schema 1"),("Reading order","Runtime, app, global, defaults"),("Domains","Saved values come from the selected file. Inherited values come from global settings, the host or defaults. Private entries are hidden.")]}
+    if key=="preferences" {rows=[("Editing","Select a domain, then Unlock. Save & Lock applies your changes. Cancel discards them. Restore Defaults resets only the controls in this domain."),("Format","Binary property lists · schema 1"),("Reading order","Runtime, app, global, defaults"),("Domains","Saved values come from the selected file. Inherited values come from global settings, the host or defaults. Private entries are hidden.")]}
     if key=="session" {rows=[("Desktop","Nautica OS Native "+Metric.nativeVersion),("Session size","\(width*gpu.scale) × \(height*gpu.scale)"),("Buffer scale","\(gpu.scale)×"),("Theme",dark ? "Dark":"Light")]}
     if key=="storage",let volume=machine {rows+=[("Volume","Pacific HD"),("Capacity",capacity(volume.total)),("Used",capacity(volume.used)),("Available",capacity(volume.available))]}
     if let page=livePage {rows+=page.rows(key).map{$0.1.isEmpty ? ("",$0.0):$0}}
@@ -379,13 +388,17 @@ func systemReport(_ b:Box){
             if selected {gpu.rect(r,tint,6)}
             let color=selected ? 0xffffff:ink
             gpu.text(node.1,r.x+(node.2 ? 24:46),r.cy,14,color)
-            button(r){category=node.0;scroll=0}
+            button(r){
+                if category != node.0 {lockPreferences()}
+                category=node.0;scroll=0
+                if category.hasPrefix("org.pacific.") {nativePrefs.readSaved(category)}
+            }
             if node.2 {
                 symbol(unfolded.contains(node.0) ? "down":"forward",r.x+11,r.cy,14,color)
                 button(r.child(0,0,23,r.h)){
                     if unfolded.contains(node.0) {
                         unfolded.remove(node.0)
-                        if reportSections.first(where:{$0.0==node.0})?.2.contains(where:{$0.0==category})==true {category=node.0;scroll=0}
+                        if reportSections.first(where:{$0.0==node.0})?.2.contains(where:{$0.0==category})==true {lockPreferences();category=node.0;scroll=0}
                     } else {unfolded.insert(node.0)}
                 }
             }
@@ -411,7 +424,7 @@ func systemReport(_ b:Box){
     let end=foot.x+60+gpu.measure(caption,14)
     symbol("forward",end,foot.cy,13)
     let live=deviceKeys.contains(category)
-    let note=live ? (systemNotice.isEmpty ? "Live · 5 s":systemNotice):""
+    let note=live ? (systemNotice.isEmpty ? "Live · \(preferenceNumber("reportSeconds")) s":systemNotice):""
     let room=min(foot.w/3,gpu.measure(note,12)+16)
     gpu.text(gpu.fitted(title,max(20,foot.right-end-room-24),14),end+13,foot.cy,14,muted)
     trailing(note,foot.right-14,foot.cy,room,12)
@@ -450,26 +463,6 @@ private func reportDetails(_ body:Box,_ title:String) {
             for line in row.lines {
                 gpu.text(line,header ? r.x+15:body.x+split,y,14,ink,header)
                 y+=20
-            }
-        }
-    }
-}
-
-private func preferenceInspector(_ body:Box,_ name:String){
-    let (note,rows)=nativePrefs.inspect(name)
-    let area=body.inset(12)
-    gpu.text(gpu.fitted(name+".plist",area.w,15,face:.semibold),area.x+5,area.y+16,15,ink,true)
-    let columns=[12,area.w*35/100,area.w*53/100,area.w*79/100,area.w]
-    gpu.paint(area.child(0,35,area.w,28),colors.fill,5)
-    for (i,title) in ["Key","Type","Value","Source"].enumerated() {gpu.text(title,area.x+columns[i],area.y+49,13,ink,true)}
-    let list=area.child(0,63,area.w,area.h-63)
-    settingsScroll(list,max(46,rows.count*26)){p in
-        if rows.isEmpty {gpu.text(note,p.x+12,p.y+21,13,muted)}
-        for (i,row) in rows.enumerated() {
-            let r=p.child(0,i*26,p.w,26)
-            if i%2==1 {gpu.rect(r,ink,4,0.035)}
-            for (j,field) in [row.0,row.1,row.2,row.3].enumerated(){
-                gpu.text(gpu.fitted(field,columns[j+1]-columns[j]-10,13),r.x+columns[j],r.cy,13,j==1 ? muted:ink)
             }
         }
     }

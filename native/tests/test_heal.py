@@ -117,6 +117,13 @@ class Heal(unittest.TestCase):
         path.chmod(0o600)
         self.assertFalse(heal.wanted(self.home))
 
+        path.write_bytes(plistlib.dumps({"version":1, "values":{"noSelfRepair": True}}))
+        self.assertFalse(heal.wanted(self.home))
+        path.write_bytes(plistlib.dumps({"version":1, "values":{"noSelfRepair": False}}))
+        self.assertTrue(heal.wanted(self.home))
+        (folder/"org.pacific.finder.plist").write_bytes(plistlib.dumps({"noSelfRepair": True}))
+        self.assertTrue(heal.wanted(self.home))
+
     def test_ordinary_versions_stand_in_the_log(self):
         path = self.home/"log"
         path.write_text("2026-12-25 09:46:46 'p.zst' installed 0.4.0-15\n2026-12-25 09:47:00 'p.zst' not installed: no\n")

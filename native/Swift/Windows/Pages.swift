@@ -7,7 +7,7 @@ func clearInput() { query=""; cursor = -1; focusField=""; scroll=0; maxScroll=0;
 func popup(_ name:String,_ x:Int=8,_ y:Int=30) {
     resetMenu()
     overlay=overlay==name ? "" : name
-    if name=="spotlight" {spotlightScope(0)}
+    if name=="spotlight" {spotlightScope(preferenceNumber("spotlightStart"))}
     monthDelta=0; menuX=x; menuY=y
     if name=="spotlight" || name=="launcher" {clearInput()}
     dirty()
@@ -61,6 +61,7 @@ func openPage(_ id:String) {
     dirty()
 }
 func closePage(_ id:String,_ minimize:Bool=false) {
+    if id=="report" {lockPreferences()}
     let app=appID(id)       // unknown once the window is gone
     if !minimize && isSticky(id) {deleteSticky(id);return}
     if !minimize && id=="imagecapture" && !closeCamera() {return}

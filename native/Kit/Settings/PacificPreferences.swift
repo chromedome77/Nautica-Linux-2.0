@@ -1,7 +1,7 @@
 import FoundationEssentials
 import Glibc
 
-public enum PreferenceError:Error {case unsafeFile, invalidDomain, invalidValue, unavailable, unsupportedVersion}
+public enum PreferenceError:Error {case unsafeFile, invalidDomain, invalidValue, conflict, unavailable, unsupportedVersion}
 private final class DecodeLimit {
     var nodes=8192,bytes=524288
     static let key=CodingUserInfoKey(rawValue:"PacificPreferences.budget")!
@@ -160,7 +160,7 @@ public final class PacificPreferences {
         let keys=Set(old.keys).union(values.keys).filter{values[$0] != old[$0]}
         if !keys.isEmpty {changed?(domain,keys)}
     }
-    public func update(_ domain:String,xml:Bool=false,_ edit:(inout Values)throws->Void)throws {
+    public func update(_ domain:String,xml:Bool=false,create:Bool=false,_ edit:(inout Values)throws->Void)throws {
         let name=try filename(domain)
         let result:Values=try {
             guard lockfForDirectory(directory) else {throw PreferenceError.unavailable}
@@ -168,7 +168,7 @@ public final class PacificPreferences {
             let previous=try read(name)
             var next=previous
             try edit(&next)
-            guard next != previous else {return previous}
+            guard next != previous || (create && faccessat(directory,name,F_OK,AT_SYMLINK_NOFOLLOW) != 0 && errno==ENOENT) else {return previous}
             let data=try Self.encode(next,xml:xml)
             let temp=".pending-"+String(UInt64.random(in:1...UInt64.max))
             let fd=openat(directory,temp,O_CREAT|O_EXCL|O_NOFOLLOW|O_WRONLY|O_CLOEXEC,0o600)
