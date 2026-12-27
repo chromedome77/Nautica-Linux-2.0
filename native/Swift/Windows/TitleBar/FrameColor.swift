@@ -1,9 +1,10 @@
 import PacificNativeKit
 
 private enum ColorTarget:String {
-    case frame="Frame Color",bar="Menu Bar Tint",wallpaper="Wallpaper Color"
+    case frame="Frame Color",stroke="Active Window Stroke",bar="Menu Bar Tint",wallpaper="Wallpaper Color"
 }
 private var target=ColorTarget.frame
+func chooseStrokeColor(_ color:Int) {target = .stroke;pick(color);popup("frameColor")}
 func chooseBarTint(_ color:Int) {target = .bar;pick(color);popup("frameColor")}
 func chooseWallpaperColor(_ color:Int) {target = .wallpaper;pick(color);popup("frameColor")}
 private var rgb=0,hex="",selected=true,ramp=SaturationRamp(0),saturation=0
@@ -20,14 +21,14 @@ private func pick(_ color:Int,level:Int?=nil) {
 func frameColorWell(_ cell:Box,_ custom:Bool) {
     let box=Box(cell.cx-12,cell.cy-12,24,24)
     let over=button(cell){
-        target = .frame;pick(framePalette?.material(dark:dark).tint.rgb ?? colors.bar.rgb)
+        target = .frame;pick(frameAppearance.base.tint.rgb)
         popup("frameColor")
     }
     if custom || over {gpu.outline(box.inset(-3),15,custom ? tint:muted)}
     for (i,offset) in [(0,-9),(6,-6),(9,0),(6,6),(0,9),(-6,6),(-9,0),(-6,-6)].enumerated() {
         gpu.rect(Box(box.cx+offset.0-4,box.cy+offset.1-4,8,8),swatches[i],4)
     }
-    let center=custom ? (framePalette?.material(dark:dark).fallback ?? colors.field.rgb):colors.field.rgb
+    let center=custom ? frameAppearance.base.fallback:colors.field.rgb
     gpu.rect(box.inset(4),center,8)
     symbol("plus",box.cx,box.cy,12,MenuColors.luminance(center)>0.179 ? 0:0xffffff)
 }
@@ -35,6 +36,7 @@ func frameColorWell(_ cell:Box,_ custom:Bool) {
 private func applyColor() {
     guard hex.count==6,let value=Int(hex,radix:16) else {return}
     switch target {
+    case .stroke:selectStrokeColor(value)
     case .wallpaper:
         choosePaper(SolidWallpaper(rgb:value).id)
         scroll=0
@@ -82,9 +84,13 @@ func frameColorPicker() {
     sheet(b);button(b){}
     gpu.text(target.rawValue,b.x+20,b.y+24,16,ink,face:.bold)
     let sample=b.child(20,48,b.w-40,44)
-    let fg=MenuColors.luminance(rgb)>0.179 ? 0:0xffffff
-    gpu.rect(sample,rgb,9)
-    gpu.outline(sample,9,ink,0.16)
+    let fill=target == .stroke ? frameAppearance.material.fallback:rgb
+    let fg=MenuColors.luminance(fill)>0.179 ? 0:0xffffff
+    gpu.rect(sample,fill,9)
+    if target == .stroke {
+        gpu.outline(sample,9,rgb)
+        gpu.outline(sample.inset(1),8,rgb)
+    } else {gpu.outline(sample,9,ink,0.16)}
     if target == .wallpaper {
         gpu.text("Desktop \(activeDesktop)",sample.cx,sample.cy,13,fg,center:true,face:.semibold)
     } else {

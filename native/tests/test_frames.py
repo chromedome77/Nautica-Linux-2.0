@@ -75,6 +75,16 @@ class Frames(TestCase):
                         self.assertIn(b"window.inactive.label.text.color: #000000",override.read_bytes())
                         send(b"frame PacificNative"+style+b"Light 460;")
                         self.assertFalse(override.exists())
+                    send(b"frame PacificNativeLight stroke #FFFFFF 460;")
+                    self.assertEqual(override.read_bytes(),b"window.active.border.color: #FFFFFF\n")
+                    for invalid in (b"#ABCDEFx",b"red",b"#12345",b"#001200\n"):
+                        send(b"frame PacificNativeLight stroke "+invalid+b" 460;")
+                        self.assertEqual(override.read_bytes(),b"window.active.border.color: #FFFFFF\n")
+                    send(b"frame PacificNativeSolidColorDark #123456 stroke #FFEEDD 460;")
+                    lines=override.read_bytes().splitlines()
+                    self.assertIn(b"window.active.border.color: #FFEEDD",lines)
+                    self.assertIn(b"window.inactive.border.color: #123456",lines)
+                    self.assertEqual(len(lines),6)
                     for rgb in (b"#234567",b"#123456"):
                         send(b"frame PacificNativeGrayAcrylicMonochromeDark "+rgb+b" 460;")
                         self.assertIn(b"window.active.title.bg.color: "+rgb,override.read_bytes())

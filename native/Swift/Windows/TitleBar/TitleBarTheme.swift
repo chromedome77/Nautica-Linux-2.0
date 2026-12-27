@@ -12,6 +12,11 @@ func toggleSide(_ id:String) {
     else if id=="settings" && focusField=="panes" {endSettingsSearch()}
 }
 
+func activeWindowStroke(_ b:Box,_ radius:Int) {
+    guard frameAppearance.strokeEnabled else {return}
+    gpu.outline(b,radius,frameAppearance.strokeColor)
+}
+
 func titleShadow(_ b:Box,_ radius:Int,active:Bool=true) {
     // Padding, blur width and vertical offset are logical points, scaled with the window.
     let pad=active ? 40:24
@@ -64,7 +69,8 @@ func titleMarks(_ theme:TitleBarTheme,_ bar:DiminutiveTitleBar,_ controls:Window
     let boxes=[bar.close,bar.minimize!,bar.zoom!]
     let contrast=on("contrast"),hover=run != nil && boxes.contains{$0.has(pointerX,pointerY)}
     let style:WindowControls=hover || focus != nil ? .color:active ? controls:.monochrome
-    let name=theme.frame(dark:dark,contrast:contrast,controls:style)
+    let bright=MenuColors.luminance(frameAppearance.material.text)>0.5
+    let name=theme.frame(dark:dark,contrast:contrast,controls:style,foreground:frameAppearance.shade==0 ? nil:bright)
     var label:String?
     for (i,box) in boxes.enumerated() {
         let enabled=actions[i] != nil
@@ -104,7 +110,7 @@ struct WindowHeader {
                 middle=(tool,box)
             } else {(tools,bar)=all}
         }
-        let m=theme.material(dark:dark),contrast=on("contrast")
+        let m=frameAppearance.material,contrast=on("contrast")
         gpu.titleMaterial(frame,tiled ? 0:DiminutiveTitleBar.corner,theme)
         let actions:[FrameAction?]=id.map{windowControlsFor($0,option:terminal_modifiers()&2 != 0)} ?? [.close,nil,nil]
         let focus=id==page && overlay.isEmpty && !asking ? focusedControl:nil

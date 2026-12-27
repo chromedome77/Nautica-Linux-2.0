@@ -7,7 +7,7 @@
             precondition(search.matches(row[1]).first?.row==row,row[1])
         }
         for (term,id) in [("WiFi","wifi"),(" WI-FI password ","wifi"),("Date and Time","datetime"),
-                          ("dark MODE","appearance"),("neutral frame","appearance"),("gradient logo","logo"),("size dock","dock"),("default browser","defaults"),
+                          ("dark MODE","appearance"),("neutral frame","appearance"),("stroke","appearance"),("acrylic transparency","appearance"),("gradient logo","logo"),("size dock","dock"),("default browser","defaults"),
                           ("solid colors","wallpaper"),("background","wallpaper"),("system report","about"),("nextdns","vpn"),("control d","vpn"),("gmail","email"),("logo","logo"),("firewall","firewall")] {
             precondition(search.matches(term).first?.row[0]==id,term)
         }

@@ -30,7 +30,7 @@ flat out vec4 tile;
 void main() {
     vec2 p=vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vec2 pos=bounds.xy+p*bounds.zw;
-    if (style.y!=-2. && style.y!=9. && (style.y<15. || style.y>17.) && style.w!=0.) {
+    if (style.y!=-2. && style.y!=9. && style.y!=12. && (style.y<15. || style.y>17.) && style.w!=0.) {
         pos=bounds.xy+0.5*bounds.zw+mat2(style.z,style.w,-style.w,style.z)*((p-0.5)*bounds.zw);
     }
     vec2 xy=pos/screen;
@@ -143,7 +143,13 @@ void main() {
         float inside=length(max(q,0.))+min(max(q.x,q.y),0.)-r;
         if(inside<-.5*pixel) discard;
         c.a*=clamp(.5+inside/pixel,0.,1.);
-        if(spec.w==12.) c.rgb=mix(texture(acrylic,uv).rgb,ink.rgb,stops.x);
+        if(spec.w==12.) {
+            c.rgb=mix(texture(acrylic,uv).rgb,ink.rgb,stops.x);
+            // Keep the title readable even when the wallpaper supplies the entire background.
+            float l=dot(c.rgb,vec3(.213,.715,.072));
+            if(stops.y>0. && l>.30) c.rgb*=(.30+.18*(l-.30))/l;
+            if(stops.y<0. && l<.63) c.rgb=mix(c.rgb,vec3(1.),.8*(.63-l)/(1.-l));
+        }
     }
     if (spec.w==1.) c*=artwork(uv,across,down);
     if (spec.w==2.) c*=texture(wallpaper,uv);
@@ -682,18 +688,38 @@ final class Renderer {
             rect(Box(0,0,w,h),0xffffff,0,1,blurred ? 4:2,blurred ? V(0,0,1,1):visibleUV)
         }
     }
-    func titleMaterial(_ b:Box,_ radius:Int,_ theme:TitleBarTheme,panel:Bool=false,dock:Bool=false) {
+    // All quads sample one cached wallpaper texture, including independent Dock and menu styles.
+    private func frameBackground(_ palette:TitleBarTheme.Material)->(Color,Bool) {
         let contrast=on("contrast"),reduce=on("reduceTransparency")
-        let source=titleTheme.flatMap{$0.sigma>0 ? $0:nil} ?? theme
-        let ready = theme.sigma>0 && !contrast && !reduce && glass.backdrop(width,height,wallpaperID,visibleUV,source.sigma+Float(frameAdjustment("blur")),source.saturation)
-        let neutralPanel=panel && !dock && (theme.acrylicColor != nil || theme.id=="Graphite" && !dark)
-        let palette=(neutralPanel && theme.acrylicColor != TitleBarTheme.neutralAcrylic.acrylicColor ? TitleBarTheme.grayAcrylic:theme).material(dark:dark)
-        let base=palette.background(contrast:contrast,reduceTransparency:reduce,backdrop:ready)
-        let shade=frameAdjustment("shade")
-        let bg=Color(blend(base.rgb,shade>0 ? 0xffffff:0,Double(abs(shade))/100),ready ? max(0.42,min(1,base.opacity-Float(frameAdjustment("transparency"))/100)):1)
+        let ready=palette.tint.opacity<1 && !contrast && !reduce && glass.backdrop(width,height,wallpaperID,visibleUV,
+            Float(frameAppearance.blur),frameAppearance.saturation)
+        return (palette.background(contrast:contrast,reduceTransparency:reduce,backdrop:ready),ready)
+    }
+    func standardMaterial(_ b:Box,_ radius:Int) {
+        guard frameAppearance.standardTint else {return}
+        let (bg,ready)=frameBackground(frameAppearance.material)
+        // The integrated toolbar has already drawn its controls. Tint it lightly and keep the full material at the edge.
+        func paint(_ rect:Box,_ corner:Int,_ alpha:Float) {
+            let v=rect.vector/V(Float(width),Float(height),Float(width),Float(height))
+            var color=tone(bg.rgb)
+            color.w=alpha
+            stream.append(Quad(rect:rect.vector,tint:color,uv:v,params:V(Float(corner),ready ? 14:0,bg.opacity,0),clip:clip.vector))
+        }
+        if !on("contrast") {
+            clipped(b.child(0,0,b.w,Metric.titleHeight)){paint(b,radius,dark ? 0.18:0.22)}
+        }
+        for i in 0...1 {paint(b.inset(i),-max(1,radius-i),1)}
+    }
+    func titleMaterial(_ b:Box,_ radius:Int,_ theme:TitleBarTheme,panel:Bool=false,dock:DockLook?=nil) {
+        let contrast=on("contrast")
+        let neutralPanel=panel && dock==nil && (theme.acrylicColor != nil || theme.id=="Graphite" && !dark)
+        let panelTheme=neutralPanel && theme.acrylicColor != TitleBarTheme.neutralAcrylic.acrylicColor ? TitleBarTheme.grayAcrylic:theme
+        let palette = !panel || dock == .match ? frameAppearance.material:panelTheme.material(dark:dark)
+        let (bg,ready)=frameBackground(palette)
         let v=b.vector/V(Float(width),Float(height),Float(width),Float(height))
         let kind:Float=panel ? (ready ? 14:0):(ready ? 12:13)
-        stream.append(Quad(rect:b.vector,tint:tone(bg.rgb),uv:v,params:V(Float(radius),kind,bg.opacity,0),clip:clip.vector))
+        let foreground:Float=kind==12 ? (MenuColors.luminance(palette.text)>0.5 ? 1:-1):0
+        stream.append(Quad(rect:b.vector,tint:tone(bg.rgb),uv:v,params:V(Float(radius),kind,bg.opacity,foreground),clip:clip.vector))
         if radius>0 && (theme.rimmed || contrast) {
             outline(b,radius,0,contrast ? 1:0.24)
             outline(b.inset(1),radius-1,0xffffff,contrast ? 1:dark ? 0.15:0.55)

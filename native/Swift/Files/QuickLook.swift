@@ -62,6 +62,7 @@ func quickView() {
         gpu.fullPreview(image,b,path:photoPath(quickKey),corner:DiminutiveTitleBar.corner)
         if !showViewerControls(b) {return}
     }
+    defer {if outsideFront==nil {activeWindowStroke(b,DiminutiveTitleBar.corner)}}
     quickGrab(b)
     var tools=[TitleTool]()
     if image != nil && localPhotos[quickKey] != nil {

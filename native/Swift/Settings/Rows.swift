@@ -27,15 +27,21 @@ func prefToggle(_ title:String,_ key:String)->PrefRow {
         if key=="clock_seconds" {second_clock(on(key) ? 1:0)}
     }
 }
-func prefScale(_ title:String,_ value:Int,_ low:Int,_ high:Int,_ unit:String,reserve:Bool=false,apply:(()->Void)?=nil,_ set:@escaping (Int)->Void)->PrefRow {
+func prefScale(_ title:String,_ value:Int,_ low:Int,_ high:Int,_ unit:String,gradient:Int?=nil,reserve:Bool=false,apply:(()->Void)?=nil,_ set:@escaping (Int)->Void)->PrefRow {
     {r in
         let w=min(220,r.w-254-(reserve ? 74:0))
         let track=Box(r.right-w-(reserve ? 94:23),r.cy-13,w,26)
         gpu.text(title,r.x+13,r.cy,13,ink)
         trailing(String(value)+unit,track.x-21,r.cy,85)
         let mark=(value-low)*w/(high-low)
-        gpu.rect(track.child(0,11,w,4),colors.track.rgb,2)
-        gpu.rect(track.child(0,11,mark,4),tint,2)
+        if let gradient {
+            let bar=track.child(0,8,w,10)
+            gpu.gradient(bar,5,Color(0),Color(gradient),Color(0xffffff))
+            gpu.outline(bar,5,ink,0.19)
+        } else {
+            gpu.rect(track.child(0,11,w,4),colors.track.rgb,2)
+            gpu.rect(track.child(0,11,mark,4),tint,2)
+        }
         let knob=track.child(mark-8,5,16,16)
         gpu.rect(knob.offset(0,1).inset(-1),0,9,0.17)
         gpu.rect(knob,0xffffff,8)

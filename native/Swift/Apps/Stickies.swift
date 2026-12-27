@@ -91,7 +91,8 @@ final class Sticky {
         if note.collapsed {b.h=compactFrames ? 36:StickyNote.strip}
         b=DesktopLayout.constrained(b,to:work)
         frames[id]=b
-        let active=page==id,alpha:Float=note.translucent ? 0.5:1,color=note.color
+        let active=page==id && outsideFront==nil,alpha:Float=note.translucent ? 0.5:1,color=note.color
+        defer {if active && overlay != "quick" {activeWindowStroke(b,compactFrames ? DiminutiveTitleBar.corner:0)}}
         if let theme=titleTheme {
             titleShadow(b,DiminutiveTitleBar.corner,active:active)
             button(b){focusField=""}

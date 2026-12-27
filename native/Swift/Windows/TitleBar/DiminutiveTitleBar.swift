@@ -30,7 +30,7 @@ extension DiminutiveTitleBar {
             gpu.outline(b,radius,0,contrast ? 0.65:0.24)
             gpu.outline(b.inset(1),radius-1,0xffffff,dark ? 0.15:0.55)
         }
-        standardFrame(b,radius)
+        gpu.standardMaterial(b,radius)
         func icon(_ box:Box,_ symbol:String,_ enabled:Bool=true,_ selected:Bool=false,_ run:@escaping ()->Void) {
             let over=enabled && button(box,run)
             if selected || over {

@@ -53,19 +53,20 @@ def check(desk,dark):
     click(865 if dark else 775,418)
     wait_for(lambda d:d.get("dark") is dark)
     assert values()[frame+"shade"]=="15" and frame+"color" not in values()
-    click(938,617)
+    click(938,662)
     wait_for(lambda d:frame+"blur" not in d)
     assert values()[frame+"shade"]=="15" and values()[frame+"transparency"]=="-7"
-    click(938,527)
+    click(938,707)
     wait_for(lambda d:d["windowControls"]=="Monochrome")
-    click(938,707)
+    desk("scroll",x=790,y=615,clicks=2)
+    click(938,704)
     wait_for(lambda d:d["frame.borderless"]=="0")
-    click(938,707)
+    click(938,704)
     shot("reset")
     assert values()["frame.borderless"]=="0"
-    click(883,707)
+    click(883,704)
     wait_for(lambda d:d["frame.borderless"]=="1")
-    click(938,707)
+    click(938,704)
     wait_for(lambda d:d["frame.borderless"]=="0")
     for pane,row,domain,key,expected,neighbor,untouched in [
         (547,225,"dock","dock_size",52,"dock_hide",True),

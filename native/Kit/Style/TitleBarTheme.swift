@@ -101,11 +101,11 @@ public struct TitleBarTheme {
     }
     public var customTint:String? {acrylicColor?.first=="#" ? acrylicColor:nil}
     public func material(dark:Bool)->Material {dark ? self.dark:light}
-    public func frame(dark:Bool,contrast:Bool,controls:WindowControls)->String {
+    public func frame(dark:Bool,contrast:Bool,controls:WindowControls,foreground:Bool?=nil)->String {
         // Custom colors reuse the shipped controls with the contrasting foreground.
-        if id != Self.neutralAcrylic.id && acrylicColor != nil {
+        if foreground != nil || (id != Self.neutralAcrylic.id && acrylicColor != nil) {
             let m=material(dark:dark)
-            let bright=MenuColors.luminance(m.text)>0.5
+            let bright=foreground ?? (MenuColors.luminance(m.text)>0.5)
             let base=Self.catalog.first{$0.id==id}!
             let matching=MenuColors.luminance(base.material(dark:bright).text)>0.5
             return (matching==bright ? base:Self.grayAcrylic).frame(dark:bright,contrast:contrast,controls:controls)

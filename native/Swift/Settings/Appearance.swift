@@ -1,11 +1,6 @@
 import PacificNativeKit
 
-private let ranges=["transparency":-15...14,"blur":-4...14,"shade":-20...20]
-private func setting(_ key:String)->String {"frame."+(titleTheme?.id ?? "Standard")+"."+key}
-func frameAdjustment(_ key:String)->Int {
-    guard let range=ranges[key],let value=Int(prefs[setting(key)] ?? ""),range.contains(value) else {return 0}
-    return value
-}
+private func setting(_ key:String)->String {FrameAppearance.prefix(titleTheme)+key}
 func chooseTitleTheme(_ id:String?) {
     titleTheme=TitleBarTheme.styled(id,color:prefs["frame."+(id ?? "Standard")+".color"])
     windowControls=WindowControls(rawValue:prefs[setting("controls")] ?? "") ?? titleTheme?.preferred ?? .monochrome
@@ -15,55 +10,60 @@ func selectFrameColor(_ color:String?) {
     prefs[setting("color")]=color=="Neutral" ? nil:color
     titleTheme=TitleBarTheme.styled(titleTheme?.id,color:color)
 }
-var framePalette:TitleBarTheme? {
-    if let theme=titleTheme {return theme}
-    guard let value=prefs["frame.Standard.color"] else {return nil}
-    return TitleBarTheme.resolve("GrayAcrylic",acrylicColor:value)
+func selectStrokeColor(_ color:Int) {
+    prefs[setting("stroke")]=color==0xffffff ? nil:FrameAppearance.hex(color)
+    prefs[setting("strokeEnabled")]=nil
 }
-func frameOverride()->String? {
-    guard let palette=framePalette else {return nil}
-    if titleTheme?.id==TitleBarTheme.neutralAcrylic.id {return palette.customTint}
-    guard palette.acrylicColor != nil else {return nil}
-    let rgb=palette.material(dark:dark).fallback
-    return "#"+String(String(0x1000000|rgb,radix:16,uppercase:true).suffix(6))
-}
-/// Standard windows have integrated toolbars and their own backgrounds. Keep the controls readable.
-func standardFrame(_ b:Box,_ radius:Int) {
-    guard !compactFrames,let color=framePalette?.material(dark:dark).fallback else {return}
-    if !on("contrast") {
-        gpu.clipped(b.child(0,0,b.w,Metric.titleHeight)){gpu.rect(b,color,radius,dark ? 0.15:0.2)}
+
+private func strokeRow(_ style:FrameAppearance)->PrefRow {
+    let row:PrefRow={r in
+        option(r,"Active window stroke",style.strokeEnabled){
+            prefs[setting("strokeEnabled")]=style.strokeEnabled ? "0":nil
+        }
+        let well=Box(r.right-160,r.cy-13,101,26)
+        let hover=button(well){chooseStrokeColor(style.strokeColor)}
+        card(well,7,colors.key.rgb,hover ? tint:colors.keyline.rgb)
+        let sample=well.child(7,5,16,16)
+        gpu.rect(sample,style.strokeColor,5)
+        gpu.outline(sample,5,ink,0.22)
+        gpu.text(FrameAppearance.hex(style.strokeColor),well.x+29,well.cy,12,ink,face:.mono)
     }
-    for i in 0...1 {gpu.outline(b.inset(i),max(1,radius-i),color)}
+    return resettable(row,!style.strokeEnabled || style.strokeColor != 0xffffff){selectStrokeColor(0xffffff)}
 }
+
 func themeOptions()->[PrefRow] {
-    let color=framePalette?.acrylicColor ?? "Neutral"
+    let style=frameAppearance,color=style.palette?.acrylicColor ?? "Neutral"
     let picker=resettable(frameColors(color),color != "Neutral"){selectFrameColor(nil)}
-    guard let theme=titleTheme else {return [picker]}
-    let controls=segmented("Window controls",WindowControls.allCases.map{$0.rawValue},windowControls == .color ? 1:0){index in
-        windowControls=WindowControls.allCases[index]
-        prefs[setting("controls")]=windowControls.rawValue
+    let shade=prefScale("Dark to light",style.shade,-100,100,"%",gradient:style.base.tint.rgb){
+        prefs[setting("shade")] = $0==0 ? nil:String($0)
     }
-    var rows=[picker,resettable(controls,windowControls != theme.preferred){
-        prefs[setting("controls")]=nil
-        windowControls=theme.preferred
-    }]
-    func adjust(_ name:String,_ label:String,_ base:Int,_ unit:String) {
-        let limits=ranges[name]!
-        let low=name=="transparency" ? max(0,base+limits.lowerBound):base+limits.lowerBound
-        let offset=frameAdjustment(name)
-        let scale=prefScale(label,max(low,base+offset),low,base+limits.upperBound,unit){prefs[setting(name)]=String($0-base)}
-        rows.append(resettable(scale,offset != 0){prefs[setting(name)]=nil})
+    let acrylic=prefScale("Acrylic transparency",style.transparency,0,100,"%"){
+        prefs[setting("transparency")]=nil
+        prefs[setting("acrylic")]=String($0)
     }
-    if theme.sigma>0 {
-        adjust("transparency","Transparency",Int(((1-theme.material(dark:dark).tint.opacity)*100).rounded()),"%")
-        adjust("blur","Blur",Int(theme.sigma)," pt")
+    let blur=prefScale("Blur",style.blur,style.baseBlur-4,style.baseBlur+14," pt"){
+        prefs[setting("blur")]=String($0-style.baseBlur)
     }
-    adjust("shade","Shade",0,"%")
-    rows.append(prefSwitch("Hide controls when viewing images",borderless,default:false,toggleBorderless))
-    rows.append(prefAction("Title bar actions","Customize…"){customizeTitles()})
+    var rows=[picker,resettable(shade,style.shade != 0){prefs[setting("shade")]=nil},
+              resettable(acrylic,prefs[setting("acrylic")] != nil || prefs[setting("transparency")] != nil){
+                  prefs[setting("acrylic")]=nil
+                  prefs[setting("transparency")]=nil
+              },strokeRow(style),resettable(blur,style.blur != style.baseBlur){prefs[setting("blur")]=nil}]
+    if let theme=titleTheme {
+        let controls=segmented("Window controls",WindowControls.allCases.map{$0.rawValue},windowControls == .color ? 1:0){index in
+            windowControls=WindowControls.allCases[index]
+            prefs[setting("controls")]=windowControls.rawValue
+        }
+        rows.append(resettable(controls,windowControls != theme.preferred){
+            prefs[setting("controls")]=nil
+            windowControls=theme.preferred
+        })
+        rows.append(prefSwitch("Hide controls when viewing images",borderless,default:false,toggleBorderless))
+        rows.append(prefAction("Title bar actions","Customize…"){customizeTitles()})
+    }
     rows.append(prefAction("Theme settings","Restore Defaults"){
-        for name in Array(ranges.keys)+["controls","color"] {prefs[setting(name)]=nil}
-        chooseTitleTheme(theme.id)
+        for name in ["controls","color","shade","acrylic","transparency","blur","stroke","strokeEnabled"] {prefs[setting(name)]=nil}
+        chooseTitleTheme(titleTheme?.id)
     })
     return rows
 }
@@ -129,14 +129,15 @@ private func themePreview(_ scene:Box) {
             gpu.titleMaterial(b,corner,theme)
             _=titleMarks(theme,bar,windowControls,viewer,[.close,.minimize,.enter])
         } else {
-            gpu.paint(b,colors.bar,corner);standardFrame(b,corner)
+            gpu.paint(b,colors.bar,corner);gpu.standardMaterial(b,corner)
             for i in 0..<3 {gpu.light(i,viewer ? "on":dark ? "dark":"light",b.x+17+20*i,b.y+15,12)}
         }
-        let color=theme?.material(dark:dark).text ?? ink
+        let color=theme==nil ? ink:frameAppearance.material.text
         gpu.text(name,bar.title.x,bar.title.cy,12,color,limit:bar.title.w,face:.bold)
         for (i,box) in bar.tools.enumerated() {symbol((viewer ? ["share","eye"]:["search","grid"])[i],box.cx,box.cy,14,color)}
         let content=theme==nil ? b.child(1,31,b.w-2,b.h-32):bar.content
         gpu.paint(content,colors.pane,theme==nil ? 8:11)
+        if viewer {activeWindowStroke(b,corner)}
         return content
     }
     let files=sample(left,"Finder",false)

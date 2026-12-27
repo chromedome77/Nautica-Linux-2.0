@@ -301,6 +301,9 @@ def run(stack, seat, scenario=None):
         x,y=(left+right)//2,(top+bottom)//2
         for point in [(x,top+5*scale),(left+2*scale,y),(right-2*scale,y),(x,bottom-2*scale)]:
             assert ocean.getpixel(point)==(29,59,96), (point,scale)
+        outlined=switch("OceanAcrylicMonochromeDark #1D3B60 stroke #EE1177")
+        assert outlined.getpixel((left+2*scale,y))==(238,17,119)
+        assert outlined.getpixel(((a+100)*scale,(b-6)*scale))==(29,59,96)
         switch("GrayAcrylicMonochromeDarkContrast")
         hand=desk if scale==1 else high
         hand("move",x=a,y=b)
@@ -403,7 +406,7 @@ def run(stack, seat, scenario=None):
         # Exercise the actual Swift sender and seat service from the extracted package.
         data=seat/".local/share/pacific-native"
         data.mkdir(parents=True,mode=0o700)
-        (data/"Preferences.txt").write_text("dark\t0\ncontrast\t1\nclickDelay\t535\n")
+        (data/"Preferences.txt").write_text("dark\t0\ncontrast\t1\nclickDelay\t535\nframe.Standard.stroke\t#EE1177\n")
         subprocess.run(["wlr-randr","--output","HEADLESS-1","--custom-mode","1440x900","--scale","1"],
                        env=env,check=True,timeout=4)
         env.update(XDG_CURRENT_DESKTOP="PacificNative",XDG_SESSION_TYPE="wayland")
@@ -417,6 +420,7 @@ def run(stack, seat, scenario=None):
             time.sleep(.05)
         assert "PacificNativeLightContrast" in rc and "<doubleClickTime>535</doubleClickTime>" in rc
         assert "pane " in front_service.where(seat)
+        assert front.rules.with_name("themerc-override").read_bytes()==b"window.active.border.color: #EE1177\n"
         desktop=Hands(env,log)
         stack.callback(desktop.close)
         # Exercise a real PTY, including a labelled link with a percent-encoded space and a drag that must only select.

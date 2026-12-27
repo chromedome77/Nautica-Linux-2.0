@@ -71,7 +71,7 @@ func drawWindow(_ id:String) {
     } else {
         gpu.clipped(b) {
             drawClient(id,b,radius)
-            if id != "preview" && !isFull(id) {standardFrame(b,radius)}
+            if id != "preview" && !isFull(id) {gpu.standardMaterial(b,radius)}
             if id != "preview" && (!isFull(id) || barDrop>0) {lights(id,b)}
             if editors[id]?.modified==true {gpu.rect(b.child(15,14,4,4),0x6c1617,2)}
         }
@@ -80,6 +80,7 @@ func drawWindow(_ id:String) {
             gpu.outline(b.inset(-1),radius+1,colors.ring.rgb,colors.ring.opacity)
         }
     }
+    if active && overlay != "quick" && !isFull(id) && id != "preview" {activeWindowStroke(b,radius)}
     // Every edge and corner resizes, from a little outside the frame, as on a Mac.
     if !tiled && id != "about" && (id != "math" || calculatorGraph) {grips(id,b)}
 }

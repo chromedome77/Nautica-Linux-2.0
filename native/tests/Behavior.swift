@@ -1721,6 +1721,36 @@ do {
     precondition(TitleBarTheme.styled("Standard",color:"Iris")==nil)
 }
 do {
+    for theme in [nil]+TitleBarTheme.catalog.map(Optional.some) {
+        let prefix=FrameAppearance.prefix(theme)
+        for dark in [true,false] {
+            func style(_ values:[String:String])->FrameAppearance {
+                FrameAppearance(theme:theme,dark:dark,settings:Dictionary(uniqueKeysWithValues:values.map{(prefix+$0.key,$0.value)}))
+            }
+            let initial=style([:])
+            precondition(initial.strokeEnabled && initial.strokeColor==0xffffff && initial.shade==0)
+            precondition(initial.decoration(contrast:false,controls:.color).hasSuffix(" stroke #FFFFFF"))
+            if theme==nil || theme?.id=="Solid" {precondition(initial.transparency==0)}
+            let clear=style(["acrylic":"100","stroke":"#ff9900","shade":"100"])
+            precondition(clear.blur>0 && clear.material.tint==Color(0xffffff,0) && clear.material.text==0)
+            precondition(clear.decoration(contrast:false,controls:.color).hasSuffix("Light #FFFFFF stroke #FF9900"))
+            let solid=style(["acrylic":"0","strokeEnabled":"0","shade":"-100"])
+            precondition(solid.material.tint==Color(0) && solid.material.tools==0xffffff)
+            precondition(solid.decoration(contrast:false,controls:.monochrome).hasSuffix("Dark #000000"))
+            let invalid=style(["shade":"-101","acrylic":"101","stroke":"#00000X","blur":"200"])
+            precondition(invalid.strokeColor==0xffffff && invalid.shade==0 && invalid.blur==initial.blur)
+            precondition(invalid.transparency==initial.transparency)
+            let adjusted=style(["transparency":"-7","shade":"15","blur":"8"])
+            precondition(adjusted.transparency==max(0,initial.transparency-7) && adjusted.blur==initial.blur+8)
+            let fixed=style(["acrylic":"68","transparency":"-7"])
+            precondition(fixed.transparency==68)
+            for flags in [(true,false,true),(false,true,true),(false,false,false)] {
+                precondition(fixed.material.background(contrast:flags.0,reduceTransparency:flags.1,backdrop:flags.2)==Color(fixed.material.fallback))
+            }
+        }
+    }
+}
+do {
     let sine="z=sin(sqrt(x^2+y^2))",cap="z=min(0.1284, sin(sqrt(x^2+y^2)))"
     var tape=MathTape()
     tape.record("Flatten the peak","Capped",before:[sine],after:[cap])

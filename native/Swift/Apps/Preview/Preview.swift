@@ -330,6 +330,9 @@ func previewWindow(_ b:Box) {
         }
     }
     if frameless && showViewerControls(b) {header()}
+    if page=="preview",outsideFront==nil,!isFull("preview"),!frameless || showViewerControls(b) {
+        activeWindowStroke(b,isTiled("preview") ? 0:PreviewLayout.corner)
+    }
     if editing {
         gpu.clipped(l.panel) {
             gpu.rect(l.panel.child(0,0,1,l.panel.h),ink,0,0.1)

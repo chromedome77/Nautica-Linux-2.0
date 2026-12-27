@@ -59,7 +59,7 @@ func dockPlate(_ b:Box,_ radius:Int,_ design:DockDesign=dockDesign) {
             } else {gpu.rect(b,0xffffff,r,alpha,1,uv)}
         }
         if design.border || on("contrast") {gpu.outline(b,r,on("contrast") ? ink:0xffffff,on("contrast") ? 1:0.65)}
-    } else {gpu.titleMaterial(b,r,theme,panel:true,dock:true)}
+    } else {gpu.titleMaterial(b,r,theme,panel:true,dock:design.look)}
 }
 func dockAppearanceRow()->PrefRow {
     prefAction("Dock theme",dockDesign.look.rawValue+"…"){

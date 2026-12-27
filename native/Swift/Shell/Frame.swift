@@ -9,7 +9,9 @@ func dialog(_ app:App) {
     windowsDialog()
 }
 private var windowsDrawn=0
+private(set) var frameAppearance=FrameAppearance(theme:nil,dark:true,settings:[:])
 func draw() {
+    frameAppearance=FrameAppearance(theme:titleTheme,dark:dark,settings:prefs)
     settleLayer()
     drawBeneath(drawDesktop)
     drawLayer()

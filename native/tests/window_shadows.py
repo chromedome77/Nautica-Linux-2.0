@@ -29,8 +29,9 @@ for scale in (1,2):
         desk.app("calculator")
         behind=shot("inactive")
         # Pictures is centered in the work area at (100,95), 1080 by 700.
-        side=shade(front,98,150,1,350)
-        inactive=shade(behind,98,150,1,350)
+        # Calculator opens over the left edge. Sample the exposed right edge in both shots.
+        side=shade(front,1181,150,1,350)
+        inactive=shade(behind,1181,150,1,350)
         top=shade(front,300,93,600,1)
         bottom=[shade(front,300,795+i,600,1) for i in (1,6,12,24,40)]
         print(scale,side,inactive,top,bottom,flush=True)
