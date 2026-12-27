@@ -110,7 +110,7 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None):
     (root/"plan.json").write_text(json.dumps(plan))
     env=dict(PATH="/usr/bin",LANG="C.UTF-8",HOME=str(root),XDG_RUNTIME_DIR=str(root),
              XDG_DATA_DIRS=str(HERE/"share")+":/usr/share",WAYLAND_DISPLAY=display,WLR_BACKENDS="wayland",
-             WLR_WL_OUTPUTS="1",WLR_RENDERER="pixman",WLR_NO_HARDWARE_CURSORS="1")
+             WLR_WL_OUTPUTS="1",PACIFIC_APP_CLIPBOARD="1",WLR_RENDERER="pixman",WLR_NO_HARDWARE_CURSORS="1")
     # Windows uses the same base theme but places each program independently.
     config=ET.parse(HERE/"labwc-windows/rc.xml")
     rule=ET.SubElement(config.find("windowRules"),"windowRule",identifier="*",matchOnce="true",type="normal")
@@ -119,7 +119,7 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None):
     config.find("theme/maximizedDecoration").text="none"
     config.write(root/"rc.xml")
     # No launcher-controlled data is ever a session command.
-    return ["/usr/bin/labwc","-C",str(root),"-s","/usr/bin/swaybg -c '#e5e8ee'","-t",window_title(name),
+    return [str(HERE/"windowserver/labwc"),"-C",str(root),"-s","/usr/bin/swaybg -c '#e5e8ee'","-t",window_title(name),
             "-S",shlex.join(["/usr/bin/python3","-IB",str(HERE/"naut.py"),str(HERE/"host/apps/app_sandbox.napp")])],env
 
 def command(root,plan,wayland,x11):

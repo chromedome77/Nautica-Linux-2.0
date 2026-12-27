@@ -1,8 +1,8 @@
 # Pacific-Native's window server
 
-labwc 0.20.3 (GPL-2.0-only) with `panes.patch`, `frames.patch` and `file-drag.patch`. All of Native is one full-screen surface. The patch shows that surface again, clipped to each window, among the windows of other programs. So all windows share one order: the wallpaper stays below, the Dock, menu bar and menus above.
+labwc 0.20.3 (GPL-2.0-only) with `panes.patch`, `frames.patch`, `file-drag.patch` and `app-clipboard.patch`. All of Native is one full-screen surface. The patch shows that surface again, clipped to each window, among the windows of other programs. So all windows share one order: the wallpaper stays below, the Dock, menu bar and menus above.
 
-- `build.sh [TARBALL]` checks the source's sum, applies all three patches, adds `file-drag.c` and writes `labwc` here.
+- `build.sh [TARBALL]` checks the source's sum, applies all four patches, adds both C files and writes `labwc` here.
 - `Swift/Windows/Panes.swift` says where the windows are, `front_service.py` checks it and writes it into the pipe `$PACIFIC_PANES`, `src/panes.c` arranges them. `include/panes.h` describes the lines.
 - The line `list` in the same pipe asks where all windows are, front first. The answer is the file `$PACIFIC_PANES-list`; screenshots use it to find the window under the pointer.
 - `session.py` uses this copy when it runs, and the computer's own labwc when it does not or has crashed.
@@ -40,3 +40,7 @@ The outer compositor knows which app is under the pointer. Only the inner compos
 The other way, a drag of another program over Native: the inner compositor is the `wl_data_device` of the seat. It writes `over N` and the types to `/run/pacific/visit`, relays the motions as pointer motions, and after a drop writes `drop N` and collects the data in a thread into `visit-N/` (`name`, `files`, `uris`, `text`, `data`; at most 64 MB and 20 seconds; the folder gets its final name last). The pointer has left Native before the drop is told, so Swift/Files/Arrivals.swift keeps the last place. File addresses go through `file_transfer.py`, which only names files that Native may see. Measured: Chromium offers the original file as `application/octet-stream;name=…`, Firefox converts to `image/png` and offers empty `image/jpg` and `image/gif`, and tells a link only as text.
 
 When the patched compositor is unavailable, the system compositor still supports local Finder moves, the chooser and clipboard. Use the patched server on both sides to test cross-window drags and cancellation.
+
+## Isolated application clipboard
+
+Only the per-app compositor started by app_sandbox opts in. The parent sends its ordinary data device offers to the surface holding keyboard focus. The nested compositor recognizes its own output surface, withdraws parent offers on leave and uses the parent input serial for copies in the other direction. This avoids trusting a window title or an app-supplied focus claim. Data moves on demand through bounded private pipes. The compositor does not pass client descriptors between displays. This path leaves the Finder drag compositor, the login compositor and isolated terminal sessions unchanged.

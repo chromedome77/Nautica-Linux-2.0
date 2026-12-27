@@ -237,6 +237,7 @@ func exceptionSections()->[PrefSection] {
             readout("Isolated","Private storage · offline"),
             readout("Network","Private storage · network on"),
             readout("Account","Full access as you"),
+            readout("Clipboard","Focused apps can read and copy text and images"),
             readout("After a change","Quit and reopen the app")]),
             ("Hybrid Apps",shared.isEmpty ? [readout("Pacific-Hybrid","No apps found")]:shared.map(row)),
             ("Pacific Apps",rows("Pacific")),

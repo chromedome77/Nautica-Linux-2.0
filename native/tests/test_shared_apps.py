@@ -147,7 +147,7 @@ class Service(unittest.TestCase):
             self.assertEqual(self.ask("open "+key)[0][0],"started")
             import json
             args,_,runtime=spawn.call_args.args
-            self.assertEqual(args[0],"/usr/bin/labwc")
+            self.assertEqual(args[0],str(service.HERE/"windowserver/labwc"))
             self.assertEqual(json.loads((runtime/"plan.json").read_text())["args"],["/usr/bin/false"])
             self.controller.close()
             self.controller.next_launch = 0

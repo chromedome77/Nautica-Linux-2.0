@@ -44,7 +44,8 @@ class Exceptions(unittest.TestCase):
             spawn.return_value.poll.return_value=1
             self.assertEqual(self.ask("open mpv")[0],"started")
             command,env,runtime=spawn.call_args.args
-            self.assertEqual(command[0],"/usr/bin/labwc")
+            self.assertEqual(command[0],str(service.HERE/"windowserver/labwc"))
+            self.assertEqual(env["PACIFIC_APP_CLIPBOARD"],"1")
             self.assertNotIn("DBUS_SESSION_BUS_ADDRESS",env)
             self.assertFalse(json.loads((runtime/"plan.json").read_text())["network"])
             self.ask("timeout")
@@ -204,7 +205,8 @@ class Exceptions(unittest.TestCase):
         with patch.object(c,"catalogue",return_value=item),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
             c.target("image/svg+xml",path)
             command,env,folder=spawn.call_args.args
-            self.assertEqual(command[0],"/usr/bin/labwc")
+            self.assertEqual(command[0],str(service.HERE/"windowserver/labwc"))
+            self.assertEqual(env["PACIFIC_APP_CLIPBOARD"],"1")
             plan=json.loads((folder/"plan.json").read_text())
             self.assertEqual(plan["args"],["/usr/bin/true","/selected/Drawing.png"])
             self.assertTrue(Path(plan["selection"][0]).read_bytes().startswith(b"\x89PNG"))

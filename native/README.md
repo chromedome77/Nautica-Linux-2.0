@@ -297,6 +297,8 @@ An orange dot opens Control Center while Voice Recorder or an observed PipeWire 
 
 ### The clipboard
 
+**Isolated and Network apps** can read and replace the general clipboard while their window has keyboard focus. This includes plain text, HTML and PNG images. A focused app can read a copy without waiting for Paste and can retain what it reads. Marked passwords, file lists, file grants, custom data and primary selection stay separate. Ordinary text may still contain secrets. Account access remains a separate full-trust choice.
+
 The [Pacific pasteboard](Pasteboard.md) shares one copy across Native views and Wayland apps. The receiving app chooses the representation. TextEdit in Rich mode and Stickies preserve bold, italic, underline and strikeout. **Paste and Match Style** (⇧⌘V) uses the destination style. Finder can paste a PNG or a file list, while text fields take the plain text or file names.
 
 * HTML can supply styles when the words agree with the plain text. The service retains the fallback and formats already requested after the source closes.
