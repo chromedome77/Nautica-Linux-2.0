@@ -193,7 +193,7 @@ def main(argv):
                     root=args.project or Path(__file__).resolve().parents[2]
                     if args.project is None and (root/"PacificNative").is_file():
                         # Older Pilot releases recognize a Native project by its Swift directory.
-                        for name in ("start.py","broker.py","PacificNative","icons"):(Path(folder)/name).symlink_to(root/name)
+                        for name in ("start.py","broker.py","host","PacificNative","icons"):(Path(folder)/name).symlink_to(root/name)
                         (Path(folder)/"Swift").mkdir()
                         root=Path(folder)
                     agent.sandbox=NativeSandbox(root)

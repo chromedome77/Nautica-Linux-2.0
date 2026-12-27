@@ -129,3 +129,69 @@ with NativeSandbox(native,width=960,height=640,dark=False,settings=dict(settings
     assert background(shot("eight-one"))==background(original)
     assert "Traceback" not in desk.logs(),desk.logs()
 print("Desktop previews, window dragging, cancellation, wallpapers and merging passed.")
+
+def check_color(name,color):
+    image=shot(name)
+    for at in [(60,220),(1180,650),(590,224)]:
+        assert image.getpixel(at)==color,(name,at,image.getpixel(at))
+    return image
+
+with TemporaryDirectory() as home:
+    with NativeSandbox(native,width=1280,height=800,dark=False,settings={**settings,"titleBarTheme":"GrayAcrylic","frame.GrayAcrylic.color":"Ocean"}) as desk:
+        desk.app("settings")
+        key("super+f");desk("type",text="Solid colors");key("Return")
+        shot("wallpapers")
+        assert navigation()["pane"]=="wallpaper"
+        click(939,245);shot("colors")
+        title=(55,5,162,25)
+        click(506,375);white=check_color("white",(255,255,255))
+        assert white.crop(title).convert("L").getextrema()[0]<50
+        click(998,375);black=check_color("black",(0,0,0))
+        assert black.crop(title).convert("L").getextrema()[1]>205
+        click(801,465);check_color("ocean",(36,83,122))
+        assert saved("appearance")["paper"]=="#24537A"
+        click(939,245);shot("picker")
+        assert navigation()["overlay"]=="frameColor"
+        desk("type",text="fca")
+        key("Return")
+        assert navigation()["overlay"]=="frameColor"
+        key("Escape");check_color("cancel-color",(36,83,122))
+        click(939,245);desk("type",text="254a60");click(775,563)
+        color=(37,74,96)
+        check_color("custom-color",color)
+        values=saved("appearance")
+        assert values["paper"]=="#254A60" and values["desktopPapers"]==["#254A60",light]
+        assert values["frame.GrayAcrylic.color"]=="Ocean"
+        key("ctrl+super+Right");other=shot("other-desktop")
+        assert other.getpixel((60,220))!=color
+        key("F3");overview=shot("color-overview")
+        assert overview.getpixel((477,75))==color
+        key("Escape")
+        desk("click",x=60,y=200,button="right");click(138,315)
+        shot("second-wallpaper")
+        assert navigation()["pane"]=="wallpaper"
+        click(943,245);shot("second-picker")
+        assert navigation()["overlay"]=="frameColor"
+        click(754,385);click(775,563)
+        other=(255,83,122)
+        check_color("second-color",other)
+        assert saved("appearance")["desktopPapers"]==["#254A60","#FF537A"]
+        key("F3");both=shot("two-colors")
+        assert both.getpixel((477,75))==color and both.getpixel((665,75))==other
+        key("Escape")
+        store=Path(".local/share/pacific-native")
+        copytree(desk.home/store/"Preferences",Path(home)/store/"Preferences")
+        (Path(home)/store).chmod(0o700)
+        assert "Traceback" not in desk.logs(),desk.logs()
+    with NativeSandbox(native,width=1280,height=800,extra={"HOME":home}) as desk:
+        assert shot("login-color").getpixel((60,220))==color
+        key("ctrl+super+Right")
+        assert shot("login-other-color").getpixel((60,220))==other
+        key("ctrl+super+Left")
+        desk.app("pictures")
+        click(420,196);key("Return")
+        assert shot("replace-color").getpixel((60,220))!=color
+        path=Path(home)/store/"Preferences/org.pacific.appearance.plist"
+        assert plistlib.loads(path.read_bytes())["values"]["paper"]==light
+        assert "Traceback" not in desk.logs(),desk.logs()
+print("Solid colors, custom hex, cancellation, desktop previews, login and returning to pictures passed.")

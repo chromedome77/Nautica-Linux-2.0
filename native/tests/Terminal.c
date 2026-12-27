@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <pty.h>
 #include <stdio.h>
-#include "../Swift/Terminal.c"
+#include "../Swift/Bridge/Terminal.c"
 static int started;
 void dirty(void) {}
 void input(int type,int desktop,int status) {

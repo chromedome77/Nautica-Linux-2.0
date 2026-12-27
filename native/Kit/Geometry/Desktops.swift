@@ -1,4 +1,4 @@
-/// Desktop numbers are one-based. Only gallery keys survive a login or a gallery reorder.
+/// Desktop numbers are one-based. Pictures use stable gallery keys and solid colors use #RRGGBB.
 public struct DesktopWallpapers {
     public static let limit=8
     private let keys:[String]
@@ -11,7 +11,8 @@ public struct DesktopWallpapers {
         for i in 0..<min(Self.limit,max(1,count)) {
             let key=list.indices.contains(i) ? String(list[i]):i==0 ? saved["paper"]:nil
             let original=i==0 && keys.indices.contains(inherited) ? inherited:nil
-            pictures.append(key.flatMap{keys.firstIndex(of:$0)} ?? original ?? unused())
+            let restored=key.flatMap{SolidWallpaper(key:$0)?.id ?? keys.firstIndex(of:$0)}
+            pictures.append(restored ?? original ?? unused())
             requests.append(nil)
         }
     }
@@ -21,8 +22,9 @@ public struct DesktopWallpapers {
         return choices.first{!taken.contains($0)} ?? (choices.isEmpty ? -1:choices[count%choices.count])
     }
     public var saved:[String:String] {
-        guard pictures.allSatisfy(keys.indices.contains) else {return [:]}
-        return ["paper":keys[pictures[0]],"desktopPapers":pictures.map{keys[$0]}.joined(separator:",")]
+        let names=pictures.map{SolidWallpaper(id:$0)?.key ?? (keys.indices.contains($0) ? keys[$0]:"")}
+        guard names.contains(where:{!$0.isEmpty}) else {return [:]}
+        return ["paper":names[0],"desktopPapers":names.joined(separator:",")]
     }
     public mutating func add() {
         guard count<Self.limit else {return}
@@ -34,8 +36,13 @@ public struct DesktopWallpapers {
     }
     public subscript(_ desktop:Int)->Int {requests[desktop-1] ?? pictures[desktop-1]}
     public mutating func choose(_ index:Int,on desktop:Int) {
-        guard keys.indices.contains(index),(1...count).contains(desktop) else {return}
-        requests[desktop-1]=pictures[desktop-1]==index ? nil:index
+        guard (1...count).contains(desktop) else {return}
+        if SolidWallpaper(id:index) != nil {
+            pictures[desktop-1]=index
+            requests[desktop-1]=nil
+        } else if keys.indices.contains(index) {
+            requests[desktop-1]=pictures[desktop-1]==index ? nil:index
+        }
     }
     // The visible desktop takes priority. Validate any outstanding choices even if
     // the user moved away before decoding finished. Never save a failed selection.

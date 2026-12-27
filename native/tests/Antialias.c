@@ -1,4 +1,4 @@
-#include "../Swift/Bridge.c"
+#include "../Swift/Bridge/Bridge.c"
 #include "shaders.h"
 #include <assert.h>
 

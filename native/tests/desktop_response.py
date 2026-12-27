@@ -10,7 +10,7 @@ build=native.parent/"Packages/native-build"
 def trial():
     with tempfile.TemporaryDirectory() as folder:
         path=Path(folder)
-        for name in ("Swift","broker.py"):(path/name).symlink_to(native/name)
+        for name in ("Swift","broker.py","host"):(path/name).symlink_to(native/name)
         for name in ("icons","PacificNative"):(path/name).symlink_to(build/name)
         (path/"start.py").symlink_to(native/"tests/profile.py")
         with NativeSandbox(path,width=1280,height=840,dark=False,settings=dict(

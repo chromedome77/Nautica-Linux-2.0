@@ -1,6 +1,6 @@
 pkgname=pacific-native
 pkgver=0.4.0
-pkgrel=75
+pkgrel=76
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
 license=('ISC' 'LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')
@@ -35,7 +35,7 @@ package() {
     install -Dm755 host/core/access.py "$dest/pacific-access"
     install -Dm755 -t "$dest" host/system/user_accounts.py host/apps/app_management.py host/network/dns_shield.py
     install -Dm644 -t "$dest" host/network/ufw_model.py      # for pacific-firewall
-    # A session that started before 0.4.0-75 looks for the modules at their old places until the next sign-in.
+    # A session that started before 0.4.0-76 looks for the modules at their old places until the next sign-in.
     for file in host/*/*.py; do [[ -e $dest/${file##*/} ]] || ln -s "$file" "$dest/${file##*/}"; done
     install -Dm644 share/xdg-desktop-portal/portals/pacificnative.portal "$dest/share/xdg-desktop-portal/portals/pacificnative.portal"
     install -Dm644 share/xdg-desktop-portal/pacificnative-portals.conf "$dest/share/xdg-desktop-portal/pacificnative-portals.conf"

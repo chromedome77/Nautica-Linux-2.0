@@ -259,7 +259,7 @@ func drawOverlay() {
     case "editorOptions":drawMenu(current,editor.modeItems(),minimum:160);return
     case "Help": rows=["Ask Nautica AI…","Check Desktop…","-","About This Computer","System Settings…"]
     case "desktop":drawMenu(current,desktopMenu(),minimum:206);return
-    case "collections":rows=["All Collections"]+artwork.reduce(into:[String]()){if !$0.contains($1.group){$0.append($1.group)}}
+    case "collections":rows=artwork.reduce(into:["All Collections",solidGroup]){if !$0.contains($1.group){$0.append($1.group)}}
     default: rows=[]
     }
     var entries=commandMenu(current,rows)
@@ -300,7 +300,7 @@ func activateMenu(_ menu:String,_ label:String) {
     if label=="New Folder" {newFolder(destination);return}
     if label=="New Document" {editDocument(in:destination);return}
     if menu=="item" && label != "New Finder Window" {fileAction(label,chosenItem);return}
-    if menu=="collections" { group=label=="All Collections" ? "":label; scroll=0; return }
+    if menu=="collections" {clearInput();group=label=="All Collections" ? "":label;return}
     if label.hasPrefix("About ") { openPage("about"); return }
     if label.hasPrefix("Log Out ") { select(exitItem); return }
     switch label {

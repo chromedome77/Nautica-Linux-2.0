@@ -52,7 +52,7 @@ struct SettingsSearch {
         "logo":"Menu bar logo|Custom picture|PNG|Silver cube|Sunset cube|Outline cube|Star|Heart|Leaf|Bolt|Pulse|Moving gradient|Animated logos|Aurora|Prism Cube|Solar Bloom",
         "dock":"Dock size|Magnification|Position on screen|Automatically hide and show the Dock|Downloads stack|Fan|Grid|List|Stage Manager|Hot corners|Show all windows|Desktop icons|Icon size|Window previews on hover|Native only apps|Swift|Spotlight",
         "displays":"Monitor|Brightness|Refresh rate|Resolution|Rotation|Scale|Night Shift|Screen arrangement",
-        "wallpaper":"Desktop background|Background|Choose a picture|Collections",
+        "wallpaper":"Desktop background|Background|Choose a picture|Collections|Solid colors|Custom wallpaper color",
         "screenshots":"Screen capture|Timer|Saved pictures|Save to|Floating thumbnail|Keyboard shortcuts|Clipboard",
         "notifications":"Focus|Do Not Disturb|Notification Center|Message buttons|Banner position",
         "sound":"Volume|Mute|Audio|Speaker|Headset|Microphone input|Output device|Alert sounds|Sound effects|Feedback",

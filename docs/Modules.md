@@ -42,4 +42,4 @@ From the lowest to the highest. A module loads only from its own layer or a lowe
 
 * `pacific-access`, `user_accounts.py`, `app_management.py`, `dns_shield.py` and `ufw_model.py` are also installed next to `start.py`. Administrator rights are bound to these paths, so they load nothing else of Pacific at the top (checked).
 * The sealed photo engine sees its files side by side, without the folders.
-* The package links the old flat module names to the new places. A session from before 0.4.0-75 needs them until the next sign-in. The loop in PKGBUILD can go once nobody updates from an older release.
+* The package links the old flat module names to the new places. A session from before 0.4.0-76 needs them until the next sign-in. The loop in PKGBUILD can go once nobody updates from an older release.

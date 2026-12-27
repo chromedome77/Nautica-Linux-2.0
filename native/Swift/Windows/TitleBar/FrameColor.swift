@@ -1,7 +1,11 @@
 import PacificNativeKit
 
-private var barTint=false
-func chooseBarTint(_ color:Int) {barTint=true;pick(color);popup("frameColor")}
+private enum ColorTarget:String {
+    case frame="Frame Color",bar="Menu Bar Tint",wallpaper="Wallpaper Color"
+}
+private var target=ColorTarget.frame
+func chooseBarTint(_ color:Int) {target = .bar;pick(color);popup("frameColor")}
+func chooseWallpaperColor(_ color:Int) {target = .wallpaper;pick(color);popup("frameColor")}
 private var rgb=0,hex="",selected=true,ramp=SaturationRamp(0),saturation=0
 private let swatches=[0xf55555,0xff923a,0xffce40,0x54c76a,0x21b5b0,0x3699f5,0x575ad8,0xaf63ea,0xe556a4,0x737880,0x22252b,0xffffff]
 
@@ -16,7 +20,7 @@ private func pick(_ color:Int,level:Int?=nil) {
 func frameColorWell(_ cell:Box,_ custom:Bool) {
     let box=Box(cell.cx-12,cell.cy-12,24,24)
     let over=button(cell){
-        barTint=false;pick(framePalette?.material(dark:dark).tint.rgb ?? colors.bar.rgb)
+        target = .frame;pick(framePalette?.material(dark:dark).tint.rgb ?? colors.bar.rgb)
         popup("frameColor")
     }
     if custom || over {gpu.outline(box.inset(-3),15,custom ? tint:muted)}
@@ -29,13 +33,18 @@ func frameColorWell(_ cell:Box,_ custom:Bool) {
 }
 
 private func applyColor() {
-    guard hex.count==6,let theme=TitleBarTheme.resolve("GrayAcrylic",acrylicColor:"#"+hex),let color=theme.customTint else {return}
-    if barTint {
+    guard hex.count==6,let value=Int(hex,radix:16) else {return}
+    switch target {
+    case .wallpaper:
+        choosePaper(SolidWallpaper(rgb:value).id)
+        scroll=0
+    case .bar:
         prefs["bar.color"]=hex;barBackground=true
         if BarStyle().strength==0 {prefs["bar.strength"]="65"}
-        overlay="";return
+    case .frame:
+        guard let theme=TitleBarTheme.resolve("GrayAcrylic",acrylicColor:"#"+hex),let color=theme.customTint else {return}
+        selectFrameColor(color)
     }
-    selectFrameColor(color)
     overlay=""
 }
 
@@ -71,14 +80,18 @@ func frameColorPicker() {
     button(full){overlay=""}
     gpu.rect(full,0,0,0.20)
     sheet(b);button(b){}
-    gpu.text(barTint ? "Menu Bar Tint":"Frame Color",b.x+20,b.y+24,16,ink,face:.bold)
+    gpu.text(target.rawValue,b.x+20,b.y+24,16,ink,face:.bold)
     let sample=b.child(20,48,b.w-40,44)
     let fg=MenuColors.luminance(rgb)>0.179 ? 0:0xffffff
     gpu.rect(sample,rgb,9)
     gpu.outline(sample,9,ink,0.16)
-    for n in 0..<3 {gpu.rect(sample.child(13+n*16,17,10,10),fg,5,0.82)}
-    gpu.text(barTint ? "Menu bar preview":"Window preview",sample.x+70,sample.cy,13,fg,face:.semibold)
-    symbol("search",sample.right-22,sample.cy,16,fg)
+    if target == .wallpaper {
+        gpu.text("Desktop \(activeDesktop)",sample.cx,sample.cy,13,fg,center:true,face:.semibold)
+    } else {
+        for n in 0..<3 {gpu.rect(sample.child(13+n*16,17,10,10),fg,5,0.82)}
+        gpu.text(target == .bar ? "Menu bar preview":"Window preview",sample.x+70,sample.cy,13,fg,face:.semibold)
+        symbol("search",sample.right-22,sample.cy,16,fg)
+    }
     for (i,color) in swatches.enumerated() {
         let cell=b.child(20+i*29,102,23,23)
         gpu.rect(cell,color,12);gpu.outline(cell,12,ink,0.16)
