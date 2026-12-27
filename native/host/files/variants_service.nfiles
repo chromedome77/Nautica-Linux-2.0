@@ -213,6 +213,13 @@ def erase(above, name):
     os.rmdir(name, dir_fd=above)
 
 
+def unchanged(expected, current):
+    if (not os.path.samestat(expected, current) or expected.st_size != current.st_size or
+            expected.st_mtime_ns != current.st_mtime_ns or expected.st_ctime_ns != current.st_ctime_ns or
+            expected.st_mode != current.st_mode or expected.st_nlink != current.st_nlink):
+        raise Problem(CHANGED)
+
+
 class Tree:
     """What belongs to one chosen item. Hidden files, links and special files stay behind and are counted."""
     def __init__(self, above, name, room):
@@ -229,7 +236,7 @@ class Tree:
         if stat.S_ISDIR(info.st_mode):
             if len(parts) > 32:
                 raise Problem(DEEP)
-            self.rows.append((parts, True))
+            self.rows.append((parts, info))
             self.depth = max(self.depth, len(parts))
             fd = os.open(parts[-1], FOLDER, dir_fd=above)
             try:
@@ -238,7 +245,7 @@ class Tree:
             finally:
                 os.close(fd)
         elif plain(info):
-            self.rows.append((parts, False))
+            self.rows.append((parts, info))
             self.bytes += info.st_size
         elif first:
             raise Problem("It is a link or a special file, which Native doesn’t copy.")
@@ -298,52 +305,108 @@ class Copy:
         above = self.source.open(place)
         # The copy has a hidden name until it is complete, so that nothing half done is ever seen.
         hidden = ".copy-"+secrets.token_hex(8)
+        staged = None
+        def owns_stage():
+            if staged is None:
+                return False
+            try:
+                return os.path.samestat(staged, os.stat(hidden, dir_fd=target, follow_symlinks=False))
+            except FileNotFoundError:
+                return False
         try:
-            for parts, folder in tree.rows:
+            for parts, expected in tree.rows:
                 if self.stopped.is_set():
                     return
                 into = holder(target, (hidden, *parts[1:]))
                 try:
                     last = parts[-1] if parts[1:] else hidden
-                    if folder:
+                    if stat.S_ISDIR(expected.st_mode):
                         os.mkdir(last, self.target.folder_mode, dir_fd=into)
+                        if len(parts) == 1:
+                            staged = os.stat(last, dir_fd=into, follow_symlinks=False)
                     else:
-                        self.contents(above, parts, into, last)
+                        out = os.open(last, NEW, self.target.file_mode, dir_fd=into)
+                        try:
+                            if len(parts) == 1:
+                                staged = os.fstat(out)
+                            self.contents(above, parts, expected, out)
+                        finally:
+                            os.close(out)
                 finally:
                     os.close(into)
-            if self.stopped.is_set():
-                return
+            # Check previously read siblings too. Flush children before their parents.
+            for parts, expected in reversed(tree.rows):
+                if self.stopped.is_set():
+                    return
+                fd = holder(above, parts)
+                try:
+                    unchanged(expected, os.stat(parts[-1], dir_fd=fd, follow_symlinks=False))
+                finally:
+                    os.close(fd)
+                if stat.S_ISDIR(expected.st_mode):
+                    fd = holder(target, (hidden, *parts[1:], ""))
+                    try:
+                        os.fsync(fd)
+                    finally:
+                        os.close(fd)
+            for location, path, opened in ((self.source, place, above), (self.target, self.folder, target)):
+                fd = location.open(path)
+                try:
+                    if not os.path.samestat(os.fstat(fd), os.fstat(opened)):
+                        raise Problem(CHANGED)
+                finally:
+                    os.close(fd)
             count, new = 1, name
-            while True:
+            while not self.stopped.is_set():
+                if not owns_stage():
+                    raise Problem(CHANGED)
                 try:
                     rename(target, hidden, new)
-                    break
                 except FileExistsError:
                     count += 1
-                    new = numbered(name, count, tree.rows[0][1])
-            self.made.append(new)
-            self.changed()
+                    new = numbered(name, count, stat.S_ISDIR(tree.rows[0][1].st_mode))
+                    continue
+                staged = None
+                self.made.append(new)
+                try:
+                    os.fsync(target)
+                except OSError as error:
+                    raise Problem("The copy is visible, but the disk could not confirm the final rename. Keep the original.") from error
+                self.changed()
+                break
         finally:
             os.close(above)
-            erase(target, hidden)       # nothing is there any more when it went well
+            if owns_stage():
+                erase(target, hidden)
 
-    def contents(self, above, parts, into, name):
+    def contents(self, above, parts, expected, out):
         fd = holder(above, parts)
         try:
             source, info = regular(parts[-1], fd)
         finally:
             os.close(fd)
         try:
-            out = os.open(name, NEW, self.target.file_mode, dir_fd=into)
-            try:
-                while not self.stopped.is_set() and (data := os.read(source, PIECE)):
-                    self.done += len(data)
-                    while data:
-                        data = data[os.write(out, data):]
-                    self.changed()
-                os.utime(out, ns=(info.st_atime_ns, info.st_mtime_ns))
-            finally:
-                os.close(out)
+            unchanged(expected, info)
+            remaining = info.st_size
+            while remaining and not self.stopped.is_set():
+                data = os.read(source, min(PIECE, remaining))
+                if not data:
+                    raise Problem(CHANGED)
+                remaining -= len(data)
+                while data:
+                    sent = os.write(out, data)
+                    if not sent:
+                        raise Problem(FAILED)
+                    self.done += sent
+                    data = data[sent:]
+                self.changed()
+            if self.stopped.is_set():
+                return
+            unchanged(expected, os.fstat(source))
+            os.utime(out, ns=(info.st_atime_ns, info.st_mtime_ns))
+            os.fsync(out)
+            if os.fstat(out).st_size != info.st_size:
+                raise Problem(FAILED)
         finally:
             os.close(source)
 

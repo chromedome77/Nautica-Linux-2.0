@@ -39,6 +39,9 @@ public func terminalFilePaths(_ paths:[String],imageRoot:String?=nil)->String? {
 }
 
 public enum FileProblem:String,Error,Equatable {
+    case changed="An item changed during the transfer. Check it and try again."
+    case sync="The copy is visible, but the disk could not confirm the final rename. Keep the original."
+    case recovery="The original is in the Trash. Its previous name could not be restored."
     case missing="The item is no longer there."
     case taken="Another item with this name is there now."
     case inside="A folder can’t go inside itself."
@@ -48,10 +51,26 @@ public enum FileProblem:String,Error,Equatable {
     case refused="Native can’t change this place."
     case failed="The file system reported a problem."
 }
+/// Exclude access time. Reading a file can change it.
+public struct FileRevision:Equatable {
+    private let device:dev_t,inode:ino_t,mode:mode_t,links:nlink_t
+    fileprivate let bytes:Int,modified:Int,modifiedNS:Int,changed:Int,changedNS:Int
+    fileprivate var folder:Bool {mode & S_IFMT == S_IFDIR}
+    fileprivate var plain:Bool {mode & S_IFMT == S_IFREG && links==1}
+    fileprivate init(_ st:stat) {
+        device=st.st_dev;inode=st.st_ino;mode=st.st_mode;links=st.st_nlink;bytes=st.st_size
+        modified=st.st_mtim.tv_sec;modifiedNS=st.st_mtim.tv_nsec
+        changed=st.st_ctim.tv_sec;changedNS=st.st_ctim.tv_nsec
+    }
+    fileprivate static func at(_ fd:Int32,_ name:String)->Self? {
+        var st=stat()
+        return fstatat(fd,name,&st,AT_SYMLINK_NOFOLLOW)==0 ? Self(st):nil
+    }
+    fileprivate func sameItem(_ other:Self?)->Bool {device==other?.device && inode==other?.inode}
+}
 public struct FileSurvey:Equatable {
     /// The bytes of all files, how many items there are, and how many folders lie inside each other below the item.
     public var bytes=0,items=1,depth=0
-    var plain=true
 }
 
 /// What the list hides, such as names with a dot in front, still belongs to its folder. Everything here therefore
@@ -73,14 +92,15 @@ extension NativeVolume {
         guard let stream=fdopendir(own) else {close(own);return nil}
         defer {closedir(stream)}
         var names=[String]()
-        while let record=readdir(stream) {
+        while true {
+            errno=0
+            guard let record=readdir(stream) else {return errno==0 ? names.sorted():nil}
             let name=withUnsafePointer(to:&record.pointee.d_name) {
                 $0.withMemoryRebound(to:CChar.self,capacity:256){String(validatingCString:$0)}
             }
             guard let name=name else {return nil}
             if name != "." && name != ".." {names.append(name)}
         }
-        return names.sorted()
     }
     /// The staging folder is only a copy source. Keep it out of browsing, saving and moving.
     func sourceFolder(_ path:String)->Int32 {
@@ -89,6 +109,14 @@ extension NativeVolume {
             return openat(root,"Clipboard",Self.flags)
         }
         return directory(parent)
+    }
+    public func revision(_ path:String)->FileRevision? {
+        guard Self.valid(Self.name(path)) else {return nil}
+        if Self.roots.contains(path) {return FileRevision.at(root,path)}
+        let fd=sourceFolder(path)
+        guard fd>=0 else {return nil}
+        defer {close(fd)}
+        return FileRevision.at(fd,Self.name(path))
     }
     public func exists(_ path:String)->Bool {
         let fd=sourceFolder(path)
@@ -124,7 +152,7 @@ extension NativeVolume {
                 defer {close(next)}
                 guard let names=Self.entries(next) else {return false}
                 return names.allSatisfy{look(next,$0,depth+1)}
-            default:found.plain=false
+            default:break
             }
             return true
         }
@@ -166,6 +194,23 @@ extension NativeVolume {
             number+=1
         }
     }
+    /// Do not change Finder metadata or history until we know which moves survived.
+    public func replacing(_ path:String,expected:FileRevision,kept:(String)->Void,
+                          install:() throws(FileProblem)->Void) throws(FileProblem) {
+        let name=Self.name(path)
+        guard Self.valid(name),path.contains("/"),!path.hasPrefix("Trash/") else {throw .refused}
+        let backup=unused(name,in:"Trash",directory:expected.folder)
+        guard revision(path)==expected else {throw .changed}
+        guard move(path,to:"Trash",name:backup) else {throw .refused}
+        let saved="Trash/"+backup
+        do {try install()} catch {
+            guard move(saved,to:Self.parent(path),name:name) else {
+                kept(saved);throw .recovery
+            }
+            throw error
+        }
+        kept(saved)
+    }
     /// Deletes for good. Only what lies in the Trash can be deleted, never the Trash itself.
     public func erase(_ path:String)->Bool {
         guard path.hasPrefix("Trash/") else {return false}
@@ -204,43 +249,42 @@ extension NativeVolume {
 /// The copy has a hidden name until it is complete. If it fails or is stopped, nothing half done stays.
 public final class FileCopy {
     public private(set) var done=0
-    public let total:Int
+    public private(set) var total=0
     private let volume:NativeVolume,source:Int32,target:Int32,temporary=".copy-"+String(UInt64.random(in:1...UInt64.max))
-    private struct Work {let path:[String],folder:Bool}
-    private var work=[Work](),index=0,input:Int32 = -1,output:Int32 = -1,buffer=[UInt8](repeating:0,count:1<<20)
-    private var finished=false
+    private let first:String,path:String,folder:String
+    private struct Work {let path:[String],revision:FileRevision}
+    private var work=[Work](),index=0,checked=0,input:Int32 = -1,output:Int32 = -1,buffer=[UInt8](repeating:0,count:1<<20)
+    private var finished=false,remaining=0,staged:FileRevision?
     public init(_ volume:NativeVolume,_ path:String,into folder:String) throws(FileProblem) {
-        if let problem=volume.obstacle(path,into:folder) {throw problem}
+        guard folder != path,!folder.hasPrefix(path+"/") else {throw .inside}
         guard folder.split(separator:"/").first != "Trash" else {throw .refused}
-        guard let size=volume.survey(path) else {throw .missing}
-        guard size.plain else {throw .unsupported}
-        guard size.bytes<volume.free else {throw .space}
-        self.volume=volume;total=size.bytes
-        let from=volume.sourceFolder(path),to=volume.directory(folder)
-        source=from;target=to
-        guard from>=0,to>=0 else {throw .failed}
+        self.volume=volume;self.path=path;self.folder=folder
         first=NativeVolume.name(path)
-        // The whole list first: a copy that lands inside what is being copied would never end.
-        guard collect(from,first,[]) else {throw .failed}
+        source=volume.sourceFolder(path);target=volume.directory(folder)
+        guard source>=0,NativeVolume.valid(first) else {throw .missing}
+        guard target>=0 else {throw .refused}
+        try collect(source,first,[])
+        guard total<volume.free else {throw .space}
     }
-    private let first:String
     deinit {
         discard()
         if source>=0 {close(source)}
         if target>=0 {close(target)}
     }
-    private func collect(_ fd:Int32,_ name:String,_ path:[String])->Bool {
-        switch NativeVolume.sort(fd,name) {
-        case .file:work.append(Work(path:path,folder:false));return true
-        case .folder:
-            work.append(Work(path:path,folder:true))
+    private func collect(_ fd:Int32,_ name:String,_ parts:[String]) throws(FileProblem) {
+        guard let entry=FileRevision.at(fd,name) else {throw .missing}
+        work.append(Work(path:parts,revision:entry))
+        if entry.plain {
+            guard entry.bytes<=Int.max-total else {throw .space}
+            total+=entry.bytes
+        } else if entry.folder {
+            guard NativeVolume.depth(folder)+1+parts.count<=NativeVolume.levels else {throw .deep}
             let next=openat(fd,name,NativeVolume.flags)
-            guard next>=0 else {return false}
+            guard next>=0 else {throw .missing}
             defer {close(next)}
-            guard let names=NativeVolume.entries(next) else {return false}
-            return names.allSatisfy{collect(next,$0,path+[$0])}
-        default:return false
-        }
+            guard let names=NativeVolume.entries(next) else {throw .failed}
+            for child in names {try collect(next,child,parts+[child])}
+        } else {throw .unsupported}
     }
     /// The folder that holds an item of the tree. The names can be hidden ones, so directory() doesn't do.
     private func holder(_ base:Int32,_ top:String,_ path:[String])->(Int32,String)? {
@@ -260,53 +304,94 @@ public final class FileCopy {
         if output>=0 {close(output)}
         input = -1;output = -1
     }
-    /// One small step: a folder, or up to a megabyte. Gives true when everything is copied.
+    private func check(_ item:Work) throws(FileProblem) {
+        guard let (fd,name)=holder(source,first,item.path) else {throw .changed}
+        defer {close(fd)}
+        guard FileRevision.at(fd,name)==item.revision else {throw .changed}
+    }
+    private var writeProblem:FileProblem {errno==ENOSPC || errno==EDQUOT ? .space:.failed}
+    /// Run on a worker. A step handles one entry or up to a megabyte, including delayed write errors.
     public func step() throws(FileProblem)->Bool {
+        guard !finished else {throw .failed}
         if output>=0 {
-            let n=buffer.withUnsafeMutableBytes{Glibc.read(input,$0.baseAddress,$0.count)}
+            let n=buffer.withUnsafeMutableBytes{Glibc.read(input,$0.baseAddress,min(remaining,$0.count))}
             guard n>=0 else {throw .failed}
             if n>0 {
                 var at=0
                 while at<n {
                     let sent=buffer.withUnsafeBytes{Glibc.write(output,$0.baseAddress!+at,n-at)}
-                    guard sent>0 else {throw errno==ENOSPC || errno==EDQUOT ? .space:.failed}
+                    guard sent>0 else {throw writeProblem}
                     at+=sent
                 }
-                done+=n;return false
+                remaining-=n;done+=n;return false
             }
             var meta=stat()
-            guard fstat(input,&meta)==0 else {throw .failed}
+            guard remaining==0,fstat(input,&meta)==0,FileRevision(meta)==work[index].revision else {throw .changed}
             var stamps=[meta.st_atim,meta.st_mtim]
             _=futimens(output,&stamps)
+            guard fsync(output)==0 else {throw writeProblem}
+            guard fstat(output,&meta)==0,meta.st_size==work[index].revision.bytes,meta.st_nlink==1 else {throw .failed}
+            if index==0 {staged=FileRevision(meta)}
+            let fd=output;output = -1
+            guard close(fd)==0 else {throw writeProblem}
             closeFiles();index+=1;return false
         }
-        guard index<work.count else {return true}
+        if index==work.count {
+            // A sibling can change while another file is being copied. Check the root last.
+            if checked<work.count {
+                let item=work[work.count-1-checked]
+                try check(item)
+                if item.revision.folder {
+                    guard let (fd,name)=holder(target,temporary,item.path) else {throw .failed}
+                    defer {close(fd)}
+                    let dir=openat(fd,name,NativeVolume.flags)
+                    guard dir>=0 else {throw .failed}
+                    defer {close(dir)}
+                    guard fsync(dir)==0 else {throw writeProblem}
+                }
+                checked+=1
+            }
+            return checked==work.count
+        }
         let item=work[index]
         guard let (from,name)=holder(source,first,item.path) else {throw .missing}
         defer {close(from)}
         guard let (to,next)=holder(target,temporary,item.path) else {throw .failed}
         defer {close(to)}
-        if item.folder {
-            guard mkdirat(to,next,0o700)==0 else {throw .failed}
+        if item.revision.folder {
+            guard FileRevision.at(from,name)==item.revision else {throw .changed}
+            guard mkdirat(to,next,0o700)==0 else {throw writeProblem}
+            if index==0 {staged=FileRevision.at(to,next)}
             index+=1;return false
         }
         input=openat(from,name,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK)
         var meta=stat()
-        guard input>=0,fstat(input,&meta)==0,meta.st_mode & S_IFMT == S_IFREG,meta.st_nlink==1 else {throw .missing}
+        guard input>=0,fstat(input,&meta)==0,FileRevision(meta)==item.revision else {throw .changed}
+        remaining=meta.st_size
         output=openat(to,next,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0o600)
-        guard output>=0 else {throw .failed}
+        guard output>=0 else {throw writeProblem}
+        if index==0 {
+            guard fstat(output,&meta)==0 else {throw .failed}
+            staged=FileRevision(meta)
+        }
         return false
     }
-    /// Gives the complete copy its name. A name that is in use is never overwritten.
+    /// A sync failure after rename is a committed item for history. Never roll back over it.
+    public private(set) var synced=false
     public func finish(as name:String) throws(FileProblem) {
-        guard index==work.count,output<0,NativeVolume.valid(name) else {throw .failed}
+        guard !finished,checked==work.count,done==total,NativeVolume.valid(name) else {throw .failed}
+        var dest=stat()
+        guard volume.revision(path)==work[0].revision,fstat(target,&dest)==0,
+              FileRevision(dest).sameItem(volume.revision(folder)),
+              let staged,let current=FileRevision.at(target,temporary),
+              staged.folder ? staged.sameItem(current):staged==current else {throw .changed}
         let ok=temporary.withCString{a in name.withCString{b in renameNoReplace(target,a,target,b,1)==0}}
         guard ok else {throw errno==EEXIST ? .taken:.failed}
-        finished=true;_=fsync(target)
+        finished=true;synced=fsync(target)==0
     }
     public func discard() {
         closeFiles()
-        if !finished && target>=0 {_=NativeVolume.remove(target,temporary)}
+        if !finished,let staged,staged.sameItem(FileRevision.at(target,temporary)) {_=NativeVolume.remove(target,temporary)}
         finished=true
     }
 }

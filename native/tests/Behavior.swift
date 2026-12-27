@@ -919,7 +919,7 @@ func bytes(_ path:String)->[UInt8]? {
         let job=try FileCopy(storage,path,into:folder)
         while try !job.step() {}
         precondition(job.done==job.total)
-        try job.finish(as:name);return nil
+        try job.finish(as:name);precondition(job.synced);return nil
     } catch {return error}
 }
 func raw(_ folder:String)->[String] {
@@ -961,6 +961,82 @@ do {
     precondition(raw("Desktop").contains{$0.hasPrefix(".copy-")});job.discard()
     precondition(!raw("Desktop").contains{$0.hasPrefix(".copy-")},"Nothing half done stays")
 }
+do {
+    let source="Downloads/Large",target="Desktop/Result"
+    func rejected(_ operation:() throws(FileProblem)->Void,_ reason:FileProblem = .changed) {
+        do {try operation();preconditionFailure("Unexpected success")}
+        catch {precondition(error==reason,error.rawValue)}
+    }
+    for test in ["truncate","grow","rewrite","replace","late","discard"] {
+        write(source,shot)
+        let copy=try FileCopy(storage,source,into:"Desktop")
+        while copy.done==0 {_=try copy.step()}
+        switch test {
+        case "truncate":write(source,[])
+        case "grow":write(source,shot+[1])
+        case "rewrite":
+            write(source,shot.reversed())
+            var old=[timespec(tv_sec:1,tv_nsec:0),timespec(tv_sec:1,tv_nsec:0)]
+            precondition(utimensat(AT_FDCWD,root+"/"+source,&old,0)==0)
+        case "replace":
+            write("Downloads/Another",shot)
+            precondition(Glibc.rename(root+"/Downloads/Another",root+"/"+source)==0)
+        case "late":
+            while try !copy.step() {}
+            write(source,[1])
+        default:copy.discard()
+        }
+        rejected({ () throws(FileProblem) in
+            while try !copy.step() {}
+            try copy.finish(as:"Result")
+        },test=="discard" ? .failed:.changed)
+        copy.discard()
+        precondition(copy.done<=copy.total && !storage.exists(target) && !raw("Desktop").contains{$0.hasPrefix(".copy-")})
+    }
+    let altered=try FileCopy(storage,source,into:"Desktop")
+    while try !altered.step() {}
+    write("Desktop/"+raw("Desktop").first{$0.hasPrefix(".copy-")}!,[99,98,97])
+    rejected { () throws(FileProblem) in try altered.finish(as:"Result") }
+    altered.discard()
+    let nested=try FileCopy(storage,"Documents/Trip",into:"Desktop")
+    while nested.done<1<<20 {_=try nested.step()}
+    write("Documents/Trip/.hidden",[9,8])
+    rejected { () throws(FileProblem) in while try !nested.step() {} }
+    nested.discard()
+    write("Documents/Trip/.hidden",[1])
+    write(source,shot)
+    let stopped=FilePreparation(storage,source,into:"Desktop")
+    stopped.cancel()
+    let worker=FilePreparation(storage,source,into:"Desktop")
+    var prepared:FileCopy?
+    for _ in 0..<5000 {
+        if let copy=try worker.take() {prepared=copy;break}
+        usleep(1000)
+    }
+    let abandoned=try stopped.take()
+    precondition(abandoned==nil && worker.progress==shot.count && prepared != nil)
+    try prepared!.finish(as:"Result")
+    precondition(bytes(target)==shot && !raw("Desktop").contains{$0.hasPrefix(".copy-")})
+    let expected=storage.revision(target)!
+    var saved:String?
+    rejected({ () throws(FileProblem) in
+        try storage.replacing(target,expected:expected,kept:{saved=$0},install:{ () throws(FileProblem) in throw .space })
+    },.space)
+    precondition(bytes(target)==shot && saved==nil && storage.trashCount==0)
+    rejected { () throws(FileProblem) in
+        write(target,[12])
+        try storage.replacing(target,expected:expected,kept:{saved=$0},install:{preconditionFailure()})
+    }
+    precondition(bytes(target)==[12] && saved==nil && storage.trashCount==0)
+    rejected({ () throws(FileProblem) in
+        try storage.replacing(target,expected:storage.revision(target)!,kept:{saved=$0},install:{ () throws(FileProblem) in
+            write(target,[13]);throw .taken
+        })
+    },.recovery)
+    precondition(bytes(target)==[13] && bytes(saved!)==[12] && storage.erase(saved!))
+    precondition(unlink(root+"/"+target)==0 && unlink(root+"/"+source)==0)
+}
+print("Copy revision checks, cancellation, delayed publication and replacement rollback passed.")
 func next(_ name:String,_ there:Set<String>,copy:Bool=false,directory:Bool=false)->String {NativeVolume.unused(name,copy:copy,directory:directory){there.contains($0)}}
 precondition(next("a.txt",[])=="a.txt" && next("a.txt",["a.txt"])=="a 2.txt" && next("a 2.txt",["a 2.txt"])=="a 3.txt")
 precondition(next("a.txt",["a.txt"],copy:true)=="a copy.txt" && next("a.txt",["a.txt","a copy.txt"],copy:true)=="a copy 2.txt")

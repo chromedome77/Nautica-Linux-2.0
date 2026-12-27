@@ -29,7 +29,7 @@ def check(desk, mode):
 
     click(39, 227)
     key("super+shift+o", "super+r")
-    if mode != "undo":
+    if mode not in ("undo", "changed", "move-changed"):
         click(462, 210, 2)
         time.sleep(.35)
         assert json.loads((desk.run/"pacific-pilot/navigation").read_bytes())["app"] == "textedit"
@@ -38,6 +38,9 @@ def check(desk, mode):
     key("super+r", "ctrl+a", "super+c")
     click(201, 311)
     key("super+alt+v" if mode.startswith("move") else "super+v")
+    if mode in ("changed", "move-changed"):
+        old[0] = "saved elsewhere while the question was open"
+        (docs/names[0]).write_text(old[0])
     if mode == "each":
         click(612, 498)
         click(610, 483)
@@ -48,6 +51,7 @@ def check(desk, mode):
         click(606, 464 if mode == "keep" else 497)
     time.sleep(.75)
     desk("look", path=str(out/(mode+".png")), cursor=False)
+    assert not list(docs.glob(".copy-*"))
     assert contents(src) == new
     if mode == "undo":
         assert contents(docs) == new
@@ -70,7 +74,7 @@ def check(desk, mode):
 
 out = Path(sys.argv[3]).resolve()
 out.mkdir(parents=True, exist_ok=True)
-for mode in ("dark", "light", "move-dark", "move-light", "each", "stop", "keep", "undo"):
+for mode in ("changed", "move-changed", "dark", "light", "move-dark", "move-light", "each", "stop", "keep", "undo"):
     with NativeSandbox(Path(sys.argv[2]).resolve(), width=1160, height=760, dark=not mode.endswith("light"),
                        settings={"aiNoWeekly": 1, "reduceMotion": 1, "logoStill": 1}) as desk:
         check(desk, mode)

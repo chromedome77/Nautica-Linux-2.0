@@ -22,6 +22,8 @@ Open Applications from the Dock. Ctrl+Space opens Search, and the command key al
 
 **Spotlight** opens with Command+Space or Ctrl+Space. Click a category or press Command+1 for Applications, Command+2 for Files, Command+3 for Actions or Command+4 for Clipboard. Use Left and Right to change category and Up and Down to choose a result. Return on a clipboard entry copies it again. Backspace on an empty category returns to All. Files searches the local index, and clipboard history stays out of All.
 
+**Finder copies** stay hidden while data is written and checked. Finder stops if it detects a changed source or destination, a short read or a failed write. A batch keeps earlier completed items. Replace checks the selected destination again and tries to restore it if the new item cannot take its name. If another file claimed the name, find the original in Trash. If the disk cannot confirm a final rename, keep the source. These checks do not freeze files other programs are editing.
+
 **Pictures** has three editing icons. Select a picture, then choose Adjust, Crop or Rotate Left. Each opens an editable copy in Preview under Pictures, keeping the wallpaper source intact. Right-click a picture to see the names. Rotate starts an undoable edit. Choose Save in Preview to keep changes.
 
 **Bluetooth** starts a 30-second scan when you open the pane with a powered adapter. Put accessories into pairing mode. Look under Nearby Devices and use Pair. My Devices shows saved connections, connection status and battery percentage when reported. Stop ends this desktop’s discovery session. Scan Again starts a new one. Leaving Bluetooth releases the scan. Control Center checks status without starting discovery.

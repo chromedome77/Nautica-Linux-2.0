@@ -279,6 +279,83 @@ class Variants(TestCase):
         self.assertIn(v.SPACE, answer["job"][0][4])
         self.assertEqual([p.name for p in (self.home/"Documents").iterdir()], ["Letter.txt"])
 
+    def test_changed_input_never_publishes_a_short_or_mixed_copy(self):
+        for action in ("truncate", "grow", "edit", "replace", "sibling", "destination"):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as location:
+                root = Path(location)
+                folder = root/"Documents/Box"
+                target = root/"Desktop"
+                folder.mkdir(parents=True)
+                target.mkdir()
+                source = folder/"Big.txt"
+                source.write_bytes(b"x"*(3*v.PIECE))
+                place = v.Place(root, v.OWN, (0o600, 0o700))
+
+                def mutate():
+                    if not job.running or job.done != v.PIECE:
+                        return
+                    if action == "truncate":
+                        source.write_bytes(b"")
+                    elif action == "grow":
+                        with source.open("ab") as f:
+                            f.write(b"extra")
+                    elif action == "edit":
+                        source.write_bytes(b"y"*(3*v.PIECE))
+                        os.utime(source, (1, 1))
+                    elif action == "replace":
+                        new = root/"elsewhere"
+                        new.write_bytes(source.read_bytes())
+                        new.replace(source)
+                    elif action == "sibling":
+                        (folder/"New.txt").touch()
+                    else:
+                        target.rename(root/"Old")
+                        target.mkdir()
+
+                job = v.Copy(place, place, "Desktop", [("Documents", "Box")], mutate)
+                job.run()
+                self.assertIn(v.CHANGED, job.note)
+                self.assertLessEqual(job.done, job.total)
+                self.assertEqual(job.made, [])
+                self.assertEqual(list(target.iterdir()), [])
+                if (root/"Old").exists():
+                    self.assertEqual(list((root/"Old").iterdir()), [])
+
+    def test_writeback_failure_cleans_staging_and_preserves_prior_items(self):
+        (self.own/"Documents/One").write_bytes(b"first")
+        (self.own/"Documents/Two").write_bytes(b"second")
+        sync = os.fsync
+        def fail_second(fd):
+            if os.fstat(fd).st_size == 6:
+                raise OSError(28, "full")
+            sync(fd)
+        with mock.patch.object(v.os, "fsync", fail_second):
+            reply = self.copied("give", "last", "Desktop", "Documents", "One", "Two")
+        self.assertEqual(reply.get("made"), [["One"]])
+        self.assertIn(v.SPACE, reply["job"][0][4])
+        self.assertEqual([p.name for p in (self.home/"Desktop").iterdir()], ["One"])
+        self.assertEqual((self.home/"Desktop/One").read_bytes(), b"first")
+
+    def test_late_directory_failure_reports_the_committed_file(self):
+        sync = os.fsync
+        def fail_directory(fd):
+            if v.stat.S_ISDIR(os.fstat(fd).st_mode):
+                raise OSError(5, "I/O")
+            sync(fd)
+        with mock.patch.object(v.os, "fsync", fail_directory):
+            reply = self.copied("take", "last", "Desktop", "Documents", "Letter.txt")
+        self.assertEqual(reply.get("made"), [["Letter.txt"]])
+        self.assertIn("Keep the original", reply["job"][0][4])
+        self.assertEqual((self.own/"Desktop/Letter.txt").read_text(), "Dear all")
+
+    def test_staging_collision_does_not_erase_someone_elses_file(self):
+        collision = self.own/"Desktop/.copy-fixed"
+        collision.write_text("keep")
+        with mock.patch.object(v.secrets, "token_hex", return_value="fixed"):
+            answer = self.copied("take", "last", "Desktop", "Documents", "Letter.txt")
+        self.assertNotIn("made", answer)
+        self.assertEqual(collision.read_text(), "keep")
+
     def test_damaged_requests_change_nothing(self):
         for packet in (b"", b"\xff", b"list", b"delete\tDocuments/Letter.txt", b"give\tlast\tDocuments", b"take\tnow\tDocuments\tDocuments\tLetter.txt"):
             self.assertIn("state", self.rows(self.c.handle(packet, lambda: False)))

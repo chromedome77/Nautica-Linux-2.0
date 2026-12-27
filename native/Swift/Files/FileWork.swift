@@ -82,6 +82,10 @@ var working:Bool {
 /// The one way for a file to another place. What belongs to it, such as its tags, goes along.
 private func relocate(_ path:String,_ folder:String,_ name:String)->Bool {
     guard volume.move(path,to:folder,name:name) else {return false}
+    didRelocate(path,folder,name)
+    return true
+}
+private func didRelocate(_ path:String,_ folder:String,_ name:String) {
     let next=folder+"/"+name
     FolderTags.move(&itemTags,from:path,to:next)
     FolderTags.move(&folderSymbols,from:path,to:next)
@@ -97,7 +101,6 @@ private func relocate(_ path:String,_ folder:String,_ name:String)->Bool {
         let origin=trashOrigins.removeValue(forKey:NativeVolume.name(path))
         if to {trashOrigins[name]=origin}
     } else if to {trashOrigins[name]=path}
-    return true
 }
 /// Gives the place in the Trash.
 private func discard(_ path:String)->String? {
@@ -233,7 +236,7 @@ func pasteFiles(_ place:String,move:Bool=false) {
 func duplicateFiles(_ paths:[String]) {
     let paths=paths.filter{!inTrash($0)}
     guard !paths.isEmpty,!working else {return}
-    fileJob=FileJob("Duplicating "+quoted(paths),"Duplicate of "+quoted(paths),paths.map{FileJob.Item(path:$0,folder:NativeVolume.parent($0),move:false,replace:false)})
+    fileJob=FileJob("Duplicating "+quoted(paths),"Duplicate of "+quoted(paths),paths.map{FileJob.Item(path:$0,folder:NativeVolume.parent($0),move:false,replacing:nil)})
     stepFiles()
 }
 func transfer(_ list:[String],to folder:String,move:Bool,done:@escaping ()->Void={}) {
@@ -246,18 +249,21 @@ func transfer(_ list:[String],to folder:String,move:Bool,done:@escaping ()->Void
     for path in paths {
         if let problem=volume.obstacle(path,into:folder) {complain("“"+NativeVolume.name(path)+"”: "+problem.rawValue);return}
     }
-    let taken=paths.filter{NativeVolume.parent($0) != folder && volume.exists(folder+"/"+NativeVolume.name($0))}
+    var conflicts=[String:FileRevision]()
+    for path in paths where NativeVolume.parent(path) != folder {
+        conflicts[path]=volume.revision(folder+"/"+NativeVolume.name(path))
+    }
     var items=[FileJob.Item]()
     // All questions come first. Nothing is touched before the last one is answered.
     func settle(_ index:Int,_ all:Bool?) {
         for i in index..<paths.count {
             let path=paths[i],name=NativeVolume.name(path),there=folder+"/"+name
-            func add(_ replace:Bool) {items.append(FileJob.Item(path:path,folder:folder,move:move,replace:replace))}
-            guard taken.contains(path) else {add(false);continue}
+            func add(_ replace:Bool) {items.append(FileJob.Item(path:path,folder:folder,move:move,replacing:replace ? conflicts[path]:nil))}
+            guard conflicts[path] != nil else {add(false);continue}
             // An item inside the one that it would replace can't do that.
             let inside=path.hasPrefix(there+"/")
             if let all=all,!(all && inside) {add(all);continue}
-            let more=taken.firstIndex(of:path)!+1<taken.count
+            let more=paths[(i+1)...].contains{conflicts[$0] != nil}
             ask("An item named “"+gpu.fitted(name,190,13,face:.bold)+"” already exists in this location.",
                 inside ? "Both can be kept, and the new one gets a number.":"Do you want to replace it with the one you’re "+(move ? "moving":"copying")+"? The item that is there now goes to the Trash.",
                 inside ? ["Keep Both","Stop"]:["Keep Both","Replace","Stop"],tick:more ? "Apply to All":nil){choice,all in
@@ -267,7 +273,7 @@ func transfer(_ list:[String],to folder:String,move:Bool,done:@escaping ()->Void
             }
             return
         }
-        let targets=items.compactMap{$0.replace ? $0.target:nil}
+        let targets=items.compactMap{$0.replacing != nil ? $0.target:nil}
         guard !working,!editing(move ? paths+targets:targets) else {return}
         fileJob=FileJob((move ? "Moving ":"Copying ")+quoted(paths)+" to “"+NativeVolume.name(folder)+"”",(move ? "Move of ":"Copy of ")+quoted(paths),items,done)
         stepFiles()
@@ -276,52 +282,58 @@ func transfer(_ list:[String],to folder:String,move:Bool,done:@escaping ()->Void
 }
 final class FileJob {
     struct Item {
-        let path:String,folder:String,move:Bool,replace:Bool
+        let path:String,folder:String,move:Bool,replacing:FileRevision?
         var target:String {folder+"/"+NativeVolume.name(path)}
     }
     let words:String,name:String,began=frame_time(),total:Int
     private let done:()->Void
-    private var items:[Item],copy:FileCopy?,ready=0,parts=[FilePart](),made=[String]()
+    private var items:[Item],copy:FilePreparation?,ready=0,parts=[FilePart](),made=[String]()
     init(_ words:String,_ name:String,_ items:[Item],_ done:@escaping ()->Void={}) {
         self.words=words;self.name=name;self.items=items.reversed();self.done=done
         total=items.filter{!$0.move}.reduce(0){$0+(volume.survey($1.path)?.bytes ?? 0)}
     }
-    var progress:Int {ready+(copy?.done ?? 0)}
-    private func place(_ item:Item) throws(FileProblem)->String {
-        let name=NativeVolume.name(item.path),beside=NativeVolume.parent(item.path)==item.folder
-        // A document may have opened while a large copy was in progress.
+    var progress:Int {ready+(copy?.progress ?? 0)}
+    private func place(_ item:Item,_ prepared:FileCopy?) throws(FileProblem) {
+        let original=NativeVolume.name(item.path),beside=NativeVolume.parent(item.path)==item.folder
         if item.move && hasOpenDocument(item.path) {throw .refused}
-        if item.replace && volume.exists(item.target) {
-            guard !hasOpenDocument(item.target),let kept=discard(item.target) else {throw .refused}
-            parts.append(.move(item.target,kept));return name
+        let name=item.replacing != nil ? original:volume.unused(original,in:item.folder,copy:beside,directory:volume.isFolder(item.path))
+        let target=item.folder+"/"+name
+        func install() throws(FileProblem) {
+            if let prepared {try prepared.finish(as:name)}
+            else if !volume.move(item.path,to:item.folder,name:name) {throw volume.exists(item.path) ? .failed:.missing}
         }
-        return volume.unused(name,in:item.folder,copy:beside,directory:volume.isFolder(item.path))
-    }
-    /// Gives false when there is nothing left to do.
-    private func step() throws(FileProblem)->Bool {
-        guard let item=items.last else {return false}
+        if let expected=item.replacing {
+            guard !hasOpenDocument(target) else {throw .refused}
+            try volume.replacing(target,expected:expected,kept:{saved in
+                didRelocate(target,"Trash",NativeVolume.name(saved))
+                parts.append(.move(target,saved))
+            },install:install)
+        } else {try install()}
         if item.move {
-            let name=try place(item),target=item.folder+"/"+name
-            guard relocate(item.path,item.folder,name) else {throw volume.exists(item.path) ? .failed:.missing}
-            parts.append(.move(item.path,target));made.append(target);items.removeLast()
-        } else if let copy=copy {
-            if try copy.step() {
-                let name=try place(item)
-                try copy.finish(as:name)
-                parts.append(.made(item.folder+"/"+name,nil));made.append(item.folder+"/"+name)
-                ready+=copy.total;self.copy=nil;items.removeLast()
-            }
-        } else {
-            guard total-ready<volume.free else {throw .space}
-            copy=try FileCopy(volume,item.path,into:item.folder)
-        }
-        return true
+            didRelocate(item.path,item.folder,name)
+            parts.append(.move(item.path,target))
+        } else {parts.append(.made(target,nil))}
+        made.append(target)
+        if prepared?.synced==false {throw .sync}
     }
     /// Works for a few milliseconds of a frame.
     func work()->Bool {
         let until=frame_time()+0.008
         do throws(FileProblem) {
-            while frame_time()<until {if try !step() {end();return false}}
+            while frame_time()<until {
+                guard let item=items.last else {end();return false}
+                if item.move {try place(item,nil)}
+                else {
+                    if copy==nil {
+                        guard total-ready<volume.free else {throw .space}
+                        copy=FilePreparation(volume,item.path,into:item.folder)
+                    }
+                    guard let prepared=try copy?.take() else {return true}
+                    try place(item,prepared)
+                    ready+=prepared.total;copy=nil
+                }
+                items.removeLast()
+            }
             return true
         } catch {
             let failed=items.last.map{NativeVolume.name($0.path)} ?? ""
@@ -329,7 +341,7 @@ final class FileJob {
         }
     }
     func end(complete:Bool=true) {
-        copy?.discard();copy=nil;items=[]
+        copy?.cancel();copy=nil;items=[]
         settled(name,parts,select:made)
         if !made.isEmpty {hear(.drop)}
         if complete {done()}
