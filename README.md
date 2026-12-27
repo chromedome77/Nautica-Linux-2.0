@@ -2,6 +2,10 @@
 
 **The Nautica OS window manager and built-in Swift apps for Arch Linux.**
 
+I build Pacific windows and controls in **Swift**. When a feature needs more speed or access to a particular library, I can use **C++** or **.NET** behind that interface. **.NET is a future option.** Nautica OS runs without it.
+
+Finder and Spotlight already share a [C++ filename matcher](native/Swift/Bridge/FileNames.cpp). Swift handles Unicode comparisons and displays the results. [See the search timings for 12,000 files](#finder-and-spotlight-file-search). Pacific Browser also uses [C++ to connect its Swift tabs to Chromium](https://github.com/chromedome77/nautica-linux/blob/main/docs/PacificWeb.md).
+
 [Install the offline release](https://github.com/chromedome77/nautica-linux-setup#install-it-step-by-step) · [Build from source](docs/Native-install.md#source-installation) · [Find a module](docs/Modules.md) · [Check package versions](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json)
 
 [![The Orion Nebula open in Preview beside Finder on the light desktop, with the Dock at the bottom](docs/showcase/desktop.png)](docs/showcase/desktop.png)
@@ -97,6 +101,8 @@ The first Finder key after refresh took 17.8 ms and 13.6 ms respectively, includ
 To repeat, build each checkout with `native/build.sh "$PWD/Packages/native-build"` and `native/windowserver/build.sh`, or point `Packages/native-build` at the extracted `usr/lib/pacific-native`. From the newer Native checkout, run `PACIFIC_PILOT_VIEW=0 python3 -IB native/tests/file_search_response.py ../Desktop path/to/native evidence` separately for each build with a fresh evidence directory.
 
 ## Inside Pacific UI
+
+For local HTML, [TextEdit’s Web View](native/Swift/Apps/TextEdit/WebView.swift) uses an [offline preview](native/host/files/document_decode.nfiles) with page scripts and network access disabled. Live pages open in a separate browser.
 
 The Native session draws built-in tools with [PacificNativeKit](native/Kit/). Swift supplies the window geometry to the compositor. A host broker checks requests that need access outside the desktop. The [Hybrid project](https://github.com/chromedome77/nautica-linux) houses PacificKit and the Swift app framework.
 
