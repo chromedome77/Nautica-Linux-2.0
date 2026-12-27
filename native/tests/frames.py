@@ -245,6 +245,9 @@ def run(stack, seat, scenario=None):
         assert not ((np.asarray(mono)==(255,96,89)).all(axis=2)).any()
         custom=switch("GrayAcrylicMonochromeDark #14507F")
         assert custom.getpixel(((a+100)*scale,(b-10)*scale))==(20,80,127)
+        for shade,level in (("Light",234),("Dark",41)):
+            neutral=switch("NeutralAcrylicMonochrome"+shade)
+            assert neutral.getpixel(((a+100)*scale,(b-10)*scale))==(level,)*3
         ocean=switch("OceanAcrylicMonochromeDark")
         left,top,right,bottom=ocean.getbbox()
         x,y=(left+right)//2,(top+bottom)//2

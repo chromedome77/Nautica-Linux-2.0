@@ -43,6 +43,16 @@ def check(desk,dark):
     desk("move",x=938,y=482)
     assert shot("default-hover")!=plain
     click(938,482)
+    click(622,482)
+    wait_for(lambda d:d.get(frame+"color")=="Gray")
+    click(584,482)
+    wait_for(lambda d:frame+"color" not in d)
+    click(775 if dark else 865,418)
+    wait_for(lambda d:d.get("dark")==(not dark))
+    assert frame+"color" not in values()
+    click(865 if dark else 775,418)
+    wait_for(lambda d:d.get("dark") is dark)
+    assert values()[frame+"shade"]=="15" and frame+"color" not in values()
     click(938,617)
     wait_for(lambda d:frame+"blur" not in d)
     assert values()[frame+"shade"]=="15" and values()[frame+"transparency"]=="-7"
@@ -100,7 +110,7 @@ def check(desk,dark):
     wait_for(lambda d:"keyDelay" not in d,"input")
     logs=desk.logs()
     assert "Pacific-Native is running." in logs and "Traceback" not in logs,logs
-    print("Badge, hover exit, swatch, slider, controls, switch, Accessibility, Dock, Screenshots, Notifications, Sound, Night Shift and Keyboard passed.",flush=True)
+    print("Badge, hover exit, Neutral, Gray, mode switching, swatch, slider, controls, switch, Accessibility, Dock, Screenshots, Notifications, Sound, Night Shift and Keyboard passed.",flush=True)
 
 if __name__=="__main__":
     settings={"loginApps":"settings","dock_hide":1,"dock_size":74,"titleBarTheme":"GrayAcrylic","windowControls":"Color",

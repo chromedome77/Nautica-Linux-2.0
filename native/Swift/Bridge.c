@@ -222,7 +222,10 @@ void input_settings(int rate,int delay,int left,int natural) {
 static double next_repeat, notification_deadline, wake_deadline, pulse_deadline;
 // A second moment to draw again, beside the one of the notifications.
 void wake_at(double deadline) {wake_deadline=deadline;}
-void pulse_at(double deadline) {pulse_deadline=deadline;}
+// A slower status refresh must not postpone an animation requested in the same frame.
+void pulse_at(double deadline) {
+    if (!pulse_deadline || deadline<pulse_deadline) pulse_deadline=deadline;
+}
 void notify_wakeup(double deadline) {notification_deadline=deadline;}
 static void key_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *a) {}
 static void key_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) { held_key=0; input(27,1,0); }

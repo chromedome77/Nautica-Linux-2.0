@@ -11,6 +11,10 @@ func chooseTitleTheme(_ id:String?) {
     windowControls=WindowControls(rawValue:prefs[setting("controls")] ?? "") ?? titleTheme?.preferred ?? .monochrome
     if titleTheme==nil {leaveTitleControls()}
 }
+private func selectAcrylic(_ theme:TitleBarTheme) {
+    prefs[setting("color")]=theme.acrylicColor==TitleBarTheme.neutralAcrylic.acrylicColor ? nil:theme.acrylicColor
+    titleTheme=theme
+}
 func themeOptions()->[PrefRow] {
     guard let theme=titleTheme else {return []}
     let controls=segmented("Window controls",WindowControls.allCases.map{$0.rawValue},windowControls == .color ? 1:0){index in
@@ -22,9 +26,8 @@ func themeOptions()->[PrefRow] {
         windowControls=theme.preferred
     }]
     if let color=theme.acrylicColor {
-        rows.insert(resettable(frameColors(color),color != TitleBarTheme.acrylics[0].acrylicColor){
-            prefs[setting("color")]=nil
-            titleTheme=TitleBarTheme.acrylics[0]
+        rows.insert(resettable(frameColors(color),color != TitleBarTheme.neutralAcrylic.acrylicColor){
+            selectAcrylic(.neutralAcrylic)
         },at:0)
     }
     func adjust(_ name:String,_ label:String,_ base:Int,_ unit:String) {
@@ -58,10 +61,7 @@ private func frameColors(_ selected:String)->PrefRow {
         for (i,theme) in choices.enumerated() {
             let cell=Box(start+i*pitch,r.cy-19,pitch,38)
             let swatch=cell.inset(6),m=theme.material(dark:dark)
-            let hover=button(cell){
-                prefs[setting("color")]=theme.acrylicColor
-                titleTheme=theme
-            }
+            let hover=button(cell){selectAcrylic(theme)}
             if hover,let color=theme.acrylicColor {label=color}
             if theme.acrylicColor==selected {gpu.rect(swatch.inset(-4),0x087aff,9)}
             else if hover {gpu.rect(swatch.inset(-4),ink,9,0.18)}

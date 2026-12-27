@@ -37,12 +37,12 @@ def check(desk,dark):
         shot("appearance")
         click(350,368)
         shot("gallery")
-        click(515,228)
+        click(515,308)
         expect("logo","cube")
         click(97,468)
         shot("menu")
         click(350,206)
-        click(700,445)
+        click(700,485)
         expect("logo","bolt")
         shot("selected")
         click(752,150)
@@ -55,18 +55,18 @@ def check(desk,dark):
     shot("appearance")
     click(490,440)
     original=shot("gallery")
-    desk("move",x=848,y=514)
+    desk("move",x=848,y=296)
     hovering=shot("hover")
     assert original[0]==hovering[0] and original[1]!=hovering[1]
     assert values()["logo"]=="sunset"
     desk("move",x=977,y=470)
     assert shot("away")==original
     marks=set()
-    for i,key in enumerate([None,"cube","outline","silver","sunset","star","heart","leaf","bolt"]):
-        click(474+198*(i%3),302+106*(i//3))
+    for i,key in enumerate(["aurora","prism","solar",None,"cube","outline","silver","sunset","star","heart","leaf","bolt"]):
+        click(474+198*(i%3),292+88*(i//3))
         expect("logo",key)
         marks.add(shot(key or "default")[0])
-    assert len(marks)==9,"The real menu bar should show nine distinct logos"
+    assert len(marks)==12,"The real menu bar should show twelve distinct logos"
     click(387,111)
     shot("back")
     click(216,540)
@@ -82,14 +82,26 @@ def check(desk,dark):
     click(943,221)
     expect("logo",None)
     assert values()["logoStill"]
-    click(902,601)
+    click(902,637)
     expect("logoStill",False)
+    for i,key in enumerate(["aurora","prism","solar"]):
+        click(474+198*i,292)
+        expect("logo",key)
+        first=shot(key+"-start")
+        time.sleep(.4)
+        last=shot(key+"-moving")
+        assert first[0]!=last[0] and first[1]!=last[1],key
+        click(902,637)
+        expect("logoStill",True)
+        assert shot(key+"-paused")==shot(key+"-still")
+        click(902,637)
+        expect("logoStill",False)
     click(387,111)
-    click(222,149)
-    desk("type",text="logo")
+    desk("key",keys="super+f")
+    desk("type",text="gradient")
     shot("search")
     desk("key",keys="Return")
-    click(670,513)
+    click(670,558)
     expect("logo","leaf")
     shot("from-search")
     pictures=prefs.parent/"Pictures"
@@ -98,7 +110,7 @@ def check(desk,dark):
         icons=Path(sys.argv[2]).parent/"Packages/native-build/icons"
     shutil.copyfile(icons/"cube-sunset.png",pictures/"Logo.png")
     (pictures/"Test.png").write_bytes(b"bad png")
-    click(877,653)
+    click(877,685)
     desk("key",keys="super+r")
     shot("pictures")
     desk("click",x=313,y=228,button="right")
@@ -114,7 +126,7 @@ def check(desk,dark):
     assert shot("custom")[0]==custom
     click(943,221)
     expect("logo",None)
-    print("All nine logos, transient hover, Back, Menu Bar, status visibility, independent resets, search and custom PNGs passed.")
+    print("All twelve logos, moving and paused gradients, transient hover, Back, Menu Bar, status visibility, independent resets, search and custom PNGs passed.")
 
 
 for dark in (False,True):
@@ -130,3 +142,24 @@ for dark in (False,True):
         finally:
             logs=desk.logs()
             assert "Pacific-Native is running." in logs and "Traceback" not in logs,logs
+
+for pause in ("reduceMotion","lowPower"):
+    settings={"loginApps":"settings","dock_hide":1,"logo":"prism",pause:1,"bar.base":1}
+    with NativeSandbox(Path(sys.argv[2]).resolve(),width=1120,height=800,dark=True,settings=settings) as desk:
+        desk("key",keys="super+f")
+        desk("type",text="gradient")
+        desk("key",keys="Return")
+        desk("wait",seconds=2,quiet=.3)
+        def sample(name):
+            path=Path(sys.argv[3]).resolve()/(pause+name+".png")
+            desk("look",path=str(path),cursor=False)
+            with Image.open(path) as image:
+                return (image.crop((14,4,40,26)).tobytes(),image.crop((380,252,962,336)).tobytes())
+        before=sample("-start")
+        time.sleep(.6)
+        assert before==sample("-end"),pause
+        saved=desk.home/".local/share/pacific-native/Preferences/org.pacific.desktop.plist"
+        assert plistlib.loads(saved.read_bytes())["values"]["logo"]=="prism"
+        logs=desk.logs()
+        assert "Pacific-Native is running." in logs and "Traceback" not in logs,logs
+        print(pause,"keeps the menu and gallery still with a saved gradient.")

@@ -2,7 +2,7 @@
 
 In **System Settings → Appearance**, choose Standard, Acrylic, Classic, Graphite, Crystal, Solid or Minimal. The preview shows Finder, Quick Look and a dialog together. The selection applies immediately across the desktop. Standard keeps its original layout. Compact themes have separate control and material settings. With monochrome controls, hover for colors. Use F6, arrow keys and Return for the window controls. Hover over the expansion button for tiling. Alt-click it for zoom or restore.
 
-With **Acrylic** selected, choose **Frame color** below the preview. Gray keeps the original Gray Acrylic look. Ocean, Lagoon, Sage, Honey, Rose and Iris pair the title bar and surrounding frame with matching text, tools and monochrome controls. Each has a light and dark version. Changing colors keeps your shade, transparency, blur and control settings. The Dock follows the color when set to Match Windows. Choose Gray to switch back while keeping your adjustments, or Restore Defaults to reset them too.
+With **Acrylic** selected, choose **Frame color** below the preview. The default is **Neutral**. Switch between Light and Dark to change its brightness. The frame keeps the wallpaper’s blurred detail in grayscale. Gray keeps the original Acrylic tint. Ocean, Lagoon, Sage, Honey, Rose and Iris also follow Light and Dark. The Dock follows the color when set to Match Windows. Reset Frame color to return to Neutral while keeping shade, transparency, blur and controls. Restore Defaults resets all of those adjustments.
 
 The multicolor button next to the frame swatches opens a picker with RGB sliders and a six-digit hex field. Apply sets the color for Native windows and server-drawn frames. Escape cancels. The reset arrow restores the default.
 

@@ -8,7 +8,7 @@ enum DockLook:String,CaseIterable,Codable {
         switch self {
         case .match:return titleTheme
         case .standard:return nil
-        case .acrylic,.custom:return TitleBarTheme.resolve("GrayAcrylic")
+        case .acrylic,.custom:return .grayAcrylic
         default:return TitleBarTheme.resolve(rawValue)
         }
     }

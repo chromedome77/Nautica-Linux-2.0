@@ -101,7 +101,7 @@ class Frames(TestCase):
         import re
         themes=Path(os.environ["PACIFIC_FRAME_THEMES"])
         variants=[d for d in themes.glob("PacificNative*") if "Monochrome" in d.name or "Color" in d.name]
-        acrylics=["Gray","Ocean","Lagoon","Sage","Honey","Rose","Iris"]
+        acrylics=["Neutral","Gray","Ocean","Lagoon","Sage","Honey","Rose","Iris"]
         styles=[c+"Acrylic" for c in acrylics]+["Classic","Graphite","Crystal","Solid","Minimal"]
         self.assertEqual({d.name for d in variants},{"PacificNative"+style+controls+shade+contrast for style in styles
                           for controls in ("Color","Monochrome") for shade in ("Dark","Light") for contrast in ("","Contrast")})

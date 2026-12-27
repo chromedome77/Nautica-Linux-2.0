@@ -73,7 +73,7 @@ for source in sorted(THEME.glob("about-*.svg")):
     wide, high = (262,216) if source.stem.startswith("about-layers") else (25,25) if "-kit-" in source.stem else (18,18) if source.stem == "about-forward" else (27,27)
     for density in (1,2):
         subprocess.run(["rsvg-convert","-w",str(wide*density),"-h",str(high*density),"-o",OUT/f"pk-{source.stem}-{density}.png",source],check=True)
-for name,source in (('logo-frame','logo-frame-symbolic'),('logo-letter','logo-letter-symbolic'),('logo-cube','cube-symbolic'),('logo-outline','cube-outline-symbolic')):
+for name,source in (('logo-solar','logo-solar-symbolic'),('logo-frame','logo-frame-symbolic'),('logo-letter','logo-letter-symbolic'),('logo-cube','cube-symbolic'),('logo-outline','cube-outline-symbolic')):
     drawing=(THEME/(source+'.svg')).read_text().replace('#363636','#ffffff')
     render(name,drawing,40)
     render(name+'-large',drawing,128)

@@ -19,13 +19,18 @@ public struct TitleBarTheme {
     public private(set) var acrylicColor:String?
 
     // One saved style and one set of material adjustments, with a distinct frame export for each color.
-    private static func acrylic(_ color:String,_ light:Material,_ dark:Material)->Self {
-        Self(id:"GrayAcrylic",name:"Acrylic",light:light,dark:dark,primary:0x0867d9,sigma:14,saturation:0.48,acrylicColor:color)
+    private static func acrylic(_ color:String,_ light:Material,_ dark:Material,saturation:Float=0.48)->Self {
+        Self(id:"GrayAcrylic",name:"Acrylic",light:light,dark:dark,primary:0x0867d9,sigma:14,saturation:saturation,acrylicColor:color)
     }
+    public static let neutralAcrylic=acrylic("Neutral",
+        Material(tint:Color(0xf6f6f6,0.68),fallback:0xeaeaea,text:0x222222,tools:0x333333,fill:0x484848,symbol:0xffffff),
+        Material(tint:Color(0x1c1c1c,0.73),fallback:0x292929,text:0xf8f8f8,tools:0xeeeeee,fill:0xeaeaea,symbol:0x252525),
+        saturation:0)
+    public static let grayAcrylic=acrylic("Gray",
+        Material(tint:Color(0xe4e4e4,0.68),fallback:0xd5d6d7,text:0x292c2e,tools:0x34383a,fill:0x414448,symbol:0xf2f3f4),
+        Material(tint:Color(0x27292d,0.73),fallback:0x3b3e42,text:0xf7f8fa,tools:0xeff1f4,fill:0xefefef,symbol:0x303337))
     public static let acrylics=[
-        acrylic("Gray",
-            Material(tint:Color(0xe4e4e4,0.68),fallback:0xd5d6d7,text:0x292c2e,tools:0x34383a,fill:0x414448,symbol:0xf2f3f4),
-            Material(tint:Color(0x27292d,0.73),fallback:0x3b3e42,text:0xf7f8fa,tools:0xeff1f4,fill:0xefefef,symbol:0x303337)),
+        neutralAcrylic,grayAcrylic,
         acrylic("Ocean",
             Material(tint:Color(0xb7d9ff,0.82),fallback:0xbcd8f5,text:0x10294a,tools:0x1c4067,fill:0x204e82,symbol:0xf0f8ff),
             Material(tint:Color(0x103358,0.82),fallback:0x1d3b60,text:0xf5faff,tools:0xd2eaff,fill:0xa9d8ff,symbol:0x102e52)),
@@ -46,7 +51,7 @@ public struct TitleBarTheme {
             Material(tint:Color(0x35235e,0.82),fallback:0x403264,text:0xfbf8ff,tools:0xe7deff,fill:0xcdbaff,symbol:0x2f1d51))
     ]
     public static let catalog=[
-        acrylics[0],
+        neutralAcrylic,
         Self(id:"Classic",name:"Classic",
              light:Material(tint:Color(0xf7f7f9,0.90),fallback:0xededf0,text:0x212124,tools:0x39393e,fill:0x59595c,symbol:0xffffff),
              dark:Material(tint:Color(0x29292e,0.90),fallback:0x303035,text:0xffffff,tools:0xededf4,fill:0xf7f7fa,symbol:0x313136),
@@ -70,7 +75,7 @@ public struct TitleBarTheme {
     ]
     public static let variants = catalog + acrylics.dropFirst()
     public static func resolve(_ id:String?,acrylicColor:String?=nil)->Self? {
-        if id==acrylics[0].id,let acrylicColor {
+        if id==neutralAcrylic.id,let acrylicColor {
             if let match=acrylics.first(where:{$0.acrylicColor==acrylicColor}) {return match}
             if acrylicColor.first=="#",acrylicColor.utf8.count==7,acrylicColor.dropFirst().allSatisfy(\.isHexDigit),
                let rgb=Int(acrylicColor.dropFirst(),radix:16) {
@@ -85,7 +90,7 @@ public struct TitleBarTheme {
     public func material(dark:Bool)->Material {dark ? self.dark:light}
     public func frame(dark:Bool,contrast:Bool,controls:WindowControls)->String {
         // Custom colors reuse the shipped controls with the contrasting foreground.
-        if customTint != nil {return Self.acrylics[0].frame(dark:light.text != 0,contrast:contrast,controls:controls)}
+        if customTint != nil {return Self.grayAcrylic.frame(dark:light.text != 0,contrast:contrast,controls:controls)}
         let variant=acrylicColor.map{$0+"Acrylic"} ?? id
         return "PacificNative"+variant+controls.rawValue+(dark ? "Dark":"Light")+(contrast ? "Contrast":"")
     }

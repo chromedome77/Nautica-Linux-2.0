@@ -65,7 +65,7 @@ func topBar() {
     let logoBox=Box(Metric.barInset,0,39,bar.h)
     button(logoBox){ popup("system") }
     if overlay=="system" { gpu.rect(logoBox,barInk,5,gpu.lightTop ? 0.1:0.2) }
-    drawMark(logo,27,15,barInk,animate:true)
+    drawMark(logo,27,15,barInk)
     let standard=menuTitles
     let labels=prefs["bar.menus"]==nil ? standard:[standard[0]]+appMenuLayout.visible.filter{standard.dropFirst().contains($0)}
     var x=logoBox.right

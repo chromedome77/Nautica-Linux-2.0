@@ -1,8 +1,11 @@
 import Glibc
 import PacificNativeKit
 
-private let logoChoices=[("box","Nautica"),("cube","Cube"),("outline","Outline Cube"),("silver","Silver Cube"),
-                         ("sunset","Sunset Cube"),("star","Star"),("heart","Heart"),("leaf","Leaf"),("bolt","Bolt")]
+private let logoChoices=GradientLogo.allCases.map{($0.rawValue,$0.title)} + [
+    ("box","Nautica"),("cube","Cube"),("outline","Outline Cube"),
+    ("silver","Silver Cube"),("sunset","Sunset Cube"),("star","Star"),
+    ("heart","Heart"),("leaf","Leaf"),("bolt","Bolt")
+]
 private let logoPrefix="own:"
 var logo:String {prefs["logo"] ?? "box"}
 var logoSaved:Bool {logoChoices.contains{$0.0==logo} || logo.hasPrefix(logoPrefix) && canBeLogo(String(logo.dropFirst(logoPrefix.count)))}
@@ -11,8 +14,29 @@ private func drawPictureLogo(_ mark:String,_ x:Int,_ y:Int)->Bool {
     mark.hasPrefix(logoPrefix) && gpu.ownPicture(String(mark.dropFirst(logoPrefix.count)),x,y,20)
 }
 
-func drawMark(_ mark:String,_ x:Int,_ y:Int,_ color:Int,size:Int=20,animate:Bool=false) {
+private var animationPause:String? {
+    if on("reduceMotion") {return "Paused by Reduce Motion"}
+    if on("lowPower") {return "Paused by Low Power Mode"}
+    return nil
+}
+
+func drawMark(_ mark:String,_ x:Int,_ y:Int,_ color:Int,size:Int=20) {
     let suffix=size>20 ? "-large":""
+    let moving = !on("logoStill") && animationPause==nil
+    if let gradient=GradientLogo(rawValue:mark) {
+        let now=frame_time()
+        let phase=gradient.phase(moving ? now:0)
+        if moving {pulse_at(now+1.0/15)}
+        let colors=gradient.colors(onDark:MenuColors.luminance(color)>0.5)
+        let box=Box(x-size/2,y-size/2,size,size)
+        func paint(_ mask:String) {gpu.gradientLogo("logo-"+mask+suffix,box,gradient,colors,phase)}
+        switch gradient {
+        case .aurora:paint("frame");paint("letter")
+        case .prism:paint("cube")
+        case .solar:paint("solar")
+        }
+        return
+    }
     switch mark {
     case "cube","outline":gpu.icon("logo-"+mark+suffix,x,y,size,color)
     case "silver","sunset":gpu.icon("cube-"+mark,x,y,size)
@@ -21,7 +45,7 @@ func drawMark(_ mark:String,_ x:Int,_ y:Int,_ color:Int,size:Int=20,animate:Bool
         if drawPictureLogo(mark,x,y) {return}
         gpu.icon("logo-frame"+suffix,x,y,size,color)
         var strength=1.0
-        if animate && !on("logoStill") && !on("reduceMotion") && !on("lowPower") {
+        if moving {
             strength=pulse(frame_time())
             pulse_at(frame_time()+0.1)
         }
@@ -40,7 +64,7 @@ func logoGalleryButton(_ row:Box) {
 }
 
 func logoGallery(_ b:Box) {
-    let grid=Flow(b.child(0,108,b.w,0),minimum:142,rowHeight:96,gap:10,spacing:10,limit:3)
+    let grid=Flow(b.child(0,108,b.w,0),minimum:142,rowHeight:80,gap:10,spacing:8,limit:3)
     let controls=grid.cell(logoChoices.count-1).bottom-b.y+14
     settingsScroll(b,controls+112){p in
         if let entry=galleryEntry,entry != (pointerX,pointerY) {galleryEntry=nil}
@@ -64,14 +88,18 @@ func logoGallery(_ b:Box) {
                 gpu.rect(cell.child(cell.w-27,9,18,18),tint,9)
                 symbol("check",cell.right-18,cell.y+18,12,0xffffff)
             }
-            drawMark(mark,cell.cx,cell.y+36,ink,size:40)
-            gpu.text(title,cell.cx,cell.y+75,13,ink,center:true,face:.medium)
+            drawMark(mark,cell.cx,cell.y+30,ink,size:40)
+            gpu.text(title,cell.cx,cell.y+62,13,ink,center:true,face:.medium)
         }
         menuBarPreview(p,mark:preview,caption:caption)
         _=resetSpace(p.child(0,52,p.w,44),logo != "box"){prefs["logo"]=nil}
         let group=SettingsGroup(p,2,pitch:49,offset:controls)
         group.draw()
-        prefSwitch("Pulse the Nautica N",!on("logoStill"),default:true){toggle("logoStill")}(group.row(0))
+        let motion=group.row(0)
+        prefSwitch("Animate logos",!on("logoStill"),default:true){toggle("logoStill")}(motion)
+        if !on("logoStill"),let reason=animationPause {
+            trailing(reason,motion.right-91,motion.cy,motion.w-215,12)
+        }
         let row=group.row(1)
         let own=drawPictureLogo(logo,row.x+25,row.cy)
         let x=row.x+(own ? 46:14)

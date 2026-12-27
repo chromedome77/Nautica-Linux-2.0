@@ -7,7 +7,7 @@
             precondition(search.matches(row[1]).first?.row==row,row[1])
         }
         for (term,id) in [("WiFi","wifi"),(" WI-FI password ","wifi"),("Date and Time","datetime"),
-                          ("dark MODE","appearance"),("size dock","dock"),("default browser","defaults"),
+                          ("dark MODE","appearance"),("neutral frame","appearance"),("gradient logo","logo"),("size dock","dock"),("default browser","defaults"),
                           ("background","wallpaper"),("system report","about"),("logo","logo"),("firewall","firewall")] {
             precondition(search.matches(term).first?.row[0]==id,term)
         }

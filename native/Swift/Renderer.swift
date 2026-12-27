@@ -30,7 +30,7 @@ flat out vec4 tile;
 void main() {
     vec2 p=vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vec2 pos=bounds.xy+p*bounds.zw;
-    if (style.y!=-2. && style.y!=9. && style.w!=0.) {
+    if (style.y!=-2. && style.y!=9. && (style.y<15. || style.y>17.) && style.w!=0.) {
         pos=bounds.xy+0.5*bounds.zw+mat2(style.z,style.w,-style.w,style.z)*((p-0.5)*bounds.zw);
     }
     vec2 xy=pos/screen;
@@ -97,10 +97,20 @@ void main() {
 #endif
     if(any(lessThan(margins,vec4(0.)))) discard;
     vec4 c=ink;
-    if(spec.w==-2.) {
+    bool logo=spec.w>=15. && spec.w<=17.;
+    if(spec.w==-2. || logo) {
         vec3 mid=vec3(float((int(stops.x)>>16)&255),float((int(stops.x)>>8)&255),float(int(stops.x)&255))/255.;
         vec3 end=vec3(float((int(stops.y)>>16)&255),float((int(stops.y)>>8)&255),float(int(stops.y)&255))/255.;
         float f=local.x/spec.x;
+        if(logo) {
+            // ink.a carries a bounded phase. The cached mask keeps the silhouette still.
+            vec2 p=local/spec.xy;
+            float t=ink.a;
+            if(spec.w==15.) f=sin(2.4*p.y+1.5*p.x+.8*sin(3.*p.x-t)+t);
+            else if(spec.w==16.) f=sin(2.4*dot(p,vec2(cos(t),sin(t))));
+            else f=cos(5.*length(p)-t+.8*dot(p,vec2(sin(t),cos(t))));
+            c.a=artwork(uv,across,down).a*(.89+.11*cos(2.*t));
+        }
         c.rgb=mix(mid,f>0. ? end : ink.rgb,abs(f));
     } else if(spec.w<0.) {
         vec2 q=abs(local)-spec.xy+spec.z+32.;
@@ -628,7 +638,7 @@ final class Renderer {
         let source=titleTheme.flatMap{$0.sigma>0 ? $0:nil} ?? theme
         let ready = theme.sigma>0 && !contrast && !reduce && glass.backdrop(width,height,wallpaperID,visibleUV,source.sigma+Float(frameAdjustment("blur")),source.saturation)
         let neutralPanel=panel && !dock && (theme.acrylicColor != nil || theme.id=="Graphite" && !dark)
-        let palette=(neutralPanel ? TitleBarTheme.acrylics[0]:theme).material(dark:dark)
+        let palette=(neutralPanel && theme.acrylicColor != TitleBarTheme.neutralAcrylic.acrylicColor ? TitleBarTheme.grayAcrylic:theme).material(dark:dark)
         let base=palette.background(contrast:contrast,reduceTransparency:reduce,backdrop:ready)
         let shade=frameAdjustment("shade")
         let bg=Color(blend(base.rgb,shade>0 ? 0xffffff:0,Double(abs(shade))/100),ready ? max(0.42,min(1,base.opacity-Float(frameAdjustment("transparency"))/100)):1)
@@ -809,6 +819,18 @@ final class Renderer {
         guard let uv=ownPictures[path],uv != .zero else {return false}
         rect(Box(x-size/2,y-size/2,size,size),0xffffff,0,1,1,uv)
         return true
+    }
+    func gradientLogo(_ mask:String,_ b:Box,_ mark:GradientLogo,_ colors:(Int,Int,Int),_ phase:Float) {
+        guard let uv=tile(mask) else {return}
+        let kind:Float
+        switch mark {
+        case .aurora:kind=15
+        case .prism:kind=16
+        case .solar:kind=17
+        }
+        var color=tone(colors.0)
+        color.w=phase
+        stream.append(Quad(rect:b.vector,tint:color,uv:uv,params:V(0,kind,Float(colors.1),Float(colors.2)),clip:clip.vector))
     }
     /// The artwork as it is.
     func picture(_ name:String,_ x:Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1) {

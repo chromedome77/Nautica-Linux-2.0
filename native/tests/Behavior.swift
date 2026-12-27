@@ -951,7 +951,17 @@ do {
 // The logo breathes between full strength and a third, once in five seconds.
 precondition(abs(pulse(0)-1)<1e-9 && abs(pulse(2.5)-0.34)<1e-9 && abs(pulse(5)-1)<1e-9)
 precondition((0...500).allSatisfy{abs(pulse(Double($0)/10)-pulse(Double($0+1)/10))<0.05},"the pulse jumps")
-print("The logo pulses slowly.")
+for logo in GradientLogo.allCases {
+    precondition(logo.phase(0)==0 && logo.phase(120)==0 && logo.phase(1)>0)
+    for dark in [false,true] {
+        let (a,b,c)=logo.colors(onDark:dark)
+        for rgb in [a,b,c] {
+            let light=MenuColors.luminance(rgb)
+            precondition((dark ? (light+0.05)/0.05:1.05/(light+0.05))>=4.5)
+        }
+    }
+}
+print("The logo pulses slowly. All gradient logos loop with contrasting palettes.")
 // Screenshots: the bar's parts follow each other without overlapping, and the area and corner picture stay on the screen.
 do {
     let l=CaptureBarLayout(in:Box(0,30,1280,700),options:46,capture:48)
@@ -1196,8 +1206,16 @@ print("Drops from other programs get safe names.")
 do {
     let ids=TitleBarTheme.catalog.map{$0.id}
     precondition(Set(ids).count==ids.count && TitleBarTheme.resolve(nil)==nil && TitleBarTheme.resolve("../foo")==nil)
-    let gray=TitleBarTheme.resolve("GrayAcrylic")!
-    precondition(gray.acrylicColor=="Gray" && TitleBarTheme.resolve(gray.id,acrylicColor:"unknown")?.acrylicColor=="Gray")
+    let neutral=TitleBarTheme.resolve("GrayAcrylic")!
+    precondition(neutral.acrylicColor=="Neutral" && neutral.saturation==0)
+    precondition(neutral.light.fallback>neutral.dark.fallback)
+    for m in [neutral.light,neutral.dark] {
+        for rgb in [m.tint.rgb,m.fallback,m.text,m.tools,m.fill,m.symbol] {
+            precondition(rgb==(rgb & 255)*0x010101)
+        }
+    }
+    let gray=TitleBarTheme.resolve(neutral.id,acrylicColor:"Gray")!
+    precondition(gray.acrylicColor=="Gray" && gray.saturation>0)
     precondition(TitleBarTheme.resolve("Solid",acrylicColor:"Ocean")?.acrylicColor==nil)
     precondition(TitleBarTheme.resolve(nil,acrylicColor:"Rose")==nil)
     func luminance(_ color:Int)->Double {
@@ -1211,8 +1229,8 @@ do {
         let x=luminance(a)+0.05,y=luminance(b)+0.05
         return max(x,y)/min(x,y)
     }
-    for invalid in ["#abc","#GGGGGG","#1234567","112233","#+12345"] {
-        precondition(TitleBarTheme.resolve(gray.id,acrylicColor:invalid)?.acrylicColor=="Gray")
+    for invalid in ["unknown","#abc","#GGGGGG","#1234567","112233","#+12345"] {
+        precondition(TitleBarTheme.resolve(gray.id,acrylicColor:invalid)?.acrylicColor==neutral.acrylicColor)
     }
     for dark in [false,true] {
         for rgb in ["#000000","#ffffff","#757575","#239bdd","#970027"] {
