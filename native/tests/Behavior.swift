@@ -1935,3 +1935,55 @@ do {
     precondition(!overflow.style("font-size:24px") && full.revision==0 && full.selection.isEmpty)
     print("Web View selection, entity boundaries, atomic formatting, undo and stale map rejection passed.")
 }
+
+do {
+    let theme=TitleBarTheme.neutralAcrylic
+    for step in [24,28,33,40] {
+        for tools in [26,30,48] {
+            let style=FrameAppearance(theme:theme,dark:true,settings:["frame.GrayAcrylic.buttonPitch":String(step),"frame.GrayAcrylic.toolPitch":String(tools)])
+            precondition(style.decoration(contrast:false,controls:.color).contains(" pitch ") == (step != 28))
+            for width in stride(from:184,through:860,by:11) {
+                let frame=Box(-10,2,width,180)
+                let b=style.titleBar(frame,tools:10,actionWidth:55)
+                let buttons=[b.close,b.minimize!,b.zoom!]
+                precondition(buttons.allSatisfy{$0.w==step && DiminutiveTitleBar.mark($0).intersection($0)==DiminutiveTitleBar.mark($0)})
+                precondition(b.tools.allSatisfy{$0.w==tools})
+                let row=buttons+[b.title]+b.tools.reversed()+[b.actionHit].compactMap{$0}
+                for (left,right) in zip(row,row.dropFirst()) {precondition(left.right<=right.x && right.intersection(frame)==right)}
+                precondition(!b.close.has(b.minimize!.x,b.close.cy) && b.minimize!.has(b.close.right,b.close.cy))
+            }
+        }
+    }
+    let bad=FrameAppearance(theme:theme,dark:true,settings:["frame.GrayAcrylic.buttonPitch":"41","frame.GrayAcrylic.toolPitch":"-4"])
+    precondition(bad.buttonPitch==28 && bad.toolPitch==30)
+    precondition(BarSpacing.pitch(["bar.pitch":"999"])==35 && BarSpacing.padding(["bar.padding":"-1"])==11)
+    precondition(BarSpacing.fitted(54,icons:5,available:155)==31 && BarSpacing.fitted(56,icons:4,available:25)==24)
+    precondition(BarSpacing.fitted(44,icons:0,available:0)==44)
+
+    let source=["bar.icon.Search":"symbol:star","bar.pitch":"27","bar.items":"Clock|!Desktops","bar_background":"0","logo":"aurora",
+                "modules":"Weather","hidden":"Sound","clock_seconds":"1","bar.icon.Edit":"Pictures/Fish.png",
+                "titleBarTheme":"GrayAcrylic","frame.GrayAcrylic.buttonPitch":"33","frame.GrayAcrylic.color":"Ocean",
+                "frame.tools.terminal":"!Search|More","frame.icon.terminal.More":"symbol:bolt","frame.icon.control.0":"symbol:close",
+                "frame.Solid.color":"Rose","reduceMotion":"0","do_not_disturb":"1","pins":"files","bar.unknown":"x"]
+    let item=BarTheme(source)
+    let database=try PacificPreferences(root:root)
+    let name="org.pacific.bar-themes"
+    try database.update(name){$0["Deep Blue 🌊"]=item.record}
+    let fresh=try PacificPreferences(root:root).values(name)
+    let reloaded=BarTheme(record:fresh["Deep Blue 🌊"]!)!
+    precondition(item==reloaded && item.theme?.acrylicColor=="Ocean")
+    precondition(item.values.count==source.count-5)
+    precondition(BarTheme(record:.dictionary(["titleBarTheme":.string("Missing")]))==nil)
+    precondition(BarTheme(record:.dictionary(["titleBarTheme":.string("Standard"),"bar.pitch":.integer(44)]))==nil)
+    for scope in BarTheme.Scope.allCases {
+        var target=["frame.Solid.color":"Sage","reduceMotion":"1","bar.icon.Clock":"symbol:moon","frame.GrayAcrylic.blur":"3","frame.tools.files":"!List","bar.pitch":"49","do_not_disturb":"0"]
+        reloaded.apply(to:&target,scope:scope)
+        precondition(target["frame.Solid.color"]=="Sage" && target["reduceMotion"]=="1" && target["do_not_disturb"]=="0" && target["pins"]==nil)
+        precondition(target["bar.pitch"]==(scope == .title ? "49":"27"))
+        precondition((target["bar.icon.Clock"]==nil)==(scope != .title))
+        precondition((target["frame.GrayAcrylic.blur"]==nil)==(scope != .menu))
+        precondition((target["frame.tools.files"]==nil)==(scope != .menu))
+        if scope == .both {precondition(BarTheme(target)==item)}
+    }
+    print("Bar theme isolation, scope, icons, preference round trip and spacing passed.")
+}

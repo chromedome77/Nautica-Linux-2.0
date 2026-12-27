@@ -58,6 +58,11 @@ func prefScale(_ title:String,_ value:Int,_ low:Int,_ high:Int,_ unit:String,gra
         if let apply=apply {smallButton(r.child(r.w-74,9,61,26),"Apply",primary:true,apply)}
     }
 }
+func spacingRow(_ title:String,_ key:String,_ value:Int,_ original:Int,_ range:ClosedRange<Int>)->PrefRow {
+    resettable(prefScale(title,value,range.lowerBound,range.upperBound," pt"){
+        prefs[key]=$0==original ? nil:String($0)
+    },value != original){prefs[key]=nil}
+}
 func scalar(_ title:String,_ key:String,_ def:Int,_ low:Int,_ high:Int,_ unit:String)->PrefRow {
     let initial=nativePrefs.inherited[key]
     func set(_ value:String?) {

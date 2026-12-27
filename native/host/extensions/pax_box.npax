@@ -3,7 +3,6 @@
 An extension is a process of its own: a systemd scope with limits, in it a bubblewrap sandbox with nothing but Python and the
 extension's files, and in that a list of system calls that are refused. Its only way out is one open socket to Pacific.
 If any layer can't be set up, the extension doesn't start."""
-import ctypes
 import glob
 import os
 from pathlib import Path

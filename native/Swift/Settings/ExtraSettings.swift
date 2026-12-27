@@ -107,7 +107,9 @@ private func extraSections()->[PrefSection] {
     case "windows":return windowsSections()
     case "menubar":
         let background=prefSwitch("Show menu bar background",barBackground,default:nativePrefs.inherited["bar_background"] != "0"){barBackground.toggle()}
-        return [("",[menuBarLogoRow,background]),
+        return [("",[barThemesRow(.menu),menuBarLogoRow,
+                     spacingRow("Icon spacing","bar.pitch",BarSpacing.pitch(prefs),35,24...56),
+                     spacingRow("Menu padding","bar.padding",BarSpacing.padding(prefs),11,4...20),background]),
                 ("Show in Menu Bar",barOrder.map(statusRow)+moduleRows(utilityModules)),
                 ("Menu Bar & Control Center",moduleRows(optionalModules)+[prefAction("Preview widgets","Widget Gallery…"){showGallery(.display)}]),
                 ("Menu Bar Appearance",BarStyle().rows),("Clock",clockRows())]

@@ -1,17 +1,18 @@
 import PacificNativeKit
 
 struct BarStyle {
-    var preview=false
+    var preview=false,settings=prefs,background=barBackground
+    private func number(_ name:String,_ fallback:Int)->Int {settings[name].flatMap(Int.init) ?? fallback}
     private var light:Bool {preview ? !dark:gpu.lightTop}
     private var backdrop:Int {preview ? (dark ? 0x353538:0xf7f7f9):(light ? 0xc4c4c4:0x333333)}
     static let bases=["Auto","Black","White"]
     var base:Int {min(2,max(0,number("bar.base",0)))}
     var opacity:Int {min(100,max(0,number("bar.opacity",base==0 ? 15:100)))}
     var strength:Int {min(100,max(0,number("bar.strength",0)))}
-    var color:Int {Int(prefs["bar.color"] ?? "",radix:16).map{$0 & 0xffffff} ?? tint}
+    var color:Int {Int(settings["bar.color"] ?? "",radix:16).map{$0 & 0xffffff} ?? tint}
     private var plain:Int {base==0 ? (light ? 0xffffff:0):base==1 ? 0:0xffffff}
     private var rgb:Int {blend(plain,color,Double(strength)/100)}
-    private var alpha:Float {!barBackground ? 0:on("reduceTransparency") ? 1:Float(opacity)/100}
+    private var alpha:Float {!background ? 0:on("reduceTransparency") ? 1:Float(opacity)/100}
     var foreground:Int {
         return MenuColors.luminance(blend(backdrop,rgb,Double(alpha)))>0.179 ? 0x17171b:0xffffff
     }
@@ -48,10 +49,9 @@ private func statusOrder(_ saved:String?=nil)->TitleToolOrder {
     let modules=(optionalModules+utilityModules).filter(offered).map{ $0.rawValue }
     return TitleToolOrder(extensionBarNames+["Desktops"]+modules+barOrder+["Control Center","Clock"],saved:saved)
 }
-private func iconKey(_ name:String)->String {"bar.icon."+name}
-func barPicture(_ name:String,_ box:Box)->Bool {
-    guard let path=prefs[iconKey(name)],canBeLogo(path) else {return false}
-    return gpu.ownPicture(path,box.cx,box.cy,18)
+func iconKey(_ name:String)->String {"bar.icon."+name}
+func barPicture(_ name:String,_ box:Box,_ color:Int=barInk)->Bool {
+    drawBarIcon(prefs[iconKey(name)],box,color)
 }
 private func barWidget(_ name:String)->Widget? {(utilityModules+optionalModules).first{$0.rawValue==name}}
 private func statusOn(_ name:String)->Bool {
@@ -59,14 +59,22 @@ private func statusOn(_ name:String)->Bool {
     if barOrder.contains(name) {return !hidden.contains(name)}
     return true
 }
-func statusItems()->[String] {
-    barItemLayout.visible.filter{name in
-        if let widget=barWidget(name) {return visibleModules.contains(widget) && offered(widget)}
-        return statusVisible(name)
+func statusItems(_ settings:[String:String]=prefs,modules:Set<Widget>=visibleModules,excluding:Set<String>=hidden)->[String] {
+    statusOrder(settings["bar.items"]).visible.filter{name in
+        if let widget=barWidget(name) {return modules.contains(widget) && offered(widget)}
+        return !excluding.contains(name) && (name != "Focus" || on("do_not_disturb"))
     }
 }
-func statusIcon(_ name:String,_ b:Box,_ color:Int) {
-    if barPicture(name,b) {return}
+func barLabels(_ standard:[String],_ settings:[String:String])->[String] {
+    guard let saved=settings["bar.menus"] else {return standard}
+    return [standard[0]]+TitleToolOrder(appLabels,saved:saved).visible.filter{standard.dropFirst().contains($0)}
+}
+func menuWidth(_ label:String,_ first:Bool,_ settings:[String:String])->Int {
+    if !first && hasBarIcon(settings[iconKey(label)]) {return BarSpacing.pitch(settings)}
+    return max(24,gpu.measure(label,13,face:first ? .bold:.medium)+2*BarSpacing.padding(settings))
+}
+func statusIcon(_ name:String,_ b:Box,_ color:Int,_ settings:[String:String]=prefs) {
+    if drawBarIcon(settings[iconKey(name)],b,color) {return}
     if name=="Desktops" {gpu.text(String(activeDesktop),b.cx,b.cy,14,color,center:true,face:.bold)}
     else if name=="Clock" {gpu.icon(Widget.clock.symbol,b.cx,b.cy,17,color)}
     else if let widget=barWidget(name) {gpu.icon(widget.symbol,b.cx,b.cy,17,color)}
@@ -78,19 +86,12 @@ func editBar() {
     editingMenus=false;itemOffset=0;popup("barEditor")
 }
 func scrollBarEditor(_ by:Int) {itemOffset=max(0,itemOffset+by);dirty()}
-private func chooseBarPicture(_ name:String) {
-    FinderSheet.present(in:"Pictures",title:"Choose a Menu Bar Icon",format:"PNG",includeBinary:true,accepts:canBeLogo){path,_ in
-        guard !OtherPlace.has(path),gpu.ownPicture(path,-100,-100,18) else {return "Choose a local PNG in Nautica OS Native."}
-        prefs[iconKey(name)]=path
-        nativePrefs.changed();overlay="barEditor";dirty();return nil
-    }
-}
 func barEditor() {
     let w=min(558,width-26),h=min(580,height-62),b=Box((width-w)/2,(height-h+26)/2,w,h)
     gpu.rect(full,0,0,0.22);sheet(b);button(b){}
     gpu.text("Customize Menu Bar",b.x+21,b.y+26,16,ink,face:.bold)
     segmented("",["Status Items","App Menus"],editingMenus ? 1:0){editingMenus=$0==1;itemOffset=0}(b.child(0,5,w-5,42))
-    gpu.text("Choose a PNG, change the order, or turn an item off.",b.x+21,b.y+57,13,muted)
+    gpu.text("Choose symbols or PNGs, reorder items, or turn them off.",b.x+21,b.y+57,13,muted)
     var layout=editingMenus ? appMenuLayout:barItemLayout
     let names=layout.names,key=editingMenus ? "bar.menus":"bar.items"
     let rows=max(1,(h-146)/41)
@@ -115,11 +116,11 @@ func barEditor() {
             }
         }
         let icon=r.child(37,4,33,33)
-        if !editingMenus {statusIcon(name,icon,ink)} else if !barPicture(name,icon) {gpu.text("Aa",icon.cx,icon.cy,12,muted,center:true)}
-        button(icon){chooseBarPicture(name)}
+        if !editingMenus {statusIcon(name,icon,ink)} else if !barPicture(name,icon,ink) {gpu.text("Aa",icon.cx,icon.cy,12,muted,center:true)}
+        button(icon){pickBarIcon(iconKey(name),extensionBarTitle(name) ?? name)}
         let label=extensionBarTitle(name) ?? (name=="Network" ? "Wi-Fi":name=="Search" ? "Spotlight":name)
         gpu.text(gpu.fitted(label,r.w-315,13),r.x+73,r.cy,13,enabled ? ink:muted)
-        smallButton(r.child(r.w-231,8,80,25),"Choose…"){chooseBarPicture(name)}
+        smallButton(r.child(r.w-231,8,80,25),"Choose…"){pickBarIcon(iconKey(name),extensionBarTitle(name) ?? name)}
         smallButton(r.child(r.w-145,8,60,25),"Reset",enabled:prefs[iconKey(name)] != nil){prefs[iconKey(name)]=nil}
         for (j,by) in [-1,1].enumerated() {
             let to=i+by

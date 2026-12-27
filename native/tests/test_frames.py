@@ -91,6 +91,12 @@ class Frames(TestCase):
                     self.assertIn(b"window.active.border.color: #FFEEDD",lines)
                     self.assertIn(b"window.inactive.border.color: #123456",lines)
                     self.assertEqual(len(lines),6)
+                    for invalid in (b"0", b"23", b"41", b"33x"):
+                        send(b"frame PacificNativeSolidColorDark pitch "+invalid+b" 460;")
+                    send(b"frame PacificNativeLight pitch 32 460;")
+                    self.assertEqual(override.read_bytes().splitlines(),lines)
+                    send(b"frame PacificNativeSolidColorDark pitch 36 460;")
+                    self.assertEqual(override.read_bytes(),b"window.button.width: 36\n")
                     for rgb in (b"#234567",b"#123456"):
                         send(b"frame PacificNativeGrayAcrylicMonochromeDark "+rgb+b" 460;")
                         self.assertIn(b"window.active.title.bg.color: "+rgb,override.read_bytes())

@@ -8,10 +8,11 @@ private let logoChoices=GradientLogo.allCases.map{($0.rawValue,$0.title)} + [
 ]
 private let logoPrefix="own:"
 var logo:String {prefs["logo"] ?? "box"}
-var logoSaved:Bool {logoChoices.contains{$0.0==logo} || logo.hasPrefix(logoPrefix) && canBeLogo(String(logo.dropFirst(logoPrefix.count)))}
+var logoSaved:Bool {logoChoices.contains{$0.0==logo} || ArtworkKind.icon.accepts(logo) || logo.hasPrefix(logoPrefix) && canBeLogo(String(logo.dropFirst(logoPrefix.count)))}
 
 private func drawPictureLogo(_ mark:String,_ x:Int,_ y:Int)->Bool {
-    mark.hasPrefix(logoPrefix) && gpu.ownPicture(String(mark.dropFirst(logoPrefix.count)),x,y,20)
+    if ArtworkKind.icon.accepts(mark) {return drawBarIcon(mark,Box(x-10,y-10,20,20),0xffffff,size:20)}
+    return mark.hasPrefix(logoPrefix) && gpu.ownPicture(String(mark.dropFirst(logoPrefix.count)),x,y,20)
 }
 
 private var animationPause:String? {
@@ -20,9 +21,9 @@ private var animationPause:String? {
     return nil
 }
 
-func drawMark(_ mark:String,_ x:Int,_ y:Int,_ color:Int,size:Int=20) {
+func drawMark(_ mark:String,_ x:Int,_ y:Int,_ color:Int,size:Int=20,still:Bool=on("logoStill")) {
     let suffix=size>20 ? "-large":""
-    let moving = !on("logoStill") && animationPause==nil
+    let moving = !still && animationPause==nil
     if let gradient=GradientLogo(rawValue:mark) {
         let now=frame_time()
         let phase=gradient.phase(moving ? now:0)
@@ -55,9 +56,9 @@ func drawMark(_ mark:String,_ x:Int,_ y:Int,_ color:Int,size:Int=20) {
 
 // Opening the gallery can put a different logo under the stationary pointer.
 private var galleryEntry:(Int,Int)?
-func logoGalleryButton(_ row:Box) {
+func logoGalleryButton(_ row:Box,primary:Bool=true) {
     drawMark(logo,row.x+27,row.cy,ink)
-    smallButton(Box(row.x+48,row.cy-13,124,27),"Logo Gallery…",primary:true){
+    smallButton(Box(row.x+48,row.cy-13,124,27),"Logo Gallery…",primary:primary){
         galleryEntry=(pointerX,pointerY)
         settingsPage("logo")
     }
@@ -103,7 +104,7 @@ func logoGallery(_ b:Box) {
         let row=group.row(1)
         let own=drawPictureLogo(logo,row.x+25,row.cy)
         let x=row.x+(own ? 46:14)
-        let title=own ? "Custom picture selected":logo.hasPrefix(logoPrefix) ? "Picture unavailable. Using the Nautica N.":"Use your own picture"
+        let title=own ? "Custom picture selected":(logo.hasPrefix(logoPrefix) || ArtworkKind.icon.accepts(logo)) ? "Picture unavailable. Using the Nautica N.":"Use your own picture"
         gpu.text(title,x,row.cy-9,13,ink,face:.medium)
         gpu.text("Right-click a PNG in Finder and choose “Use as Logo”.",x,row.cy+9,12,muted,limit:row.right-x-151)
         smallButton(Box(row.right-137,row.cy-13,124,27),"Show Pictures",primary:true){navigate("Pictures")}
@@ -111,9 +112,8 @@ func logoGallery(_ b:Box) {
 }
 func canBeLogo(_ path:String)->Bool {path.lowercased().hasSuffix(".png") && NativeVolume.image(path)}
 func useAsLogo(_ path:String) {
-    gpu.forgetOwnPictures()
-    guard gpu.ownPicture(path,-100,-100,20) else {complain("This picture can’t be read. A logo has to be a PNG of at most 4096 points.");return}
-    prefs["logo"]=logoPrefix+path;dirty()
+    guard let image=importBarPicture(path) else {complain("Couldn’t save this logo. Use a local PNG up to 4096 × 4096.");return}
+    prefs["logo"]=image;dirty()
 }
 
 /// A picture made smaller to at most `side` points, in the middle of a square. Empty parts stay empty.

@@ -79,7 +79,7 @@ func activityTick() {
     let visible=stack.contains("activity") && !paused
     if active != visible {
         active=visible
-        second_clock(active || on("clock_seconds") ? 1:0)
+        refreshSecondClock()
         lastRequest = -10
     }
     if visible && frame_time()-lastRequest>=step-0.1 {
@@ -793,3 +793,4 @@ func activityHeader(_ search:TitleTool)->WindowHeader {
         TitleTool("pk-pax-chart","Graphs"){r in titlePopup(r,ActivityTab.allCases.map{t in MenuItem(t.title,checked:t==tab){tab=t}})},
         TitleTool("pk-ellipsis","More"){r in popup("activityMore",r.x,r.bottom)},search])
 }
+func refreshSecondClock() {second_clock(active || on("clock_seconds") ? 1:0)}

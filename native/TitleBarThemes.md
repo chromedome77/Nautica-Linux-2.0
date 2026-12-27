@@ -1,8 +1,20 @@
-# Title bar themes and the Dock
+# Menu bar, title bars and Dock
 
-In **System Settings → Appearance**, choose Standard, Acrylic, Classic, Graphite, Crystal, Solid or Minimal. The preview shows Finder, Quick Look and a dialog together. The selection applies immediately across the desktop. Standard keeps its original layout. Compact themes have separate control and material settings. Each of the three controls has a 28-point-wide target. The default circles are about 19 points across in Minimal and 23 in the other compact themes. With monochrome controls, hover for colors. Use F6, arrow keys and Return for the window controls. Hover over the expansion button for tiling. Alt-click it for zoom or restore.
+## Bar Themes
+
+Open **System Settings → Menu Bar → Bar Themes** or **Appearance → Bar Themes**. Click **Save Current** to name a snapshot of both bars. Choose a saved theme, Previous, or one of the three built-in looks. The preview combines your current settings with the parts you selected. Choose **Menu Bar**, **Title Bars** or **Both**, then **Apply**. The initial selection follows the pane you opened. Escape leaves the desktop alone. **Previous** holds the last look in this session.
+
+To edit a saved theme, apply it and make your changes. Select it again and use **Replace** to update the selected parts, or **Save Current** for a new copy. Deleting a saved theme leaves the desktop as it is. A theme includes the logo, bar colors, icon choices, spacing, order, visibility, modules, clock format, active window style and title bar actions. Changing themes leaves the Dock, wallpaper, light or dark mode, accessibility and Focus alone.
+
+In **Menu Bar**, drag **Icon spacing** to set the center distance from 24 to 56 points. The bar can tighten the spacing when room is short. **Menu padding** sets the space on each side of text labels. Click a label or icon in the preview, or open **Customize Items** to change an item, including ones that are hidden. Choose a symbol or import a local PNG. Native keeps a copy of new artwork in the same private store as Icon Studio. Older path-based icons still work and fall back to the original symbol or text if a picture is missing.
+
+## Window title bars
+
+In **System Settings → Appearance**, choose Standard, Acrylic, Classic, Graphite, Crystal, Solid or Minimal. The preview shows Finder, Quick Look and a dialog together. The selection applies immediately across the desktop. Standard keeps its original layout. Compact themes have separate control and material settings. Each of the three controls starts with a 28-point-wide target. The default circles are about 19 points across in Minimal and 23 in the other compact themes. With monochrome controls, hover for colors. Use F6, arrow keys and Return for the window controls. Hover over the expansion button for tiling. Alt-click it for zoom or restore.
 
 Drag **Window button size** below Frame color to resize close, minimize and zoom together. The size ranges from 10 to 24 points in compact themes and 10 to 18 in Standard. The preview and Native windows update as you drag. Other windows framed by Nautica update when you release. Smaller circles keep the same click area. Use the reset arrow to restore the current theme’s original size.
+
+With a compact style, **Button spacing** sets the center distance between Close, Minimize and Expand to 24–40 points. **Tool spacing** adjusts app actions to 26–48 points. Under **Title bar actions → Customize**, click a window button or an app tool icon to change its artwork. The three buttons use the standard action marks on hover, keyboard focus or increased contrast. Custom symbols and PNGs are for Native windows. System-decorated windows follow the button spacing and retain the system symbols. Standard uses its original integrated controls.
 
 All seven themes have **Frame color**, **Dark to light**, **Acrylic transparency**, **Active window stroke** and **Blur**. Each theme remembers its own choices. A thin white line follows the active window. Click the sample next to the switch to change the stroke color or switch it off. Click the reset arrow to restore white and turn the stroke back on.
 

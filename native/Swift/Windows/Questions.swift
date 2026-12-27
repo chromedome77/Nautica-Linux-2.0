@@ -96,7 +96,7 @@ func windowQuestion(_ id:String,from firstHit:Int) {
     gpu.rect(b,0,whole ? 0:Metric.windowRadius,dark ? 0.3:0.16)
     button(b){beep()}
     if compactFrames {
-        let bar=DiminutiveTitleBar(b,threeControls:true)
+        let bar=frameAppearance.titleBar(b)
         if !whole {button(bar.title){drag=(id,pointerX-b.x,pointerY-b.y)}}
         if id != "about" {button(bar.minimize!){closePage(id,true)}}
     } else {

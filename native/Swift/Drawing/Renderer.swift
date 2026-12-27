@@ -758,10 +758,10 @@ final class Renderer {
             outline(b.inset(1),radius-1,0xffffff,contrast ? 1:dark ? 0.15:0.55)
         }
     }
-    func frameMark(_ name:String,_ target:Box,_ alpha:Float) {
+    func frameMark(_ name:String,_ target:Box,_ alpha:Float,scale:Float=frameAppearance.buttonScale) {
         guard let uv=tile(name) else {return}
         let box=DiminutiveTitleBar.mark(target).vector
-        let w=box.z*frameAppearance.buttonScale,h=box.w*frameAppearance.buttonScale
+        let w=box.z*scale,h=box.w*scale
         quad(V(box.x+(box.z-w)/2,box.y+(box.w-h)/2,w,h),0xffffff,0,alpha,1,uv)
     }
     func frost(_ b:Box,_ radius:Int) {
@@ -929,7 +929,7 @@ final class Renderer {
     /// A PNG out of the person's own folders, kept in the size of the menu bar.
     private var ownPictures=[String:V]()
     func forgetOwnPictures() {ownPictures.removeAll()}
-    func ownPicture(_ path:String,_ x:Int,_ y:Int,_ size:Int)->Bool {
+    func hasPicture(_ path:String)->Bool {
         if ownPictures[path]==nil {
             ownPictures[path] = .zero
             let fd=volume.openImage(path)
@@ -939,11 +939,14 @@ final class Renderer {
             guard let data=load_png("/proc/self/fd/\(fd)",&w,&h) else {return false}
             defer {free(data)}
             guard w>0,h>0,w<=4096,h<=4096 else {return false}
-            let side=size*max(2,scale)
+            let side=24*max(2,scale)
             ownPictures[path]=reduced(data,Int(w),Int(h),side).withUnsafeBytes{upload(side,side,$0.baseAddress!)}
         }
-        guard let uv=ownPictures[path],uv != .zero else {return false}
-        rect(Box(x-size/2,y-size/2,size,size),0xffffff,0,1,1,uv)
+        return ownPictures[path] != .zero
+    }
+    func ownPicture(_ path:String,_ x:Int,_ y:Int,_ size:Int,_ alpha:Float=1)->Bool {
+        guard hasPicture(path),let uv=ownPictures[path] else {return false}
+        rect(Box(x-size/2,y-size/2,size,size),0xffffff,0,alpha,1,uv)
         return true
     }
     func gradientLogo(_ mask:String,_ b:Box,_ mark:GradientLogo,_ colors:(Int,Int,Int),_ phase:Float) {

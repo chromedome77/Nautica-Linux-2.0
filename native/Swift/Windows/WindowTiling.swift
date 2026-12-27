@@ -21,7 +21,7 @@ func tilePicker() {
     let id=page
     guard compactFrames,!id.isEmpty,!isSticky(id),outsideFront==nil,overlay.isEmpty,!asking,!alerting,pending==nil,
           activeFileSheet==nil,!pointerDown,fullPage==nil,windowControlsFor(id,option:false)[2] != nil,
-          let frame=windowBox(id),let buttonBox=DiminutiveTitleBar(frame,threeControls:true).zoom else {tileHover=nil;return}
+          let frame=windowBox(id),let buttonBox=frameAppearance.titleBar(frame).zoom else {tileHover=nil;return}
     let b=Box(min(width-240,buttonBox.x-18),buttonBox.bottom,233,96)
     if tileHover?.id != id {
         guard buttonBox.has(pointerX,pointerY) else {tileHover=nil;return}

@@ -57,6 +57,7 @@ private func pointerPressed(_ x:Int,_ y:Int) {
 /// The wheel turned, down when a is above 0. What lies on top scrolls.
 private func wheelTurned(_ a:Int32) {
     if overlay=="spotlight" {moveSpotlight(a>0 ? 2:-2);return}
+    if overlay=="barThemes" {scrollThemes(a>0 ? 1:-1);return}
     if overlay=="barEditor" {scrollBarEditor(a>0 ? 2:-2);return}
     if scrollMenu(a>0 ? 1:-1) {return}
     if scrollWifi(a>0 ? 1:-1) {return}
@@ -205,7 +206,14 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     let pad:[Int32:Int32]=[0xff8d:0xff0d,0xff95:0xff50,0xff96:0xff51,0xff97:0xff52,0xff98:0xff53,0xff99:0xff54,0xff9a:0xff55,0xff9b:0xff56,0xff9c:0xff57,0xff9e:0xff63,0xff9f:0xffff]
     let a=type==4 || type==5 ? pad[a] ?? a:a
     if activeFileSheet?.input(type,a,b)==true {return}
-    if overlay=="barEditor" && (type==4 || type==5 || type==8) {if a==0xff1b || a==0xff0d {overlay="";dirty()};return}
+    if type==4 || type==5 || type==8 {
+        switch overlay {
+        case "barIcon":if a==0xff1b {cancelBarIcon();dirty()};return
+        case "barThemes":if type==4 {barThemeKey(a)};return
+        case "barEditor","titleEditor":if a==0xff1b || a==0xff0d {overlay="";dirty()};return
+        default:break
+        }
+    }
     if overlay=="document" {
         if type==3 {documentScroll(a>0 ? 1:-1);return}
         if type==4 || type==5 {documentKey(a,b,type==5);return}

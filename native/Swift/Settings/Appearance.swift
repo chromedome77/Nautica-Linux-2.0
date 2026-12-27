@@ -54,6 +54,8 @@ func themeOptions()->[PrefRow] {
                   prefs[setting("transparency")]=nil
               },strokeRow(style),resettable(blur,style.blur != style.baseBlur){prefs[setting("blur")]=nil}]
     if let theme=titleTheme {
+        rows.insert(spacingRow("Button spacing",setting("buttonPitch"),style.buttonPitch,28,24...40),at:2)
+        rows.insert(spacingRow("Tool spacing",setting("toolPitch"),style.toolPitch,30,26...48),at:3)
         let controls=segmented("Window controls",WindowControls.allCases.map{$0.rawValue},windowControls == .color ? 1:0){index in
             windowControls=WindowControls.allCases[index]
             prefs[setting("controls")]=windowControls.rawValue
@@ -66,10 +68,10 @@ func themeOptions()->[PrefRow] {
         rows.append(prefAction("Title bar actions","Customize…"){customizeTitles()})
     }
     rows.append(prefAction("Theme settings","Restore Defaults"){
-        for name in ["controls","buttonSize","color","shade","acrylic","transparency","blur","stroke","strokeEnabled"] {prefs[setting(name)]=nil}
+        for name in ["controls","buttonSize","buttonPitch","toolPitch","color","shade","acrylic","transparency","blur","stroke","strokeEnabled"] {prefs[setting(name)]=nil}
         chooseTitleTheme(titleTheme?.id)
     })
-    return rows
+    return [barThemesRow(.title)]+rows
 }
 
 private func frameColors(_ selected:String)->PrefRow {
@@ -115,7 +117,7 @@ func appearanceChoices(_ b:Box) {
     let scene=b.child(12,47,b.w-24,216)
     gpu.clipped(scene){themePreview(scene)}
     let footer=b.child(0,267,b.w,51)
-    logoGalleryButton(footer)
+    logoGalleryButton(footer,primary:false)
     segmented("Mode",["Light","Dark"],dark ? 1:0,default:nativePrefs.inherited["dark"]=="0" ? 0:1){dark=$0==1}(footer.child(footer.w-298,0,298,footer.h))
 }
 
@@ -125,7 +127,7 @@ private func themePreview(_ scene:Box) {
     let left=scene.child(14,13,scene.w*60/100,170)
     let right=scene.child(scene.w*42/100,49,scene.w*58/100-14,152)
     func sample(_ b:Box,_ name:String,_ viewer:Bool)->Box {
-        let bar=DiminutiveTitleBar(b,threeControls:true,tools:2)
+        let bar=frameAppearance.titleBar(b,tools:2)
         let theme=titleTheme
         let corner=theme==nil ? 10:17
         titleShadow(b,corner,active:viewer)
