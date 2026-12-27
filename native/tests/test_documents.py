@@ -79,6 +79,28 @@ class Documents(TestCase):
         self.assertEqual(bytes(data[396:399]),bytes.fromhex("0000ff"))
         self.assertEqual(bytes(data[400:403]),bytes.fromhex("bb5500"))
 
+    def test_long_html_windows(self):
+        html=('<!doctype html><style>body{margin:0;height:40000px;background:#106090}'
+              'footer{position:absolute;top:39600px;height:400px;width:100%;background:#da7308}</style>'
+              '<header>First</header><footer>End 历史</footer><script>document.body.remove()</script>')
+        for mode,y in (("map",0),("preview",9000),("map",39600),("preview",0)):
+            (self.root/".web-source").write_text(html)
+            result=self.run_command(f"web\t600\t400\t{mode}\t{y}")
+            self.assertEqual(result[:2],["web","40000"])
+            top=int(result[2])
+            image=cairo.ImageSurface.create_from_png(str(self.folder/"page.png"))
+            self.assertLessEqual(top,y)
+            self.assertTrue(y+400-top<=image.get_height()<=8192)
+            at=(y+250-top)*image.get_stride()+4
+            color="0873da" if y==39600 else "906010"
+            self.assertEqual(bytes(image.get_data()[at:at+3]),bytes.fromhex(color))
+            if mode=="map":
+                run,=self.view()
+                self.assertEqual(run["text"],"First" if not y else "End 历史")
+                self.assertTrue(y-top<=run["boxes"][3]<y-top+50)
+        for bad in ("map\t-1","map\t999999999","map\t0\t1","unknown"):
+            self.assertEqual(self.run_command("web\t600\t400\t"+bad),["error"])
+
     def test_web_text_in_source_order(self):
         html=('<style>body{margin:0;font:20px sans-serif}</style><script>document.body.remove()</script>'
               '<p title="Proof">Proof <b>café &amp; 🌊</b></p><p hidden>Proof</p><p>Proof</p>')

@@ -23,10 +23,13 @@ final class WebView {
     private let buffer:TextBuffer
     private var texture:Float=0,image=(0,0),loaded=(-1,0,0),area=Box(0,0,0,0)
     private var offset=0,lastClick=(0.0,0,0)
+    private var slice=WebSlice()
     private var text:WebText?
     private var target:(Int,Int,Int) {(buffer.revision,area.w,area.h)}
-    private var ready:Bool {loaded==target && text?.current==true}
-    private var overflow:Int {max(0,image.1-area.h)}
+    private var needsSlice:Bool {loaded != target || (image.0>0 && !slice.covers(offset,area.h,image.1))}
+    private var ready:Bool {!needsSlice && text?.current==true}
+    private var localY:Int {offset-slice.top}
+    private var overflow:Int {max(0,slice.total-area.h)}
     private var marks:UInt8 {text?.marks ?? 0}
     private var points:Int {text?.points ?? 0}
     var selected:Bool {ready && text?.selection.isEmpty==false}
@@ -36,15 +39,18 @@ final class WebView {
 
     private func refresh() {
         let request=target
-        guard loaded != request else {return}
-        requestWebPage(buffer,area){[weak self] ok in
+        guard needsSlice else {return}
+        requestWebPage(buffer,area,offset){[weak self] result in
             guard let self,request==self.target else {return}
             self.loaded=request
-            self.image=ok ? gpu.loadWebPage(&self.texture):(0,0)
+            let previousTop=self.slice.top
+            self.slice=result ?? WebSlice()
+            self.image=result != nil ? gpu.loadWebPage(&self.texture):(0,0)
+            self.offset=min(self.offset,self.overflow)
             guard self.image.0>0,let raw=try? Data(contentsOf:URL(fileURLWithPath:"/run/documents/view.json")),
                   raw.count<=8<<20,let runs=try? JSONDecoder().decode([WebText.Run].self,from:raw) else {self.text=nil;return}
             let next=WebText(runs,in:self.buffer)
-            if let old=self.text,!old.selection.isEmpty {
+            if let old=self.text,previousTop==self.slice.top,!old.selection.isEmpty {
                 next.move(old.anchor);next.move(old.caret,extend:true)
                 if next.selected != old.selected {next.move(0)}
             }
@@ -159,7 +165,7 @@ final class WebView {
     }
     private func press() {
         guard ready,let text else {return}
-        let now=frame_time(),x=pointerX-area.x,y=pointerY-area.y+offset
+        let now=frame_time(),x=pointerX-area.x,y=pointerY-area.y+localY
         let word=now-lastClick.0<0.38 && abs(x-lastClick.1)<5 && abs(y-lastClick.2)<5
         lastClick=(now,x,y)
         text.point(x,y,extend:shift_pressed() != 0,word:word)
@@ -167,7 +173,7 @@ final class WebView {
             guard let self,self.ready else {return}
             if pointerY<self.area.y {self.scroll(-18)}
             if pointerY>=self.area.bottom {self.scroll(18)}
-            text.point(x-self.area.x,pointerY-self.area.y+self.offset,extend:true)
+            text.point(x-self.area.x,pointerY-self.area.y+self.localY,extend:true)
         }}
     }
     func draw(_ b:Box) {
@@ -178,16 +184,16 @@ final class WebView {
         if image.0>0 {
             offset=min(offset,overflow)
             gpu.clipped(b){
-                gpu.rect(b.child(0,-offset,image.0,image.1),0xffffff,0,1,texture,V(0,0,1,1))
+                gpu.rect(b.child(0,-localY,image.0,image.1),0xffffff,0,1,texture,V(0,0,1,1))
                 if ready,let text {
-                    for box in text.highlights where box.bottom>offset && box.y<offset+b.h {
-                        gpu.rect(box.offset(b.x,b.y-offset),0x238bff,0,0.36)
+                    for box in text.highlights where box.bottom>localY && box.y<localY+b.h {
+                        gpu.rect(box.offset(b.x,b.y-localY),0x238bff,0,0.36)
                     }
                 }
             }
             scrollIndicator(b,offset,overflow,inside:true){self.offset=$0}
         }
-        if loaded != target {
+        if needsSlice {
             let status=b.child(b.w/2-64,b.h-44,128,30)
             gpu.rect(status,0x18181c,8,0.86)
             gpu.text("Rendering…",status.cx,status.cy,13,0xffffff,center:true)

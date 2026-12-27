@@ -64,6 +64,7 @@ class Controller:
     def close(self):
         self.data=None
         self.shared=False
+        self.web_size=(0,0)
         self.pages=[]
         self.saved=[]
         self.undo=[]
@@ -89,6 +90,9 @@ class Controller:
             if result:
                 if not result.startswith(b"\x89PNG"):raise ValueError
                 (self.folder/"page.png").write_bytes(result)
+            if op=="web":
+                total,top=self.web_size
+                return f"{seq}\tweb\t{total}\t{top}\t0\t0\n"
             if self.pages:
                 first=self.first()
                 visible=self.pages[first:first+len(self.sizes)]
@@ -112,9 +116,11 @@ class Controller:
         if op in ("web","pdf","shared"):
             self.close()
         if op=="web":
-            interactive=args[2:]==["map"]
-            w,h=map(int,args[:2] if interactive else args)
-            if not (1<=w<=4096 and 1<=h<=4096):raise ValueError
+            w,h=map(int,args[:2])
+            if args[2:] and (args[2] not in ("map","preview") or len(args)>4):raise ValueError
+            interactive=args[2:3]==["map"]
+            offset=int(args[3]) if len(args)==4 else 0
+            if not (1<=w<=4096 and 1<=h<=4096 and 0<=offset<=1<<25):raise ValueError
             root=self.files.own.open("")
             try:
                 fd,_=variants_service.regular(".web-source",root)
@@ -123,12 +129,13 @@ class Controller:
                     data=source.read(262145)
             finally:os.close(root)
             if len(data)>262144:raise ValueError
-            if not interactive:return decode(data,"web",str(w),str(h))
             # The editor works in UTF-8 even when the source has no charset declaration.
             if not data.startswith(b"\xef\xbb\xbf"):data=b"\xef\xbb\xbf"+data
-            layout,image=decode(data,"web",str(w),str(h),"1").split(b"\n",1)
-            if len(layout)>8<<20:raise ValueError
-            (self.folder/"view.json").write_bytes(layout)
+            header,layout,image=decode(data,"web",str(w),str(h),str(int(interactive)),str(offset)).split(b"\n",2)
+            total,top=map(int,header.split())
+            if not (h<=total<=1<<25 and 0<=top<=total-h) or len(layout)>8<<20:raise ValueError
+            self.web_size=total,top
+            if interactive:(self.folder/"view.json").write_bytes(layout)
             return image
         if op=="shared":self.shared=True
         if self.shared:self.files.shared()

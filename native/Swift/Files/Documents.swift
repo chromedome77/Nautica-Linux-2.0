@@ -2,7 +2,20 @@ import Glibc
 import PacificNativeKit
 
 private var closing=false
-private var webReply:((Bool)->Void)?
+struct WebSlice {
+    var total=0,top=0
+    init() {}
+    init?(_ row:[String]) {
+        guard row.count==6,row[1]=="web",let total=Int(row[2]),let top=Int(row[3]),
+              (1...33554432).contains(total),(0..<total).contains(top) else {return nil}
+        self.total=total;self.top=top
+    }
+    func covers(_ offset:Int,_ viewport:Int,_ height:Int)->Bool {
+        offset>=top && min(offset+viewport,total)<=top+height
+    }
+}
+private var webReply:((WebSlice?)->Void)?
+private var previewSource="",previewSlice=WebSlice()
 private var serial=0,waiting=false,web=false,modified=false,problem="",documentName=""
 private var paperSize=(0,0),offset=0,overflow=0,reader=PDFReader()
 private var viewport=Box(0,0,0,0),began=0.0
@@ -20,7 +33,7 @@ func requestDocument(_ packet:String) {
 private func beginDocument(_ name:String,_ html:Bool) {
     webReply=nil
     documentName=name;web=html;closing=false;waiting=false;modified=false;reader=PDFReader()
-    paperSize=(0,0);offset=0;overlay="document"
+    paperSize=(0,0);offset=0;overflow=0;previewSlice=WebSlice();overlay="document"
 }
 func openPaper(_ key:String) {
     resetQuickFrame()
@@ -37,10 +50,10 @@ private func dismissDocument() {
 func documentTick() {
     if waiting && frame_time()-began>23 {reader.stopScan();waiting=false;problem="The viewer timed out. Try opening the document again.";dirty()}
     if !waiting,let reply=webReply {
-        webReply=nil;unlink(webPath);reply(false)
+        webReply=nil;unlink(webPath);reply(nil)
     }
     if !documentName.isEmpty && overlay != "document" && !waiting {
-        documentName="";unlink(webPath)
+        documentName="";previewSource="";unlink(webPath)
         reader=PDFReader()
         _=sendRecord("documents","\(serial)\tclose")
     }
@@ -49,6 +62,16 @@ func documentKey(_ key:Int32,_ code:Int32,_ command:Bool) {
     if closing {if key==0xff1b {closing=false;dirty()};return}
     if !web && reader.key(key,code,command,waiting) {dirty();return}
     if key==0xff1b || (command && key==119) || (!web && key==32) {dismissDocument();return}
+    if web {
+        switch key {
+        case 0xff50:offset=0
+        case 0xff57:offset=overflow
+        case 0xff55:offset=max(0,offset-viewport.h+36)
+        case 0xff56,32:offset=min(overflow,offset+viewport.h-36)
+        default:break
+        }
+        dirty()
+    }
     if key==0xff52 || key==0xff54 {documentScroll(key==0xff52 ? -1:1)}
 }
 func documentScroll(_ step:Int) {
@@ -95,7 +118,7 @@ func receiveDocument() {
     waiting=false;dirty()
     if let reply=webReply {
         webReply=nil
-        reply(row.count==6 && row[1]=="web")
+        reply(WebSlice(row))
         unlink(webPath)
         _=sendRecord("documents","\(serial)\tclose")
         return
@@ -106,7 +129,10 @@ func receiveDocument() {
         problem=web ? "Web preview unavailable.":"Couldn’t read this PDF or apply the change."
         return
     }
-    if web {offset=0;paperSize=gpu.loadDocumentPage()}
+    if web {
+        guard let slice=WebSlice(row) else {problem="Couldn’t read the page size.";return}
+        previewSlice=slice;paperSize=gpu.loadDocumentPage()
+    }
     else if row[1]=="export" || row[1]=="print" {
         let printJob=row[1]=="print"
         guard let path=copyFile("/run/documents/copy.pdf",documentName,pdf:true,printed:printJob) else {problem="Couldn’t save the PDF to Documents.";return}
@@ -133,19 +159,23 @@ private func prepareWeb(_ source:String)->Bool {
     return complete
 }
 // PDF operations and review previews own the same service until their overlays close.
-func requestWebPage(_ buffer:TextBuffer,_ bounds:Box,_ receive:@escaping (Bool)->Void) {
+func requestWebPage(_ buffer:TextBuffer,_ bounds:Box,_ y:Int,_ receive:@escaping (WebSlice?)->Void) {
     guard !waiting,webReply==nil,documentName.isEmpty,overlay != "document",resizing==nil else {return}
-    guard prepareWeb(buffer.text) else {receive(false);return}
+    guard prepareWeb(buffer.text) else {receive(nil);return}
     webReply=receive
-    requestDocument("web\t\(bounds.w)\t\(bounds.h)\tmap")
+    requestDocument("web\t\(bounds.w)\t\(bounds.h)\tmap\t\(y)")
 }
 func previewDesign(_ source:String) {
     guard !waiting,let frame=windowBox(page) else {complain("Wait for the previous preview to finish.");return}
-    guard prepareWeb(source) else {complain("Can’t prepare the web preview.");return}
+    previewSource=source
     let body=DesktopLayout.editorBody(clientWindow(page,frame))
     viewport=body.child(0,37,body.w,max(1,body.h-37))
     beginDocument(editor.title,true)
-    requestDocument("web\t\(viewport.w)\t\(viewport.h)")
+    requestPreview()
+}
+private func requestPreview() {
+    guard prepareWeb(previewSource) else {problem="Can’t prepare the web preview.";return}
+    requestDocument("web\t\(viewport.w)\t\(viewport.h)\tpreview\t\(offset)")
 }
 func documentViewer() {
     button(full,dismissDocument)
@@ -167,8 +197,9 @@ func documentViewer() {
         button(area){}
         gpu.rect(area,0xffffff)
         let (w,h)=paperSize
-        overflow=max(0,h-area.h);offset=min(overflow,offset)
-        let box=Box(area.cx-w/2,area.y-offset,w,h)
+        overflow=max(0,previewSlice.total-area.h);offset=min(overflow,offset)
+        if w>0 && !waiting && problem.isEmpty && !previewSlice.covers(offset,area.h,h) {requestPreview()}
+        let box=Box(area.cx-w/2,area.y+previewSlice.top-offset,w,h)
         if w>0 {gpu.clipped(area){gpu.rect(box,0xffffff,0,1,5,V(0,0,1,1))}}
         scrollIndicator(area,offset,overflow,inside:true){offset=$0}
     }

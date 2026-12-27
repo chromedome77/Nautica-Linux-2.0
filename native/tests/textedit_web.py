@@ -11,7 +11,7 @@ out.mkdir(parents=True,exist_ok=True)
 scale=int(sys.argv[4]) if len(sys.argv)>4 else 1
 settings={"titleBarTheme":"Standard","dock_hide":1,"reduceMotion":1,"openOutside":""}
 blue=(226,242,250)
-original='<!doctype html><style>body{background:#e2f2fa;font:32px sans-serif;margin:40px;height:1450px}</style>Ocean <i>sky</i> &amp; sea'
+original='<!doctype html><style>body{background:#e2f2fa;font:32px sans-serif;margin:40px;height:40000px}body:after{content:"";position:absolute;left:0;top:40000px;width:100%;height:80px;background:#167552}</style>Ocean <i>sky</i> &amp; sea'
 
 
 def check(desk):
@@ -31,7 +31,8 @@ def check(desk):
     def web(name):
         for i in range(14):
             image=shot(name)
-            if image.getpixel((540,410))==blue and image.getpixel((510,624))==blue:return image
+            footer=(22,117,82) if name in ("bottom","restored") else blue
+            if image.getpixel((540,410))==blue and image.getpixel((510,624))==footer:return image
         raise AssertionError(name)
     def save():
         key("ctrl+s");time.sleep(.35)
@@ -101,7 +102,7 @@ def check(desk):
     assert narrow.getpixel((540,410))==blue and narrow.getpixel((770,410))!=blue
     click(632,226)
     assert shot("source").getpixel((540,410))!=blue
-    print("Web View drag, menus, focus, save, undo/redo, copy, two windows, scroll, word selection and explicit Code View passed.")
+    print("Web View drag, menus, focus, save, undo/redo, copy, two windows, 40,080-pixel HTML, word selection and explicit Code View passed.")
 
 
 with NativeSandbox(Path(sys.argv[2]),width=1120*scale,height=800*scale,scale=scale,dark=scale>1,settings=settings) as desk:
