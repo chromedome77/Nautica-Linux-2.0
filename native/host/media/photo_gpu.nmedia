@@ -188,7 +188,7 @@ def main():
     theirs.close()
     give_up_devices()
     os.set_inheritable(ours.fileno(),True)
-    os.execv("/usr/bin/python3",["/usr/bin/python3","-I","-B",str(HERE/"photo_engine.nmedia"),"--card",str(ours.fileno())])
+    os.execv("/usr/bin/python3",["/usr/bin/python3","-I","-B",str(HERE/"photo_engine.py"),"--card",str(ours.fileno())])
 
 
 # ---------------------------------------------------------------- the engine's end of the line

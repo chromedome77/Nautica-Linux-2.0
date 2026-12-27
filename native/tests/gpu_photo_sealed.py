@@ -108,7 +108,7 @@ print(json.dumps(found))
     import subprocess
     real = subprocess.Popen
     caught = []
-    service.subprocess.Popen = lambda args,**more: caught.append(real([str(probe) if a == str(here/"photo_engine.py") else a for a in args],**more)) or caught[-1]
+    service.subprocess.Popen = lambda args,**more: caught.append(real([str(probe) if a == str(here/"photo_engine.nmedia") else a for a in args],**more)) or caught[-1]
     engine = service.Engine(photo,root/"card")
     import json
     found = json.loads(engine.process.stdout.readline())
