@@ -63,7 +63,7 @@ func dockPlate(_ b:Box,_ radius:Int,_ design:DockDesign=dockDesign) {
 }
 func dockAppearanceRow()->PrefRow {
     prefAction("Dock theme",dockDesign.look.rawValue+"…"){
-        draft=dockDesign;image=draft.texture;palette=[];settingsPage("docktheme")
+        settingsPage("docktheme")
     }
 }
 func iconStudioRow()->PrefRow {
@@ -93,61 +93,103 @@ private func proposeDesign() {
     }
     if !problem.isEmpty {requesting=false;complain(problem)}
 }
+private var section=0,iconSet:DockIconSet?
+func beginDockTheme() {
+    draft=dockDesign;image=draft.texture;palette=[];section=0;iconSet=nil
+}
+private func dockSample(_ preview:Box) {
+    gpu.thumbnail(max(0,gpu.wallpaperID),preview,12)
+    let size=44,pitch=size+Metric.dockGap,depth=Metric.dockDepth(size)
+    let divider=Metric.dockDivider+Metric.dockGap
+    let roles=pins.compactMap{$0=="files" ? IconRole.finder:IconRole(rawValue:$0)}
+    let icons=Array(roles.prefix(max(2,(preview.w-44)/pitch-2)))+[.downloads,.trash]
+    let w=icons.count*pitch+divider+2*Metric.dockPad-Metric.dockGap
+    let plate=Box(preview.cx-w/2,preview.cy-depth/2,w,depth)
+    dockPlate(plate,Metric.dockPad+size/4,draft)
+    gpu.iconSurface=draft.iconSurface
+    let style=iconSet?.applying(to:savedIcons) ?? savedIcons
+    for (i,role) in icons.enumerated() {
+        let x=Metric.dockPad+i*pitch
+        if i==icons.count-2 {gpu.rect(plate.child(x+divider/2-3,8,1,depth-16),ink,0,0.36)}
+        let cell=plate.child(x+(i>=icons.count-2 ? divider:0),Metric.dockPad,size,size)
+        if button(cell.inset(-2),{openIcons(for:role);openIconLibrary()}) {
+            gpu.rect(cell.inset(-2),0xffffff,10,0.24)
+            gpu.outline(cell.inset(-2),10,0xffffff,0.75)
+        }
+        gpu.face(style.face(role,system:systemIcons),cell.cx,cell.cy,size,dark:dark)
+    }
+    gpu.iconSurface=nil
+}
 func dockThemePane(_ b:Box) {
-    settingsScroll(b,554){r in
-        let preview=r.child(0,5,r.w,131)
-        gpu.thumbnail(max(0,gpu.wallpaperID),preview,12)
-        let size=46,pitch=size+Metric.dockGap,depth=Metric.dockDepth(size)
-        let divider=Metric.dockDivider+Metric.dockGap
-        let icons=Array(([IconRole.finder,.launcher,.textedit,.pictures,.weather,.math,.terminal,.settings,.iconpreview]).prefix(max(2,(r.w-44)/pitch-2)))+[.downloads,.trash]
-        let w=icons.count*pitch+Metric.dockDivider+2*Metric.dockPad
-        let plate=Box(preview.cx-w/2,preview.cy-depth/2,w,depth)
-        dockPlate(plate,Metric.dockPad+size/4,draft)
-        gpu.iconSurface=draft.iconSurface
-        for (i,role) in icons.enumerated() {
-            let x=Metric.dockPad+i*pitch
-            if i==icons.count-2 {gpu.rect(plate.child(x+Metric.dockDivider/2,8,1,depth-16),ink,0,0.36)}
-            gpu.icon(role.rawValue,plate.x+x+size/2+(i>=icons.count-2 ? divider:0),plate.y+Metric.dockPad+size/2,size)
-        }
-        gpu.iconSurface=nil
-        let group=SettingsGroup(r,5,pitch:45,offset:148);group.draw()
-        let original=DockDesign()
-        let first=resetSpace(group.row(0),draft.look != original.look){draft.look=original.look}
-        gpu.text("Appearance",first.x+13,first.cy,13,ink)
-        let picker=first.child(first.w-194,9,180,27)
-        action(picker,draft.look.rawValue+"   ▾"){
-            titlePopup(picker,DockLook.allCases.map{value in MenuItem(value.rawValue,checked:value==draft.look){draft.look=value}})
-        }
-        let opacity=resetSpace(group.row(1),draft.opacity != original.opacity){draft.opacity=original.opacity}
-        prefScale("Opacity",draft.opacity,40,100,"%"){draft.opacity=$0;draft.look = .custom}(opacity)
-        let radius=resetSpace(group.row(2),draft.radius != original.radius){draft.radius=original.radius}
-        prefScale("Corner radius",draft.radius,0,50,"%"){draft.radius=$0;draft.look = .custom}(radius)
-        let border=resetSpace(group.row(3),draft.border != original.border){draft.border=original.border}
-        prefSwitch("Highlight edge",draft.border){draft.border.toggle();draft.look = .custom}(border)
-        let colors=resetSpace(group.row(4),draft.rgb != original.rgb){draft.rgb=original.rgb}
-        gpu.text("Tint",colors.x+13,colors.cy,13,ink)
-        let swatches=Array(([0xd8dbde,0x35393e,0x7596bd,0x9777a6,0x537c70]+palette).prefix(10))
-        for (i,c) in swatches.enumerated() {
-            let circle=Box(colors.right-36-(swatches.count-1-i)*29,colors.cy-10,20,20)
-            gpu.rect(circle,c,10);gpu.outline(circle,10,ink,0.2)
-            if c==draft.rgb {gpu.outline(circle.inset(-2),12,tint)}
-            button(circle.inset(-3)){draft.rgb=c;draft.look = .custom;draft.texture=""}
-        }
-        let drop=r.child(0,387,r.w,66)
-        bin=drop.intersection(b)
-        gpu.rect(drop,0x0867d9,9,0.07);gpu.outline(drop,9,0x0867d9,0.48)
-        gpu.text(image.isEmpty ? "Drop a PNG here from Finder":"PNG imported",drop.x+14,drop.cy-9,13,ink,face:.semibold)
-        gpu.text("Use its colors or image.",drop.x+14,drop.cy+10,12,muted)
-        smallButton(drop.child(drop.w-218,20,88,26),"Texture",enabled:!image.isEmpty){draft.texture=image;draft.look = .custom}
-        smallButton(drop.child(drop.w-121,20,107,26),requesting ? "Designing…":"Design with AI",enabled:!palette.isEmpty && !requesting,proposeDesign)
-        gpu.text("AI receives only the five color samples from your PNG.",r.x+5,r.y+471,12,muted)
-        action(r.child(0,501,130,28),"Restore Defaults"){draft=DockDesign();palette=[];image=""}
-        action(r.child(r.w-181,501,81,28),"Cancel"){draft=dockDesign;stepSettings(0)}
-        smallButton(r.child(r.w-90,501,90,28),"Apply",primary:true){dockDesign=draft;stepSettings(0)}
+    let height=b.h<475 ? 76:112
+    dockSample(b.child(0,0,b.w,height))
+    gpu.text("Click a preview icon to change it in Icon Studio.",b.cx,b.y+height+15,12,muted,center:true)
+    let bar=b.child(0,height+37,b.w,32)
+    gpu.paint(bar,colors.fill,8)
+    for (i,label) in ["Icons","Background","Texture"].enumerated() {
+        let spot=bar.child(bar.w*i/3+2,2,bar.w/3-4,bar.h-4)
+        if section==i {card(spot,6,colors.key.rgb,colors.keyline.rgb)}
+        else if button(spot,{section=i;scroll=0}) {gpu.rect(spot,ink,6,0.06)}
+        gpu.text(label,spot.cx,spot.cy,13,section==i ? ink:muted,center:true,face:.medium)
+    }
+    let body=b.child(0,height+84,b.w,b.h-height-136)
+    bin=Box(0,0,0,0)
+    settingsScroll(body,section==0 ? (body.w>=500 ? 212:276):section==1 ? 225:195){r in
+        if section==0 {
+            dockIconChoices(Box(r.x,r.y,r.w,max(body.h,body.w>=500 ? 212:276)),iconSet ?? DockIconSet(savedIcons)){iconSet=$0}
+        } else if section==1 {dockBackground(r)}
+        else {dockTexture(r,b)}
+    }
+    let y=b.h-34
+    gpu.rect(b.child(0,y-13,b.w,1),stroke)
+    action(b.child(0,y,130,28),"Restore Defaults"){draft=DockDesign();iconSet=DockIconSet(.desktop());palette=[];image=""}
+    action(b.child(b.w-181,y,81,28),"Cancel"){beginDockTheme();stepSettings(0)}
+    smallButton(b.child(b.w-90,y,90,28),"Apply",primary:true){
+        dockDesign=draft
+        if let basis=iconSet {applyDockIconSet(basis);iconSet=nil}
+        nativePrefs.changed();stepSettings(0)
+    }
+}
+private func dockBackground(_ r:Box) {
+    let group=SettingsGroup(r,5,pitch:45);group.draw()
+    let original=DockDesign()
+    let first=resetSpace(group.row(0),draft.look != original.look){draft.look=original.look}
+    gpu.text("Appearance",first.x+13,first.cy,13,ink)
+    let picker=first.child(first.w-194,9,180,27)
+    action(picker,draft.look.rawValue+"   ▾"){
+        titlePopup(picker,DockLook.allCases.map{value in MenuItem(value.rawValue,checked:value==draft.look){draft.look=value}})
+    }
+    let opacity=resetSpace(group.row(1),draft.opacity != original.opacity){draft.opacity=original.opacity}
+    prefScale("Opacity",draft.opacity,40,100,"%"){draft.opacity=$0;draft.look = .custom}(opacity)
+    let radius=resetSpace(group.row(2),draft.radius != original.radius){draft.radius=original.radius}
+    prefScale("Corner radius",draft.radius,0,50,"%"){draft.radius=$0;draft.look = .custom}(radius)
+    let border=resetSpace(group.row(3),draft.border != original.border){draft.border=original.border}
+    prefSwitch("Highlight edge",draft.border){draft.border.toggle();draft.look = .custom}(border)
+    let colors=resetSpace(group.row(4),draft.rgb != original.rgb){draft.rgb=original.rgb}
+    gpu.text("Tint",colors.x+13,colors.cy,13,ink)
+    let swatches=Array(([0xd8dbde,0x35393e,0x7596bd,0x9777a6,0x537c70]+palette).prefix(10))
+    for (i,c) in swatches.enumerated() {
+        let circle=Box(colors.right-36-(swatches.count-1-i)*29,colors.cy-10,20,20)
+        gpu.rect(circle,c,10);gpu.outline(circle,10,ink,0.2)
+        if c==draft.rgb {gpu.outline(circle.inset(-2),12,tint)}
+        button(circle.inset(-3)){draft.rgb=c;draft.look = .custom;draft.texture=""}
+    }
+}
+private func dockTexture(_ r:Box,_ b:Box) {
+    let drop=r.child(0,0,r.w,66)
+    bin=drop.intersection(b)
+    gpu.rect(drop,0x0867d9,9,0.07);gpu.outline(drop,9,0x0867d9,0.48)
+    gpu.text(image.isEmpty ? "Drop a PNG here from Finder":"PNG imported",drop.x+14,drop.cy-9,13,ink,face:.semibold)
+    gpu.text("Use its colors or image.",drop.x+14,drop.cy+10,12,muted)
+    smallButton(drop.child(drop.w-218,20,88,26),"Texture",enabled:!image.isEmpty){draft.texture=image;draft.look = .custom}
+    smallButton(drop.child(drop.w-121,20,107,26),requesting ? "Designing…":"Design with AI",enabled:!palette.isEmpty && !requesting,proposeDesign)
+    gpu.text("Design with AI shares only five color samples from the PNG.",r.x+3,r.y+87,12,muted,limit:r.w-6)
+    if !draft.texture.isEmpty {
+        smallButton(r.child(0,115,136,26),"Remove Texture"){draft.texture=""}
     }
 }
 func dockArtworkDrop(_ drag:FileDrag)->DropArea? {
-    guard pane=="docktheme" else {return nil}
+    guard pane=="docktheme",section==2 else {return nil}
     return artworkDrop(drag,bin,"settings",.dock){id,colors in
         focus("settings");image=id;palette=colors
         draft.look = .custom;draft.rgb=colors.first ?? 0xd5d6d7;draft.texture=id

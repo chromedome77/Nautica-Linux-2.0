@@ -10,6 +10,9 @@ from isolation import HERE, native_command
 
 def main():
     no_dumps()
+    if sys.argv[1:2]==["flow"]:
+        from flow import main as flow
+        return flow(sys.argv[2:])
     if sys.argv[1:2]==["work"]:
         from pending_work import main as pending
         return pending(sys.argv[2:])
@@ -42,6 +45,7 @@ def main():
         command[i:i]=["--setenv", "PACIFIC_OPEN_TERMINAL", "1"]
     from forecast import supervise
     import terminal_service, filepanel_service
+    import traffic_service
     import firewall_service
     import network_service
     import system_service
@@ -78,6 +82,7 @@ def main():
             ("windows",windows_service.Controller()),
             ("variants",other),
             ("documents",document_service.Controller(other)),
+            ("traffic",traffic_service.Controller()),
             ("pilot",pilot_service.Controller()),
             ("system",system_service.Controller()),
             ("hardware",hardware_service.Controller()),

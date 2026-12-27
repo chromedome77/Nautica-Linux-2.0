@@ -63,6 +63,8 @@ struct SettingsSearch {
         "users":"Local accounts|Sign in",
         "keyboard":"Key repeat rate|Delay until repeat|Keyboard layout|Input|Shortcuts|Finder shortcuts|Search",
         "mouse":"Natural scrolling|Swap buttons|Pointer|Double-click interval|Tracking",
+        "docktheme":"Dock icons|Icon set|Dock background|Dock texture|Dock theme",
+        "traffic":"IP addresses|Live traffic|Firewall history|Connections|Blocked ports|TCP|UDP|DNS|Security monitoring|Suspicious activity",
         "firewall":"UFW|Network ports|Rules|Incoming connections|Block|Allow|SSH",
         "about":"System Report|Hardware|Processor|Model|LumenOS|Memory|Graphics|Kernel|Nautica OS",
         "update":"Packages|Version|Updates|Patch review|Desktop check|AI assistant|Claude|Codex|Allow desktop control|Access",

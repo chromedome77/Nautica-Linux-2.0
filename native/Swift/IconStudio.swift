@@ -677,3 +677,10 @@ func iconArtworkDrop(_ drag:FileDrag)->DropArea? {
         openPage("iconpreview");pick(role);choosePicture(id)
     }
 }
+
+func applyDockIconSet(_ basis:DockIconSet) {
+    savedIcons=basis.applying(to:savedIcons)
+    if stack.contains("iconpreview") || stashed.contains("iconpreview") {
+        edit{draft=basis.applying(to:draft)}
+    } else {refreshIconStyle()}
+}

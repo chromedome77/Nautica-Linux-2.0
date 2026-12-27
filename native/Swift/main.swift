@@ -71,6 +71,10 @@ var matches:[App] {
         return query.isEmpty ? base.filter{!opensOutside($0.id)}+[App("match:group:"+outsideFolder,"Non-Native Apps","folder")]:base
     }
     if query.isEmpty {return []}
+    if query.hasPrefix(":s ") {
+        let destination=query.dropFirst(3).lowercased()
+        return panes.filter{$0.count>=3 && ($0[0]==destination || $0[1].lowercased()==destination)}.map{App("settings:"+$0[0],$0[1],"settings")}
+    }
     var items=[App]()
     if let number=Arithmetic.evaluate(query) {
         var value=String(number)
@@ -398,7 +402,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if page=="iconpreview" && overlay.isEmpty && pending==nil && iconPreviewKey(a,b) {return}
     if settingsSearchKey(a) {return}
     if a==0xff1b {
-        if overlay.isEmpty && ["files","activity","terminalFind"].contains(focusField) {focusField="";query="";scroll=0;dirty()}
+        if overlay.isEmpty && ["files","activity","terminalFind","traffic"].contains(focusField) {focusField="";query="";scroll=0;dirty()}
         else {back()}
         return
     }
@@ -600,6 +604,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 13:receiveSystem();dirty()
     case 14:receiveHardware();dirty()
     case 15:receivePatchReview();receivePatchLog();dirty()
+    case 41:receiveTraffic();dirty()
     case 40:receiveDocument()
     case 39:receiveGitHub();dirty()
     case 38:receiveInsight();dirty()
@@ -656,7 +661,7 @@ func draw() {
 private func drawDesktop() {
     // The window went away by itself, for example because the program in it ended.
     for id in questions.keys where !id.isEmpty && !stack.contains(id) && !stashed.contains(id) {questions[id]=nil}
-    activityTick();gitTick();applicationTick();assistantTick();insightTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick();networkTick();arrivalTick()
+    activityTick();gitTick();applicationTick();assistantTick();insightTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick();networkTick();trafficTick();arrivalTick()
     documentTick();readConditions()
     collectStickies();keepDrafts()
     let previous=gpu.wallpaperID

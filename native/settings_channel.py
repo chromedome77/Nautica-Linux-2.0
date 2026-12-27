@@ -8,6 +8,18 @@ import tempfile
 import threading
 
 
+def framed(receive):
+    # A FIFO read may contain several complete writes. Preserve their order and the last visible reply.
+    def handle(self,packet,stopped):
+        reply=None
+        for record in packet.split(b"\x1e"):
+            if record:
+                value=receive(self,record,stopped)
+                if value is not None:reply=value
+        return reply
+    return handle
+
+
 def serve(directory, fd, stopping, controller):
     try:
         _serve(directory, fd, stopping, controller)
@@ -56,7 +68,7 @@ def _serve(directory, fd, stopping, controller):
 @contextmanager
 def channel(command, service, controller):
     """Session-specific, no persisted requests, no guest mount or host bus."""
-    temp = "/dev/shm" if service in ("assistant", "insights", "github", "clipboard", "front", "variants", "recorder") else None
+    temp = "/dev/shm" if service in ("traffic", "assistant", "insights", "github", "clipboard", "front", "variants", "recorder") else None
     with tempfile.TemporaryDirectory(prefix=f"pacific-{service}-", dir=temp) as name:
         folder = Path(name)
         os.mkfifo(folder/"request", mode=0o600)

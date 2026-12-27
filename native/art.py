@@ -335,6 +335,6 @@ for row in panes.splitlines():
         continue
     key="pref-"+row.split("\t")[0]
     if key=="pref-vpn" or key not in kit.items:
-        kit.copy(key,{"pref-vpn":"pk-lock","pref-sharing":"pk-shared"}.get(key,"pk-controls"))
+        kit.copy(key,{"pref-vpn":"pk-lock","pref-traffic":"pref-network","pref-docktheme":"pref-dock","pref-sharing":"pk-shared"}.get(key,"pk-controls"))
 (OUT/"panes.tsv").write_text(panes)
 kit.export()

@@ -13,9 +13,10 @@ func choosePaper(_ index:Int) {
 }
 var paneForward=[String]()
 func settingsPage(_ name:String) {
+    if pane != name && name=="docktheme" {beginDockTheme()}
     if pane != name {paneHistory.append(pane);if paneHistory.count>64 {paneHistory.removeFirst()};paneForward=[]}
     pane=name; openPage("settings")
-    if focusField=="panes" {clearInput()}
+    if ["panes","traffic"].contains(focusField) {clearInput()}
 }
 func action(_ r:Box,_ title:String,_ invoke:@escaping ()->Void) {
     let over=button(r,invoke)
@@ -119,6 +120,7 @@ func preferences(_ b:Box) {
     if pane=="storage" {storagePane(right);return}
     if pane=="displays" {displayPane(right);return}
     if pane=="wallpaper" {gallery(right);return}
+    if pane=="traffic" {trafficPanel(right);return}
     if pane=="firewall" {firewallPane(right);return}
     if ["network","wifi","vpn"].contains(pane) {networkPane(right);return}
     if pane=="extensions" && extensionDetails(right) {return}

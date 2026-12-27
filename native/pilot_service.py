@@ -17,6 +17,7 @@ import tempfile
 import time
 
 from safety import audit, bounded_file
+from settings_channel import framed
 
 NAME = re.compile(r"([0-9a-f]{16})\.request")
 KEPT, WAITING = 12, 6       # rows in the list, and requests that can wait at once
@@ -37,8 +38,11 @@ def alive(process):
 
 
 class Controller:
+    realtime=True
     def __init__(self, home=None, folder=None):
         home = home or Path.home()
+        self.navigation=self.published=None
+        self.testing=os.getenv("PACIFIC_TEST")=="1"
         self.settings = home/".config/pacific-shell/settings.json"
         self.past = home/".local/state/pacific-pilot/requests.json"
         # A test desktop has requests of its own.
@@ -52,6 +56,7 @@ class Controller:
             info = self.folder.lstat()
             if self.folder.is_symlink() or info.st_uid != os.getuid() or info.st_mode & 0o077:
                 raise PermissionError
+            (self.folder/"navigation").unlink(missing_ok=True)
             for old in self.folder.glob("*.answer"):        # of a desktop that has ended
                 old.unlink()
             (self.folder/"answering").write_text(str(os.getpid()))
@@ -61,7 +66,18 @@ class Controller:
     def close(self):
         """Also called after a request that makes no sense, so nothing ends here."""
 
+    def publish(self):
+        path=self.folder/"navigation"
+        if self.navigation and (self.testing or (any(r["state"]=="allowed" for r in self.rows) and self.allowed())):
+            if self.published!=self.navigation:
+                self.write(path,self.navigation)
+                self.published=self.navigation
+        elif self.published:
+            path.unlink(missing_ok=True)
+            self.published=None
+
     def finish(self):
+        (self.folder/"navigation").unlink(missing_ok=True)
         for path in (*self.folder.glob("*.answer"),self.folder/"answering"):
             path.unlink(missing_ok=True)
 
@@ -160,7 +176,13 @@ class Controller:
         row["state"] = "allowed" if word == "allow" else "denied"
         self.write(self.past,self.rows)
 
+    @framed
     def handle(self, packet, stopped):
+        if packet.startswith(b"navigation "):
+            if re.fullmatch(rb"navigation [A-Za-z0-9_-]{1,40} [A-Za-z0-9_-]{1,40} [A-Za-z0-9_-]{1,40}",packet):
+                self.navigation=dict(zip(("app","pane","overlay"),packet.decode().split()[1:]))
+                self.publish()
+            return None
         changed = self.look()
         try:
             verb, _, rest = packet.decode("ascii").partition(" ")
@@ -178,6 +200,7 @@ class Controller:
         return self.status()
 
     def status(self):
+        if self.navigation:self.publish()
         rows = [("state","on" if self.allowed() else "off")]
         rows += [("request",r["id"],r["state"],r["time"],r["who"],r["task"],r["explanation"]) for r in self.rows]
         self.last = "".join("\t".join(map(str,row))+"\n" for row in rows)

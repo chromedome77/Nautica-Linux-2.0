@@ -10,10 +10,20 @@ private struct AccessRequest {
 private var accessOn=false,accessKnown=false
 private var requests=[AccessRequest](),explained=Set<String>(),announced=Set<String>()
 
-private func tell(_ packet:String) {if !sendSetting("pilot",packet) {complain("This setting is unavailable.")}}
+private func tell(_ packet:String) {if !sendRecord("pilot",packet) {complain("This setting is unavailable.")}}
 /// The service may have spoken before this program listened, so it is asked once.
 private var greeted=false
-func accessTick() {if !greeted {greeted=true;_=sendSetting("pilot","list")}}
+private var navigation=""
+func accessTick() {
+    if !greeted {greeted=sendRecord("pilot","list")}
+    guard accessKnown else {return}
+    let id=outsideFront != nil ? "external":page.isEmpty ? "desktop":appID(page)
+    let who=apps.contains{$0.id==id} || ["desktop","external","files"].contains(id) ? id:"other"
+    let route=who=="settings" && panes.contains{$0.first==pane} ? pane:"none"
+    let layer=overlay.isEmpty ? "none":String(overlay.prefix{ $0.isLetter || $0.isNumber }.prefix(40))
+    let state="navigation "+who+" "+route+" "+(layer.isEmpty ? "other":layer)
+    if navigation != state,sendRecord("pilot",state) {navigation=state}
+}
 /// The button for a review: Claude clicks through a hidden copy of the desktop and lists what is wrong. It runs in a Terminal
 /// window of its own, where it can be watched and stopped. What it is told stands in desktop-check.md.
 func checkDesktop() {

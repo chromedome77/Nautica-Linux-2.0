@@ -57,7 +57,7 @@ private func paneParent(_ key:String)->String {
     if generalPages.contains(key) {return "general"}
     switch key {
     case "docktheme","logo":return "appearance"
-    case "firewall":return "network"
+    case "firewall","traffic":return "network"
     default:return key
     }
 }

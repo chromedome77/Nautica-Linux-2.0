@@ -60,7 +60,7 @@ class Firewall(unittest.TestCase):
             self.assertEqual(auth.call_count,1)
 
     def test_authorization_argv_and_pilot(self):
-        with patch.object(f,"installed_helper",return_value=True),patch.object(f.subprocess,"run") as run:
+        with patch.object(f,"installed_helper",return_value=True),patch.object(f,"has_admin",return_value=False),patch.object(f.subprocess,"run") as run:
             with patch.dict(os.environ,PACIFIC_TEST="1"):
                 f.authorize(["off"])
                 run.assert_not_called()

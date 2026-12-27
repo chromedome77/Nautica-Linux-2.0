@@ -20,14 +20,17 @@ public struct FirewallReport {
     public let token,state,enabled,policy,ipv6,networks,note,service:String
     public let complete,editable:Bool
     public private(set) var rules=[FirewallRule](),presets=[FirewallService](),listeners=[FirewallService]()
+    public private(set) var zone="",zones=[String](),services=[String](),permanent=false
     public private(set) var listenersAvailable=true
     public init?(_ rows:[[String]]) {
         guard let first=rows.first,first.count==11,first[0]=="status",first[1].count==24 else {return nil}
         token=first[1];state=first[2];enabled=first[3];policy=first[4];ipv6=first[5]
         complete=first[6]=="1";networks=first[8];note=first[9];service=first[10]
-        editable=first[7]=="1" && complete && ["on","off"].contains(state)
         for fields in rows.dropFirst() {
             switch fields.first {
+            case "zone" where fields.count>=4 && state=="firewalld":
+                zone=fields[1];permanent=fields[2]=="permanent";zones=Array(fields.dropFirst(3))
+            case "service" where fields.count==2 && state=="firewalld":services.append(fields[1])
             case "rule" where fields.count==5:rules.append(FirewallRule(fields))
             case "preset" where (3...4).contains(fields.count):presets.append(FirewallService(fields[1],Array(fields.dropFirst(2))))
             case "listener" where fields.count==3:listeners.append(FirewallService(fields[1],[fields[2]]))
@@ -35,6 +38,7 @@ public struct FirewallReport {
             default:return nil
             }
         }
+        editable=first[7]=="1" && complete && (["on","off"].contains(state) || (state=="firewalld" && zones.contains(zone)))
     }
     public var status:String {
         switch state {

@@ -91,8 +91,9 @@ def run(stack, seat, scenario=None):
         def client():
             return next(w for w in desk("windows")["windows"] if w["title"]=="Survey")
 
+        expectedTheme="NeutralAcrylic" if theme=="GrayAcrylic" else theme
         for _ in range(160):
-            if theme in front.rules.read_text() and "native " in front_service.where(seat):
+            if expectedTheme in front.rules.read_text() and "native " in front_service.where(seat):
                 break
             assert shell.poll() is None
             time.sleep(.05)
