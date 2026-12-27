@@ -65,9 +65,28 @@ var emptyFolder:String {
 var fileAreas=[(Box,String,String)]()        // with their window
 var shownKeys=[String](),fileColumns=1
 var fileGroup="None",fileSort="Name",contextFolder=""
-private var recentFileList=[String](),ownRecent=[(String,Int)]()
-var recentKeys:[String] {on("hideRecents") ? []:otherMode=="off" ? recentFileList.filter{!$0.hasPrefix("snapshot:")}:recentFileList}
-var localPhotos=[String:Int]()
+private var ownRecent=[(String,Int)]()
+private var documents=FileNameIndex([],title:itemTitle)
+private var copies:[String] {otherMode=="off" || otherShown ? []:docs.map{"snapshot:"+$0}}
+var recentKeys:[String] {
+    guard !on("hideRecents") else {return []}
+    let fallback=copies
+    return fallback.isEmpty ? documents.keys:documents.keys+fallback
+}
+func matchingDocuments(_ term:String,limit:Int=Int.max)->[String] {
+    var keys=documents.matches(term,limit:limit)
+    if keys.count<limit {
+        keys+=copies.lazy.filter{term.isEmpty || itemTitle($0).lowercased().contains(term)}.prefix(limit-keys.count)
+    }
+    return keys
+}
+private var photoNames:FileNameIndex?
+var localPhotos=[String:Int]() {didSet {photoNames=nil}}
+func matchingPictures(_ term:String,limit:Int)->[String] {
+    guard limit>0 && !term.isEmpty else {return []}
+    if photoNames==nil {photoNames=FileNameIndex(localPhotos.keys.filter{!$0.hasPrefix("local:Trash/")}.sorted(),title:itemTitle)}
+    return photoNames?.matches(term,limit:limit) ?? []
+}
 var nextPhoto=120
 func photoPath(_ key:String)->String {otherPicture(key) ?? String(key.dropFirst(6))}
 var isLibrary:Bool {NativeVolume.roots.contains(String(folder.split(separator:"/").first ?? ""))}
@@ -145,7 +164,7 @@ func refreshNativeFiles() {
 }
 /// The copies from the start of the session only stand in for the files themselves while those can't be reached.
 func mergeRecents() {
-    recentFileList=(ownRecent+otherRecent).sorted{$0.1>$1.1}.map{$0.0}+(otherShown ? []:docs.map{"snapshot:"+$0})
+    documents=FileNameIndex((ownRecent+otherRecent).sorted{$0.1>$1.1}.map{$0.0},title:itemTitle)
 }
 func localItems(_ folder:String)->[(String,String)] {
     let entries=indexByFolder[folder] ?? []
@@ -159,7 +178,7 @@ func contents(_ folder:String)->[(String,String)] {
     switch folder {
     case "home":items=homeFolders
     case "Recents":items=recentKeys.map{($0,"file")}
-    case "Documents" where otherMode != "off" && !otherShown:items+=docs.map{("snapshot:"+$0,"file")}
+    case "Documents" where !otherShown:items+=copies.map{($0,"file")}
     case "Pictures":items+=homeItems(folder)+[("Wallpapers","pictures-folder")]
     case _ where OtherPlace.folders.contains(folder):items+=homeItems(folder)
     case "Applications":items=[("group:"+outsideFolder,"folder"),("group:"+utilityFolder,"folder")]+apps.filter{!isTool($0.id) && !opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
@@ -171,7 +190,7 @@ func contents(_ folder:String)->[(String,String)] {
     }
     if folder.hasPrefix("Search ") {
         let term=folder.dropFirst(7).lowercased()
-        items=recentFileList.filter{itemTitle($0).lowercased().contains(term)}.map{($0,"file")}
+        items=matchingDocuments(term).map{($0,"file")}
         items+=artwork.indices.filter{artwork[$0].title.lowercased().contains(term)}.map{("photo:"+String($0),"pictures")}
     }
     if folder.hasPrefix("Tag ") {
@@ -180,11 +199,12 @@ func contents(_ folder:String)->[(String,String)] {
     return items
 }
 func finderItems()->[(String,String)] {
-    var items=contents(folder)
-    if focusField=="files" && !query.isEmpty {
-        // A search in Pacific-Hybrid looks through the folder that is open.
+    let searching=focusField=="files" && !query.isEmpty
+    let shared=OtherPlace.has(folder)
+    var items=contents(searching && !shared ? "Search "+query:folder)
+    if searching && shared {
         let term=query.lowercased()
-        items=OtherPlace.has(folder) ? items.filter{itemTitle($0.0).lowercased().contains(term)}:contents("Search "+query)
+        items=items.filter{itemTitle($0.0).lowercased().contains(term)}
     }
     if fileSort=="Size" {items.sort{(itemInfo[$0.0]?.bytes ?? 0)>(itemInfo[$1.0]?.bytes ?? 0)}}
     if fileSort=="Date Modified" {items.sort{(itemInfo[$0.0]?.time ?? 0)>(itemInfo[$1.0]?.time ?? 0)}}
@@ -193,7 +213,7 @@ func finderItems()->[(String,String)] {
     if fileSort=="Tags" {items.sort{(itemTags[$0.0]?.tint ?? "")<(itemTags[$1.0]?.tint ?? "")}}
     if fileGroup=="Kind" || fileGroup=="Application" {items.sort{fileKind($0)<fileKind($1)}}
     if fileGroup=="Tags" {items.sort{(itemTags[$0.0]?.tint ?? "")<(itemTags[$1.0]?.tint ?? "")}}
-    if fileSort=="Name" && folder != "Recents" {items.sort{itemTitle($0.0).lowercased()<itemTitle($1.0).lowercased()}}
+    if fileSort=="Name" && folder != "Recents" {items=sortedByTitle(items,itemTitle)}
     return items
 }
 func enterFolder(_ key:String) {

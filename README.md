@@ -77,6 +77,25 @@ PACIFIC_PILOT_VIEW=0 python3 -IB native/tests/desktop_response.py ../Desktop nat
 
 </details>
 
+### Finder and Spotlight file search
+
+On a 1280 × 840 private Wayland desktop at 60 Hz, 1× scale and software rendering, I compared an optimized build of 0812fc1 with the optimized 102.1 package. Both searched 12,000 generated text files in 15 folders. Fixed modification times put files in the same recent order on both runs, with names out of alphabetical order. The same timer measured key press to frame submission. Numbers are medians in milliseconds with the observed range in parentheses.
+
+| Search | Keys per build | 0.4.0-101.1 | 0.4.0-102.1 |
+| --- | ---: | ---: | ---: |
+| Finder, all reports sorted by name | 6 | 166.4 (162.5–212.4) | 15.6 (14.9–21.4) |
+| Finder, typing a query absent from the reports | 12 | 20.2 (16.8–23.9) | 7.2 (6.8–11.6) |
+| Spotlight Files, no matches | 12 | 33.4 (25.6–46.5) | 8.0 (7.3–10.1) |
+| Spotlight Files, first 100 results | 6 | 9.6 (8.6–11.1) | 8.4 (8.2–13.5) |
+
+The first Finder key after refresh took 17.8 ms and 13.6 ms respectively, including index preparation. The other samples use the warm index. Sort cost depends on the order of the names. These timings cover search and rendering with ASCII filenames. They exclude disk enumeration and physical display latency.
+
+[Swift](native/Swift/Files/FileNameIndex.swift) packs lowercase titles once per file list and computes a stable sort key once per row. The [C++17 matcher](native/Swift/Bridge/FileNames.cpp) checks the packed names in order and stops at the requested count. Swift handles Unicode comparisons. No index is written to disk.
+
+[Raw samples](docs/showcase/file-search.json) · [Measurement](native/tests/file_search_response.py) · [Rename and privacy checks](native/tests/file_search.py)
+
+To repeat, build each checkout with `native/build.sh "$PWD/Packages/native-build"` and `native/windowserver/build.sh`, or point `Packages/native-build` at the extracted `usr/lib/pacific-native`. From the newer Native checkout, run `PACIFIC_PILOT_VIEW=0 python3 -IB native/tests/file_search_response.py ../Desktop path/to/native evidence` separately for each build with a fresh evidence directory.
+
 ## Inside Pacific UI
 
 The Native session draws built-in tools with [PacificNativeKit](native/Kit/). Swift supplies the window geometry to the compositor. A host broker checks requests that need access outside the desktop. The [Hybrid project](https://github.com/chromedome77/nautica-linux) houses PacificKit and the Swift app framework.

@@ -34,8 +34,10 @@ func spotlightResults(_ base:[App])->[App] {
     case .applications:return base
     case .files:
         let folders=["Desktop","Documents","Downloads","Pictures","Music","Videos"].filter{indexByFolder[$0] != nil}
-        let keys=term.isEmpty ? recentKeys+folders:recentKeys+folders+localPhotos.keys.filter{!$0.hasPrefix("local:Trash/")}.sorted()
-        return keys.lazy.filter{term.isEmpty || itemTitle($0).lowercased().contains(term)}.prefix(100).map{
+        var keys=on("hideRecents") ? []:matchingDocuments(term,limit:100)
+        keys+=folders.filter{term.isEmpty || $0.lowercased().contains(term)}.prefix(100-keys.count)
+        keys+=matchingPictures(term,limit:100-keys.count)
+        return keys.map{
             App("match:"+$0,itemTitle($0),folders.contains($0) ? "folder":localPhotos[$0] != nil ? "pictures":"file")
         }
     case .actions:
@@ -57,15 +59,14 @@ func spotlightResults(_ base:[App])->[App] {
         items.append(App("answer:"+value,value,"math"))
     }
     items+=base
-    let needle=query.lowercased()
-    if needle=="about pacific os" {items.append(app("about"))}
-    if needle.count>=2 {
-        for result in settingsSearch.matches(needle) {
+    if term=="about pacific os" {items.append(app("about"))}
+    if term.count>=2 {
+        for result in settingsSearch.matches(term) {
             items.append(App("settings:"+result.row[0],result.row[1],"settings"))
         }
     }
-    for key in recentKeys where items.count<8 && itemTitle(key).lowercased().contains(needle) {
-        items.append(App("match:"+key,itemTitle(key),"file"))
+    if !on("hideRecents") && items.count<7 {
+        items+=matchingDocuments(term,limit:7-items.count).map{App("match:"+$0,itemTitle($0),"file")}
     }
     // Nautica AI is always one of the results, so that every question can be asked from here.
     let question=App("ask:"+query,"Ask Nautica AI: “"+query+"”","assistant")

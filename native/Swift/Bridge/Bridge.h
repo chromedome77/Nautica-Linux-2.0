@@ -1,4 +1,5 @@
 #pragma once
+#include "FileNames.h"
 #include <stdint.h>
 #include <GLES3/gl3.h>
 int connect_desktop(void);

@@ -44,6 +44,10 @@ for protocol in unstable/xdg-foreign/xdg-foreign-unstable-v{1,2} staging/xdg-dia
     objects+=("$work/$name.o")
 done
 deps="wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg xkbcommon libseccomp vterm harfbuzz"
+c++ -std=c++17 -O3 -Wall -Wextra -fno-exceptions -fPIC -fstack-protector-strong -c Swift/Bridge/FileNames.cpp -o "$work/names.o"
+"$compiler" -O -whole-module-optimization -static-stdlib -import-objc-header Swift/Bridge/FileNames.h \
+    Swift/Files/FileNameIndex.swift tests/FileNames.swift "$work/names.o" -o "$work/names-test"
+"$work/names-test"
 cc -Wall -Wextra -Wno-unused-parameter -fstack-protector-strong -fPIC -O3 -I"$work" $(pkg-config --cflags $deps) -c Swift/Bridge/Bridge.c -o "$work/bridge.o"
 cc -Wall -Wextra -Wno-unused-parameter -fPIC -O2 $(pkg-config --cflags vterm) -c Swift/Bridge/Terminal.c -o "$work/terminal.o"
 cc -Wall -Wextra -Wno-unused-parameter -O2 tests/Terminal.c $(pkg-config --cflags --libs vterm) -o "$work/terminal-test"
@@ -64,7 +68,7 @@ behavior() {
 }
 desktop() {
     "$compiler" -O -whole-module-optimization -static-stdlib -I "$out/Kit" "$work/Kit.o" -import-objc-header Swift/Bridge/Bridge.h \
-        "${sources[@]}" "$work/terminal.o" "$work/bridge.o" "$work/xdg.o" "${objects[@]}" $(pkg-config --libs $deps) \
+        "${sources[@]}" "$work/terminal.o" "$work/bridge.o" "$work/names.o" "$work/xdg.o" "${objects[@]}" $(pkg-config --libs $deps) \
         -Xlinker -z -Xlinker relro -Xlinker -z -Xlinker now -o "$out/PacificNative"
 }
 pictures() {
