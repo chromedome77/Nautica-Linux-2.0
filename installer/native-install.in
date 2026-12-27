@@ -95,5 +95,5 @@ for path in "${selected[@]}"; do targets+=("$stage/$path"); done
 as_admin /usr/bin/pacman --config "$stage/offline.conf" -U "${targets[@]}"
 pacman -Qk pacific-native
 /usr/bin/pacific-native-check
-grep -Fx 'Name=Pacific-Native' /usr/share/wayland-sessions/pacific-native.desktop
+grep -Fx 'Exec=/usr/bin/pacific-native login' /usr/share/wayland-sessions/pacific-native.desktop
 echo 'Installed. Test as a regular user. Use pacific-native window on Wayland or pacific-native login on a local TTY.'

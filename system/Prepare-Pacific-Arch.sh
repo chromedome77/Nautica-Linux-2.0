@@ -22,9 +22,9 @@ metadata=$(makepkg --printsrcinfo)
 mapfile -t packages < <(awk '$1=="depends" || $1=="makedepends" {print $3}' <<< "$metadata")
 (( ${#packages[@]} > 0 )) || fail 'No dependency metadata.'
 version=$(awk '$1=="pkgver" {v=$3} $1=="pkgrel" {print v"-"$3}' <<<"$metadata")
-[[ $version =~ ^[0-9.]+-[0-9]+$ ]] || fail 'Invalid package version.'
+[[ $version =~ ^[0-9]+([.][0-9]+)*-[0-9]+([.][0-9]+)?$ ]] || fail 'Invalid package version.'
 support=(base-devel git curl gnupg libarchive ncurses libxml2-legacy libedit sqlite zlib icu clang
-         wayland-utils wlr-randr python-dbus iproute2)
+         wayland-utils wlr-randr python-dbus iproute2 meson ninja wlroots0.20 libsfdo)
 check_namespace() {
     bwrap --unshare-user --unshare-pid --unshare-net --unshare-ipc --unshare-uts --die-with-parent \
         --new-session --cap-drop ALL --clearenv --ro-bind /usr /usr --symlink usr/lib /lib \
@@ -48,7 +48,7 @@ verify_login() {
     pacman -Qk pacific-native
     check_entry "$entry"
     grep -Fx 'Exec=/usr/bin/pacific-native login' "$entry"
-    grep -Fx 'Name=Pacific-Native' "$entry"
+    cmp -s pacific-native-session.desktop "$entry" || fail 'Installed login entry differs from this release.'
     [[ -x /usr/bin/labwc && -f /usr/share/fonts/inter/Inter.ttc && -r $dir/labwc/rc.xml ]] || fail 'Missing compositor, font or bindings.'
     python3 -IB -c 'import xml.etree.ElementTree as e; import sys; e.parse(sys.argv[1])' "$dir/labwc/rc.xml"
     local libs
@@ -57,7 +57,7 @@ verify_login() {
         fail 'Check Native libraries.'
     fi
     /usr/bin/pacific-native-check
-    /usr/bin/pacific-native list >/dev/null
+    /usr/bin/pacific-native --help >/dev/null
     check_namespace
     echo 'The Native session is registered. Confirm graphics in the preview and keep a TTY available.'
 }
@@ -75,13 +75,15 @@ if [[ $mode == plan || $mode == prerequisites ]]; then
     exit
 fi
 pacman -T "${packages[@]}" "${support[@]}" || fail 'Missing packages above. Run prerequisites.'
+[[ -r $HOME/Desktop/PacificKit/compositor/labwc-0.20.3.tar.gz ]] ||
+    fail 'Missing labwc source archive. See docs/Native-install.md before building.'
 for file in ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png \
             host/network/ufw_model.py Kit/Style/Style.swift panes.plist symbols/36/pk-lock.svg generators/window_lights.py \
             artwork/set-WhiteSur-finder.svg labwc/{rc.xml,environment,autostart,shutdown,menu.xml} \
             Info.plist /usr/share/fonts/inter/Inter.ttc; do
     [[ -r $file ]] || fail "Missing input $file"
 done
-pkg-config --exists wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg xkbcommon libseccomp vterm libpipewire-0.3
+pkg-config --exists wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg xkbcommon libseccomp vterm harfbuzz libpipewire-0.3
 python3 -IB -c 'import cairo, dbus, xml.etree.ElementTree as xml; xml.parse("labwc/rc.xml")'
 check_entry pacific-native-session.desktop
 work=$(mktemp -d)

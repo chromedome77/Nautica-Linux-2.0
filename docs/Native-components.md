@@ -1,6 +1,6 @@
 # What ships in Pacific-Native 0.4.0
 
-The Native installer contains one Pacific package, `pacific-native`. Its 19 built-in views run in the Swift shell. [Info.plist](../native/Info.plist) lists them. Swift owns the interface and GPU drawing. A small C bridge, Linux libraries, Labwc and Python services are also required. The [installation guide](Native-install.md) explains the two ways to try it.
+The Native installer contains one Pacific package, `pacific-native`. Its built-in views run in the Swift shell. [Info.plist](../native/Info.plist) lists them. Swift owns the interface and GPU drawing. A small C bridge, Linux libraries, Labwc and Python services are also required. The [installation guide](Native-install.md) explains the two ways to try it.
 
 Cocoa, AppKit, Argon and Nix are unnecessary for this desktop. They remain separate for developers working on Mac app compatibility. The Swift renderer does not load the Hybrid toolkit, GTK or Qt. A Swift application that links GTK still needs a separate compatibility decision.
 

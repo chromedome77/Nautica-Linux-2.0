@@ -2,6 +2,8 @@
 
 **The Nautica OS window manager and built-in Swift apps for Arch Linux.**
 
+[Install the offline release](https://github.com/chromedome77/nautica-linux-setup#install-it-step-by-step) · [Build from source](docs/Native-install.md#source-installation) · [Find a module](docs/Modules.md) · [Check package versions](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json)
+
 [![The Orion Nebula open in Preview beside Finder on the light desktop, with the Dock at the bottom](docs/showcase/desktop.png)](docs/showcase/desktop.png)
 
 I build the window manager and the apps together so I can follow an interaction from one window to another. Here I opened a photo from Finder in Preview. Finder keeps its place behind the photo, the menu bar switches to Preview, and both windows stay within reach.
@@ -101,9 +103,11 @@ A Native login can record the screen to a silent MKV on its Desktop with `wf-rec
 
 ## Try it
 
-For the offline release, extract the ZIP on a bootable Arch system and follow [the offline instructions](installer/Native-offline.txt). Run `bash Install.sh check` before installing. The release includes the compiled desktop, session bindings and a local package set.
+For an existing Arch system, use [Nautica OS Setup](https://github.com/chromedome77/nautica-linux-setup#install-it-step-by-step). Its offline release has six files and uses lowercase `install.sh`. Its bundled desktop can be older than this branch.
 
-To build from a trusted checkout, start in the repository root.
+The separate [Native-only ZIP](installer/Native-offline.txt) is a local build for a compatible Arch system. Only this ZIP uses `Install.sh` with a capital I.
+
+To build from a trusted checkout, follow the [source prerequisites](docs/Native-install.md#source-installation), including the pinned labwc archive. Run the commands below from the repository root.
 
 ```sh
 ./system/Prepare-Pacific-Arch.sh plan
@@ -136,7 +140,7 @@ Run `pacific-native terminal` for the Swift terminal and `pacific-native gnome` 
 * [PacificNativeKit](native/Kit/) contains reusable Swift widgets, preferences, geometry and application models. Its metrics and [vector symbols](native/symbols/) are kept in this repository.
 * [Native services](native/) use Python for policy checks, local service adapters and session setup. The [application registry](native/Info.plist) lists the built-in Swift views. App exceptions start disabled.
 * [Tests](native/tests/) include layout fixtures and service checks. Run `python3 -IB -m unittest discover -s native/tests` for the service suite. The package build also runs the Swift tests.
-* [Installer](installer/) and [system tools](system/) prepare Arch packages and the offline ZIP. Neither a Hybrid checkout nor Cocoa, Nix, GTK or Qt is required to build the desktop.
+* [Installer](installer/) and [system tools](system/) prepare Arch packages and the offline ZIP. The Swift renderer runs independently of GTK. The package includes host tools that require GTK 3.
 
 [Report a security issue](SECURITY.md). The [Native checks](.github/workflows/native-checks.yml) look for credentials in the checked-out revision and run portable security tests. Dependabot can monitor the workflow’s GitHub Actions. For Arch dependencies in the [package recipe](native/PKGBUILD), use [Software Update and patch review](native/updates/README.md).
 

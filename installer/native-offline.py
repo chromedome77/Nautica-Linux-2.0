@@ -26,7 +26,7 @@ def resolve(directory, names):
     result = {}
     for line in lines.splitlines():
         name, version, filename, sha = line.split()
-        if re.match(r"^(gtk[234]|libadwaita|qt[456]-|nix$|gnustep|pacific-|cocoa|argon$|nvidia|lib32-)",name):
+        if re.match(r"^(gtk[24]|libadwaita|qt[456]-|nix$|gnustep|pacific-|cocoa|argon$|nvidia|lib32-)",name):
             raise ValueError("Unexpected provider "+name)
         if Path(filename).name!=filename or not re.fullmatch(r"[a-f0-9]{64}",sha):
             raise ValueError("Unexpected archive metadata")
