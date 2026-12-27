@@ -87,7 +87,7 @@ func dock() {
             }
         } else if id=="trash" {trashIcon(icon.cx,icon.cy,dim)}
         else if let window {
-            gpu.drawMinimized(window,icon)
+            gpu.drawMiniature(window,icon)
             gpu.icon(target.icon,icon.right-dim/6,icon.bottom-dim/5,max(12,dim*2/5))
         } else {
             let up=bounceHeight(id,dim,open:activeIDs.contains(id))

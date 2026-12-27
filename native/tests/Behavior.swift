@@ -908,6 +908,55 @@ for area in [Box(34,64,1212,540),Box(34,64,650,250),Box(34,64,3772,1960)] {
     }
 }
 print("Hot corners and the window overview passed.")
+do {
+    let keys=["coast","light","dark","sky","stars","moon","dunes","sun"]
+    var papers=DesktopWallpapers(keys:keys,count:2,inherited:1,saved:["paper":"dark"])
+    precondition(papers[1]==2 && papers[2]==0)
+    let before=papers.saved
+    papers.choose(3,on:2)
+    precondition(papers.saved==before && papers.nextLoad(on:2,displaying:0)==3)
+    papers.choose(4,on:2)
+    papers.decoded(3,success:true)
+    precondition(papers[2]==4 && papers.nextLoad(on:1,displaying:0)==2)
+    precondition(papers.nextLoad(on:1,displaying:2)==4)
+    papers.decoded(4,success:true)
+    precondition(papers[1]==2 && papers[2]==4 && papers.saved["paper"]=="dark")
+    papers.choose(1,on:1);papers.decoded(1,success:false)
+    precondition(papers[1]==2 && papers.nextLoad(on:1,displaying:2)==nil)
+    let reordered=DesktopWallpapers(keys:keys.reversed(),saved:papers.saved)
+    precondition(reordered[1]==5 && reordered[2]==3)
+    let missing=DesktopWallpapers(keys:["coast","dark"],saved:papers.saved)
+    precondition(missing[1]==1 && missing[2]==0)
+    papers.add()
+    precondition(papers[3]==0)
+    papers.choose(6,on:3);papers.remove(1);papers.decoded(6,success:true)
+    precondition(papers.count==2 && papers[1]==4 && papers[2]==6)
+    papers.remove(2);papers.remove(1);precondition(papers.count==1)
+    papers.add();precondition(papers[2]==0)
+    var all=DesktopWallpapers(keys:keys,count:1)
+    for _ in 1...10 {all.add()}
+    precondition(all.count==8 && Set((1...8).map{all[$0]}).count==8)
+    let empty=DesktopWallpapers(keys:[],count:0)
+    precondition(empty.count==1 && empty.saved.isEmpty && empty.nextLoad(on:1,displaying:-1)==nil)
+    for screen in [Box(0,0,640,480),Box(0,0,1120,800),Box(0,0,3840,2160),Box(0,0,720,1280)] {
+        for n in 1...8 {
+            let strip=DesktopStrip(screen,count:n)
+            precondition(strip.previews.count==n && (strip.add==nil)==(n==8))
+            let area=strip.windowArea(screen.inset(34))
+            precondition(area.y>strip.band.bottom && area.bottom<=screen.bottom)
+            for (i,p) in strip.previews.enumerated() {
+                precondition(p.w>0 && p.h>0 && p.intersection(strip.band)==p)
+                precondition(strip.target(p.cx,p.cy,from:1)==(i==0 ? nil:i+1))
+                precondition(strip.target(p.right+4,p.cy,from:1)==nil)
+            }
+            if let add=strip.add {
+                precondition(strip.target(add.cx,add.cy,from:1)==n+1)
+                precondition(add.x>strip.previews.last!.right+4)
+            }
+        }
+    }
+}
+print("Desktop wallpapers, loading order and preview targets passed.")
 
 do {
     let head=[["state","ready",""],["say","3","Hello"]]

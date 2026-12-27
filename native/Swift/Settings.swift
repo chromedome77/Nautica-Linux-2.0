@@ -8,13 +8,14 @@ var galleryItems:[Int] {
     }
 }
 func choosePaper(_ index:Int) {
-    gpu.changeWallpaper(index)
+    desktopPapers.choose(index,on:activeDesktop)
     dirty()
 }
 var paneForward=[String]()
 func settingsPage(_ name:String) {
     if pane != name && name=="docktheme" {beginDockTheme()}
     if pane != name {paneHistory.append(pane);if paneHistory.count>64 {paneHistory.removeFirst()};paneForward=[]}
+    if name=="wallpaper" {forgetDesktop("settings")}
     pane=name; openPage("settings")
     if ["panes","traffic"].contains(focusField) {clearInput()}
 }
@@ -25,7 +26,7 @@ func action(_ r:Box,_ title:String,_ invoke:@escaping ()->Void) {
     gpu.text(title,r.cx,r.cy,13,ink,center:true,limit:r.w-10,face:.medium)
 }
 func gallery(_ b:Box) {
-    let current=gpu.wallpaperID
+    let desktop=parkedDesktop("settings") ?? activeDesktop,current=desktopPapers[desktop]
     if !artwork.indices.contains(current) {return}
     let layout=GalleryLayout(b)
     let r=layout.card
@@ -45,14 +46,14 @@ func gallery(_ b:Box) {
         else {second+=(second.isEmpty ? "":" ")+word}
     }
     let dy=second.isEmpty ? 0:12
-    gpu.text("Current wallpaper",xx,r.y+36-dy,12,muted)
+    gpu.text("Desktop \(desktop) wallpaper",xx,r.y+36-dy,12,muted)
     gpu.text(gpu.fitted(first,layout.title.w,size,face:.display),xx,layout.title.cy-dy,size,ink,face:.display)
     if !second.isEmpty {
         gpu.text(gpu.fitted(second,layout.title.w,size,face:.display),xx,layout.title.cy+dy,size,ink,face:.display)
     }
-    gpu.text(artwork[current].group+"  ·  "+gpu.resolution,xx,r.y+86+dy,12,muted)
+    gpu.text(artwork[current].group+"  ·  "+gpu.resolution(current),xx,r.y+86+dy,12,muted)
     action(layout.choose.offset(0,dy),"Choose a Picture…"){
-        openPage("pictures")
+        forgetDesktop("pictures");openPage("pictures")
     }
     let items=galleryItems
     let filter=layout.collection

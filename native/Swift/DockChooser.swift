@@ -49,7 +49,7 @@ func dockChooser() {
         let over=button(r){choose(i)}
         if over || i==selected {gpu.rect(r,0x0867d9,9,over ? 0.25:0.12)}
         let thumb=r.child(8,7,162,92)
-        if isOutsideTile(id) {drawOutside(id,thumb)} else {gpu.drawMinimized(id,thumb)}
+        if isOutsideTile(id) {drawOutside(id,thumb)} else {gpu.drawMiniature(id,thumb)}
         let title=isOutsideTile(id) ? outsideTitle(id):windowTitle(id)
         gpu.text(gpu.fittedMiddle(title,158,12),r.cx,r.bottom-15,12,ink,center:true)
     }

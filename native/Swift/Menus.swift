@@ -6,9 +6,10 @@ struct MenuItem {
         self.title=title;self.hint=hint;self.enabled=enabled;self.checked=checked
         self.children=children;self.action=action
     }
+    var preview:((Box)->Void)?
     static let divider=MenuItem("-",enabled:false)
     static let tags=MenuItem("",enabled:false)
-    var height:Int {title=="-" ? MenuLayout.separator:title.isEmpty ? MenuLayout.tags:MenuLayout.row}
+    var height:Int {preview != nil ? 44:title=="-" ? MenuLayout.separator:title.isEmpty ? MenuLayout.tags:MenuLayout.row}
 }
 var currentMenuName:String {currentMenu}
 private var currentMenu="", rootItems=[MenuItem](), activeRow = -1, childRow = -1
@@ -76,7 +77,7 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175) {
         var w=nested ? 148:minimum
         for item in items {
             let suffix=item.children.isEmpty ? item.hint.isEmpty ? 0:gpu.measure(item.hint,13)+22:22
-            w=max(w,MenuLayout.label+gpu.measure(item.title,13)+suffix+MenuLayout.trailing)
+            w=max(w,MenuLayout.label+gpu.measure(item.title,13)+suffix+MenuLayout.trailing+(item.preview==nil ? 0:72))
         }
         let heights=items.map{$0.height}
         // A menu of the Dock stands above its icon, in the middle of it, and stays there while the icons get smaller again.
@@ -134,7 +135,11 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175) {
                 let size=entry.children.isEmpty ? 13:10
                 let hintWidth=gpu.measure(suffix,size)
                 if !suffix.isEmpty {gpu.text(suffix,right-hintWidth,box.cy,size,detail)}
-                let x=b.x+MenuLayout.label
+                var x=b.x+MenuLayout.label
+                if let preview=entry.preview {
+                    preview(Box(x,box.cy-18,62,36))
+                    x+=72
+                }
                 gpu.text(gpu.fitted(entry.title,max(0,right-x-hintWidth-(suffix.isEmpty ? 0:12)),13),x,box.cy,13,fg)
             }
         }

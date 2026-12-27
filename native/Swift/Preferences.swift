@@ -18,13 +18,13 @@ final class Preferences {
     private var database:PacificPreferences?
     private var pending=[String:String](),deletions=Set<String>()
     private var scheduled=false
-    private let arraySeparators:[String:Character]=["pins":",","reopen":",","loginApps":",","modules":",","hidden":",","collapsed":",","favorites":"|","sidebarItems":"|","searches":"|","servers":"|","icon.favorites":","]
+    private let arraySeparators:[String:Character]=["desktopPapers":",","pins":",","reopen":",","loginApps":",","modules":",","hidden":",","collapsed":",","favorites":"|","sidebarItems":"|","searches":"|","servers":"|","icon.favorites":","]
     private func domain(_ key:String)->String {
         let name:String
         if key.hasPrefix("icon.") || key.hasPrefix("frame.") {return "org.pacific.appearance"}
         if key.hasPrefix("bar.") {return "org.pacific.menubar"}
         switch key {
-        case "titleBarTheme","windowControls","iconTheme","dark","accent","paper","contrast","reduceTransparency":name="appearance"
+        case "titleBarTheme","windowControls","iconTheme","dark","accent","paper","desktopPapers","contrast","reduceTransparency":name="appearance"
         case "stage","reduceMotion","desktopCount":name="windowmanager"
         case _ where HotCorners.keys.contains(key):name="windowmanager"
         case "clock_day","clock_date","clock_24h","clock_ampm","clock_seconds","bar_background","hidden","modules","dayFirst":name="menubar"
@@ -110,7 +110,7 @@ final class Preferences {
         let saved=savedSettings().reduce(into:[String:String]()){$0[$1.key]=$1.key.hasPrefix("icon.") ? $1.value.split(separator:"apple-",omittingEmptySubsequences:false).joined(separator:"cube-"):$1.value}
         for (key,value) in saved where key.hasPrefix("frame.") && key.utf8.count<72 && value.utf8.count<=512 {prefs[key]=value}
         for (key,value) in saved where key.hasPrefix("bar.") && key.utf8.count<128 && value.utf8.count<=4096 {prefs[key]=value}
-        prefs["desktopCount"]=saved["desktopCount"]
+        desktopPapers=DesktopWallpapers(keys:artKeys,count:Int(saved["desktopCount"] ?? "") ?? 2,inherited:number("active",2),saved:saved)
         chooseTitleTheme(saved["titleBarTheme"])
         if let controls=saved["windowControls"] {windowControls=WindowControls(saved:controls)}
         savedIcons=IconSelection.desktop(saved)
@@ -150,7 +150,6 @@ final class Preferences {
             if let s=saved[key],s=="0" || s=="1" {prefs[key]=s}
         }
         if let size=saved["dock_size"],let n=Int(size),(32...96).contains(n) {prefs["dock_size"]=size}
-        if let key=saved["paper"],let index=artKeys.firstIndex(of:key) {prefs["active"]=String(index)}
         if let name=saved["accent"],accentNames.contains(name) {prefs["accent"]=name}
         if let size=Int(saved["iconSize"] ?? ""),(32...124).contains(size) {iconSize=size}
         if let size=Int(saved["camera_size"] ?? ""),(92...210).contains(size) {prefs["camera_size"]=String(size)}
@@ -243,7 +242,7 @@ final class Preferences {
         result["hidden"]=hidden.sorted().joined(separator:",")
         result["finderView"]=String(finderView.rawValue)
         result["fileSort"]=fileSort
-        if artKeys.indices.contains(gpu.wallpaperID) {result["paper"]=artKeys[gpu.wallpaperID]}
+        for (key,value) in desktopPapers.saved {result[key]=value}
         return result
     }
     func inspect(_ name:String)->[(String,String,String)] {

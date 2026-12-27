@@ -70,14 +70,44 @@ private func pick(_ id:String) {
     if stack.contains(id) {focus(id)} else {openPage(id)}
     dirty()
 }
+private struct OverviewPress {
+    let id:String,x:Int,y:Int
+    var dragging=false
+    mutating func move(_ x:Int,_ y:Int) {
+        if max(abs(x-self.x),abs(y-self.y))>4 {dragging=true}
+    }
+}
+private var press:OverviewPress?
+func overviewMotion(_ x:Int,_ y:Int)->Bool {
+    guard press != nil else {return false}
+    press?.move(x,y);dirty();return true
+}
+func overviewRelease(_ x:Int,_ y:Int) {
+    guard var held=press else {return}
+    press=nil;dirty()
+    guard overlay=="overview",!alerting,pending==nil,(overviewWindows()+overviewOutside()).contains(held.id) else {return}
+    held.move(x,y)
+    if !held.dragging {pick(held.id);return}
+    if let to=desktopStrip.target(x,y,from:activeDesktop) {moveOverviewWindow(held.id,to:to)}
+}
+func clearOverviewPress() {press=nil}
 func overviewChoices() {
-    defer {if overlay=="overview" {overviewDesktops()}}
+    if let held=press,!overviewPlaces.contains(where:{$0.0==held.id}) {press=nil}
+    let dragging=press?.dragging==true ? press?.id:nil
+    defer {if overlay=="overview" {overviewDesktops(dragging)}}
     if overviewPlaces.isEmpty {
         gpu.text("No Open Windows",width/2,height/2,22,0xffffff,true,center:true)
         return
     }
     for (i,(id,b)) in overviewPlaces.enumerated() {
-        let over=button(b){pick(id)}
+        let over=button(b){
+            if overlay=="overview" {press=OverviewPress(id:id,x:pointerX,y:pointerY)}
+            else {pick(id)}
+        }
+        if let dragging {
+            if id==dragging {gpu.rect(b,0x111116,9,0.58)}
+            continue
+        }
         guard i==overviewIndex || (overviewIndex<0 && over) else {continue}
         gpu.outline(b.inset(-3),9,tint);gpu.outline(b.inset(-4),10,tint);gpu.outline(b.inset(-5),11,tint)
         let title=gpu.fitted(isOutsideTile(id) ? outsideTitle(id):windowTitle(id),260,13),w=gpu.measure(title,13)+24
@@ -87,6 +117,10 @@ func overviewChoices() {
     }
 }
 func overviewKey(_ key:Int32)->Bool {
+    if press != nil {
+        if key==0xff1b {press=nil;dirty()}
+        return true
+    }
     let free=pending==nil && !alerting
     if free && (key==0xffc0 || key==0xffc8) && (showingOverview || overlay.isEmpty) {
         if key==0xffc0 {showOverview("overview")} else {showDesktop()}

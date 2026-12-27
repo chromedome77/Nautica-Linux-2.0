@@ -166,7 +166,8 @@ High requires typed confirmation for an administrator update or a suggested priv
 
 ### Settings and Finder
 
-* Use the desktop number in the menu bar or F3 to switch desktops. Start with two, add up to eight, move the front window, or merge the current desktop with its neighbor. **⌃⌘←** and **⌃⌘→** switch desktops. Hold Shift to take the front window with you. The count is saved. Each sign-in starts on Desktop 1.
+* Use the desktop number in the menu bar or F3 to switch desktops. Start with two, add up to eight, move the front window, or merge the current desktop with its neighbor. **⌃⌘←** and **⌃⌘→** switch desktops. Hold Shift to take the front window with you. In F3, drag a window onto another desktop’s preview or drop it on **+** to make a new desktop. You stay in the overview. Click a preview to go there. Escape cancels a drag.
+* Each desktop has its own wallpaper. Use **Change Wallpaper…** on the desktop or **Set as Wallpaper** in Pictures. The original picture stays on Desktop 1. Other desktops start with different pictures when available, and you can choose the same picture on several desktops. Merging keeps the destination’s picture. The count and choices are saved. Each sign-in starts on Desktop 1.
 * In **Menu Bar**, choose **Colors** to set a black, white or automatic base, adjust tint and opacity, or turn off the background. **Customize Items** changes the order, visibility and PNG for status items and app menus. Choose a local PNG and keep it in place. The system logo has a separate gallery. The microphone privacy indicator stays visible while in use.
 * Compact Finder title bars include Icons, List, Columns and Gallery. Drag Get Info by its title bar.
 * Right-click Finder in the Dock and choose **Change Finder Icon**. In Icon Studio, double-click an app or click the large preview to browse all artwork. Drag an icon onto another grid cell or the sample Dock to copy its look. Undo with ⌘Z. Choose **Apply** to save.

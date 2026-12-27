@@ -253,11 +253,10 @@ final class Renderer {
     private var quickTexture:GLuint=0
     private var currentQuick = -1
     private let previewDecoder=ImageDecoder(thumbnail:false)
-    private var desired:Int?
     private(set) var wallpaperID = -1
     private(set) var lightTop = false
-    var resolution:String {
-        guard let (w,h)=dimensions[wallpaperID] else { return "" }
+    func resolution(_ index:Int)->String {
+        guard let (w,h)=dimensions[index] else { return "" }
         return "\(w) × \(h)"
     }
     private var textures=[GLuint](repeating:0,count:3)
@@ -426,10 +425,6 @@ final class Renderer {
         let r=Float(radius)+0.3
         stream.append(Quad(rect:V(Float(x)-r,Float(y)-r,2*r,2*r),tint:tone(rgb),uv:.zero,params:V(r,0,0,0),clip:clip.vector))
     }
-    func changeWallpaper(_ index:Int) {
-        desired=index
-        if index != wallpaperID {selection.request(index)}
-    }
     // Previews of a camera: slots of one texture, the longest unseen one goes first.
     private struct PhotoSlot {var uv=V.zero,w=0,h=0,used=0}
     private var photoTexture:GLuint=0,photoSide=0,photoTile=0,photoFrame=0
@@ -594,10 +589,19 @@ final class Renderer {
                 loaded.insert(index)
             } else { unavailable.insert(index) }
         }
-        if let item=selection.take(),let index=desired {
-            if index==wallpaperID {return}
-            if index != item.index {selection.request(index)}
-            else if !apply(item) {complain("This picture could not be loaded.")}
+        if let item=selection.take() {
+            let wanted=item.index==desktopPapers[activeDesktop]
+            let success=wanted ? apply(item):item.bytes != nil
+            desktopPapers.decoded(item.index,success:success)
+            if !success && wanted {complain("This picture could not be loaded.")}
+            nativePrefs.changed()
+        }
+        if let index=desktopPapers.nextLoad(on:activeDesktop,displaying:wallpaperID) {
+            if index==wallpaperID {
+                desktopPapers.decoded(index,success:true)
+                nativePrefs.changed()
+                dirty()
+            } else {selection.request(index)}
         }
     }
     @discardableResult
@@ -644,7 +648,12 @@ final class Renderer {
         let x=min(1,ratio), y=min(1,1/ratio)
         visibleUV=V((1-x)/2,(1-y)/2,x,y)
         glass.update(w,h,wallpaperID,visibleUV)
-        rect(Box(0,0,w,h),0xffffff,0,1,blurred ? 4:2,blurred ? V(0,0,1,1):visibleUV)
+        let chosen=desktopPapers[activeDesktop]
+        if !blurred && chosen != wallpaperID && loaded.contains(chosen) {
+            thumbnail(chosen,Box(0,0,w,h),0)
+        } else {
+            rect(Box(0,0,w,h),0xffffff,0,1,blurred ? 4:2,blurred ? V(0,0,1,1):visibleUV)
+        }
     }
     func titleMaterial(_ b:Box,_ radius:Int,_ theme:TitleBarTheme,panel:Bool=false,dock:Bool=false) {
         let contrast=on("contrast"),reduce=on("reduceTransparency")
@@ -669,6 +678,10 @@ final class Renderer {
     func frost(_ b:Box,_ radius:Int) {
         if on("reduceTransparency") {rect(b,panel,radius);return}
         rect(b,0xffffff,radius,1,4,b.vector/V(Float(width),Float(height),Float(width),Float(height)))
+    }
+    func desktopPicture(_ index:Int,_ box:Box,_ radius:Int) {
+        if index==wallpaperID && index>=0 {rect(box,0xffffff,radius,1,2,visibleUV)}
+        else if index>=0 {thumbnail(index,box,radius)}
     }
     func thumbnail(_ index:Int,_ box:Box,_ radius:Int=8,inset:Int=0) {
         let x=(index%8)*240+1, y=(index/8)*136+1
@@ -1030,7 +1043,7 @@ extension Renderer {
         let w=Float(max(16,tile.w)),h=w*Float(b.h)/Float(max(1,b.w))
         return V(Float(tile.cx)-w/2,Float(tile.cy)-h/2,w,h)
     }
-    private func transform(_ range:Range<Int>,_ box:Box,_ to:V,_ alpha:Float) {
+    private func transform(_ range:Range<Int>,_ box:Box,_ to:V,_ alpha:Float,within:Box?=nil) {
         let sx=to.z/Float(max(1,box.w)),sy=to.w/Float(max(1,box.h))
         let scale=V(sx,sy,sx,sy),delta=V(to.x-Float(box.x)*sx,to.y-Float(box.y)*sy,0,0)
         for i in range {
@@ -1039,7 +1052,12 @@ extension Renderer {
             tint.w*=alpha
             params.x*=min(sx,sy)
             let uv=params.y == -5 ? q.uv*V(sx,sy,min(sx,sy),sy):q.uv
-            stream[i]=Quad(rect:q.rect*scale+delta,tint:tint,uv:uv,params:params,clip:q.clip*scale+delta)
+            var bounds=q.clip*scale+delta
+            if let within {
+                let left=max(bounds.x,Float(within.x)),top=max(bounds.y,Float(within.y))
+                bounds=V(left,top,min(bounds.x+bounds.z,Float(within.right))-left,min(bounds.y+bounds.w,Float(within.bottom))-top)
+            }
+            stream[i]=Quad(rect:q.rect*scale+delta,tint:tint,uv:uv,params:params,clip:bounds)
         }
     }
     /// Where a window flies when it leaves the screen, and where it comes back from.
@@ -1048,16 +1066,23 @@ extension Renderer {
         // The picture isn't there yet. It appears just before the Trash.
         return dockTarget(isMinimized(window) ? "trash":appID(window),b)
     }
-    /// A minimized window in the Dock, drawn live and small. Nothing in it reacts to the pointer.
-    func drawMinimized(_ id:String,_ place:Box) {
+    /// Reuse this frame’s window when possible. A miniature never registers input.
+    func drawMiniature(_ id:String,_ place:Box) {
         guard let b=windowBox(id),b.w>0,b.h>0 else {return}
         let px=pointerX,py=pointerY,oldPage=page,oldLimit=maxScroll,oldDrawing=drawing
         let start=stream.count,buttons=hits.count
         let areas=(textAreas.count,pictureAreas.count,fileAreas.count,desktopAreas.count,dropAreas.count)
-        pointerX = -10000;pointerY = -10000;drawing=id
-        drawWithNavigation(id)
+        if (showingOverview ? shownPlaces?[id] != nil:shownStack.contains(id)),let layer=layers[id] {
+            stream.append(contentsOf:layer.items)
+        } else {
+            pointerX = -10000;pointerY = -10000;drawing=id
+            let saved=clip
+            clip=full
+            drawWithNavigation(id)
+            clip=saved
+        }
         let part=min(Float(place.w)/Float(b.w),Float(place.h)/Float(b.h)),w=Float(b.w)*part,h=Float(b.h)*part
-        transform(start..<stream.count,b,V(Float(place.cx)-w/2,Float(place.cy)-h/2,w,h),1)
+        transform(start..<stream.count,b,V(Float(place.cx)-w/2,Float(place.cy)-h/2,w,h),1,within:clip)
         hits.removeSubrange(buttons...)
         textAreas.removeSubrange(areas.0...);pictureAreas.removeSubrange(areas.1...);fileAreas.removeSubrange(areas.2...)
         desktopAreas.removeSubrange(areas.3...);dropAreas.removeSubrange(areas.4...)
@@ -1093,7 +1118,7 @@ extension Renderer {
     func drawOverview() {
         let now=frame_time(),animate = !on("reduceMotion") && !on("lowPower")
         let ids=overviewWindows()+overviewOutside(),base=desktopWork.inset(34)
-        let area=overlay=="overview" ? base.child(0,42,base.w,max(1,base.h-42)):base
+        let area=overlay=="overview" ? desktopStrip.windowArea(base):base
         let boxes=ids.map{windowBox($0) ?? outsideBox($0)},layout=OverviewLayout(boxes,in:area)
         let first=shownPlaces==nil
         if first {overviewBegan=now;overviewFrom=[:];departing.removeAll()}
@@ -1117,6 +1142,9 @@ extension Renderer {
         drawing="";pointerX=px;pointerY=py;page=oldPage;maxScroll=0
         textAreas.removeAll(keepingCapacity:true);pictureAreas.removeAll(keepingCapacity:true)
         fileAreas.removeAll(keepingCapacity:true);desktopAreas.removeAll(keepingCapacity:true);dropAreas.removeAll(keepingCapacity:true)
+        if let previous=shownPlaces {
+            for id in previous.keys where shown[id]==nil {layers[id]=nil;overviewFrom[id]=nil}
+        }
         shownPlaces=shown
         overviewPlaces=zip(ids,layout.places).map{($0,$1)}
         previousStack=stack;previousStash=stashed

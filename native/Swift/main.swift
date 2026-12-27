@@ -36,7 +36,8 @@ var placed=Set<String>()
 var customSize=[String:Box]()
 /// A resize in progress: the window, the edges it moves, its frame and the pointer when it began.
 var resizing:(id:String,edges:WindowEdges,start:Box,x:Int,y:Int)?
-var message="", cursor = -1, overlay="", menuX=8, menuY=30
+var message="", cursor = -1, menuX=8, menuY=30
+var overlay="" {didSet {if oldValue=="overview" && overlay != oldValue {clearOverviewPress()}}}
 var stack=[String](), stashed=[String](), frames=[String:Box](), expanded=Set<String>()
 var drawing="", hits=[Hit](), drag:(id:String,x:Int,y:Int)?
 var slide:((Int)->Void)?
@@ -120,7 +121,7 @@ func setup() {
     dockShown=autoHide ? 0:1
     barBackground=prefs["bar_background"] != "0"
     second_clock(prefs["clock_seconds"]=="1" ? 1:0)
-    if !gpu.setWallpaper(Int(prefs["active"] ?? "") ?? 2) { gpu.setWallpaper(2) }
+    while desktopPapers[1]>=0 && !gpu.setWallpaper(desktopPapers[1]) {desktopPapers.decoded(desktopPapers[1],success:false)}
     configureInput()
     nativePrefs.start()
     setupLock()
@@ -476,6 +477,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         let old=hitIndex(), was=dockBox.has(pointerX,pointerY)
         if borderless && (page=="preview" || overlay=="quick") {dirty()}
         pointerX=x; pointerY=y
+        if overviewMotion(x,y) {return}
         menuMotion()
         cornerMotion(x,y)
         settlePointer()
@@ -616,7 +618,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 27:commandReleased(a != 0)
     case 20:terminalReply(x,y);dirty()
     case 9:if !alerting {exitAfterSaving(leave)}
-    case 7: calculatorLift();dockLift();sidebarLift();captureRelease(x,y);pointerDown=false;liftTerminal(x,y);fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
+    case 7: overviewRelease(x,y);calculatorLift();dockLift();sidebarLift();captureRelease(x,y);pointerDown=false;liftTerminal(x,y);fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
     case 8:
         if let i=hitIndex(),!hits[i].window.isEmpty,questions[hits[i].window] != nil {return}
         guard !alerting && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
@@ -649,9 +651,7 @@ private func drawDesktop() {
     activityTick();gitTick();applicationTick();assistantTick();insightTick();extensionTick();frontTick();clipboardTick();outsideTick();outsideFrontTick();variantsTick();accessTick();reopenTick();networkTick();bluetoothTick();trafficTick();arrivalTick()
     documentTick();readConditions()
     collectStickies();keepDrafts()
-    let previous=gpu.wallpaperID
     gpu.receiveImages()
-    if previous != gpu.wallpaperID {nativePrefs.changed()}
     nativePrefs.check();checkCapture();stepFiles()
     dropAreas.removeAll(keepingCapacity:true)
     hits.removeAll(keepingCapacity:true)

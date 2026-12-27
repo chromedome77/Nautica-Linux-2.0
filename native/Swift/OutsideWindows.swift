@@ -97,22 +97,22 @@ func quitOutside(_ id:String) {tellOutside("close",outsideWindows.filter{$0.owne
 
 private var shownThen=false,chosen=false
 func isOutsideTile(_ id:String)->Bool {id.hasPrefix("tile-")}
-private func tile(_ id:String)->OutsideWindow? {outsideWindows.first{"tile-\($0.number)"==id}}
-func overviewOutside()->[String] {overlay=="overview" ? outsideWindows.filter{!$0.minimized}.map{"tile-\($0.number)"}:[]}
+func outsideTile(_ id:String)->OutsideWindow? {outsideWindows.first{"tile-\($0.number)"==id}}
+func overviewOutside()->[String] {overlay=="overview" ? outsideWindows.filter{!$0.minimized && parkedOutside($0.number)==nil}.map{"tile-\($0.number)"}:[]}
 func outsideTitle(_ id:String)->String {
-    guard let w=tile(id) else {return ""}
+    guard let w=outsideTile(id) else {return ""}
     return w.title.isEmpty ? w.name:w.title
 }
 func outsideBox(_ id:String)->Box {
-    guard let w=tile(id),w.w>0,w.h>0 else {return Box(width/2-360,height/2-225,720,450)}
+    guard let w=outsideTile(id),w.w>0,w.h>0 else {return Box(width/2-360,height/2-225,720,450)}
     return Box(width/2-w.w,height/2-w.h,2*w.w,2*w.h)
 }
 func showTile(_ id:String) {
-    if let w=tile(id) {followOutside(w.number);chosen=true;frontChosen();_=sendSetting("front","show \(w.number);")}
+    if let w=outsideTile(id) {followOutside(w.number);chosen=true;frontChosen();_=sendSetting("front","show \(w.number);")}
     dirty()
 }
 func drawOutside(_ id:String,_ b:Box) {
-    guard let w=tile(id) else {return}
+    guard let w=outsideTile(id) else {return}
     shadow(b,10)
     if !w.shot.isEmpty && gpu.windowPicture("/run/front/shots/"+w.shot,b) {return}
     gpu.rect(b,dark ? 0x2a2a2e:0xf2f2f5,10)

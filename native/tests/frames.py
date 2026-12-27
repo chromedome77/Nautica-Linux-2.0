@@ -61,7 +61,7 @@ def run(stack, seat, scenario=None):
         assert (session.HERE/"PacificNative").is_file(), "use an extracted Native package"
         data=seat/".local/share/pacific-native"
         data.mkdir(parents=True,mode=0o700)
-        theme={"focus":"GrayAcrylic","mixed":"Crystal","stage":"Graphite"}[scenario]
+        theme={"focus":"GrayAcrylic","mixed":"Crystal","stage":"Graphite","desktops":"Crystal"}[scenario]
         (data/"Preferences.txt").write_text(f"titleBarTheme\t{theme}\nstage\t{int(scenario=='stage')}\nreduceMotion\t{int(scenario!='mixed')}\n")
         subprocess.run(["wlr-randr","--output","HEADLESS-1","--custom-mode","1280x800","--scale","1"],env=env,check=True,timeout=4)
         env.update(XDG_CURRENT_DESKTOP="PacificNative",XDG_SESSION_TYPE="wayland")
@@ -140,6 +140,29 @@ def run(stack, seat, scenario=None):
             # The two tiles stay in the same places. Ignore the menu bar, Dock and blinking caret.
             delta=np.any(before[45:,90:]!=again[45:,90:],axis=2).sum()
             assert delta<1000, delta
+        elif scenario=="desktops":
+            key("F3")
+            desk("drag",x=650,y=440,to_x=730,to_y=90,seconds=.45)
+            key("Escape")
+            check([])
+            start("foot","-o","csd.preferred=server","-T","Survey","-w","510x241","sleep","90")
+            desk("wait",window="Survey",seconds=6)
+            check(["Survey"])
+            key("F3")
+            snap("outside-overview")
+            desk("drag",x=650,y=440,to_x=730,to_y=90,seconds=.45)
+            desk("wait",seconds=2,quiet=.4)
+            snap("outside-dropped")
+            assert client().get("minimized")
+            key("Escape")
+            check([])
+            key("ctrl+super+Right")
+            until=time.monotonic()+5
+            while set(order())!={"Survey","pane 1"}:
+                assert time.monotonic()<until, order()
+                time.sleep(.05)
+            assert not client().get("minimized")
+            snap("outside-returned")
         else:
             desk("drag",x=645,y=190,to_x=441,to_y=146,seconds=.35)
             start("foot","-o","csd.preferred=server","-T","Survey","-w","510x241","sleep","90")
@@ -436,7 +459,7 @@ app.exec()
 
 with (output/"frames.log").open("w") as log:
     try:
-        for scenario in (("focus","stage","mixed") if "--stacking" in sys.argv else (None,)):
+        for scenario in (("focus","stage","mixed","desktops") if "--stacking" in sys.argv else (None,)):
             with ExitStack() as attempt:
                 run(attempt,Path(attempt.enter_context(tempfile.TemporaryDirectory())),scenario)
     except Exception:
