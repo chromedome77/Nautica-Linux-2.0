@@ -202,7 +202,7 @@ func networkPane(_ b:Box) {
         func tools(_ top:Int) {
             if !hasTools {return}
             gpu.text(gpu.fitted(status,b.w-106,12),b.x+7,top+16,12,muted)
-            smallButton(Box(b.right-85,top+3,85,26),"Refresh",enabled:!networkBusy){request()}
+            smallButton(Box(b.right-85,top+3,85,26),"Refresh",enabled:!networkBusy){request();if pane=="vpn" {refreshDNS()}}
         }
         if first {tools(y);y+=39}
         for group in groups {

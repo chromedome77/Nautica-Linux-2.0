@@ -25,23 +25,29 @@ def settings(provider,identifier):
     return f"# Nautica DNS Shield {provider}\n[Resolve]\nDNS=\nDNS={servers}\nFallbackDNS=\nDomains=~.\nDNSOverTLS=yes\n"
 
 
-def probe(provider,identifier):
+def query(provider,identifier,name):
     # Check a real response through the selected TLS name, before changing the computer's resolver.
     host,ips=endpoint(provider,identifier)
+    labels=b"".join(bytes([len(part)])+part.encode("ascii") for part in name.split("."))
     ctx=ssl.create_default_context()
     for ip in ips:
         try:
             with socket.create_connection((ip,853),timeout=4) as sock,ctx.wrap_socket(sock,server_hostname=host) as tls:
                 tag=secrets.token_bytes(2)
-                question=tag+b"\x01\x00\x00\x01"+bytes(6)+b"\x07example\x03org\x00\x00\x01\x00\x01"
+                question=tag+b"\x01\x00\x00\x01"+bytes(6)+labels+b"\x00\x00\x01\x00\x01"
                 tls.sendall(len(question).to_bytes(2)+question)
                 with tls.makefile("rb") as f:
                     length=int.from_bytes(f.read(2))
                     answer=f.read(length)
-                if (len(answer)==length and length>=12 and answer[:2]==tag and answer[2]&128 and
-                    not answer[3]&15 and int.from_bytes(answer[6:8])):return
+                if (len(answer)==length and length>len(question) and answer[:2]==tag and answer[2]&128 and
+                    answer[4:6]==question[4:6] and answer[12:len(question)]==question[12:] and
+                    not answer[3]&15 and int.from_bytes(answer[6:8])):return answer[len(question):]
         except OSError:continue
     raise OSError
+
+
+def probe(provider,identifier):
+    query(provider,identifier,"example.org")
 
 
 def run(tool,*args):
@@ -55,7 +61,7 @@ def verify(provider,identifier):
     host,ips=endpoint(provider,identifier)
     status=run("resolvectl","status")
     if host not in status or "+DNSOverTLS" not in status:raise OSError
-    run("resolvectl","query","--cache=no","--protocol=dns","example.org")
+    run("resolvectl","query","--cache=no","--stale-data=no","--protocol=dns","example.org")
 
 
 def atomic(path,data,mode=0o644):
@@ -82,16 +88,20 @@ class Installation:
         self.backup=root/"nautica-dns.backup"
 
     def current(self):
+        return self.profile()[0]
+
+    def profile(self):
         if not os.path.lexists(self.drop):
             if os.path.lexists(self.backup):raise ValueError
-            return "off"
+            return "off",""
         if self.drop.is_symlink():raise ValueError
         data=self.drop.read_text()
         header,_,_=data.partition("\n")
         provider=header.split(" ")[-1]
         match=re.search(r"#([A-Za-z0-9]+)\.dns\.",data)
-        if data!=settings(provider,match[1] if match else ""):raise ValueError
-        return provider
+        identifier=match[1] if match else ""
+        if data!=settings(provider,identifier):raise ValueError
+        return provider,identifier
 
     def restore(self,saved):
         if saved["file"] is not None:atomic(self.resolv,base64.b64decode(saved["file"]),saved["mode"])
@@ -147,38 +157,6 @@ class Installation:
                 run("systemctl","restart",UNIT)
             else:self.restore(saved)
             raise
-
-
-class Controller:
-    def __init__(self):
-        self.token=""
-        self.selected="off"
-
-    def handle(self,packet,stopped=lambda:False):
-        from host.core import access
-        note=""
-        try:
-            if packet!=b"refresh":
-                token,verb,provider,identifier=packet.decode("ascii").split("\t")
-                if not self.token or token!=self.token or stopped():raise ValueError
-                self.token=""
-                if provider!="off":endpoint(provider,identifier)
-                if os.getenv("PACIFIC_TEST")=="1":note="Test desktop. No DNS changes."
-                elif verb=="probe":
-                    probe(provider,identifier)
-                    note="Encrypted DNS test passed."
-                elif verb=="apply" and access.admin() and HELPER.is_file():
-                    why="Restore previous DNS settings" if provider=="off" else "Enable DNS over TLS for all users and save the previous settings"
-                    result=subprocess.run(["/usr/bin/pacific-admin","--why",why,str(HELPER),provider,identifier,self.selected],
-                        stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=230)
-                    note="DNS settings updated." if result.returncode==0 else "Couldn’t apply. Check the resolver and permissions."
-                else:note="Administrator access and the installed desktop are required."
-        except (OSError,subprocess.SubprocessError):note="No verified response. Check DNS over TLS on port 853."
-        except ValueError:note="Check the profile ID and try again."
-        try:self.selected=Installation().current()
-        except (OSError,ValueError):self.selected="unknown"
-        self.token=secrets.token_hex(12)
-        return f"shield\t{self.token}\t{self.selected}\t{note}\n"
 
 
 if __name__=="__main__":

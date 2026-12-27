@@ -51,7 +51,7 @@ def main():
     from host.network import firewall_service
     from host.network import network_service
     from host.system import system_service
-    from host.network import dns_shield, mail_service
+    from host.network import shield_service, mail_service
     from host.system import hardware_service, bluetooth_service
     from host.media import recorder_service
     from host.files import document_service, variants_service
@@ -86,7 +86,7 @@ def main():
             ("recorder",recorder_service.Controller(board)),
             ("camera",camera_service.Controller()),
             ("preview",preview),
-            ("shield",dns_shield.Controller()),
+            ("shield",shield_service.Controller()),
             ("mail",mail_service.Controller(other,preview)),
             ("applications",apps),
             ("activity",processes.Controller()),
