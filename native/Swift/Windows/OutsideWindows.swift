@@ -5,7 +5,7 @@ struct OutsideWindow {
     let number:Int,key:String,name:String,title:String,active:Bool,minimized:Bool,fullscreen:Bool,shot:String,w:Int,h:Int
     let fallback:String?
     /// The Dock's icon for it: the app from Applications, or one that only exists while the window is open.
-    var owner:String {profileNamed(name) ?? "window-"+key}
+    var owner:String {outsideOwners.owner(key,name:name)}
 }
 /// The one used last stands at the end.
 private(set) var outsideWindows=[OutsideWindow]()

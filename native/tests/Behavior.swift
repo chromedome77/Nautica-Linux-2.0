@@ -1850,3 +1850,27 @@ do {
     precondition(DailyReadings(days+"\n- partial")==nil && DailyReadings(days+"\n- Wed 03 Jan: 0 / 1 / 2 / 3 / 4 / NaN °C")==nil)
     print("Rich replies, literal code and daily chart readings passed.")
 }
+
+do {
+    var owners=WindowOwners()
+    let web="shared-0000000000000001",browser="shared-0000000000000002",window="0000000000000003"
+    precondition(owners.owner(window,name:"Chromium")=="window-"+window)
+    owners.register(web,name:"Web",running:true)
+    owners.register(browser,name:"Chromium",running:false)
+    owners.bind(window,to:web)
+    let views=[window,window].map{owners.owner($0,name:"Chromium")}
+    precondition(Set([web]+views)==[web])
+    precondition(owners.owner("0000000000000002",name:"Web")==browser)
+    owners.bind("unknown",to:"files")
+    precondition(owners.owner("unknown",name:"Other")=="window-unknown")
+    owners.register("first",name:"Viewer",running:false)
+    owners.register("second",name:"Viewer",running:true)
+    precondition(owners.owner("legacy",name:"Viewer")=="second")
+    owners.bind("a",to:"first")
+    owners.bind("b",to:"second")
+    precondition(owners.owner("a",name:"Viewer")=="first" && owners.owner("b",name:"Viewer")=="second")
+    owners=WindowOwners()
+    owners.register(browser,name:"Chromium",running:true)
+    precondition(owners.owner(window,name:"Chromium")==browser)
+    print("Outside window ownership and launcher identity passed.")
+}

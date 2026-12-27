@@ -8,7 +8,6 @@ app_service.napp enforces the launch policy. Only display metadata crosses into 
 """
 import ctypes
 from dataclasses import dataclass
-import hashlib
 import json
 import mmap
 import os
@@ -96,7 +95,8 @@ class Shared:
 
     @property
     def key(self):
-        return "shared-"+hashlib.sha256(self.launcher.encode()).hexdigest()[:16]
+        from host.core.text import app_key
+        return "shared-"+app_key(self.launcher)
 
     @property
     def full(self):

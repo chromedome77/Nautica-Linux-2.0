@@ -24,6 +24,7 @@ from host.apps import own_apps
 from host.apps import shared_apps
 from host.files import variants_service
 from host.core.safety import bounded_file, audit, output
+from host.core.text import app_key
 
 
 @dataclass(frozen=True)
@@ -269,6 +270,7 @@ class Controller:
         self.web_request=None
         self.review=app_management.Review()
         self.files={}
+        self.boxes={}  # private compositor -> (launcher, window title), including document launches
         self.failed=False
         self.started = {}       # when, and what starts it with X11 if it fails at once
         self.next_launch = 0
@@ -335,6 +337,7 @@ class Controller:
             if child.poll() is not None:
                 if (Path(folder.name)/"plan.json").exists() and not (Path(folder.name)/"success").exists():self.failed=True
                 folder.cleanup()
+                self.boxes.pop(child,None)
                 del self.files[child]
                 changed=True
         for key,(child,folder) in list(self.children.items()):
@@ -350,6 +353,7 @@ class Controller:
                 except OSError:
                     pass
             if (Path(folder.name)/"plan.json").is_file() and not (Path(folder.name)/"success").exists():self.failed=True
+            self.boxes.pop(child,None)
             del self.children[key]
             folder.cleanup()
             changed = True
@@ -554,6 +558,7 @@ class Controller:
             if child.poll() is None:stop(child)
             folder.cleanup()
         self.files.clear()
+        self.boxes.clear()
         self.grants.allowed.clear()
 
     def spec(self,key,shared=None):
@@ -571,6 +576,22 @@ class Controller:
 
     def busy(self,key):
         return key in self.children or any(owner==key for owner,_ in self.files.values())
+
+    def isolated(self,key,storage,name,argv,mode,runtime,target=None,*,stopped=None):
+        # The outer windows all report "labwc". Only distinguish titles when two
+        # different launchers need the same one. The permission prompt keeps the actual program name.
+        taken={title for owner,title in self.boxes.values() if owner!=key}
+        label=name
+        number=1
+        while app_sandbox.window_title(label) in taken:
+            number+=1
+            suffix=f" ({number})"
+            label=name[:64-len(suffix)]+suffix
+        args,env=app_sandbox.prepare(self.home,storage,label,argv,mode,runtime,display(),target)
+        if stopped and stopped():raise PermissionError
+        child=self.spawn(args,env,runtime)
+        self.boxes[child]=key,app_sandbox.window_title(label)
+        return child
 
     def target(self,launcher,target,*,approved=None,interactive=False):
         # Resolve the exact handler once. Never use host gio launch/open to dispatch untrusted desktop files.
@@ -612,9 +633,10 @@ class Controller:
             if mode=="account":
                 selected=shared_apps.Shared(item.launcher,item.name,(*args,str(target)),item.folder)
                 commandline,env=command(key,args[0],runtime,self.home,selected)
+                child=self.spawn(commandline,env,runtime)
             else:
-                commandline,env=app_sandbox.prepare(self.home,storage,name,args,mode,runtime,display(),target)
-            self.files[self.spawn(commandline,env,runtime)]=key,folder
+                child=self.isolated(key,storage,name,args,mode,runtime,target)
+            self.files[child]=key,folder
         except BaseException:
             folder.cleanup()
             raise
@@ -658,13 +680,13 @@ class Controller:
                 if Path(argv[0]).is_relative_to(self.home) and Path(argv[0]).is_symlink():return "localLauncher"
             if mode=="account":
                 args,env=command(key,program,runtime,self.home,shared)
+                if stopped():raise PermissionError
+                child=self.spawn(args,env,runtime)
             else:
                 if key=="citrix":argv=(str(runtime/"Citrix Desk.app"),)
                 if key=="mpv":argv=(*argv,"--player-operation-mode=pseudo-gui")
-                args,env=app_sandbox.prepare(self.home,storage,name,argv,mode,runtime,display())
-            if stopped():
-                raise PermissionError
-            self.children[key] = self.spawn(args,env,runtime),folder
+                child=self.isolated(key,storage,name,argv,mode,runtime,stopped=stopped)
+            self.children[key] = child,folder
             again = None if mode!="account" or needs_box(key,shared) else (*command(key,program,runtime,self.home,shared,True),runtime)
             self.started[key] = time.monotonic(),again
             if mode=="account":fill_screen(shared or PROFILES[key],env)
@@ -676,6 +698,8 @@ class Controller:
 
     def status(self, result):
         rows = [result]
+        for owner,window in dict.fromkeys(self.boxes.values()):
+            rows.append("\t".join(("window",app_key(window),owner)))
         for key in (*PROFILES,*self.shared):
             _,stamp=self.spec(key,self.shared.get(key))
             rows.append("\t".join(("access",key,self.grants.mode(key,stamp),stamp)))

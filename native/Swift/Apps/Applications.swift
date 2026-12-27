@@ -41,8 +41,7 @@ var runningOutside:[String] {
     for w in outsideWindows.sorted(by:{$0.number<$1.number}) where !ids.contains(w.owner) {ids.append(w.owner)}
     return ids
 }
-/// The app of this name, if Native can open it itself.
-func profileNamed(_ name:String)->String? {profiles.first{$0.app.name==name && $0.state=="yes"}?.app.id}
+private(set) var outsideOwners=WindowOwners()
 /// The Utilities folder in Applications: Native's own tools, and those that Hybrid's Finder keeps there too.
 let utilityFolder="Applications/Utilities"
 /// Everything that isn't built into Native: Linux, Hybrid and Windows apps. The kind of app decides, so a new one always lands here.
@@ -134,6 +133,13 @@ func receiveApplications() {
         return Profile(app:App(row[0],row[1],row[0],words:row[7],fallback:row.count==9 ? row[8]:nil),state:row[2],toolkit:row[3],running:row[4]=="1",tool:row[5]=="1",own:row[6])
     }
     profiles=rows
+    outsideOwners=WindowOwners()
+    for profile in rows where profile.state=="yes" {
+        outsideOwners.register(profile.app.id,name:profile.app.name,running:profile.running)
+    }
+    for row in data where row.count==3 && row[0]=="window" {
+        outsideOwners.bind(row[1],to:row[2])
+    }
     permissions.removeAll()
     for row in data where row.count==4 && row[0]=="access" {permissions[row[1]]=(row[2],row[3])}
     apps.removeAll{isException($0.id)}

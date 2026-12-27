@@ -15,7 +15,6 @@ screen in memory, with a list of what lies where, and “seen” removes it.
 
 In a window on another desktop, that desktop arranges the windows, and nothing here does anything."""
 from functools import partial
-import hashlib
 import os
 from pathlib import Path
 import re
@@ -30,7 +29,7 @@ import time
 HERE = Path(__file__).resolve().parents[2]
 from host.core.safety import audit
 from host.media.screen_recorder import Recorder
-from host.core.text import printable
+from host.core.text import app_key, printable
 
 MOST = 200                  # the most room that a Dock may ask for
 ANSWER = .4                 # seconds that the helper has for its answer
@@ -336,11 +335,11 @@ class Outside:
         """What Native calls the app, and the name of its picture. A window server around one app is named after that."""
         app = window.app
         if app == "labwc" and " · " in window.title:
-            return hashlib.sha256(window.title.encode()).hexdigest()[:16], plain(window.title.split(" · ", 1)[1])
+            return app_key(window.title), plain(window.title.split(" · ", 1)[1])
         if not app:         # some X11 programs say nothing but a title
-            return hashlib.sha256(window.title.encode()).hexdigest()[:16], plain(window.title)
+            return app_key(window.title), plain(window.title)
         if app not in self.names:
-            key = hashlib.sha256(app.encode()).hexdigest()[:16]
+            key = app_key(app)
             self.names[app] = key, self.launcher(app, key) or plain(app.rsplit(".", 1)[-1].capitalize()) or plain(window.title)
         return self.names[app]
 

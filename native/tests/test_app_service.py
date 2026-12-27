@@ -4,11 +4,12 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import naut
 from host.apps import app_service as service
+from host.desktop import front_service
 from broker import resolve
 
 
@@ -92,6 +93,62 @@ class Exceptions(unittest.TestCase):
             plan=json.loads((spawn.call_args.args[2]/"plan.json").read_text())
             self.assertEqual(plan["args"],["/usr/bin/chromium"])
             self.assertFalse(plan["network"])
+
+    def test_window_follows_launcher_even_when_the_program_changes(self):
+        c=self.controller
+        app=service.shared_apps.Shared("local.TestWeb","Web",("/usr/bin/true",),"/")
+        c.shared[app.key]=app
+        child=Mock()
+        child.poll.return_value=None
+        with patch.object(c,"look"),patch.object(c,"spawn",return_value=child) as spawn, \
+                patch.object(service,"isolated_browser",return_value=("/usr/bin/chromium","Chromium")):
+            notice,token,name=self.ask("open "+app.key)
+            self.assertEqual((notice,name),("browserPermission","Chromium"))
+            self.assertNotIn("window\t",c.status("refresh"))
+            self.assertEqual(self.ask("openOffline "+token),["started"])
+            args=spawn.call_args.args[0]
+            window=Mock(app="labwc",title=args[args.index("-t")+1])
+            key,name=front_service.Outside(Mock(),self.root).name(window)
+            self.assertEqual(name,"Chromium")
+            self.assertIn("window\t"+key+"\t"+app.key,c.status("refresh").splitlines())
+            child.poll.return_value=child.returncode=0
+            self.assertTrue(c.reap())
+            self.assertNotIn("window\t",c.status("refresh"))
+
+    def test_same_named_launchers_and_several_documents(self):
+        c=self.controller
+        name="A"*60+"%o B"
+        apps=[service.shared_apps.Shared("local."+word,name,("/usr/bin/true",),"/") for word in ("Read","View")]
+        c.shared={app.key:app for app in apps}
+        clients=[Mock() for _ in range(3)]
+        for child in clients:child.poll.return_value=None
+        with patch.object(c,"spawn",side_effect=clients) as spawn,patch.object(service,"stop"):
+            for app in [*apps,apps[0]]:
+                with patch.object(c,"catalogue",return_value=dict(id=app.launcher,name=name,argv=app.argv,folder="/")):
+                    c.target("text/plain","sample")
+            titles=[args[args.index("-t")+1] for (args,_,_),_ in spawn.call_args_list]
+            self.assertNotIn("%o","".join(titles))
+            self.assertEqual(titles[0],titles[2])
+            self.assertNotEqual(titles[0],titles[1])
+            def bindings():
+                return [row for row in c.status("refresh").splitlines() if row.startswith("window\t")]
+            expected=["window\t"+service.app_key(title)+"\t"+app.key for app,title in zip(apps,titles)]
+            self.assertEqual(bindings(),expected)
+            clients[0].poll.return_value=0
+            c.reap()
+            self.assertCountEqual(bindings(),expected)
+            clients[2].poll.return_value=0
+            c.reap()
+            self.assertEqual(bindings(),expected[1:])
+            c.close()
+            self.assertFalse(bindings())
+
+    def test_cancelled_launch_leaves_no_dock_binding(self):
+        c=self.controller
+        with patch.object(c,"spawn") as spawn,self.assertRaises(PermissionError):
+            c.launch("mpv",lambda:True)
+        spawn.assert_not_called()
+        self.assertNotIn("window\t",c.status("refresh"))
 
     def test_browser_wrapper_uses_same_grant_as_dock_only_for_exact_command(self):
         c=self.controller
