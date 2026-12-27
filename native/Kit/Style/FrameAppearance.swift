@@ -53,9 +53,15 @@ public struct FrameAppearance {
            let value=Int(color.dropFirst(),radix:16) {strokeColor=value} else {strokeColor=0xffffff}
     }
 
+    /// The accessibility settings that keep this frame solid although its transparency is above zero.
+    public func overrides(contrast:Bool,reduceTransparency:Bool)->[(name:String,key:String)] {
+        guard transparency>0 else {return []}
+        return (contrast ? [("Increase contrast","contrast")]:[])+(reduceTransparency ? [("Reduce transparency","reduceTransparency")]:[])
+    }
+
     // Sidebar labels keep their light/dark colors even on a fully transparent frame.
     public func sidebar(contrast:Bool,reduceTransparency:Bool)->Color? {
-        guard theme != nil,transparency>0,!contrast,!reduceTransparency else {return nil}
+        guard theme != nil,transparency>0,overrides(contrast:contrast,reduceTransparency:reduceTransparency).isEmpty else {return nil}
         return Color(dark ? 0x14161c:0xfcfcff,1-Float(transparency)*(dark ? 0.0039:0.0042))
     }
 

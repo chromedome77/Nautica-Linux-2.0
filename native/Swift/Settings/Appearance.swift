@@ -31,6 +31,16 @@ private func strokeRow(_ style:FrameAppearance)->PrefRow {
     return resettable(row,!style.strokeEnabled || style.strokeColor != 0xffffff){selectStrokeColor(0xffffff)}
 }
 
+// The slider still moves while these settings keep the frame solid, so say so next to it.
+private func solidNotice(_ style:FrameAppearance)->PrefRow? {
+    let active=style.overrides(contrast:on("contrast"),reduceTransparency:on("reduceTransparency"))
+    if active.isEmpty {return nil}
+    let names=active.map{$0.name}.joined(separator:" and ")
+    return prefAction("Off while \(names) \(active.count==1 ? "is":"are") on","Turn Off",primary:true){
+        for setting in active {prefs[setting.key]="0"}
+    }
+}
+
 func themeOptions()->[PrefRow] {
     let style=frameAppearance,color=style.palette?.acrylicColor ?? "Neutral"
     let picker=resettable(frameColors(color),color != "Neutral"){selectFrameColor(nil)}
@@ -53,6 +63,8 @@ func themeOptions()->[PrefRow] {
                   prefs[setting("acrylic")]=nil
                   prefs[setting("transparency")]=nil
               },strokeRow(style),resettable(blur,style.blur != style.baseBlur){prefs[setting("blur")]=nil}]
+    let notice=solidNotice(style)
+    if let notice {rows.insert(notice,at:4)}
     if let theme=titleTheme {
         rows.insert(spacingRow("Button spacing",setting("buttonPitch"),style.buttonPitch,28,24...40),at:2)
         rows.insert(spacingRow("Tool spacing",setting("toolPitch"),style.toolPitch,30,26...48),at:3)
@@ -71,7 +83,7 @@ func themeOptions()->[PrefRow] {
         for name in ["controls","buttonSize","buttonPitch","toolPitch","color","shade","acrylic","transparency","blur","stroke","strokeEnabled"] {prefs[setting(name)]=nil}
         chooseTitleTheme(titleTheme?.id)
     })
-    return [barThemesRow(.title)]+rows
+    return [barThemesRow(.title,primary:notice==nil)]+rows
 }
 
 private func frameColors(_ selected:String)->PrefRow {

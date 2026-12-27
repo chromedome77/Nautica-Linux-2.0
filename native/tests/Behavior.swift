@@ -1856,6 +1856,10 @@ do {
             let fixed=style(["acrylic":"68","transparency":"-7"])
             precondition(fixed.transparency==68)
             precondition(solid.sidebar(contrast:false,reduceTransparency:false)==nil)
+            precondition(solid.overrides(contrast:true,reduceTransparency:true).isEmpty)
+            precondition(clear.overrides(contrast:false,reduceTransparency:false).isEmpty)
+            precondition(clear.overrides(contrast:true,reduceTransparency:false).map{$0.key}==["contrast"])
+            precondition(clear.overrides(contrast:true,reduceTransparency:true).map{$0.key}==["contrast","reduceTransparency"])
             precondition(clear.sidebar(contrast:true,reduceTransparency:false)==nil)
             precondition(clear.sidebar(contrast:false,reduceTransparency:true)==nil)
             if theme != nil {

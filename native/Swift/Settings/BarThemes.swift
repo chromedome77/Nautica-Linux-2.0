@@ -62,8 +62,8 @@ private func applySelected() {
     gpu.forgetOwnPictures()
     overlay="";dirty()
 }
-func barThemesRow(_ initial:BarTheme.Scope)->PrefRow {
-    prefAction("Saved bar themes","Bar Themes…",primary:true){
+func barThemesRow(_ initial:BarTheme.Scope,primary:Bool=true)->PrefRow {
+    prefAction("Saved bar themes","Bar Themes…",primary:primary){
         do {saved=try nativePrefs.barLibrary()}
         catch {complain("Couldn’t read your bar themes.");return}
         scope=initial;selected=0;first=0;popup("barThemes")

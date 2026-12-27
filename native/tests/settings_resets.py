@@ -23,29 +23,29 @@ def check(desk,dark):
             folder=Path(sys.argv[2])
             folder.mkdir(exist_ok=True,parents=True)
             subprocess.run(["grim",folder/(name+("-dark" if dark else "-light")+".png")],env=desk.env,check=True)
-        return subprocess.check_output(["grim","-t","ppm","-g","797,434 155x32","-"],env=desk.env)
+        return subprocess.check_output(["grim","-t","ppm","-g","797,479 155x32","-"],env=desk.env)
     def click(x,y):
         desk("click",x=x,y=y)
     click(216,414)
     idle=shot("before")
-    desk("move",x=938,y=482)
+    desk("move",x=938,y=527)
     badge=shot("hover")
     assert badge!=idle
     desk("move",x=1032,y=410)
     assert shot("away")==idle
     frame="frame.GrayAcrylic."
     original=values()
-    click(938,482)
+    click(938,527)
     wait_for(lambda d:frame+"color" not in d)
     assert values()=={k:v for k,v in original.items() if k!=frame+"color"}
     desk("move",x=1032,y=410)
     plain=shot("default")
-    desk("move",x=938,y=482)
+    desk("move",x=938,y=527)
     assert shot("default-hover")!=plain
-    click(938,482)
-    click(622,482)
+    click(938,527)
+    click(622,527)
     wait_for(lambda d:d.get(frame+"color")=="Gray")
-    click(584,482)
+    click(584,527)
     wait_for(lambda d:frame+"color" not in d)
     click(775 if dark else 865,418)
     wait_for(lambda d:d.get("dark")==(not dark))
@@ -55,27 +55,27 @@ def check(desk,dark):
     assert values()[frame+"shade"]=="15" and frame+"color" not in values()
     size=frame+"buttonSize"
     for x,expected in [(625,"10"),(923,"24")]:
-        desk("drag",x=790,y=527,to_x=x,to_y=527,seconds=.25)
+        desk("drag",x=790,y=572,to_x=x,to_y=572,seconds=.25)
         wait_for(lambda d:d.get(size)==expected)
         shot("size-"+expected)
-    click(938,527)
+    click(938,572)
     wait_for(lambda d:size not in d)
     assert values()[frame+"shade"]=="15" and values()[frame+"controls"]=="Color"
-    desk("scroll",x=790,y=615,clicks=2)
-    click(938,659)
+    desk("scroll",x=790,y=615,clicks=10)
+    click(938,647)
     wait_for(lambda d:frame+"blur" not in d)
     assert values()[frame+"shade"]=="15" and values()[frame+"transparency"]=="-7"
-    click(938,707)
+    click(938,692)
     wait_for(lambda d:d["windowControls"]=="Monochrome")
     desk("scroll",x=790,y=615,clicks=2)
-    click(938,704)
+    click(938,689)
     wait_for(lambda d:d["frame.borderless"]=="0")
-    click(938,704)
+    click(938,689)
     shot("reset")
     assert values()["frame.borderless"]=="0"
-    click(883,704)
+    click(883,689)
     wait_for(lambda d:d["frame.borderless"]=="1")
-    click(938,704)
+    click(938,689)
     wait_for(lambda d:d["frame.borderless"]=="0")
     for pane,row,domain,key,expected,neighbor,untouched in [
         ("desktop dock",225,"dock","dock_size",52,"dock_hide",True),
