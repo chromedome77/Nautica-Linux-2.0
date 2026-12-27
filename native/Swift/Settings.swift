@@ -1,11 +1,33 @@
 import PacificNativeKit
 import Glibc
 
+let solidGroup="Solid Colors"
+private let swatches:[(name:String,rgb:Int)]=[
+    ("White",0xffffff),("Mist",0xe1e6ec),("Silver",0xb5bcc6),("Slate",0x677383),("Graphite",0x30343b),("Black",0),
+    ("Ice",0xcde9f7),("Sky",0x81b4dc),("Blue",0x397bc3),("Ocean",0x24537a),("Navy",0x172f50),("Midnight",0x101a2b),
+    ("Mint",0xbadfce),("Sage",0x89ab94),("Forest",0x255248),("Lagoon",0x188a94),("Indigo",0x514e94),("Lavender",0xb7a6db),
+    ("Ivory",0xf6ecd7),("Sand",0xd9bb91),("Ochre",0xd39743),("Clay",0xb96349),("Rose",0xda8a91),("Plum",0x683d5e)
+]
+private func wallpaperName(_ id:Int)->String {
+    guard let color=SolidWallpaper(id:id) else {return artwork[id].title}
+    return swatches.first{$0.rgb==color.rgb}?.name ?? "Custom Color"
+}
 var galleryItems:[Int] {
-    artwork.indices.filter { i in
+    let term=focusField=="wallpapers" ? query.lowercased():""
+    var items=artwork.indices.filter { i in
         (group.isEmpty || group==artwork[i].group) &&
-            (focusField != "wallpapers" || query.isEmpty || (artwork[i].title+" "+artwork[i].group).lowercased().contains(query.lowercased()))
+            (term.isEmpty || (artwork[i].title+" "+artwork[i].group).lowercased().contains(term))
     }
+    if group.isEmpty || group==solidGroup {
+        var colors=swatches.map{SolidWallpaper(rgb:$0.rgb)}
+        if let current=SolidWallpaper(id:desktopPapers[parkedDesktop("settings") ?? activeDesktop]),!colors.contains(current) {
+            colors.insert(current,at:0)
+        }
+        for color in colors where term.isEmpty || (wallpaperName(color.id)+" "+solidGroup+" "+color.key).lowercased().contains(term) {
+            items.append(color.id)
+        }
+    }
+    return items
 }
 func choosePaper(_ index:Int) {
     desktopPapers.choose(index,on:activeDesktop)
@@ -27,7 +49,8 @@ func action(_ r:Box,_ title:String,_ invoke:@escaping ()->Void) {
 }
 func gallery(_ b:Box) {
     let desktop=parkedDesktop("settings") ?? activeDesktop,current=desktopPapers[desktop]
-    if !artwork.indices.contains(current) {return}
+    let solid=SolidWallpaper(id:current),palette=group==solidGroup
+    guard solid != nil || artwork.indices.contains(current) else {return}
     let layout=GalleryLayout(b)
     let r=layout.card
     card(r,Metric.wallpaperRadius,colors.s_group.rgb,colors.s_line.rgb)
@@ -37,7 +60,7 @@ func gallery(_ b:Box) {
     gpu.thumbnail(current,layout.preview,9)
     gpu.outline(layout.preview,9,dark ? 0xffffff:0,dark ? 0.14:0.10)
     let xx=layout.title.x
-    let name=artwork[current].title
+    let name=wallpaperName(current)
     let size=Metric.wallpaperTitle
     var first="",second=""
     for word in name.split(separator:" ") {
@@ -51,17 +74,28 @@ func gallery(_ b:Box) {
     if !second.isEmpty {
         gpu.text(gpu.fitted(second,layout.title.w,size,face:.display),xx,layout.title.cy+dy,size,ink,face:.display)
     }
-    gpu.text(artwork[current].group+"  ·  "+gpu.resolution(current),xx,r.y+86+dy,12,muted)
-    action(layout.choose.offset(0,dy),"Choose a Picture…"){
+    let detail=solid.map{"Solid Color  ·  "+$0.key} ?? (artwork[current].group+"  ·  "+gpu.resolution(current))
+    gpu.text(detail,xx,r.y+86+dy,12,muted,limit:layout.title.w)
+    let choose=layout.choose.offset(0,dy)
+    action(choose,"Choose a Picture…"){
         forgetDesktop("pictures");openPage("pictures")
     }
     let items=galleryItems
     let filter=layout.collection
     action(filter,gpu.fitted(group.isEmpty ? "All Collections":group,95,13)+"   ") { popup("collections",filter.x,filter.bottom+2) }
     symbol("down",filter.x+109,filter.cy,13,ink)
-    gpu.text(items.count==1 ? "1 picture":"\(items.count) pictures",b.x+139,filter.cy,12,muted)
+    let narrow=layout.title.w<274
+    let buttonBox=narrow ? filter.offset(136,0):choose.child(152,0,122,choose.h)
+    smallButton(buttonBox,palette ? "Custom Color…":solidGroup,primary:true) {
+        if palette {chooseWallpaperColor(solid?.rgb ?? 0x24537a)}
+        else {clearInput();group=solidGroup}
+    }
+    if !narrow {
+        let unit=palette ? "color":group.isEmpty ? "wallpaper":"picture"
+        gpu.text("\(items.count) "+unit+(items.count==1 ? "":"s"),b.x+139,filter.cy,12,muted)
+    }
     searchBox(layout.search,"wallpapers","Search wallpapers")
-    let grid=layout.grid
+    let grid=palette ? Flow(layout.grid.bounds,minimum:82,rowHeight:84,gap:8,spacing:9,limit:6):layout.grid
     let overflow=grid.overflow(items.count,padding:18)
     maxScroll=(overflow+grid.pitch-1)/grid.pitch
     let offset=min(overflow,scroll*grid.pitch)
@@ -69,7 +103,7 @@ func gallery(_ b:Box) {
         for (i,item) in items.enumerated() {
             let row=grid.cell(i,scroll:offset)
             if row.bottom<grid.bounds.y || row.y>=grid.bounds.bottom {continue}
-            let preview=row.child(0,0,row.w,106)
+            let preview=row.child(0,0,row.w,row.h-22)
             let thumb=preview.inset(4)
             let picked=current==item
             if button(row,{choosePaper(item)}) {gpu.paint(row,colors.fill,11)}
@@ -81,7 +115,7 @@ func gallery(_ b:Box) {
                 card(mark,11,tint,0xffffff)
                 symbol("check",mark.cx,mark.cy,14,0xffffff)
             }
-            gpu.text(gpu.fitted(artwork[item].title,row.w-12,12),row.cx,row.y+118,12,ink,center:true)
+            gpu.text(gpu.fitted(wallpaperName(item),row.w-12,12),row.cx,preview.bottom+12,12,ink,center:true)
         }
     }
     if items.isEmpty {gpu.text("No matching wallpapers",b.cx,b.y+239,12,muted,center:true)}

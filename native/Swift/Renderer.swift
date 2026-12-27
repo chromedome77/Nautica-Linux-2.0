@@ -616,18 +616,26 @@ final class Renderer {
                 desktopPapers.decoded(index,success:true)
                 nativePrefs.changed()
                 dirty()
+            } else if SolidWallpaper(id:index) != nil {
+                setWallpaper(index)
             } else {selection.request(index)}
         }
     }
     @discardableResult
     func setWallpaper(_ index:Int)->Bool {
-        apply(ImageDecoder.Picture(index,thumbnail:false))
+        if let color=SolidWallpaper(id:index) {
+            let rgb=color.rgb
+            let pixel:[UInt8]=[UInt8(rgb>>16),UInt8((rgb>>8)&255),UInt8(rgb&255),255]
+            lightTop=MenuColors.luminance(rgb)>0.179
+            uploadWallpaper(index,1,1,pixel)
+            return true
+        }
+        return apply(ImageDecoder.Picture(index,thumbnail:false))
     }
     private func apply(_ item:ImageDecoder.Picture)->Bool {
         guard let data=item.bytes else {return false}
         let w=item.width,h=item.height,index=item.index
         dimensions[index]=(Int(w),Int(h))
-        aspect=Float(w)/Float(h)
         let factor=min(Float(w)/Float(width),Float(h)/Float(height))
         let startX=(Float(w)-factor*Float(width))/2,startY=(Float(h)-factor*Float(height))/2
         var sum=0
@@ -640,12 +648,16 @@ final class Renderer {
             }
         }
         lightTop=sum>512*158100
+        uploadWallpaper(index,w,h,data)
+        return true
+    }
+    private func uploadWallpaper(_ index:Int,_ w:Int32,_ h:Int32,_ data:UnsafeRawPointer) {
+        aspect=Float(w)/Float(h)
         glActiveTexture(GLenum(GL_TEXTURE1))
         glTexImage2D(target,0,GL_RGBA,w,h,0,GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),data)
         glGenerateMipmap(target)
         glActiveTexture(GLenum(GL_TEXTURE0))
         wallpaperID=index
-        return true
     }
     func background(_ w:Int,_ h:Int,_ blurred:Bool=false) {
         let factor=Int(pixel_scale())
@@ -699,6 +711,7 @@ final class Renderer {
         else if index>=0 {thumbnail(index,box,radius)}
     }
     func thumbnail(_ index:Int,_ box:Box,_ radius:Int=8,inset:Int=0) {
+        if let color=SolidWallpaper(id:index) {rect(box,color.rgb,radius);return}
         let x=(index%8)*240+1, y=(index/8)*136+1
         if !loaded.contains(index) {
             if !unavailable.contains(index) { tiles.request(index) }

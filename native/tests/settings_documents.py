@@ -104,9 +104,9 @@ def check(desk):
     assert (docs/"PageProof.pdf").read_bytes()==source
     key("Escape")
     spotlight("WebProof");shot("html")
-    click(740,224);time.sleep(2)
+    click(686,135);time.sleep(2)
     assert shot("web").getpixel((520,380))==(171,205,239)
-    click(825,224);assert shot("code").getpixel((520,380))!=(171,205,239)
+    click(770,135);assert shot("code").getpixel((520,380))!=(171,205,239)
     key("Escape");key("super+w");key("Escape")
     click(314,208);key("space")
     assert shot("photo").getpixel((740,277))==(128,0,128)

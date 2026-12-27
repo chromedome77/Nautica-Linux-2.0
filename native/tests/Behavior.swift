@@ -996,6 +996,33 @@ do {
 print("Desktop wallpapers, loading order and preview targets passed.")
 
 do {
+    for rgb in [0,1,0x012345,0x80abff,0xffffff] {
+        let color=SolidWallpaper(rgb:rgb)
+        precondition(SolidWallpaper(id:color.id)==color && SolidWallpaper(key:color.key)==color)
+    }
+    for invalid in ["","#12345","#1234567","123456","#FFFFFF00","#-00001","#GGGGGG"] {
+        precondition(SolidWallpaper(key:invalid)==nil)
+    }
+    for invalid in [-1,0,119,120,0xffffff,0x2000000] {precondition(SolidWallpaper(id:invalid)==nil)}
+    let color=SolidWallpaper(key:"#0a4b6c")!
+    var desktops=DesktopWallpapers(keys:["sea","land","cloud"],inherited:1)
+    desktops.choose(2,on:1)
+    desktops.choose(color.id,on:1)
+    desktops.decoded(2,success:true)
+    precondition(desktops[1]==color.id && desktops.saved["paper"]=="#0A4B6C")
+    precondition(desktops.nextLoad(on:1,displaying:color.id)==nil)
+    desktops.choose(1,on:1);desktops.decoded(1,success:false)
+    precondition(desktops[1]==color.id)
+    var restored=DesktopWallpapers(keys:["cloud","sea"],saved:desktops.saved)
+    precondition(restored[1]==color.id && restored[2]==1)
+    restored.choose(0,on:1);restored.decoded(0,success:true)
+    precondition(restored.saved["paper"]=="cloud")
+    restored.choose(color.id,on:2);restored.remove(1)
+    precondition(restored[1]==color.id)
+}
+print("Solid wallpaper identity, persistence, replacement and late decodes passed.")
+
+do {
     let head=[["state","ready",""],["say","3","Hello"]]
     let item=["extension","org.example.a","A","1.1","running","","2","6","1.0","1","What it does.","Somebody","","Clock","Red"]
     let slider=["setting","Limit","Number","Limit","90","50","105","°C"],pick=["setting","Unit","Choice","Unit","°C","0","0","","°C","°F"]
