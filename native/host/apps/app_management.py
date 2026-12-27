@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Read-only app inspection. Only the installed helper performs approved changes."""
+"""Inspect apps and review local Trash actions. Only the installed helper changes system packages."""
 from pathlib import Path
 import configparser,fcntl,grp,hashlib,json,os,pwd,re,secrets,shlex,stat,subprocess,sys,tempfile
 
@@ -49,6 +49,14 @@ def author(launcher):
     return "Not published"
 
 
+def packaged_program(program,pkg):
+    # Some desktop files run the package binary directly, others use its /usr/bin launcher.
+    if not re.fullmatch(r"(?:/usr/bin/|/usr/lib/"+re.escape(pkg)+r"/)?[a-zA-Z0-9_][a-zA-Z0-9_.+-]*",program):
+        return False
+    path=program if program.startswith("/") else "/usr/bin/"+program
+    return read("pacman","-Qqo","--",path)==pkg
+
+
 def inspect_package(launcher):
     if not re.fullmatch(NAME,launcher):raise ValueError
     path=Path("/usr/share/applications")/(launcher+".desktop")
@@ -71,8 +79,7 @@ def inspect_package(launcher):
         program=shlex.split(entry["Exec"])[0]
         if (source.get("Repository")!="extra" or entry.get("Type")!="Application" or entry.get("Terminal","false")!="false"
             or {"System","Settings","Core","DesktopSettings","PackageManager"} & set(entry.get("Categories","").split(";"))
-            or not re.fullmatch(r"(?:/usr/bin/)?[a-zA-Z0-9_.+-]+",program)
-            or read("pacman","-Qqo","--","/usr/bin/"+Path(program).name)!=pkg
+            or not packaged_program(program,pkg)
             or not eligible(info,read("pacman","-R","--print-format","%n %v","--",pkg).splitlines(),
                             read("pacman","-Qlq","--",pkg).splitlines())):return meta,None
         return meta,(pkg,info["Version"])
@@ -205,6 +212,8 @@ def bundle_metadata(app):
     import plistlib,datetime
     for word in app.argv:
         path=Path(word)
+        if path.parent.name in ("Linux","MacOS") and path.parent.parent.name=="Contents":
+            path=path.parents[2]
         if path.is_absolute() and path.suffix==".app" and not path.is_symlink():
             file=path/"Contents/Info.plist"
             if file.is_file() and not file.is_symlink() and file.stat().st_size<=262144:
@@ -212,7 +221,7 @@ def bundle_metadata(app):
                     meta=plistlib.loads(file.read_bytes())
                     return {"Source":"Local app bundle","Developer":meta.get("CFBundleDeveloperName") or "Not published",
                             "Version":meta.get("CFBundleShortVersionString") or meta.get("CFBundleVersion") or "Not published",
-                            "Bundle identifier":meta.get("CFBundleIdentifier"),
+                            "Build":meta.get("CFBundleVersion"),"Bundle identifier":meta.get("CFBundleIdentifier"),
                             "Bundle modified":datetime.date.fromtimestamp(path.stat().st_mtime).isoformat()}
                 except (ValueError,plistlib.InvalidFileException,AttributeError):pass
     return {"Source":"Local or external launcher","Developer":"Not published","Version":"Not published"}
@@ -225,13 +234,18 @@ class Review:
 
     def handle(self,apps,verb,key,stopped):
         import time
-        from host.apps import shared_apps
+        from host.apps import shared_apps,own_apps
+        from host.core.registry import REGISTRY,Kind
+        import plistlib
         msg=""
         if verb=="applyPackage":
             pending,self.pending=self.pending,{}
             if key not in pending or time.monotonic()>self.deadline:raise ValueError
             key,args,why=pending[key]
-            if key in apps.children:raise ValueError
+            if apps.busy(key):raise ValueError
+            if args[0]=="trash":
+                own_apps.uninstall(apps,key,args[1],args[2],stopped)
+                return "trashed"
             msg=approve(args,why,stopped)
             if args[0]=="remove":
                 apps.look(icons=True)
@@ -266,23 +280,46 @@ class Review:
                     else:details["multilib protection"]="Installed packages or unknown usage"
                 if BACKUP.is_file():
                     buttons.append(("Restore Backup","Restore the previous verified pacman configuration?",["restore",state]))
+        elif key in REGISTRY and REGISTRY[key].kind==Kind.NATIVE:
+            info=plistlib.loads((Path(__file__).resolve().parents[2]/"Info.plist").read_bytes())
+            details={"Source":"Nautica OS Native","Version":info["CFBundleShortVersionString"],"Build":info["CFBundleVersion"],
+                     "Uninstall":"Built into the desktop"}
         else:
             app=apps.shared.get(key)
             launcher=app.launcher if app else shared_apps.NAMED.get(key,"")
+            plan=own_apps.removal_plan(apps,key)
+            if key=="citrix":app=shared_apps.Shared(launcher,"Citrix Desk",(str(apps.home/"Applications/Citrix Desk.app"),),str(apps.home))
             try:
+                if plan:raise ValueError
                 details,removal=inspect_package(launcher)
                 # A user launcher must never nominate an unrelated installed package.
                 if app and (launcher+".desktop" in {p.name for p in (apps.home/".local/share/applications").glob("*.desktop")}
-                        or not app.argv[0].startswith("/usr/bin/") or read("pacman","-Qqo","--",app.argv[0])!=details["Package"]):
+                        or not packaged_program(app.argv[0],details["Package"])):
                     removal=None
             except (ValueError,OSError,KeyError):
                 details=bundle_metadata(app) if app else {"Source":"Built-in or compatibility tool"}
                 removal=None
-            if removal and key not in apps.children and not apps.files:
+            if plan:
+                original,copy=plan
+                details["Installation"]="Applications and Native copy" if original and copy else "Applications" if original else "Native copy"
+                if apps.busy(key):
+                    details["Uninstall"]="Quit this app and refresh"
+                else:
+                    if original:
+                        what=" and its Native copy" if copy else ""
+                        buttons.append(("Uninstall…",f"Move {original[0][0].name}{what} to Trash? Your documents and settings stay in place.",["trash",plan,False]))
+                    if copy:
+                        buttons.append(("Remove Copy…","Move only the Native copy to Trash? The original app and your files stay in place.",["trash",plan,True]))
+            elif removal and not apps.busy(key):
                 pkg,version=removal
                 buttons.append(("Uninstall…",f"Remove {pkg} {version} for every user? Pacman will ask again. Personal files stay in place.",["remove",launcher,pkg,version]))
             else:
-                details["Uninstall"]="Close open apps and refresh" if removal else "Protected, shared or externally managed"
+                required=details.get("Required by")
+                details["Uninstall"]=("Quit this app and refresh" if removal else "Required by "+required if required and required!="None" else "Protected or externally managed")
+        if details.get("Source")=="Nautica OS Native" or details.get("Package") in ("pacific-browser","pacific-shell","pacific-native"):
+            from host.core.safety import bounded_file
+            try:details["Developer"]=bounded_file(apps.home/".config/pacific/developer",512).decode().strip()
+            except (OSError,ValueError):details.setdefault("Developer","Nautica OS")
         def clean(v):return " ".join(str(v).split())[:160]
         rows=["review\t"+key]
         if msg:rows.append("detail\tResult\t"+msg)
@@ -290,5 +327,6 @@ class Review:
         for title,why,args in buttons:
             token=secrets.token_hex(12)
             self.pending[token]=key,args,why
-            rows.append("operation\t"+token+"\t"+title+"\t"+why)
+            kind="trash" if args[0]=="trash" else "operation"
+            rows.append("\t".join((kind,token,title,clean(why))))
         return "\n".join(rows)

@@ -109,4 +109,4 @@ class Links(unittest.TestCase):
             controller.catalogue=lambda *args:dict(id="other",name="Browser",argv=["/usr/bin/false"],folder="/")
             self.assertEqual(controller.handle(request,lambda:False),"badlink")
             self.assertEqual(start.call_count,1)
-            for folder in controller.files.values():folder.cleanup()
+            for _,folder in controller.files.values():folder.cleanup()

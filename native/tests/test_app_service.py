@@ -53,6 +53,60 @@ class Exceptions(unittest.TestCase):
         self.assertEqual(self.controller.grants.mode("mpv","changed"),"isolated")
         self.assertEqual(self.controller.grants.mode("mpv",stamp),"isolated")
 
+    def test_browser_offer_is_once_and_offline_is_available(self):
+        import json
+        c=self.controller
+        with patch.object(c,"spawn") as spawn,patch.object(service,"stop"),patch.object(service,"isolated_browser",return_value=None):
+            for verb,network in (("openOnline",True),("openOffline",False)):
+                c.next_launch=0
+                notice,token,title=self.ask("open browser")
+                self.assertEqual((notice,title),("browserPermission","Pacific Browser"))
+                self.assertFalse(c.children)
+                spawn.return_value.poll.return_value=None
+                self.assertEqual(self.ask(verb+" "+token)[0],"started")
+                folder=spawn.call_args.args[2]
+                plan=json.loads((folder/"plan.json").read_text())
+                self.assertEqual(plan["network"],network)
+                self.assertFalse(c.grants.allowed)
+                self.assertEqual(self.ask(verb+" "+token),["badlink"])
+                c.close()
+            self.assertEqual(spawn.call_count,2)
+
+    def test_legacy_web_prompts_for_actual_program_and_rechecks_handler(self):
+        c=self.controller
+        program=self.root/".local/bin/wslg-web"
+        program.parent.mkdir(parents=True)
+        program.symlink_to("/usr/bin/true")
+        app=service.shared_apps.Shared("wslg-web","Web",(str(program),),str(self.root))
+        c.shared[app.key]=app
+        with patch.object(c,"look"),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
+            notice,token,name=self.ask("open "+app.key)
+            self.assertEqual((notice,name),("browserPermission","Chromium"))
+            program.unlink()
+            program.symlink_to("/usr/bin/false")
+            self.assertEqual(self.ask("openOnline "+token),["badlink"])
+            spawn.assert_not_called()
+            token=self.ask("open "+app.key)[1]
+            self.assertEqual(self.ask("openOffline "+token)[0],"started")
+            import json
+            plan=json.loads((spawn.call_args.args[2]/"plan.json").read_text())
+            self.assertEqual(plan["args"],["/usr/bin/chromium"])
+            self.assertFalse(plan["network"])
+
+    def test_browser_wrapper_uses_same_grant_as_dock_only_for_exact_command(self):
+        c=self.controller
+        item=dict(id="org.pacific.WebBrowser",name="Browser",argv=["/usr/bin/pacific-browser"],folder="/")
+        _,stamp=c.spec("browser")
+        c.grants.change("browser",stamp,stamp,"network")
+        with patch.object(c,"catalogue",return_value=item),patch.object(c,"spawn"),patch.object(service,"stop"), \
+                patch.object(service.app_sandbox,"prepare",return_value=([],{})) as prepare:
+            c.target("x-scheme-handler/https","https://example.invalid/",interactive=True)
+            self.assertEqual(prepare.call_args.args[1],"browser")
+            self.assertEqual(prepare.call_args.args[4],"network")
+            item["argv"].append("--other")
+            self.assertTrue(c.target("x-scheme-handler/https","https://example.invalid/",interactive=True).startswith("webPermission"))
+            prepare.assert_called_once()
+
     def test_browser_renderers_can_nest_only_for_installed_programs(self):
         import json,socket
         c=self.controller

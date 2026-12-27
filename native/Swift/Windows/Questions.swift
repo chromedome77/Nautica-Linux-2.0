@@ -12,6 +12,7 @@ struct Question {
     let tick:String?
     var ticked=false
     let destroys:Bool
+    var cautious=false
     var form:NameSheet?=nil
     let answer:(Int,Bool)->Void
 }
@@ -33,10 +34,10 @@ var inputSheet:NameSheet? {
     set {if let key=facingKey,let form=newValue {questions[key]!.form=form}}
 }
 /// `over` is the window that asks, by default the one in front. The icon is that of its app.
-func ask(_ title:String,_ detail:String,over:String?=nil,icon:String?=nil,_ buttons:[String],destroys:Bool=false,tick:String?=nil,_ answer:@escaping (Int,Bool)->Void) {
+func ask(_ title:String,_ detail:String,over:String?=nil,icon:String?=nil,_ buttons:[String],destroys:Bool=false,cautious:Bool=false,tick:String?=nil,_ answer:@escaping (Int,Bool)->Void) {
     let window=over ?? page
     overlay=""
-    questions[window]=Question(title:title,icon:icon ?? (window.isEmpty ? "files":appID(window)),buttons:buttons,detail:detail,tick:tick,destroys:destroys,answer:answer)
+    questions[window]=Question(title:title,icon:icon ?? (window.isEmpty ? "files":appID(window)),buttons:buttons,detail:detail,tick:tick,destroys:destroys,cautious:cautious,answer:answer)
     dirty()
 }
 func showPrompt(_ title:String,_ detail:String,_ action:String,_ initial:String,over:String?=nil,label:String="",secure:Bool=false,
@@ -73,7 +74,7 @@ func questionKey(_ key:Int32,_ code:Int32=0,command:Bool=false) {
         if command && (key==99 || key==120) && !held.isEmpty {pasteboard=held}
         inputSheet=form;dirty()
         if step == .accept {acceptForm()} else if step == .cancel {cancelForm()}
-    } else if key==0xff0d {reply(asked.destroys ? asked.buttons.count-1:0)}
+    } else if key==0xff0d {reply(asked.destroys || asked.cautious ? asked.buttons.count-1:0)}
     else if key==0xff1b || (command && key==46) {reply(asked.buttons.count-1)}
     else if key==32 && !command && asked.tick != nil,let k=facingKey {questions[k]!.ticked.toggle();dirty()}
 }

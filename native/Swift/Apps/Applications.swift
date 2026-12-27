@@ -66,7 +66,7 @@ func applicationRequest(_ verb:String,_ id:String="") {
     // A click never gets lost because a menu is still asking.
     guard !applicationBusy else {
         if onlyLooking && verb != "apps" {later=(verb,id)}
-        else if ["link","openOnline","default","folder","with","always","file"].contains(verb) {complain("Another file is opening. Try again in a moment.")}
+        else if ["link","openOnline","openOffline","default","folder","with","always","file"].contains(verb) {complain("Another file is opening. Try again in a moment.")}
         return
     }
     onlyLooking=verb=="apps" || verb=="defaults"
@@ -156,6 +156,7 @@ func receiveApplications() {
     if let next=later {later=nil;applicationRequest(next.verb,next.id)}
     switch status {
     case "review":receivePackage(data)
+    case "trashed":reviewedID="";scroll=reviewOffset;message="Moved to Trash. Personal files were kept."
     case "managed":reviewedID="";scroll=0;complain("Package removed. Personal files were kept.")
     case "reviewFailed":complain("The package or configuration changed, or the review expired. Refresh to check.")
     case "candidates":receiveCandidates(data)
@@ -180,10 +181,13 @@ func receiveApplications() {
             if itemInfo[row[1]] != nil {enterFolder(row[1])}
             else {complain("The link points to a file that is no longer available.")}
         }
-    case "webPermission":
+    case "browserPermission","webPermission":
         guard let row=data.first,row.count==3,row[1].count==32,row[1].allSatisfy({$0.isHexDigit}) else {return}
-        ask("Allow "+row[2]+" online?","The browser is isolated. Allow internet and local network access for this launch only? Your saved access setting stays the same.",["Allow Once","Cancel"],destroys:true){answer,_ in
+        let direct=status=="browserPermission"
+        let choices=direct ? ["Allow Once","Open Offline","Cancel"]:["Allow Once","Cancel"]
+        ask("Allow "+row[2]+" online?","Allow internet and local network access for this launch only? Your files stay private and your saved access setting stays the same.",choices,cautious:true){answer,_ in
             if answer==0 {applicationRequest("openOnline",row[1])}
+            else if direct && answer==1 {applicationRequest("openOffline",row[1])}
         }
     case "badlink":complain("Can’t open this link. Check its location and default app in Settings.")
     case "unopened":complain("This file couldn’t be opened.")
@@ -251,7 +255,7 @@ func reportApplications(_ body:Box) {
             let r=p.child(0,i*32,p.w,32)
             if r.bottom<list.y || r.y>list.bottom {continue}
             if i%2==1 {gpu.rect(r,ink,4,0.035)}
-            if isException(item.id),button(r,{settingsPage("apps");inspectPackage(item.id)}) {gpu.rect(r,tint,5,0.09)}
+            if !isWindowsApp(item.id),button(r,{settingsPage("apps");inspectPackage(item.id)}) {gpu.rect(r,tint,5,0.09)}
             gpu.icon(item.icon,r.x+21,r.cy,22)
             let kind=isWindowsApp(item.id) ? "Windows":isException(item.id) ? outsideKind(item.id):"Native"
             let access=permissions[item.id].map{String($0.mode.prefix(1)).uppercased()+$0.mode.dropFirst()} ?? "—"
@@ -278,21 +282,22 @@ private func receivePackage(_ data:[[String]]) {
 }
 func packageSections()->[PrefSection] {
     let key=reviewedID,repo=key=="repositories"
-    let name=repo ? "Pacman Repositories":profiles.first{$0.app.id==key}?.app.name ?? "Application"
+    let name=repo ? "Pacman Repositories":profiles.first{$0.app.id==key}?.app.name ?? app(key).name
     var rows:[PrefRow]=[prefAction(name,"Back to Apps"){reviewedID="";scroll=reviewOffset}]
     if applicationBusy {rows.append(readout("Status",requestVerb=="applyPackage" ? "Waiting for approval…":"Reading…"))}
     else {rows.append(prefAction(repo ? "Local pacman configuration":"Installed application","Refresh"){inspectPackage(key)})}
     var actions=[PrefRow]()
+    let local=packageRows.contains{$0.first=="trash"}
     for data in packageRows {
         if data.count==3 && data[0]=="detail" {rows.append(readout(data[1],data[2]))}
-        if data.count==4 && data[0]=="operation" {
-            let remove=data[2]=="Uninstall…"
+        if data.count==4 && (data[0]=="operation" || data[0]=="trash") {
+            let remove=local || data[2]=="Uninstall…"
             actions.append({r in
                 let b=r.child(r.w-173,9,160,27)
-                gpu.text(remove ? "Remove this package":"Back up before applying",r.x+12,r.cy,13,muted)
+                gpu.text(local ? (data[2]=="Uninstall…" ? "Move app to Trash":"Only the Native copy"):remove ? "Remove this package":"Back up before applying",r.x+12,r.cy,13,muted)
                 let enabled = !applicationBusy
                 func confirm() {
-                    ask(data[2],data[3],["Continue","Cancel"],destroys:remove){answer,_ in
+                    ask(data[2],data[3],[local ? "Move to Trash":"Continue","Cancel"],destroys:remove){answer,_ in
                         if answer==0 && key==reviewedID {applicationRequest("applyPackage",data[1])}
                     }
                 }
@@ -302,5 +307,5 @@ func packageSections()->[PrefSection] {
             })
         }
     }
-    return [("",rows)]+(actions.isEmpty ? []:[("Administrator Approval",actions)])
+    return [("",rows)]+(actions.isEmpty ? []:[(local ? "This Account":"Administrator Approval",actions)])
 }

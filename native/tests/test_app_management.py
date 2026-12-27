@@ -104,9 +104,82 @@ class Removal(unittest.TestCase):
         import os
         review=m.Review()
         apps=Mock(shared={},children={},files={})
+        apps.busy.return_value=False
         with patch.object(m,"inspect_package",return_value=({"Package":"demo"},("demo","1"))),patch.dict(os.environ,PACIFIC_TEST="1"),patch.object(m.subprocess,"run") as run:
             result=review.handle(apps,"inspectPackage","blender",lambda:False)
             token=result.split("operation\t")[1].split("\t")[0]
             self.assertIn("Nothing changed",review.handle(apps,"applyPackage",token,lambda:False))
             self.assertRaises(ValueError,review.handle,apps,"applyPackage",token,lambda:False)
             run.assert_not_called()
+
+
+class AppReview(unittest.TestCase):
+    def setUp(self):
+        import os,plistlib
+        from host.apps import app_service,own_apps,shared_apps
+        self.home=Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ,HOME=str(self.home),PACIFIC_TEST="0",XDG_RUNTIME_DIR=str(self.home)))
+        self.apps=app_service.Controller()
+        self.app=self.home/"Applications/Games/Example.app"
+        self.launcher="local.example.Game"
+        self.exe=self.app/"Contents/MacOS/Example"
+        self.exe.parent.mkdir(parents=True)
+        self.exe.touch(mode=0o755)
+        self.plist=self.app/"Contents/Info.plist"
+        self.plist.write_bytes(plistlib.dumps(dict(CFBundleName="Example",CFBundleExecutable="Example",
+            CFBundleIdentifier=self.launcher,CFBundleDeveloperName="Example Studio",CFBundleShortVersionString="1.2.3",CFBundleVersion="7")))
+        self.entry=self.home/".local/share/applications"/(self.launcher+".desktop")
+        self.entry.parent.mkdir(parents=True)
+        self.entry.write_text("[Desktop Entry]\nX-Pacific-Bundle="+str(self.app)+"\n")
+        self.item=shared_apps.Shared(self.launcher,"Example",("/usr/bin/pacific","open",str(self.app)),str(self.home))
+        self.enterContext(patch.object(shared_apps,"scan",side_effect=lambda *args:{self.item.key:self.item} if self.app.is_dir() else {}))
+        self.apps.look()
+        self.copies=own_apps
+
+    def review(self):
+        return self.apps.review.handle(self.apps,"inspectPackage",self.item.key,lambda:False)
+
+    def apply(self,token):
+        return self.apps.review.handle(self.apps,"applyPackage",token,lambda:False)
+
+    def test_original_and_copy_do_not_hide_each_other(self):
+        self.copies.copy(self.home,self.item)
+        self.apps.look()
+        result=self.review()
+        self.assertIn("Developer\tExample Studio",result)
+        self.assertIn("Version\t1.2.3",result)
+        self.assertIn("Build\t7",result)
+        actions={row.split("\t")[2]:row.split("\t")[1] for row in result.splitlines() if row.startswith("trash\t")}
+        self.assertEqual(set(actions),{"Uninstall…","Remove Copy…"})
+        self.assertEqual(self.apply(actions["Remove Copy…"]),"trashed")
+        self.assertTrue(self.app.is_dir())
+        self.assertFalse(self.apps.copied)
+        self.assertRaises(ValueError,self.apply,actions["Uninstall…"])
+        self.assertIn("Uninstall…",self.review())
+
+    def test_recheck_refuses_changed_or_linked_bundle_and_running_app(self):
+        token=self.review().split("trash\t")[1].split("\t")[0]
+        self.exe.touch()
+        self.assertRaises(PermissionError,self.apply,token)
+        self.apps.files[1]=("different",None)
+        self.assertIn("Uninstall…",self.review())
+        self.apps.files[1]=(self.item.key,None)
+        self.assertNotIn("trash\t",self.review())
+        self.apps.files.clear()
+        self.app.rename(self.home/"Elsewhere")
+        self.app.symlink_to(self.home/"Elsewhere")
+        self.assertNotIn("trash\t",self.review())
+        self.assertTrue(self.exe.exists())
+
+    def test_verified_package_path_and_protected_desktop(self):
+        with patch.object(m,"read",return_value="demo") as read:
+            for binary in ("demo","/usr/bin/demo","/usr/lib/demo/runner"):
+                self.assertTrue(m.packaged_program(binary,"demo"))
+            for binary in ("/usr/lib/other/runner","/usr/lib/demo/../runner","/tmp/demo","/usr/bin/../demo","-v"):
+                self.assertFalse(m.packaged_program(binary,"demo"))
+            read.return_value="different"
+            self.assertFalse(m.packaged_program("/usr/lib/demo/runner","demo"))
+        result=self.apps.review.handle(self.apps,"inspectPackage","files",lambda:False)
+        self.assertIn("Built into the desktop",result)
+        self.assertIn("detail\tBuild\t",result)
+        self.assertNotIn("operation\t",result)

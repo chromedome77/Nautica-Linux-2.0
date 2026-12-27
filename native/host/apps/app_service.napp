@@ -95,6 +95,21 @@ def interpreter():
     return trusted(os.path.realpath("/usr/bin/python3"))
 
 
+def isolated_browser(home,launcher,argv):
+    """Resolve only the known single-program shortcuts. Old Web cannot run as a lone symlink."""
+    if len(argv)!=1:return None
+    program=Path(argv[0])
+    if launcher=="wslg-web" and program==home/".local/bin/wslg-web" and program.is_symlink():
+        return trusted("/usr/bin/chromium"),"Chromium"
+    if launcher!=shared_apps.NAMED["browser"]:return None
+    if argv[0] not in app_sandbox.PACIFIC_BROWSER and program!=home/".local/bin/pacific-browser":return None
+    # Release 6.1 discards software frames. The isolated guest has no GPU.
+    installed=PROFILES["browser"].program
+    if not os.access(installed,os.X_OK) or Path("/var/lib/pacman/local/pacific-browser-3.0-6.1").is_dir():
+        return trusted("/usr/bin/chromium"),"Chromium"
+    return trusted(installed),PROFILES["browser"].name
+
+
 def available(home, identifier, shared=None):
     if shared:
         if not os.access(shared.argv[0],os.X_OK):
@@ -316,7 +331,7 @@ class Controller:
     def reap(self):
         """Whether the list of open apps has changed."""
         changed = False
-        for child,folder in list(self.files.items()):
+        for child,(_,folder) in list(self.files.items()):
             if child.poll() is not None:
                 if (Path(folder.name)/"plan.json").exists() and not (Path(folder.name)/"success").exists():self.failed=True
                 folder.cleanup()
@@ -535,7 +550,7 @@ class Controller:
                 stop(child)
             folder.cleanup()
         self.children.clear()
-        for child,folder in self.files.items():
+        for child,(_,folder) in self.files.items():
             if child.poll() is None:stop(child)
             folder.cleanup()
         self.files.clear()
@@ -549,12 +564,22 @@ class Controller:
         argv=(os.path.realpath("/usr/bin/python3"),"-I",path,*profile.part) if profile.part else (path,)
         return argv,app_sandbox.stamp(key,argv,"")
 
+    def browser_prompt(self,name,identity,launcher=None,target=None):
+        token=secrets.token_hex(16)
+        self.web_request=(token,time.monotonic()+90,launcher,target,identity)
+        return ("webPermission" if launcher else "browserPermission")+"\t"+token+"\t"+name
+
+    def busy(self,key):
+        return key in self.children or any(owner==key for owner,_ in self.files.values())
+
     def target(self,launcher,target,*,approved=None,interactive=False):
         # Resolve the exact handler once. Never use host gio launch/open to dispatch untrusted desktop files.
         d=self.catalogue("resolve",launcher)
         item=shared_apps.Shared(d["id"],d["name"],tuple(d["argv"]),d["folder"])
         if not item.argv or not os.path.isabs(item.argv[0]):raise PermissionError
         key=item.key
+        if item.launcher==shared_apps.NAMED["browser"] and item.argv==("/usr/bin/pacific-browser",):
+            key="browser"  # Packaged wrapper and Dock both run the fixed executable.
         for k,n in shared_apps.NAMED.items():
             if n==item.launcher and k!="citrix" and item.argv[0]==PROFILES[k].program:
                 key=k
@@ -564,26 +589,21 @@ class Controller:
             args,stamp=self.spec(key,item)
         mode=self.grants.mode(key,stamp)
         name=item.name
-        # A legacy Web symlink can't run by itself. A per-user Pacific wrapper
-        # also loses the engine's sandbox flags when mounted as /application.
-        if mode=="isolated" and isinstance(target,Path) and target.suffix.lower() in (".html",".htm"):
-            program=Path(args[0])
-            legacy=item.launcher=="wslg-web" and program==self.home/".local/bin/wslg-web" and program.is_symlink()
-            if item.launcher=="org.pacific.WebBrowser" and program==self.home/".local/bin/pacific-browser":
-                args=(PROFILES["browser"].program,)
-            # 3.0-6.1 discards software frames. The isolated guest has no GPU.
-            if legacy or (args[0] in app_sandbox.PACIFIC_BROWSER and
-                          (not os.access(args[0],os.X_OK) or Path("/var/lib/pacman/local/pacific-browser-3.0-6.1").is_dir())):
-                args,name=(trusted("/usr/bin/chromium"),),"Chromium"
+        storage=key
+        if mode=="isolated" and (isinstance(target,str) or target.suffix.lower() in (".html",".htm")):
+            browser=isolated_browser(self.home,item.launcher,args)
+            if browser:
+                program,name=browser
+                args=(program,)
+                stamp=(stamp,app_sandbox.stamp(key,args,""))
+                if program in app_sandbox.CHROMIUM:storage=key+"-chromium"
         if approved is not None:
             if (key,stamp)!=approved or mode!="isolated":
                 raise PermissionError
             mode="network"
         elif interactive and mode=="isolated" and launcher in {"x-scheme-handler/https","x-scheme-handler/http"}:
             # Bind approval to one handler and link. A changed default cannot inherit it.
-            token=secrets.token_hex(16)
-            self.web_request=(token,time.monotonic()+90,launcher,target,(key,stamp))
-            return "webPermission\t"+token+"\t"+item.name
+            return self.browser_prompt(name,(key,stamp),launcher,target)
         if len(self.files)>=24:raise PermissionError
         folder=tempfile.TemporaryDirectory(prefix="pacific-file-",dir=os.environ["XDG_RUNTIME_DIR"])
         try:
@@ -593,29 +613,44 @@ class Controller:
                 selected=shared_apps.Shared(item.launcher,item.name,(*args,str(target)),item.folder)
                 commandline,env=command(key,args[0],runtime,self.home,selected)
             else:
-                commandline,env=app_sandbox.prepare(self.home,key,name,args,mode,runtime,display(),target)
-            self.files[self.spawn(commandline,env,runtime)]=folder
+                commandline,env=app_sandbox.prepare(self.home,storage,name,args,mode,runtime,display(),target)
+            self.files[self.spawn(commandline,env,runtime)]=key,folder
         except BaseException:
             folder.cleanup()
             raise
 
-    def launch(self, key, stopped):
+    def launch(self, key, stopped, *, decision=None):
         if os.getenv("PACIFIC_TEST")=="1" or os.geteuid()==0 or time.monotonic()<self.next_launch:
             raise PermissionError
         if key in self.children:
             self.show(key)
             return "running"
-        self.next_launch = time.monotonic()+.5
         shared = self.shared.get(key)
         program = available(self.home,key,shared)
+        argv,stamp=self.spec(key,shared)
+        mode=self.grants.mode(key,stamp)
+        name=(shared or PROFILES[key]).name
+        storage=key
+        if mode=="isolated":
+            browser=isolated_browser(self.home,shared.launcher if shared else shared_apps.NAMED.get(key),argv)
+            if browser:
+                executable,name=browser
+                argv=(executable,)
+                stamp=(stamp,app_sandbox.stamp(key,argv,""))
+                if executable in app_sandbox.CHROMIUM:storage=key+"-chromium"
+        if decision:
+            identity,mode_once=decision
+            if identity!=(key,stamp) or mode!="isolated" or argv[0] not in (app_sandbox.PACIFIC_BROWSER+app_sandbox.CHROMIUM):raise PermissionError
+            mode=mode_once
+        elif mode=="isolated" and argv[0] in (app_sandbox.PACIFIC_BROWSER+app_sandbox.CHROMIUM):
+            return self.browser_prompt(name,(key,stamp))
+        self.next_launch = time.monotonic()+.5
         folder = tempfile.TemporaryDirectory(prefix="pacific-app-",dir=os.environ["XDG_RUNTIME_DIR"])
         try:
             runtime = Path(folder.name)
             if key=="citrix":
                 bundle(self.home,runtime)
                 program = runtime/PROFILES[key].program
-            argv,stamp=self.spec(key,shared)
-            mode=self.grants.mode(key,stamp)
             if mode!="account":
                 if argv[0]=="/usr/bin/nm-connection-editor":return "networkSettings"
                 if argv==("/usr/bin/steam","steam://rungameid/365670") and os.access("/usr/bin/blender",os.X_OK):
@@ -626,7 +661,7 @@ class Controller:
             else:
                 if key=="citrix":argv=(str(runtime/"Citrix Desk.app"),)
                 if key=="mpv":argv=(*argv,"--player-operation-mode=pseudo-gui")
-                args,env=app_sandbox.prepare(self.home,key,(shared or PROFILES[key]).name,argv,mode,runtime,display())
+                args,env=app_sandbox.prepare(self.home,storage,name,argv,mode,runtime,display())
             if stopped():
                 raise PermissionError
             self.children[key] = self.spawn(args,env,runtime),folder
@@ -720,12 +755,18 @@ class Controller:
                     return self.status(self.folder(app,name))
                 except (OSError,ValueError,KeyError,subprocess.SubprocessError,variants_service.Problem):
                     return self.status("folderError")
-            if verb in ("link","openOnline") and not stopped():
+            if verb in ("link","openOnline","openOffline") and not stopped():
                 try:
                     pending,self.web_request=self.web_request,None
-                    if verb=="openOnline":
+                    if verb!="link":
                         if not pending or pending[0]!=key or time.monotonic()>pending[1] or os.getenv("PACIFIC_TEST")=="1":
                             raise PermissionError
+                        if pending[2] is None:
+                            app,stamp=pending[4]
+                            if app not in PROFILES:self.look()
+                            mode="network" if verb=="openOnline" else "isolated"
+                            return self.status(self.launch(app,stopped,decision=((app,stamp),mode)))
+                        if verb!="openOnline":raise PermissionError
                         self.target(pending[2],pending[3],approved=pending[4])
                         return self.status("refresh")
                     return self.status(self.link(key,interactive=True))

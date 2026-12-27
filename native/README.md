@@ -54,11 +54,15 @@ In Applications, review a launcher for package details. Only eligible standalone
 
 ## Applications and exceptions
 
+In **System Settings → General → Applications**, select an app’s name to check its developer, version and build. **System Information → Applications** also opens these details for built-in apps. Built-in apps share the desktop release.
+
+**Uninstall** moves a registered local app and any Native copy to the account’s Trash. **Remove Copy** keeps the original. Both preserve documents, settings and private app storage. Quit that app first. For eligible Linux packages, Uninstall opens a review for all users, followed by Pacific Admin and pacman's own confirmation. Dependencies and system components remain protected.
+
 Open **System Settings → General → Applications** to change a Linux application's access. This includes launchers from Hybrid and Pacific apps that still depend on Hybrid. Finder, Open With, default handlers and links from Terminal use the same host launch policy. The old exception preference files are ignored.
 
 * Every app has one title bar, the system's. An app's own toolbar stays, without a second set of window buttons.
 * **Isolated** is the default. Each app receives a private, persistent home, a nested display and a separate bus. It runs offline with software rendering and can read a selected file or the contents of a selected folder. It can keep copies. Private homes stay under the Native state directory in `app-homes`. A launch failure never grants more access.
-* The installed Chromium and Pacific Browser executables can create nested user namespaces for their renderer sandboxes. In Isolated and Network modes they use software rendering. Links open offline unless you grant the selected browser network access above. Pacific Browser needs the software paint support in 3.0-6.3 or later.
+* The installed Chromium and Pacific Browser executables can create nested user namespaces for their renderer sandboxes. In Isolated and Network modes they use software rendering. Opening a browser gives you a choice between Allow Once, Open Offline and Cancel. A link asks before allowing network access. A file opens without an online prompt. The one-time grant expires with that browser launch. Pacific Browser 3.0-6.5 supports software rendering.
 * **Network** adds access to the network, including the LAN. It reuses that app’s private data, including earlier copies. The network policy restricts TCP connections to ports already listening on the host when the app starts. It does not filter every protocol or destination.
 * **Account** allows normal host access, including personal files, services, devices, helpers and network. Only grant it to apps and publishers you trust. An X11 wrapper alone provides no file protection. Compatibility features such as hardware acceleration, sign-in, access to the account’s keychain and existing profiles can require this setting.
 * Changes apply to future starts. Quit all copies first. Grants end at logout and are tied to the launcher command and file metadata. They do not authenticate publishers or verify an entire application. The signed-in account, installed system and host broker remain trusted. Terminal, GNOME, actions such as Email to Me and the separate Hybrid session have their own access. Windows, .pax extensions and Isolated Bash have separate policies.
