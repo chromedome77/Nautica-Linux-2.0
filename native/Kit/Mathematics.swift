@@ -78,7 +78,7 @@ public struct Formula {
         return Glibc.pow(a,b)
     }
     public static let variables=["x","y","z","t","θ"]
-    private static let names:[String:Function] = {
+    static let names:[String:Function] = {
         var all=[String:Function]()
         for f in Function.allCases where !["fact","root","nthRoot","logb","sind","cosd","tand","asind","acosd","atand"].contains(f.rawValue) {all[f.rawValue]=f}
         for (a,b) in [("arcsin",Function.asin),("arccos",.acos),("arctan",.atan),("sgn",.sign),("lg",.log),("ld",.log2),("log10",.log),("root",.root)] {all[a]=b}

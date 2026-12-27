@@ -16,7 +16,7 @@ def key(keys):
     desk("key",keys=keys)
 
 def click(x,y):
-    desk("click",x=x,y=y)
+    desk("click",x=x,y=y+dy)
 
 def submit(text):
     desk("type",text=text)
@@ -28,7 +28,8 @@ def shot(label,area=None):
     desk("look",path=str(path),cursor=False)
     if area:
         with Image.open(path) as image:
-            return image.crop(area).tobytes()
+            x,y,r,b=area
+            return image.crop((x,y+dy,r,b+dy)).tobytes()
 
 def check_mode(index):
     path=desk.home/".local/share/pacific-native/Preferences/org.pacific.services.plist"
@@ -41,6 +42,7 @@ def check_mode(index):
     raise AssertionError(("expected Calculator mode",index))
 
 native=Path(sys.argv[2]).resolve()
+dy=75
 with NativeSandbox(native,width=1200,height=840,dark=False,settings={"titleBarTheme":"Original"}) as desk:
     desk.app("calculator")
     time.sleep(.45)
@@ -93,6 +95,7 @@ with NativeSandbox(native,width=1200,height=840,dark=False,settings={"titleBarTh
     assert "Pacific-Native is running." in desk.logs() and "Traceback" not in desk.logs()
     print("Light mode tape, recall, examples, practice, tutor pause and recovery, graph passed.")
 
+dy=0
 with NativeSandbox(native,width=980,height=660,dark=True,settings={"titleBarTheme":"GrayAcrylic"}) as desk:
     desk.app("calculator")
     time.sleep(.45)

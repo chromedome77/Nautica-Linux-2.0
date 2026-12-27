@@ -61,3 +61,22 @@ public struct MathTutor {
         return nil
     }
 }
+
+extension MathTutor {
+    public struct Source:Decodable {
+        public let title,example,url:String
+        public static func read(_ text:String)->[Source] {
+            guard let start=text.firstIndex(of:"["),let end=text.lastIndex(of:"]"),start<end,
+                  let sources=try? JSONDecoder().decode([Source].self,from:Data(text[start...end].utf8)) else {return []}
+            var seen=Set<String>()
+            return Array(sources.filter { s in
+                guard (1...100).contains(s.title.count),(1...360).contains(s.example.count),
+                      s.url.hasPrefix("https://"),s.url.utf8.count<=1800,
+                      !s.url.contains(where:{$0.isWhitespace || !$0.isASCII || $0.asciiValue!<33 || $0=="\\"}),
+                      let host=s.url.dropFirst(8).split(separator:"/",omittingEmptySubsequences:false).first,
+                      host.split(separator:".").count>=2,host.allSatisfy({$0.isLetter || $0.isNumber || $0=="." || $0=="-"}) else {return false}
+                return seen.insert(s.url).inserted
+            }.prefix(2))
+        }
+    }
+}

@@ -84,13 +84,17 @@ private func send(_ input:String,task:String,testing:Int?=nil,instruction:String
     guard !busy else {return "Wait for the current reply."}
     guard (instruction ?? input).contains(where:{!$0.isWhitespace}) else {return "Enter some text first."}
     generation+=1
-    let choice=testing ?? (task=="facts" ? (installedModels.first ?? 1):model)
+    let examples=task=="examples"
+    let choice=examples ? (installedModels.first{models[$0].0=="codex"} ?? 0):testing ?? (task=="facts" ? (installedModels.first ?? 1):model)
+    if examples && choice==0 {return "Codex is needed to search for examples."}
     guard choice != 0 else {connectAI();return "Select an AI provider in Settings › Nautica AI."}
     let isChat=task=="chat" || task=="resume"
     if on("aiPrivate") && isOnline(choice) && task != "facts" {return "Private mode requires a local model."}
-    var request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:aiRemembers && !on("aiPrivate") && (isChat || testing==nil))
+    var request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:!examples && aiRemembers && !on("aiPrivate") && (isChat || testing==nil))
     request.instruction=instruction
-    if isChat {
+    if examples {
+        request.options=AIOptions(mode:"quick",charts:"off",ref:"",report:false,research:true,investigate:false,local:false,vision:false)
+    } else if isChat {
         let charts=forceChart ? "always":prefs["aiCharts"] ?? "auto"
         request.options=AIOptions(mode:prefs["aiMode"] ?? "auto",charts:charts,ref:approvedEvidence?.ref ?? "",report:makeReport,research:research,investigate:on("aiInvestigate"),local:on("aiPrivate"),vision:answererID=="codex" && (approvedEvidence?.images ?? 0)>0)
     }

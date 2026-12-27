@@ -128,7 +128,7 @@ func liftTerminal(_ x:Int,_ y:Int) {
     offerLink(link.target)
 }
 
-private func offerLink(_ target:String) {
+func offerLink(_ target:String) {
     let mail=target.hasPrefix("mailto:")
     if mail || target.hasPrefix("https://") || target.hasPrefix("http://") {
         ask(mail ? "Open an email draft?":"Open this website?",target,over:page,["Open","Copy Link","Cancel"]) {answer,_ in
