@@ -283,6 +283,22 @@ tool("topple",f'<g transform="rotate(90 30 29.5)">{halves}</g>',4)
 tool("reshape",'<rect x="5" y="4" width="27" height="40" rx="4"/><path d="M39 27H55V54H15V51"/>',4.4)
 tool("dropper",'<path d="M34 20L9 45L6 54L15 51L40 26"/><path d="M29 15L45 31" stroke-width="6"/><path d="M39 21L48 12" stroke-width="14"/>',4.4)
 
+# Document Viewer, in the same fine weight as Preview.
+for name,path in {
+    "prev":"M10 3L5 8L10 13",
+    "next":"M6 3L11 8L6 13",
+    "spread":"M1 2.5H5.5Q8 2.5 8 4.5Q8 2.5 10.5 2.5H15V13H10Q8 13 8 14Q8 13 6 13H1ZM8 4V14",
+    "width":"M1.5 2V14M14.5 2V14M3.5 8H12.5M6 5.5L3.5 8L6 10.5M10 5.5L12.5 8L10 10.5",
+    "bookmark":"M3.5 14.5V2.5Q3.5 1.5 4.5 1.5H11.5Q12.5 1.5 12.5 2.5V14.5L8 11Z",
+    "marks":"M1.5 2.5H6V10L3.75 8L1.5 10ZM8.5 3H15M8.5 7H15M8.5 11H15M1.5 14H15",
+    "pen":"M2 14L2.8 10.7L11.8 1.7Q12.5 1 13.2 1.7L14.3 2.8Q15 3.5 14.3 4.2L5.3 13.2ZM10 3.5L12.5 6M8.5 14H14.5",
+    "scan":"M1.5 5V2.5Q1.5 1.5 2.5 1.5H5M11 1.5H13.5Q14.5 1.5 14.5 2.5V5M14.5 11V13.5Q14.5 14.5 13.5 14.5H11M5 14.5H2.5Q1.5 14.5 1.5 13.5V11M5 5H11M8 5V11M6.5 11H9.5",
+    "print":"M4 5V1.5H12V5M4 11.5H1.5V6Q1.5 5 2.5 5H13.5Q14.5 5 14.5 6V11.5H12M4 9.5H12V14.5H4ZM11.7 7.2H12.3",
+    "find":"M11 11L15 15M12.5 7A5.5 5.5 0 1 1 1.5 7A5.5 5.5 0 1 1 12.5 7Z",
+    "close":"M4 4L12 12M4 12L12 4",
+}.items():
+    fine("pdf-"+name,f'<path d="{path}" stroke-linejoin="round" stroke-linecap="round"/>',stroke=1.25,grid=False)
+
 # The original artwork of WhiteSur replaces the drawings above that share its names. originals/originals.tsv says which file
 # each one is. The files are kept as they came; only their colour becomes white, and faint parts stay faint.
 from symbolkit import FINE, ink, render as picture

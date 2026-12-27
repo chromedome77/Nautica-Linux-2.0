@@ -30,6 +30,7 @@ func openPreviewItem() {
     else {editDocument(quickKey)}
 }
 /// How far the Quick Look panel was dragged from the middle of the screen. It stays there for the next file.
+func resetQuickFrame() {quickWhole=true}
 private var quickShift=(x:0,y:0),quickWhole=false
 /// The panel's frame. Its bar always stays within reach, also after the screen has become smaller.
 func quickFrame(_ w:Int,_ h:Int)->Box {

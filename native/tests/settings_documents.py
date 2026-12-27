@@ -97,9 +97,9 @@ def check(desk):
     assert shot("pdf").getpixel((520,380))[2]<5
     key("Right");time.sleep(.5)
     second=shot("next")
-    assert second.getpixel((520,380))[2]>95 and second.getpixel((740,277))[2]<70
-    click(964,172);time.sleep(.5)
-    assert shot("rotate").getpixel((740,277))[2]>95
+    assert second.getpixel((520,380))[2]>95 and second.getpixel((898,277))[2]<70
+    click(316,84);time.sleep(.5)
+    assert shot("rotate").getpixel((898,277))[2]>95
     key("super+s");time.sleep(1)
     assert (docs/"PageProof Edited.pdf").read_bytes().startswith(b"%PDF-")
     assert (docs/"PageProof.pdf").read_bytes()==source

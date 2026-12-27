@@ -170,7 +170,10 @@ High requires typed confirmation for an administrator update or a suggested priv
 
 ### Documents
 
-* Open a PDF in Finder or press Space for Document Viewer. Rotate, move or remove pages, then choose **Save a Copy**. The new PDF in Documents contains flattened pages. Forms, links and signatures may lose their original behavior. The source file stays untouched. The viewer accepts unencrypted PDFs up to 48 MiB and 2,000 pages. Choose a different PDF reader in Default Apps or Open With.
+* Open a PDF in Finder or press Space for Document Viewer. Use the page number to jump, the book icon for facing pages and the arrows to turn pages. Click a page to select it. Rotate with the toolbar arrows, move or remove pages under **…**, and undo with ⌘Z.
+  * **Find** (⌘F) searches the whole document. Return and Shift-Return move between matches. For scanned pages use the framed T icon, then **This page** or **All pages**. OCR runs offline in English with Tesseract and its English language data. Results can be searched or copied until the viewer closes. Stop finishes the current page.
+  * **Bookmark** saves a page for the next visit to this document. The list beside it jumps to saved pages. The pen opens **Highlight**, **Box** and **Note**. Drag to mark an area, or type a note and click the page to place it.
+  * **Save a Copy** (⌘S) writes an edited copy to Documents. **Print to PDF** (⌘P) writes a separate PDF of the current page, a range or all pages. New PDFs contain the visible annotations and bookmark outlines. The pages are flattened. Forms, links and signatures may lose their original behavior. The source stays untouched. The viewer accepts unencrypted PDFs up to 48 MiB and 2,000 pages. Choose a different PDF reader in Default Apps or Open With.
 * For a photo, choose **Edit Image** in Quick Look. Preview has Adjust and Crop panels with tone curves, exposure, color and straightening. **Edit a Copy** puts shared images in Native Pictures first.
 * In TextEdit’s HTML mode, **Web View** renders the current buffer at one CSS pixel per logical point. **Code View** returns to the same editor. The offline Chromium snapshot has scripting disabled, with no network access or neighboring files. It shows up to 8,192 vertical pixels or 18 million pixels in total. Embed styles and pictures in the HTML for a self-contained preview.
 

@@ -493,9 +493,10 @@ final class Renderer {
         guard let data=load_png("/run/documents/page.png",&w,&h) else {return (0,0)}
         defer {free(data)}
         glActiveTexture(GLenum(GL_TEXTURE8));glBindTexture(target,quickTexture)
-        glTexParameteri(target,GLenum(GL_TEXTURE_MIN_FILTER),GL_LINEAR)
+        glTexParameteri(target,GLenum(GL_TEXTURE_MIN_FILTER),GL_LINEAR_MIPMAP_LINEAR)
         glTexParameteri(target,GLenum(GL_TEXTURE_MAG_FILTER),GL_LINEAR)
         glTexImage2D(target,0,GL_RGBA,w,h,0,GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),data)
+        glGenerateMipmap(target)
         glActiveTexture(GLenum(GL_TEXTURE0))
         currentQuick = -1;largePhoto=""
         return (Int(w),Int(h))

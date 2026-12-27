@@ -133,6 +133,7 @@ private func pointerReleased(_ x:Int,_ y:Int) {
     dividing=""
     resizing=nil
     trackingText=false
+    documentLift()
     previewLift()
     iconLift()
     soundLift()
@@ -201,7 +202,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     if overlay=="barEditor" && (type==4 || type==5 || type==8) {if a==0xff1b || a==0xff0d {overlay="";dirty()};return}
     if overlay=="document" {
         if type==3 {documentScroll(a>0 ? 1:-1);return}
-        if type==4 || type==5 {documentKey(a,type==5);return}
+        if type==4 || type==5 {documentKey(a,b,type==5);return}
         if type==8 {return}
     }
     if type==5 && desktopShortcut(a) {return}

@@ -1,7 +1,7 @@
 """Exercise the actual offline renderer against generated documents in a temporary volume."""
 from pathlib import Path
 from unittest import TestCase
-import io,sys,tempfile
+import io,json,sys,tempfile
 import cairo,gi
 gi.require_version("Poppler","0.18")
 from gi.repository import Poppler,GLib
@@ -78,3 +78,90 @@ class Documents(TestCase):
         data=image.get_data()
         self.assertEqual(bytes(data[396:399]),bytes.fromhex("0000ff"))
         self.assertEqual(bytes(data[400:403]),bytes.fromhex("bb5500"))
+
+    def view(self):
+        return json.loads((self.folder/"view.json").read_text())
+
+    def text_pdf(self):
+        doc=cairo.PDFSurface(str(self.docs/"Proof.pdf"),360,480)
+        ctx=cairo.Context(doc)
+        ctx.select_font_face("DejaVu Sans")
+        ctx.set_font_size(22)
+        for text in ("Lighthouse lane","Clear sky","Lighthouse shore"):
+            ctx.move_to(40,100);ctx.show_text(text);ctx.show_page()
+        doc.finish()
+        self.assertEqual(self.run_command("pdf\tDocuments/Proof.pdf")[0],"pdf")
+
+    def test_spreads_search_and_bookmarks(self):
+        self.text_pdf()
+        self.run_command("spread")
+        self.assertEqual(len(self.view()["sizes"]),2)
+        self.assertEqual(self.run_command("next")[2],"2")
+        self.assertEqual(len(self.view()["sizes"]),1)
+        self.run_command("bookmark")
+        self.assertEqual(self.view()["marks"],[2])
+        self.assertEqual(self.run_command("find\tlighthouse")[2],"0")
+        self.assertEqual(self.view()["total"],2)
+        i,x,y,w,h=self.view()["focus"]
+        self.assertTrue(.08<x<.15 and .14<y<.22 and w>.18 and h>.01)
+        self.assertEqual(self.run_command("forward")[2],"2")
+        self.assertEqual(self.run_command("back")[2],"0")
+        self.run_command("goto\t2");self.run_command("earlier")
+        self.assertEqual(self.view()["marks"],[1])
+        self.run_command("export")
+        doc=Poppler.Document.new_from_bytes(GLib.Bytes.new((self.folder/"copy.pdf").read_bytes()),None)
+        self.assertIsNotNone(Poppler.IndexIter.new(doc))
+        self.run_command("pdf\tDocuments/Proof.pdf")
+        self.assertEqual(self.view()["marks"],[2])
+        self.run_command("goto\t2");self.run_command("bookmark")
+        self.assertFalse(self.view()["marks"])
+        self.assertEqual(self.run_command("goto\t-1"),["error"])
+        self.assertEqual(self.run_command("find\t  "),["error"])
+
+    def test_markup_and_print(self):
+        self.text_pdf()
+        self.assertEqual(self.run_command("mark\t0\tbox\tnan\t0\t1\t1"),["error"])
+        self.assertEqual(self.run_command("print\t2\t1"),["error"])
+        self.assertEqual(self.run_command("mark\t0\thighlight\t.1\t.1\t.4\t.2")[-1],"1")
+        self.run_command("right")
+        self.run_command("mark\t0\tnote\t.3\t.3\t0\t0\tSea level")
+        self.run_command("mark\t0\tbox\t.2\t.2\t.6\t.4")
+        self.run_command("undo")
+        self.assertEqual(self.run_command("print\t0\t0")[-1],"1")
+        data=(self.folder/"copy.pdf").read_bytes()
+        doc=Poppler.Document.new_from_bytes(GLib.Bytes.new(data),None)
+        self.assertEqual(doc.get_n_pages(),1)
+        page=doc.get_page(0)
+        self.assertEqual(page.get_size(),(480,360))
+        self.assertIn("Sea level",page.get_text())
+        image=cairo.ImageSurface(cairo.FORMAT_RGB24,480,360)
+        page.render(cairo.Context(image))
+        pixel=bytes(image.get_data()[(75*480+390)*4:][:3])
+        self.assertLess(pixel[0],pixel[2])
+        self.assertEqual(self.run_command("undo")[-1],"1")
+        self.run_command("undo")
+        self.assertEqual(self.run_command("undo")[-1],"0")
+
+    def test_image_only_ocr(self):
+        raster=cairo.ImageSurface(cairo.FORMAT_RGB24,1000,600)
+        ink=cairo.Context(raster)
+        ink.set_source_rgb(1,1,1);ink.paint()
+        ink.set_source_rgb(0,0,0);ink.select_font_face("DejaVu Sans");ink.set_font_size(62)
+        ink.move_to(120,230);ink.show_text("Pacific Lighthouse")
+        doc=cairo.PDFSurface(str(self.docs/"Scan.pdf"),1000,600)
+        ctx=cairo.Context(doc);ctx.set_source_surface(raster);ctx.paint();doc.finish()
+        self.run_command("pdf\tDocuments/Scan.pdf")
+        self.run_command("find\tlighthouse")
+        self.assertEqual(self.view()["total"],0)
+        reply=self.run_command("ocr\t0")
+        if reply==["missing-ocr"]:
+            self.assertFalse(Path("/usr/bin/tesseract").exists() and Path("/usr/share/tessdata/eng.traineddata").exists())
+            self.assertFalse((Path.home()/".local/share/pacific-native-ocr/usr/bin/tesseract").exists())
+            return
+        self.assertEqual(reply[0],"ocr")
+        self.assertIn("Lighthouse",self.view()["text"])
+        self.run_command("right")
+        self.run_command("find\tpacific lighthouse")
+        self.assertEqual(self.view()["total"],1)
+        i,x,y,w,h=self.view()["focus"]
+        self.assertTrue(.58<x<.75 and .1<y<.14 and h>.4)

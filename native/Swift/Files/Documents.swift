@@ -3,52 +3,57 @@ import PacificNativeKit
 
 private var closing=false,reviewing=false
 private var serial=0,waiting=false,web=false,modified=false,problem="",documentName=""
-private var paperSize=(0,0),at=0,count=0,undo=false,offset=0,overflow=0,actual=false
+private var paperSize=(0,0),offset=0,overflow=0,reader=PDFReader()
 private var viewport=Box(0,0,0,0),began=0.0
 private let webPath="/run/native-data/.web-source"
 
-private func requestDocument(_ packet:String) {
+func requestDocument(_ packet:String) {
     guard !waiting else {return}
     serial+=1
     problem=""
-    waiting=sendSetting("documents","\(serial)\t"+packet)
+    waiting=sendRecord("documents","\(serial)\t"+packet)
     began=frame_time()
     if !waiting {problem="Document Viewer is unavailable."}
     dirty()
 }
 private func beginDocument(_ name:String,_ html:Bool) {
-    documentName=name;web=html;reviewing=false;closing=false;waiting=false;modified=false;undo=false;actual=false
-    paperSize=(0,0);at=0;count=0;offset=0;overlay="document"
+    documentName=name;web=html;reviewing=false;closing=false;waiting=false;modified=false;reader=PDFReader()
+    paperSize=(0,0);offset=0;overlay="document"
 }
 func openPaper(_ key:String) {
+    resetQuickFrame()
     beginDocument(itemTitle(key),false)
     let path=String(key.dropFirst(6))
     requestDocument(isOtherFile(key) ? "shared\t"+OtherPlace.inner(path):"pdf\t"+path)
 }
 private func dismissDocument() {
+    if waiting && !web && reader.writing {return}
+    reader.cancelMark();reader.stopScan()
     if modified {closing=true} else {overlay=reviewing && suggestion != nil ? "writing":""}
     dirty()
 }
 func documentTick() {
-    if waiting && frame_time()-began>23 {waiting=false;problem="The viewer timed out. Try opening the document again.";dirty()}
+    if waiting && frame_time()-began>23 {reader.stopScan();waiting=false;problem="The viewer timed out. Try opening the document again.";dirty()}
     if !documentName.isEmpty && overlay != "document" && !waiting {
         documentName="";unlink(webPath)
-        _=sendSetting("documents","\(serial)\tclose")
+        reader=PDFReader()
+        _=sendRecord("documents","\(serial)\tclose")
     }
 }
-func documentKey(_ key:Int32,_ command:Bool) {
+func documentKey(_ key:Int32,_ code:Int32,_ command:Bool) {
     if closing {if key==0xff1b {closing=false;dirty()};return}
+    if !web && reader.key(key,code,command,waiting) {dirty();return}
     if key==0xff1b || (command && key==119) || (!web && key==32) {dismissDocument();return}
-    if key==0xff52 || key==0xff54 {documentScroll(key==0xff52 ? -1:1);return}
-    guard !web else {return}
-    if key==0xff51 && at>0 {requestDocument("prev")}
-    if key==0xff53 && at+1<count {requestDocument("next")}
-    if command && key==122 && undo {requestDocument("undo")}
-    if command && key==115 && count>0 {requestDocument("export")}
+    if key==0xff52 || key==0xff54 {documentScroll(key==0xff52 ? -1:1)}
 }
-func documentScroll(_ step:Int) {offset=max(0,min(overflow,offset+step*64));dirty()}
-
-private func copyFile(_ source:String,_ name:String,pdf:Bool,art:Bool=false)->String? {
+func documentScroll(_ step:Int) {
+    guard !closing else {return}
+    if !web {reader.scroll(step,waiting)}
+    else {offset=max(0,min(overflow,offset+step*64))}
+    dirty()
+}
+func documentLift() {if overlay=="document" && !web && !closing {reader.lift()}}
+private func copyFile(_ source:String,_ name:String,pdf:Bool,art:Bool=false,printed:Bool=false)->String? {
     guard let fp=fopen(source,"r") else {return nil}
     defer {fclose(fp)}
     guard fseek(fp,0,SEEK_END)==0 else {return nil}
@@ -61,7 +66,7 @@ private func copyFile(_ source:String,_ name:String,pdf:Bool,art:Bool=false)->St
     let base=art ? name:String(name.dropLast(suffix.count+1))
     let stem=NativeVolume.valid(base) ? String(base.prefix(40)):"Picture"
     for i in 1...100 {
-        let path=(pdf ? "Documents/":"Pictures/")+stem+" Edited"+(i==1 ? "":" \(i)")+"."+suffix
+        let path=(pdf ? "Documents/":"Pictures/")+stem+(printed ? " Printed":" Edited")+(i==1 ? "":" \(i)")+"."+suffix
         if pdf ? volume.savePaper(bytes,at:path):volume.saveNew(bytes,at:path) {return path}
     }
     return nil
@@ -81,19 +86,27 @@ func editImage(_ key:String,_ tool:PhotoTool) {
     } else {previewFile(photoPath(key),tool:tool)}
 }
 func receiveDocument() {
-    guard let row=readRows("/run/documents/status").first,row.first==String(serial) else {return}
+    guard waiting,let row=readRows("/run/documents/status").first,row.first==String(serial) else {return}
     waiting=false;dirty()
     guard row.count==6 else {
+        reader.stopScan();reader.searched=""
+        if row.last=="missing-ocr" {problem="OCR needs Tesseract and English language data.";return}
         problem=web ? "Web preview unavailable. Return to Code View to edit the source.":"Couldn’t read this PDF or apply the change."
         return
     }
-    if row[1]=="export" {
-        guard let path=copyFile("/run/documents/copy.pdf",documentName,pdf:true) else {problem="Couldn’t save the PDF to Documents.";return}
-        modified=false;message="Saved "+path;return
+    if web {offset=0;paperSize=gpu.loadDocumentPage()}
+    else if row[1]=="export" || row[1]=="print" {
+        let printJob=row[1]=="print"
+        guard let path=copyFile("/run/documents/copy.pdf",documentName,pdf:true,printed:printJob) else {problem="Couldn’t save the PDF to Documents.";return}
+        if !printJob {modified=false}
+        refreshNativeFiles()
+        reader.saved(path)
+        return
+    } else {
+        if ["left","right","earlier","later","remove","mark","undo"].contains(row[1]) {modified=row[5]=="1"}
+        guard reader.receive(row) else {problem="Couldn’t read the page details.";return}
+        paperSize=reader.size
     }
-    count=Int(row[2]) ?? 0;at=Int(row[3]) ?? 0;undo=row[4]=="1"
-    if ["left","right","earlier","later","remove","undo"].contains(row[1]) {modified=row.count>5 && row[5]=="1"}
-    offset=0;paperSize=gpu.loadDocumentPage()
     if paperSize.0==0 {problem="The page image couldn’t be displayed."}
 }
 func previewWeb(_ source:String,review:Bool=false) {
@@ -137,45 +150,21 @@ func documentViewer() {
             smallButton(tools.child(tools.w-162,5,150,27),"Back to Review",primary:true,dismissDocument)
         } else {webToggle(tools,showing:true)}
     } else {
-        let b=quickFrame(min(width-42,1000),min(height-70,784))
+        let b=quickFrame(min(width-42,1160),min(height-70,940))
         titleShadow(b,DiminutiveTitleBar.corner)
         quickGrab(b)
-        let body=DiminutiveTitleBar.draw(b,documentName+(modified ? "  ·  Edited":""),close:dismissDocument)
-        let side=body.child(body.w-182,0,182,body.h)
-        area=body.child(0,0,body.w-182,body.h)
-        let pitch=min(39,(side.h-56)/9),ready = !waiting && count>0
-        func tool(_ label:String,_ op:String,_ i:Int,_ enabled:Bool=true) {
-            smallButton(side.child(13,12+i*pitch,156,min(29,pitch-2)),label,enabled:ready && enabled,primary:op=="export"){requestDocument(op)}
-        }
-        for (i,label) in ["‹","›"].enumerated() {
-            smallButton(side.child(13+i*124,10,32,26),label,enabled:ready && (i==0 ? at>0:at+1<count)){requestDocument(i==0 ? "prev":"next")}
-        }
-        gpu.text(count>0 ? "\(at+1) of \(count)":"—",side.cx,side.y+23,12,ink,center:true)
-        tool("Rotate Left","left",1);tool("Rotate Right","right",2)
-        tool("Move Earlier","earlier",3,at>0);tool("Move Later","later",4,at+1<count)
-        tool("Remove Page","remove",5,count>1);tool("Undo","undo",6,undo)
-        smallButton(side.child(13,12+7*pitch,156,min(29,pitch-2)),actual ? "Fit Page":"Fit Width",enabled:ready){actual.toggle();offset=0}
-        tool("Save a Copy","export",8)
-        if side.h>9*pitch+52 {
-            gpu.text("Saves flattened pages",side.cx,side.y+9*pitch+22,11,muted,center:true)
-            gpu.text("in Documents",side.cx,side.y+9*pitch+38,11,muted,center:true)
-        }
+        let body=DiminutiveTitleBar.draw(b,documentName+(modified ? "  ·  Edited":""),close:dismissDocument,
+            action:reader.saveAction(waiting),background:colors.pane)
+        area=reader.draw(body,waiting)
     }
-    button(area){}
-    gpu.rect(area,web ? 0xffffff:0x353537)
-    let (w,h)=paperSize
-    if w>0 && h>0 {
-        let fit=Double(area.w-32)/Double(w)
-        let scale=web ? 1:actual ? fit:min(fit,Double(area.h-32)/Double(h))
-        let rw=Int(Double(w)*scale),rh=Int(Double(h)*scale)
-        overflow=max(0,rh-area.h+(web ? 0:32));offset=min(overflow,offset)
-        let box=Box(area.cx-rw/2,area.y+max(web ? 0:16,(area.h-rh)/2)-offset,rw,rh)
-        gpu.clipped(area){gpu.rect(box,0xffffff,0,1,5,V(0,0,1,1))}
-        if overflow>0 {
-            let length=max(25,area.h*area.h/(area.h+overflow))
-            gpu.rect(area.child(area.w-7,(area.h-length)*offset/overflow,5,length),web ? 0:0xffffff,3,0.48)
-            sliderForPage(area)
-        }
+    if web {
+        button(area){}
+        gpu.rect(area,0xffffff)
+        let (w,h)=paperSize
+        overflow=max(0,h-area.h);offset=min(overflow,offset)
+        let box=Box(area.cx-w/2,area.y-offset,w,h)
+        if w>0 {gpu.clipped(area){gpu.rect(box,0xffffff,0,1,5,V(0,0,1,1))}}
+        scrollIndicator(area,offset,overflow,inside:true){offset=$0}
     }
     if closing {
         let b=Box(width/2-178,height/2-60,356,120)
@@ -183,18 +172,14 @@ func documentViewer() {
         gpu.rect(full,0,0,0.24);sheet(b);button(b){}
         gpu.text("Discard unsaved edits?",b.x+18,b.y+25,15,ink,face:.bold)
         gpu.text("The original document will stay unchanged.",b.x+18,b.y+50,13,muted)
-        smallButton(b.child(17,77,99,27),"Discard"){overlay=""}
+        let discard=b.child(17,77,99,27)
+        if button(discard,{overlay=""}) {gpu.rect(discard,0xe6453a,7,0.12)}
+        gpu.text("Discard",discard.cx,discard.cy,13,dark ? 0xff6960:0xc62621,center:true,face:.medium)
         smallButton(b.child(205,77,133,27),"Keep Editing",primary:true){closing=false}
-    } else if waiting || !problem.isEmpty {
+    } else if (waiting && (web || !reader.loaded)) || !problem.isEmpty {
         let label=waiting ? "Preparing document…":problem
         let w=min(area.w-12,gpu.measure(label,13)+32)
         gpu.rect(Box(area.cx-w/2,area.cy-19,w,38),0x19191e,10,0.92)
         gpu.text(gpu.fitted(label,w-16,13),area.cx,area.cy,13,0xffffff,center:true)
-    }
-}
-private func sliderForPage(_ area:Box) {
-    button(area.child(area.w-13,0,13,area.h)){
-        slide={_ in offset=max(0,min(overflow,(pointerY-area.y)*overflow/area.h))}
-        slide?(pointerX)
     }
 }
