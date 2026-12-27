@@ -122,6 +122,10 @@ public final class NativeVolume {
         }
     }
     /// Playback has its own list. Audio must never reach the text loader.
+    public static func media(_ name:String)->Bool {
+        guard valid(name),name.contains("."),let ext=name.split(separator:".").last else {return false}
+        return ["mp3","wav","flac","ogg","opus","m4a","aac","mp4","m4v","mov","mkv","webm","avi","ogv"].contains(ext.lowercased())
+    }
     public func tracks(in folder:String="Music")->[String] {
         guard folder=="Music" || folder=="Videos" else {return []}
         let fd=directory(folder)
@@ -135,9 +139,7 @@ public final class NativeVolume {
             let text=withUnsafePointer(to:&item.pointee.d_name) {
                 $0.withMemoryRebound(to:CChar.self,capacity:256){String(validatingCString:$0)}
             }
-            guard let name=text,Self.valid(name),name.contains("."),
-                  let ext=name.split(separator:".").last,
-                  ["mp3","wav","flac","ogg","opus","m4a","aac","mp4","m4v","mov","mkv","webm","avi","ogv"].contains(ext.lowercased()) else {continue}
+            guard let name=text,Self.media(name) else {continue}
             var meta=stat()
             if fstatat(fd,name,&meta,AT_SYMLINK_NOFOLLOW)==0,meta.st_mode & S_IFMT == S_IFREG,
                meta.st_nlink==1,meta.st_uid==geteuid(),meta.st_size>0,meta.st_size<=8589934592 {names.append(name)}

@@ -127,6 +127,7 @@ private func extraSections()->[PrefSection] {
     case "privacy":
         return audioPrivacy()+hostSections()+[("",[readout("Firewall",""){settingsPage("firewall")},readout("Traffic Monitor",""){settingsPage("traffic")},prefSwitch("Show recent files in Finder and Spotlight",!on("hideRecents"),default:true){toggle("hideRecents")},
                      readout("Applications and Spotlight",exceptionSummary){settingsPage("apps")}])]
+    case "email":return mailPane()
     case "users":return usersPane()
     case "keyboard":
         let navigation=(finderGo+finderBars).map(\.item).filter{!$0.hint.isEmpty}+finderTabItems

@@ -41,7 +41,7 @@ final class Preferences {
         case "characters_recent","characters_tone":name="input"
         case _ where activityChoices.contains(key):name="activity"
         case "camera_formats","camera_destination","camera_size":name="camera"
-        case "desktop_icons","desktop_icon_size","desktop_sort","desktop_folders_first","monday","captureFolder","captureDelay","captureNotice","captureNoThumb","captureForget","captureMode","logo","logoStill":name="desktop"
+        case "desktopWidgets","desktop_icons","desktop_icon_size","desktop_sort","desktop_folders_first","monday","captureFolder","captureDelay","captureNotice","captureNoThumb","captureForget","captureMode","logo","logoStill":name="desktop"
         default:name="finder"
         }
         return "org.pacific."+name
@@ -110,6 +110,7 @@ final class Preferences {
         let saved=savedSettings().reduce(into:[String:String]()){$0[$1.key]=$1.key.hasPrefix("icon.") ? $1.value.split(separator:"apple-",omittingEmptySubsequences:false).joined(separator:"cube-"):$1.value}
         for (key,value) in saved where key.hasPrefix("frame.") && key.utf8.count<72 && value.utf8.count<=512 {prefs[key]=value}
         for (key,value) in saved where key.hasPrefix("bar.") && key.utf8.count<128 && value.utf8.count<=4096 {prefs[key]=value}
+        desktopWidgets=DesktopWidgets(saved["desktopWidgets"] ?? "")
         desktopPapers=DesktopWallpapers(keys:artKeys,count:Int(saved["desktopCount"] ?? "") ?? 2,inherited:number("active",2),saved:saved)
         chooseTitleTheme(saved["titleBarTheme"])
         if let controls=saved["windowControls"] {windowControls=WindowControls(saved:controls)}
@@ -215,6 +216,7 @@ final class Preferences {
         result["servers"]=favoriteServers.joined(separator:"|")
         result["favorites"]=favorites.folders.joined(separator:"|")
         result["sidebarItems"]=favorites.saved
+        result["desktopWidgets"]=desktopWidgets.saved
         result["dockDesign"]=dockDesign.saved
         result["dockEdge"]=dockEdge.rawValue
         result["dockFolders"]=savedDockFolders

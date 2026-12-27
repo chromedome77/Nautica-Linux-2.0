@@ -185,6 +185,14 @@
 			<key>Color</key>
 			<string>0a7aff</string>
 		</dict>
+		<dict>
+			<key>Identifier</key>
+			<string>email</string>
+			<key>Title</key>
+			<string>Email</string>
+			<key>Color</key>
+			<string>0a7aff</string>
+		</dict>
 	</array>
 	<array>
 		<dict>

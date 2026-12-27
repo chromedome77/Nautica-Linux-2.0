@@ -16,7 +16,7 @@ func raisePanes(_ count:Int=1) {
     raised=count+floating
 }
 /// The whole screen belongs to Native while it shows all windows, Launchpad or the choice of a screenshot.
-private var whole:Bool {showingDesktop || showingOverview || ["launcher","displayPreview"].contains(overlay) || captureCovers}
+private var whole:Bool {placingWidget || showingDesktop || showingOverview || ["launcher","displayPreview"].contains(overlay) || captureCovers}
 /// Called after everything was drawn. Only a change is sent.
 func sendPanes(since start:Int) {
     if whole {

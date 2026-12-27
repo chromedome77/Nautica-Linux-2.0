@@ -158,7 +158,7 @@ func launchpad() {
     for (i,a) in items.enumerated() where i/cols>=first && i/cols<first+launchRows {
         let x=x0+i%cols*160,y=183+(i/cols-first)*141
         let hit=Box(x-67,y-53,134,123)
-        button(hit){select(a)}
+        button(hit){dockPress(a.id,fromApps:true){select(a)}}
         launcherAreas.append((hit,a.id))
         if i==cursor { gpu.rect(hit,0xffffff,13,0.16) }
         gpu.icon(a.icon,x,y,80)
@@ -232,7 +232,7 @@ func drawOverlay() {
     case "dockBar":drawMenu(current,dockBarMenu(),minimum:120);return
     case "sort":rows=sortFields
     case "groupBy":rows=["None","Kind","Application","Tags"]
-    case "share":rows=["Copy Name","Copy Path","AirDrop"]
+    case "share":rows=["Email…","-","Copy Name","Copy Path","AirDrop"]
     case "tags":tagPanel();return
     case "viewMode":rows=["as Icons","as List","as Columns","as Gallery"]
     case "tools":rows=["Customize Toolbar…","Show View Options"]
@@ -288,6 +288,7 @@ func activateMenu(_ menu:String,_ label:String) {
     if menu=="path" {navigate(label);return}
     if menu=="groupBy" {fileGroup=label;scroll=0;overlay="options";return}
     if menu=="share" {
+        if label=="Email…" {shareFile(chosenKeys.count>1 ? "":selectedItem,itemTitle(selectedItem));return}
         if label=="AirDrop" {openWidget(.airdrop,menuX)}
         else {pasteboard=label=="Copy Name" ? itemTitle(selectedItem):String(selectedItem.split(separator:":").last ?? "");message="Copied."}
         return

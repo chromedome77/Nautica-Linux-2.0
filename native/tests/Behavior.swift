@@ -1633,3 +1633,25 @@ do {
     precondition(panes.number("minimized")==kept && panes.window(kept)=="minimized")
 }
 print("A million document closures released pane identifiers without losing a minimized window.")
+
+do {
+    var gesture=DragGesture(300,260)
+    precondition(!gesture.update(302,256) && gesture.update(301,265) && gesture.update(300,260))
+    let work=Box(70,30,850,570)
+    var saved=DesktopWidgets("Unknown,20,30|Clock,-1,200|Weather,30,40")
+    precondition(saved.entries.count==1)
+    for widget in Widget.allCases where widget.works {
+        let box=DesktopWidgets.box(widget,-10,9000,in:work)
+        precondition(box.x>=work.x && box.bottom<=work.bottom)
+        saved.place(widget,box.x,box.y)
+        saved.place(widget,box.x+10,box.y)
+    }
+    precondition(DesktopWidgets(saved.saved).saved==saved.saved)
+    precondition(saved.entries.count==Widget.allCases.filter{$0.works}.count)
+    saved.remove(.weather);precondition(!saved.contains(.weather))
+    for dark in [true,false] {
+        let palette=Palette(dark:dark)
+        precondition(palette.pane.rgb==palette.alert.rgb && palette.alert.opacity==1)
+    }
+    precondition(NativeVolume.media("Film.webm") && NativeVolume.media("Music.M4A") && !NativeVolume.media("Not a track.txt"))
+}

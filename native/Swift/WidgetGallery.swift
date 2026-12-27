@@ -16,6 +16,7 @@ func widgetDetail(_ w:Widget)->(String,String,String) {
     case .mirror:return ("No external displays available","Mirroring is managed by the host.","Display Settings…")
     case .vpn:return ("VPN & Filters","Review host VPN connections.","VPN Settings…")
     case .wifi:return ("Wi-Fi","View known networks and connection details.","Wi-Fi Settings…")
+    case .sound:return ("Audio output","Volume and sound effects","Sound Settings…")
     case .bluetooth:return ("Bluetooth",bluetoothSummary,"Bluetooth Settings…")
     case .recognition:return ("Music recognition unavailable","No Shazam service is connected.","Sound Settings…")
     default:return ("Unavailable in this session","Hardware controls are managed by the host.",w == .keyboard ? "Keyboard Settings…":w == .bluetooth ? "Bluetooth Settings…":w == .wifi ? "Wi-Fi Settings…":"Sound Settings…")
@@ -70,7 +71,7 @@ func widgetGallery(_ b:Box) {
     let label=galleryWidget.rawValue+(sample ? " sample":"")
     let title=gpu.fitted(label,bar.w-(compact ? 138:448),13,face:.semibold)
     gpu.text(title,bar.x+15,compact ? bar.y+18:bar.cy,13,ink,true)
-    let dims="\(frame.w*gpu.scale) × \(frame.h*gpu.scale) px"
+    let dims="Drag to place"
     let labelX=compact ? bar.right-105:bar.right-418
     gpu.text(dims,labelX,compact ? bar.y+18:bar.cy,12,muted)
     let options=bar.child(compact ? 15:bar.w-310,compact ? 33:(bar.h-25)/2,118,25)
@@ -83,7 +84,8 @@ func widgetGallery(_ b:Box) {
         button(r){previewZoom=zoom;panX=0;panY=0}
     }
     action(Box(b.right-184,options.y,60,25),previewDark ? "Dark":"Light"){previewDark.toggle()}
-    action(Box(b.right-117,options.y,104,25),"Open Control"){openWidget(galleryWidget,width-326)}
+    let pinned=desktopWidgets.contains(galleryWidget)
+    smallButton(Box(b.right-117,options.y,104,25),pinned ? "Remove":"Add Widget",primary:!pinned){toggleWidget(galleryWidget)}
     let list=b.child(0,52,side,b.h-54)
     let shown=Widget.allCases.filter{$0.works}
     let total=shown.count*27+WidgetGroup.allCases.count*32
@@ -99,7 +101,7 @@ func widgetGallery(_ b:Box) {
                 if picked {gpu.rect(row,tint,6)}
                 gpu.icon(entry.symbol,row.x+17,row.cy,16,picked ? 0xffffff:ink)
                 gpu.text(entry.rawValue,row.x+35,row.cy,13,picked ? 0xffffff:ink)
-                button(row){choosePreview(entry)}
+                button(row){choosePreview(entry);widgetPress(entry)}
                 y+=27
             }
         }
@@ -116,6 +118,9 @@ func widgetGallery(_ b:Box) {
             }
         }
         preview.draw()
+        if previewZoom == .fit || (layout.overflowX==0 && layout.overflowY==0) {
+            button(frame){widgetPress(galleryWidget){openWidget(galleryWidget,width-326)}}
+        }
         if let chip=layout.chip {
             gpu.rect(chip,0xa0abc2,preview.size(8))
             batteryLabel(chip,100,previewLow,false,0xf5f5f7,layout.panel.scale)

@@ -23,6 +23,7 @@ func windowDrop(_ id:String,_ drag:FileDrag)->DropArea? {
     if let v=drag.visitor,appID(id) != "preview" {return visitorDrag(v,appID(id)).flatMap{windowDrop(id,$0)}}
     func whole(_ take:@escaping ()->Void)->DropArea {DropArea(box:frame.inset(2),folder:"",radius:Metric.windowRadius-2,window:id,tab:nil,take:{openPage(id);take()})}
     switch appID(id) {
+    case "player" where drag.paths.count==1 && playerAccepts(drag.paths[0]):return whole{playInPlayer(drag.paths[0])}
     case "iconpreview":return iconArtworkDrop(drag)
     case "settings":return dockArtworkDrop(drag)
     case "textedit" where drag.text.isEmpty:
@@ -57,6 +58,7 @@ func dockDrop(_ drag:FileDrag)->DropArea? {
     let take:()->Void
     if let v=drag.visitor,id != "preview" {return visitorDrag(v,id).flatMap(dockDrop)}
     switch id {
+    case "player" where drag.paths.count==1 && playerAccepts(drag.paths[0]):take={playInPlayer(drag.paths[0])}
     case "files" where drag.paths.count==1 && indexByFolder[drag.paths[0]] != nil:take={navigate(drag.paths[0])}
     case "textedit" where !drag.text.isEmpty:take={editDocument();editor.insert(drag.text)}
     case "textedit" where !texts(drag).isEmpty:take={for file in texts(drag) {editDocument(file)}}

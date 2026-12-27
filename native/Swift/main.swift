@@ -206,10 +206,10 @@ func keyFace(_ b:Box,_ enabled:Bool,_ primary:Bool) {
 func shadow(_ b:Box,_ r:Int=11) {
     gpu.rect(Box(b.x-32,b.y-27,b.w+64,b.h+64),0,r,dark ? 0.31:0.19,-1)
 }
-func sheet(_ b:Box) {
-    titleShadow(b,17)
-    if let theme=titleTheme {gpu.titleMaterial(b,17,theme,panel:true)}
-    else {card(b,17,panel,stroke)}
+func sheet(_ b:Box,_ radius:Int=17) {
+    titleShadow(b,radius)
+    gpu.paint(b,colors.alert,radius)
+    gpu.outline(b,radius,colors.ring.rgb,colors.ring.opacity)
 }
 func symbol(_ name:String,_ x:Int,_ y:Int,_ size:Int=16,_ color:Int?=nil) {
     gpu.icon("pk-"+name,x,y,size,color ?? muted)
@@ -352,7 +352,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if captureKeyPress(a) || dockChooserKey(a) || titleKey(a) {return}
     // Print Screen opens the capture bar, for keyboards without ⌘.
     if a==0xff61 && pending==nil && !alerting {openCaptureBar();return}
-    if a==0xff1b && (cancelIconDrag() || cancelFileDrag() || cancelDockDrag() || cancelSidebarDrag()) {return}
+    if a==0xff1b && (cancelDesktopDrag() || cancelIconDrag() || cancelFileDrag()) {return}
     if let item=pending,asksItself(item.id) {
         if a==0xff1b {pending=nil;dirty()}
         return
@@ -500,11 +500,11 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         let old=hitIndex(), was=dockBox.has(pointerX,pointerY)
         if borderless && (page=="preview" || overlay=="quick") {dirty()}
         pointerX=x; pointerY=y
+        if desktopDragMotion() {return}
         if overviewMotion(x,y) {return}
         menuMotion()
         cornerMotion(x,y)
         settlePointer()
-        if dockMotion(x,y) || sidebarMotion(x,y) {return}
         if captureMotion(x,y) {return}
         if calculatorMotion(x,y) {return}
         if fileMotion(x,y) {return}
@@ -533,6 +533,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         } else if old != hitIndex() || was || overDockChooser(x,y) || dockBox.has(x,y) || dockEdge.distance(x,y,in:full)<=3 || (hidesDock && showDock) || (fullPage != nil && (y<=0 || barDrop>0)) { dirty() }
     case 2:
         leaveTitleControls()
+        cancelDesktopDrag()
         pointerDown=true
         pointerX=x; pointerY=y
         if renameClick(x,y) {return}
@@ -540,7 +541,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
             let hit=hits[index],order=stack
             if !hit.window.isEmpty && page != hit.window { clearInput(); focus(hit.window) }
             else if !hit.window.isEmpty && overlay.isEmpty {outsideLeft();raisePanes()}
-            hit.action(); holdBack(hit.window,order); dirty()
+            hit.action(); adoptFileDrag();holdBack(hit.window,order); dirty()
         } else if alerting || pending != nil {beep()}
     case 3:
         if overlay=="spotlight" {moveSpotlight(a>0 ? 2:-2);return}
@@ -611,6 +612,8 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 10:observedAt=0;dirty()
     case 11:receiveFirewall();dirty()
     case 12:receiveNetwork();dirty()
+    case 45:receiveShield();dirty()
+    case 44:receiveMail();dirty()
     case 43:receiveArchUpdates();dirty()
     case 13:receiveSystem();dirty()
     case 14:receiveHardware();dirty()
@@ -643,7 +646,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     case 27:commandReleased(a != 0)
     case 20:terminalReply(x,y);dirty()
     case 9:if !alerting {exitAfterSaving(leave)}
-    case 7: overviewRelease(x,y);calculatorLift();dockLift();sidebarLift();captureRelease(x,y);pointerDown=false;liftTerminal(x,y);fileLift();finishFinderDrag(x,y);drag=nil;slide=nil;dividing="";resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
+    case 7: overviewRelease(x,y);calculatorLift();captureRelease(x,y);pointerDown=false;liftTerminal(x,y);desktopDrop(x,y);finishFinderDrag(x,y);drag=nil;slide=nil;dividing="";resizing=nil;trackingText=false;previewLift();iconLift();soundLift();volumeLift();extensionLift();settlePointer()
     case 8:
         if let i=hitIndex(),!hits[i].window.isEmpty,questions[hits[i].window] != nil {return}
         guard !alerting && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
@@ -686,8 +689,8 @@ private func drawDesktop() {
     else {
         drawing=""
         button(full) { focus(""); clearInput(); startMarquee(finder:false) }
-        systemNavigation();hardwareNavigation()
-        if !showingOverview && fullPage==nil {desktopIcons()}
+        systemNavigation();hardwareNavigation();mailNavigation();dnsNavigation(page=="settings" && pane=="vpn")
+        if !showingOverview && (fullPage==nil || placingWidget) {desktopIcons();drawDesktopWidgets()}
         maxScroll=0
         if showingOverview {gpu.drawOverview()} else {gpu.drawWindows()}
         windowsDrawn=gpu.drawn
@@ -709,7 +712,7 @@ private func drawDesktop() {
     }
     if let item=pending { dialog(item) }
     filePanel()
-    drawFileDrag();drawSidebarDrag();drawIconDrag()
+    drawFileDrag();drawSidebarDrag();drawIconDrag();drawCarriedWidget()
     alertView()
     leaveView()
 }

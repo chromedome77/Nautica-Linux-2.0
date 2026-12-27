@@ -8,7 +8,7 @@
         }
         for (term,id) in [("WiFi","wifi"),(" WI-FI password ","wifi"),("Date and Time","datetime"),
                           ("dark MODE","appearance"),("neutral frame","appearance"),("gradient logo","logo"),("size dock","dock"),("default browser","defaults"),
-                          ("background","wallpaper"),("system report","about"),("logo","logo"),("firewall","firewall")] {
+                          ("background","wallpaper"),("system report","about"),("nextdns","vpn"),("control d","vpn"),("gmail","email"),("logo","logo"),("firewall","firewall")] {
             precondition(search.matches(term).first?.row[0]==id,term)
         }
         let mic=search.matches("microphone")

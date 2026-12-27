@@ -95,8 +95,12 @@ private var mailTool=false,mailing=false
 /// Files of either side go to the person's own address, zipped by their command mailme.
 func mailItems(_ paths:[String])->[MenuItem] {
     let paths=outermost(paths).filter{!$0.hasPrefix("Trash/")}
-    guard mailTool,!paths.isEmpty else {return []}
-    return [.divider,MenuItem(mailing ? "Sending Email…":"Email to Me…",enabled:!mailing){
+    let share:[MenuItem]=paths.count==1 ? [.divider,MenuItem("Email…"){
+        let path=paths[0]
+        shareFile((OtherPlace.has(path) ? "other:":"local:")+path,NativeVolume.name(path))
+    }]:[]
+    guard mailTool,!paths.isEmpty else {return share}
+    return share+[.divider,MenuItem(mailing ? "Sending Email…":"Email to Me…",enabled:!mailing){
         let packet=paths.joined(separator:"\t")
         guard packet.utf8.count<3900 else {complain("Choose fewer items for one email.");return}
         let what=paths.count==1 ? "“"+gpu.fitted(NativeVolume.name(paths[0]),220,13,face:.bold)+"”":"\(paths.count) items"

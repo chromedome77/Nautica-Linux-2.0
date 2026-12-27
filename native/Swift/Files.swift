@@ -207,6 +207,9 @@ func enterFolder(_ key:String) {
     if isOtherFile(key) {if goesOutside(key) {openForeign(key)} else {openHere(key)};return}
     if !isOther(key) {lastOpened[key]=time(nil)}
     if isExtension(key) {openExtension(String(key.dropFirst(6)));return}
+    if key.hasPrefix("local:"),playerAccepts(String(key.dropFirst(6))),!hasAssociation(ending(key)),!outsideEndings.contains(ending(key)) {
+        playInPlayer(String(key.dropFirst(6)));return
+    }
     if goesOutside(key) {openForeign(key);return}
     if localPhotos[key] != nil || imageID(key) != nil || (canPreview(key) && (on("quickText") || NativeVolume.paper(key))) {quickLook(key);return}
     if key.hasPrefix("app:") {
@@ -321,6 +324,7 @@ func quickView() {
     if compactFrames {
         if image != nil {tools.append(TitleTool("pk-screen","Borderless",selected:borderless){_ in toggleBorderless()})}
         tools.append(TitleTool("pk-fine-look-share","Share"){r in titlePopup(r,[
+            MenuItem("Email…"){shareFile(quickKey,itemTitle(quickKey))},.divider,
             MenuItem("Copy Name"){pasteboard=itemTitle(quickKey)},
             MenuItem("Copy Path",enabled:quickKey.hasPrefix("local:")){pasteboard=photoPath(quickKey)}])})
         tools.append(TitleTool("pk-ring-info","Get Info"){_ in inspect(quickKey)})

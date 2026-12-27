@@ -7,7 +7,7 @@ func isFull(_ id:String)->Bool {fullScreen.contains(id)}
 /// The window that has the screen now.
 var fullPage:String? {isFull(page) && outsideFront==nil && !showingOverview ? page:nil}
 /// The windows that can be seen, from back to front.
-var shownStack:[String] {showingDesktop ? []:fullPage.map{[$0]} ?? (showingOverview ? stack:stack.filter{!isFull($0)})}
+var shownStack:[String] {showingDesktop || placingWidget ? []:fullPage.map{[$0]} ?? (showingOverview ? stack:stack.filter{!isFull($0)})}
 /// The bar pushes the window down a little instead of covering its title.
 var barDrop:Int {Int((barShown*Double(Metric.barHeight)).rounded())}
 var hidesDock:Bool {autoHide || fullPage != nil}

@@ -12,7 +12,7 @@ var sidebarPlaces:(rows:[(box:Box,item:String,group:Int)],area:Box,side:Box) {
 }
 private var target=(item:"",group:0)
 /// A favorite that is held. Like a Dock icon it opens on release, unless it was moved.
-private struct Hold {let item:String,x:Int,y:Int;var moving=false}
+private struct Hold {let item:String;var moving=false}
 private var hold:Hold?
 
 /// A folder of Hybrid counts until its list says that it is a file: at sign-in, when the favorites are read, no list is there yet.
@@ -80,10 +80,9 @@ func sidebarDrop(_ paths:[String],into:Bool)->DropArea? {
 private var heldSlot:Int? {favoriteArea.has(pointerX,pointerY) ? Favorites.slot(y:pointerY,rows:favoriteRows,into:false):nil}
 /// Only beside the sidebar. Over its other rows nothing happens, so that a slip of the hand removes nothing.
 private var heldLeaves:Bool {pointerX<sideBox.x-12 || pointerX>sideBox.right+12 || pointerY<sideBox.y-60 || pointerY>sideBox.bottom+12}
-func sidebarMotion(_ x:Int,_ y:Int)->Bool {
-    guard let h=hold else {return false}
-    if h.moving || max(abs(x-h.x),abs(y-h.y))>4 {hold?.moving=true;dirty()}
-    return true
+private func holdFavorite(_ item:String) {
+    hold=Hold(item:item)
+    beginDrag(move:{hold?.moving=true},click:sidebarLift,drop:sidebarLift,cancel:{hold=nil})
 }
 func sidebarLift() {
     guard let h=hold else {return}
@@ -92,10 +91,6 @@ func sidebarLift() {
     else if dockBox.has(pointerX,pointerY) {folderPinDrop([h.item])?.take?()}
     else if let slot=heldSlot {favorites.place([h.item],at:slot)}
     else if heldLeaves {favorites.remove(h.item);hear(.poof)}
-}
-func cancelSidebarDrag()->Bool {
-    guard hold != nil else {return false}
-    hold=nil;dirty();return true
 }
 /// Drawn last, over everything.
 func drawSidebarDrag() {
@@ -141,7 +136,7 @@ func finderSide(_ r:Box,_ active:String) {
             let target=i==2 ? "Tag "+entry.0:i==1 && entry.0==user ? "home":entry.0
             rowsShown.append((row,target,i))
             if folder==target {gpu.paint(row.child(10,0,row.w-20,28),colors.f_on,5)}
-            button(row){if i==0 {hold=Hold(item:target,x:pointerX,y:pointerY)} else {openSide(target)}}
+            button(row){if i==0 {holdFavorite(target)} else {openSide(target)}}
             if i<2 {dropPlace(row.child(10,0,row.w-20,28),target)}
             if i==2 {gpu.rect(Box(r.x+20,cy-6,12,12),tagColors[j].1,6)}
             else if let name=itemTags[folderKey(target)]?.tint,!on("noTagTint"),let color=tagColors.first(where:{$0.0==name}) {symbol(entry.1,r.x+26,cy,18,color.1)}

@@ -124,7 +124,7 @@ func queryMenu()->[MenuItem] {
             MenuItem("Clear",enabled:!query.isEmpty){settleLayer();query="";addQuery("")},.divider,symbolsItem]
 }
 private func promptMenu()->[MenuItem] {
-    let value=inputSheet?.entry.value ?? "",some=inputSheet?.entry.range.isEmpty==false
+    let value=inputSheet?.entry.value ?? "",some=inputSheet?.entry.range.isEmpty==false && inputSheet?.secure != true
     return [MenuItem("Cut","⌘X",enabled:some){settleLayer();questionKey(120,0,command:true)},MenuItem("Copy","⌘C",enabled:some){settleLayer();questionKey(99,0,command:true)},
             MenuItem("Paste","⌘V",enabled:!pasteboard.isEmpty){settleLayer();questionKey(118,0,command:true)},
             MenuItem("Select All","⌘A",enabled:!value.isEmpty){settleLayer();questionKey(97,0,command:true)},.divider,symbolsItem]

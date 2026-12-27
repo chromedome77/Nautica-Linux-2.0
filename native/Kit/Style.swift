@@ -28,7 +28,7 @@ public struct Palette {
   public var acrylic: Color { dark ? Color(0x0d0d11, 0.63) : Color(0xfcfcff, 0.51) }
   public var tile: Color { dark ? Color(0xffffff, 0.1) : Color(0xffffff, 0.78) }
   public var track: Color { dark ? Color(0x55555c) : Color(0xd4d4da) }
-  public var alert: Color { dark ? Color(0x323234) : Color(0xd9d8d7) }
+  public var alert: Color { pane }
   public var s_page: Color { dark ? Color(0x232325) : Color(0xededec) }
   public var s_group: Color { dark ? Color(0x2a2a2c) : Color(0xe9e9e8) }
   public var s_line: Color { dark ? Color(0x39393b) : Color(0xdededd) }

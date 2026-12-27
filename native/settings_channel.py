@@ -68,7 +68,7 @@ def _serve(directory, fd, stopping, controller):
 @contextmanager
 def channel(command, service, controller):
     """Session-specific, no persisted requests, no guest mount or host bus."""
-    temp = "/dev/shm" if service in ("system", "player", "traffic", "assistant", "insights", "github", "clipboard", "front", "variants", "recorder") else None
+    temp = "/dev/shm" if service in ("system", "mail", "player", "traffic", "assistant", "insights", "github", "clipboard", "front", "variants", "recorder") else None
     with tempfile.TemporaryDirectory(prefix=f"pacific-{service}-", dir=temp) as name:
         folder = Path(name)
         os.mkfifo(folder/"request", mode=0o600)
@@ -79,6 +79,9 @@ def channel(command, service, controller):
         worker = threading.Thread(target=serve, args=(folder, fd, stopping, controller), daemon=True)
         index = command.index("--")
         command[index:index] = ["--ro-bind", name, "/run/"+service]
+        if service=="mail":
+            index=command.index("--")
+            command[index:index]=["--bind",str(controller.body),"/run/mail/body"]
         worker.start()
         try:
             yield

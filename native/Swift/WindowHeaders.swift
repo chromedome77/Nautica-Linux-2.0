@@ -30,6 +30,7 @@ func windowHeader(_ id:String)->WindowHeader {
         let title=(editors[id]?.modified==true ? "• ":"")+name
         return WindowHeader(title:title,tools:[popupTool("controls","Format","Format"),
             TitleTool("pk-fine-look-share","Share"){box in titlePopup(box,[
+                MenuItem("Email…"){shareText(editor.title,String(editor.buffer.chars))},.divider,
                 MenuItem("Copy Text"){pasteboard=String(editor.buffer.chars)},
                 MenuItem("Copy Path",enabled:!editor.path.isEmpty){pasteboard=editor.path}])},
             popupTool("ellipsis","More","editorOptions")],action:("Save",{saveEditor()}))

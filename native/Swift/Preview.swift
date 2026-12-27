@@ -671,7 +671,7 @@ private func menuRows(_ name:String)->[MenuItem]? {
     case "previewShape":return PhotoRecipe.shapes.map{shape in MenuItem(shape.1,checked:shapeName==shape.0){setShape(shape.0)}}
     case "previewMore":return moreItems()
     case "previewShare":
-        return [MenuItem("Copy Name"){pasteboard=state.name},.divider,MenuItem("Save as New JPEG",enabled:free){save("jpeg")},MenuItem("Save as New PNG",enabled:free){save("png")}]
+        return [MenuItem("Email…",enabled:free){shareFile("preview:"+String(state.generation),state.name,edited:edited)},.divider,MenuItem("Copy Name"){pasteboard=state.name},.divider,MenuItem("Save as New JPEG",enabled:free){save("jpeg")},MenuItem("Save as New PNG",enabled:free){save("png")}]
     case "File":
         return [MenuItem("Open…","⌘O",enabled:saving==nil,action:choosePhoto),.divider,
                 MenuItem("Save","⌘S",enabled:canSave){save()},MenuItem("Save as New JPEG","⇧⌘S",enabled:free){save("jpeg")},

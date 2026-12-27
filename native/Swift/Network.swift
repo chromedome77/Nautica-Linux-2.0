@@ -156,7 +156,7 @@ private func networkGroups(_ data:NetworkReport?)->[ListGroup] {
             }
         }
         if filters.entries.count==1 {filters.empty("No automatic proxies configured in NetworkManager")}
-        return [vpns,filters]
+        return [vpns,dnsGroup(),filters]
     }
     var services=ListGroup(),security=ListGroup(),virtual=ListGroup("Virtual Interfaces"),saved=ListGroup("Saved Connections")
     let active=items.first{$0.wireless && $0.connected}

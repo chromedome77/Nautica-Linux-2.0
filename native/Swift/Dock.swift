@@ -26,7 +26,7 @@ func dock() {
     let now=frame_time()
     let depth=edge.distance(pointerX,pointerY,in:full)
     let near=full.has(pointerX,pointerY) && (dockBox.has(pointerX,pointerY) || (depth<=3 && abs(axis-top-span/2)<rest/2)) && overlay.isEmpty && pending==nil
-    let visibility:Double = !hidesDock || near || overDockChooser(pointerX,pointerY) || ["downloads","dockItem","dockBar"].contains(overlay) ? 1:0
+    let visibility:Double = !hidesDock || movedIcon != nil || near || overDockChooser(pointerX,pointerY) || ["downloads","dockItem","dockBar"].contains(overlay) ? 1:0
     let enabled=magnify && movedIcon==nil && !on("reduceMotion") && !on("lowPower")
     let dt=lastFrame==0 ? 0.016:min(0.033,now-lastFrame)
     lastFrame=now
@@ -63,7 +63,11 @@ func dock() {
             gpu.rect(place(u,inset+8,1,max(1,plate-16)),dockInk,0,0.38)
             continue
         }
-        if id==movedIcon {continue}
+        if id==movedIcon {
+            gpu.rect(place(u-dim/2,base,dim,dim),tint,max(5,dim/5),0.23)
+            gpu.outline(place(u-dim/2,base,dim,dim),max(5,dim/5),tint,0.8)
+            continue
+        }
         let window=minimizedWindow(id),path=dockFolderPath(id)
         let target=id=="launcher" ? launcher:app(window.map(appID) ?? id)
         let name=path.map(NativeVolume.name) ?? (id=="trash" ? "Trash":window.map(windowTitle) ?? target.name)

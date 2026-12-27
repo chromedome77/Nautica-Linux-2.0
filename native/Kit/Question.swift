@@ -94,7 +94,8 @@ public struct NameEntry {
     /// Keys are X11 key names, `code` is the character. ⌘. cancels like Escape.
     public mutating func press(_ key:Int32,_ code:Int32=0,command:Bool=false,shift:Bool=false,clipboard:inout String)->Step {
         switch key {
-        case 0xff1b,46 where command:return .cancel
+        case 0xff1b:return .cancel
+        case 46 where command:return .cancel
         case 0xff0d:return .accept
         case 97 where command:selected=true
         case 99 where command,120 where command:

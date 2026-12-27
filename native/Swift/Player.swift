@@ -24,6 +24,9 @@ private func play(_ index:Int) {
     gpu.dropVideo()
     control("volume\t"+String(mutedPlayer ? 0:loudness));control("play\t"+song)
 }
+func playerAccepts(_ path:String)->Bool {
+    ["Music","Videos"].contains(NativeVolume.parent(path)) && NativeVolume.media(NativeVolume.name(path))
+}
 func playInPlayer(_ key:String) {
     openPage("player")
     if let i=playlist.firstIndex(of:key) {play(i)} else {complain("Player couldn’t read this item.")}
@@ -128,6 +131,7 @@ private func playerViewport(_ r:Box) {
     gpu.text(gpu.fitted(title,r.w-28,16),r.cx,r.bottom-52,16,0xffffff,true,center:true)
     gpu.text(gpu.fitted(detail,r.w-28,13),r.cx,r.bottom-27,13,0xb2c9db,center:true)
 }
+private var movingTrack:String?
 private func playerList(_ b:Box) {
     gpu.paint(b,colors.pane,9)
     gpu.text("Playlist",b.x+12,b.y+20,14,ink,true)
@@ -137,7 +141,15 @@ private func playerList(_ b:Box) {
     let start=min(scroll,maxScroll)
     for i in playlist.indices.dropFirst(start).prefix(count) {
         let item=playlist[i],row=b.child(5,40+(i-start)*36,b.w-10,34)
-        let active=song==item,over=button(row){play(i)}
+        let active=song==item,over=button(row){
+            beginDrag(move:{movingTrack=item},click:{play(i)},drop:{
+                movingTrack=nil
+                guard b.has(pointerX,pointerY),let index=playlist.firstIndex(of:item) else {return}
+                let target=min(playlist.count-1,max(0,start+(pointerY-b.y-40)/36))
+                playlist.remove(at:index);playlist.insert(item,at:target)
+            },cancel:{movingTrack=nil})
+        }
+        if movingTrack != nil && over {gpu.rect(Box(row.x,pointerY<row.cy ? row.y:row.bottom-2,row.w,2),tint,1)}
         if active || over {gpu.rect(row,active ? tint:ink,6,active ? 0.17:0.05)}
         gpu.text(gpu.fitted(shortTrack(item),row.w-48,13),row.x+9,row.cy,13,ink,active)
         let more=row.child(row.w-33,2,28,30)

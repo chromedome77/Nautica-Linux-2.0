@@ -1,12 +1,15 @@
 import PacificNativeKit
 
 /// A Dock icon that is held. It opens on release, as on a Mac, unless it was moved. In the Dock it takes a new place, a running
-/// app that is put among the others stays there, and one that is pulled out is removed. Finder always comes first.
-private struct DockHold {let id:String,x:Int,y:Int,open:()->Void;var moving=false,slot:Int?}
+/// app that is put among the others stays there, and one that is pulled out is removed. Finder and Applications cannot be unpinned.
+private struct DockHold {let id:String,fromApps:Bool,open:()->Void;var moving=false,slot:Int?}
 private var hold:DockHold?
 private var bounces=[String:Double]()
 
-func dockPress(_ id:String,_ open:@escaping ()->Void) {hold=DockHold(id:id,x:pointerX,y:pointerY,open:open)}
+func dockPress(_ id:String,fromApps:Bool=false,_ open:@escaping ()->Void) {
+    hold=DockHold(id:id,fromApps:fromApps,open:open)
+    beginDrag(move:{dockMotion(pointerX,pointerY)},click:dockLift,drop:dockLift,cancel:{hold=nil})
+}
 /// The icon that is being moved.
 var movedIcon:String? {hold?.moving==true ? hold?.id:nil}
 /// The kept icons while one of them is moved. Its place stays empty.
@@ -14,20 +17,20 @@ func dockPins(_ kept:[String],folders:Bool=false)->[String] {
     guard let h=hold,h.moving,(dockFolderPath(h.id) != nil)==folders else {return kept}
     return DockIcons.placed(kept,h.id,at:h.slot)
 }
-func dockMotion(_ x:Int,_ y:Int)->Bool {
-    guard var h=hold else {return false}
-    if !h.moving {
-        guard h.id != "files",abs(x-h.x)+abs(y-h.y)>6 else {return true}
-        h.moving=true
-    }
+private func dockMotion(_ x:Int,_ y:Int) {
+    guard var h=hold else {return}
+    if !h.moving && h.fromApps && overlay=="launcher" {overlay="";clearInput()}
+    h.moving=true
     let folder=dockFolderPath(h.id) != nil
     let others=dockItems.filter{(folder ? dockFolderPath($0.1) != nil:pins.contains($0.1)) && $0.1 != h.id}
-    h.slot=dockEdge.distance(x,y,in:full)<Metric.dockFloor+dockHeight+24 ? DockIcons.slot(x:dockEdge.axis(x,y),centers:others.map{dockEdge.axis($0.0.cx,$0.0.cy)},fixed:others.first?.1=="files" ? 1:0):nil
-    hold=h;dirty();return true
+    h.slot=dockBox.inset(-22).has(x,y) && dockEdge.distance(x,y,in:full)<Metric.dockFloor+dockHeight+24 ? DockIcons.slot(x:dockEdge.axis(x,y),centers:others.map{dockEdge.axis($0.0.cx,$0.0.cy)}):nil
+    hold=h
 }
-private func leavesDock(_ h:DockHold)->Bool {h.moving && h.slot==nil && h.id != "launcher" && (pins.contains(h.id) || dockFolderPath(h.id) != nil)}
+private func leavesDock(_ h:DockHold)->Bool {h.moving && !h.fromApps && h.slot==nil && h.id != "files" && h.id != "launcher" && (pins.contains(h.id) || dockFolderPath(h.id) != nil)}
 func dockLift() {
-    guard let h=hold else {return}
+    guard hold != nil else {return}
+    if hold!.moving {dockMotion(pointerX,pointerY)}
+    let h=hold!
     hold=nil;dirty()
     if !h.moving {h.open();return}
     if let path=dockFolderPath(h.id) {
@@ -41,10 +44,6 @@ func dockLift() {
         let at=slot<shown.count ? next.firstIndex(of:shown[slot]) ?? next.count:next.count
         next.insert(h.id,at:at);pins=next
     } else if leavesDock(h) {pins.removeAll{$0==h.id};hear(.poof)}
-}
-func cancelDockDrag()->Bool {
-    guard hold != nil else {return false}
-    hold=nil;dirty();return true
 }
 /// Drawn after everything else in the Dock.
 func drawMovedIcon(_ size:Int) {

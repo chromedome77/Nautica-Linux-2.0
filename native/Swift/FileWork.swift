@@ -45,6 +45,10 @@ func pressItem(_ key:String) {
     } else if selectedItem==key && now-lastClick<doubleClickTime {lastClick=0;enterFolder(key);return}
     else if fileSelection.count>1 && fileSelection.contains(key) {collapseTo=key;lastClick=now}
     else {selectedItem=key;lastClick=now}
+    if key.hasPrefix("app:"),fileSelection.count==1 {
+        dockPress(String(key.dropFirst(4)),fromApps:true){}
+        return
+    }
     let grabbed=filePaths(chosenKeys)+otherPaths(chosenKeys),path=key.hasPrefix("group:") ? String(key.dropFirst(6)):key
     if chosenKeys.count==1,canBeFavorite(path),OtherPlace.has(path) ? grabbed.isEmpty:!path.contains("/") || indexByFolder[path]==nil {
         fileDrag=FileDrag(paths:[path],lead:key,x:pointerX,y:pointerY,fixed:true)
@@ -67,7 +71,7 @@ struct Question {
 }
 struct NameSheet {
     let title:String,detail:String,action:String
-    var entry:NameEntry,label="",extra:(name:String,run:()->Void)?=nil
+    var entry:NameEntry,label="",secure=false,extra:(name:String,run:()->Void)?=nil
     let commit:(String)->String?
 }
 /// By window, and "" for the computer. The desktop has no window either.
@@ -89,11 +93,11 @@ func ask(_ title:String,_ detail:String,over:String?=nil,icon:String?=nil,_ butt
     questions[window]=Question(title:title,icon:icon ?? (window.isEmpty ? "files":appID(window)),buttons:buttons,detail:detail,tick:tick,destroys:destroys,answer:answer)
     dirty()
 }
-func showPrompt(_ title:String,_ detail:String,_ action:String,_ initial:String,over:String?=nil,label:String="",
+func showPrompt(_ title:String,_ detail:String,_ action:String,_ initial:String,over:String?=nil,label:String="",secure:Bool=false,
                 extra:(name:String,run:()->Void)?=nil,_ commit:@escaping (String)->String?) {
     overlay=""
     questions[over ?? page]=Question(title:title,icon:"",buttons:[],detail:detail,tick:nil,destroys:false,
-        form:NameSheet(title:title,detail:detail,action:action,entry:NameEntry(initial),label:label,extra:extra,commit:commit),answer:{_,_ in})
+        form:NameSheet(title:title,detail:detail,action:action,entry:NameEntry(initial),label:label,secure:secure,extra:extra,commit:commit),answer:{_,_ in})
     dirty()
 }
 private func take()->Question? {
@@ -117,6 +121,7 @@ private func acceptForm() {
 func questionKey(_ key:Int32,_ code:Int32=0,command:Bool=false) {
     guard let asked=facing else {return}
     if var form=asked.form {
+        if form.secure && command && (key==99 || key==120) {return}
         var held=command && key==118 ? pasteboard:""
         let step=form.entry.press(key,code,command:command,shift:shift_pressed() != 0,clipboard:&held)
         if command && (key==99 || key==120) && !held.isEmpty {pasteboard=held}
@@ -132,9 +137,7 @@ func questionPasses(_ key:Int32)->Bool {
 }
 private func measured(_ text:String,_ size:Int,_ face:QuestionFace)->Int {gpu.measure(text,size,face:face == .bold ? .bold:face == .medium ? .medium:.regular)}
 func alertPanel(_ b:Box) {
-    if let theme=titleTheme {titleShadow(b,11);gpu.titleMaterial(b,11,theme,panel:true);return}
-    shadow(b,10);gpu.rect(b,colors.alert.rgb,10)
-    gpu.outline(b.inset(-1),11,colors.ring.rgb,colors.ring.opacity)
+    sheet(b,11)
 }
 /// Drawn right after its window, so that windows in front of it cover the sheet too. The window can still be moved,
 /// resized and minimized, as on a Mac, and does nothing else.
@@ -193,9 +196,14 @@ private func formBox(_ form:NameSheet,_ window:String,_ home:Box?) {
     gpu.text(form.label,l.label.x,l.label.y,13,ink)
     let field=l.field,mine=facingKey==window,entry=form.entry
     card(field,6,colors.field.rgb,mine ? tint:colors.keyline.rgb)
-    let from=drawEntry(entry,field.inset(5),13,active:mine)
+    var display=entry
+    if form.secure {
+        display=NameEntry(String(repeating:"•",count:entry.value.count))
+        display.move(entry.anchor);display.move(entry.caret,extend:true)
+    }
+    let from=drawEntry(display,field.inset(5),13,active:mine)
     if mine {promptArea=field}
-    button(field){inputSheet?.entry.move(gpu.column(entry.value,pointerX-field.x-8+from,13),extend:shift_pressed() != 0)}
+    button(field){inputSheet?.entry.move(gpu.column(display.value,pointerX-field.x-8+from,13),extend:shift_pressed() != 0)}
     gpu.text(entry.error,l.error.x,l.error.y,11,0xff5548,limit:386)
     alertButton(l.buttons[0],form.action,main:true,acceptForm)
     alertButton(l.buttons[1],"Cancel",cancelForm)
@@ -762,7 +770,7 @@ func fileLift() {
     else if marquee?.active==true {dirty()}
 }
 func cancelFileDrag()->Bool {
-    guard fileDrag?.active==true || fileDrag?.thumbnail != nil || marquee?.active==true else {return false}
+    guard fileDrag != nil || marquee?.active==true else {return false}
     if let m=marquee {choose(m.before)}
     settleFront("none")
     fileDrag=nil;marquee=nil;collapseTo="";dirty();return true

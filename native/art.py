@@ -245,6 +245,7 @@ for name,body in {
     mask("pk-pax-"+name,body)
 
 mask("pk-ethernet",line("M5 5L1.5 12 5 19M19 5L22.5 12 19 19")+solid("M6 11h2v2H6zM11 11h2v2h-2zM16 11h2v2h-2z"))
+mask("pref-email",line("M2 5H22V19H2ZM2 5L12 13L22 5"))
 mask("pref-network",circle(12,12,10)+line("M2 12h20M4 6.3Q12 9 20 6.3M4 17.7Q12 15 20 17.7M12 2C5.4 5 5.4 19 12 22C18.6 19 18.6 5 12 2M12 2V22"))
 
 render("disk",'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">

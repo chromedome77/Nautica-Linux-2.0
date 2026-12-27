@@ -153,7 +153,7 @@ class Devices(unittest.TestCase):
         handlers=(swift/"Settings.swift").read_text().split("func preferences(")[1]+(swift/"ExtraSettings.swift").read_text().split("private func extraSections")[1].split("private let descriptions")[0]
         self.assertIn("defaults",ids)
         self.assertIn("logo",ids)
-        self.assertEqual(len(ids),36)
+        self.assertEqual(len(ids),37)
         for key in ids:
             self.assertIn('"'+key+'"',handlers,key)
         self.assertNotIn("Managed outside Pacific-Native",handlers)
