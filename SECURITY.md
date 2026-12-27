@@ -19,7 +19,7 @@ Remove credentials, tokens, personal information and unrelated data from logs an
 
 | Version | Security updates |
 | --- | --- |
-| Current Native release listed in the [Nautica OS release record](https://github.com/chromedome77/nautica-os/blob/main/nautica.json) | Supported |
+| Current Native release listed in the [Nautica OS release record](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json) | Supported |
 | Earlier releases | Best effort |
 | Unreleased builds and experimental branches | No guaranteed updates |
 
