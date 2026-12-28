@@ -47,6 +47,7 @@ func systemNavigation(){
     if pane != "about" || !stack.contains("settings") {stackOpened=nil}
     let now=frame_time()
     checkVersion(now)
+    storageNavigation()
     let settings=page=="settings" && systemPages.contains(pane) ? "settings:"+pane:page=="about" ? page:""
     let visible=shownStack.contains("report") && !showingOverview
     let section=visible && settings.isEmpty ? "report:"+category:settings
@@ -218,8 +219,8 @@ func about(_ b:Box) {
 }
 
 func generalPane(_ b:Box) {
-    let groups=SettingsNavigation.general,pitch=43,gap=14
-    let height=groups.reduce(0){$0+$1.count*pitch+gap}
+    let groups=settingsCatalog.general,pitch=43,gap=14
+    let height=groups.reduce(42){$0+$1.count*pitch+gap}
     settingsScroll(b,height){p in
         var y=0
         for ids in groups {
@@ -246,6 +247,7 @@ func generalPane(_ b:Box) {
             }
             y+=group.box.h+gap
         }
+        smallButton(p.child(p.w-178,y+1,178,28),"Customize Settings…",primary:true){settingsPage("customize")}
     }
 }
 func aboutPane(_ b:Box) {
@@ -286,6 +288,7 @@ func aboutPane(_ b:Box) {
 }
 
 func storagePane(_ b:Box) {
+    if diskDetail(b) {return}
     let folders=["Documents","Downloads","Desktop","Pictures","Music","Videos","Trash"]
     let affected=itemInfo.filter{$0.key.hasPrefix("local:")}
     var sizes=[String:Int]()
@@ -296,7 +299,8 @@ func storagePane(_ b:Box) {
     let entries=[("Documents","tag-folder-Blue","Review Documents","See your largest documents first."),
                  ("Downloads","tag-folder-Green","Review Downloads","Check saved downloads and move files you no longer need to Trash."),
                  ("Trash","trash","Review Trash","Inspect or restore files you’ve moved to Trash.")]
-    settingsScroll(b,710){p in
+    settingsScroll(b,710+driveListHeight){area in
+        let p=area
         let header=p.child(0,0,p.w,96)
         card(header,8,tile,colors.s_line.rgb)
         gpu.text("Pacific HD",p.x+12,p.y+21,13,ink)
@@ -318,8 +322,10 @@ func storagePane(_ b:Box) {
                 x+=w
             }
         } else {gpu.text(systemBusy ? "Checking volume…":systemNotice,p.x+12,p.y+59,13,muted)}
-        gpu.text("Recommendations",p.x+4,p.y+131,14,ink,face:.semibold)
-        let rec=SettingsGroup(p,entries.count,pitch:65,offset:151);rec.draw()
+        driveList(p)
+        let lower=p.offset(0,driveListHeight)
+        gpu.text("Recommendations",lower.x+4,lower.y+131,14,ink,face:.semibold)
+        let rec=SettingsGroup(lower,entries.count,pitch:65,offset:151);rec.draw()
         for (i,e) in entries.enumerated() {
             let row=rec.row(i)
             gpu.icon(e.1,row.x+28,row.cy,34)
@@ -330,9 +336,9 @@ func storagePane(_ b:Box) {
                 navigate(e.0)
             }
         }
-        gpu.text("Folders",p.x+4,p.y+380,14,ink,face:.semibold)
-        smallButton(p.child(p.w-84,367,84,24),"Refresh",enabled:!systemBusy){refreshNativeFiles();requestSystem()}
-        let list=SettingsGroup(p,folders.count,pitch:38,offset:400);list.draw()
+        gpu.text("Folders",lower.x+4,lower.y+380,14,ink,face:.semibold)
+        smallButton(lower.child(lower.w-84,367,84,24),"Refresh",enabled:!systemBusy){refreshNativeFiles();requestSystem()}
+        let list=SettingsGroup(lower,folders.count,pitch:38,offset:400);list.draw()
         for (i,name) in folders.enumerated() {
             let row=list.row(i)
             itemIcon(name,name=="Trash" ? "trash":"folder",row.x+23,row.cy,24)
@@ -341,7 +347,7 @@ func storagePane(_ b:Box) {
             symbol("forward",row.right-16,row.cy,15)
             button(row){navigate(name)}
         }
-        gpu.text("Folder sizes include indexed files. The bar shows the whole disk.",p.x+8,p.y+688,12,muted)
+        gpu.text("Folder sizes include indexed files. The bar shows usage on this volume.",lower.x+8,lower.y+688,12,muted)
     }
 }
 

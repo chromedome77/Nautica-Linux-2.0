@@ -430,7 +430,7 @@ void present(void) {
     }
 }
 int wait_for_events(void) {
-    static int preferences=-1,bluetooth=-1,traffic=-1,recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, mail=-1, shield=-1, system_info=-1, patches=-1, documents=-1, github=-1, insights=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
+    static int preferences=-1,bluetooth=-1,traffic=-1,recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, mail=-1, shield=-1, bootusb=-1, storage=-1, system_info=-1, patches=-1, documents=-1, github=-1, insights=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
     if (forecast==-2) {
         forecast=inotify_init1(IN_CLOEXEC|IN_NONBLOCK);
         if (forecast>=0) {
@@ -460,6 +460,8 @@ int wait_for_events(void) {
             shield=inotify_add_watch(forecast,"/run/shield",IN_MOVED_TO);
             mail=inotify_add_watch(forecast,"/run/mail",IN_MOVED_TO);
             hardware=inotify_add_watch(forecast,"/run/hardware",IN_MOVED_TO);
+            bootusb=inotify_add_watch(forecast,"/run/bootusb",IN_MOVED_TO);
+            storage=inotify_add_watch(forecast,"/run/storage",IN_MOVED_TO);
             system_info=inotify_add_watch(forecast,"/run/system",IN_MOVED_TO);
             network=inotify_add_watch(forecast,"/run/network",IN_MOVED_TO);
             firewall=inotify_add_watch(forecast,"/run/firewall",IN_MOVED_TO);
@@ -563,6 +565,8 @@ int wait_for_events(void) {
                 else if (event->wd==mail && event->len && !strcmp(event->name,"status")) input(44,0,0);
                 else if (event->wd==hardware && event->len && !strcmp(event->name,"status")) input(14,0,0);
                 else if (event->wd==hardware && event->len && !strcmp(event->name,"sound")) input(46,0,0);
+                else if (event->wd==bootusb && event->len && !strcmp(event->name,"status")) input(48,0,0);
+                else if (event->wd==storage && event->len && !strcmp(event->name,"status")) input(47,0,0);
                 else if (event->wd==system_info && event->len && !strcmp(event->name,"Arch.plist")) input(43,0,0);
                 else if (event->wd==system_info && event->len && !strcmp(event->name,"status")) input(13,0,0);
                 else input(10,0,0);

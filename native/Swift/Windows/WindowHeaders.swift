@@ -31,10 +31,10 @@ func windowHeader(_ id:String)->WindowHeader {
             TitleTool("pk-fine-look-share","Share",enabled:!fileSelection.isEmpty){runTool("Share",$0)},
             TitleTool("pk-ellipsis","More"){runTool("Action",$0)},search])
     case "settings":
-        var tools=[side,TitleTool("pk-back","Back",enabled:viewingAppPermissions || reviewingPackage || !paneHistory.isEmpty){_ in stepSettings(0)},
+        var tools=[side,TitleTool("pk-back","Back",enabled:viewingDisk || viewingAppPermissions || reviewingPackage || !paneHistory.isEmpty){_ in stepSettings(0)},
                    TitleTool("pk-forward","Forward",enabled:!paneForward.isEmpty){_ in stepSettings(1)},search]
         if let ask=paneAskTool {tools.insert(ask,at:0)}
-        return WindowHeader(title:pane=="docktheme" ? "Dock Theme":panes.first{$0.first==pane}?[1] ?? "Settings",tools:tools)
+        return WindowHeader(title:settingsTitle,tools:tools)
     case "textedit":
         let title=(editors[id]?.modified==true ? "• ":"")+name
         return WindowHeader(title:title,tools:[

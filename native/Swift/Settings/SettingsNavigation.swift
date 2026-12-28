@@ -7,7 +7,7 @@ enum SettingsNavigation {
     static let compatibility = ["windows","games"]
 
     static func parent(_ key:String)->String {
-        if general.contains(where:{$0.contains(key)}) {return "general"}
+        if key=="customize" || general.contains(where:{$0.contains(key)}) {return "general"}
         if key=="appaccess" || compatibility.contains(key) {return "apps"}
         switch key {
         case "docktheme":return "dock"

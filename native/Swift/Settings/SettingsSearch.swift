@@ -10,9 +10,9 @@ struct SettingsSearch {
     private static func key(_ text:String)->String {
         text.lowercased().filter{$0.isLetter || $0.isNumber}
     }
-    init(_ rows:[[String]]) {
+    init(_ rows:[[String]],hidden:Set<String>=[]) {
         entries=rows.filter{$0.count>=3}.map{row in
-            let labels=(Self.topics[row[0]] ?? "").split(separator:"|").map(String.init)
+            let labels=(Self.topics[row[0]] ?? "").split(separator:"|").map(String.init)+SettingsModule.topics(for:row[0],hidden:hidden)
             return Entry(row:row,title:Self.key(row[1]),topics:labels.map{($0,Self.key($0))})
         }
     }
@@ -40,6 +40,7 @@ struct SettingsSearch {
     }
 
     private static let topics=[
+        "general":"Customize Settings|Show Pages|Hide Pages|Customize Sidebar",
         "wifi":"Wireless networks|SSID|Password|Auto-join",
         "bluetooth":"Paired devices|Wireless devices|Nearby devices|My devices|Scan|Pair",
         "network":"Ethernet|IP address|IPv4|IPv6|TCP/IP|DNS|Router|DHCP|MTU|Proxy|Proxies|Bridge|VLAN|Hardware|802.1X|WINS",

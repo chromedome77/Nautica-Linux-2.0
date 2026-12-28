@@ -42,7 +42,7 @@ func spotlightResults(_ base:[App])->[App] {
         }
     case .actions:
         let tasks=actions.map{$0.0}.filter{term.isEmpty || ($0.name.lowercased()+" "+$0.words).contains(term)}
-        let settings=term.isEmpty ? panes.filter{$0.count>=3}:settingsSearch.matches(term).map{$0.row}
+        let settings=term.isEmpty ? settingsCatalog.visible:settingsSearch.matches(term).map{$0.row}
         return tasks+settings.map{App("settings:"+$0[0],$0[1],"settings")}
     case .clipboard:return matchingCopies(term)
     case .all:break
@@ -50,7 +50,7 @@ func spotlightResults(_ base:[App])->[App] {
     if query.isEmpty {return []}
     if query.hasPrefix(":s ") {
         let destination=query.dropFirst(3).lowercased()
-        return panes.filter{$0.count>=3 && ($0[0]==destination || $0[1].lowercased()==destination)}.map{App("settings:"+$0[0],$0[1],"settings")}
+        return settingsCatalog.visible.filter{($0[0]==destination || $0[1].lowercased()==destination)}.map{App("settings:"+$0[0],$0[1],"settings")}
     }
     var items=[App]()
     if let number=Arithmetic.evaluate(query) {

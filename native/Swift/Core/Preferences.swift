@@ -21,7 +21,7 @@ final class Preferences {
     private var inheritance=[String:String]()
     private var pending=[String:String](),deletions=Set<String>()
     private var scheduled=false
-    private let arraySeparators:[String:Character]=["desktopPapers":",","pins":",","reopen":",","loginApps":",","modules":",","hidden":",","collapsed":",","favorites":"|","sidebarItems":"|","searches":"|","servers":"|","icon.favorites":",","weatherPlaces":","]
+    private let arraySeparators:[String:Character]=["desktopPapers":",","pins":",","reopen":",","loginApps":",","modules":",","hiddenPanes":",","hidden":",","collapsed":",","favorites":"|","sidebarItems":"|","searches":"|","servers":"|","icon.favorites":",","weatherPlaces":","]
     private func domain(_ key:String)->String {
         if let name=book.owners[key] {return name}
         let name:String
@@ -38,7 +38,7 @@ final class Preferences {
         case "lowPower","lockAfter":name="power"
         case "notification_size","notification_seconds","notification_corner","notification_text","notification_buttons","date_notifications","do_not_disturb":name="notifications"
         case "quickText":name="launcher"
-        case "aiMode","aiCharts","loginApps","reopen","noReopen","lastReview","lastPatch","noSelfRepair","calculator","aiModel","aiNoFacts","aiForgets":name="services"
+        case "hiddenPanes","aiMode","aiCharts","loginApps","reopen","noReopen","lastReview","lastPatch","noSelfRepair","calculator","aiModel","aiNoFacts","aiForgets":name="services"
         case "hideRecents","otherFiles":name="privacy"
         case "celsius","weatherPlaces":name="weather"
         case "soundEffects","soundFeedback","soundNotices","alertSound","alertVolume":name="sound"
@@ -158,6 +158,7 @@ final class Preferences {
         else if powerLevel != nil {visibleModules.insert(.battery)}
         if let mode=saved["otherFiles"],OtherPlace.modes.contains(mode) {prefs["otherFiles"]=mode}
         if let id=saved["folderManager"],id.hasSuffix(".desktop"),id.utf8.count<=255,!id.contains("\t") {prefs["folderManager"]=id}
+        if let list=saved["hiddenPanes"],list.utf8.count<=4096 {prefs["hiddenPanes"]=list}
         if let list=saved["openOutside"],list.utf8.count<=2048 {prefs["openOutside"]=list}
         for key in HotCorners.keys {if let value=saved[key],CornerAction(rawValue:value) != nil {prefs[key]=value}}
         weatherCelsius=on("celsius")
@@ -214,7 +215,7 @@ final class Preferences {
         for key in book.fields.keys where result[key]==nil {result[key]=prefs[key]}
         if !favoriteIcons.isEmpty {result["icon.favorites"]=favoriteIcons.sorted().joined(separator:",")}
         for key in toggles+["camera_size","camera_formats","camera_destination","desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
-        for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","logo","aiModel","aiMode","aiCharts","otherFiles","openOutside","folderManager","calculator"]+activityChoices+characterChoices {result[key]=prefs[key]}
+        for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","logo","aiModel","aiMode","aiCharts","otherFiles","openOutside","hiddenPanes","folderManager","calculator"]+activityChoices+characterChoices {result[key]=prefs[key]}
         result["lastReview"]=prefs["lastReview"]
         result["lastPatch"]=prefs["lastPatch"]
         result["reopen"]=prefs["reopen"]

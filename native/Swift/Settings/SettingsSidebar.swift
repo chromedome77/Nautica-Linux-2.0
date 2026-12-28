@@ -1,10 +1,8 @@
 import PacificNativeKit
 
-let settingsSearch=SettingsSearch(panes)
+var settingsSearch:SettingsSearch {settingsCatalog.search}
+func refreshModuleSearch() {lastQuery=""}
 private var secondaryInk:Int {sidebarDetailInk ?? muted}
-private let sidebarRows=SettingsNavigation.sidebar(panes)
-private let sidebarGaps=sidebarRows.indices.filter{sidebarRows[$0].count<3}
-private func gapsBefore(_ index:Int)->Int {sidebarGaps.prefix(while:{$0<index}).count}
 var revealedPane=""
 private var sidebarScroll=0,sidebarLimit=0,sidebarHeight=0
 private var resultScroll=0,resultIndex=0,resultHeight=0
@@ -98,6 +96,9 @@ private func searchResults(_ layout:SettingsLayout) {
 }
 
 func settingsSidebar(_ frame:Box) {
+    let sidebarRows=settingsCatalog.sidebar
+    let sidebarGaps=sidebarRows.indices.filter{sidebarRows[$0].count<3}
+    func gapsBefore(_ index:Int)->Int {sidebarGaps.prefix(while:{$0<index}).count}
     let layout=SettingsLayout(frame,compact:compactFrames,categories:sidebarRows.count-sidebarGaps.count,breaks:sidebarGaps.count)
     guard !sideHidden("settings") else {return}
     searchBox(layout.categorySearch,"panes","Search Settings")

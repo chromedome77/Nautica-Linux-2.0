@@ -56,6 +56,8 @@
   <dict><key>key</key><string>quickText</string><key>title</key><string>Use Quick Look for plain text</string><key>value</key><false/></dict>
 </array>
 <key>services</key><array>
+  <dict><key>key</key><string>hidePartitions</string><key>title</key><string>Hide partition editor</string><key>value</key><false/></dict>
+  <dict><key>key</key><string>hideBootUSB</string><key>title</key><string>Hide USB creator</string><key>value</key><false/></dict>
   <dict><key>key</key><string>reportSeconds</string><key>title</key><string>System Report refresh</string><key>note</key><string>Seconds between requests for visible device details</string><key>value</key><integer>5</integer><key>options</key><array><integer>5</integer><integer>10</integer><integer>30</integer><integer>60</integer></array></dict>
   <dict><key>key</key><string>noReopen</string><key>title</key><string>Skip window recovery at login</string><key>note</key><string>Sets the initial choice in the logout dialog</string><key>value</key><false/></dict>
 </array>

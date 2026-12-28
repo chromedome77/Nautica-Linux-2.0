@@ -6,11 +6,32 @@
         for row in rows where row.count>=3 {
             precondition(search.matches(row[1]).first?.row==row,row[1])
         }
-        for (term,id) in [("App Permissions","appaccess"),("Internet only","appaccess"),("direct GPU","appaccess"),("network access","appaccess"),("OptiX","appaccess"),("pacman","update"),("paused updates","update"),("uninstall","apps"),("WiFi","wifi"),(" WI-FI password ","wifi"),("Date and Time","datetime"),
+        for (term,id) in [("Partitions","storage"),("partition editor","storage"),("App Permissions","appaccess"),("Internet only","appaccess"),("direct GPU","appaccess"),("network access","appaccess"),("OptiX","appaccess"),("pacman","update"),("paused updates","update"),("uninstall","apps"),("WiFi","wifi"),(" WI-FI password ","wifi"),("Date and Time","datetime"),
                           ("dark MODE","appearance"),("neutral frame","appearance"),("stroke","appearance"),("acrylic transparency","appearance"),("gradient logo","logo"),("size dock","dock"),("default browser","defaults"),
                           ("solid colors","wallpaper"),("background","wallpaper"),("system report","about"),("nextdns","vpn"),("control d","vpn"),("gmail","email"),("logo","logo"),("firewall","firewall")] {
             precondition(search.matches(term).first?.row[0]==id,term)
         }
+        for module in SettingsModule.all {
+            let partial=SettingsSearch(rows,hidden:[module.hideKey])
+            precondition(search.matches(module.title).first?.row[0]==module.pane)
+            precondition(!partial.matches(module.title).contains{$0.row[0]==module.pane})
+            precondition(partial.matches("Disk space").first?.row[0]=="storage")
+        }
+        let expanded=rows+[["newpane","Example Pane","ff0000"]]
+        let full=SettingsCatalog(expanded,removed:"",tools:[])
+        precondition(full.sidebar.last?.first=="newpane")
+        precondition(full.search.matches("Customize Settings").first?.row.first=="general")
+        let some=SettingsCatalog(expanded,removed:"network,storage,apps,newpane,general",tools:[])
+        precondition(some.hidden==["network","storage","apps","newpane"])
+        precondition(some.visible.contains{$0[0]=="general"} && !some.general.joined().contains("storage"))
+        for id in ["network","firewall","traffic","storage","apps","appaccess","games","windows","newpane"] {
+            precondition(!some.visible.contains{$0[0]==id} && !some.sidebar.contains{$0.first==id})
+        }
+        precondition(!some.search.matches("Bootable USB").contains{$0.row[0]=="storage"})
+        let keys=full.choices.flatMap{$0.1.map{$0[0]}}
+        let empty=SettingsCatalog(expanded,removed:keys.joined(separator:","),tools:[])
+        precondition(empty.general.isEmpty && empty.sidebar.map{$0[0]}==["general"])
+        precondition(SettingsCatalog(rows,removed:"newpane",tools:[]).hidden.isEmpty)
         let sidebar=SettingsNavigation.sidebar(rows).map{$0[0]}
         let nested=SettingsNavigation.general.flatMap{$0}.filter{$0 != "report"}
         precondition(nested.contains("screenshots") && Set(nested).count==nested.count)

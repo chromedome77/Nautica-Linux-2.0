@@ -121,7 +121,7 @@ func preferences(_ b:Box) {
     defer {drawResetBadge(right)}
     if drawing==page {firewallNavigation(pane);networkNavigation(pane)}
     settingsSidebar(b)
-    let label=pane=="docktheme" ? "Dock Theme":panes.first(where:{$0.first==pane})?[1] ?? "About"
+    let label=settingsTitle
     if !compactFrames {
         if dark {
             let nav=layout.navigation(0)
@@ -130,7 +130,7 @@ func preferences(_ b:Box) {
         }
         for i in 0...1 {
             let nav=layout.navigation(i)
-            let enabled=i==0 ? viewingAppPermissions || reviewingPackage || !paneHistory.isEmpty:!paneForward.isEmpty
+            let enabled=i==0 ? viewingDisk || viewingAppPermissions || reviewingPackage || !paneHistory.isEmpty:!paneForward.isEmpty
             symbol(i==0 ? "back":"forward",nav.cx,nav.cy,17,enabled ? ink:dark ? 0x686868:0xaaaaaa)
             if enabled && button(nav,{stepSettings(i)}) {gpu.rect(nav.inset(3),ink,7,0.06)}
         }
@@ -148,6 +148,7 @@ func preferences(_ b:Box) {
     if pane=="logo" {logoGallery(right);return}
     if pane=="docktheme" {dockThemePane(right);return}
     if pane=="notifications" {notificationPane(right);return}
+    if pane=="customize" {customizeSettings(right);return}
     if pane=="general" {generalPane(right);return}
     if pane=="about" {aboutPane(right);return}
     if pane=="storage" {storagePane(right);return}
@@ -162,6 +163,7 @@ func preferences(_ b:Box) {
 }
 
 func stepSettings(_ i:Int) {
+    if viewingDisk && i==0 {leaveDisk();return}
     if viewingAppPermissions {leaveAppPermissions();return}
     if reviewingPackage && i==0 {if !applicationBusy {leaveReview()};return}
     if i==1 && !paneForward.isEmpty {resetReview()}

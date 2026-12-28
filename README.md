@@ -2,7 +2,7 @@
 
 **Nautica OS is an experimental Wayland desktop for Arch Linux.** Finder, Editor, Calculator and the menu bar share a Swift renderer. A patched labwc compositor places Linux app windows among the built-in tools.
 
-[Build from source](docs/Native-install.md#source-installation) · [Find a module](docs/Modules.md) · [Keyboard and accessibility](native/README.md#keyboard-and-assistive-technology) · [Measurements](#measured-response) · [Package versions](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json)
+[Build from source](docs/Native-install.md#source-installation) · [Find a module](docs/Modules.md) · [Storage and boot USB](docs/Storage.md) · [Keyboard and accessibility](native/README.md#keyboard-and-assistive-technology) · [Measurements](#measured-response) · [Package versions](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json)
 
 [![Calculator in front of Finder’s Applications folder on the light desktop, with the Dock on the left and Earth in the background](docs/showcase/finder-calculator.png)](docs/showcase/finder-calculator.png)
 

@@ -1,0 +1,113 @@
+"""A short-lived selection on the private settings channel. No device paths from the UI."""
+from host.system import disk_edit as disks
+from host.core.text import printable
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import time
+
+ADMIN="/usr/bin/pacific-admin"
+HELPER="/usr/lib/pacific-native/disk_edit.py"
+UDISKS="/usr/bin/udisksctl"
+ERRORS=(ValueError,TypeError,KeyError,IndexError,OSError,subprocess.SubprocessError)
+
+
+def health(devices):
+    result={}
+    try:
+        import gi
+        gi.require_version("UDisks","2.0")
+        from gi.repository import UDisks
+        client=UDisks.Client.new_sync(None)
+        for name,d in devices.items():
+            block=client.get_block_for_dev(os.makedev(*map(int,d["maj:min"].split(":"))))
+            drive=block and client.get_drive_for_block(block)
+            if not drive:continue
+            obj=drive.get_object()
+            ata=obj.get_drive_ata()
+            nvme=obj.get_nvme_controller()
+            if ata and ata.props.smart_updated and ata.props.smart_enabled:
+                result[name]="Failure predicted" if ata.props.smart_failing else "No failure reported"
+            elif nvme and nvme.props.smart_updated:
+                result[name]="Critical warning" if nvme.props.smart_critical_warning else "No critical warning"
+    except Exception:
+        pass  # A missing daemon or SMART interface means unknown, never a clean bill of health.
+    return result
+
+
+def actions(d,p):
+    if disks.protection(d) not in ("",disks.BUSY):return []
+    if not p:
+        return ["eject"] if d.get("tran")=="usb" and not disks.protection(d) else []
+    if p["fstype"]:return ["unmount" if disks.mounts(p) else "mount"]
+    return []
+
+
+def change(d,action,number,value,phrase):
+    if action not in disks.EDITS:
+        p=next((p for p in disks.parts(d) if p["partn"]==number),None)
+        disks.check((p or number==0) and action in actions(d,p))
+        verb="power-off" if action=="eject" else action
+        cmd=[UDISKS,verb,"--no-user-interaction","-b","/dev/"+(p or d)["name"]]
+    else:
+        p=disks.plan(d,action,number,value)
+        target=(p or d)["name"]
+        disks.check(phrase==action.upper()+" "+target)
+        why=f"DISK WRITE • {action.upper()} /dev/{target} on /dev/{d['name']}. "
+        if action=="create":why+=f"Start at {number} MiB. "
+        if action!="delete":why+=f"New {dict(create='size',resize='size',move='start',rename='partition name',format='filesystem')[action]} {value}"+(" MiB" if action in ("create","resize","move") else "")+". "
+        why+="Data may be lost and another system may stop booting. Back up first."
+        cmd=[ADMIN,"--why",why,HELPER,d["name"],disks.identity(d),action,str(number),value]
+    result=subprocess.run(cmd,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    if result.returncode==126:return "Approval cancelled. No changes made."
+    if result.returncode==20:return "Safety check failed. Inspect the drive and its boot files before retrying."
+    if result.returncode:return "Operation failed. Changes may be partial. Inspect the disk before retrying."
+    return "Partition created. Select it to format it." if action=="create" else "Disk operation completed."
+
+
+def rows(devices,token,notice):
+    yield "status",token,notice
+    reports=health(devices)
+    for name,d in sorted(devices.items(),key=lambda item:disks.protection(item[1])!=disks.SYSTEM):
+        reason=disks.protection(d)
+        yield ("disk",name,d["model"] or "Storage device",d["size"],(d["tran"] or "disk").upper(),
+               (d["pttype"] or "Unknown").upper(),reason,reports.get(name,"Unavailable"),",".join(actions(d,None)))
+        for p in disks.parts(d):
+            title=disks.role(p) or p["partlabel"] or p["label"] or ("Pacific HD" if "/" in disks.mounts(p) else "Partition "+str(p.get("partn") or ""))
+            yield ("part",p["name"],p.get("partn") or 0,title,p["size"],(p.get("start") or 0)*512,p["fstype"] or "",
+                   "Mounted" if disks.mounts(p) else "",",".join(actions(d,p)))
+        if not reason:
+            for start,size in disks.gaps(d):
+                yield "free","",start,"Unallocated",size*disks.MIB,start*disks.MIB,"","",""
+
+
+class Controller:
+    def __init__(self):
+        self.token=""
+        self.devices={}
+        self.until=0
+        self.testing=os.getenv("PACIFIC_TEST")=="1"
+
+    def handle(self,packet,stopped=lambda:False):
+        notice=""
+        if packet!=b"scan":
+            token,self.token=self.token,""
+            try:
+                supplied,name,action,index,value,phrase=packet.decode("ascii").split("\t")
+                disks.check(token and supplied==token and time.monotonic()<self.until)
+                d=self.devices[name]
+                disks.check(disks.identity(d)==disks.identity(disks.scan()[name]))
+                disks.check(not self.testing and not stopped())
+                notice=change(d,action,int(index),value,phrase)
+            except ERRORS:
+                notice="Request blocked. Check the disk, selection and permissions."
+        try:
+            self.devices=disks.scan()
+            self.token=secrets.token_hex(16)
+            self.until=time.monotonic()+300
+            return "".join("\t".join(printable(v,120) for v in row)+"\n" for row in rows(self.devices,self.token,notice))
+        except ERRORS:
+            self.token=""
+            self.devices={}
+            return "status\t\t"+(notice+" Disk scan unavailable.").strip()+"\n"

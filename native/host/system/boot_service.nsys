@@ -1,0 +1,247 @@
+"""Unprivileged image discovery, inspection and review. Only an unlinked snapshot reaches the writer."""
+from host.core.text import printable
+from host.system import disk_edit as disks, boot_media as usb
+import hashlib
+import lzma
+from compression import zstd
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import stat
+import struct
+import subprocess
+import tempfile
+import time
+import zlib
+
+ADMIN="/usr/bin/pacific-admin"
+WRITER="/usr/lib/pacific-native/boot_media.py"
+SETUP="7ab9ac9a9e682e89069b58481ce8698560ef0880edb3b0a94b4a05301d540dc7"
+IMAGE=re.compile(r".+\.(img|iso|raw|dd|bin)(?:\.(xz|gz|bz2|zst))?$",re.I)
+LOCATIONS=("Projects/NauticaOS/Installers/USB","Downloads","Desktop","Documents","ISO")
+EFI=bytes.fromhex("28732ac11ff8d211ba4b00a0c93ec93b")
+
+
+class Invalid(ValueError):pass
+
+
+def inspect(stream,size):
+    stream.seek(0)
+    data=stream.read(1024*1024)
+    if size<1048576 or size%512 or len(data)<1048576:
+        raise Invalid("Incomplete image. Choose a whole disk image, not an archive or partition.")
+    iso=data[32769:32774]==b"CD001"
+    signed=data[510:512]==b"\x55\xaa"
+    legacy=False
+    if signed:
+        entries=[data[i:i+16] for i in range(446,510,16)]
+        for item in entries:
+            start,count=struct.unpack_from("<II",item,8)
+            if item[4]!=238 and (item[0]==128 or iso and item[4]==239) and count and (start+count)*512<=size and any(data[:440]):
+                legacy=True
+    if data[512:520]==b"EFI PART":
+        header=bytearray(data[512:1024])
+        length,crc=struct.unpack_from("<II",header,12)
+        header[16:20]=bytes(4)
+        offset,count,entry,checksum=struct.unpack_from("<QIII",header,72)
+        end=offset*512+count*entry
+        if not (signed and 92<=length<=512 and zlib.crc32(header[:length])==crc and 1<=count<=4096 and
+                128<=entry<=1024 and 2<=offset and end<=len(data) and struct.unpack_from("<Q",header,32)[0]<size//512):
+            raise Invalid("Invalid GPT header or truncated disk image.")
+        entries=data[offset*512:end]
+        if zlib.crc32(entries)!=checksum:raise Invalid("Invalid GPT partition table checksum.")
+        efi=False
+        for i in range(0,len(entries),entry):
+            if any(entries[i:i+16]):
+                start,last=struct.unpack_from("<QQ",entries,i+32)
+                if not 0<start<=last<size//512:raise Invalid("Partition extends beyond the image.")
+                if entries[i:i+16]==EFI:efi=True
+        if efi:return "UEFI hybrid ISO" if iso else "UEFI disk image"
+    if legacy:return "Hybrid ISO" if iso else "BIOS disk image"
+    if iso or b"NSR0" in data[32768:65536]:
+        raise Invalid("Optical ISO only. Use a hybrid image or the publisher’s USB creation tool.")
+    raise Invalid("No supported USB boot layout. Choose a bootable raw image or hybrid ISO.")
+
+
+def candidates(home):
+    for folder in LOCATIONS:
+        root=home/folder
+        if root.is_symlink() or not root.is_dir():continue
+        try:
+            if not root.resolve().is_relative_to(home):continue
+            with os.scandir(root) as items:
+                for item in items:
+                    if IMAGE.fullmatch(item.name) and item.is_file(follow_symlinks=False):
+                        yield Path(item.path),item.stat(follow_symlinks=False).st_size
+        except OSError:continue
+
+
+def checksum(path):
+    side=path.with_name(path.name+".sha256")
+    if not os.path.lexists(side):return ""
+    if side.is_symlink() or not side.is_file():raise Invalid("Invalid checksum file.")
+    with side.open("rb") as f:line=f.read(1025)
+    if len(line)>1024 or not re.fullmatch(rb"[a-fA-F0-9]{64}(?:[ \t]+\*?[^\n]+)?\s*",line):
+        raise Invalid("Expected a single SHA-256 value in the adjacent .sha256 file.")
+    return line[:64].decode().lower()
+
+
+def stage(path,dest,progress,stopped):
+    compression=IMAGE.fullmatch(path.name)[2]
+    expected=checksum(path)
+    digest=hashlib.sha256()
+    size=0
+    with open(path,"rb",opener=lambda path,flags:os.open(path,flags|os.O_NOFOLLOW|os.O_NONBLOCK)) as source:
+        before=os.fstat(source.fileno())
+        if not stat.S_ISREG(before.st_mode) or not 0<before.st_size<=usb.LIMIT:raise Invalid("Choose a regular image up to 64 GiB.")
+        reader=source
+        if compression:
+            import bz2,gzip
+            reader={"gz":gzip,"bz2":bz2,"xz":lzma,"zst":zstd}[compression.lower()].open(source,"rb")
+        room=min(usb.LIMIT,shutil.disk_usage(Path.home()).free-(2<<30))
+        while block:=reader.read(usb.CHUNK):
+            if stopped():raise Invalid("Inspection cancelled.")
+            size+=len(block)
+            if size>room:raise Invalid("Insufficient staging space or image exceeds 64 GiB.")
+            dest.write(block)
+            digest.update(block)
+            progress("Inspecting image",min(99,source.tell()*100//before.st_size))
+        if compression and expected and expected!=digest.hexdigest():
+            source.seek(0)
+            if hashlib.file_digest(source,"sha256").hexdigest()!=expected:
+                raise Invalid("Compressed image checksum mismatch.")
+            expected=digest.hexdigest()
+        after=os.fstat(source.fileno())
+        if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):raise Invalid("Image changed. Inspect it again.")
+    sha=digest.hexdigest()
+    if expected and expected!=sha:raise Invalid("SHA-256 mismatch. Nothing was written.")
+    if path.name.startswith("Pacific-Arch-x86_64-Setup-1.3.0-") and sha!=SETUP:raise Invalid("Nautica Setup checksum mismatch.")
+    kind=inspect(dest,size)
+    if sha==SETUP:return size,sha,"Nautica Setup 1.3.0 · UEFI","Release verified"
+    return size,sha,kind,"Sidecar matches" if expected else "Compare with publisher"
+
+
+def line(*fields):
+    return "\t".join(printable(v,180) for v in fields)+"\n"
+
+
+def unmountable(d,size):
+    # Only an ordinary removable volume mounted as user media. Never unmount
+    # a system path or one volume of a multi-partition stick.
+    parts=disks.parts(d)
+    if len(parts)!=1:return None
+    p=parts[0]
+    paths=disks.mounts(p)
+    if len(paths)!=1 or not paths[0].startswith(("/run/media/","/media/")):return None
+    idle=dict(d,children=[dict(p,mountpoints=[])])
+    if not usb.refusal(idle,size):return p["name"]
+
+
+class Controller:
+    def __init__(self):
+        self.images={}
+        self.targets={}
+        self.token=""
+        self.snapshot=None
+        self.deadline=0
+        self.directory=None
+        self.last=None
+
+    def open(self,folder):self.directory=folder
+
+    def close(self):
+        if self.snapshot:self.snapshot.close()
+        self.snapshot=None
+        self.targets={}
+        self.token=""
+        self.deadline=0
+
+    def timeout(self):
+        return max(0,self.deadline-time.monotonic()) if self.deadline else None
+
+    def progress(self,label,n):
+        if self.directory and (label,n)!=self.last:
+            try:
+                (self.directory/"progress").write_text(line("progress",label,n))
+                os.replace(self.directory/"progress",self.directory/"status")
+            except OSError:pass
+            self.last=label,n
+
+    def list(self,note=""):
+        self.close()
+        self.images={}
+        rows=line("list",note)
+        for path,size in candidates(Path.home()):
+            key=secrets.token_hex(8)
+            self.images[key]=path
+            rows+=line("image",key,path.name,size,path.parent.name)
+            if len(self.images)>=128:break
+        return rows
+
+    def targets_page(self):
+        size,digest,kind,trust=self.details
+        self.token=secrets.token_hex(16)
+        self.targets={name:d for name,d in disks.scan().items() if d.get("tran")=="usb"}
+        self.deadline=time.monotonic()+600
+        rows=line("ready",self.token,self.title,size,digest,kind,trust)
+        for name,d in self.targets.items():
+            rows+=line("usb",name,d.get("model") or "USB stick",d["size"],usb.refusal(d,size),int(bool(unmountable(d,size))))
+        return rows
+
+    def write(self,token,name,phrase,stopped):
+        d=self.targets[name]
+        size,digest,kind,trust=self.details
+        disks.check(token and self.token==token and time.monotonic()<self.deadline and not usb.refusal(d,size))
+        disks.check(phrase=="ERASE "+name and disks.identity(d)==disks.identity(disks.scan()[name]))
+        disks.check(os.getenv("PACIFIC_TEST")!="1" and not stopped())
+        self.token=""
+        why=f"ERASE THE ENTIRE USB /dev/{name} ({d['size']//1000000} MB). Write {kind} ({size//1000000} MB). All partitions and data on the stick will be lost."
+        with subprocess.Popen([ADMIN,"--why",why,WRITER,name,disks.identity(d),str(os.getpid()),str(self.snapshot.fileno()),str(size),digest],
+                              stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL) as proc:
+            for message in proc.stdout:
+                match=re.fullmatch(rb"(Writing USB|Reading back USB|Verifying image)\t(\d{1,3})\n",message)
+                if match:self.progress(match[1].decode(),int(match[2]))
+        if proc.returncode==0:return line("done",name,kind,digest)
+        if proc.returncode==126:return self.list("Approval cancelled. Nothing written.")
+        if proc.returncode==20:return self.list("USB safety check failed. Inspect the stick before trying again.")
+        return self.list("USB write or verification failed. Do not boot from this stick.")
+
+    def handle(self,packet,stopped=lambda:False):
+        try:
+            self.last=None
+            if packet==b"timeout":return self.list("Review expired. Inspect the image again.")
+            if packet==b"close":self.close();return line("closed")
+            if packet==b"list":return self.list()
+            if packet==b"targets" and self.snapshot:return self.targets_page()
+            fields=packet.decode("ascii").split("\t")
+            if fields[0]=="inspect" and len(fields)==2:
+                self.close()
+                path=self.images[fields[1]]
+                self.title=path.name
+                cache=Path.home()/".cache"
+                cache.mkdir(mode=0o700,exist_ok=True)
+                with tempfile.TemporaryFile(dir=cache) as dest:
+                    self.details=stage(path,dest,self.progress,stopped)
+                    self.snapshot=open(f"/proc/self/fd/{dest.fileno()}","rb",buffering=0)
+                return self.targets_page()
+            if fields[0]=="unmount" and len(fields)==3 and self.snapshot:
+                _,token,name=fields
+                d=self.targets[name]
+                part=unmountable(d,self.details[0])
+                disks.check(part and token==self.token and time.monotonic()<self.deadline)
+                disks.check(disks.identity(d)==disks.identity(disks.scan()[name]))
+                disks.check(os.getenv("PACIFIC_TEST")!="1" and not stopped())
+                self.token=""
+                result=subprocess.run(["/usr/bin/udisksctl","unmount","--no-user-interaction","-b","/dev/"+part],
+                                      stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                if result.returncode:return self.list("Unmount failed. Close files on the stick, then inspect the image again.")
+                return self.targets_page()
+            if fields[0]=="write" and len(fields)==4 and self.snapshot:
+                try:return self.write(*fields[1:],stopped)
+                finally:self.close()
+        except Invalid as e:return self.list(str(e))
+        except (KeyError,ValueError,EOFError,OSError,subprocess.SubprocessError,zlib.error,lzma.LZMAError,zstd.ZstdError):
+            return self.list("Check image integrity, disk selection and available space.")
+        return self.list("Request blocked. Inspect the image again.")
