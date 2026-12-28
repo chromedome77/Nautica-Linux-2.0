@@ -1,0 +1,44 @@
+#!/bin/bash
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+set -eo pipefail
+umask 077
+here=$(cd "$(dirname "$0")" && pwd)
+edk=$(realpath "${1:?dedicated edk2 tree}")
+trial=$(realpath "${2:?workstation trial}")
+out=$(realpath -m "${3:?new output directory}")
+mkdir -m 700 "$out"
+cd "$edk"
+unset WORKSPACE EDK_TOOLS_PATH CONF_PATH
+export PYTHONDONTWRITEBYTECODE=1
+python3 -IB "$here/prepare.py"
+make -C BaseTools -j12
+set --
+source edksetup.sh
+build -a X64 -t GCC -b RELEASE -p OvmfPkg/OvmfPkgX64.dsc -n 12 -D FD_SIZE_4MB -D SECURE_BOOT_ENABLE=TRUE -D SMM_REQUIRE=TRUE -D TPM2_ENABLE=TRUE -D TPM1_ENABLE=FALSE -D NETWORK_ISCSI_ENABLE=FALSE -D FIRMWARE_VER=1.0.0
+b=Build/OvmfX64/RELEASE_GCC
+cp "$b/FV/OVMF_CODE.fd" "$out/OVMF_CODE.4m.fd"
+cp "$b/FV/OVMF_VARS.fd" "$out/OVMF_VARS.4m.fd"
+cp "$b/FV/OVMF.fd" "$out/Nautica.rom"
+cp "$b/X64/UiApp.efi" "$out/NauticaSetup.efi"
+test "$(stat -c%s "$out/Nautica.rom")" = 4194304
+cat "$out/OVMF_VARS.4m.fd" "$out/OVMF_CODE.4m.fd" | cmp - "$out/Nautica.rom"
+cp "$here"/{Start,firmware.py,README.md} "$out/"
+lic="$out/Licenses"
+mkdir "$lic"
+cp License.txt "$lic/EDK-II.txt"
+cp License-History.txt "$lic/EDK-II-history.txt"
+cp CryptoPkg/Library/OpensslLib/openssl/LICENSE.txt "$lic/OpenSSL.txt"
+cp CryptoPkg/Library/MbedTlsLib/mbedtls/LICENSE "$lic/MbedTLS.txt"
+cp MdeModulePkg/Library/BrotliCustomDecompressLib/brotli/LICENSE "$lic/Brotli.txt"
+cp MdePkg/Library/BaseFdtLib/libfdt/BSD-2-Clause "$lic/libfdt.txt"
+cp MdeModulePkg/Universal/RegularExpressionDxe/oniguruma/COPYING "$lic/Oniguruma.txt"
+cp MdePkg/Library/MipiSysTLib/mipisyst/LICENSE "$lic/MipiSysT.txt"
+cp SecurityPkg/DeviceSecurity/SpdmLib/libspdm/LICENSE.md "$lic/SPDM.md"
+cp TcgTpmPkg/Library/TpmLib/TPM/LICENSE "$lic/TPM.txt"
+cp /usr/share/licenses/inter-font/LICENSE.txt "$lic/Inter.txt"
+cp /usr/share/doc/systemd/LICENSES/LGPL-2.0-or-later.txt /usr/share/licenses/spdx/GPL-2.0-only.txt "$lic/"
+python3 -IB "$here/media.py" "$trial" "$out"
+cd "$out"
+chmod 400 *.fd *.rom *.efi
+sha256sum *.fd *.rom *.efi *.img Start firmware.py README.md Licenses/* > SHA256SUMS
+sha256sum -c SHA256SUMS

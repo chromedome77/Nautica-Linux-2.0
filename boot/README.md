@@ -2,6 +2,8 @@
 
 The separate [workstation trial](hardware/README.md) builds a RAM-only UEFI image with hardware drivers. Its userspace cannot run the VM repair path.
 
+The [Nautica UEFI preview](firmware/README.md) adds virtual firmware setup, writable per-machine settings and separate read-only EFI disks for both workstation kernels.
+
 This is an x86-64 QEMU/KVM development guest. Keep the complete build directory private. It includes a fresh login code, a writable test disk, a local model and private desktop binaries. No host filesystem, clipboard or firmware is shared with the guest.
 
 ## Try it
