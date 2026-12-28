@@ -4,7 +4,8 @@ import Glibc
 
 private var playlist=[String](),song="",playback="stopped",levels=[Int]()
 private var durationMS=0,positionMS=0,videoFrame=0,loadedFrame=0,loudness=80
-private var showList=true,shuffle=false,loopMode=0,visual=0,mutedPlayer=false
+private var presentation=PlayerTransition()
+private var shuffle=false,loopMode=0,visual=0,mutedPlayer=false
 private var seekTo:Int?,seekAfter=0.0
 private let displays=["Levels","Wave","Off"]
 private var playing:Bool {playback=="playing" || playback=="paused"}
@@ -32,6 +33,7 @@ func playInPlayer(_ key:String) {
     if let i=playlist.firstIndex(of:key) {play(i)} else {complain("Player couldn’t read this item.")}
 }
 func stopPlayer() {
+    presentation.video=false;playback="stopped"
     control("stop");song="";seekTo=nil;durationMS=0;positionMS=0;videoFrame=0;loadedFrame=0;levels=[];gpu.dropVideo()
 }
 private func advanceTrack(_ delta:Int,automatic:Bool=false) {
@@ -64,13 +66,20 @@ func receivePlayer() {
     playback=row.first ?? "failed"
     if playing && row.count>=4 {
         positionMS=Int(row[1]) ?? 0;durationMS=Int(row[2]) ?? 0;videoFrame=Int(row[3]) ?? 0
+        // A seek and a paused first frame can both publish a zero frame number.
+        if row.last=="video" || videoFrame>0 {presentation.video=true}
+        else if row.last=="audio" || row.count>4 {presentation.video=false}
         levels=row.dropFirst(4).compactMap{Int($0)}
         return
     }
     gpu.dropVideo();videoFrame=0;loadedFrame=0;levels=[]
-    if playback=="ended",(stack+stashed).contains("player") {advanceTrack(1,automatic:true)}
+    if playback=="ended",(stack+stashed).contains("player") {
+        advanceTrack(1,automatic:true)
+        if playback=="waiting" {return}
+    }
     else if playback=="imported",row.count==2 {refreshPlayer();song=row[1];positionMS=0;durationMS=0}
     else if playback=="missingDownloader" {complain("Import requires the optional Arch package yt-dlp. Open the link in your browser to watch online.")}
+    presentation.video=false
 }
 private func mediaTime(_ ms:Int)->String {
     let t=ms/1000
@@ -95,7 +104,7 @@ private func playerOptions(_ r:Box) {
         MenuItem("Refresh Library"){refreshPlayer()},.divider,
         MenuItem("Shuffle",checked:shuffle){shuffle.toggle()},
         MenuItem("Repeat",children:["Off","All","One"].enumerated().map{i,title in MenuItem(title,checked:loopMode==i){loopMode=i}}),
-        MenuItem("Visualizer",children:displays.enumerated().map{i,title in MenuItem(title,checked:visual==i){visual=i}})])
+        MenuItem("Visualizer",enabled:!presentation.video,children:displays.enumerated().map{i,title in MenuItem(title,checked:visual==i){visual=i}})])
 }
 func playerHeader()->WindowHeader {
     WindowHeader(title:song.isEmpty ? "Player":shortTrack(song),tools:[
@@ -103,33 +112,6 @@ func playerHeader()->WindowHeader {
         TitleTool(playback=="playing" ? "pk-pause":"pk-play","Play or pause",enabled:!playlist.isEmpty){_ in togglePlay()},
         TitleTool("pk-next","Next",enabled:!playlist.isEmpty){_ in advanceTrack(1)},
         TitleTool("pk-ellipsis","More"){playerOptions($0)}])
-}
-private func playerViewport(_ r:Box) {
-    gpu.rect(r,0x101422,9)
-    if videoFrame>0 {
-        if videoFrame != loadedFrame,let data=try? Data(contentsOf:URL(filePath:"/run/player/video"+String(videoFrame%3))),data.count==960*540*3 {
-            data.withUnsafeBytes{buffer in if let address=buffer.baseAddress {gpu.video(address)}}
-            loadedFrame=videoFrame
-        }
-        let w=min(r.w,r.h*16/9),h=w*9/16
-        gpu.movie(Box(r.cx-w/2,r.cy-h/2,w,h))
-        return
-    }
-    let title=song.isEmpty ? "Player":shortTrack(song)
-    let detail=["waiting":"Opening…","playing":"Playing","paused":"Paused","ended":"Finished","imported":"Imported",
-                "importing":"Importing…","failed":"Can’t play or import this item.","error":"Player is unavailable."][playback] ?? "Add files to Music or Videos"
-    if levels.isEmpty || visual==2 {gpu.icon("player",r.cx,r.cy-32,54)}
-    else {
-        let w=max(2,(r.w-50)/levels.count)
-        for (i,level) in levels.enumerated(){
-            let x=r.cx-levels.count*w/2+i*w
-            let h=max(3,min(100,level*3)*(r.h-106)/100)
-            let y=visual==1 ? r.cy-25-h/2:r.cy+r.h/4-24-h/2
-            gpu.rect(Box(x,y,max(2,w-3),visual==1 ? h:max(3,h/2)),i%2==0 ? 0x62cfed:0x769cff,3)
-        }
-    }
-    gpu.text(gpu.fitted(title,r.w-28,16),r.cx,r.bottom-52,16,0xffffff,true,center:true)
-    gpu.text(gpu.fitted(detail,r.w-28,13),r.cx,r.bottom-27,13,0xb2c9db,center:true)
 }
 private var movingTrack:String?
 private func playerList(_ b:Box) {
@@ -163,42 +145,127 @@ private func playerList(_ b:Box) {
     if playlist.isEmpty {gpu.text("No media yet",b.cx,b.cy,13,muted,center:true)}
     scrollIndicator(b,start,maxScroll,inside:true){scroll=$0}
 }
-func playerWindow(_ b:Box) {
-    gpu.text("Player",b.cx,b.y+24,15,ink,true,center:true)
-    let inner=b.child(13,53,b.w-26,b.h-66),controls=inner.bottom-64
-    let side=showList && inner.w>=640 ? min(274,inner.w/3):0
-    let view=inner.child(0,0,inner.w-side-(side>0 ? 10:0),inner.h-117)
-    playerViewport(view)
-    if side>0 {playerList(Box(inner.right-side,inner.y,side,view.h))}
-    let more=Box(inner.right-94,controls-41,94,26)
-    smallButton(more,"Add / More"){playerOptions(more)}
-    if inner.w>=640 {smallButton(Box(more.x-103,more.y,96,26),showList ? "Hide List":"Show List"){showList.toggle()}}
-    else {smallButton(Box(more.x-103,more.y,96,26),"Playlist"){titlePopup(more,playlist.indices.map{i in MenuItem(shortTrack(playlist[i]),checked:playlist[i]==song){play(i)}})}}
-    smallButton(Box(inner.x,more.y,77,26),shuffle ? "Shuffle ✓":"Shuffle"){shuffle.toggle()}
-    smallButton(Box(inner.x+84,more.y,95,26),["Repeat Off","Repeat All","Repeat One"][loopMode]){loopMode=(loopMode+1)%3}
-    smallButton(Box(inner.x+186,more.y,95,26),displays[visual]){visual=(visual+1)%3}
-    if let target=seekTo,frame_time()>=seekAfter {seekTo=nil;loadedFrame=0;control("seek\t"+String(target))}
-    let pos=seekTo ?? positionMS
-    let bar=Box(inner.x+59,controls+2,inner.w-118,4)
-    gpu.text(mediaTime(pos),inner.x+4,bar.cy,12,muted)
-    trailing(mediaTime(durationMS),inner.right-4,bar.cy,55,12)
-    func track(_ b:Box,_ value:Int,_ limit:Int) {
-        let amount=max(0,min(b.w,b.w*value/max(1,limit)))
-        gpu.rect(b,muted,2,0.33);gpu.rect(b.child(0,0,amount,4),tint,2)
-        gpu.rect(Box(b.x+amount-5,b.cy-5,10,10),tint,5)
+
+private func playerViewport(_ layout:PlayerLayout) {
+    let r=layout.stage
+    let movie=Float(layout.video),audio=1-movie
+    gpu.rect(r,0x07080b,11)
+    if audio>0 {
+        gpu.gradient(r,11,Color(0x214369),Color(0x262651),Color(0x131a30))
+        gpu.rect(r,0x07080b,11,movie)
+        let title=song.isEmpty ? "Player":shortTrack(song)
+        let detail=["waiting":"Opening…","playing":"Playing","paused":"Paused","ended":"Finished","imported":"Imported",
+                    "importing":"Importing…","failed":"Can’t play or import this item.","error":"Player is unavailable."][playback] ?? "Add files to Music or Videos"
+        let baseline=r.bottom-133,space=baseline-r.y-71
+        let center=r.y+space/2+16
+        if levels.isEmpty || visual==2 {
+            gpu.icon("player",r.cx,center,min(74,space),0xffffff,audio)
+        } else {
+            let w=max(3,min(13,(r.w-68)/levels.count)),height=max(24,min(space-6,184))
+            for (i,level) in levels.enumerated() {
+                let x=r.cx-levels.count*w/2+i*w
+                let h=max(4,Int(Double(height)*sqrt(Double(min(100,max(0,level)))/100)*Double(audio)))
+                let y=visual==1 ? center-h/2:center+height/2-h
+                let color=blend(0x62e5fa,0xad91ff,Double(i)/Double(levels.count))
+                gpu.rect(Box(x,y,w-3,h),color,min(4,h/2),audio)
+            }
+        }
+        gpu.text(gpu.fitted(title,r.w-36,20,face:.semibold),r.cx,baseline-27,20,0xffffff,true,center:true,alpha:audio)
+        gpu.text(gpu.fitted(detail,r.w-32,13),r.cx,baseline,13,0xbacde7,center:true,alpha:audio)
     }
-    track(bar,pos,durationMS)
-    slider(Box(bar.x,bar.y-8,bar.w,20)){seek($0*durationMS/bar.w)}
-    let y=controls+26
-    smallButton(Box(inner.x,y,60,30),"Stop",enabled:!song.isEmpty || playback=="importing"){stopPlayer()}
-    let x=inner.cx-157,enabled = !playlist.isEmpty && playback != "importing"
-    smallButton(Box(x,y,80,30),"Previous",enabled:enabled){advanceTrack(-1)}
-    smallButton(Box(x+87,y,96,30),playback=="playing" ? "Pause":"Play",enabled:enabled,primary:true){togglePlay()}
-    smallButton(Box(x+190,y,72,30),"Next",enabled:enabled){advanceTrack(1)}
-    let vol=Box(inner.right-79,y+13,76,4)
-    smallButton(Box(vol.x-77,y,66,30),mutedPlayer ? "Unmute":"Mute"){
+    guard movie>0 && presentation.video else {return}
+    if videoFrame>0,videoFrame != loadedFrame,let data=try? Data(contentsOf:URL(filePath:"/run/player/video"+String(videoFrame%3))),data.count==960*540*3 {
+        data.withUnsafeBytes{buffer in if let address=buffer.baseAddress {gpu.video(address)}}
+        loadedFrame=videoFrame
+    }
+    let w=min(r.w,r.h*16/9),h=w*9/16
+    if loadedFrame>0 {
+        let screen=Box(r.cx-w/2,r.cy-h/2,w,h)
+        gpu.movie(screen,alpha:movie)
+    } else {
+        gpu.text(playback=="paused" ? "Paused":"Opening…",r.cx,r.cy,13,0xffffff,center:true,alpha:movie)
+    }
+}
+
+private func playerTrack(_ bar:Box,_ value:Int,_ limit:Int,_ color:Int,_ enabled:Bool,_ change:@escaping (Int)->Void) {
+    let amount=max(0,min(bar.w,bar.w*value/max(1,limit)))
+    gpu.rect(bar,color,2,0.24);gpu.rect(bar.child(0,0,amount,4),color,2)
+    if enabled {
+        gpu.rect(Box(bar.x+amount-5,bar.cy-5,10,10),color,5)
+        slider(bar.child(0,-8,bar.w,20)){change($0*limit/bar.w)}
+    }
+}
+
+private func playerButton(_ r:Box,_ icon:String,_ size:Int,_ color:Int,enabled:Bool=true,active:Bool=false,_ run:@escaping ()->Void) {
+    let over=enabled && button(r,run)
+    if over || active {gpu.rect(r,active ? tint:color,7,active ? 0.17:0.09)}
+    gpu.icon("pk-"+icon,r.cx,r.cy,size,active ? tint:color,enabled ? 1:0.4)
+}
+
+private func transport(_ body:Box,_ layout:PlayerLayout) {
+    if let target=seekTo,frame_time()>=seekAfter {seekTo=nil;loadedFrame=0;control("seek\t"+String(target))}
+    let pos=seekTo ?? positionMS,bar=layout.seek
+    let stage=bar.cy<layout.stage.bottom,fg=layout.play.cy<layout.stage.bottom ? 0xffffff:ink
+    let clock=stage ? 0xc2d3ed:muted
+    gpu.text(mediaTime(pos),bar.x-49,bar.cy,12,clock)
+    trailing(mediaTime(durationMS),bar.right+49,bar.cy,46,12,clock)
+    playerTrack(bar,pos,durationMS,stage ? 0x79caff:tint,playing && durationMS>0,seek)
+
+    let playBox=layout.play,enabled = !playlist.isEmpty && playback != "importing"
+    let over=enabled && button(playBox,togglePlay)
+    let blue=colors.accent("blue")
+    gpu.rect(playBox,blue,playBox.w/2,enabled ? 1:0.44)
+    if over {gpu.rect(playBox,0xffffff,playBox.w/2,0.12)}
+    let paused=playback != "playing"
+    symbol(paused ? "play-solid":"pause",playBox.cx+(paused ? 1:0),playBox.cy,playBox.w/2,0xffffff)
+    let prev=Box(playBox.cx-layout.spacing-18,playBox.cy-17,36,34)
+    playerButton(prev,"previous",23,fg,enabled:enabled){advanceTrack(-1)}
+    playerButton(prev.offset(2*layout.spacing,0),"next",23,fg,enabled:enabled){advanceTrack(1)}
+    if layout.video>0.77 {
+        for delta in [-1,1] {
+            let hit=Box(playBox.cx+delta*103-24,playBox.cy-15,48,30)
+            let hover=playing && durationMS>0 && button(hit){seek((seekTo ?? positionMS)+delta*10000)}
+            if hover {gpu.rect(hit,ink,6,0.08)}
+            gpu.text(delta<0 ? "−10s":"+10s",hit.cx,hit.cy,12,ink,center:true,face:.medium)
+        }
+    }
+    let y=body.bottom-24
+    let stop=Box(body.x,y-16,32,32),canStop = !song.isEmpty || playback=="importing"
+    if canStop && button(stop,stopPlayer) {gpu.rect(stop,ink,7,0.08)}
+    gpu.rect(stop.inset(10),ink,2,canStop ? 1:0.4)
+    playerButton(Box(body.x+38,y-16,32,32),mutedPlayer || loudness==0 ? "speaker-off":"speaker-3",19,ink){
         mutedPlayer.toggle();control("volume\t"+String(mutedPlayer ? 0:loudness))
     }
-    track(vol,mutedPlayer ? 0:loudness,100)
-    slider(Box(vol.x,y,vol.w,30)){loudness=$0*100/vol.w;mutedPlayer=false;control("volume\t"+String(loudness))}
+    playerTrack(Box(body.x+79,y-2,72,4),mutedPlayer ? 0:loudness,100,tint,true){
+        loudness=$0;mutedPlayer=false;control("volume\t"+String(loudness))
+    }
+    if layout.video<0.23 {
+        let options=Box(body.cx-128,y-14,78,28)
+        smallButton(options,shuffle ? "Shuffle ✓":"Shuffle"){shuffle.toggle()}
+        smallButton(options.offset(84,0).child(0,0,94,28),["Repeat Off","Repeat All","Repeat One"][loopMode]){loopMode=(loopMode+1)%3}
+        smallButton(options.offset(184,0),displays[visual]){visual=(visual+1)%3}
+    } else if layout.video>0.77 {
+        playerButton(Box(body.right-116,y-16,34,32),"fine-look-full",19,ink,active:isFull("player")){toggleFull("player")}
+    }
+    let more=Box(body.right-34,y-16,34,32),queue=more.offset(-40,0)
+    playerButton(queue,"list",19,ink,active:layout.list.w>0 && presentation.list){
+        if layout.list.w>0 {presentation.list.toggle()}
+        else {titlePopup(queue,playlist.isEmpty ? [MenuItem("No media yet",enabled:false){}]:playlist.indices.map{i in
+            MenuItem(shortTrack(playlist[i]),checked:playlist[i]==song){play(i)}
+        })}
+    }
+    playerButton(more,"ellipsis",20,ink){playerOptions(more)}
+}
+
+func playerWindow(_ b:Box) {
+    let title=presentation.video && !song.isEmpty ? shortTrack(song):"Player"
+    gpu.text(gpu.fitted(title,b.w-168,15,face:.semibold),b.cx,b.y+24,15,ink,true,center:true)
+    let body=b.child(13,53,b.w-26,b.h-66),now=frame_time()
+    let (layout,moving)=presentation.layout(body,at:now,still:on("reduceMotion") || on("lowPower"))
+    if moving {pulse_at(now+0.016)}
+    playerViewport(layout)
+    if layout.list.w>0 && layout.list.x<body.right {
+        gpu.clipped(body){playerList(layout.list)}
+    }
+    transport(body,layout)
 }

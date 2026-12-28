@@ -251,16 +251,16 @@ func drawOverlay() {
     case "Edit" where (isFinder(page) || page.isEmpty) && !searchTyping:drawMenu(current,finderEditMenu()+[clipboardItem,.divider,symbolsItem]);return
     case "Edit","contextEdit":
         if isEditor(page),let web=editor.webView {
-            drawMenu(current,commandMenu("Edit",["Undo","Redo","-"])+web.items)
+            drawMenu(current,commandMenu("Edit",["Undo","Redo","-"])+web.items+commandMenu("Edit",["-","Find in Code…"]))
             return
         }
-        rows=editRows
+        rows=isEditor(page) ? editRows+["Find and Replace…","Find Next","Find Previous"]:editRows
     case "View" where frontID=="files":
         var view=commandMenu("View",["as Icons","as List","as Columns","as Gallery","-"])+finderBars.map(\.item)
         view+=commandMenu("View",["-","Show View Options","Customize Toolbar…","-","Light","Dark","-","Show Desktop"])
         if isFinder(page) {view += [.divider,fullScreenItem()]}
         drawMenu(current,view);return
-    case "View": rows=isEditor(page) ? ["Larger","Smaller","Actual Size"]:["Light","Dark","-","Show Desktop"]
+    case "View": rows=isEditor(page) ? [editor.drawer.visible ? "Hide Drafts":"Show Drafts","-","Larger","Smaller","Actual Size"]:["Light","Dark","-","Show Desktop"]
     case "Go":drawMenu(current,finderGo.map(\.item));return
     case "Window": rows=["Minimize","Zoom","Show All Windows","-","Bring All to Front"]+(menuWindows().isEmpty ? []:["-"])+menuWindows().map(windowTitle)
     case "Format":drawMenu(current,editor.formatItems(),minimum:190);return

@@ -30,7 +30,7 @@ extension Editor {
         }
         viewSizes[mode]=size;size=viewSizes[next] ?? 13
         mode=next
-        revision = -1;checkedRevision = -1;reveal=true;find=false;offset=0
+        revision = -1;checkedRevision = -1;reveal=true;findBar?.dismiss();offset=0
     }
     func format(_ mask:UInt8) {
         if let webView {webView.format(mask);return}

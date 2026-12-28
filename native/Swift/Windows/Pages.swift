@@ -67,10 +67,8 @@ func closePage(_ id:String,_ minimize:Bool=false) {
     if !minimize && id=="imagecapture" && !closeCamera() {return}
     if !minimize && id=="preview" {closePreview()}
     if !minimize && isTerminal(id) && !closeTerminal(id,{closePage(id)}) {return}
-    if !minimize && editors[id]?.modified==true {
-        openPage(id)
-        whenSaved(id) {closePage(id)}
-        return
+    if !minimize,let document=editors[id],!document.draft.save(document,closing:true) {
+        openPage(id);return
     }
     if !minimize && id=="recorder" {closeRecorder()}
     if !minimize && id=="player" {stopPlayer()}

@@ -34,7 +34,7 @@ private func beginLeaving(_ reopen:Bool) {
     again=reopen ? apps:[]
     exitAfterSaving(closeOthers)
 }
-/// ⌥⇧⌘Q asks nothing. Unsaved documents still do.
+/// ⌥⇧⌘Q asks nothing. A failed draft write can still prevent logout.
 func leaveAtOnce() {
     guard case .none=stage,!alerting else {return}
     ending = .logout

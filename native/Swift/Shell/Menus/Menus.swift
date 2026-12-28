@@ -179,6 +179,7 @@ let editRows=["Undo","Redo","-","Cut","Copy","Paste","Paste and Match Style","-"
 func commandMenu(_ current:String,_ rows:[String])->[MenuItem] {
     let menu=current=="contextEdit" ? "Edit":current
     var keys=["Undo":"⌘Z","Redo":"⇧⌘Z","Cut":"⌘X","Copy":"⌘C","Paste":"⌘V","Paste and Match Style":"⇧⌘V","Select All":"⌘A","Find…":"⌘F",
+              "Show Drafts":"⇧⌘D","Hide Drafts":"⇧⌘D","Find in Code…":"⌘F","Find and Replace…":"⌥⌘F","Find Next":"⌘G","Find Previous":"⇧⌘G",
               "New":"⌘N","New Finder Window":"⌘N","New Document":"⌥⌘N","New Folder":"⇧⌘N","Open…":"⌘O","Open":"⌘O","Get Info":"⌘I","Add to Sidebar":"⌃⌘T","Quick Look":"⌘Y","Duplicate":"⌘D","Move to Trash":"⌘⌫","Empty Trash…":"⇧⌘⌫",
               "Save":"⌘S","Save As…":"⇧⌘S","New Tab":"⌘T","Rename":"F2","Show View Options":"⌘J",
               "as Icons":"⌘1","as List":"⌘2","as Columns":"⌘3","as Gallery":"⌘4","Minimize":"⌘M","Close Window":"⌘W","Close":"⌘W","Show All Windows":"F3","Show Desktop":"F11"]

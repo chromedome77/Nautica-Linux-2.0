@@ -11,7 +11,7 @@ extension Editor {
             if active {card(cell,5,colors.key.rgb,colors.keyline.rgb)}
             gpu.text(label,cell.cx,cell.cy,12,ink,center:true,face:active ? .semibold:.regular)
             if !active {button(cell){
-                self.find=false;trackingText=false;self.buffer.breakGroup()
+                self.findBar?.dismiss();trackingText=false;self.buffer.breakGroup()
                 self.webView=i==0 ? WebView(self.buffer):nil
                 dirty()
             }}

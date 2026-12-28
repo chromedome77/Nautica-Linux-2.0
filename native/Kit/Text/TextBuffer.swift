@@ -50,15 +50,47 @@ public final class TextBuffer {
     }
     /// Preserve inline marks on an unchanged prefix and suffix of a suggested edit.
     public func replaceSelection(_ value:String)->Bool {
-        let range=selection, next=Array(value), count=range.count
-        guard !range.isEmpty else {return insert(value)}
-        var left=0,right=0
-        while left<min(count,next.count) && chars[range.lowerBound+left]==next[left] {left+=1}
-        while right<min(count,next.count)-left && chars[range.upperBound-right-1]==next[next.count-right-1] {right+=1}
-        let inherited=styles[range.lowerBound+min(left,count-1)]
-        let original=styles[range]
-        let middle=Array(repeating:inherited,count:next.count-left-right)
-        return insert(value,styles:Array(original.prefix(left))+middle+Array(original.suffix(right)))
+        replace([selection],with:value)
+    }
+    /// Sorted, disjoint matches become one edit. Check the complete size before expanding a repeated replacement.
+    @discardableResult public func replace(_ matches:[Range<Int>],with value:String,rich:Bool=false)->Bool {
+        guard let first=matches.first,let last=matches.last else {return true}
+        let size=value.utf8.count
+        guard size<=NativeVolume.limit,!value.utf8.contains(0) else {return false}
+        var end=0,remaining=bytes
+        for range in matches {
+            guard range.lowerBound>=end,range.upperBound<=chars.count else {return false}
+            if range.isEmpty {return matches.count==1 && range==selection && insert(value)}
+            end=range.upperBound
+            for i in range {remaining-=chars[i].utf8.count}
+        }
+        guard size<=(NativeVolume.limit-remaining)/matches.count else {return false}
+        let span=first.lowerBound..<last.upperBound,next=Array(value)
+        var content=[Character](),marks=[UInt8]()
+        end=span.lowerBound
+        for range in matches {
+            content+=chars[end..<range.lowerBound]
+            marks+=styles[end..<range.lowerBound]
+            content+=next
+            let count=min(range.count,next.count),original=styles[range]
+            var left=0,right=0
+            while left<count && chars[range.lowerBound+left]==next[left] {left+=1}
+            while right<count-left && chars[range.upperBound-right-1]==next[next.count-right-1] {right+=1}
+            marks+=original.prefix(left)
+            marks+=repeatElement(original[range.lowerBound+min(left,range.count-1)],count:next.count-left-right)
+            marks+=original.suffix(right)
+            end=range.upperBound
+        }
+        if rich {
+            var body=chars,format=styles
+            body.replaceSubrange(span,with:content);format.replaceSubrange(span,with:marks)
+            let trial=TextBuffer(String(body),styles:format)
+            guard trial.chars.count==format.count,RichText.encode(trial).utf8.count<=NativeVolume.limit else {return false}
+        }
+        if content.elementsEqual(chars[span]) && marks.elementsEqual(styles[span]) {move(span.upperBound);return true}
+        select(span)
+        record(content,marks)
+        return true
     }
     public var activeMarks:UInt8 {
         if selection.isEmpty {return typing ?? (caret>0 ? styles[caret-1]:0)}
@@ -82,8 +114,12 @@ public final class TextBuffer {
         let style=typing ?? (styles.indices.contains(index) ? styles[index]:0)
         let marks=replacement ?? Array(repeating:style,count:content.count)
         guard marks.count==content.count else {return false}
+        record(content,marks)
+        return true
+    }
+    private func record(_ content:[Character],_ marks:[UInt8]) {
         let change=Edit(start:selection.lowerBound,removed:Array(chars[selection]),inserted:content,before:Array(styles[selection]),after:marks)
-        if change.inserted.isEmpty && change.removed.isEmpty {return true}
+        if change.inserted.isEmpty && change.removed.isEmpty {return}
         let word=change.removed.isEmpty && change.inserted.count==1 && !change.inserted[0].isWhitespace
         if grouping && word && !undoStack.isEmpty {undoStack[undoStack.count-1].inserted+=change.inserted;undoStack[undoStack.count-1].after+=change.after}
         else {
@@ -97,7 +133,6 @@ public final class TextBuffer {
         redoStack.removeAll()
         apply(change)
         grouping=word
-        return true
     }
     /// Moves a part to another place, as one step of Undo. It stays chosen.
     public func shift(_ range:Range<Int>,to:Int) {
@@ -123,15 +158,28 @@ public final class TextBuffer {
         guard let last=redoStack.popLast() else {return}
         apply(last);undoStack.append(last)
     }
-    public func hits(_ term:String)->[Range<Int>] {
-        let target=term.map{$0.lowercased()}
-        guard target.count>0,chars.count>=target.count else {return []}
-        var results=[Range<Int>](),i=0
-        while i<=chars.count-target.count {
-            if target.indices.allSatisfy({chars[i+$0].lowercased()==target[$0]}) {
-                results.append(i..<(i+target.count))
-                i+=target.count
-            } else {i+=1}
+    /// Nonoverlapping grapheme ranges. The prefix table also bounds work for repetitive input.
+    public func hits(_ term:String,caseSensitive:Bool=false,wholeWords:Bool=false)->[Range<Int>] {
+        func key(_ c:Character)->String {caseSensitive ? String(c):c.lowercased()}
+        func word(_ i:Int)->Bool {chars.indices.contains(i) && (chars[i].isLetter || chars[i].isNumber || chars[i]=="_")}
+        let target=term.map(key)
+        guard !target.isEmpty,chars.count>=target.count else {return []}
+        var prefix=Array(repeating:0,count:target.count)
+        func advance(_ length:Int,_ c:String)->Int {
+            var j=length
+            while j>0 && target[j] != c {j=prefix[j-1]}
+            return target[j]==c ? j+1:j
+        }
+        for i in 1..<target.count {prefix[i]=advance(prefix[i-1],target[i])}
+        var results=[Range<Int>](),j=0
+        for i in chars.indices {
+            j=advance(j,key(chars[i]))
+            if j==target.count {
+                let start=i+1-j
+                if !wholeWords || (!word(start-1) && !word(i+1)) {
+                    results.append(start..<(i+1));j=0
+                } else {j=prefix[j-1]}
+            }
         }
         return results
     }

@@ -159,7 +159,7 @@ func contextClick(_ x:Int,_ y:Int) {
             if x<clientWindow(id,frame).x+finderWidth {show(sidebarContext(x,y));return}
             contextChoose(fileAreas.filter{$0.2==id}.map{($0.0,$0.1)})
             contextFolder=folder;show("item")
-        } else if isEditor(id) {show("contextEdit")}
+        } else if isEditor(id) {editor.findBar?.context(x,y);show("contextEdit")}
         else if isSticky(id) {show("sticky")}
         else if id=="imagecapture" && cameraContext(x,y) {show("cameraItem")}
         else if id=="activity",let menu=activityContext(x,y) {show(menu)}

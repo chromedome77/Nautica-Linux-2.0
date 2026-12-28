@@ -76,6 +76,7 @@ private func wheelTurned(_ a:Int32) {
     if overlay=="quick",let reader=quickMarkdown {reader.move(a>0 ? 60:-60);return}
     if overlay=="quick" {quickScroll=max(0,min(quickMax,quickScroll+(lines)));dirty();return}
     if isTerminal(page) && overlay.isEmpty && pending==nil {scrollTerminal(-lines);return}
+    if isEditor(page) && overlay.isEmpty && editor.drawer.wheel(lines) {return}
     if isText(page) && overlay.isEmpty && editor.reading {editor.markdown?.move(a>0 ? 60:-60);return}
     if isEditor(page),overlay.isEmpty,let web=editor.webView {web.scroll(a>0 ? 64:-64);return}
     if isText(page) && overlay.isEmpty {editor.offset=max(0,editor.offset+(lines));dirty();return}

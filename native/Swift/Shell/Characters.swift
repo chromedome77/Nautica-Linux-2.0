@@ -90,7 +90,7 @@ private func addQuery(_ text:String) {
         if isTerminal(page) {return terminalPaste(text)}
         if page=="assistant" {assistantShortcut(118);return true}
         if isEditor(page) {
-            if editor.find {editor.addTerm(text)} else {editor.edit("Paste")}
+            editor.edit("Paste")
             return true
         }
         if let note=stickies[page] {

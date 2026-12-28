@@ -164,3 +164,29 @@ for width in [448,508,576,900] {
     }
 }
 print("Per-setting reset targets and hover badges fit the scrolled viewport.")
+
+do {
+    for frame in [Box(20,50,594,324),Box(10,20,858,482),Box(0,0,1800,1000)] {
+        var player=PlayerTransition()
+        let music=player.layout(frame,at:0,still:false).layout
+        precondition(music.play.bottom<music.stage.bottom && music.seek.bottom<music.play.y)
+        precondition(frame.w<640 || music.list.right==frame.right)
+        player.video=true
+        let start=player.layout(frame,at:1,still:false)
+        precondition(start.moving && start.layout.play==music.play)
+        let mid=player.layout(frame,at:1.12,still:false).layout
+        precondition(mid.play.cy>music.play.cy && mid.play.cy<frame.bottom-24)
+        player.video=false
+        precondition(player.layout(frame,at:1.12,still:false).layout.stage==mid.stage)
+        player.video=true
+        let film=player.layout(frame,at:2,still:true)
+        precondition(!film.moving && film.layout.stage.w==frame.w && film.layout.stage.bottom<film.layout.seek.y)
+        precondition(film.layout.play.cx==frame.cx && film.layout.play.bottom<=frame.bottom && !player.list)
+        player.list=true
+        _=player.layout(frame,at:3,still:false)
+        let final=player.layout(frame,at:4,still:false)
+        precondition(!final.moving && final.layout.stage.w==music.stage.w)
+        player.video=false;player.list=false;player.video=true
+        precondition(player.list)
+    }
+}

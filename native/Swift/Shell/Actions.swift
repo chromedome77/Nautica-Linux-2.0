@@ -126,6 +126,7 @@ func shortcut(_ key:Int32)->Bool {
         switch key {
         case 101 where editor.markdown != nil && editor.mode == .text:editor.showReader(!editor.reading)
         case 98,105,117:editor.format(key==98 ? 1:key==105 ? 2:4)
+        case 100 where shift:editor.drawer.toggle()
         case 115:saveEditor(as:shift)
         case 110:editDocument()
         case 111:openEditorPanel()
@@ -135,7 +136,9 @@ func shortcut(_ key:Int32)->Bool {
         case 99:editor.edit("Copy")
         case 118:editor.edit(shift ? "Paste and Match Style":"Paste")
         case 97:editor.edit("Select All")
-        case 102:editor.edit("Find…")
+        case 102:editor.edit(held&2 != 0 || shift ? "Find and Replace…":"Find…")
+        case 104 where held&4 != 0:editor.edit("Find and Replace…")
+        case 103:editor.edit(shift ? "Find Previous":"Find Next")
         case 61,43:editor.edit("Larger")
         case 45:editor.edit("Smaller")
         case 48:editor.edit("Actual Size")
@@ -187,10 +190,10 @@ func disabledAction(_ menu:String,_ row:String)->Bool {
             }
         }
         switch row {
-        case "Undo":return !editor.buffer.canUndo
-        case "Redo":return !editor.buffer.canRedo
-        case "Cut","Copy":return editor.buffer.selection.isEmpty
-        case "Select All":return editor.buffer.chars.isEmpty
+        case "Undo":return !editor.inputBuffer.canUndo
+        case "Redo":return !editor.inputBuffer.canRedo
+        case "Cut","Copy":return editor.inputBuffer.selection.isEmpty
+        case "Select All":return editor.inputBuffer.chars.isEmpty
         case "Paste","Paste and Match Style":return pasteboard.isEmpty
         case "Find…":return isSticky(page)
         default:return false

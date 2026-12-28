@@ -130,7 +130,8 @@ class Playback:
             while not self.cancel.is_set():
                 block=source.stdout.read(SIZE if video else 3840)
                 if not block:break
-                while self.pause or pos>self.elapsed():
+                # A paused seek still needs a poster frame at the new position.
+                while (self.pause and not (video and pos==0)) or pos>self.elapsed():
                     if self.cancel.wait(.02 if self.pause else min(.01,max(0,pos-self.elapsed()))):return
                 if video:
                     if len(block)!=SIZE:raise ValueError
@@ -173,7 +174,9 @@ class Controller:
         self.folder=folder
 
     def timeout(self):
-        if self.playing and not self.playing.pause:return .03 if "video" in self.playing.streams else .065
+        if self.playing:
+            video="video" in self.playing.streams
+            if not self.playing.pause or (video and not self.published):return .03 if video else .065
         return .5 if self.incoming else None
 
     def close(self):
@@ -233,4 +236,4 @@ class Controller:
                 (self.folder/f"video{frame%3}").write_bytes(data)
                 self.published=frame
         state="paused" if p.pause else "playing"
-        return "\t".join(map(str,[state,int((p.offset+p.elapsed())*1000),int(p.duration*1000),self.published,*p.levels]))+"\n"
+        return "\t".join(map(str,[state,int((p.offset+p.elapsed())*1000),int(p.duration*1000),self.published,*p.levels,"video" if "video" in p.streams else "audio"]))+"\n"

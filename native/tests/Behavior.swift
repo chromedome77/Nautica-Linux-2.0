@@ -403,7 +403,7 @@ do {
     precondition(first.write(draft,1,tries:1) && first.read(1)!.tries==1 && first.read(2)==nil)
     let empty=TextDraft(title:"Untitled",path:"",location:"Documents",source:"",html:true,saved:"",text:"")
     precondition(first.write(empty,16) && first.read(16)!.draft==empty)
-    precondition(!first.write(draft,0) && !first.write(draft,17) && first.read(17)==nil)
+    precondition(!first.write(draft,0) && !first.write(draft,TextDrafts.slots+1) && first.read(TextDrafts.slots+1)==nil)
     var bad=draft;bad.title="a\tb"
     precondition(!first.write(bad,2) && first.read(2)==nil)
     bad.title="a";bad.text=String(repeating:"x",count:4*NativeVolume.limit)
@@ -413,6 +413,15 @@ do {
         _=damage.withCString{Glibc.write(fd,$0,strlen($0))};close(fd)
         precondition(first.read(3)==nil)
     }
+    var parked=empty
+    parked.rich=true;parked.closed=true;parked.text="<strong>New</strong>"
+    precondition(first.write(parked,17) && first.read(17)?.draft==parked)
+    precondition(Set(first.occupied().keys)==[1,3,16,17])
+    precondition(first.clear(17) && first.read(17)==nil && !first.clear(0))
+    let old="1\t0\ttext\t1\t2\tNote\t\tDocuments\t\naab"
+    let legacy=open(root+"/Unsaved/4",O_WRONLY|O_CREAT|O_TRUNC,0o600)
+    _=old.withCString{Glibc.write(legacy,$0,strlen($0))};close(legacy)
+    precondition(first.read(4)?.draft.text=="ab" && first.read(4)?.draft.closed==false && first.clear(4))
     first.clear(1);first.clear(3)
     precondition(first.read(1)==nil && first.read(16) != nil)
     first.clear(16)
@@ -2159,4 +2168,31 @@ do {
     let json=String(decoding:try! JSONEncoder().encode(field),as:UTF8.self)
     precondition(json.contains("passwordField") && !json.contains("value"))
     print("Control order, clipping, disabled controls, duplicate IDs, replacement and owner changes passed.")
+}
+
+do {
+    let b=TextBuffer("Cat cat category _cat cat1 🐾cat. CaT")
+    precondition(b.hits("cat",wholeWords:true)==[0..<3,4..<7,28..<31,33..<36])
+    precondition(b.hits("cat",caseSensitive:true,wholeWords:true)==[4..<7,28..<31])
+    precondition(b.hits("").isEmpty && b.hits("absent").isEmpty)
+    precondition(TextBuffer("🧑‍💻café Cafe\u{301}").hits("CAFÉ")==[1..<5,6..<10])
+    precondition(TextBuffer("aaaabaaaa").hits("aaab")==[1..<5])
+    precondition(TextBuffer("aaaaa").hits("aa")==[0..<2,2..<4])
+    let book=TextBuffer("Cat cat!",styles:[1,2,3,4,5,6,7,8])
+    let old=book.styles
+    precondition(book.replace(book.hits("cat"),with:"cart",rich:true))
+    precondition(book.text=="cart cart!" && book.styles==[1,1,1,3,4,5,6,7,7,8])
+    book.undo()
+    precondition(book.styles==old && book.text=="Cat cat!" && !book.canUndo)
+    book.redo()
+    precondition(book.text=="cart cart!")
+    precondition(book.replace(book.hits("cart"),with:"") && book.text==" !")
+    book.undo()
+    book.select(1..<3)
+    let revision=book.revision
+    precondition(!book.replace([1..<3,2..<4],with:"X"))
+    precondition(!book.replace([0..<1],with:"\0"))
+    precondition(!book.replace(book.hits("cart"),with:String(repeating:"x",count:NativeVolume.limit/2)))
+    precondition(!book.replace(book.hits("cart"),with:String(repeating:"&",count:30000),rich:true))
+    precondition(book.revision==revision && book.selection==1..<3 && book.text=="cart cart!")
 }

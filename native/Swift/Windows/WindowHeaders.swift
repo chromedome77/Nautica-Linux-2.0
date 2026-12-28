@@ -28,7 +28,10 @@ func windowHeader(_ id:String)->WindowHeader {
         return WindowHeader(title:pane=="docktheme" ? "Dock Theme":panes.first{$0.first==pane}?[1] ?? "Settings",tools:tools)
     case "textedit":
         let title=(editors[id]?.modified==true ? "• ":"")+name
-        return WindowHeader(title:title,tools:[popupTool("controls","Format","Format"),
+        return WindowHeader(title:title,tools:[
+            TitleTool("pk-sidebar","Drafts",selected:editors[id]?.drawer.visible==true){_ in editors[id]?.drawer.toggle()},
+            TitleTool("pk-search","Find",selected:editors[id]?.findBar?.shown==true){_ in editors[id]?.search("Find…")},
+            popupTool("controls","Format","Format"),
             TitleTool("pk-fine-look-share","Share"){box in titlePopup(box,[
                 MenuItem("Email…"){shareText(editor.title,String(editor.buffer.chars))},.divider,
                 MenuItem("Copy Text"){pasteboard=String(editor.buffer.chars)},

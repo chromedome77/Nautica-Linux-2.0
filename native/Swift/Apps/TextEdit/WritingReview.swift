@@ -94,7 +94,7 @@ final class WritingReview {
             destination.select(selection);error="Couldn’t insert the suggestion.";return
         }
         destination.breakGroup()
-        editor.find=false;editor.reveal=true
+        editor.findBar?.dismiss();editor.reveal=true
         closeWriting()
     }
     private func preview() {

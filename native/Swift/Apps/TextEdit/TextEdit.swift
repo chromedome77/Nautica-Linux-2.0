@@ -3,27 +3,14 @@ import Glibc
 
 var editors=[String:Editor]()
 var editor=Editor()
+var trackingText=false
 private var nextDocument=0
 func isEditor(_ id:String)->Bool {editors[id] != nil}
 var frontEditor:String? {stack.last(where:isEditor) ?? stashed.last(where:isEditor)}
 func exitAfterSaving(_ end:@escaping ()->Void) {
     stopFiles()
     if cameraBusy() {_=closeCamera();return}
-    if let key=editors.first(where:{$0.value.modified})?.key {
-        openPage(key)
-        whenSaved(key) {closePage(key);exitAfterSaving(end)}
-    } else {end()}
-}
-var trackingText=false
-/// Asks as TextEdit does: a new document can get its name right in the question.
-func whenSaved(_ id:String,_ next:@escaping ()->Void) {
-    guard let document=editors[id],document.modified else {next();return}
-    func drop() {document.markSaved(document.serialized);next()}
-    if document.path.isEmpty {saveEditor(closing:drop,then:next);return}
-    ask("Do you want to save the changes made to the document “"+gpu.fitted(document.title,200,13,face:.bold)+"”?",
-        "Your changes will be lost if you don’t save them.",over:id,["Save","Don’t Save","Cancel"]) {answer,_ in
-        if answer==0 {saveEditor(then:next)} else if answer==1 {drop()}
-    }
+    if keepDrafts(now:true) {end()}
 }
 func openEditorPanel() {
     FinderSheet.present(format:"Text Documents",accepts:NativeVolume.document){path,_ in
@@ -31,7 +18,7 @@ func openEditorPanel() {
         return nil
     }
 }
-func saveEditor(as copy:Bool=false,closing drop:(()->Void)?=nil,then next:@escaping ()->Void={}) {
+func saveEditor(as copy:Bool=false) {
     let body=editor.serialized
     guard body.utf8.count<=NativeVolume.limit else {complain("Formatted text exceeds 256 KiB. Shorten it or save as Text.");return}
     let html=editor.mode != .text
@@ -40,10 +27,10 @@ func saveEditor(as copy:Bool=false,closing drop:(()->Void)?=nil,then next:@escap
         saveOther(document.source,old:document.saved,new:body) {problem in
             if let problem=problem {
                 complain(problem+" Save a copy.")
-                if editor===document {saveEditor(as:true,then:next)}
+                if editor===document {saveEditor(as:true)}
                 return
             }
-            if document.buffer.revision==revision {document.markSaved(body);next()}
+            if document.buffer.revision==revision {document.markSaved(body)}
             else {document.restoreSaved(body,count:count)}       // more was written meanwhile, so it stays open
         }
         return
@@ -52,7 +39,6 @@ func saveEditor(as copy:Bool=false,closing drop:(()->Void)?=nil,then next:@escap
         if volume.save(body,at:editor.path,previous:editor.saved) {
             editor.markSaved(body)
             refreshNativeFiles()
-            next()
             return
         }
         complain("Save failed or the original changed. Save a copy.")
@@ -62,30 +48,14 @@ func saveEditor(as copy:Bool=false,closing drop:(()->Void)?=nil,then next:@escap
     var name=editor.title
     if NativeVolume.document(name),htmlName(name) != html,let split=name.lastIndex(of:".") {name=String(name[..<split])}
     if !NativeVolume.document(name) {name+=ext}
-    if drop==nil {
-        let document=editor
-        FinderSheet.present(in:folder,name:name,format:html ? "HTML Document":"Text Document",ending:ext,accepts:NativeVolume.document){target,previous in
-            let file=NativeVolume.name(target)
-            guard htmlName(file)==html else {return html ? "Choose an HTML filename.":"Choose a text filename."}
-            guard volume.save(body,at:target,previous:previous) else {return "Can’t save here. Check the folder or try a different name."}
-            document.path=target;document.source="local:"+target;document.location=NativeVolume.parent(target);document.title=file
-            document.markSaved(body)
-            refreshNativeFiles();next()
-            return nil
-        }
-        return
-    }
-    showPrompt("Do you want to keep this new document “"+gpu.fitted(editor.title,150,13,face:.bold)+"”?",
-               "You can choose to save your changes in "+folder+", or delete this document immediately. You can’t undo this action.",
-               "Save",name,label:"Save As:",extra:drop.map{("Delete",$0)}){ raw in
-        let file=NativeVolume.document(raw) ? raw:raw+ext
-        guard htmlName(file)==html else {return html ? "Save as HTML or switch to Text first.":"Switch to HTML first or choose a text filename."}
-        guard NativeVolume.valid(raw),NativeVolume.valid(file) else {return "Choose a valid document name."}
-        let path=folder+"/"+file
-        guard volume.save(body,at:path) else {return "Can’t save here. Check the folder or try a different name."}
-        editor.path=path;editor.title=file;editor.markSaved(body)
+    let document=editor
+    FinderSheet.present(in:folder,name:name,format:html ? "HTML Document":"Text Document",ending:ext,accepts:NativeVolume.document){target,previous in
+        let file=NativeVolume.name(target)
+        guard htmlName(file)==html else {return html ? "Choose an HTML filename.":"Choose a text filename."}
+        guard volume.save(body,at:target,previous:previous) else {return "Can’t save here. Check the folder or try a different name."}
+        document.path=target;document.source="local:"+target;document.location=NativeVolume.parent(target);document.title=file
+        document.markSaved(body)
         refreshNativeFiles()
-        next()
         return nil
     }
 }
@@ -94,6 +64,7 @@ func editDocument(_ key:String="",in location:String="Documents") {
     if !key.isEmpty,let existing=editors.first(where:{$0.value.source==key})?.key {
         openPage(existing);return
     }
+    if resumeFileDraft(key) {return}
     let body:String
     if key.isEmpty {body=""}
     else if let contents=documentText(key) {body=contents}
@@ -115,10 +86,9 @@ func editDocument(_ key:String="",in location:String="Documents") {
             document.path=String(key.dropFirst(6))
             document.location=NativeVolume.parent(document.path)
         }
-    } else if editors.values.contains(where:{$0.title=="Untitled"}) {
-        var index=2
-        while editors.values.contains(where:{$0.title=="Untitled "+String(index)}) {index+=1}
-        document.title="Untitled "+String(index)
+    } else {
+        document.title=unusedDraftTitle()
+        document.drawer.visible=editors.isEmpty && !draftRows.isEmpty
     }
     if rich {document.changeMode(.rich)}
     _=showEditor(document)
@@ -152,19 +122,20 @@ final class Editor {
     var title="Untitled" {
         didSet {
             if !Markdown.matches(title) {markdown=nil}
-            else if markdown==nil {markdown=MarkdownReader();find=false}
+            else if markdown==nil {markdown=MarkdownReader();findBar?.dismiss()}
         }
     }
     var reading:Bool {mode == .text && markdown?.reading==true}
     func showReader(_ read:Bool) {
         guard mode == .text,let markdown else {return}
-        markdown.reading=read;find=false;trackingText=false
+        markdown.reading=read;findBar?.dismiss();trackingText=false
         buffer.breakGroup();dirty()
     }
     /// Its original can't be written, so Save makes a new document.
     var copyOnly:Bool {path.isEmpty && !source.isEmpty && (NativeVolume.previewOnly(source) || !(isOtherFile(source) && otherMode=="write"))}
-    var size=13,offset=0,find=false,term="",findIndex=0
-    var hits=[Range<Int>]()
+    var size=13,offset=0
+    var findBar:FindBar?
+    let draft=DraftState(),drawer=DraftDrawer()
     var rows=[Range<Int>](),advances=[Int]()
     var area=Box(0,0,0,0),revision = -1,lastWidth=0
     var reveal=true,lastDown=0.0
@@ -184,22 +155,13 @@ final class Editor {
     func markSaved(_ text:String) {
         saved=text;savedCount=buffer.chars.count
         checkedRevision=buffer.revision;changed=false
-        if !path.isEmpty {source="local:"+path}
+        if !path.isEmpty {source="local:"+path;title=NativeVolume.name(path)}
         buffer.breakGroup()
+        if draft.number != nil,editors.values.contains(where:{$0===self}) {draft.save(self,closing:true)}
     }
     /// The document has been changed since this was saved.
     func restoreSaved(_ text:String,count:Int?=nil) {saved=text;if let n=count {savedCount=n};checkedRevision = -1}
     init(_ body:String="") {buffer=TextBuffer(body);saved=body;savedCount=buffer.chars.count}
-    func locate(_ step:Int) {
-        if step==0 {
-            hits=buffer.hits(term)
-            findIndex=hits.firstIndex(where:{$0.lowerBound>=buffer.selection.lowerBound}) ?? 0
-        }
-        guard !hits.isEmpty else {return}
-        findIndex=(findIndex+hits.count+step)%hits.count
-        buffer.select(hits[findIndex])
-        reveal=true
-    }
     func line(at pos:Int)->Int {
         var l=0,h=rows.count
         while l<h {
@@ -255,10 +217,13 @@ final class Editor {
         if !buffer.insert(text,styles:styles) {complain("TextEdit supports documents up to 256 KiB.")}
     }
     func edit(_ label:String) {
+        if label=="Show Drafts" || label=="Hide Drafts" {drawer.toggle();return}
+        if ["Find…","Find in Code…","Find and Replace…","Find Next","Find Previous"].contains(label) {search(label);return}
+        if findBar?.edit(label)==true {return}
         if let webView {webView.edit(label);return}
         if reading {
             switch label {
-            case "Find…","Select All":showReader(false)
+            case "Select All":showReader(false)
             case "Larger","Smaller","Actual Size":markdown?.zoom(label);return
             default:return
             }
@@ -280,14 +245,11 @@ final class Editor {
                 let document=buffer,revision=buffer.revision,selection=buffer.selection,version=board.changeCount
                 board.loadStyles(for:text){[weak self] marks in
                     guard let self,isText(page),editor===self,self.mode == .rich,self.buffer===document,document.revision==revision,
-                          document.selection==selection,board.changeCount==version else {return}
+                          self.findBar?.field==nil,document.selection==selection,board.changeCount==version else {return}
                     self.insert(text,marks)
                     self.reveal=true;dirty()
                 }
             } else {insert(text)}
-        case "Find…":
-            find=true;term="";hits=[]
-            if !buffer.selection.isEmpty && buffer.selection.count<100 && !buffer.selected.contains("\n") {term=buffer.selected;locate(0)}
         case "Larger","Smaller","Actual Size":
             size=label=="Actual Size" ? 13:max(8,min(36,size+(label=="Larger" ? 1:-1)))
             revision = -1
@@ -295,24 +257,13 @@ final class Editor {
         }
         reveal=true;dirty()
     }
-    func addTerm(_ text:String) {
-        for c in text where !c.isNewline && term.count<100 {term.append(c)}
-        locate(0)
-    }
     func key(_ key:Int32,_ code:Int32) {
+        if drawer.visible && key==0xff1b && findBar?.shown != true {drawer.toggle();return}
         if let webView {webView.key(key);return}
         if reading {markdown?.key(key);return}
         defer {reveal=true;dirty()}
         let extending=shift_pressed() != 0
-        if find {
-            switch key {
-            case 0xff0d:locate(extending ? -1:1);return
-            case 0xff1b:find=false;return
-            case 0xff08:if !term.isEmpty {term.removeLast()}
-            default:if code>=32 && term.count<100,let c=Unicode.Scalar(Int(code)){term.unicodeScalars.append(c)}
-            }
-            locate(0);return
-        }
+        if findBar?.key(key,code)==true {return}
         layout()
         let row=line(at:buffer.caret)
         switch key {
@@ -338,38 +289,30 @@ final class Editor {
         gpu.paint(b,colors.pane,Metric.windowRadius)
         gpu.clipped(header){gpu.paint(b,colors.bar,Metric.windowRadius)}
         gpu.rect(header.child(0,header.h-1,b.w,1),stroke)
-        let label=title+(copyOnly ? " — Copy":"")+(modified ? " — Edited":"")
-        gpu.text(gpu.fitted(label,b.w-140,13,face:.semibold),header.cx,header.cy,13,ink,true,center:true)
-        let main=DesktopLayout.editorBody(b)
-        drawFormatBar(main.child(0,0,b.w,37))
-        let body=main.child(0,37,b.w,main.h-37)
+        let label=title+(copyOnly ? " — Copy":"")+(modified ? " — "+draft.status(self):"")
+        gpu.text(gpu.fitted(label,b.w-274,13,face:.semibold),header.cx,header.cy,13,ink,true,center:true)
+        if !compactFrames {
+            drawer.tool(header.child(70,4,64,header.h-8))
+            findTool(header.child(header.w-43,4,31,header.h-8))
+        }
+        let contents=DesktopLayout.editorBody(b)
+        let main=drawer.prepare(contents)
+        defer {if drawer.visible {drawer.draw(contents,self)}}
+        drawFormatBar(main.child(0,0,main.w,37))
+        let body=main.child(0,37,main.w,main.h-37)
         if let webView {webView.draw(body);return}
         if reading,let markdown {
             markdown.draw(body,buffer.revision){buffer.text}
             return
         }
-        if find {
-            let bar=body.child(0,0,b.w,44)
-            gpu.paint(bar,colors.window)
-            let field=bar.child(8,8,b.w-302,28)
-            card(field,7,colors.field.rgb,tint)
-            symbol("search",field.x+15,field.cy)
-            gpu.text(term.isEmpty ? "Find":term,field.x+28,field.cy,13,term.isEmpty ? muted:ink,limit:field.w-32)
-            let count=hits.isEmpty ? "0":"\(findIndex+1)/\(hits.count)"
-            gpu.text(count,field.right+12,bar.cy,12,muted)
-            action(bar.child(b.w-228,8,86,28),"Previous"){self.locate(-1)}
-            action(bar.child(b.w-134,8,60,28),"Next"){self.locate(1)}
-            action(bar.child(b.w-66,8,58,28),"Done"){self.find=false}
-            button(field){}
-        }
-        let top=find ? 56:12
+        let top=(findBar?.draw(body) ?? 0)+12
         area=body.child(16,top,body.w-32,body.h-top-12)
-        button(area){[self] in if lift(page) {return};trackingText=true;self.find=false;self.point(pointerX,pointerY,drag:false)}
+        button(area){[self] in findBar?.documentFocus();if lift(page) {return};trackingText=true;self.point(pointerX,pointerY,drag:false)}
         drawText(focused:editors[page]===self,ink:ink,selected:0xffffff,mark:Color(tint))
         if rows.count>visible {
             let h=max(28,area.h*visible/rows.count)
             let y=area.y+offset*(area.h-h)/(rows.count-visible)
-            gpu.rect(Box(b.right-10,y,6,h),muted,3,0.5)
+            gpu.rect(Box(main.right-10,y,6,h),muted,3,0.5)
         }
     }
     /// The visible lines, selection and cursor in the area. TextEdit and Stickies share it.
@@ -386,6 +329,7 @@ final class Editor {
             for i in offset..<min(rows.count,offset+visible+1) {
                 let row=rows[i],y=area.y+(i-offset)*rowHeight
                 let x=area.x-advances[row.lowerBound]
+                findBar?.highlight(row,x,y)
                 let range=buffer.selection.clamped(to:row)
                 if !range.isEmpty {
                     gpu.rect(Box(x+advances[range.lowerBound],y,advances[range.upperBound]-advances[range.lowerBound],rowHeight),mark.rgb,0,mark.opacity)
@@ -398,7 +342,7 @@ final class Editor {
                     if mode == .rich && buffer.styles[at] & 4 != 0 {gpu.rect(Box(x+advances[at],y+rowHeight-2,advances[at+1]-advances[at],1),color)}
                     if mode == .rich && buffer.styles[at] & 8 != 0 {gpu.rect(Box(x+advances[at],y+rowHeight/2,advances[at+1]-advances[at],1),color)}
                 }
-                if i==active && focused && buffer.selection.isEmpty && !find {
+                if i==active && focused && buffer.selection.isEmpty && findBar?.field==nil {
                     gpu.rect(Box(x+advances[buffer.caret],y,1,rowHeight),mark.opacity<1 ? ink:mark.rgb)
                 }
             }

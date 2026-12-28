@@ -415,7 +415,7 @@ final class Renderer {
         } else {glTexSubImage2D(target,0,0,0,960,540,GLenum(GL_RGB),GLenum(GL_UNSIGNED_BYTE),rgb)}
         glActiveTexture(GLenum(GL_TEXTURE0))
     }
-    func movie(_ b:Box) {if movieTexture != 0 {rect(b,0xffffff,0,1,18,V(0,0,1,1))}}
+    func movie(_ b:Box,alpha:Float) {if movieTexture != 0 {rect(b,0xffffff,0,alpha,18,V(0,0,1,1))}}
     func dropVideo() {if movieTexture != 0 {glDeleteTextures(1,&movieTexture);movieTexture=0}}
     private var shotTexture:GLuint=0
     func loadShot(_ rgb:UnsafePointer<UInt8>,_ w:Int,_ h:Int) {
