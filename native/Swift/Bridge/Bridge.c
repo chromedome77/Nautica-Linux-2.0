@@ -231,7 +231,11 @@ void pulse_at(double deadline) {
 }
 void notify_wakeup(double deadline) {notification_deadline=deadline;}
 static void key_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *a) { keyboard_here=s==surface; dirty(); }
-static void key_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) { keyboard_here=0; dirty(); held_key=0; input(27,1,0); }
+static void key_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) {
+    keyboard_here=0; dirty(); held_key=0;
+    if (accents) xkb_compose_state_reset(accents);
+    input(27,1,0);
+}
 static void key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uint32_t code, uint32_t state) {
     if (state!=WL_KEYBOARD_KEY_STATE_PRESSED) {
         if (code+8==held_key) held_key=0;
@@ -243,7 +247,10 @@ static void key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uin
     if (profile) event_time=milliseconds();
     int command_key=xkb_state_mod_name_is_active(keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE);
     xkb_keysym_t symbol=xkb_state_key_get_one_sym(keys,code+8);
-    if (ctrl||command_key) symbol=xkb_keysym_to_lower(symbol);
+    if (ctrl||command_key) {
+        symbol=xkb_keysym_to_lower(symbol);
+        if (accents) xkb_compose_state_reset(accents);
+    }
     uint32_t scalar=xkb_state_key_get_utf32(keys,code+8);
     // Dead keys of layouts such as US International wait for the letter under them.
     if (accents && !ctrl && !command_key && xkb_compose_state_feed(accents,symbol)==XKB_COMPOSE_FEED_ACCEPTED) {

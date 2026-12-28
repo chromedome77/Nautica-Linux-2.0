@@ -17,9 +17,15 @@ Run `python3 -IB native/tests/frames.py /path/to/extracted-package /path/to/evid
 
 Swift owns the order of Native windows and their keyboard target. The compositor owns the order between Native panes and other clients. Focusing a window raises it, including a sibling selected after a close or minimize. An explicit selection in Overview requests a raise even when that pane was the last Native one used. Floating notes remain above the key window.
 
-Show Desktop uses the same full-screen cover as Overview. Under the cover the compositor keeps the scene intact. No temporary application minimizations or delayed raises are needed. Stage Manager uses the order of stashed windows and tracks membership separately.
+Show Desktop keeps the Swift cover above the workspace. Its own layout flag hides the workspace on the other outputs too. A focus change, the next normal layout or loss of the Native surface reveals the workspace again. The compositor keeps the scene order and minimization states intact. Overview and screenshot selection leave other outputs visible.
+
+The Swift sender reserves space for the front windows first. Each message fits in 3900 bytes and carries up to 80 windows, 24 clips per window and 160 clips in total. The server rejects oversized updates as a unit. If a layout cannot fit, windows at the back lose their independent clips first.
+
+The login compositor handles ⌘W for independent clients with a normal close request. Native retains its own document and tab shortcuts. A transient without an app ID shares its parent's Dock identity while keeping its own close target. Labwc decides which children are modal.
 
 Run `python3 -IB native/tests/frames.py /path/to/extracted-package /path/to/evidence --stacking` for mixed stacking, Hide, Overview and Stage Manager checks in private seats.
+
+Use `--integration` for modal children, layout limits and editing shortcuts, or `--monitors` for a 1× and 2× pair of virtual displays. Add `--gpu` to exercise Vulkan on a private seat with a render node.
 
 ## Shared title bars
 

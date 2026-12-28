@@ -270,11 +270,16 @@ final class Editor {
         let extending=shift_pressed() != 0
         if findBar?.key(key,code)==true {return}
         layout()
-        let row=line(at:buffer.caret)
+        let row=line(at:buffer.caret),mods=terminal_modifiers()
+        let command=mods&8 != 0,option=mods&2 != 0
+        func edge(_ left:Bool)->Int? {
+            if command {return left ? rows[row].lowerBound:rows[row].upperBound}
+            return option ? buffer.wordEdge(backward:left):nil
+        }
         switch key {
         case 0xff1b:buffer.move(buffer.caret)
-        case 0xff08:buffer.delete()
-        case 0xffff:buffer.delete(false)
+        case 0xff08:buffer.delete(to:edge(true))
+        case 0xffff:buffer.delete(false,to:edge(false))
         case 0xff0d,0xff8d:insert(language.map{buffer.newline($0)} ?? "\n")
         case 0xff09 where self.code,0xfe20 where self.code:
             if extending || key==0xfe20 {lines(.outdent)}
@@ -284,9 +289,11 @@ final class Editor {
         case 0xff50,0xff57:buffer.move(key==0xff50 ? rows[row].lowerBound:rows[row].upperBound,extend:extending)
         case 0xff51,0xff53:
             let left=key==0xff51
+            if let at=edge(left) {buffer.move(at,extend:extending);return}
             let to = !extending && !buffer.selection.isEmpty ? (left ? buffer.selection.lowerBound:buffer.selection.upperBound):buffer.caret+(left ? -1:1)
             buffer.move(to,extend:extending)
         case 0xff52,0xff54,0xff55,0xff56:
+            if command {buffer.move(key==0xff52 ? 0:buffer.chars.count,extend:extending);return}
             let shift=key==0xff52 ? -1:key==0xff54 ? 1:key==0xff55 ? -visible:visible
             let x=advances[buffer.caret]-advances[rows[row].lowerBound]
             buffer.move(position(row+shift,x),extend:extending)

@@ -19,6 +19,7 @@ func draw() {
     drawLayer()
     activeFileSheet?.draw()
     finishControls()
+    settlePointer()
     sendPanes(since:windowsDrawn)
     gpu.flush(width,height)
 }

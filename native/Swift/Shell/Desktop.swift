@@ -54,10 +54,21 @@ var menuTitles:[String] {
     let ownView=isEditor(page) || ["activity","imagecapture","iconpreview","math"].contains(page)
     return outsideFront != nil ? [front,"Window","Help"]:windowless ? [front,barApp=="terminal" ? "Shell":"File","Window","Help"]:isSticky(page) ? [front,"File","Edit","Font","Color","Window","Help"]:page=="preview" ? [front,"File","Edit","View","Photo","Window","Help"]:isTerminal(page) ? [front,"Shell","Edit","View","Window","Help"]:front=="Finder" ? ["Finder","File","Edit","View","Go","Window","Help"]:isEditor(page) ? [front,"File","Edit","Format","View","Window","Help"]:ownView ? [front,"File","Edit","View","Window","Help"]:[front,"File","Edit","Window","Help"]
 }
+private var menuHeads=[(box:Box,name:String)]()
+func switchBarMenu(at x:Int,_ y:Int,click:Bool)->Bool {
+    guard menuY==Metric.barHeight,!overlay.isEmpty,overlay==currentMenuName,
+          !alerting,pending==nil,activeFileSheet==nil,!layered,
+          menuHeads.contains(where:{$0.name==overlay}),
+          let target=menuHeads.first(where:{$0.box.has(x,y)}) else {return false}
+    if click || target.name != overlay {popup(target.name,target.box.x)}
+    return true
+}
 func topBar() {
     let bar=Box(0,0,width,Metric.barHeight)
     BarStyle().paint(bar)
+    button(bar){if let front=outsideFront {tellOutside("show",[front.number])}}
     let logoBox=Box(Metric.barInset,0,39,bar.h)
+    menuHeads=[(logoBox,"system")]
     let overLogo=button(logoBox){ popup("system") }
     if overlay=="system" { gpu.rect(logoBox,barInk,5,gpu.lightTop ? 0.1:0.2) }
     drawMenuLogo(27,15,barInk,hovered:overLogo)
@@ -68,6 +79,7 @@ func topBar() {
         let w=menuWidth(label,i==0,prefs)
         if x+w>width-140 { break }
         let b=Box(x,0,w,30)
+        menuHeads.append((b,i==0 ? "front":label))
         button(b){ popup(i==0 ? "front":label,b.x) }
         if overlay==(i==0 ? "front":label) { gpu.rect(b,barInk,5,0.14) }
         if i==0 || !barPicture(label,b) {gpu.text(label,b.cx,15,13,barInk,center:true,face:font)}
@@ -96,7 +108,11 @@ func topBar() {
         if hasBarIcon(prefs[iconKey(title)]) {return (title,nil,0)}
         if title=="Clock" {
             let now=timeLabel()
-            return (title,now,gpu.measure(now,13,face:.medium)+17)
+            var sample=now.map{$0.isNumber ? Character("0"):$0}
+            if let colon=sample.firstIndex(of:":"),colon==1 || (colon>1 && sample[colon-2]==" ") {
+                sample.insert("0",at:colon-1)
+            }
+            return (title,now,gpu.measure(String(sample),13,face:.medium)+17)
         }
         if let text=extensionBarTitle(title) {
             let label=gpu.fitted(text,150,13,face:.medium)

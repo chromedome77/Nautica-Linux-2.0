@@ -57,6 +57,24 @@ for invalid in ["file.txt","Documents/../x.txt","Desktop/.hidden.txt","Documents
 }
 precondition(!storage.save("a\0b",at:"Documents/Test.txt"))
 precondition(!storage.save(String(repeating:"x",count:NativeVolume.limit+1),at:"Desktop/Big.txt"))
+do {
+    let words=TextBuffer("cafe\u{301},  two_3\nlast")
+    precondition(words.wordEdge(backward:true)==0 && words.wordEdge(backward:false)==4)
+    words.move(4)
+    words.move(words.wordEdge(backward:false),extend:true)
+    precondition(words.selected==",  two_3")
+    words.delete(to:words.wordEdge(backward:true))
+    precondition(words.text=="café\nlast")
+    words.undo()
+    words.delete(to:words.wordEdge(backward:true))
+    precondition(words.text=="café,  \nlast")
+    words.undo()
+    words.move(words.chars.count)
+    words.delete(to:words.wordEdge(backward:true))
+    precondition(words.text=="café,  two_3\n")
+    words.undo()
+    precondition(words.wordEdge(backward:false)==words.chars.count)
+}
 let buffer=TextBuffer("the Cat and the cat")
 precondition(buffer.hits("caT")==[4..<7,16..<19])
 buffer.selectWord(5)
@@ -1911,6 +1929,28 @@ do {
     precondition(panes.number("minimized")==kept && panes.window(kept)=="minimized")
 }
 print("A million document closures released pane identifiers without losing a minimized window.")
+
+do {
+    func packet(_ panes:[Pane])->String {
+        Pane.layout(panes,screen:Box(0,0,99999,99999),grab:true,serial:123,raised:1)
+    }
+    let menu=Pane(id:0,box:Box(4,5,90,16),radius:6)
+    let screen=Box(0,0,1440,900)
+    let cover=[Pane(id:0,box:screen,radius:0)]
+    precondition(Pane.layout(cover,screen:screen,grab:false,desktop:true,serial:1,raised:1)=="panes 1440 900 2 1 1|0,0,0,1440,900,0")
+    precondition(Pane.layout(cover,screen:screen,grab:true,desktop:true,serial:1,raised:1).hasPrefix("panes 1440 900 3 "))
+    let narrow=Pane(id:9,box:Box(-3,40,6,40),radius:0)
+    precondition(packet([narrow,menu])=="panes 99999 99999 1 123 1|9,0,40,3,40,0|0,4,5,90,16,6")
+    let many=(1...92).map{Pane(id:$0,box:menu.box,radius:6)}
+    precondition(packet(many+[menu])==packet(Array(many.suffix(80))+[menu]))
+    let small=(1...9).flatMap {id in (0..<25).map{Pane(id:id,box:Box($0,0,1,1),radius:0)}}
+    let packed=packet(small+[menu])
+    precondition(packed.split(separator:"|").count==1+6*24+1 && packed.contains("|9,24,0,1,1,0|0,"))
+    let large=(999990...999999).flatMap {id in (10000..<10024).map{Pane(id:id,box:Box($0,10000,30000,20000),radius:10)}}
+    let bounded=packet(large+[menu])
+    precondition(bounded.utf8.count<=3900 && bounded.utf8.count>3100)
+    precondition((bounded.split(separator:"|").count-2)%24==0 && bounded.hasSuffix("|999999,10023,10000,30000,20000,10|0,4,5,90,16,6"))
+}
 
 do {
     var gesture=DragGesture(300,260)

@@ -1240,7 +1240,7 @@ extension Renderer {
             found.removeAll{$0.box.x>=box.x-1 && $0.box.y>=box.y-1 && $0.box.right<=box.right+1 && $0.box.bottom<=box.bottom+1}
             found.append((box,radius))
         }
-        for f in found.prefix(24) {paneBoxes.append(Pane(id:id,box:f.box,radius:f.radius))}
+        for f in found {paneBoxes.append(Pane(id:id,box:f.box,radius:f.radius))}
     }
     func rememberDock() {
         previousDock.removeAll(keepingCapacity:true)

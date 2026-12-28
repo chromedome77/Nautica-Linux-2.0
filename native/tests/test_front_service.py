@@ -84,8 +84,11 @@ class Service(TestCase):
         session.seat_settings(self.run)
         self.service(b"app\n")
         made = ET.parse(self.run/"labwc/rc.xml")
-        self.assertEqual({k.get("key") for k in made.iter("otherbind")}, {"W-h", "W-A-h", "W-q", "F3", "F11"})
-        self.assertFalse({"W-h", "W-A-h", "W-q", "F3", "F11"} & {k.get("key") for k in made.iter("keybind")})
+        keys = {"W-h", "W-A-h", "W-q", "W-w", "F3", "F11"}
+        self.assertEqual({k.get("key") for k in made.iter("otherbind")}, keys)
+        self.assertFalse(keys & {k.get("key") for k in made.iter("keybind")})
+        close = made.find(".//otherbind[@key='W-w']")
+        self.assertEqual([a.get("name") for a in close], ["Close"])
         for n, (key, word) in enumerate((("W-h", "hide\tnative"), ("W-A-h", "hideothers\tnative"), ("W-q", "quit\tnative"),
                                          ("F3", "overview\tapp"), ("F11", "desktop\tnative")), 1):
             self.assertEqual(self.press(key, "otherbind"), f"{word}\t{n}\n")
@@ -190,6 +193,23 @@ class Service(TestCase):
 
 
 class Fronts(TestCase):
+    def test_parent_handle_changes_and_teardown(self):
+        from host.desktop.toplevels import Windows
+        owner = mock.Mock(windows=[])
+        handles = [mock.Mock(dispatcher={}) for _ in range(3)]
+        for h in handles:
+            Windows.added(owner, None, h)
+        first, second, child = owner.windows
+        report = handles[2].dispatcher["parent"]
+        report(None, handles[0])
+        self.assertIs(child.parent, first)
+        report(None, None)
+        self.assertIsNone(child.parent)
+        report(None, handles[1])
+        self.assertIs(child.parent, second)
+        handles[1].dispatcher["closed"](None)
+        self.assertIsNone(child.parent)
+
     def test_the_app_comes_back_once(self):
         order, app = f.Order(), object()
         order.changed(app, False, 0)
@@ -212,6 +232,7 @@ class Fronts(TestCase):
 
 class Window:
     fullscreen = False
+    parent = None
     def __init__(self, app, title, active=False, minimized=False):
         self.app, self.title, self.active, self.minimized, self.done = app, title, active, minimized, []
 
@@ -281,6 +302,17 @@ class Outside(TestCase):
     def test_a_program_that_only_has_a_title(self):
         self.list.windows.append(Window("", "glxgears"))
         self.assertEqual(self.rows()[-1][2], "glxgears")
+
+    def test_dialog_keeps_its_own_actions_but_shares_the_app(self):
+        dialog = Window("", "Save changes?")
+        dialog.parent = self.fox
+        self.list.windows.append(dialog)
+        before = self.rows()
+        self.assertEqual(before[-1][1:3], before[-2][1:3])
+        self.outside.act("close", [int(before[-1][0])])
+        self.assertEqual((self.fox.done, dialog.done), ([], ["close"]))
+        dialog.app = "independent"
+        self.assertNotEqual(self.rows()[-1][1], before[-2][1])
 
     def test_a_windows_program_has_the_name_of_its_app(self):
         from host.apps import windows_service as w

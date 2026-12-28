@@ -20,10 +20,10 @@ index 0000000..f6194cf
 + * them, and the Dock, the menu bar and menus stay above.
 + *
 + * One line per change comes through the named pipe in $PACIFIC_PANES:
-+ *   WIDTH HEIGHT GRAB COUNTER COUNT|ID,X,Y,W,H,RADIUS|...
++ *   WIDTH HEIGHT FLAGS COUNTER COUNT|ID,X,Y,W,H,RADIUS|...
 + * From the back to the front. A window may have several boxes. ID 0 stands for
 + * what lies above all windows. When COUNTER changes, the last COUNT windows
-+ * come to the front of all. While GRAB is 1, every click goes to the surface.
++ * come to the front of all. Flag 1 grabs clicks. Flag 2 shows the desktop on all outputs.
 + *
 + * The line "list" asks where all windows are. The answer is the new file
 + * $PACIFIC_PANES-list, from the front to the back:
@@ -184,7 +184,7 @@ new file mode 100644
 index 0000000..27f86eb
 --- /dev/null
 +++ b/src/panes.c
-@@ -0,0 +1,739 @@
+@@ -0,0 +1,757 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +#define _POSIX_C_SOURCE 200809L
 +#include "panes.h"
@@ -229,8 +229,8 @@ index 0000000..27f86eb
 +};
 +
 +struct layout {
-+	int width, height, grab, counter, count;
-+	int nr_boxes;
++	int width, height, flags, counter, count;
++	int nr_boxes, nr_panes, ids[MAX_PANES];
 +	struct pane_box boxes[MAX_BOXES];
 +};
 +
@@ -319,6 +319,7 @@ index 0000000..27f86eb
 +	pane_destroy(self.top);
 +	self.top = NULL;
 +	wlr_scene_node_set_enabled(&self.grab->node, false);
++	wlr_scene_node_set_enabled(&server.workspace_tree->node, true);
 +	wl_list_remove(&self.commit.link);
 +	self.view = NULL;
 +	self.surface = NULL;
@@ -398,6 +399,12 @@ index 0000000..27f86eb
 +		box.width - 2 * last, box.height - 2 * start });
 +}
 +
++static int
++scaled_edge(int edge, int source, int target)
++{
++	return (int64_t)MAX(0, MIN(edge, source)) * target / source;
++}
++
 +static void
 +show_pane(struct pane *pane, const struct layout *l)
 +{
@@ -410,14 +417,14 @@ index 0000000..27f86eb
 +		}
 +		/* Native may count in larger points than its window server */
 +		const struct wlr_box *b = &l->boxes[i].box;
-+		int x = b->x * whole.width / l->width;
-+		int y = b->y * whole.height / l->height;
-+		struct wlr_box box = { x, y,
-+			(b->x + b->width) * whole.width / l->width - x,
-+			(b->y + b->height) * whole.height / l->height - y };
-+		int radius = l->boxes[i].radius * whole.width / l->width;
-+		if (wlr_box_intersection(&box, &box, &whole)) {
-+			add_box(pane, &used, box, radius);
++		int x = scaled_edge(b->x, l->width, whole.width);
++		int y = scaled_edge(b->y, l->height, whole.height);
++		int r = scaled_edge(b->x + b->width, l->width, whole.width);
++		int d = scaled_edge(b->y + b->height, l->height, whole.height);
++		int radius = scaled_edge(l->boxes[i].radius, l->width, whole.width);
++		if (r > x && d > y) {
++			add_box(pane, &used, (struct wlr_box){ x, y, r - x, d - y },
++				MIN(radius, MAX_RADIUS));
 +		}
 +	}
 +	for (int i = used; i < pane->nr_strips; i++) {
@@ -439,7 +446,10 @@ index 0000000..27f86eb
 +		for (int k = 0; k < nr && !known; k++) {
 +			known = ids[k] == id;
 +		}
-+		if (!known && nr < MAX_PANES) {
++		if (!known) {
++			if (nr == MAX_PANES) {
++				return -1;
++			}
 +			ids[nr++] = id;
 +		}
 +	}
@@ -478,8 +488,8 @@ index 0000000..27f86eb
 +	struct wlr_scene_tree *home =
 +		view->workspace->view_trees[VIEW_LAYER_NORMAL];
 +
-+	int ids[MAX_PANES];
-+	int nr = wanted_panes(l, ids);
++	const int *ids = l->ids;
++	int nr = l->nr_panes;
 +
 +	/* Windows that are gone */
 +	for (int i = 0; i < self.nr_panes; i++) {
@@ -564,7 +574,7 @@ index 0000000..27f86eb
 +		view->current.x, view->current.y);
 +	wlr_scene_rect_set_size(self.grab,
 +		view->current.width, view->current.height);
-+	wlr_scene_node_set_enabled(&self.grab->node, l->grab);
++	wlr_scene_node_set_enabled(&self.grab->node, l->flags & 1);
 +
 +	self.now = *l;
 +	panes_update_top();
@@ -650,14 +660,14 @@ index 0000000..27f86eb
 +	char *part = strtok_r(line, "|", &rest);
 +	int end = 0;
 +	if (!part || sscanf(part, "%5d %5d %1d %9d %3d%n", &l->width, &l->height,
-+			&l->grab, &l->counter, &l->count, &end) != 5
++			&l->flags, &l->counter, &l->count, &end) != 5
 +			|| part[end] || l->width <= 0 || l->height <= 0
-+			|| l->count < 0) {
++			|| l->flags < 0 || l->flags > 3 || l->count < 0) {
 +		return false;
 +	}
 +	while ((part = strtok_r(NULL, "|", &rest))) {
 +		if (l->nr_boxes == MAX_BOXES) {
-+			break;
++			return false;
 +		}
 +		struct pane_box *b = &l->boxes[l->nr_boxes];
 +		end = 0;
@@ -675,7 +685,9 @@ index 0000000..27f86eb
 +			l->nr_boxes++;
 +		}
 +	}
-+	return true;
++	/* Reject the whole update instead of discarding the front window. */
++	l->nr_panes = wanted_panes(l, l->ids);
++	return l->nr_panes >= 0;
 +}
 +
 +static void
@@ -796,6 +808,12 @@ index 0000000..27f86eb
 +	bool covered = front && front != self.view && front->fullscreen
 +		&& server.active_view != self.view;
 +	wlr_scene_node_set_enabled(&self.top_tree->node, !covered);
++	/* Only Show Desktop covers every output. The full Swift surface is
++	 * still drawn by top_tree, above the workspace. Keep the scene and
++	 * its order intact, including minimized clients and floating notes. */
++	bool desktop = (self.now.flags & 2) && server.active_view == self.view
++		&& covers_all(&self.now);
++	wlr_scene_node_set_enabled(&server.workspace_tree->node, !desktop);
 +}
 +
 +struct view *

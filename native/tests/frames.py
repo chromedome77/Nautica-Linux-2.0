@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 from io import BytesIO
 import os
+import plistlib
 from pathlib import Path
 import subprocess
 import sys
@@ -39,6 +40,10 @@ def run(stack, seat, scenario=None):
 
     env.update(PACIFIC_TEST="1",PACIFIC_PANES=str(session.panes(seat)),XDG_CACHE_HOME=str(seat/".cache"),
                DBUS_SESSION_BUS_ADDRESS=f"unix:path={seat}/no-session",DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={seat}/no-system")
+    if "--gpu" in sys.argv:
+        env.update(WLR_RENDERER="vulkan",WLR_RENDER_DRM_DEVICE=str(next(Path("/dev/dri").glob("renderD*"))))
+    if scenario=="monitors":
+        env["WLR_HEADLESS_OUTPUTS"]="2"
     server_path=session.window_server(seat,seat)
     assert server_path
     server = start(server_path,"-C",session.seat_settings(seat))
@@ -63,14 +68,24 @@ def run(stack, seat, scenario=None):
         data=seat/".local/share/pacific-native"
         data.mkdir(parents=True,mode=0o700)
         sidebars=scenario in ("opaque","acrylic")
-        theme="GrayAcrylic" if sidebars else {"focus":"GrayAcrylic","mixed":"Crystal","stage":"Graphite","desktops":"Crystal"}[scenario]
+        theme={"mixed":"Crystal","stage":"Graphite","desktops":"Crystal"}.get(scenario,"GrayAcrylic")
         stage="" if scenario=="focus" else f"stage\t{int(scenario=='stage')}\n"
+        if scenario=="floating":
+            (data/"Preferences").mkdir(mode=0o700)
+            note={"order":["a"], "note.a":{"text":"Floating","floating":True}}
+            file=data/"Preferences/org.pacific.stickies.plist"
+            file.write_bytes(plistlib.dumps(dict(version=1,values=note)))
+            file.chmod(0o600)
         if sidebars:
             stage+=f"frame.GrayAcrylic.acrylic\t{100 if scenario=='acrylic' else 0}\n"
         (data/"Preferences.txt").write_text(f"titleBarTheme\t{theme}\n{stage}reduceMotion\t{int(scenario!='mixed')}\n")
         subprocess.run(["wlr-randr","--output","HEADLESS-1","--custom-mode","1280x800","--scale","1"],env=env,check=True,timeout=4)
+        if scenario=="monitors":
+            subprocess.run(["wlr-randr","--output","HEADLESS-1","--pos","0,0","--output","HEADLESS-2",
+                            "--custom-mode","2560x1600","--scale","2","--pos","1280,0"],env=env,check=True,timeout=5)
+            desk("move",x=600,y=400)
         env.update(XDG_CURRENT_DESKTOP="PacificNative",XDG_SESSION_TYPE="wayland")
-        shell=start(sys.executable,"-IB",session.HERE/"start.py","window","--software")
+        shell=start(sys.executable,"-IB",session.HERE/"start.py","window",*(() if "--gpu" in sys.argv else ("--software",)))
         desk("wait",window="Pacific-Native",seconds=15)
 
         def order():
@@ -119,6 +134,180 @@ def run(stack, seat, scenario=None):
             return
         launch("TextEdit")
         check(["pane 1"])
+        if scenario=="monitors":
+            start("foot","-o","csd.preferred=server","-T","Survey","-w","440x200",
+                  "sh","-c",'while read -r line; do echo "$line" >> typed; done')
+            desk("wait",window="Survey",seconds=6)
+            check(["Survey","pane 1"])
+            def location():
+                layout=front_service.where(seat).splitlines()
+                left,top=map(int,layout[0].split()[1:3])
+                line=next(line for line in layout if line.startswith("window "))
+                a,b=map(int,line.split()[1:3])
+                return a+left,b+top
+            for tx in (1770,365):
+                a,b=location()
+                desk("drag",x=a+145,y=b+16,to_x=tx,to_y=340,seconds=.65)
+                time.sleep(.4)
+                a,b=location()
+                assert abs(a+145-tx)<15 and client().get("active")
+                key("ctrl+super+f")
+                assert client().get("fullscreen")
+                key("ctrl+super+f")
+                assert not client().get("fullscreen")
+                key("F11")
+                shown=snap("reveal-"+str(tx))
+                assert shown.size==blank.size==(5120,1600)
+                for x in (0,2560):
+                    region=(x+350,360,x+2110,1300)
+                    assert np.array_equal(np.asarray(shown.crop(region)),np.asarray(blank.crop(region))),tx
+                key("F11")
+                check(["Survey","pane 1"])
+                assert client().get("active")
+                desk("click",x=547,y=190)
+                check(["pane 1","Survey"])
+                desk("click",x=a+99,y=b+14)
+                check(["Survey","pane 1"])
+                desk("type",text=str(tx))
+                key("Return")
+            assert (seat/"typed").read_text()=="1770\n365\n"
+            key("super+w")
+            check(["pane 1"])
+            return
+        if scenario=="bounds":
+            start("foot","-o","csd.preferred=server","-T","Survey","-w","440x200","sleep","90")
+            desk("wait",window="Survey",seconds=6)
+            check(["Survey","pane 1"])
+            a,b=map(int,front_service.where(seat).splitlines()[1].split()[1:3])
+            desk("drag",x=a+145,y=b+16,to_x=345,to_y=338,seconds=.4)
+            desk("click",x=545,y=190)
+            check(["pane 1","Survey"])
+            # The painted editor starts at x=353. Its shadow must not steal clicks.
+            desk("click",x=360,y=416)
+            check(["pane 1","Survey"])
+            desk("click",x=348,y=416)
+            check(["Survey","pane 1"])
+            desk("click",x=545,y=190)
+            check(["pane 1","Survey"])
+            # A three-pixel strip surrounded by the independent client.
+            def strip():
+                front.handle(b"panes 1280 800 0 98 1|1,430,390,3,50,30;",lambda:False)
+                time.sleep(.2)
+            strip()
+            image=snap("narrow")
+            colors=[image.getpixel((x,416)) for x in range(429,434)]
+            assert colors[0]==colors[4]!=colors[1] and len(set(colors[1:4]))==1,colors
+            desk("click",x=431,y=416)
+            assert not client().get("active")
+            # The click asks Swift to raise the real window, replacing our clip.
+            strip()
+            desk("click",x=433,y=416)
+            check(["Survey","pane 1"])
+            return
+        if scenario=="limits":
+            def layout(ids):
+                command="panes 1280 800 0 250 1"+"".join(f"|{n},2,2,3,50,30" for n in ids)+";"
+                assert len(command)<3900
+                front.handle(command.encode(),lambda:False)
+                time.sleep(.18)
+            layout(range(1,81))
+            expected=[f"pane {n}" for n in range(80,0,-1)]
+            check(expected)
+            # Reject oversize updates atomically, even if a stale client sends one.
+            layout(range(101,182))
+            check(expected)
+            layout([91]*161)
+            check(expected)
+            layout([92]*160)
+            check(["pane 92"])
+            return
+        if scenario=="floating":
+            launch("Stickies")
+            check(["pane 2","pane 1"])
+            desk("click",x=545,y=310)
+            key("F11")
+            key("F11")
+            check(["pane 2","pane 1"])
+            desk("type",text="Under the note")
+            key("super+n")
+            check(["pane 2","pane 3","pane 1"])
+            key("super+m")
+            check(["pane 2","pane 1"])
+            desk("type",text=" again")
+            snap("floating-focus")
+            until=time.monotonic()+5
+            while True:
+                drafts=[p.read_bytes().partition(b"\n")[2] for p in (data/"Unsaved").glob("[0-9]*")]
+                if drafts==[b"Under the note again"]:
+                    return
+                assert time.monotonic()<until,drafts
+                time.sleep(.06)
+        if scenario=="modal":
+            env.update(QT_QPA_PLATFORM="wayland",QT_QUICK_BACKEND="software")
+            app=start(sys.executable,"-IB","-c",MODAL)
+            def focused(title):
+                until=time.monotonic()+5
+                while True:
+                    windows=desk("windows")["windows"]
+                    if [w["title"] for w in windows if w.get("active")]==[title]:
+                        return
+                    assert time.monotonic()<until,(title,windows)
+                    time.sleep(.05)
+            desk("wait",window="Confirm",seconds=6)
+            focused("Confirm")
+            key("super+Tab")
+            focused("Pacific-Native")
+            key("super+Tab")
+            focused("Confirm")
+            key("F3")
+            snap("modal-overview")
+            key("Escape")
+            focused("Confirm")
+            key("F3")
+            key("Left")
+            key("Return")
+            focused("Confirm")
+            key("Escape")
+            focused("Survey")
+            key("Return")
+            focused("Confirm")
+            key("super+w")
+            focused("Survey")
+            assert app.poll() is None and (seat/"rejections").read_text()=="xx"
+            key("super+w")
+            assert app.wait(timeout=5)==0
+            check(["pane 1"])
+            return
+        if scenario=="input":
+            # Leaving a menu through another title and the empty bar keeps the document in front.
+            desk("click",x=143,y=15)
+            desk("wait",seconds=1,quiet=.24)
+            old=np.asarray(snap("file-menu"))
+            desk("move",x=188,y=15)
+            desk("wait",seconds=1,quiet=.24)
+            new=np.asarray(snap("edit-menu"))
+            assert np.any(old[35:230,125:300]!=new[35:230,125:300],axis=2).sum()>1000
+            key("Escape")
+            desk("click",x=601,y=15)
+            desk("type",text="one two")
+            key("Return")
+            desk("type",text="three four")
+            key("super+Up")
+            key("alt+Right")
+            key("super+shift+Right")
+            desk("type",text=" save")
+            key("super+Down")
+            key("alt+BackSpace")
+            key("super+Left")
+            desk("type",text="A ")
+            snap("edited")
+            until=time.monotonic()+5
+            while True:
+                drafts=[p.read_bytes().partition(b"\n")[2] for p in (data/"Unsaved").glob("[0-9]*")]
+                if drafts==[b"one save\nA three "]:
+                    return
+                assert time.monotonic()<until,drafts
+                time.sleep(.06)
         if scenario=="focus":
             finder="pane 3"
             for action,other in (("w","pane 2"),("m","pane 4")):
@@ -426,7 +615,7 @@ def run(stack, seat, scenario=None):
     l,t,r,d=image.getbbox()
     subprocess.run(["grim","-g",f"{l//2},{t//2} {(r-l)//2}x{(d-t)//2}",str(output/"window.png")],
                    env=env,check=True,timeout=4)
-    high("click",x=x//2,y=y//2)
+    high("key",keys="super+w")
     high("wait",window="Kept",seconds=4)
     state(active=True)
     assert editor.poll() is None and (seat/"contents").read_text()=="Unsaved text"
@@ -498,6 +687,30 @@ def run(stack, seat, scenario=None):
         assert qt.poll() is None and native.poll() is None
 
 
+MODAL = """
+from pathlib import Path
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QApplication, QWidget, QDialog
+app=QApplication([])
+class Document(QWidget):
+    def keyPressEvent(self, event):
+        if event.key()==Qt.Key_Return:
+            confirm.open()
+def rejected():
+    with Path('rejections').open('a') as out:
+        out.write('x')
+document=Document()
+document.setWindowTitle("Survey")
+document.resize(450,300)
+confirm=QDialog(document)
+confirm.resize(230,160)
+confirm.setWindowTitle("Confirm")
+confirm.rejected.connect(rejected)
+document.show()
+QTimer.singleShot(200,confirm.open)
+app.exec()
+"""
+
 EDITOR = """
 from pathlib import Path
 from PySide6.QtWidgets import QApplication, QPlainTextEdit
@@ -520,7 +733,11 @@ app.exec()
 
 with (output/"frames.log").open("w") as log:
     try:
-        scenarios=("focus","stage","mixed","desktops") if "--stacking" in sys.argv else ()
+        scenarios=("focus","stage","mixed","desktops","floating") if "--stacking" in sys.argv else ()
+        if "--integration" in sys.argv:
+            scenarios+=("modal","limits","bounds","input")
+        if "--monitors" in sys.argv:
+            scenarios+=("monitors",)
         if "--sidebars" in sys.argv:
             scenarios+=("opaque","acrylic")
         for scenario in scenarios or (None,):

@@ -45,7 +45,7 @@ func outsideMenu(_ menu:String)->[MenuItem]? {
                 MenuItem("Show All",enabled:somethingHidden,action:showAllApps),.divider,MenuItem("Quit "+name,"⌘Q"){quitApp(front.owner)}]
     case "Window":
         let rows:[MenuItem]=[MenuItem("Minimize","⌘M"){tellOutside("hide",[front.number])},MenuItem("Zoom"){tellOutside("zoom",[front.number])},fullScreenItem(),
-                             MenuItem("Close Window"){tellOutside("close",[front.number])},.divider,MenuItem("Show All Windows","F3"){showOverview("overview")},.divider]
+                             MenuItem("Close Window","⌘W"){tellOutside("close",[front.number])},.divider,MenuItem("Show All Windows","F3"){showOverview("overview")},.divider]
         return rows+mine.map{w in MenuItem(gpu.fitted(w.title.isEmpty ? w.name:w.title,240,13),checked:w.number==front.number){show(w.number)}}
     default:return nil
     }

@@ -13,3 +13,39 @@ public struct PaneIdentifiers {
     public func window(_ number:Int)->String? {numbers.first{$0.value==number}?.key}
     public mutating func forget(_ window:String) {numbers[window]=nil}
 }
+
+/// One painted region. The server uses these exact clips for both composition and pointer input.
+public struct Pane {
+    public let id:Int,box:Box,radius:Int
+    public init(id:Int,box:Box,radius:Int) {self.id=id;self.box=box;self.radius=radius}
+
+    /// Reserve the overlay and front windows first. Send complete windows in paint order.
+    /// A bounding rectangle around unrelated controls would intercept clicks in the gaps.
+    public static func layout(_ panes:[Pane],screen:Box,grab:Bool,desktop:Bool=false,serial:Int,raised:Int)->String {
+        let flags=(grab ? 1:0) | (desktop ? 2:0)
+        let head="panes \(screen.w) \(screen.h) \(flags) \(serial) \(min(80,raised))"
+        var bytes=head.utf8.count,boxes=0,windows=0,parts=[String]()
+        var end=panes.count
+        while end>0 {
+            let id=panes[end-1].id
+            var start=end-1
+            while start>0 && panes[start-1].id==id {start-=1}
+            let group=panes[start..<end].suffix(24)
+            end=start
+            if id != 0 && windows==80 {break}
+            var part="",count=0
+            for p in group {
+                let b=p.box.intersection(screen)
+                guard b.w>0 && b.h>0 else {continue}
+                part+="|\(id),\(b.x),\(b.y),\(b.w),\(b.h),\(min(40,max(0,p.radius)))"
+                count+=1
+            }
+            guard count>0 else {continue}
+            bytes+=part.utf8.count;boxes+=count
+            if bytes>3900 || boxes>160 {break}
+            parts.append(part)
+            if id != 0 {windows+=1}
+        }
+        return head+parts.reversed().joined()
+    }
+}

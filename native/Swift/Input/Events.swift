@@ -11,6 +11,7 @@ private func pointerMoved(_ x:Int,_ y:Int) {
     if desktopDragMotion() {return}
     if overviewMotion(x,y) {return}
     menuMotion()
+    if switchBarMenu(at:x,y,click:false) {return}
     cornerMotion(x,y)
     settlePointer()
     if captureMotion(x,y) {return}
@@ -47,6 +48,7 @@ private func pointerPressed(_ x:Int,_ y:Int) {
     pointerDown=true
     pointerX=x; pointerY=y
     if renameClick(x,y) {return}
+    if switchBarMenu(at:x,y,click:true) {return}
     if let index=hitIndex() {
         let hit=hits[index],order=stack
         if !hit.window.isEmpty && page != hit.window { clearInput(); focus(hit.window) }

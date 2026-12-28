@@ -119,6 +119,10 @@ func shortcut(_ key:Int32)->Bool {
     if page=="preview" && pending==nil && previewShortcut(key,shift) {return true}
     if pending==nil && calculatorShortcut(key,shift) {return true}
     guard overlay.isEmpty else {return false}
+    if held&14==8 && ((0xff51...0xff54).contains(key) || key==0xff08 || key==0xffff) {
+        if isEditor(page) {editor.key(key,0);return true}
+        if let note=stickies[page] {note.key(key,0);return true}
+    }
     if page=="assistant" && assistantShortcut(key) {return true}
     if page=="recorder",recorderShortcut(key) {return true}
     if isSticky(page) {return stickyShortcut(key,shift)}

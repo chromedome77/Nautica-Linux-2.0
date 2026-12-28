@@ -12,6 +12,7 @@ class Window:
     def __init__(self, owner, handle):
         self.owner, self.handle = owner, handle
         self.title = self.app = ""
+        self.parent = None
         self.states = set()
 
     active = property(lambda self: ACTIVE in self.states)
@@ -74,14 +75,20 @@ class Windows:
             raw = bytes(values) if not isinstance(values,list) else None
             numbers = [int.from_bytes(raw[i:i+4],sys.byteorder) for i in range(0,len(raw),4)] if raw is not None else values
             window.states = set(numbers)
+        def parent(_, reference):
+            window.parent = next((w for w in self.windows if w is not window and w.handle is reference), None)
         def closed(_):
             if window in self.windows:
                 self.windows.remove(window)
+            for child in self.windows:
+                if child.parent is window:
+                    child.parent = None
             handle.destroy()
             self.announce()
         handle.dispatcher["title"] = lambda _,text: setattr(window,"title",text or "")
         handle.dispatcher["app_id"] = lambda _,text: setattr(window,"app",text or "")
         handle.dispatcher["state"] = state
+        handle.dispatcher["parent"] = parent
         handle.dispatcher["done"] = lambda _: self.announce()
         handle.dispatcher["closed"] = closed
 

@@ -145,8 +145,20 @@ public final class TextBuffer {
         let at=back ? to:to-range.count
         select(at..<at+range.count)
     }
-    public func delete(_ backward:Bool=true) {
-        if selection.isEmpty {move(caret+(backward ? -1:1),extend:true)}
+    private func word(_ i:Int)->Bool {chars.indices.contains(i) && (chars[i].isLetter || chars[i].isNumber || chars[i]=="_")}
+    public func wordEdge(backward:Bool)->Int {
+        let step=backward ? -1:1
+        var at=caret
+        var next:Int {backward ? at-1:at}
+        while chars.indices.contains(next) && !word(next) {
+            if chars[next].isNewline {return at==caret ? at+step:at}
+            at+=step
+        }
+        while word(next) {at+=step}
+        return at
+    }
+    public func delete(_ backward:Bool=true,to edge:Int?=nil) {
+        if selection.isEmpty {move(edge ?? caret+(backward ? -1:1),extend:true)}
         insert("")
     }
     public func undo() {
@@ -161,7 +173,6 @@ public final class TextBuffer {
     /// Nonoverlapping grapheme ranges. The prefix table also bounds work for repetitive input.
     public func hits(_ term:String,caseSensitive:Bool=false,wholeWords:Bool=false)->[Range<Int>] {
         func key(_ c:Character)->String {caseSensitive ? String(c):c.lowercased()}
-        func word(_ i:Int)->Bool {chars.indices.contains(i) && (chars[i].isLetter || chars[i].isNumber || chars[i]=="_")}
         let target=term.map(key)
         guard !target.isEmpty,chars.count>=target.count else {return []}
         var prefix=Array(repeating:0,count:target.count)

@@ -38,8 +38,9 @@ var pointerWish=""
 private var shownPointer=""
 /// One place decides the pointer: a resize in progress, then a window border under it, then Preview's wish.
 func settlePointer() {
-    var name=capturePointer.isEmpty ? pointerWish:capturePointer
-    if let r=resizing {name=r.edges.pointer}
+    var name=pointerWish
+    if !capturePointer.isEmpty {name=capturePointer}
+    else if let r=resizing {name=r.edges.pointer}
     else if drag==nil && slide==nil,let i=hitIndex(),!hits[i].edges.isEmpty {name=hits[i].edges.pointer}
     else if !dividing.isEmpty {name=dividing}
     else if name.isEmpty && !pointerDown,let i=hitIndex(),!hits[i].pointer.isEmpty {name=hits[i].pointer}

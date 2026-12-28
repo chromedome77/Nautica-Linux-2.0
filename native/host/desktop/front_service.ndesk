@@ -376,6 +376,12 @@ class Outside:
 
     def name(self, window):
         """What Native calls the app, and the name of its picture. A window server around one app is named after that."""
+        # A transient without an app ID belongs in its parent's Dock entry. Parentage
+        # alone doesn't mean modal. Keep separate handles and let labwc decide focus.
+        seen = set()
+        while not window.app and window.parent in self.numbers and window.parent not in seen:
+            seen.add(window)
+            window = window.parent
         app = window.app
         if app == "labwc" and " · " in window.title:
             return app_key(window.title), plain(window.title.split(" · ", 1)[1])

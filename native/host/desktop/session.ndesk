@@ -29,7 +29,9 @@ def seat_settings(seat):
         raise ValueError("The window server's settings have changed")
     text = text.replace(core, core+'  <margin top="30"/>\n')
     key = f'    <keybind key="C-W-q"><action name="Execute" command="/usr/bin/python3 -I {HERE}/naut.py {HERE}/host/desktop/lock_service.ndesk lock"/></keybind>\n'
-    (folder/"rc.xml").write_text(text.replace(end, key+binding(seat)+end))
+    # Only the outer server can tell an independent client from the shell.
+    close = '    <otherbind key="W-w"><action name="Close"/></otherbind>\n'
+    (folder/"rc.xml").write_text(text.replace(end, key+close+binding(seat)+end))
     return folder
 
 
