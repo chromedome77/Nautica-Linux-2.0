@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Shoal · Nautica OS boot tour</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1018;color:#f5f7fc;font:15px/1.45 Inter,system-ui,sans-serif;color-scheme:dark}
+main{padding:18px clamp(14px,3vw,56px);height:100dvh;display:grid;grid-template-rows:auto minmax(240px,1fr) auto auto;gap:16px;max-width:1680px;margin:auto}
+header,footer,nav,.brand,.tools{display:flex;align-items:center;gap:10px}
+header,footer{justify-content:space-between}
+.brand{font-size:19px;letter-spacing:-.04em;font-weight:650}
+svg{width:32px;height:32px}
+small,#count,.brand span,p{color:#a7b6cc}
+.brand span{font-size:14px;font-weight:500;letter-spacing:0;border-left:1px solid #374253;padding-left:14px;margin-left:5px}
+#count,nav span,small{font-family:"JetBrains Mono","Adwaita Mono",monospace}#count{font-variant-numeric:tabular-nums;padding-right:8px}
+button{cursor:pointer;background:#1b2533;color:inherit;border:0;border-radius:9px;padding:10px 15px;font:inherit;font-weight:550}
+button:hover{background:#303f53}
+button:focus-visible{outline:3px solid #61c0ff;outline-offset:3px}
+#next{background:#166be4}#next:hover{background:#247afa}
+#stage{min-height:240px;overflow:auto;display:flex;background:#05070c;border:1px solid #233042;border-radius:12px}
+#stage img{display:block;margin:auto;max-height:100%;max-width:100%;cursor:zoom-in}
+#stage.zoom img{cursor:zoom-out;max-width:none;max-height:none;width:max(1280px,130%)}
+h1{font-size:clamp(18px,2vw,25px);letter-spacing:-.035em;line-height:1.25;margin:0}
+p{margin:4px 0 0}
+.tools{flex-shrink:0}
+nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:stretch}
+nav button{padding:5px;background:transparent;border:2px solid transparent;min-width:0;text-align:left;color:#b3c0d6;font-size:13px}
+nav button[aria-current=true]{background:#132b4e;border-color:#458ffb;color:white}
+nav img{width:100%;height:clamp(30px,7vh,84px);object-fit:contain;background:#04060a;border-radius:4px;display:block;margin-bottom:6px}
+nav span{display:block;white-space:nowrap;text-align:center;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:820px){.brand span,small{display:none}main{gap:10px;padding:12px}nav{display:flex;overflow:auto}nav button{min-width:104px}footer{align-items:start;gap:6px}button{padding:8px 10px}p{font-size:13px}}
+@media(max-width:520px){.brand{font-size:15px}.brand svg{display:none}#count{font-size:12px;padding:0}.tools{gap:6px}footer{display:block}footer .tools{margin-top:8px}#prev,#next{font-size:13px}}
+</style>
+<main>
+<header>
+<div class="brand"><!--LOGO-->Shoal<span>Nautica OS boot tour</span></div>
+<div class="tools"><span id="count"></span><button id="prev" aria-label="Previous screenshot">← Previous</button><button id="next" aria-label="Next screenshot">Next →</button></div>
+</header>
+<div id="stage"><img id="full" alt=""></div>
+<footer>
+<div aria-live="polite"><h1></h1><p></p></div>
+<div class="tools"><small>QEMU · 1280 × 800</small><button id="zoom">Zoom in</button><button id="expand">Full screen</button></div>
+</footer>
+<nav aria-label="Screenshots"></nav>
+</main>
+<script>
+const slides=[
+ ["Startup","Starting Nautica OS","The kernel starts and the guest checks its system files."],
+ ["Sign in","Desktop sign-in","Enter the private guest code to start the desktop session."],
+ ["Desktop","Nautica desktop","The Swift desktop opens inside the virtual machine."],
+ ["Search","Finding an app","Super + Space opens search. Here the search is for Calculator."],
+ ["Calculator","Opening Calculator","The built-in Calculator runs in the desktop session."],
+ ["Console","Switching to a console","Hold Shift and Delete, then press 1. Sign in and choose 7 for Shoal."],
+ ["Shoal","Inside Shoal","The shell shows the kernel version, a folder with spaces and a local variable."]
+];
+const images=/*IMAGES*/[];
+const get=s=>document.querySelector(s),bar=get("nav"),stage=get("#stage"),photo=get("#full");
+let index=0;
+function zoom(on){stage.classList.toggle("zoom",on);get("#zoom").textContent=on?"Fit image":"Zoom in";stage.scrollTo(0,0)}
+function show(i){
+ index=(i+slides.length)%slides.length;
+ const slide=slides[index];photo.src=images[index];photo.alt=slide[1];zoom(false);
+ get("h1").textContent=slide[1];get("p").textContent=slide[2];get("#count").textContent=(index+1)+" / "+slides.length;
+ Array.from(bar.children).forEach((b,j)=>b.setAttribute("aria-current",j===index));
+ bar.children[index].scrollIntoView({block:"nearest",inline:"nearest"});
+ history.replaceState(null,"","#"+(index+1));
+}
+slides.forEach(([name],i)=>{
+ const b=document.createElement("button"),img=new Image(),label=document.createElement("span");
+ img.src=images[i];img.alt="";label.textContent="0"+(i+1)+"  "+name;b.append(img,label);b.onclick=()=>show(i);bar.append(b);
+});
+get("#prev").onclick=()=>show(index-1);get("#next").onclick=()=>show(index+1);
+photo.onclick=get("#zoom").onclick=()=>zoom(!stage.classList.contains("zoom"));
+get("#expand").onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+document.onfullscreenchange=()=>get("#expand").textContent=document.fullscreenElement?"Exit full screen":"Full screen";
+document.onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return;
+ const to={ArrowRight:index+1,ArrowLeft:index-1,Home:0,End:slides.length-1};
+ if(Object.hasOwn(to,e.key)){e.preventDefault();show(to[e.key])}
+ if(e.key==="Escape")zoom(false)
+};
+show(/^[1-7]$/.test(location.hash.slice(1))?Number(location.hash.slice(1))-1:0);
+</script>
+</html>

@@ -10,6 +10,7 @@
 #include <poll.h>
 #include <array>
 #include <chrono>
+#include "display.hpp"
 
 constexpr int screen=10;
 static int tty(int vt) {
@@ -96,20 +97,33 @@ struct Chord {
 static void appearance(int vt) {
     int fd=tty(vt);
     if(fd<0) return;
-    pid_t font=spawn({"/usr/bin/setfont","-C","/dev/tty"+to_string(vt),"/etc/console.psfu"});
-    int status;
-    waitpid(font,&status,0);
+    for (auto path:{"/etc/nautica.psfu","/etc/console.psfu"}) {
+        if(access(path,R_OK)) continue;
+        pid_t font=spawn({"/usr/bin/setfont","-C","/dev/tty"+to_string(vt),path});
+        int status;
+        if(waitpid(font,&status,0)==font && !status) break;
+    }
     dprintf(fd,"%s",line("/etc/console.palette").c_str());
     close(fd);
 }
 
 struct Boot {
+    Display display;
+    bool graphics=access("/etc/nautica/1",R_OK)==0;
     int fd=tty(screen);
     bool plain=line("/proc/cmdline").find("nautica.boot=plain")!=string::npos;
     const char *titles[6]={"Linux kernel","Memory filesystems","Display and input drivers","System image check","Console shortcuts","Login"};
     void step(int n) {
         printf("STAGE %d %s\n",n,titles[n-1]);
         if (fd<0) return;
+        if(!plain && graphics){
+            if(display.draw(fd,n)){
+                printf("KMS %d\n",n);
+                usleep(165000);
+                return;
+            }
+            if(n>=3)graphics=false;
+        }
         int w=36;
         string bar(w*n/6,'=');
         bar+=string(w-bar.size(),'-');
@@ -129,13 +143,14 @@ struct Boot {
     ~Boot(){if(fd>=0) close(fd);}
 };
 
-static void authenticate(int vt, int logfd) {
+static void authenticate(int vt,int logfd,Display &display) {
     check(setsid()>=0,"setsid");
     int fd=tty(vt);
     check(fd>=0 && !ioctl(fd,TIOCSCTTY,0),"controlling tty");
     for (int i=0;i<=2;i++) check(dup2(fd,i)==i,"stdio");
     close(fd);
-    ioctl(0,KDSETMODE,KD_TEXT);
+    bool graphical=vt==screen && display.card>=0 && display.draw(0,7);
+    if(!graphical)ioctl(0,KDSETMODE,KD_TEXT);
     ioctl(0,KDSKBMODE,K_UNICODE);
     setenv("TERM","linux",1);
 
@@ -155,9 +170,15 @@ static void authenticate(int vt, int logfd) {
         if (handle) pam_end(handle,rc);
         if (rc==PAM_SUCCESS) break;
         dprintf(logfd,"REFUSED %d rc=%d\n",vt,rc);
-        puts("\n  Login failed. Try again.");
+        if(graphical) graphical=display.draw(0,8);
+        if(!graphical)puts("\n  Login failed. Try again.");
         sleep(1);
         tcflush(0,TCIFLUSH);
+    }
+    if(graphical) {
+        printf("\033[H\033[2J\033[?25h");
+        display.release();
+        ioctl(0,KDSETMODE,KD_TEXT);
     }
     dprintf(logfd,"SIGNED IN %d\n",vt);
 }

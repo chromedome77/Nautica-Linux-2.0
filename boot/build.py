@@ -11,6 +11,9 @@ import re
 import shutil
 import subprocess as sp
 import tempfile
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import brand
 
 HERE=Path(__file__).resolve().parent
 ENV={"PATH":"/usr/bin","LC_ALL":"C"}
@@ -108,12 +111,19 @@ def assemble(root,archive,release,code):
         (root/name).symlink_to(link)
     (root/"usr/lib/systemd/systemd-udevd").symlink_to("../../bin/udevadm")
     sp.run(["c++","-std=c++20","-Os","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3",
-            "-fPIE","-pie","-Wl,-z,relro,-z,now",HERE/"init.cpp","-o",root/"init","-lseccomp","-lpam","-lpam_misc"],env=ENV,check=True)
+            "-fPIE","-pie","-Wl,-z,relro,-z,now","-I/usr/include/libdrm",HERE/"init.cpp","-o",root/"init","-ldrm","-lseccomp","-lpam","-lpam_misc"],env=ENV,check=True)
     sp.run(["c++","-std=c++20","-Os","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3",
             "-fPIE","-pie","-Wl,-z,relro,-z,now",HERE/"menu.cpp","-o",root/"usr/bin/nautica-console"],env=ENV,check=True)
     copy(HERE/"tools/reader",root/"usr/bin/reader")
     with gzip.open("/usr/share/kbd/consolefonts/LatGrkCyr-12x22.psfu.gz") as f:
         (root/"etc/console.psfu").write_bytes(f.read())
+    if (Path("/usr/share/fonts/TTF/JetBrainsMono-Medium.ttf")).exists():
+        with tempfile.TemporaryDirectory() as tmp:
+            tool=Path(tmp)/"mono"
+            sp.run(["c++","-std=c++20","-Wall","-Wextra","-Werror","-I/usr/include/freetype2",HERE/"mono.cpp","-lfreetype","-o",tool],env=ENV,check=True)
+            (root/"etc/nautica.psfu").write_bytes(sp.check_output([tool],env=ENV))
+            copy(Path("/usr/share/licenses/ttf-jetbrains-mono/LICENSE"),root/"etc/nautica-font.LICENSE")
+    brand.install(root)
     return closure(root,[root/"init",root/"usr/bin/nautica-console",root/"usr/bin/busybox",app/"PacificNative",app/"windowserver/labwc",*(root/p for p in programs)])
 
 
@@ -148,7 +158,7 @@ def build(args):
             changes+="set_inode_field /Work uid 1000\nset_inode_field /Work gid 1000\n"
             sp.run(["debugfs","-w","-f","-",out/"system.raw"],input=changes,text=True,check=True,stdout=sp.DEVNULL)
         release=(args.kernel/"include/config/kernel.release").read_text().strip()
-        if release!="7.3.11-nautica":
+        if release not in ("7.3.11-nautica","7.3.11-nautica-shoal"):
             raise ValueError("Use the Nautica VM kernel build directory")
         kernels={"linux":release}
         copy(args.kernel/"arch/x86/boot/bzImage",out/"linux")
@@ -158,12 +168,28 @@ def build(args):
             with (out/name).open("xb") as f:
                 sp.run(["cpio","--quiet","--owner=0:0","-o","-H","newc","-0"],input=("\0".join(files)+"\0").encode(),cwd=root,stdout=f,check=True)
             return len(files)
+        shoal=release=="7.3.11-nautica-shoal"
+        if shoal != bool(args.shoal):
+            raise ValueError("Pair the Shoal kernel with --shoal PATH_TO_SHELL")
+        if shoal:
+            shell=root/"usr/bin/shoal"
+            copy(args.shoal.resolve(strict=True),shell)
+            if not sp.check_output([shell,"--version"],env=ENV).startswith(b"Shoal "):
+                raise ValueError("Expected the locally built Shoal shell")
+            libs=sorted(set(libs)|set(closure(root,[shell])))
+            copy(Path("/usr/share/terminfo/l/linux"),root/"etc/terminfo/l/linux")
+            (root/"usr/bin/kill").symlink_to("busybox")
         count=pack("initrd")
+        if shoal:
+            shell.unlink()  # Recovery keeps its own shell, even if Shoal fails.
+            (root/"usr/bin/kill").unlink()
         for folder in Path("/usr/lib/modules").iterdir():
             if not (folder/"pkgbase").is_file() or not (folder/"vmlinuz").is_file():
                 continue
             pkg=(folder/"pkgbase").read_text().strip()
-            if pkg!="linux-lts":
+            if shoal and pkg=="linux":
+                pkg="current"
+            elif pkg!="linux-lts":
                 continue
             if pkg in kernels:
                 raise ValueError("Ambiguous kernel "+pkg)
@@ -178,12 +204,13 @@ def build(args):
                         raise ValueError(row)
                     with (root/f"{driver}-{folder.name}-{n}.ko").open("xb") as module:
                         sp.run(["zstd","-dc",row.split()[1]],stdout=module,check=True)
-        if len(kernels)!=2:
-            raise ValueError("Both linux and linux-lts are required")
-        pack("recovery-initrd")
+            pack("current-initrd" if pkg=="current" else "recovery-initrd")
+            for module in root.glob("*.ko"): module.unlink()
+        if len(kernels)!=(3 if shoal else 2):
+            raise ValueError("Missing distribution kernel or LTS backup")
         manifest=dict(native=version,kernels=kernels,libraries=libs,files=count,bytes=(out/"initrd").stat().st_size)
         manifest["digests"]={}
-        for name in ("linux","linux-lts","initrd","recovery-initrd"):
+        for name in [*kernels,"initrd","recovery-initrd"]+(["current-initrd"] if shoal else []):
             with (out/name).open("rb") as f:
                 manifest["digests"][name]=hashlib.file_digest(f,"sha256").hexdigest()
         write(out,"inventory.json",json.dumps(manifest,indent=2)+"\n")
@@ -195,4 +222,5 @@ if __name__=="__main__":
     p.add_argument("output",type=Path)
     p.add_argument("--kernel",type=Path,required=True)
     p.add_argument("--workspace",type=Path,default=Path.home()/"Projects/NauticaOS")
+    p.add_argument("--shoal",type=Path)
     build(p.parse_args())

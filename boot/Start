@@ -4,29 +4,40 @@ cd -- "$(dirname -- "$0")"
 [[ -r inventory.json ]] || { echo 'Copy Start and run.py into your private build directory first.'; exit 1; }
 printf '\n\033[1;36m  N A U T I C A   O S     /     QEMU\033[0m\n\n'
 cat <<'EOF'
-  1   Desktop           Main kernel
+  1   Trial desktop     Experimental VM kernel
   2   Backup            LTS kernel and built-in desktop
   3   Repair            LTS, graphics, automatic repair and internet
   4   Console           LTS, text recovery and internet
   5   Offline repair    Automatic repair without internet
   6   Offline console   Text recovery without internet
+EOF
+default=backup
+if [[ -f current && -f current-initrd ]]; then
+    echo '  7   Shoal + network   Internet on consoles 1–9'
+    echo '  8   Current kernel    Distribution kernel and built-in desktop'
+    default=current
+fi
+cat <<'EOF'
 
   Repair checks and restores three guest files. Your Work folder is separate.
   No host drives, home folders or shared clipboard are connected.
-  Press Enter for Desktop, or Q to leave.
+  Enter starts the distribution kernel if present, otherwise LTS. Q exits.
 EOF
 plain=()
 if [[ ${1:-} == --plain ]]; then plain=(--plain); fi
 read -rp '  Choose a number   ' choice
 case "$choice" in
-    1|'') mode=(normal);;
+    '') mode=("$default");;
+    1) mode=(normal);;
     2) mode=(backup);;
     3) mode=(repair --network);;
     4) mode=(console --network);;
     5) mode=(repair);;
     6) mode=(console);;
+    7) mode=(normal --network);;
     q|Q) exit 0;;
-    *) echo 'Choose a number from 1 to 6.'; exit 1;;
+    8) mode=(current);;
+    *) echo 'Choose a listed number.'; exit 1;;
 esac
 if [[ -t 0 && -t 1 ]]; then
     read -rp '  Show the guest sign-in code here? [y/N]   ' show

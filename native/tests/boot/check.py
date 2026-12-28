@@ -63,7 +63,7 @@ def check(args):
                 kernels[package]=(path/"vmlinuz",path.name)
     if args.kernel:
         release=(args.kernel/"include/config/kernel.release").read_text().strip()
-        if release!="7.3.11-nautica":
+        if release not in ("7.3.11-nautica","7.3.11-nautica-shoal"):
             raise ValueError("Expected a Nautica build")
         kernels["linux"]=(args.kernel/"arch/x86/boot/bzImage",release)
     if len(kernels)!=2:

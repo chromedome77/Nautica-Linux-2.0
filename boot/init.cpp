@@ -106,7 +106,7 @@ static void limit_session(bool online) {
         "--setenv","LANG","C.UTF-8","--setenv","XDG_RUNTIME_DIR","/run/client","--setenv","WAYLAND_DISPLAY","/run/display",
         "--setenv","LIBGL_ALWAYS_SOFTWARE","1",
         "--chdir",APP,"--",APP "/PacificNative"};
-    // bwrap brings up IPv4 loopback. The Nautica kernel has no INET stack.
+    // bwrap brings up IPv4 loopback. The original offline kernel has no INET stack.
     // PID 1 already gave this session a fresh network namespace.
     if(!access("/proc/net/tcp",F_OK)) args.insert(args.begin()+1,"--unshare-net");
     if(getenv("NAUTICA_PROOF")) args.insert(args.end()-2,{"--setenv","PACIFIC_PROFILE","1"});
@@ -169,7 +169,8 @@ int main(int argc,char **argv) {
     boot.step(1);
     boot.step(2);
     const bool admin=line("/proc/cmdline").find("nautica.mode=repair")!=string::npos;
-    const bool fallback=line("/proc/cmdline").find("nautica.mode=backup")!=string::npos;
+    const bool stock=line("/proc/cmdline").find("nautica.mode=current")!=string::npos;
+    const bool fallback=stock || line("/proc/cmdline").find("nautica.mode=backup")!=string::npos;
     modules("bochs",info.release);
     modules("psmouse",info.release);
     bool console=line("/proc/cmdline").find("nautica.mode=console")!=string::npos;
@@ -178,7 +179,11 @@ int main(int argc,char **argv) {
     const bool valid=volume(admin);
     const bool rescue=(admin||console) && recovery(info.release,valid);
     const bool primary=valid && !admin && !fallback && !console;
-    ofstream("/run/profile")<<(console?"Recovery console":rescue?"Administrative recovery":primary?"Nautica OS":"LTS backup");
+    const bool console_net=primary && string(info.release)=="7.3.11-nautica-shoal" &&
+        line("/proc/cmdline").find(" nautica.console-net=1 ")!=string::npos &&
+        recovery(info.release,true) && !access("/sys/class/net/eth0",F_OK);
+    printf("CONSOLE NETWORK %s\n",console_net?"enabled":"isolated");
+    ofstream("/run/profile")<<(console?"Recovery console":rescue?"Administrative recovery":primary?"Nautica OS":stock?"Distribution kernel":"LTS backup");
     ofstream("/run/check")<<(valid?"System files verified":"System files need review");
     printf("SYSTEM %s PATH %s\n",valid?"verified":"unavailable",primary?"primary":console?"console":rescue?"recovery":"backup");
     modules("uinput",info.release);
@@ -232,10 +237,11 @@ int main(int argc,char **argv) {
         sigset_t empty{}; sigemptyset(&empty); sigprocmask(SIG_SETMASK,&empty,nullptr);
         int logfd=fcntl(2,F_DUPFD_CLOEXEC,3);
         if(vt!=screen) appearance(vt);
-        authenticate(vt,logfd);
-        if(!rescue) check(!unshare(CLONE_NEWNET),"session network namespace");
-        limit_session(rescue);
-        if(rescue) {
+        authenticate(vt,logfd,boot.display);
+        const bool tools=rescue || (console_net && vt!=screen);
+        if(!tools) check(!unshare(CLONE_NEWNET),"session network namespace");
+        limit_session(tools);
+        if(tools) {
             setenv("PATH","/rescue/bin:/usr/bin",1);
             setenv("LD_LIBRARY_PATH","/rescue/usr/lib",1);
             setenv("SSL_CERT_FILE","/etc/ssl/certs/ca-certificates.crt",1);
@@ -270,6 +276,7 @@ int main(int argc,char **argv) {
     int notify=signalfd(-1,&signals,SFD_CLOEXEC|SFD_NONBLOCK);
     check(notify>=0,"child events");
     login(screen);
+    boot.display.release();
     int active=screen;
     printf("VT %d\n",screen);
     time_t next=0;

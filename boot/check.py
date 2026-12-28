@@ -1,5 +1,6 @@
 """Exercise the VM using real virtual keyboard events. Never mutate the supplied disk."""
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -58,6 +59,7 @@ class Guest:
         self.shot("login")
         require([int(n) for n in re.findall(r"^STAGE (\d+)",self.log(),re.M)]==list(range(1,7)),"Missing stage")
         if negative:
+            if not plain:require("KMS 6" in self.log(),"Expected graphical sign-in")
             self.text("invalid")
             self.key("ret")
             self.wait("REFUSED 10")
@@ -65,7 +67,7 @@ class Guest:
             self.wait("REFUSED 10[\\s\\S]+LOGIN 10")
             time.sleep(.25)
         self.login(10)
-        self.wait("first frame" if mode in ("normal","backup") else "Name:\\s+nautica-console")
+        self.wait("first frame" if mode in ("normal","current","backup") else "Name:\\s+nautica-console")
         time.sleep(.5)
         self.shot("start")
 
@@ -87,7 +89,7 @@ class Guest:
 
     def text(self,value):
         for c in value:
-            self.key({" ":"spc",".":"dot","-":"minus","|":"shift-backslash","/":"slash"}.get(c,c),.077)
+            self.key({" ":"spc",".":"dot","-":"minus","=":"equal","$":"shift-4",">":"shift-dot",":":"shift-semicolon","|":"shift-backslash","/":"slash"}.get(c,c),.077)
 
     def login(self,number):
         self.text(self.code)
@@ -151,9 +153,12 @@ def file(disk,name):
 def suite(g,online):
     normal=["init","seatd","labwc","bwrap","PacificNative"]
     disk=g.root/"system.raw"
+    release=json.loads((g.root/"inventory.json").read_text())["kernels"]["linux"]
+    shoal=release=="7.3.11-nautica-shoal"
     g.start("normal","normal",negative=True)
     g.processes(normal)
-    require("NAUTICA 7.3.11-nautica" in g.log(),"Wrong main kernel")
+    require(("NAUTICA "+release) in g.log(),"Wrong main kernel")
+    if shoal:require("CONSOLE NETWORK isolated" in g.log(),"Unexpected console network")
     require("SYSTEM verified PATH primary" in g.log(),"No primary boot")
     pid=re.search(r"TASK (\d+) Name:\s+labwc",g.log())[1]
     g.key("meta_l-spc",.5)
@@ -166,6 +171,13 @@ def suite(g,online):
     g.shot("menu")
     for number in [2,3,4,5,6,7,8,9,0,1]: g.vt(number)
     g.key("7",.4)
+    if shoal:
+        g.wait(r"Name:\s+shoal")
+        g.text("let color = teal")
+        g.key("ret")
+        g.text("echo $color > sample")
+        g.key("ret",.8)
+        g.shot("shoal")
     g.text("kill -9 "+pid)
     g.key("ret",.4)
     g.wait("SESSION EXIT 10 9")
@@ -179,6 +191,24 @@ def suite(g,online):
     time.sleep(.4)
     g.shot("fallback-menu")
     g.shutdown(menu=True)
+
+    if shoal:
+        require(file(disk,"Work/sample")==b"teal\n","Shoal variable, redirection or storage failed")
+        if online:
+            g.start("normal","connected",net=True)
+            require("CONSOLE NETWORK enabled" in g.log(),"Network missing")
+            g.processes(normal)
+            g.vt(1)
+            g.login(1)
+            g.wait(r"Name:\s+nautica-console")
+            g.key("7",.5)
+            g.wait(r"Name:\s+shoal")
+            g.text("curl -fs --max-time 12 https://example.org/ > page")
+            g.key("ret",4)
+            g.shot("network")
+            g.key("ctrl-d")
+            g.shutdown()
+            require(b"Example Domain" in file(disk,"Work/page"),"HTTPS request failed")
 
     # Damage only the private copy after QEMU has released it.
     config=file(disk,"rc.xml")
@@ -243,6 +273,8 @@ def suite(g,online):
     g.processes(["init","nautica-console"])
     g.key("2")
     g.shot("files")
+    if shoal:
+        for _ in range(2 if online else 1):g.key("j")
     g.key("ret",.5)
     g.shot("reopened")
     g.key("ctrl-x")

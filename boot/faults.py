@@ -57,8 +57,8 @@ def test(g,source):
     require(file(disk,"rc.xml")==damaged,"Fault not applied")
     # A distinct test PID 1 stops after sync and before rename. No stall switch
     # exists in the distributed init. Replace only the test copy of the archive.
-    sp.run(["c++","-std=c++20","-Os","-DNAUTICA_TEST_CUT",HERE/"init.cpp","-o",root/"init",
-            "-lseccomp","-lpam","-lpam_misc"],check=True)
+    sp.run(["c++","-std=c++20","-Os","-DNAUTICA_TEST_CUT","-I/usr/include/libdrm",HERE/"init.cpp","-o",root/"init",
+            "-ldrm","-lseccomp","-lpam","-lpam_misc"],check=True)
     archive=root/"recovery-initrd"
     manifest=root/"inventory.json"
     with archive.open("ab") as out:

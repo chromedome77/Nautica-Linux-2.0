@@ -43,7 +43,7 @@ static void page(const string &title) {
     rows=max(20,int(ws.ws_row));
     start=max(1,(rows-22)/2);
     cout<<"\033[?25l\033[H\033[2J";
-    row(0,"  N A U T I C A     /     "+title,focus);
+    row(0,"  Nautica OS     /     "+title,focus);
     row(1,string(width,'-'),muted);
 }
 static int key() {
@@ -166,6 +166,7 @@ static void files() {
             } else name=names[cursor];
             clear_screen();
             if(run({tools?"/rescue/bin/nano":"/usr/bin/vi","./"+name})) {cout<<"Editor closed.\n";back();}
+            if(fs::is_regular_file(fs::symlink_status(name,ec))) cursor=lower_bound(names.begin(),names.end(),name)-names.begin();
             sync();
         } else if(k=='c' && !names.empty()) {
             string copy=names[cursor]+".bak";
@@ -195,6 +196,7 @@ int main() {
     graphic=getenv("WAYLAND_DISPLAY");
     error_code ec;
     persistent=fs::is_directory(fs::symlink_status("/system/Work",ec)) && !chdir("/system/Work") && !access(".",W_OK);
+    const bool shoal=access("/usr/bin/shoal",X_OK)==0;
     const vector<pair<string,string>> items={
         {"System check","Kernel, storage and repairs"},
         {"Files and backups","Open, edit or duplicate a file"},
@@ -202,11 +204,11 @@ int main() {
         {"Repair guide","What can be restored"},
         {"Local AI","Ask Qwen without sending data"},
         {"Web browser",graphic?"Open Tern in a new window":"Read an HTTPS page here"},
-        {"Terminal","Use the shell, then type exit to return"},
+        {"Terminal",shoal?"Shoal   /   Type exit to return, or S for basic sh":"Use the shell, then type exit to return"},
         {"Power off","Save disk changes and stop the guest"}};
     int active=0;
     for(;;) {
-        page("RECOVERY");
+        page(shoal?"SHOAL    /    CONSOLE":"RECOVERY");
         row(2,"  "+first("/run/profile")+"    /    "+first("/run/check"),cyan);
         row(3,persistent?"  Your work is saved in /system/Work.":"  Temporary session. Copy your files before shutting down.");
         for(size_t i=0;i<items.size();i++) {
@@ -220,6 +222,7 @@ int main() {
         row(17,"  Shift + Delete + 0       Return to the main screen");
         if(graphic) row(19,"  Ctrl + Shift + C / V     Copy and paste     Alt + Tab   Switch windows",muted);
         int k=key();
+        if(shoal && k=='s'){clear_screen();run({"/usr/bin/sh","-i"});continue;}
         if(k=='q') break;
         if(k=='k') {active=(active+7)%8;continue;}
         if(k=='j') {active=(active+1)%8;continue;}
@@ -252,7 +255,10 @@ int main() {
             row(19,"  Save your work first. Press P to power off or any other key to cancel.",cyan);
             if(key()=='p') {sync();ofstream("/run/power")<<"P";pause();}
         }
-        if(active==6) {clear_screen();cout<<"Type exit to return.\n"<<flush;run({"/usr/bin/sh","-i"});}
+        if(active==6) {
+            clear_screen();cout<<"Type exit to return.\n"<<flush;
+            if(!shoal || run({"/usr/bin/shoal","-i"})==127*256) run({"/usr/bin/sh","-i"});
+        }
     }
     clear_screen();
 }

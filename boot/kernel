@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the VM kernel from a verified, clean stable source tree. No install target.
 set -euo pipefail
-[[ $# == 2 && $EUID != 0 ]] || { echo "Usage: kernel SOURCE OUTPUT (ordinary account)" >&2; exit 2; }
+[[ ($# == 2 || ($# == 3 && $3 == --shoal)) && $EUID != 0 ]] || { echo "Usage: kernel SOURCE OUTPUT [--shoal] (ordinary account)" >&2; exit 2; }
 src=$(realpath -e "$1")
 mkdir -p "$2"
 out=$(realpath -e "$2")
@@ -27,6 +27,17 @@ required=(SMP BLK_DEV_INITRD ACPI ACPI_BUTTON PCI DEVTMPFS DEVTMPFS_MOUNT TMPFS 
     DRM_FBDEV_EMULATION FRAMEBUFFER_CONSOLE SECCOMP_FILTER RANDOMIZE_BASE STACKPROTECTOR_STRONG \
     HARDENED_USERCOPY FORTIFY_SOURCE SLAB_FREELIST_RANDOM SLAB_FREELIST_HARDENED \
     STRICT_KERNEL_RWX INIT_ON_ALLOC_DEFAULT_ON KERNEL_ZSTD)
+forbidden=(MODULES KEXEC BPF_SYSCALL DEVMEM)
+if [[ ${3:-} == --shoal ]]; then
+    flags+=(--set-str LOCALVERSION -nautica-shoal -e EXPERT)
+    required+=(INET IPV6 VIRTIO_NET NETDEVICES)
+    forbidden+=(IA32_EMULATION X86_X32_ABI X86_16BIT MODIFY_LDT_SYSCALL X86_VSYSCALL_EMULATION
+        X86_IOPL_IOPERM LEGACY_TIOCSTI LEGACY_PTYS VIRTIO_PCI_LEGACY SERIAL_8250_PCI
+        SERIAL_8250_EXTENDED SERIO_SERPORT HID_SUPPORT ETHERNET WLAN WIRELESS)
+else
+    forbidden+=(INET NETDEVICES)
+fi
+for opt in "${forbidden[@]}"; do flags+=(-d "$opt"); done
 for opt in "${required[@]}" HYPERVISOR_GUEST PARAVIRT KVM_GUEST SECURITY_YAMA RANDOMIZE_KSTACK_OFFSET_DEFAULT \
     SECURITY_LANDLOCK SECURITY_DMESG_RESTRICT IKCONFIG IKCONFIG_PROC; do
     flags+=(-e "$opt")
@@ -36,5 +47,7 @@ done
 for opt in "${required[@]}"; do
     grep -qx "CONFIG_${opt}=y" "$out/.config" || { echo "Missing $opt"; exit 1; }
 done
-if grep -E '^CONFIG_(MODULES|INET|NETDEVICES|KEXEC|BPF_SYSCALL|DEVMEM)=y' "$out/.config"; then exit 1; fi
+for opt in "${forbidden[@]}"; do
+    if grep -Eq "^CONFIG_${opt}=(m|y)$" "$out/.config"; then echo "Unexpected $opt"; exit 1; fi
+done
 "${build[@]}" -j"${JOBS:-10}" bzImage
