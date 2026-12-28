@@ -136,7 +136,7 @@ struct WindowHeader {
             }]
         }
         for (tool,box) in zip(visible,bar.tools.reversed()) {
-            let hover=windowTool(box,"tool."+tool.label,tool.label,enabled:tool.enabled,checked:tool.selected ? true:nil){tool.run(box)}
+            let hover=tool.register(box)
             let alpha:Float = !tool.enabled ? 0.32:active || hover || contrast || tool.selected ? 1:0.62
             let custom=icon(tool)
             if let paint=tool.paint,!hasBarIcon(custom) {paint(box,hover && tool.enabled,alpha);continue}

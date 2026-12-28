@@ -67,6 +67,8 @@ static int width=1280, height=720, changed=1, configured, closing, painting;
 static int pos_x, pos_y, last_minute=-1;
 
 static int profile;
+static int controls=-1, action_fd=-1, keyboard_here;
+int controls_active(void) {return keyboard_here;}
 static double event_time;
 static double milliseconds(void) {
     struct timespec now;
@@ -228,8 +230,8 @@ void pulse_at(double deadline) {
     if (!pulse_deadline || deadline<pulse_deadline) pulse_deadline=deadline;
 }
 void notify_wakeup(double deadline) {notification_deadline=deadline;}
-static void key_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *a) {}
-static void key_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) { held_key=0; input(27,1,0); }
+static void key_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *a) { keyboard_here=s==surface; dirty(); }
+static void key_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) { keyboard_here=0; dirty(); held_key=0; input(27,1,0); }
 static void key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uint32_t code, uint32_t state) {
     if (state!=WL_KEYBOARD_KEY_STATE_PRESSED) {
         if (code+8==held_key) held_key=0;
@@ -465,7 +467,7 @@ int wait_for_events(void) {
         }
         if (closing || (changed && !painting)) { wl_display_cancel_read(display); continue; }
         int write_pending=wl_display_flush(display)<0 && errno==EAGAIN;
-        struct pollfd fds[5+2*TERMINALS]={{wl_display_get_fd(display),POLLIN|(write_pending?POLLOUT:0),0},{0,POLLIN,0},{ready_fd,POLLIN,0},{forecast,POLLIN,0}};
+        struct pollfd fds[6+2*TERMINALS]={{wl_display_get_fd(display),POLLIN|(write_pending?POLLOUT:0),0},{0,POLLIN,0},{ready_fd,POLLIN,0},{forecast,POLLIN,0}};
         int timeout=seconds?1000:1000*(60-time(NULL)%60);
         if (held_key) {
             int delay=(int)(next_repeat-milliseconds()+0.999);
@@ -484,7 +486,12 @@ int wait_for_events(void) {
             if (delay<timeout) timeout=delay>0 ? delay:0;
         }
         terminal_watch(fds+4);
-        int result=poll(fds,5+2*TERMINALS,timeout);
+        struct pollfd *requests=fds+5+2*TERMINALS;
+        *requests=(struct pollfd){.fd=action_fd,.events=POLLIN};
+        int result=poll(fds,6+2*TERMINALS,timeout);
+        if (requests->revents & (POLLHUP|POLLERR|POLLNVAL)) {
+            close(action_fd);action_fd=-1;controls=-1;
+        } else if (requests->revents & POLLIN) dirty();
         if (pulse_deadline>0 && frame_time()>=pulse_deadline) { pulse_deadline=0; dirty(); }
         if (notification_deadline>0 && frame_time()>=notification_deadline) {
             notification_deadline=0;
@@ -823,13 +830,39 @@ int write_capture(const char *folder,const char *filename,const unsigned char *d
     return saved;
 }
 
-// A complete frame or nothing. The renderer never waits for a reader or accepts input here.
+// Every request first forces a fresh draw. Swift checks the new order before invoking a control.
+#include "../../ControlChannel.h"
 #include <sys/socket.h>
 #include <sys/un.h>
-int publish_controls(const void *bytes, long size) {
-    static int out=-1;
+int publish_controls(const void *bytes, long size, uint64_t frame) {
     const struct sockaddr_un addr={.sun_family=AF_UNIX,.sun_path="/run/controls"};
-    if (out<0) out=socket(AF_UNIX,SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0);
-    if (out<0 || size<1 || size>65535) return 0;
-    return sendto(out,bytes,size,MSG_NOSIGNAL,(const struct sockaddr *)&addr,sizeof addr)==size;
+    if (size<1 || size>65535) return 0;
+    if (controls<0) {
+        int kind=frame ? SOCK_SEQPACKET:SOCK_DGRAM;
+        int fd=socket(AF_UNIX,kind|SOCK_CLOEXEC|SOCK_NONBLOCK,0);
+        if (fd<0) return 0;
+        if (connect(fd,(const struct sockaddr *)&addr,sizeof addr)<0) {close(fd);return 0;}
+        controls=fd;
+        if (frame) action_fd=fd;
+    }
+    if (!frame) return send(controls,bytes,size,MSG_NOSIGNAL)==size;
+    if (action_fd<0) return 0;
+    struct iovec parts[]={{&frame,sizeof frame},{(void *)bytes,(size_t)size}};
+    struct msghdr message={.msg_iov=parts,.msg_iovlen=2};
+    return sendmsg(action_fd,&message,MSG_NOSIGNAL)==(ssize_t)sizeof frame+size;
+}
+void control_reply(int accepted) {
+    unsigned char answer=accepted!=0;
+    if (action_fd>=0) send(action_fd,&answer,1,MSG_NOSIGNAL);
+}
+int control_request(uint64_t frame) {
+    ControlPress request;
+    if (action_fd<0) return -1;
+    ssize_t n=recv(action_fd,&request,sizeof request,MSG_TRUNC|MSG_DONTWAIT);
+    if (n<0) return -1;
+    uint64_t now=control_time();
+    if (n==sizeof request && keyboard_here && frame && request.frame==frame &&
+        request.deadline>=now && request.deadline<=now+500 && request.slot<128) return (int)request.slot;
+    control_reply(0);
+    return -1;
 }

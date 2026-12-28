@@ -72,4 +72,7 @@ struct pollfd;
 void terminal_watch(struct pollfd *fds);
 void terminal_dispatch(struct pollfd *fds);
 
-int publish_controls(const void *bytes, long size);
+int publish_controls(const void *bytes, long size, uint64_t frame);
+int control_request(uint64_t frame);
+void control_reply(int accepted);
+int controls_active(void);

@@ -22,6 +22,7 @@ def inspect():
             box=node.get_extents(Atspi.CoordType.WINDOW)
             states=node.get_state_set()
             assert node.get_action_iface() is None and node.get_text_iface() is None
+            assert node.get_role_name()!="list item" and not node.get_name().startswith("Result ")
             rows.append(dict(name=node.get_name(),role=node.get_role_name(),w=box.width,h=box.height,
                              focused=states.contains(Atspi.StateType.FOCUSED),enabled=states.contains(Atspi.StateType.ENABLED),
                              checked=states.contains(Atspi.StateType.CHECKED)))

@@ -21,13 +21,20 @@ func fileKind(_ item:(String,String))->String {
 }
 /// grip is what drags the item. A drag that starts beside it draws a box, as in the rows of a list.
 func handleFile(_ key:String,_ box:Box,grip:Int?=nil) {
-    fileAreas.append((box.intersection(gpu.clip),key,drawing))
-    button(box){
+    let target=box.intersection(gpu.clip)
+    fileAreas.append((target,key,drawing))
+    var hit=Hit(box:target,window:drawing,action:{
         focusField=focusField=="files" && query.isEmpty ? "":focusField
         let fresh = !fileSelection.contains(key)
         pressItem(key)
         if let grip=grip,pointerX>grip,fresh,isFinder(page) {fileDrag=nil;let row=fileSelection;startMarquee(finder:true);choose(row,lead:key)}
+    })
+    itemControl(&hit,key,itemTitle(key),selected:fileSelection.contains(key)){
+        // Selecting a row must never start a drag or count as half of a double-click.
+        lastClick=0;collapseTo=""
+        choose([key],lead:key,anchor:key)
     }
+    hits.append(hit)
 }
 
 private func preview(_ item:(String,String)?,_ image:Box,_ title:Box,_ kind:Box) {

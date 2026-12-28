@@ -6,13 +6,14 @@ import Glibc
 struct Hit {
     let box:Box;let window:String;let action:()->Void
     var control:ControlNode?
+    var semantic:(()->Void)?
     var pivot:(Int,Int,Float)?
     /// A window border: the edges that a drag from here moves.
     var edges=WindowEdges()
     /// The shape the pointer takes over this area.
     var pointer=""
     func contains(_ x:Int,_ y:Int)->Bool {
-        if control?.enabled==false {return false}
+        if control?.enabled==false || control?.role == .label {return false}
         guard let (cx,cy,angle)=pivot else {return box.has(x,y)}
         let dx=Float(x-cx),dy=Float(y-cy)
         return box.has(cx+Int((dx*cosf(angle)+dy*sinf(angle)).rounded()),

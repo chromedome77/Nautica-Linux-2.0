@@ -198,9 +198,9 @@ func finder(_ r:Box) {
                 symbol(i==7 ? "more-circle":s,px,y+28,19,i==finderView.rawValue ? tint:(i==5 || i==6) && fileSelection.isEmpty ? (dark ? 0x505052:0xb4b4b8):colors.f_tool.rgb)
                 if i<3 {gpu.paint(Box(px+20,y+19,1,17),colors.f_rule)}
                 if i==4 || i==7 {symbol("down",px+19,y+28,13,colors.f_tool.rgb)}
-                let name=["Icons","List","Columns","Gallery","Arrange","Share","Edit Tags","More"][i]
+                if i<4 {TitleTool.viewMode(i).register(Box(px-17,y+11,34,34));continue}
+                let name=["Arrange","Share","Edit Tags","More"][i-4]
                 let key="tool."+s
-                if i<4 {windowTool(Box(px-17,y+11,34,34),key,name,checked:i==finderView.rawValue){setView(i)}}
                 if i==4 {windowTool(Box(px-17,y+11,46,34),key,name){popup("sort",px-18,y+45)}}
                 if i==5 || i==6 {
                     let area=Box(px-17,y+11,34,34)

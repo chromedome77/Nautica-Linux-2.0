@@ -1,5 +1,16 @@
 import PacificNativeKit
 
+extension TitleTool {
+    static func viewMode(_ i:Int)->TitleTool {
+        TitleTool("pk-"+["grid","list","columns","gallery"][i],["Icons","List","Columns","Gallery"][i],
+                  selected:finderView.rawValue==i,pressable:true){_ in setView(i)}
+    }
+    static func find(_ document:Editor?)->TitleTool {
+        let shown=document?.findBar?.shown==true
+        return TitleTool("pk-search","Find",enabled:document != nil,selected:shown,pressable:!shown){_ in document?.search("Find…")}
+    }
+}
+
 func windowHeader(_ id:String)->WindowHeader {
     let name=windowTitle(id)
     func popupTool(_ symbol:String,_ label:String,_ menu:String)->TitleTool {
@@ -12,9 +23,7 @@ func windowHeader(_ id:String)->WindowHeader {
     }
     switch appID(id) {
     case "files":
-        let views=["Icons","List","Columns","Gallery"].enumerated().map{i,title in
-            TitleTool("pk-"+["grid","list","columns","gallery"][i],title,selected:finderView.rawValue==i){_ in setView(i)}
-        }
+        let views=(0..<4).map(TitleTool.viewMode)
         return WindowHeader(title:name,tools:[
             side,TitleTool("pk-back","Back",enabled:!tabs.current.backward.isEmpty){_ in folderStep(-1)},
             TitleTool("pk-forward","Forward",enabled:!tabs.current.forward.isEmpty){_ in folderStep(1)}
@@ -30,7 +39,7 @@ func windowHeader(_ id:String)->WindowHeader {
         let title=(editors[id]?.modified==true ? "• ":"")+name
         return WindowHeader(title:title,tools:[
             TitleTool("pk-sidebar","Drafts",selected:editors[id]?.drawer.visible==true){_ in editors[id]?.drawer.toggle()},
-            TitleTool("pk-search","Find",selected:editors[id]?.findBar?.shown==true){_ in editors[id]?.search("Find…")},
+            .find(editors[id]),
             popupTool("controls","Format","Format"),
             TitleTool("pk-fine-look-share","Share"){box in titlePopup(box,[
                 MenuItem("Email…"){shareText(editor.title,String(editor.buffer.chars))},.divider,

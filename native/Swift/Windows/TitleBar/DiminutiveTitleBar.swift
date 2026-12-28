@@ -1,12 +1,15 @@
 import PacificNativeKit
 
 struct TitleTool {
-    let symbol:String,label:String,enabled:Bool,selected:Bool,run:(Box)->Void
+    let symbol:String,label:String,enabled:Bool,selected:Bool,pressable:Bool,run:(Box)->Void
     var paint:((Box,Bool,Float)->Void)?
     /// Where there is room, the tool is a button with these words in the middle of the bar.
     var caption=""
-    init(_ symbol:String,_ label:String="",enabled:Bool=true,selected:Bool=false,_ run:@escaping (Box)->Void) {
-        self.symbol=symbol;self.label=label;self.enabled=enabled;self.selected=selected;self.run=run
+    init(_ symbol:String,_ label:String="",enabled:Bool=true,selected:Bool=false,pressable:Bool=false,_ run:@escaping (Box)->Void) {
+        self.symbol=symbol;self.label=label;self.enabled=enabled;self.selected=selected;self.pressable=pressable;self.run=run
+    }
+    @discardableResult func register(_ box:Box)->Bool {
+        windowTool(box,"tool."+label,label,enabled:enabled,checked:selected ? true:nil,pressable:pressable){run(box)}
     }
 }
 
@@ -31,19 +34,17 @@ extension DiminutiveTitleBar {
             gpu.outline(b.inset(1),radius-1,0xffffff,dark ? 0.15:0.55)
         }
         gpu.standardMaterial(b,radius)
-        func icon(_ box:Box,_ symbol:String,_ enabled:Bool=true,_ selected:Bool=false,label:String="",_ run:@escaping ()->Void) {
-            let over=windowTool(box,"tool."+label,label,enabled:enabled,checked:selected ? true:nil,run)
+        func icon(_ box:Box,_ tool:TitleTool) {
+            let over=tool.register(box),enabled=tool.enabled,selected=tool.selected,symbol=tool.symbol
             if selected || over {
                 gpu.rect(Box(box.cx-10,box.cy-10,20,20),selected ? blue:ink,10,selected ? 1:0.09)
             }
             let size=box==bar.close || box==bar.zoom ? min(24,frameAppearance.buttonSize+8):20
             gpu.icon(symbol,box.cx,box.cy,size,selected ? 0xffffff:ink,!enabled ? 0.32:over || selected || contrast ? 1:active ? 0.8:0.52)
         }
-        icon(bar.close,"pk-fine-look-close"){close()}
-        if let zoom,let box=bar.zoom {icon(box,"pk-fine-look-full"){zoom()}}
-        for (tool,box) in zip(tools,bar.tools) {
-            icon(box,tool.symbol,tool.enabled,tool.selected,label:tool.label){tool.run(box)}
-        }
+        icon(bar.close,TitleTool("pk-fine-look-close"){_ in close()})
+        if let zoom,let box=bar.zoom {icon(box,TitleTool("pk-fine-look-full"){_ in zoom()})}
+        for (tool,box) in zip(tools,bar.tools) {icon(box,tool)}
         let t=bar.title
         gpu.text(gpu.fittedMiddle(name,t.w,12,face:.semibold),t.x,t.cy,12,ink,limit:t.w,alpha:active ? 1:0.65,face:.semibold)
         if let action,let pill=bar.action,let hit=bar.actionHit {
