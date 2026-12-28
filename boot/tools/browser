@@ -1,0 +1,5 @@
+#!/bin/sh
+export TERN_READER_ONLY=1 GDK_BACKEND=wayland GSK_RENDERER=cairo GTK_A11Y=none
+export GSETTINGS_BACKEND=memory GIO_USE_VFS=local NO_AT_BRIDGE=1 GTK_USE_PORTAL=0
+export GSETTINGS_SCHEMA_DIR=/rescue/usr/share/glib-2.0/schemas
+exec /rescue/Tern.app/Contents/Linux/Tern

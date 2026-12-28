@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+[[ -r inventory.json ]] || { echo 'Copy Start and run.py into your private build directory first.'; exit 1; }
+printf '\n\033[1;36m  N A U T I C A   O S     /     QEMU\033[0m\n\n'
+cat <<'EOF'
+  1   Desktop           Main kernel
+  2   Backup            LTS kernel and built-in desktop
+  3   Repair            LTS, graphics, automatic repair and internet
+  4   Console           LTS, text recovery and internet
+  5   Offline repair    Automatic repair without internet
+  6   Offline console   Text recovery without internet
+
+  Repair checks and restores three guest files. Your Work folder is separate.
+  No host drives, home folders or shared clipboard are connected.
+  Press Enter for Desktop, or Q to leave.
+EOF
+plain=()
+if [[ ${1:-} == --plain ]]; then plain=(--plain); fi
+read -rp '  Choose a number   ' choice
+case "$choice" in
+    1|'') mode=(normal);;
+    2) mode=(backup);;
+    3) mode=(repair --network);;
+    4) mode=(console --network);;
+    5) mode=(repair);;
+    6) mode=(console);;
+    q|Q) exit 0;;
+    *) echo 'Choose a number from 1 to 6.'; exit 1;;
+esac
+if [[ -t 0 && -t 1 ]]; then
+    read -rp '  Show the guest sign-in code here? [y/N]   ' show
+    if [[ $show == [Yy] ]]; then printf '  Guest code   %s\n' "$(<guest-code)"; fi
+fi
+printf '\n  Shift + Delete + 1–9 opens a console. Use 0 to return.\n  To stop safely, choose 8 in the recovery menu and press P.\n\n'
+exec /usr/bin/python3 -IB run.py . "${mode[@]}" "${plain[@]}"

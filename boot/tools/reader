@@ -1,0 +1,10 @@
+#!/bin/sh
+printf 'HTTPS address > '
+read -r site || exit 1
+case "$site" in
+    https://*) ;;
+    *://*|"") echo "Enter a host name or HTTPS address."; exit 1;;
+    *) site="https://$site";;
+esac
+printf '%s' "$site" | /rescue/Tern.app/Contents/Linux/tern-reader |
+    jq -er '(.title, "", .blocks[].text) | gsub("[[:cntrl:]]";" ")' || echo 'Page unavailable. Check the address or connection.'

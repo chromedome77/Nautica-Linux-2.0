@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+umask 077
+socket="$XDG_RUNTIME_DIR/advice-$$.sock"
+log="$XDG_RUNTIME_DIR/advice-$$.log"
+if [ "$#" -gt 0 ]; then question="$*"; else printf 'Ask offline > '; read -r question; fi
+[ -n "$question" ] || exit 1
+printf 'Qwen 3  /  local advice only. Verify before acting.\n'
+llama-server -m /rescue/qwen.gguf --host "$socket" -ngl 0 -t 4 -c 2048 -np 1 --reasoning off --no-warmup >"$log" 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -f "$socket" "$log"' EXIT
+trap 'exit 1' INT HUP TERM
+n=0
+until curl --unix-socket "$socket" -fs --max-time 1 http://localhost/health >/dev/null; do
+    n=$((n+1))
+    if ! kill -0 "$pid" 2>/dev/null || [ "$n" -gt 60 ]; then tail "$log"; exit 1; fi
+    sleep 1
+done
+printf '%s' "$question" | jq -Rs '{messages:[{role:"system",content:"Give short Linux recovery advice. No commands run automatically. Do not ask for secrets."},{role:"user",content:.}],temperature:0,max_tokens:280}' |
+    curl -fsS --max-time 150 --unix-socket "$socket" -H 'Content-Type: application/json' --data-binary @- http://localhost/v1/chat/completions |
+    jq -er '.choices[0].message.content | gsub("[[:cntrl:]]";" ")'
