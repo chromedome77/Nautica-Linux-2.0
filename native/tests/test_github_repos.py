@@ -48,6 +48,15 @@ class GitHub(unittest.TestCase):
         for name in ["team/..","team/.","team/repo?query","../r","team/a/b","team/a\n"]:
             with self.assertRaises(repos.Problem):repos.validate(dict(self.row,full_name=name))
 
+    def test_sign_in_is_found_from_the_desktop_seat(self):
+        # What login() in session.ndesk gives every service. gh would look for its token on a bus that isn't there.
+        with patch.dict("os.environ",XDG_RUNTIME_DIR="/run/seat",DBUS_SESSION_BUS_ADDRESS="unix:path=/run/seat/no-session-bus"):
+            runtime="/run/user/"+str(repos.os.getuid())
+            for env in (repos.Repositories(self.home).env,service.online(self.home)):
+                self.assertEqual((env["XDG_RUNTIME_DIR"],env["DBUS_SESSION_BUS_ADDRESS"],env["HOME"]),
+                                 (runtime,"unix:path="+runtime+"/bus",str(self.home)))
+            self.assertEqual(service.online(self.home)["GIT_CONFIG_GLOBAL"],"/dev/null")
+
     def test_change_and_delete_are_single_use(self):
         key=self.sync()
         for action in ("public","private"):

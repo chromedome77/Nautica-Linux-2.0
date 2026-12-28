@@ -3,7 +3,7 @@ from pathlib import Path
 import json,os,re,secrets,stat,subprocess,tempfile,time
 from host.core.safety import bounded_file,output
 
-from host.network.github_repos import Problem,Repositories,ACTIONS,allowed,SLUG
+from host.network.github_repos import Problem,Repositories,ACTIONS,account,allowed,SLUG
 BASE={"PATH":"/usr/bin","LANG":"C.UTF-8","GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_GLOBAL":"/dev/null",
       "GIT_TERMINAL_PROMPT":"0","GIT_LITERAL_PATHSPECS":"1","GIT_OPTIONAL_LOCKS":"0","GIT_NO_REPLACE_OBJECTS":"1"}
 PAGES=("changes","history","branches","issues","pulls","runs","cloud")
@@ -123,8 +123,7 @@ class Project:
                 self.git("merge","--ff-only","FETCH_HEAD",change=True)
 
 def online(home):
-    return BASE|{"HOME":str(home),"GH_PROMPT_DISABLED":"1","GH_NO_UPDATE_NOTIFIER":"1",
-                 **{k:os.environ[k] for k in ("XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS") if k in os.environ}}
+    return BASE|account(home)
 
 class Controller:
     def __init__(self,home=None):

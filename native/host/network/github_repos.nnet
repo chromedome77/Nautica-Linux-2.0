@@ -5,6 +5,12 @@ from host.core.safety import output
 
 class Problem(Exception):pass
 
+def account(home):
+    """gh keeps its sign-in in the account's keyring. The desktop's own bus address leads nowhere on purpose, so never inherit it."""
+    runtime="/run/user/"+str(os.getuid())
+    return {"PATH":"/usr/bin","LANG":"C.UTF-8","HOME":str(home),"GH_PROMPT_DISABLED":"1","GH_NO_UPDATE_NOTIFIER":"1",
+            "XDG_RUNTIME_DIR":runtime,"DBUS_SESSION_BUS_ADDRESS":"unix:path="+runtime+"/bus"}
+
 SLUG=r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}/(?!\.{1,2}$)[a-zA-Z0-9_.-]{1,100}"
 FIELDS='{id,full_name,visibility,archived,fork,admin:(.permissions.admin==true),description:((.description//"")[:160])}'
 CATALOG="user/repos?per_page=100&sort=full_name&direction=asc"
@@ -32,8 +38,7 @@ def allowed(row,action):
 class Repositories:
     def __init__(self,home):
         self.home=home
-        self.env={"PATH":"/usr/bin","LANG":"C.UTF-8","HOME":str(home),"GH_PROMPT_DISABLED":"1","GH_NO_UPDATE_NOTIFIER":"1",
-                  **{k:os.environ[k] for k in ("XDG_RUNTIME_DIR","DBUS_SESSION_BUS_ADDRESS") if k in os.environ}}
+        self.env=account(home)
 
     def api(self,*args):
         try:
