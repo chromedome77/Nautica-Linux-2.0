@@ -180,6 +180,9 @@ static void network() {
     clear_screen();
     cout<<cyan<<"  Network check"<<reset<<"\n\n"<<flush;
     run({"/usr/bin/ip","addr"});
+    if(fs::exists("/run/hardware")) {
+        cout<<"\n  Hardware trial. Links are left unconfigured.";back();return;
+    }
     if(fs::exists("/sys/class/net/eth0")) {
         cout<<"\n  Press T to test DNS and HTTPS at example.org. Any other key goes back."<<flush;
         if(key()!='t') return;
@@ -197,15 +200,16 @@ int main() {
     error_code ec;
     persistent=fs::is_directory(fs::symlink_status("/system/Work",ec)) && !chdir("/system/Work") && !access(".",W_OK);
     const bool shoal=access("/usr/bin/shoal",X_OK)==0;
+    const bool hardware=fs::exists("/run/hardware");
     const vector<pair<string,string>> items={
         {"System check","Kernel, storage and repairs"},
         {"Files and backups","Open, edit or duplicate a file"},
         {"Network","Inspect the link and test HTTPS"},
-        {"Repair guide","What can be restored"},
+        {hardware?"Hardware report":"Repair guide",hardware?"Drivers and detected devices":"What can be restored"},
         {"Local AI","Ask Qwen without sending data"},
         {"Web browser",graphic?"Open Tern in a new window":"Read an HTTPS page here"},
         {"Terminal",shoal?"Shoal   /   Type exit to return, or S for basic sh":"Use the shell, then type exit to return"},
-        {"Power off","Save disk changes and stop the guest"}};
+        {"Power off",hardware?"Shut down this RAM session":"Save disk changes and stop the guest"}};
     int active=0;
     for(;;) {
         page(shoal?"SHOAL    /    CONSOLE":"RECOVERY");
@@ -231,6 +235,11 @@ int main() {
         if(active==0) status_page();
         if(active==1) files();
         if(active==2) network();
+        if(active==3 && hardware) {
+            clear_screen();
+            run({"/usr/bin/less","/run/hardware"});
+            continue;
+        }
         if(active==3) {
             clear_screen();
             cout<<"\n  Startup repair\n\n  1. Choose Backup to start the LTS kernel and built-in desktop.\n"

@@ -69,7 +69,7 @@ def theme(root):
     write(root,"etc/foot.ini","[colors-dark]\n"+"".join(f"{k}={v}\n" for k,v in pairs.items()))
 
 
-def assemble(root,archive,release,code):
+def assemble(root,archive,release,code,*,hardware=False):
     for directory in ("proc","sys","dev","tmp","run","etc","var","home","system","rescue","usr/bin","usr/lib"):
         (root/directory).mkdir(parents=True,exist_ok=True)
     for name,target in (("lib","usr/lib"),("lib64","usr/lib"),("bin","usr/bin"),("sbin","usr/bin")):
@@ -111,7 +111,7 @@ def assemble(root,archive,release,code):
         (root/name).symlink_to(link)
     (root/"usr/lib/systemd/systemd-udevd").symlink_to("../../bin/udevadm")
     sp.run(["c++","-std=c++20","-Os","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3",
-            "-fPIE","-pie","-Wl,-z,relro,-z,now","-I/usr/include/libdrm",HERE/"init.cpp","-o",root/"init","-ldrm","-lseccomp","-lpam","-lpam_misc"],env=ENV,check=True)
+            "-fPIE","-pie","-Wl,-z,relro,-z,now",*(["-DNAUTICA_HARDWARE"] if hardware else []),"-I/usr/include/libdrm",HERE/"init.cpp","-o",root/"init","-ldrm","-lseccomp","-lpam","-lpam_misc"],env=ENV,check=True)
     sp.run(["c++","-std=c++20","-Os","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3",
             "-fPIE","-pie","-Wl,-z,relro,-z,now",HERE/"menu.cpp","-o",root/"usr/bin/nautica-console"],env=ENV,check=True)
     copy(HERE/"tools/reader",root/"usr/bin/reader")

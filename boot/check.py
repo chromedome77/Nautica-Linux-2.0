@@ -48,9 +48,9 @@ class Guest:
             self.proc=sp.Popen(command(self.runtime,self.root,mode,net,plain),cwd=self.root,
                 stdout=out,stderr=sp.STDOUT,env={"QEMU_MODULE_DIR":str(self.runtime/"modules")})
 
-    def start(self,mode,tag,net=False,plain=False,negative=False):
+    def start(self,mode,tag,net=False,plain=False,negative=False,desktop_pattern="first frame",login_timeout=18):
         self.boot(mode,tag,net,plain)
-        self.wait(r"LOGIN 10(?![0-9])")
+        self.wait(r"LOGIN 10(?![0-9])",timeout=login_timeout)
         self.sock=socket.socket(socket.AF_UNIX)
         self.sock.settimeout(5)
         self.sock.connect(str(self.root/"monitor"))
@@ -67,7 +67,7 @@ class Guest:
             self.wait("REFUSED 10[\\s\\S]+LOGIN 10")
             time.sleep(.25)
         self.login(10)
-        self.wait("first frame" if mode in ("normal","current","backup") else "Name:\\s+nautica-console")
+        self.wait(desktop_pattern if mode in ("normal","current","backup") else "Name:\\s+nautica-console")
         time.sleep(.5)
         self.shot("start")
 

@@ -1,4 +1,4 @@
-// One fixed QEMU PS/2 keyboard. Consume shortcuts before either the VT
+// Consume shortcuts on the selected keyboard before either the VT
 // or an editor sees a Delete. Keep only modifier and shortcut state.
 #include <linux/uinput.h>
 #include <linux/input.h>
@@ -29,22 +29,29 @@ static int current_vt() {
     if(fd>=0) { ioctl(fd,VT_GETSTATE,&state); close(fd); }
     return state.v_active;
 }
-static int input_device(bool power) {
+static int input_device(bool power,int bus=BUS_I8042) {
     for(int i=0;i<32;i++) {
         int fd=open(("/dev/input/event"+to_string(i)).c_str(),O_RDONLY|O_NONBLOCK|O_CLOEXEC);
         if(fd<0) continue;
         input_id id{};
         array<unsigned char,KEY_CNT/8> keys{};
         int k=power?KEY_POWER:KEY_A;
-        if(!ioctl(fd,EVIOCGID,&id) && (power?id.bustype==BUS_HOST:id.bustype==BUS_I8042)
+        if(!ioctl(fd,EVIOCGID,&id) && (power?id.bustype==BUS_HOST:id.bustype==bus)
             && ioctl(fd,EVIOCGBIT(EV_KEY,keys.size()),keys.data())>0 && keys[k/8]&(1<<(k%8))) return fd;
         close(fd);
     }
     return -1;
 }
 
+static int keyboard() {
+#ifdef NAUTICA_HARDWARE
+    int usb=input_device(false,BUS_USB);
+    if(usb>=0) {puts("KEYBOARD USB");return usb;}
+#endif
+    return input_device(false);
+}
 struct Chord {
-    int source=input_device(false),out=-1;
+    int source=keyboard(),out=-1;
     bool left=false,right=false,del=false;
     unsigned digits=0;
 

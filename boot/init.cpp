@@ -1,4 +1,4 @@
-// Boot only in the QEMU appliance. All state lives inside the guest.
+// VM repair and RAM-only hardware trials are separate build targets.
 #include <dirent.h>
 #include <err.h>
 #include <fcntl.h>
@@ -65,7 +65,7 @@ static void finish(pid_t pid) {
     if(status) errx(1,"Startup helper exited with status %d",status);
 }
 static void coldplug() {
-    // Fixed PS/2 and VGA devices. Populate the libinput database once, then stop udev.
+    // Populate the libinput database once, then stop udev.
     pid_t daemon=spawn({"/usr/lib/systemd/systemd-udevd","--children-max=2"});
     for(int i=0;i<200 && access("/run/udev/control",F_OK);i++) usleep(10000);
     finish(spawn({"/usr/bin/udevadm","control","--timeout=5","--ping"}));
@@ -136,7 +136,11 @@ static void snapshot() {
     puts("END TASKS");
 }
 #include "console.hpp"
+#ifdef NAUTICA_HARDWARE
+#include "hardware/devices.hpp"
+#else
 #include "recovery.hpp"
+#endif
 
 int main(int argc,char **argv) {
     if (argc==2 && string(argv[1])=="desktop") desktop();
@@ -147,7 +151,9 @@ int main(int argc,char **argv) {
     setenv("LANG","C.UTF-8",1);
     const unsigned long safe=MS_NODEV|MS_NOEXEC;
     mountfs("sysfs","/sys",safe);
+#ifndef NAUTICA_HARDWARE
     if (line("/sys/class/dmi/id/product_name")!="Nautica Boot Test") errx(1,"VM required");
+#endif
     // LTS rootfs has no parent mount. Supply a real mount for the desktop's pivot_root.
     mountfs("proc","/proc",safe);
     if (line("/proc/sys/kernel/osrelease").starts_with("6.")) {
@@ -168,6 +174,15 @@ int main(int argc,char **argv) {
     Boot boot;
     boot.step(1);
     boot.step(2);
+#ifdef NAUTICA_HARDWARE
+    bool console=line("/proc/cmdline").find("nautica.mode=console")!=string::npos;
+    constexpr bool primary=false,rescue=false,console_net=false;
+    workstation(console);
+    appearance(screen);
+    boot.step(3);
+    ofstream("/run/profile")<<"Hardware trial";
+    ofstream("/run/check")<<"RAM only";
+#else
     const bool admin=line("/proc/cmdline").find("nautica.mode=repair")!=string::npos;
     const bool stock=line("/proc/cmdline").find("nautica.mode=current")!=string::npos;
     const bool fallback=stock || line("/proc/cmdline").find("nautica.mode=backup")!=string::npos;
@@ -187,6 +202,7 @@ int main(int argc,char **argv) {
     ofstream("/run/check")<<(valid?"System files verified":"System files need review");
     printf("SYSTEM %s PATH %s\n",valid?"verified":"unavailable",primary?"primary":console?"console":rescue?"recovery":"backup");
     modules("uinput",info.release);
+#endif
     Chord chord;
     int keys=chord.source,power=input_device(true);
     if(chord.out<0) {if(keys>=0) close(keys);keys=-1;}
@@ -291,8 +307,10 @@ int main(int argc,char **argv) {
                 if(button.type==EV_KEY && button.code==KEY_POWER && button.value==1) off=true;
             if(off) {
                 sync();
+#ifndef NAUTICA_HARDWARE
                 if(!mount(nullptr,"/system",nullptr,MS_REMOUNT|MS_RDONLY|MS_NOSUID|MS_NODEV,nullptr))
                     puts("SYSTEM read-only");
+#endif
                 sync();
                 puts("POWER OFF");
                 reboot(RB_POWER_OFF);
