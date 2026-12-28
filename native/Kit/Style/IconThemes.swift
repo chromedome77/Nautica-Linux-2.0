@@ -183,7 +183,10 @@ public enum IconCollection:String,CaseIterable,Sendable {
 }
 
 public enum IconShape:String,CaseIterable,Sendable {case original,rounded,circle,square}
-public enum IconShadow:String,CaseIterable,Sendable {case none,soft,strong}
+public enum IconShadow:String,CaseIterable,Sendable {
+    case none,soft,strong,inner
+    public var title:String {rawValue.prefix(1).uppercased()+rawValue.dropFirst()}
+}
 
 /// What is done to the artwork. Drawn by the renderer, so no new picture is made.
 public struct IconStyle:Equatable,Sendable {

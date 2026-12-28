@@ -482,7 +482,8 @@ private func inspector(_ l:IconStudioLayout) {
         heading("Background",x,y+6);swatches(x-2,y+17,s.background){name in setStyle{$0.background=name}};y+=80
         heading(!forAll && draft.face(role,system:systemIcons).mark != nil ? "Symbol Color":"Tint",x,y+6);swatches(x-2,y+17,s.tint){name in setStyle{$0.tint=name}};y+=80
         heading("Shadow",x,y+6)
-        segments(Box(x,y+18,w,26),["None","Soft","Strong"],IconShadow.allCases.firstIndex(of:s.shadow) ?? 0){i in setStyle{$0.shadow=IconShadow.allCases[i]}}
+        let shadows=IconShadow.allCases
+        segments(Box(x,y+18,w,26),shadows.map(\.title),shadows.firstIndex(of:s.shadow) ?? 0){i in setStyle{$0.shadow=shadows[i]}}
         y+=58
         smallButton(Box(x,y,w,26),forAll ? "Reset All Icons":"Reset Icon",enabled:forAll ? draft != IconSelection.desktop():draft.isChanged(role)){forAll ? resetAll():resetIcon()}
         y+=42

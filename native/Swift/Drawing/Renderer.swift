@@ -30,7 +30,8 @@ flat out vec4 tile;
 void main() {
     vec2 p=vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vec2 pos=bounds.xy+p*bounds.zw;
-    if (style.y!=-2. && style.y!=9. && style.y!=12. && style.y!=19. && (style.y<15. || style.y>17.) && style.w!=0.) {
+    bool icon=style.y==9. || (style.y<=-6. && coords.z>0.);
+    if (!icon && style.y!=-2. && style.y!=12. && style.y!=19. && (style.y<15. || style.y>17.) && style.w!=0.) {
         pos=bounds.xy+0.5*bounds.zw+mat2(style.z,style.w,-style.w,style.z)*((p-0.5)*bounds.zw);
     }
     vec2 xy=pos/screen;
@@ -90,6 +91,29 @@ float edge(vec2 p) {
     return spec.z<0. ? abs(d+.5)-.5 : d;
 }
 
+// The shape casts inward from above. Only darken existing pixels, including during fades.
+float innerShade() {
+    float blur=spec.x*.072;
+    float d=edge(local-vec2(0.,.75*blur));
+    return .46/(1.+exp(-1.7*d/blur));
+}
+
+// No solid plate: blur the inverted alpha of this tile, never its atlas neighbours.
+float artworkShade(vec2 at,float alpha) {
+    vec2 inset=.5/(tile.zw*vec2(textureSize(atlas,0)));
+    float sum=0.,weight=0.;
+    for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++) {
+        vec2 p=vec2(x,y);
+        float w=exp(-.5*dot(p,p));
+        // Tilt the taps to avoid steps along horizontal and vertical edges.
+        vec2 q=at+(mat2(.89,.45,-.45,.89)*p-vec2(0.,.75))*.036/stops.y;
+        if(all(greaterThanEqual(q,vec2(0.))) && all(lessThanEqual(q,vec2(1.))))
+            sum+=w*textureLod(atlas,tile.xy+clamp(q,inset,1.-inset)*tile.zw,0.).a;
+        weight+=w;
+    }
+    return .46*max(0.,1.-sum/(weight*alpha));
+}
+
 void main() {
     vec2 across=dFdx(uv),down=dFdy(uv);
     float pixel=length(dFdx(local));
@@ -126,7 +150,9 @@ void main() {
         float contact=exp(-max(0.,d)*3./tile.z);
         result=vec4(0.,0.,0.,ink.a*mix(soft,contact,.22));
         return;
-    } else if(spec.w<0.) {
+    } else if(spec.w==-6.) {
+        c.rgb*=1.-innerShade();
+    } else if(spec.w<0. && spec.w!=-7.) {
         vec2 q=abs(local)-spec.xy+spec.z+32.;
         float d=max(0.,length(max(q,0.))+min(max(q.x,q.y),0.)-spec.z);
         result=vec4(0.,0.,0.,ink.a*exp((spec.w==-3. ? -0.043 : spec.w==-4. ? -0.0078125 : -0.004)*d*d));
@@ -179,7 +205,7 @@ void main() {
         vec2 m=min(margins.xy,margins.zw);
         if(ink.g>0. && m.x<ink.g && m.y<ink.g) c.a*=clamp(ink.g-length(vec2(ink.g)-m)+.5,0.,1.);
     }
-    if (spec.w==9.) {
+    if (spec.w==9. || spec.w==-7. || (spec.w==-6. && tile.z>0.)) {
         // An icon on a plate: its own size, nothing outside of it, and one colour from its brightness.
         vec2 at=local/(2.*spec.xy)/stops.y+.5;
         vec4 s=artwork(tile.xy+clamp(at,0.,1.)*tile.zw,across/stops.y,down/stops.y);
@@ -189,6 +215,7 @@ void main() {
             float l=dot(s.rgb,vec3(.213,.715,.072));
             s.rgb=l<.5 ? mix(k*.22,k,l*2.) : mix(k,vec3(1.),(l-.5)*1.8);
         }
+        if(spec.w==-7. && s.a>0.) s.rgb*=1.-max(innerShade(),artworkShade(at,s.a));
         c*=s;
     }
     if (spec.w==10.) c*=texture(plot,uv);
@@ -820,17 +847,20 @@ final class Renderer {
     /// The icon of a role in its style. Only the roles have one, never a sign or a control.
     func face(_ worn:IconFace,_ x:Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1,dark night:Bool) {
         let s=worn.finish.style(dark:night)
+        let inner=s.shadow == .inner
+        let outer=size>=20 && (s.shadow == .soft || s.shadow == .strong)
+        let fill:Float=inner ? -6:0
         if let mark=worn.mark {
             let colors=mark.colors(s,dark:night,accent:tint,surface:iconSurface)
             let d=max(4,size*9/10),side=s.shape == .circle ? d/2*2:d
             let b=Box(x-side/2,y-side/2,side,side)
             let r=s.shape == .circle ? side/2:s.shape == .square ? max(1,d/16):max(1,d/4)
             if let bg=colors.bg {
-                if s.shadow != .none && size>=20 {
+                if outer {
                     rect(b.inset(-32).offset(0,max(1,size/26)),0,r,(s.shadow == .strong ? 0.30:0.15)*alpha,-3)
                 }
                 rect(b.offset(0,1),0,r,0.18*alpha)
-                rect(b,bg,r,alpha);outline(b,r,0xffffff,0.25*alpha)
+                rect(b,bg,r,alpha,fill);outline(b,r,0xffffff,0.25*alpha)
             }
             let scaled=side*s.size/100
             if mark.download {
@@ -859,17 +889,19 @@ final class Renderer {
         let zoom=circle ? max(1.0/0.92,circleScales[worn.asset] ?? 1)*Float(s.size)/Float(plate):Float(size*s.size/100)/Float(side)
         let b=Box(x-side/2,y-side/2,side,side)
         let radius=s.shape == .circle ? side/2:s.shape == .square ? max(1,side/16):side*225/1000
+        let plateColor=IconStyle.rgb(s.background,accent:tint)
+        let texture:Float=inner ? (plateColor == nil ? -7:fill):9
         func art(_ box:Box,_ shade:V,_ single:Float) {
             stream.append(Quad(rect:box.vector,tint:shade,uv:uv,
-                               params:V(s.hasPlate ? Float(radius):0,9,single,zoom),clip:clip.vector))
+                               params:V(s.hasPlate ? Float(radius):0,texture,single,zoom),clip:clip.vector))
         }
-        if s.shadow != .none && size>=20 {
+        if outer {
             let deep:Float=s.shadow == .strong ? 1:0.5
             // Without a background the shape itself is empty, so the shadow is that of the artwork.
-            if s.background != "none" {rect(b.inset(-32).offset(0,max(1,size/26)),0,radius,0.3*deep*alpha,-3)}
+            if plateColor != nil {rect(b.inset(-32).offset(0,max(1,size/26)),0,radius,0.3*deep*alpha,-3)}
             else {for n in 1...3 {art(b.offset(0,n*max(1,size/48)),V(0,0,0,0.16*deep*alpha),-1)}}
         }
-        if let plate=IconStyle.rgb(s.background,accent:tint) {rect(b,plate,radius,alpha)}
+        if let plate=plateColor {rect(b,plate,radius,alpha,fill)}
         art(b,V(1,1,1,alpha),IconStyle.rgb(s.tint,accent:tint).map{Float($0)} ?? -1)
     }
     /// A picture of another app's window. False while there is none.

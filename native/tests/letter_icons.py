@@ -82,13 +82,16 @@ def check(desk,dark):
     type_in("Zinc")
     # Both launchers use true. The assigned icon keeps both halves of its face.
     image=look("apps")
-    face=[image.getpixel((x,242))[0] for x in range(304,321)]
+    center,first,pitch=292,293,42
+    sample=range(center-8,center+9)
+    face=[image.getpixel((x,first))[0] for x in sample]
     assert min(face)<25 and max(face)>240
     # The unassigned one must draw T for true, even though its display name starts with Z.
-    def row(y):
-        bg=image.getpixel((305,284))
-        return [x for x in range(304,321) if sum(abs(a-b) for a,b in zip(bg,image.getpixel((x,y))))>170]
-    assert len(row(278))>=7 and 312 in row(286) and len(row(286))<=4
+    def row(offset):
+        y=first+pitch+offset
+        bg=image.getpixel((center-8,y))
+        return [x for x in sample if sum(abs(a-b) for a,b in zip(bg,image.getpixel((x,y))))>170]
+    assert len(row(-6))>=7 and center in row(2) and len(row(2))<=4
     assert "Pacific-Native is running." in desk.logs() and "Traceback" not in desk.logs()
     print("Finder symbol, contrast, Downloads, process initials and assigned artwork passed in", "dark" if dark else "light")
 

@@ -562,6 +562,12 @@ precondition(fillCircle>156.0/136 && fillCircle<1.18)
 precondition(IconStyle.circleScale(96){x,y in x<33 ? 0:255}==1)
 let twoSided=IconFinish(IconStyle(shape:.square),dark:IconStyle(shape:.circle))
 precondition(twoSided.style(dark:true).shape == .circle && twoSided.style(dark:false).shape == .square && IconFinish(twoSided.text)==twoSided)
+let insetIcons=IconSelection(["icon.letters":"Light Pastels","icon.all.style":"original,100,none,none,inner",
+                              "icon.finder":"mark:F","icon.style.finder":"circle,100,yellow,black,inner|circle,100,yellow,black,soft"])
+precondition(insetIcons.face(.launcher,system:.whiteSur).finish.light.shadow == .inner && insetIcons.finish(.folder).light.shadow == .none)
+precondition(insetIcons.finish(.finder).light.shadow == .inner && insetIcons.finish(.finder).style(dark:true).shadow == .soft)
+precondition(IconLook(IconLook("Inset",insetIcons).text)?.selection==insetIcons)
+precondition(IconStyle("circle,100,yellow,black,unknown")==nil && IconStyle().shadow == .none)
 for w in stride(from:IconStudioLayout.least.0,through:1500,by:7) { for h in [540,576,690,900] {
     let l=IconStudioLayout(Box(7,11,w,h))
     precondition(l.sidebar.right==l.grid.x && l.grid.right==l.inspector.x && l.inspector.right==7+w && l.grid.bottom==l.dock.y && l.dock.bottom==l.footer.y && l.footer.bottom==11+h)

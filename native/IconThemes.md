@@ -8,6 +8,7 @@ Open **Icon Studio** from Applications, Spotlight or System Settings → Appeara
 - **Extensions** are one icon under **Folders & Files**. Its picture, size, background, tint and shadow apply to all extensions at once: Box with Triangle, Right Triangle, Pointing Right, Square, Circle, or any other picture from the library. With one of the five shapes, each extension keeps its own colour and sign.
 - **Favorites** keeps pictures for later. Hover over a picture and click its heart to add or remove it. Favorites are saved independently of Apply and saved looks.
 - **Style:** shape, size, background, tint and shadow, with separate values for dark mode if you want them. A style for all apps leaves folders and files alone, and icons with a style of their own keep it. The Compatibility Portal keeps its icon.
+- **Inner shadow** adds a soft shade along the inside edge of the icon, strongest at the top. Choose **This Icon** or **All Apps**, then scroll down to **Shadow** and choose **Inner**. It follows the background shape or the visible outline of a picture. Choose **None** to turn it off.
 - **Looks:** Save Look keeps the set, all choices and all styles under a name, up to 24.
 - ⌘Z and ⇧⌘Z undo and redo. The arrow keys move in the grid, Tab switches sections, Delete resets the selected icon and Return applies.
 
