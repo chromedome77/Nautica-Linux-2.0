@@ -1,26 +1,42 @@
 # Nautica Linux Native
 
-**The Nautica OS window manager and built-in Swift apps for Arch Linux.**
+**Nautica OS is an experimental Wayland desktop for Arch Linux.** Finder, TextEdit, Calculator and the menu bar share a Swift renderer. A patched labwc compositor places Linux app windows among the built-in tools.
 
-I build Pacific windows and controls in **Swift**. When a feature needs more speed or access to a particular library, I can use **C++** or **.NET** behind that interface. **.NET is a future option.** Nautica OS runs without it.
+[Build from source](docs/Native-install.md#source-installation) · [Find a module](docs/Modules.md) · [Keyboard and accessibility](native/README.md#keyboard-and-assistive-technology) · [Measurements](#measured-response) · [Package versions](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json)
 
-Finder and Spotlight already share a [C++ filename matcher](native/Swift/Bridge/FileNames.cpp). Swift handles Unicode comparisons and displays the results. [See the search timings for 12,000 files](#finder-and-spotlight-file-search). Pacific Browser also uses [C++ to connect its Swift tabs to Chromium](https://github.com/chromedome77/nautica-linux/blob/main/docs/PacificWeb.md).
+[![Calculator in front of Finder’s Applications folder on the light desktop, with the Dock on the left and Earth in the background](docs/showcase/finder-calculator.png)](docs/showcase/finder-calculator.png)
 
-[Install the offline release](https://github.com/chromedome77/nautica-linux-setup#install-it-step-by-step) · [Build from source](docs/Native-install.md#source-installation) · [Find a module](docs/Modules.md) · [Check package versions](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json)
+**Native 0.5.0-119.1** on a private test desktop. Calculator has the menu bar while Finder keeps the Applications folder open behind it. The Earth photograph comes from NASA via the COSMIC wallpaper collection.
 
-[![The Orion Nebula open in Preview beside Finder on the light desktop, with the Dock at the bottom](docs/showcase/desktop.png)](docs/showcase/desktop.png)
-
-I build the window manager and the apps together so I can follow an interaction from one window to another. Here I opened a photo from Finder in Preview. Finder keeps its place behind the photo, the menu bar switches to Preview, and both windows stay within reach.
-
-I use ChatGPT and Claude to turn those ideas into code and try them on a private Wayland desktop. **This is a proof of concept.** Keep a working login and a recovery path if you try it.
-
-[Watch the desktop](docs/showcase/motion.mp4) · [See the measurements](#measured-response) · [Explore the framework](#inside-pacific-ui) · [Desktop and packages](https://github.com/chromedome77/nautica-linux) · [Setup](https://github.com/chromedome77/nautica-linux-setup)
+I use ChatGPT and Claude to try ideas on private Wayland desktops. This is a proof of concept. Keep a working login and a recovery path. The [offline installer](https://github.com/chromedome77/nautica-linux-setup#install-it-step-by-step) ships an earlier build, Native 0.4.0-40.1.
 
 ## A tour of my test desktop
 
-Select a picture for the full screenshot. The desktop, Appearance, [solid wallpaper palette](docs/showcase/wallpaper.png) and graph show Native 0.4.0-75. The silent recordings show earlier builds at normal speed. All captures use test desktops and sample data.
+| Pictures | Calculator |
+| --- | --- |
+| [![Pictures showing the Orion Nebula selected as the wallpaper](docs/showcase/pictures-orion.png)](docs/showcase/pictures-orion.png) | [![Calculator showing the formula, history and blue ripples of a three-dimensional cosine plot](docs/showcase/calculator-3d.png)](docs/showcase/calculator-3d.png) |
+| Choose a wallpaper from the gallery. The Orion Nebula image is from NASA, ESA and the Hubble team via COSMIC. | Choose **Graph → 3D** and enter `z = cos(sqrt(x^2+y^2))`. [Explore the graph tools](docs/Calculator.md). |
 
-The Orion image comes from NASA, ESA and the Hubble team. The Earth and ocean bloom backgrounds are NASA images. All three are in the COSMIC wallpaper collection.
+Both views are from 119.1. Select a picture to see it at full resolution.
+
+### What survives a renderer failure?
+
+The [graphical login test](https://github.com/chromedome77/nautica-linux/blob/main/tests/login/README.md) typed `nauticaltest` in TextEdit on 116.1, powered off the VM and upgraded the same writable disk to 119.1. It appended `upgrade`, killed the renderer and typed `continued` after the replacement opened the draft. Both edits landed at the saved insertion point without moving the cursor.
+
+| Before the upgrade · 116.1 | After the forced exit · 119.1 |
+| --- | --- |
+| [![TextEdit with the saved draft nauticaltest and the caret at the end](docs/showcase/draft-116.png)](docs/showcase/draft-116.png) | [![TextEdit with nauticaltestupgradecontinued, the recovery notice and Find open](docs/showcase/recovered-119.png)](docs/showcase/recovered-119.png) |
+
+An independent accessibility client opened **Find** after the restart. The test then signed out and back in through GDM. This checks one document and a replacement renderer in a virtual machine. Work since the last draft save can still be lost.
+
+### Keyboard and assistive controls
+
+Press **F7** to reach the active window’s controls, **Tab** to move, **Space** to activate and **Escape** to return. [AT-SPI](native/README.md#keyboard-and-assistive-technology) defaults to off. Read-only mode reports controls. A separate action mode lets trusted clients select visible Finder items, change views, press Calculator keys and open TextEdit Find. That mode also exposes visible filenames and the Calculator display. It cannot approve dialogs.
+
+<details>
+<summary>Earlier screenshots and silent recordings</summary>
+
+The [desktop](docs/showcase/desktop.png), Appearance, [solid wallpaper palette](docs/showcase/wallpaper.png) and graph below show Native 0.4.0-75. The recordings show earlier builds at normal speed. All use test desktops and sample data. The Earth and ocean bloom backgrounds are NASA images from the COSMIC collection.
 
 | [Window themes](docs/showcase/themes.mp4) | [Firewall controls](docs/showcase/firewall.mp4) |
 | --- | --- |
@@ -34,6 +50,8 @@ The Orion image comes from NASA, ESA and the Hubble team. The Earth and ocean bl
 | --- | --- |
 | [![A saved keyboard and a nearby headset during a simulated discovery scan](docs/showcase/bluetooth.png)](docs/showcase/bluetooth.png) | [![Preview showing image adjustment controls and a tone curve](docs/showcase/preview.png)](docs/showcase/preview.png) |
 | Stop a scan, start another and pair sample headphones. This tests the interface with a simulated adapter. | Open the [gallery](docs/showcase/pictures.png), select a wallpaper and adjust or [crop a copy](docs/showcase/crop.png). |
+
+</details>
 
 ## Why build another window manager?
 
@@ -53,7 +71,7 @@ I like having one menu bar, a Dock, Finder and a consistent set of controls acro
 - Repeat launch, sleep, resume, scaling and display changes on physical machines. Check intermittent blank frames during test desktop transitions.
 - Check real link handoff after login from several apps. Isolated Pacific Browser also needs the software rendering update in 3.0-6.3. Older builds can display a blank page.
 - Verify Bluetooth pairing with a physical accessory and a PIN prompt, then reconnect after sleep and a fresh login. Test firewall changes on a dedicated machine with administrator approval and a recovery path. Reviewing a sample rule only exercises the UI.
-- Expand keyboard and accessibility coverage and verify how the shell recovers when a built-in tool fails. Treat app isolation as experimental.
+- Check Orca speech, input method composition and keyboard access in more windows. Exercise failures during writes separately from draft recovery. Treat app isolation as experimental.
 
 ## Measured response
 
@@ -115,9 +133,13 @@ To repeat, build each checkout with `native/build.sh "$PWD/Packages/native-build
 
 ## Inside Pacific UI
 
+I build windows and controls in Swift. I use C++ where an existing library or measured bottleneck calls for it. .NET remains an option for future work.
+
+Finder and Spotlight already share a [C++ filename matcher](native/Swift/Bridge/FileNames.cpp). Swift handles Unicode comparisons and displays the results. [See the search timings for 12,000 files](#finder-and-spotlight-file-search). Pacific Browser also uses [C++ to connect its Swift tabs to Chromium](https://github.com/chromedome77/nautica-linux/blob/main/docs/PacificWeb.md).
+
 For local HTML, [TextEdit’s Web View](native/Swift/Apps/TextEdit/WebView.swift) uses an [offline preview](native/host/files/document_decode.nfiles) with page scripts and network access disabled. Live pages open in a separate browser.
 
-The Native session draws built-in tools with [PacificNativeKit](native/Kit/). Swift supplies the window geometry to the compositor. A host broker checks requests that need access outside the desktop. The [Hybrid project](https://github.com/chromedome77/nautica-linux) houses PacificKit and the Swift app framework.
+The Native session draws built-in tools with [PacificNativeKit](native/Kit/). Swift supplies the window geometry to the compositor. A host broker checks requests that need access outside the desktop. Standalone Swift applications such as Roller and Pacific Installer use [PacificApp](https://github.com/chromedome77/nautica-linux/tree/main/sdk/PacificApp). [One AT-SPI test](https://github.com/chromedome77/nautica-linux/blob/main/tests/semantic_controls.py) exercises both toolkits.
 
 ![How applications, Finder, Native, Hybrid and Setup fit together on Arch Linux](docs/nautica-os.svg)
 
