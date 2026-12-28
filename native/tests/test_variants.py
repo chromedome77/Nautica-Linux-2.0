@@ -54,7 +54,7 @@ class Variants(TestCase):
     def test_only_the_personal_folders_are_there(self):
         self.assertEqual(self.names("")[0], sorted(v.NAMES))
         for path in (".ssh", "Projects", "Documents/..", "Documents/../.ssh", "/etc", "Documents//", ".", "Documents/./x"):
-            names, (shown, problem, left) = self.names(path)
+            names, (shown, problem, left, reach) = self.names(path)
             self.assertEqual((names, shown, problem), ([], "", v.REFUSED), path)
 
     def test_links_hidden_files_and_second_names_are_left_out(self):
@@ -65,7 +65,7 @@ class Variants(TestCase):
         (docs/".hidden.txt").write_text("x")
         os.mkfifo(docs/"Pipe.txt")
         (docs/"Tab\there.txt").write_text("x")
-        names, (_, problem, left) = self.names("Documents")
+        names, (_, problem, left, _) = self.names("Documents")
         self.assertEqual((names, problem, left), (["Letter.txt"], "", "5"))
         self.assertEqual(self.names("Documents/Out")[0], [])
         for name in ("id.txt", "Second.txt", ".hidden.txt", "Pipe.txt", "Out/id"):
@@ -122,6 +122,45 @@ class Variants(TestCase):
             self.assertEqual(p.read_text(),"sample\tdata\n")
         self.ask("mode","off")
         self.assertTrue(self.ask("look",relative)["look"][0][-1])
+
+    def test_permissions_are_changed_on_the_disk_or_refused(self):
+        letter = self.home/"Documents/Letter.txt"
+        bits = lambda path: path.stat().st_mode & 0o7777
+        permit = lambda path, value: self.ask("permit", path, str(value))["permitted"][0][-1]
+        letter.chmod(0o600)
+        self.assertEqual((permit("Documents/Letter.txt", 0o640), bits(letter)), ("", 0o640))
+        self.names("Documents")
+        self.assertIn(["1", str(0o640)], [line.split("\t")[4:] for line in (self.run/"list").read_text().splitlines()])
+        (self.home/"Documents/way.txt").symlink_to(self.home/".ssh/id")
+        os.link(self.home/".ssh/id", self.home/"Documents/second.txt")
+        secret = bits(self.home/".ssh/id")
+        for path in ("Documents/way.txt", "Documents/second.txt", ".ssh/id", "Documents/../.ssh/id", ".ssh", "Projects", "Documents/none", ""):
+            self.assertTrue(permit(path, 0o666), path)
+        self.assertEqual(bits(self.home/".ssh/id"), secret)
+        for value in ("0", str(0o066), str(0o1777), "-1", "x"):
+            self.assertTrue(permit("Documents/Letter.txt", value), value)
+        folder = self.home/"Documents/Team"
+        folder.mkdir()
+        folder.chmod(0o2700)
+        self.assertEqual((permit("Documents/Team", 0o750), bits(folder)), ("", 0o2750))
+        with mock.patch.object(v.os, "listxattr", return_value=["system.posix_acl_access"]):
+            self.assertIn("setfacl", permit("Documents/Letter.txt", 0o600))
+        with mock.patch.object(v.os, "chmod"):      # a disk that says yes and does nothing
+            self.assertIn("doesn’t keep", permit("Documents/Letter.txt", 0o600))
+        with mock.patch.object(v.os, "getuid", return_value=os.getuid()+1):
+            self.assertIn("Another account", permit("Documents/Letter.txt", 0o600))
+        self.assertEqual(bits(letter), 0o640)
+        self.ask("mode", "read")
+        self.assertEqual((permit("Documents/Letter.txt", 0o600), bits(letter)), (v.REFUSED, 0o640))
+
+    def test_a_closed_folder_above_is_told(self):
+        for path, value in ((self.home, 0o755), (self.home/"Documents", 0o755)):
+            path.chmod(value)
+        self.assertEqual(self.names("Documents")[1][-1], str(0o11))
+        (self.home/"Documents").chmod(0o750)
+        self.assertEqual(self.names("Documents")[1][-1], str(0o10))
+        self.home.chmod(0o700)
+        self.assertEqual(self.names("Documents")[1][-1], "0")
 
     def test_a_look_is_a_private_copy(self):
         row = self.ask("look", "Documents/Letter.txt")["look"][0]
@@ -366,7 +405,7 @@ class Variants(TestCase):
         with mock.patch.object(v, "ROWS", 10):
             for n in range(15):
                 (self.home/"Downloads"/f"{n:02}.txt").touch()
-            names, (_, _, left) = self.names("Downloads")
+            names, (_, _, left, _) = self.names("Downloads")
         self.assertEqual((len(names), left), (10, "5"))
 
     def test_long_names_keep_their_ending(self):

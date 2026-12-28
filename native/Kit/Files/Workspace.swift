@@ -118,6 +118,38 @@ public final class NativeVolume {
         guard above.isEmpty ? fstat(fd,&meta)==0:Self.valid(Self.name(path)) && fstatat(fd,Self.name(path),&meta,AT_SYMLINK_NOFOLLOW)==0 else {return nil}
         return (meta.st_uid==geteuid(),UInt32(meta.st_mode & 0o777))
     }
+    /// Changes the bits of the person's own file or folder. Returns what went wrong, or nil once the disk has them.
+    public func permit(_ path:String,_ bits:UInt32)->String? {
+        let name=Self.name(path),fd=directory(Self.parent(path))
+        guard fd>=0,path.contains("/"),Self.valid(name) else {if fd>=0 {close(fd)};return "This item can’t be changed here."}
+        defer {close(fd)}
+        let item=openat(fd,name,pathOnly|O_NOFOLLOW|O_CLOEXEC)
+        guard item>=0 else {return "The item is no longer there."}
+        defer {close(item)}
+        var meta=stat()
+        guard fstat(item,&meta)==0,meta.st_mode & S_IFMT==S_IFDIR || (meta.st_mode & S_IFMT==S_IFREG && meta.st_nlink==1) else {return "This item can’t be changed here."}
+        guard meta.st_uid==geteuid() else {return "Another account owns this item."}
+        let place="/proc/self/fd/\(item)"           // the very item that was checked
+        guard attribute(place,"system.posix_acl_access",nil,0)<0 else {return "This item has an access list. Change it in Terminal with setfacl."}
+        guard bits & 0o400 != 0,bits<=0o777,chmod(place,meta.st_mode & 0o7000|bits)==0 else {return "The permissions couldn’t be changed."}
+        guard fstat(item,&meta)==0,UInt32(meta.st_mode & 0o777)==bits else {return "This disk doesn’t keep permissions."}
+        return nil
+    }
+    /// The bits of group (8) and everyone (1) that every folder above an item lets through.
+    public func reach(_ path:String)->UInt32 {
+        var bits:UInt32=0o11,place=Self.parent(path),meta=stat()
+        while !place.isEmpty {
+            guard let above=permissions(place) else {return 0}
+            bits&=above.bits;place=Self.parent(place)
+        }
+        return fstat(root,&meta)==0 ? bits & UInt32(meta.st_mode & 0o777):0
+    }
+    /// The bits after a choice for the owner (6), the group (3) or everyone (0). A folder that can be read can also be entered.
+    /// A program stays one for whoever may still read it.
+    public static func permitted(_ bits:UInt32,_ who:UInt32,_ level:UInt32,folder:Bool)->UInt32 {
+        let run:UInt32=level==0 ? 0:folder ? 1:(bits>>who) & 1
+        return bits & ~(7<<who) | (level & 6|run)<<who
+    }
     public static func privilege(_ bits:UInt32)->String {
         switch bits & 6 {
         case 6:return "Read & Write"
@@ -211,10 +243,17 @@ public final class NativeVolume {
         defer {close(fd)}
         guard lockfForDirectory(fd) else {return false}
         if let expected=previous,read(fd,name) != expected {return false}
+        // A new file takes the place of the old one. It keeps the permissions, and one that is read only stays as it is.
+        var meta=stat(),bits:mode_t=0o600
+        if previous != nil {
+            guard fstatat(fd,name,&meta,AT_SYMLINK_NOFOLLOW)==0,meta.st_mode & 0o200 != 0 else {return false}
+            bits=meta.st_mode & 0o777
+        }
         let tmp=".write-"+String(UInt64.random(in:1...UInt64.max))
         let file=openat(fd,tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0o600)
         guard file>=0 else {return false}
         defer {close(file);unlinkat(fd,tmp,0)}
+        guard fchmod(file,bits)==0 else {return false}
         let complete=bytes.withUnsafeBytes { buffer -> Bool in
             var i=0
             while i<buffer.count {
@@ -231,6 +270,10 @@ public final class NativeVolume {
     }
 }
 
+// Swift's Glibc leaves these two out.
+let pathOnly:Int32=0o10000000      // O_PATH
+@_silgen_name("getxattr")
+func attribute(_ path:UnsafePointer<CChar>,_ name:UnsafePointer<CChar>,_ value:UnsafeMutableRawPointer?,_ size:Int)->Int
 @_silgen_name("flock")
 func fileLock(_ fd:Int32,_ operation:Int32)->Int32
 func lockfForDirectory(_ fd:Int32)->Bool {fileLock(fd,LOCK_EX|LOCK_NB)==0}

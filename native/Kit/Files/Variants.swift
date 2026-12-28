@@ -26,24 +26,25 @@ public enum OtherPlace {
     }
 }
 public struct VariantReport {
-    public struct Folder {public let path:String,problem:String,others:Int}
+    public struct Folder {public let path:String,problem:String,others:Int,reach:UInt32}
     public struct Look {public let number:Int,path:String,file:String,problem:String}
     public struct Job {public let number:Int,running:Bool,done:Int,total:Int,note:String}
     public private(set) var answered = -1,mode="off",there=false
     public private(set) var folder:Folder?,look:Look?,job:Job?,made=[String](),changed=[String]()
-    public private(set) var saved:(number:Int,problem:String)?
+    public private(set) var saved:(number:Int,problem:String)?,permitted:(number:Int,problem:String)?
     public init() {}
     public init?(_ rows:[[String]]) {
         guard let state=rows.first,state.count==4,state[0]=="state",let n=Int(state[1]),OtherPlace.modes.contains(state[2]) else {return nil}
         answered=n;mode=state[2];there=state[3]=="1"
         for row in rows.dropFirst() {
-            if row.count==4,row[0]=="folder",let others=Int(row[3]) {folder=Folder(path:row[1],problem:row[2],others:others)}
+            if row.count==5,row[0]=="folder",let others=Int(row[3]),let reach=UInt32(row[4]) {folder=Folder(path:row[1],problem:row[2],others:others,reach:reach)}
             // The file is in a folder of its own and has a number for a name, never a path.
             if row.count==5,row[0]=="look",let n=Int(row[1]),!row[3].contains("/") {look=Look(number:n,path:row[2],file:row[3],problem:row[4])}
             if row.count==6,row[0]=="job",let n=Int(row[1]),let done=Int(row[3]),let total=Int(row[4]),total>=0 {
                 job=Job(number:n,running:row[2]=="running",done:min(total,max(0,done)),total:total,note:row[5])
             }
             if row.count==3,row[0]=="saved",let n=Int(row[1]) {saved=(n,row[2])}
+            if row.count==3,row[0]=="permitted",let n=Int(row[1]) {permitted=(n,row[2])}
             if row.count==2,row[0]=="changed" {changed.append(row[1])}
             if row.count==2,row[0]=="made",NativeVolume.valid(row[1]) {made.append(row[1])}
         }

@@ -101,7 +101,64 @@ func pathBar(_ b:Box) {
 }
 func inspect(_ key:String) {
     guard !key.isEmpty else {complain("Select an item in Finder.");return}
-    fileInfoKey=key;overlay="info";dirty()
+    fileInfoKey=key;accessMenu=nil;overlay="info";dirty()
+}
+/// Where the disk has it. Apps, wallpapers and the places Finder makes up have no file of their own.
+private func diskPlace(_ key:String,_ path:String)->String? {
+    if isOther(key) {return sharedPermissions(key)==nil ? nil:"~/"+OtherPlace.inner(path)}
+    return volume.permissions(path)==nil ? nil:"~/.local/share/pacific-native/"+path
+}
+/// The row of Sharing & Permissions whose choices are open, as the shift of its bits.
+private var accessMenu:UInt32?
+private func accessRows(_ key:String,_ path:String,_ directory:Bool,_ b:Box) {
+    let other=isOther(key)
+    func note(_ text:String,_ y:Int) {gpu.text(gpu.fitted(text,b.w-36,11),b.x+20,y,11,muted)}
+    guard let access=other ? sharedPermissions(key):volume.permissions(path) else {
+        note("This item has no permissions of its own on the disk.",b.y+13);return
+    }
+    let fixed:String? =
+        !access.mine ? "Another account owns this item. Only it can change this.":
+        other && otherMode != "write" ? "Finder may only read here. System Settings › Sharing has the switch.":
+        !other && !path.contains("/") ? "This folder of Nautica OS stays private.":nil
+    note(fixed ?? "Click an entry to change it on the disk.",b.y+13)
+    let bits=access.bits
+    let rows:[(String,UInt32,[UInt32])]=[(access.mine ? user+" (Me)":"Owner",6,[6,4]),("Group",3,[6,4,0]),("Everyone",0,[6,4,0])]
+    func line(_ n:Int)->Box {Box(b.x+18,b.y+27+24*n,b.w-36,24)}
+    gpu.rect(line(0),tile,4)
+    gpu.text("Name",line(0).x+10,line(0).cy,12,muted,true)
+    gpu.text("Privilege",line(0).x+165,line(0).cy,12,muted,true)
+    for (n,row) in rows.enumerated() {
+        let r=line(n+1)
+        if n==1 {gpu.rect(r,tile,4)}
+        if fixed==nil {
+            if button(r,{accessMenu=row.1;dirty()}) {gpu.rect(r,ink,4,0.05)}
+            symbol("fine-arrow",r.right-12,r.cy,10,ink)
+        }
+        gpu.text(gpu.fitted(row.0,138,12),r.x+10,r.cy,12,ink)
+        gpu.text(NativeVolume.privilege(bits>>row.1),r.x+165,r.cy,12,ink)
+    }
+    let reach=other ? sharedReach(key):volume.reach(path)
+    let shut=(bits & 0o070 != 0 && reach & 0o10==0,bits & 7 != 0 && reach & 1==0)
+    if shut.0 || shut.1 {
+        note(shut.0 && shut.1 ? "A closed folder above still keeps other accounts out.":"A closed folder above still keeps "+(shut.0 ? "the group":"everyone else")+" out.",b.y+136)
+    }
+    guard fixed==nil,let who=accessMenu,let n=rows.firstIndex(where:{$0.1==who}) else {return}
+    button(full){accessMenu=nil;dirty()}
+    let levels=rows[n].2,r=line(n+1),box=DesktopLayout.constrained(Box(r.x+150,r.y-2,r.w-150,levels.count*24+8),to:desktopWork)
+    shadow(box,6);card(box,6,colors.pane.rgb,stroke)
+    for (i,level) in levels.enumerated() {
+        let choice=Box(box.x+4,box.y+4+24*i,box.w-8,24)
+        let over=button(choice) {
+            accessMenu=nil;dirty()
+            let next=NativeVolume.permitted(bits,who,level,folder:directory)
+            if next==bits {return}
+            if other {permitShared(key,next)}
+            else if let problem=volume.permit(path,next) {complain(problem)}
+        }
+        if over {gpu.rect(choice,tint,4)}
+        if (bits>>who) & 6==level {symbol("check",choice.x+10,choice.cy,11,over ? 0xffffff:ink)}
+        gpu.text(NativeVolume.privilege(level),choice.x+22,choice.cy,12,over ? 0xffffff:ink)
+    }
 }
 private var infoFrame:Box?
 func fileInfo() {
@@ -109,7 +166,7 @@ func fileInfo() {
     let name=itemTitle(key)
     let info=itemInfo[key]
     let work=desktopWork
-    let b=DesktopLayout.constrained(infoFrame ?? Box((width-340)/2,(height-456)/2,340,456),to:work)
+    let b=DesktopLayout.constrained(infoFrame ?? Box((width-340)/2,(height-468)/2,340,468),to:work)
 
     if compactFrames {floatingPanel(b,name+" Info")} else {
         shadow(b,15);card(b,15,colors.pane.rgb,stroke);button(b){}
@@ -147,7 +204,7 @@ func fileInfo() {
         gpu.rect(Box(row.x+4,y,row.w-8,1),stroke)
         symbol(open ? "down":"forward",row.x+12,row.cy,13)
         gpu.text(title,row.x+26,row.cy,13,ink,true)
-        button(row){inspectorOpen=open ? []:[i]}
+        button(row){inspectorOpen=open ? []:[i];accessMenu=nil}
         y+=row.h
         if !open {continue}
         func detail(_ line:Int,_ label:String,_ text:String) {
@@ -159,12 +216,15 @@ func fileInfo() {
         case 0:
             detail(0,"Kind",kind)
             detail(1,directory ? "Contents":"Size",size ?? "Unavailable")
-            detail(2,"Where",NativeVolume.parent(path).isEmpty ? "Nautica OS":NativeVolume.parent(path))
+            detail(2,"Where",diskPlace(key,path).map(NativeVolume.parent) ?? "Part of Nautica OS, not a file")
             detail(3,"Modified",info?.date ?? "Unavailable")
         case 1:
             detail(0,"Name",name)
-            detail(1,"Location",isOther(key) ? OtherPlace.name:"Nautica OS Native")
+            detail(1,"Path",diskPlace(key,path) ?? "None")
             if let info,!directory {detail(2,"Bytes",String(info.bytes))}
+            if !directory,let access=isOther(key) ? sharedPermissions(key):volume.permissions(path) {
+                detail(3,"Program",access.bits & 0o111==0 ? "May not run":"May run")
+            }
         case 2:
             detail(0,"Name",name)
             if !directory {detail(1,"Extension",ending(key).isEmpty ? "None":ending(key))}
@@ -173,29 +233,19 @@ func fileInfo() {
             }
         case 3:
             gpu.text(gpu.fitted(comments[key] ?? "No comments",b.w-52,12),b.x+26,y+20,12,muted)
-            action(Box(b.x+26,y+46,128,26),"Edit Comment…"){showPrompt("Comments",name,"Save",comments[key] ?? ""){value in comments[key]=value;return nil}}
+            action(Box(b.x+26,y+46,128,26),"Edit Comment…"){showPrompt("Comments",name,"Save",comments[key] ?? ""){value in
+                // Preferences keep no more than this.
+                guard value.count<=215 else {return "Use up to 215 characters."}
+                comments[key]=value.isEmpty ? nil:value;return nil
+            }}
+            gpu.text("Comments and tags are kept by Finder, not in the file.",b.x+26,y+94,11,muted)
         case 4:
             fileIcon(key,b.cx,y+63,96)
             if canPreview(key){button(Box(b.x,y,b.w,128)){overlay="";quickLook(key)}}
         default:
-            let access=isOther(key) ? sharedPermissions(key):volume.permissions(path)
-            let sharing=otherShown ? (otherMode=="write" ? "Read & Write":"Read only"):"Off"
-            gpu.text(isOther(key) ? "Finder sharing  ·  "+sharing:"On disk",b.x+20,y+13,12,muted)
-            if let access {
-                let bits=access.bits
-                let rows=[("Name","Disk privilege"),(access.mine ? user+" (Me)":"Owner",NativeVolume.privilege(bits>>6)),
-                          ("Group",NativeVolume.privilege(bits>>3)),("Everyone",NativeVolume.privilege(bits))]
-                for (j,item) in rows.enumerated() {
-                    let line=Box(b.x+18,y+29+24*j,b.w-36,24)
-                    if j%2==0 {gpu.rect(line,tile,4)}
-                    gpu.text(gpu.fitted(item.0,138,12),line.x+10,line.cy,12,j==0 ? muted:ink,j==0)
-                    gpu.text(item.1,line.x+165,line.cy,12,j==0 ? muted:ink,j==0)
-                }
-            } else {
-                gpu.text("Disk permissions unavailable",b.x+20,y+45,12,muted)
-            }
+            accessRows(key,path,directory,Box(b.x,y,b.w,150))
         }
-        y+=134
+        y+=i==5 ? 150:134
     }
 }
 var comments=[String:String]()

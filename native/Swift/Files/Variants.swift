@@ -7,7 +7,7 @@ import Glibc
 
 private var report=VariantReport()
 private var outbox=[String](),sent="",waiting=0.0,begun=false
-private var lists=[String:(items:[NativeItem],problem:String,others:Int,time:Double)](),asked=Set<String>()
+private var lists=[String:(items:[NativeItem],problem:String,others:Int,time:Double,reach:UInt32)](),asked=Set<String>()
 /// What was brought here to be shown: the only text, and a picture with the number that the renderer knows it by.
 private var arrived=(key:"",text:nil as String?,picture:nil as Int?,file:"")
 private var opening=[String:(open:Bool,from:String?)]()
@@ -61,6 +61,12 @@ func receiveVariants() {
         if part[0]=="list",part.count==2 {receiveList(part[1],next.folder)}
         if part[0]=="look",part.count==2,let look=next.look,look.number != before.look?.number {receiveLook(part[1],look)}
         if part[0]=="save",let saved=next.saved,saved.number != before.saved?.number {finishSaving(saved.problem)}
+        if part[0]=="permit",part.count==3,let done=next.permitted,done.number != before.permitted?.number {
+            if !done.problem.isEmpty {complain(done.problem)}
+            // The panel shows what the disk says, never what was asked for.
+            let above=NativeVolume.parent(part[1])
+            if asked.insert(above).inserted {ask("list\t"+above)}
+        }
         // The last request of a copy starts it. If nothing began, the host refused it.
         if part.count>1,part[1]=="last",let work=carrying,(next.job?.number ?? 0)<=work.after {carrying=nil;complain("The files couldn’t be copied.")}
     }
@@ -77,7 +83,7 @@ private func receiveList(_ inner:String,_ place:VariantReport.Folder?) {
     asked.remove(inner)
     guard let place=place,otherShown else {return}
     let path=OtherPlace.path(inner)
-    lists[path]=(place.path==inner ? VariantReport.items(readRows("/run/variants/list")):[],place.problem,place.others,frame_time())
+    lists[path]=(place.path==inner ? VariantReport.items(readRows("/run/variants/list")):[],place.problem,place.others,frame_time(),place.reach)
     if lists.count>200,let old=lists.min(by:{$0.value.time<$1.value.time})?.key {lists[old]=nil}
     mergeOther();mergeRecents()
     activeFileSheet?.showOther(path)
@@ -138,6 +144,11 @@ func sharedPermissions(_ key:String)->(mine:Bool,bits:UInt32)? {
     let path=isOtherFile(key) ? String(key.dropFirst(6)):key
     guard otherShown,let list=lists[NativeVolume.parent(path)] else {return nil}
     return list.items.first{$0.name==NativeVolume.name(path)}?.permissions
+}
+/// Which other accounts get as far as the folder that holds it: group (8) and everyone (1).
+func sharedReach(_ key:String)->UInt32 {lists[NativeVolume.parent(isOtherFile(key) ? String(key.dropFirst(6)):key)]?.reach ?? 0}
+func permitShared(_ key:String,_ bits:UInt32) {
+    ask("permit\t"+OtherPlace.inner(isOtherFile(key) ? String(key.dropFirst(6)):key)+"\t"+String(bits))
 }
 func sharedItemCount(_ key:String)->Int? {
     guard otherShown,let list=lists[key],list.problem.isEmpty,list.others==0 else {return nil}

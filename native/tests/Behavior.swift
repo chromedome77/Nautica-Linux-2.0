@@ -961,6 +961,20 @@ precondition(storage.listing("Pictures/Missing").items.isEmpty && storage.listin
 precondition(chmod(root+"/Pictures/Trip/a.png",0o640)==0 && storage.permissions("Pictures/Trip/a.png")! == (true,0o640))
 precondition(storage.permissions("Pictures")!.mine && storage.permissions("Pictures/../a.png")==nil && storage.permissions("Pictures/none")==nil)
 precondition([0o6,0o4,0o2,0o1].map{NativeVolume.privilege($0)}==["Read & Write","Read only","Write only","No access"] && NativeVolume.privilege(0o640>>3)=="Read only")
+// Get Info: a change is on the disk or it is refused, and what was asked for is never taken for what is there.
+precondition(storage.permit("Pictures/Trip/a.png",0o604)==nil && storage.permissions("Pictures/Trip/a.png")!.bits==0o604)
+precondition(chmod(root+"/Pictures/Trip",0o755)==0 && storage.reach("Pictures/Trip/a.png")==0,"Pictures itself is closed")
+precondition(chmod(root+"/Pictures",0o711)==0 && storage.reach("Pictures/Trip/a.png")==storage.reach("Pictures"))
+precondition(storage.permit("Pictures/Trip",0o700)==nil && storage.reach("Pictures/Trip/a.png")==0 && chmod(root+"/Pictures",0o700)==0)
+precondition(storage.permit("Pictures/Trip/a.png",0o066) != nil && storage.permit("Pictures",0o777) != nil && storage.permit("Pictures/../a",0o600) != nil)
+precondition(symlink("a.png",root+"/Pictures/Trip/way.png")==0 && storage.permit("Pictures/Trip/way.png",0o666) != nil && storage.permissions("Pictures/Trip/a.png")!.bits==0o604)
+precondition(unlink(root+"/Pictures/Trip/way.png")==0 && storage.permit("Pictures/Trip/a.png",0o640)==nil)
+precondition([(0o700,3,4,true,0o750),(0o755,0,0,true,0o750),(0o755,0,4,false,0o755),(0o644,6,4,false,0o444),(0o600,0,6,false,0o606),(0o755,3,0,false,0o705)]
+    .allSatisfy{NativeVolume.permitted($0.0,$0.1,$0.2,folder:$0.3)==$0.4})
+precondition(storage.save("one",at:"Documents/Shared.txt") && storage.permit("Documents/Shared.txt",0o644)==nil)
+precondition(storage.save("two",at:"Documents/Shared.txt",previous:"one") && storage.permissions("Documents/Shared.txt")!.bits==0o644,"saving keeps the permissions")
+precondition(storage.permit("Documents/Shared.txt",0o444)==nil && !storage.save("three",at:"Documents/Shared.txt",previous:"two") && storage.load("Documents/Shared.txt")=="two")
+precondition(unlink(root+"/Documents/Shared.txt")==0)
 let trip=storage.survey("Pictures/Trip")!
 precondition(trip.bytes==shot.count+3 && trip.items==6 && trip.depth==1)
 precondition(copyAll("Pictures/Trip","Documents","Trip")==nil)
@@ -1314,7 +1328,7 @@ do {
     precondition(packets.count>40 && packets.allSatisfy{$0.utf8.count<=3910} && packets.filter{$0.hasPrefix("give\tlast\t")}.count==1 && packets.last!.hasPrefix("give\tlast\t"))
     precondition(packets.flatMap{$0.split(separator:"\t").dropFirst(4)}.count==900)
     precondition(VariantReport([])==nil && VariantReport([["error"]])==nil && VariantReport([["state","1","all","1"]])==nil)
-    let r=VariantReport([["state","4","write","1"],["folder","Documents","","2"],["look","3","Documents/a.txt","3.txt",""],["job","2","done","5","5","1 hidden file"],["made","a 2.txt"],["made","../x"],["saved","2",""],["changed","Music"],["look","4","a","../../etc/passwd",""]])!
+    let r=VariantReport([["state","4","write","1"],["folder","Documents","","2","9"],["look","3","Documents/a.txt","3.txt",""],["job","2","done","5","5","1 hidden file"],["made","a 2.txt"],["made","../x"],["saved","2",""],["changed","Music"],["look","4","a","../../etc/passwd",""]])!
     precondition(r.answered==4 && r.there && r.folder?.others==2 && r.look?.file=="3.txt" && r.job?.running==false && r.made==["a 2.txt"] && r.saved?.number==2 && r.saved?.problem=="" && r.changed==["Music"])
     let items=VariantReport.items([["folder","Letters","0","5"],["file","a.txt","12","6"],["file",".secret","1","1"],["file","x"],["file","../y","1","1"]])
     precondition(items.map{$0.name}==["Letters","a.txt"] && items[0].directory && items[1].bytes==12)

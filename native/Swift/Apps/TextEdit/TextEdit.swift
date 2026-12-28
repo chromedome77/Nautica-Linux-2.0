@@ -41,7 +41,8 @@ func saveEditor(as copy:Bool=false) {
             refreshNativeFiles()
             return
         }
-        complain("Save failed or the original changed. Save a copy.")
+        let locked=volume.permissions(editor.path).map{$0.bits & 0o200==0}==true
+        complain(locked ? "This file is read only. Save a copy, or change it in Get Info.":"Save failed or the original changed. Save a copy.")
     }
     let folder=editor.location
     let ext=html ? ".html":".txt"

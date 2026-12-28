@@ -14,6 +14,8 @@ Requests, with tabs between the words:
     give more|last TARGET SOURCE NAME…              the other way. The copy begins with “last”.
     save FILE                                       a text, from HANDOVER in Native's own folder: the length of the old text in
                                                     bytes, a new line, the old text and the new one. Requests are too short for it.
+    permit FILE BITS                                who may read and change an item of the person, as a decimal number like the
+                                                    one in a list. Never through a link.
     stop
 
     /run/variants/status    to Native: how things are, one row for each subject. “changed” names the folders it has listed
@@ -440,6 +442,25 @@ def replace(above, name, old, new):
             os.unlink(hidden, dir_fd=above)
 
 
+def grant(above, name, bits):
+    """Changes the permission bits of the person's own file or folder, and looks whether the disk took them."""
+    fd = os.open(name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=above)
+    try:
+        info = os.fstat(fd)
+        if not (stat.S_ISDIR(info.st_mode) or plain(info)):
+            raise Problem(REFUSED)
+        if info.st_uid != os.getuid():
+            raise Problem("Another account owns this item.")
+        place = f"/proc/self/fd/{fd}"           # the very item that was checked, also when its name leads elsewhere by now
+        if "system.posix_acl_access" in os.listxattr(place):
+            raise Problem("This item has an access list. Change it in Terminal with setfacl.")
+        os.chmod(place, stat.S_IMODE(info.st_mode) & 0o7000 | bits)
+        if os.fstat(fd).st_mode & 0o777 != bits:
+            raise Problem("This disk doesn’t keep permissions.")
+    finally:
+        os.close(fd)
+
+
 def installed(home):
     return Path("/usr/lib/pacific-shell").is_dir() or (home/".config/pacific-shell").is_dir()
 
@@ -451,8 +472,8 @@ class Controller:
         self.other = Place(home, NAMES, (0o666, 0o777))
         self.own = Place(home/".local/share/pacific-native", OWN, (0o600, 0o700), LEVELS)
         self.mode, self.answered = "off", 0
-        self.folder = self.looked = self.saved = None
-        self.looks = self.jobs = self.saves = 0
+        self.folder = self.looked = self.saved = self.permitted = None
+        self.looks = self.jobs = self.saves = self.permits = 0
         self.watched, self.changed = {}, []
         self.job, self.waiting = None, []
         self.fresh = threading.Event()
@@ -498,7 +519,7 @@ class Controller:
             return self.status() if self.fresh.is_set() or self.moved() else None
         try:
             command, *words = packet.decode("utf-8").split("\t")
-            action = {"mode": self.allow, "list": self.show, "look": self.look, "thumb": self.thumb, "save": self.save, "take": self.take, "give": self.give,
+            action = {"mode": self.allow, "list": self.show, "look": self.look, "thumb": self.thumb, "save": self.save, "permit": self.permit, "take": self.take, "give": self.give,
                       "stop": self.stop}[command]
             action(*words)
         except (KeyError, TypeError, ValueError):
@@ -513,7 +534,7 @@ class Controller:
         if mode != "write":
             self.stop()
         if mode == "off":
-            self.folder = self.looked = self.saved = None
+            self.folder = self.looked = self.saved = self.permitted = None
             self.watched = {}
             self.clear()
             self.clear_thumbs()
@@ -522,12 +543,24 @@ class Controller:
         if self.mode == "off" or not self.there:
             raise Problem(REFUSED)
 
+    def reach(self, path):
+        """The bits of group (8) and everyone (1) that every folder on the way lets through, the home folder included."""
+        parts, bits = path.split("/") if path else [], 0o11
+        for count in range(len(parts)+1):
+            fd = self.other.open("/".join(parts[:count]))
+            try:
+                bits &= os.fstat(fd).st_mode
+            finally:
+                os.close(fd)
+        return bits
+
     def show(self, path):
-        items, left, problem = [], 0, ""
+        items, left, problem, reach = [], 0, "", 0
         try:
             self.shared()
             before = self.time(path)        # what changes during the list is told as a change
             items, left = self.other.list(path, permissions=True)
+            reach = self.reach(path)
             self.watched.pop(path, None)
             self.watched[path] = before
             if len(self.watched) > WATCHED:
@@ -539,7 +572,7 @@ class Controller:
         (self.place/"next-list").write_text(table(rows), encoding="utf-8")
         os.replace(self.place/"next-list", self.place/"list")
         # A path that was refused can hold anything, so it isn't repeated.
-        self.folder = (path if problem != REFUSED else "", problem, left)
+        self.folder = (path if problem != REFUSED else "", problem, left, reach)
 
     def clear(self):
         for old in (self.place/"look").iterdir():
@@ -622,6 +655,25 @@ class Controller:
             problem = FAILED if isinstance(error, ValueError) else reason(error)
         self.saved = (self.saves, problem)
 
+    def permit(self, path, bits):
+        problem = ""
+        self.permits += 1
+        try:
+            self.shared()
+            folder, _, name = path.rpartition("/")
+            bits = int(bits)
+            # The owner always keeps the right to read: without it neither Finder nor a backup could open the item.
+            if self.mode != "write" or not self.other.allowed(folder, name) or not 0o400 <= bits <= 0o777:
+                raise Problem(REFUSED)
+            above = self.other.open(folder)
+            try:
+                grant(above, name, bits)
+            finally:
+                os.close(above)
+        except (Problem, OSError, ValueError) as error:
+            problem = FAILED if isinstance(error, ValueError) else reason(error)
+        self.permitted = (self.permits, problem)
+
     def take(self, part, target, source, *names):
         self.copy(self.other, self.own, self.mode != "off", part, target, source, names)
 
@@ -662,6 +714,8 @@ class Controller:
             rows.append(("look", *self.looked))
         if self.saved:
             rows.append(("saved", *self.saved))
+        if self.permitted:
+            rows.append(("permitted", *self.permitted))
         if self.changed:
             rows += [("changed", path) for path in self.changed]
             self.changed = []
