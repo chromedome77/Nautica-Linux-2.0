@@ -45,11 +45,14 @@ python3 -IB boot/build.py "$WORK/guest" --kernel "$WORK/kbuild"
 python3 -IB boot/rescue.py "$WORK/guest/rescue.raw"
 cp boot/Start boot/run.py boot/README.md "$WORK/guest/"
 python3 -IB boot/check.py "$WORK/guest" "$WORK/proof" --online
+python3 -IB boot/faults.py "$WORK/guest" "$WORK/faults"
 runtime="$HOME/Downloads/Pacific Arch Desktop VM/runtime"
 python3 -IB native/tests/boot/check.py "$runtime" "$WORK/efi" --kernel "$WORK/kbuild"
 python3 -IB native/tests/boot/check.py "$runtime" "$WORK/emulated" --kernel "$WORK/kbuild" --accel tcg
 ```
 
 The profile suite makes its own guest copy. It sends virtual keystrokes, rejects a bad login, checks tasks and privilege flags, switches VTs, kills the compositor, damages a guest configuration, boots the fallback, repairs it and verifies saved file contents. It checks offline AI startup and exit, then removes the copied primary boot files and disk to exercise a diskless console. With --online it enables guest NAT during the network tests. Inspect the screenshots for visual results, browser content and AI text.
+
+The offline fault suite deliberately damages private copies. It flips a byte in each boot or tool image and tests rejection. A separate test build of PID 1 pauses after the previous file and replacement reach disk. The harness kills that QEMU process before the rename, restores the ordinary startup archive and checks that another repair can resume. Existing files must have safe ownership and match the expected bytes to be reused. The suite also tests repeated repair, an unrelated backup, a redirected path, a wrong volume marker, deletion of all three components and 36 console transitions. Read-only filesystem checks and a known document detect collateral damage. This exercises one power-loss boundary. It cannot model every interruption or a drive that ignores flushes.
 
 The independent EFI suite uses disposable GPT images, OVMF variables, systemd-boot and a tiny test initramfs. It checks a one-time LTS choice with a stale saved default, a return to the primary, a deliberate failed trial and two subsequent LTS selections. It verifies boot counting separately from the preview launcher. Real deployments still need a health check before marking a trial successful.

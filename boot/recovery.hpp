@@ -23,21 +23,36 @@ static bool equal_file(const string &a,const string &b) {
     return x.eof() && y.eof() && !x.bad() && !y.bad();
 }
 
-// Only the immutable boot archive supplies bytes. Never take repair commands
-// or paths from the writable volume. One previous copy is preserved per file.
+static bool system_file(const string &path,struct stat &st) {
+    return !lstat(path.c_str(),&st) && S_ISREG(st.st_mode) && st.st_uid==0 &&
+           st.st_nlink==1 && !(st.st_mode&0022);
+}
+
+// A power cut can leave the replacement or its backup in place. Reuse
+// either only if it has the expected metadata and exactly the intended bytes.
+static bool prepare_copy(const string &path,const string &source,bool executable) {
+    struct stat st{};
+    error_code ec;
+    if(lstat(path.c_str(),&st) && (errno!=ENOENT || !fs::copy_file(source,path,fs::copy_options::none,ec)))
+        return false;
+    return system_file(path,st) && (!executable || (st.st_mode&0111)==0111) && equal_file(path,source);
+}
+
 static bool restore(const string &name,const string &source,bool repair) {
     string dst="/system/"+name, prev=dst+".previous", tmp=dst+".new";
     struct stat st{};
     bool present=!lstat(dst.c_str(),&st);
-    if (present && (!S_ISREG(st.st_mode) || st.st_uid || st.st_nlink!=1 || (st.st_mode&0022))) return false;
-    if (present && equal_file(dst,source) && (name=="rc.xml" || (st.st_mode&0111)==0111)) return true;
-    if(!repair) return false;
-    error_code ec;
-    if(!fs::copy_file(source,tmp,fs::copy_options::none,ec)) return false;
-    bool ok=equal_file(tmp,source);
-    if (ok && present) ok=fs::copy_file(dst,prev,fs::copy_options::none,ec) && equal_file(dst,prev);
+    if(present ? !system_file(dst,st) : errno!=ENOENT) return false;
+    bool executable=name!="rc.xml";
+    if(present && equal_file(dst,source) && (!executable || (st.st_mode&0111)==0111)) return true;
+    if(!repair || (present && !prepare_copy(prev,dst,false))) return false;
+    if(!prepare_copy(tmp,source,executable)) return false;
     sync();
-    if (!ok || rename(tmp.c_str(),dst.c_str())) {unlink(tmp.c_str()); return false;}
+#ifdef NAUTICA_TEST_CUT
+    puts("STAGED BEFORE RENAME");
+    for(;;) pause();
+#endif
+    if(rename(tmp.c_str(),dst.c_str())) return false;
     sync();
     ofstream("/run/repairs",ios::app)<<"Restored "<<name<<(present?" and saved a previous copy.":".")<<"\n";
     printf("RESTORED %s\n",name.c_str());
@@ -48,7 +63,8 @@ static bool volume(bool repair) {
     if(line("/sys/block/vda/serial")!="NAUTICA-TEST" ||
        mount("/dev/vda","/system","ext4",MS_NODEV|MS_NOSUID,nullptr)) return false;
     struct stat st{};
-    if (lstat("/system",&st) || st.st_uid || st.st_mode&0022 || line("/system/.format")!="nautica-v1") {
+    if (lstat("/system",&st) || st.st_uid || st.st_mode&0022 ||
+       !system_file("/system/.format",st) || line("/system/.format")!="nautica-v1") {
         umount("/system");
         return false;
     }

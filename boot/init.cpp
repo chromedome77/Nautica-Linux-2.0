@@ -200,14 +200,14 @@ int main(int argc,char **argv) {
     ofstream("/run/desktop/appearance")<<"name\tGuest\nkernel\t"<<info.release
         <<"\nart\tNautica OS Dark\tNautica OS\tdark\nactive\t0\npins\tfiles\ttextedit\tmath\tstickies\n";
     if(!console) {
-    int ready[2];
-    check(!pipe(ready),"seat pipe");
-    spawn({"/usr/bin/seatd","-g","nautica","-n",to_string(ready[1])});
-    close(ready[1]);
-    char b;
-    pollfd channel{ready[0],POLLIN,0};
-    if(poll(&channel,1,3000)<=0 || read(ready[0],&b,1)!=1) console=true;
-    close(ready[0]);
+        int ready[2];
+        check(!pipe(ready),"seat pipe");
+        spawn({"/usr/bin/seatd","-g","nautica","-n",to_string(ready[1])});
+        close(ready[1]);
+        char b;
+        pollfd channel{ready[0],POLLIN,0};
+        if(poll(&channel,1,3000)<=0 || read(ready[0],&b,1)!=1) console=true;
+        close(ready[0]);
     }
     if(console) ofstream("/run/profile")<<"Recovery console";
     // Preserve a bounded, read-only boot log before dropping privileges.

@@ -38,7 +38,7 @@ class Guest:
             time.sleep(.08)
         raise RuntimeError(f"Missing {pattern} in {self.serial}")
 
-    def start(self,mode,tag,net=False,plain=False,negative=False):
+    def boot(self,mode,tag,net=False,plain=False):
         self.serial=self.proof/(tag+".log")
         self.tag=tag
         (self.root/"monitor").unlink(missing_ok=True)
@@ -46,7 +46,10 @@ class Guest:
         with self.serial.open("xb") as out:
             self.proc=sp.Popen(command(self.runtime,self.root,mode,net,plain),cwd=self.root,
                 stdout=out,stderr=sp.STDOUT,env={"QEMU_MODULE_DIR":str(self.runtime/"modules")})
-        self.wait("^LOGIN 10$")
+
+    def start(self,mode,tag,net=False,plain=False,negative=False):
+        self.boot(mode,tag,net,plain)
+        self.wait(r"LOGIN 10(?![0-9])")
         self.sock=socket.socket(socket.AF_UNIX)
         self.sock.settimeout(5)
         self.sock.connect(str(self.root/"monitor"))
@@ -89,12 +92,13 @@ class Guest:
     def login(self,number):
         self.text(self.code)
         self.key("ret")
-        self.wait(f"^SIGNED IN {number}$")
+        self.wait(rf"SIGNED IN {number}(?![0-9])")
 
     def vt(self,n):
         offset=len(self.log())
         self.key("shift-delete-"+str(n),.38)
-        self.wait(f"^VT {n or 10}$",offset)
+        # seatd may prefix an event on the shared serial console.
+        self.wait(rf"(?<![A-Za-z])VT {n or 10}(?![0-9])",offset)
         if n: self.shot("tty"+str(n))
 
     def shot(self,kind):
@@ -120,14 +124,14 @@ class Guest:
             time.sleep(.15)
         raise RuntimeError("Unexpected processes in "+self.tag)
 
-    def shutdown(self,menu=False):
+    def shutdown(self,menu=False,volume=True):
         if menu:
             self.key("8")
             self.key("p")
         else:
             self.send("system_powerdown")
         require(self.proc.wait(timeout=12)==0 and "POWER OFF" in self.log(),"Guest failed to stop")
-        if (self.root/"system.raw").exists():
+        if volume and (self.root/"system.raw").exists():
             require("SYSTEM read-only" in self.log(),"Disk did not become read-only")
         self.stop()
 
@@ -199,7 +203,7 @@ def suite(g,online):
     g.shot("log")
     g.key("q")
     g.key("7")
-    g.text("echo dolphin | wl-copy")
+    g.text("printf dolphin | wl-copy")
     g.key("ret",.5)
     g.key("ctrl-d",.4)
     g.key("2")
