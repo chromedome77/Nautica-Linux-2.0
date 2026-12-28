@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="96" viewBox="0 0 128 96" role="img" aria-label="Nautica N">
+  <title>Nautica N</title>
+  <defs>
+    <linearGradient id="nsfold" gradientUnits="userSpaceOnUse" x1="40" y1="5" x2="12" y2="96">
+      <stop offset="0" stop-color="#138D9C"/>
+      <stop offset=".28" stop-color="#4FD4C8"/>
+      <stop offset=".66" stop-color="#86F3E2"/>
+      <stop offset="1" stop-color="#9CF9E6"/>
+    </linearGradient>
+  </defs>
+  <g id="ns-symbol">
+    <path d="M24 0H52L28 96H0Z" fill="url(#nsfold)"/>
+    <g transform="rotate(180 64 48)"><path d="M24 0H52L28 96H0Z" fill="url(#nsfold)"/></g>
+    <path d="M24 0H54L104 96H74Z" fill="#ffffff"/>
+  </g>
+</svg>

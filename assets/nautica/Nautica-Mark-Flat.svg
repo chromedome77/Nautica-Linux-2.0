@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="96" viewBox="0 0 128 96" role="img" aria-label="Nautica N">
+  <title>Nautica N</title>
+  <g id="nf-symbol">
+    <path d="M24 0H52L28 96H0Z" fill="#86f3e2"/>
+    <g transform="rotate(180 64 48)"><path d="M24 0H52L28 96H0Z" fill="#86f3e2"/></g>
+    <path d="M24 0H54L104 96H74Z" fill="#ffffff"/>
+  </g>
+</svg>
