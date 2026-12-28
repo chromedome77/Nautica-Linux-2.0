@@ -261,6 +261,34 @@ class Exceptions(unittest.TestCase):
                 self.assertEqual("--wait" in cmd,program=="/usr/bin/code-oss")
                 self.assertEqual("PACIFICWEB_SWITCHES" in cmd,"pacific-browser" in program)
 
+    def test_changed_browser_bundle_loses_pages_and_network(self):
+        c=self.controller
+        app=self.root/"Applications/Web.app"
+        program=app/"Contents/Linux/Web"
+        program.parent.mkdir(parents=True)
+        program.write_text("#!/bin/sh\n")
+        program.chmod(0o755)
+        shared=service.shared_apps.Shared("local.app.Web","Web",("/usr/bin/pacific","open",str(app)),str(self.root))
+        c.shared={shared.key:shared}
+        item=dict(id=shared.launcher,name="Web",argv=shared.argv,folder=str(self.root))
+        with patch.object(c,"catalogue",return_value=item),patch.object(c,"look"),patch.object(c,"publish"),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
+            def link():
+                c.next_launch=0
+                c.target("x-scheme-handler/https","https://example.invalid")
+                return json.loads((spawn.call_args.args[2]/"plan.json").read_text())
+            plan=link()
+            self.assertEqual((plan["network"],plan.get("pages")),(False,None))
+            _,stamp=c.spec(shared.key,shared)
+            for field,value in (("network","network"),("pages","on")):
+                self.assertEqual(self.ask(f"permit {shared.key}\t{stamp}\t{field}\t{value}\talways"),["changed"])
+            plan=link()
+            self.assertEqual((plan["network"],plan["pages"]),(True,True))
+            self.assertEqual(plan["args"],["/application/Contents/Linux/Web","https://example.invalid"])
+            self.assertIn("pages\t"+shared.key+"\t1",c.status("refresh").splitlines())
+            (app/"Contents/engine.so").write_text("swapped")
+            plan=link()
+            self.assertEqual((plan["network"],plan.get("pages")),(False,None))
+
     def test_file_uses_actual_handler_and_one_readonly_selection(self):
         import json
         c=self.controller

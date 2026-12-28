@@ -7,6 +7,7 @@ private struct AccessRow {
     let app:App, mode:String, stamp:String, program:String
     let graphics:Bool, trusted:Bool, enabled:Bool, running:Bool
     let choice:String, gpuLife:String, networkLife:String, folder:String, folderLife:String, clipboard:Bool, clipboardLife:String
+    let pages:Bool?     // nil: not an app folder, so there is nothing to allow
     var broad:Bool {netNames[mode]==nil}
     var files:String {broad ? accessTitle(mode):folder=="selected" ? "Selected":folder}
     var target:String {app.id+"\t"+stamp}
@@ -17,7 +18,7 @@ private var metrics=[String](),lastPoll=0.0
 var viewingAppPermissions:Bool {pane=="appaccess" && !selection.isEmpty}
 
 func refreshAppPermissions(_ data:[[String]],_ apps:[App],_ states:[String:(mode:String,stamp:String)]) {
-    var info=[String:[String]](),program=[String:String]()
+    var info=[String:[String]](),program=[String:String](),pages=[String:Bool]()
     var graphics=Set<String>(),trusted=Set<String>(),enabled=Set<String>(),busy=Set<String>()
     automatic=false
     for row in data where row.count>=2 {
@@ -25,6 +26,7 @@ func refreshAppPermissions(_ data:[[String]],_ apps:[App],_ states:[String:(mode
         switch row[0] {
         case "permission" where row.count==9:info[key]=row
         case "program" where row.count==3:program[key]=row[2]
+        case "pages" where row.count==3:pages[key]=row[2]=="1"
         case "automaticGPU":automatic=key=="1"
         case "graphics":graphics.insert(key)
         case "directGPU":enabled.insert(key)
@@ -38,7 +40,7 @@ func refreshAppPermissions(_ data:[[String]],_ apps:[App],_ states:[String:(mode
         guard let state=states[k],let row=info[k] else {return nil}
         return AccessRow(app:app,mode:state.mode,stamp:state.stamp,program:program[k] ?? k,
             graphics:graphics.contains(k),trusted:trusted.contains(k),enabled:enabled.contains(k),running:busy.contains(k),
-            choice:row[2],gpuLife:row[3],networkLife:row[4],folder:row[5],folderLife:row[6],clipboard:row[7]=="1",clipboardLife:row[8])
+            choice:row[2],gpuLife:row[3],networkLife:row[4],folder:row[5],folderLife:row[6],clipboard:row[7]=="1",clipboardLife:row[8],pages:pages[k])
     }.sorted{$0.app.name.lowercased()<$1.app.name.lowercased()}
     if !selection.isEmpty {
         if !entries.contains(where:{$0.app.id==selection}) {leaveAppPermissions()}
@@ -79,6 +81,7 @@ private func change(_ row:AccessRow,_ field:String,_ value:String,_ life:String)
     switch field {
     case "gpu":explanation=value=="auto" ? "Use the trusted graphics apps setting.":"Allow direct access to the graphics driver for drawing and computing."
     case "clipboard":explanation="Allow clipboard sharing with the desktop when this app has focus."
+    case "pages":explanation="For browsers. The app may create sandboxes for its web pages, which lets it use more of the Linux kernel. This holds for the app as it is now. If any of its files change, it goes offline until you allow it again."
     case "network":
         switch value {
         case "local":explanation="Allow private IPv4 destinations. Use a local address. Public DNS and internet connections stay blocked."
@@ -183,7 +186,7 @@ private func accessDetails(_ b:Box,_ row:AccessRow) {
             if period != "always" {trailing(lifetime[period] ?? "",box.x-12,r.cy,90,12,tint)}
             smallButton(box,value+"  ↓",enabled:!applicationBusy || requestingAppActivity,id:ControlID(ControlScope(drawing,pane),"permissions."+field)){
                 titlePopup(box,choices.map{key,label in
-                    MenuItem(label,checked:key==current){change(row,field,key,life)}
+                    MenuItem(label,checked:key==current){change(row,field,key,field=="pages" ? "always":life)}
                 })
             }
         }
@@ -201,6 +204,10 @@ private func accessDetails(_ b:Box,_ row:AccessRow) {
         controls.append(picker("Files",row.folder=="selected" ? "Selected files":row.folder+" · Read only",row.folder,folders,"folder",row.folderLife))
         let clip=row.clipboard ? "on":"off"
         controls.append(picker("Clipboard",row.clipboard ? "On":"Off",clip,[("off","Off"),("on","On")],"clipboard",row.clipboardLife))
+    }
+    if !row.broad,let pages=row.pages {
+        let draw=picker("Page sandbox",pages ? "On":"Off",pages ? "on":"off",[("off","Off"),("on","On")],"pages","always")
+        controls.append(draw)
     }
     controls.append {r in
         gpu.text("Access level",r.x+13,r.cy,13,ink,face:.medium)

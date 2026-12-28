@@ -52,6 +52,10 @@ class Grants:
         if mode=="isolated":self.allowed.pop(key,None)
         else:self.allowed[key]=current,mode
 
+def bundle_of(argv):
+    """The app folder that a launcher opens, or None for an installed program."""
+    return next((w for w in argv if w.startswith("/") and w.endswith(".app")),None)
+
 def private(home,key):
     fd=state_directory(home)
     parts=("app-homes",hashlib.sha256(key.encode()).hexdigest())
@@ -92,11 +96,12 @@ def window_title(name):
     # labwc expands %o to the output name. Keep its title identical to the Dock lookup key.
     return "Nautica · "+name[:64].replace("%o","% o")
 
-def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False,folder="",clipboard=True):
+def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False,folder="",clipboard=True,pages=False):
     if mode not in ("isolated","network",*app_network.FILTERED):raise PermissionError
     args,bundle=application(home,argv,runtime)
     plan=dict(args=args,bundle=bundle,network=mode!="isolated",gpu=gpu)
     if mode in app_network.FILTERED:plan["scope"]=mode
+    if pages and bundle:plan["pages"]=True
     if folder:
         from host.apps.app_permissions import shared_folder
         plan["folder"]=shared_folder(home,folder)
@@ -143,7 +148,8 @@ def command(root,plan,wayland,x11,identity=None):
     pacific=program in PACIFIC_BROWSER
     code=program in ("/usr/bin/code-oss","/usr/bin/code")
     claude=program=="/usr/bin/claude-desktop"
-    nested=[] if chromium or pacific or code or claude else ["--disable-userns"]
+    # "pages" is the person's own grant for one exact bundle, see Permissions.pages.
+    nested=[] if chromium or pacific or code or claude or plan.get("pages") else ["--disable-userns"]
     # A browser may still be writing as its compositor exits. Keep temporary
     # profiles inside the mount namespace so there is nothing to reap on disk.
     storage=["--bind",plan["store"]] if plan["store"] else ["--size","536870912","--perms","0700","--tmpfs"]
@@ -152,6 +158,8 @@ def command(root,plan,wayland,x11,identity=None):
           "--proc","/proc","--dev","/dev","--size","536870912","--tmpfs","/tmp","--perms","0700","--dir","/run/app",
           "--ro-bind",str(root/given),"/run/app/wayland-0",*storage,"/home/app","--chdir","/home/app",
           "--ro-bind",str(HERE/"guest.conf"),"/run/bus.conf","--hostname","isolated"]
+    # WebKit's own sandbox refuses to start without these. They stay empty, so nothing about the hardware is told.
+    if plan.get("pages"):args+=[w for name in ("block","bus","class","dev","devices") for w in ("--dir","/sys/"+name)]
     env=dict(HOME="/home/app",USER="app",LOGNAME="app",PATH="/usr/bin",LANG="C.UTF-8",XDG_RUNTIME_DIR="/run/app",
              WAYLAND_DISPLAY="wayland-0",XDG_SESSION_TYPE="wayland",MOZ_ENABLE_WAYLAND="1",
              GTK_USE_PORTAL="0",PACIFIC_FRAMED="1",NO_AT_BRIDGE="1",QT_QPA_PLATFORM="wayland;xcb")

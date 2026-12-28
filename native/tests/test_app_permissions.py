@@ -56,6 +56,50 @@ class Scoped(unittest.TestCase):
             plan=dict(args=["/usr/bin/true"],store=str(self.home),bundle="",network=False,folder=saved)
             self.assertRaises(PermissionError,app_sandbox.command,self.home,plan,"wayland-0","")
 
+    def test_page_sandbox_belongs_to_one_exact_bundle(self):
+        app=self.home/"Applications/Web.app"
+        (app/"Contents/Frameworks").mkdir(parents=True)
+        engine=app/"Contents/Frameworks/libweb.so"
+        engine.write_bytes(b"one")
+        ask=lambda stamp=self.stamp:self.store.pages("web",stamp,str(app),app_permissions.snapshot(self.home))
+        allow=lambda value="on",life="always":self.store.change(self.home,"web",self.stamp,"pages",value,life,False,str(app))
+        self.assertIs(ask(),False)
+        self.assertRaises(PermissionError,allow,"on","once")
+        self.assertRaises(PermissionError,self.store.change,self.home,"web",self.stamp,"pages","on","always",False)
+        allow()
+        self.store.change(self.home,"web",self.stamp,"network","network","always",False)
+        self.assertIs(ask(),True)
+        self.assertIsNone(ask("b"*64))
+        os.link(engine,self.home/"shared.so")       # another converted app shares the library: only its ctime moves
+        self.assertIs(ask(),True)
+        old=engine.stat()
+        engine.write_bytes(b"two")
+        os.utime(engine,ns=(old.st_atime_ns,old.st_mtime_ns))
+        self.assertIsNone(ask())
+        engine.write_bytes(b"one")
+        self.assertIs(ask(),True)
+        extra=app/"Contents/Frameworks/more.so"
+        extra.symlink_to("/usr/lib/libc.so.6")
+        self.assertIsNone(ask())
+        extra.unlink()
+        allow("off")
+        self.assertIs(ask(),False)
+        allow()
+        self.store.revoke(self.home,"web",self.stamp)
+        self.assertIs(ask(),False)
+
+    def test_page_sandbox_reaches_only_a_granted_bundle(self):
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.bind(str(self.home/"wayland-0"))
+            base=dict(args=["/application/Contents/Linux/Web"],store=str(self.home),bundle=str(self.home),network=False)
+            closed=app_sandbox.command(self.home,base,"wayland-0","")
+            opened=app_sandbox.command(self.home,dict(base,pages=True),"wayland-0","")
+            extra=[w for name in ("block","bus","class","dev","devices") for w in ("--dir","/sys/"+name)]
+            at=opened.index("/sys/block")-1
+            self.assertEqual(opened[at:at+10],extra)        # empty folders, never the real /sys
+            self.assertEqual([w for w in closed if w!="--disable-userns"],opened[:at]+opened[at+10:])
+            self.assertIn("--disable-userns",closed)
+
     def test_no_unfiltered_fallback(self):
         with socket.socket(socket.AF_UNIX) as sock:
             sock.bind(str(self.home/"wayland-0"))

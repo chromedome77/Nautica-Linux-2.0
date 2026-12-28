@@ -1,7 +1,9 @@
 """Saved restrictions and launch-scoped grants, keyed by Native's executable identity."""
 import fcntl
+import hashlib
 import json
 import os
+import stat
 from pathlib import Path
 
 from host.apps import direct_gpu, spaces
@@ -9,7 +11,7 @@ from host.apps.app_network import FILTERED
 from host.core.safety import bounded_file, state_directory
 
 FOLDERS=("Pictures","Documents","Downloads","Videos","Music")
-VALUES={"clipboard":("on","off"),"gpu":("on","off","auto"),"network":("isolated","network",*FILTERED),"folder":("selected",*FOLDERS)}
+VALUES={"clipboard":("on","off"),"pages":("on","off"),"gpu":("on","off","auto"),"network":("isolated","network",*FILTERED),"folder":("selected",*FOLDERS)}
 BROAD=("account",*spaces.LEVELS)
 TRUSTED=("blender","mpv","hybrid-photos","hybrid-imagecapture","hybrid-player")
 FILE=".local/state/pacific-native/app-permissions.json"
@@ -54,6 +56,28 @@ def snapshot(home):
     except ValueError:return None,{}
 
 
+_digests={}
+def digest(bundle):
+    """SHA-256 over every name, mode, link and content below an app. Read again only when a file's metadata changed."""
+    root=Path(bundle)
+    files=sorted(root.rglob("*"))
+    if len(files)>4096:raise PermissionError
+    seen=[]
+    for p in files:
+        st=p.lstat()
+        if not (stat.S_ISREG(st.st_mode) or stat.S_ISDIR(st.st_mode) or stat.S_ISLNK(st.st_mode)) or st.st_uid!=os.getuid():raise PermissionError
+        seen.append((str(p.relative_to(root)),st.st_mode,st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns))
+    if _digests.get(bundle,(None,))[0]!=seen:
+        total=hashlib.sha256()
+        for p,(name,mode,*_) in zip(files,seen):
+            if stat.S_ISREG(mode):
+                with p.open("rb") as f:content=hashlib.file_digest(f,"sha256").hexdigest()
+            else:content=os.readlink(p) if stat.S_ISLNK(mode) else ""
+            total.update(json.dumps((name,mode,content)).encode())
+        _digests[bundle]=seen,total.hexdigest()
+    return _digests[bundle][1]
+
+
 class Permissions:
     def __init__(self):
         self.temporary={}
@@ -79,10 +103,23 @@ class Permissions:
         return (on,values["network"],"" if values["folder"]=="selected" else values["folder"],gpu,
                 life["gpu"],life["network"],life["folder"],values["clipboard"]=="on",life["clipboard"])
 
-    def change(self,home,key,stamp,field,value,duration,busy):
+    def pages(self,key,stamp,bundle,saved):
+        """May this browser engine sandbox its own pages? True, False, or None for a bundle that changed since it was allowed.
+
+        The stamp only knows the main program, and its libraries can be hard links whose ctime moves by itself. So the grant holds a digest of all contents."""
+        row=(saved[0] or {}).get("apps",{}).get(key,{})
+        known=row.get("pages") if isinstance(row,dict) else None
+        if not known:return False
+        try:return True if bundle and row.get("stamp")==stamp and digest(bundle)==known else None
+        except OSError:return None
+
+    def change(self,home,key,stamp,field,value,duration,busy,bundle=None):
         if field not in VALUES or value not in VALUES[field] or duration not in ("once","quit","always"):
             raise PermissionError
         if field=="folder" and value!="selected":shared_folder(home,value)
+        if field=="pages":
+            if duration!="always" or value=="on" and not bundle:raise PermissionError
+            content=digest(bundle) if value=="on" else None
         if duration!="always":
             if busy or value in ("off","auto","isolated","selected"):raise PermissionError
             self.temporary.setdefault(key,{})[field]=(stamp,value,duration,False)
@@ -92,7 +129,10 @@ class Permissions:
             if row.get("stamp")!=stamp:
                 row={**{k:"off" for k in ("gpu","clipboard") if row.get(k)=="off"},
                      **({"network":"isolated"} if "network" in row else {}),"stamp":stamp}
-            if value in ("auto","selected","on"):row.pop(field,None)
+            if field=="pages":
+                row.pop(field,None)
+                if content:row[field]=content
+            elif value in ("auto","selected","on"):row.pop(field,None)
             else:row[field]=value
             data["apps"][key]=row
         if field=="gpu":direct_gpu.change(home,key,stamp,value=="on")

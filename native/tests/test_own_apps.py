@@ -128,7 +128,7 @@ class Copies(unittest.TestCase):
                 rows = [r.split("\t") for r in c.handle(packet.encode(),lambda:False).splitlines()]
                 self.assertTrue(any(r[0]=="access" and len(r)==4 for r in rows[1:]))
                 self.assertEqual([r for r in rows if r[0]=="webBrowser"],[["webBrowser","browser"]])
-                rows=[r for r in rows if r[0] not in ("access","space","webBrowser","bundleOffer","directGPU","graphics","program","automaticGPU","permission","busyApp","trustedGPU")]
+                rows=[r for r in rows if r[0] not in ("access","space","webBrowser","bundleOffer","directGPU","graphics","program","automaticGPU","permission","busyApp","pages","trustedGPU")]
                 self.assertTrue(all(len(r) == 8 for r in rows[1:]))
                 return rows[0][0],{r[0]:r[6] for r in rows[1:]}
             self.assertEqual({k:v for k,v in ask("list")[1].items() if v},{self.app.key:"original"})
