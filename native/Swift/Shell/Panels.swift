@@ -52,8 +52,9 @@ func calendar() {
 func controlPanel(_ mode:String) {
     if mode=="date" {calendar();if on("date_notifications") {notificationCenter(calendar:true)};return}
     let gap=Metric.controlAir, side=Metric.controlSide, small=Metric.controlSmall
-    let size=Metric.controlWide+gap*2
-    let b=Box(width-size-gap,Metric.barHeight+6,size,size)
+    let listeners=audioListeners
+    let layout=ControlCenterLayout(width:width,height:height,listeners:listeners.count)
+    let b=layout.panel
     if showModules {controlModules(b);return}
     if let theme=titleTheme {titleShadow(b,Metric.controlPanel);gpu.titleMaterial(b,Metric.controlPanel,theme,panel:true)} else {
         shadow(b,Metric.controlPanel)
@@ -62,10 +63,13 @@ func controlPanel(_ mode:String) {
         gpu.outline(b,Metric.controlPanel,colors.center_line.rgb,colors.center_line.opacity)
     }
     button(b){}
-    func module(_ x:Int,_ y:Int,_ w:Int,_ h:Int) -> Box {
-        let r=b.child(gap+x,gap+y,w,h)
+    func tile(_ r:Box) {
         gpu.rect(r.offset(0,1),0,10,0.06)
         gpu.paint(r,colors.module,10)
+    }
+    func module(_ x:Int,_ y:Int,_ w:Int,_ h:Int) -> Box {
+        let r=b.child(gap+x,gap+y,w,h)
+        tile(r)
         return r
     }
     let pair=module(0,0,side,side)
@@ -119,14 +123,16 @@ func controlPanel(_ mode:String) {
     let output=Box(sound.right-34,sound.y+29,22,22)
     if button(output,{openWidget(.sound,b.x)}) {gpu.rect(output,ink,11,0.12)}
     symbol("headphones",output.cx,output.cy,16,soundDevice()==nil ? muted:ink)
-    let shift=audioActivity(b)
-    action(Box(b.x+5,b.bottom+6+shift,b.w/2-9,28),"More Controls…"){showModules=true}
-    action(Box(b.cx+4,b.bottom+6+shift,b.w/2-9,28),"Preferences…"){openPreferences()}
-    let media=module(0,side+2*gap+small,Metric.controlWide,small)
-    gpu.paint(media.child(10,10,42,42),colors.module,5)
-    symbol("music",media.x+31,media.cy,20,muted)
-    gpu.text("Not Playing",media.x+60,media.cy,13,ink,true)
-    for (i,icon) in ["skip-left","play-solid","skip-right"].enumerated() {
-        symbol(icon,media.right-76+28*i,media.cy,18,muted)
+    tile(layout.media)
+    controlCenterPlayer(layout.media)
+    if layout.rows>0 {audioActivity(layout.activity,listeners,layout.rows)}
+    func link(_ r:Box,_ icon:String,_ label:String,_ run:@escaping ()->Void) {
+        if button(r,run) {gpu.rect(r,ink,8,0.09)}
+        let x=r.cx-(gpu.measure(label,12,face:.medium)+22)/2
+        symbol(icon,x+8,r.cy,16,ink)
+        gpu.text(label,x+22,r.cy,12,ink,face:.medium)
     }
+    gpu.rect(Box(b.cx,layout.more.cy-7,1,14),ink,0,0.18)
+    link(layout.more,"grid","More Controls"){showModules=true}
+    link(layout.preferences,"controls","Preferences"){openPreferences()}
 }

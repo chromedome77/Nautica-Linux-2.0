@@ -118,6 +118,27 @@ private func playerOptions(_ r:Box) {
         MenuItem("Repeat",children:["Off","All","One"].enumerated().map{i,title in MenuItem(title,checked:loopMode==i){loopMode=i}}),
         MenuItem("Visualizer",enabled:!presentation.video,children:displays.enumerated().map{i,title in MenuItem(title,checked:visual==i){visual=i}})])
 }
+func controlCenterPlayer(_ r:Box) {
+    let title=Box(r.x,r.y,r.w-(playing ? 96:0),r.h)
+    if button(title,{openPage("player")}) {gpu.rect(title,ink,10,0.06)}
+    gpu.rect(r.child(10,10,32,32),tint,16,0.14)
+    symbol(presentation.video ? "player-video":"music",r.x+26,r.cy,18,tint)
+    guard playing else {
+        gpu.text("Not Playing",r.x+52,r.cy,13,ink,face:.medium)
+        symbol("forward",r.right-20,r.cy,15,muted)
+        return
+    }
+    gpu.text(gpu.fitted(shortTrack(song),title.w-56,13,face:.semibold),r.x+52,r.cy-8,13,ink,face:.semibold)
+    gpu.text(mediaTime(positionMS)+" / "+mediaTime(durationMS),r.x+52,r.cy+9,11,ink,alpha:0.75)
+    func transport(_ index:Int,_ icon:String,_ run:@escaping ()->Void) {
+        let hit=Box(title.right+30*index,r.cy-16,30,32)
+        if button(hit,run) {gpu.rect(hit,ink,8,0.09)}
+        symbol(icon,hit.cx,hit.cy,18,ink)
+    }
+    transport(0,"player-previous"){advanceTrack(-1)}
+    transport(1,playback=="playing" ? "player-pause":"play-solid",togglePlay)
+    transport(2,"player-next"){advanceTrack(1)}
+}
 func playerHeader()->WindowHeader {
     WindowHeader(title:song.isEmpty ? "Player":shortTrack(song),tools:[
         TitleTool("pk-player-previous","Previous",enabled:!playlist.isEmpty){_ in advanceTrack(-1)},

@@ -74,20 +74,14 @@ func inputMeter(_ identity:String)->PrefRow {
         }
     }
 }
-func audioActivity(_ b:Box)->Int {
-    let now=audioListeners
-    guard !now.isEmpty else {return 0}
-    let count=min(now.count,3,max(1,(height-b.bottom-54)/23))
-    let r=Box(b.x,b.bottom+6,b.w,count*23+10)
-    shadow(r,11);gpu.frost(r,11);gpu.paint(r,colors.center,11)
-    button(r){overlay="";settingsPage("privacy")}
+func audioActivity(_ r:Box,_ now:[String],_ count:Int) {
+    if button(r,{overlay="";settingsPage("privacy")}) {gpu.rect(r,ink,8,0.08)}
     for (i,name) in now.prefix(count).enumerated() {
-        let y=r.y+16+i*23
+        let y=r.y+12+i*23
         gpu.rect(Box(r.x+12,y-4,8,8),0xff9022,4)
         let more=(i==count-1 && now.count>count) ? "  +\(now.count-count)":""
         gpu.text(gpu.fitted(name,r.w-72,12)+more,r.x+29,y,12,ink,face:.medium)
     }
-    return r.h+6
 }
 func audioPrivacy()->[PrefSection] {
     var rows=[PrefSection]()

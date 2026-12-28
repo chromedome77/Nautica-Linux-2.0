@@ -33,7 +33,7 @@ with NativeSandbox(root,width=1300,height=900,dark=True,settings={"reduceMotion"
     for d in book:
         assert path(d).is_file() and path(d).stat().st_mode&0o777==0o600,d
     print(len(book),"private domain plists present",flush=True)
-    click(1129,16);click(1213,351);click(1030,278)
+    click(1129,16);click(1213,333);click(1030,278)
     assert read("network")["networkIdleSeconds"]==30
     click(1088,200);click(1030,277);click(899,442);shot("unlocked");click(1095,235)
     assert read("network")["networkIdleSeconds"]==30

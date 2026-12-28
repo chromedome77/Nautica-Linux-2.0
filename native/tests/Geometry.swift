@@ -4,6 +4,17 @@ import Glibc
 // These window-local allocations were captured from the running Hybrid apps via AT-SPI.
 // The reference excludes the 96 px left and 82 px upper decoration margins.
 var actual=[String:Box]()
+for height in [390,420,480,900] {
+    for count in [0,1,2,3,9] {
+        let l=ControlCenterLayout(width:960,height:height,listeners:count)
+        precondition(l.panel.right==960-Metric.controlAir && l.panel.bottom<=height)
+        precondition(l.media.bottom<=l.activity.y && l.panel.x+Metric.controlAir==l.media.x)
+        precondition(l.rows<=min(3,count) && (l.rows>0)==(count>0))
+        precondition(l.activity.bottom<=l.more.y && l.more.right<l.preferences.x)
+        precondition(l.more.x==l.media.x && l.preferences.right==l.media.right)
+        for r in [l.media,l.activity,l.more,l.preferences] {precondition(r.intersection(l.panel)==r)}
+    }
+}
 func recordWindow(_ id:String) -> Box {
     let screen=Box(0,0,1440,900)
     let work=DesktopLayout.workArea(screen,dock:52,hidden:false)

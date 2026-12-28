@@ -91,6 +91,7 @@ def run(stack, seat, scenario=None):
         def launch(app):
             key("super+space")
             desk("type",text=app)
+            desk("wait",seconds=1,quiet=.32)
             key("Return")
 
         def client():
@@ -169,7 +170,7 @@ def run(stack, seat, scenario=None):
             assert delta<1000, delta
             key("Escape")
             # Switch off through Control Center. Previously staged windows need real positions.
-            for x,y in [(1111,15),(1101,355),(1177,160),(1130,168)]:
+            for x,y in [(1111,15),(1049,333),(1177,160),(1130,168)]:
                 desk("click",x=x,y=y)
                 desk("wait",seconds=1,quiet=.24)
             check(["pane 2","pane 1"])

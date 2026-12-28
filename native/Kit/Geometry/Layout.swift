@@ -123,6 +123,21 @@ public enum DesktopLayout {
     }
 }
 
+public struct ControlCenterLayout {
+    public let panel,media,activity,more,preferences:Box
+    public let rows:Int
+    public init(width:Int,height:Int,listeners:Int) {
+        let gap=Metric.controlAir,w=Metric.controlWide,x=width-2*gap-w,y=Metric.barHeight+6
+        media=Box(x,y+3*gap+Metric.controlSide+Metric.controlSmall,w,52)
+        let footer=40
+        rows=min(listeners,3,max(1,(height-media.bottom-footer-gap)/23))
+        activity=Box(x,media.bottom+4,w,rows*23)
+        more=Box(x,activity.bottom,Metric.controlSide,30)
+        preferences=more.offset(Metric.controlSide+gap,0)
+        panel=Box(x-gap,y,w+2*gap,more.bottom+6-y)
+    }
+}
+
 public struct SettingsLayout {
     public let window:Box
     public let compact:Bool
