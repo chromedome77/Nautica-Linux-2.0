@@ -28,7 +28,9 @@ GROUPS = {
     "video": tuple("video/"+k for k in ("mp4","x-matroska","webm","quicktime","x-msvideo","mpeg","ogg")),
     "archives": tuple("application/"+k for k in ("zip","x-tar","gzip","x-compressed-tar","x-7z-compressed","vnd.rar","x-xz","x-bzip")),
 }
-ENDINGS = {"application/pdf":"pdf","text/html":"html|htm","text/plain":"txt","text/markdown":"md|markdown","image/jpeg":"jpg|jpeg","image/png":"png"}
+ENDINGS = {"application/pdf":"pdf","text/html":"html|htm","text/plain":"txt","text/markdown":"md|markdown","image/jpeg":"jpg|jpeg","image/png":"png",
+           "audio/mpeg":"mp3","audio/flac":"flac","audio/ogg":"ogg","audio/x-wav":"wav","audio/mp4":"m4a","audio/aac":"aac","audio/x-opus+ogg":"opus",
+           "video/mp4":"mp4|m4v","video/x-matroska":"mkv","video/webm":"webm","video/quicktime":"mov","video/x-msvideo":"avi","video/ogg":"ogv"}
 
 
 def choices(kind):
@@ -224,7 +226,7 @@ def defaults(group=None, prefer=None):
         rows.append(["category",name,current,"mixed" if mixed else "single","1" if changed else "0"])
         for key,item in list(primary.items())[:64]:
             endings = "|".join(ENDINGS[k] for k in kinds if k in ENDINGS and key in options[k])
-            label = item["name"]+(" (Hybrid)" if key in ("local.pacific.Finder.desktop","local.pacific.TextEdit.desktop","local.pacific.QuickLookFiles.desktop") else "")
+            label = item["name"]+(" (Hybrid)" if key in ("local.pacific.Finder.desktop","local.pacific.TextEdit.desktop","local.pacific.Player.desktop","local.pacific.QuickLookFiles.desktop") else "")
             if any(other["name"]==item["name"] for other in primary.values() if other is not item):
                 label += " · "+key.removesuffix(".desktop").split(".")[-1].capitalize()
             rows.append(["choice",name,key,label,endings])

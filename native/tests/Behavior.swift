@@ -770,7 +770,14 @@ print("Activity Monitor columns, filters, tree, app groups, formats and sample v
 let musicURL=URL(fileURLWithPath:root+"/Music/Track.wav")
 try! Data([0x41,0x42]).write(to:musicURL)
 precondition(storage.tracks()==["Track.wav"] && storage.load("Music/Track.wav")==nil)
-print("Audio track listing and text isolation passed.")
+for (key,ext) in [("music","mp3"),("video","mp4")] {
+    let group=DefaultApp.catalogue([["category",key,"a.desktop","single","0"],["choice",key,"a.desktop","External",ext]])[key]!
+    precondition(group.selection(outside:[],quick:false,manager:nil)=="player")
+    precondition(group.selection(outside:[ext],quick:false,manager:nil)=="a.desktop")
+    for suffix in DefaultApp.endings(key) {precondition(NativeVolume.media("Clip."+suffix.uppercased()))}
+}
+precondition(!NativeVolume.media("Clip.mp3.") && !NativeVolume.media("Clip.txt"))
+print("Audio track listing, Player defaults and text isolation passed.")
 
 var note=StickyNote(id:"1a",now:1000)
 precondition(note.translucent)

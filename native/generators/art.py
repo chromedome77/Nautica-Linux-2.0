@@ -163,6 +163,24 @@ for name,body in {
     'snow':line('M12 2V22M3 7L21 17M3 17L21 7M9 4L12 7L15 4M9 20L12 17L15 20')
 }.items():
     mask('control-'+name,body)
+# Transport glyphs use solid silhouettes. Secondary controls use the same stroke as the volume icon.
+for name,body in {
+    "pause":'<rect x="5.5" y="4" width="4.6" height="16" rx="1.5" fill="white" stroke="none"/><rect x="13.9" y="4" width="4.6" height="16" rx="1.5" fill="white" stroke="none"/>',
+    "next":solid("M4 5.8Q4 3.6 6 4.8L15.9 10.9Q17.7 12 15.9 13.1L6 19.2Q4 20.4 4 18.2Z M17.3 5.5a1.5 1.5 0 0 1 3 0v13a1.5 1.5 0 0 1-3 0Z"),
+    "previous":solid("M20 5.8Q20 3.6 18 4.8L8.1 10.9Q6.3 12 8.1 13.1L18 19.2Q20 20.4 20 18.2Z M6.7 5.5a1.5 1.5 0 0 0-3 0v13a1.5 1.5 0 0 0 3 0Z"),
+    "shuffle":line("M2 6H4Q7 6 9.2 9M2 18H4Q7.5 18 10.5 13L13 9Q15 6 18 6H22M19 3L22 6L19 9M14 15Q16 18 18 18H22M19 15L22 18L19 21"),
+    "repeat":line("M3 11V10Q3 6 7 6H20M17 3L20 6L17 9M21 13V14Q21 18 17 18H4M7 15L4 18L7 21"),
+    "repeat-one":line("M3 11V10Q3 6 7 6H20M17 3L20 6L17 9M21 13V14Q21 18 17 18H4M7 15L4 18L7 21M10.5 10.5L12.5 9V15"),
+    "queue":line("M3 5H21M3 12H21M3 19H11")+solid("M15 16Q15 15 16 15.5L21.5 18.4Q22.5 19 21.5 19.6L16 22.5Q15 23 15 22Z"),
+    "video":'<rect x="2.5" y="5" width="19" height="14" rx="3"/>'+solid("M10 8.5V15.5L16 12Z"),
+    "more":solid("M3 12a1.7 1.7 0 1 1 3.4 0a1.7 1.7 0 1 1-3.4 0M10.3 12a1.7 1.7 0 1 1 3.4 0a1.7 1.7 0 1 1-3.4 0M17.6 12a1.7 1.7 0 1 1 3.4 0a1.7 1.7 0 1 1-3.4 0"),
+    "expand":line("M3 9V5Q3 3 5 3H9M15 3H19Q21 3 21 5V9M21 15V19Q21 21 19 21H15M9 21H5Q3 21 3 19V15"),
+    "shrink":line("M3 9H9V3M15 3V9H21M21 15H15V21M9 21V15H3"),
+    "rewind":line("M3 12a9 9 0 1 0 3-6.7L3 8M3 3V8H8"),
+    "forward":line("M21 12a9 9 0 1 1-3-6.7L21 8M21 3V8H16"),
+}.items():
+    mask("pk-player-"+name,body)
+
 mask('pk-reset',line('M3 3.5V9H8.5 M3 9A9.1 9.1 0 1 1 3.7 16'))
 mask('pk-more-circle',circle(12,12,9.5)+line('M8 12H8.1M12 12H12.1M16 12H16.1'))
 render('weather','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#0788f5"/><stop offset="1" stop-color="#75c3ff"/></linearGradient></defs><rect width="92" height="92" x="2" y="2" rx="21" fill="url(#bg)"/><circle cx="60" cy="35" r="18" fill="#ffcc36"/><path d="M29 73a13 13 0 0 1-3-26a20 20 0 0 1 38 3a12 12 0 0 1-1 23Z" fill="white"/></svg>')

@@ -29,14 +29,19 @@ public struct DefaultApp {
         case "pdf":return ["pdf"]
         case "images":return ["png","jpg","jpeg"]
         case "browser":return ["htm","html"]
+        case "music":return NativeVolume.audioTypes
+        case "video":return NativeVolume.videoTypes
         default:return []
         }
     }
     public func selection(outside:Set<String>,quick:Bool,manager:String?)->String {
         if key=="folders" {return manager ?? "finder"}
-        if key=="text" || key=="pdf" || key=="images" {
+        if key=="music" || key=="video" || key=="text" || key=="pdf" || key=="images" {
             let used=outside.intersection(Self.endings(key))
-            if used.isEmpty {return key != "text" || quick ? "quick":"editor"}
+            if used.isEmpty {
+                if key=="music" || key=="video" {return "player"}
+                return key != "text" || quick ? "quick":"editor"
+            }
             if let choice=choices.first(where:{$0.id==current}),choice.endings != used {return "mixed"}
         }
         return mixed ? "mixed":current

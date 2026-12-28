@@ -117,6 +117,7 @@ private func picker(_ key:String,_ title:String)->PrefRow {
     case "text":local=[("editor","Editor"),("quick","Quick Look")]
     case "pdf":local=[("quick","Document Viewer")]
     case "images":local=[("quick","Quick Look")]
+    case "music","video":local=[("player","Player (Native)")]
     default:local=[]
     }
     let choices=local+(group?.choices.map{($0.id,$0.name)} ?? [])

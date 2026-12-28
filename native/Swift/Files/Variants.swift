@@ -44,7 +44,7 @@ func shareOther(_ mode:String) {
     prefs["otherFiles"]=mode
     lists=[:];asked=[];opening=[:];imports=[:];thumbnails=[]
     ask("mode\t"+mode)
-    refreshNativeFiles();askHome()
+    refreshNativeFiles();refreshPlayer();askHome()
 }
 /// Finder's Desktop, Documents and so on show what is in the ordinary home folder too, so these are known from the start.
 private func askHome() {
@@ -83,9 +83,12 @@ private func receiveList(_ inner:String,_ place:VariantReport.Folder?) {
     asked.remove(inner)
     guard let place=place,otherShown else {return}
     let path=OtherPlace.path(inner)
+    let updatePlayer=(inner=="Music" || inner=="Videos") && (stack+stashed).contains("player")
+    let previous=updatePlayer ? sharedTracks(inner):[]
     lists[path]=(place.path==inner ? VariantReport.items(readRows("/run/variants/list")):[],place.problem,place.others,frame_time(),place.reach)
-    if lists.count>200,let old=lists.min(by:{$0.value.time<$1.value.time})?.key {lists[old]=nil}
+    if lists.count>200,let old=lists.filter({!OtherPlace.folders.contains(OtherPlace.inner($0.key))}).min(by:{$0.value.time<$1.value.time})?.key {lists[old]=nil}
     mergeOther();mergeRecents()
+    if updatePlayer && sharedTracks(inner) != previous {refreshPlayer()}
     activeFileSheet?.showOther(path)
     if chosenLater.folder==path {
         let keys=Set(chosenLater.names.compactMap{name in lists[path]?.items.first{$0.name==name}.map{otherKey(path,$0)}})
@@ -102,6 +105,14 @@ func mergeOther() {
     if let picture=arrived.picture {localPhotos[arrived.key]=picture}
     updateDockContents()
     invalidateQuickPictures()
+}
+func sharedTracks(_ folder:String)->[String] {
+    let path=OtherPlace.path(folder)
+    guard otherShown,let list=lists[path],list.problem.isEmpty else {return []}
+    return list.items.compactMap { item in
+        guard !item.directory,item.permissions?.mine==true,item.bytes>0,item.bytes<=NativeVolume.trackLimit,NativeVolume.media(item.name) else {return nil}
+        return path+"/"+item.name
+    }
 }
 func sharedDockItems(_ folder:String)->[(String,String)] {
     guard otherShown,OtherPlace.has(folder) || OtherPlace.folders.contains(folder) else {return []}

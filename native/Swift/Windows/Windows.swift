@@ -30,9 +30,10 @@ func lights(_ id:String,_ b:Box) {
 private func regularFrame(_ id:String)->Box {
     let work=desktopWork,kind=id=="math" ? calculatorKind:appID(id)
     let size=customSize[id] ?? DesktopLayout.window(kind,in:work)
-    let b:Box
-    if placed.contains(id),let old=frames[id] {
-        b=DesktopLayout.constrained(Box(old.x,old.y,size.w,size.h),to:work)
+    var b:Box
+    let opening = !placed.contains(id)
+    if !opening,let old=frames[id] {
+        b=id=="player" ? old:DesktopLayout.constrained(Box(old.x,old.y,size.w,size.h),to:work)
     } else {
         // Windows opened on stage get their ordinary positions only when they return.
         let assign = !on("stage") && !showingOverview && stack.contains(id)
@@ -45,6 +46,7 @@ private func regularFrame(_ id:String)->Box {
             if b.w<min(size.w,work.w) || b.h<min(size.h,work.h) {customSize[id]=b}
         }
     }
+    if id=="player" {b=playerFrame(b,in:work,opening:opening)}
     frames[id]=b
     return b
 }

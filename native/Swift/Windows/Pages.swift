@@ -47,10 +47,10 @@ func openPage(_ id:String) {
     if id=="stickies" {openStickies();return}
     if id=="screenshot" {openCaptureBar();return}
     if id=="terminal" {if let front=frontTerminal {openPage(front)} else {newTerminal()};return}
+    if id=="player" {refreshPlayer()}
     if stashed.contains(id) {
         overlay="";clearInput();focus(id);dirty();return
     }
-    if id=="player" {refreshPlayer()}
     if id=="recorder" {setupAudio()}
     if id=="imagecapture" {openCamera()}
     if id=="preview" {overlay="";clearInput();focus(id);openPreview();dirty();return}

@@ -159,9 +159,12 @@ public final class NativeVolume {
         }
     }
     /// Playback has its own list. Audio must never reach the text loader.
+    public static let trackLimit=8<<30
+    public static let audioTypes:Set<String>=["mp3","wav","flac","ogg","opus","m4a","aac"]
+    public static let videoTypes:Set<String>=["mp4","m4v","mov","mkv","webm","avi","ogv"]
     public static func media(_ name:String)->Bool {
-        guard valid(name),name.contains("."),let ext=name.split(separator:".").last else {return false}
-        return ["mp3","wav","flac","ogg","opus","m4a","aac","mp4","m4v","mov","mkv","webm","avi","ogv"].contains(ext.lowercased())
+        guard valid(name),name.contains("."),let ext=name.split(separator:".",omittingEmptySubsequences:false).last?.lowercased() else {return false}
+        return audioTypes.contains(ext) || videoTypes.contains(ext)
     }
     public func tracks(in folder:String="Music")->[String] {
         guard folder=="Music" || folder=="Videos" else {return []}
@@ -179,7 +182,7 @@ public final class NativeVolume {
             guard let name=text,Self.media(name) else {continue}
             var meta=stat()
             if fstatat(fd,name,&meta,AT_SYMLINK_NOFOLLOW)==0,meta.st_mode & S_IFMT == S_IFREG,
-               meta.st_nlink==1,meta.st_uid==geteuid(),meta.st_size>0,meta.st_size<=8589934592 {names.append(name)}
+               meta.st_nlink==1,meta.st_uid==geteuid(),meta.st_size>0,meta.st_size<=Self.trackLimit {names.append(name)}
         }
         return names.sorted()
     }

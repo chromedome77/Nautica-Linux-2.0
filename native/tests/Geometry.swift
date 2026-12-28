@@ -169,8 +169,9 @@ do {
     for frame in [Box(20,50,594,324),Box(10,20,858,482),Box(0,0,1800,1000)] {
         var player=PlayerTransition()
         let music=player.layout(frame,at:0,still:false).layout
-        precondition(music.play.bottom<music.stage.bottom && music.seek.bottom<music.play.y)
-        precondition(frame.w<640 || music.list.right==frame.right)
+        precondition(music.stage.bottom<music.seek.y && music.seek.bottom<music.play.y)
+        precondition(music.play.bottom<music.list.y && music.list.w==frame.w && music.list.bottom==frame.bottom)
+        precondition(music.list.h>music.stage.h)
         player.video=true
         let start=player.layout(frame,at:1,still:false)
         precondition(start.moving && start.layout.play==music.play)
@@ -185,8 +186,48 @@ do {
         player.list=true
         _=player.layout(frame,at:3,still:false)
         let final=player.layout(frame,at:4,still:false)
-        precondition(!final.moving && final.layout.stage.w==music.stage.w)
+        let both=final.layout
+        precondition(!final.moving && both.stage.w==frame.w && both.list.w==frame.w)
+        precondition(both.stage.h>=106 && both.play.bottom<both.list.y && both.list.h>=110)
         player.video=false;player.list=false;player.video=true
         precondition(player.list)
     }
 }
+
+do {
+    let work=Box(0,30,1120,770),initial=Box(118,141,884,548)
+    var player=PlayerTransition()
+    var box=player.frame(initial,in:work,opening:true,at:0,still:true)
+    func update(_ area:Box=work)->Box {
+        box=player.frame(box,in:area,opening:false,at:1,still:true)
+        precondition(box.intersection(area)==box)
+        return box
+    }
+    let audio=box
+    player.list=false
+    let compact=update()
+    precondition(compact.y==audio.y && compact.bottom<audio.bottom)
+    player.video=true
+    let video=update()
+    precondition(video.y<compact.y && video.bottom==compact.bottom)
+    player.list=true
+    let both=update()
+    precondition(both.y==video.y && both.bottom==audio.bottom)
+    for _ in 0..<10 {
+        player.video=false
+        precondition(update()==compact)
+        player.video=true
+        precondition(update()==both)
+    }
+    box=both.offset(-25,10)
+    let moved=box
+    precondition(update()==moved)
+    box.w=620
+    box.h=390
+    let resized=box
+    precondition(update()==resized)
+    player.video=false
+    precondition(update().h>=390)
+    _=update(Box(0,30,620,390))
+}
+print("Player grows above for video and below for playlists, with independent choices and no drift.")

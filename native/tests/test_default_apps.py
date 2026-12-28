@@ -64,6 +64,8 @@ class Defaults(unittest.TestCase):
         self.assertIn("choice\ttext\tviewer.desktop\tviewer\ttxt|md|markdown",rows)
         self.assertIn("choice\timages\tviewer.desktop\tviewer\tpng|jpg|jpeg",rows)
         self.assertIn("choice\timages\tother.desktop\tother\tpng",rows)
+        self.assertIn("choice\tmusic\tviewer.desktop\tviewer\tmp3",rows)
+        self.assertIn("choice\tvideo\tviewer.desktop\tviewer\tmp4|m4v",rows)
         for key in ("text","music","video","images","archives","pdf"):
             self.choose(key,"viewer")
         self.choose("pdf","other")

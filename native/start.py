@@ -87,7 +87,7 @@ def main():
         services.enter_context(terminal_service.channel(command,other))
         services.enter_context(pax_service.channel(command))
         for name,controller in (
-            ("player",media_service.Controller()),
+            ("player",media_service.Controller(other)),
             ("sound",sound_service.Controller()),
             ("lock",lock_service.Controller()),
             ("ending",power_service.Controller()),

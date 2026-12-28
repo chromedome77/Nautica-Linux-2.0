@@ -23,9 +23,10 @@ func ending(_ key:String)->String {
 }
 func isPictureFile(_ path:String)->Bool {NativeVolume.image(path) || ["webp","avif"].contains(ending(path))}
 private func isFile(_ key:String)->Bool {(key.hasPrefix("local:") || isOtherFile(key)) && !isExtension(key)}
-/// Whether opening this file leaves Native.
-func goesOutside(_ key:String)->Bool {isFile(key) && (!canPreview(key) || hasAssociation(ending(key)) || outsideEndings.contains(ending(key)))}
+func playsHere(_ key:String)->Bool {isFile(key) && foreignKind(key) != "Alias" && playerAccepts(String(key.dropFirst(6)))}
+func goesOutside(_ key:String)->Bool {isFile(key) && ((!canPreview(key) && !playsHere(key)) || hasAssociation(ending(key)) || outsideEndings.contains(ending(key)))}
 private func openHere(_ key:String) {
+    if playsHere(key) {playInPlayer(String(key.dropFirst(6)));return}
     if NativeVolume.paper(key) {openPaper(key);return}
     if NativeVolume.previewOnly(key) {quickLook(key)}
     else if isOtherFile(key) {fetchOther(key,open:!on("quickText"))}
@@ -35,11 +36,11 @@ private func openHere(_ key:String) {
 /// “Open With” and “Always Open With”. Native's own view comes first where there is one.
 func openWithItems(_ key:String)->[MenuItem] {
     guard isFile(key),!key.hasPrefix("local:Trash/") else {return []}
-    let found=fileOpeners(key),path=String(key.dropFirst(6)),here=canPreview(key),out=goesOutside(key)
+    let found=fileOpeners(key),path=String(key.dropFirst(6)),here=canPreview(key) || playsHere(key),out=goesOutside(key)
     func rows(_ always:Bool)->[MenuItem] {
         var rows=[MenuItem]()
         if here {
-            rows=[MenuItem(NativeVolume.paper(key) ? "Document Viewer":NativeVolume.image(key) || NativeVolume.previewOnly(key) || on("quickText") ? "Quick Look":"Editor (Native)",checked:!out){
+            rows=[MenuItem(playsHere(key) ? "Player (Native)":NativeVolume.paper(key) ? "Document Viewer":NativeVolume.image(key) || NativeVolume.previewOnly(key) || on("quickText") ? "Quick Look":"Editor (Native)",checked:!out){
                 if always {
                     let ext=ending(key)
                     if hasAssociation(ext) {applicationRequest("default","."+ext+"\treset")}
@@ -225,13 +226,10 @@ func enterFolder(_ key:String) {
             applicationRequest("folder",manager+"\t"+path);return
         }
     }
-    if isOtherFile(key) {if goesOutside(key) {openForeign(key)} else {openHere(key)};return}
     if !isOther(key) {lastOpened[key]=time(nil)}
     if isExtension(key) {openExtension(String(key.dropFirst(6)));return}
-    if key.hasPrefix("local:"),playerAccepts(String(key.dropFirst(6))),!hasAssociation(ending(key)),!outsideEndings.contains(ending(key)) {
-        playInPlayer(String(key.dropFirst(6)));return
-    }
     if goesOutside(key) {openForeign(key);return}
+    if isOtherFile(key) || playsHere(key) {openHere(key);return}
     if localPhotos[key] != nil || imageID(key) != nil || (canPreview(key) && (on("quickText") || NativeVolume.paper(key) || NativeVolume.previewOnly(key))) {quickLook(key);return}
     if key.hasPrefix("app:") {
         if let view=apps.first(where:{$0.id==String(key.dropFirst(4))}) { select(view) }

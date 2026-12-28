@@ -7,6 +7,8 @@ import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import naut
 from host.media import media_service as m
+from host.files import variants_service as variants
+from unittest.mock import Mock, patch
 
 
 class Audio(unittest.TestCase):
@@ -28,6 +30,60 @@ class Audio(unittest.TestCase):
             os.link(track,music/"copy.wav")
             with self.assertRaises(ValueError):
                 m.track(root,"One.wav")
+
+    def test_shared_media_follows_finder_access(self):
+        root=Path(self.enterContext(tempfile.TemporaryDirectory()))
+        controller=variants.Controller(root,there=True)
+        self.addCleanup(controller.finish)
+        controller.open(root)
+        for folder in ("Music","Videos","Documents"):
+            (root/folder).mkdir()
+        song=root/"Music/One song.mp3"
+        song.write_bytes(b"shared")
+        local=root/".local/share/pacific-native/Music"
+        local.mkdir(parents=True)
+        (local/song.name).write_bytes(b"private")
+        name="Pacific-Hybrid/Music/"+song.name
+        self.assertRaises(variants.Problem,m.track,root,name,controller)
+        controller.allow("read")
+        for key,expected in ((name,b"shared"),("Music/"+song.name,b"private")):
+            with os.fdopen(m.track(root,key,controller),"rb") as f:
+                self.assertEqual(f.read(),expected)
+        (root/"Videos/Movie.mp4").write_bytes(b"movie")
+        with os.fdopen(m.track(root,"Pacific-Hybrid/Videos/Movie.mp4",controller),"rb") as f:
+            self.assertEqual(f.read(),b"movie")
+        (root/"Music/Link.mp3").symlink_to(song)
+        (root/"Documents/Other.mp3").write_bytes(b"other")
+        for key in ("Music/Link.mp3","Music/../Documents/Other.mp3","Music/.private.mp3","Documents/Other.mp3",
+                    "/Music/One song.mp3","One song.mp3","Music/One song.mp3\n"):
+            with self.assertRaises((ValueError,OSError,variants.Problem)):
+                m.track(root,"Pacific-Hybrid/"+key,controller)
+        os.link(song,root/"Music/Copy.mp3")
+        self.assertRaises(variants.Problem,m.track,root,name,controller)
+        player=m.Controller(controller)
+        player.open(root)
+        paused=player.playing=Mock(pause=1.,streams={"audio"})
+        paused.name=name
+        self.assertEqual(player.timeout(),.5)
+        self.assertIsNone(player.handle(b"timeout"))
+        paused.streams={"video"}
+        paused.image=(1,b"poster")
+        paused.failed=False
+        paused.workers=[Mock()]
+        paused.offset=10
+        paused.duration=20
+        paused.levels=[]
+        paused.elapsed.return_value=0
+        self.assertEqual(player.timeout(),.03)
+        self.assertEqual(player.handle(b"timeout"),"paused\t10000\t20000\t1\tvideo\n")
+        self.assertEqual((root/"video1").read_bytes(),b"poster")
+        self.assertEqual(player.timeout(),.5)
+        controller.allow("off")
+        self.assertEqual(player.handle(b"timeout"),"failed\n")
+        paused.close.assert_called_once()
+        self.assertFalse((root/"video1").exists())
+        self.assertIsNone(player.playing)
+        self.assertEqual(player.handle(b"play\t"+name.encode()),"failed\n")
 
     def test_decoder_scope(self):
         args=m.decoder()
@@ -55,7 +111,6 @@ class Audio(unittest.TestCase):
 
     def test_import_scope_and_no_overwrite(self):
         from host.media import media_import as imports
-        from unittest.mock import patch
         self.assertEqual(imports.source("https://youtu.be/abcdefghijk?t=5")[0],"https://www.youtube.com/watch?v=abcdefghijk")
         for uri in ("file:///etc/passwd","https://localhost/test","https://youtu.be.evil/abcdefghijk","https://youtube.com/playlist?list=abc","https://user@vimeo.com/123"):
             self.assertRaises(ValueError,imports.source,uri)
@@ -70,8 +125,8 @@ class Audio(unittest.TestCase):
 
 class PlaybackLayout(unittest.TestCase):
     def test_paused_seek_publishes_one_frame_then_sleeps(self):
-        from unittest.mock import Mock
         p=m.Playback.__new__(m.Playback)
+        p.name="Videos/Private.mp4"
         p.pause=p.start=1.
         p.image=None
         p.frames=0
@@ -92,13 +147,13 @@ class PlaybackLayout(unittest.TestCase):
 
 
     def test_attached_picture_is_audio_and_video_precedes_first_frame(self):
-        from unittest.mock import Mock,patch
         streams=[dict(codec_type="audio"),dict(codec_type="video",disposition={"attached_pic":1})]
         def probe():
             return m.json.dumps(dict(streams=streams,format={"duration":7}))
         with patch.object(m,"track",return_value=4),patch.object(m.os,"close"),patch.object(m.subprocess,"check_output",side_effect=lambda *a,**kw:probe()):
             c=m.Controller()
             p=c.playing=Mock(pause=None,failed=False,workers=[Mock()],image=None,levels=[10,20],duration=7,offset=0)
+            p.name="Music/Private.mp3"
             p.elapsed.return_value=0.0
             p.streams,_=m.probe(None,"track")
             self.assertEqual(c.process(b"",lambda:False),"playing\t0\t7000\t0\t10\t20\taudio\n")
