@@ -404,6 +404,13 @@ do {
     let empty=TextDraft(title:"Untitled",path:"",location:"Documents",source:"",html:true,saved:"",text:"")
     precondition(first.write(empty,16) && first.read(16)!.draft==empty)
     precondition(!first.write(draft,0) && !first.write(draft,TextDrafts.slots+1) && first.read(TextDrafts.slots+1)==nil)
+    var positioned=draft
+    positioned.caret=7
+    precondition(first.write(positioned,1) && first.read(1)?.draft==positioned)
+    positioned.caret=Int.max
+    precondition(first.write(positioned,1) && first.read(1)?.draft==draft)
+    positioned.caret = -1
+    precondition(first.write(positioned,1) && first.read(1)?.draft==draft)
     var bad=draft;bad.title="a\tb"
     precondition(!first.write(bad,2) && first.read(2)==nil)
     bad.title="a";bad.text=String(repeating:"x",count:4*NativeVolume.limit)

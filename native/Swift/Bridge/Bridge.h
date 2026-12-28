@@ -71,3 +71,5 @@ struct pollfd;
 // Both take 1+2*TERMINALS entries.
 void terminal_watch(struct pollfd *fds);
 void terminal_dispatch(struct pollfd *fds);
+
+int publish_controls(const void *bytes, long size);

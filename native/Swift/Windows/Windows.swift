@@ -186,7 +186,7 @@ func finder(_ r:Box) {
                 let px=left+34+i*35
                 let allowed=i==0 ? !tabs.current.backward.isEmpty:!tabs.current.forward.isEmpty
                 symbol(icon,px,y+28,17,allowed ? ink:0x606064)
-                button(Box(px-16,y+10,32,36)){
+                windowTool(Box(px-16,y+10,32,36),"tool."+icon,i==0 ? "Back":"Forward",enabled:allowed){
                     folderStep(i==0 ? -1:1)
                 }
             }
@@ -198,13 +198,15 @@ func finder(_ r:Box) {
                 symbol(i==7 ? "more-circle":s,px,y+28,19,i==finderView.rawValue ? tint:(i==5 || i==6) && fileSelection.isEmpty ? (dark ? 0x505052:0xb4b4b8):colors.f_tool.rgb)
                 if i<3 {gpu.paint(Box(px+20,y+19,1,17),colors.f_rule)}
                 if i==4 || i==7 {symbol("down",px+19,y+28,13,colors.f_tool.rgb)}
-                if i<4 {button(Box(px-17,y+11,34,34)){setView(i)}}
-                if i==4 {button(Box(px-17,y+11,46,34)){popup("sort",px-18,y+45)}}
+                let name=["Icons","List","Columns","Gallery","Arrange","Share","Edit Tags","More"][i]
+                let key="tool."+s
+                if i<4 {windowTool(Box(px-17,y+11,34,34),key,name,checked:i==finderView.rawValue){setView(i)}}
+                if i==4 {windowTool(Box(px-17,y+11,46,34),key,name){popup("sort",px-18,y+45)}}
                 if i==5 || i==6 {
                     let area=Box(px-17,y+11,34,34)
-                    button(area){runTool(i==5 ? "Share":"Edit Tags",area)}
+                    windowTool(area,key,name,enabled:!fileSelection.isEmpty){runTool(name,area)}
                 }
-                if i==7 {button(Box(px-17,y+11,46,34)){contextFolder=folder;popup("item",px-18,y+45)}}
+                if i==7 {windowTool(Box(px-17,y+11,46,34),key,name){contextFolder=folder;popup("item",px-18,y+45)}}
             }
             let search=layout.search
             searchBox(Box(search.x,search.y+6,search.w,28),"files")

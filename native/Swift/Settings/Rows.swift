@@ -20,7 +20,7 @@ func prefAction(_ title:String,_ label:String,enabled:Bool=true,primary:Bool=fal
     {r in
         let w=gpu.measure(label,13,face:.medium)+25
         gpu.text(gpu.fitted(title,r.w-w-44,13),r.x+13,r.cy,13,ink)
-        smallButton(r.child(r.w-w-13,(r.h-26)/2,w,26),label,enabled:enabled,primary:primary,perform)
+        smallButton(r.child(r.w-w-13,(r.h-26)/2,w,26),label,enabled:enabled,primary:primary,id:ControlID(windowScope(drawing),"action."+String(title.hashValue)+"."+label),perform)
     }
 }
 func prefSwitch(_ title:String,_ enabled:Bool,key:String?=nil,default value:Bool?=nil,_ change:@escaping ()->Void)->PrefRow {
@@ -84,7 +84,7 @@ func segmented(_ title:String,_ choices:[String],_ index:Int,default value:Int?=
         for (i,label) in choices.enumerated(){
             let cell=b.child(i*w,0,w,26)
             if i==index {card(cell,6,colors.key.rgb,colors.keyline.rgb)}
-            let over=button(cell){change(i)}
+            let over=windowTool(cell,"segment."+title+"."+label,title+" "+label,checked:i==index){change(i)}
             if over && i != index {gpu.rect(cell.inset(1),ink,5,0.055)}
             gpu.text(gpu.fitted(label,w-4,12),cell.cx,cell.cy,12,ink,center:true)
         }

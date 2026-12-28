@@ -822,3 +822,14 @@ int write_capture(const char *folder,const char *filename,const unsigned char *d
     close(dir);
     return saved;
 }
+
+// A complete frame or nothing. The renderer never waits for a reader or accepts input here.
+#include <sys/socket.h>
+#include <sys/un.h>
+int publish_controls(const void *bytes, long size) {
+    static int out=-1;
+    const struct sockaddr_un addr={.sun_family=AF_UNIX,.sun_path="/run/controls"};
+    if (out<0) out=socket(AF_UNIX,SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0);
+    if (out<0 || size<1 || size>65535) return 0;
+    return sendto(out,bytes,size,MSG_NOSIGNAL,(const struct sockaddr *)&addr,sizeof addr)==size;
+}

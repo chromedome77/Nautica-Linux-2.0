@@ -10,7 +10,7 @@ extension Editor {
     }
     var inputBuffer:TextBuffer {findBar?.field?.buffer ?? buffer}
     func findTool(_ r:Box) {
-        let over=button(r){self.search("Find…")}
+        let over=windowTool(r,"find","Find",checked:findBar?.shown==true){self.search("Find…")}
         if findBar?.shown==true || over {gpu.rect(r,tint,6,0.14)}
         symbol("search",r.cx,r.cy,16,findBar?.shown==true ? tint:ink)
     }

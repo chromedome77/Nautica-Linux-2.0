@@ -561,8 +561,10 @@ func calculatorWindow(_ b:Box) {
     gpu.text(past,b.right-gpu.measure(past,13)-16,b.y+(compactFrames ? 80:58),13,colors.wide_dim.rgb)
     gpu.text(shown,b.right-gpu.measure(shown,size)-16,b.y+(compactFrames ? 107:96),size,colors.wide_ink.rgb)
     func key(_ r:Box,_ sign:String,_ press:String,_ color:Int,_ text:Int,_ size:Int) {
-        let over=button(r){calculate(press)}
-        gpu.rect(r,color,Metric.keyRadius);if over {gpu.rect(r,0xffffff,Metric.keyRadius,0.16)}
+        gpu.rect(r,color,Metric.keyRadius)
+        let spoken=["AC":"All Clear","±":"Change sign","%":"Percent","÷":"Divide","×":"Multiply","−":"Subtract","+":"Add","⌫":"Delete",".":"Decimal point","=":"Equals"][sign] ?? sign
+        let over=windowTool(r,"key."+press,spoken){calculate(press)}
+        if over {gpu.rect(r,0xffffff,Metric.keyRadius,0.16)}
         gpu.text(sign,r.cx,r.cy+1,size,text,center:true)
     }
     let pad=["AC","±","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","⌫","0",".","="]

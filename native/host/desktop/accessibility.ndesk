@@ -1,0 +1,47 @@
+"""An opt-in AT-SPI producer outside the shell. Only a datagram destination crosses the namespace."""
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+
+from host.core.isolation import HERE, stop
+from host.core.safety import bounded_file
+
+
+def enabled():
+    if os.getenv("PACIFIC_TEST")=="1":
+        return os.getenv("PACIFIC_TEST_ATSPI")=="1"
+    try:
+        return bounded_file(Path.home()/".config/pacific-native/atspi",16).strip()==b"on"
+    except (OSError,ValueError):
+        return False
+
+
+@contextmanager
+def channel(command):
+    if not enabled():
+        yield
+        return
+    binary=HERE/"pacific-native-accessibility"
+    if not binary.is_file():
+        binary=HERE.parent/"Packages/native-build"/binary.name
+    env=os.environ.copy()
+    if env.get("PACIFIC_NATIVE_SEAT")=="1":
+        # Only this child can discover the user accessibility bus. The seat keeps its isolated environment.
+        env["DBUS_SESSION_BUS_ADDRESS"]="unix:path=/run/user/"+str(os.getuid())+"/bus"
+    with tempfile.TemporaryDirectory(prefix="pacific-atspi-") as path, socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM) as incoming:
+        address=path+"/frame"
+        try:
+            incoming.bind(address)
+            bridge=subprocess.Popen([binary],stdin=incoming,env=env)
+        except OSError:
+            yield
+            return
+        try:
+            i=command.index("--")
+            command[i:i]=["--ro-bind",address,"/run/controls","--setenv","PACIFIC_ATSPI","1"]
+            yield
+        finally:
+            stop(bridge)

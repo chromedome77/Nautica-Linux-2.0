@@ -131,12 +131,12 @@ struct WindowHeader {
         if bar.tools.count<tools.count && !bar.tools.isEmpty {
             let first=bar.tools.count-1
             let hidden=Array(tools.dropFirst(first))
-            visible=Array(tools.prefix(first))+[TitleTool("pk-ellipsis"){box in
+            visible=Array(tools.prefix(first))+[TitleTool("pk-ellipsis","More tools"){box in
                 titlePopup(box,hidden.map{tool in MenuItem(tool.label,enabled:tool.enabled,checked:tool.selected){tool.run(box)}})
             }]
         }
         for (tool,box) in zip(visible,bar.tools.reversed()) {
-            let hover=button(box){if tool.enabled {tool.run(box)}}
+            let hover=windowTool(box,"tool."+tool.label,tool.label,enabled:tool.enabled,checked:tool.selected ? true:nil){tool.run(box)}
             let alpha:Float = !tool.enabled ? 0.32:active || hover || contrast || tool.selected ? 1:0.62
             let custom=icon(tool)
             if let paint=tool.paint,!hasBarIcon(custom) {paint(box,hover && tool.enabled,alpha);continue}
@@ -159,7 +159,7 @@ struct WindowHeader {
             searchBox(field,search,search=="terminalFind" ? "Find on screen":"Search")
         }
         if let action,let pill=bar.action,let hit=bar.actionHit {
-            let over=button(hit,action.1)
+            let over=windowTool(hit,"action."+action.0,action.0,action.1)
             gpu.rect(pill,theme.primary,10)
             if over {gpu.rect(pill,0,10,0.1)}
             gpu.text(gpu.fitted(action.0,pill.w-12,11,face:.semibold),pill.cx,pill.cy,11,0xffffff,center:true,face:.semibold)

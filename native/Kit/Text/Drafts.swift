@@ -7,6 +7,8 @@ public struct TextDraft:Equatable,Sendable {
     public var rich=false,closed=false
     /// What the document held when it was last saved, and what it holds now.
     public var saved,text:String
+    /// Grapheme position in the editor, before any rich text serialization.
+    public var caret:Int?
     public init(title:String,path:String,location:String,source:String,html:Bool,saved:String,text:String) {
         self.title=title;self.path=path;self.location=location;self.source=source
         self.html=html;self.saved=saved;self.text=text
@@ -51,7 +53,10 @@ public final class TextDrafts:@unchecked Sendable {
         guard let name=name(slot),!fields.contains(where:{$0.unicodeScalars.contains{$0.value<32 || $0.value==127}}) else {return false}
         let saved=Array(draft.saved.utf8),text=Array(draft.text.utf8)
         let kind=draft.rich ? "rich":draft.html ? "html":"text"
-        let head=(["2",String(tries),kind,String(saved.count),String(text.count)]+fields+[draft.closed ? "closed":"open"]).joined(separator:"\t")+"\n"
+        var header=[draft.caret==nil ? "2":"3",String(tries),kind,String(saved.count),String(text.count)]
+        header += fields+[draft.closed ? "closed":"open"]
+        if let caret=draft.caret {header.append(String(caret))}
+        let head=header.joined(separator:"\t")+"\n"
         let bytes=Array(head.utf8)+saved+text
         guard bytes.count<=Self.limit else {return false}
         let next="next"
@@ -87,13 +92,17 @@ public final class TextDrafts:@unchecked Sendable {
         guard let end=bytes.firstIndex(of:10),let head=String(validating:bytes[..<end],as:UTF8.self) else {return nil}
         let row=head.split(separator:"\t",omittingEmptySubsequences:false).map(String.init)
         let legacy=row.count==9 && row[0]=="1"
-        guard legacy || (row.count==10 && row[0]=="2" && ["closed","open"].contains(row[9])),
+        let positioned=row.count==11 && row[0]=="3"
+        let current=positioned || (row.count==10 && row[0]=="2")
+        guard legacy || (current && ["closed","open"].contains(row[9])),
               ["text","html","rich"].contains(row[2]),let tries=Int(row[1]),let first=Int(row[3]),let second=Int(row[4]),
               first>=0,second>=0,first<=bytes.count,second<=bytes.count,end+1+first+second==bytes.count,
               let saved=String(validating:bytes[(end+1)..<(end+1+first)],as:UTF8.self),
               let text=String(validating:bytes[(end+1+first)...],as:UTF8.self) else {return nil}
         var draft=TextDraft(title:row[5],path:row[6],location:row[7],source:row[8],html:row[2] != "text",saved:saved,text:text)
         draft.rich=row[2]=="rich";draft.closed = !legacy && row[9]=="closed"
+        // Position is optional. Bad metadata must never cost the recovered text.
+        if positioned,let caret=Int(row[10]),caret>=0,caret<=second {draft.caret=caret}
         return (draft,tries)
     }
     @discardableResult public func clear(_ slot:Int)->Bool {

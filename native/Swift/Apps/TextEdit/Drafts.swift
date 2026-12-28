@@ -88,7 +88,7 @@ final class DraftState {
         if e.modified {
             var item=TextDraft(title:e.title,path:e.path,location:e.location,source:e.source,
                                html:e.mode != .text,saved:e.saved,text:e.serialized)
-            item.rich=e.mode == .rich;item.closed=closing
+            item.rich=e.mode == .rich;item.closed=closing;item.caret=e.buffer.caret
             snapshot=item
         }
         reserved.insert(n);slot=n;last=snapshot==nil ? nil:Stamp(e)
@@ -129,6 +129,8 @@ private func restoredEditor(_ item:TextDraft,_ slot:Int)->Editor {
     e.markdown?.reading=false
     e.highlighting=NativeVolume.document(item.title) && !item.title.lowercased().hasSuffix(".txt")
     e.restoreSaved(item.saved,count:item.saved.count)
+    e.buffer.move(item.caret ?? e.buffer.chars.count)
+    e.reveal=true
     e.draft.restored(slot,e)
     return e
 }

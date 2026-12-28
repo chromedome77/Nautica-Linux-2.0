@@ -123,7 +123,7 @@ extension Editor {
         for (i,label) in labels.enumerated() {
             let selected=md ? reading==(i==0):mode.rawValue==label
             let cell=segment.child(2+i*step,2,step-1,22)
-            let over=button(cell){
+            let over=windowTool(cell,"mode."+label,label,checked:selected){
                 if md {self.showReader(i==0)} else {self.changeMode(EditorMode.allCases[i])}
             }
             if selected {card(cell,5,colors.key.rgb,colors.keyline.rgb)}
@@ -134,7 +134,8 @@ extension Editor {
         let blue=colors.accent("blue")
         func tool(_ label:String,_ width:Int,_ active:Bool=false,_ face:Typeface = .medium,_ run:@escaping ()->Void) {
             let r=Box(x,b.y+6,width,24)
-            let over=button(r,run)
+            let name=["B":"Bold","I":"Italic","U":"Underline","S":"Strikethrough","−":"Smaller","+":"Larger"][label] ?? label
+            let over=windowTool(r,"format."+label,name,checked:active,run)
             if active || over {gpu.rect(r,active ? blue:ink,5,active ? 0.17:0.07)}
             let color=active && !dark ? 0x0057bd:active ? 0x89c6ff:ink
             gpu.text(label,r.cx,r.cy,12,color,center:true,face:face)
@@ -185,7 +186,7 @@ extension Editor {
             tool(String(size),26){self.edit("Actual Size")}
             tool("+",24){self.edit("Larger")}
         }
-        let over=button(tools){popup("writingTools",tools.right-235,tools.bottom+2)}
+        let over=windowTool(tools,"writing","Writing Tools"){popup("writingTools",tools.right-235,tools.bottom+2)}
         gpu.rect(tools,blue,7)
         if over {gpu.rect(tools,0xffffff,7,0.12)}
         let label=wide ? (html ? "AI Design":"Writing Tools"):"AI"

@@ -68,7 +68,7 @@ def main():
     from host.apps import app_service, windows_service
     from host.system import power_service, processes
     from host.media import media_service, camera_service, photo_service, sound_service
-    from host.desktop import lock_service, front_service, clipboard_service
+    from host.desktop import lock_service, front_service, clipboard_service, accessibility
     from host.extensions import pax_service
     from host.ai.knowledge import Store
     from host.core.settings_channel import channel
@@ -82,6 +82,7 @@ def main():
     board = clipboard_service.Controller(other)
     from contextlib import ExitStack
     with ExitStack() as services:
+        services.enter_context(accessibility.channel(command))
         services.enter_context(filepanel_service.session(other))
         services.enter_context(terminal_service.channel(command,other))
         services.enter_context(pax_service.channel(command))

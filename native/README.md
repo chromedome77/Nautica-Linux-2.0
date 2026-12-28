@@ -452,3 +452,15 @@ Administrators can review **Make Public**, **Make Private** or **Delete** where 
 ### App paths in Terminal
 
 Drag a registered local .app from Finder, Applications or the Dock onto a running Terminal window. **Insert Path** means the shell will receive one escaped argument and a trailing space. It never submits the line. Escape cancels the drag. The Dock keeps its pin. For an app with a Native copy, this inserts the active copy’s path. The host checks the launcher again at drop time. Built-in views, system commands and private app data are not offered.
+
+## Keyboard and assistive technology
+
+Press F7 to reach the active window’s tools. Tab and Shift-Tab move between enabled controls, Space uses the focused control, and Escape or F7 returns to the document. F6 still belongs to the window frame. Ordinary Tab in a document or terminal keeps its existing meaning. The focused command is looked up again in the current frame. Opening a question or prompt hides the controls behind it from navigation and inspection.
+
+[Window controls](Swift/Input/ControlFocus.swift) share the [focus order](Kit/Controls/ControlOrder.swift) across window headers, Finder view buttons, Calculator keys, TextEdit formatting, Settings and questions. This covers individual controls in those views. There is no document text, complete file list or input method interface in this tree.
+
+To opt in to the read-only AT-SPI adapter, create `~/.config/pacific-native/atspi` containing just `on` and start a new session. Remove the file and start another session to disable it. Other clients on the user accessibility bus can then read visible control labels, roles, bounds, enabled, checked and focused states. The UI sends only complete snapshots to a private datagram destination. The separate [adapter](Accessibility.c) exposes neither an ATK text interface nor an action interface. It has no path to activate a shell command. A private test session uses its own bus and a separate opt-in. The regular test snapshot file stays disabled.
+
+After building, run `python3 -IB native/tests/accessibility.py /path/to/Desktop` and `python3 -IB native/tests/control_navigation.py /path/to/Desktop` from the repository root. The former uses an independent AT-SPI client. The latter checks the backing Swift state, keyboard and pointer actions, and file results at two scales.
+
+TextEdit saves the insertion point with each new draft snapshot. After recovery the cursor returns to that grapheme position. Moving the cursor alone does not rewrite the document. Version 1 and 2 drafts still load and open at the end. Builds predating version 3 cannot reopen the new format, so save recovered documents before downgrading.

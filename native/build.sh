@@ -92,6 +92,7 @@ search() {
         python3 -IB -c 'import plistlib; print("\n-\n".join("\n".join("\t".join(p.values()) for p in g) for g in plistlib.load(open("panes.plist","rb"))))' | "$work/search"
 }
 together search
+together cc -O2 -Wall -Wextra -Wno-unused-parameter -Werror -o "$out/pacific-native-accessibility" Accessibility.c $(pkg-config --cflags --libs atk-bridge-2.0 atk json-glib-1.0)
 together desktop
 together "$compiler" -O -static-stdlib -I "$out/Kit" PreferencesCLI.swift "$out/Kit/libPacificNativeKit.a" -o "$out/pacific-preferences"
 together geometry
