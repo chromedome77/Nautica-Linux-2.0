@@ -98,8 +98,7 @@ struct Desks {
             if(fd>=0)close(fd);
         }
         if(owner!=vt)return;
-        for(int y=0;y<deskHeight;y++)
-            memcpy((char*)display.pixels+y*display.buffer.pitch,(char*)s.frame+y*deskWidth*4,deskWidth*4);
+        display.present(s.frame);
         // Bochs scans out a shadow copy. The initial modeset alone only presents the empty buffer.
         if(drmModeDirtyFB(display.card,display.fb,nullptr,0) &&
            drmModeSetCrtc(display.card,display.crtc,display.fb,0,0,&display.output,1,&display.mode)) {

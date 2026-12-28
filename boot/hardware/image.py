@@ -37,14 +37,16 @@ def kmod(tree,release,*args):
     return sp.check_output(["modprobe","-C","/dev/null","-d",tree,"-S",release,*args],text=True).splitlines()
 
 
-def drivers(root,tree,release):
+def drivers(root,tree,release,modules=None):
+    workstation=modules is None
+    if workstation:modules=MODULES
     relpath=Path("lib/modules")/release
     src=tree/relpath
     dest=root/relpath
     for item in ("modules.order","modules.builtin","modules.builtin.modinfo"):
         copy(src/item,dest/item)
     paths=set()
-    for name in MODULES:
+    for name in modules:
         for line in kmod(tree,release,"--show-depends",name):
             if line.startswith("builtin "): continue
             check(line.startswith("insmod "),line)
@@ -62,8 +64,9 @@ def drivers(root,tree,release):
     order.write_text("".join(x+"\n" for x in order.read_text().splitlines()
                              if (dest/x).exists() or (dest/(x+".zst")).exists()))
     sp.run(["depmod","-b",root,release],check=True)
-    for name in MODULES:
+    for name in modules:
         check(kmod(root,release,"--show-depends",name),"Missing "+name)
+    if not workstation:return sorted(str(p.relative_to(src.resolve())) for p in paths)
     for ident,name in PCI.items():
         vendor,device=ident.upper().split(":")
         cls={"nvidia":"030000","i915":"030000","nvme":"010802","ahci":"010601","xhci_pci":"0C0330",

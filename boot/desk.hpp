@@ -61,6 +61,7 @@ struct Desk:Drawing {
     cairo_surface_t *cache=nullptr;
     time_t measured=0;
     bool rich=false;
+    bool kit=hardware && fs::exists("/etc/nautica/kit.sha256");
     void memory(){
         time_t now=time(nullptr);
         if(measured && now<measured+5)return;
@@ -116,7 +117,7 @@ struct Desk:Drawing {
         open(0);
     }
     void open(int id){
-        if(hardware && id==9)return;
+        if((hardware && id==9) || (!tools && (id==5 || id==6)))return;
         if(hardware && id==4){leave='4';return;}
         if(id==5 || id==6 || id==7){leave='0'+id;return;}
         if(id==8 || id==SignOut){modal=id;return;}
@@ -209,7 +210,7 @@ struct Desk:Drawing {
         line(X,Y+88,X+w,Y+88,ink,1.5);
         bool ok=first("/run/check")=="System files verified";
         dot(X+9,Y+116,8,ok?mint:peach);
-        text(X+28,Y+122,hardware?"RAM-only hardware trial":ok?"System files verified":"System files need review",17,true);
+        text(X+28,Y+122,kit?"Offline recovery in RAM":hardware?"RAM-only hardware trial":ok?"System files verified":"System files need review",17,true);
         text(X,Y+156,rich?"File previews and extended log enabled.":"Compact mode. Tools load on demand.",16);
         int h=(w-12)/2,b=r.y+r.h-128;
         button({X,b,h,41},"System Check",1,true);
@@ -278,6 +279,7 @@ struct Desk:Drawing {
             row(first("/run/profile")+"    /    "+first("/run/check"));
             if(!statvfs(".",&disk))row(to_string(disk.f_bavail*disk.f_frsize/1048576)+" MiB free    /    "+files.location().substr(0,9));
             row(first("/proc/meminfo"));
+            if(hardware && !kit){button({r.x+r.w-185,r.y+r.h-66,150,39},"Boot Log",10,true);return;}
             action="Verify files";button({r.x+r.w-334,r.y+r.h-66,137,39},"Boot Log",10);
         } else if(id==4) {
             row("Restore the three desktop files from this boot archive.");
@@ -292,7 +294,7 @@ struct Desk:Drawing {
             row("The writer checks the entire stick before and after.");
             action="Review USB";
         } else {
-            row(online?"Virtual Ethernet adapter present.":"Offline. No virtual Ethernet adapter.");
+            row(hardware?"Network isolated":online?"Virtual Ethernet adapter present.":"Offline. No virtual Ethernet adapter.");
             row(hardware?"This RAM-only trial leaves interfaces unconfigured.":"Download an ISO or IMG up to 2 GiB with its SHA-256.");
             if(!hardware)row(online?"Check link, then T tests DNS and HTTPS.":"Choose D at startup for internet access.");
             if(!hardware)button({r.x+r.w-363,r.y+r.h-66,163,39},"Download image",'i',online);
@@ -345,6 +347,10 @@ struct Desk:Drawing {
         cairo_restore(c);cairo_surface_flush(surface);
     }
     void task(Op op){
+        if(hardware && op==Op::check){
+            if(kit)notice=verify_kit()?"Recovery files verified.":"Recovery file check failed.";
+            return;
+        }
         notice="Working...";draw();link.tell(Op::paint);
         notice=link.job(op);down=false;drag={};
     }

@@ -1,5 +1,7 @@
 # Nautica OS kernel and recovery preview
 
+[Linux Startup](startup/README.md) boots a small, independent EFI disk image into diagnostics and Recovery Desk. It includes a separate LTS desktop and text console.
+
 The separate [workstation trial](hardware/README.md) builds a RAM-only UEFI image with hardware drivers. Its userspace cannot run the VM repair path.
 
 The [Nautica UEFI preview](firmware/README.md) adds virtual firmware setup, writable per-machine settings and separate read-only EFI disks for both workstation kernels.

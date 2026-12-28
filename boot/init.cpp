@@ -73,8 +73,8 @@ static void coldplug() {
     finish(spawn({"/usr/bin/udevadm","control","--exit"}));
     finish(daemon);
 }
-static void limit_session(bool online) {
-    check(!setgroups(0,nullptr) && !setgid(1000) && !setuid(1000),"drop privileges");
+static void limit_session(bool online,uid_t user=1000) {
+    check(!setgroups(0,nullptr) && !setgid(user) && !setuid(user),"drop privileges");
     check(!prctl(PR_SET_NO_NEW_PRIVS,1,0,0,0),"no new privileges");
     scmp_filter_ctx f=seccomp_init(SCMP_ACT_ALLOW);
     check(f,"seccomp");
@@ -173,12 +173,20 @@ int main(int argc,char **argv) {
     printf("NAUTICA %s\n",info.release);
     check(activate(screen),"login VT");
     Boot boot;
+    bool startup=false;
+#ifdef NAUTICA_HARDWARE
+    auto command=" "+line("/proc/cmdline")+" ";
+    startup=command.find(" nautica.mode=startup ")!=string::npos;
+    boot.startup=startup || command.find(" nautica.mode=desk ")!=string::npos;
+    if(!access("/etc/nautica/kit.sha256",F_OK))boot.startup=true;
+    if(startup && !boot.plain)boot.titles[5]="Startup utilities";
+#endif
     boot.step(1);
     boot.step(2);
 #ifdef NAUTICA_HARDWARE
-    bool console=line("/proc/cmdline").find("nautica.mode=console")!=string::npos;
+    bool console=boot.startup || command.find(" nautica.mode=console ")!=string::npos;
     constexpr bool primary=false,rescue=false,console_net=false;
-    workstation(console);
+    workstation(console,boot.startup);
     appearance(screen);
     boot.step(3);
     ofstream("/run/profile")<<"Hardware trial";
@@ -223,10 +231,12 @@ int main(int argc,char **argv) {
     boot.step(4);
     private_dir("/home/nautica");
     private_dir("/run/seat");
-    check(!mkdir("/run/desktop",0755) && !mkdir("/run/desktop/art",0755),"art");
-    check(!symlink(APP "/LumenOS-Wallpaper-Dark.png","/run/desktop/art/0"),"wallpaper");
-    ofstream("/run/desktop/appearance")<<"name\tGuest\nkernel\t"<<info.release
-        <<"\nart\tNautica OS Dark\tNautica OS\tdark\nactive\t0\npins\tfiles\ttextedit\tmath\tstickies\n";
+    if(!boot.startup){
+        check(!mkdir("/run/desktop",0755) && !mkdir("/run/desktop/art",0755),"art");
+        check(!symlink(APP "/LumenOS-Wallpaper-Dark.png","/run/desktop/art/0"),"wallpaper");
+        ofstream("/run/desktop/appearance")<<"name\tGuest\nkernel\t"<<info.release
+            <<"\nart\tNautica OS Dark\tNautica OS\tdark\nactive\t0\npins\tfiles\ttextedit\tmath\tstickies\n";
+    }
     if(!console) {
         int ready[2];
         check(!pipe(ready),"seat pipe");
@@ -237,15 +247,15 @@ int main(int argc,char **argv) {
         if(poll(&channel,1,3000)<=0 || read(ready[0],&b,1)!=1) console=true;
         close(ready[0]);
     }
-    if(console) ofstream("/run/profile")<<"Recovery console";
+    if(console) ofstream("/run/profile")<<(boot.startup?"Recovery Desk":"Recovery console");
     // Preserve a bounded, read-only boot log before dropping privileges.
     ifstream ring("/proc/version");
-    ofstream startup("/run/startup");
-    startup<<ring.rdbuf();
+    ofstream bootlog("/run/startup");
+    bootlog<<ring.rdbuf();
     vector<char> logs(128*1024);
     int bytes=syscall(SYS_syslog,3,logs.data(),logs.size());
-    if(bytes>0) startup.write(logs.data(),bytes);
-    startup.close();
+    if(bytes>0) bootlog.write(logs.data(),bytes);
+    bootlog.close();
     check(!mkfifo("/run/power",0600) && !chown("/run/power",0,1000) && !chmod("/run/power",0620),"power fifo");
     int request=open("/run/power",O_RDWR|O_NONBLOCK|O_CLOEXEC);
     check(request>=0,"power request");
@@ -254,6 +264,8 @@ int main(int argc,char **argv) {
     boot.step(6);
     pid_t sessions[11]{};
     Desks desks;
+    bool preflight=startup && !boot.plain;
+    if(preflight)boot.display.release();
     auto login=[&](int vt) {
         auto &seat=desks.seat[vt];
         if(vt!=screen || console)seat.create(boot.plain);
@@ -265,8 +277,16 @@ int main(int argc,char **argv) {
         }
         sigset_t empty{}; sigemptyset(&empty); sigprocmask(SIG_SETMASK,&empty,nullptr);
         int logfd=fcntl(2,F_DUPFD_CLOEXEC,3);
-        if(vt!=screen) appearance(vt);
-        authenticate(vt,logfd,boot.display);
+        if(vt!=screen)appearance(vt);
+        if(vt==screen && preflight){
+            claim_terminal(vt);
+            check(!unshare(CLONE_NEWNET),"startup network namespace");
+            limit_session(false,65534);
+            seat.inherit();
+            dprintf(logfd,"STARTUP UID %d\n",getuid());
+            launch({"/usr/bin/nautica-console","--startup"});
+        }
+        authenticate(vt,logfd,boot.display,startup && !boot.plain);
         const bool tools=rescue || (console_net && vt!=screen);
         if(!tools) check(!unshare(CLONE_NEWNET),"session network namespace");
         limit_session(tools);
@@ -371,6 +391,12 @@ int main(int argc,char **argv) {
                 desks.detach(vt);
                 printf("SESSION EXIT %d %d\n",vt,status);
                 sessions[vt]=0;
+                if(vt==screen && preflight){
+                    preflight=false;
+                    if(WIFEXITED(status) && WEXITSTATUS(status)==shutdownCode){
+                        sync();puts("POWER OFF");reboot(RB_POWER_OFF);
+                    }
+                } else if(vt==screen && startup && !boot.plain)preflight=true;
                 if(vt==screen && !console && status!=0) {
                     console=true;
                     ofstream("/run/profile")<<"Display stopped - recovery console";

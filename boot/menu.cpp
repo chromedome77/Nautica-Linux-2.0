@@ -130,7 +130,9 @@ static bool valid(const string &name) {
 }
 #include "paper.hpp"
 #include "cabinet.hpp"
+#include "startup/verify.hpp"
 #include "desk.hpp"
+#include "startup/panel.hpp"
 
 static void maintenance(Channel &link,Op op) {
     page(op==Op::usb?"BOOT USB":"SYSTEM REPAIR");
@@ -182,17 +184,28 @@ int main(int argc,char **argv) {
     persistent=fs::is_directory(fs::symlink_status("/system/Work",ec)) && !chdir("/system/Work") && !access(".",W_OK);
     const bool shoal=access("/usr/bin/shoal",X_OK)==0;
     hardware=fs::exists("/run/hardware");
+    if(hardware && argc==2 && string(argv[1])=="--startup"){
+        Channel channel;
+        if(channel.pixels==MAP_FAILED || channel.fd<0)return 0;
+        return Startup(channel).loop();
+    }
     installer=fs::exists("/run/installer");
-    const vector<pair<string,string>> items={
+    const bool kit=hardware && fs::exists("/etc/nautica/kit.sha256");
+    vector<pair<string,string>> items={
         {"System check","Kernel, storage and repairs"},
         {"Files and backups","Open, edit or duplicate a file"},
-        {"Network","Inspect the link and test HTTPS"},
+        {"Network",hardware?"Inspect isolated interfaces":"Inspect the link and test HTTPS"},
         {hardware?"Hardware report":"Repair system",hardware?"Drivers and detected devices":"Check or restore the desktop"},
         {"Local AI","Ask Qwen without sending data"},
         {"Web browser",graphic?"Open Tern in a new window":"Read an HTTPS page here"},
         {"Terminal",shoal?"Shoal   /   Type exit to return, or S for basic sh":"Use the shell, then type exit to return"},
         {"Power off",hardware?"Shut down this RAM session":"Save disk changes and stop the guest"},
         {"Boot USB","Create and verify recovery media"}};
+    if(kit){
+        items[0].second="Kernel, memory and boot log";
+        items[4]={"Memory spot check","Test 32 MiB with two patterns"};
+        items[5]={"Verify files","Check loaded tools and drivers"};
+    }
     Channel channel;
     unique_ptr<Desk> desk;
     bool canvas=channel.pixels!=MAP_FAILED;
@@ -208,8 +221,9 @@ int main(int argc,char **argv) {
         row(2,"  "+first("/run/profile")+"    /    "+first("/run/check"),cyan);
         row(3,persistent?"  Your work is saved in /system/Work.":"  Temporary session. Copy your files before shutting down.");
         for(size_t i=0;i<items.size()-hardware;i++) {
+            if(hardware && !kit && (i==4 || i==5))continue;
             auto [name,detail]=items[i];name.resize(22,' ');
-            if((i==4||i==5)&&!tools) detail="Available on recovery media";
+            if((i==4||i==5)&&!tools && !kit) detail="Available on recovery media";
             row(5+i,"  "+to_string(i+1)+"    "+name+detail,int(i)==active?focus:reset);
         }
         if(!hardware)row(14,"  I    Download ISO / IMG     Use startup choice D to enable internet",muted);
@@ -232,8 +246,12 @@ int main(int argc,char **argv) {
         if(shoal && k=='s'){clear_screen();run({"/usr/bin/sh","-i"});continue;}
         if(k=='q') break;
         int count=hardware?8:9;
-        if(k=='k') {active=(active+count-1)%count;continue;}
-        if(k=='j') {active=(active+1)%count;continue;}
+        if(k=='k' || k=='j'){
+            do active=(active+(k=='k'?count-1:1))%count;
+            while(hardware && !kit && (active==4 || active==5));
+            continue;
+        }
+        if(hardware && !kit && (k=='5' || k=='6'))continue;
         if(k>='1'&&k<='0'+count) active=k-'1';
         else if(k!='\n') continue;
         if(active==0) status_page();
@@ -251,7 +269,8 @@ int main(int argc,char **argv) {
         if(active==8 && !hardware)maintenance(channel,Op::usb);
         if(active==4||active==5) {
             clear_screen();
-            if(!tools) cout<<"Choose Repair or Console with the recovery volume attached.\n";
+            if(kit)cout<<(active==4?memory_test():verify_kit()?"Recovery files verified.":"Recovery file check failed.");
+            else if(!tools) cout<<"Choose Repair or Console with the recovery volume attached.\n";
             else if(active==4) run({"/rescue/bin/ai"});
             else if(!graphic) run({"/usr/bin/reader"});
             else if(!run({"/rescue/bin/browser"})) continue;

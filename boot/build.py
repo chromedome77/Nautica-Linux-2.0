@@ -69,30 +69,33 @@ def theme(root):
     write(root,"etc/foot.ini","[colors-dark]\n"+"".join(f"{k}={v}\n" for k,v in pairs.items()))
 
 
-def assemble(root,archive,release,code,*,hardware=False):
+def assemble(root,archive,release,code,*,hardware=False,startup=False):
     for directory in ("proc","sys","dev","tmp","run","etc","var","home","system","rescue","usr/bin","usr/lib"):
         (root/directory).mkdir(parents=True,exist_ok=True)
     for name,target in (("lib","usr/lib"),("lib64","usr/lib"),("bin","usr/bin"),("sbin","usr/bin")):
         (root/name).symlink_to(target)
     theme(root)
-    native=Path("usr/lib/pacific-native")
-    parts=["PacificNative","Info.plist","icons","windowserver/labwc","labwc/rc.xml",
-           "share/themes/PacificNativeDark","LumenOS-Wallpaper-Dark.png"]
-    sp.run(["bsdtar","-xf",archive,"--no-same-owner",*(native/p for p in parts)],cwd=root,check=True)
-    app=root/native
-    meta=plistlib.loads((app/"Info.plist").read_bytes())
-    if meta["CFBundleShortVersionString"]+"-"+meta["CFBundleVersion"]!=release:
-        raise ValueError("Native metadata and archive differ")
-    views={v["Identifier"]:v for v in meta["PacificViews"]}
-    ids=("files","textedit","math","stickies","about")
-    write(root,"etc/views","".join(f'{i}\t{views[i]["DisplayName"]}\t{views[i]["Icon"]}\n' for i in ids))
+    if not startup:
+        native=Path("usr/lib/pacific-native")
+        parts=["PacificNative","Info.plist","icons","windowserver/labwc","labwc/rc.xml",
+               "share/themes/PacificNativeDark","LumenOS-Wallpaper-Dark.png"]
+        sp.run(["bsdtar","-xf",archive,"--no-same-owner",*(native/p for p in parts)],cwd=root,check=True)
+        app=root/native
+        meta=plistlib.loads((app/"Info.plist").read_bytes())
+        if meta["CFBundleShortVersionString"]+"-"+meta["CFBundleVersion"]!=release:
+            raise ValueError("Native metadata and archive differ")
+        views={v["Identifier"]:v for v in meta["PacificViews"]}
+        ids=("files","textedit","math","stickies","about")
+        write(root,"etc/views","".join(f'{i}\t{views[i]["DisplayName"]}\t{views[i]["Icon"]}\n' for i in ids))
     write(root,"etc/passwd","root:x:0:0::/:/nonexistent\nnautica:x:1000:1000::/home/nautica:/nonexistent\n")
     write(root,"etc/group","root:x:0:\nnautica:x:1000:\n")
     write(root,"etc/fonts/fonts.conf",'<fontconfig><dir>/usr/share/fonts</dir><cachedir prefix="xdg">fontconfig</cachedir></fontconfig>')
     write(root,"etc/udev/rules.d/60-vm.rules",'SUBSYSTEM=="input", IMPORT{builtin}="input_id", TAG+="seat"\nSUBSYSTEM=="drm", TAG+="seat"\n')
-    for path in ("usr/lib/locale/C.utf8","usr/share/X11/xkb","usr/share/X11/locale/en_US.UTF-8/Compose","usr/share/X11/locale/compose.dir",
+    assets=("usr/lib/locale/C.utf8","usr/share/X11/xkb","usr/share/X11/locale/en_US.UTF-8/Compose","usr/share/X11/locale/compose.dir",
                  "usr/share/icons/Pacific/cursors","usr/share/libinput","usr/share/fonts/inter/Inter.ttc",
-                 "usr/share/glvnd/egl_vendor.d/50_mesa.json"):
+                 "usr/share/glvnd/egl_vendor.d/50_mesa.json")
+    if startup:assets=("usr/lib/locale/C.utf8","usr/share/fonts/inter/Inter.ttc")
+    for path in assets:
         copy(Path("/")/path,root/path)
     write(root,"etc/pam.d/nautica","auth required pam_unix.so\naccount required pam_unix.so\n")
     hashed=sp.check_output(["openssl","passwd","-6","-stdin"],input=code+"\n",text=True,env=ENV).strip()
@@ -103,19 +106,21 @@ def assemble(root,archive,release,code,*,hardware=False):
         (root/"usr/bin"/name).symlink_to("busybox")
     programs=["usr/bin/"+p for p in ("seatd","bwrap","udevadm","unix_chkpwd","setfont")]
     programs+=["usr/lib/security/pam_unix.so","usr/lib/libkmod.so.2","usr/lib/libEGL_mesa.so.0","usr/lib/dri/swrast_dri.so"]
+    if startup:programs=["usr/bin/unix_chkpwd","usr/bin/setfont","usr/lib/security/pam_unix.so","usr/lib/libkmod.so.2","usr/bin/kmod"]
     for path in programs:
         copy(Path("/")/path,root/path)
-    (root/"usr/lib/systemd").mkdir()
-    for name,link in [("usr/share/fonts/TTF","/rescue/usr/share/fonts/TTF"),("usr/share/terminfo","/rescue/usr/share/terminfo"),
-                      ("etc/ssl","/rescue/etc/ssl"),("usr/lib/cef","/rescue/usr/lib")]:
-        (root/name).symlink_to(link)
-    (root/"usr/lib/systemd/systemd-udevd").symlink_to("../../bin/udevadm")
+    if not startup:
+        (root/"usr/lib/systemd").mkdir()
+        for name,link in [("usr/share/fonts/TTF","/rescue/usr/share/fonts/TTF"),("usr/share/terminfo","/rescue/usr/share/terminfo"),
+                          ("etc/ssl","/rescue/etc/ssl"),("usr/lib/cef","/rescue/usr/lib")]:
+            (root/name).symlink_to(link)
+        (root/"usr/lib/systemd/systemd-udevd").symlink_to("../../bin/udevadm")
     sp.run(["c++","-std=c++20","-Os","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3",
             "-fPIE","-pie","-Wl,-z,relro,-z,now",*(["-DNAUTICA_HARDWARE"] if hardware else []),"-I/usr/include/libdrm",HERE/"init.cpp","-o",root/"init","-ldrm","-lseccomp","-lpam","-lpam_misc"],env=ENV,check=True)
     sp.run(["c++","-std=c++20","-Os","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3",
             "-fPIE","-pie","-Wl,-z,relro,-z,now",HERE/"menu.cpp","-o",root/"usr/bin/nautica-console","-lcairo"],env=ENV,check=True)
     (root/"usr/bin/nano").symlink_to("nautica-console")
-    copy(HERE/"tools/reader",root/"usr/bin/reader")
+    if not startup:copy(HERE/"tools/reader",root/"usr/bin/reader")
     with gzip.open("/usr/share/kbd/consolefonts/LatGrkCyr-12x22.psfu.gz") as f:
         (root/"etc/console.psfu").write_bytes(f.read())
     if (Path("/usr/share/fonts/TTF/JetBrainsMono-Medium.ttf")).exists():
@@ -129,6 +134,9 @@ def assemble(root,archive,release,code,*,hardware=False):
                 "-fPIE","-pie","-Wl,-z,relro,-z,now",HERE/"fetch_image.cpp","-o",root/"usr/bin/fetch-image","-lcurl","-lcrypto"],env=ENV,check=True)
         copy(Path("/etc/ssl/certs/ca-certificates.crt").resolve(),root/"etc/nautica-ca.crt")
         closure(root,[root/"usr/bin/fetch-image"])
+    if startup:
+        (root/"usr/bin/modprobe").symlink_to("kmod")
+        return closure(root,[root/"init",root/"usr/bin/nautica-console",root/"usr/bin/busybox",*(root/p for p in programs)])
     brand.install(root)
     return closure(root,[root/"init",root/"usr/bin/nautica-console",root/"usr/bin/busybox",app/"PacificNative",app/"windowserver/labwc",*(root/p for p in programs)])
 

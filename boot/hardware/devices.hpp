@@ -3,7 +3,7 @@
 #include <set>
 namespace fs=std::filesystem;
 
-static void workstation(bool basic) {
+static void workstation(bool basic,bool startup) {
     ofstream report("/run/hardware");
     auto note=[&](const string &text) {
         report<<text<<"\n";
@@ -22,15 +22,20 @@ static void workstation(bool basic) {
         pci.push_back(entry.path());
     }
     for(const auto &name:{"nvme","ahci","sd_mod","xhci_pci","usbhid","hid_generic","usb_storage","uas",
-                          "psmouse","uinput","virtio_pci","virtio_blk","virtio_net","bochs"}) load(name);
-    if(!basic) {
+                          "psmouse","uinput","virtio_pci","virtio_blk","bochs"}) load(name);
+    if(startup) {
+        for(auto name:{"coretemp","vmd"})load(name);
+    } else if(!basic) {
         if(devices.contains("0x10de:0x2c02")) load("nvidia_drm");
         if(devices.contains("0x8086:0x56a5")) load("i915");
     }
-    if(devices.contains("0x10ec:0x8126")) {load("realtek");load("r8169");}
-    if(devices.contains("0x8086:0x2725")) {load("iwlwifi");load("iwlmvm");}
-    for(const auto &name:{"btusb","snd_hda_intel","snd_hda_codec_nvhdmi",
-                          "snd_hda_codec_intelhdmi","snd_usb_audio"}) load(name);
+    if(!startup){
+        load("virtio_net");
+        if(devices.contains("0x10ec:0x8126")) {load("realtek");load("r8169");}
+        if(devices.contains("0x8086:0x2725")) {load("iwlwifi");load("iwlmvm");}
+        for(const auto &name:{"btusb","snd_hda_intel","snd_hda_codec_nvhdmi",
+                              "snd_hda_codec_intelhdmi","snd_usb_audio"}) load(name);
+    }
     // A keyboard may be behind a hub. Wait for enumeration before choosing a seat.
     for(int i=0;i<40;++i) {
         int fd=input_device(false,BUS_USB);

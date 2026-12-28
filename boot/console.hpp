@@ -173,14 +173,16 @@ struct Boot {
     bool graphics=access("/etc/nautica/1",R_OK)==0;
     int fd=tty(screen);
     bool plain=line("/proc/cmdline").find("nautica.boot=plain")!=string::npos;
+    bool startup=false;
     const char *titles[6]={"Linux kernel","Memory filesystems","Display and input drivers","System image check","Console shortcuts","Login"};
     void step(int n) {
+        if(startup)titles[3]="RAM-only environment";
         printf("STAGE %d %s\n",n,titles[n-1]);
         if (fd<0) return;
         if(!plain && graphics){
             if(display.draw(fd,n)){
                 printf("KMS %d\n",n);
-                usleep(165000);
+                if(!startup)usleep(165000);
                 return;
             }
             if(n>=3)graphics=false;
@@ -192,7 +194,7 @@ struct Boot {
         dprintf(fd,"\033[4;7H\033[1;36mNAUTICA OS\033[0m    %s\033[6;7H\033[1;34m[%s]\033[0m  %d%%",plain?"": "SYSTEM START",bar.c_str(),100*n/6);
         for (int i=0;i<n;i++)
             dprintf(fd,"\033[%d;%dH\033[1;32m+\033[0m %s",9+i,i>0 && i<4?11:7,titles[i]);
-        if (!plain) {
+        if (!plain && !startup) {
             for (int j=0;j<5;j++) {
                 string wave="    .-~-.    .-~-.    .-~-.    .-~-.    .-~-.    .-~-.    ";
                 dprintf(fd,"\033[2;7H\033[1;36m%s\033[0m",wave.substr((n*5+j)%9,36).c_str());
@@ -204,17 +206,19 @@ struct Boot {
     ~Boot(){if(fd>=0) close(fd);}
 };
 
-static void authenticate(int vt,int logfd,Display &display) {
+static void claim_terminal(int vt) {
     check(setsid()>=0,"setsid");
     int fd=tty(vt);
     check(fd>=0 && !ioctl(fd,TIOCSCTTY,0),"controlling tty");
     for (int i=0;i<=2;i++) check(dup2(fd,i)==i,"stdio");
     close(fd);
-    bool graphical=vt==screen && display.card>=0 && display.draw(0,7);
-    if(!graphical)ioctl(0,KDSETMODE,KD_TEXT);
     ioctl(0,KDSKBMODE,K_UNICODE);
     setenv("TERM","linux",1);
-
+}
+static void authenticate(int vt,int logfd,Display &display,bool fresh=false) {
+    claim_terminal(vt);
+    bool graphical=vt==screen && (display.card>=0 || fresh) && display.draw(0,7);
+    if(!graphical)ioctl(0,KDSETMODE,KD_TEXT);
     if (vt!=screen) printf("\033[H\033[2J  Nautica OS    Console %d    Shift + Delete + 0 to return\n",vt);
     termios mode{};
     check(!tcgetattr(0,&mode),"terminal");
