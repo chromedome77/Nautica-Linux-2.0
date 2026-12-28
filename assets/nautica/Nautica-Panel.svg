@@ -9,20 +9,19 @@
     </linearGradient>
   </defs>
   <path d="M1 152V45A44 44 0 0 1 45 1H609A44 44 0 0 1 653 45V152" fill="#061A35" fill-opacity=".91" stroke="#BDE6FF" stroke-opacity=".24" stroke-width="2"/>
-  <g transform="translate(54 56) scale(.5875)">
-    <g id="np-symbol">
+  <g transform="translate(54 62) scale(.8125)">
+    <g id="np-symbol" transform="scale(.5625)">
       <path d="M24 0H52L28 96H0Z" fill="url(#npfold)"/>
       <g transform="rotate(180 64 48)"><path d="M24 0H52L28 96H0Z" fill="url(#npfold)"/></g>
       <path d="M24 0H54L104 96H74Z" fill="#ffffff"/>
     </g>
-    <g id="np-wordmark" fill="#ffffff" fill-rule="evenodd" transform="translate(0 22)">
-      <path transform="translate(168)" d="M0 52V0H11.1L35.4 31.7V0H47V52H36L11.7 20.3V52Z"/>
-      <path transform="translate(228)" d="M0 52 20 0H34L54 52H41L37.2 41.4H16.5L12.8 52ZM20 31.6H33.8L26.9 12Z"/>
-      <path transform="translate(293)" d="M0 0H12V29.6C12 37.6 16.3 42.1 24 42.1S36 37.6 36 29.6V0H48V30.2C48 44.5 38.4 53 24 53S0 44.5 0 30.2Z"/>
-      <path transform="translate(355)" d="M0 0H46V10.6H29V52H17V10.6H0Z"/>
-      <path transform="translate(417)" d="M0 0H12V52H0Z"/>
-      <path transform="translate(444)" d="M50.9 12.6 40.8 18.4C38.3 13 33.6 9.9 27.2 9.9 18.5 9.9 12.3 16.5 12.3 26S18.5 42.1 27.2 42.1C33.6 42.1 38.4 38.9 40.9 33.5L51 39.2C46.6 47.9 38 53 27.2 53 11.3 53 0 41.5 0 26S11.3-1 27.2-1C37.9-1 46.6 4.1 50.9 12.6Z"/>
-      <path transform="translate(506)" d="M0 52 20 0H34L54 52H41L37.2 41.4H16.5L12.8 52ZM20 31.6H33.8L26.9 12Z"/>
+    <g id="np-wordmark" fill="#ffffff" fill-rule="evenodd" transform="translate(72 1)">
+      <path d="M0 52 20 0H34L54 52H41L37.2 41.4H16.5L12.8 52ZM20 31.6H33.8L26.9 12Z"/>
+      <path transform="translate(65)" d="M0 0H12V29.6C12 37.6 16.3 42.1 24 42.1S36 37.6 36 29.6V0H48V30.2C48 44.5 38.4 53 24 53S0 44.5 0 30.2Z"/>
+      <path transform="translate(127)" d="M0 0H46V10.6H29V52H17V10.6H0Z"/>
+      <path transform="translate(189)" d="M0 0H12V52H0Z"/>
+      <path transform="translate(216)" d="M50.9 12.6 40.8 18.4C38.3 13 33.6 9.9 27.2 9.9 18.5 9.9 12.3 16.5 12.3 26S18.5 42.1 27.2 42.1C33.6 42.1 38.4 38.9 40.9 33.5L51 39.2C46.6 47.9 38 53 27.2 53 11.3 53 0 41.5 0 26S11.3-1 27.2-1C37.9-1 46.6 4.1 50.9 12.6Z"/>
+      <path transform="translate(278)" d="M0 52 20 0H34L54 52H41L37.2 41.4H16.5L12.8 52ZM20 31.6H33.8L26.9 12Z"/>
     </g>
   </g>
   <path d="M52 150H602" fill="none" stroke="#C0DDFB" stroke-opacity=".24" stroke-width="2"/>
