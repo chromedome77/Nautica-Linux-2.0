@@ -1,0 +1,248 @@
+import PacificNativeKit
+
+private let netNames=["isolated":"Offline","local":"Local only","internet":"Internet only","network":"Unrestricted"]
+private let lifetime=["once":"Once","quit":"Until quit","session":"Until logout","always":"Always"]
+private let folderChoices=["selected","Pictures","Documents","Downloads","Videos","Music"]
+private struct AccessRow {
+    let app:App, mode:String, stamp:String, program:String
+    let graphics:Bool, trusted:Bool, enabled:Bool, running:Bool
+    let choice:String, gpuLife:String, networkLife:String, folder:String, folderLife:String, clipboard:Bool, clipboardLife:String
+    var broad:Bool {netNames[mode]==nil}
+    var files:String {broad ? accessTitle(mode):folder=="selected" ? "Selected":folder}
+    var target:String {app.id+"\t"+stamp}
+}
+private var entries=[AccessRow](),automatic=false
+private var selection="",filterBefore="",listPosition=0,duration=2
+private var metrics=[String](),lastPoll=0.0
+var viewingAppPermissions:Bool {pane=="appaccess" && !selection.isEmpty}
+
+func refreshAppPermissions(_ data:[[String]],_ apps:[App],_ states:[String:(mode:String,stamp:String)]) {
+    var info=[String:[String]](),program=[String:String]()
+    var graphics=Set<String>(),trusted=Set<String>(),enabled=Set<String>(),busy=Set<String>()
+    automatic=false
+    for row in data where row.count>=2 {
+        let key=row[1]
+        switch row[0] {
+        case "permission" where row.count==9:info[key]=row
+        case "program" where row.count==3:program[key]=row[2]
+        case "automaticGPU":automatic=key=="1"
+        case "graphics":graphics.insert(key)
+        case "directGPU":enabled.insert(key)
+        case "busyApp":busy.insert(key)
+        case "trustedGPU":trusted.insert(key)
+        default:break
+        }
+    }
+    entries=apps.compactMap{app -> AccessRow? in
+        let k=app.id
+        guard let state=states[k],let row=info[k] else {return nil}
+        return AccessRow(app:app,mode:state.mode,stamp:state.stamp,program:program[k] ?? k,
+            graphics:graphics.contains(k),trusted:trusted.contains(k),enabled:enabled.contains(k),running:busy.contains(k),
+            choice:row[2],gpuLife:row[3],networkLife:row[4],folder:row[5],folderLife:row[6],clipboard:row[7]=="1",clipboardLife:row[8])
+    }.sorted{$0.app.name.lowercased()<$1.app.name.lowercased()}
+    if !selection.isEmpty {
+        if !entries.contains(where:{$0.app.id==selection}) {leaveAppPermissions()}
+        else if !entries.contains(where:{$0.app.id==selection && $0.running}) {metrics=[]}
+    }
+}
+func appPermissionTick() {
+    guard viewingAppPermissions,page=="settings",overlay.isEmpty,!applicationBusy,
+          frame_time()-lastPoll>=2,entries.contains(where:{$0.app.id==selection && $0.running}) else {return}
+    lastPoll=frame_time();pulse_at(lastPoll+2.01)
+    applicationRequest("activity",selection)
+}
+func receiveAppActivity(_ data:[[String]]) {
+    if let row=data.first(where:{$0.count==9 && $0[0]=="metrics" && $0[1]==selection}) {
+        metrics=Array(row.dropFirst(2));dirty()
+    }
+}
+func leaveAppPermissions() {
+    guard !selection.isEmpty else {return}
+    selection="";metrics=[];scroll=listPosition
+    if !filterBefore.isEmpty {focusField="accessFilter";query=filterBefore;cursor = -1}
+    dirty()
+}
+private func details(_ row:AccessRow) {
+    filterBefore=focusField=="accessFilter" ? query:""
+    listPosition=scroll;clearInput();scroll=0;selection=row.app.id
+    duration=2;lastPoll=0;metrics=[];dirty()
+}
+private func change(_ row:AccessRow,_ field:String,_ value:String,_ life:String) {
+    guard !applicationBusy || requestingAppActivity else {return}
+    let removing=["isolated","off","selected"].contains(value)
+    let grant=removing || value=="auto" ? "always":life
+    let packet=[row.target,field,value,grant].joined(separator:"\t")
+    func apply(){applicationRequest("permit",packet)}
+    if removing {apply();return}
+    if row.running && grant != "always" {complain("Quit the app before granting temporary access.");return}
+    let explanation:String
+    switch field {
+    case "gpu":explanation=value=="auto" ? "Use the trusted graphics apps setting.":"Allow direct access to the graphics driver for drawing and computing."
+    case "clipboard":explanation="Allow clipboard sharing with the desktop when this app has focus."
+    case "network":
+        switch value {
+        case "local":explanation="Allow private IPv4 destinations. Use a local address. Public DNS and internet connections stay blocked."
+        case "internet":explanation="Allow public IPv4 destinations and DNS. Private and directly connected networks stay blocked."
+        default:explanation="Allow the internet and local network. The app can send data it has already saved."
+        }
+    default:explanation="Allow read-only access to your Native "+value+" folder at /shared/"+value+". The app can keep copies."
+    }
+    let when=grant=="once" ? "For the next launch only.":grant=="quit" ? "For the next run, until all copies quit.":"Saved for future launches. Reopen the app to apply."
+    ask("Change access for "+row.app.name+"?",explanation+" "+when,icon:row.app.icon,["Allow","Cancel"],cautious:true){i,_ in if i==0 {apply()}}
+}
+private func automaticRow(_ b:Box) {
+    card(b,10,tile,colors.s_line.rgb)
+    gpu.text("Automatic GPU for trusted graphics apps",b.x+13,b.cy-9,13,ink,limit:b.w-78,face:.medium)
+    gpu.text("System graphics apps only. Other apps need your approval.",b.x+13,b.cy+10,12,muted,limit:b.w-78)
+    let id=ControlID(ControlScope(drawing,pane),"autoGPU")
+    option(b,"",automatic,control:(id,"Automatic GPU for trusted graphics apps")){
+        guard !applicationBusy else {return}
+        if automatic {applicationRequest("automaticGPU","0");return}
+        ask("Enable automatic GPU access?","Blender, mpv, Photos, Image Capture and Video Player can use the GPU when their setting is Automatic. Individual choices take priority.",icon:"settings",["Enable","Cancel"],cautious:true){i,_ in
+            if i==0 {applicationRequest("automaticGPU","1")}
+        }
+    }
+}
+func appAccessPane(_ b:Box) {
+    if let row=entries.first(where:{$0.app.id==selection}) {accessDetails(b,row);return}
+    let text=focusField=="accessFilter" ? query.lowercased():""
+    let items=entries.filter{text.isEmpty || $0.app.name.lowercased().contains(text) || $0.program.lowercased().contains(text)}
+    let groups=[("Graphics & Video",true),("Other Apps",false)].map {title,graphics in
+        (title,items.filter{$0.graphics==graphics})
+    }.filter{!$0.1.isEmpty}
+    searchBox(b.child(0,0,b.w,30),"accessFilter","Search apps")
+    automaticRow(b.child(0,42,b.w,57))
+    let gx=b.right-252,nx=b.right-164,fx=b.right-75
+    gpu.text("Apps",b.x+13,b.y+122,13,ink,face:.semibold)
+    for (label,x) in [("Direct GPU",gx),("Network",nx),("Files",fx)] {
+        gpu.text(label,x,b.y+122,13,ink,center:true,face:.semibold)
+    }
+    let body=b.child(0,137,b.w,b.h-169),pitch=52
+    let height=groups.reduce(0){$0+37+$1.1.count*pitch}
+    settingsScroll(body,height){area in
+        var y=0
+        for (title,list) in groups {
+            gpu.text(title,area.x+4,area.y+y+13,12,muted,face:.medium)
+            let group=SettingsGroup(area,list.count,pitch:pitch,offset:y+28)
+            group.draw()
+            for (i,row) in list.enumerated(){
+                let r=group.row(i),item=row.app
+                guard r.bottom>body.y,r.y<body.bottom else {continue}
+                let size=gx-r.x-100,id=ControlScope(drawing,pane)
+                let name=r.child(0,0,gx-r.x-32,r.h)
+                if controlButton(name,ControlID(id,"detail."+item.id),.button,item.name+" permissions",{details(row)}) {
+                    gpu.rect(name.inset(3),tint,6,0.07)
+                }
+                gpu.icon(item.icon,r.x+27,r.cy,30)
+                gpu.text(gpu.fitted(item.name,size,14,face:.medium),r.x+52,r.cy-8,14,ink,face:.medium)
+                let description=row.running ? "Running · "+row.program:row.program
+                gpu.text(gpu.fitted(description,size,12),r.x+52,r.cy+10,12,row.running ? tint:muted)
+                let right=r.child(nx-r.x+32,0,r.right-nx-32,r.h)
+                if button(right,{details(row)}) {gpu.rect(right.inset(3),tint,6,0.07)}
+                gpu.text(gpu.fitted(row.files,75,12),fx,r.cy,12,ink,center:true)
+                symbol("forward",r.right-17,r.cy,14,muted)
+                if row.broad {
+                    settingValue(Box(gx-46,r.y,nx-gx+75,r.h),"Both included",""){details(row)}
+                    continue
+                }
+                func toggle(_ x:Int,_ label:String,_ active:Bool,_ note:String,_ run:@escaping ()->Void) {
+                    let box=Box(x-29,r.cy-18-(note.isEmpty ? 0:7),58,36)
+                    option(box,"",active,control:(ControlID(id,label+"."+item.id),label+" for "+item.name),run)
+                    if !note.isEmpty {gpu.text(note,x,r.cy+14,10,muted,center:true)}
+                }
+                let gpuNote=row.gpuLife != "always" ? (lifetime[row.gpuLife] ?? ""):row.trusted && row.choice=="auto" && automatic ? "Auto":""
+                let netNote=row.mode=="local" ? "Local only":row.mode=="internet" ? "Internet":row.networkLife=="always" ? "":lifetime[row.networkLife] ?? ""
+                toggle(gx,"Direct GPU",row.enabled,gpuNote){change(row,"gpu",row.enabled ? "off":"on","always")}
+                toggle(nx,"Network",row.mode != "isolated",netNote){change(row,"network",row.mode=="isolated" ? "network":"isolated","always")}
+            }
+            y+=group.box.h+37
+        }
+        if groups.isEmpty {gpu.text(entries.isEmpty ? "Looking for apps…":"No matching apps",body.cx,body.cy,13,muted,center:true)}
+    }
+    gpu.text("Select an app for temporary access, network limits and live activity.",b.x+4,b.bottom-12,12,muted,limit:b.w-8)
+}
+
+private func accessDetails(_ b:Box,_ row:AccessRow) {
+    let app=row.app
+    let top=b.child(0,0,b.w,52)
+    let back=top.child(0,8,90,30)
+    if controlButton(back,ControlID(ControlScope(drawing,pane),"permissions.back"),.button,"All Apps",{leaveAppPermissions()}) {
+        gpu.rect(back,tint,6,0.08)
+    }
+    symbol("back",back.x+10,back.cy,16,tint)
+    gpu.text("All Apps",back.x+24,back.cy,13,tint,face:.medium)
+    gpu.icon(app.icon,top.x+117,top.cy-2,38)
+    gpu.text(gpu.fitted(app.name,b.w-240,16,face:.semibold),top.x+147,top.cy-11,16,ink,face:.semibold)
+    gpu.text(gpu.fitted(row.program,b.w-240,12),top.x+147,top.cy+10,12,muted)
+    trailing(row.running ? "Running":"Closed",top.right-5,top.cy,83,12,row.running ? tint:muted)
+    let life=["once","quit","always"][duration]
+    func picker(_ title:String,_ value:String,_ current:String,_ choices:[(String,String)],_ field:String,_ period:String)->PrefRow {
+        {r in
+            let w=177,box=Box(r.right-w-12,r.cy-13,w,26)
+            gpu.text(title,r.x+13,r.cy,13,ink,face:.medium)
+            if period != "always" {trailing(lifetime[period] ?? "",box.x-12,r.cy,90,12,tint)}
+            smallButton(box,value+"  ↓",enabled:!applicationBusy || requestingAppActivity,id:ControlID(ControlScope(drawing,pane),"permissions."+field)){
+                titlePopup(box,choices.map{key,label in
+                    MenuItem(label,checked:key==current){change(row,field,key,life)}
+                })
+            }
+        }
+    }
+    var controls=[PrefRow]()
+    if !row.broad {
+        controls.append(segmented("Grant access",["Once","Until Quit","Always"],duration){duration=$0;dirty()})
+        let gpuValue=row.choice=="auto" ? (row.enabled ? "Automatic · On":"Automatic · Off"):row.enabled ? "On":"Off"
+        var gpuChoices=[("off","Off"),("on","On")]
+        if row.trusted {gpuChoices.append(("auto","Automatic"))}
+        controls.append(picker("Direct GPU",row.choice=="auto" && !row.trusted ? "Off":gpuValue,row.choice,gpuChoices,"gpu",row.gpuLife))
+        let networks=["isolated","local","internet","network"].map{($0,netNames[$0]!)}
+        controls.append(picker("Network",netNames[row.mode] ?? "Offline",row.mode,networks,"network",row.networkLife))
+        let folders=folderChoices.map{($0,$0=="selected" ? "Selected files":$0+" · Read only")}
+        controls.append(picker("Files",row.folder=="selected" ? "Selected files":row.folder+" · Read only",row.folder,folders,"folder",row.folderLife))
+        let clip=row.clipboard ? "on":"off"
+        controls.append(picker("Clipboard",row.clipboard ? "On":"Off",clip,[("off","Off"),("on","On")],"clipboard",row.clipboardLife))
+    }
+    controls.append {r in
+        gpu.text("Access level",r.x+13,r.cy,13,ink,face:.medium)
+        trailing(row.broad ? "GPU and network included":"Private app data",r.right-201,r.cy,r.w-325,12,muted)
+        manageAccess(app,Box(r.right-189,r.cy-13,177,26))
+    }
+    let note:String
+    if row.broad {note="Choose Isolated to control GPU, network and files separately."}
+    else if row.running {note="Quit and reopen to apply changes. Temporary grants require a closed app."}
+    else if row.folder != "selected" {note="Native folder mounted read-only at /shared/"+row.folder+". The app can keep copies."}
+    else {note=duration==2 ? "Choose a duration before allowing access. Turning access off is saved.":duration==0 ? "The next launch uses the grant. Later launches use your saved settings.":"The grant ends when the last copy quits. Saved settings then resume."}
+    let pitch=41,first=controls.count*pitch,second=first+70
+    let area=b.child(0,61,b.w,b.h-61)
+    let active=row.running && metrics.count==7
+    let summary=active ? metrics:[String](repeating:"—",count:7)
+    let usage=[("GPU",summary[0]),("Video memory",summary[1]),("Upload",summary[2]),("Download",summary[3]),
+               ("Camera",summary[4]),("Microphone",summary[5])]
+    let height=second+3*38+78
+    settingsScroll(area,height){p in
+        let group=SettingsGroup(p,controls.count,pitch:pitch,offset:0)
+        group.draw()
+        for (i,draw) in controls.enumerated(){draw(group.row(i))}
+        gpu.text(note,p.x+3,p.y+first+17,12,muted,limit:p.w-6)
+        gpu.text("Live Activity",p.x+4,p.y+second-18,14,ink,face:.semibold)
+        let processes=active ? summary[6]:(row.running ? "Measuring…":"No tracked processes")
+        trailing(processes,p.right-4,p.y+second-18,p.w-130,12,muted)
+        let stats=SettingsGroup(p,3,pitch:38,offset:second)
+        stats.draw()
+        for (index,data) in usage.enumerated(){
+            let r=stats.row(index/2),cell=r.child(index%2*r.w/2,0,r.w/2,r.h)
+            gpu.text(data.0,cell.x+13,cell.cy,12,muted)
+            trailing(data.1,cell.right-14,cell.cy,cell.w-112,12)
+        }
+        let footer=stats.box.bottom
+        gpu.text("Tracked app processes · TCP transfer rates · — means unavailable",p.x+3,footer+16,11,muted,limit:p.w-6)
+        let revoke=Box(p.right-160,footer+39,160,30)
+        let hover=controlButton(revoke,ControlID(ControlScope(drawing,pane),"permissions.revoke"),.button,"Revoke All Access",enabled:!applicationBusy || requestingAppActivity){
+            ask("Revoke all access for "+app.name+"?","Future launches will be offline with private storage, selected files only, no GPU and no shared clipboard. Quit running copies to end current access. Your private app data will be kept.",icon:app.icon,["Revoke Access","Cancel"],destroys:true){i,_ in
+                if i==0 {applicationRequest("revoke",row.target)}
+            }
+        }
+        gpu.rect(revoke,hover ? 0xc4251e:0xd53530,6)
+        gpu.text("Revoke All Access",revoke.cx,revoke.cy,13,0xffffff,center:true,face:.medium)
+    }
+}

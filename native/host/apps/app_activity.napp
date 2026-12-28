@@ -1,0 +1,104 @@
+"""Sample only processes descended from the selected app's current launches."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+
+from host.core.safety import output
+from host.media.audio_devices import HOST
+from host.system.process_devices import Card, connections
+
+UNKNOWN="—"
+
+
+def tree(roots,proc=Path("/proc")):
+    below={}
+    for path in proc.iterdir():
+        if not path.name.isdecimal():continue
+        try:
+            if path.stat().st_uid!=os.getuid():continue
+            fields=(path/"stat").read_text(errors="replace").rsplit(")",1)[1].split()
+            below.setdefault(int(fields[1]),[]).append(int(path.name))
+        except (OSError,IndexError,ValueError):pass
+    found=set()
+    stack=list(roots)
+    while stack and len(found)<4096:
+        pid=stack.pop()
+        if pid not in found:
+            found.add(pid)
+            stack.extend(below.get(pid,()))
+    return found
+
+
+def capture(nodes,pids):
+    records={n["id"]:n.get("info") or {} for n in nodes}
+    seen=set()
+    for link in records.values():
+        if link.get("state")!="active" or "input-node-id" not in link:continue
+        dest=records.get(link["input-node-id"],{}).get("props",{})
+        client=records.get(dest.get("client.id"),{}).get("props",{})
+        pid=client.get("pipewire.sec.pid")
+        if str(pid) not in pids:continue
+        source=records.get(link.get("output-node-id"),{}).get("props",{})
+        if source.get("media.class")=="Audio/Source":seen.add("mic")
+        if source.get("media.class")=="Video/Source":seen.add("camera")
+    return seen
+
+
+def rate(value):
+    for unit in ("B/s","KB/s","MB/s","GB/s"):
+        if value<1000:return f"{value:.0f} {unit}" if unit=="B/s" else f"{value:.1f} {unit}"
+        value/=1000
+    return "> 1 TB/s"
+
+
+class Activity:
+    def __init__(self):
+        self.card=None
+        self.previous=None
+
+    def sample(self,key,roots):
+        if not roots:
+            self.previous=None
+            return "\t".join([UNKNOWN]*6+["Closed"])
+        pids=tree(roots)
+        links=set()
+        labels=[]
+        for pid in sorted(pids):
+            base=Path("/proc")/str(pid)
+            try:
+                label="".join(c for c in (base/"comm").read_text(errors="replace") if c.isprintable())[:24]
+                if label and label not in labels and label not in ("labwc","bwrap","python3","swaybg","dbus-run-sessio","dbus-daemon","pasta"):
+                    labels.append(label)
+                for fd in (base/"fd").iterdir():
+                    try:links.add(os.readlink(fd))
+                    except OSError:pass
+                    if len(links)>=8192:break
+            except OSError:pass
+        processes=str(len(pids))+" processes"+(" · "+", ".join(labels[:3]) if labels else "")
+        if self.card is None:self.card=Card()
+        rows=[v for pid,v in self.card.processes().items() if pid in pids]
+        used=sum(memory for _,memory in rows if memory>=0)
+        gpu=str(min(100,sum(load for load,_ in rows)))+"%" if rows else UNKNOWN
+        vram=str(round(used/1048576))+" MiB" if used else UNKNOWN
+        counters={k:v for k,v in connections().items() if f"socket:[{k}]" in links}
+        now=time.monotonic()
+        old=self.previous
+        self.previous=(key,now,counters)
+        up=down=UNKNOWN
+        if old and old[0]==key and .25<now-old[1]<10:
+            common=counters.keys() & old[2].keys()
+            if common:
+                up,down=(rate(sum(max(0,counters[k][i]-old[2][k][i]) for k in common)/(now-old[1])) for i in (0,1))
+        camera=mic=UNKNOWN
+        try:
+            nodes=json.loads(output(["/usr/bin/pw-dump","-N"],timeout=.65,limit=8<<20,env=HOST))
+            seen=capture(nodes,set(map(str,pids)))
+            camera="Active" if "camera" in seen else "Not observed"
+            mic="Active" if "mic" in seen else "Not observed"
+        except (OSError,ValueError,TypeError,KeyError,AttributeError,subprocess.SubprocessError):pass
+        if any(re.fullmatch(r"/dev/video[0-9]+",s) for s in links):camera="Device open"
+        if any(re.fullmatch(r"/dev/snd/pcmC[0-9]+D[0-9]+c",s) for s in links):mic="Device open"
+        return "\t".join([gpu,vram,up,down,camera,mic,processes])

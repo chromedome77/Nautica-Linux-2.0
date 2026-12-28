@@ -273,7 +273,7 @@
 			<key>Identifier</key>
 			<string>appaccess</string>
 			<key>Title</key>
-			<string>Direct GPU &amp; Network</string>
+			<string>App Permissions</string>
 			<key>Color</key>
 			<string>397edb</string>
 		</dict>

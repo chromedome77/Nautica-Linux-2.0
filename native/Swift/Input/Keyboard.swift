@@ -18,7 +18,8 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if quickLookKey(a,b) {return}
     if pageKey(a,b) {return}
     if a==0xff1b {
-        if overlay.isEmpty && ["files","activity","terminalFind","traffic","accessFilter"].contains(focusField) {focusField="";query="";scroll=0;dirty()}
+        if page=="settings" && overlay.isEmpty && viewingAppPermissions {leaveAppPermissions()}
+        else if overlay.isEmpty && ["files","activity","terminalFind","traffic","accessFilter"].contains(focusField) {focusField="";query="";scroll=0;dirty()}
         else {back()}
         return
     }

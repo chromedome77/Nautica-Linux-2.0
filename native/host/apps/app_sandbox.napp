@@ -5,7 +5,7 @@ import fcntl,hashlib,json,os,re,shlex,stat,sys
 from xml.etree import ElementTree as ET
 HERE=Path(__file__).resolve().parents[2]
 from host.core.safety import state_directory
-from host.apps import direct_gpu
+from host.apps import direct_gpu, app_network
 
 PACIFIC_BROWSER=("/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser")
 CHROMIUM=("/usr/bin/chromium","/usr/lib/chromium/chromium")
@@ -92,10 +92,14 @@ def window_title(name):
     # labwc expands %o to the output name. Keep its title identical to the Dock lookup key.
     return "Nautica · "+name[:64].replace("%o","% o")
 
-def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False):
-    if mode not in ("isolated","network"):raise PermissionError
+def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False,folder="",clipboard=True):
+    if mode not in ("isolated","network",*app_network.FILTERED):raise PermissionError
     args,bundle=application(home,argv,runtime)
-    plan=dict(args=args,bundle=bundle,network=mode=="network",gpu=gpu)
+    plan=dict(args=args,bundle=bundle,network=mode!="isolated",gpu=gpu)
+    if mode in app_network.FILTERED:plan["scope"]=mode
+    if folder:
+        from host.apps.app_permissions import shared_folder
+        plan["folder"]=shared_folder(home,folder)
     root=Path(runtime)
     if target is not None:
         if isinstance(target,Path):
@@ -115,7 +119,8 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False):
     (root/"plan.json").write_text(json.dumps(plan))
     env=dict(PATH="/usr/bin",LANG="C.UTF-8",HOME=str(root),XDG_RUNTIME_DIR=str(root),
              XDG_DATA_DIRS=str(HERE/"share")+":/usr/share",WAYLAND_DISPLAY=display,WLR_BACKENDS="wayland",
-             WLR_WL_OUTPUTS="1",PACIFIC_APP_CLIPBOARD="1",WLR_NO_HARDWARE_CURSORS="1")
+             WLR_WL_OUTPUTS="1",WLR_NO_HARDWARE_CURSORS="1")
+    if clipboard:env["PACIFIC_APP_CLIPBOARD"]="1"
     if not gpu:env["WLR_RENDERER"]="pixman"
     # Windows uses the same base theme but places each program independently.
     config=ET.parse(HERE/"labwc-windows/rc.xml")
@@ -128,7 +133,7 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False):
     return [str(HERE/"windowserver/labwc"),"-C",str(root),"-s","/usr/bin/swaybg -c '#e5e8ee'","-t",window_title(name),
             "-S",shlex.join(["/usr/bin/python3","-IB",str(HERE/"naut.py"),str(HERE/"host/apps/app_sandbox.napp")])],env
 
-def command(root,plan,wayland,x11):
+def command(root,plan,wayland,x11,identity=None):
     given=Path(wayland)
     if given.is_absolute() or given.name!=wayland or not (root/given).is_socket():raise PermissionError
     # These installed Chromium and Electron applications sandbox their renderers in nested user namespaces.
@@ -169,6 +174,15 @@ def command(root,plan,wayland,x11):
                     if real.is_relative_to("/opt/"+folder.split("/")[0]) and real.is_file() and real.stat().st_uid==0 and not real.stat().st_mode&0o022:
                         args+=["--ro-bind",str(real),str(lib)]
     if plan["bundle"]:args+=["--ro-bind",plan["bundle"],"/application"]
+    if "folder" in plan:
+        name,dev,ino=plan["folder"]
+        fd=os.open(name,os.O_NOFOLLOW|os.O_PATH|os.O_DIRECTORY)
+        info=os.fstat(fd)
+        if (info.st_dev,info.st_ino)!=(dev,ino):
+            os.close(fd)
+            raise PermissionError
+        os.set_inheritable(fd,True)
+        args+=["--ro-bind-fd",str(fd),"/shared/"+Path(name).name]
     if "selection" in plan:
         name,dev,ino=plan["selection"]
         fd=os.open(name,os.O_NOFOLLOW|os.O_PATH)
@@ -185,15 +199,23 @@ def command(root,plan,wayland,x11):
     for name in ("passwd","group","hosts"):args+=["--ro-bind",str(root/name),"/etc/"+name]
     for version in ("3.0","4.0"):args+=["--ro-bind",str(root/"gtk.ini"),f"/etc/gtk-{version}/settings.ini"]
     for name in ("fonts","ld.so.cache","localtime",*(("resolv.conf","ssl","ca-certificates","nsswitch.conf","gai.conf","services") if plan["network"] else ())):
+        if name=="resolv.conf" and plan.get("scope"):
+            args+=["--ro-bind",str(root/"resolv"),"/etc/resolv.conf"]
+            continue
         p=Path("/etc")/name
         if p.exists():args+=["--ro-bind",str(p.resolve()),str(p)]
     launch=["/usr/bin/dbus-run-session","--config-file=/run/bus.conf","--",program,*rest]
     if plan["network"]:
         from host.apps.windows_service import listening
+        if plan.get("scope"):
+            if not identity or plan["scope"] not in app_network.FILTERED:raise PermissionError
+            args+=["--uid",str(identity[0]),"--gid",str(identity[1])]
+            ports=(root/"ports").read_text()
+        else:ports=",".join(map(str,sorted(listening())))
         args+=["--share-net","--ro-bind",str(HERE/"host/apps/windows_inside.napp"),"/run/wall.py"]
         launch=["/usr/bin/python3","-IB","-c",
                 "import runpy,sys,os;guard=runpy.run_path('/run/wall.py')['wall'];guard(set(map(int,sys.argv[1].split(',')))) or sys.exit(126);os.execv(sys.argv[2],sys.argv[2:])",
-                ",".join(map(str,sorted(listening()))),*launch]
+                ports,*launch]
     for k,v in env.items():args+=["--setenv",k,v]
     return args+["--",*launch]
 
@@ -214,8 +236,12 @@ def browser_profile(plan):
 if __name__=="__main__":
     root=Path(os.environ["XDG_RUNTIME_DIR"])
     plan=json.loads((root/"plan.json").read_text())
+    identity=None
+    if plan.get("scope"):
+        if len(sys.argv)==1:app_network.start(root,plan["scope"])
+        identity=app_network.install(root)
     with browser_profile(plan) as launch:
-        argv=command(root,launch,os.environ["WAYLAND_DISPLAY"],os.getenv("DISPLAY",""))
+        argv=command(root,launch,os.environ["WAYLAND_DISPLAY"],os.getenv("DISPLAY",""),identity)
         pid=os.fork()
         if not pid:os.execve(argv[0],argv,{"PATH":"/usr/bin"})
         _,status=os.waitpid(pid,0)

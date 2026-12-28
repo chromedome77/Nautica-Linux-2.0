@@ -1,0 +1,62 @@
+"""Filtered connections live in a new netns. Only the outer supervisor owns its firewall."""
+from ipaddress import IPv4Network, collapse_addresses
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from host.core.safety import output
+
+HERE=Path(__file__).resolve().parents[2]
+FILTERED=("local","internet")
+DNS="169.254.77.1"
+PRIVATE=("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")
+RESERVED=("0.0.0.0/8","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","192.0.0.0/24",
+          "192.0.2.0/24","192.88.99.0/24","198.18.0.0/15","198.51.100.0/24","203.0.113.0/24","224.0.0.0/3")
+
+
+def rules(mode,linked,host):
+    def networks(values):
+        return ", ".join(map(str,collapse_addresses(IPv4Network(cidr) for cidr in values)))
+    if mode not in FILTERED:raise ValueError
+    lines=["table inet native {","chain outbound {","type filter hook output priority 0; policy drop;",
+           'oifname "lo" accept',"meta nfproto != ipv4 drop"]
+    if host:lines.append("ip daddr { "+networks(host)+" } reject")
+    if mode=="internet":
+        lines.extend([f"ip daddr {DNS} udp dport 53 accept",
+                      "ip daddr { "+networks([*RESERVED,*PRIVATE,*linked])+" } reject",
+                      "meta l4proto { tcp, udp } accept"])
+    else:
+        lines.append("ip daddr { "+networks(PRIVATE)+" } meta l4proto { tcp, udp } accept")
+    return "\n".join([*lines,"reject","}","}",""])
+
+
+def start(root,mode):
+    from host.apps.windows_service import listening
+    def routes(*args):
+        return json.loads(output(["/usr/bin/ip","-j","-4","route","show",*args],timeout=2))
+    linked=[r["dst"] for r in routes("scope","link") if r.get("dst") not in (None,"default")]
+    host=[r["dst"] for r in routes("table","local","type","local") if "dst" in r]
+    (root/"filter.nft").write_text(rules(mode,linked,host))
+    (root/"resolv").write_text("nameserver "+DNS+"\n" if mode=="internet" else "")
+    (root/"ports").write_text(",".join(map(str,sorted(listening()))))
+    # No host port forwarding or gateway-to-loopback translation. The guest
+    # gets a fresh, subordinate user namespace after we install the filter.
+    pasta=HERE/"pasta"
+    if not pasta.exists():pasta=HERE/"src/bin/pasta"
+    if not pasta.exists():pasta=Path("/usr/bin/pasta")
+    argv=[str(pasta),"--config-net","-4","-t","none","-u","none","-T","none","-U","none",
+          "--no-map-gw","--map-guest-addr","none","--no-dhcp","--no-dhcpv6","--no-ndp"]
+    if mode=="internet":argv+=["--dns-forward",DNS]
+    argv+=["--","/usr/bin/python3","-IB",str(HERE/"naut.py"),str(HERE/"host/apps/app_sandbox.napp"),
+           "filter",str(os.stat("/proc/self/ns/net").st_ino),str(os.getuid()),str(os.getgid())]
+    os.execv(argv[0],argv)
+
+
+def install(root):
+    _,verb,original,uid,gid=sys.argv
+    if verb!="filter" or os.stat("/proc/self/ns/net").st_ino==int(original) or os.getuid()!=0:
+        raise PermissionError
+    subprocess.run(["/usr/bin/nft","-f",str(root/"filter.nft")],timeout=3,check=True)
+    return int(uid),int(gid)

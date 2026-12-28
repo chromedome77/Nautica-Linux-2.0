@@ -1,5 +1,5 @@
 """Resolve launches on the host. Only explicit session grants may skip isolation."""
-from host.apps import app_sandbox, app_management, direct_gpu
+from host.apps import app_sandbox, app_management, app_permissions as access, app_activity
 from host.files import svg_guard
 from dataclasses import dataclass
 import json
@@ -105,6 +105,13 @@ class Launch:
     title: str | None = None
     browser: bool = False
     gpu: bool = False
+    folder: str = ""
+    gpu_choice: str = "auto"
+    gpu_life: str = "always"
+    network_life: str = "always"
+    folder_life: str = "always"
+    clipboard: bool = True
+    clipboard_life: str = "always"
 
 
 def browser_command(home,launcher,argv,app):
@@ -289,6 +296,8 @@ class Controller:
         self.generic = set()
         self.children = {}
         self.grants=app_sandbox.Grants()
+        self.permissions=access.Permissions()
+        self.activity=app_activity.Activity()
         self.web_request=None
         self.review=app_management.Review()
         self.files={}
@@ -372,19 +381,26 @@ class Controller:
         if len(argv)==1 and argv[0] in app_sandbox.BROWSERS:
             return dict(launcher=launcher,argv=list(argv),name=launcher,kinds=["WebBrowser"])
 
-    def policy(self,key,stamp,argv,launcher,*,web=True,gpus=None):
-        """Session grants, saved choices, then Network for browsing or Isolated for everything else."""
+    def automatic(self,key):
+        if key not in access.TRUSTED or key in self.shared:return False
+        try:available(self.home,key)
+        except OSError:return False
+        return True
+
+    def policy(self,key,stamp,argv,launcher,*,web=True,saved=None):
         app=self.access_app(key,launcher,argv)
-        mode=self.grants.mode(key,stamp)
-        if mode=="isolated":mode=spaces.chosen(app,self.home) if app else None
+        session=self.grants.mode(key,stamp)
+        mode=session if session!="isolated" else spaces.chosen(app,self.home) if app else None
         browser=browser_command(self.home,launcher,argv,app)
-        if mode in ("account",*spaces.LEVELS):
+        if mode in access.BROAD:
             return Launch(mode,argv,key,browser=bool(browser),gpu=True)
-        gpu=(direct_gpu.grants(self.home) if gpus is None else gpus).get(key)==stamp
-        if not browser:return Launch(mode or "isolated",argv,key,gpu=gpu)
-        args,title=browser
+        mode=mode or ("network" if browser and web else "isolated")
+        state=saved if saved is not None else access.snapshot(self.home)
+        gpu,mode,folder,choice,gl,nl,fl,clipboard,cl=self.permissions.resolve(key,stamp,mode,self.automatic(key),self.busy(key),state)
+        if session=="network" and nl=="always" and mode=="network":nl="session"
+        args,title=browser or (argv,None)
         storage=key+"-chromium" if title and args[0] in app_sandbox.CHROMIUM else key
-        return Launch(mode or ("network" if web else "isolated"),args,storage,title,True,gpu)
+        return Launch(mode,args,storage,title,bool(browser),gpu,folder,choice,gl,nl,fl,clipboard,cl)
 
     def mode(self,key,stamp):
         argv,_=self.spec(key,self.shared.get(key))
@@ -444,6 +460,7 @@ class Controller:
             del self.children[key]
             folder.cleanup()
             changed = True
+        self.permissions.reap(self.busy)
         return changed
 
     def spawn(self, args, env, cwd):
@@ -653,6 +670,7 @@ class Controller:
         self.files.clear()
         self.boxes.clear()
         self.grants.allowed.clear()
+        self.permissions.temporary.clear()
 
     def spec(self,key,shared=None):
         if shared:
@@ -670,7 +688,7 @@ class Controller:
     def busy(self,key):
         return key in self.children or any(owner==key for owner,_ in self.files.values())
 
-    def isolated(self,key,storage,name,argv,mode,runtime,target=None,*,gpu=False,stopped=None):
+    def isolated(self,key,storage,name,argv,mode,runtime,target=None,*,gpu=False,folder="",clipboard=True,stopped=None):
         # The outer windows all report "labwc". Only distinguish titles when two
         # different launchers need the same one. The permission prompt keeps the actual program name.
         taken={title for owner,title in self.boxes.values() if owner!=key}
@@ -680,7 +698,7 @@ class Controller:
             number+=1
             suffix=f" ({number})"
             label=name[:64-len(suffix)]+suffix
-        args,env=app_sandbox.prepare(self.home,storage,label,argv,mode,runtime,display(),target,gpu=gpu)
+        args,env=app_sandbox.prepare(self.home,storage,label,argv,mode,runtime,display(),target,gpu=gpu,folder=folder,clipboard=clipboard)
         if stopped and stopped():raise PermissionError
         child=self.spawn(args,env,runtime)
         self.boxes[child]=key,app_sandbox.window_title(label)
@@ -724,8 +742,9 @@ class Controller:
             elif mode in spaces.LEVELS:
                 child=self.spawn(*command(key,args[0],runtime,self.home,item,space=(item.launcher,str(target))),runtime)
             else:
-                child=self.isolated(key,plan.storage,name,args,mode,runtime,target,gpu=plan.gpu)
+                child=self.isolated(key,plan.storage,name,args,mode,runtime,target,gpu=plan.gpu,folder=plan.folder,clipboard=plan.clipboard)
             self.files[child]=key,folder
+            if mode not in access.BROAD:self.permissions.launched(key,stamp if isinstance(stamp,str) else stamp[0])
         except BaseException:
             folder.cleanup()
             raise
@@ -762,8 +781,9 @@ class Controller:
             else:
                 if key=="citrix":argv=(str(runtime/"Citrix Desk.app"),)
                 if key=="mpv":argv=(*argv,"--player-operation-mode=pseudo-gui")
-                child=self.isolated(key,plan.storage,name,argv,mode,runtime,gpu=plan.gpu,stopped=stopped)
+                child=self.isolated(key,plan.storage,name,argv,mode,runtime,gpu=plan.gpu,folder=plan.folder,clipboard=plan.clipboard,stopped=stopped)
             self.children[key] = child,folder
+            if not direct:self.permissions.launched(key,stamp)
             again = None if not direct or needs_box(key,shared) else (*command(key,program,runtime,self.home,shared,True,space),runtime)
             self.started[key] = time.monotonic(),again
             if direct:fill_screen(shared or PROFILES[key],env)
@@ -775,20 +795,24 @@ class Controller:
 
     def status(self, result):
         rows = [result]
-        gpus=direct_gpu.grants(self.home)
+        saved=access.snapshot(self.home)
+        rows.append("automaticGPU\t"+("1" if saved[0] and saved[0]["auto"] else "0"))
         for owner,window in dict.fromkeys(self.boxes.values()):
             rows.append("\t".join(("window",app_key(window),owner)))
         for key in (*PROFILES,*self.shared):
             argv,stamp=self.spec(key,self.shared.get(key))
-            plan=self.policy(key,stamp,argv,self.launcher(key),gpus=gpus)
+            plan=self.policy(key,stamp,argv,self.launcher(key),saved=saved)
+            rows.append("\t".join(("permission",key,plan.gpu_choice,plan.gpu_life,plan.network_life,plan.folder or "selected",plan.folder_life,str(int(plan.clipboard)),plan.clipboard_life)))
+            if self.busy(key):rows.append("busyApp\t"+key)
+            if self.automatic(key):rows.append("trustedGPU\t"+key)
             if plan.gpu:rows.append("directGPU\t"+key)
             if plan.browser:rows.append("webBrowser\t"+key)
             rows.append("\t".join(("access",key,plan.mode,stamp)))
             app=self.spaces.get(self.launcher(key))
             if key in self.shared:
                 rows.append("program\t"+key+"\t"+shared_apps.title(self.shared[key].launcher))
-            if (key in ("blender","mpv","hybrid-photos","hybrid-imagecapture","hybrid-player")
-                    or app and set(app["kinds"]) & {"Graphics","2DGraphics","3DGraphics","Video","Photography"}):
+            graphic=app or (self.spaces.get(self.shared[key].launcher) if key in self.shared else None)
+            if (key in access.TRUSTED or graphic and set(graphic["kinds"]) & {"Graphics","2DGraphics","3DGraphics","Video","Photography"}):
                 rows.append("graphics\t"+key)
             if app and spaces.usual(app,self.home)!="full":rows.append("space\t"+key)
         if self.mailer():
@@ -873,8 +897,22 @@ class Controller:
                     return self.status("bundle\t"+ticket+"\t"+path)
                 except (OSError,ValueError,KeyError,RuntimeError):
                     return self.status("bundleMissing")
-            if verb in ("access","gpu") and not stopped():
-                key,expected,mode=key.split("\t")
+            if verb=="activity" and not stopped():
+                if changed:return self.status("refresh")
+                if key not in PROFILES and key not in self.shared:raise PermissionError
+                roots=[p.pid for k,(p,_) in self.children.items() if k==key]
+                roots += [p.pid for p,(k,_) in self.files.items() if k==key]
+                return "activity\nmetrics\t"+key+"\t"+self.activity.sample(key,roots)+"\n"
+            if verb=="automaticGPU" and key in ("0","1") and not stopped():
+                access.edit(self.home,lambda data:data.update(auto=key=="1"))
+                return self.status("changed")
+            if verb in ("access","gpu","permit","revoke") and not stopped():
+                if verb=="permit":
+                    key,expected,field,mode,life=key.split("\t")
+                elif verb=="revoke":
+                    key,expected=key.split("\t")
+                    mode="isolated"
+                else:key,expected,mode=key.split("\t")
                 if key not in PROFILES:
                     self.look()
                     if key not in self.shared:raise PermissionError
@@ -882,13 +920,33 @@ class Controller:
                 launcher=self.launcher(key)
                 app=self.access_app(key,launcher,argv)
                 if current!=expected or mode in spaces.LEVELS and launcher not in self.spaces:raise PermissionError
-                if verb=="gpu":
-                    if mode not in ("0","1") or self.mode(key,current) in ("account",*spaces.LEVELS):
-                        raise PermissionError
-                    if mode=="1":available(self.home,key,self.shared.get(key))
-                    direct_gpu.change(self.home,key,current,mode=="1")
-                    audit("exception_enabled" if mode=="1" else "exception_disabled")
+                if verb=="revoke":
+                    self.web_request=None
+                    if app:spaces.choose(self.home,app,"isolated")
+                    self.grants.allowed.pop(key,None)
+                    self.permissions.revoke(self.home,key,current)
+                    self.publish()
+                    audit("exception_disabled")
+                    return self.status("revoked")
+                if verb in ("gpu","permit"):
+                    if verb=="gpu":
+                        if mode not in ("0","1"):raise PermissionError
+                        field,mode,life="gpu","on" if mode=="1" else "off","always"
+                    if self.mode(key,current) in access.BROAD:raise PermissionError
+                    if mode not in ("off","isolated","selected"):available(self.home,key,self.shared.get(key))
+                    self.permissions.change(self.home,key,current,field,mode,life,self.busy(key))
+                    if field=="network":
+                        self.web_request=None
+                        if life=="always":
+                            if app:spaces.choose(self.home,app,"isolated")
+                            self.grants.allowed.pop(key,None)
+                            self.publish()
+                    audit("exception_disabled" if mode in ("off","isolated","selected") else "exception_enabled")
                     return self.status("changed")
+                if mode not in ("isolated","network",*access.BROAD):raise PermissionError
+                self.web_request=None
+                self.permissions.clear_network(self.home,key)
+                if mode in access.BROAD:self.permissions.temporary.pop(key,None)
                 grant=mode
                 if mode in ("isolated","network") and browser_command(self.home,launcher,argv,app):
                     if not app:raise PermissionError

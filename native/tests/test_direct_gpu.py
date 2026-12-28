@@ -46,6 +46,65 @@ class GPU(unittest.TestCase):
     def plan(self):
         return json.loads((self.service.spawn.call_args.args[2]/"plan.json").read_text())
 
+    def policy(self):
+        return self.service.policy(self.key,self.stamp,self.item.argv,"studio")
+
+    def test_grant_once_and_until_last_quit(self):
+        self.change("permit","gpu\ton\tonce")
+        self.change("permit","network\tinternet\tquit")
+        self.assertTrue(self.policy().gpu)
+        self.assertTrue(self.policy().gpu)
+        self.service.launch(self.key,lambda:False)
+        self.assertEqual(self.plan()["scope"],"internet")
+        self.assertTrue(self.plan()["gpu"])
+        self.assertFalse(self.policy().gpu)
+        self.assertEqual(self.policy().mode,"internet")
+        self.change("permit","gpu\ton\tquit","denied")
+        doc=self.home/"file.png"
+        doc.touch()
+        target=dict(self.studio,id="studio")
+        with patch.object(self.service,"catalogue",return_value=target):
+            self.service.target("studio",doc)
+        self.assertEqual(self.plan()["scope"],"internet")
+        self.assertFalse(self.plan()["gpu"])
+        child=self.service.children[self.key][0]
+        child.poll=Mock(return_value=0);child.returncode=0
+        self.service.reap()
+        self.assertEqual(self.policy().mode,"internet")
+        second=next(iter(self.service.files))
+        second.poll=Mock(return_value=0)
+        self.service.reap()
+        self.assertEqual(self.policy().mode,"isolated")
+
+    def test_automatic_uses_fixed_profiles_and_revocation_keeps_storage(self):
+        self.service.handle(b"automaticGPU 1",lambda:False)
+        self.assertFalse(self.policy().gpu)
+        self.change("permit","gpu\ton\talways")
+        self.change("permit","network\tlocal\talways")
+        folder=self.home/".local/share/pacific-native/Pictures"
+        folder.mkdir(parents=True)
+        self.change("permit","folder\tPictures\talways")
+        self.open()
+        self.assertEqual((self.policy().gpu,self.policy().mode,self.policy().folder),(True,"local","Pictures"))
+        root=Path(app_sandbox.private(self.home,self.key))
+        (root/"saved").write_text("keep")
+        self.change("access","account")
+        self.assertEqual(self.policy().mode,"account")
+        reply=self.service.handle(f"revoke {self.key}\t{self.stamp}".encode(),lambda:False)
+        self.assertTrue(reply.startswith("revoked"))
+        self.open()
+        plan=self.policy()
+        self.assertEqual((plan.mode,plan.gpu,plan.folder,plan.clipboard),("isolated",False,"",False))
+        self.assertTrue((root/"saved").exists())
+        self.service.launch(self.key,lambda:False)
+        self.assertNotIn("PACIFIC_APP_CLIPBOARD",self.service.spawn.call_args.args[1])
+
+    def test_invalid_grants_and_stale_identity_are_rejected(self):
+        for value in ("network\tunknown\talways","gpu\ton\tnever","folder\t../\talways","camera\ton\tquit"):
+            self.change("permit",value,"denied")
+        self.change("permit","network\tnetwork\talways","denied","obsolete")
+        self.assertEqual(self.policy().mode,"isolated")
+
     def test_toggle_persists_exact_install_and_selected_document(self):
         self.assertIn("graphics\t"+self.key,self.service.status("refresh"))
         self.assertFalse(direct_gpu.grants(self.home))

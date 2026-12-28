@@ -1,0 +1,125 @@
+"""Saved restrictions and launch-scoped grants, keyed by Native's executable identity."""
+import fcntl
+import json
+import os
+from pathlib import Path
+
+from host.apps import direct_gpu, spaces
+from host.apps.app_network import FILTERED
+from host.core.safety import bounded_file, state_directory
+
+FOLDERS=("Pictures","Documents","Downloads","Videos","Music")
+VALUES={"clipboard":("on","off"),"gpu":("on","off","auto"),"network":("isolated","network",*FILTERED),"folder":("selected",*FOLDERS)}
+BROAD=("account",*spaces.LEVELS)
+TRUSTED=("blender","mpv","hybrid-photos","hybrid-imagecapture","hybrid-player")
+FILE=".local/state/pacific-native/app-permissions.json"
+LIMIT=512*1024
+
+
+def shared_folder(home,name):
+    if name not in FOLDERS:raise PermissionError
+    path=home/".local/share/pacific-native"/name
+    if path.resolve(strict=True)!=path or not path.is_dir():raise PermissionError
+    st=path.lstat()
+    if st.st_uid!=os.getuid():raise PermissionError
+    return (str(path),st.st_dev,st.st_ino)
+
+
+def read(home):
+    try:
+        data=json.loads(bounded_file(home/FILE,LIMIT))
+        if (type(data) is dict and type(data.get("apps")) is dict and type(data.get("auto")) is bool
+                and all(type(row) is dict for row in data["apps"].values())):
+            return data
+    except FileNotFoundError:
+        return {"auto":False,"apps":{}}
+    except (OSError,ValueError):pass
+    raise ValueError("Invalid permission store")
+
+
+def edit(home,modify):
+    fd=state_directory(home)
+    try:
+        fcntl.flock(fd,fcntl.LOCK_EX)
+        data=read(home)
+        modify(data)
+        encoded=json.dumps(data,sort_keys=True)
+        if len(encoded)>LIMIT:raise ValueError
+        spaces.save(home/FILE,encoded)
+    finally:os.close(fd)
+
+
+def snapshot(home):
+    try:return read(home),direct_gpu.grants(home)
+    except ValueError:return None,{}
+
+
+class Permissions:
+    def __init__(self):
+        self.temporary={}
+
+    def resolve(self,key,stamp,defaults,automatic,busy,saved):
+        data,enabled=saved
+        if data is None:return (False,"isolated","","off","always","always","always",False,"always")
+        row=data["apps"].get(key,{})
+        if not isinstance(row,dict):row={}
+        same=row.get("stamp")==stamp
+        # Revocations survive an update. A different binary cannot inherit a grant.
+        gpu="off" if row.get("gpu")=="off" else "on" if enabled.get(key)==stamp else "auto"
+        mode=defaults
+        if "network" in row:mode=row["network"] if same and row["network"] in VALUES["network"] else "isolated"
+        folder=row.get("folder") if same and row.get("folder") in FOLDERS else "selected"
+        values=dict(gpu=gpu,network=mode,folder=folder,clipboard="off" if row.get("clipboard")=="off" else "on")
+        life=dict.fromkeys(values,"always")
+        for field,(identity,value,duration,active) in self.temporary.get(key,{}).items():
+            if identity==stamp and (not active or busy):
+                values[field],life[field]=value,duration
+        gpu=values["gpu"]
+        on=gpu=="on" or gpu=="auto" and automatic and data["auto"]
+        return (on,values["network"],"" if values["folder"]=="selected" else values["folder"],gpu,
+                life["gpu"],life["network"],life["folder"],values["clipboard"]=="on",life["clipboard"])
+
+    def change(self,home,key,stamp,field,value,duration,busy):
+        if field not in VALUES or value not in VALUES[field] or duration not in ("once","quit","always"):
+            raise PermissionError
+        if field=="folder" and value!="selected":shared_folder(home,value)
+        if duration!="always":
+            if busy or value in ("off","auto","isolated","selected"):raise PermissionError
+            self.temporary.setdefault(key,{})[field]=(stamp,value,duration,False)
+            return
+        def modify(data):
+            row=data["apps"].get(key,{})
+            if row.get("stamp")!=stamp:
+                row={**{k:"off" for k in ("gpu","clipboard") if row.get(k)=="off"},
+                     **({"network":"isolated"} if "network" in row else {}),"stamp":stamp}
+            if value in ("auto","selected","on"):row.pop(field,None)
+            else:row[field]=value
+            data["apps"][key]=row
+        if field=="gpu":direct_gpu.change(home,key,stamp,value=="on")
+        edit(home,modify)
+        self.temporary.get(key,{}).pop(field,None)
+
+    def clear_network(self,home,key):
+        if key in read(home)["apps"]:
+            edit(home,lambda data:data["apps"].get(key,{}).pop("network",None))
+        self.temporary.get(key,{}).pop("network",None)
+
+    def revoke(self,home,key,stamp):
+        row={"stamp":stamp,"gpu":"off","network":"isolated","clipboard":"off"}
+        edit(home,lambda data:data["apps"].update({key:row}))
+        direct_gpu.change(home,key,stamp,False)
+        self.temporary.pop(key,None)
+
+    def launched(self,key,stamp):
+        fields=self.temporary.get(key,{})
+        for field,(identity,value,duration,active) in list(fields.items()):
+            if identity!=stamp:continue
+            if duration=="once":del fields[field]
+            else:fields[field]=(identity,value,duration,True)
+
+    def reap(self,busy):
+        for key,fields in list(self.temporary.items()):
+            if not busy(key):
+                for field,entry in list(fields.items()):
+                    if entry[3]:del fields[field]
+            if not fields:del self.temporary[key]
