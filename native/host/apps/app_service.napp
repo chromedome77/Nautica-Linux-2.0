@@ -1,5 +1,5 @@
 """Resolve launches on the host. Only explicit session grants may skip isolation."""
-from host.apps import app_sandbox, app_management
+from host.apps import app_sandbox, app_management, direct_gpu
 from host.files import svg_guard
 from dataclasses import dataclass
 import json
@@ -104,6 +104,7 @@ class Launch:
     storage: str
     title: str | None = None
     browser: bool = False
+    gpu: bool = False
 
 
 def browser_command(home,launcher,argv,app):
@@ -115,7 +116,7 @@ def browser_command(home,launcher,argv,app):
     if len(argv)!=1:return None
     program=argv[0]
     if launcher==shared_apps.NAMED["browser"] and (program in app_sandbox.PACIFIC_BROWSER or program==str(home/".local/bin/pacific-browser")):
-        # Release 6.1 discards software frames. The isolated guest has no GPU.
+        # Release 6.1 discards software frames. Use the same browser for GPU and software launches.
         installed=PROFILES["browser"].program
         if not os.access(installed,os.X_OK) or Path("/var/lib/pacman/local/pacific-browser-3.0-6.1").is_dir():
             return (trusted("/usr/bin/chromium"),),"Chromium"
@@ -371,16 +372,19 @@ class Controller:
         if len(argv)==1 and argv[0] in app_sandbox.BROWSERS:
             return dict(launcher=launcher,argv=list(argv),name=launcher,kinds=["WebBrowser"])
 
-    def policy(self,key,stamp,argv,launcher,*,web=True):
+    def policy(self,key,stamp,argv,launcher,*,web=True,gpus=None):
         """Session grants, saved choices, then Network for browsing or Isolated for everything else."""
         app=self.access_app(key,launcher,argv)
         mode=self.grants.mode(key,stamp)
         if mode=="isolated":mode=spaces.chosen(app,self.home) if app else None
         browser=browser_command(self.home,launcher,argv,app)
-        if not browser or mode in ("account",*spaces.LEVELS):return Launch(mode or "isolated",argv,key,browser=bool(browser))
+        if mode in ("account",*spaces.LEVELS):
+            return Launch(mode,argv,key,browser=bool(browser),gpu=True)
+        gpu=(direct_gpu.grants(self.home) if gpus is None else gpus).get(key)==stamp
+        if not browser:return Launch(mode or "isolated",argv,key,gpu=gpu)
         args,title=browser
         storage=key+"-chromium" if title and args[0] in app_sandbox.CHROMIUM else key
-        return Launch(mode or ("network" if web else "isolated"),args,storage,title,True)
+        return Launch(mode or ("network" if web else "isolated"),args,storage,title,True,gpu)
 
     def mode(self,key,stamp):
         argv,_=self.spec(key,self.shared.get(key))
@@ -666,7 +670,7 @@ class Controller:
     def busy(self,key):
         return key in self.children or any(owner==key for owner,_ in self.files.values())
 
-    def isolated(self,key,storage,name,argv,mode,runtime,target=None,*,stopped=None):
+    def isolated(self,key,storage,name,argv,mode,runtime,target=None,*,gpu=False,stopped=None):
         # The outer windows all report "labwc". Only distinguish titles when two
         # different launchers need the same one. The permission prompt keeps the actual program name.
         taken={title for owner,title in self.boxes.values() if owner!=key}
@@ -676,7 +680,7 @@ class Controller:
             number+=1
             suffix=f" ({number})"
             label=name[:64-len(suffix)]+suffix
-        args,env=app_sandbox.prepare(self.home,storage,label,argv,mode,runtime,display(),target)
+        args,env=app_sandbox.prepare(self.home,storage,label,argv,mode,runtime,display(),target,gpu=gpu)
         if stopped and stopped():raise PermissionError
         child=self.spawn(args,env,runtime)
         self.boxes[child]=key,app_sandbox.window_title(label)
@@ -720,7 +724,7 @@ class Controller:
             elif mode in spaces.LEVELS:
                 child=self.spawn(*command(key,args[0],runtime,self.home,item,space=(item.launcher,str(target))),runtime)
             else:
-                child=self.isolated(key,plan.storage,name,args,mode,runtime,target)
+                child=self.isolated(key,plan.storage,name,args,mode,runtime,target,gpu=plan.gpu)
             self.files[child]=key,folder
         except BaseException:
             folder.cleanup()
@@ -758,7 +762,7 @@ class Controller:
             else:
                 if key=="citrix":argv=(str(runtime/"Citrix Desk.app"),)
                 if key=="mpv":argv=(*argv,"--player-operation-mode=pseudo-gui")
-                child=self.isolated(key,plan.storage,name,argv,mode,runtime,stopped=stopped)
+                child=self.isolated(key,plan.storage,name,argv,mode,runtime,gpu=plan.gpu,stopped=stopped)
             self.children[key] = child,folder
             again = None if not direct or needs_box(key,shared) else (*command(key,program,runtime,self.home,shared,True,space),runtime)
             self.started[key] = time.monotonic(),again
@@ -771,14 +775,21 @@ class Controller:
 
     def status(self, result):
         rows = [result]
+        gpus=direct_gpu.grants(self.home)
         for owner,window in dict.fromkeys(self.boxes.values()):
             rows.append("\t".join(("window",app_key(window),owner)))
         for key in (*PROFILES,*self.shared):
             argv,stamp=self.spec(key,self.shared.get(key))
-            plan=self.policy(key,stamp,argv,self.launcher(key))
+            plan=self.policy(key,stamp,argv,self.launcher(key),gpus=gpus)
+            if plan.gpu:rows.append("directGPU\t"+key)
             if plan.browser:rows.append("webBrowser\t"+key)
             rows.append("\t".join(("access",key,plan.mode,stamp)))
             app=self.spaces.get(self.launcher(key))
+            if key in self.shared:
+                rows.append("program\t"+key+"\t"+shared_apps.title(self.shared[key].launcher))
+            if (key in ("blender","mpv","hybrid-photos","hybrid-imagecapture","hybrid-player")
+                    or app and set(app["kinds"]) & {"Graphics","2DGraphics","3DGraphics","Video","Photography"}):
+                rows.append("graphics\t"+key)
             if app and spaces.usual(app,self.home)!="full":rows.append("space\t"+key)
         if self.mailer():
             rows.append("mailer\tyes")
@@ -862,7 +873,7 @@ class Controller:
                     return self.status("bundle\t"+ticket+"\t"+path)
                 except (OSError,ValueError,KeyError,RuntimeError):
                     return self.status("bundleMissing")
-            if verb=="access" and not stopped():
+            if verb in ("access","gpu") and not stopped():
                 key,expected,mode=key.split("\t")
                 if key not in PROFILES:
                     self.look()
@@ -871,6 +882,13 @@ class Controller:
                 launcher=self.launcher(key)
                 app=self.access_app(key,launcher,argv)
                 if current!=expected or mode in spaces.LEVELS and launcher not in self.spaces:raise PermissionError
+                if verb=="gpu":
+                    if mode not in ("0","1") or self.mode(key,current) in ("account",*spaces.LEVELS):
+                        raise PermissionError
+                    if mode=="1":available(self.home,key,self.shared.get(key))
+                    direct_gpu.change(self.home,key,current,mode=="1")
+                    audit("exception_enabled" if mode=="1" else "exception_disabled")
+                    return self.status("changed")
                 grant=mode
                 if mode in ("isolated","network") and browser_command(self.home,launcher,argv,app):
                     if not app:raise PermissionError

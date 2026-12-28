@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import pwd
 import re
 import secrets
 import select
@@ -157,7 +158,13 @@ def save(path, text):
 
 # ------------------------------------------------------------------ the list, and launchers for other programs
 
-def rooms():
+def rooms(home=None):
+    if os.getenv("PACIFIC_TEST")=="1":
+        return Path(os.environ["XDG_RUNTIME_DIR"])/"pacific-spaces"
+    # A simulated controller can have its own home without running Pilot.
+    home = home or Path.home()
+    if home != Path(pwd.getpwuid(os.getuid()).pw_dir):
+        return home/".cache/pacific-spaces"
     return Path(f"/run/user/{os.getuid()}/pacific-spaces")
 
 
@@ -216,7 +223,7 @@ def scan(home):
 def publish(apps, env, home, account=()):
     """Writes down the apps for “open”. The file service gets launchers that come through here. So a link that an app opens starts no browser
     with all rights, except for those in “account”, which the person trusts."""
-    folder, found = private(rooms()), choices(home)
+    folder, found = private(rooms(home)), choices(home)
     apps = [{**a, "level": "full" if a["launcher"] in account else chosen(a, home, found) or usual(a, home)} for a in apps]
     save(folder/"apps.json", json.dumps({"env": env, "apps": {a["launcher"]: a for a in apps}}))
     place, wanted = private(folder/"launchers")/"applications", set()
@@ -671,7 +678,7 @@ def start(app, env, home, extra=()):
     argv = words(app, [shown(app, here, home, w, ask) for w in extra])
     if len(json.dumps(argv).encode()) > WORDS:
         raise Closed("There are too many files at once.")
-    place = private(private(rooms())/slug(app["launcher"]))
+    place = private(private(rooms(home))/slug(app["launcher"]))
     if hand_over(place, argv):
         return 0
     with open(place/"lock", "a") as lock:

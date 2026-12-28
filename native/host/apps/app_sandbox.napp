@@ -5,6 +5,7 @@ import fcntl,hashlib,json,os,re,shlex,stat,sys
 from xml.etree import ElementTree as ET
 HERE=Path(__file__).resolve().parents[2]
 from host.core.safety import state_directory
+from host.apps import direct_gpu
 
 PACIFIC_BROWSER=("/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser")
 CHROMIUM=("/usr/bin/chromium","/usr/lib/chromium/chromium")
@@ -91,10 +92,10 @@ def window_title(name):
     # labwc expands %o to the output name. Keep its title identical to the Dock lookup key.
     return "Nautica · "+name[:64].replace("%o","% o")
 
-def prepare(home,key,name,argv,mode,runtime,display,target=None):
+def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False):
     if mode not in ("isolated","network"):raise PermissionError
     args,bundle=application(home,argv,runtime)
-    plan=dict(args=args,bundle=bundle,network=mode=="network")
+    plan=dict(args=args,bundle=bundle,network=mode=="network",gpu=gpu)
     root=Path(runtime)
     if target is not None:
         if isinstance(target,Path):
@@ -114,7 +115,8 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None):
     (root/"plan.json").write_text(json.dumps(plan))
     env=dict(PATH="/usr/bin",LANG="C.UTF-8",HOME=str(root),XDG_RUNTIME_DIR=str(root),
              XDG_DATA_DIRS=str(HERE/"share")+":/usr/share",WAYLAND_DISPLAY=display,WLR_BACKENDS="wayland",
-             WLR_WL_OUTPUTS="1",PACIFIC_APP_CLIPBOARD="1",WLR_RENDERER="pixman",WLR_NO_HARDWARE_CURSORS="1")
+             WLR_WL_OUTPUTS="1",PACIFIC_APP_CLIPBOARD="1",WLR_NO_HARDWARE_CURSORS="1")
+    if not gpu:env["WLR_RENDERER"]="pixman"
     # Windows uses the same base theme but places each program independently.
     config=ET.parse(HERE/"labwc-windows/rc.xml")
     rule=ET.SubElement(config.find("windowRules"),"windowRule",identifier="*",matchOnce="true",type="normal")
@@ -130,7 +132,7 @@ def command(root,plan,wayland,x11):
     given=Path(wayland)
     if given.is_absolute() or given.name!=wayland or not (root/given).is_socket():raise PermissionError
     # These installed Chromium and Electron applications sandbox their renderers in nested user namespaces.
-    # Our outer namespaces and grants still apply. Neither guest has a GPU device.
+    # Our outer namespaces and grants still apply.
     program,*rest=plan["args"]
     chromium=program in CHROMIUM
     pacific=program in PACIFIC_BROWSER
@@ -146,11 +148,16 @@ def command(root,plan,wayland,x11):
           "--ro-bind",str(root/given),"/run/app/wayland-0",*storage,"/home/app","--chdir","/home/app",
           "--ro-bind",str(HERE/"guest.conf"),"/run/bus.conf","--hostname","isolated"]
     env=dict(HOME="/home/app",USER="app",LOGNAME="app",PATH="/usr/bin",LANG="C.UTF-8",XDG_RUNTIME_DIR="/run/app",
-             WAYLAND_DISPLAY="wayland-0",XDG_SESSION_TYPE="wayland",LIBGL_ALWAYS_SOFTWARE="1",MOZ_ENABLE_WAYLAND="1",
+             WAYLAND_DISPLAY="wayland-0",XDG_SESSION_TYPE="wayland",MOZ_ENABLE_WAYLAND="1",
              GTK_USE_PORTAL="0",PACIFIC_FRAMED="1",NO_AT_BRIDGE="1",QT_QPA_PLATFORM="wayland;xcb")
-    if chromium or claude:rest.insert(0,"--disable-gpu")
+    if plan.get("gpu"):
+        args+=direct_gpu.mounts()
+    else:
+        env["LIBGL_ALWAYS_SOFTWARE"]="1"
+        if chromium or claude or code:rest.insert(0,"--disable-gpu")
+        if pacific:env["PACIFICWEB_SWITCHES"]="disable-gpu"
     # The Code launcher normally exits once it has handed off to Electron.
-    if code:rest[:0]=["--wait","--disable-gpu","--ozone-platform=wayland"]
+    if code:rest[:0]=["--wait","--ozone-platform=wayland"]
     if program=="/usr/bin/blender":
         # The Arch build links these runtimes even for software rendering. Expose just
         # the system libraries ld.so looks up, without user data, GPU nodes or a toolkit tree.
@@ -161,7 +168,6 @@ def command(root,plan,wayland,x11):
                     real=lib.resolve()
                     if real.is_relative_to("/opt/"+folder.split("/")[0]) and real.is_file() and real.stat().st_uid==0 and not real.stat().st_mode&0o022:
                         args+=["--ro-bind",str(real),str(lib)]
-    if pacific:env["PACIFICWEB_SWITCHES"]="disable-gpu"
     if plan["bundle"]:args+=["--ro-bind",plan["bundle"],"/application"]
     if "selection" in plan:
         name,dev,ino=plan["selection"]

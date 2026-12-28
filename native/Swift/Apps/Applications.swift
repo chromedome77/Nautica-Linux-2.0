@@ -18,24 +18,26 @@ func requestBundle(_ id:String,_ stamp:String,_ take:@escaping (String)->Void) {
     if applicationBusy {bundleReply=take}
 }
 private var webBrowsers=Set<String>()
+private var programNames=[String:String]()
+private var directGPU=Set<String>(),graphicsApps=Set<String>()
 private var spaced=Set<String>()        // apps that can have a space of their own, see spaces.napp
 private func accessTitle(_ mode:String)->String {
     ["network":"Network","closed":"Downloads","files":"My Files","account":"Account"][mode] ?? "Isolated"
 }
+private func changeAccess(_ item:App,_ mode:String){
+    guard let state=permissions[item.id],!applicationBusy,mode != state.mode else {return}
+    func apply(){applicationRequest("access",item.id+"\t"+state.stamp+"\t"+mode)}
+    if mode=="isolated" {apply();return}
+    let space=mode=="closed" || mode=="files"
+    let text=space ? "Use the app’s real profile, the network, sound, the graphics card and "+(mode=="closed" ? "your Downloads folder":"your personal folders")+". Your other files and the passwords of other apps stay out of reach.":mode=="network" ? "Keep private files separate and allow network access including the local network. Previously opened files may have been copied by the app.":"Trust this app with your Linux account, files, network, services and programs. Only allow apps and updates you trust."
+    let saved=space || (mode=="network" && webBrowsers.contains(item.id))
+    ask("Change access for "+item.name+"?",text+(saved ? " Applies to new launches, also after logout.":" Applies to new launches until logout.")+" Quit running copies first.",icon:"settings",[mode=="account" ? "Trust App":"Allow "+accessTitle(mode),"Cancel"],destroys:true){i,_ in if i==0 {apply()}}
+}
 private func manageAccess(_ item:App,_ r:Box){
     guard let state=permissions[item.id] else {return}
-    func change(_ mode:String){
-        if mode==state.mode {return}
-        func apply(){applicationRequest("access",item.id+"\t"+state.stamp+"\t"+mode)}
-        if mode=="isolated" {apply();return}
-        let space=mode=="closed" || mode=="files"
-        let text=space ? "Use the app’s real profile, the network, sound, the graphics card and "+(mode=="closed" ? "your Downloads folder":"your personal folders")+". Your other files and the passwords of other apps stay out of reach.":mode=="network" ? "Keep private files separate and allow network access including the local network. Previously opened files may have been copied by the app.":"Trust this app with your Linux account, files, network, services and programs. Only allow apps and updates you trust."
-        let saved=space || (mode=="network" && webBrowsers.contains(item.id))
-        ask("Change access for "+item.name+"?",text+(saved ? " Applies to new launches, also after logout.":" Applies to new launches until logout.")+" Quit running copies first.",icon:"settings",[mode=="account" ? "Trust App":"Allow "+accessTitle(mode),"Cancel"],destroys:true){i,_ in if i==0 {apply()}}
-    }
     let choices=["isolated","network"]+(spaced.contains(item.id) ? ["closed","files"]:[])+["account"]
     smallButton(r,accessTitle(state.mode)+"  ↓",enabled:!applicationBusy){
-        titlePopup(r,choices.map{key in MenuItem(accessTitle(key),checked:state.mode==key){change(key)}})
+        titlePopup(r,choices.map{key in MenuItem(accessTitle(key),checked:state.mode==key){changeAccess(item,key)}})
     }
 }
 private var requestTime=0.0
@@ -170,6 +172,10 @@ func receiveApplications() {
         }
         take?(text);return
     }
+    programNames.removeAll()
+    for row in data where row.count==3 && row[0]=="program" {programNames[row[1]]=row[2]}
+    directGPU=Set(data.filter{$0.count==2 && $0[0]=="directGPU"}.map{$0[1]})
+    graphicsApps=Set(data.filter{$0.count==2 && $0[0]=="graphics"}.map{$0[1]})
     webBrowsers=Set(data.filter{$0.count==2 && $0[0]=="webBrowser"}.map{$0[1]})
     spaced=Set(data.filter{$0.count==2 && $0[0]=="space"}.map{$0[1]})
     apps.removeAll{isException($0.id)}
@@ -209,7 +215,7 @@ func receiveApplications() {
             if answer==0 {openException(app("blender"))}
         }
     case "localLauncher":complain("This shortcut links to a program in your home folder. Review its source before choosing Account access in Applications.")
-    case "isolation":complain("The isolated app couldn’t open. Review access in Settings → General → Applications. No automatic increase in access.")
+    case "isolation":complain("The app couldn’t open. Review access in Settings → General → Applications. No automatic increase in access.")
     case "denied":complain("This app couldn’t be opened. It may have been removed.")
     case "linked":
         if let row=data.first,row.count==2 {
@@ -239,6 +245,68 @@ func receiveApplications() {
     default:break
     }
 }
+private func changeGPU(_ item:App,_ on:Bool){
+    guard let state=permissions[item.id],!applicationBusy else {return}
+    func apply(){applicationRequest("gpu",item.id+"\t"+state.stamp+"\t"+(on ? "1":"0"))}
+    if !on {apply();return}
+    ask("Allow direct GPU access for "+item.name+"?","The app can use the graphics driver for rendering and computing. File and network access stay the same. Reopen the app to apply this choice. Review it after app updates.",icon:item.icon,["Allow GPU","Cancel"],cautious:true){i,_ in if i==0 {apply()}}
+}
+
+func appAccessPane(_ b:Box) {
+    let text=focusField=="accessFilter" ? query.lowercased():""
+    let items=profiles.filter { profile in
+        let item=profile.app
+        return profile.state=="yes" && (text.isEmpty || item.name.lowercased().contains(text) ||
+            programNames[item.id]?.lowercased().contains(text)==true)
+    }
+    let groups=[("Graphics & Video",true),("Other Apps",false)].map {name,graphics in
+        (name,items.filter{graphicsApps.contains($0.app.id)==graphics}.sorted{$0.app.name.lowercased()<$1.app.name.lowercased()})
+    }.filter{!$0.1.isEmpty}
+    let gx=b.right-146,nx=b.right-51
+    searchBox(b.child(0,0,b.w,30),"accessFilter","Search apps")
+    gpu.text("Apps",b.x+12,b.y+54,13,ink,face:.semibold)
+    gpu.text("Direct GPU",gx,b.y+54,13,ink,center:true,face:.semibold)
+    gpu.text("Network",nx,b.y+54,13,ink,center:true,face:.semibold)
+    let body=b.child(0,72,b.w,b.h-122)
+    let pitch=51,height=groups.reduce(0){$0+37+$1.1.count*pitch}
+    settingsScroll(body,height){area in
+        var y=0
+        for (title,list) in groups {
+            gpu.text(title,area.x+4,area.y+y+13,12,muted,face:.medium)
+            let group=SettingsGroup(area,list.count,pitch:pitch,offset:y+28)
+            group.draw()
+            for (i,profile) in list.enumerated(){
+                let r=group.row(i),item=profile.app
+                guard r.bottom>body.y,r.y<body.bottom,let state=permissions[item.id] else {continue}
+                let broad=["account","closed","files"].contains(state.mode)
+                let size=gx-r.x-104
+                gpu.icon(item.icon,r.x+28,r.cy,30)
+                gpu.text(gpu.fitted(item.name,size,14,face:.medium),r.x+54,r.cy-8,14,ink,face:.medium)
+                let program=programNames[item.id] ?? (profile.toolkit=="Linux" ? "Linux app":profile.toolkit+" app")
+                let detail=webBrowsers.contains(item.id) ? "Browser":state.mode=="network" ? "Network until logout":"Private storage"
+                let summary=broad ? accessTitle(state.mode)+" · Both included":program+" · "+detail
+                gpu.text(gpu.fitted(summary,size,12),r.x+54,r.cy+10,12,muted)
+                if broad {
+                    manageAccess(item,r.child(r.w-190,13,174,25))
+                    continue
+                }
+                func toggle(_ x:Int,_ label:String,_ active:Bool,_ change:@escaping ()->Void){
+                    let box=Box(x-29,r.cy-18,58,36)
+                    let control=(ControlID(ControlScope(drawing,pane),label+"."+item.id),label+" for "+item.name)
+                    option(box,"",active,control:control){if !applicationBusy {change()}}
+                }
+                let enabled=directGPU.contains(item.id)
+                toggle(gx,"Direct GPU",enabled){changeGPU(item,!enabled)}
+                toggle(nx,"Network",state.mode=="network"){changeAccess(item,state.mode=="network" ? "isolated":"network")}
+            }
+            y+=group.box.h+37
+        }
+        if groups.isEmpty {gpu.text(profiles.isEmpty ? "Looking for apps…":"No matching apps",body.cx,body.cy,13,muted,center:true)}
+    }
+    gpu.text("Quit and reopen an app to apply changes.",b.x+4,b.bottom-29,12,ink,limit:b.w-8)
+    gpu.text("GPU and browser choices are saved. Other network grants end at logout.",b.x+4,b.bottom-11,11,muted,limit:b.w-8)
+}
+
 func exceptionSections()->[PrefSection] {
     if profiles.isEmpty {
         return [("Linux Apps",[prefAction("Looking for apps…","Retry"){applicationRequest("list")}])]

@@ -6,7 +6,7 @@
         for row in rows where row.count>=3 {
             precondition(search.matches(row[1]).first?.row==row,row[1])
         }
-        for (term,id) in [("pacman","update"),("paused updates","update"),("uninstall","apps"),("WiFi","wifi"),(" WI-FI password ","wifi"),("Date and Time","datetime"),
+        for (term,id) in [("direct GPU","appaccess"),("network access","appaccess"),("OptiX","appaccess"),("pacman","update"),("paused updates","update"),("uninstall","apps"),("WiFi","wifi"),(" WI-FI password ","wifi"),("Date and Time","datetime"),
                           ("dark MODE","appearance"),("neutral frame","appearance"),("stroke","appearance"),("acrylic transparency","appearance"),("gradient logo","logo"),("size dock","dock"),("default browser","defaults"),
                           ("solid colors","wallpaper"),("background","wallpaper"),("system report","about"),("nextdns","vpn"),("control d","vpn"),("gmail","email"),("logo","logo"),("firewall","firewall")] {
             precondition(search.matches(term).first?.row[0]==id,term)
@@ -22,7 +22,7 @@
         for term in ["print screen","screen capture","remember last selection","screenshot timer","screenshots clipboard"] {
             precondition(search.matches(term).first?.row[0]=="screenshots",term)
         }
-        for (id,root) in [("games","general"),("windows","general"),("defaults","general"),("shortcuts","keyboard"),("email","users"),("logo","menubar"),("docktheme","dock")] {
+        for (id,root) in [("appaccess","general"),("games","general"),("windows","general"),("defaults","general"),("shortcuts","keyboard"),("email","users"),("logo","menubar"),("docktheme","dock")] {
             precondition(!sidebar.contains(id) && SettingsNavigation.root(id)==root && sidebar.contains(root))
         }
         let mic=search.matches("microphone")

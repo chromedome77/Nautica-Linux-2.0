@@ -46,7 +46,7 @@ private func extraSections()->[PrefSection] {
     case "privacy":
         return [("Privacy",[prefSwitch("Show recent files in Finder and Spotlight",!on("hideRecents"),default:true){toggle("hideRecents")},
                             paneLink("apps",exceptionSummary)]),
-                ("Network Security",[paneLink("firewall"),paneLink("traffic")])]+audioPrivacy()+hostSections()
+                ("Network Security",[paneLink("appaccess"),paneLink("firewall"),paneLink("traffic")])]+audioPrivacy()+hostSections()
     case "email":return mailPane()
     case "users":return usersPane()+[("Internet Accounts",[paneLink("email","Gmail")])]
     case "shortcuts":return keyboardShortcuts()
@@ -72,7 +72,7 @@ private func extraSections()->[PrefSection] {
     case "defaults":return defaultAppSections()
     case "apps":
         if reviewingPackage {return packageSections()}
-        let tools=[paneLink("defaults")]+SettingsNavigation.compatibility.map{paneLink($0)}
+        let tools=[paneLink("appaccess"),paneLink("defaults")]+SettingsNavigation.compatibility.map{paneLink($0)}
         return [("",tools),("",[prefAction("Applications folder","Show in Finder"){navigate("Applications")},
                                 readout("Package repositories","Pacman"){inspectPackage("repositories")}])]+exceptionSections()
     case "extensions":

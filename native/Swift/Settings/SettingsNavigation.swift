@@ -8,7 +8,7 @@ enum SettingsNavigation {
 
     static func parent(_ key:String)->String {
         if general.contains(where:{$0.contains(key)}) {return "general"}
-        if compatibility.contains(key) {return "apps"}
+        if key=="appaccess" || compatibility.contains(key) {return "apps"}
         switch key {
         case "docktheme":return "dock"
         case "logo":return "menubar"

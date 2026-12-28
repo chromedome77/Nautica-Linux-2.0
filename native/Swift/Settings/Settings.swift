@@ -39,7 +39,7 @@ func settingsPage(_ name:String) {
     if pane != name {resetReview();paneHistory.append(pane);if paneHistory.count>64 {paneHistory.removeFirst()};paneForward=[]}
     if name=="wallpaper" {forgetDesktop("settings")}
     pane=name; openPage("settings")
-    if ["panes","traffic"].contains(focusField) {clearInput()}
+    if ["panes","traffic","accessFilter"].contains(focusField) {clearInput()}
 }
 func gallery(_ b:Box) {
     let desktop=parkedDesktop("settings") ?? activeDesktop,current=desktopPapers[desktop]
@@ -153,6 +153,7 @@ func preferences(_ b:Box) {
     if pane=="storage" {storagePane(right);return}
     if pane=="displays" {displayPane(right);return}
     if pane=="wallpaper" {gallery(right);return}
+    if pane=="appaccess" {appAccessPane(right);return}
     if pane=="traffic" {trafficPanel(right);return}
     if pane=="firewall" {firewallPane(right);return}
     if ["network","wifi","vpn","bluetooth"].contains(pane) {networkPane(right);return}

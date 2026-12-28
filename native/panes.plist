@@ -271,6 +271,14 @@
 		</dict>
 		<dict>
 			<key>Identifier</key>
+			<string>appaccess</string>
+			<key>Title</key>
+			<string>Direct GPU &amp; Network</string>
+			<key>Color</key>
+			<string>397edb</string>
+		</dict>
+		<dict>
+			<key>Identifier</key>
 			<string>apps</string>
 			<key>Title</key>
 			<string>Applications</string>

@@ -372,6 +372,6 @@ panes=(ROOT/"panes.plist").read_bytes()
 for page in (p for group in plistlib.loads(panes) for p in group):
     key="pref-"+page["Identifier"]
     if key=="pref-vpn" or key not in kit.items:
-        kit.copy(key,{"pref-shortcuts":"pref-keyboard","pref-vpn":"pk-lock","pref-traffic":"pref-network","pref-docktheme":"pref-dock","pref-sharing":"pk-shared"}.get(key,"pk-controls"))
+        kit.copy(key,{"pref-appaccess":"pref-displays","pref-shortcuts":"pref-keyboard","pref-vpn":"pk-lock","pref-traffic":"pref-network","pref-docktheme":"pref-dock","pref-sharing":"pk-shared"}.get(key,"pk-controls"))
 (OUT/"panes.plist").write_bytes(panes)
 kit.export()
