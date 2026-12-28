@@ -74,6 +74,25 @@ class Links(unittest.TestCase):
         with self.assertRaises(ValueError):self.controller.link(script.as_uri())
         self.spawn.assert_not_called()
 
+    def test_chat_pictures_follow_finder_permissions(self):
+        sharing=variants_service.Controller(self.home,there=True)
+        self.controller.other=sharing
+        sharing.mode="read"
+        image=self.home/"Pictures"/"Trip One"/"Startup.png"
+        image.parent.mkdir(parents=True)
+        image.write_bytes(b"fixture")
+        for target in ("~/Pictures/Trip One/Startup.png",image.as_uri()):
+            self.assertEqual(self.controller.link(target),"linked\tother:Pacific-Hybrid/Pictures/Trip One/Startup.png")
+        self.spawn.assert_not_called()
+        with patch.object(self.controller,"open_outside") as outside:
+            sharing.mode="off"
+            self.controller.link(image.as_uri())
+            outside.assert_called_once_with(image,document=True)
+            image.unlink()
+            with self.assertRaises((OSError,ValueError,variants_service.Problem)):
+                self.controller.link(image.as_uri())
+            self.assertEqual(outside.call_count,1)
+
     def test_denials(self):
         (self.desktop/"hidden.png").symlink_to(self.file)
         (self.file.parent/"alias.png").symlink_to(self.file)

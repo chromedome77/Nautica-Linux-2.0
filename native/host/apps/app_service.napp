@@ -565,7 +565,8 @@ class Controller:
             raise ValueError
         # Send documents from shared folders through the same Swift viewers as Finder.
         if (self.other and self.other.there and self.other.mode!="off" and Path(relative).parts[0] in variants_service.NAMES
-                and path.suffix.lower() in (".md",".markdown",".txt")+variants_service.PREVIEW_TEXT and info.st_size<=variants_service.TEXT):
+                and ((path.suffix.lower() in (".md",".markdown",".txt")+variants_service.PREVIEW_TEXT and info.st_size<=variants_service.TEXT)
+                     or (path.suffix.lower() in variants_service.PICTURES and info.st_size<=variants_service.PICTURE))):
             return "linked\tother:Pacific-Hybrid/"+relative
         if path.suffix.lower() not in (
                 ".png",".jpg",".jpeg",".webp",".gif",".pdf",".md",".markdown",".txt",".json",".csv",".htm",".html"):

@@ -1510,6 +1510,13 @@ let webLink="https://example.invalid/Wiki_(term)?n=1&lang=en"
 for label in [webLink,"URL="+webLink,"("+webLink+").","[URL]("+webLink+")"] {
     precondition(TerminalLink.visible(Array(label),at:14)==webLink)
 }
+precondition(TerminalLink.visible(Array("Startup (Pictures/Shoal/01-startup.png)"),at:13)=="~/Pictures/Shoal/01-startup.png")
+precondition(TerminalLink.visible(Array("Look (Pictures/Trip One/1.png)."),at:20)=="~/Pictures/Trip One/1.png")
+precondition(TerminalLink.visible(Array(".local/share/pacific-native/Desktop/tour.png"),at:4)=="~/.local/share/pacific-native/Desktop/tour.png")
+precondition(TerminalLink.visible(Array("[Photo](Pictures/New.png)"),at:2)=="~/Pictures/New.png")
+precondition(TerminalLink.visible(Array("Pictures/../file.png"),at:3)==nil)
+precondition(TerminalLink.visible(Array("src/file.png"),at:3)==nil)
+precondition(TerminalLink.target("Pictures/New.png")==nil)
 precondition(TerminalLink.target("file:///home/test/a%20b.png") != nil)
 precondition(TerminalLink.target("file:///home/test/x\nquit")==nil)
 precondition(TerminalLink.target("terminal:rm")==nil && TerminalLink.target("open foo")==nil)

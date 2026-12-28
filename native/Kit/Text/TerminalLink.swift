@@ -19,12 +19,20 @@ public enum TerminalLink {
             }
             return line.count
         }
+        // Codex prints paths relative to its working directory. Only infer a home
+        // anchor for the user folders the host already knows how to validate.
+        func displayed(_ value:String)->String? {
+            if let link=target(value) {return link}
+            let roots=["Pictures/","Documents/","Downloads/","Desktop/","Projects/",".local/share/pacific-native/"]
+            guard roots.contains(where:{value.hasPrefix($0)}),!value.split(separator:"/").contains("..") else {return nil}
+            return target("~/"+value)
+        }
         if let start=line[...index].lastIndex(of:"["),let end=line[start...].firstIndex(of:"]"),
            end+2<line.count, line[end+1]=="(",case let close=endOfLink(end+2),close<line.count,index<=close,
            end+2<close {
             let value=line[(end+2)..<close]
             if value.first=="<",value.last==">" {return target(String(value.dropFirst().dropLast()))}
-            if let link=target(String(value)) {return link}
+            if let link=displayed(String(value)) {return link}
         }
         // Preserve paired parentheses in URLs, including the ones inside Markdown.
         if !line[index].isWhitespace {
@@ -37,11 +45,17 @@ public enum TerminalLink {
                 if index<to {return target(String(line[i..<to]))}
             }
         }
+        // A rendered transcript may show "label (Pictures/Trip One/1.png)".
+        if let open=line[...index].lastIndex(of:"("),open+1<line.count {
+            let close=endOfLink(open+1)
+            if index>open && index<close && close<line.count,
+               let link=displayed(String(line[(open+1)..<close])) {return link}
+        }
         func separator(_ c:Character)->Bool {c.isWhitespace || "<>\"'`[]()".contains(c)}
         guard !separator(line[index]) else {return nil}
         let from=line[..<index].lastIndex(where:separator).map{$0+1} ?? 0
         var to=line[index...].firstIndex(where:separator) ?? line.count
         while to>from && ".,;:!?".contains(line[to-1]) {to-=1}
-        return index<to ? target(String(line[from..<to])):nil
+        return index<to ? displayed(String(line[from..<to])):nil
     }
 }
