@@ -59,6 +59,15 @@ static bool restore(const string &name,const string &source,bool repair) {
     return equal_file(dst,source);
 }
 
+static bool verify_system(bool repair) {
+    struct stat st{};
+    if(line("/sys/block/vda/serial")!="NAUTICA-TEST" || lstat("/system",&st) || st.st_uid || st.st_mode&0022 ||
+       !system_file("/system/.format",st) || line("/system/.format")!="nautica-v1")return false;
+    if(repair) printf("ADMIN uid=%d\n",geteuid());
+    return restore("labwc",SERVER,repair) && restore("rc.xml",APP "/labwc/rc.xml",repair) &&
+        restore("PacificNative",APP "/PacificNative",repair);
+}
+
 static bool volume(bool repair) {
     if(line("/sys/block/vda/serial")!="NAUTICA-TEST" ||
        mount("/dev/vda","/system","ext4",MS_NODEV|MS_NOSUID,nullptr)) return false;
@@ -68,15 +77,13 @@ static bool volume(bool repair) {
         umount("/system");
         return false;
     }
-    if(repair) printf("ADMIN uid=%d\n",geteuid());
-    return restore("labwc",SERVER,repair) && restore("rc.xml",APP "/labwc/rc.xml",repair) &&
-        restore("PacificNative",APP "/PacificNative",repair);
+    return verify_system(repair);
 }
 
-static bool recovery(const string &release,bool valid) {
+static bool recovery(const string &release,bool valid,bool direct=false) {
     string disk=line("/sys/block/vda/serial")=="NAUTICA-TOOLS"?"vda":"vdb";
-    if(line("/sys/block/"+disk+"/serial")!="NAUTICA-TOOLS" ||
-       mount(("/dev/"+disk).c_str(),"/rescue","ext4",MS_RDONLY|MS_NOSUID|MS_NODEV,"noload")) return false;
+    if(!direct && (line("/sys/block/"+disk+"/serial")!="NAUTICA-TOOLS" ||
+       mount(("/dev/"+disk).c_str(),"/rescue","ext4",MS_RDONLY|MS_NOSUID|MS_NODEV,"noload"))) return false;
     ofstream report("/run/recovery");
     report<<(valid?"  System files match the boot archive.":"  Review needed. The system volume could not be verified.")<<"\n";
     modules("virtio_net",release);

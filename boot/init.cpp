@@ -141,6 +141,7 @@ static void snapshot() {
 #else
 #include "recovery.hpp"
 #endif
+#include "desk_service.hpp"
 
 int main(int argc,char **argv) {
     if (argc==2 && string(argv[1])=="desktop") desktop();
@@ -189,12 +190,15 @@ int main(int argc,char **argv) {
     modules("bochs",info.release);
     modules("psmouse",info.release);
     bool console=line("/proc/cmdline").find("nautica.mode=console")!=string::npos;
+    if(console)modules("usb_storage",info.release);
     appearance(screen);
     boot.step(3);
     const bool valid=volume(admin);
-    const bool rescue=(admin||console) && recovery(info.release,valid);
+    const bool direct=console && line("/proc/cmdline").find(" nautica.direct-net=1")!=string::npos;
+    const bool rescue=(admin||console) && recovery(info.release,valid,direct);
+    if(line("/proc/cmdline").find(" nautica.installer=1")!=string::npos)ofstream("/run/installer")<<"Setup";
     const bool primary=valid && !admin && !fallback && !console;
-    const bool console_net=primary && string(info.release)=="7.3.11-nautica-shoal" &&
+    const bool console_net=primary && string(info.release).starts_with("7.3.11-nautica-shoal") &&
         line("/proc/cmdline").find(" nautica.console-net=1 ")!=string::npos &&
         recovery(info.release,true) && !access("/sys/class/net/eth0",F_OK);
     printf("CONSOLE NETWORK %s\n",console_net?"enabled":"isolated");
@@ -203,9 +207,12 @@ int main(int argc,char **argv) {
     printf("SYSTEM %s PATH %s\n",valid?"verified":"unavailable",primary?"primary":console?"console":rescue?"recovery":"backup");
     modules("uinput",info.release);
 #endif
-    Chord chord;
-    int keys=chord.source,power=input_device(true);
-    if(chord.out<0) {if(keys>=0) close(keys);keys=-1;}
+    Chord::setup();
+    array<Chord,32> inputs{};
+    int hot=inotify_init1(IN_NONBLOCK|IN_CLOEXEC);
+    if(hot>=0)inotify_add_watch(hot,"/dev/input",IN_CREATE|IN_DELETE|IN_ATTRIB);
+    auto scan=[&](){for(int i=0;i<32;i++)inputs[i].discover(i);};
+    scan();
     if (!console) {
         pid_t probe=fork();
         if (!probe) {coldplug();_exit(0);}
@@ -242,14 +249,20 @@ int main(int argc,char **argv) {
     check(!mkfifo("/run/power",0600) && !chown("/run/power",0,1000) && !chmod("/run/power",0620),"power fifo");
     int request=open("/run/power",O_RDWR|O_NONBLOCK|O_CLOEXEC);
     check(request>=0,"power request");
-    if(keys<0) puts("Shortcut keyboard unavailable");
+    if(Chord::out<0) puts("Shortcut keyboard unavailable");
     boot.step(5);
     boot.step(6);
     pid_t sessions[11]{};
+    Desks desks;
     auto login=[&](int vt) {
+        auto &seat=desks.seat[vt];
+        if(vt!=screen || console)seat.create(boot.plain);
         pid_t pid=fork();
         check(pid>=0,"fork");
-        if (pid) {sessions[vt]=pid; return;}
+        if (pid) {
+            if(seat.peer>=0){close(seat.peer);seat.peer=-1;}
+            sessions[vt]=pid;return;
+        }
         sigset_t empty{}; sigemptyset(&empty); sigprocmask(SIG_SETMASK,&empty,nullptr);
         int logfd=fcntl(2,F_DUPFD_CLOEXEC,3);
         if(vt!=screen) appearance(vt);
@@ -269,6 +282,7 @@ int main(int argc,char **argv) {
         if (vt!=screen || console) {
             setenv("XDG_RUNTIME_DIR","/run/seat",1);
             setenv("PS1","nautica $ ",1);
+            seat.inherit();
             launch({"/usr/bin/nautica-console"});
         }
         check(dup2(logfd,2)==2 && dup2(logfd,1)==1,"serial");
@@ -297,15 +311,38 @@ int main(int argc,char **argv) {
     printf("VT %d\n",screen);
     time_t next=0;
     int changing=0;
+    bool off=false;
     for (;;) {
-        pollfd p[]={{keys,POLLIN,0},{notify,POLLIN,0},{power,POLLIN,0},{request,POLLIN,0}};
-        if(poll(p,4,changing?20:testing?450:-1)>0) {
+        pollfd p[46]={{notify,POLLIN,0},{request,POLLIN,0},{hot,POLLIN,0}};
+        for(int i=0;i<32;i++)p[3+i]={inputs[i].source,POLLIN,0};
+        for(int vt=1;vt<=screen;vt++)p[35+vt]={desks.seat[vt].fd,POLLIN,0};
+        if(poll(p,46,(changing || (off && desks.job<0))?20:testing?450:-1)>0) {
             char op;
-            bool off=read(request,&op,1)==1 && op=='P';
-            input_event button;
-            while(read(power,&button,sizeof button)==sizeof button)
-                if(button.type==EV_KEY && button.code==KEY_POWER && button.value==1) off=true;
-            if(off) {
+            if(read(request,&op,1)==1 && op=='P')off=true;
+            bool refresh=p[2].revents;
+            if(refresh){char changes[4096];while(read(hot,changes,sizeof changes)>0){}}
+            for(int i=0;i<32;i++)if(p[3+i].revents) {
+                auto &in=inputs[i];
+                input_event e;
+                for(int batch=0;batch<128 && read(in.source,&e,sizeof e)==sizeof e;batch++) {
+                    int vt=in.event(e,[&](Message m){if(desks.owner)desks.seat[desks.owner].send(m);});
+                    if(vt<0){off=true;continue;}
+                    if(vt && vt!=active) {
+                        desks.hide();
+                        if(activate(vt)) {
+                            changing=50;
+                            if(!sessions[vt])login(vt);
+                        } else desks.paint(active);
+                    }
+                }
+                if(p[3+i].revents&(POLLHUP|POLLERR)) {
+                    if(in.mouse && desks.owner)desks.seat[desks.owner].send({Op::reset});
+                    in.reset();close(in.source);in={};refresh=true;
+                }
+            }
+            if(refresh)scan();
+            for(int vt=1;vt<=screen;vt++)if(p[35+vt].revents)desks.command(vt,console);
+            if(off && desks.job<0) {
                 sync();
 #ifndef NAUTICA_HARDWARE
                 if(!mount(nullptr,"/system",nullptr,MS_REMOUNT|MS_RDONLY|MS_NOSUID|MS_NODEV,nullptr))
@@ -318,25 +355,20 @@ int main(int argc,char **argv) {
             signalfd_siginfo info;
             while(read(notify,&info,sizeof info)==sizeof info) {}
 
-            input_event e;
-            while (read(keys,&e,sizeof e)==sizeof e)
-                if (int vt=chord.route(e);vt && vt!=active) {
-                    if(activate(vt)) {
-                        changing=50;
-                        if(!sessions[vt]) login(vt);
-                    }
-                }
         }
         if(changing) --changing;
         if (int now=current_vt(); now!=active) {
             changing=0;
             active=now;
+            if(active>0 && active<=screen)desks.paint(active);
             printf("VT %d\n",active);
         }
         int status;
         pid_t pid;
         while ((pid=waitpid(-1,&status,WNOHANG))>0) {
+            if(pid==desks.job){desks.complete(status);if(off){char op='P';ssize_t sent=write(request,&op,1);(void)sent;}continue;}
             for (int vt=1;vt<=screen;++vt) if(sessions[vt]==pid) {
+                desks.detach(vt);
                 printf("SESSION EXIT %d %d\n",vt,status);
                 sessions[vt]=0;
                 if(vt==screen && !console && status!=0) {

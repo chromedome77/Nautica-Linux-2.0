@@ -22,7 +22,7 @@ def create(output):
             if folder.is_symlink():
                 raise ValueError("Unexpected app link")
             folder.chmod(0o755 if folder.is_dir() or folder.stat().st_mode&0o111 else 0o644)
-        commands=["foot","wl-copy","wl-paste","nano","curl","ip","jq"]
+        commands=["foot","wl-copy","wl-paste","curl","ip","jq"]
         for name in commands:
             copy(Path("/usr/bin")/name,root/"bin"/name)
         for path in ("usr/share/fonts/TTF/JetBrainsMono-Regular.ttf","usr/share/terminfo/f/foot",

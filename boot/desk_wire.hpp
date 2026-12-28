@@ -1,0 +1,9 @@
+#pragma once
+#include <cstdint>
+constexpr int deskWidth=1280,deskHeight=800;
+constexpr unsigned deskBytes=deskWidth*deskHeight*4;
+enum class Op:int {open,close,paint,move,reset,ready,text,repair,check,usb,result,done};
+struct Message {
+    Op op;
+    int x=0,y=0,buttons=0,wheel=0;
+};

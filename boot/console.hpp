@@ -1,5 +1,7 @@
-// Consume shortcuts on the selected keyboard before either the VT
-// or an editor sees a Delete. Keep only modifier and shortcut state.
+// Route the physical keyboards into one virtual keyboard. Discard shortcuts before the VT sees Delete.
+#include <sys/inotify.h>
+#include <bitset>
+#include "desk_wire.hpp"
 #include <linux/uinput.h>
 #include <linux/input.h>
 #include <linux/vt.h>
@@ -29,6 +31,7 @@ static int current_vt() {
     if(fd>=0) { ioctl(fd,VT_GETSTATE,&state); close(fd); }
     return state.v_active;
 }
+#ifdef NAUTICA_HARDWARE
 static int input_device(bool power,int bus=BUS_I8042) {
     for(int i=0;i<32;i++) {
         int fd=open(("/dev/input/event"+to_string(i)).c_str(),O_RDONLY|O_NONBLOCK|O_CLOEXEC);
@@ -43,20 +46,16 @@ static int input_device(bool power,int bus=BUS_I8042) {
     return -1;
 }
 
-static int keyboard() {
-#ifdef NAUTICA_HARDWARE
-    int usb=input_device(false,BUS_USB);
-    if(usb>=0) {puts("KEYBOARD USB");return usb;}
 #endif
-    return input_device(false);
-}
 struct Chord {
-    int source=keyboard(),out=-1;
-    bool left=false,right=false,del=false;
+    int source=-1;
+    bool mouse=false,power=false,left=false,right=false,del=false,dropped=false;
     unsigned digits=0;
-
-    Chord() {
-        if(source<0) return;
+    Message pointer{Op::move};
+    bitset<KEY_MICMUTE+1> pressed;
+    static inline int out=-1;
+    static inline int holders[KEY_MICMUTE+1]{};
+    static void setup() {
         out=open("/dev/uinput",O_WRONLY|O_CLOEXEC);
         if(out<0) return;
         uinput_setup setup{};
@@ -66,15 +65,11 @@ struct Chord {
         for(int k=KEY_ESC;k<=KEY_MICMUTE;k++)
             check(!ioctl(out,UI_SET_KEYBIT,k),"keyboard layout");
         check(!ioctl(out,UI_DEV_SETUP,&setup) && !ioctl(out,UI_DEV_CREATE),"console keyboard");
-        check(!ioctl(source,EVIOCGRAB,1),"route VM keys");
+
     }
     int route(input_event e) {
         if(out<0) return 0;
-        if(e.type==EV_SYN && e.code==SYN_DROPPED) {
-            left=right=del=false;
-            digits=0;
-        }
-        if(e.type!=EV_KEY) return 0;
+        if(e.type!=EV_KEY || e.code>KEY_MICMUTE) return 0;
         if(e.code==KEY_LEFTSHIFT) left=e.value;
         if(e.code==KEY_RIGHTSHIFT) right=e.value;
         if(e.code==KEY_DELETE) {
@@ -95,9 +90,68 @@ struct Chord {
                 return 0;
             }
         }
+        if(e.value==1) {
+            if(pressed[e.code])return 0;
+            pressed.set(e.code);
+            if(holders[e.code]++)return 0;
+        } else if(e.value==0) {
+            if(!pressed[e.code])return 0;
+            pressed.reset(e.code);
+            if(--holders[e.code])return 0;
+        } else if(!pressed[e.code])return 0;
         input_event pair[2]={e,{}};
         check(write(out,pair,sizeof pair)==sizeof pair,"deliver VM input");
         return 0;
+    }
+    void reset() {
+        left=right=del=false;digits=0;
+        for(int i=1;i<=KEY_MICMUTE;i++) if(pressed[i])route({{},EV_KEY,(unsigned short)i,0});
+        pointer={Op::move};
+    }
+    void discover(int index) {
+        if(source>=0)return;
+        int fd=open(("/dev/input/event"+to_string(index)).c_str(),O_RDONLY|O_NONBLOCK|O_CLOEXEC);
+        if(fd<0)return;
+        input_id id{};
+        array<unsigned char,KEY_CNT/8> keys{};
+        unsigned long rel=0;
+        auto has=[&](int n){return (keys[n/8]>>(n%8))&1;};
+        if(!ioctl(fd,EVIOCGID,&id) && ioctl(fd,EVIOCGBIT(EV_KEY,keys.size()),keys.data())>0) {
+            power=id.bustype==BUS_HOST && has(KEY_POWER);
+            bool keyboard=false;
+            if(id.bustype==BUS_I8042 || id.bustype==BUS_USB || id.bustype==BUS_BLUETOOTH) {
+                keyboard=has(KEY_A) && has(KEY_ENTER) && out>=0 && !ioctl(fd,EVIOCGRAB,1);
+                mouse=has(BTN_LEFT) && ioctl(fd,EVIOCGBIT(EV_REL,sizeof rel),&rel)>0 && (rel&3)==3;
+            }
+            if(power || keyboard || mouse) {
+                if(keyboard && id.bustype==BUS_USB)puts("KEYBOARD USB");
+                printf("INPUT %d %s%s%s\n",id.bustype,power?"power":"",keyboard?"keyboard":"",mouse?"mouse":"");
+                source=fd;return;
+            }
+        }
+        close(fd);
+    }
+    template<class Send> int event(input_event e,Send send) {
+        if(power)return (e.type==EV_KEY && e.code==KEY_POWER && e.value==1)?-1:0;
+        if(e.type==EV_SYN && e.code==SYN_DROPPED) {
+            reset();dropped=true;
+            if(mouse)send(Message{Op::reset});
+        }
+        if(dropped){if(e.type==EV_SYN && e.code==SYN_REPORT)dropped=false;return 0;}
+        if(mouse) {
+            if(e.type==EV_REL) {
+                int v=clamp(e.value,-2048,2048);
+                if(e.code==REL_X)pointer.x+=v;
+                if(e.code==REL_Y)pointer.y+=v;
+                if(e.code==REL_WHEEL)pointer.wheel+=v;
+            }
+            if(e.type==EV_KEY && e.code==BTN_LEFT)pointer.buttons=e.value==1;
+            if(e.type==EV_SYN && e.code==SYN_REPORT) {
+                send(pointer);
+                pointer.x=pointer.y=pointer.wheel=0;
+            }
+        }
+        return route(e);
     }
 };
 

@@ -15,7 +15,7 @@ struct Display {
         if(pixels!=MAP_FAILED) munmap(pixels,buffer.size);
         pixels=MAP_FAILED;
         if(card>=0)close(card);
-        card=-1;
+        card=-1;output=crtc=fb=0;buffer={};
     }
     ~Display(){release();}
     bool setup(){

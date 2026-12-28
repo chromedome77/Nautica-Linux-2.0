@@ -99,7 +99,7 @@ def assemble(root,archive,release,code,*,hardware=False):
     write(root,"etc/shadow",f"root:!:::::::\nnautica:{hashed}:::::::\n")
     (root/"etc/shadow").chmod(0o600)
     copy(Path("/usr/lib/initcpio/busybox"),root/"usr/bin/busybox")
-    for name in "sh ls cat ps uname dmesg free df grep less vi sha256sum ip sleep rm sync mv cp head tail clear mkdir date".split():
+    for name in "sh ls cat ps uname dmesg free df grep less sha256sum ip sleep rm sync mv cp head tail clear mkdir date".split():
         (root/"usr/bin"/name).symlink_to("busybox")
     programs=["usr/bin/"+p for p in ("seatd","bwrap","udevadm","unix_chkpwd","setfont")]
     programs+=["usr/lib/security/pam_unix.so","usr/lib/libkmod.so.2","usr/lib/libEGL_mesa.so.0","usr/lib/dri/swrast_dri.so"]
@@ -113,7 +113,8 @@ def assemble(root,archive,release,code,*,hardware=False):
     sp.run(["c++","-std=c++20","-Os","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3",
             "-fPIE","-pie","-Wl,-z,relro,-z,now",*(["-DNAUTICA_HARDWARE"] if hardware else []),"-I/usr/include/libdrm",HERE/"init.cpp","-o",root/"init","-ldrm","-lseccomp","-lpam","-lpam_misc"],env=ENV,check=True)
     sp.run(["c++","-std=c++20","-Os","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3",
-            "-fPIE","-pie","-Wl,-z,relro,-z,now",HERE/"menu.cpp","-o",root/"usr/bin/nautica-console"],env=ENV,check=True)
+            "-fPIE","-pie","-Wl,-z,relro,-z,now",HERE/"menu.cpp","-o",root/"usr/bin/nautica-console","-lcairo"],env=ENV,check=True)
+    (root/"usr/bin/nano").symlink_to("nautica-console")
     copy(HERE/"tools/reader",root/"usr/bin/reader")
     with gzip.open("/usr/share/kbd/consolefonts/LatGrkCyr-12x22.psfu.gz") as f:
         (root/"etc/console.psfu").write_bytes(f.read())
@@ -123,6 +124,11 @@ def assemble(root,archive,release,code,*,hardware=False):
             sp.run(["c++","-std=c++20","-Wall","-Wextra","-Werror","-I/usr/include/freetype2",HERE/"mono.cpp","-lfreetype","-o",tool],env=ENV,check=True)
             (root/"etc/nautica.psfu").write_bytes(sp.check_output([tool],env=ENV))
             copy(Path("/usr/share/licenses/ttf-jetbrains-mono/LICENSE"),root/"etc/nautica-font.LICENSE")
+    if not hardware:
+        sp.run(["c++","-std=c++20","-Os","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3",
+                "-fPIE","-pie","-Wl,-z,relro,-z,now",HERE/"fetch_image.cpp","-o",root/"usr/bin/fetch-image","-lcurl","-lcrypto"],env=ENV,check=True)
+        copy(Path("/etc/ssl/certs/ca-certificates.crt").resolve(),root/"etc/nautica-ca.crt")
+        closure(root,[root/"usr/bin/fetch-image"])
     brand.install(root)
     return closure(root,[root/"init",root/"usr/bin/nautica-console",root/"usr/bin/busybox",app/"PacificNative",app/"windowserver/labwc",*(root/p for p in programs)])
 
@@ -152,23 +158,24 @@ def build(args):
             for path in ("windowserver/labwc","labwc/rc.xml","PacificNative"):
                 copy(root/"usr/lib/pacific-native"/path,tree/Path(path).name)
             with (out/"system.raw").open("xb") as f:
-                f.truncate(256<<20)
+                f.truncate(3<<30)
             sp.run(["mkfs.ext4","-q","-F","-L","NAUTICA-TEST","-E","root_owner=0:0","-d",tree,out/"system.raw"],env=ENV,check=True)
             changes="".join("set_inode_field /"+n+" uid 0\nset_inode_field /"+n+" gid 0\n" for n in ("labwc","rc.xml","PacificNative",".format"))
             changes+="set_inode_field /Work uid 1000\nset_inode_field /Work gid 1000\n"
             sp.run(["debugfs","-w","-f","-",out/"system.raw"],input=changes,text=True,check=True,stdout=sp.DEVNULL)
         release=(args.kernel/"include/config/kernel.release").read_text().strip()
-        if release not in ("7.3.11-nautica","7.3.11-nautica-shoal"):
+        if release not in ("7.3.11-nautica","7.3.11-nautica-shoal","7.3.11-nautica-shoal-usb"):
             raise ValueError("Use the Nautica VM kernel build directory")
         kernels={"linux":release}
         copy(args.kernel/"arch/x86/boot/bzImage",out/"linux")
         copy(args.kernel/".config",out/"linux.config")
-        def pack(name):
+        def pack(name,keep=None):
             files=sorted(p.relative_to(root).as_posix() for p in root.rglob("*"))
+            if keep:files=list(filter(keep,files))
             with (out/name).open("xb") as f:
                 sp.run(["cpio","--quiet","--owner=0:0","-o","-H","newc","-0"],input=("\0".join(files)+"\0").encode(),cwd=root,stdout=f,check=True)
             return len(files)
-        shoal=release=="7.3.11-nautica-shoal"
+        shoal=release in ("7.3.11-nautica-shoal","7.3.11-nautica-shoal-usb")
         if shoal != bool(args.shoal):
             raise ValueError("Pair the Shoal kernel with --shoal PATH_TO_SHELL")
         if shoal:
@@ -195,7 +202,7 @@ def build(args):
                 raise ValueError("Ambiguous kernel "+pkg)
             kernels[pkg]=folder.name
             copy(folder/"vmlinuz",out/pkg)
-            for driver in ("bochs","psmouse","virtio_net","uinput"):
+            for driver in ("bochs","psmouse","virtio_net","uinput","usb_storage"):
                 modules=sp.check_output(["modprobe","-S",folder.name,"--show-depends",driver],env=ENV,text=True)
                 for n,row in enumerate(modules.splitlines()):
                     if row.startswith("builtin "):
@@ -205,12 +212,25 @@ def build(args):
                     with (root/f"{driver}-{folder.name}-{n}.ko").open("xb") as module:
                         sp.run(["zstd","-dc",row.split()[1]],stdout=module,check=True)
             pack("current-initrd" if pkg=="current" else "recovery-initrd")
+            if pkg=="linux-lts":
+                # The three repair references are data. No compositor, browser or desktop dependencies run here.
+                paths=["init","usr/bin/fetch-image","usr/bin/nautica-console","usr/bin/busybox","usr/bin/setfont","usr/bin/unix_chkpwd",
+                       "usr/lib/security/pam_unix.so","usr/lib/libkmod.so.2"]
+                needed={"usr/lib/"+name for name in closure(root,[root/p for p in paths])}
+                needed.update(paths+["usr/bin/reader"]+["usr/lib/pacific-native/"+p for p in ("windowserver/labwc","labwc/rc.xml","PacificNative")])
+                def compact(p):
+                    if (root/p).is_symlink():return not p.endswith("udevd")
+                    return ((root/p).is_dir() or p in needed or p.endswith(".ko") or
+                            p.startswith(("usr/lib/locale/","usr/share/fonts/")) or
+                            (p.startswith("etc/") and not p.startswith("etc/nautica/")))
+                pack("small",compact)
+                sp.run(["zstd","-q","-3","--rm",out/"small","-o",out/"desk-initrd"],check=True)
             for module in root.glob("*.ko"): module.unlink()
         if len(kernels)!=(3 if shoal else 2):
             raise ValueError("Missing distribution kernel or LTS backup")
         manifest=dict(native=version,kernels=kernels,libraries=libs,files=count,bytes=(out/"initrd").stat().st_size)
         manifest["digests"]={}
-        for name in [*kernels,"initrd","recovery-initrd"]+(["current-initrd"] if shoal else []):
+        for name in [*kernels,"initrd","recovery-initrd","desk-initrd"]+(["current-initrd"] if shoal else []):
             with (out/name).open("rb") as f:
                 manifest["digests"][name]=hashlib.file_digest(f,"sha256").hexdigest()
         write(out,"inventory.json",json.dumps(manifest,indent=2)+"\n")

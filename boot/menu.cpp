@@ -20,7 +20,7 @@ using namespace std;
 namespace fs=std::filesystem;
 static constexpr char cyan[]="\033[1;36m", reset[]="\033[0m", muted[]="\033[36m";
 static const char *focus="\033[1;37;44m";
-static bool tools,graphic,persistent;
+static bool tools,graphic,persistent,installer,hardware;
 static int start,col,width,rows;
 static string safe(string s) {
     for(auto &c:s) if(c<32 || c>126) c=' ';
@@ -128,54 +128,24 @@ static bool valid(const string &name) {
     static const regex pattern("[a-zA-Z0-9][a-zA-Z0-9_. -]{0,63}");
     return regex_match(name,pattern);
 }
-static void files() {
-    size_t cursor=0;
-    string notice;
-    for(;;) {
-        vector<string> names;
-        error_code ec;
-        for(const auto &e:fs::directory_iterator(".",ec)) {
-            auto name=e.path().filename().string();
-            if(valid(name) && fs::is_regular_file(e.symlink_status(ec))) names.push_back(name);
-            if(names.size()==512) break;
-        }
-        sort(names.begin(),names.end());
-        if(cursor>=names.size()) cursor=0;
-        page("FILES AND BACKUPS");
-        row(2,persistent?"  /system/Work    Saved on the guest disk":"  Temporary files    Lost on power off",cyan);
-        if(names.empty()) row(5,"  No files here yet. Press N to create one.");
-        for(size_t i=cursor/10*10;i<min(names.size(),cursor/10*10+10);++i)
-            row(4+i%10,"   "+names[i],i==cursor?focus:reset);
-        row(15,"  "+notice,cyan);
-        row(17,"  N  New     Enter  Edit     C  Copy file     Q  Back");
-        row(18,tools?"  Nano     Alt+A mark, Alt+6 copy, Ctrl+U paste, Ctrl+S save":"  Vi     I to insert, Esc then :wq to save and close",muted);
-        int k=key();
-        notice.clear();
-        if(k=='q') return;
-        if(k=='j' && cursor+1<names.size()) ++cursor;
-        if(k=='k' && cursor) --cursor;
-        if(k=='n' || (k=='\n' && !names.empty())) {
-            string name;
-            if(k=='n') {
-                row(15,"  New file name   ");
-                cout<<"\033["<<start+15<<";"<<col+18<<"H\033[?25h"<<flush;
-                getline(cin,name);
-                if(!valid(name)||fs::symlink_status(name,ec).type()!=fs::file_type::not_found) {
-                    notice="Use a new name starting with a letter or number."; continue;
-                }
-            } else name=names[cursor];
-            clear_screen();
-            if(run({tools?"/rescue/bin/nano":"/usr/bin/vi","./"+name})) {cout<<"Editor closed.\n";back();}
-            if(fs::is_regular_file(fs::symlink_status(name,ec))) cursor=lower_bound(names.begin(),names.end(),name)-names.begin();
-            sync();
-        } else if(k=='c' && !names.empty()) {
-            string copy=names[cursor]+".bak";
-            if(!valid(copy) || !fs::copy_file(names[cursor],copy,fs::copy_options::none,ec))
-                notice="Copy stopped. Check name length, free space or an existing backup.";
-            else {sync();notice="Saved "+copy;}
-        }
-    }
+#include "paper.hpp"
+#include "cabinet.hpp"
+#include "desk.hpp"
+
+static void maintenance(Channel &link,Op op) {
+    page(op==Op::usb?"BOOT USB":"SYSTEM REPAIR");
+    bool usb=op==Op::usb;
+    row(3,usb?(installer?"  Source    Nautica Setup 1.3.0 for a blank disk":"  Source    Independent LTS rescue system"):"  Verify labwc, rc.xml and PacificNative against this boot archive.");
+    row(5,usb?(installer?"  Target    Blank 7 GiB virtual USB stick":"  Target    Blank 128 MiB QEMU stick, startup choice 9"):"  Restores mismatches only. Saves previous files. Work stays untouched.");
+    row(7,usb?"  No host disks. Reads back the entire stick to check the copy.":"  Start in Console mode to repair when the desktop is down.");
+    row(10,usb?"  U   Write boot USB    Other key   Cancel":"  V   Verify only     R   Restore       Other key   Cancel",cyan);
+    int k=key();
+    if(usb?k!='u':k!='v' && k!='r')return;
+    row(12,"  Working...",cyan);cout.flush();
+    row(12,"  "+link.job(k=='v'?Op::check:op),cyan);
+    back();
 }
+
 static void network() {
     clear_screen();
     cout<<cyan<<"  Network check"<<reset<<"\n\n"<<flush;
@@ -187,50 +157,84 @@ static void network() {
         cout<<"\n  Press T to test DNS and HTTPS at example.org. Any other key goes back."<<flush;
         if(key()!='t') return;
         cout<<"\n"<<flush;
-        bool ok=!run({"/rescue/bin/curl","--fail","-sS","--max-time","10","-o","/dev/null","https://example.org/"});
+        bool ok=!run({"/usr/bin/fetch-image","--test"});
         cout<<(ok?"  HTTPS verified.":"  Check the virtual adapter, DNS and system clock.");
     } else cout<<"\n  Offline. Choose recovery with networking for internet access.";
     back();
 }
-int main() {
+int main(int argc,char **argv) {
     if(!isatty(0) || !isatty(1) || geteuid()==0) return 1;
     signal(SIGINT,SIG_IGN);signal(SIGQUIT,SIG_IGN);
+    setlocale(LC_CTYPE,"");
+    if(fs::path(argv[0]).filename()=="nano") {
+        if(argc!=2){cerr<<"Usage: nano FILE\n";return 1;}
+        fs::path file(argv[1]);
+        int dir=open(file.has_parent_path()?file.parent_path().c_str():".",O_DIRECTORY|O_CLOEXEC|O_RDONLY);
+        if(dir<0)return 1;
+        string name=file.filename();
+        int made=openat(dir,name.c_str(),O_CREAT|O_EXCL|O_WRONLY|O_CLOEXEC,0600);
+        if(made>=0)close(made);
+        return edit_text(dir,name);
+    }
     tools=access("/rescue/bin/ai",X_OK)==0;
     graphic=getenv("WAYLAND_DISPLAY");
     error_code ec;
     persistent=fs::is_directory(fs::symlink_status("/system/Work",ec)) && !chdir("/system/Work") && !access(".",W_OK);
     const bool shoal=access("/usr/bin/shoal",X_OK)==0;
-    const bool hardware=fs::exists("/run/hardware");
+    hardware=fs::exists("/run/hardware");
+    installer=fs::exists("/run/installer");
     const vector<pair<string,string>> items={
         {"System check","Kernel, storage and repairs"},
         {"Files and backups","Open, edit or duplicate a file"},
         {"Network","Inspect the link and test HTTPS"},
-        {hardware?"Hardware report":"Repair guide",hardware?"Drivers and detected devices":"What can be restored"},
+        {hardware?"Hardware report":"Repair system",hardware?"Drivers and detected devices":"Check or restore the desktop"},
         {"Local AI","Ask Qwen without sending data"},
         {"Web browser",graphic?"Open Tern in a new window":"Read an HTTPS page here"},
         {"Terminal",shoal?"Shoal   /   Type exit to return, or S for basic sh":"Use the shell, then type exit to return"},
-        {"Power off",hardware?"Shut down this RAM session":"Save disk changes and stop the guest"}};
+        {"Power off",hardware?"Shut down this RAM session":"Save disk changes and stop the guest"},
+        {"Boot USB","Create and verify recovery media"}};
+    Channel channel;
+    unique_ptr<Desk> desk;
+    bool canvas=channel.pixels!=MAP_FAILED;
+    if(canvas)desk=make_unique<Desk>(channel);
     int active=0;
     for(;;) {
+        int k=0;
+        if(canvas){
+            k=desk->select();
+            if(k=='t'){canvas=false;continue;}
+        } else {
         page(shoal?"SHOAL    /    CONSOLE":"RECOVERY");
         row(2,"  "+first("/run/profile")+"    /    "+first("/run/check"),cyan);
         row(3,persistent?"  Your work is saved in /system/Work.":"  Temporary session. Copy your files before shutting down.");
-        for(size_t i=0;i<items.size();i++) {
+        for(size_t i=0;i<items.size()-hardware;i++) {
             auto [name,detail]=items[i];name.resize(22,' ');
             if((i==4||i==5)&&!tools) detail="Available on recovery media";
             row(5+i,"  "+to_string(i+1)+"    "+name+detail,int(i)==active?focus:reset);
         }
-        row(13,string(width,'-'),muted);
-        row(14,"  Up / Down    Select      Enter    Open      Q    Sign out",cyan);
+        if(!hardware)row(14,"  I    Download ISO / IMG     Use startup choice D to enable internet",muted);
+        else row(14,string(width,'-'),muted);
+        row(15,"  Up / Down    Select      Enter    Open      Q    Sign out",cyan);
         row(16,"  Shift + Delete + 1-9     Switch consoles");
         row(17,"  Shift + Delete + 0       Return to the main screen");
         if(graphic) row(19,"  Ctrl + Shift + C / V     Copy and paste     Alt + Tab   Switch windows",muted);
-        int k=key();
+        if(desk)row(18,"  G    Return to the recovery desktop",cyan);
+        k=key();
+        if(k=='g' && desk){canvas=true;continue;}
+        }
+        if(k=='i' && !hardware){
+            clear_screen();
+            if(!fs::exists("/sys/class/net/eth0"))cout<<"Offline. Choose D at startup for network access.";
+            else if(!persistent)cout<<"Connect the guest Work volume first.";
+            else run({"/usr/bin/fetch-image"});
+            back();continue;
+        }
         if(shoal && k=='s'){clear_screen();run({"/usr/bin/sh","-i"});continue;}
         if(k=='q') break;
-        if(k=='k') {active=(active+7)%8;continue;}
-        if(k=='j') {active=(active+1)%8;continue;}
-        if(k>='1'&&k<='8') active=k-'1';
+        int count=hardware?8:9;
+        if(k=='k') {active=(active+count-1)%count;continue;}
+        if(k=='j') {active=(active+1)%count;continue;}
+        if(k>='1'&&k<='0'+count) active=k-'1';
         else if(k!='\n') continue;
         if(active==0) status_page();
         if(active==1) files();
@@ -241,17 +245,10 @@ int main() {
             continue;
         }
         if(active==3) {
-            clear_screen();
-            cout<<"\n  Startup repair\n\n  1. Choose Backup to start the LTS kernel and built-in desktop.\n"
-                  "  2. Save a copy of your files. Power off before changing profiles.\n"
-                  "  3. Repair uses the LTS kernel and a clean copy of the system files.\n"
-                  "     It checks labwc, rc.xml and PacificNative. Replaced files stay\n"
-                  "     beside the originals with a .previous suffix. It never replaces\n"
-                  "     an existing backup. Your Work folder is separate.\n"
-                  "  4. Open System check for the result. Start Normal to verify.\n\n"
-                  "  If graphics fail, choose Console to use these tools without Wayland.\n";
-            back();
+            if(channel.fd>=0)maintenance(channel,Op::repair);
+            else {clear_screen();cout<<"Start Console to repair the guest files or choose Repair at boot.\n";back();}
         }
+        if(active==8 && !hardware)maintenance(channel,Op::usb);
         if(active==4||active==5) {
             clear_screen();
             if(!tools) cout<<"Choose Repair or Console with the recovery volume attached.\n";

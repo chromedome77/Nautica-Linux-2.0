@@ -22,7 +22,8 @@ def require(ok,message):
 
 
 class Guest:
-    def __init__(self,root,runtime,proof):
+    def __init__(self,root,runtime,proof,**options):
+        self.options=options
         self.root,self.runtime,self.proof=root,runtime,proof
         self.code=(root/"guest-code").read_text().strip()
         require(re.fullmatch("[a-f0-9]{16}",self.code),"Not a test guest")
@@ -45,7 +46,7 @@ class Guest:
         (self.root/"monitor").unlink(missing_ok=True)
         print("Boot",tag,flush=True)
         with self.serial.open("xb") as out:
-            self.proc=sp.Popen(command(self.runtime,self.root,mode,net,plain),cwd=self.root,
+            self.proc=sp.Popen(command(self.runtime,self.root,mode,net,plain,**self.options),cwd=self.root,
                 stdout=out,stderr=sp.STDOUT,env={"QEMU_MODULE_DIR":str(self.runtime/"modules")})
 
     def start(self,mode,tag,net=False,plain=False,negative=False,desktop_pattern="first frame",login_timeout=18):
@@ -89,7 +90,7 @@ class Guest:
 
     def text(self,value):
         for c in value:
-            self.key({" ":"spc",".":"dot","-":"minus","=":"equal","$":"shift-4",">":"shift-dot",":":"shift-semicolon","|":"shift-backslash","/":"slash"}.get(c,c),.077)
+            self.key({" ":"spc",".":"dot","_":"shift-minus","-":"minus","=":"equal","$":"shift-4",">":"shift-dot",":":"shift-semicolon","|":"shift-backslash","/":"slash"}.get(c,c),.077)
 
     def login(self,number):
         self.text(self.code)
@@ -154,7 +155,7 @@ def suite(g,online):
     normal=["init","seatd","labwc","bwrap","PacificNative"]
     disk=g.root/"system.raw"
     release=json.loads((g.root/"inventory.json").read_text())["kernels"]["linux"]
-    shoal=release=="7.3.11-nautica-shoal"
+    shoal=release in ("7.3.11-nautica-shoal","7.3.11-nautica-shoal-usb")
     g.start("normal","normal",negative=True)
     g.processes(normal)
     require(("NAUTICA "+release) in g.log(),"Wrong main kernel")

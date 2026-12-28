@@ -4,6 +4,10 @@ cd -- "$(dirname -- "$0")"
 [[ -r inventory.json ]] || { echo 'Copy Start and run.py into your private build directory first.'; exit 1; }
 printf '\n\033[1;36m  N A U T I C A   O S     /     QEMU\033[0m\n\n'
 cat <<'EOF'
+  0   Recovery Desk     Compact LTS system, automatic memory profile
+  D   Download images   Recovery Desk with internet
+  E   Export image      Copy a verified ISO or IMG out of Work after shutdown
+  I   Installer USB     Offline Nautica Setup 1.3.0 on a new virtual stick
   1   Trial desktop     Experimental VM kernel
   2   Backup            LTS kernel and built-in desktop
   3   Repair            LTS, graphics, automatic repair and internet
@@ -11,33 +15,40 @@ cat <<'EOF'
   5   Offline repair    Automatic repair without internet
   6   Offline console   Text recovery without internet
 EOF
-default=backup
 if [[ -f current && -f current-initrd ]]; then
     echo '  7   Shoal + network   Internet on consoles 1–9'
     echo '  8   Current kernel    Distribution kernel and built-in desktop'
-    default=current
 fi
+if [[ -f boot.raw ]]; then echo '  9   Create Boot USB   Recovery Desk and a new empty virtual USB stick'; fi
 cat <<'EOF'
 
   Repair checks and restores three guest files. Your Work folder is separate.
   No host drives, home folders or shared clipboard are connected.
-  Enter starts the distribution kernel if present, otherwise LTS. Q exits.
+  Enter starts Recovery Desk offline. Q exits.
 EOF
+
 plain=()
-if [[ ${1:-} == --plain ]]; then plain=(--plain); fi
-read -rp '  Choose a number   ' choice
+for opt in "$@"; do
+    case "$opt" in --plain|--usb) plain+=("$opt");; *) echo "Use --plain or --usb"; exit 2;; esac
+done
+read -rp '  Choose a key   ' choice
 case "$choice" in
-    '') mode=("$default");;
+    '') mode=(desk);;
+    0) mode=(desk);;
+    d|D) mode=(desk --network);;
+    e|E) exec /usr/bin/python3 -IB run.py . export;;
+    i|I) mode=(desk --installer --usb);;
     1) mode=(normal);;
     2) mode=(backup);;
     3) mode=(repair --network);;
-    4) mode=(console --network);;
+    4) mode=(console --network --plain);;
     5) mode=(repair);;
-    6) mode=(console);;
+    6) mode=(console --plain);;
     7) mode=(normal --network);;
     q|Q) exit 0;;
     8) mode=(current);;
-    *) echo 'Choose a listed number.'; exit 1;;
+    9) mode=(desk --media --usb);;
+    *) echo 'Choose a listed key.'; exit 1;;
 esac
 if [[ -t 0 && -t 1 ]]; then
     read -rp '  Show the guest sign-in code here? [y/N]   ' show
