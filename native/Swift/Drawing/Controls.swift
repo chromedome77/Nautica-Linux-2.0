@@ -36,11 +36,13 @@ func symbol(_ name:String,_ x:Int,_ y:Int,_ size:Int=16,_ color:Int?=nil) {
     gpu.icon("pk-"+name,x,y,size,color ?? muted)
 }
 func trim(_ text:String,_ n:Int)->String { text.count<=n ? text : String(text.prefix(max(0,n-1)))+"…" }
-func smallButton(_ b:Box,_ label:String,enabled:Bool=true,primary:Bool=false,_ action:@escaping ()->Void) {
-    let over=enabled && button(b,action)
+func smallButton(_ b:Box,_ label:String,enabled:Bool=true,primary:Bool=false,id:ControlID?=nil,_ action:@escaping ()->Void) {
+    let over=enabled && b.intersection(gpu.clip).has(pointerX,pointerY)
     if primary && enabled {gpu.rect(b,tint,6)}
     else {card(b,6,colors.key.rgb,colors.keyline.rgb)}
     if over {gpu.rect(b,ink,6,0.08)}
+    if let id {controlButton(b,id,.button,label,enabled:enabled,action)}
+    else if enabled {button(b,action)}
     gpu.text(label,b.cx,b.cy,13,enabled ? (primary ? 0xffffff:ink):muted,center:true,face:.medium)
 }
 func action(_ r:Box,_ title:String,_ invoke:@escaping ()->Void) {
@@ -49,13 +51,15 @@ func action(_ r:Box,_ title:String,_ invoke:@escaping ()->Void) {
     if over {gpu.rect(r,ink,Metric.buttonRadius,0.04)}
     gpu.text(title,r.cx,r.cy,13,ink,center:true,limit:r.w-10,face:.medium)
 }
-func option(_ r:Box,_ title:String,_ state:Bool,_ change:@escaping ()->Void) {
+func option(_ r:Box,_ title:String,_ state:Bool,control:(id:ControlID,label:String)?=nil,_ change:@escaping ()->Void) {
     gpu.text(title,r.x+13,r.cy,13,ink)
     let (w,h)=drawing=="settings" ? (32,18):(Metric.switchWidth,Metric.switchHeight)
     let track=r.child(r.w-13-w,(r.h-h)/2,w,h)
     gpu.rect(track,state ? tint:colors.track.rgb,(h+1)/2)
     gpu.rect(Box(state ? track.right-h+1:track.x+1,track.y+1,h-2,h-2),0xffffff,(h-1)/2)
-    button(r,change)
+    if let control {
+        controlButton(r,control.id,.toggle,control.label,checked:state,change)
+    } else {button(r,change)}
 }
 func scrollIndicator(_ b:Box,_ offset:Int,_ extra:Int,inside:Bool=false,_ change:@escaping (Int)->Void) {
     guard extra>0,b.h>32 else {return}

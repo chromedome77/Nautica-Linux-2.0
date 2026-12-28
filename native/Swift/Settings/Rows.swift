@@ -10,7 +10,7 @@ func paneLink(_ id:String,_ detail:String="")->PrefRow {
         guard let item=panes.first(where:{$0.first==id && $0.count>=3}) else {return}
         gpu.rect(Box(r.x+13,r.cy-12,24,24),Int(item[2],radix:16) ?? tint,6)
         gpu.icon(id=="about" ? "pk-ring-info":"pref-"+id,r.x+25,r.cy,16)
-        settingValue(r,item[1],detail,leading:46){settingsPage(id)}
+        settingValue(r,item[1],detail,leading:46,link:id){settingsPage(id)}
     }
 }
 func readout(_ title:String,_ value:String,_ action:(()->Void)?=nil)->PrefRow {
@@ -23,13 +23,16 @@ func prefAction(_ title:String,_ label:String,enabled:Bool=true,primary:Bool=fal
         smallButton(r.child(r.w-w-13,(r.h-26)/2,w,26),label,enabled:enabled,primary:primary,perform)
     }
 }
-func prefSwitch(_ title:String,_ enabled:Bool,default value:Bool?=nil,_ change:@escaping ()->Void)->PrefRow {
-    let draw:PrefRow={r in option(r,gpu.fitted(title,r.w-80,13),enabled,change)}
+func prefSwitch(_ title:String,_ enabled:Bool,key:String?=nil,default value:Bool?=nil,_ change:@escaping ()->Void)->PrefRow {
+    let draw:PrefRow={r in
+        let control=key.map{(ControlID(ControlScope(drawing,pane),$0),title)}
+        option(r,gpu.fitted(title,r.w-80,13),enabled,control:control,change)
+    }
     guard let value else {return draw}
     return resettable(draw,enabled != value,change)
 }
 func prefToggle(_ title:String,_ key:String)->PrefRow {
-    prefSwitch(title,on(key),default:nativePrefs.inherited[key]=="1"){
+    prefSwitch(title,on(key),key:key,default:nativePrefs.inherited[key]=="1"){
         toggle(key)
         if ["leftHanded","naturalScroll"].contains(key) {configureInput()}
         if key=="clock_seconds" {second_clock(on(key) ? 1:0)}
@@ -103,9 +106,13 @@ extension SettingsGroup {
         if first<end {for i in first..<end {gpu.rect(separator(i),colors.s_line.rgb)}}
     }
 }
-func settingValue(_ r:Box,_ key:String,_ value:String,leading:Int=13,_ route:(()->Void)?=nil) {
+func settingValue(_ r:Box,_ key:String,_ value:String,leading:Int=13,link:String?=nil,_ route:(()->Void)?=nil) {
     if let route=route {
-        if button(r,route){gpu.rect(r.inset(2),ink,6,0.045)}
+        let over:Bool
+        if let link,drawing=="settings" {
+            over=controlButton(r,ControlID(ControlScope(drawing,pane),"pane."+link),.button,key,route)
+        } else {over=button(r,route)}
+        if over {gpu.rect(r.inset(2),ink,6,0.045)}
         symbol("forward",r.right-18,r.cy,15)
     }
     let edge=r.right-(route==nil ? 13:36),room=edge-r.x-leading

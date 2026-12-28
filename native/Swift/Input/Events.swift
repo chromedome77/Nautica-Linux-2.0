@@ -42,7 +42,7 @@ private func pointerMoved(_ x:Int,_ y:Int) {
 }
 /// The main button went down.
 private func pointerPressed(_ x:Int,_ y:Int) {
-    leaveTitleControls()
+    leaveTitleControls();leaveControls()
     cancelDesktopDrag()
     pointerDown=true
     pointerX=x; pointerY=y
@@ -201,6 +201,7 @@ private func serviceAnswered(_ type:Int32) {
 }
 @_cdecl("input")
 func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
+    if type==8 || (type==27 && a != 0) {leaveControls()}
     defer {if type==2 || type==4 || type==5 || type==7 {nativePrefs.changed()}}
     settleLayer()
     // The keys of the number pad do what the others with the same name do.

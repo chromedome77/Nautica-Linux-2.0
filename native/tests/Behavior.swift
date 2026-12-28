@@ -2134,3 +2134,29 @@ do {
     }
     print("Passed lock conflicts, defaults and round trips for \(book.fields.count) preferences across \(book.sections.count) domains.")
 }
+
+do {
+    let scope=ControlScope("files","question",generation:14)
+    let next=ControlScope("files","question",generation:15)
+    let other=ControlScope("files2","question",generation:14)
+    let box=Box(42,65,130,24)
+    func button(_ key:String,_ owner:ControlScope=scope,_ bounds:Box=box,_ enabled:Bool=true)->ControlNode {
+        ControlNode(ControlID(owner,key),.button,"Choose",bounds,enabled:enabled)
+    }
+    let a=button("one"),b=button("two"),off=button("off",scope,box,false)
+    let hidden=button("hidden",scope,box.intersection(Box(0,0,10,20)))
+    let order=ControlOrder(scope,[a,button("one",other),off,hidden,b])
+    precondition(order.nodes.map{$0.id.key}==["one","off","two"])
+    precondition(order.next(from:nil)==a.id && order.next(from:nil,backwards:true)==b.id)
+    precondition(order.next(from:a.id)==b.id && order.next(from:a.id,backwards:true)==b.id)
+    precondition(order.next(from:b.id)==a.id && order.resolve(off.id)==nil && order.resolve(hidden.id)==nil)
+    let moved=button("two",scope,box.offset(20,40))
+    precondition(ControlOrder(scope,[moved,a]).resolve(b.id) === moved)
+    precondition(ControlOrder(scope,[a,button("one")]).resolve(a.id)==nil)
+    precondition(ControlOrder(next,[button("one",next)]).resolve(a.id)==nil)
+    precondition(ControlOrder(scope,[off]).next(from:nil)==nil)
+    let field=ControlNode(ControlID(scope,"entry"),.passwordField,"Password",box)
+    let json=String(decoding:try! JSONEncoder().encode(field),as:UTF8.self)
+    precondition(json.contains("passwordField") && !json.contains("value"))
+    print("Control order, clipping, disabled controls, duplicate IDs, replacement and owner changes passed.")
+}

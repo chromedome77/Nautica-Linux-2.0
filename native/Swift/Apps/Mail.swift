@@ -40,7 +40,7 @@ private func setupGmail() {
 func mailPane()->[PrefSection] {
     let row:PrefRow={r in
         gpu.text(gpu.fitted(account.isEmpty ? "Send with Gmail":account,r.w-165,14),r.x+13,r.cy,14,ink)
-        smallButton(r.child(r.w-138,9,125,27),account.isEmpty ? "Set Up Gmail…":"Change…",enabled:free,primary:true,setupGmail)
+        smallButton(r.child(r.w-138,9,125,27),account.isEmpty ? "Set Up Gmail…":"Change…",enabled:free,primary:true,id:ControlID(ControlScope("settings",pane),"setupGmail"),setupGmail)
     }
     var items=[row,prefAction(notice,"Refresh",enabled:free){requestMail("refresh")}]
     if !account.isEmpty {

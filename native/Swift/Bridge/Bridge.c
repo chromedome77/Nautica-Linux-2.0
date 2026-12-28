@@ -214,6 +214,7 @@ int terminal_modifiers(void) {
         | ((xkb_state_mod_name_is_active(keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE)>0)<<3);
 }
 static uint32_t held_key;
+void stop_key_repeat(void) {held_key=0;}
 static int repeat_rate, repeat_delay, override_rate, override_delay;
 void input_settings(int rate,int delay,int left,int natural) {
     override_rate=rate;override_delay=delay;swapped=left;reverse_axis=natural;

@@ -13,6 +13,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
         if a==0xff1b {pending=nil;dirty()}
         return
     }
+    if controlKey(a) {return}
     if overlayKey(a,b) {return}
     if quickLookKey(a,b) {return}
     if pageKey(a,b) {return}

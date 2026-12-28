@@ -47,7 +47,7 @@ func titleKey(_ key:Int32)->Bool {
     if key==0xff1b,focusedControl==nil,isFull(page),focusField != "panes" {
         runFrameAction(.exit,page);return true
     }
-    if key==0xffc3 {focusedControl=focusedControl==nil ? 0:nil;dirty();return true} // F6
+    if key==0xffc3 {leaveControls();focusedControl=focusedControl==nil ? 0:nil;dirty();return true} // F6
     guard var i=focusedControl else {return false}
     switch key {
     case 0xff1b:focusedControl=nil

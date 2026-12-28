@@ -1,5 +1,5 @@
 /// Logical pixels shared by drawing, hit testing and the reference tests.
-public struct Box: Equatable {
+public struct Box: Equatable, Encodable {
     public var x, y, w, h: Int
     @inlinable public init(_ x: Int,_ y: Int,_ w: Int,_ h: Int) {
         self.x=x; self.y=y; self.w=w; self.h=h

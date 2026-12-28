@@ -12,7 +12,7 @@ var pins=["files","launcher","terminal","pictures","math"]
 var barOrder=["Screenshot","Focus","Bluetooth","Sound","Network","Search"]
 var width=1280, height=720, pointerX = -1, pointerY = -1
 var dark=true, pending:App?
-var page="" {didSet {if oldValue != page {leaveTitleControls()}}}
+var page="" {didSet {if oldValue != page {leaveTitleControls();leaveControls()}}}
 var scroll=0, maxScroll=0
 var placed=Set<String>()
 var customSize=[String:Box]()

@@ -34,6 +34,7 @@ int emoji_index(const uint32_t *chars, int count);
 Glyph emoji_glyph(int index, int height);
 
 int shift_pressed(void);
+void stop_key_repeat(void);
 
 void input_settings(int rate,int delay,int left,int natural);
 int write_capture(const char *folder, const char *filename, const unsigned char *data, int w, int h);
