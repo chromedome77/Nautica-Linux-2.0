@@ -59,6 +59,8 @@ func windowBox(_ id:String)->Box? {
     if isFull(id) {return showingOverview ? full:id==fullPage ? full.offset(0,barDrop):nil}
     return tiledFrame(id) ?? frames[id]
 }
+/// The Standard look without a color of its own keeps the plain menus.
+var menuFollowsFrame:Bool {titleTheme != nil || frameAppearance.standardTint}
 func menuMaterial(_ b:Box,_ radius:Int,child:Bool=false,paper:Int?=nil)->MenuColors {
     let covered=child || shownStack.contains { id in
         guard let box=windowBox(id)?.intersection(b) else {return false}
@@ -72,7 +74,12 @@ func menuMaterial(_ b:Box,_ radius:Int,child:Bool=false,paper:Int?=nil)->MenuCol
         gpu.outline(b,radius,palette.text,on("contrast") ? 0.64:0.20)
         return palette
     }
-    if let theme=titleTheme {gpu.titleMaterial(b,radius,theme,panel:true);return palette}
+    if menuFollowsFrame {
+        let look=MenuColors(on:frameAppearance.material,accent:tint,contrast:on("contrast"))
+        gpu.menuSurface(b,radius,look)
+        gpu.outline(b,radius,look.text,on("contrast") ? 0.64:0.22)
+        return look
+    }
     if palette.useWallpaper {gpu.frost(b,radius)}
     gpu.paint(b,palette.background,radius)
     gpu.outline(b,radius,colors.menuline.rgb,on("contrast") ? 0.52:colors.menuline.opacity)

@@ -7,6 +7,7 @@ public enum WindowControls:String,CaseIterable {
 public struct TitleBarTheme {
     public struct Material {
         public let tint:Color, fallback:Int, text:Int, tools:Int, fill:Int, symbol:Int
+        public func tinted(_ tint:Color)->Self {Self(tint:tint,fallback:fallback,text:text,tools:tools,fill:fill,symbol:symbol)}
         public func background(contrast:Bool,reduceTransparency:Bool,backdrop:Bool)->Color {
             contrast || reduceTransparency || !backdrop ? Color(fallback):tint
         }

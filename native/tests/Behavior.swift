@@ -683,6 +683,23 @@ for dark in [false,true] {
         precondition(!MenuColors(dark:dark,accent:0,overWindow:false,opaque:true,contrast:false).useWallpaper)
     }
 }
+for theme in TitleBarTheme.variants+["#FF0000","#0A7AFF","#777777","#FFFFFF","#000000"].map({TitleBarTheme.resolve("GrayAcrylic",acrylicColor:$0)!}) {
+    for dark in [false,true] {
+        for (shade,acrylic) in [("0","18"),("60","100"),("-60","50")] {
+            let prefix=FrameAppearance.prefix(theme)
+            let m=FrameAppearance(theme:theme,dark:dark,settings:[prefix+"shade":shade,prefix+"acrylic":acrylic]).material
+            for accent in [0x0a7aff,0xffcc00,0xff3b30] {
+                let look=MenuColors(on:m,accent:accent,contrast:false),surface=look.background
+                precondition(surface.rgb==m.tint.rgb && look.text==m.text,"a menu has the color of the frame")
+                for behind in [0,0xffffff] {
+                    precondition(surface.opacity==1 || MenuColors.ratio(look.text,MenuColors.mix(behind,surface.rgb,Double(surface.opacity)))>=4.4,"\(theme.name) \(dark) \(shade)")
+                }
+                precondition(MenuColors.ratio(look.text,surface.rgb)>=4.4 && MenuColors.ratio(look.secondary,surface.rgb)>=2.9,"\(theme.name) \(dark) \(shade)")
+                precondition(MenuColors.ratio(look.selected,look.highlight)>=4 && MenuColors.ratio(look.highlight,surface.rgb)>=1.5)
+            }
+        }
+    }
+}
 print("Passed menu geometry, keyboard navigation and contrast in 16 theme/accent combinations.")
 let styled=TextBuffer("Hello & <world>\nCafé 👋")
 styled.select(0..<5);styled.format(1)

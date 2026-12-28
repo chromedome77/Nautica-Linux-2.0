@@ -187,13 +187,16 @@ func folderStack() {
     columns=layout.columns
     limit=max(0,(items.count+columns-(grid ? 1:0))/columns-(layout.count+columns-1)/columns)
     offset=min(offset,limit)
+    var ink=ink,muted=muted
     if !fan {
-        _=menuMaterial(b,12);button(b){}
+        let look=menuMaterial(b,12)
+        ink=look.text;muted=look.secondary
+        button(b){}
         for n in 0..<10 {
             let half=10-n
             let line=dockEdge == .bottom ? Box(layout.tipX-half,b.bottom+n,2*half,1):
                 Box(dockEdge == .left ? b.x-1-n:b.right+n,layout.tipY-half,1,2*half)
-            gpu.paint(line,colors.menu)
+            if menuFollowsFrame {gpu.menuSurface(line,0,look)} else {gpu.paint(line,colors.menu)}
         }
         let title=NativeVolume.name(stackPath)
         if grid {

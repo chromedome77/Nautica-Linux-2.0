@@ -58,6 +58,31 @@ public struct MenuColors {
         highlight=accent==0x0a7aff ? 0x0868db:accent
         selected=Self.luminance(highlight)>0.183 ? 0x000000:0xffffff
     }
+    /// A menu in the color of the window theme. Its transparency gives way only as far as the text needs on any wallpaper.
+    public init(on material:TitleBarTheme.Material, accent:Int, contrast:Bool) {
+        let surface=material.tint.rgb,ink=material.text
+        var part=max(0.68,Double(material.tint.opacity))
+        while part<1,min(Self.ratio(ink,Self.mix(0,surface,part)),Self.ratio(ink,Self.mix(0xffffff,surface,part)))<4.5 {part=min(1,part+0.02)}
+        background=Color(surface,Float(part))
+        useWallpaper=part<1 && !contrast
+        text=ink
+        secondary=Self.mix(ink,surface,contrast ? 0.08:0.20)
+        disabled=Self.mix(ink,surface,contrast ? 0.25:0.45)
+        let blue=accent==0x0a7aff ? 0x0868db:accent
+        // An accent that disappears in the surface gives way to the text color.
+        highlight=Self.ratio(blue,surface)<1.5 ? ink:blue
+        selected=highlight==ink && ink != blue ? surface:Self.luminance(highlight)>0.183 ? 0x000000:0xffffff
+    }
+    public static func mix(_ from:Int,_ to:Int,_ part:Double)->Int {
+        [16,8,0].reduce(0) {sum,at in
+            let a=Double((from>>at)&255),b=Double((to>>at)&255)
+            return sum|(Int((a+(b-a)*part).rounded())<<at)
+        }
+    }
+    public static func ratio(_ a:Int,_ b:Int)->Double {
+        let x=luminance(a),y=luminance(b)
+        return (max(x,y)+0.05)/(min(x,y)+0.05)
+    }
     public static func luminance(_ rgb:Int)->Double {
         func linear(_ shift:Int)->Double {
             let v=Double((rgb>>shift)&255)/255

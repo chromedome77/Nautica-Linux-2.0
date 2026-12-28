@@ -758,6 +758,12 @@ final class Renderer {
             outline(b.inset(1),radius-1,0xffffff,contrast ? 1:dark ? 0.15:0.55)
         }
     }
+    /// The surface of a menu in the color, shade and transparency of the window theme.
+    func menuSurface(_ b:Box,_ radius:Int,_ look:MenuColors) {
+        let (bg,ready)=frameBackground(frameAppearance.material.tinted(look.background))
+        stream.append(Quad(rect:b.vector,tint:tone(bg.rgb),uv:b.vector/V(Float(width),Float(height),Float(width),Float(height)),
+                           params:V(Float(radius),ready ? 14:0,bg.opacity,0),clip:clip.vector))
+    }
     func frameMark(_ name:String,_ target:Box,_ alpha:Float,scale:Float=frameAppearance.buttonScale) {
         guard let uv=tile(name) else {return}
         let box=DiminutiveTitleBar.mark(target).vector

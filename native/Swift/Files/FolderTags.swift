@@ -72,7 +72,9 @@ func tagPanel() {
     let folder=isFolderItem(key)
     let h=folder ? 376:146
     let b=Box(max(8,min(width-336,menuX-48)),max(36,min(height-h-10,menuY)),328,h)
-    _=menuMaterial(b,15);button(b){}
+    let look=menuMaterial(b,15),ink=look.text,muted=look.secondary
+    let tint=MenuColors.ratio(tint,look.background.rgb)<3 ? look.text:tint
+    button(b){}
     gpu.text(folder ? "Customize Folder":"Edit Tags",b.x+18,b.y+23,14,ink,true)
     gpu.text("Done",b.right-51,b.y+23,13,tint,true)
     button(b.child(b.w-68,5,60,36)){overlay=""}
