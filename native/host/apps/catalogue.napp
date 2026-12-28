@@ -1,0 +1,70 @@
+"""Which installed apps Native offers. Cloned from Hybrid's pacificshell/apps.py on 2026-12-28, so that Native needs none of it.
+
+Only the rules: Hybrid's class also draws icons, launches and watches, and loading its toolkit cost most of the time of a query.
+Both desktops read the same settings file, so a choice made in one holds in the other.
+"""
+import json
+from pathlib import Path
+
+from gi.repository import Gio, GLib
+
+SETTINGS = ".config/pacific-shell/settings.json"
+# COSMIC's own tools expect a COSMIC session.
+FOREIGN = ("com.system76.","cosmic","local.PacificSession","local.PacificFinder","local.PacificSearch","local.PacificApplications",
+           "local.PacificDock","local.PacificDownloads","local.PacificTrash","local.PacificStyles")
+
+
+def native_only():
+    """Whether the person hides apps that weren't made for this desktop."""
+    try:
+        return json.loads((Path.home()/SETTINGS).read_text()).get("native_only") is True
+    except (OSError,ValueError,AttributeError):
+        return False
+
+
+def categories(info):
+    return set((getattr(info,"get_categories",lambda:None)() or "").split(";"))
+
+
+def native(name, info):
+    read = getattr(info,"get_string",None)
+    return name.startswith("local.pacific.") or bool(read and read("X-Pacific-Bundle"))
+
+
+def file_manager(name, info):
+    """Another desktop's Finder. One is enough, so it is never offered."""
+    return not native(name,info) and (name=="nemo" or "FileManager" in categories(info))
+
+
+def offered(name, info):
+    return not name.startswith(FOREIGN) and not file_manager(name,info) and (native(name,info) or not native_only())
+
+
+def utility(name, info):
+    """A tool that looks after the computer, not one to work or play with."""
+    kinds = categories(info)
+    return name!="local.pacific.Settings" and (name in ("wslg-screenshot","org.puredarwin.SystemInformation") or
+        bool(kinds & {"System","Settings","DesktopSettings","Security","X-GNOME-Utilities"}) and not kinds & {"FileManager","Game","Emulator"})
+
+
+def shown():
+    """Title, ID and launcher of every app in the order of their titles."""
+    found = {}
+    for info in Gio.AppInfo.get_all():
+        name = (info.get_id() or "").removesuffix(".desktop")
+        if name:
+            found[name] = info
+    return sorted(((info.get_display_name(),name,info) for name,info in found.items() if info.should_show() and offered(name,info)),
+                  key=lambda item:item[0].casefold())
+
+
+def kind(path):
+    """A file's content type. An empty file has one of its own on Linux, so its name decides."""
+    try:
+        found = Gio.File.new_for_path(str(path)).query_info("standard::content-type",Gio.FileQueryInfoFlags.NONE,None).get_content_type()
+    except GLib.Error:
+        return None
+    if found=="application/x-zerosize":
+        found = Gio.content_type_guess(Path(path).name,None)[0]
+        found = "text/plain" if Gio.content_type_is_unknown(found) else found
+    return found

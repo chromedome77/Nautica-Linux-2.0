@@ -1,5 +1,5 @@
 #!/usr/lib/pacific-native/naut.py
-"""The applications that Pacific-Hybrid shows, for Native's Applications. Nothing is copied: the launchers stay where they are.
+"""The installed applications, for Native's Applications. Nothing is copied: the launchers stay where they are.
 
     shared_apps.napp list [FOLDER]    is a short helper of its own: one line of JSON for each app, and its icon into FOLDER
     shared_apps.napp stay DIR ARGV    runs one app and waits for all that it started, as many launchers return at once
@@ -18,7 +18,6 @@ import shutil
 import subprocess
 import sys
 
-SHELL = "/usr/lib/pacific-shell"
 DESKTOP = "Pacific:wlroots"         # as in Hybrid: launchers are hidden, and browsers find their saved passwords, by this name
 MOST = 400
 # Native has these as views, or app_service.napp knows them by name.
@@ -116,11 +115,10 @@ def read(data):
 
 
 def scan(home, icons=None):
-    """All of them by number. Without Pacific Shell there are none."""
-    from host.apps.app_service import interpreter, trusted
+    """All of them by number."""
+    from host.apps.app_service import interpreter
     from host.core.safety import output
     try:
-        trusted(SHELL+"/pacificshell/apps.py",False)
         args = [interpreter(),"-I","-B",str(Path(__file__).resolve().parents[2]/"naut.py"),str(Path(__file__).resolve()),"list"]+([str(icons)] if icons else [])
         env = {k:os.environ[k] for k in ("LANG","XDG_RUNTIME_DIR","WAYLAND_DISPLAY","XDG_DATA_DIRS") if k in os.environ}
         return read(output(args,timeout=5,env={**env,"HOME":str(home),"PATH":search(home),"XDG_CURRENT_DESKTOP":DESKTOP}))
@@ -201,14 +199,11 @@ def originals(Gtk, Gio, GLib):
 
 
 def listing(folder):
-    sys.path.insert(0,SHELL)
     import gi
     gi.require_version("Gtk","3.0")
-    import pacifickit                               # noqa: F401  (picks the versions of the libraries)
-    from pacificshell import apps
     from gi.repository import Gio, GLib, Gtk
+    from host.apps import catalogue
     original = originals(Gtk,Gio,GLib)
-    here = apps.Apps()
 
     def save(picture, key):
         try:
@@ -222,7 +217,7 @@ def listing(folder):
             save(original(Gio.DesktopAppInfo.new(name+".desktop").get_icon()),key)
         except TypeError:                           # not installed
             continue
-    for shown, name, info in here.shown():
+    for shown, name, info in catalogue.shown():
         try:
             argv = words(info.get_commandline() or "")
             if not offered(name,argv,info.get_boolean("Terminal")):
@@ -241,13 +236,9 @@ def listing(folder):
             if isinstance(icon,Gio.ThemedIcon) and icon.get_names()[0]=="application-x-executable":
                 icon = None
             picture = original(icon) or original(Gio.ThemedIcon.new(name))
-            if not picture:
-                assigned = here.icon(name)
-                if isinstance(assigned,Gio.FileIcon):
-                    picture = original(assigned)
             save(picture or original(Gio.ThemedIcon.new("application-x-executable")),app.key)
         print(json.dumps({"generic":not picture,"launcher":app.launcher,"name":app.name,"argv":app.argv,"folder":app.folder,
-                          "tool":apps.utility(name,info),"swift":is_swift(argv),
+                          "tool":catalogue.utility(name,info),"swift":is_swift(argv),
                           "words":keywords(getattr(info,"get_keywords",lambda:())() or ())}))
 
 

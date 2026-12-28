@@ -70,7 +70,7 @@ In **System Settings → General → Applications**, select an app’s name to c
 
 **Uninstall** moves a registered local app and any Native copy to the account’s Trash. **Remove Copy** keeps the original. Both preserve documents, settings and private app storage. Quit that app first. For eligible Linux packages, Uninstall opens a review for all users, followed by Pacific Admin and pacman's own confirmation. Dependencies and system components remain protected.
 
-Open **System Settings → General → Applications** to change a Linux application's access. This includes launchers from Hybrid and Pacific apps that still depend on Hybrid. Finder, Open With, default handlers and links from Terminal use the same host launch policy. The old exception preference files are ignored.
+Open **System Settings → General → Applications** to change a Linux application's access. This includes Pacific apps that still depend on Hybrid. The list of apps and file handlers is Native's own and works without Hybrid. Finder, Open With, default handlers and links from Terminal use the same host launch policy. The old exception preference files are ignored.
 
 **App Permissions** has a searchable list of installed outside apps, including third-party programs. Graphics and video apps appear first. Quit and reopen an app after changing a switch. The settings cover both launching the app and opening a file with it.
 

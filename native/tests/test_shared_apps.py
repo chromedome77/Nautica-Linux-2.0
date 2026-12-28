@@ -13,7 +13,6 @@ import naut
 from host.apps import app_service as service
 from host.apps import shared_apps
 
-PRESENT = Path("/usr/lib/pacific-shell/pacificshell/apps.py").is_file()
 
 
 class Rules(unittest.TestCase):
@@ -61,7 +60,6 @@ class Rules(unittest.TestCase):
             self.assertTrue(Path(folder,"late").exists())
 
 
-@unittest.skipUnless(PRESENT,"needs Pacific Shell")
 class Service(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -156,12 +154,8 @@ class Service(unittest.TestCase):
             self.assertEqual(self.ask("open "+key)[0][0],"denied")
             spawn.assert_not_called()
 
-    def test_without_pacific_shell(self):
-        with patch.object(shared_apps,"SHELL",str(self.root/"none")):
-            self.assertEqual(self.ask("list")[1],{})
 
-
-@unittest.skipUnless(PRESENT and Path("/usr/share/icons/hicolor").is_dir(),"needs Pacific Shell and icons")
+@unittest.skipUnless(Path("/usr/share/icons/hicolor").is_dir(),"needs icons")
 class Icons(unittest.TestCase):
     def test_an_app_shows_its_own_artwork(self):
         """Not that of the account's icon theme, which may draw every app as the same plain sign."""

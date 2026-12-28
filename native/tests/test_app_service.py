@@ -532,7 +532,6 @@ class Exceptions(unittest.TestCase):
                 self.assertEqual(rows[0],"openers");self.assertEqual([r for r in rows if r.startswith("opener\t")],shown)
         self.assertEqual(self.ask("apps Documents/none"),["openers"])       # a menu gets an empty list, not a complaint
 
-    @unittest.skipUnless(Path("/usr/lib/pacific-shell/pacificshell/apps.py").is_file(),"needs Pacific Shell")
     def test_a_choice_is_kept_for_both_desktops(self):
         import json, subprocess
         from host.apps import shared_apps

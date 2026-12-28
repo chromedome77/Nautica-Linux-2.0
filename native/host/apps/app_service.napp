@@ -511,8 +511,6 @@ class Controller:
     def catalogue(self,*query):
         args = [interpreter(),"-I","-B",str(HERE/"naut.py"),str(HERE/"host/apps/shared_apps.napp"),*query]
         env = {k:os.environ[k] for k in ("LANG","XDG_RUNTIME_DIR","XDG_DATA_DIRS") if k in os.environ}
-        if Path(shared_apps.SHELL).exists():
-            trusted(shared_apps.SHELL+"/pacificshell/apps.py",False)
         return json.loads(output(args,timeout=5,env={**env,"HOME":str(self.home),"PATH":shared_apps.search(self.home),
                                                      "XDG_CURRENT_DESKTOP":shared_apps.DESKTOP,"WAYLAND_DISPLAY":display()}))
 
