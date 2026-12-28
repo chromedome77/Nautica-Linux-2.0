@@ -42,6 +42,7 @@ class Controller:
     def __init__(self, home=None, folder=None):
         home = home or Path.home()
         self.navigation=self.published=None
+        self.test=None
         self.testing=os.getenv("PACIFIC_TEST")=="1"
         self.settings = home/".config/pacific-shell/settings.json"
         self.past = home/".local/state/pacific-pilot/requests.json"
@@ -178,6 +179,10 @@ class Controller:
 
     @framed
     def handle(self, packet, stopped):
+        if packet.startswith(b"test "):
+            test=self.test
+            if test:test.command(packet[5:].decode("ascii","replace"))
+            return None
         if packet.startswith(b"navigation "):
             if re.fullmatch(rb"navigation [A-Za-z0-9_-]{1,40} [A-Za-z0-9_-]{1,40} [A-Za-z0-9_-]{1,40}",packet):
                 self.navigation=dict(zip(("app","pane","overlay"),packet.decode().split()[1:]))

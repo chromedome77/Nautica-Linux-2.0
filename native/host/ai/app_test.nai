@@ -1,0 +1,165 @@
+"""One supervised window. Only the Pilot channel can acknowledge focus and individual clicks."""
+import io,json,os,re,sys,tempfile,time
+from pathlib import Path
+from contextlib import closing
+from host.ai import assistant_skills
+from host.core.text import printable
+
+class Stopped(Exception):pass
+
+LIMIT=5
+CHANGED="The selected window changed or lost focus. Test stopped."
+
+def plan(raw,size,remaining):
+    if len(raw)>6000:raise ValueError
+    d=json.loads(raw)
+    if not isinstance(d,dict):raise ValueError
+    op=d.get("action")
+    keys={"finish":{"answer"},"wait":set(),"move":{"x","y"},"click":{"x","y","label"},"scroll":{"x","y","clicks"}}
+    if op not in keys or set(d)!={"action","observation"}|keys[op] or not remaining and op!="finish":raise ValueError
+    for key,limit in (("label",80),("observation",320),("answer",3000)):
+        if key in d and (not isinstance(d[key],str) or not d[key].strip() or len(d[key])>limit or
+                         any(not c.isprintable() and not (key=="answer" and c=="\n") for c in d[key])):raise ValueError
+    for key,end in zip(("x","y"),size):
+        if key in d and (type(d[key])!=int or not 4<=d[key]<end-4):raise ValueError
+    if op=="scroll" and (type(d["clicks"])!=int or not 1<=abs(d["clicks"])<=3):raise ValueError
+    return d
+
+def region(target,frame,layout,windows):
+    sw,sh,x,y,w,h=frame
+    head,*rows=layout.splitlines()
+    kind,left,top,width,height=head.split()
+    l,t,W,H=map(int,(left,top,width,height))
+    if kind!="native" or min(sw,sh,W,H)<=0:raise ValueError
+    front=next((r for r in rows if r!="pane 0"),"")
+    if target>0:
+        if front!=f"pane {target}":raise Stopped(CHANGED)
+        x,y,w,h=x*W//sw,y*H//sh,w*W//sw,h*H//sh
+    else:
+        active=[r.split("\t") for r in windows.splitlines() if r.split("\t")[4:6]==["1","0"]]
+        if len(active)!=1 or active[0][0]!=str(-target):raise Stopped(CHANGED)
+        box,app,title=front.split("\t")
+        if not box.startswith("window ") or printable(title,200,True)!=active[0][3]:raise Stopped(CHANGED)
+        x,y,w,h=map(int,box.split()[1:])
+    if x<0 or y<0 or x+w>W or y+h>H or w<100 or h<100 or w*h>16000000:raise Stopped("Keep the whole window visible for testing.")
+    # Exclude the frame, rounded corners, desktop controls and the review bar.
+    inset=max(8,10*W//sw)
+    start=max(y+30*H//sh,32*H//sh)
+    return (l+x+inset,t+start,w-2*inset,y+h-start-inset),(l,t,W,H,sw,sh)
+
+class Test:
+    def __init__(self,pilot,front,target,notify,stopped):
+        self.pilot,self.front,self.target,self.notify,self.stopped=pilot,front,target,notify,stopped
+        self.until=time.monotonic()+180
+        self.cancel=False
+        self.frame=self.expected=self.pending=self.approved=None
+        self.beat=0
+        self.consent=None
+
+    def command(self,request):
+        parts=request.split()
+        if len(parts)<2 or not self.consent or parts[0]!=self.consent.id:return
+        if parts[1:]==["stop"]:self.cancel=True
+        elif len(parts)==3 and parts[1]=="click" and self.pending and parts[2]==str(self.pending):
+            self.approved=self.pending
+        elif len(parts)==8 and parts[1]=="ready" and all(re.fullmatch("-?[0-9]{1,5}",s) for s in parts[2:]):
+            frame=tuple(map(int,parts[2:]))
+            if self.frame and self.frame!=frame:self.cancel=True
+            self.frame=frame
+            self.beat=time.monotonic()
+
+    def check(self,waiting=False):
+        if self.cancel or self.stopped() or time.monotonic()>self.until:raise Stopped("Test stopped or timed out.")
+        if not self.pilot.allowed() or not self.consent.shown() or self.consent.answer() not in (("waiting","allow") if waiting else ("allow",)):
+            raise Stopped("Desktop access was denied or ended.")
+        if not waiting and (time.monotonic()-self.beat>1.5 or self.front.locked()):raise Stopped(CHANGED)
+
+    def position(self):
+        self.check()
+        if os.getenv("PACIFIC_NATIVE_SEAT")=="1":
+            layout,windows=self.front.current_layout(self.target<0)
+        else:
+            screens=self.hand("screens")["screens"]
+            if len(screens)!=1 or self.target<0:raise Stopped(CHANGED)
+            screen=screens[0]
+            layout="native {x} {y} {width} {height}\npane ".format(**screen)+str(self.target)
+            windows=""
+        now=region(self.target,self.frame,layout,windows)
+        if self.expected and now!=self.expected:raise Stopped(CHANGED)
+        self.check()
+        return now
+
+    def capture(self):
+        from PIL import Image
+        box,_=self.position()
+        with tempfile.TemporaryDirectory(dir="/dev/shm") as folder:
+            path=Path(folder)/"screen.png"
+            self.hand("look",path=str(path),area=box,scale=1,cursor=False)
+            self.position()
+            with Image.open(path) as image:
+                if image.size!=box[2:]:raise Stopped(CHANGED)
+                image.thumbnail((1440,1000))
+                return image.convert("RGB")
+
+    def run(self,question,ask):
+        if not self.pilot.allowed():raise Stopped("Turn on Let AI use this desktop in Software Update first.")
+        if not os.getenv("WAYLAND_DISPLAY") or (os.getenv("PACIFIC_NATIVE_SEAT")!="1" and not self.pilot.testing):
+            raise Stopped("Test an App needs a Nautica desktop session.")
+        if "/usr/lib/pacific-shell" not in sys.path:sys.path.append("/usr/lib/pacific-shell")
+        from pacificpilot.consent import Consent
+        from pacificpilot.sandbox import Hands
+        self.consent=Consent(self.pilot.folder)
+        if not self.consent.shown():raise Stopped("Desktop access requests are unavailable.")
+        try:
+            self.consent.ask("Nautica Assistant","Test one window with Codex","Send window pictures and the question online. Move and scroll inside the window. Each click needs separate approval.",seconds=0)
+            self.notify(ticket=self.consent.id,status="Waiting for permission…")
+            while not self.frame or self.consent.answer()!="allow":
+                self.check(True)
+                time.sleep(.05)
+            self.check()
+            with tempfile.TemporaryFile() as log,closing(Hands(dict(os.environ),log)) as hand:
+                self.hand=hand
+                time.sleep(.45)
+                self.expected=self.position()
+                return self.investigate(question,ask)
+        finally:
+            self.consent.end()
+
+    def investigate(self,question,ask):
+        actions=[]
+        box,scale=self.expected
+        l,t,W,H,sw,sh=scale
+        def update(status,**other):self.notify(ticket=self.consent.id,status=status,**other)
+        for i in range(LIMIT+1):
+            update(f"Checking the window · Picture {i+1}")
+            picture=self.capture()
+            data=io.BytesIO()
+            picture.save(data,"JPEG",quality=90)
+            prompt=dict(question=question,completed=actions,remaining=LIMIT-i,width=picture.width,height=picture.height)
+            self.position()
+            raw=ask(assistant_skills.load("app-test"),json.dumps(prompt),self.check,(data.getvalue(),))
+            self.position()
+            d=plan(raw,picture.size,LIMIT-i)
+            op=d["action"]
+            if op=="finish":
+                record=" → ".join(a["action"] for a in actions) or "view only"
+                return f'{d["answer"]}\n\n**Observed**  {d["observation"]}\n\n**Window test**  {record} · {i+1} picture'+("s" if i else "")
+            if op!="wait":
+                x=box[0]+d["x"]*box[2]//picture.width
+                y=box[1]+d["y"]*box[3]//picture.height
+                if op=="click":
+                    self.pending=i+1
+                    update(d["label"],click=i+1,x=(x-l)*sw//W,y=(y-t)*sh//H)
+                    while self.approved!=self.pending:
+                        self.check()
+                        time.sleep(.04)
+                    self.pending=None
+                    update("Checking the click target…")
+                    time.sleep(.4)
+                    area=(d["x"]-20,d["y"]-14,d["x"]+21,d["y"]+15)
+                    if picture.crop(area).tobytes()!=self.capture().crop(area).tobytes():
+                        raise Stopped("The control changed during review. Nothing was clicked.")
+                self.position()
+                self.hand(op,x=x,y=y,**({"clicks":d["clicks"]} if op=="scroll" else {}))
+            actions.append(d)
+            time.sleep(1 if op=="wait" else .45)

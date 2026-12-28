@@ -52,9 +52,10 @@ private struct AIOptions:Encodable {
 private var makeReport=false,research=false,forceChart=false,partial=false
 var chatWorking:Bool {busy}
 func prepareChat(){if !busy {research=false;chatError="";stopBrowsing()}}
-private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?;var instruction,style,language:String?;var explain,whole:Bool?}
+private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?;var instruction,style,language:String?;var explain,whole:Bool?;var window:Int?}
 private struct Response:Decodable {
     let id,rate:Int;let text,error,by:String
+    let progress:TestProgress?
     let patch:String?
     let ref,title,illustration,explanation,table:String?,partial,chart:Bool?
     let points:[InsightPoint]?
@@ -92,7 +93,8 @@ private func send(_ input:String,task:String,testing:Int?=nil,instruction:String
     guard choice != 0 else {connectAI();return "Select an AI provider in Settings › Nautica AI."}
     let isChat=task=="chat" || task=="resume"
     if on("aiPrivate") && isOnline(choice) && task != "facts" {return "Private mode requires a local model."}
-    var request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:task != "image" && !examples && aiRemembers && !on("aiPrivate") && (isChat || testing==nil))
+    var request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:task != "appTest" && task != "image" && !examples && aiRemembers && !on("aiPrivate") && (isChat || testing==nil))
+    request.window=appTest?.id
     request.language=language;request.whole=whole
     request.instruction=instruction;request.style=style?.rawValue;request.explain=explain
     if examples {
@@ -105,7 +107,7 @@ private func send(_ input:String,task:String,testing:Int?=nil,instruction:String
         return "Passage too long. Use a shorter selection (up to 3,500 UTF-8 bytes)."
     }
     guard sendSetting("assistant",String(decoding:data,as:UTF8.self)) else {return "The local assistant service is unavailable."}
-    busy=true;writingRequest = !isChat && task != "image";sentAt=frame_time()
+    busy=true;writingRequest = !isChat && task != "image" && task != "appTest";sentAt=frame_time()
     return ""
 }
 /// A question of another app to the chosen model. The answer comes once: the text, or an error.
@@ -118,6 +120,7 @@ func askModel(_ text:String,task:String,_ done:@escaping (String,String)->Void)-
 var answererName:String {modelName(answererID)}
 var answererOnline:Bool {isOnline(model)}
 private func failRequest(_ error:String) {
+    finishAppTest()
     if partial {chat.messages.removeLast();partial=false}
     busy=false
     if let request=localRequest {
@@ -134,6 +137,7 @@ private func failRequest(_ error:String) {
     if writingRequest {suggestion?.error=error} else {chatError=error}
 }
 func assistantTick() {
+    appTest?.tick()
     if busy && frame_time()-sentAt>(isOnline(model) && !writingRequest ? 210:125) {failRequest("The answer took too long. Try a shorter question or another model.")}
 }
 func receiveAssistant() {
@@ -146,6 +150,8 @@ func receiveAssistant() {
         failRequest("The assistant could not process that request.");return
     }
     guard reply.id==generation else {return}
+    if let update=reply.progress {appTest?.receive(update);return}
+    finishAppTest()
     if partial {chat.messages.removeLast();partial=false}
     if reply.partial==true {
         chat.messages.append(ChatMessage(modelName(reply.by),reply.text))
@@ -212,6 +218,10 @@ private func browse(_ page:Int=0) {
 private func showLocal(_ request:Request,_ response:Response) {
     localRequest=nil
     switch request.task {
+    case "inspect":
+        chat.messages.append(ChatMessage("You","/inspect "+request.text))
+        chat.messages.append(ChatMessage("On this computer",response.text))
+        if draft.dropFirst(9)==request.text[...] {draft=""};chat.focus();chat.offset=0;chatError=""
     case "work":
         workPanel=PendingWork(open:true,completed:response.completed ?? false,more:response.more==true,
             rows:response.work ?? [],total:response.total ?? 0,page:response.page ?? 0,start:response.start ?? 0)
@@ -250,7 +260,7 @@ private func copyChat() {
         copying=true;requestLocal("open",conversation,String(earlier));return
     }
     copying=false
-    let value=chat.messages.map{$0.role+"\n"+$0.text}.joined(separator:"\n\n")
+    let value=chat.messages.map{$0.speaker+"\n"+$0.text}.joined(separator:"\n\n")
     if value.utf8.count>4*1024*1024 {complain("This chat is too large for the clipboard. Copy individual messages instead.");return}
     pasteboard=value
 }
@@ -344,6 +354,7 @@ func figureItems(_ reply:ChatMessage?=nil)->[MenuItem] {
 }
 private func submitChat() {
     guard !busy else {return}
+    if draft.split(whereSeparator:{$0.isWhitespace}).first?.lowercased()=="/testapp" {chooseTest();return}
     if let (style,prompt)=FigureStyle.parse(draft) {
         guard answererID=="codex",!on("aiPrivate") else {complain("Choose Codex with private mode off for illustrated answers.");return}
         guard approvedEvidence==nil,!research,!makeReport,!forceChart else {complain("Clear attachments and other AI tools before requesting a figure.");return}
@@ -363,6 +374,10 @@ private func submitChat() {
     }
     if draft.lowercased()=="/audit" {draft="";openInsight("audit");return}
     if draft.lowercased()=="/briefing" {draft="";openInsight("briefing");return}
+    if draft.lowercased().hasPrefix("/inspect ") {
+        guard approvedEvidence==nil,!research,!makeReport,!forceChart else {complain("Clear attachments and other AI tools before inspecting an app.");return}
+        requestLocal("inspect",0,String(draft.dropFirst(9)));return
+    }
     if draft.lowercased()=="/pending" {draft="";pendingWork();return}
     if research || (approvedEvidence != nil && answererOnline) {
         let count=approvedEvidence?.images ?? 0
@@ -529,9 +544,11 @@ func assistantWindow(_ b:Box) {
     let hint=answererOnline ? "Sending shares recent messages with "+name+" online.":"Send includes recent messages from this chat."
     let info=model==0 ? "Choose a provider before sending. Your draft stays here.":resuming ? hint:detail
     let drawing=chat.messages.last.flatMap{$0.role=="You" ? FigureStyle.parse($0.text)?.0:nil}
-    let waiting=drawing.map{"Creating "+$0.title.lowercased()+" with Codex…"} ?? (localRequest != nil ? "Loading messages…":showingFacts ? "Reading the facts…":name+(makeReport ? " is preparing a report…":" is answering…"))
+    let waiting=appTest != nil ? "Preparing window test…":drawing.map{"Creating "+$0.title.lowercased()+" with Codex…"} ?? (localRequest != nil ? "Loading messages…":showingFacts ? "Reading the facts…":name+(makeReport ? " is preparing a report…":" is answering…"))
     var hints=[String]()
     if on("aiPrivate"){hints.append("Private")}
+    if draft.hasPrefix("/testapp ") {hints.append("Choose a window and review sharing before testing with Codex")}
+    if draft.hasPrefix("/inspect ") {hints.append("Local app inspection · Enter the installed app’s name")}
     if let (style,_)=FigureStyle.parse(draft) {hints.append(style.title+"  ·  Review draft before sending to Codex")}
     if makeReport {hints.append("Report")}
     if research {hints.append("Public research")}
@@ -569,7 +586,7 @@ func assistantWindow(_ b:Box) {
         titleMenuItems=aiTools();popup("titleActions",tools.x,max(28,tools.y-titleMenuItems.reduce(10){$0+$1.height}))
     }
     smallButton(Box(b.right-192,pick.y,94,27),"Attach…",enabled:!busy && !insightBusy){chooseAttachment()}
-    let local=draft.lowercased()=="/pending"
+    let local=draft.lowercased()=="/pending" || draft.lowercased().hasPrefix("/inspect ")
     if busy && !writingRequest && taker==nil && localRequest==nil {
         smallButton(Box(b.right-90,pick.y,73,27),"Stop"){stopAnswer()}
     } else {smallButton(Box(b.right-90,pick.y,73,27),local ? "Open":"Send",enabled:(local || model != 0) && !busy && !draft.isEmpty,primary:local || model != 0){submitChat()}}
@@ -627,6 +644,7 @@ func editQuestion(_ text:String){
     else {complain("Finish your current draft first.")}
 }
 private func stopAnswer() {
+    if stopAppTest() {return}
     var q=InsightRequest("cancel");q.number=generation
     if !insightBusy {insight(q){_ in}}
     generation+=1;failRequest("Stopped. Your draft is ready.")
@@ -646,7 +664,9 @@ private func aiTools(nested:Bool=false)->[MenuItem] {
                MenuItem("Site Manager",enabled:!on("aiPrivate")){openInsight("isp")},
                .divider,MenuItem("Configure UniFi…"){setupRouter()},
                MenuItem("Configure Site Manager…",enabled:!on("aiPrivate")){setupRouter("isp")}]
-    return [MenuItem("Prepare report",checked:makeReport){makeReport.toggle()},
+    return [MenuItem("Test an App…"){chooseTest()},
+            MenuItem("Inspect App Build…"){editQuestion("/inspect ")},
+            .divider,MenuItem("Prepare report",checked:makeReport){makeReport.toggle()},
             MenuItem("Include a chart",checked:forceChart){forceChart.toggle()},
             illustrated,
             MenuItem("Public research · Codex",enabled:answererID=="codex" && !on("aiPrivate") && approvedEvidence==nil && !resuming,checked:research){research.toggle()},
@@ -661,4 +681,42 @@ private func aiTools(nested:Bool=false)->[MenuItem] {
             MenuItem("Retry question",enabled:!last.isEmpty && draft.isEmpty){draft=last;submitChat()},
             MenuItem("Copy Chat",enabled:!chat.messages.isEmpty){copyChat()},
             MenuItem("Pending Work"){pendingWork()}]
+}
+
+private(set) var appTest:AppTest?
+private func finishAppTest() {
+    let test=appTest;appTest=nil;test?.finish()
+}
+@discardableResult func stopAppTest()->Bool {
+    guard appTest != nil else {return false}
+    generation+=1;failRequest("App test stopped. Check the window for any changes.")
+    return true
+}
+private func chooseTest() {
+    guard !busy else {return}
+    guard answererID=="codex",!on("aiPrivate") else {complain("Select Codex and turn off Private mode to test an app.");return}
+    guard approvedEvidence==nil,!research,!makeReport,!forceChart else {complain("Clear attachments and other AI tools before testing.");return}
+    guard desktopAccess else {
+        ask("Desktop access is off","In Software Update, turn on “Let AI use this desktop” if you want to test an app. You’ll still approve each test.",icon:"assistant",["Settings…","Cancel"]){n,_ in if n==0 {settingsPage("update")}}
+        return
+    }
+    let command="/testapp "
+    let prompt=draft.lowercased().hasPrefix(command) ? String(draft.dropFirst(command.count)):draft.lowercased()=="/testapp" ? "":draft
+    guard prompt.contains(where:{!$0.isWhitespace}) else {
+        let last=chat.messages.last{$0.role=="You"}?.text ?? ""
+        draft=last.hasPrefix(command) ? last:command+last
+        chat.focus();dirty();return
+    }
+    let sent=draft
+    let choices=AppTest.choices{target in
+        guard !busy,draft==sent,answererID=="codex",!on("aiPrivate"),desktopAccess else {return}
+        appTest=target
+        chatError=send(prompt,task:"appTest")
+        if chatError.isEmpty {
+            chat.messages.append(ChatMessage("You",command+prompt));draft="";chat.focus();chat.offset=0
+        } else {appTest=nil}
+    }
+    guard choices.count>2 else {complain("Open the app to test in a regular window first.");return}
+    let b=windowBox("assistant") ?? full
+    titleMenuItems=choices;popup("titleActions",b.cx-145,max(30,b.cy-choices.count*12))
 }

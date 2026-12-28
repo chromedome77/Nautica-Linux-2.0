@@ -42,6 +42,8 @@ check(library+"/pacific-preferences",X_OK)
 guard let catalog=try? PreferenceCatalog(Data(contentsOf:URL(fileURLWithPath:library+"/icons/PreferenceDefaults.plist"))),
       !catalog.fields.isEmpty else {fail("Preference defaults")}
 check(library+"/start.py",X_OK)
+check(library+"/Assistant/SOUL.md")
+for name in ["app-inspection","app-test","troubleshooting"] {check(library+"/Assistant/skills/"+name+"/SKILL.md")}
 check(root+"/bin/pacific-native-pilot",X_OK)
 let file=URL(fileURLWithPath:library+"/Info.plist")
 guard let bytes=try? Data(contentsOf:file),bytes.count<32768,

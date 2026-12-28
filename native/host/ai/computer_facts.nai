@@ -347,3 +347,29 @@ class Mask:
     def show(self, value):
         back = {v: k for d in (self.addresses, self.names) for k, v in d.items()}
         return re.sub("|".join(re.escape(v)+r"(?!\d)" for v in sorted(back, key=len, reverse=True)) or r"(?!)", lambda m: back[m[0]], value)
+
+
+def storage_breakdown(question,home=None):
+    """Requested folder totals only. No file names, links or cross-filesystem walks."""
+    if not re.search(r"(?i)\b(disk space|disk usage|storage|taking (?:up )?(?:so much |the most )?space|using (?:up )?(?:so much |the most )?space|largest folders)\b",question):return ""
+    home=home or Path.home()
+    groups={"Downloads":"Downloads","Documents":"Documents","Pictures":"Pictures","Videos":"Videos",
+            "Music":"Music","Applications":"Applications","Projects":"Projects","Caches":".cache","App data":".local/share"}
+    from concurrent.futures import ThreadPoolExecutor
+    until=time.monotonic()+12
+    def measure(group):
+        name,relative=group
+        path=home/relative
+        try:
+            if not path.is_dir() or path.resolve()!=path:return
+            left=until-time.monotonic()
+            if left<=0:return
+            # du can report a useful lower bound even if a subfolder was unreadable.
+            raw=run("/usr/bin/du","-sx","-B1","--",str(path),timeout=left,limit=4096,check=False)
+            return int(raw.partition("\t")[0]),name
+        except (OSError,RuntimeError,ValueError,subprocess.SubprocessError):return
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        sizes=sorted(filter(None,pool.map(measure,groups.items())),reverse=True)
+    if not sizes:return "Selected folder sizes unavailable. The overall disk total cannot identify the largest folders."
+    return ("Allocated space in selected home folders only. Unreadable files and other filesystems excluded. "
+            "Folders can share hard links. Do not add the figures. "+", ".join(f"{name} {size/1e9:.2f} GB" for size,name in sizes))

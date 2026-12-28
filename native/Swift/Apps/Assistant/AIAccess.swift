@@ -8,6 +8,7 @@ private struct AccessRequest {
     var open:Bool {state=="waiting" || state=="allowed"}
 }
 private var accessOn=false,accessKnown=false
+var desktopAccess:Bool {accessKnown && accessOn}
 private var requests=[AccessRequest](),explained=Set<String>(),announced=Set<String>()
 
 private func tell(_ packet:String) {if !sendRecord("pilot",packet) {complain("This setting is unavailable.")}}

@@ -53,7 +53,7 @@ private func drawDesktop() {
         drawCapture()
         if !showingOverview {tilePicker();dockChooser()}
         if !overlay.isEmpty {drawOverlay()}
-        else if pending==nil && !alerting {notificationBanner()}
+        else if pending==nil && !alerting && appTest==nil {notificationBanner()}
     }
     if overlay != "titleActions" {titleMenuItems=[]}
     if !message.isEmpty {
@@ -65,6 +65,7 @@ private func drawDesktop() {
     if let item=pending { dialog(item) }
     filePanel()
     drawFileDrag();drawSidebarDrag();drawIconDrag();drawCarriedWidget()
+    appTest?.draw()
     alertView()
     leaveView()
 }

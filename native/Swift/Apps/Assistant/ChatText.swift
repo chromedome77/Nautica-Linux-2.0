@@ -48,6 +48,33 @@ final class ChatMessage {
             (role=="You" && words.split(whereSeparator:{!$0.isLetter}).contains(where:{$0=="updates" || $0=="update"}))
     }
     var text:String {view.saved}
+    var speaker:String {role=="You" || role=="On this computer" || role.hasPrefix("What Nautica AI sees") ? role:"Nautica Assistant"}
+
+    func header(_ b:Box) {
+        let theme=frameAppearance.material
+        let fill=titleTheme==nil ? colors.window.rgb:theme.fallback
+        let label=titleTheme==nil ? ink:theme.text
+        let color=role=="You" ? blend(fill,tint,0.10):fill
+        gpu.rect(b,color,9)
+        gpu.outline(b,9,label,on("contrast") ? 0.6:0.1)
+        var right=b.right-5
+        func tool(_ title:String,enabled:Bool=true,_ run:@escaping (Box)->Void) {
+            let w=gpu.measure(title,12,face:.medium)+20
+            let box=Box(right-w,b.cy-12,w,24)
+            right=box.x-5
+            let hover=enabled && button(box){run(box)}
+            gpu.rect(box,label,6,hover ? 0.17:0.066)
+            gpu.outline(box,6,label,on("contrast") ? 0.5:0.12)
+            gpu.text(title,box.cx,box.cy,12,label,center:true,alpha:enabled ? 1:0.45,face:.medium)
+        }
+        tool("Copy"){_ in pasteboard=self.text}
+        if updates {tool("Software Update…"){_ in settingsPage("update")}}
+        else if role=="You" {tool("Edit"){_ in editQuestion(self.text)}}
+        else if !ref.isEmpty {tool("Preview"){_ in inspectRef(self.ref)}}
+        if canIllustrate {tool("Illustrate ↓",enabled:!chatWorking){titlePopup($0,figureItems(self))}}
+        let available=max(1,right-b.x-15)
+        gpu.text(gpu.fitted(speaker,available,13,face:.semibold),b.x+11,b.cy,13,label,face:.semibold)
+    }
     func visual(_ box:Box,large:Bool) {
         if let chart {chart.draw(box);return}
         figure?.preview(box,large:large)
@@ -110,7 +137,7 @@ final class ChatText {
             view.area=Box(body.x+pad,0,body.w-pad-30,0)
             view.layout()
             last=total
-            total+=view.rows.count+3+message.extra
+            total+=view.rows.count+4+message.extra
         }
         limit=max(0,total-visible)
         if fromStart {fromStart=false;offset=max(0,limit-last)}
@@ -123,11 +150,11 @@ final class ChatText {
             y+=3*height
         }
         for message in messages {
-            let view=message.view,top=y+height*2
+            let view=message.view,top=y+height*3
             y=top+(view.rows.count+message.extra+1)*height
-            if y<=body.y || top>body.bottom {continue}
+            if y<=body.y || top-54>=body.bottom {continue}
             gpu.clipped(body){
-                let box=Box(view.area.x-11,top-31,view.area.w+22,y-top+26)
+                let box=Box(view.area.x-11,top-54,view.area.w+22,y-top+49)
                 gpu.rect(box,message.role=="You" ? tint:ink,13,message.role=="You" ? 0.11:0.035)
                 if message.extra>0 {
                     let visual=Box(view.area.x,top+view.rows.count*height+6,view.area.w,message.extra*height-5)
@@ -136,24 +163,8 @@ final class ChatText {
                     }
                 }
             }
-            if top-height*2>=body.y {
-                gpu.text(message.role,view.area.x,top-17,13,muted,true,limit:body.w-(message.canIllustrate ? 374:message.updates ? 262:194))
-                if message.canIllustrate {
-                    let x=body.right-(message.updates ? 326:message.ref.isEmpty ? 177:258)
-                    let anchor=Box(x,top-29,88,23)
-                    smallButton(anchor,"Illustrate ↓",enabled:!chatWorking){
-                        titlePopup(anchor,figureItems(message))
-                    }
-                }
-                if message.updates {
-                    smallButton(Box(body.right-230,top-29,141,23),"Software Update…"){settingsPage("update")}
-                }
-                if !message.updates {
-                    if message.role=="You" {smallButton(Box(body.right-152,top-29,62,23),"Edit"){editQuestion(message.text)}}
-                    else if !message.ref.isEmpty {smallButton(Box(body.right-162,top-29,73,23),"Preview"){inspectRef(message.ref)}}
-                }
-                smallButton(Box(body.right-81,top-29,56,23),"Copy"){pasteboard=message.text}
-            }
+            let header=Box(view.area.x-5,top-48,view.area.w+10,34)
+            if header.y>=body.y && header.bottom<=body.bottom {message.header(header)}
             let skip=max(0,(body.y+6-top)/height)
             let start=top+skip*height
             let count=min(view.rows.count-skip,(body.bottom-start-4)/height)

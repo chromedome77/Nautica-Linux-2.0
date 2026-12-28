@@ -80,6 +80,7 @@ def main():
     apps=app_service.Controller(other)
     studio.auditor.grants=apps.grants
     board = clipboard_service.Controller(other)
+    pilot,front=pilot_service.Controller(),front_service.Controller()
     from contextlib import ExitStack
     with ExitStack() as services:
         services.enter_context(accessibility.channel(command))
@@ -91,7 +92,7 @@ def main():
             ("sound",sound_service.Controller()),
             ("lock",lock_service.Controller()),
             ("ending",power_service.Controller()),
-            ("front",front_service.Controller()),
+            ("front",front),
             ("clipboard",board),
             ("recorder",recorder_service.Controller(board)),
             ("camera",camera_service.Controller()),
@@ -100,7 +101,7 @@ def main():
             ("mail",mail_service.Controller(other,preview)),
             ("applications",apps),
             ("activity",processes.Controller()),
-            ("assistant",assistant_service.Controller(studio.store,studio)),
+            ("assistant",assistant_service.Controller(studio.store,studio,pilot,front)),
             ("insights",studio),
             ("github",github_service.Controller()),
             ("knowledge",knowledge_service.Controller(studio.store,studio.trap)),
@@ -108,7 +109,7 @@ def main():
             ("variants",other),
             ("documents",document_service.Controller(other)),
             ("traffic",traffic_service.Controller()),
-            ("pilot",pilot_service.Controller()),
+            ("pilot",pilot),
             ("system",system_service.Controller(updates=options.command=="window")),
             ("hardware",hardware_service.Controller()),
             ("bluetooth",bluetooth_service.Controller()),

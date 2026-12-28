@@ -1,0 +1,18 @@
+"""Packaged instructions only. No discovery in writable projects or conversations."""
+from functools import lru_cache
+from pathlib import Path
+import re
+
+ROOT=Path(__file__).resolve().parents[2]/"Assistant"
+BUILD=re.compile(r"(?i)\b(frameworks?|toolkit|dependenc\w*|engine|built (?:with|in|using)|written in|uses?|swiftui|appkit|gtk|qt|webkit|chromium|border|render\w*|programming language|tech stack)\b")
+DIAGNOSE=re.compile(r"(?i)\b(test|check|inspect|why|investigat\w*|troubleshoot\w*|error|fix|broken|fail\w*|problem|connect\w*|storage|disk|space|crash\w*|can.t|cannot|doesn.t|won.t|not working)\b")
+
+@lru_cache
+def load(name):
+    return (ROOT/("SOUL.md" if name=="soul" else "skills/"+name+"/SKILL.md")).read_text().strip()
+
+def chat(question):
+    parts=[load("soul")]
+    if BUILD.search(question):parts.append(load("app-inspection"))
+    if DIAGNOSE.search(question):parts.append(load("troubleshooting"))
+    return "\n\n".join(parts)

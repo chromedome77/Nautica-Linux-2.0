@@ -5,6 +5,7 @@ import Glibc
 
 func keyPress(_ a:Int32,_ b:Int32) {
     if leavingNow {return}
+    if a==0xff1b && stopAppTest() {return}
     if captureKeyPress(a) || dockChooserKey(a) || titleKey(a) {return}
     // Print Screen opens the capture bar, for keyboards without ⌘.
     if a==0xff61 && pending==nil && !alerting {openCaptureBar();return}

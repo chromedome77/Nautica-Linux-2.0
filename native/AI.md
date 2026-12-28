@@ -17,6 +17,26 @@ Use HTTPS for remote servers. HTTP works only on loopback IPs. A workflow can re
 
 Finder drafts a request containing the file type. Review it before sending. Calculator handles numeric expressions, graphs and study examples locally. Asking for tutoring can send the current question, previous math exchange and the selected tape line, study example or graph formulas to the chosen provider. Use a local provider for private data. Calculator asks for missing information and gives two reminders for unrelated requests. On the third unrelated request replies pause until a math question arrives. Chat can include computer facts, relevant memories and previous turns. Review those switches in Settings. Nautica AI formats Markdown headings, bullets, emphasis and code in replies. **Copy** keeps the original message. Pacific does not install or execute generated code.
 
+## Inspect and test an app
+
+The rounded message headers follow the desktop title bar theme. **You** and **Nautica Assistant** identify the speakers. The model picker and sharing line identify the selected provider.
+
+### Check a build locally
+
+Choose **AI Tools → Inspect App Build** or type `/inspect Tern`. Enter the name of an app in Applications. The inspector reads bundle metadata, imported symbols and linked libraries without starting the app. If an executable staged under the matching Projects folder is identical, the inspector checks a short list of build and UI files for known identifiers and gives line numbers. A staged match cannot prove that source files have stayed unchanged. The command runs locally without a provider and stays out of saved chat history.
+
+With Computer facts enabled, a normal chat question about a named app’s technology or a problem can include these findings. A follow-up about “it” can use the previous question to identify the app. Questions about disk space can include measured totals for selected home folders. These checks share summaries without source text, document names or absolute paths. Turn off Computer facts to exclude automatic checks. Private mode and public research exclude them too.
+
+### Test a visible window with Codex
+
+1. Open the app in a regular window. Keep it fully visible. Hide private information, including anything that might appear during the test.
+2. Choose **Codex** in Nautica AI. Describe the test in the message field, then choose **AI Tools → Test an App**. You can also type `/testapp Test the 7 key and check the display` and press Send. If desktop access is off, the prompt opens Software Update where you can review **Let AI use this desktop**.
+3. Choose the open window and review the sharing prompt. **Allow Test** sends your question and successive pictures of the window area to Codex. The pictures can include anything covering that area. No other provider is used. This can use your online allowance. The window test excludes ordinary history, computer facts and attachments and is not saved in chat history.
+4. Watch the top bar. The assistant can move the pointer, scroll or wait. **Click Once** authorizes one marked click. Check the actual target before approving it. A click can change the app. **Stop** ends the test without undoing previous steps or withdrawing data already sent. Changing focus, moving the window or revoking permission can also stop it.
+5. The assistant checks a fresh picture after each step. The result shows the observed evidence, actions and picture count. A test allows up to five steps in three minutes. Keyboard input, commands and unattended clicks are unavailable. Some apps, full-screen windows and sessions without a compatible window server cannot be tested.
+
+The installed Assistant directory holds SOUL.md and the app-inspection, troubleshooting and app-test skills. The host selects these packaged instructions. A model response, downloaded file or project note cannot install a skill or grant desktop access.
+
 ## Write and design in Editor
 
 **Code Tools** sends the language, a flag that distinguishes a whole document from a selection, the displayed source and your request. **Ask About Code** can only show an answer. **Edit Code with AI** requires exact, unique, non-overlapping replacements. A free-form answer stays in the review. Editor checks Python syntax and parses whole JSON documents. It never runs generated code. Review other languages and the behavior of all proposed changes yourself.

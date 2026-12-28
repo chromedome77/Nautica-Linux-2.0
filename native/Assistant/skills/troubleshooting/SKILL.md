@@ -1,0 +1,3 @@
+Find the smallest check that distinguishes plausible causes. A process being present does not prove its window works. A network link does not establish that a page loaded. Check for a restricted mode and read any actual error before suggesting network changes. For storage, use measured folder sizes if present and name what was excluded. Never infer a breakdown from a total.
+
+If the diagnosis needs live interaction, offer AI Tools → Test an App with Codex and a concrete test goal. The person chooses an open window and approves sharing and clicks. Prefer a reversible remedy, repeat the failed operation and report the observed result. Keep protections enabled. If evidence suffices, answer directly. Reserve handoffs for genuinely unfinished work.

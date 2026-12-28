@@ -29,6 +29,7 @@ import time
 
 HERE = Path(__file__).resolve().parents[2]
 from host.core.safety import audit
+from host.desktop import lock_service
 from host.media.screen_recorder import Recorder
 from host.core.text import app_key, printable
 
@@ -82,6 +83,12 @@ class Controller:
         self.recorder = Recorder()
         self.pending = None
         self.retry = .05
+
+    def locked(self):
+        return lock_service.locked()
+
+    def current_layout(self,external):
+        return where(self.layers.parent),(self.place/"windows").read_text() if external else ""
 
     def open(self, place):
         self.place = place
