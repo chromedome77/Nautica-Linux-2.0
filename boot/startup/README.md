@@ -1,4 +1,4 @@
-# Nautica Linux Startup 1.0.0 · build 1
+# Nautica Linux Startup 1.1.0 · build 2
 
 User 0101 + Codex · x86-64 UEFI · Linux 7.3.11 with a separate 6.18.71 LTS fallback
 
@@ -8,7 +8,7 @@ This recovery image runs in RAM after the motherboard firmware hands off to Linu
 
 In the private preview folder, run `sha256sum -c SHA256SUMS` and `./Start --code` in a private terminal. Keep the sign-in code separate from any boot media. Run `./Start` to launch QEMU. It attaches the image as a read-only VirtIO disk, uses a fresh temporary OVMF variable store and has no other disks, shared clipboard or network device. Maximize the preview for a larger display. Ctrl+Alt+G releases input.
 
-During the three-second countdown, use the arrow keys and Enter. Letting it finish selects Linux Startup.
+During the two-second countdown, use the arrow keys and Enter. Letting it finish selects Linux Startup.
 
 | Choice | What opens |
 | --- | --- |
@@ -18,7 +18,11 @@ During the three-second countdown, use the arrow keys and Enter. Letting it fini
 
 In Linux Startup, use the mouse or press 1 through 4 for the overview, storage, PCI devices and diagnostics. R refreshes the hardware list. M tests a 32 MiB memory sample with two patterns. V checks the loaded programs, drivers, libraries and splash assets against a manifest in the archive. A missing sensor shows as unavailable. The sample cannot rule out a RAM fault elsewhere. The manifest detects accidental corruption and cannot establish the source of an image.
 
-Enter opens the sign-in prompt. Type the code and press Enter. Recovery Desk provides the boot log, a file browser for temporary files, a hardware report and an unprivileged terminal. Q closes the front window or signs out from the welcome screen. In text mode, 5 and 6 run the memory and file checks. From Startup, press P twice to power off or Esc to cancel. Work in RAM disappears on shutdown.
+Enter opens the sign-in prompt. Type the code and press Enter. Recovery Desk provides the boot log, a file browser for temporary files, a hardware report and an unprivileged terminal. Open System Check to see available memory and the CPU sensor. M samples 32 MiB of memory and V verifies the recovery files. Both results remain visible until sign-out. Q closes the front window or signs out from the welcome screen. In text mode, 5 and 6 run the memory and file checks. From Startup, press P twice to power off or Esc to cancel. Work in RAM disappears on shutdown.
+
+## Alongside Arch
+
+The [workstation menu](workstation.md) starts Nautica Linux Startup after two seconds. Tap Space on the graphical menu to pause it. Hold Space earlier, during firmware startup, to reach the original systemd-boot menu. Select Arch for the normal desktop. The loader and motherboard firmware images stay in place. The supplied wave wallpaper appears during graphical loading and sign-in. Use the private code from the matching build.
 
 ## Limits and fallback
 

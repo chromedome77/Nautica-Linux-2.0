@@ -21,6 +21,7 @@ static void workstation(bool basic,bool startup) {
         devices.insert(line(path+"/vendor")+":"+line(path+"/device"));
         pci.push_back(entry.path());
     }
+    if(startup)for(auto name:{"hid_logitech_dj","hid_logitech_hidpp","hid_logitech"})load(name);
     for(const auto &name:{"nvme","ahci","sd_mod","xhci_pci","usbhid","hid_generic","usb_storage","uas",
                           "psmouse","uinput","virtio_pci","virtio_blk","bochs"}) load(name);
     if(startup) {

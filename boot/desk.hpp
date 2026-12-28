@@ -46,7 +46,7 @@ struct Channel {
     }
 };
 struct Desk:Drawing {
-    enum {Raise=400,Close,Grip,Zoom,Row,Open,Confirm,Cancel,Check,Log,SignOut,Plain};
+    enum {Raise=400,Close,Grip,Zoom,Row,Open,Confirm,Cancel,Check,Log,SignOut,Plain,Memory};
     struct Window {int id;Rect r;Rect restore{};};
     struct Hit {Rect r;int which,action,index;};
     vector<Window> windows;
@@ -105,7 +105,7 @@ struct Desk:Drawing {
         istringstream input(*content);
         for(string s;preview.size()<14 && getline(input,s);)preview.push_back(safe(s.substr(0,128)));
     }
-    string notice,vt;
+    string notice,vt,ramCheck,fileCheck;
     array<string,11> names={"Recovery Desk","System Check","Files","Network","Repair System","Local AI","Web Reader","Terminal","Power Off","Boot USB","Boot Log"};
     explicit Desk(Channel &l):Drawing(l.pixels),link(l) {
         vt=ttyname(0)?ttyname(0):"TTY";
@@ -211,7 +211,7 @@ struct Desk:Drawing {
         bool ok=first("/run/check")=="System files verified";
         dot(X+9,Y+116,8,ok?mint:peach);
         text(X+28,Y+122,kit?"Offline recovery in RAM":hardware?"RAM-only hardware trial":ok?"System files verified":"System files need review",17,true);
-        text(X,Y+156,rich?"File previews and extended log enabled.":"Compact mode. Tools load on demand.",16);
+        text(X,Y+156,kit?"Internal disks stay unmounted.":rich?"File previews and extended log enabled.":"Compact mode. Tools load on demand.",16);
         int h=(w-12)/2,b=r.y+r.h-128;
         button({X,b,h,41},"System Check",1,true);
         button({X+h+12,b,h,41},"Files",2);
@@ -274,12 +274,31 @@ struct Desk:Drawing {
         string action;
         if(id==1){
             utsname os{};uname(&os);
+            if(kit){
+                row(string("Linux ")+os.release+"    /    "+(fs::exists("/sys/firmware/efi")?"UEFI":"Legacy"));
+                row("Available memory     "+Inventory::capacity(Inventory::memory("MemAvailable")));
+                row("CPU temperature     "+Inventory::temperature());
+                int bottom=r.y+r.h;
+                auto result=[&](int y,string title,const string &value){
+                    bool ready=!value.empty();
+                    bool good=value.starts_with("Passed");
+                    dot(a+8,y-5,6,!ready?sky:good?mint:peach,ink,1.5);
+                    text(a+24,y,title,15,true);
+                    text(a+187,y,ready?value:"Not checked",15,false,ink,false,r.w-225);
+                };
+                result(bottom-108,"Memory sample",ramCheck);
+                result(bottom-82,"Recovery files",fileCheck);
+                button({a,bottom-60,120,36},"Boot Log",10);
+                button({r.x+r.w-367,bottom-60,165,36},"M   Test memory",Memory);
+                button({r.x+r.w-190,bottom-60,165,36},"V   Verify files",Check,true);
+                return;
+            }
             struct statvfs disk{};
             row("Kernel     "+string(os.release));
             row(first("/run/profile")+"    /    "+first("/run/check"));
             if(!statvfs(".",&disk))row(to_string(disk.f_bavail*disk.f_frsize/1048576)+" MiB free    /    "+files.location().substr(0,9));
             row(first("/proc/meminfo"));
-            if(hardware && !kit){button({r.x+r.w-185,r.y+r.h-66,150,39},"Boot Log",10,true);return;}
+            if(hardware){button({r.x+r.w-185,r.y+r.h-66,150,39},"Boot Log",10,true);return;}
             action="Verify files";button({r.x+r.w-334,r.y+r.h-66,137,39},"Boot Log",10);
         } else if(id==4) {
             row("Restore the three desktop files from this boot archive.");
@@ -348,7 +367,10 @@ struct Desk:Drawing {
     }
     void task(Op op){
         if(hardware && op==Op::check){
-            if(kit)notice=verify_kit()?"Recovery files verified.":"Recovery file check failed.";
+            if(kit){
+                open(1);
+                fileCheck=verify_kit()?"Passed   /   Checksums match":"File check failed";
+            }
             return;
         }
         notice="Working...";draw();link.tell(Op::paint);
@@ -378,6 +400,7 @@ struct Desk:Drawing {
         }
         if(a==Confirm){if(w.id==3)leave='3';else modal=w.id;return;}
         if(a==Check){task(Op::check);return;}
+        if(a==Memory && kit){open(1);ramCheck=memory_test();return;}
         if(a==PageUp || a==PageDown){logOffset+=a==PageUp?-9:9;return;}
         if(w.id!=2)return;
         if(a==Row){files.selected=index;return;}
@@ -432,6 +455,7 @@ struct Desk:Drawing {
         if(k=='d')open(10);
         if(k=='i' && !hardware)leave='i';
         if(k==PageUp || k==PageDown)act(k);
+        if(k=='m' && kit)act(Memory);
         if(k=='v')task(Op::check);
     }
     int loop() {

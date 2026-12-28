@@ -1,0 +1,24 @@
+#!/usr/bin/python3 -IB
+"""Open the read-only Nautica GRUB rehearsal with the private Startup runtime."""
+from pathlib import Path
+import argparse
+import os
+import subprocess as sp
+import sys
+import tempfile
+
+here=Path(__file__).resolve().parent
+kit=here.parent/"Nautica-Startup-1.1.0"
+sys.path.insert(0,str(kit))
+from preview import command,checked
+
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--1080p",action="store_true",dest="small")
+args=parser.parse_args()
+disk=checked(here/("1080p" if args.small else "1440p"))
+runtime=kit/"runtime"
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    cmd=command(runtime,disk,root,False,"VGA,vgamem_mb=64")
+    cmd+=["-smbios","type=1,product=Nautica Boot Test"]
+    sys.exit(sp.call(cmd,cwd=root,env=dict(os.environ,QEMU_MODULE_DIR=str(runtime/"modules"),GSETTINGS_SCHEMA_DIR=str(runtime))))

@@ -187,6 +187,8 @@ int main(int argc,char **argv) {
     bool console=boot.startup || command.find(" nautica.mode=console ")!=string::npos;
     constexpr bool primary=false,rescue=false,console_net=false;
     workstation(console,boot.startup);
+    // Driver probe can replace the EFI framebuffer with a new DRM card.
+    if(boot.startup)boot.display.release();
     appearance(screen);
     boot.step(3);
     ofstream("/run/profile")<<"Hardware trial";
@@ -286,7 +288,7 @@ int main(int argc,char **argv) {
             dprintf(logfd,"STARTUP UID %d\n",getuid());
             launch({"/usr/bin/nautica-console","--startup"});
         }
-        authenticate(vt,logfd,boot.display,startup && !boot.plain);
+        authenticate(vt,logfd,boot.display,boot.startup && !boot.plain);
         const bool tools=rescue || (console_net && vt!=screen);
         if(!tools) check(!unshare(CLONE_NEWNET),"session network namespace");
         limit_session(tools);

@@ -1,5 +1,3 @@
-#include "inventory.hpp"
-
 struct Startup:Drawing {
     Channel &link;
     Inventory info;
@@ -35,7 +33,7 @@ struct Startup:Drawing {
         text(122,60,"NAUTICA",33,true,fg);
         line(302,30,302,68,0x465060,1);
         text(324,45,"LINUX STARTUP",18,true,fg);
-        label(324,68,info.release,14,muted,200);
+        label(324,68,"1.1.0    /    "+info.release,14,muted,240);
         time_t now=time(nullptr);
         char clock[40];
         strftime(clock,sizeof clock,"%H:%M:%S",gmtime(&now));

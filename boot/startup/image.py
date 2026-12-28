@@ -1,6 +1,7 @@
 """Build removable x64 EFI media. Never mount a device or write host boot files."""
 from pathlib import Path
 import argparse
+import base64
 import json
 import os
 import secrets
@@ -15,38 +16,37 @@ from build import assemble,copy,write
 from hardware.image import MAIN,LTS,check,digest,drivers,pack
 
 MODULES="""nvme ahci sd_mod xhci_pci usbhid hid_generic usb_storage uas
-psmouse uinput virtio_pci virtio_blk bochs coretemp vmd""".split()
+hid_logitech_dj hid_logitech_hidpp hid_logitech psmouse uinput virtio_pci virtio_blk bochs coretemp vmd""".split()
 DISK="Nautica-Startup-x64.img"
 
 def screens(root):
     # No image decoder runs in PID 1.
+    wallpaper=base64.b64encode((HERE/"Waves.jpg").read_bytes()).decode()
     for step,title in enumerate(("Linux kernel","Memory ready","Input and video","RAM-only session","Console ready","Startup tools",
                                  "Recovery Desk","Code rejected"),start=1):
         login=step>6
-        bar=''.join(f'<rect x="{462+i*60}" y="493" width="54" height="4" fill="{("#f32f49" if i<step else "#333b48")}"/>' for i in range(6))
-        caption=("Enter your recovery code and press Enter" if step==7 else "Try your recovery code again") if login else f"{title}    /    {step} of 6"
-        svg=f'''<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
-<rect width="1280" height="800" fill="#0d1016"/>
-<g transform="translate(576 225)">
-<path d="M24 0H51L27 96H0ZM101 0H128L104 96H77Z" fill="#f32f49"/>
+        bar=''.join(f'<rect x="{108+i*60}" y="307" width="54" height="5" rx="2.5" fill="{("#86f3e2" if i<step else "#345074")}"/>' for i in range(6))
+        caption=("Enter your recovery code and press Enter" if step==7 else "Check your code and try again") if login else f"{title}    /    {step} of 6"
+        svg=f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="800" viewBox="0 0 1280 800">
+<image width="1280" height="800" preserveAspectRatio="xMaxYMid slice" xlink:href="data:image/jpeg;base64,{wallpaper}"/>
+<g transform="translate(108 112) scale(.48)">
+<path d="M24 0H51L27 96H0ZM101 0H128L104 96H77Z" fill="#86f3e2"/>
 <path d="M49 0H76L103 96H76Z" fill="#fff"/>
 </g>
-<g text-anchor="middle" fill="#f5f7fc" font-family="Inter">
-<text x="644" y="393" font-weight="800" letter-spacing="8" font-size="44">NAUTICA</text>
-<text x="640" y="440" font-size="21" font-weight="600">{"Recovery Desk" if login else "Linux Startup"}</text>
-{"" if login else bar}
-<text x="640" y="536" font-size="18" fill="{"#ff8897" if step==8 else "#bdc8da"}">{caption}</text>
-<text x="640" y="743" font-size="16" fill="#a7b1c2">{"Input stays hidden" if login else "Starting in memory"}</text>
-</g></svg>'''
+<g fill="#f5f7fc" font-family="Inter">
+<text x="192" y="149" font-weight="800" letter-spacing="6" font-size="34">NAUTICA</text>
+<text x="105" y="232" font-size="47" font-weight="650">{"Recovery Desk" if login else "Linux Startup"}</text>
+<text x="108" y="279" font-size="21" fill="{"#ffb8af" if step==8 else "#e3efff"}">{caption}</text>
+{'<text x="108" y="318" font-size="17" fill="#9fdfec">Input stays hidden</text>' if login else bar}</g></svg>'''
         png=sp.check_output(["rsvg-convert"],input=svg.encode())
         raw=sp.check_output(["ffmpeg","-loglevel","error","-i","pipe:0","-threads","1","-pix_fmt","bgra","-f","rawvideo","pipe:1"],input=png)
         check(len(raw)==1280*800*4,"Frame size")
         (root/"etc/nautica"/str(step)).write_bytes(raw)
 
 def media(out,tree):
-    write(tree,"loader/loader.conf","default startup.conf\ntimeout 3\neditor no\nauto-entries no\nauto-firmware no\n")
+    write(tree,"loader/loader.conf","default startup.conf\ntimeout 2\neditor no\nauto-entries no\nauto-firmware no\n")
     for i,(entry,title,kernel,initrd,options) in enumerate((
-        ("startup","Nautica Linux Startup","linux","initrd","startup"),
+        ("startup","Nautica Linux Startup 1.1.0","linux","initrd","startup"),
         ("desk","Recovery Desk   (independent LTS)","linux-lts","recovery-initrd","desk"),
         ("text","Recovery console   (LTS, text only)","linux-lts","recovery-initrd","desk nautica.boot=plain"))):
         write(tree,"loader/entries/"+entry+".conf",

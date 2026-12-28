@@ -1,6 +1,7 @@
 // Sysfs and procfs only. No filesystems are mounted to inspect disks.
 #include <charconv>
 #include <cstdint>
+#include <sys/mman.h>
 
 struct Inventory {
     struct Device {string name,model,kind,detail;};

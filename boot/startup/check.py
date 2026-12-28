@@ -14,11 +14,11 @@ from check import Guest,require
 from hardware.image import MAIN,LTS
 from startup.preview import checked,command,RUNTIME
 
-def pixel(frame,x,y,color):
+def pixel(frame,x,y,color,tolerance=0):
     w,h=frame.size
     scale=min(w/1280,h/800)
     actual=frame.getpixel((round(w/2+(x-640)*scale),round(h/2+(y-400)*scale)))
-    require(actual==color,f"Wrong pixel {x},{y} at {w}x{h} ({actual})")
+    require(max(abs(a-b) for a,b in zip(actual,color))<=tolerance,f"Wrong pixel {x},{y} at {w}x{h} ({actual})")
 
 def test(g,disk,choice,video):
     g.serial=g.proof/(g.tag+".log")
@@ -38,8 +38,13 @@ def test(g,disk,choice,video):
     g.sock.connect(str(g.root/"monitor"))
     g.prompt()
     g.send("cont")
-    g.wait("Boot in",timeout=65)
+    g.wait(r"Boot in 2s\.",timeout=65)
     g.shot("entries")
+    if choice==1:
+        for _ in range(3):g.key("spc")
+        time.sleep(2.2)
+        require("Boot in 1s." not in g.log(),"Countdown kept running")
+        g.shot("rescue")
     for _ in range(choice):g.key("down")
     if choice:g.key("ret")
     g.wait("STARTUP UID 65534" if not choice else "LOGIN 10",timeout=40)
@@ -68,7 +73,10 @@ def test(g,disk,choice,video):
         time.sleep(.3)
     else:
         require("STARTUP UID" not in g.log(),"LTS did not bypass startup")
-    g.shot("gate")
+    gate=g.shot("gate")
+    if choice!=2:
+        # The pale sun is inside the supplied wave artwork at both display scales.
+        pixel(gate,1207,60,(251,241,216),5)
     if choice==0:
         g.text("invalid")
         g.key("ret")
@@ -89,6 +97,12 @@ def test(g,disk,choice,video):
             g.key("spc")
     else:
         pixel(frame,411,185,(255,250,233))
+        g.key("m",.55)
+        g.key("v",.7)
+        frame=g.shot("system")
+        # A 660×400 System Check window opens second at 254,129.
+        for y in (416,442):pixel(frame,287,y,(148,212,189))
+        g.key("esc")
         g.key("d")
         pixel(g.shot("log"),362,148,(255,250,233))
         g.key("esc")
@@ -111,6 +125,7 @@ if __name__=="__main__":
     p.add_argument("directory",type=Path)
     p.add_argument("proof",type=Path)
     p.add_argument("--runtime",type=Path)
+    p.add_argument("--workstation",action="store_true")
     args=p.parse_args()
     args.proof.mkdir(mode=0o700)
     disk=checked(args.directory.resolve())
@@ -131,7 +146,7 @@ if __name__=="__main__":
                 shutil.copyfile(disk,boot)
                 bad=root/"bad"
                 bad.write_bytes(b"Invalid primary boot archive")
-                sp.run(["mcopy","-o","-i",str(boot)+"@@1M",bad,"::/initrd"],check=True)
+                sp.run(["mcopy","-o","-i",str(boot)+"@@1M",bad,("::/nautica-startup-1.1.0/initrd" if args.workstation else "::/initrd")],check=True)
             try:test(g,boot,choice,video)
             finally:g.stop()
             for path,b in targets.items():require(path.read_bytes()==b,"Disk changed "+path.name)

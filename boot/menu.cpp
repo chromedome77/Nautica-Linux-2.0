@@ -131,6 +131,7 @@ static bool valid(const string &name) {
 #include "paper.hpp"
 #include "cabinet.hpp"
 #include "startup/verify.hpp"
+#include "startup/inventory.hpp"
 #include "desk.hpp"
 #include "startup/panel.hpp"
 
