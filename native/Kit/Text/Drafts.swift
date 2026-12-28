@@ -22,13 +22,14 @@ public final class TextDrafts:@unchecked Sendable {
     private static let limit=4*NativeVolume.limit
     private let folder:Int32
 
-    public init?(_ root:String) {
+    public init?(_ root:String,backups:Bool=false) {
+        let directory=backups ? "Editor Backups":"Unsaved"
         let flags=O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC
         let top=open(root,flags)
         guard top>=0 else {return nil}
         defer {close(top)}
-        _=mkdirat(top,"Unsaved",0o700)
-        let fd=openat(top,"Unsaved",flags)
+        _=mkdirat(top,directory,0o700)
+        let fd=openat(top,directory,flags)
         guard fd>=0 else {return nil}
         var meta=stat()
         guard fstat(fd,&meta)==0,meta.st_uid==geteuid(),meta.st_mode & 0o077==0,lockfForDirectory(fd) else {close(fd);return nil}

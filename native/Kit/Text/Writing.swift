@@ -94,9 +94,11 @@ public enum SyntaxToken:UInt8 {
         case .tag:return dark ? 0x81d3ee:0x00637b
         }
     }
-    private static let words:Set<String>=["import","func","let","var","if","else","enum","struct","class","private","public","static","switch","case","default","return","in","for","while","break","continue","guard","as","try","throw","throws","do","catch","true","false","nil","self","async","await","def","from","elif","with","pass","except","lambda","None","True","False","const","new","function","export","null","typeof","this"]
-    public static func scan(_ chars:[Character],html:Bool=false)->[SyntaxToken] {
+    private static let words:Set<String>=["import","func","let","var","if","else","enum","struct","class","private","public","static","switch","case","default","return","in","for","while","break","continue","guard","as","try","throw","throws","do","catch","true","false","nil","self","async","await","def","from","elif","with","pass","except","lambda","None","True","False","const","new","function","export","null","typeof","this","raise","is","not","and","or","assert","finally","del","nonlocal","global","yield","inout","extension","protocol","mutating","override","include","int","void","bool","float","double","char","long","auto","package","interface","type","fn","impl","use","pub","mut","match","where","defer","go","select","map","range","chan","fallthrough","operator","init","internal","fileprivate","open","final","weak","lazy","some","get","set"]
+    public static func scan(_ chars:[Character],html:Bool=false,language:String?=nil)->[SyntaxToken] {
         var tokens=Array(repeating:SyntaxToken.plain,count:chars.count),i=0,tag=false
+        let hash=language==nil || language=="Python" || language=="Shell" || language=="Code"
+        let slash=language != "Python" && language != "Shell" && language != "JSON" && language != "CSS"
         func match(_ s:String)->Bool {chars[i...].starts(with:s)}
         while i<chars.count {
             let start=i,c=chars[i]
@@ -108,10 +110,10 @@ public enum SyntaxToken:UInt8 {
             } else if html && c=="<" {tag=true;i+=1;kind = .tag}
             else if html && c==">" {tag=false;i+=1;kind = .tag}
             else if html && !tag {i+=1}
-            else if !html && (match("//") || c=="#") {
+            else if !html && ((slash && match("//")) || (hash && c=="#")) {
                 while i<chars.count && !chars[i].isNewline {i+=1}
                 kind = .comment
-            } else if !html && match("/*") {
+            } else if !html && (slash || language=="CSS") && match("/*") {
                 i+=2
                 while i<chars.count && !match("*/") {i+=1}
                 i=min(chars.count,i+2);kind = .comment

@@ -39,7 +39,7 @@ func openWithItems(_ key:String)->[MenuItem] {
     func rows(_ always:Bool)->[MenuItem] {
         var rows=[MenuItem]()
         if here {
-            rows=[MenuItem(NativeVolume.paper(key) ? "Document Viewer":NativeVolume.image(key) || NativeVolume.previewOnly(key) || on("quickText") ? "Quick Look":"TextEdit (Native)",checked:!out){
+            rows=[MenuItem(NativeVolume.paper(key) ? "Document Viewer":NativeVolume.image(key) || NativeVolume.previewOnly(key) || on("quickText") ? "Quick Look":"Editor (Native)",checked:!out){
                 if always {
                     let ext=ending(key)
                     if hasAssociation(ext) {applicationRequest("default","."+ext+"\treset")}

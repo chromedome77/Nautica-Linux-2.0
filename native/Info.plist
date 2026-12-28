@@ -15,7 +15,7 @@
 	<key>CFBundleDeveloperName</key>
 	<string>User 0101 + Codex / Claude</string>
 	<key>CFBundleVersion</key>
-	<string>122.1</string>
+	<string>123.1</string>
 	<key>CFBundleIconFile</key>
 	<string>portal.png</string>
 	<key>LSUIElement</key>
@@ -35,6 +35,16 @@
 				<string>py</string>
 				<string>json</string>
 				<string>css</string>
+				<string>jsx</string>
+				<string>ts</string>
+				<string>tsx</string>
+				<string>rs</string>
+				<string>go</string>
+				<string>java</string>
+				<string>c</string>
+				<string>h</string>
+				<string>cpp</string>
+				<string>hpp</string>
 				<string>md</string>
 				<string>markdown</string>
 			</array>
@@ -140,7 +150,7 @@
 			<key>Identifier</key>
 			<string>textedit</string>
 			<key>DisplayName</key>
-			<string>TextEdit</string>
+			<string>Editor</string>
 			<key>Icon</key>
 			<string>textedit</string>
 		</dict>

@@ -24,6 +24,7 @@ func results()->[App] {
     let q=query.lowercased()
     return apps.compactMap { a -> (Int,String,App)? in
         let name=a.name.lowercased()
+        if a.id=="textedit",["textedit","text editor","code editor"].contains(where:{$0.hasPrefix(q)}) {return (0,name,a)}
         let alias=["assistant":"pacific ai","care":"pacific care","about":"about pacific os"][a.id]
         let rank=q.isEmpty || name.hasPrefix(q) || alias==q ? 0:name.contains(q) ? 1:a.words.contains(q) ? 2:3
         return rank<3 ? (rank,name,a):nil

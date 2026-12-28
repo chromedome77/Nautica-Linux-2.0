@@ -271,12 +271,18 @@ func drawOverlay() {
     default: rows=[]
     }
     var entries=commandMenu(current,rows)
+    if current=="Edit",isEditor(page),!editor.reading {
+        entries.insert(contentsOf:[
+            MenuItem("Restore Previous Version"){editor.recover(true)},
+            MenuItem("Revert to Saved",enabled:editor.modified && !editor.source.isEmpty){editor.recover(false)}
+        ],at:2)
+    }
     if current=="Window" && isFinder(page) {entries.insert(contentsOf:finderTabItems+[.divider],at:4)}
     if current=="File" && isFinder(page) && focusField=="files" && !query.isEmpty {
         entries += [.divider,MenuItem("Save Search",action:saveFinderSearch)]
     }
     if (current=="Edit" || current=="contextEdit") && isEditor(page) && !editor.reading {
-        entries += [.divider,MenuItem(editor.mode == .html ? "HTML Design":"Writing Tools",children:writingItems())]
+        entries += [.divider,MenuItem(editor.code ? "Code Tools":editor.mode == .html ? "HTML Design":"Writing Tools",children:writingItems())]
     }
     if current=="Edit" || current=="contextEdit" {entries += [clipboardItem,.divider,symbolsItem]}
     if current=="View" && !page.isEmpty || current=="Window" && !["View"].contains(where:menuTitles.contains) {entries += [.divider,fullScreenItem()]}

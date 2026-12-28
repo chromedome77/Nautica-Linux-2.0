@@ -2226,3 +2226,26 @@ do {
     precondition(!book.replace(book.hits("cart"),with:String(repeating:"&",count:30000),rich:true))
     precondition(book.revision==revision && book.selection==1..<3 && book.text=="cart cart!")
 }
+
+do {
+    let doc=TextBuffer("def example():\r\n    return 4 // 2\r\n")
+    doc.move(14)
+    precondition(doc.newline("Python")=="\r\n    ")
+    precondition(doc.lineStarts()==[0,15,33])
+    doc.select(0..<doc.chars.count)
+    precondition(doc.toggleComment("#") && doc.text=="# def example():\r\n    # return 4 // 2\r\n")
+    precondition(doc.toggleComment("#") && doc.text.hasPrefix("def "))
+    doc.undo();precondition(doc.text.hasPrefix("# "));doc.undo()
+    precondition(!SyntaxToken.scan(doc.chars,language:"Python").contains(.comment))
+    precondition(SourceCode.language("Main.PY")=="Python" && SourceCode.detected(doc.chars)=="Python")
+    for ext in SourceCode.languages.keys {precondition(NativeVolume.document("main."+ext))}
+    precondition(!NativeVolume.document("script.sh"))
+    let before=TextDraft(title:"one.py",path:"",location:"Documents",source:"local:Documents/one.py",html:false,saved:"",text:doc.text)
+    var backups=EditorBackups(root)
+    precondition(backups?.save(before)==true && EditorBackups(root)==nil)
+    backups=nil
+    let reopened=EditorBackups(root)!
+    precondition(reopened.previous(source:before.source,title:"other")==before)
+    precondition(reopened.previous(source:"local:Desktop/one.py",title:before.title)==nil)
+    print("Editor code lines, comments, undo, private backup and reopen passed.")
+}

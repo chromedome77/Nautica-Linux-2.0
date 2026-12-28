@@ -52,9 +52,10 @@ private struct AIOptions:Encodable {
 private var makeReport=false,research=false,forceChart=false,partial=false
 var chatWorking:Bool {busy}
 func prepareChat(){if !busy {research=false;chatError="";stopBrowsing()}}
-private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?;var instruction,style:String?;var explain:Bool?}
+private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?;var instruction,style,language:String?;var explain,whole:Bool?}
 private struct Response:Decodable {
     let id,rate:Int;let text,error,by:String
+    let patch:String?
     let ref,title,illustration,explanation,table:String?,partial,chart:Bool?
     let points:[InsightPoint]?
     let chats:[ChatPreview]?,turns:[Turn]?,more:Bool?,saved:Bool?
@@ -74,14 +75,14 @@ func modelItems()->[MenuItem] {
     }
     return choices+[.divider,MenuItem("Set Up AI…"){connectAI()}]
 }
-func sendWriting(_ text:String,task:String,instruction:String?)->String {
-    send(text,task:(answererOnline ? "review-":"")+task,instruction:instruction)
+func sendWriting(_ text:String,task:String,instruction:String?,language:String?=nil,whole:Bool?=nil)->String {
+    send(text,task:(answererOnline ? "review-":"")+task,instruction:instruction,language:language,whole:whole)
 }
 func closeWriting() {
     if busy && writingRequest {stopAnswer()}
     suggestion=nil;overlay="";dirty()
 }
-private func send(_ input:String,task:String,testing:Int?=nil,instruction:String?=nil,style:FigureStyle?=nil,explain:Bool?=nil)->String {
+private func send(_ input:String,task:String,testing:Int?=nil,instruction:String?=nil,style:FigureStyle?=nil,explain:Bool?=nil,language:String?=nil,whole:Bool?=nil)->String {
     guard !busy else {return "Wait for the current reply."}
     guard (instruction ?? input).contains(where:{!$0.isWhitespace}) else {return "Enter some text first."}
     generation+=1
@@ -92,6 +93,7 @@ private func send(_ input:String,task:String,testing:Int?=nil,instruction:String
     let isChat=task=="chat" || task=="resume"
     if on("aiPrivate") && isOnline(choice) && task != "facts" {return "Private mode requires a local model."}
     var request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:task != "image" && !examples && aiRemembers && !on("aiPrivate") && (isChat || testing==nil))
+    request.language=language;request.whole=whole
     request.instruction=instruction;request.style=style?.rawValue;request.explain=explain
     if examples {
         request.options=AIOptions(mode:"quick",charts:"off",ref:"",report:false,research:true,investigate:false,local:false,vision:false)
@@ -153,7 +155,7 @@ func receiveAssistant() {
     if !reply.error.isEmpty {failRequest(reply.error);return}
     if let request=localRequest {showLocal(request,reply);return}
     if let t=taker {taker=nil;t(reply.text,"");return}
-    if writingRequest {suggestion?.receive(reply.text)}
+    if writingRequest {suggestion?.receive(reply.text,patch:reply.patch)}
     else {
         rate=reply.rate
         let figure=AnswerFigure(reply.illustration,reply.title,reply.explanation,reply.table)

@@ -99,7 +99,7 @@ func drawAISetup(){
         line("Provider   "+option.title+"   ·   "+models[setup.index].1,124,tint)
         line("The test asks for “Ready”. It sends no document or computer facts.",158,ink)
         line("Nautica AI and Calculator use your questions and graph instructions.",196,ink)
-        line("TextEdit shows the request and any source text before sending.",222,ink)
+        line("Editor shows the request and any source text before sending.",222,ink)
         line("Finder prepares a draft. You decide whether to send it.",248,ink)
         line("Manage conversation memory and computer facts in AI settings.",274,muted)
         if ["codex","claude"].contains(option.id) {line("Chat can retry with the other signed-in service, then locally.",296,muted)}

@@ -30,7 +30,7 @@ public enum IconRole:String,CaseIterable,Sendable {
         case .launcher:return "Applications"
         case .terminal:return "Terminal"
         case .pictures:return "Pictures"
-        case .textedit:return "TextEdit"
+        case .textedit:return "Editor"
         case .math:return "Calculator"
         case .settings:return "Settings"
         case .weather:return "Weather"

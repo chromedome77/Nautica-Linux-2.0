@@ -23,7 +23,7 @@ def check(d):
         for p in (data/"Unsaved").glob("[0-9]*"):
             head,_,body=p.read_bytes().partition(b"\n")
             cols=head.decode().split("\t")
-            assert cols[0]=="2" and len(cols)==10 and len(body)==int(cols[3])+int(cols[4])
+            assert cols[0]=="3" and len(cols)==11 and len(body)==int(cols[3])+int(cols[4])
             assert p.stat().st_mode & 0o077==0
             result.append((cols[5],cols[9],body[int(cols[3]):].decode()))
         return sorted(result)
@@ -86,7 +86,7 @@ def original_file(d):
     d("key",keys="ctrl+a");d("type",text="Only in the draft")
     d("key",keys="ctrl+w");time.sleep(.5)
     drafts=list((data/"Unsaved").glob("[0-9]*"))
-    assert len(drafts)==1 and drafts[0].read_bytes().endswith(b"closed\nSaved on diskOnly in the draft")
+    assert len(drafts)==1 and drafts[0].read_bytes().endswith(b"closed\t17\nSaved on diskOnly in the draft")
     assert f.read_text()=="Saved on disk"
     d.app("textedit");time.sleep(.6)
     d("click",x=315,y=272);time.sleep(.4)
@@ -107,7 +107,7 @@ def write_failure(d):
     d("type",text=" is safe")
     d("key",keys="ctrl+w");time.sleep(.45)
     files=list(storage.glob("[0-9]*"))
-    assert len(files)==1 and files[0].read_bytes().endswith(b"closed\nOriginal content is safe")
+    assert len(files)==1 and files[0].read_bytes().endswith(b"closed\t24\nOriginal content is safe")
     d.app("textedit");time.sleep(.5)
     d("drag",x=878,y=515,to_x=696,to_y=515,seconds=.38)
     time.sleep(.4)

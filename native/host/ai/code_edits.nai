@@ -1,0 +1,64 @@
+"""The answer belongs to the review. Only exact edits can produce a commit candidate."""
+import ast
+import json
+import re
+import textwrap
+
+SYSTEM = """Fix the supplied code per request. Return a single JSON object:
+{"edits":[{"old":"exact unique substring from source","new":"replacement code"}],"note":"brief explanation"}
+Give the smallest complete, non-overlapping changes. Copy old verbatim including indentation. Preserve unrelated code and line endings. Never put advice or explanations in new. For a question, uncertainty, or no required change, return empty edits and answer in note. Do not claim to have run anything."""
+
+LANGUAGES = {"Python","Swift","JavaScript","CSS","JSON","Shell","Code","TypeScript","C","C++","Rust","Go","Java"}
+
+def _object(pairs):
+    record=dict(pairs)
+    if len(record)!=len(pairs):raise ValueError
+    return record
+
+def _checked(source,edits,language,whole):
+    if not isinstance(edits,list) or not 1<=len(edits)<=32:raise ValueError
+    changes=[]
+    for edit in edits:
+        if not isinstance(edit,dict) or set(edit)!={"old","new"}:raise ValueError
+        old,new=edit["old"],edit["new"]
+        if not isinstance(old,str) or not old.strip() or not isinstance(new,str) or old==new:raise ValueError
+        i=source.find(old)
+        if i<0 or source.find(old,i+1)>=0:raise ValueError
+        if any(not c.isprintable() and c not in "\r\n\t" for c in new) or "```" in new:raise ValueError
+        lines=[line.strip() for line in new.splitlines() if line.strip()]
+        markers=("#","//","/*","*","*/") if language in ("Python","Shell","Code") else ("//","/*","*","*/")
+        if lines and all(line.startswith(markers) for line in lines):raise ValueError
+        if language not in ("Python","JSON"):
+            for line in lines:
+                if re.fullmatch(r"[A-Za-z]+(?:[ ,.:]+[A-Za-z]+)+[.!]?",line) and not line.startswith(
+                        ("return ","throw ","import ","export ","let ","var ","const ","case ","type ","class ","package ","use ","public ","private ","static ","func ","fn ","if ","else ","for ","while ","guard ")):
+                    raise ValueError
+        changes.append((i,i+len(old),new))
+    result=[]
+    end=0
+    for start,stop,new in sorted(changes):
+        if start<end:raise ValueError
+        result.extend((source[end:start],new))
+        end=stop
+    result.append(source[end:])
+    candidate="".join(result)
+    if not candidate.strip() or candidate==source or len(candidate.encode())>20000:raise ValueError
+    if language=="Python":
+        tree=ast.parse(candidate if whole else textwrap.dedent(candidate))
+        if not tree.body or whole and all(isinstance(n,ast.Expr) and isinstance(n.value,(ast.Constant,ast.Name)) for n in tree.body):
+            raise ValueError
+    elif language=="JSON" and whole:
+        json.loads(candidate)
+    return candidate
+
+def review(source,answer,language,whole):
+    try:
+        obj=json.loads(answer,object_pairs_hook=_object)
+        if not isinstance(obj,dict) or set(obj)!={"edits","note"}:raise ValueError
+        note=obj["note"]
+        if not isinstance(note,str) or "\x00" in note:raise ValueError
+        note.encode()
+        if obj["edits"]==[]:return note or "No changes proposed.",None
+        return note,_checked(source,obj["edits"],language,whole)
+    except (ValueError,SyntaxError,RecursionError,OverflowError):
+        return "No applicable code changes. Review the reply or refine the request.\n\n"+answer,None

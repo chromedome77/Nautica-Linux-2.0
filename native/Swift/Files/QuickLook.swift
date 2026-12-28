@@ -163,7 +163,7 @@ func quickView() {
         quickPictures=image==nil ? nil:QuickPictures(quickKey)
     }
     let b=image==nil ? quickFrame(min(width-40,quickTable==nil ? 680:1040),min(height-68,quickTable==nil ? 510:596)):quickFrame(min(width-62,920),min(height-78,656))
-    let label=image==nil ? (NativeVolume.previewOnly(quickKey) ? "Edit a Copy":"Open in TextEdit"):opensInPreview ? "Edit Image":localPhotos[quickKey] != nil ? "Edit a Copy":"Open in Pictures"
+    let label=image==nil ? (NativeVolume.previewOnly(quickKey) ? "Edit a Copy":"Open in Editor"):opensInPreview ? "Edit Image":localPhotos[quickKey] != nil ? "Edit a Copy":"Open in Pictures"
     titleShadow(b,DiminutiveTitleBar.corner)
     if let image,borderless {
         gpu.paint(b,colors.pane,DiminutiveTitleBar.corner)

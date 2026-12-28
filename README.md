@@ -1,6 +1,6 @@
 # Nautica Linux Native
 
-**Nautica OS is an experimental Wayland desktop for Arch Linux.** Finder, TextEdit, Calculator and the menu bar share a Swift renderer. A patched labwc compositor places Linux app windows among the built-in tools.
+**Nautica OS is an experimental Wayland desktop for Arch Linux.** Finder, Editor, Calculator and the menu bar share a Swift renderer. A patched labwc compositor places Linux app windows among the built-in tools.
 
 [Build from source](docs/Native-install.md#source-installation) · [Find a module](docs/Modules.md) · [Keyboard and accessibility](native/README.md#keyboard-and-assistive-technology) · [Measurements](#measured-response) · [Package versions](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json)
 
@@ -31,7 +31,7 @@ An independent accessibility client opened **Find** after the restart. The test 
 
 ### Keyboard and assistive controls
 
-Press **F7** to reach the active window’s controls, **Tab** to move, **Space** to activate and **Escape** to return. [AT-SPI](native/README.md#keyboard-and-assistive-technology) defaults to off. Read-only mode reports controls. A separate action mode lets trusted clients select visible Finder items, change views, press Calculator keys and open TextEdit Find. That mode also exposes visible filenames and the Calculator display. It cannot approve dialogs.
+Press **F7** to reach the active window’s controls, **Tab** to move, **Space** to activate and **Escape** to return. [AT-SPI](native/README.md#keyboard-and-assistive-technology) defaults to off. Read-only mode reports controls. A separate action mode lets trusted clients select visible Finder items, change views, press Calculator keys and open Editor Find. That mode also exposes visible filenames and the Calculator display. It cannot approve dialogs.
 
 <details>
 <summary>Earlier screenshots and silent recordings</summary>
@@ -137,7 +137,7 @@ I build windows and controls in Swift. I use C++ where an existing library or me
 
 Finder and Spotlight already share a [C++ filename matcher](native/Swift/Bridge/FileNames.cpp). Swift handles Unicode comparisons and displays the results. [See the search timings for 12,000 files](#finder-and-spotlight-file-search). Pacific Browser also uses [C++ to connect its Swift tabs to Chromium](https://github.com/chromedome77/nautica-linux/blob/main/docs/PacificWeb.md).
 
-For local HTML, [TextEdit’s Web View](native/Swift/Apps/TextEdit/WebView.swift) uses an [offline preview](native/host/files/document_decode.nfiles) with page scripts and network access disabled. Live pages open in a separate browser.
+For local HTML, [Editor’s Web View](native/Swift/Apps/TextEdit/WebView.swift) uses an [offline preview](native/host/files/document_decode.nfiles) with page scripts and network access disabled. Live pages open in a separate browser.
 
 The Native session draws built-in tools with [PacificNativeKit](native/Kit/). Swift supplies the window geometry to the compositor. A host broker checks requests that need access outside the desktop. Standalone Swift applications such as Roller and Pacific Installer use [PacificApp](https://github.com/chromedome77/nautica-linux/tree/main/sdk/PacificApp). [One AT-SPI test](https://github.com/chromedome77/nautica-linux/blob/main/tests/semantic_controls.py) exercises both toolkits.
 
@@ -149,7 +149,7 @@ See the [shared release record](https://github.com/chromedome77/nautica-linux/bl
 
 Native runs Swift desktop tools in an isolated workspace. The host broker handles requests from other applications. Finder supports file and folder selection, filters, previews, drag and paste. Open requests default to read access. A portal cannot restrict an application that already has full account access.
 
-TextEdit keeps formatting tools and editing state per tab. Registered Swift viewers get first choice unless you explicitly select another app. If a Linux viewer is needed, Finder can draft a request for a Swift alternative. Review the request before sending. [Connect Nautica AI](native/AI.md) to Claude, Codex, Ollama, LM Studio or your own compatible endpoint.
+Editor keeps formatting tools and editing state per tab. Registered Swift viewers get first choice unless you explicitly select another app. If a Linux viewer is needed, Finder can draft a request for a Swift alternative. Review the request before sending. [Connect Nautica AI](native/AI.md) to Claude, Codex, Ollama, LM Studio or your own compatible endpoint.
 
 Open [Calculator’s study guide](docs/Calculator.md) for the tape, practice problems, plots and math tutor.
 

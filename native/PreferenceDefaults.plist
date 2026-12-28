@@ -2,7 +2,7 @@
 <plist version="1.0">
 <dict>
 <key>global</key><array>
-  <dict><key>key</key><string>scrollLines</string><key>title</key><string>Lines per wheel step</string><key>note</key><string>Terminal, TextEdit, Quick Look and Nautica AI</string><key>value</key><integer>3</integer><key>options</key><array><integer>1</integer><integer>2</integer><integer>3</integer><integer>5</integer><integer>8</integer></array></dict>
+  <dict><key>key</key><string>scrollLines</string><key>title</key><string>Lines per wheel step</string><key>note</key><string>Terminal, Editor, Quick Look and Nautica AI</string><key>value</key><integer>3</integer><key>options</key><array><integer>1</integer><integer>2</integer><integer>3</integer><integer>5</integer><integer>8</integer></array></dict>
 </array>
 <key>desktop</key><array>
   <dict><key>key</key><string>desktop_icons</string><key>title</key><string>Show desktop items</string><key>value</key><true/></dict>

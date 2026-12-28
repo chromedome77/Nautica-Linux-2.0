@@ -159,7 +159,7 @@ func textKind(_ key:String)->String {
     case "sh":return "Shell script"
     case "tsv":return "TSV table"
     case "md","markdown":return "Markdown"
-    default:return "Plain text"
+    default:return SourceCode.language(key).map{$0+" source"} ?? "Plain text"
     }
 }
 func otherKind(_ key:String)->String {
@@ -351,5 +351,5 @@ func sharingSections()->[PrefSection] {
     return [("Pacific-Hybrid",[segmented("Folder access",words,OtherPlace.modes.firstIndex(of:otherMode) ?? 2){shareOther(OtherPlace.modes[$0])},open]),
             ("Shared Folders",[readout("Folders","Desktop, Documents, Downloads, Music, Pictures, Videos"),
                                readout("Hidden files and all other folders","Never"),
-                               readout("Existing files","Editable in TextEdit only · No deletion")])]
+                               readout("Existing files","Editable in Editor only · No deletion")])]
 }

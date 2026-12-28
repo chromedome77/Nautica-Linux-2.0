@@ -111,7 +111,7 @@ extension Editor {
             buffer.move(at)
             let marks=drag.styles.count==text.count ? drag.styles:nil
             if buffer.insert(text,styles:marks) {buffer.select(at..<min(buffer.chars.count,at+text.count))}
-            else {complain("TextEdit supports documents up to 256 KiB.")}
+            else {complain("Editor supports documents up to 256 KiB.")}
         }
         reveal=true;dirty()
     }

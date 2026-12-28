@@ -124,6 +124,8 @@ func shortcut(_ key:Int32)->Bool {
     if isSticky(page) {return stickyShortcut(key,shift)}
     if isEditor(page) {
         switch key {
+        case 108 where editor.code:editor.goToLine()
+        case 47 where editor.code:editor.comment()
         case 101 where editor.markdown != nil && editor.mode == .text:editor.showReader(!editor.reading)
         case 98,105,117:editor.format(key==98 ? 1:key==105 ? 2:4)
         case 100 where shift:editor.drawer.toggle()

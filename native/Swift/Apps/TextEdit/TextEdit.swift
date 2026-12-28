@@ -54,6 +54,7 @@ func saveEditor(as copy:Bool=false) {
         let file=NativeVolume.name(target)
         guard htmlName(file)==html else {return html ? "Choose an HTML filename.":"Choose a text filename."}
         guard volume.save(body,at:target,previous:previous) else {return "Can’t save here. Check the folder or try a different name."}
+        document.carryBackup(to:"local:"+target,title:file)
         document.path=target;document.source="local:"+target;document.location=NativeVolume.parent(target);document.title=file
         document.markSaved(body)
         refreshNativeFiles()
@@ -72,7 +73,7 @@ func editDocument(_ key:String="",in location:String="Documents") {
     else {complain("This text document is unavailable.");return}
     if !key.isEmpty,let id=frontEditor,let unused=editors[id],
        unused.source.isEmpty && !unused.modified && !unused.buffer.canRedo {closePage(id)}
-    if editors.count>=16 {complain("Close a TextEdit window before opening another.");return}
+    if editors.count>=16 {complain("Close an Editor window before opening another.");return}
     let document=Editor(body)
     var rich=false
     document.location=location
@@ -80,9 +81,9 @@ func editDocument(_ key:String="",in location:String="Documents") {
     if !key.isEmpty {
         document.title=itemTitle(key)
         document.mode=htmlName(document.title) ? .html:.text
-        // A formatted document of TextEdit itself opens as one. Any other HTML shows its source.
+        // A formatted document of Editor itself opens as one. Any other HTML shows its source.
         if document.mode == .html,!body.isEmpty,let doc=RichText.decode(body),doc.styles.contains(where:{$0 != 0}),RichText.encode(doc)==body {rich=true}
-        document.highlighting=NativeVolume.document(document.title) && !document.title.lowercased().hasSuffix(".txt")
+        document.highlighting=document.code || NativeVolume.document(document.title) && !document.title.lowercased().hasSuffix(".txt")
         if key.hasPrefix("local:") && !key.hasPrefix("local:Trash/") && !NativeVolume.previewOnly(key) {
             document.path=String(key.dropFirst(6))
             document.location=NativeVolume.parent(document.path)
@@ -118,10 +119,13 @@ final class Editor {
         if let source=sourceBuffer,renderRevision==buffer.revision {return source.text}
         return RichText.encode(buffer)
     }
+    var hasDraftBackup=false
+    var sourceLanguage:String?,starts=[0],lineRevision = -1
     var source="",path="",location="Documents",saved:String
     var markdown:MarkdownReader?
     var title="Untitled" {
         didSet {
+            configureSource()
             if !Markdown.matches(title) {markdown=nil}
             else if markdown==nil {markdown=MarkdownReader();findBar?.dismiss()}
         }
@@ -182,7 +186,7 @@ final class Editor {
         rows.removeLast(rows.count-first)
         if start==0 {advances=[0]} else {advances.removeLast(advances.count-start-1)}
         var wrap=start
-        tokens=highlighting && mode != .rich ? SyntaxToken.scan(buffer.chars,html:mode == .html):[]
+        tokens=highlighting && mode != .rich ? SyntaxToken.scan(buffer.chars,html:mode == .html,language:language):[]
         var widths=[Character:Int]()
         for i in start..<buffer.chars.count {
             let char=buffer.chars[i]
@@ -215,7 +219,7 @@ final class Editor {
     }
     func insert(_ text:String,_ styles:[UInt8]?=nil) {
         if let admits=admits,!admits(text) {return}
-        if !buffer.insert(text,styles:styles) {complain("TextEdit supports documents up to 256 KiB.")}
+        if !buffer.insert(text,styles:styles) {complain("Editor supports documents up to 256 KiB.")}
     }
     func edit(_ label:String) {
         if label=="Show Drafts" || label=="Hide Drafts" {drawer.toggle();return}
@@ -271,7 +275,11 @@ final class Editor {
         case 0xff1b:buffer.move(buffer.caret)
         case 0xff08:buffer.delete()
         case 0xffff:buffer.delete(false)
-        case 0xff0d,0xff8d:insert("\n")
+        case 0xff0d,0xff8d:insert(language.map{buffer.newline($0)} ?? "\n")
+        case 0xff09 where self.code,0xfe20 where self.code:
+            if extending || key==0xfe20 {lines(.outdent)}
+            else if !buffer.selection.isEmpty {lines(.indent)}
+            else {insert("    ")}
         case 0xff09:insert("\t")
         case 0xff50,0xff57:buffer.move(key==0xff50 ? rows[row].lowerBound:rows[row].upperBound,extend:extending)
         case 0xff51,0xff53:
@@ -307,7 +315,7 @@ final class Editor {
             return
         }
         let top=(findBar?.draw(body) ?? 0)+12
-        area=body.child(16,top,body.w-32,body.h-top-12)
+        if code {sourceMargin(body,top)} else {area=body.child(16,top,body.w-32,body.h-top-12)}
         button(area){[self] in findBar?.documentFocus();if lift(page) {return};trackingText=true;self.point(pointerX,pointerY,drag:false)}
         drawText(focused:editors[page]===self,ink:ink,selected:0xffffff,mark:Color(tint))
         if rows.count>visible {
@@ -316,7 +324,7 @@ final class Editor {
             gpu.rect(Box(main.right-10,y,6,h),muted,3,0.5)
         }
     }
-    /// The visible lines, selection and cursor in the area. TextEdit and Stickies share it.
+    /// The visible lines, selection and cursor in the area. Editor and Stickies share it.
     func drawText(focused:Bool,ink:Int,selected:Int,mark:Color) {
         layout()
         let active=line(at:buffer.caret)
@@ -326,6 +334,7 @@ final class Editor {
             reveal=false
         }
         offset=min(offset,max(0,rows.count-visible))
+        if code && !starts.isEmpty {drawNumbers()}
         gpu.clipped(area){
             for i in offset..<min(rows.count,offset+visible+1) {
                 let row=rows[i],y=area.y+(i-offset)*rowHeight

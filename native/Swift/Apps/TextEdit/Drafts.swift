@@ -12,7 +12,7 @@ struct DraftRow {
     let updated:Int
     init(_ draft:TextDraft,at time:Int) {
         title=draft.title;source=draft.source;updated=time
-        kind=draft.rich ? "Rich":draft.html ? "HTML":Markdown.matches(title) ? "Markdown":"Text"
+        kind=draft.rich ? "Rich":draft.html ? "HTML":Markdown.matches(title) ? "Markdown":SourceCode.language(source) ?? SourceCode.language(title) ?? "Text"
         let body=draft.rich ? RichText.decode(draft.text)?.text ?? draft.text:draft.text
         preview=body.prefix(120).split(whereSeparator:\.isWhitespace).joined(separator:" ")
     }
@@ -123,14 +123,15 @@ final class DraftState {
 
 private func restoredEditor(_ item:TextDraft,_ slot:Int)->Editor {
     let e=Editor(item.text)
-    e.title=item.title;e.path=item.path;e.location=item.location;e.source=item.source
+    e.source=item.source;e.title=item.title;e.path=item.path;e.location=item.location
     e.mode=item.html ? .html:.text
     if item.rich {e.changeMode(.rich)}
     e.markdown?.reading=false
-    e.highlighting=NativeVolume.document(item.title) && !item.title.lowercased().hasSuffix(".txt")
+    e.highlighting=e.code || NativeVolume.document(item.title) && !item.title.lowercased().hasSuffix(".txt")
     e.restoreSaved(item.saved,count:item.saved.count)
     e.buffer.move(item.caret ?? e.buffer.chars.count)
     e.reveal=true
+    e.hasDraftBackup=true
     e.draft.restored(slot,e)
     return e
 }
@@ -162,6 +163,11 @@ private func erase(_ n:Int)->Bool {
 
 func resumeFileDraft(_ key:String)->Bool {
     guard !key.isEmpty,let n=draftOrder.first(where:{draftRows[$0]?.source==key}) else {return false}
+    if SourceCode.language(key) != nil,let current=documentText(key),let draft=drafts?.read(n)?.draft,
+       !current.utf8.elementsEqual(draft.saved.utf8) {
+        complain("The file changed on disk. Your earlier edits are still in Drafts.")
+        return false
+    }
     openDraft(n,in:nil);return true
 }
 
@@ -178,7 +184,7 @@ func openDraft(_ n:Int?,in window:String?) {
         document.drawer.scroll=0
         editors[window]=document;openPage(window)
     } else {
-        guard editors.count<16 else {complain("Close a TextEdit window before opening another.");return}
+        guard editors.count<16 else {complain("Close an Editor window before opening another.");return}
         _=showEditor(document)
     }
     if n != nil {document.draft.save(document,closing:false)}

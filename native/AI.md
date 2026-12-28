@@ -17,7 +17,11 @@ Use HTTPS for remote servers. HTTP works only on loopback IPs. A workflow can re
 
 Finder drafts a request containing the file type. Review it before sending. Calculator handles numeric expressions, graphs and study examples locally. Asking for tutoring can send the current question, previous math exchange and the selected tape line, study example or graph formulas to the chosen provider. Use a local provider for private data. Calculator asks for missing information and gives two reminders for unrelated requests. On the third unrelated request replies pause until a math question arrives. Chat can include computer facts, relevant memories and previous turns. Review those switches in Settings. Nautica AI formats Markdown headings, bullets, emphasis and code in replies. **Copy** keeps the original message. Pacific does not install or execute generated code.
 
-## Write and design in TextEdit
+## Write and design in Editor
+
+**Code Tools** sends the language, a flag that distinguishes a whole document from a selection, the displayed source and your request. **Ask About Code** can only show an answer. **Edit Code with AI** requires exact, unique, non-overlapping replacements. A free-form answer stays in the review. Editor checks Python syntax and parses whole JSON documents. It never runs generated code. Review other languages and the behavior of all proposed changes yourself.
+
+**Commit Changes** stores a private copy before applying an edit. A backup failure leaves the document unchanged. Editor retains one pre-commit copy for each of up to 64 recent documents in the account’s Editor Backups directory. Use **Edit → Restore Previous Version** to recover it. Save separately to write a file.
 
 Use **Writing Tools → Edit with AI** to describe a change. On a blank page choose **Write with AI**. Select a passage to share just that passage. Without a selection the review shows the entire document. **Write at Cursor** sends only the request. The request and source together can use up to 3,500 UTF-8 bytes. For a longer file, select a smaller part. The four preset rewrites work on selected text.
 

@@ -114,7 +114,7 @@ private func picker(_ key:String,_ title:String)->PrefRow {
     let local:[(String,String)]
     switch key {
     case "folders":local=[("finder","Finder")]
-    case "text":local=[("editor","TextEdit"),("quick","Quick Look")]
+    case "text":local=[("editor","Editor"),("quick","Quick Look")]
     case "pdf":local=[("quick","Document Viewer")]
     case "images":local=[("quick","Quick Look")]
     default:local=[]
