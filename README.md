@@ -6,7 +6,7 @@
 
 # Nautica Linux 2.0
 
-Browse a property list, unpack a single file from a ZIP, or check what a package will install. This collection brings together 25 standalone Nautica OS apps and the source behind them.
+Browse a property list, unpack a single file from a ZIP, or check what a package will install. Explore [25 standalone Nautica OS apps](Apps/) and their source code.
 
 **Try [Pawprint](Pawprint/) on Nautica OS** from the top of this checkout. The puzzle runs offline and needs no compilation.
 
@@ -14,13 +14,19 @@ Browse a property list, unpack a single file from a ZIP, or check what a package
 pacific open "$PWD/Pawprint/Pawprint.app"
 ```
 
-[Browse the apps](#app-directory) · [Build Plist Explorer](#build-plist-explorer) · [Run the checks](#verification) · [Credits](NOTICES.md)
+[Apps](#apps) · [Native desktop](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) · [Build Plist Explorer](#build-plist-explorer) · [Run the checks](#verification) · [Credits](NOTICES.md)
+
+<a name="app-directory"></a>
+
+## Apps
+
+**[Open the Apps catalog](Apps/)** for a quick tour and links to every project. The [built-in apps](Apps/README.md#built-in-apps) include Player, Finder and Calculator.
+
+[Files and utilities](#files-and-utilities) · [Internet and communication](#internet-and-communication) · [Development and system tools](#development-and-system-tools) · [Games and experiments](#games-and-experiments)
 
 ![Plist Explorer with an expanded dictionary of sample Finder settings and a Favorites array](docs/showcase/plist-explorer.png)
 
 *Plist Explorer keeps keys, types and values side by side. Expand an array to inspect its children.*
-
-## App directory
 
 ### Files and utilities
 
@@ -93,4 +99,4 @@ Run `python3 -IB tests/collection.py` to check the source layout, app metadata a
 
 ## Related projects
 
-The [Native desktop](https://github.com/chromedome77/nautica-linux-native) contains Finder and its built-in tools. [DRAW](https://github.com/chromedome77/DRAW) is a browser-based vector editor. [Kestrel Mail](https://github.com/chromedome77/kestrel-mail) targets Windows and macOS. Each has its own source and build process.
+The [Native desktop](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) contains Finder and its built-in tools. [DRAW](https://github.com/chromedome77/DRAW) is a browser-based vector editor. [Kestrel Mail](https://github.com/chromedome77/kestrel-mail) targets Windows and macOS. Each has its own source and build process.
