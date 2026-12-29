@@ -177,21 +177,25 @@ func selectAudio(_ d:Device) {
         wanted=[:];requestDevices(d,"select")
     }
 }
-/// The slider of the menu bar and Control Center: a white bar in a groove, with a speaker that mutes.
-func volumeBar(_ rail:Box,_ fg:Int) {
-    gpu.rect(rail,fg,rail.h/2,0.12)
-    guard let d=soundDevice(),d.level>=0 else {
-        symbol("speaker-off",rail.x+rail.h/2+2,rail.cy,rail.h*7/11,muted)
-        return
+func levelBar(_ rail:Box,_ fg:Int,_ icon:String,_ value:Int?,_ change:@escaping (Int)->Void) {
+    let r=rail.h/2,run=max(1,rail.w-rail.h)
+    gpu.rect(rail,fg,r,0.14)
+    if let value {
+        let thumb=Box(rail.x+run*min(100,max(0,value))/100,rail.y,rail.h,rail.h)
+        gpu.rect(Box(rail.x,rail.y,thumb.right-rail.x,rail.h),0xffffff,r)
+        gpu.rect(thumb.inset(-1).offset(0,1),0,r+1,0.11)
+        gpu.rect(thumb,0xffffff,r);gpu.outline(thumb,r,0,0.17)
+        slider(rail){x in change(min(100,max(0,((x-r)*100+run/2)/run)))}
     }
-    let level=d.muted && wanted[d.identity]==nil ? 0:shownLevel(d),r=rail.h/2,run=rail.w-rail.h
-    let thumb=Box(rail.x+run*level/100,rail.y,rail.h,rail.h)
-    gpu.rect(Box(rail.x,rail.y,thumb.right-rail.x,rail.h),0xffffff,r)
-    gpu.outline(rail,r,0,0.2)
-    gpu.rect(thumb.offset(0,1),0,r,0.12)
-    gpu.rect(thumb,0xffffff,r);gpu.outline(thumb,r,0,0.18)
-    slider(rail){x in chooseLevel(d,min(100,max(0,((x-r)*100+run/2)/max(1,run))))}
-    symbol(level==0 ? "speaker-off":"speaker-3",rail.x+r+1,rail.cy,rail.h*7/11,0x77777d)
+    gpu.outline(rail,r,0,0.16)
+    gpu.icon(icon,rail.x+r+1,rail.cy,rail.h*7/11,value==nil ? muted:0x77777d)
+}
+func volumeBar(_ rail:Box,_ fg:Int) {
+    let device=soundDevice()
+    let level:Int?=device.flatMap{d in d.level<0 ? nil:(d.muted && wanted[d.identity]==nil ? 0:shownLevel(d))}
+    levelBar(rail,fg,level==nil || level==0 ? "pk-speaker-off":"pk-speaker-3",level) {value in
+        if let device {chooseLevel(device,value)}
+    }
 }
 func soundPanel(_ left:Int,_ top:Int) {
     let outputs=soundOutputs,known=soundDevice(),fg=dark ? 0xf6f6f8:0x19191c

@@ -128,12 +128,12 @@ public enum Metric {
   public static let widgetStep = 20.4
   public static let widgetWeek = 58.2
   public static let widgetDown = 17.1
-  public static let controlWide = 278
-  public static let controlSide = 134
-  public static let controlSmall = 62
+  public static let controlWide = 298
+  public static let controlSide = 144
+  public static let controlSmall = 67
   public static let controlAir = 10
-  public static let controlCircle = 26
-  public static let controlPanel = 14
+  public static let controlCircle = 28
+  public static let controlPanel = 16
   public static let statusWidths = ["Screenshot": 38, "Focus": 35, "Bluetooth": 31, "Sound": 39, "Network": 38, "Search": 35, "Control Center": 35]
   public static let barHeight = 30
   public static let barInset = 8

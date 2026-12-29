@@ -157,7 +157,8 @@ class Devices(unittest.TestCase):
         self.assertIn("screenshots",ids)
         self.assertIn("shortcuts",ids)
         self.assertIn("appaccess",ids)
-        self.assertEqual(len(ids),39)
+        self.assertIn("controlcenter",ids)
+        self.assertEqual(len(ids),40)
         for key in ids:
             self.assertIn('"'+key+'"',handlers,key)
         self.assertNotIn("Managed outside Pacific-Native",handlers)

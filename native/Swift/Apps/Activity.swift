@@ -74,6 +74,8 @@ private func showsData(_ t:ActivityTab)->Bool {pairs("activity_graphs")[t.key]==
 private var live:ActivitySample? {samples.last}
 private var shown:ActivitySample? {past.flatMap{t in samples.first{$0.time==t}} ?? live}
 private var recentTotals=[ActivitySample](),nextSummary=0.0,summaryAt=0.0
+private var needsSummary:Bool {on("bar.stats") || desktopShows(.monitor)}
+var recentActivity:[ActivitySample] {frame_time()-summaryAt>16 ? []:recentTotals}
 func activityTick() {
     // Open files cost time, so they are only read while somebody looks at them.
     let looking=overlay=="activityInspect" ? inspected:nil
@@ -83,7 +85,7 @@ func activityTick() {
         refreshSecondClock()
         lastRequest = -10
     }
-    if desktopShows(.monitor) {
+    if needsSummary {
         if !visible {
             if frame_time()>=nextSummary {
                 _=sendSetting("activity","summary;")
@@ -91,7 +93,7 @@ func activityTick() {
             }
             pulse_at(nextSummary)
         }
-    } else if !recentTotals.isEmpty {recentTotals=[];nextSummary=0}
+    } else {recentTotals.removeAll();nextSummary=0}
     if visible && frame_time()-lastRequest>=step-0.1 {
         fault = !sendSetting("activity","sample\t\(looking?.pid ?? 0)\t\(looking?.start ?? 0);")
         lastRequest=frame_time()
@@ -105,11 +107,11 @@ private func updateList() {
     chosen.formIntersection(rows.map{$0.process.pid})
 }
 func receiveActivity() {
-    guard active || desktopShows(.monitor) else {return}
+    guard active || needsSummary else {return}
     let data=readRows("/run/activity/status")
     guard let next=ActivitySample(data) else {if active {fault=true};return}
     let summary=data.dropFirst().first?.first=="summary"
-    if desktopShows(.monitor) {
+    if needsSummary {
         summaryAt=frame_time()
         if recentTotals.last?.time==next.time {recentTotals.removeLast()}
         recentTotals.append(next)
@@ -818,7 +820,7 @@ func refreshSecondClock() {second_clock(active || on("clock_seconds") ? 1:0)}
 
 extension WidgetSurface {
     func systemMonitor() {
-        let list=sample || frame_time()-summaryAt>16 ? []:recentTotals
+        let list=sample ? []:recentActivity
         let current=list.last
         let heat=sample ? 46:current?.heat ?? -1
         type("System Monitor",28,43,28,.bold)

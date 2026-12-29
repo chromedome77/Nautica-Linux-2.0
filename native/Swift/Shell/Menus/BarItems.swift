@@ -45,24 +45,28 @@ struct BarStyle {
 private let appLabels=["File","Edit","View","Go","Format","Font","Color","Photo","Shell","Window","Help"]
 var appMenuLayout:TitleToolOrder {TitleToolOrder(appLabels,saved:prefs["bar.menus"])}
 var barItemLayout:TitleToolOrder {statusOrder(prefs["bar.items"])}
+private let centerItems:[Widget]=[.stage,.display,.media]
 private func statusOrder(_ saved:String?=nil)->TitleToolOrder {
-    let modules=(optionalModules+utilityModules).filter(offered).map{ $0.rawValue }
-    return TitleToolOrder(extensionBarNames+["Desktops"]+modules+barOrder+["Control Center","Clock"],saved:saved)
+    let modules=(optionalModules+utilityModules+centerItems).filter(offered).map{ $0.rawValue }
+    return TitleToolOrder(extensionBarNames+[statsTitle,"Desktops"]+modules+barOrder+["Control Center","Clock"],saved:saved)
 }
 func iconKey(_ name:String)->String {"bar.icon."+name}
 func barPicture(_ name:String,_ box:Box,_ color:Int=barInk)->Bool {
     drawBarIcon(prefs[iconKey(name)],box,color)
 }
-private func barWidget(_ name:String)->Widget? {(utilityModules+optionalModules).first{$0.rawValue==name}}
-private func statusOn(_ name:String)->Bool {
+func barWidget(_ name:String)->Widget? {(utilityModules+optionalModules+centerItems).first{$0.rawValue==name}}
+func statusOn(_ name:String)->Bool {
+    if name==statsTitle {return on("bar.stats")}
     if let widget=barWidget(name) {return visibleModules.contains(widget)}
     if barOrder.contains(name) {return !hidden.contains(name)}
     return true
 }
 func statusItems(_ settings:[String:String]=prefs,modules:Set<Widget>=visibleModules,excluding:Set<String>=hidden)->[String] {
     statusOrder(settings["bar.items"]).visible.filter{name in
+        if name==statsTitle {return settings["bar.stats"]=="1"}
+        if onlyWhenActive(name,settings) && !controlIsActive(name) {return false}
         if let widget=barWidget(name) {return modules.contains(widget) && offered(widget)}
-        return !excluding.contains(name) && (name != "Focus" || on("do_not_disturb"))
+        return !excluding.contains(name)
     }
 }
 func barLabels(_ standard:[String],_ settings:[String:String])->[String] {
@@ -75,7 +79,8 @@ func menuWidth(_ label:String,_ first:Bool,_ settings:[String:String])->Int {
 }
 func statusIcon(_ name:String,_ b:Box,_ color:Int,_ settings:[String:String]=prefs) {
     if drawBarIcon(settings[iconKey(name)],b,color) {return}
-    if name=="Desktops" {gpu.text(String(activeDesktop),b.cx,b.cy,14,color,center:true,face:.bold)}
+    if name=="Desktops" {symbol("desktops",b.cx,b.cy,24,color)}
+    else if name==statsTitle {symbol("pax-chart",b.cx,b.cy,17,color)}
     else if name=="Clock" {gpu.icon(Widget.clock.symbol,b.cx,b.cy,17,color)}
     else if let widget=barWidget(name) {gpu.icon(widget.symbol,b.cx,b.cy,17,color)}
     else if name.hasPrefix("extension:") {gpu.text("···",b.cx,b.cy,14,color,center:true)}
@@ -106,7 +111,8 @@ func barEditor() {
         gpu.rect(check,enabled ? 0x0867d9:colors.field.rgb,5)
         if enabled {symbol("check",check.cx,check.cy,13,0xffffff)} else {gpu.outline(check,5,muted)}
         button(check.inset(-6)){
-            if let widget=barWidget(name) {
+            if name==statsTitle {toggleMenuStats()}
+            else if let widget=barWidget(name) {
                 if enabled {visibleModules.remove(widget)} else {visibleModules.insert(widget)}
             } else if barOrder.contains(name) {
                 if enabled {hidden.insert(name)} else {hidden.remove(name)}

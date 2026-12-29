@@ -124,16 +124,24 @@ public enum DesktopLayout {
 }
 
 public struct ControlCenterLayout {
-    public let panel,media,activity,more,preferences:Box
+    public let panel,connections,focus,stage,capture,display,sound,media,activity,more,preferences:Box
     public let rows:Int
     public init(width:Int,height:Int,listeners:Int) {
         let gap=Metric.controlAir,w=Metric.controlWide,x=width-2*gap-w,y=Metric.barHeight+6
-        media=Box(x,y+3*gap+Metric.controlSide+Metric.controlSmall,w,52)
-        let footer=40
-        rows=min(listeners,3,max(1,(height-media.bottom-footer-gap)/23))
+        let side=Metric.controlSide,small=Metric.controlSmall
+        let compact=height < (listeners>0 ? 482:459)
+        let top=compact ? 112:side,strip=compact ? 48:small
+        connections=Box(x,y+gap,side,top)
+        focus=Box(x+side+gap,connections.y,side,compact ? 42:small)
+        stage=Box(focus.x,focus.bottom+gap,small,connections.bottom-focus.bottom-gap)
+        capture=stage.offset(small+gap,0)
+        display=Box(x,connections.bottom+gap,w,strip)
+        sound=display.offset(0,strip+gap)
+        media=Box(x,sound.bottom+gap,w,compact ? 42:65)
+        rows=min(listeners,3,max(1,(height-media.bottom-40)/23))
         activity=Box(x,media.bottom+4,w,rows*23)
-        more=Box(x,activity.bottom,Metric.controlSide,30)
-        preferences=more.offset(Metric.controlSide+gap,0)
+        more=Box(x,activity.bottom,side,30)
+        preferences=more.offset(side+gap,0)
         panel=Box(x-gap,y,w+2*gap,more.bottom+6-y)
     }
 }

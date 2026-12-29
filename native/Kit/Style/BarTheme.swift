@@ -5,10 +5,10 @@ public struct BarTheme:Equatable {
     public let values:[String:String]
     public var style:String {values["titleBarTheme"]!}
     public var theme:TitleBarTheme? {TitleBarTheme.styled(style,color:values["frame."+style+".color"])}
-    private static let menu:Set<String>=["bar_background","logo","logoStill","hidden","modules","clock_day","clock_date","clock_24h","clock_ampm","clock_seconds","dayFirst","bar.base","bar.strength","bar.opacity","bar.color","bar.items","bar.menus","bar.pitch","bar.padding"]
+    private static let menu:Set<String>=["bar_background","logo","logoStill","hidden","modules","clock_day","clock_date","clock_24h","clock_ampm","clock_seconds","dayFirst","bar.base","bar.strength","bar.opacity","bar.color","bar.items","bar.menus","bar.pitch","bar.padding","bar.stats"]
     private static let frame:Set<String>=["controls","buttonSize","buttonPitch","toolPitch","color","shade","acrylic","transparency","blur","stroke","strokeEnabled"]
     private static func owns(_ key:String,_ style:String,_ scope:Scope)->Bool {
-        if scope != .title && (menu.contains(key) || key.hasPrefix("bar.icon.")) {return true}
+        if scope != .title && (menu.contains(key) || key.hasPrefix("bar.icon.") || key.hasPrefix("bar.active.")) {return true}
         guard scope != .menu else {return false}
         if ["titleBarTheme","windowControls","frame.borderless"].contains(key) || key.hasPrefix("frame.tools.") || key.hasPrefix("frame.icon.") {return true}
         let prefix="frame."+style+"."

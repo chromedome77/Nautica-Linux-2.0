@@ -118,6 +118,7 @@ private func desktopPreview(_ i:Int,_ b:Box) {
     gpu.desktopPicture(desktopPapers[i],b,radius)
     let ids=i==activeDesktop ? stack:stashed.filter{parked[$0]==i}
     let windows=outsideWindows.filter{w in
+        guard !w.shot.isEmpty else {return false}
         if let number=outsideDesks[w.number] {return number==i}
         return i==activeDesktop && !w.minimized
     }
@@ -130,9 +131,7 @@ private func desktopPreview(_ i:Int,_ b:Box) {
         }
         for (j,w) in windows.suffix(4).enumerated() {
             let place=frame.child((2+j)*frame.w/10,(2+j)*frame.h/10,frame.w/2,frame.h/2)
-            if !w.shot.isEmpty && gpu.windowPicture("/run/front/shots/"+w.shot,place) {continue}
-            gpu.rect(place,panel,3)
-            gpu.icon(app(w.owner).icon,place.cx,place.cy,min(place.h,place.w))
+            _=gpu.windowPicture("/run/front/shots/"+w.shot,place)
         }
     }
     gpu.outline(b,radius,0xffffff,0.32)

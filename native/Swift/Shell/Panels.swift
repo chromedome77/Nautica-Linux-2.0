@@ -49,79 +49,80 @@ func calendar() {
 
 func controlPanel(_ mode:String) {
     if mode=="date" {calendar();if on("date_notifications") {notificationCenter(calendar:true)};return}
-    let gap=Metric.controlAir, side=Metric.controlSide, small=Metric.controlSmall
     let listeners=audioListeners
     let layout=ControlCenterLayout(width:width,height:height,listeners:listeners.count)
-    let b=layout.panel
+    let b=layout.panel,radius=Metric.controlPanel
     if showModules {controlModules(b);return}
-    if let theme=titleTheme {titleShadow(b,Metric.controlPanel);gpu.titleMaterial(b,Metric.controlPanel,theme,panel:true)} else {
-        shadow(b,Metric.controlPanel)
-        gpu.frost(b,Metric.controlPanel)
-        gpu.paint(b,colors.center,Metric.controlPanel)
-        gpu.outline(b,Metric.controlPanel,colors.center_line.rgb,colors.center_line.opacity)
-    }
+    let contrast=on("contrast"),solid=on("reduceTransparency") || contrast
+    shadow(b,radius)
+    gpu.acrylic(b,radius,dark ? 0x1b1c23:0xe6e7ee,solid ? 1:dark ? 0.66:0.42,blur:28)
+    gpu.outline(b,radius,contrast ? ink:0xffffff,contrast ? 0.65:0.3)
     button(b){}
     func tile(_ r:Box) {
-        gpu.rect(r.offset(0,1),0,10,0.06)
-        gpu.paint(r,colors.module,10)
+        gpu.rect(r.offset(0,2),0,11,0.08)
+        gpu.rect(r,0xffffff,11,solid ? (dark ? 0.13:1):(dark ? 0.11:0.41))
+        gpu.outline(r,11,contrast ? ink:0,contrast ? 0.45:0.07)
     }
-    func module(_ x:Int,_ y:Int,_ w:Int,_ h:Int) -> Box {
-        let r=b.child(gap+x,gap+y,w,h)
-        tile(r)
-        return r
+    for box in [layout.connections,layout.focus,layout.stage,layout.capture,layout.display,layout.sound,layout.media] {tile(box)}
+    func label(_ row:Box,_ icon:String,_ name:String,_ state:String,_ active:Bool) {
+        let disc=row.child(10,(row.h-28)/2,28,28)
+        gpu.rect(disc,active ? 0x087ff6:ink,14,active ? 1:0.13)
+        gpu.icon(icon,disc.cx,disc.cy,17,active ? 0xffffff:ink)
+        gpu.text(name,row.x+46,row.cy-7,13,ink,face:.semibold)
+        gpu.text(gpu.fitted(state,row.w-52,11),row.x+46,row.cy+8,11,ink,alpha:0.82)
     }
-    let pair=module(0,0,side,side)
-    let focused=prefs["do_not_disturb"]=="1"
-    let focus=module(side+gap,0,side,small)
-    func label(_ row:Box,_ icon:String,_ name:String,_ state:String,_ on:Bool) {
-        let d=Metric.controlCircle
-        gpu.rect(Box(row.x+gap,row.cy-d/2,d,d),on ? tint:muted,d/2,on ? 1:0.34)
-        symbol(icon,row.x+gap+d/2,row.cy,16,0xffffff)
-        gpu.text(name,row.x+44,row.cy-7,13,ink,true)
-        gpu.text(state,row.x+44,row.cy+9,11,ink,alpha:0.8)
+    let area=layout.connections,step=(area.h-6)/3
+    let wifi=area.child(0,3,area.w,step)
+    let bluetooth=wifi.offset(0,step),vpn=bluetooth.offset(0,step)
+    label(wifi,wifiOn ? "pk-wifi":"pk-wifi-off","Wi-Fi",wifiWords,wifiOn)
+    button(wifi){openWidget(.wifi,b.x)}
+    button(wifi.child(0,0,42,step)){switchWifi()}
+    label(bluetooth,"pk-bluetooth","Bluetooth",bluetoothSummary,bluetoothOn)
+    button(bluetooth){openWidget(.bluetooth,b.x)}
+    let tunnel=network?.services.first{$0.tunnel && $0.connected}
+    let state=tunnel?.name ?? (network==nil ? (networkFault.isEmpty ? "Checking…":"Unavailable"):"Not Connected")
+    label(vpn,"control-vpn","VPN",state,tunnel != nil)
+    button(vpn){openWidget(.vpn,b.x)}
+    let focus=layout.focus,focused=on("do_not_disturb")
+    let disc=focus.child(10,(focus.h-28)/2,28,28)
+    gpu.rect(disc,focused ? 0x7057dd:0xffffff,14)
+    symbol("moon",disc.cx,disc.cy,17,focused ? 0xffffff:0x6555cf)
+    gpu.text(focused ? "Do Not Disturb":"Focus",focus.x+45,focus.cy,focused ? 12:13,ink,limit:focus.w-48,face:.semibold)
+    button(focus){openWidget(.focus,focus.x)}
+    button(disc.inset(-4)){prefs["focusUntil"]=nil;toggle("do_not_disturb")}
+    func tool(_ box:Box,_ icon:String,_ upper:String,_ lower:String,_ active:Bool,_ run:@escaping ()->Void) {
+        let over=button(box,run)
+        if active || over {gpu.rect(box,active ? 0x087ff6:ink,11,active ? 1:0.09)}
+        let fg=active ? 0xffffff:ink
+        gpu.icon(icon,box.cx,box.cy-14,20,fg)
+        gpu.text(upper,box.cx,box.cy+6,11,fg,center:true,face:.medium)
+        gpu.text(lower,box.cx,box.cy+19,11,fg,center:true,face:.medium)
     }
-    for (i,name) in ["Wi-Fi","Bluetooth"].enumerated() {
-        let r=pair.child(0,i*side/2,side,side/2)
-        if i==0 {
-            label(r,wifiOn ? "wifi":"wifi-off",name,gpu.fitted(wifiWords,r.w-50,11),wifiOn)
-            button(r){openWidget(.wifi,b.x)}
-            // As on a Mac, the disc switches and the name opens the list.
-            button(Box(r.x,r.y,gap+Metric.controlCircle+4,r.h)){switchWifi()}
-        } else {
-            label(r,"bluetooth",name,gpu.fitted(bluetoothSummary,r.w-50,11),bluetoothOn)
-            button(r){settingsPage("bluetooth")}
-        }
+    tool(layout.stage,"pk-stage-windows","Stage","Manager",on("stage")){widgetAction(.stage)}
+    tool(layout.capture,"pk-fine-camera","Screen","Capture",false){overlay="";openCaptureBar()}
+    func rail(_ box:Box,_ name:String,_ full:Bool)->Box {
+        let compact=box.h<60
+        gpu.text(name,box.x+11,box.y+(compact ? 11:17),13,ink,face:.semibold)
+        return box.child(11,compact ? 22:31,box.w-(full ? 22:54),22)
     }
-    label(focus,"moon","Focus",focused ? "On":"Off",focused)
-    button(focus){prefs["do_not_disturb"]=focused ? "0":"1"}
-    for i in 0...1 {
-        let r=module(side+gap+i*(small+gap),small+gap,small,small)
-        gpu.icon(i==0 ? "control-brightness":"pk-screen",r.cx,r.y+(i==0 ? 16:23),19,ink)
-        if i==0 {
-            gpu.text("Display",r.cx,r.y+36,11,ink,center:true)
-            gpu.text("Settings",r.cx,r.y+49,11,ink,center:true)
-            button(r){openWidget(.display,r.x)}
-        } else {
-            gpu.text("Screenshot",r.cx,r.y+43,10,ink,center:true)
-            button(r){overlay="";openCaptureBar()}
-        }
-    }
-    let sound=module(0,side+gap,Metric.controlWide,small)
-    gpu.text("Sound",sound.x+10,sound.y+16,13,ink,true)
+    let display=layout.display,brightness=rail(display,"Display",true)
+    let level=max(15,min(100,number("brightness",100)))
+    let lineY=display.y+(display.h<60 ? 11:17)
+    symbol("forward",display.right-16,lineY,13,muted)
+    button(display){openWidget(.display,b.x)}
+    levelBar(brightness,ink,"control-brightness",level){prefs["brightness"]=String(max(15,$0))}
+    let sound=layout.sound,volume=rail(sound,"Sound",false)
     if let d=soundDevice() {
-        let level=d.muted ? "Muted":"\(shownLevel(d))%"
-        let name=gpu.fitted(d.title,sound.w-79-gpu.measure(level,11),11)
-        let label=name+"  ·  "+level
-        gpu.text(label,sound.right-10-gpu.measure(label,11),sound.y+16,11,muted)
+        let title=gpu.fitted(d.title,sound.w-88,11)
+        gpu.text(title,sound.right-11-gpu.measure(title,11),lineY+sound.y-display.y,11,ink,alpha:0.73)
     }
     button(sound){settingsPage("sound")}
-    let rail=sound.child(10,29,sound.w-54,22)
-    volumeBar(rail,ink)
-    if soundDevice()==nil {gpu.text(gpu.fitted(soundTrouble,rail.w-35,11),sound.x+36,sound.y+40,11,muted)}
-    let output=Box(sound.right-34,sound.y+29,22,22)
-    if button(output,{openWidget(.sound,b.x)}) {gpu.rect(output,ink,11,0.12)}
-    symbol("headphones",output.cx,output.cy,16,soundDevice()==nil ? muted:ink)
-    tile(layout.media)
+    volumeBar(volume,ink)
+    if soundDevice()==nil {gpu.text(gpu.fitted(soundTrouble,volume.w-33,11),volume.x+26,volume.cy,11,ink,alpha:0.72)}
+    let output=sound.child(sound.w-33,volume.y-sound.y,22,22)
+    let hover=button(output.inset(-4)){openWidget(.sound,b.x)}
+    gpu.rect(output,ink,11,hover ? 0.23:0.12)
+    symbol("headphones",output.cx,output.cy,15,ink)
     controlCenterPlayer(layout.media)
     if layout.rows>0 {audioActivity(layout.activity,listeners,layout.rows)}
     func link(_ r:Box,_ icon:String,_ label:String,_ run:@escaping ()->Void) {

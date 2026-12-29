@@ -24,6 +24,7 @@ for theme,w,h,dark in [("GrayAcrylic",1280,840,False),("Standard",930,630,True)]
     with NativeSandbox(Path(sys.argv[2]).resolve(),width=w,height=h,dark=dark,settings=dict(
         titleBarTheme=theme,reduceMotion=1,aiNoWeekly=1,logoStill=1,do_not_disturb=1,loginApps="settings")) as desk:
         assert desk.env["PACIFIC_SAMPLES"]==desk.env["PACIFIC_TEST"]=="1"
+        time.sleep(1.5)
         desk("key",keys="super+space")
         time.sleep(.3)
         desk("type",text=":s bluetooth")
@@ -47,6 +48,19 @@ for theme,w,h,dark in [("GrayAcrylic",1280,840,False),("Standard",930,630,True)]
             assert json.loads((desk.run/"pacific-pilot/navigation").read_text())["pane"]=="bluetooth"
             confirm=shot("confirm")
             desk("key",keys="Escape")
-            assert blue(shot("cancel"),1028,172)
+            saved=shot("cancel")
+            assert blue(saved,1028,172)
+            desk("click",x=915,y=285)
+            prompt=shot("forget")
+            assert prompt.crop((550,380,791,537)).tobytes()!=saved.crop((550,380,791,537)).tobytes()
+            desk("key",keys="Return")
+            device=(516,261,805,307)
+            assert shot("kept").crop(device).tobytes()==saved.crop(device).tobytes()
+            desk("click",x=915,y=285)
+            time.sleep(.4)
+            desk("click",x=675,y=498)
+            forgotten=shot("forgotten")
+            assert forgotten.crop(device).tobytes()!=saved.crop(device).tobytes()
+            assert blue(forgotten,989,411)
         assert "Traceback" not in desk.logs()
         print(theme,"passed")

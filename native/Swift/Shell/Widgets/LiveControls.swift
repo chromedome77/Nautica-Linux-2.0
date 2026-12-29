@@ -52,7 +52,7 @@ extension WidgetSurface {
             control(layout.rect(12,80,576,150)){openWidget(.wifi,b.x)}
         case .bluetooth:
             type(sample ? "2 connected":bluetoothSummary,570,44,23,.medium,dim,2)
-            let devices=sample ? [(name:"Headphones",level:74),(name:"Keyboard",level:46)]:connectedAccessories
+            let devices=sample ? [(name:"Headphones",icon:"headphones",level:74),(name:"Keyboard",icon:"keyboard",level:46)]:connectedAccessories
             if devices.isEmpty {type(bluetoothOn ? "No devices connected":"No active connection",28,146,27,.medium,dim)}
             for (i,d) in devices.prefix(2).enumerated() {
                 let y=113+i*74

@@ -762,6 +762,16 @@ final class Renderer {
         glActiveTexture(GLenum(GL_TEXTURE0))
         wallpaperID=index
     }
+    private func wallpaperCrop(_ w:Int,_ h:Int)->V {
+        let ratio=Float(max(1,w))/Float(max(1,h))/aspect
+        let x=min(1,ratio), y=min(1,1/ratio)
+        return V((1-x)/2,(1-y)/2,x,y)
+    }
+    func wallpaperPreview(_ index:Int,_ box:Box,_ radius:Int) {
+        guard index>=0 else {return}
+        if index==wallpaperID {rect(box,0xffffff,radius,1,2,wallpaperCrop(box.w,box.h))}
+        else {thumbnail(index,box,radius)}
+    }
     func background(_ w:Int,_ h:Int,_ blurred:Bool=false) {
         let factor=Int(pixel_scale())
         frames+=1
@@ -774,9 +784,7 @@ final class Renderer {
             ownPictures.removeAll(keepingCapacity:true)
             tx=1;ty=1;row=0
         }
-        let ratio=Float(w)/Float(max(1,h))/aspect
-        let x=min(1,ratio), y=min(1,1/ratio)
-        visibleUV=V((1-x)/2,(1-y)/2,x,y)
+        visibleUV=wallpaperCrop(w,h)
         glass.update(w,h,wallpaperID,visibleUV)
         let chosen=desktopPapers[activeDesktop]
         if !blurred && chosen != wallpaperID && loaded.contains(chosen) {

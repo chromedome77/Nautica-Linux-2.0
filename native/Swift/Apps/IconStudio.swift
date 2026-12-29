@@ -505,8 +505,8 @@ func iconPreview(_ b:Box) {
     inspector(l)
     // Drawn last, so that nothing which is scrolled shows over them.
     if !compactFrames {gpu.text("Icon Studio",b.x+86,b.y+26,14,ink,face:.semibold)}
-    if compactFrames && !showFiles && selectedRole != .finder {
-        smallButton(l.sidebar.child(14,13,145,26),"Change Finder Icon…"){pick(.finder);openIconLibrary()}
+    if compactFrames && !showFiles {
+        smallButton(l.sidebar.child(14,13,171,26),"Change Finder Icon…"){pick(.finder);openIconLibrary()}
     }
     let active=finding && drawing==page && overlay.isEmpty
     button(l.search){finding=true;dirty()}

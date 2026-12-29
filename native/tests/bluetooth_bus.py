@@ -15,14 +15,21 @@ if len(sys.argv)==1:
 class Fixture(dbus.service.Object):
     SUPPORTS_MULTIPLE_OBJECT_PATHS=True
     owner=""
+    saved=True
     @dbus.service.method("org.freedesktop.DBus.ObjectManager",out_signature="a{oa{sa{sv}}}")
     def GetManagedObjects(self):
         rows={"/radio":{ADAPTER:dict(Alias="Radio",Powered=True,Discovering=bool(self.owner))},
               "/radio/key":{DEVICE:dict(Adapter=dbus.ObjectPath("/radio"),Alias="Keyboard",Paired=True,Connected=True)},
               "/radio/old":{DEVICE:dict(Adapter=dbus.ObjectPath("/radio"),Alias="Out of range")}}
+        if not self.saved:del rows["/radio/key"]
         if self.owner:
             rows["/radio/new"]={DEVICE:dict(Adapter=dbus.ObjectPath("/radio"),Alias="Headset",RSSI=dbus.Int16(-41))}
         return rows
+
+    @dbus.service.method(ADAPTER,in_signature="o",out_signature="")
+    def RemoveDevice(self,path):
+        assert not self.owner and self.saved and path=="/radio/key"
+        self.saved=False
 
     @dbus.service.method(ADAPTER,sender_keyword="sender")
     def StartDiscovery(self,sender=None):
@@ -60,6 +67,10 @@ else:
         assert not active()
         send(b"scan")
         assert active()
+        key=next(row.split("\t")[1] for row in reply.splitlines() if "Keyboard" in row)
+        assert "Keyboard" not in send(b"forget:"+key.encode()) and "/radio/key" not in observer.snapshot()
+        assert not active()
+        send(b"scan")
         send(b"leave")
         assert not active()
         observer.close()

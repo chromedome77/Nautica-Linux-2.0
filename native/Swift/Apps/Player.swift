@@ -9,6 +9,7 @@ private var presentation=PlayerTransition()
 private var shuffle=false,loopMode=0,visual=0,mutedPlayer=false
 private var seekTo:Int?,seekAfter=0.0
 private let displays=["Levels","Wave","Off"]
+var playerActive:Bool {playing}
 private var playing:Bool {playback=="playing" || playback=="paused"}
 private var currentTrack:Int {playlist.firstIndex(of:song) ?? 0}
 private func shortTrack(_ path:String)->String {String(path.split(separator:"/").last ?? "")}
@@ -137,24 +138,32 @@ private func playerOptions(_ r:Box) {
         MenuItem("Visualizer",enabled:!presentation.video,children:displays.enumerated().map{i,title in MenuItem(title,checked:visual==i){visual=i}})])
 }
 func controlCenterPlayer(_ r:Box) {
-    let title=Box(r.x,r.y,r.w-(playing ? 96:0),r.h)
+    let title=Box(r.x,r.y,r.w-96,r.h)
     if button(title,{openPage("player")}) {gpu.rect(title,ink,10,0.06)}
-    gpu.rect(r.child(10,10,32,32),tint,16,0.14)
-    symbol(presentation.video ? "player-video":"music",r.x+26,r.cy,18,tint)
-    guard playing else {
-        gpu.text("Not Playing",r.x+52,r.cy,13,ink,face:.medium)
-        symbol("forward",r.right-20,r.cy,15,muted)
-        return
+    let size=min(r.h-12,44)
+    let cover=Box(r.x+10,r.cy-size/2,size,size)
+    gpu.rect(cover,ink,5,0.09)
+    let badge=Box(cover.cx-10,cover.cy-10,20,20)
+    gpu.rect(badge,presentation.video ? 0x6855d9:0xf23659,5)
+    symbol(presentation.video ? "player-video":"music",badge.cx,badge.cy,15,0xffffff)
+    let left=cover.right+10
+    if playing {
+        gpu.text(gpu.fitted(shortTrack(song),title.right-left-4,13,face:.semibold),left,r.cy-8,13,ink,face:.semibold)
+        gpu.text(mediaTime(positionMS)+" / "+mediaTime(durationMS),left,r.cy+9,11,ink,limit:title.right-left-4,alpha:0.75)
+    } else {
+        gpu.text("Music",left,r.cy,13,ink,face:.semibold)
     }
-    gpu.text(gpu.fitted(shortTrack(song),title.w-56,13,face:.semibold),r.x+52,r.cy-8,13,ink,face:.semibold)
-    gpu.text(mediaTime(positionMS)+" / "+mediaTime(durationMS),r.x+52,r.cy+9,11,ink,alpha:0.75)
     func transport(_ index:Int,_ icon:String,_ run:@escaping ()->Void) {
         let hit=Box(title.right+30*index,r.cy-16,30,32)
-        if button(hit,run) {gpu.rect(hit,ink,8,0.09)}
-        symbol(icon,hit.cx,hit.cy,18,ink)
+        let enabled=index==1 || !playlist.isEmpty
+        if enabled && button(hit,run) {gpu.rect(hit,ink,8,0.09)}
+        gpu.icon("pk-"+icon,hit.cx,hit.cy,18,ink,enabled ? 1:0.34)
     }
-    transport(0,"player-previous"){advanceTrack(-1)}
-    transport(1,playback=="playing" ? "player-pause":"play-solid",togglePlay)
+    if playing {transport(0,"player-previous"){advanceTrack(-1)}}
+    transport(1,playback=="playing" ? "player-pause":"play-solid"){
+        if playlist.isEmpty {refreshPlayer()}
+        if playlist.isEmpty {openPage("player")} else {togglePlay()}
+    }
     transport(2,"player-next"){advanceTrack(1)}
 }
 func playerHeader()->WindowHeader {

@@ -79,6 +79,14 @@
 		</dict>
 		<dict>
 			<key>Identifier</key>
+			<string>controlcenter</string>
+			<key>Title</key>
+			<string>Control Center</string>
+			<key>Color</key>
+			<string>7e828b</string>
+		</dict>
+		<dict>
+			<key>Identifier</key>
 			<string>menubar</string>
 			<key>Title</key>
 			<string>Menu Bar</string>

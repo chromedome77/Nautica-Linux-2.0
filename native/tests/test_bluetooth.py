@@ -96,3 +96,47 @@ class Discovery(unittest.TestCase):
         bus.get_object.return_value.StartDiscovery.assert_called_once()
         bus.get_object.return_value.StopDiscovery.assert_called_once()
         bus.close.assert_called_once()
+
+    def test_name_before_address_and_kind_before_anonymous_device(self):
+        address=":".join(["0A"]*4+["1B","CD"])
+        d=dict(Address=address,Alias=address.replace(":","-"),Name="Magic Keyboard",Appearance=0x3c1)
+        self.assertEqual(bt.identity(d),("Magic Keyboard","Keyboard","keyboard"))
+        self.assertEqual(bt.identity(dict(d,Alias="Studio keys"))[0],"Studio keys")
+        d.update(Name=address,Modalias="usb:v05ACp0001d0001")
+        self.assertEqual(bt.identity(d,distinguish=True)[0],"Apple Keyboard · 1BCD")
+        self.assertEqual(bt.identity(d)[0],"Apple Keyboard")
+        self.assertEqual(bt.identity({"Class":0x580})[0],"Mouse")
+        self.assertEqual(bt.identity({"Icon":"audio-headphones"})[0],"Headphones")
+        self.assertEqual(bt.identity({"Alias":address})[0],"Bluetooth device")
+
+    def test_batteries_and_forget_only_the_current_pairing(self):
+        shown=self.send(b"scan")
+        bus=self.service.bus
+        for n,level in enumerate([0,100,None]):
+            item={bt.DEVICE:dict(Adapter="radio",Name=f"Accessory {n}",Paired=True,Connected=True)}
+            if level is not None:item["org.bluez.Battery1"]={"Percentage":level}
+            bus.objects[str(n)]=item
+        bus.start-=2
+        shown=self.send(b"timeout")
+        for i,v in enumerate([0,100,-1]):
+            self.assertIn(f"Accessory {i}\t1\tbluetooth\t{v}",shown)
+        for name in ("Test Desktop","Headphones"):
+            self.assertIn("Device changed",self.send(b"forget:"+action(shown,name)))
+        key=b"forget:"+action(shown,"Wireless Keyboard")
+        bus.objects["keyboard"][bt.DEVICE]["Connected"]=False
+        changed=self.send(key)
+        self.assertIn("Device changed",changed)
+        self.assertIn("keyboard",bus.objects)
+        key=b"forget:"+action(changed,"Wireless Keyboard")
+        answer=self.send(key)
+        self.assertNotIn("Wireless Keyboard",answer)
+        self.assertIn("Travel Mouse",answer)
+        self.assertFalse(bus.radio["Discovering"])
+        self.assertIn("Device changed",self.send(key))
+
+    def test_forget_when_off_does_not_turn_radio_on(self):
+        shown=self.send(b"status")
+        bus=self.service.bus
+        off=self.send(action(shown,"Test Desktop"))
+        self.assertNotIn("Travel Mouse",self.send(b"forget:"+action(off,"Travel Mouse")))
+        self.assertFalse(bus.radio["Powered"])

@@ -1,5 +1,6 @@
 """One BlueZ discovery lease per visible Settings pane. Device paths never cross the pipe."""
 import os
+import re
 import secrets
 import time
 from host.core.settings_channel import framed
@@ -7,9 +8,41 @@ from host.system.system_service import clean
 
 ADAPTER="org.bluez.Adapter1"
 DEVICE="org.bluez.Device1"
-ICONS={"input-keyboard":"keyboard","input-mouse":"mouse","input-gaming":"gamepad",
-       "audio-headset":"headphones","audio-headphones":"headphones","audio-card":"speaker",
-       "phone":"phone","computer":"screen","audio-speakers":"speaker","input-tablet":"mouse"}
+KINDS={"input-keyboard":("Keyboard","keyboard"),"input-mouse":("Mouse","mouse"),
+       "input-gaming":("Game controller","gamepad"),"input-tablet":("Tablet","mouse"),
+       "audio-headset":("Headset","headphones"),"audio-headphones":("Headphones","headphones"),
+       "audio-card":("Speaker","speaker"),"audio-speakers":("Speaker","speaker"),
+       "phone":("Phone","phone"),"computer":("Computer","screen")}
+APPEARANCE={0x40:"phone",0x80:"computer",0x3c1:"input-keyboard",0x3c2:"input-mouse",
+            0x3c3:"input-gaming",0x3c4:"input-gaming",0x941:"audio-headphones",
+            0x942:"audio-headset",0x943:"audio-headphones",0x841:"audio-speakers",0x844:"audio-speakers"}
+ADDRESS=re.compile(r"(?:[0-9a-f]{2}[:-]?){5}[0-9a-f]{2}",re.I)
+
+def identity(d, *, distinguish=False):
+    icon=d.get("Icon")
+    if icon not in KINDS:
+        icon=APPEARANCE.get(d.get("Appearance"))
+    if not icon:
+        code=int(d.get("Class",0))
+        major=(code>>8)&31
+        if major==5:
+            icon={1:"input-keyboard",2:"input-mouse",3:"input-keyboard"}.get((code>>6)&3)
+        elif major==4:
+            icon={1:"audio-headset",6:"audio-speakers",7:"audio-headphones"}.get((code>>2)&63)
+        else:
+            icon={1:"computer",2:"phone"}.get(major)
+    kind,glyph=KINDS.get(icon,("Bluetooth device","bluetooth"))
+    address=str(d.get("Address") or "")
+    for key in ("Alias","Name"):
+        name=str(d.get(key) or "").strip()
+        if name and not ADDRESS.fullmatch(name):return name,kind,glyph
+        if name and not address:address=name
+    # An advertising company code can identify the protocol alone. Use the device vendor ID.
+    apple=str(d.get("Modalias","")).lower().startswith(("usb:v05acp","bluetooth:v004cp"))
+    label=("Apple "+kind) if apple else kind
+    if distinguish and ADDRESS.fullmatch(address):
+        label+=" · "+re.sub("[:-]","",address)[-4:].upper()
+    return label,kind,glyph
 
 class BlueZ:
     def __init__(self):
@@ -23,6 +56,9 @@ class BlueZ:
 
     def snapshot(self):
         return self.interface("/","org.freedesktop.DBus.ObjectManager").GetManagedObjects(timeout=3)
+
+    def forget(self,adapter,path):
+        self.interface(adapter,ADAPTER).RemoveDevice(self.dbus.ObjectPath(path),timeout=12)
 
     def call(self,path,verb):
         if verb in ("enable","disable"):
@@ -94,12 +130,12 @@ class Controller:
                 if not on or d.get("Blocked"):continue
                 if d["Adapter"] in self.leases and "RSSI" in d:self.seen.add(p)
                 if p not in self.seen:continue
-            name=str(d.get("Alias") or d.get("Name") or "Bluetooth Device")
+            name,_,glyph=identity(d,distinguish=True)
             level=int(info.get("org.bluez.Battery1",{}).get("Percentage",-1))
             verb="disconnect" if connected else "connect" if saved else "pair"
             if not on or d.get("Blocked"):verb="unavailable"
-            rows.append(((p,verb,name),("saved" if saved or connected else "nearby",int(connected),
-                                         ICONS.get(d.get("Icon"),"bluetooth"),level)))
+            rows.append(((p,verb,name),("saved" if saved else "connected" if connected else "nearby",int(connected),
+                                         glyph,level)))
         yield from sorted(rows,key=lambda r:(r[1][0]=="nearby",-r[1][1],r[0][2].casefold(),r[0][0]))[:96]
 
     def render(self,objects,message=""):
@@ -119,6 +155,7 @@ class Controller:
             return "hidden\n"
         if packet==b"timeout" and not self.leases:return
         command=packet.decode("ascii")
+        forget=command.startswith("forget:")
         objects={}
         try:
             if self.bus is None:self.bus=connection()
@@ -133,13 +170,18 @@ class Controller:
                     self.stop()
                     note="Discovery stopped. Try scanning again."
             else:
-                target=self.targets.get(command)
-                if not target or target not in dict(self.items(objects)) or target[1]=="unavailable" or stopped():
+                key=command.removeprefix("forget:")
+                target=self.targets.get(key)
+                current=dict(self.items(objects)).get(target)
+                if not current or (current[0]!="saved" if forget else target[1]=="unavailable") or stopped():
                     return self.render(objects,"Device changed. Check the list and try again.")
                 path,verb,_=target
                 self.stop()
-                self.bus.call(path,verb)
-                self.targets.pop(command,None)
+                if forget:
+                    self.bus.forget(objects[path][DEVICE]["Adapter"],path)
+                    self.seen.discard(path)
+                else:self.bus.call(path,verb)
+                self.targets.pop(key,None)
                 objects=self.bus.snapshot()
                 if verb=="enable":command="scan"
             if command=="scan":
@@ -157,6 +199,7 @@ class Controller:
             name=getattr(error,"get_dbus_name",lambda:"")() or ""
             if name.endswith(("AccessDenied","NotAuthorized","NotPermitted")):
                 note="Bluetooth access denied. Check your account permissions."
+            elif forget:note="Couldn’t forget the device. Check Bluetooth and try again."
             elif name.endswith("NotReady"):note="Bluetooth isn’t ready. Check the radio and try again."
             elif command in self.targets and self.targets[command][1]=="pair":
                 note="Pairing failed. Check pairing mode and the system pairing agent."

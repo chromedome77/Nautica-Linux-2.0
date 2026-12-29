@@ -1,5 +1,7 @@
 """Rasterize Native window controls during the package build."""
 import math
+from pathlib import Path
+import sys
 import cairo
 
 LIGHT = 12
@@ -82,14 +84,16 @@ def draw_light(cr, role, x=0, y=0, *, active=True, hover=False, pressed=False,
     cr.restore()
 
 
-def compact_light(cr, role, cx, cy, material, *, hover=False, active=True, restore=False):
+def compact_light(cr, role, cx, cy, material, *, hover=False, active=True, restore=False, monochrome_hover=False):
     _, fill, symbol, color, contrast, scale = material
     cr.save()
     cr.translate(cx,cy)
     cr.scale(scale/50,scale/50)
-    if color or (hover and active):
+    if color or (hover and active and not monochrome_hover):
         fill = {"close":0xff6059, "minimize":0xffbe2e, "zoom":0x28c941}[role]
         symbol = 0x151719
+    if hover and active and monochrome_hover:
+        fill = 0xffffff
     cr.set_source_rgba(*rgb(f"#{fill:06x}"), 1 if active or hover or contrast else .58)
     cr.arc(0,0,5.7,0,2*math.pi)
     cr.fill()
@@ -149,6 +153,8 @@ window.inactive.shadow.size: 26
 window.active.shadow.color: #00000070
 window.inactive.shadow.color: #0000003c
 """)
+    if name=="PacificNativeGraphiteMonochromeDark":
+        graphite.export(root.parent/"graphite",material,compact_light)
     if material:
         # Native and server frames use the same marks. Half-point center at both densities.
         icons=root.parent/"icons"
@@ -168,7 +174,8 @@ window.inactive.shadow.color: #0000003c
                     surface.set_document_unit(cairo.SVGUnit.PX)
                     if material:
                         compact_light(cairo.Context(surface),role,pitch/2,button_height/2,material,
-                                      active=state=="active",hover=bool(hover),restore=part=="max_toggled")
+                                      active=state=="active",hover=bool(hover),restore=part=="max_toggled",
+                                      monochrome_hover=name.startswith("PacificNativeGraphiteMonochrome"))
                         continue
                     draw_light(cairo.Context(surface), role, (pitch-diameter)/2, top-1-pad,
                                active=state=="active", hover=bool(hover), dark=bool(dark),
@@ -176,7 +183,7 @@ window.inactive.shadow.color: #0000003c
 
 
 if __name__ == "__main__":
-    import sys
-    from pathlib import Path
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    import graphite
     for line in sys.stdin:
         export_theme(Path(sys.argv[1]), line)

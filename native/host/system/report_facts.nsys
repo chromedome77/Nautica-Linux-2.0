@@ -16,9 +16,6 @@ PROC=Path("/proc")
 
 SYS=Path("/sys")
 BLUETOOTH={6:"4.0",7:"4.1",8:"4.2",9:"5.0",10:"5.1",11:"5.2",12:"5.3",13:"5.4",14:"6.0"}
-KINDS={"input-keyboard":"Keyboard","input-mouse":"Mouse","input-gaming":"Game controller","input-tablet":"Tablet",
-       "audio-headset":"Headset","audio-headphones":"Headphones","audio-card":"Speaker","audio-speakers":"Speaker",
-       "phone":"Phone","computer":"Computer"}
 NONE={"thermal":"No temperature sensors found","network":"No network adapters found","audio":"No sound cards found","bluetooth":"No Bluetooth adapter found","camera":"No cameras connected",
       "graphics":"No display connectors found","nvme":"No NVMe drives found","pci":"No PCI devices found",
       "power":"No power information","storage":"No drives found","thunderbolt":"No Thunderbolt or USB4 ports found",
@@ -120,7 +117,7 @@ def audio(names):
 def bluetooth(names):
     radios=sorted(p for p in (SYS/"class/bluetooth").glob("hci*") if ":" not in p.name)
     try:
-        from host.system.bluetooth_service import ADAPTER,DEVICE,connection
+        from host.system.bluetooth_service import ADAPTER,DEVICE,connection,identity
         bus=connection()
         try:objects=bus.snapshot()
         finally:bus.close()
@@ -137,9 +134,10 @@ def bluetooth(names):
                    ("Bluetooth version",BLUETOOTH.get(int(d.get("Version",-1)),"")),("Power","On" if d.get("Powered") else "Off"),
                    ("Discoverable",yes(d.get("Discoverable"))),("Searching for devices",yes(d.get("Discovering"))))
     known=[f for f in objects.values() if (d:=f.get(DEVICE)) and (d.get("Paired") or d.get("Bonded") or d.get("Connected"))]
-    for faces in sorted(known,key=lambda f:(not f[DEVICE].get("Connected"),str(f[DEVICE].get("Alias")).casefold())):
+    for faces in sorted(known,key=lambda f:(not f[DEVICE].get("Connected"),identity(f[DEVICE])[0].casefold())):
         d,level=faces[DEVICE],faces.get("org.bluez.Battery1",{}).get("Percentage")
-        yield item(str(d.get("Alias") or d.get("Name") or "Bluetooth device"),("Kind",KINDS.get(str(d.get("Icon")),"")),
+        name,kind,_=identity(d)
+        yield item(name,("Kind",kind),
                    ("Connected",yes(d.get("Connected"))),("Paired",yes(d.get("Paired") or d.get("Bonded"))),
                    ("Battery","" if level is None else f"{int(level)} %"))
 

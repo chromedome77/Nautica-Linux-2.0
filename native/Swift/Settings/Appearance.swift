@@ -135,7 +135,8 @@ func appearanceChoices(_ b:Box) {
 
 private func themePreview(_ scene:Box) {
     gpu.rect(scene,dark ? 0x254361:0x93c2d6,10)
-    gpu.thumbnail(max(0,gpu.wallpaperID),scene,10)
+    let paper=desktopPapers[parkedDesktop("settings") ?? activeDesktop]
+    gpu.wallpaperPreview(paper,scene,10)
     let left=scene.child(14,13,scene.w*60/100,170)
     let right=scene.child(scene.w*42/100,49,scene.w*58/100-14,152)
     func sample(_ b:Box,_ name:String,_ viewer:Bool)->Box {
@@ -159,14 +160,14 @@ private func themePreview(_ scene:Box) {
         return content
     }
     let files=sample(left,"Finder",false)
-    for (i,item) in ["Projects","Coastline.jpeg"].enumerated() {
+    for (i,item) in ["Projects","Desktop Wallpaper"].enumerated() {
         let row=files.child(6,6+i*26,files.w-12,25)
         if i==1 {gpu.rect(row,0x0867d9,5)}
         symbol(i==0 ? "folder":"pictures",row.x+14,row.cy,15,i==1 ? 0xffffff:tint)
         gpu.text(item,row.x+29,row.cy,11,i==1 ? 0xffffff:ink)
     }
     let photo=sample(right,"Quick Look",true)
-    gpu.thumbnail(dark ? 1:0,photo,11)
+    gpu.wallpaperPreview(paper,photo,titleTheme==nil ? 8:11)
     let dialog=scene.child(36,113,191,88)
     alertPanel(dialog)
     gpu.text("Save changes?",dialog.x+14,dialog.y+18,13,ink,face:.bold)

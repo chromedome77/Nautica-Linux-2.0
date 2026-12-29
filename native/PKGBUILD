@@ -1,6 +1,6 @@
 pkgname=pacific-native
 pkgver=0.5.0
-pkgrel=153.3
+pkgrel=154.4
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
 license=('BSD-3-Clause' 'GPL-2.0-or-later' 'ISC' 'LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')
@@ -68,6 +68,8 @@ package() {
     install -Dm644 Extensions.md "$pkgdir/usr/share/doc/$pkgname/Extensions.md"
     install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" local.pacific.access.policy
     install -Dm755 -t "$dest" start.py naut.py
+    install -Dm755 -t "$dest" ../tools/client_frames.py
+    install -Dm644 -t "$dest/share/graphite" "$srcdir/bin/graphite/"*
     local theme
     for theme in "$srcdir/bin/themes"/PacificNative*; do
         install -Dm644 -t "$dest/share/themes/${theme##*/}/labwc" "$theme/labwc/"*

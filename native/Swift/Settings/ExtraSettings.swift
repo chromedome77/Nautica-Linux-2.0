@@ -110,6 +110,7 @@ private func extraSections()->[PrefSection] {
         return [("",[barThemesRow(.menu),menuBarLogoRow,
                      spacingRow("Icon spacing","bar.pitch",BarSpacing.pitch(prefs),35,24...56),
                      spacingRow("Menu padding","bar.padding",BarSpacing.padding(prefs),11,4...20),background]),
+                ("Allow in Menu Bar",[statsRow]+extensionMenuRows()),
                 ("Show in Menu Bar",barOrder.map(statusRow)+moduleRows(utilityModules)),
                 ("Menu Bar & Control Center",moduleRows(optionalModules)+[prefAction("Preview widgets","Widget Gallery…"){showGallery()}]),
                 ("Menu Bar Appearance",BarStyle().rows),("Clock",clockRows())]

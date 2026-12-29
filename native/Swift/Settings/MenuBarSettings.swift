@@ -10,7 +10,7 @@ func barSwitch(_ title:String,_ icon:String,_ enabled:Bool,default initial:Bool,
 }
 
 func statusRow(_ id:String)->PrefRow {
-    let name=["Search":"Spotlight Search","Network":"Wi-Fi","Focus":"Focus (when active)"][id] ?? id
+    let name=["Search":"Spotlight Search","Network":"Wi-Fi","Focus":onlyWhenActive("Focus") ? "Focus (when active)":"Focus"][id] ?? id
     return barSwitch(name,"pk-"+statusSymbol(id),!hidden.contains(id),default:!nativePrefs.inheritedHidden.contains(id)){
         if hidden.contains(id) {hidden.remove(id)} else {hidden.insert(id)}
     }
@@ -65,5 +65,81 @@ func drawBarSample(_ scene:Box,settings:[String:String],mark:String,background:B
             let box=Box(x,scene.cy-15,pitch,30)
             edit(name,box);statusIcon(name,box,color,settings)
         }
+    }
+}
+
+func onlyWhenActive(_ name:String,_ settings:[String:String]=prefs)->Bool {
+    settings["bar.active."+name].map{$0=="1"} ?? (name=="Focus")
+}
+func controlIsActive(_ name:String)->Bool {
+    switch name {
+    case "Focus":return on("do_not_disturb")
+    case "Stage Manager":return on("stage")
+    case "Now Playing":return playerActive
+    case "VPN":return network?.services.contains{$0.tunnel && $0.connected}==true
+    default:return true
+    }
+}
+
+private enum BarVisibility:String {
+    case show="Show in Menu Bar",active="Show When Active",hide="Don’t Show in Menu Bar"
+}
+private var visibilityMenu=[MenuItem]()
+func drawVisibilityMenu() {drawMenu("controlVisibility",visibilityMenu,minimum:210)}
+private func visibility(_ name:String)->BarVisibility {
+    if !statusOn(name) || barItemLayout.hidden.contains(name) {return .hide}
+    return onlyWhenActive(name) ? .active:.show
+}
+private func setVisibility(_ name:String,_ choice:BarVisibility) {
+    let enabled=choice != .hide
+    if let widget=barWidget(name) {
+        if enabled {visibleModules.insert(widget)} else {visibleModules.remove(widget)}
+    } else if enabled {hidden.remove(name)} else {hidden.insert(name)}
+    if enabled {
+        prefs["bar.active."+name]=choice == .active ? "1":"0"
+        var layout=barItemLayout
+        if layout.hidden.remove(name) != nil {prefs["bar.items"]=layout.saved}
+    }
+}
+
+func controlCenterSettings(_ area:Box) {
+    let entries:[(String,String,String,Int)]=[
+        ("Network","Wi-Fi","pk-wifi",0x087ff6),("Bluetooth","Bluetooth","pk-bluetooth",0x087ff6),
+        ("VPN","VPN","control-vpn",0x128778),("Focus","Focus","pk-moon",0x7456cd),
+        ("Stage Manager","Stage Manager","pk-stage-windows",0x202026),
+        ("Screenshot","Screen Capture","pk-fine-camera",0x3a91cc),
+        ("Display","Display","control-brightness",0x259eda),("Sound","Sound","pk-speaker-3",0xf2425b),
+        ("Now Playing","Now Playing","pk-play-solid",0xff8a18)]
+    let pitch=46,top=73
+    settingsScroll(area,top+entries.count*pitch+66) {p in
+        gpu.text("Control Center Modules",p.x+5,p.y+13,14,ink,face:.semibold)
+        gpu.text("These controls stay in Control Center. Choose when their icons",p.x+5,p.y+34,12,muted,limit:p.w-9)
+        gpu.text("also appear in the menu bar.",p.x+5,p.y+50,12,muted)
+        let group=SettingsGroup(p,entries.count,pitch:pitch,offset:top)
+        group.draw()
+        for (i,entry) in entries.enumerated() {
+            let (name,title,symbolName,color)=entry
+            let row=group.row(i)
+            guard row.bottom>area.y && row.y<area.bottom else {continue}
+            let mode=visibility(name)
+            if button(row,{
+                let dynamic=["Focus","Stage Manager","VPN","Now Playing"].contains(name)
+                let choices:[BarVisibility]=dynamic ? [.show,.active,.hide]:[.show,.hide]
+                visibilityMenu=choices.map{item in MenuItem(item.rawValue,checked:mode==item){setVisibility(name,item)}}
+                popup("controlVisibility",row.right-224,row.cy-17)
+            }) {gpu.rect(row.inset(3),ink,7,0.055)}
+            gpu.rect(Box(row.x+12,row.cy-11,22,22),color,6)
+            gpu.icon(symbolName,row.x+23,row.cy,16,0xffffff)
+            gpu.text(title,row.x+45,row.cy,13,ink,limit:row.w-250)
+            let w=gpu.measure(mode.rawValue,13)
+            gpu.text(mode.rawValue,row.right-w-40,row.cy,13,ink)
+            let step=Box(row.right-31,row.cy-10,18,20)
+            gpu.rect(step,ink,5,0.07)
+            symbol("up",step.cx,step.cy-4,10,ink)
+            symbol("down",step.cx,step.cy+4,10,ink)
+        }
+        let links=SettingsGroup(p,1,pitch:44,offset:group.box.bottom-p.y+14)
+        links.draw()
+        paneLink("menubar","Appearance and app access")(links.row(0))
     }
 }

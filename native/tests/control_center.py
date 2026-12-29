@@ -31,26 +31,26 @@ with NativeSandbox(Path(sys.argv[2]),width=1280,height=800,dark=False,settings=p
     def changed(a,b,area):
         return (abs(a[area]-b[area])>60).sum()
 
-    title=np.s_[270:287,1029:1163]
-    toggle=np.s_[280:296,1200:1218]
+    title=np.s_[369:386,1024:1163]
+    toggle=np.s_[378:394,1200:1218]
     time.sleep(1)
     click(1204,15)
     idle=shot("idle")
-    click(1050,288)
+    click(1050,386)
     d("key",keys="space")
     time.sleep(1)
     click(1204,15)
     first=shot("playing")
     assert changed(idle,first,title)>100
-    click(1209,288)
+    click(1209,386)
     assert changed(first,shot("paused"),toggle)>40
-    click(1209,288)
+    click(1209,386)
     assert changed(first,shot("resumed"),toggle)<20
-    click(1239,288)
+    click(1239,386)
     assert changed(first,shot("next"),title)>100
-    click(1179,288)
+    click(1179,386)
     assert changed(first,shot("previous"),title)<30
-    click(1050,288)
-    assert changed(first,shot("player"),np.s_[323:344,988:1250])>800
+    click(1050,386)
+    assert changed(first,shot("player"),np.s_[426:447,988:1250])>800
     assert "Traceback" not in d.logs() and "Pacific-Native is running." in d.logs()
     print("Control Center opened Player, paused, resumed, changed both tracks and returned to Player.")

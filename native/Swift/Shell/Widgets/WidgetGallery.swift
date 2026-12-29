@@ -173,6 +173,7 @@ func controlModules(_ origin:Box) {
     let b=Box(origin.x,origin.y,origin.w,min(height-origin.y-8,68+((widgets.count+1)/2)*52))
     shadow(b,16);gpu.frost(b,16);gpu.paint(b,colors.center,16);rim(b,16);button(b){}
     gpu.text("Control Center",b.x+15,b.y+21,14,ink,true)
+    smallButton(b.child(b.w-169,8,78,28),"Settings"){settingsPage("controlcenter")}
     action(b.child(b.w-84,8,72,28),"Back"){showModules=false}
     for (i,w) in widgets.enumerated() {
         let r=b.child(10+(i%2)*(b.w-12)/2,50+(i/2)*52,(b.w-28)/2,46)

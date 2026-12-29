@@ -343,3 +343,18 @@ func extensionQuestion() {
         if page != "settings" || pane != "extensions" {settingsPage("extensions")}
     }
 }
+
+func extensionMenuRows()->[PrefRow] {
+    let entries=(report?.items ?? []).filter{$0.menu?.isEmpty==false}
+    guard !entries.isEmpty else {return [paneLink("extensions","Manage extensions")]}
+    return entries.map{item in {row in
+        let name="extension:"+item.id
+        emblem(item.face,row.x+25,row.cy,23)
+        let enabled = !barItemLayout.hidden.contains(name)
+        option(row.child(30,0,row.w-30,row.h),gpu.fitted(item.name,row.w-113,13),enabled) {
+            var layout=barItemLayout
+            if enabled {layout.hidden.insert(name)} else {layout.hidden.remove(name)}
+            prefs["bar.items"]=layout.saved
+        }
+    }}
+}

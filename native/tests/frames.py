@@ -359,7 +359,7 @@ def run(stack, seat, scenario=None):
             assert delta<1000, delta
             key("Escape")
             # Switch off through Control Center. Previously staged windows need real positions.
-            for x,y in [(1111,15),(1049,333),(1177,160),(1130,168)]:
+            for x,y in [(1111,15),(1142,155)]:
                 desk("click",x=x,y=y)
                 desk("wait",seconds=1,quiet=.24)
             check(["pane 2","pane 1"])
@@ -659,7 +659,7 @@ def run(stack, seat, scenario=None):
         before=snap("terminal")
         # The work area and centered terminal move with the Dock.
         x,y=lights(before)
-        row_y=y+30
+        row_y=y+60  # Include the 30-point Terminal tab strip.
         desktop("drag",x=x,y=row_y,to_x=x+75,to_y=row_y,seconds=.22)
         selected=snap("selected")
         assert selected.getpixel((x+11,row_y-6))!=before.getpixel((x+11,row_y-6))

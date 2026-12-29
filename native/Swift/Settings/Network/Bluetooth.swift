@@ -3,7 +3,7 @@ import PacificNativeKit
 private struct Accessory {
     let kind:String,key:String,name:String,on:Bool,icon:String,level:Int,action:String
     init?(_ row:[String]) {
-        guard row.count==7,["adapter","saved","nearby"].contains(row[0]),row[1].count==24 else {return nil}
+        guard row.count==7,["adapter","saved","connected","nearby"].contains(row[0]),row[1].count==24 else {return nil}
         kind=row[0];key=row[1];name=row[2];on=row[3]=="1";icon=row[4];level=Int(row[5]) ?? -1;action=row[6]
     }
 }
@@ -14,7 +14,7 @@ var bluetoothOn:Bool {adapters.contains{$0.on}}
 var bluetoothSummary:String {
     if adapters.isEmpty {return bluetoothPending.isEmpty ? "Unavailable":"Checking…"}
     if !bluetoothOn {return "Off"}
-    let count=items.filter{$0.kind=="saved" && $0.on}.count
+    let count=items.filter{$0.kind != "adapter" && $0.on}.count
     return count==0 ? "On":"\(count) connected"
 }
 
@@ -25,9 +25,18 @@ private func send(_ command:String) {
     }
     dirty()
 }
+private var nextBatteryCheck=0.0
 func bluetoothTick() {
-    let panel=desktopShows(.bluetooth) || overlay=="controls" || (overlay=="widget" && activeWidget == .bluetooth)
+    let batteries=overlay=="menuStats"
+    let panel=batteries || desktopShows(.bluetooth) || overlay=="controls" || (overlay=="widget" && activeWidget == .bluetooth)
     let next=page=="settings" && pane=="bluetooth" ? "scan":panel ? "status":""
+    if batteries && next=="status" {
+        if source != next || frame_time()>=nextBatteryCheck {
+            nextBatteryCheck=frame_time()+20
+            if source==next && bluetoothPending.isEmpty {send("status")}
+        }
+        pulse_at(nextBatteryCheck)
+    }
     guard next != source else {return}
     source=next
     items=[];searching=false
@@ -42,6 +51,15 @@ func receiveBluetooth() {
     }
     searching=head[1]=="1";note=head[2]
     items=rows.dropFirst().compactMap(Accessory.init)
+}
+private func forget(_ d:Accessory) {
+    let warning=d.on ? "This disconnects the device and removes its pairing.":"This removes its pairing."
+    ask("Forget “"+d.name+"”?",warning+" You’ll need to pair it again before using it with this computer.",
+        ["Forget Device","Cancel"],destroys:true){i,_ in
+        guard i==0,source=="scan",bluetoothPending.isEmpty,
+              items.contains(where:{$0.key==d.key && $0.kind=="saved"}) else {return}
+        send("forget:"+d.key)
+    }
 }
 private func change(_ d:Accessory) {
     func perform(){
@@ -80,14 +98,17 @@ func bluetoothGroups()->[ListGroup] {
         let draw:(Box)->Void={r in
             symbol(d.icon,r.x+28,r.cy,26,d.on ? tint:muted)
             let working=bluetoothPending==d.key
-            let state=working ? (pair ? "Pairing…":d.on ? "Disconnecting…":"Connecting…"):
+            let state=bluetoothPending=="forget:"+d.key ? "Forgetting…":working ? (pair ? "Pairing…":d.on ? "Disconnecting…":"Connecting…"):
                 pair ? "Ready to pair":d.on ? "Connected":"Not connected"
             let battery=(0...100).contains(d.level) ? "  ·  \(d.level)%":""
-            gpu.text(gpu.fitted(d.name,r.w-176,14),r.x+53,r.cy-10,14,ink,face:.medium)
-            networkStatus(state+battery,r.x+54,r.cy+10,online:d.on)
             let label=pair ? "Pair":d.on ? "Disconnect":"Connect"
             let w=gpu.measure(label,13,face:.medium)+26
-            smallButton(Box(r.right-w-14,r.cy-12,w,25),label,enabled:ready && d.action != "unavailable"){change(d)}
+            let action=Box(r.right-w-14,r.cy-12,w,25)
+            let saved=d.kind=="saved"
+            gpu.text(gpu.fitted(d.name,action.x-r.x-65-(saved ? 87:0),14),r.x+53,r.cy-10,14,ink,face:.medium)
+            networkStatus(state+battery,r.x+54,r.cy+10,online:d.on)
+            if saved {smallButton(Box(action.x-87,r.cy-12,79,25),"Forget…",enabled:ready){forget(d)}}
+            smallButton(action,label,enabled:ready && d.action != "unavailable"){change(d)}
         }
         if pair {nearby.add(59,draw)} else {saved.add(59,draw)}
     }
@@ -107,6 +128,6 @@ func bluetoothGroups()->[ListGroup] {
 }
 
 
-var connectedAccessories:[(name:String,level:Int)] {
-    items.filter{$0.kind=="saved" && $0.on}.map{($0.name,$0.level)}
+var connectedAccessories:[(name:String,icon:String,level:Int)] {
+    items.filter{$0.kind != "adapter" && $0.on}.map{($0.name,$0.icon,$0.level)}
 }

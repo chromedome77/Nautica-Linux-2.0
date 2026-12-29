@@ -1,5 +1,5 @@
 """python3 -IB native/tests/desktops.py Desktop Native/native evidence"""
-import hashlib,json,plistlib,sys
+import hashlib,json,plistlib,sys,time
 from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
@@ -131,6 +131,7 @@ with NativeSandbox(native,width=960,height=640,dark=False,settings=dict(settings
 print("Desktop previews, window dragging, cancellation, wallpapers and merging passed.")
 
 def check_color(name,color):
+    time.sleep(.5)
     image=shot(name)
     for at in [(60,220),(1180,650),(590,224)]:
         assert image.getpixel(at)==color,(name,at,image.getpixel(at))
@@ -142,7 +143,7 @@ with TemporaryDirectory() as home:
         key("super+f");desk("type",text="Solid colors");key("Return")
         shot("wallpapers")
         assert navigation()["pane"]=="wallpaper"
-        click(939,245);shot("colors")
+        click(939,245);shot("colors");time.sleep(.6)
         title=(55,5,162,25)
         click(506,375);white=check_color("white",(255,255,255))
         assert white.crop(title).convert("L").getextrema()[0]<50

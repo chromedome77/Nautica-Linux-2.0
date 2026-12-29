@@ -1,4 +1,4 @@
-"""python3 -IB native/tests/frame_appearance.py Desktop evidence"""
+"""python3 -IB native/tests/frame_appearance.py Desktop evidence [extracted Native]"""
 from pathlib import Path
 import plistlib
 import sys
@@ -8,7 +8,7 @@ from PIL import Image
 sys.path.insert(0,sys.argv[1])
 from pacificpilot.native import NativeSandbox
 
-project=Path(__file__).resolve().parents[1]
+project=Path(sys.argv[3]) if len(sys.argv)>3 else Path(__file__).resolve().parents[1]
 out=Path(sys.argv[2]).resolve()
 out.mkdir(parents=True,exist_ok=True)
 
@@ -45,7 +45,9 @@ def check(desk,theme,scale):
     desk("key",keys="super+f")
     desk("type",text="window button size")
     desk("key",keys="Return")
-    dy=21 if theme=="Standard" else 0
+    desk("scroll",x=790,y=615,clicks=3)
+    time.sleep(.6)
+    dy=63 if theme=="Solid" else -6
     before=shot("before")
     white=(255,255,255)
     assert matches(before,white),edge(before)
@@ -78,10 +80,10 @@ def check(desk,theme,scale):
     expect("stroke","#EA1472")
     pink=(234,20,114)
     assert matches(shot("pink"),pink)
-    click(885,662+dy)
+    click(894,662+dy)
     expect("strokeEnabled","0")
     assert not matches(shot("off"),pink)
-    click(885,662+dy)
+    click(894,662+dy)
     expect("strokeEnabled",None)
     assert matches(shot("on"),pink)
     desk.app("calculator")

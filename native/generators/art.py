@@ -193,6 +193,9 @@ def fine(name, body, size=16, stroke=1, grid=True):
 def squares(*boxes):
     return "".join(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="white" stroke="none"/>' for x,y,w,h in boxes)
 
+fine("desktops",line("M6 16H4A2 2 0 0 1 2 14V6A2 2 0 0 1 4 4H16A2 2 0 0 1 18 6V8")+
+     '<rect x="6" y="8" width="16" height="12" rx="2"/>',24,1.55)
+fine("stage-windows",squares((1,3,3,3),(1,8,3,3),(1,13,3,3))+'<rect x="7" y="3" width="12" height="13" rx="2"/>',20,1.65)
 fine("fine-list",squares(*[(x,y,w,1) for y in (4,8,12) for x,w in ((2,1),(4,9))]))
 fine("fine-grid","".join(f'<rect x="{x}" y="{y}" width="5" height="5"/>' for x in (1.5,8.5) for y in (2.5,9.5)))
 fine("fine-small","".join(f'<rect x="{x}" y="{y}" width="4" height="4"/>' for x in (.5,6.5) for y in (.5,6.5)),12)

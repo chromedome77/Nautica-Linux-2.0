@@ -14,6 +14,9 @@ class Sample:
             self.objects.setdefault("audio",{DEVICE:dict(Adapter="radio",Alias="Studio Headphones",
                 Icon="audio-headphones",RSSI=-54)})
         return self.objects
+    def forget(self,adapter,path):
+        assert self.objects[path][DEVICE]["Adapter"]==adapter
+        del self.objects[path]
     def call(self,path,verb):
         if verb in ("start","stop"):
             self.start=time.monotonic()

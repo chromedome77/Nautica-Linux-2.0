@@ -29,11 +29,11 @@ with NativeSandbox(root,width=1300,height=900,dark=True,settings={"reduceMotion"
         temp.replace(p)
         time.sleep(.55)
     time.sleep(3)
-    book=plistlib.loads((root/"native/PreferenceDefaults.plist").read_bytes())
+    book=plistlib.loads((Path(__file__).resolve().parents[1]/"PreferenceDefaults.plist").read_bytes())
     for d in book:
         assert path(d).is_file() and path(d).stat().st_mode&0o777==0o600,d
     print(len(book),"private domain plists present",flush=True)
-    click(1129,16);click(1213,333);click(1030,278)
+    click(1129,16);click(1213,438);click(1030,278)
     assert read("network")["networkIdleSeconds"]==30
     click(1088,200);click(1030,277);click(899,442);shot("unlocked");click(1095,235)
     assert read("network")["networkIdleSeconds"]==30
@@ -47,7 +47,7 @@ with NativeSandbox(root,width=1300,height=900,dark=True,settings={"reduceMotion"
     external("launcher","spotlightStart",3);key("super+space");shot("actions");key("Escape")
     click(302,473);click(1087,199);click(1099,279);click(1098,359);click(1087,198)
     assert read("compositor")["liveBlur"] is False
-    click(310,533);click(1087,200);click(1030,276);click(1097,356);click(1086,201)
+    click(310,533);click(1087,200);click(1025,441);click(1086,201)
     assert read("services")["reportSeconds"]==30
     click(303,453);click(1088,200);click(1030,278)
     external("network","networkIdleSeconds",120);click(1088,200)

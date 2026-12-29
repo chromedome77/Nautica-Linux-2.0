@@ -4,7 +4,7 @@ import Glibc
 // These window-local allocations were captured from the running Hybrid apps via AT-SPI.
 // The reference excludes the 96 px left and 82 px upper decoration margins.
 var actual=[String:Box]()
-for height in [390,420,480,900] {
+for height in [390,420,458,459,480,481,482,900] {
     for count in [0,1,2,3,9] {
         let l=ControlCenterLayout(width:960,height:height,listeners:count)
         precondition(l.panel.right==960-Metric.controlAir && l.panel.bottom<=height)
@@ -12,7 +12,10 @@ for height in [390,420,480,900] {
         precondition(l.rows<=min(3,count) && (l.rows>0)==(count>0))
         precondition(l.activity.bottom<=l.more.y && l.more.right<l.preferences.x)
         precondition(l.more.x==l.media.x && l.preferences.right==l.media.right)
-        for r in [l.media,l.activity,l.more,l.preferences] {precondition(r.intersection(l.panel)==r)}
+        precondition(l.connections.bottom==l.stage.bottom && l.capture.right==l.media.right)
+        precondition(l.focus.bottom<l.stage.y && l.connections.right<l.focus.x && l.stage.right<l.capture.x)
+        precondition(l.connections.bottom<l.display.y && l.display.bottom<l.sound.y && l.sound.bottom<l.media.y)
+        for r in [l.connections,l.focus,l.stage,l.capture,l.display,l.sound,l.media,l.activity,l.more,l.preferences] {precondition(r.intersection(l.panel)==r)}
     }
 }
 func recordWindow(_ id:String) -> Box {

@@ -125,6 +125,7 @@ func topBar() {
             }
             return (title,now,gpu.measure(String(sample),13,face:.medium)+17)
         }
+        if title==statsTitle {return (title,nil,statsWidth)}
         if let text=extensionBarTitle(title) {
             let label=gpu.fitted(text,150,13,face:.medium)
             return (title,label,gpu.measure(label,13,face:.medium)+16)
@@ -133,7 +134,8 @@ func topBar() {
     }
     let pitch=BarSpacing.fitted(BarSpacing.pitch(prefs),icons:items.filter{$0.2==0}.count,available:right-x-items.reduce(0){$0+$1.2})
     for (title,label,fixed) in items {
-        let span=fixed==0 ? pitch:fixed
+        var span=fixed==0 ? pitch:fixed
+        if title==statsTitle && right-span<x {span=pitch}
         guard right-span>=x else {continue}
         let b=Box(right-span,0,span,30)
         right=b.x
@@ -144,6 +146,7 @@ func topBar() {
             dateArea=b;button(b){popup("date",width-326);noticeOffset=0}
             continue
         }
+        if title==statsTitle {statsBar(b);continue}
         if title.hasPrefix("extension:") {extensionBar(title,label ?? "",b);continue}
         if let module=Widget(rawValue:title),module.group != .core,utilityBar(title,b) {continue}
         button(b){
@@ -151,6 +154,8 @@ func topBar() {
             case "Desktops":popup("desktops",b.x)
             case "Search":popup("spotlight")
             case "Control Center":showModules=false;popup("controls",width-330)
+            case "Stage Manager":openWidget(.stage,b.x)
+            case "Display":openWidget(.display,b.x)
             case "Network":openWidget(.wifi,b.x)
             case "Bluetooth":openWidget(.bluetooth,b.x)
             case "Focus":openWidget(.focus,b.x)
@@ -159,7 +164,7 @@ func topBar() {
             default: settingsPage(["Network":"wifi","Sound":"sound","Bluetooth":"bluetooth","Focus":"notifications","Screenshot":"screenshots"][title] ?? "menubar")
             }
         }
-        let opens=["Network":Widget.wifi,"Sound":.sound,"Bluetooth":.bluetooth,"Focus":.focus][title]
+        let opens=["Network":Widget.wifi,"Sound":.sound,"Stage Manager":.stage,"Display":.display,"Bluetooth":.bluetooth,"Focus":.focus][title]
         if overlay=="controls" ? title=="Control Center":overlay=="widget" && opens==activeWidget {gpu.rect(b,barInk,5,gpu.lightTop ? 0.1:0.2)}
         statusIcon(title,b,barInk)
     }
@@ -205,6 +210,7 @@ func drawOverlay() {
 }
 private func drawOverlay(_ current:String) {
     switch current {
+    case "controlVisibility":drawVisibilityMenu();return
     case "desktops":drawMenu(current,desktopChoices());return
     case "barIcon":barIconPicker();return
     case "barThemes":barThemes();return
@@ -239,6 +245,7 @@ private func drawOverlay(_ current:String) {
     case "clipboard":clipboardPanel();return
     case "extensionAsk":extensionQuestion();return
     case "extensionMenu":extensionMenu();return
+    case "menuStats":menuStats();return
     case "extensionChoice":extensionChoices();return
     default:break
     }
