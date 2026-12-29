@@ -62,7 +62,7 @@ struct SettingsSearch {
         "ai":"Assistant|Ollama|Claude|Codex|Model|Questions|Memory|Knowledge|Facts|Remember conversations",
         "windows":"Wine|EXE|MSI|Programs|Games|Compatibility|Setup|Install",
         "email":"Mail|Gmail|Google app password|Share|Send email",
-        "users":"Local accounts|Sign in|Add user|Change password|Login shell|Administrators",
+        "users":"Profile picture|Account photo|Avatar|Local accounts|Sign in|Add user|Change password|Login shell|Administrators",
         "keyboard":"Key repeat rate|Delay until repeat|Keyboard layout|Input",
         "shortcuts":"Finder shortcuts|Keyboard commands|Search|Switch apps|Show Desktop|Quick Look|New Folder",
         "mouse":"Natural scrolling|Swap buttons|Pointer|Double-click interval|Tracking",

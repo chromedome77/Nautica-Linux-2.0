@@ -56,7 +56,11 @@ With the Pacific window server, use ⌘M to minimize, Alt-F10 to zoom or restore
 
 ## Accounts and packages
 
-In System Settings → Users, select a local account to manage its name, shell, password or administrator role. New users start as standard accounts. Removing a user keeps the home folder. Pacific Admin checks that another administrator with an active password and usable shell will remain before removal or demotion.
+**Your profile picture** — Click your account at the top of System Settings, then **Choose Picture…** under My Account. Select a still PNG or JPEG (up to 16 MiB, 24 megapixels and 8192 pixels per side). Review the round crop and choose **Use Picture**. **Reset** restores your initial. These controls apply only to your signed-in account in Native Settings. They do not change the login screen.
+
+A separate offline process decodes each selection with time and memory limits. It receives the image bytes without access to your home folder. Settings keeps a single private 128 × 128 pixel copy. The source path, metadata and original file stay out of the saved picture. If decoding fails or you cancel, your existing picture stays in place.
+
+In System Settings → Users & Accounts, select a local account to manage its name, shell, password or administrator role. New users start as standard accounts. Removing a user keeps the home folder. Pacific Admin checks that another administrator with an active password and usable shell will remain before removal or demotion.
 
 In **General → Applications**, select an app name. You can also select a package in **Software Update** or open **Package repositories → Find** in either pane and enter the installed package name. Version comparisons use the local package index. Standalone, explicitly installed graphical apps in extra or a supported optional repository offer **Pause Updates** and **Uninstall** together. Required components stay protected. Uninstall needs the app to be closed and pacman asks again.
 

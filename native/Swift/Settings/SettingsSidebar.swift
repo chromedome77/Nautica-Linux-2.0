@@ -119,9 +119,8 @@ func settingsSidebar(_ frame:Box) {
     }
     gpu.clipped(layout.list) {
         let account=layout.account.offset(0,-sidebarScroll)
-        if button(account,{settingsPage("users")}) {gpu.paint(account.inset(-4),colors.fill,9)}
-        gpu.gradient(Box(account.x,account.cy-18,36,36),18,Color(0x81a6d3),Color(0x648bb9),Color(0x526fa5))
-        gpu.text(String(user.prefix(1)).uppercased(),account.x+18,account.cy,14,0xffffff,center:true,face:.bold)
+        if button(account,myAccount) {gpu.paint(account.inset(-4),colors.fill,9)}
+        drawProfile(Box(account.x,account.cy-18,36,36))
         gpu.text(gpu.fitted(user,account.w-45,13,face:.bold),account.x+45,account.cy-8,13,ink,face:.bold)
         gpu.text("Local Account",account.x+45,account.cy+9,11,secondaryInk)
         for (index,p) in visible.enumerated() where p.count>=3 {

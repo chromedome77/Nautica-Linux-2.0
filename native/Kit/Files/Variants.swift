@@ -31,6 +31,7 @@ public struct VariantReport {
     public struct Job {public let number:Int,running:Bool,done:Int,total:Int,note:String}
     public private(set) var answered = -1,mode="off",there=false
     public private(set) var folder:Folder?,look:Look?,job:Job?,made=[String](),changed=[String]()
+    public private(set) var portrait:(number:UInt64,problem:String)?
     public private(set) var saved:(number:Int,problem:String)?,permitted:(number:Int,problem:String)?
     public init() {}
     public init?(_ rows:[[String]]) {
@@ -43,6 +44,7 @@ public struct VariantReport {
             if row.count==6,row[0]=="job",let n=Int(row[1]),let done=Int(row[3]),let total=Int(row[4]),total>=0 {
                 job=Job(number:n,running:row[2]=="running",done:min(total,max(0,done)),total:total,note:row[5])
             }
+            if row.count==3,row[0]=="portrait",let n=UInt64(row[1]) {portrait=(n,row[2])}
             if row.count==3,row[0]=="saved",let n=Int(row[1]) {saved=(n,row[2])}
             if row.count==3,row[0]=="permitted",let n=Int(row[1]) {permitted=(n,row[2])}
             if row.count==2,row[0]=="changed" {changed.append(row[1])}

@@ -77,13 +77,37 @@ extension NativeVolume {
     }
     public func artwork(_ kind:ArtworkKind,_ id:String)->[UInt8]? {
         guard kind.accepts(id) else {return nil}
-        let fd=openat(root,".art-"+id,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC)
+        return Self.pixels(root,".art-"+id,kind.width*kind.height*4)
+    }
+    static func pixels(_ dir:Int32,_ name:String,_ count:Int,privateFile:Bool=false)->[UInt8]? {
+        let fd=openat(dir,name,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC)
         guard fd>=0 else {return nil}
         defer {close(fd)}
-        let count=kind.width*kind.height*4
         var meta=stat()
         guard fstat(fd,&meta)==0,meta.st_mode & S_IFMT==S_IFREG,meta.st_nlink==1,meta.st_size==count else {return nil}
+        if privateFile && (meta.st_uid != geteuid() || meta.st_mode & 0o177 != 0) {return nil}
         var pixels=[UInt8](repeating:0,count:count)
         return pixels.withUnsafeMutableBytes{Glibc.read(fd,$0.baseAddress!,count)}==count ? pixels:nil
+    }
+}
+
+extension NativeVolume {
+    // One private slot per signed-in account. No history, external file name or preference to share in a theme.
+    static let profileName=".art-profile"
+    public static let profileSide=128
+    private static var profileBytes:Int {profileSide*profileSide*4}
+    public func profilePicture()->[UInt8]? {
+        Self.pixels(root,Self.profileName,Self.profileBytes,privateFile:true)
+    }
+    public static func profilePreview()->[UInt8]? {
+        pixels(AT_FDCWD,"/run/variants/portrait",profileBytes)
+    }
+    public func setProfilePicture(_ pixels:[UInt8]?)->Bool {
+        guard let pixels else {
+            guard unlinkat(root,Self.profileName,0)==0 else {return errno==ENOENT}
+            _=fsync(root)
+            return true
+        }
+        return pixels.count==Self.profileBytes && write(pixels,"",Self.profileName,nil)
     }
 }

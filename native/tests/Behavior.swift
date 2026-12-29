@@ -19,6 +19,24 @@ do {
     precondition(NativeRelease(Data())==nil && NativeRelease.read(root+"/missing.plist")==nil)
 }
 let storage=NativeVolume(root)
+do {
+    let face=root+"/.art-profile",first=[UInt8](repeating:43,count:65536),second=[UInt8](repeating:91,count:65536)
+    precondition(storage.profilePicture()==nil && !storage.setProfilePicture([0]))
+    precondition(storage.setProfilePicture(first) && NativeVolume(root).profilePicture()==first)
+    var mode=stat()
+    precondition(lstat(face,&mode)==0 && mode.st_mode & 0o777==0o600)
+    precondition(!storage.setProfilePicture(first+[0]) && storage.profilePicture()==first)
+    precondition(storage.setProfilePicture(second) && storage.profilePicture()==second)
+    precondition(chmod(face,0o700)==0 && storage.profilePicture()==nil)
+    precondition(chmod(face,0o600)==0 && link(face,face+".copy")==0 && storage.profilePicture()==nil)
+    precondition(storage.setProfilePicture(nil) && storage.profilePicture()==nil)
+    precondition(symlink(face+".copy",face)==0 && storage.profilePicture()==nil)
+    precondition(storage.setProfilePicture(first) && storage.profilePicture()==first)
+    precondition((try! Data(contentsOf:URL(fileURLWithPath:face+".copy")))==Data(second))
+    precondition(unlink(face+".copy")==0 && storage.setProfilePicture(nil))
+    precondition(mkfifo(face,0o600)==0 && storage.profilePicture()==nil && storage.setProfilePicture(nil))
+    precondition(storage.setProfilePicture(nil))
+}
 // Paste reads the clipboard's pictures; the folder itself is no place that is listed, and nothing below it counts.
 mkdir(root+"/Clipboard",0o700);mkdir(root+"/Clipboard/x",0o700);mkdir(root+"/Other",0o700)
 fclose(fopen(root+"/Clipboard/a.png","w"));fclose(fopen(root+"/Clipboard/x/a.png","w"));fclose(fopen(root+"/Other/a.png","w"))

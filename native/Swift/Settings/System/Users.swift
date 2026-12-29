@@ -6,13 +6,19 @@ private struct LocalUser {
     var role:String {admin ? "Administrator":"Standard"}
 }
 private var accounts=[LocalUser](),loginShells=[String](),selectedUID=""
+var viewingMyAccount:Bool {accounts.contains{$0.uid==selectedUID && $0.me}}
+func myAccount() {
+    selectedUID=accounts.first(where:{$0.me})?.uid ?? ""
+    settingsPage("users")
+    scroll=0
+}
 func receiveUsers(_ rows:[[String]]) {
     accounts=rows.compactMap { row in
         guard row.count==8,row[0]=="account",Int(row[1]) != nil else {return nil}
         return LocalUser(uid:row[1],name:row[2],full:row[3],shell:row[4],admin:row[5]=="1",me:row[6]=="1",primary:row[7]=="1")
     }
     loginShells=rows.filter{$0.count==2 && $0[0]=="shell"}.map{$0[1]}
-    if !accounts.contains(where:{$0.uid==selectedUID}) {selectedUID=accounts.first?.uid ?? ""}
+    if !accounts.contains(where:{$0.uid==selectedUID}) {selectedUID=accounts.first(where:{$0.me})?.uid ?? accounts.first?.uid ?? ""}
 }
 
 func userSections(_ status:String,_ busy:Bool,_ token:String,_ refresh:@escaping ()->Void)->[PrefSection] {
@@ -33,7 +39,7 @@ func userSections(_ status:String,_ busy:Bool,_ token:String,_ refresh:@escaping
         let note=status.isEmpty ? (admin ? "Local accounts":"Only administrators can add users."):status
         gpu.text(gpu.fitted(note,r.w-w-18,13),r.x+13,r.cy,13,status.isEmpty ? ink:muted)
         smallButton(r.child(r.w-w,9,84,27),"Refresh",enabled:!busy,refresh)
-        if admin {smallButton(r.child(r.w-115,9,102,27),"Add User…",enabled:!busy,primary:true,add)}
+        if admin {smallButton(r.child(r.w-115,9,102,27),"Add User…",enabled:!busy,primary:!viewingMyAccount,add)}
     }
     var sections:[PrefSection]=[("",[tools])]
     if accounts.isEmpty {return sections}
@@ -42,8 +48,11 @@ func userSections(_ status:String,_ busy:Bool,_ token:String,_ refresh:@escaping
             let active=selectedUID==person.uid
             let over=button(r){selectedUID=person.uid}
             if active || over {gpu.rect(r.inset(2),active ? tint:ink,6,active ? 0.13:0.05)}
-            gpu.rect(Box(r.x+12,r.cy-15,30,30),active ? tint:muted,15)
-            gpu.text(String(person.full.prefix(1)).uppercased(),r.x+27,r.cy,14,0xffffff,true,center:true)
+            if person.me {drawProfile(Box(r.x+12,r.cy-15,30,30))}
+            else {
+                gpu.rect(Box(r.x+12,r.cy-15,30,30),active ? tint:muted,15)
+                gpu.text(String(person.full.prefix(1)).uppercased(),r.x+27,r.cy,14,0xffffff,true,center:true)
+            }
             let name=person.label+(person.me ? "  (You)":"")
             gpu.text(gpu.fitted(name,r.w-211,14),r.x+54,r.cy,14,ink,active)
             trailing(person.role,r.right-40,r.cy,125)
@@ -54,6 +63,7 @@ func userSections(_ status:String,_ busy:Bool,_ token:String,_ refresh:@escaping
     let last=person.admin && !accounts.contains{$0.admin && $0.uid != person.uid}
     func perform(_ operation:String,_ value:String="") {editUser(token,operation,person.uid,value)}
     var detail=[PrefRow]()
+    if person.me {detail.append(profileRow)}
     if admin {
         detail.append(prefAction(person.full,"Edit Name…",enabled:!busy){
             showPrompt("Display name for "+person.name,"The sign-in name and home folder stay the same.","Save",person.full){name in

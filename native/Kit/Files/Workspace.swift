@@ -275,7 +275,8 @@ public final class NativeVolume {
             return true
         }
         guard complete && fsync(file)==0 else {return false}
-        let ok=tmp.withCString { a in name.withCString { b in renameNoReplace(fd,a,fd,b,previous==nil ? 1:0)==0 } }
+        let replace=previous != nil || (dir.isEmpty && name==Self.profileName)
+        let ok=tmp.withCString { a in name.withCString { b in renameNoReplace(fd,a,fd,b,replace ? 0:1)==0 } }
         if ok {_=fsync(fd)}
         return ok
     }

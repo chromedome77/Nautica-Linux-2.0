@@ -36,8 +36,13 @@ private func send() {
         complain("The folders of Pacific-Hybrid are unavailable.")
     }
 }
+func requestPortrait(_ id:UInt64,_ path:String) {
+    let shared=OtherPlace.has(path)
+    ask(["portrait",String(id),shared ? "shared":"own",shared ? OtherPlace.inner(path):path].joined(separator:"\t"))
+}
 /// The host shares nothing until it knows the choice of the person.
 func variantsTick() {
+    profileTick()
     if !begun {begun=true;ask("mode\t"+otherMode);askHome()}
 }
 func shareOther(_ mode:String) {
@@ -57,6 +62,10 @@ func receiveVariants() {
     report=next
     if answer {
         waiting=0
+        if let result=next.portrait,result.number != before.portrait?.number {
+            receivePortrait(result.number,result.problem)
+            outbox.append("discard\t"+String(result.number))
+        }
         let part=sent.split(separator:"\t",omittingEmptySubsequences:false).map(String.init)
         if part[0]=="list",part.count==2 {receiveList(part[1],next.folder)}
         if part[0]=="look",part.count==2,let look=next.look,look.number != before.look?.number {receiveLook(part[1],look)}
