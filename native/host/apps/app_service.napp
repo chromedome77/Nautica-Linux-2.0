@@ -1,7 +1,7 @@
 """Resolve launches on the host. Only explicit session grants may skip isolation."""
 from host.apps import app_sandbox, app_management, app_permissions as access, app_activity
 from host.files import svg_guard
-from host.files.file_handlers import PROGRAMS, RUNNERS
+from host.files.file_handlers import RUNNERS
 from dataclasses import dataclass
 import json
 import os
@@ -515,7 +515,7 @@ class Controller:
     def handlers(self,path,prefer=None):
         answer = self.catalogue("openers",str(path),*([prefer] if prefer else []))
         # Scripts have openers too, and one of them could be what runs them.
-        if answer["kind"] in PROGRAMS:
+        if answer["kind"] in ls.PROGRAMS:
             if not ls.inspection(path,answer["kind"]):return []
             return [app for app in answer["apps"] if app["id"]==ls.INSTALLER]
         return [app for app in answer["apps"] if app["id"] not in RUNNERS]
@@ -611,7 +611,7 @@ class Controller:
             return subprocess.run([gio,*words],env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
                                   timeout=5,check=True,text=True).stdout
         kind = ask("info","-a","standard::content-type",str(path)).rpartition("standard::content-type: ")[2].strip()
-        if not kind or kind in PROGRAMS:
+        if not kind or kind in ls.PROGRAMS:
             if name and ls.inspection(path,kind):
                 choices=self.handlers(path)
                 if choices and choices[0]["id"]==ls.INSTALLER:

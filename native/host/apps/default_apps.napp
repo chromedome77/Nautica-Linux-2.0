@@ -10,7 +10,6 @@ from gi.repository import Gio, GLib
 from host.files import file_handlers
 from host.apps import catalogue, launch_services as ls
 from host.apps.launcher import Shared, words
-from host.files.file_handlers import PROGRAMS
 
 HANDLERS = Path.home()/ls.USER_FILE
 CONFIG = Path.home()/".config/pacific-mimeapps.list"
@@ -164,7 +163,7 @@ def custom(ext, key):
         write(entry)
         return []
     kind = Gio.content_type_guess("file."+ext,None)[0]
-    if kind in PROGRAMS or ext=="pax":
+    if kind in ls.PROGRAMS or ext=="pax":
         if key=="choose":
             return []
         raise ValueError
@@ -229,7 +228,7 @@ def write(entry):
 
 def openers(path, prefer=None):
     kind = catalogue.kind(path)
-    if not kind or kind in PROGRAMS:
+    if not kind or kind in ls.PROGRAMS:
         if kind and ls.inspection(path,kind) and (viewer:=bundle_option(ls.INSTALLER)):
             if prefer and prefer!=viewer["id"]:
                 raise ValueError

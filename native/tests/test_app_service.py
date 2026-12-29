@@ -349,6 +349,7 @@ class Exceptions(unittest.TestCase):
         c.shared={shared.key:shared}
         item=dict(id=shared.launcher,name="Web",argv=shared.argv,folder=str(self.root))
         with patch.object(c,"catalogue",return_value=item),patch.object(c,"look"),patch.object(c,"publish"),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
+            spawn.side_effect=lambda *args: Mock()  # each launch owns a distinct child and temporary directory
             def link():
                 c.next_launch=0
                 c.target("x-scheme-handler/https","https://example.invalid")

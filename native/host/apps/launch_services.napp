@@ -6,6 +6,12 @@ from host.apps import own_apps
 from host.core.isolation import HERE
 from host.core.safety import bounded_file
 
+# Opening these would run code, or install it. The window that asks for it is sealed, so it may not choose what runs outside.
+PROGRAMS = frozenset(("application/"+t for t in """x-executable x-pie-executable x-sharedlib x-desktop x-shellscript x-perl x-ruby x-php x-csh x-msdownload
+    x-ms-dos-executable x-dosexec vnd.microsoft.portable-executable x-msi x-bat x-ms-shortcut x-mswinurl java-archive x-java-archive x-java-jnlp-file
+    vnd.appimage x-iso9660-appimage vnd.flatpak vnd.flatpak.ref vnd.flatpak.repo vnd.snap x-rpm vnd.debian.binary-package x-deb""".split())) | {
+    "text/x-shellscript", "text/x-csh", "text/x-perl", "text/x-python", "text/x-python3", "text/x-ruby", "text/x-lua", "text/x-tcl"}
+
 USER_FILE = Path("Library/Preferences/org.pacific.LaunchServices.plist")
 HANDLERS = plistlib.loads(bounded_file(HERE/"icons/LaunchServices.plist",65536))["LSHandlers"]
 EXT = {suffix:row for row in HANDLERS for suffix in row["CFBundleTypeExtensions"]}
