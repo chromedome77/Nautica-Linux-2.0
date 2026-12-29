@@ -48,7 +48,9 @@ func terminalFolder(_ path:String)->Bool {
     OtherPlace.has(path) ? otherShown && otherMode=="write" && OtherPlace.terminalFolder(path) && !isOtherFile(otherKey(path)):writableFolder(path)
 }
 func terminalItem(_ place:String)->MenuItem {
-    MenuItem("Open in Terminal",enabled:terminalFolder(place)){newTerminal(at:place)}
+    // Finder's Home is a virtual location. The default shell already starts in the account home.
+    let home=place=="home"
+    return MenuItem("Open in Terminal",enabled:home || terminalFolder(place)){newTerminal(at:home ? "":place)}
 }
 func desktopMenu()->[MenuItem] {
     var items=creationItems("Desktop")
@@ -64,7 +66,7 @@ func desktopMenu()->[MenuItem] {
         items += [MenuItem("Sort By",children:sorts),MenuItem("Icon Size",children:sizes)]
     }
     items += [MenuItem("Show Desktop Items",checked:visible){prefs["desktop_icons"]=visible ? "0":"1"},
-              .divider,MenuItem("Open Desktop In",children:openIn("Desktop")),terminalItem("Desktop"),.divider,
+              .divider,terminalItem("Desktop"),MenuItem("Open Desktop In",children:openIn("Desktop")),.divider,
               MenuItem("Desktop & Dock Settings…"){settingsPage("dock")},MenuItem("Display Settings…"){settingsPage("displays")}]
     return items
 }
@@ -73,11 +75,13 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
     if key.isEmpty {
         var rows:[MenuItem]=place=="Trash" ? [MenuItem("Empty Trash…","⇧⌘⌫",enabled:trashFull){emptyTrash()},.divider]:[sidebarItem(place),.divider]
         if canDock(place) {rows.insert(dockFolderItem(place),at:1)}
+        let terminal=terminalItem(place)
+        if terminal.enabled {rows.insert(terminal,at:0)}
         rows+=creationItems(place)
         rows += [.divider,MenuItem("Get Info","⌘I"){inspect(folderKey(place))},pasteItem(place),.divider,
                  MenuItem("View",children:commandMenu("viewMode",["as Icons","as List","as Columns","as Gallery"])),
                  MenuItem("Sort By",children:commandMenu("sort",sortFields)),MenuItem("Show View Options","⌘J"){popup("options")},
-                 .divider,MenuItem("Open In",children:openIn(place)),terminalItem(place)]
+                 .divider,MenuItem("Open In",children:openIn(place))]
         return rows
     }
     func operation(_ label:String,_ hint:String="")->MenuItem {MenuItem(label,hint){fileAction(label,key)}}
@@ -94,7 +98,11 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
         return rows+[operation("Get Info","⌘I"),operation("Copy","⌘C"),.divider,MenuItem("Empty Trash…","⇧⌘⌫"){emptyTrash()}]
     }
     var rows=[operation("Open","⌘O")]+openWithItems(key)
-    if navigable {rows.append(MenuItem("Open in New Tab"){newTab(path)})}
+    if navigable {
+        rows.append(MenuItem("Open in New Tab"){newTab(path)})
+        let terminal=terminalItem(path)
+        if terminal.enabled {rows.append(terminal)}
+    }
     if local && !path.hasPrefix("Trash/") {rows += [.divider,operation("Move to Trash","⌘⌫")]}
     rows += [.divider,operation("Get Info","⌘I")]
     if local {
@@ -119,7 +127,6 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
         rows.append(sidebarItem(path))
         if canDock(path) {rows.append(dockFolderItem(path))}
         rows.append(MenuItem("Open In",children:openIn(path)))
-        rows.append(terminalItem(path))
     }
     return rows
 }

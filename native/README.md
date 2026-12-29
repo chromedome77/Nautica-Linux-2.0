@@ -117,6 +117,8 @@ Open **System Settings → General → Applications** to change a Linux applicat
 
 ## Terminal and the GNOME desktop
 
+In Finder, right-click empty space in Home or a local folder and choose **Open in Terminal** at the top of the menu. Home opens your account home directory. Right-click a folder to open a shell there without leaving the current view.
+
 Open **Terminal** from the Dock or Search. It opens straight into a shell, in a window of 80 × 24 characters. ⌘N opens more, up to 16, each with a shell of its own. **Shell → New Window with Claude** or **Codex** starts that CLI in a new shell. The title shows the folder, the program and the size; the prompt reports them with the usual marks (OSC 2 and OSC 133). ⌘W asks first only while a program runs. ⌘K clears, ⌘+ and ⌘− change the size of the characters and keep their number. The **Pacific Native Terminal** launcher and `pacific-native terminal` go directly to Bash. From a checkout use `native/start.py` in place of `pacific-native`.
 
 To attach a screenshot to Codex, copy it and press Ctrl+V in a Terminal running `codex`, or drag the thumbnail into that window. Look for an image attachment before sending. ⌘V and Ctrl+Shift+V also paste through Nautica. At a shell prompt, pasting or dropping files inserts escaped paths and leaves the command for you to review. Ctrl+V retains the program’s normal meaning outside Codex.
