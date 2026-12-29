@@ -18,7 +18,7 @@ var placed=Set<String>()
 var customSize=[String:Box]()
 /// A resize in progress: the window, the edges it moves, its frame and the pointer when it began.
 var resizing:(id:String,edges:WindowEdges,start:Box,x:Int,y:Int)?
-var message="", cursor = -1, menuX=8, menuY=30
+var message="", cursor = -1, menuX=8, menuY=30, menuTrailing=false
 // Replacing the scene drops its whole chain. A subordinate panel only covers its owner.
 var overlayLayers=[String]()
 var overlay:String {

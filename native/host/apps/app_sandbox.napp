@@ -124,7 +124,9 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False,fold
     (root/"plan.json").write_text(json.dumps(plan))
     env=dict(PATH="/usr/bin",LANG="C.UTF-8",HOME=str(root),XDG_RUNTIME_DIR=str(root),
              XDG_DATA_DIRS=str(HERE/"share")+":/usr/share",WAYLAND_DISPLAY=display,WLR_BACKENDS="wayland",
-             WLR_WL_OUTPUTS="1",WLR_NO_HARDWARE_CURSORS="1")
+             WLR_WL_OUTPUTS="1")
+    # Let the parent Wayland seat display the client's cursor. A forced software
+    # cursor is part of the nested window pixels and survives pointer leave.
     if clipboard:env["PACIFIC_APP_CLIPBOARD"]="1"
     if not gpu:env["WLR_RENDERER"]="pixman"
     # Windows uses the same base theme but places each program independently.

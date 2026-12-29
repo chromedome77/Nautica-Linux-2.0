@@ -274,7 +274,8 @@ class Exceptions(unittest.TestCase):
             with patch.object(c,"catalogue",return_value=item),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
                 c.next_launch=0
                 self.assertEqual(c.link(url),"refresh")
-                outer,_,folder=spawn.call_args.args
+                outer,env,folder=spawn.call_args.args
+                self.assertNotIn("WLR_NO_HARDWARE_CURSORS",env)
                 self.assertIn("/usr/bin/swaybg",outer[outer.index("-s")+1])
                 config=service.app_sandbox.ET.parse(folder/"rc.xml")
                 rule=config.find('windowRules/windowRule[@type="normal"][@matchOnce="true"]')

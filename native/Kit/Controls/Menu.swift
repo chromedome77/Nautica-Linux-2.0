@@ -6,12 +6,12 @@ public struct MenuLayout {
     public let frame:Box
     public let rows:[Box]
     public let overflow:Int
-    public init(screen:Box, x:Int, y:Int, width:Int, heights:[Int], parent:Box?=nil, scroll:Int=0, swatches:Int=0) {
+    public init(screen:Box, x:Int, y:Int, width:Int, heights:[Int], parent:Box?=nil, scroll:Int=0, swatches:Int=0, trailing:Bool=false) {
         let w=min(width,screen.w)
         let count=max(0,min(swatches,heights.count))
         let total=heights.dropFirst(max(0,count-1)).reduce(Self.padding*2,+)
         let h=min(total,screen.h)
-        let left=parent.map{$0.right+w<=screen.right ? $0.right-1:$0.x-w+1} ?? x
+        let left=parent.map{$0.right+w<=screen.right ? $0.right-1:$0.x-w+1} ?? (trailing ? x-w:x)
         let b=Box(max(screen.x,min(left,screen.right-w)),max(screen.y,min(y,screen.bottom-h)),w,h)
         frame=b
         overflow=total-h

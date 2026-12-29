@@ -60,9 +60,9 @@ func titleKey(_ key:Int32)->Bool {
     }
     dirty();return true
 }
-func titlePopup(_ box:Box,_ items:[MenuItem]) {
+func titlePopup(_ box:Box,_ items:[MenuItem],trailing:Bool=false) {
     titleMenuItems=items
-    popup("titleActions",box.x,box.bottom+3)
+    popup("titleActions",trailing ? box.right:box.x,box.bottom+3,trailing:trailing)
 }
 func titleMarks(_ theme:TitleBarTheme,_ bar:DiminutiveTitleBar,_ controls:WindowControls,_ active:Bool,
                 _ actions:[FrameAction?],_ focus:Int?=nil,style appearance:FrameAppearance=frameAppearance,settings:[String:String]=prefs,run:((Int)->Void)?=nil)->String? {
@@ -132,7 +132,7 @@ struct WindowHeader {
             let first=bar.tools.count-1
             let hidden=Array(tools.dropFirst(first))
             visible=Array(tools.prefix(first))+[TitleTool("pk-ellipsis","More tools"){box in
-                titlePopup(box,hidden.map{tool in MenuItem(tool.label,enabled:tool.enabled,checked:tool.selected){tool.run(box)}})
+                titlePopup(box,hidden.map{tool in MenuItem(tool.label,enabled:tool.enabled,checked:tool.selected){tool.run(box)}},trailing:true)
             }]
         }
         for (tool,box) in zip(visible,bar.tools.reversed()) {
