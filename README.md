@@ -1,23 +1,30 @@
-# Nautica Linux Native
+# ![Nautica OS · Native desktop](docs/showcase/nautica.svg)
 
-**Nautica OS is an experimental Wayland desktop for Arch Linux.** Finder, Editor, Calculator and the menu bar share a Swift renderer. A patched labwc compositor places Linux app windows among the built-in tools.
+**Turn a formula into a landscape.** Open Calculator on Nautica OS, plot a wave and drag to see the peaks from the side. Native is an experimental Swift desktop for Arch Linux and Wayland.
 
-[Build from source](docs/Native-install.md#source-installation) · [Find a module](docs/Modules.md) · [Storage and boot USB](docs/Storage.md) · [Keyboard and accessibility](native/README.md#keyboard-and-assistive-technology) · [Measurements](#measured-response) · [Package versions](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json)
+**[Watch the graph demo](docs/showcase/graphs.mp4)** · [Build from source](docs/Native-install.md#source-installation) · [Earlier offline release](https://github.com/chromedome77/nautica-linux-setup#verify-the-download)
 
-[![Calculator in front of Finder’s Applications folder on the light desktop, with the Dock on the left and Earth in the background](docs/showcase/finder-calculator.png)](docs/showcase/finder-calculator.png)
+[![Calculator displays a blue 3D surface with concentric ridges above the coastal wallpaper](docs/showcase/calculator-3d.png)](docs/showcase/calculator-3d.png)
 
-**Native 0.5.0-119.1** on a private test desktop. Calculator has the menu bar while Finder keeps the Applications folder open behind it. The Earth photograph comes from NASA via the COSMIC wallpaper collection.
-
-I use ChatGPT and Claude to try ideas on private Wayland desktops. This is a proof of concept. Keep a working login and a recovery path. The [offline installer](https://github.com/chromedome77/nautica-linux-setup#install-it-step-by-step) ships an earlier build, Native 0.4.0-40.1.
+In **Calculator → Graph → 3D**, enter `z = cos(sqrt(x^2+y^2))`. Try replacing `cos` with `sin` and watch the center change. [More experiments](docs/Calculator.md#experiments-to-try)
 
 ## A tour of my test desktop
 
-| Pictures | Calculator |
+| Put a nebula on the desktop | Keep your place in Finder |
 | --- | --- |
-| [![Pictures showing the Orion Nebula selected as the wallpaper](docs/showcase/pictures-orion.png)](docs/showcase/pictures-orion.png) | [![Calculator showing the formula, history and blue ripples of a three-dimensional cosine plot](docs/showcase/calculator-3d.png)](docs/showcase/calculator-3d.png) |
-| Choose a wallpaper from the gallery. The Orion Nebula image is from NASA, ESA and the Hubble team via COSMIC. | Choose **Graph → 3D** and enter `z = cos(sqrt(x^2+y^2))`. [Explore the graph tools](docs/Calculator.md). |
+| [![Pictures showing the Orion Nebula selected as the wallpaper](docs/showcase/pictures-orion.png)](docs/showcase/pictures-orion.png) | [![Calculator in front of Finder’s Applications folder with the Dock on the left and Earth behind both windows](docs/showcase/finder-calculator.png)](docs/showcase/finder-calculator.png) |
+| Choose an image in Pictures and click **Set as Wallpaper**. | Open Calculator over Applications. Its menus take over the top bar while Finder stays open underneath. |
 
-Both views are from 119.1. Select a picture to see it at full resolution.
+These three views show **Native 0.5.0-119.1**. The Orion Nebula (NASA, ESA and the Hubble team) and Earth (NASA) images come from the COSMIC collection. Select any screenshot for a closer look.
+
+### What if Arch won’t start?
+
+| Pause the countdown | Open Recovery Desk |
+| --- | --- |
+| [![Nautica boot menu with Arch Linux selected and Hardware tools and recovery choices below it](docs/showcase/startup.png)](docs/showcase/startup.png) | [![Recovery Desk with System Check, Files, Hardware report and Boot Log on a lighthouse desktop](docs/showcase/recovery-desk.png)](docs/showcase/recovery-desk.png) |
+| Press **Space** to pause. Press **Delete** at the wave menu to open Hardware tools. | Press **Enter** in Hardware tools. Read the boot log offline while internal drives stay unmounted. |
+
+These virtual machine captures show [workstation startup 1.2.0](boot/startup/workstation.md), a separate project. Setup 1.3.0 ships **Native 0.4.0-40.1** without this menu. Keep a working login and independent recovery media.
 
 ### What survives a renderer failure?
 
@@ -54,6 +61,10 @@ The [desktop](docs/showcase/desktop.png), Appearance, [solid wallpaper palette](
 </details>
 
 ## Why build another window manager?
+
+Finder, Editor, Calculator and the menu bar share a Swift renderer. A patched labwc compositor places Linux app windows among the built-in tools. I use ChatGPT and Claude to try ideas on private Wayland desktops.
+
+[Find a module](docs/Modules.md) · [Storage and boot USB](docs/Storage.md) · [Keyboard and accessibility](native/README.md#keyboard-and-assistive-technology) · [Measurements](#measured-response) · [Package versions](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json)
 
 I like having one menu bar, a Dock, Finder and a consistent set of controls across my tools. [GNOME’s Activities overview](https://help.gnome.org/gnome-help/shell-introduction.html) brings windows, search and workspaces together, with [Mutter](https://mutter.gnome.org/) managing windows. [KDE Plasma](https://kde.org/plasma-desktop/) lets you assemble panels and widgets and [script KWin](https://develop.kde.org/docs/plasma/kwin/). My experiment goes deeper into a smaller set of apps. I can edit the way every built-in window draws, how the file picker grants access and what a graph does with a question in the same project.
 

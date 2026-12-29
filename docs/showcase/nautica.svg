@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="192" viewBox="0 0 1000 192" role="img" aria-label="Nautica OS · Native desktop">
+  <title>Nautica OS · Native desktop</title>
+  <defs>
+    <linearGradient id="nhfold" gradientUnits="userSpaceOnUse" x1="40" y1="5" x2="12" y2="96">
+      <stop offset="0" stop-color="#138D9C"/>
+      <stop offset=".28" stop-color="#4FD4C8"/>
+      <stop offset=".66" stop-color="#86F3E2"/>
+      <stop offset="1" stop-color="#9CF9E6"/>
+    </linearGradient>
+    <linearGradient id="nhsea" x2="1" y2=".25">
+      <stop stop-color="#092441"/>
+      <stop offset=".55" stop-color="#071D37"/>
+      <stop offset="1" stop-color="#065E79"/>
+    </linearGradient>
+    <linearGradient id="nhflow" gradientUnits="userSpaceOnUse" x1="519" y1="148" x2="994" y2="78">
+      <stop stop-color="#3E97EB" stop-opacity="0"/>
+      <stop offset=".56" stop-color="#169CC1" stop-opacity=".74"/>
+      <stop offset="1" stop-color="#86F3E2"/>
+    </linearGradient>
+    <clipPath id="nhclip"><rect width="1000" height="192" rx="32"/></clipPath>
+    <linearGradient id="glass" x2=".32" y2="1">
+      <stop stop-color="#169CC1"/>
+      <stop offset="1" stop-color="#092540"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".4" y2="1">
+      <stop stop-color="#E2FFFF"/>
+      <stop offset="1" stop-color="#84E3F7" stop-opacity=".65"/>
+    </linearGradient>
+  </defs>
+  <rect width="1000" height="192" rx="32" fill="url(#nhsea)"/>
+  <g clip-path="url(#nhclip)" stroke="url(#nhflow)" fill="none" stroke-width="1.4">
+    <path d="M502 206C696 121 739 218 852 112 923 45 980 26 1040 51" stroke-opacity="0.87"/>
+    <path d="M502 211.33C697.67 125.2 744.93 224.13 857.67 115.53 926.4 49.73 981.87 32.13 1040 56.2" stroke-opacity="0.83"/>
+    <path d="M502 216.67C699.33 129.4 750.87 230.27 863.33 119.07 929.8 54.47 983.73 38.27 1040 61.4" stroke-opacity="0.78"/>
+    <path d="M502 222C701 133.6 756.8 236.4 869 122.6 933.2 59.2 985.6 44.4 1040 66.6" stroke-opacity="0.74"/>
+    <path d="M502 227.33C702.67 137.8 762.73 242.53 874.67 126.13 936.6 63.93 987.47 50.53 1040 71.8" stroke-opacity="0.69"/>
+    <path d="M502 232.67C704.33 142 768.67 248.67 880.33 129.67 940 68.67 989.33 56.67 1040 77" stroke-opacity="0.65"/>
+    <path d="M502 238C706 146.2 774.6 254.8 886 133.2 943.4 73.4 991.2 62.8 1040 82.2" stroke-opacity="0.61"/>
+    <path d="M502 243.33C707.67 150.4 780.53 260.93 891.67 136.73 946.8 78.13 993.07 68.93 1040 87.4" stroke-opacity="0.56"/>
+    <path d="M502 248.67C709.33 154.6 786.47 267.07 897.33 140.27 950.2 82.87 994.93 75.07 1040 92.6" stroke-opacity="0.52"/>
+    <path d="M502 254C711 158.8 792.4 273.2 903 143.8 953.6 87.6 996.8 81.2 1040 97.8" stroke-opacity="0.47"/>
+    <path d="M502 259.33C712.67 163 798.33 279.33 908.67 147.33 957 92.33 998.67 87.33 1040 103" stroke-opacity="0.43"/>
+    <path d="M502 264.67C714.33 167.2 804.27 285.47 914.33 150.87 960.4 97.07 1000.53 93.47 1040 108.2" stroke-opacity="0.39"/>
+    <path d="M502 270C716 171.4 810.2 291.6 920 154.4 963.8 101.8 1002.4 99.6 1040 113.4" stroke-opacity="0.34"/>
+    <path d="M502 275.33C717.67 175.6 816.13 297.73 925.67 157.93 967.2 106.53 1004.27 105.73 1040 118.6" stroke-opacity="0.3"/>
+    <path d="M502 280.67C719.33 179.8 822.07 303.87 931.33 161.47 970.6 111.27 1006.13 111.87 1040 123.8" stroke-opacity="0.25"/>
+    <path d="M502 286C721 184 828 310 937 165 974 116 1008 118 1040 129" stroke-opacity="0.21"/>
+  </g>
+  <rect x="1" y="1" width="998" height="190" rx="31" fill="none" stroke="#BDE6FF" stroke-opacity=".23" stroke-width="2"/>
+  <g transform="translate(68 48)">
+    <g id="nh-symbol">
+      <path d="M24 0H52L28 96H0Z" fill="url(#nhfold)"/>
+      <g transform="rotate(180 64 48)"><path d="M24 0H52L28 96H0Z" fill="url(#nhfold)"/></g>
+      <path d="M24 0H54L104 96H74Z" fill="#ffffff"/>
+    </g>
+    <g id="nh-wordmark" fill="#ffffff" fill-rule="evenodd" transform="translate(0 0)">
+      <path transform="translate(168)" d="M0 52V0H11.1L35.4 31.7V0H47V52H36L11.7 20.3V52Z"/>
+      <path transform="translate(228)" d="M0 52 20 0H34L54 52H41L37.2 41.4H16.5L12.8 52ZM20 31.6H33.8L26.9 12Z"/>
+      <path transform="translate(293)" d="M0 0H12V29.6C12 37.6 16.3 42.1 24 42.1S36 37.6 36 29.6V0H48V30.2C48 44.5 38.4 53 24 53S0 44.5 0 30.2Z"/>
+      <path transform="translate(355)" d="M0 0H46V10.6H29V52H17V10.6H0Z"/>
+      <path transform="translate(417)" d="M0 0H12V52H0Z"/>
+      <path transform="translate(444)" d="M50.9 12.6 40.8 18.4C38.3 13 33.6 9.9 27.2 9.9 18.5 9.9 12.3 16.5 12.3 26S18.5 42.1 27.2 42.1C33.6 42.1 38.4 38.9 40.9 33.5L51 39.2C46.6 47.9 38 53 27.2 53 11.3 53 0 41.5 0 26S11.3-1 27.2-1C37.9-1 46.6 4.1 50.9 12.6Z"/>
+      <path transform="translate(506)" d="M0 52 20 0H34L54 52H41L37.2 41.4H16.5L12.8 52ZM20 31.6H33.8L26.9 12Z"/>
+    </g>
+  </g>
+  <g aria-label="Native Desktop" transform="translate(237 124)" stroke="#94F8EB" stroke-width="3.5" stroke-linejoin="round" fill="none">
+    <path transform="translate(0)" d="M1 20V0L15 20V0"/>
+    <path transform="translate(24)" d="M0 20 8 0 16 20M3 14H13"/>
+    <path transform="translate(48)" d="M0 0H16M8 0V20"/>
+    <path transform="translate(72)" d="M1 0V20"/>
+    <path transform="translate(82)" d="M0 0 8 20 16 0"/>
+    <path transform="translate(106)" d="M14 0H1V20H14M1 10H12"/>
+    <path transform="translate(140)" d="M1 0H6C19 0 19 20 6 20H1Z"/>
+    <path transform="translate(164)" d="M14 0H1V20H14M1 10H12"/>
+    <path transform="translate(186)" d="M14 3C11 -1 2 -1 2 5C2 11 15 8 15 15C15 21 5 22 1 17"/>
+    <path transform="translate(210)" d="M1 0V20M15 0 1 12M7 7 16 20"/>
+    <path transform="translate(234)" d="M0 0H16M8 0V20"/>
+    <path transform="translate(258)" d="M8 0C-2 0 -2 20 8 20S18 0 8 0Z"/>
+    <path transform="translate(282)" d="M1 20V0H8C17 0 17 12 8 12H1"/>
+  </g>
+  <g stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" fill="none">
+    <rect x="730" y="32" width="137" height="96" rx="16" fill="url(#glass)" stroke="url(#rim)"/>
+    <rect x="758" y="58" width="137" height="96" rx="16" fill="url(#glass)" stroke="url(#rim)"/>
+    <path d="M760 83H893M795 83V152" stroke="#A8EFFF" stroke-opacity=".55" stroke-width="1.5"/>
+    <path d="M774 71h.2m10 0h.2m10 0h.2" stroke="#D2F8FF" stroke-width="4.5"/>
+    <path d="M770 98h13m-13 12h13m-13 12h13" stroke="#81FFF0" stroke-width="3.4"/>
+    <path d="m839 101 47 21-19 6 12 20-9 5-12-20-13 15Z" stroke="#0A324B" stroke-width="7" fill="#fff"/>
+    <path d="m839 101 47 21-19 6 12 20-9 5-12-20-13 15Z" stroke="#fff" fill="#fff"/>
+  </g>
+</svg>
