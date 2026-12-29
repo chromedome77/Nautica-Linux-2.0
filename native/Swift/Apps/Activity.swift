@@ -73,6 +73,7 @@ private func showsData(_ t:ActivityTab)->Bool {pairs("activity_graphs")[t.key]==
 
 private var live:ActivitySample? {samples.last}
 private var shown:ActivitySample? {past.flatMap{t in samples.first{$0.time==t}} ?? live}
+private var recentTotals=[ActivitySample](),nextSummary=0.0,summaryAt=0.0
 func activityTick() {
     // Open files cost time, so they are only read while somebody looks at them.
     let looking=overlay=="activityInspect" ? inspected:nil
@@ -82,6 +83,15 @@ func activityTick() {
         refreshSecondClock()
         lastRequest = -10
     }
+    if desktopShows(.monitor) {
+        if !visible {
+            if frame_time()>=nextSummary {
+                _=sendSetting("activity","summary;")
+                nextSummary=frame_time()+(on("lowPower") ? 10:3)
+            }
+            pulse_at(nextSummary)
+        }
+    } else if !recentTotals.isEmpty {recentTotals=[];nextSummary=0}
     if visible && frame_time()-lastRequest>=step-0.1 {
         fault = !sendSetting("activity","sample\t\(looking?.pid ?? 0)\t\(looking?.start ?? 0);")
         lastRequest=frame_time()
@@ -95,8 +105,17 @@ private func updateList() {
     chosen.formIntersection(rows.map{$0.process.pid})
 }
 func receiveActivity() {
-    guard active else {return}
-    guard let next=ActivitySample(readRows("/run/activity/status")) else {fault=true;return}
+    guard active || desktopShows(.monitor) else {return}
+    let data=readRows("/run/activity/status")
+    guard let next=ActivitySample(data) else {if active {fault=true};return}
+    let summary=data.dropFirst().first?.first=="summary"
+    if desktopShows(.monitor) {
+        summaryAt=frame_time()
+        if recentTotals.last?.time==next.time {recentTotals.removeLast()}
+        recentTotals.append(next)
+        if recentTotals.count>32 {recentTotals.removeFirst()}
+    }
+    if summary || !active {return}
     fault=false
     if let a=next.act,a.serial>lastAct {
         lastAct=a.serial
@@ -794,3 +813,40 @@ func activityHeader(_ search:TitleTool)->WindowHeader {
         TitleTool("pk-ellipsis","More"){r in popup("activityMore",r.x,r.bottom)},search])
 }
 func refreshSecondClock() {second_clock(active || on("clock_seconds") ? 1:0)}
+
+extension WidgetSurface {
+    func systemMonitor() {
+        let list=sample || frame_time()-summaryAt>16 ? []:recentTotals
+        let current=list.last
+        let heat=sample ? 46:current?.heat ?? -1
+        type("System Monitor",28,43,28,.bold)
+        if heat>0 {type("CPU  "+Format.count(heat)+"°C",570,43,23,.medium,dim,2)}
+        func graph(_ row:Int,_ name:String,_ color:Int,_ info:String,_ values:[Double],limit:Double=100) {
+            let y=119+row*77
+            type(name,28,y,24,.semibold)
+            let data=sample ? (0..<32).map{n in
+                Double([12,56,28,17][row])+Double((n*n*13+7*n+row*31)%23)
+            }:values
+            for i in 0..<32 {
+                gpu.rect(layout.rect(148+i*7,y-26,5,53),fg,size(2),0.055)
+            }
+            for (i,v) in data.enumerated() {
+                let h=max(3,min(53,Int(53*min(1,max(0,v)/limit))))
+                let x=148+7*(32-data.count+i)
+                gpu.rect(layout.rect(x,y+25-h,5,h),color,size(2))
+            }
+            type(info,572,y,24,.medium,fg,2)
+        }
+        let cpu=sample ? "32%":current.map{$0.interval>0 ? Format.percent(100-$0.idle,0):"…"} ?? "—"
+        graph(0,"CPU",0x408bea,cpu,list.map{100-$0.idle})
+        let ram=sample ? "9.40 GB":current.map{Format.memory($0.memory[2])} ?? "—"
+        graph(1,"Memory",0x18b28e,ram,list.map{100*$0.memory[2]/$0.memory[0]})
+        let card=current?.graphic(0) ?? -1
+        graph(2,"GPU",0xa16aec,sample ? "18%":Format.percent(card,0),list.map{$0.graphic(0)}.filter{$0>=0})
+        let net=list.map{$0.network.bytesInRate+$0.network.bytesOutRate}
+        let rate=sample ? "2.6 MB/s":(current?.interval ?? 0)>0 ? Format.data(net.last ?? 0)+"/s":"—"
+        graph(3,"Network",0xee9343,rate,net,limit:sample ? 100:max(1,net.max() ?? 1))
+        rule(384)
+        footer("Open Activity Monitor",419){openPage("activity")}
+    }
+}

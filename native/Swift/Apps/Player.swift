@@ -326,3 +326,31 @@ func playerWindow(_ b:Box) {
     }
     transport(body,layout)
 }
+
+extension WidgetSurface {
+    func nowPlaying() {
+        let active=sample || playing
+        let duration=sample ? 216000:durationMS,position=sample ? 84000:positionMS
+        let color=night ? 0xff78aa:0xd53569
+        type("Now Playing",28,42,28,.bold)
+        let tile=layout.rect(28,90,116,116)
+        gpu.gradient(tile,size(24),Color(0xb755d4),Color(0xf45286),Color(0xf08752))
+        symbol(!sample && presentation.video ? "player-video":"music",tile.cx,tile.cy,size(58),0xffffff)
+        let title=sample ? "Coastal Walk":active ? shortTrack(song):"Nothing playing"
+        lineText(title,172,110,395,29,.semibold)
+        if active {
+            meter(172,151,400,8,Double(position)/Double(max(1,duration)),color)
+            type(mediaTime(position),172,191,22,.medium,dim)
+            type(mediaTime(duration),572,191,22,.medium,dim,2)
+            for i in 0..<3 {
+                let box=layout.rect(148+i*106,214,94,82)
+                let name=i==0 ? "player-previous":i==2 ? "player-next":sample || playback=="playing" ? "player-pause":"play-solid"
+                if !sample && control(box,{if i==1 {togglePlay()} else {advanceTrack(i-1)}}) {gpu.rect(box,fg,size(18),0.1)}
+                symbol(name,box.cx,box.cy,size(i==1 ? 48:38),color)
+            }
+        } else {
+            type("Choose a track in Player",172,168,24,.regular,dim)
+            rule(239);footer("Open Player",272){openPage("player")}
+        }
+    }
+}

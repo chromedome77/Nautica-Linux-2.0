@@ -35,7 +35,8 @@ private var wanted=[String:Int](),asked:(identity:String,level:Int)?,sliding=fal
 private var hostWanted:String {
     if (overlay=="widget" && activeWidget == .sound) || (overlay=="controls" && !showModules) {return "sound"}
     if page=="iconpreview" {return "icons"}
-    return page=="settings" && hostPages.contains(pane) ? pane:""
+    if page=="settings" && hostPages.contains(pane) {return pane}
+    return desktopShows(.sound) ? "sound":""
 }
 func hardwareNavigation(){
     let next=hostWanted

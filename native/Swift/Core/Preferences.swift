@@ -36,7 +36,7 @@ final class Preferences {
         case "night","tone","warmth","brightness":name="display"
         case "terminalFont","keyDelay","keyRate","clickDelay","leftHanded","naturalScroll":name="input"
         case "lowPower","lockAfter":name="power"
-        case "notification_size","notification_seconds","notification_corner","notification_text","notification_buttons","date_notifications","do_not_disturb":name="notifications"
+        case "notification_size","notification_seconds","notification_corner","notification_text","notification_buttons","date_notifications","do_not_disturb","focusUntil":name="notifications"
         case "quickText":name="launcher"
         case "hiddenPanes","aiMode","aiCharts","loginApps","reopen","noReopen","lastReview","lastPatch","noSelfRepair","calculator","aiModel","aiNoFacts","aiForgets":name="services"
         case "hideRecents","otherFiles":name="privacy"
@@ -124,6 +124,7 @@ final class Preferences {
         }
         for (key,value) in saved where key.hasPrefix("frame.") && key.utf8.count<128 && value.utf8.count<=(key.hasPrefix("frame.icon.") ? 4096:512) {prefs[key]=value}
         for (key,value) in saved where key.hasPrefix("bar.") && key.utf8.count<128 && value.utf8.count<=4096 {prefs[key]=value}
+        if let until=Int(saved["focusUntil"] ?? ""),(0...4102444800).contains(until) {prefs["focusUntil"]=String(until)}
         desktopWidgets=DesktopWidgets(saved["desktopWidgets"] ?? "")
         desktopPapers=DesktopWallpapers(keys:artKeys,count:Int(saved["desktopCount"] ?? "") ?? 2,inherited:number("active",2),saved:saved)
         chooseTitleTheme(saved["titleBarTheme"])
@@ -236,6 +237,7 @@ final class Preferences {
         result["favorites"]=favorites.folders.joined(separator:"|")
         result["sidebarItems"]=favorites.saved
         result["desktopWidgets"]=desktopWidgets.saved
+        result["focusUntil"]=prefs["focusUntil"]
         result["dockDesign"]=dockDesign.saved
         result["dockEdge"]=dockEdge.rawValue
         result["dockFolders"]=savedDockFolders

@@ -22,6 +22,18 @@ def rows(answer, kind="p"):
 
 
 class Reading(unittest.TestCase):
+    def test_widget_skips_process_inventory_and_never_replaces_full_sample(self):
+        controller=processes.Controller()
+        with patch.object(controller,"processes",side_effect=AssertionError):
+            data=controller.handle(b"summary;",lambda: False)
+            for kind in ("cpu","mem","net","summary"):
+                self.assertTrue(rows(data,kind))
+            self.assertFalse(rows(data))
+            self.assertIs(controller.handle(b"summary;",lambda: False),data)
+        full=controller.handle(b"sample\t0\t0;",lambda: False)
+        self.assertTrue(rows(full))
+        self.assertFalse(rows(full,"summary"))
+
     def test_a_name_can_hold_anything(self):
         raw = b"21 (na)me\t\nbad) S "+b" ".join(str(i).encode() for i in range(4, 26))
         p = processes.process(raw)

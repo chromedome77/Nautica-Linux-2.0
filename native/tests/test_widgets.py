@@ -24,6 +24,21 @@ class Sources(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize([fixture],(0,),101)
 
+    def test_local_week_and_hourly_chance(self):
+        daily=dict(time=[f"2026-10-{n:02}" for n in range(1,8)],weather_code=[2]*7,
+                   temperature_2m_max=[66]*7,temperature_2m_min=[44]*7)
+        current=dict(time="2026-10-01T17:15",temperature_2m=56,weather_code=3,relative_humidity_2m=65,wind_speed_10m=13)
+        hourly=dict(time=[f"2026-10-01T{n}:00" for n in range(17,23)],temperature_2m=[56]*6,
+                    weather_code=[3]*6,precipitation_probability=[0,45,10,10,10,10])
+        fixture=dict(current=current,hourly=hourly,daily=daily)
+        data=normalize([fixture],(0,),123).strip().split("\t")
+        self.assertEqual(len(data),52)
+        self.assertEqual(data[21:28],["65","13","45","3","2","44","66"])
+        self.assertEqual(data[24::4],list("3456012"))
+        current["relative_humidity_2m"]=175
+        with self.assertRaises(ValueError):
+            normalize([fixture],(0,),123)
+
     def test_location_allowlist(self):
         with tempfile.TemporaryDirectory() as path:
             home=Path(path)

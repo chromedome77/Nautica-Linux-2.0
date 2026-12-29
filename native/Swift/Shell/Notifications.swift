@@ -108,7 +108,8 @@ func postNotice(_ title:String,_ text:String,_ route:String,quiet:Bool=false,wai
 }
 private func openNotice(_ n:Notice) {
     dismissBanner()
-    if n.route=="aiCritical" {openInsight("critical")}
+    if n.route=="agenda" {openReminder(n.body)}
+    else if n.route=="aiCritical" {openInsight("critical")}
     else if n.route=="aiLibrary" {openInsight("library")}
     else if n.route.hasPrefix("build:") {draftViewer(String(n.route.dropFirst(6)))}
     else if n.route.hasPrefix("ask:") {askAI(String(n.route.dropFirst(4)))}

@@ -124,10 +124,10 @@ precondition(FolderToolbar(bar.saved).items==bar.items)
 precondition(FolderToolbar("Unknown|Unknown").items==FolderToolbar.standard)
 precondition(serverAddress("smb://nas.local/Files"))
 for bad in ["smb://","file:///usr","smb://user:secret@nas","smb://host/../etc","smb://net\naddress"] {precondition(!serverAddress(bad))}
-precondition(Widget.allCases.count==21)
+precondition(Widget.allCases.count==26)
 precondition(Widget.allCases.filter{$0.group == .optional}.count==6)
-precondition(Set(Widget.allCases.map{$0.symbol}).count==21)
-precondition(Set(Widget.allCases.filter{$0.works}.map{$0.rawValue})==["Wi-Fi","Bluetooth","Focus","Stage Manager","Display","Sound","Accessibility Shortcuts","Battery","Fast User Switching","Clock","Spotlight","VPN","Weather"])
+precondition(Set(Widget.allCases.map{$0.symbol}).count==26)
+precondition(Set(Widget.allCases.filter{$0.works}.map{$0.rawValue})==["Wi-Fi","Bluetooth","Focus","Stage Manager","Display","Sound","Accessibility Shortcuts","Battery","Fast User Switching","Clock","Spotlight","VPN","Weather","Calendar","Reminders","System Monitor","Storage","Now Playing","Notes"])
 let display=WidgetLayout(.display,x:21,y:20,scale:2)
 precondition(display.bounds==Box(21,20,598,428))
 precondition(display.brightness==Box(50,121,540,44))
@@ -2386,6 +2386,8 @@ do {
 
 do {
     let widgets=Widget.allCases.filter{$0.works}
+    precondition(WidgetGrid.matches("agenda")==[.calendar] && WidgetGrid.matches("cpu")==[.monitor])
+    precondition(WidgetGrid.matches("tasks")==[.tasks] && WidgetGrid.matches("music")==[.media])
     precondition(WidgetGrid.matches(" WIFI ") == [.wifi])
     precondition(WidgetGrid.matches("fast USER") == [.users])
     precondition(WidgetGrid.matches("nothing here").isEmpty)
@@ -2442,4 +2444,36 @@ do {
     for ext in service.extensions(for:"local.pacific.TextEdit") {precondition(NativeVolume.document("sample."+ext))}
     precondition(service.extensions(for:"local.pacific.Player")==NativeVolume.audioTypes.union(NativeVolume.videoTypes))
     print("Document handlers and read-only shell scripts passed.")
+}
+
+do {
+    let feb=WidgetMonth(now:1707998400,delta:0,monday:true)
+    precondition(feb.days==29 && feb.offset==3 && feb.key(29)==20240229)
+    let dec=WidgetMonth(now:1707998400,delta:-2,monday:false)
+    precondition(dec.days==31 && dec.key(1)==20231201 && dec.offset==5)
+    var event=AgendaItem(" 09:05   Studio visit ",day:feb.key(29))!
+    event.done=true
+    precondition(event.timeText=="9:05" && AgendaItem(event.value)==event)
+    precondition(AgendaItem("Lunch",day:20230229)==nil && AgendaItem("Lunch",day:20240229)?.minutes==nil)
+    for s in ["24:00 Lunch","15:60 Exit","13:45"," ",String(repeating:"A",count:513)] {
+        precondition(AgendaItem(s,day:feb.key(1))==nil)
+    }
+}
+
+do {
+    let work=Box(0,30,1000,730),clear=Box(0,0,0,0)
+    var widgets=DesktopWidgets("Clock,30,48|Display,344,48|Sound,344,350,S|Notes,40,540,X")
+    precondition(widgets.saved=="Clock,30,48|Display,344,48|Sound,344,350,S")
+    let layout=WidgetPlacement(in:work,widgets:widgets,excluding:.clock,icons:[])
+    let frame=DesktopWidgets.box(.clock,30,48,in:work)
+    precondition(layout.resized(.clock,from:frame,size:.large)==nil)
+    let smaller=layout.resized(.clock,from:frame,size:.small)!
+    precondition(smaller.w==258 && smaller.h==132)
+    widgets.place(.clock,30,48,size:.small)
+    let drag=WidgetDrag(.clock,from:smaller,at:40,58,size:widgets.size(of:.clock))
+    precondition(layout.target(drag,40,58,dock:clear)==smaller)
+    widgets.place(.clock,60,400)
+    precondition(DesktopWidgets(widgets.saved).size(of:.clock) == .small)
+    let area=WidgetPlacement(in:work,widgets:widgets,excluding:.calendar,icons:[])
+    precondition(area.resized(.calendar,from:Box(540,333,0,0),size:.large)==nil)
 }

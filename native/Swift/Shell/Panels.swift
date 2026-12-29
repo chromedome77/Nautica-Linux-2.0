@@ -17,20 +17,18 @@ func calendar() {
     }
     var t=time(nil)
     let now=localtime(&t).pointee
-    var first=now
-    first.tm_mon+=Int32(monthDelta)
-    first.tm_mday=1
-    first.tm_hour=12
-    first.tm_isdst = -1
-    _=mktime(&first)
-    var end=first
-    end.tm_mon+=1
-    end.tm_mday=0
-    _=mktime(&end)
+    let model=WidgetMonth(now:t,delta:monthDelta,monday:on("monday"))
+    var first=model.first
     var buf=[CChar](repeating:0,count:64)
     strftime(&buf,64,first.tm_year==now.tm_year ? "%B":"%B %Y",&first)
     gpu.text(String(cString:clock_text("%A")).uppercased(),day.x+16,day.y+21,10,red,true)
     gpu.text(String(now.tm_mday),day.x+15,day.y+45,35,text)
+    for (i,entry) in upcoming().prefix(3).enumerated() {
+        let y=day.y+78+28*i
+        let r=Box(day.x+8,y-12,day.w-16,26)
+        if button(r,{editReminder(day:entry.element.day,index:entry.offset)}) {gpu.rect(r,text,6,0.09)}
+        gpu.text(gpu.fitted(entry.element.text,day.w-30,11),day.x+15,y,11,text)
+    }
     gpu.text(String(cString:buf).uppercased(),month.x+16,month.y+21,10,red,true)
     let start=on("monday") ? 1:0
     func weekend(_ n:Int)->Bool {let day=(n+start)%7;return day==0 || day==6}
@@ -39,11 +37,11 @@ func calendar() {
         let x=month.x+Int((Metric.widgetColumn+Double(i)*Metric.widgetStep).rounded())
         gpu.text(letter,x,month.y+37,10,text,true,center:true,alpha:weekend(i) ? 0.55:1)
     }
-    for n in 1...Int(end.tm_mday) {
-        let index=(Int(first.tm_wday)+7-start)%7+n-1, col=index%7
+    for n in 1...model.days {
+        let index=model.offset+n-1, col=index%7
         let x=month.x+Int((Metric.widgetColumn+Double(col)*Metric.widgetStep).rounded())
         let y=month.y+Int((Metric.widgetWeek+Double(index/7)*Metric.widgetDown-3.5).rounded())
-        let today=monthDelta==0 && n==Int(now.tm_mday)
+        let today=n==model.today
         if today {gpu.rect(Box(x-9,y-9,18,18),red,9)}
         gpu.text(String(n),x,y,10,today ? 0xffffff:text,true,center:true,alpha:!today && weekend(col) ? 0.55:1)
     }

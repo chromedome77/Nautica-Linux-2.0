@@ -129,11 +129,13 @@ extension NativeVolume {
         if fd>=0 {close(fd)}
         return fd>=0
     }
-    public var free:Int {
+    public var capacity:(total:Int,available:Int)? {
         var info=statvfs()
-        guard fstatvfs(root,&info)==0 else {return 0}
-        return Int(info.f_bavail)*Int(info.f_frsize)
+        guard fstatvfs(root,&info)==0,info.f_blocks>0,info.f_frsize>0,
+              info.f_blocks<=UInt(Int.max)/info.f_frsize,info.f_bavail<=info.f_blocks else {return nil}
+        return (Int(info.f_blocks*info.f_frsize),Int(info.f_bavail*info.f_frsize))
     }
+    public var free:Int {capacity?.available ?? 0}
     public func survey(_ path:String)->FileSurvey? {
         let parent=sourceFolder(path)
         guard parent>=0 else {return nil}

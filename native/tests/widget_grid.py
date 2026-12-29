@@ -41,8 +41,7 @@ def check(desk,scale):
         desk("drag",x=what[0],y=what[1],to_x=x,to_y=y,drop=drop,seconds=.28)
 
     desk.app("widgets")
-    display=node("Preview Display")
-    assert center("Preview Weather")[0]<display["x"]
+    assert center("Preview Weather")[0]<center("Preview Calendar")[0]
     desk("move",x=100,y=85)
     shot("gallery")
     if scale==2:
@@ -62,6 +61,7 @@ def check(desk,scale):
         shot("desktop")
     else:
         # A gesture on the miniature slider must never set a preference.
+        display=node("Preview Display")
         start=display["x"]+display["w"]*2//5,display["y"]+display["h"]*29//100
         before=values("display")
         try:
@@ -100,7 +100,7 @@ def check(desk,scale):
         click(732,760)
         desk.app("widgets")
         node("Preview Weather")
-        desk("scroll",x=800,y=535,clicks=12)
+        key("End")
         drag(center("Preview VPN"),875,475)
         expect(pair.split("|")[1]+"|Display,83,46|VPN,726,398")
         key("Escape");node("Remove VPN")

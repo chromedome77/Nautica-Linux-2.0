@@ -3,21 +3,13 @@ import Glibc
 
 func widgetDetail(_ w:Widget)->(String,String,String) {
     switch w {
-    case .stage:return ("Window layout","Show one window at a time when turned on.",on("stage") ? "Show All Windows":"Turn On Stage Manager")
-    case .focus:return ("Do Not Disturb",on("do_not_disturb") ? "Notifications are silenced.":"Notifications are allowed.",on("do_not_disturb") ? "Turn Off":"Turn On")
+    case .stage:return ("\(stack.count) open  ·  \(staged.count) set aside","Show one window at a time when turned on.",on("stage") ? "Show All Windows":"Turn On Stage Manager")
     case .clock:return (timeLabel(),"Date and calendar","Show Calendar")
-    case .search:return ("Search apps, documents and calculations","Press Ctrl + Space from any window.","Open Spotlight")
-    case .accessibility:return ("Reduce Motion","Turns off Dock magnification.",on("reduceMotion") ? "Turn Off":"Turn On")
     case .assistant:return ("Voice assistant unavailable","No Siri service is connected.","Open Search")
     case .users:return (user,"Switch users at the login screen.","Log Out…")
     case .backup:return ("Time Machine unavailable","This session has no backup service.","Open Documents")
-    case .media:return ("Nothing Playing","No media session is connected.","Sound Settings…")
     case .airdrop:return ("Nearby sharing unavailable","This session has no access to nearby devices.","Open Downloads")
     case .mirror:return ("No external displays available","Mirroring is managed by the host.","Display Settings…")
-    case .vpn:return ("Connections","Review VPN connections and filters.","VPN Settings…")
-    case .wifi:return ("Known Networks","View connections and network details.","Wi-Fi Settings…")
-    case .sound:return ("Audio output","Volume and sound effects","Sound Settings…")
-    case .bluetooth:return ("Devices",bluetoothSummary,"Bluetooth Settings…")
     case .recognition:return ("Music recognition unavailable","No Shazam service is connected.","Sound Settings…")
     default:return ("Unavailable in this session","Hardware controls are managed by the host.",w == .keyboard ? "Keyboard Settings…":w == .bluetooth ? "Bluetooth Settings…":w == .wifi ? "Wi-Fi Settings…":"Sound Settings…")
     }
@@ -70,7 +62,7 @@ func widgetInspector(_ b:Box) {
     if windowTool(back,"allWidgets","All Widgets",pressable:true,allWidgets) {gpu.rect(back,ink,7,0.08)}
     symbol("back",back.x+13,back.cy,16,tint)
     gpu.text("All Widgets",back.x+28,back.cy,14,ink,face:.semibold)
-    let sample=[Widget.weather,.battery,.display].contains(galleryWidget)
+    let sample=galleryWidget.illustrative
     let label=galleryWidget.rawValue+(sample ? " sample":"")
     let title=gpu.fitted(label,bar.w-(compact ? 138:448),13,face:.semibold)
     gpu.text(title,bar.x+15,compact ? bar.y+18:bar.cy,13,ink,true)

@@ -21,7 +21,12 @@ func showGallery(_ widget:Widget?=nil) {
 func openWidget(_ widget:Widget,_ x:Int) {
     switch widget {
     case .search:popup("spotlight")
-    case .clock:popup("date")
+    case .clock,.calendar:popup("date")
+    case .tasks:editReminder(day:agendaToday)
+    case .monitor:openPage("activity")
+    case .storage:settingsPage("storage")
+    case .notes:openStickies()
+    case .media:openPage("player")
     default:
         let same=activeWidget==widget
         if overlay=="widget" && !same {overlay=""}
@@ -50,7 +55,7 @@ struct WidgetSurface {
     var accent:Int {0x087ff6}
     init(_ widget:Widget,_ x:Int,_ y:Int,scale:Double=1,mode:Mode = .panel){
         self.widget=widget;self.mode=mode
-        let example=mode == .inspector || (mode == .thumbnail && [Widget.display,.battery,.weather].contains(widget))
+        let example=mode == .inspector || (mode == .thumbnail && widget.illustrative)
         self.sample=example
         self.night=mode == .inspector ? previewDark:mode == .thumbnail && widget == .weather || dark
         layout=WidgetLayout(widget,x:x,y:y,scale:scale)
@@ -62,12 +67,15 @@ struct WidgetSurface {
         let left=layout.x(x)-(align==1 ? measured/2:align==2 ? measured:0)
         gpu.text(text,left,layout.y(y),font,color ?? fg,limit:max(1,b.right-left-size(12)),face:weight)
     }
+    func lineText(_ text:String,_ x:Int,_ y:Int,_ width:Int,_ pt:Int=25,_ weight:Typeface = .regular,_ color:Int?=nil) {
+        type(gpu.fitted(text,size(width),size(pt),face:weight),x,y,pt,weight,color)
+    }
     func rule(_ y:Int) {
         var line=layout.rule(y,span:widget.panelSize.0-56)
         line.h=max(1,line.h)
         gpu.rect(line,night ? 0xffffff:0,0,night ? 0.13:0.12)
     }
-    @discardableResult private func control(_ box:Box,_ action:@escaping ()->Void)->Bool {
+    @discardableResult func control(_ box:Box,_ action:@escaping ()->Void)->Bool {
         !passive && button(box,action)
     }
     func footer(_ name:String,_ y:Int,_ action:@escaping ()->Void) {
@@ -93,6 +101,17 @@ struct WidgetSurface {
         gpu.outline(b,radius,night ? 0xffffff:0,mode == .thumbnail ? 0.10:0.23)
         if !passive && !sample {button(b){}}
         switch widget {
+        case .calendar:monthView()
+        case .tasks:reminderList()
+        case .monitor:systemMonitor()
+        case .storage:diskSpace()
+        case .notes:notePreview()
+        case .media:nowPlaying()
+        case .wifi,.vpn,.bluetooth:connection()
+        case .sound:audioControls()
+        case .search:searchShortcuts()
+        case .accessibility:accessibilityControls()
+        case .focus:focusControls()
         case .display:displayControls()
         case .battery:batteryControls()
         case .weather:weatherControls()
@@ -189,7 +208,18 @@ struct WidgetSurface {
             type(degrees(entry.1),x,299,26,.semibold,fg,1)
         }
         rule(330)
-        for i in 1..<all.count {
+        let week = !current.week.isEmpty && (sample || !widgetCities)
+        if week {
+            let wind=weatherCelsius ? "\(Int((Double(current.wind)*1.609).rounded())) km/h":"\(current.wind) mph"
+            type("Humidity \(current.humidity)%     Wind "+wind+"     Precip. \(current.chance)%",310,359,22,.medium,fg,1)
+            for (i,d) in current.week.enumerated() {
+                let x=57+84*i
+                type(["M","T","W","T","F","S","S"][d.day],x,400,22,.semibold,fg,1)
+                gpu.icon("control-"+Forecast.icon(d.code),layout.x(x),layout.y(439),size(32),fg)
+                type(degrees(d.high),x,481,23,.semibold,fg,1)
+            }
+        }
+        for i in 1..<all.count where !week {
             let item=all[i],y=366+54*(i-1)
             let row=layout.city(i-1)
             let over = control(row){cityIndex=i;openPage("weather")}
@@ -199,7 +229,14 @@ struct WidgetSurface {
             type(degrees(item.temperature),592,y,26,.semibold,over ? 0xffffff:fg,2)
         }
         rule(509)
-        footer("Open Weather",542){cityIndex=0;openPage("weather")}
+        let open=layout.rect(12,514,290,56)
+        if control(open,{cityIndex=0;openPage("weather")}) {gpu.rect(open,fg,size(12),0.09)}
+        type("Open Weather",28,542,25)
+        if !current.week.isEmpty {
+            let more=layout.rect(326,514,282,56)
+            if !sample && control(more,{widgetCities.toggle()}) {gpu.rect(more,fg,size(12),0.09)}
+            type(week ? "Other Cities":"7-Day Highs",590,542,24,.medium,fg,2)
+        }
     }
     func basic() {
         let info=widgetDetail(widget)
@@ -210,14 +247,14 @@ struct WidgetSurface {
             gpu.icon(widget.symbol,chip.cx,chip.cy,size(44),0xffffff)
             type(widget.rawValue,128,66,widget == .accessibility ? 25:30,.semibold)
             let name=mode == .thumbnail && widget == .users ? "Current user":info.0
-            if [.focus,.stage,.accessibility].contains(widget) {
-                let state=widget == .focus ? on("do_not_disturb"):widget == .stage ? on("stage"):on("reduceMotion")
+            if widget == .stage {
+                let state=on("stage")
                 let badge=layout.rect(452,42,114,48)
                 gpu.rect(badge,state ? widgetAccent:fg,badge.h/2,state ? 1:0.08)
                 type(state ? "On":"Off",509,66,23,.semibold,state ? 0xffffff:dim,1)
             }
-            type(name,30,151,widget == .search ? 24:28,.medium)
-            type(info.1,30,199,23,.regular,dim)
+            lineText(name,30,151,540,28,.medium)
+            lineText(info.1,30,199,540,23,.regular,dim)
         }
         rule(239)
         footer(info.2,272){widgetAction(widget)}
@@ -227,6 +264,12 @@ struct WidgetSurface {
 private extension WidgetSurface {
     var widgetAccent:Int {
         switch widget {
+        case .tasks:return 0x7254e8
+        case .calendar:return 0xf04846
+        case .notes:return 0xebad16
+        case .media:return 0xe55893
+        case .storage:return 0x048986
+        case .monitor:return 0x12a98e
         case .focus:return 0x7453d6
         case .stage:return 0x368486
         case .sound:return 0xd6576d

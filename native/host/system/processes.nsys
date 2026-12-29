@@ -88,7 +88,7 @@ def memory_sample():
 
 class Controller:
     def __init__(self):
-        self.stamp = 0
+        self.stamp = self.summary_stamp = 0
         self.known, self.labels = {}, {}
         self.last, self.asked = "", None
         self.ticks = []
@@ -120,7 +120,9 @@ class Controller:
         answer = "error\n"
         for request in packet.split(b";")[:8]:  # two quick requests can arrive as one packet
             words = request.decode("ascii").split("\t")
-            if words[0] == "sample" and len(words) == 3:
+            if words == ["summary"]:
+                answer = self.summary()
+            elif words[0] == "sample" and len(words) == 3:
                 answer = self.sample(int(words[1]), int(words[2]), stopped)
             elif words[0] == "drives" and len(words) == 1:
                 self.drives = (time.monotonic(), process_devices.drives())
@@ -377,6 +379,20 @@ class Controller:
             out += "open\t-1\t-\n"
         return out
 
+    def summary(self):
+        now = time.monotonic()
+        elapsed = now-self.summary_stamp
+        if not self.apps:
+            self.prepare()
+        if self.summary_stamp and elapsed < SOON:
+            return self.summary_last
+        self.stamp = 0
+        self.asked = None
+        seconds = elapsed if self.summary_stamp and 0 < elapsed < 30 else 0
+        self.summary_last = f"sample\t{time.time():.0f}\t{seconds:.2f}\t0\t0\t0\nsummary\n"+self.totals(seconds)
+        self.summary_stamp = now
+        return self.summary_last
+
     def sample(self, pid, start, stopped):
         now = time.monotonic()
         since = now-self.stamp if self.stamp else 0
@@ -385,10 +401,8 @@ class Controller:
         if not self.apps:
             self.prepare()
         seconds = since if 0 < since < 30 else 0
-        out = self.processors(seconds)+self.memory()+self.flows(seconds)
-        card = self.card.read()
-        if card:
-            out += "gpu\t"+text(card[0])+"\t"+"\t".join(f"{n:.1f}" if isinstance(n, float) else str(n) for n in card[1:])+"\n"
+        self.summary_stamp = 0
+        out = self.totals(seconds)
         rows, truncated = self.processes(seconds, stopped)
         if stopped():
             return ""
@@ -407,3 +421,10 @@ class Controller:
                 "kind", "size", "life", "spare", "heat", "written", "read", "hours", "starts", "unsafe", "errors", "bad", "failing"))+"\n"
         self.last = f"sample\t{time.time():.0f}\t{seconds:.2f}\t{int(truncated)}\t{int(process_control.allowed())}\t{int(process_control.reversible())}\n"+out+self.notice
         return self.last
+
+    def totals(self, seconds):
+        out = self.processors(seconds)+self.memory()+self.flows(seconds)
+        card = self.card.read()
+        if card:
+            out += "gpu\t"+text(card[0])+"\t"+"\t".join(f"{n:.1f}" if isinstance(n, float) else str(n) for n in card[1:])+"\n"
+        return out

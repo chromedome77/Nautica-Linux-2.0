@@ -76,6 +76,19 @@ def normalize(data, ids, now):
             if not 0<=hour<24:
                 raise ValueError("Invalid hour")
             row.extend((str(hour),number(hours["temperature_2m"][i]),number(hours["weather_code"][i])))
+        daily=item["daily"]
+        if all(k in daily for k in ("time","weather_code")) and "precipitation_probability" in hours:
+            def percent(value):
+                result=number(value)
+                if not 0<=value<=100:
+                    raise ValueError("Invalid percentage")
+                return result
+            row.extend((percent(current["relative_humidity_2m"]),number(current["wind_speed_10m"]),
+                        percent(hours["precipitation_probability"][start])))
+            for d in range(7):
+                weekday=time.strptime(daily["time"][d],"%Y-%m-%d").tm_wday
+                row.extend((str(weekday),number(daily["weather_code"][d]),number(daily["temperature_2m_min"][d]),
+                            number(daily["temperature_2m_max"][d])))
         rows.append("\t".join(row))
     return "\n".join(rows)+"\n"
 
@@ -83,12 +96,13 @@ def normalize(data, ids, now):
 def fetch(ids):
     query=urlencode(dict(latitude=",".join(str(PLACES[i][1]) for i in ids),
                          longitude=",".join(str(PLACES[i][2]) for i in ids),
-                         current="temperature_2m,weather_code",hourly="temperature_2m,weather_code",
-                         daily="temperature_2m_max,temperature_2m_min",temperature_unit="fahrenheit",
-                         timezone="auto",forecast_days=2))
+                         current="temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m",
+                         hourly="temperature_2m,weather_code,precipitation_probability",wind_speed_unit="mph",
+                         daily="temperature_2m_max,temperature_2m_min,weather_code",temperature_unit="fahrenheit",
+                         timezone="auto",forecast_days=7))
     client=build_opener(ProxyHandler({}),NoRedirect())
     with client.open("https://api.open-meteo.com/v1/forecast?"+query,timeout=5) as response:
-        return normalize(json.loads(response.read(131072)),ids,time.time())
+        return normalize(json.loads(response.read(262144)),ids,time.time())
 
 
 def supervise(command,folder):

@@ -4,6 +4,8 @@ import Glibc
 struct Forecast {
     let id:Int, temperature:Int,code:Int, high:Int,low:Int
     let hourly:[(Int,Int,Int)]
+    var humidity=0,wind=0,chance=0
+    var week=[(day:Int,code:Int,low:Int,high:Int)]()
     var condition:String {
         switch code {
         case 0:return "Clear"
@@ -25,7 +27,9 @@ struct Forecast {
         }
     }
 }
-let exampleWeather=[56,56,57,56].enumerated().map{Forecast(id:$0.offset,temperature:$0.element,code:3,high:59,low:43,hourly:[(17,56,3),(18,55,3),(19,54,3),(20,54,3),(21,53,3)])}
+let exampleWeather=[56,56,57,56].enumerated().map{Forecast(id:$0.offset,temperature:$0.element,code:3,high:59,low:43,hourly:[(17,56,3),(18,55,3),(19,54,3),(20,54,3),(21,53,3)],humidity:72,wind:9,chance:25,
+    week:[(0,3,43,59),(1,2,46,61),(2,0,48,64),(3,1,46,62),(4,61,43,55),(5,3,47,57),(6,0,49,63)])}
+var widgetCities=false
 var locations=["Garment District","Upper West Side","New York","Brooklyn"]
 var liveWeather=[Forecast](),chosenPlaces=[0,1,2,3],weatherEnabled=false,weatherStatus="",cityIndex=0,weatherCelsius=false
 var powerLevel:Int?,powerStatus="",observedAt=0,forecastStamp=0
@@ -58,10 +62,18 @@ func readConditions() {
     var result=[Forecast]()
     for row in rows {
         let v=row.compactMap{Int($0)}
-        if v.count != 21 || !locations.indices.contains(v[0]) {continue}
+        guard v.count==row.count,[21,52].contains(v.count),locations.indices.contains(v[0]) else {continue}
         let hours=stride(from:6,to:21,by:3).map{(v[$0],v[$0+1],v[$0+2])}
         forecastStamp=v[1]
-        result.append(Forecast(id:v[0],temperature:v[2],code:v[3],high:v[4],low:v[5],hourly:hours))
+        var forecast=Forecast(id:v[0],temperature:v[2],code:v[3],high:v[4],low:v[5],hourly:hours)
+        if v.count==52 {
+            forecast.humidity=v[21];forecast.wind=v[22];forecast.chance=v[23]
+            for i in stride(from:24,to:52,by:4) where (0...6).contains(v[i]) {
+                forecast.week.append((v[i],v[i+1],v[i+2],v[i+3]))
+            }
+            if forecast.week.count != 7 {forecast.week=[]}
+        }
+        result.append(forecast)
     }
     if result.map({$0.id})==chosenPlaces {liveWeather=result}
     if now-forecastStamp>3600 {liveWeather=[]}

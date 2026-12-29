@@ -9,40 +9,52 @@ public struct DragGesture {
     }
 }
 
+public enum DesktopWidgetSize:String,CaseIterable {
+    case small="S",medium="M",large="L"
+    public var scale:Double {self == .small ? 0.86:self == .large ? 1.25:1}
+}
 public struct DesktopWidgets {
-    public private(set) var entries=[(widget:Widget,x:Int,y:Int)]()
+    public private(set) var entries=[(widget:Widget,x:Int,y:Int,size:DesktopWidgetSize)]()
     public init(_ saved:String="") {
         for record in saved.split(separator:"|").prefix(32) {
             let fields=record.split(separator:",")
-            guard fields.count==3,let widget=Widget(rawValue:String(fields[0])),widget.works,
+            guard (3...4).contains(fields.count),
+                  let size=DesktopWidgetSize(rawValue:fields.count==4 ? String(fields[3]):"M"),let widget=Widget(rawValue:String(fields[0])),widget.works,
                   let x=Int(fields[1]),let y=Int(fields[2]),(0...65535).contains(x),(0...65535).contains(y) else {continue}
-            place(widget,x,y)
+            place(widget,x,y,size:size)
         }
     }
-    public var saved:String {entries.map{$0.widget.rawValue+","+String($0.x)+","+String($0.y)}.joined(separator:"|")}
+    public var saved:String {entries.map{entry in
+        let record="\(entry.widget.rawValue),\(entry.x),\(entry.y)"
+        return entry.size == .medium ? record:record+","+entry.size.rawValue
+    }.joined(separator:"|")}
+    public func size(of w:Widget)->DesktopWidgetSize {entries.first{$0.widget==w}?.size ?? .medium}
     public func contains(_ w:Widget)->Bool {entries.contains{$0.widget==w}}
     public mutating func remove(_ w:Widget) {entries.removeAll{$0.widget==w}}
-    public mutating func place(_ w:Widget,_ x:Int,_ y:Int) {remove(w);entries.append((w,x,y))}
-    public static func box(_ widget:Widget,_ x:Int,_ y:Int,in work:Box)->Box {
-        let b=WidgetLayout(widget,x:x,y:y).bounds
+    public mutating func place(_ w:Widget,_ x:Int,_ y:Int,size:DesktopWidgetSize?=nil) {
+        let style=size ?? self.size(of:w)
+        remove(w);entries.append((w,x,y,style))
+    }
+    public static func box(_ widget:Widget,_ x:Int,_ y:Int,in work:Box,size:DesktopWidgetSize = .medium)->Box {
+        let b=WidgetLayout(widget,x:x,y:y,scale:size.scale).bounds
         return Box(max(work.x+6,min(work.right-b.w-6,x)),max(work.y+6,min(work.bottom-b.h-6,y)),b.w,b.h)
     }
 }
 
 /// The point picked up on a scaled preview stays under the pointer at desktop size.
 public struct WidgetDrag {
-    public let widget:Widget
+    public let widget:Widget,size:DesktopWidgetSize
     private let dx,dy:Int
-    public init(_ widget:Widget,from source:Box?,at x:Int,_ y:Int) {
-        self.widget=widget
-        let b=WidgetLayout(widget,x:0,y:0).bounds
+    public init(_ widget:Widget,from source:Box?,at x:Int,_ y:Int,size:DesktopWidgetSize = .medium) {
+        self.widget=widget;self.size=size
+        let b=WidgetLayout(widget,x:0,y:0,scale:size.scale).bounds
         if let s=source,s.has(x,y) {
             dx=((x-s.x)*b.w+s.w/2)/s.w
             dy=((y-s.y)*b.h+s.h/2)/s.h
         } else {dx=b.w/2;dy=b.h/2}
     }
     public func frame(_ x:Int,_ y:Int,in work:Box)->Box {
-        DesktopWidgets.box(widget,x-dx,y-dy,in:work)
+        DesktopWidgets.box(widget,x-dx,y-dy,in:work,size:size)
     }
 }
 
@@ -51,7 +63,7 @@ public struct WidgetPlacement {
     public init(in work:Box,widgets:DesktopWidgets,excluding widget:Widget,icons:[Box]) {
         self.work=work
         self.icons=icons
-        neighbors=widgets.entries.compactMap{$0.widget==widget ? nil:DesktopWidgets.box($0.widget,$0.x,$0.y,in:work)}
+        neighbors=widgets.entries.compactMap{$0.widget==widget ? nil:DesktopWidgets.box($0.widget,$0.x,$0.y,in:work,size:$0.size)}
     }
     private func fits(_ b:Box)->Bool {
         func overlaps(_ obstacle:Box)->Bool {
@@ -59,6 +71,10 @@ public struct WidgetPlacement {
             return p.w>0 && p.h>0
         }
         return b.intersection(work.inset(6))==b && !neighbors.contains(where:overlaps) && !icons.contains(where:overlaps)
+    }
+    public func resized(_ widget:Widget,from frame:Box,size:DesktopWidgetSize)->Box? {
+        let b=DesktopWidgets.box(widget,frame.x,frame.y,in:work,size:size)
+        return fits(b) ? b:nil
     }
     public func automatic(_ widget:Widget)->Box? {
         let obstacles=neighbors+icons

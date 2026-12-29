@@ -36,7 +36,7 @@ func desktopDrop(_ x:Int,_ y:Int) {
 var desktopWidgets=DesktopWidgets()
 private var carried:WidgetDrag?
 var placingWidget:Bool {carried != nil}
-private func destination(_ widget:Widget,_ x:Int,_ y:Int)->Box {DesktopWidgets.box(widget,x,y,in:desktopWork)}
+private func destination(_ widget:Widget,_ x:Int,_ y:Int)->Box {DesktopWidgets.box(widget,x,y,in:desktopWork,size:desktopWidgets.size(of:widget))}
 private func place(_ widget:Widget,_ box:Box) {
     desktopWidgets.place(widget,box.x,box.y)
     nativePrefs.changed()
@@ -50,7 +50,7 @@ private func widgetTarget(_ drag:WidgetDrag)->Box? {
     return placement(drag.widget).target(drag,pointerX,pointerY,dock:dockBox)
 }
 func widgetPress(_ widget:Widget,from box:Box?=nil,desktop:Bool=false,click:@escaping ()->Void={}) {
-    let drag=WidgetDrag(widget,from:box,at:pointerX,pointerY)
+    let drag=WidgetDrag(widget,from:box,at:pointerX,pointerY,size:desktopWidgets.size(of:widget))
     beginDrag(move:{carried=drag},click:click,drop:{
         defer {carried=nil}
         guard let b=widgetTarget(drag),desktop ? desktopWidgets.contains(widget):page=="widgets" else {return}
@@ -65,17 +65,33 @@ func toggleWidget(_ widget:Widget) {
     }
     complain("Drag the widget where you want it on the desktop.")
 }
+func desktopShows(_ widget:Widget)->Bool {
+    fullPage==nil && overlay != "launcher" && !showingOverview && desktopWidgets.contains(widget)
+}
 func drawDesktopWidgets() {
     for entry in desktopWidgets.entries where carried?.widget != entry.widget {
         let w=entry.widget,b=destination(w,entry.x,entry.y)
-        WidgetSurface(w,b.x,b.y,mode:.desktop).draw()
-        let grab=b.child(0,0,b.w,39)
+        WidgetSurface(w,b.x,b.y,scale:entry.size.scale,mode:.desktop).draw()
+        let grab=b.child(0,0,b.w,Int((39*entry.size.scale).rounded()))
         let over=button(grab){widgetPress(w,from:b,desktop:true){openWidget(w,b.x)}}
         if over {
-            let r=b.child(b.w-34,6,26,26)
+            let sizes=b.child(b.w-125,grab.h/2-13,86,26)
+            gpu.rect(sizes,tile,13)
+            for (i,size) in DesktopWidgetSize.allCases.enumerated() {
+                let box=sizes.child(1+28*i,1,28,24),selected=entry.size==size
+                let hover=button(box){
+                    guard !selected else {return}
+                    if let dest=placement(w).resized(w,from:b,size:size) {
+                        desktopWidgets.place(w,dest.x,dest.y,size:size);nativePrefs.changed()
+                    } else {complain("Move the widget to make room for that size.")}
+                }
+                if selected || hover {gpu.rect(box,tint,12,selected ? 1:0.16)}
+                gpu.text(size.rawValue,box.cx,box.cy,12,selected ? 0xffffff:ink,true,center:true)
+            }
+            let r=b.child(b.w-34,grab.h/2-13,26,26)
             gpu.rect(r,tile,13)
             gpu.text("×",r.cx,r.cy,18,ink,true,center:true)
-            button(r){desktopWidgets.remove(w)}
+            button(r){desktopWidgets.remove(w);nativePrefs.changed()}
         }
     }
 }
@@ -83,7 +99,7 @@ func drawCarriedWidget() {
     guard let item=carried else {return}
     let target=widgetTarget(item)
     let b=target ?? item.frame(pointerX,pointerY,in:desktopWork)
-    let surface=WidgetSurface(item.widget,b.x,b.y,mode:.drag)
+    let surface=WidgetSurface(item.widget,b.x,b.y,scale:item.size.scale,mode:.drag)
     surface.draw()
     if target==nil {gpu.rect(b,0xff453a,surface.radius,0.14)}
     let color=target==nil ? 0xff453a:tint

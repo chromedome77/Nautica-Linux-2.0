@@ -6,13 +6,14 @@ public struct WidgetGrid {
         public var action:Box {Box(caption.right-32,caption.cy-16,32,32)}
     }
     public let viewport:Box, tiles:[Tile], overflow:Int, offset:Int
-    private static let featured:[Widget]=[.weather,.display,.battery,.clock,.focus,.sound]
+    private static let featured:[Widget]=[.weather,.calendar,.monitor,.clock,.display,.tasks,.storage,.notes,.media,.sound,.wifi,.bluetooth,.battery,.focus]
     private static let catalog=featured+Widget.allCases.filter{$0.works && !featured.contains($0)}
     public static func matches(_ query:String)->[Widget] {
         if query.isEmpty {return catalog}
         let words=query.lowercased().filter{$0 != "-"}.split(whereSeparator:{$0.isWhitespace})
         return catalog.filter { w in
-            let name=(w.rawValue+" "+w.group.rawValue).lowercased().filter{$0 != "-"}
+            let terms:[Widget:String]=[.monitor:"cpu gpu memory activity",.tasks:"tasks todo checklist",.calendar:"agenda dates events",.notes:"stickies",.media:"music player",.sound:"volume audio",.storage:"disk space",.wifi:"network"]
+            let name=(w.rawValue+" "+w.group.rawValue+" "+(terms[w] ?? "")).lowercased().filter{$0 != "-"}
             return words.allSatisfy{name.contains($0)}
         }
     }

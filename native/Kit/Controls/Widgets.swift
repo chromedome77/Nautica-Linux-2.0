@@ -1,6 +1,6 @@
 /// Control names and placement shared by the bar, settings and widget gallery.
 public enum WidgetGroup:String,CaseIterable {
-    case core="Control Center",optional="Optional Modules",bar="Menu Bar Only"
+    case desktop="Desktop",core="Control Center",optional="Optional Modules",bar="Menu Bar Only"
 }
 public enum Widget:String,CaseIterable {
     case wifi="Wi-Fi",bluetooth="Bluetooth",airdrop="AirDrop",focus="Focus"
@@ -8,8 +8,10 @@ public enum Widget:String,CaseIterable {
     case accessibility="Accessibility Shortcuts",battery="Battery",recognition="Music Recognition"
     case hearing="Hearing",users="Fast User Switching",keyboard="Keyboard Brightness"
     case clock="Clock",search="Spotlight",assistant="Siri",backup="Time Machine",vpn="VPN",weather="Weather"
+    case calendar="Calendar",tasks="Reminders",monitor="System Monitor",storage="Storage",notes="Notes"
     public var group:WidgetGroup {
         switch self {
+        case .calendar,.tasks,.monitor,.storage,.notes,.media:return .desktop
         case .clock,.search,.assistant,.backup,.vpn,.weather:return .bar
         case .accessibility,.battery,.recognition,.hearing,.users,.keyboard:return .optional
         default:return .core
@@ -18,12 +20,17 @@ public enum Widget:String,CaseIterable {
     /// Whether something is behind it. The others only say that a service is missing, so no list offers them.
     public var works:Bool {
         switch self {
-        case .airdrop,.mirror,.media,.recognition,.hearing,.keyboard,.assistant,.backup:return false
+        case .airdrop,.mirror,.recognition,.hearing,.keyboard,.assistant,.backup:return false
         default:return true
         }
     }
     public var glyph:String {
         switch self {
+        case .calendar:return "pax-calendar"
+        case .tasks:return "list"
+        case .monitor:return "activity"
+        case .storage:return "disk"
+        case .notes:return "stickies"
         case .wifi:return "wifi"
         case .bluetooth:return "bluetooth"
         case .airdrop:return "airdrop"
@@ -47,9 +54,21 @@ public enum Widget:String,CaseIterable {
         case .weather:return "conditions"
         }
     }
-    public var symbol:String {"control-"+glyph}
+    public var symbol:String {
+        switch self {
+        case .calendar,.tasks,.storage:return "pk-"+glyph
+        case .monitor,.notes:return glyph
+        default:return "control-"+glyph
+        }
+    }
+    public var illustrative:Bool {
+        [.display,.battery,.weather,.monitor,.tasks,.notes,.media,.storage,.wifi,.sound,.bluetooth,.vpn,.calendar].contains(self)
+    }
     public var panelSize:(Int,Int) {
         switch self {
+        case .calendar:return (600,490)
+        case .monitor:return (600,454)
+        case .notes,.tasks:return (600,380)
         case .weather:return (620,578)
         case .battery:return (620,382)
         case .display:return (598,428)

@@ -26,7 +26,7 @@ private func send(_ command:String) {
     dirty()
 }
 func bluetoothTick() {
-    let panel=overlay=="controls" || (overlay=="widget" && activeWidget == .bluetooth)
+    let panel=desktopShows(.bluetooth) || overlay=="controls" || (overlay=="widget" && activeWidget == .bluetooth)
     let next=page=="settings" && pane=="bluetooth" ? "scan":panel ? "status":""
     guard next != source else {return}
     source=next
@@ -104,4 +104,9 @@ func bluetoothGroups()->[ListGroup] {
         gpu.text(gpu.fitted(status,r.w-28,13),r.x+14,r.cy,13,muted)
     }
     return [main,saved,nearby]
+}
+
+
+var connectedAccessories:[(name:String,level:Int)] {
+    items.filter{$0.kind=="saved" && $0.on}.map{($0.name,$0.level)}
 }
