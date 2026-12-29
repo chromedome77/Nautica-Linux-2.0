@@ -30,6 +30,23 @@ With a tutor selected, try “A ball leaves level ground at 30 m/s and 45°. How
 
 For a paired test, use one before and one after score per person. The displayed test compares the mean of after minus before with zero. It assumes independent pairs and approximately normal differences. A small p-value alone cannot tell you the size or practical importance of a change.
 
+## Three rings and a sphere
+
+[![Three colored rings and a gold sphere in Calculator on Native 0.5.0-143.1](showcase/calculator-3d.png)](showcase/rings.mp4)
+
+Open **Calculator → Graph** (⌘3) and select **3D**. Start with an empty graph. Choose **+ Add** and enter one equation per row. Press Return to get the next row.
+
+```text
+(sqrt(x^2+4y^2)-8)^2+z^2=2
+(sqrt(y^2+4z^2)-8)^2+x^2=2
+(sqrt(z^2+4x^2)-8)^2+y^2=2
+x^2+y^2+z^2=4
+```
+
+Drag the graph to turn it. Click the blue and red dots to hide those rings. Turn the green ring until you can see the sphere through it. Click the dots again to restore the full figure.
+
+The first ring follows an ellipse in the xy plane. The next two cycle the coordinates to put their ellipses in the yz and zx planes. The last equation makes a sphere of radius 2. Change its right side to 9 and predict where the larger sphere will touch the rings. Use the home button to reset the camera.
+
 ## Tape and graphs
 
 Press **=** in Basic (⌘1) or Scientific (⌘2), or choose **Add to Tape** in Study. Tape (⌘4) keeps up to 200 calculations in the current session. Type an expression directly on Tape and press Return. Select a row to copy it, or choose **Use Result** to continue with a single numeric result in Basic. Save a PDF before signing out to keep a record. Review any Graph notes and plots included in the PDF.

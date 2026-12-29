@@ -6,7 +6,7 @@ Target an installed, bootable Arch Linux x86_64 machine with systemd-logind, a n
 
 ## Offline installation
 
-For the published offline release use [Nautica OS Setup](https://github.com/chromedome77/nautica-linux-setup#install-it-step-by-step). Its downloads, commands and checksums differ from the standalone ZIP.
+The separate Nautica OS Setup installer is private. To build this version directly, use [Source installation](#source-installation).
 
 The following steps apply only to a locally built Native ZIP on a compatible Arch Linux x86_64 base. The booted kernel, hardware driver, firmware, a working regular account and the initialized Arch keyring come from the target machine. There is no need for a Swift compiler, Cocoa, Nix, a login manager or a network connection.
 

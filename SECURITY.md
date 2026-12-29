@@ -2,9 +2,9 @@
 
 ## Reporting a vulnerability
 
-Contact the repository owner through the private channel used to arrange your access. Use the subject **Nautica OS Native security report**. Keep the details private while we investigate. Please avoid posting them in issues, discussions or pull requests.
+If you have a private channel to the maintainer, use it. Use the subject **Nautica OS Native security report**. Keep the details private while we investigate. Please avoid posting them in issues, discussions or pull requests.
 
-If you no longer have that contact, open an issue titled **Private contact requested** and ask the maintainer to arrange a private conversation. Leave all technical details and personal contact information out of the issue.
+If you need a contact, open an issue titled **Private contact requested** and ask the maintainer to arrange a private conversation. Leave all technical details and personal contact information out of the issue.
 
 Include what you know, even if you cannot reproduce the issue every time.
 
@@ -19,7 +19,7 @@ Remove credentials, tokens, personal information and unrelated data from logs an
 
 | Version | Security updates |
 | --- | --- |
-| Current Native release listed in the [Nautica OS release record](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json) | Supported |
+| Current Native release in the [package recipe](native/PKGBUILD) | Supported |
 | Earlier releases | Best effort |
 | Unreleased builds and experimental branches | No guaranteed updates |
 

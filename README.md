@@ -1,12 +1,12 @@
 # ![Nautica OS · Native desktop](docs/showcase/nautica.svg)
 
-**Turn a formula into a landscape.** Open Calculator on Nautica OS, plot a wave and drag to see the peaks from the side. Native is an experimental Swift desktop for Arch Linux and Wayland.
+**Which ring passes in front?** Rotate three rings around a gold sphere in Calculator. Hide two rings, turn them back on and follow the blue one through the others.
 
-**[Watch the graph demo](docs/showcase/graphs.mp4)** · [Build from source](docs/Native-install.md#source-installation) · [Earlier offline release](https://github.com/chromedome77/nautica-linux-setup#verify-the-download)
+[![Calculator rotating blue, red and green rings around a gold sphere, then isolating the green ring](docs/showcase/rings.gif)](docs/showcase/rings.mp4)
 
-[![Calculator displays a blue 3D surface with concentric ridges above the coastal wallpaper](docs/showcase/calculator-3d.png)](docs/showcase/calculator-3d.png)
+[Watch the full recording](docs/showcase/rings.mp4) · [Try the four equations](docs/Calculator.md#three-rings-and-a-sphere) · [Open the still image](docs/showcase/calculator-3d.png) · [Build Native](docs/Native-install.md#source-installation)
 
-In **Calculator → Graph → 3D**, enter `z = cos(sqrt(x^2+y^2))`. Try replacing `cos` with `sin` and watch the center change. [More experiments](docs/Calculator.md#experiments-to-try)
+Recorded in **Nautica OS Native 0.5.0-143.1** on a test desktop. Native is an experimental Swift desktop for Arch Linux and Wayland. This repository contains the Native source. The companion Hybrid desktop and Setup installer are private.
 
 ## A tour of my test desktop
 
@@ -15,7 +15,7 @@ In **Calculator → Graph → 3D**, enter `z = cos(sqrt(x^2+y^2))`. Try replacin
 | [![Pictures showing the Orion Nebula selected as the wallpaper](docs/showcase/pictures-orion.png)](docs/showcase/pictures-orion.png) | [![Calculator in front of Finder’s Applications folder with the Dock on the left and Earth behind both windows](docs/showcase/finder-calculator.png)](docs/showcase/finder-calculator.png) |
 | Choose an image in Pictures and click **Set as Wallpaper**. | Open Calculator over Applications. Its menus take over the top bar while Finder stays open underneath. |
 
-These three views show **Native 0.5.0-119.1**. The Orion Nebula (NASA, ESA and the Hubble team) and Earth (NASA) images come from the COSMIC collection. Select any screenshot for a closer look.
+These two views show **Native 0.5.0-119.1**. The Orion Nebula (NASA, ESA and the Hubble team) and Earth (NASA) images come from the COSMIC collection. Select any screenshot for a closer look.
 
 ### Which stations recorded kelp?
 
@@ -34,7 +34,7 @@ These virtual machine captures show [workstation startup 1.2.0](boot/startup/wor
 
 ### What survives a renderer failure?
 
-The [graphical login test](https://github.com/chromedome77/nautica-linux/blob/main/tests/login/README.md) typed `nauticaltest` in TextEdit on 116.1, powered off the VM and upgraded the same writable disk to 119.1. It appended `upgrade`, killed the renderer and typed `continued` after the replacement opened the draft. Both edits landed at the saved insertion point without moving the cursor.
+The graphical login test typed `nauticaltest` in TextEdit on 116.1, powered off the VM and upgraded the same writable disk to 119.1. It appended `upgrade`, killed the renderer and typed `continued` after the replacement opened the draft. Both edits landed at the saved insertion point without moving the cursor.
 
 | Before the upgrade · 116.1 | After the forced exit · 119.1 |
 | --- | --- |
@@ -70,7 +70,7 @@ The [desktop](docs/showcase/desktop.png), Appearance, [solid wallpaper palette](
 
 Finder, Editor, Calculator and the menu bar share a Swift renderer. A patched labwc compositor places Linux app windows among the built-in tools. I use ChatGPT and Claude to try ideas on private Wayland desktops.
 
-[Find a module](docs/Modules.md) · [Storage and boot USB](docs/Storage.md) · [Keyboard and accessibility](native/README.md#keyboard-and-assistive-technology) · [Measurements](#measured-response) · [Package versions](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json)
+[Find a module](docs/Modules.md) · [Storage and boot USB](docs/Storage.md) · [Keyboard and accessibility](native/README.md#keyboard-and-assistive-technology) · [Measurements](#measured-response) · [Native package recipe](native/PKGBUILD)
 
 I like having one menu bar, a Dock, Finder and a consistent set of controls across my tools. [GNOME’s Activities overview](https://help.gnome.org/gnome-help/shell-introduction.html) brings windows, search and workspaces together, with [Mutter](https://mutter.gnome.org/) managing windows. [KDE Plasma](https://kde.org/plasma-desktop/) lets you assemble panels and widgets and [script KWin](https://develop.kde.org/docs/plasma/kwin/). My experiment goes deeper into a smaller set of apps. I can edit the way every built-in window draws, how the file picker grants access and what a graph does with a question in the same project.
 
@@ -152,17 +152,17 @@ To repeat, build each checkout with `native/build.sh "$PWD/Packages/native-build
 
 I build windows and controls in Swift. I use C++ where an existing library or measured bottleneck calls for it. .NET remains an option for future work.
 
-Finder and Spotlight already share a [C++ filename matcher](native/Swift/Bridge/FileNames.cpp). Swift handles Unicode comparisons and displays the results. [See the search timings for 12,000 files](#finder-and-spotlight-file-search). Pacific Browser also uses [C++ to connect its Swift tabs to Chromium](https://github.com/chromedome77/nautica-linux/blob/main/docs/PacificWeb.md).
+Finder and Spotlight already share a [C++ filename matcher](native/Swift/Bridge/FileNames.cpp). Swift handles Unicode comparisons and displays the results. [See the search timings for 12,000 files](#finder-and-spotlight-file-search). Pacific Browser also uses C++ to connect its Swift tabs to Chromium.
 
 For local HTML, [Editor’s Web View](native/Swift/Apps/TextEdit/WebView.swift) uses an [offline preview](native/host/files/document_decode.nfiles) with page scripts and network access disabled. Live pages open in a separate browser.
 
-The Native session draws built-in tools with [PacificNativeKit](native/Kit/). Swift supplies the window geometry to the compositor. A host broker checks requests that need access outside the desktop. Standalone Swift applications such as Roller and Pacific Installer use [PacificApp](https://github.com/chromedome77/nautica-linux/tree/main/sdk/PacificApp). [One AT-SPI test](https://github.com/chromedome77/nautica-linux/blob/main/tests/semantic_controls.py) exercises both toolkits.
+The Native session draws built-in tools with [PacificNativeKit](native/Kit/). Swift supplies the window geometry to the compositor. A host broker checks requests that need access outside the desktop. Standalone Swift applications such as Roller and Pacific Installer use PacificApp. One AT-SPI test exercises both toolkits.
 
 ![How applications, Finder, Native, Hybrid and Setup fit together on Arch Linux](docs/nautica-os.svg)
 
 ## Current source
 
-See the [shared release record](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json) for the packaged revision. Open [Pending Work](native/AI.md#pending-work) for audits, patch reviews and unfinished changes.
+See the [application registry](native/Info.plist) for the version and build number in this checkout. Open [Pending Work](native/AI.md#pending-work) for audits, patch reviews and unfinished changes.
 
 Native runs Swift desktop tools in an isolated workspace. The host broker handles requests from other applications. Finder supports file and folder selection, filters, previews, drag and paste. Open requests default to read access. A portal cannot restrict an application that already has full account access.
 
@@ -180,7 +180,7 @@ A Native login can record the screen to a silent MKV on its Desktop with `wf-rec
 
 ## Try it
 
-For an existing Arch system, use [Nautica OS Setup](https://github.com/chromedome77/nautica-linux-setup#install-it-step-by-step). Its offline release has six files and uses lowercase `install.sh`. Its bundled desktop can be older than this branch.
+On an existing Arch system, build Native from the current source. The earlier showcase release contains screenshots and recordings.
 
 The separate [Native-only ZIP](installer/Native-offline.txt) is a local build for a compatible Arch system. Only this ZIP uses `Install.sh` with a capital I.
 
@@ -221,4 +221,4 @@ Run `pacific-native terminal` for the Swift terminal and `pacific-native gnome` 
 
 [Report a security issue](SECURITY.md). The [Native checks](.github/workflows/native-checks.yml) look for credentials in the checked-out revision and run portable security tests. Dependabot can monitor the workflow’s GitHub Actions. For Arch dependencies in the [package recipe](native/PKGBUILD), use [Software Update and patch review](native/updates/README.md).
 
-Keep this source and its distribution archives private. Review [the selected icon sources](native/artwork/README.md) and [wallpaper credits](assets/LumenOS.txt) before redistribution.
+Keep local packages, disk images and machine-specific data private. Review [the selected icon sources](native/artwork/README.md) and [wallpaper credits](assets/LumenOS.txt) before redistribution.
