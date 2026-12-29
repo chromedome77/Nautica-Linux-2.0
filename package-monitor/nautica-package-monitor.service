@@ -1,0 +1,11 @@
+[Unit]
+Description=Review installed packages, repositories and Arch advisories
+
+[Service]
+Type=oneshot
+ExecStart="%h/Applications/Package Monitor.app/Contents/Helpers/package-review" --weekly
+UMask=0077
+NoNewPrivileges=yes
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=20min

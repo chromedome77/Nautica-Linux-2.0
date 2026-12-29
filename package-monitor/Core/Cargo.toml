@@ -1,0 +1,12 @@
+[package]
+name = "package-review"
+version = "1.0.0"
+edition = "2024"
+
+[[bin]]
+name = "package-review"
+path = "review.rs"
+
+[dependencies]
+serde_json = "=1.0.157"
+base64 = "=0.23.1"

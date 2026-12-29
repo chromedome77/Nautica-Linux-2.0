@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export PATH="$HOME/.cargo/bin:$PATH"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-${TMPDIR:-/tmp}/package-monitor-$UID}"
+if [[ -d vendor ]]; then
+    cargo --config 'source.crates-io.replace-with="local"' --config "source.local.directory='$PWD/vendor'" "$@" --manifest-path Core/Cargo.toml --offline --locked
+else
+    cargo "$@" --manifest-path Core/Cargo.toml --offline --locked
+fi

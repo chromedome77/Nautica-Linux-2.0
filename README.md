@@ -6,7 +6,7 @@
 
 # Nautica Linux 2.0
 
-Browse a property list, unpack a single file from a ZIP, or check what a package will install. Explore [25 standalone Nautica OS apps](Apps/) and their source code.
+Browse a property list, unpack a single file from a ZIP, or check what a package will install. Explore [26 standalone Nautica OS apps](Apps/) and their source code.
 
 **Try [Pawprint](Pawprint/) on Nautica OS** from the top of this checkout. The puzzle runs offline and needs no compilation.
 
@@ -59,6 +59,7 @@ pacific open "$PWD/Pawprint/Pawprint.app"
 | [GitHub Manager](github-manager/) | Review diffs, stage files and commit work. |
 | [Pacific Codex](Pacific%20Codex/) | Use a local Codex app server from a Swift window. |
 | [Nautica VM Manager](vm-manager/) | Inspect hardware and manage local virtual machines. |
+| [Package Monitor](package-monitor/) | Review pending and installed packages, source changes and CVE matches. |
 | [Adaptive Engine](adaptive/) | Inspect how the desktop responds to resource pressure. |
 | [PacificBench](benchmark/) | Compare benchmark runs or measure sustained load. |
 | [Tidefetch](Tidefetch/) | Check the desktop, graphics hardware and system summary. |

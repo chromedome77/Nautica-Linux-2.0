@@ -1,0 +1,21 @@
+"""Read-only smoke test. Run after building in a temporary directory."""
+import json,os,plistlib,subprocess,sys,tempfile
+from pathlib import Path
+app=Path(sys.argv[1]).resolve()/"Contents"
+meta=plistlib.loads((app/"Info.plist").read_bytes())
+assert meta["CFBundleDeveloperName"]=="User 0101 + Codex"
+assert (meta["CFBundleShortVersionString"],meta["CFBundleVersion"])==("1.0.0","1")
+exe=app/"MacOS"/meta["CFBundleExecutable"]
+assert plistlib.loads(subprocess.check_output([exe,"--pacific-app-info"])).items()<=meta.items()
+with tempfile.TemporaryDirectory() as home:
+    cmd=[app/"Helpers/package-review"]
+    env=dict(os.environ,HOME=home)
+    raw=json.loads(subprocess.check_output(cmd+["--show"],env=env))
+    installed={i["name"] for i in raw["rows"] if i["scope"]=="Installed"}
+    assert installed==set(subprocess.check_output(["/usr/bin/pacman","-Qq"],text=True).splitlines())
+    config={i["name"] for i in raw["rows"] if i["scope"]=="Config"}
+    assert {"/etc/pacman.conf","/usr/bin/pacman","/etc/makepkg.conf"}<=config
+    assert not raw["full"] and not raw["feeds"]["arch"] and not raw["feeds"]["kev"]
+    assert subprocess.run(cmd+["--preflight",str(raw["at"])],env=env,stderr=subprocess.PIPE).returncode!=0
+    assert subprocess.run(cmd+["--install"],env=env,stderr=subprocess.PIPE).returncode!=0
+    print("Metadata, installed packages, config inventory and refusal without a review passed")

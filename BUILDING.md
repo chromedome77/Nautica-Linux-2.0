@@ -8,6 +8,8 @@ Pawprint, Letterpress Lane, Tidefetch, Open Native and Pacific Film use PacificK
 
 ## Swift apps
 
+- [Package Monitor](package-monitor/) uses Swift, Rust, SQLite and C++ with libalpm and libxml2. Its build script uses locked offline dependencies.
+
 - [Plist Explorer, Roller and Pacific Installer](desktop-apps/) use [PacificApp](sdk/PacificApp/) and C++ helpers. Check individual developer packages in the project notes.
 - [Archive, Legacy App Removal, Passwords and Keys Swift and Claude Swift](utilities/) share a builder. From the root, run `python3 -IB utilities/build.py Archive` for a single target. The others are `Review`, `Passwords` and `Claude`. Keep local inventory reports out of the source tree.
 - For [ChatGPT Swift](chatgpt-swift/), install the WebKitGTK 4.1 development headers and libraries. In the app directory, run `bash Engine/build.sh` followed by `python3 -IB build.py Engine/.build/libpacificweb.so .build`. Start with a new output directory.

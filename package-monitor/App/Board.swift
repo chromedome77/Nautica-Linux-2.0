@@ -1,0 +1,308 @@
+import Foundation
+import AppKit
+
+extension NSColor{
+    convenience init(_ rgb:Int){
+        self.init(srgbRed:CGFloat(rgb>>16&255)/255,green:CGFloat(rgb>>8&255)/255,blue:CGFloat(rgb&255)/255,alpha:1)
+    }
+}
+@MainActor extension Board {
+    func paint(){
+        guard let c=NSGraphicsContext.current?.cgContext else{return}
+        hits=[]
+        let w=bounds.width,h=bounds.height,dark=NSApp._isDark
+        func color(_ a:Int,_ b:Int)->NSColor{NSColor(dark ? b:a)}
+        let bg=color(0xf0f3f7,0x131a24),paper=color(0xffffff,0x1e2836),ink=color(0x182d45,0xf4f7ff)
+        let muted=color(0x566b80,0xabbcd1),line=color(0xdde4ec,0x364356),blue=color(0x115cbe,0x8cc5ff)
+        let accent=NSColor(0x0967da),white=NSColor(0xffffff),soft=color(0xf1f4f8,0x293648),selectBg=color(0xe3efff,0x233f60)
+        let amber=color(0x99520b,0xffce89),gold=color(0xfff3de,0x473622),red=color(0xb32332,0xffa7b1),rose=color(0xffe9eb,0x482933)
+        let teal=color(0x047369,0x70d7c2),mint=color(0xe1f6f1,0x173f3c)
+        func box(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat)->CGRect{CGRect(x:x,y:y,width:w,height:h)}
+        func text(_ value:String,_ x:CGFloat,_ y:CGFloat,_ size:CGFloat,_ tint:NSColor,_ width:CGFloat,_ bold:Bool=false,_ align:NSTextAlignment = .left){
+            let font=NSFont.systemFont(ofSize:size,weight:bold ? .semibold:.regular)
+            c._text(value.replacingOccurrences(of:"\n",with:" "),font,tint,x:x,baseline:y+font._drop,width:max(1,width),align:align)
+        }
+        func center(_ label:String,_ r:CGRect,_ size:CGFloat,_ tint:NSColor,_ bold:Bool=true){text(label,r.midX,r.midY,size,tint,r.width-6,bold,.center)}
+        func control(_ id:String,_ r:CGRect,_ f:@escaping()->Void){
+            hits.append(Hit(id:id,rect:r,invoke:f))
+            if pressed==id || hover==id{c._fill(r,NSColor(srgbRed:0.33,green:0.59,blue:1,alpha:pressed==id ? 0.24:0.11),radius:8)}
+            if focus==id{
+                c.setStrokeColor(NSColor(0x4294ff).cgColor);c.setLineWidth(2)
+                c.addPath(CGPath(roundedRect:r.insetBy(dx:1,dy:1),cornerWidth:8,cornerHeight:8,transform:nil));c.strokePath()
+            }
+        }
+        func button(_ title:String,_ r:CGRect,_ primary:Bool=false,_ enabled:Bool=true,_ f:@escaping()->Void){
+            c._fill(r,primary ? accent:soft,radius:9)
+            center(title,r,13,primary ? white:enabled ? ink:muted)
+            if enabled{control(title,r,f)}
+        }
+        func panel(_ r:CGRect){c._fill(r,line,radius:14);c._fill(r.insetBy(dx:1,dy:1),paper,radius:13)}
+        func cube(_ x:CGFloat,_ y:CGFloat,_ scale:CGFloat,_ tone:NSColor){
+            func draw(_ points:[(CGFloat,CGFloat)],_ opacity:CGFloat){
+                c.setFillColor(NSColor(srgbRed:tone.redComponent,green:tone.greenComponent,blue:tone.blueComponent,alpha:opacity).cgColor)
+                for (i,pt) in points.enumerated(){let p=CGPoint(x:x+pt.0*scale,y:y+pt.1*scale);if i==0{c.move(to:p)}else{c.addLine(to:p)}}
+                c.closePath();c.fillPath()
+            }
+            draw([(12,0),(23,5.7),(12,11),(1,5.7)],0.62)
+            draw([(0.6,7.4),(11,12.7),(11,24),(0.6,18.2)],0.86)
+            draw([(23.4,7.4),(13,12.7),(13,24),(23.4,18.2)],1)
+        }
+        c._fill(bounds,bg);c._fill(box(0,0,w,74),paper);c._fill(box(0,73,w,1),line)
+        c._fill(box(22,16,42,42),color(0x1559b3,0x214b7c),radius:12)
+        cube(30,23,1.12,white)
+        text("Package Monitor",77,26,21,ink,265,true)
+        control("About",box(18,12,252,47)){Monitor.showAbout()}
+        let weekly=schedule ? "Weekly on Monday":"On demand"
+        let last=report.map{$0.full ? "Checked "+stamp($0.at):"Local preview"} ?? "Reading packages…"
+        text(last+"   ·   "+weekly,78,50,12,muted,w-547)
+        button("Verify Archives",box(w-447,20,135,34),false,!busy && !groups[0].isEmpty){self.verify()}
+        button("Review & Install…",box(w-301,20,149,34),false,!busy && !groups[0].isEmpty){self.install()}
+        let elapsed=Int(Date().timeIntervalSince(scanStart))
+        button(installing ? "Reviewing":busy ? "Checking \(elapsed)s":"Check Now",box(w-141,20,119,34),true,!busy){self.load(true)}
+        let labels=["Pending","Installed","Review","CVEs","Changes","Config"]
+        let tw=min(w-44-search.frame.width-18,665)
+        let widths:[CGFloat]=[0.172,0.199,0.161,0.14,0.169,0.159]
+        var tx:CGFloat=22
+        for (i,name) in labels.enumerated(){
+            let n=groups[i].count,r=box(tx,88,floor(tw*widths[i])-3,32)
+            if i==group {c._fill(r,paper,radius:9)}
+            let title=name+(n>0 ? "  \(n)":"")
+            center(title,r,tw<588 ? 12:13,i==group ? blue:muted)
+            control(name,r){self.switchGroup(i)}
+            tx+=floor(tw*widths[i])
+        }
+        let left=box(20,135,column,h-180),right=box(34+column,135,w-54-column,h-180)
+        panel(left);panel(right)
+        let count=shown.count,cap=capacity
+        offset=max(0,min(offset,count-cap))
+        let top=left.minY+24
+        let sum=shown.reduce(0){$0+$1.bytes}
+        let total=group==0 && sum>0 ? String(format:"%.2f MiB",Double(sum)/1048576):count==1 ? "1 item":"\(count) items"
+        let heading=["Upgrade plan","Installed packages","Needs review","CVE matches","Revision history","Configuration"][group]
+        text(heading,left.minX+17,top,15,ink,column-126,true)
+        text(total,left.maxX-16,top,12,muted,104,false,.right)
+        let first=left.minY+46
+        for i in offset..<min(count,offset+cap){
+            let item=shown[i],r=box(left.minX+8,first+CGFloat(i-offset)*53,column-16,50)
+            if selected==i{c._fill(r,selectBg,radius:9)}
+            let code=item.label,shade=item.level>1 ? red:item.level>0 ? amber:teal
+            let mark=item.level>1 ? rose:item.level>0 ? gold:mint
+            let use=code.isEmpty ? 0.0:68.0
+            c._fill(box(r.minX+11,r.midY-4,8,8),code.isEmpty ? muted:shade,radius:4)
+            let short=item.config ? item.name.components(separatedBy:"/").last ?? item.name:item.name
+            text(short,r.minX+30,r.midY-10,14,selected==i ? blue:ink,r.width-43-use,true)
+            let subtitle=item.config ? item.base:(group>1 ? item.scope+"   ·   ":"")+item.versions
+            text(subtitle,r.minX+30,r.midY+11,12,muted,r.width-42)
+            if !code.isEmpty{let tag=box(r.maxX-68,r.midY-19,60,20);c._fill(tag,mark,radius:6);center(code,tag,11,shade)}
+            control("row-\(i)",r){self.select(i)}
+        }
+        if count==0{
+            text(busy ? "Reading packages…":!search.stringValue.isEmpty ? "No matches":group==0 && report?.plan==false ? "Plan unavailable":"Nothing to show",left.midX,left.midY,14,muted,column-32,false,.center)
+        }
+        if count>cap {
+            let y=left.maxY-22
+            text("\(offset+1)–\(min(count,offset+cap)) of \(count)",left.minX+17,y,12,muted,column-123)
+            button("‹",box(left.maxX-88,y-14,32,27),false,offset>0){self.select(max(0,self.offset-cap))}
+            button("›",box(left.maxX-48,y-14,32,27),false,offset+cap<count){self.select(min(count-1,self.offset+cap))}
+        }
+        let status:String
+        if !problem.isEmpty{status=problem}
+        else if busy{status="Checking the package plan, installed files and advisory sources…"}
+        else if let r=report{
+            let outdated=Date().timeIntervalSince1970-r.at>604800
+            if !r.full{status="Local preview   ·   Run Check Now for file integrity, CVEs and CISA alerts."}
+            else if r.lock || outdated{status=r.lock ? "Pacman was busy. Recheck after the transaction finishes.":"Over a week old. Run Check Now."}
+            else if !r.gaps.isEmpty{status="Incomplete   ·   "+r.gaps.joined(separator:", ")+" unavailable"}
+            else{status="Arch mirror    /    Arch CVEs    /    CISA KEV "+r.feeds.kev+"    /    Arch news    /    Local files"}
+        }else{status="Waiting for a report"}
+        let good=problem.isEmpty && report?.gaps.isEmpty==true && report?.lock==false
+        c._fill(box(25,h-26,8,8),busy ? blue:good ? teal:amber,radius:4)
+        text(status,42,h-22,12,problem.isEmpty || installing ? muted:red,w-190)
+        text("Check coverage  ›",w-24,h-22,12,blue,130,true,.right)
+        control("Coverage",box(w-153,h-38,134,30)){self.coverage()}
+        defer{
+            if let sheet{
+                hits=[]
+                c._fill(bounds,NSColor(srgbRed:0.035,green:0.065,blue:0.12,alpha:0.48))
+                let width:CGFloat=480
+                let font=NSFont.systemFont(ofSize:14)
+                var lines=[String]()
+                for paragraph in sheet.body.components(separatedBy:"\n"){
+                    var line=""
+                    for word in paragraph.split(separator:" "){
+                        let next=line.isEmpty ? String(word):line+" "+word
+                        if font._width(next)>width-54 && !line.isEmpty{lines.append(line);line=String(word)}else{line=next}
+                    }
+                    lines.append(line)
+                }
+                let height=CGFloat(lines.count)*21+129
+                let frame=box((w-width)/2,(h-height)/2,width,height)
+                panel(frame)
+                text(sheet.title,frame.minX+26,frame.minY+32,19,ink,width-52,true)
+                for (i,str) in lines.enumerated(){text(str,frame.minX+26,frame.minY+68+CGFloat(i)*21,14,ink,width-52)}
+                if sheet.proceed != nil{button("Cancel",box(frame.maxX-246,frame.maxY-56,100,34)){self.dismiss()}}
+                button(sheet.button,box(frame.maxX-136,frame.maxY-56,110,34),true){self.dismiss();sheet.proceed?()}
+            }
+        }
+        guard let p=active,let r=report else{
+            let empty=group==4 ? "Version and source changes appear after a later check.":group==3 ? "Check coverage before drawing conclusions.":"Choose another view or change the search."
+            text(!problem.isEmpty ? "Unable to load report":busy ? "Preparing report…":"No item selected",right.midX,right.midY-14,19,ink,right.width-30,true,.center)
+            text(empty,right.midX,right.midY+16,13,muted,right.width-30,false,.center)
+            return
+        }
+        let x=right.minX+21,rw=right.width-42
+        c._fill(box(x,155,49,49),selectBg,radius:13);cube(x+10,164,1.22,blue)
+        let title=p.config ? p.name.components(separatedBy:"/").last ?? p.name:p.name
+        text(title,x+63,166,21,ink,rw-66,true)
+        text(p.config ? p.base:p.scope+"    ·    "+p.versions,x+64,192,13,muted,rw-65)
+        let titles=p.config ? ["Overview","Policy","File details","History"]:["Overview","Security","Source & build","History"]
+        let sw=rw/4
+        c._fill(box(x,253,rw,1),line)
+        for i in 0..<4{
+            let tab=box(x+sw*CGFloat(i),216,sw,36)
+            center(titles[i],tab,rw<417 ? 11:13,i==section ? blue:muted)
+            if i==section{c._fill(box(tab.minX+4,251,sw-8,3),blue,radius:1.5)}
+            control("tab\(i)",tab){self.section=i;self.scroll=0}
+        }
+        let view=box(x-5,260,rw+10,right.maxY-271)
+        c.saveGState();c.addPath(CGPath(rect:view));c.clip()
+        var y:CGFloat=278-scroll
+        func wrap(_ value:String,_ size:CGFloat,_ tint:NSColor,_ bold:Bool=false,_ inset:CGFloat=0){
+            let f=NSFont.systemFont(ofSize:size,weight:bold ? .semibold:.regular)
+            var str=""
+            func flush(){text(str,x+inset,y,size,tint,rw-inset*2,bold);y+=size+6;str=""}
+            for word in value.split(separator:" "){
+                let next=str.isEmpty ? String(word):str+" "+word
+                if f._width(next)>rw-inset*2 && !str.isEmpty{flush()}
+                if f._width(String(word))>rw-inset*2{
+                    for ch in word{if f._width(str+String(ch))>rw-inset*2{flush()};str.append(ch)}
+                }else{str=str.isEmpty ? String(word):str+" "+word}
+            }
+            if !str.isEmpty{flush()}
+        }
+        func sub(_ name:String){text(name.uppercased(),x,y,11,muted,rw,true);y+=23}
+        func field(_ name:String,_ value:String,_ tone:NSColor?=nil){
+            guard !value.isEmpty else{return}
+            let label=min(142,rw*0.34)
+            text(name,x,y,13,muted,label-7);text(value,x+label,y,13,tone ?? ink,rw-label,true);y+=29
+        }
+        func link(_ label:String,_ target:String){
+            let r=box(x-3,y-13,rw+6,28)
+            text(label+"   ↗",x,y,13,blue,rw,true)
+            if view.contains(r){control(label+"\(Int(y))",r){self.open(target)}}
+            y+=32
+        }
+        func advice(){
+            let tint=p.level>1 ? red:p.level>0 ? amber:blue
+            let fill=p.level>1 ? rose:p.level>0 ? gold:selectBg
+            let r=box(x,y-9,rw,35)
+            c._fill(r,fill,radius:8)
+            let reason=p.level>1 ? "Priority review":p.level>0 ? "Review recommended":!p.alerts.isEmpty ? "Advisory information available":"No warning from completed checks"
+            text(reason,x+12,y+8,14,tint,rw-24,true);y+=45
+            for item in p.reasons{wrap(item,14,ink);y+=5}
+            if p.reasons.isEmpty{wrap("Missing evidence can still leave risks undetected.",13,muted)}
+            y+=10
+        }
+        let kev=p.alerts.filter{$0.kev}.count
+        switch section{
+        case 0:
+            advice()
+            sub(p.config ? "Role":"Why it matters")
+            wrap(p.desc.isEmpty ? "No package description available.":p.desc,15,ink,true)
+            if !p.config {
+                if !p.impact.isEmpty {wrap(p.impact,14,ink);y+=3}
+                let examples=p.users.prefix(5).joined(separator:", ")
+                let suffix=p.users.count>5 ? " and \(p.users.count-5) more":""
+                let usage=p.users.isEmpty ? "No direct dependents found by name. Apps can still use it at runtime.":(p.added ? "Requested by ":"Direct dependents include ")+examples+suffix+"."
+                if !p.added{wrap(usage,13,muted)}
+            }
+            y+=15
+            if p.config{field("Type",p.base);field("Checks",p.files);wrap(p.signature,13,ink);wrap(p.name,13,muted)}
+            else{
+                field("Repository",p.repo)
+                field("CVEs / CISA","\(p.alerts.count) related  ·  \(kev) KEV"+(r.feeds.arch && !r.feeds.kev.isEmpty ? "":"  ·  incomplete"))
+                field("Build",p.readiness(r.tools))
+                field(p.pending ? "Archive":"Files",p.pending ? p.archive:p.files)
+                if !p.change.isEmpty{field("Revision",p.change)}
+            }
+        case 1:
+            if p.config{
+                advice();wrap(p.signature,14,ink,true);wrap(p.files,14,muted)
+                for u in p.users{wrap(u,13,ink)}
+                if p.users.isEmpty{wrap("Only content fingerprints and findings are stored. Configuration commands are never run.",13,muted)}
+            }else{
+                sub("Integrity");wrap(p.signature,14,ink,true);wrap(p.pending ? p.archive:p.files,13,muted)
+                if let verified=p.verifiedAt{wrap("Verified this digest on "+stamp(verified)+".",13,teal)}
+                y+=14
+                sub("Vulnerabilities and CISA KEV")
+                if !r.feeds.arch || r.feeds.kev.isEmpty {wrap("Coverage incomplete. See Check coverage.",14,amber,true)}
+                if p.alerts.isEmpty {wrap("No matches in the loaded sources. The tracker may omit recent issues.",14,ink)}
+                for a in p.alerts{
+                    link(a.id+(a.kev ? "   ·   CISA KEV":"")+(a.possible ? "   ·   Possible match":""),"https://www.cve.org/CVERecord?id="+a.id)
+                    wrap(a.title,13,a.fixed ? teal:amber);y+=12
+                }
+                for n in p.news{wrap(n,14,ink)}
+                y+=9
+                if kev>0{link("CISA catalog","https://www.cisa.gov/known-exploited-vulnerabilities-catalog")}
+                link("Arch Security Tracker","https://security.archlinux.org/package/"+p.name)
+                link("Arch Linux news","https://archlinux.org/news/")
+            }
+        case 2:
+            if p.config{wrap(p.name,14,ink,true);wrap(p.files,13,muted);y+=12}
+            else{
+                sub("Building from source");wrap(p.readiness(r.tools),15,ink,true)
+                if p.build && p.buildChecked && !p.missing.isEmpty{wrap("Missing build, test or runtime dependencies",13,muted);wrap(p.missing.joined(separator:", "),13,ink)}
+                if p.build{wrap("Check the recipe and source signatures before building. A successful build has not been tested.",13,muted)}
+                if ["core","extra","multilib"].contains(p.repo){y+=8;link("View "+p.base+" packaging","https://gitlab.archlinux.org/archlinux/packaging/packages/"+p.base)}
+                y+=8;field("Packager",p.packager);field("Repository",p.repo)
+            }
+            if !p.source.isEmpty{wrap("First configured mirror",13,muted);wrap(p.source,14,ink,true);wrap("Pacman can fall back to another server.",12,muted);y+=14}
+            if !p.digest.isEmpty{sub(p.config ? "File SHA-256":"Repository SHA-256");wrap(String(p.digest.prefix(32)),13,ink);wrap(String(p.digest.dropFirst(32)),13,ink)}
+        default:
+            sub("Current observation");if !p.digest.isEmpty{wrap("SHA-256  "+String(p.digest.prefix(24))+"…",12,muted)}
+            wrap(p.version+"   ·   "+p.repo,15,ink,true);wrap(p.source,13,muted);y+=18
+            sub("Earlier revisions")
+            if p.history.isEmpty{wrap("First observation. Later version, origin or file changes will appear here.",14,muted)}
+            for v in p.history{wrap(stamp(v.at)+"   ·   "+v.version+"   ·   "+v.repo,14,ink,true);wrap(v.source,13,muted);if let d=v.digest,!d.isEmpty{wrap("SHA-256  "+String(d.prefix(24))+"…",12,muted)};y+=9}
+        }
+        c.restoreGState()
+        maxScroll=max(0,y+scroll-view.maxY+5)
+        if maxScroll>0 {
+            let track=view.height,thumb=max(22,track*track/(track+maxScroll))
+            c._fill(box(right.maxX-10,view.minY+(track-thumb)*scroll/maxScroll,4,thumb),line,radius:2)
+            if scroll>maxScroll{scroll=maxScroll;needsDisplay=true}
+        }
+    }
+}
+extension Package{
+    func readiness(_ tools:Bool)->String{
+        if !build{return "Exact recipe unconfirmed"}
+        if !tools{return "Missing build tools"}
+        if !buildChecked{return "Dependencies unchecked"}
+        return missing.isEmpty ? "Listed dependencies present":"\(missing.count) dependencies missing"
+    }
+}
+extension Package{
+    var impact:String{
+        switch base {
+        case "resvg":return "Converts SVG artwork to pixels. Rendering bugs can affect programs that open unfamiliar graphics."
+        case "fcft","fontconfig","lib32-fontconfig":return "Controls how apps find or render fonts. A regression can make text disappear or change its layout."
+        case "gstreamer":return "Apps use this media framework to decode audio and video, including media from the web."
+        case "ngtcp2","lib32-ngtcp2","s2n-tls","openssl","gnutls":return "Handles encrypted network traffic. Bugs can affect connections in every program that links to it."
+        case "seatd":return "Controls access to displays and input devices. A failed update can interfere with desktop login."
+        case "libnvme","nvme-cli":return "Storage tools use this library to communicate with NVMe drives."
+        case "archlinux-appstream-data":return "Provides software catalog descriptions and icons used when browsing apps."
+        case "fzf":return "Shell shortcuts use it to search history and files. Its selections can become command arguments."
+        case "inotify-tools":return "Scripts rely on it to detect file changes and trigger follow-up work."
+        case "libimobiledevice-glue":return "Utilities share this code when communicating with connected phones and tablets."
+        case "librist":return "Video tools use it to recover lost packets while receiving streams."
+        case "python-numpy":return "A shared numerical library. Changes can affect performance and compatibility across scientific applications."
+        case "python-filelock":return "Prevents separate processes from writing the same resource at the same time."
+        case "python-jaraco.collections","python-jaraco.functools":return "Shared Python utilities used by packaging tools. Incompatible changes can stop dependent programs from starting."
+        case "pacman","archlinux-keyring","gnupg":return "Part of the package trust chain. Check unexpected changes before accepting other updates."
+        case "linux","linux-lts","systemd","glibc":return "Core system software. A regression can affect startup or many running programs."
+        case "sudo","polkit","openssh":return "Controls access or privileges. Review security notices before accepting an unexpected change."
+        default:return users.count>=10 ? "Widely shared on this computer. Changes may affect \(users.count) direct dependents.":""
+        }
+    }
+}

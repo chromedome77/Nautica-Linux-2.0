@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+out=$(realpath -m "$1")
+cd "$(dirname "$0")"
+mkdir -p "$out"
+export CARGO_TARGET_DIR="$out/target"
+./check test
+./check build --release
+app=$(../sdk/PacificApp/bundle App --out "$out")
+mkdir -p "$app/Contents/Helpers" "$app/Contents/Resources"
+cp "$out/target/release/package-review" "$app/Contents/Helpers/"
+rsvg-convert Icon.svg -o "$app/Contents/Resources/Monitor.png"
+python3 -IB - "$app/Contents/Info.plist" <<'PY'
+import plistlib,sys
+from pathlib import Path
+p=Path(sys.argv[1])
+data=plistlib.loads(p.read_bytes())
+data["CFBundleIconFile"]="Monitor.png"
+data["CFBundleDisplayName"]=data["CFBundleName"]
+p.write_bytes(plistlib.dumps(data))
+PY
+cmp Info.plist "$app/Contents/Info.plist"
+pacific build "$app" --json
