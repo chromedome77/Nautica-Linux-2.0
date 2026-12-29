@@ -8,6 +8,10 @@ links = re.compile(r'\]\(([^)]+)\)|<img [^>]*src="([^"]+)"')
 index = (root/'README.md').read_text()
 apps = [unquote(p) for p in re.findall(r'^\| \[.+?\]\(([^)]+)\)', index, re.M)]
 assert len(apps) == len(set(apps)) and f'{len(apps)} standalone' in index
+catalog = (root/'Apps/README.md').read_text()
+entries = [unquote(path) for path in re.findall(r'\[[^\[\]]+\]\(\.\./([^)]+/)\)', catalog)]
+assert '## Apps\n' in index and '](Apps/)' in index
+assert sorted(entries) == sorted(apps), set(entries) ^ set(apps)
 for app in apps:
     assert (root/app).is_dir(), app
     assert any(f.suffix in {'.swift','.py'} for f in (root/app).rglob('*')), app
