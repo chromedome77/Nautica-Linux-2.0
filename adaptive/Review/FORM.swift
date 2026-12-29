@@ -1,0 +1,3 @@
+let form = #"""
+{"type":"object","additionalProperties":false,"required":["verdict","findings","next_step"],"properties":{"verdict":{"type":"string"},"next_step":{"type":"string"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["file","line","what","keeps","certainty","explains_the_growth","diff"],"properties":{"file":{"type":"string"},"line":{"type":"integer"},"what":{"type":"string"},"keeps":{"type":"string"},"certainty":{"type":"string","enum":["proven by the source","likely","only possible"]},"explains_the_growth":{"type":"boolean"},"diff":{"type":"string"}}}}}}
+"""#

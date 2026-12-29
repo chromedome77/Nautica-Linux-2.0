@@ -1,0 +1,9 @@
+[Unit]
+Description=Mara • Respond to the local app controls
+
+[Path]
+PathExists=%h/.local/state/pacific-native/app-homes/4e11aff6bfa19dbfd50afca9b8c15c726b6d318609940ebabc08c197dd3b97c4/.mara/request.json
+Unit=mara-watch.service
+
+[Install]
+WantedBy=default.target

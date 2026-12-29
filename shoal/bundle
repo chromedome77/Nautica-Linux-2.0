@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+out=$(realpath "$1")
+app="$out/Shoal.app"
+../sdk/PacificApp/bundle App --out "$out"
+mkdir -p "$app/Contents/Helpers"
+cp "$out"/{shoal,shoal-store} "$app/Contents/Helpers/"
+cp "$out/Fish-LICENSE" "$app/Contents/Resources/"
+rsvg-convert App/Icon.svg -o "$app/Contents/Resources/AppIcon.png"
+pacific build "$app" --json

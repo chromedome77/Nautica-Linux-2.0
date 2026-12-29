@@ -1,0 +1,173 @@
+--- a/draw.cc
++++ b/draw.cc
+@@ -1,4 +1,4 @@
+-// Chromium's pictures, from its graphics memory straight onto a part of the window. Nothing goes through main memory.
++// Retain Chromium's accelerated or software frames in a texture on the window's Wayland subsurface.
+ #include "draw.h"
+ #include <gdk/gdkwayland.h>
+ #include <cmath>
+@@ -175,22 +175,8 @@
+ 	return {x, y, MAX(a.x + a.width, b.x + b.width) - x, MAX(a.y + a.height, b.y + b.height) - y};
+ }
+ 
+-bool Layer::keep(const CefAcceleratedPaintInfo &i, const CefRenderHandler::RectList &dirty) {
+-	if (!use())
+-		return false;
+-	EGLImageKHR now = take(i);
+-	if (!now) {
+-		static bool said;
+-		if (!said)
+-			g_printerr("PacificWeb: the page's picture can't be taken over (%x)\n", eglGetError());
+-		said = true;
+-		changed = {};
+-		return false;
+-	}
+-	// CEF may reuse its DMA-BUF as soon as OnAcceleratedPaint returns. Only our own
+-	// texture may be used later for a tab switch, a preview or a scroll bar fade.
+-	int w = i.extra.coded_size.width, h = i.extra.coded_size.height;
+-	bool resize = !texture || w != image_width || h != image_height;
++bool Layer::prepare(int w, int h, bool software, const CefRenderHandler::RectList &dirty) {
++	bool resize = !texture || w != image_width || h != image_height || bgra != software;
+ 	if (!texture)
+ 		glGenTextures(1, &texture), glGenFramebuffers(1, &frame);
+ 	glBindFramebuffer(GL_FRAMEBUFFER, frame);
+@@ -199,11 +185,14 @@
+ 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+ 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+ 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++		bgra = software;
++		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, bgra ? GL_BLUE : GL_RED);
++		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, bgra ? GL_RED : GL_BLUE);
++		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ONE);
+ 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+ 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+ 		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+ 			glBindFramebuffer(GL_FRAMEBUFFER, 0);
+-			drop_image(egl, now);
+ 			forget();
+ 			return false;
+ 		}
+@@ -215,7 +204,47 @@
+ 			area = enclosing(area, rect);
+ 	CefRect full(0, 0, w, h);
+ 	changed = area.IsEmpty() || area.x < 0 || area.y < 0 || area.width > w - area.x || area.height > h - area.y ? full : area;
++	return true;
++}
++
++bool Layer::keep(const void *pixels, int w, int h, const CefRenderHandler::RectList &dirty) {
++	if (!pixels || w < 1 || h < 1)
++		return false;
++	// A software EGL driver can allocate the first buffer as soon as the surface is bound.
++	if (native && !shown_width)
++		wl_egl_window_resize(native, w, h, 0, 0);
++	if (!use() || !prepare(w, h, true, dirty))
++		return false;
++	// CEF lends a full BGRA image until OnPaint returns. Upload the damaged rows in place.
++	glBindFramebuffer(GL_FRAMEBUFFER, 0);
++	glBindTexture(GL_TEXTURE_2D, texture);
++	glPixelStorei(GL_UNPACK_ROW_LENGTH, w);
++	auto first = static_cast<const uint8_t *>(pixels) + 4 * (size_t(changed.y) * w + changed.x);
++	glTexSubImage2D(GL_TEXTURE_2D, 0, changed.x, changed.y, changed.width, changed.height, GL_RGBA, GL_UNSIGNED_BYTE, first);
++	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
++	return true;
++}
+ 
++bool Layer::keep(const CefAcceleratedPaintInfo &i, const CefRenderHandler::RectList &dirty) {
++	if (!use())
++		return false;
++	EGLImageKHR now = take(i);
++	if (!now) {
++		static bool said;
++		if (!said)
++			g_printerr("PacificWeb: the page's picture can't be taken over (%x)\n", eglGetError());
++		said = true;
++		changed = {};
++		return false;
++	}
++	// CEF may reuse its DMA-BUF as soon as OnAcceleratedPaint returns. Only our own
++	// texture may be used later for a tab switch, a preview or a scroll bar fade.
++	int w = i.extra.coded_size.width, h = i.extra.coded_size.height;
++	if (!prepare(w, h, false, dirty)) {
++		drop_image(egl, now);
++		return false;
++	}
++	CefRect full(0, 0, w, h);
+ 	GLuint source;
+ 	glGenTextures(1, &source);
+ 	glBindTexture(GL_TEXTURE_EXTERNAL_OES, source);
+@@ -324,7 +353,8 @@
+ std::vector<uint8_t> Layer::read(int width, int height, bool edge) {
+ 	if (!texture || width < 1 || height < 1 || !use())
+ 		return {};
+-	if (width == image_width && height == image_height && !edge) {
++	// Direct framebuffer reads bypass texture swizzling. Sample software pictures even at full size.
++	if (!bgra && width == image_width && height == image_height && !edge) {
+ 		glBindFramebuffer(GL_FRAMEBUFFER, frame);
+ 	} else {
+ 		glBindFramebuffer(GL_FRAMEBUFFER, small_frame);
+--- a/draw.h
++++ b/draw.h
+@@ -21,7 +21,7 @@
+ 	wl_egl_window *native = nullptr;
+ 	EGLSurface target = EGL_NO_SURFACE;
+ 	int shown_width = 0, shown_height = 0;
+-	bool shown = false, had_bars = false;
++	bool shown = false, had_bars = false, bgra = false;
+ 	CefRect history[3]; // previous swaps, for EGL buffer age
+ 	// The last picture stays, to be shown again at once when the place changes or the page comes back.
+ 	GLuint texture = 0, frame = 0;
+@@ -30,6 +30,8 @@
+ 	void make(GdkWindow *parent, int scale);
+ 	void place(int x, int y);
+ 	bool use();
++	bool prepare(int w, int h, bool software, const CefRenderHandler::RectList &);
++	bool keep(const void *pixels, int w, int h, const CefRenderHandler::RectList &);
+ 	bool keep(const CefAcceleratedPaintInfo &, const CefRenderHandler::RectList &);
+ 	bool show(int width, int height, const double radius[2] /* lower left and right corner */, const Bar *bars = nullptr, int count = 0, bool new_frame = false); // in real pixels
+ 	void hide();
+--- a/page.cc
++++ b/page.cc
+@@ -268,21 +268,24 @@
+ 	i.rect = i.available_rect = screen.width > 0 ? screen : CefRect(0, 0, width, height);
+ 	return true;
+ }
+-void Page::OnPaint(CefRefPtr<CefBrowser>, PaintElementType, const RectList &, const void *, int, int) {
+-	static bool said;
+-	if (!said)
+-		g_printerr("PacificWeb: the graphics card doesn't give its pictures. Pages can't be shown.\n");
+-	said = true;
++void Page::OnPaint(CefRefPtr<CefBrowser>, PaintElementType type, const RectList &dirty, const void *pixels, int w, int h) {
++	if (type == PET_POPUP && (!popup_open || !popup.surface))
++		return;
++	if ((type == PET_POPUP ? popup : view).keep(pixels, w, h, dirty))
++		painted(type);
+ }
+ void Page::OnAcceleratedPaint(CefRefPtr<CefBrowser>, PaintElementType type, const RectList &dirty, const CefAcceleratedPaintInfo &i) {
++	if (type == PET_POPUP && (!popup_open || !popup.surface))
++		return;
++	if ((type == PET_POPUP ? popup : view).keep(i, dirty))
++		painted(type);
++}
++void Page::painted(PaintElementType type) {
+ 	if (type == PET_POPUP) {
+ 		const double around[2] = {5 * scale, 5 * scale};
+-		if (popup_open && popup.surface && popup.keep(i, dirty))
+-			popup.show(popup.image_width, popup.image_height, around);
++		popup.show(popup.image_width, popup.image_height, around);
+ 		return;
+ 	}
+-	if (!view.keep(i, dirty))
+-		return;
+ 	pictures++;
+ 	measure();
+ 	redraw(true);
+--- a/page.h
++++ b/page.h
+@@ -161,6 +161,7 @@
+ 	bool GetScreenInfo(CefRefPtr<CefBrowser>, CefScreenInfo &) override;
+ 	void OnPopupShow(CefRefPtr<CefBrowser>, bool) override;
+ 	void OnPopupSize(CefRefPtr<CefBrowser>, const CefRect &) override;
++	void painted(PaintElementType);
+ 	void OnPaint(CefRefPtr<CefBrowser>, PaintElementType, const RectList &, const void *, int, int) override;
+ 	void OnAcceleratedPaint(CefRefPtr<CefBrowser>, PaintElementType, const RectList &, const CefAcceleratedPaintInfo &) override;
+ 	bool StartDragging(CefRefPtr<CefBrowser>, CefRefPtr<CefDragData>, DragOperationsMask, int x, int y) override;

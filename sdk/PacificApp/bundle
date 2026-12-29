@@ -1,0 +1,44 @@
+#!/usr/bin/python3 -IB
+"""Build a trusted PacificApp project and run its metadata query before publishing the local bundle."""
+import argparse
+from pathlib import Path
+import plistlib
+import re
+import subprocess
+import sys
+import tempfile
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("project", type=Path)
+parser.add_argument("--out", type=Path, required=True)
+args = parser.parse_args()
+args.out.mkdir(parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory(dir=args.out) as staging:
+    # Use the converter in this checkout when developing against a newer SDK.
+    launcher = Path(__file__).resolve().parents[2]/"run.py"
+    cli = [sys.executable, "-IB", launcher, "pacific"] if launcher.is_file() else ["pacific"]
+    subprocess.run([*cli, "convert", args.project.resolve(), "--out", staging],
+                   check=True, stdout=sys.stderr)
+    app, = Path(staging).glob("*.app")
+    plist = app/"Contents/Info.plist"
+    original = plistlib.loads(plist.read_bytes())
+    executable = original["CFBundleExecutable"]
+    if not executable or Path(executable).name != executable:
+        raise SystemExit("Invalid executable name")
+    program = app/"Contents/MacOS"/executable
+    metadata = plistlib.loads(subprocess.check_output([program, "--pacific-app-info"], timeout=10))
+    fields = {"CFBundleName", "CFBundleIdentifier", "CFBundleDeveloperName", "CFBundleShortVersionString", "CFBundleVersion"}
+    if (not isinstance(metadata, dict) or set(metadata) != fields
+            or not all(isinstance(v, str) and v.strip() for v in metadata.values())
+            or not re.fullmatch(r"[1-9][0-9]*", metadata["CFBundleVersion"])
+            or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", metadata["CFBundleShortVersionString"])):
+        raise SystemExit("Expected PacificApp identity, developer, release and build")
+    original.pop("PKConvertedFrom", None)
+    plist.write_bytes(plistlib.dumps({**original, **metadata}))
+    if not metadata.items() <= plistlib.loads(plist.read_bytes()).items():
+        raise SystemExit("Bundle metadata did not round-trip")
+    destination = args.out/app.name
+    if destination.exists() or destination.is_symlink():
+        raise SystemExit(f"Already exists: {destination}")
+    app.rename(destination)
+    print(destination)

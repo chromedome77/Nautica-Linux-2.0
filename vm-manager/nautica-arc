@@ -1,0 +1,262 @@
+#!/usr/bin/python3 -I
+"""Stage the workstation's idle A380 for VFIO, or restore its unbound state."""
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+from pathlib import Path
+import pwd
+import resource
+import stat
+import struct
+import subprocess
+import sys
+import time
+
+PAIR = {"0000:83:00.0": ("0x56a5", "0x030000"), "0000:84:00.0": ("0x4f92", "0x040300")}
+VFIO = "vfio-pci"
+STATE = Path("/run/nautica-arc")
+BUS = Path("/sys/bus/pci")
+GROUPS = Path("/sys/kernel/iommu_groups")
+NODES = Path("/dev/vfio")
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def read(path):
+    return path.read_text().strip()
+
+
+def driver(device):
+    p = device / "driver"
+    return p.resolve(strict=True).name if p.is_symlink() else ""
+
+
+def override(device):
+    s = read(device / "driver_override")
+    return "" if s == "(null)" else s
+
+
+def run(*args):
+    subprocess.run(args, check=True, timeout=12, env={"PATH": "/usr/bin", "LC_ALL": "C"})
+
+
+def inventory():
+    pci = BUS / "devices"
+    cards = {p.name: (read(p / "vendor"), read(p / "device")) for p in pci.iterdir()}
+    hosts = [pci / k for k, v in cards.items() if v == ("0x10de", "0x2c02")]
+    require(len(hosts) == 1 and read(hosts[0] / "boot_vga") == "1" and driver(hosts[0]) == "nvidia",
+            "Cannot verify that NVIDIA owns the RTX boot display.")
+    require(read(pci / next(iter(PAIR)) / "boot_vga") == "0", "The Arc is a boot display.")
+    groups = {}
+    for bdf, (did, kind) in PAIR.items():
+        dev = pci / bdf
+        require([k for k, v in cards.items() if v == ("0x8086", did)] == [bdf] and
+                read(dev / "class") == kind and read(dev / "subsystem_vendor") == "0x1849" and
+                read(dev / "subsystem_device") == "0x6004", f"Board or PCI layout changed at {bdf}.")
+        require(read(dev / "reset_method").split()[:1] == ["flr"], f"{bdf} lacks function reset.")
+        group = (dev / "iommu_group").resolve(strict=True)
+        require(group.parent == GROUPS and group.name.isdecimal() and
+                [p.name for p in (group / "devices").iterdir()] == [bdf], f"{bdf} needs a dedicated IOMMU group.")
+        groups[bdf] = group.name
+    require(len({(pci / k).resolve().parent.parent for k in PAIR}) == 1, "PCI switch mismatch.")
+    return groups
+
+
+def safe_vfio():
+    for flag in ("vfio/parameters/enable_unsafe_noiommu_mode", "vfio_iommu_type1/parameters/allow_unsafe_interrupts"):
+        path = Path("/sys/module") / flag
+        if path.exists():
+            require(read(path) in ("0", "N"), "Unsafe VFIO options are enabled.")
+
+
+def change(path, value):
+    data = (value + "\n").encode()
+    with path.open("wb", buffering=0) as file:
+        require(file.write(data) == len(data), f"Short write to {path}.")
+
+
+@contextlib.contextmanager
+def reserve(group):
+    # Linux 7.3 vfio/group.c makes group opens exclusive against both group and cdev users.
+    path = NODES / group
+    for attempt in range(41):
+        try:
+            fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
+            break
+        except FileNotFoundError:
+            if attempt == 40:
+                raise
+            time.sleep(.05)
+        except OSError as error:
+            raise RuntimeError(f"Cannot reserve group {group}. Shut down its VM first. {error}") from error
+    try:
+        require(stat.S_ISCHR(os.fstat(fd).st_mode), "Expected a VFIO character device.")
+        # VFIO_GROUP_GET_STATUS on x86-64, viable and no existing container.
+        status = fcntl.ioctl(fd, (ord(";") << 8) | 103, struct.pack("II", 8, 0))
+        require(struct.unpack("II", status)[1] & 3 == 1, f"VFIO group {group} is unavailable.")
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def access_for(fd, uid):
+    # A newly created node disappears with this group's only VFIO binding.
+    path = f"/proc/self/fd/{fd}"
+    subprocess.run(["/usr/bin/setfacl", "-m", f"u:{uid}:rw", path], pass_fds=(fd,),
+                   env={"PATH": "/usr/bin", "LC_ALL": "C"}, timeout=5, check=True)
+    require(f"user:{uid}:rw-" in subprocess.check_output(
+        ["/usr/bin/getfacl", "-cpn", path], pass_fds=(fd,), text=True, timeout=5,
+        env={"PATH": "/usr/bin", "LC_ALL": "C"}).splitlines(), "Group access was not granted.")
+
+
+def idle():
+    for k in PAIR:
+        d = BUS / "devices" / k
+        require(not driver(d) and not override(d), f"{k} already has a driver or override. Leaving it alone.")
+
+
+def restore(groups, record):
+    require(inventory() == groups, "Topology changed. Kept recovery record.")
+    with contextlib.ExitStack() as stack:
+        bound = []
+        for k, group in groups.items():
+            d = BUS / "devices" / k
+            binding, mark = driver(d), override(d)
+            require((binding, mark) in (("", ""), ("", VFIO), (VFIO, VFIO)),
+                    f"Unexpected driver or override on {k}. Kept recovery record.")
+            if binding:
+                stack.enter_context(reserve(group))
+                bound.append(k)
+        for k in reversed(bound):
+            require(driver(BUS / "devices" / k) == VFIO, "Binding changed.")
+            change(BUS / "drivers" / VFIO / "unbind", k)
+        for k in PAIR:
+            d = BUS / "devices" / k
+            require(not driver(d), f"{k} did not detach.")
+            if override(d) == VFIO:
+                change(d / "driver_override", "")
+        idle()
+        record.unlink()
+
+
+def transition(action, uid):
+    groups = inventory()
+    record = STATE / "pair.json"
+    def remember(phase):
+        tmp = record.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"uid": uid, "groups": groups, "phase": phase}))
+        tmp.replace(record)
+
+    if record.exists():
+        saved = json.loads(read(record))
+        phase = saved.pop("phase")
+        require(saved == {"uid": uid, "groups": groups}, "Owner or IOMMU groups changed. No devices touched.")
+        if action == "attach":
+            require(phase == "ready" and all(driver(BUS / "devices" / k) == override(BUS / "devices" / k) == VFIO for k in PAIR),
+                    "Interrupted operation. Run detach to restore first.")
+            safe_vfio()
+            print("Already attached by this helper. Check status before starting a VM.")
+            return
+        restore(groups, record)
+    elif action == "detach":
+        idle()
+        print("Already unbound.")
+        return
+    else:
+        idle()
+        safe_vfio()
+        run("/usr/bin/modprobe", "vfio-pci")
+        run("/usr/bin/modprobe", "vfio_iommu_type1")
+        safe_vfio()
+        require(inventory() == groups, "Topology changed.")
+        idle()
+        require((NODES / "vfio").is_char_device(), "VFIO control device is missing.")
+        remember("binding")
+        try:
+            with contextlib.ExitStack() as stack:
+                for k in PAIR:
+                    dev = BUS / "devices" / k
+                    require(not driver(dev) and not override(dev), "Device acquired by another driver.")
+                    change(dev / "driver_override", VFIO)
+                handles = []
+                for k, group in groups.items():
+                    dev = BUS / "devices" / k
+                    require(not driver(dev) and override(dev) == VFIO, "Unexpected PCI driver.")
+                    change(BUS / "drivers" / VFIO / "bind", k)
+                    require(driver(dev) == VFIO, f"{k} did not bind.")
+                    handles.append(stack.enter_context(reserve(group)))
+                run("/usr/bin/udevadm", "settle", "--timeout=5")
+                require(inventory() == groups, "Topology changed.")
+                for fd in handles:
+                    access_for(fd, uid)
+                remember("ready")
+        except BaseException:
+            restore(groups, record)
+            raise
+        print("A380 graphics and audio assigned to VFIO. Enable Auto Arc before starting the VM.")
+        return
+    print("Both functions are unbound again. No boot settings changed.")
+
+
+def lock_budget():
+    # This libvirt Q35 profile asks for guest RAM plus 1 GiB even with two VFIO groups.
+    role = "Current process"
+    hard = resource.getrlimit(resource.RLIMIT_MEMLOCK)[1]
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime and os.geteuid() != 0:
+        pidfile = Path(runtime) / "nautica-vm/libvirt/virtqemud.pid"
+        try:
+            if pidfile.is_file() and not pidfile.is_symlink() and pidfile.stat().st_uid == os.geteuid():
+                pid = int(read(pidfile))
+                proc = Path("/proc") / str(pid)
+                if pid > 1 and proc.stat().st_uid == os.geteuid() and read(proc / "comm") == "virtqemud":
+                    hard = resource.prlimit(pid, resource.RLIMIT_MEMLOCK)[1]
+                    role = "VM Manager session"
+        except (OSError, ValueError, OverflowError):
+            pass
+    amount = "unlimited" if hard == resource.RLIM_INFINITY else f"{hard // (1 << 20)} MiB"
+    print(f"{role} locked-memory hard limit: {amount}.")
+    if hard != resource.RLIM_INFINITY and hard < (5 << 30):
+        print("Below the tested 5120 MiB requirement for a 4 GiB libvirt VFIO guest.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["status", "attach", "detach"], nargs="?", default="status")
+    args = parser.parse_args()
+    if args.action == "status":
+        lock_budget()
+        groups = inventory()
+        safe_vfio()
+        for k, group in groups.items():
+            dev = BUS / "devices" / k
+            print(k, "group", group, driver(dev) or "unbound", "override", override(dev) or "none")
+        if all(driver(BUS / "devices" / k) == VFIO for k in PAIR):
+            ok = all(os.access(NODES / g, os.R_OK | os.W_OK) for g in [*groups.values(), "vfio"])
+            print("VFIO bound. Group access for this account:", "yes" if ok else "no")
+        else:
+            print("VFIO pair unavailable. VM Manager will use virtual graphics.")
+        return
+    uid = int(os.environ.get("SUDO_UID", "0"))
+    require(os.geteuid() == 0 and uid > 0, "Use sudo from the desktop account for attach or detach.")
+    pwd.getpwuid(uid)
+    os.umask(0o077)
+    STATE.mkdir(mode=0o700, exist_ok=True)
+    meta = STATE.lstat()
+    require(stat.S_ISDIR(meta.st_mode) and meta.st_uid == 0 and meta.st_mode & 0o077 == 0, "Unsafe runtime folder.")
+    with (STATE / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        transition(args.action, uid)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError, KeyboardInterrupt) as error:
+        print("nautica-arc:", error or "interrupted", file=sys.stderr)
+        sys.exit(1)

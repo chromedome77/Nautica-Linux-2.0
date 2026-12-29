@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDeveloperName</key>
+	<string>User 0101 + Codex</string>
+	<key>CFBundleDisplayName</key>
+	<string>Pacific Installer</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeMIMETypes</key>
+			<array>
+				<string>application/vnd.debian.binary-package</string>
+				<string>application/x-rpm</string>
+				<string>application/x-pacman-package</string>
+				<string>application/x-pacific-package</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>Desktop Package</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+		</dict>
+	</array>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon.png</string>
+	<key>CFBundleIdentifier</key>
+	<string>local.nautica.Installer</string>
+	<key>CFBundleName</key>
+	<string>Pacific Installer</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.2.1</string>
+	<key>CFBundleVersion</key>
+	<string>4</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>User 0101 + Codex · Archive support by libarchive</string>
+</dict>
+</plist>

@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+out=$(realpath -m "$1")
+mkdir -p "$out"
+Core/engine "$out"
+Core/helper "$out"
+./bundle "$out"
+python3 -IB Tests/shell.py "$out/Shoal.app/Contents/Helpers"
+Tests/keys "$out/Shoal.app/Contents/Helpers"
+if [[ ${2:-} != --stage ]]; then ./archive "$out/Shoal.app"; fi

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDeveloperName</key>
+	<string>User 0101 + Codex</string>
+	<key>CFBundleDisplayName</key>
+	<string>Archive</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeMIMETypes</key>
+			<array>
+				<string>application/zip</string>
+				<string>application/x-tar</string>
+				<string>application/x-compressed-tar</string>
+				<string>application/x-7z-compressed</string>
+				<string>application/x-xz-compressed-tar</string>
+				<string>application/x-bzip-compressed-tar</string>
+				<string>application/vnd.rar</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+		</dict>
+	</array>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon.png</string>
+	<key>CFBundleIdentifier</key>
+	<string>local.nautica.Archive</string>
+	<key>CFBundleName</key>
+	<string>Archive</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Archive support by the libarchive project</string>
+</dict>
+</plist>

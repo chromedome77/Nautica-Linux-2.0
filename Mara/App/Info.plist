@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Mara</string>
+<key>CFBundleDisplayName</key><string>Mara</string>
+<key>CFBundleIdentifier</key><string>local.app.Mara</string>
+<key>CFBundleShortVersionString</key><string>1.1.0</string>
+<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleDeveloperName</key><string>User 0101 + Codex</string>
+<key>NSHumanReadableCopyright</key><string>User 0101 + Codex</string>
+</dict></plist>

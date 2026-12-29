@@ -1,0 +1,15 @@
+[Unit]
+StartLimitIntervalSec=10s
+StartLimitBurst=24
+Description=Mara • Read-only Nautica checks, memory and local journal
+ConditionPathExists=%h/Applications/Mara.app/Contents/Info.plist
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB %h/.local/lib/mara-watch/heartbeat.py
+TimeoutStartSec=250s
+UMask=0077
+NoNewPrivileges=yes
+LimitCORE=0
+Nice=10
+Slice=background.slice

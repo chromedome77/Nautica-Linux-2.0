@@ -1,0 +1,11 @@
+[Unit]
+Description=Mara • Local heartbeat every fifteen minutes
+
+[Timer]
+OnCalendar=*-*-* *:00,15,30,45:00
+AccuracySec=10s
+OnStartupSec=30s
+Unit=mara-watch.service
+
+[Install]
+WantedBy=timers.target

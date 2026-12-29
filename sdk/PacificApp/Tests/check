@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+swift test
+python3 -IB Tests/test_controls.py
+for app in Counter Checklist; do
+    swift build -c release --package-path "Examples/$app"
+    ./bundle "Examples/$app" --out "$out"
+    "Examples/$app/.build/release/$app" --pacific-app-info > "$out/$app.plist"
+    python3 -IB - "$out" "$app" <<'PY'
+from pathlib import Path
+import plistlib, sys
+base, name = Path(sys.argv[1]), sys.argv[2]
+expected = plistlib.loads((base/f"{name}.plist").read_bytes())
+actual = plistlib.loads((base/f"{name}.app/Contents/Info.plist").read_bytes())
+assert expected.items() <= actual.items()
+assert actual["CFBundleName"] == name
+assert actual["CFBundleDeveloperName"] == "User 0101 + Codex"
+assert actual["CFBundleShortVersionString"]=="1.0.0" and actual["CFBundleVersion"]=="1"
+assert "PKConvertedFrom" not in actual
+PY
+done
+python3 -IB Tests/desktop.py Examples/Counter/.build/release Examples/Checklist/.build/release
+python3 -IB Tests/desktop.py "$out/Counter.app/Contents/MacOS" "$out/Checklist.app/Contents/MacOS" --light

@@ -1,0 +1,13 @@
+[Unit]
+Description=Hide the black overlays of Citrix sessions
+ConditionPathExists=%h/ICAClient/linuxx64/wfica
+
+[Service]
+ExecStart=%h/.local/bin/citrix-black-guard
+Restart=on-failure
+RestartSec=5
+MemoryMax=64M
+TasksMax=4
+
+[Install]
+WantedBy=default.target

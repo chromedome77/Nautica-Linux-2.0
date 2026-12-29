@@ -1,0 +1,80 @@
+#!/usr/bin/python3
+"""Terminal entry point for Tidefetch."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+from identity import ARCH, SMALL, THEMES, SWATCHES, blend, rgb
+from readings import snapshot, row_text
+
+
+def dark_terminal():
+    if os.getenv("TERM_PROGRAM") == "Pacific_Terminal":
+        try:
+            setting = subprocess.check_output(
+                ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"],
+                text=True, stderr=subprocess.DEVNULL, timeout=.5,
+            )
+            return "prefer-dark" in setting
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return os.getenv("COLORFGBG", "").split(";")[-1] not in ("7", "15")
+
+
+def render(info, width, theme, color, plain, dark=True):
+    def paint(text, fg, bg=False):
+        if not color:
+            return text
+        r, g, b = rgb(fg)
+        return f"\033[{48 if bg else 38};2;{r};{g};{b}m{text}\033[0m"
+
+    colors = THEMES[theme][dark]
+    heading = paint(info.user, colors[0]) + "@" + paint(info.host, colors[1])
+    lines = [heading, "-" * len(info.title)]
+    longest = len(info.title)
+    name_width = max(len(r.name) for group in info.groups for r in group) + 2
+    for group, fg in zip(info.groups, colors):
+        for row in group:
+            value = row_text(row)
+            longest = max(longest, name_width + len(value))
+            lines.append(paint((row.name + ":").ljust(name_width), fg) + value)
+    if color:
+        lines.append("")
+        for start in (0, 8):
+            lines.append("".join(paint("   ", c, True) for c in SWATCHES[start:start+8]))
+
+    if plain or width < longest + len(SMALL[-1]) + 3:
+        return "\n".join(lines)
+    logo = ARCH if width >= longest + len(ARCH[-1]) + 3 else SMALL
+    n = max(len(logo), len(lines))
+    art = [""] * n
+    for i, line in enumerate(logo):
+        art[(n - len(logo)) // 2 + i] = paint(line.ljust(len(logo[-1])), blend(colors[3], colors[4], i/(len(logo)-1)))
+    left = " " * len(logo[-1])
+    lines = [""] * ((n-len(lines))//2) + lines
+    return "\n".join(((art[i] or left) + "   " + (lines[i] if i < len(lines) else "")).rstrip() for i in range(n))
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Tidefetch • local system information")
+    parser.add_argument("--gui", action="store_true", help="open the Pacific desktop app")
+    parser.add_argument("--plain", action="store_true", help="omit logo and colors")
+    parser.add_argument("--theme", choices=[t.lower() for t in THEMES], default="ocean", help="terminal colors")
+    args = parser.parse_args()
+    if args.gui:
+        app = Path(__file__).resolve().parents[2]
+        os.execlp("pacific", "pacific", "run", str(app))
+    color = sys.stdout.isatty() and not args.plain and "NO_COLOR" not in os.environ and os.getenv("TERM") != "dumb"
+    width = shutil.get_terminal_size((100, 24)).columns
+    print(render(snapshot(), width, args.theme.title(), color, args.plain, color and dark_terminal()))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except BrokenPipeError:
+        pass

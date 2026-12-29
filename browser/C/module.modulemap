@@ -1,0 +1,6 @@
+module CBrowser {
+    header "browser.h"
+    link "sqlite3"
+    link "secret-1"
+    export *
+}

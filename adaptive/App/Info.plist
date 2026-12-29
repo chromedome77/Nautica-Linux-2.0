@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>Adaptive Engine</string>
+	<key>CFBundleDisplayName</key><string>Adaptive Engine</string>
+	<key>CFBundleIdentifier</key><string>local.pacific.Adaptive</string>
+	<key>CFBundleShortVersionString</key><string>0.2</string>
+	<key>CFBundleVersion</key><string>2</string>
+	<key>CFBundleDeveloperName</key><string>User 0101 + Codex / Claude</string>
+	<key>NSHumanReadableCopyright</key><string>User 0101 + Codex / Claude · Build 2</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+</dict>
+</plist>

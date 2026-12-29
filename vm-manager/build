@@ -1,0 +1,48 @@
+#!/bin/bash
+set -euo pipefail
+[[ $# == 3 ]] || { echo "build PACKAGE_CACHE QEMU_RUNTIME OUTPUT" >&2; exit 2; }
+umask 077
+cache=$(realpath "$1")
+runtime=$(realpath "$2")
+out=$(realpath -m "$3")
+cd "$(dirname "$0")"
+temp=$(mktemp -d)
+trap 'rm -rf "$temp"' EXIT
+(
+cd "$cache"
+sha256sum -c - >&2 <<'SUM'
+a63cc98f52d132075d243f58b77fe2494e8629b6b4c5d98a845029996849dee7  libvirt-1:12.10.0-2-x86_64.pkg.tar.zst
+db2b95856275aca7ec4a434b7ca366f80b47c70c688281a07e68f171cf352914  libnbd-1.24.4-2-x86_64.pkg.tar.zst
+5e5ebf59a45a4fb41686d9c01c67a2eced3141f6509c5fe519c27393b3703acf  virt-install-5.1.0-5-any.pkg.tar.zst
+a0cc45201d353612d9b7e5d33902cbc59f8d15fe00ea95f2ff0a0fb1db39e573  virt-manager-5.1.0-5-any.pkg.tar.zst
+SUM
+for pkg in libvirt-1:12.10.0-2 libnbd-1.24.4-2; do
+    bsdtar -xf "$pkg-x86_64.pkg.tar.zst" --no-same-owner -C "$temp" usr
+done
+)
+app=$(../sdk/PacificApp/bundle . --out "$out")
+helpers="$app/Contents/Helpers"
+resources="$app/Contents/Resources"
+mkdir -p "$resources"
+core/build "$temp/usr" "$helpers"
+cp -a "$runtime" "$helpers/runtime"
+"$helpers/qemu-system-x86_64" --version | awk 'NR==1{print $4}' > "$helpers/qemu.version"
+grep -qx '11.2.0' "$helpers/qemu.version"
+cp Credits /usr/share/licenses/spdx/{GPL-2.0-or-later,LGPL-2.1-or-later}.txt "$resources/"
+rsvg-convert -o "$resources/VM.png" Icon.svg
+# Render the lab's actual board illustration offline, keeping a single source for both views.
+python3 -IB - <<'ART' | rsvg-convert -w 880 -h 400 -o "$resources/Chip@2x.png"
+from pathlib import Path
+panel=Path("../firmware-lab/panel.html").read_text()
+svg=panel[panel.index("<svg "):panel.index("</svg>")+6]
+print(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ',1).replace('<use href=', '<use xlink:href='))
+ART
+python3 -IB - "$app/Contents/Info.plist" <<'PY'
+import plistlib,sys
+from pathlib import Path
+p=Path(sys.argv[1])
+info=plistlib.loads(p.read_bytes())
+info["CFBundleIconFile"]="VM.png"
+p.write_bytes(plistlib.dumps(info))
+PY
+printf '%s\n' "$app"

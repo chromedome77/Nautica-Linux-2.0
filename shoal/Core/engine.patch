@@ -1,0 +1,197 @@
+--- a/src/builtins/shared/misc.rs
++++ b/src/builtins/shared/misc.rs
+@@ -273,4 +273,8 @@
+         name: L!("jobs"),
+         func: jobs::jobs,
++    },
++    BuiltinData {
++        name: L!("let"),
++        func: set::bind_local,
+     },
+     BuiltinData {
+--- a/src/builtins/set.rs
++++ b/src/builtins/set.rs
+@@ -1020,4 +1020,15 @@
+ }
+ 
++/// Shoal lists are bound in the calling block, even inside functions.
++pub fn bind_local(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> BuiltinResult {
++    if args.len() < 3 || !valid_var_name(args[1]) || args[2] != L!("=") {
++        streams.err.append(L!("let: expected let name = value ...\n"));
++        return Err(STATUS_INVALID_ARGS);
++    }
++    let mut values = vec![args[0], L!("-lu"), L!("--"), args[1]];
++    values.extend_from_slice(&args[3..]);
++    set(parser, streams, &mut values)
++}
++
+ /// The set builtin creates, updates, and erases (removes, deletes) variables.
+ pub fn set(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -> BuiltinResult {
+--- a/src/path.rs
++++ b/src/path.rs
+@@ -596,5 +596,5 @@
+     let used_xdg;
+     if let Some(xdg_dir) = vars.getf_unless_empty(xdg_var, EnvMode::GLOBAL_EXPORTED) {
+-        path = xdg_dir.as_string() + L!("/fish");
++        path = xdg_dir.as_string() + L!("/shoal");
+         used_xdg = true;
+     } else {
+@@ -732,11 +732,11 @@
+ 
+ static DATA_DIRECTORY: LazyLock<BaseDirectory> =
+-    LazyLock::new(|| make_base_directory(L!("XDG_DATA_HOME"), L!("/.local/share/fish")));
++    LazyLock::new(|| make_base_directory(L!("XDG_DATA_HOME"), L!("/.local/share/shoal")));
+ 
+ static CACHE_DIRECTORY: LazyLock<BaseDirectory> =
+-    LazyLock::new(|| make_base_directory(L!("XDG_CACHE_HOME"), L!("/.cache/fish")));
++    LazyLock::new(|| make_base_directory(L!("XDG_CACHE_HOME"), L!("/.cache/shoal")));
+ 
+ static CONFIG_DIRECTORY: LazyLock<BaseDirectory> = LazyLock::new(|| {
+-    let config_dir = make_base_directory(L!("XDG_CONFIG_HOME"), L!("/.config/fish"));
++    let config_dir = make_base_directory(L!("XDG_CONFIG_HOME"), L!("/.config/shoal"));
+     if config_dir.created {
+         let mut path = PathBuf::from(wcs2osstring(&config_dir.path));
+@@ -746,5 +746,5 @@
+             path.pop();
+         }
+-        path.push("config.fish");
++        path.push("config.shoal");
+         _ = std::fs::write(
+             path,
+--- a/src/env/config_paths.rs
++++ b/src/env/config_paths.rs
+@@ -60,7 +60,7 @@
+     fn from_exec_path(unresolved_exec_path: &'static FishPath) -> Self {
+         let default_layout = |exec_path_parent: Option<&Path>| {
+-            let data = DATADIR.map(|p| PathBuf::from(p).join("fish"));
++            let data = DATADIR.map(|p| PathBuf::from(p).join("shoal"));
+             Self {
+-                sysconf: PathBuf::from(SYSCONF_DIR).join("fish"),
++                sysconf: PathBuf::from(SYSCONF_DIR).join("shoal"),
+                 bin: option_env!("BINDIR")
+                     .map(PathBuf::from)
+--- a/src/bin/fish.rs
++++ b/src/bin/fish.rs
+@@ -143,6 +143,6 @@
+     // test and the execution of the 'source' command. However, that is not a security problem in
+     // this context so we ignore it.
+-    let config_pathname = dir.to_owned() + L!("/config.fish");
+-    let escaped_pathname = escape(dir) + L!("/config.fish");
++    let config_pathname = dir.to_owned() + L!("/config.shoal");
++    let escaped_pathname = escape(dir) + L!("/config.shoal");
+     if waccess(&config_pathname, AccessFlags::R_OK).is_err() {
+         flogf!(
+@@ -264,5 +264,5 @@
+             'o' => opts.debug_output = Some(OsString::from_vec(wcs2bytes(w.woptarg.unwrap()))),
+             'f' => opts.features = w.woptarg.unwrap().to_owned(),
+-            'h' => opts.batch_cmds.push("__fish_print_help fish".into()),
++            'h' => opts.batch_cmds.push("shoal-help".into()),
+             'i' => opts.is_interactive_session = true,
+             'l' => opts.is_login = true,
+@@ -301,5 +301,5 @@
+             'P' => opts.enable_private_mode = true,
+             'v' => {
+-                printf!("%s\n", localized_version_string(PACKAGE_NAME));
++                printf!("Shoal 1.0.0 (1) / %s\n", localized_version_string(PACKAGE_NAME));
+                 return ControlFlow::Break(0);
+             }
+@@ -310,5 +310,5 @@
+             '?' => {
+                 err_fmt!(Error::UNKNOWN_OPT, args[w.wopt_index - 1])
+-                    .cmd(L!("fish"))
++                    .cmd(L!("shoal"))
+                     .append_to_msg('\n')
+                     .write_to(&mut OutputStream::Fd(FdOutputStream::new(STDERR_FILENO)));
+@@ -317,5 +317,5 @@
+             ':' => {
+                 err_fmt!(Error::MISSING_OPT_ARG, args[w.wopt_index - 1])
+-                    .cmd(L!("fish"))
++                    .cmd(L!("shoal"))
+                     .append_to_msg('\n')
+                     .write_to(&mut OutputStream::Fd(FdOutputStream::new(STDERR_FILENO)));
+@@ -324,5 +324,5 @@
+             ';' => {
+                 err_fmt!(Error::UNEXP_OPT_ARG, args[w.wopt_index - 1])
+-                    .cmd(L!("fish"))
++                    .cmd(L!("shoal"))
+                     .append_to_msg('\n')
+                     .write_to(&mut OutputStream::Fd(FdOutputStream::new(STDERR_FILENO)));
+@@ -357,5 +357,5 @@
+         }
+     }
+-    PROGRAM_NAME.set(L!("fish")).unwrap();
++    PROGRAM_NAME.set(L!("shoal")).unwrap();
+     if !cfg!(small_main_stack) {
+         panic_handler(throwing_main);
+--- a/src/history/history.rs
++++ b/src/history/history.rs
+@@ -95,5 +95,5 @@
+ 
+ /// This is the history session ID we use by default if the user has not set env var fish_history.
+-const DFLT_FISH_HISTORY_SESSION_ID: &wstr = L!("fish");
++const DFLT_FISH_HISTORY_SESSION_ID: &wstr = L!("shoal");
+ 
+ pub const VACUUM_FREQUENCY: usize = 25;
+--- a/src/reader/reader.rs
++++ b/src/reader/reader.rs
+@@ -40,7 +40,7 @@
+     event,
+     exec::exec_subshell,
+-    expand::{self, ExpandFlags, ExpandResultCode, expand_one, expand_string, expand_tilde},
++    expand::{self, ExpandFlags, ExpandResultCode, expand_one, expand_string},
+     fd_readable_set::poll_fd_readable,
+-    fds::{make_fd_blocking, wopen_cloexec},
++    fds::make_fd_blocking,
+     flog::{flog, flogf},
+     function,
+@@ -148,5 +148,4 @@
+     cmp,
+     ffi::CStr,
+-    io::BufReader,
+     num::NonZeroUsize,
+     ops::{ControlFlow, DerefMut, Range},
+@@ -844,5 +843,4 @@
+ 
+     let mut reader = reader_push(parser, history_id(parser.vars()), conf);
+-    reader.import_history_if_necessary();
+ 
+     // Set up tty protocols. These should be enabled while we're reading interactively,
+@@ -6473,25 +6471,4 @@
+ 
+ impl<'a> Reader<'a> {
+-    // Import history from other shells
+-    fn import_history_if_necessary(&mut self) {
+-        // Import history from bash, etc. if our current history is still empty and is the default
+-        // history.
+-        if !self.history.is_empty() || !self.history.is_default() {
+-            return;
+-        }
+-
+-        // Try opening a bash file. We make an effort to respect $HISTFILE; this isn't very complete
+-        // (AFAIK it doesn't have to be exported), and to really get this right we ought to ask bash
+-        // itself. But this is better than nothing.
+-        let var = self.vars().get(L!("HISTFILE"));
+-        let mut path = var.map_or_else(|| L!("~/.bash_history").to_owned(), |var| var.as_string());
+-        expand_tilde(&mut path, self.vars());
+-
+-        let Ok(file) = wopen_cloexec(&path, OFlag::O_RDONLY, Mode::empty()) else {
+-            return;
+-        };
+-        self.history.populate_from_bash(BufReader::new(file));
+-    }
+-
+     fn should_add_to_history(&mut self, text: &wstr) -> bool {
+         let parser = &mut *self.parser;
+--- a/share/config.fish
++++ b/share/config.fish
+@@ -22,8 +22,8 @@
+ # Compute the directories for vendor configuration.  We want to include
+ # all of XDG_DATA_DIRS, as well as the __extra_* dirs defined above.
+-set -l xdg_data_dirs /usr/local/share/fish /usr/share/fish
++set -l xdg_data_dirs /usr/local/share/shoal /usr/share/shoal
+ if test -n "$XDG_DATA_DIRS"
+     set --path xdg_data_dirs $XDG_DATA_DIRS
+-    set xdg_data_dirs (string replace -r '([^/])/$' '$1' -- $xdg_data_dirs)/fish
++    set xdg_data_dirs (string replace -r '([^/])/$' '$1' -- $xdg_data_dirs)/shoal
+ end
+ 

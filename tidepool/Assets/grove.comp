@@ -1,0 +1,28 @@
+#version 430 core
+layout(local_size_x=64) in;
+struct Plant {vec4 anchor;vec4 style;};
+struct Command {uint count,copies,first,base,instance;};
+layout(std430,binding=0) readonly buffer Plants {Plant items[];};
+layout(std430,binding=1) readonly buffer Ranges {uvec2 mesh[];};
+layout(std430,binding=2) writeonly buffer Draws {Command outDraw[];};
+uniform mat4 vp;
+uniform float pixels;
+uniform int total;
+void main(){
+    uint id=gl_GlobalInvocationID.x;
+    if(id>=uint(total))return;
+    Plant plant=items[id];int type=int(plant.style.w);
+    vec4 p=plant.anchor;float radius=p.w*.82;
+    if(type<2)p.y+=p.w*.5;
+    p.w=1.;
+    mat4 t=transpose(vp);
+    bool keep=true;
+    for(int i=0;i<3;i++){
+        vec4 a=t[3]+t[i],b=t[3]-t[i];
+        if(dot(a,p)<-radius*length(a.xyz)||dot(b,p)<-radius*length(b.xyz))keep=false;
+    }
+    float px=pixels*plant.anchor.w/max(.05,(vp*p).w);
+    int lod=px>(type<2?360.:135.)?0:px>(type<2?142.:47.)?1:2;
+    uvec2 section=mesh[type*3+lod];
+    outDraw[id]=Command(section.x,keep && px>2. ? 1u:0u,section.y,0u,id);
+}

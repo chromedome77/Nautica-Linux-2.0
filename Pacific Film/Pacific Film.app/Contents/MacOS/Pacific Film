@@ -1,0 +1,8 @@
+#!/bin/sh
+# Starts Contents/Resources/main.py with PacificKit.
+here=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd) || exit 1
+for kit in "$PACIFIC_KIT" /usr/lib/pacific-shell; do
+    [ -f "$kit/run.py" ] && exec /usr/bin/python3 -I "$kit/run.py" app "$here" "$@"
+done
+echo "PacificKit is not installed." >&2
+exit 1

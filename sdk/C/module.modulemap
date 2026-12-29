@@ -1,0 +1,8 @@
+module CPacific {
+    header "pacific.h"
+    header "desktop.h"
+    header "telemetry.h"
+    header "web.h"
+    link "pacific"
+    export *
+}

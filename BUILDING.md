@@ -1,0 +1,20 @@
+# Building from source
+
+Start on a Nautica OS development system. Use the installed Pacific SDK and the compiler appropriate to the project. Keep output in a disposable build directory. Source checkouts contain app code and selected shared components. Toolchains, package caches, optional service accounts and installers remain separate.
+
+## Ready to open
+
+Pawprint, Letterpress Lane, Tidefetch, Open Native and Pacific Film use PacificKit. From the repository root, `pacific build "Pawprint/Pawprint.app" --json` validates one of these source bundles. Run it with `pacific open "$PWD/Pawprint/Pawprint.app"`. Open Native requires the system Native launcher. Pacific Film uses Pacific Pilot, Wayland protocols and FFmpeg development files. Build its recorder with `bash "Pacific Film/build.sh"` before opening it. Use a private test session for recordings.
+
+## Swift apps
+
+- [Plist Explorer, Roller and Pacific Installer](desktop-apps/) use [PacificApp](sdk/PacificApp/) and C++ helpers. Check individual developer packages in the project notes.
+- [Archive, Legacy App Removal, Passwords and Keys Swift and Claude Swift](utilities/) share a builder. From the root, run `python3 -IB utilities/build.py Archive` for a single target. The others are `Review`, `Passwords` and `Claude`. Keep local inventory reports out of the source tree.
+- For [ChatGPT Swift](chatgpt-swift/), install the WebKitGTK 4.1 development headers and libraries. In the app directory, run `bash Engine/build.sh` followed by `python3 -IB build.py Engine/.build/libpacificweb.so .build`. Start with a new output directory.
+- [GitHub Manager](github-manager/), [PacificBench](benchmark/), [Shoal](shoal/) and [VM Manager](vm-manager/) resolve the shared PacificApp package by relative path. Keep the checkout together. Shoal needs its matching Fish source and vendored Cargo packages. VM Manager needs a prepared QEMU runtime and a package cache.
+- [Pacific Codex](Pacific%20Codex/), [Citrix Desk](Citrix%20Desk/), [Tern](Tern/) and [Tern WebKit](Tern-WebKit/) have separate build and test scripts. Supply the development libraries listed in each project.
+- Mara's Swift app is in `Mara/App`. The staging helper takes the directory containing the converted bundle. The background service, optional local model and mail configuration are independent of the window. Review the service settings before enabling them.
+- [Adaptive Engine](adaptive/) and Pacific Browser need the full Swift compiler including its static libraries. Set `PACIFIC_SWIFT` to its usr directory. For Browser, install the CEF headers, wrapper sources, libraries, GTK 3, Wayland protocols, SQLite and libsecret. Run `python3 -IB browser/build.py /path/to/empty-output`. The build uses PacificKit styles from the installed shell. Set `PACIFIC_KIT` to the directory containing pacifickit to override it.
+- [Tidepool](tidepool/) uses a separate dependency stage. Follow its instructions for PhysX, GLM, textures and graphics support.
+
+Some window integration tests also need a complete Desktop development tree, Pacific Pilot or a built Native checkout. Source bundle validation and helper tests cover a smaller scope than a full desktop test.

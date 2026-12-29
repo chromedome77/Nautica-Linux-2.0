@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pacific-Native showcase</title>
+<style>
+:root{color-scheme:dark;--sea:#0b1f3a;--deep:#071529;--foam:#eaf1fb;--mist:#a9bbd6;--sun:#ff9a4d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:linear-gradient(var(--sea),var(--deep));color:var(--foam);font:16px/1.45 Inter,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+#stage{position:relative;aspect-ratio:16/9;width:min(100%,calc((100vh - 290px)*16/9),1920px);border-radius:12px;overflow:hidden;background:linear-gradient(150deg,#17304c,#09668a 62%,#65bdb4);box-shadow:0 18px 60px #0009;flex:none}
+video{position:absolute;inset:0;width:100%;height:100%;transition:opacity .35s}
+.hub video{opacity:0}
+.spot{padding:0;position:absolute;transform:translate(-50%,-50%);display:none}
+.hub .spot{display:block}
+.spot i,#hit::before{content:"";display:block;width:100%;height:100%;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 4px #ff9a4d99,0 2px 14px #000a;animation:beat 1.6s ease-in-out infinite}
+.spot b,#hit b{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;font-weight:600;font-size:14px;background:#071529e6;padding:4px 10px;border-radius:8px}
+.low b{bottom:auto;top:calc(100% + 8px)}.right b{left:auto;right:0;transform:none}.left b{left:0;transform:none}
+@keyframes beat{50%{transform:scale(1.14)}}
+#hit{position:absolute;transform:translate(-50%,-50%);display:none;padding:0}
+.ask #hit{display:block}
+.miss #hit::before{border-color:var(--sun);animation-duration:.35s}
+#line{display:flex;align-items:center;gap:14px;width:min(100%,1100px);min-height:44px}
+#line button{min-width:44px;height:44px;border-radius:10px;font-weight:600}
+#go{background:var(--sun);color:#2a1202;padding:0 18px}
+#say{flex:1;font-size:18px;text-wrap:balance}
+#bar{width:min(100%,1100px);height:22px;position:relative;cursor:pointer;touch-action:none;flex:none}
+#bar::before,#done{content:"";position:absolute;left:0;top:9px;height:4px;border-radius:2px;background:#ffffff2e;width:100%}
+#done{background:var(--sun);width:0}
+#bar s{position:absolute;top:6px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--foam)}
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:1100px}
+nav button,#mode button{min-height:44px;padding:0 14px;border-radius:10px;background:#ffffff14}
+nav button:hover,#mode button:hover{background:#ffffff2b}
+nav .seen::after{content:" ✓";color:var(--sun)}
+nav [aria-current=true],#mode [aria-pressed=true]{background:var(--foam);color:var(--deep);font-weight:600}
+#mode{display:flex;gap:4px}
+@media(max-width:700px){body{height:auto;padding:12px}#stage{width:100%}.spot b{display:none}.spot i{border-width:2px;box-shadow:none}#line{flex-wrap:wrap}#say{order:3;flex-basis:100%;font-size:16px;min-height:3em}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<div id="stage" class="hub"><video id="film" muted playsinline preload="auto"></video><button id="hit"><b></b></button></div>
+<div id="bar" hidden><div id="done"></div></div>
+<div id="line"><button id="go">Watch all</button><div id="say" aria-live="polite"></div>
+<div id="mode" role="group" aria-label="Who clicks"><button id="you" aria-pressed="true">You click</button><button id="auto" aria-pressed="false">Just watch</button></div></div>
+<nav id="scenes" aria-label="Scenes"></nav>
+<script src="scenes.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id),stage=$("stage"),film=$("film"),hit=$("hit"),go=$("go"),bar=$("bar");
+// Real places on the empty desktop, in its own 1920×1080 pixels.
+const SPOTS=[["finder",771,1032,70],["launcher",831,1032,70,"","Applications"],["terminal",891,1032,70],["dock",1011,1032,70],["spotlight",1719,15,44,"low"],["corners",22,1058,60,"left"]];
+const HELLO="This is a filmed desktop. Click a marked place on it, or pick a scene.";
+let now=null,next=0,mine=true,all=false,asking=false;
+const at=(e,x,y,s)=>{e.style.left=x/19.2+"%";e.style.top=y/10.8+"%";e.style.width=s/19.2+"%";e.style.height=s/10.8+"%"};
+const side=(e,x,y)=>{e.classList.toggle("low",y<140);e.classList.toggle("right",x>1700);e.classList.toggle("left",x<220)};
+const say=t=>{if($("say").textContent!==t)$("say").textContent=t};
+const scene=id=>SCENES.find(s=>s.id===id);
+for(const [id,x,y,s,,name] of SPOTS){const b=document.createElement("button");b.className="spot";b.innerHTML="<i></i><b></b>";b.lastChild.textContent=name||scene(id).title;at(b,x,y,s);side(b,x,y);b.onclick=()=>{all=false;play(id)};stage.append(b)}
+// Neighbours in the Dock are close together, so only the one under the pointer or focus shows its name.
+document.head.insertAdjacentHTML("beforeend","<style>.spot:not(.low):not(.left) b{opacity:0}.spot:hover b,.spot:focus-visible b{opacity:1!important}</style>");
+for(const s of SCENES){const b=document.createElement("button");b.id="scene-"+s.id;b.textContent=s.title;b.title=s.about;b.onclick=()=>{all=false;play(s.id)};$("scenes").append(b)}
+function mark(){for(const s of SCENES)$("scene-"+s.id).setAttribute("aria-current",now===s)}
+function hub(text){now=null;asking=false;film.pause();stage.className="hub";bar.hidden=true;go.textContent="Watch all";say(text||HELLO);mark()}
+function play(id){
+  now=scene(id);next=0;asking=false;stage.className="";bar.hidden=false;
+  bar.querySelectorAll("s").forEach(e=>e.remove());
+  for(const m of now.marks)if(m.hit){const e=document.createElement("s");e.style.left=m.t/now.length*100+"%";e.title=m.label;bar.append(e)}
+  film.src="clips/"+id+".mp4";film.play().catch(()=>{});say(now.about);mark();
+}
+function ask(m){asking=true;film.pause();at(hit,...m.hit);side(hit,m.hit[0],m.hit[1]);hit.lastChild.textContent=m.label;hit.setAttribute("aria-label",m.label);stage.className="ask";say("Your turn: "+m.label);hit.focus({preventScroll:true})}
+function answer(){if(!asking)return;asking=false;stage.className="";say("");film.play()}
+function seek(t){asking=false;stage.className="";film.currentTime=t;next=now.marks.findIndex(m=>m.t>t+.05);if(next<0)next=now.marks.length;const s=now.marks.filter(m=>m.say&&m.t<=t).pop();say(s?s.say:now.about)}
+function tick(){
+  if(now){
+    const t=film.currentTime;$("done").style.width=t/now.length*100+"%";
+    while(!asking&&!film.seeking&&film.readyState>1&&next<now.marks.length&&t>=now.marks[next].t){const m=now.marks[next++];if(m.say)say(m.say);else if(mine)ask(m)}
+    go.textContent=film.paused&&!asking?"Play":asking?"Skip":"Pause";
+  }
+  requestAnimationFrame(tick);
+}
+film.onended=()=>{const i=SCENES.indexOf(now),after=SCENES[i+1];$("scene-"+now.id).classList.add("seen");if(all&&after)play(after.id);else hub(after?"Next: "+after.title+". Or click anywhere marked.":"That was the last scene.")};
+film.onerror=()=>{if(now)hub("The clip is missing. Keep the folder “clips” beside this page.")};
+hit.onclick=e=>{e.stopPropagation();answer()};
+stage.onclick=e=>{if(asking&&e.target===film){stage.classList.add("miss");setTimeout(()=>stage.classList.remove("miss"),700)}};
+go.onclick=()=>{if(!now){all=true;play(SCENES[0].id)}else if(asking)answer();else film.paused?film.play():film.pause()};
+const who=m=>{mine=m;$("you").setAttribute("aria-pressed",m);$("auto").setAttribute("aria-pressed",!m);if(!m)answer()};
+$("you").onclick=()=>who(true);$("auto").onclick=()=>who(false);
+bar.onpointerdown=e=>{const b=bar.getBoundingClientRect(),to=e=>seek(Math.max(0,Math.min(1,(e.clientX-b.left)/b.width))*now.length);to(e);bar.setPointerCapture(e.pointerId);bar.onpointermove=to};
+bar.onpointerup=()=>{bar.onpointermove=null;film.play()};
+addEventListener("keydown",e=>{if(!now)return;if(e.key==="Escape")hub();else if(e.key==="ArrowRight"||e.key==="ArrowLeft")seek(Math.max(0,Math.min(now.length-.1,film.currentTime+(e.key==="ArrowRight"?3:-3))));else if(e.key===" "&&e.target===document.body){e.preventDefault();go.click()}});
+hub();tick();
+}
+</script></body></html>

@@ -1,0 +1,185 @@
+"""Drive the native game with real mouse and keyboard input on a private desktop."""
+from pacifickit.testing import AppTest
+import json
+from time import sleep
+
+
+class PlayTests(AppTest):
+    def point(self, r, c):
+        x,y,w,h = next(widget['box'] for widget in self.app.stage.widgets()
+                       if widget['role']=='drawing area' and 'puzzle' in widget.get('name',''))
+        ox,oy = self.app.origin()
+        side = min(w,h)
+        return round(ox+x+(w-side)/2+side*(c+.5)/6),round(oy+y+(h-side)/2+side*(r+.5)/6)
+
+    def cell(self,r,c,count=1,button='left'):
+        x,y = self.point(r,c)
+        self.app.stage.desk("click",x=x,y=y,count=count,button=button)
+        self.app.stage.desk("wait")
+
+    def saved(self):
+        path = self.stage.desk.home/'Library/Application Support/games.pawprint.Pawprint/games.json'
+        return json.loads(path.read_text())
+
+    def test_marks_drag_and_undo(self):
+        self.app.text('2 of 6 cats found').wait()
+        self.assertFalse(self.app.button('Undo').enabled)
+        self.cell(0,1)
+        self.assertEqual(self.saved()['games']['1']['marks'],[1])
+        self.app.button('Undo').click()
+        self.assertEqual(self.saved()['games']['1']['marks'],[])
+        x,y = self.point(2,1)
+        xx,yy = self.point(2,4)
+        self.app.stage.desk("drag",x=x,y=y,to_x=xx,to_y=yy,seconds=.4)
+        self.assertEqual(self.saved()['games']['1']['marks'],[13,14,15,16])
+        self.app.key("ctrl+z")
+        self.assertFalse(self.app.button('Undo').enabled)
+
+    def test_play_to_completion(self):
+        self.cell(0,0,2)
+        self.app.text("3 of 6 cats found").wait()
+        self.app.button("Undo").click()
+        self.app.text("2 of 6 cats found").wait()
+        self.assertFalse(self.app.button("Undo").enabled)
+        for r,c in [(0,0),(2,4),(3,1),(5,3)]:
+            self.cell(r,c,button="right")
+        self.app.text("All cats found!").wait()
+        self.app.button("Next level").click()
+        self.app.text("Level 2").wait()
+        self.app.button("Levels").click()
+        self.app.text("1 of 64 complete   ·   6 × 6 grid").wait()
+        self.app.button("Level 1").click()
+        self.app.button("Play again").click()
+        self.app.text("2 of 6 cats found").wait()
+
+    def test_mistakes_and_retry(self):
+        self.cell(0,1,2)
+        self.app.text("No cat here. One heart lost.").wait()
+        self.cell(0,2,button="right")
+        self.cell(0,3,button="right")
+        self.app.text("Out of hearts").wait()
+        self.app.button("Try again").click()
+        self.app.text("2 of 6 cats found").wait()
+        self.assertFalse(self.saved()["games"]["1"]["errors"])
+
+    def test_daily_and_difficulty(self):
+        self.app.button("Levels").click()
+        self.app.button("Expert").click()
+        self.app.button("Level 64").click()
+        self.app.text("0 of 9 cats found").wait()
+        self.app.button("Daily").click()
+        self.app.text("Daily puzzle").wait()
+        self.app.button("Hint").click()
+        self.app.relaunch()
+        self.app.text("Daily puzzle").wait()
+        self.app.button("Back").click()
+        self.app.text("Level 64").wait()
+        self.app.button("Daily").click()
+        self.assertTrue(self.app.button("Undo").enabled)
+        self.app.key('h',times=8)
+        self.app.text('All cats found!').wait()
+        self.app.button("Back to levels").click()
+        self.app.text("Level 64").wait()
+
+    def test_hint_pause_relaunch_and_restart(self):
+        self.app.button("Hint").click()
+        self.app.text("3 of 6 cats found").wait()
+        sleep(1.2)
+        self.app.button("Pause").click()
+        self.app.text("Game paused").wait()
+        self.assertGreater(self.saved()['games']['1']['seconds'],0)
+        self.app.button("Resume").click()
+        self.app.relaunch()
+        self.app.text("3 of 6 cats found").wait()
+        self.app.button("Restart").click()
+        self.app.button("Cancel").click()
+        self.app.text("3 of 6 cats found").wait()
+        self.app.button("Restart").click()
+        self.app.button("Start over").click()
+        self.app.text("2 of 6 cats found").wait()
+        self.app.text("00:00").wait()
+
+    def test_preferences(self):
+        self.app.button("Settings").click()
+        for label in ("Mark blocked cells automatically","Show timer","Show region letters"):
+            self.app.toggle(label).click()
+        self.app.button("Done").click()
+        self.app.relaunch()
+        self.app.text("2 of 6 cats found").wait()
+        self.assertFalse(self.app.text("00:00").exists)
+        self.assertTrue(self.app.preferences["automaticMarks"])
+        self.assertTrue(self.app.preferences["showLetters"])
+        self.app.button("Settings").click()
+        self.app.key("Escape")
+        self.app.text("Game settings").gone()
+
+    def test_edit_menu_and_resize(self):
+        self.app.stage.desk("window",window="Pawprint",action="maximize")
+        self.cell(0,0,button="right")
+        self.app.text("3 of 6 cats found").wait()
+        self.app.menu("Undo")
+        self.app.text("2 of 6 cats found").wait()
+
+    def test_keyboard(self):
+        self.app.key("Right")
+        self.app.key("x")
+        self.assertEqual(self.saved()["games"]["1"]["marks"],[0])
+        self.app.key("space")
+        self.assertFalse(self.saved()["games"]["1"]["marks"])
+        self.app.key("Return")
+        self.app.text("3 of 6 cats found").wait()
+        self.app.key("p")
+        self.app.text("Game paused").wait()
+        self.app.key("Escape")
+        self.app.key("h")
+        self.app.text("4 of 6 cats found").wait()
+
+    def test_preview_cancel_and_resume(self):
+        self.cell(0,1)
+        self.cell(0,0,button="right")
+        self.cell(0,3,button="right")
+        self.app.button("Themes").click()
+        self.app.button("Aliens").click()
+        self.app.text("Aliens preview").wait()
+        before = self.saved()['games']['1']
+        self.cell(2,4,button="right")
+        self.app.key("h")
+        sleep(1.2)
+        self.app.button("Cancel").click()
+        self.app.text("3 of 6 cats found").wait()
+        self.assertEqual(self.saved()['games']['1'],before)
+        self.app.button("Settings").click()
+        self.app.button("Choose theme").click()
+        self.app.button("Aliens").click()
+        self.app.button("Apply theme").click()
+        self.app.text("3 of 6 aliens found").wait()
+        self.assertEqual(self.app.preferences["theme"],"aliens")
+        self.app.relaunch()
+        self.app.text("3 of 6 aliens found").wait()
+        self.app.button("Undo").click()
+        self.app.text("2 of 6 aliens found").wait()
+        self.assertEqual(self.saved()['games']['1']['marks'],[1])
+
+    def test_all_themes_and_keyboard(self):
+        self.app.key("t")
+        self.app.key("Right",times=2)
+        self.app.text("Abstract preview").wait()
+        self.app.key("Return")
+        self.app.text("2 of 6 stars found").wait()
+        self.app.key("p")
+        self.app.text("Your stars are waiting.").wait()
+        self.app.key("Escape")
+        self.app.button("Themes").click()
+        self.app.button("Shapes").click()
+        self.app.button("Apply theme").click()
+        self.app.text("One shape per color").wait()
+        self.app.key("h",times=4)
+        self.app.text("All shapes found!").wait()
+        self.app.key("t")
+        self.app.key("Right")
+        self.app.key("Escape")
+        self.app.text("All shapes found!").wait()
+        self.app.button("Themes").click()
+        self.app.button("Cats").click()
+        self.app.button("Apply theme").click()
+        self.app.text("All cats found!").wait()

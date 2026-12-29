@@ -1,0 +1,10 @@
+[Unit]
+Description=Codex looks at a memory leak (%i)
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/lib/pacific-adaptive/pacific-adaptive-review %i
+TimeoutStartSec=2000
+MemoryMax=2G
+NoNewPrivileges=yes
+KillMode=process

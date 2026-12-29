@@ -1,0 +1,24 @@
+[Unit]
+Description=Pacific Adaptive Engine
+Wants=pacific-adaptive-recover.service
+After=pacific-adaptive-recover.service
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=notify
+ExecStart=%h/.local/lib/pacific-adaptive/pacific-adaptive run
+# A program of its own takes back what is left, however the engine ended.
+ExecStopPost=%h/.local/lib/pacific-adaptive/pacific-adaptive-recover
+Restart=on-failure
+RestartSec=5
+WatchdogSec=120
+TimeoutStopSec=15
+MemoryMax=400M
+# No sandbox with a user namespace here: the kernel would then hide the shared memory of other programs from the engine.
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target

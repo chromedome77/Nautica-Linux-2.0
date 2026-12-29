@@ -1,0 +1,7 @@
+Nautica VM Manager 1.2.0 (3) • User 0101 + Codex
+Native adaptation of the virt-manager domain list and lifecycle workflow.
+Virtual Machine Manager 5.1.0 © Red Hat, Inc., Daniel P. Berrangé and the virt-manager contributors.
+GNU GPL version 2 or later. https://virt-manager.org/
+libvirt and libnbd are LGPL libraries. https://libvirt.org/
+QEMU and its existing GTK guest display © the QEMU contributors. https://www.qemu.org/
+See runtime/licenses, runtime/packages.txt and the accompanying license texts.

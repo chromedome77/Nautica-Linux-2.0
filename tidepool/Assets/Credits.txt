@@ -1,0 +1,31 @@
+Tidepool 1.1.0 (2)
+User 0101 + Codex
+
+Original renderer, surveyor and play equipment built for Tidepool. The T icon uses Nautica OS Dark Pastels artwork.
+The world includes these Poly Haven assets, CC0. The sky was exposure corrected and converted to JPEG.
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+https://polyhaven.com/a/rocky_terrain_02
+https://polyhaven.com/a/aerial_grass_rock
+https://polyhaven.com/a/wood_table_001
+
+Ultra Real uses these Poly Haven CC0 assets. https://polyhaven.com/license
+Fir Tree 01 by Rob Tuytel and Rico Cilliers. Reduced meshes, branch cards and distant tree views.
+https://polyhaven.com/a/fir_tree_01
+Rock Moss Set 01 by Kless Gyzen. Six meshes at three levels of detail.
+https://polyhaven.com/a/rock_moss_set_01
+Fern 02 by Rob Tuytel and Rico Cilliers. Four plants at three levels of detail.
+https://polyhaven.com/a/fern_02
+Grass Ground by Charlotte Baglioni. https://polyhaven.com/a/grass_ground
+Forest Ground 04 by Rob Tuytel and Rico Cilliers. https://polyhaven.com/a/forest_ground_04
+Seaside Rock by Dimitrios Savva. https://polyhaven.com/a/seaside_rock
+Mesh reduction during asset preparation uses meshoptimizer by Arseny Kapoulkine.
+
+Earth texture, unchanged, by Strebe, 2011. Equirectangular projection SW, based on NASA Blue Marble.
+https://commons.wikimedia.org/wiki/File:Equirectangular_projection_SW.jpg
+CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+The same license applies to the map projected on the globe.
+
+Physics by NVIDIA PhysX 5.9.1 (4f5f47733d72bc0966af6b1e469eb76acbae7d69).
+Copyright 2001–2004 NovodeX AG, 2004–2008 AGEIA Technologies, 2008–2026 NVIDIA CORPORATION & AFFILIATES.
+Apache 2.0. See PhysX-LICENSE.md.
+OpenGL Mathematics 1.0.1, G-Truc Creation. See GLM-LICENSE.txt.

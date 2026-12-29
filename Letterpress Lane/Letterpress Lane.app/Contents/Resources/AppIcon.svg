@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<defs>
+<linearGradient id="felt" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#248a72"/><stop offset="1" stop-color="#053c35"/></linearGradient>
+<linearGradient id="wood" x1="0" y1="0" x2=".2" y2="1"><stop stop-color="#fff6d9"/><stop offset="1" stop-color="#f6c672"/></linearGradient>
+</defs>
+<rect x="16" y="16" width="224" height="224" rx="50" fill="url(#felt)"/>
+<g transform="rotate(14,148,117)">
+<rect x="88" y="47" width="119" height="130" rx="18" fill="#b36945"/>
+<rect x="88" y="47" width="119" height="123" rx="18" fill="#ff977d"/>
+<path d="M174 67v71M163 76h11" stroke="#8f3824" fill="none" stroke-width="9" stroke-linecap="round"/>
+</g>
+<g transform="rotate(-12,109,139)">
+<rect x="43" y="72" width="137" height="143" rx="20" fill="#b97c3f"/>
+<rect x="43" y="68" width="137" height="137" rx="20" fill="url(#wood)" stroke="#fff1c9" stroke-width="3"/>
+<path d="M84 101v66h43" stroke="#183f33" stroke-width="19" fill="none" stroke-linejoin="round"/>
+<path d="M143 165l9-7v26" stroke="#183f33" stroke-width="6" fill="none" stroke-linejoin="round"/>
+</g></svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">
+ <defs>
+  <linearGradient id="tile" x2=".4" y2="1"><stop stop-color="#74d5ff"/><stop offset=".48" stop-color="#3474f4"/><stop offset="1" stop-color="#3221ae"/></linearGradient>
+  <linearGradient id="display" x2="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#cadbff"/></linearGradient>
+  <linearGradient id="lake" x2=".3" y2="1"><stop stop-color="#3267e9"/><stop offset=".55" stop-color="#b988fa"/><stop offset="1" stop-color="#ffc492"/></linearGradient>
+  <clipPath id="view"><rect x="29" y="35" width="70" height="44" rx="4"/></clipPath>
+ </defs>
+ <rect x="7" y="9" width="114" height="114" rx="27" fill="#12143a" opacity=".19"/>
+ <rect x="7" y="6" width="114" height="114" rx="27" fill="url(#tile)" stroke="#fff" stroke-opacity=".22" stroke-width="2"/>
+ <path fill="#111067" opacity=".32" d="M34 32h60q12 0 12 12v36q0 14-12 14H72l2 6h8a4 4 0 0 1 0 8H46a4 4 0 0 1 0-8h8l2-6H34Q22 94 22 80V44q0-12 12-12"/>
+ <path fill="url(#display)" d="M34 28h60q12 0 12 12v36q0 14-12 14H72l2 6h8a4 4 0 0 1 0 8H46a4 4 0 0 1 0-8h8l2-6H34Q22 90 22 76V40q0-12 12-12"/>
+ <g clip-path="url(#view)">
+  <rect x="29" y="35" width="70" height="44" fill="url(#lake)"/>
+  <circle cx="76" cy="57" r="10" fill="#fff6c8"/>
+  <path fill="#554ad9" d="M26 76L52 56l18 12 14-6 22 3v20H20Z"/>
+  <path fill="#2436a1" d="M24 55l43 23 35-25v32H24Z"/>
+ </g>
+</svg>

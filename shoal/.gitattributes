@@ -1,0 +1,2 @@
+# Unified diffs need a single space for an empty context line.
+Core/engine.patch whitespace=-blank-at-eol,-blank-at-eof

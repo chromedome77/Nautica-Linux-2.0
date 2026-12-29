@@ -1,0 +1,5 @@
+module CPacificWeb {
+    header "pacificweb.h"
+    link "pacificweb"
+    export *
+}

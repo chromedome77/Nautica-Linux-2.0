@@ -1,0 +1,7 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_scalar_block_layout : require
+layout(buffer_reference,scalar) buffer F { float v[]; };
+layout(buffer_reference,scalar) buffer P { vec4 v[]; };
+layout(local_size_x=16,local_size_y=16) in; layout(push_constant,scalar) uniform C { F a; F b; F c; int n; }; shared float A[16][16],B[16][16];
+void main() { ivec2 l=ivec2(gl_LocalInvocationID.xy),g=ivec2(gl_GlobalInvocationID.xy); float s=0; for(int t=0;t<n;t+=16){ A[l.y][l.x]=a.v[g.y*n+t+l.x]; B[l.y][l.x]=b.v[(t+l.y)*n+g.x]; barrier(); for(int k=0;k<16;++k) s+=A[l.y][k]*B[k][l.x]; barrier(); } c.v[g.y*n+g.x]=s; }

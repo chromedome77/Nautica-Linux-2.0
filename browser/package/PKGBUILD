@@ -1,0 +1,30 @@
+pkgname=pacific-browser
+pkgver=3.0
+pkgrel=6.1
+pkgdesc="Pacific's web browser: a native Swift app with Chromium's engine and the layout of Safari"
+arch=('x86_64')
+license=('LicenseRef-Private' 'BSD-3-Clause' 'Apache-2.0 WITH Swift-exception' 'Unicode-3.0' 'MIT')
+# The engine is Arch's own package of it, so its security updates come with the system's.
+depends=('cef>=158' 'gtk3' 'gtk-layer-shell' 'wayland' 'libglvnd' 'libsecret' 'sqlite' 'gcc-libs' 'inter-font' 'xdg-utils')
+makedepends=('wayland-protocols' 'python')
+optdepends=('pacific-shell: shows its menus in the menu bar' 'ollama: summaries of pages, made on this computer')
+options=('!strip' '!debug')
+
+# The Swift compiler isn't a package here. sdk/build.py says where it is looked for.
+build() { python3 -B "$startdir/../build.py" "$srcdir/out"; }
+
+package() {
+    local dest="$pkgdir/usr/lib/pacific-browser" licenses="$pkgdir/usr/share/licenses/pacific-browser" swift
+    install -Dm755 -t "$dest" "$srcdir"/out/{PacificBrowser,pacificweb-helper,libpacificweb.so,libpacific.so}
+    strip --strip-unneeded "$dest"/{libpacificweb.so,libpacific.so,pacificweb-helper}
+    (cd "$srcdir/out" && find style Data -type f -exec install -Dm644 {} "$dest/{}" \;)
+    install -Dm755 "$startdir/pacific-browser" "$pkgdir/usr/bin/pacific-browser"
+    install -Dm644 "$startdir/org.pacific.WebBrowser.desktop" "$pkgdir/usr/share/applications/org.pacific.WebBrowser.desktop"
+    install -Dm644 "$startdir/AppIcon.png" "$pkgdir/usr/share/pixmaps/pacific-browser.png"
+    # What is linked into it: CEF's C++ side, Swift with Foundation and libdispatch, ICU, the symbols
+    install -Dm644 "${CEF:-/usr}/share/licenses/cef/LICENSE-CEF" "$licenses/LICENSE.cef"
+    swift="$(cd "$startdir/../../sdk" && python3 -B -c 'import build; print(build.SWIFT)')"
+    install -Dm644 "$swift/share/swift/LICENSE.txt" "$licenses/LICENSE.swift"
+    install -Dm644 /usr/share/licenses/icu/LICENSE "$licenses/LICENSE.icu"
+    install -Dm644 "$startdir/../../sdk/symbols/LICENSE.framework7-icons" "$licenses/LICENSE.framework7-icons"
+}

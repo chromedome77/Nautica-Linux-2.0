@@ -1,0 +1,14 @@
+module ArchiveC [system] {
+    header "/usr/include/archive.h"
+    header "/usr/include/archive_entry.h"
+    link "archive"
+    export *
+}
+module SecretC [system] {
+    header "Secret.h"
+    link "secret-1"
+    link "glib-2.0"
+    link "gobject-2.0"
+    link "gio-2.0"
+    export *
+}

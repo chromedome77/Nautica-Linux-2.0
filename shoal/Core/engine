@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+sources=${SHOAL_SOURCES:-"$HOME/Projects/NauticaOS/Sources/Shoal-1.0.0"}
+mkdir -p "$1"
+out=$(realpath "$1")
+(cd "$sources" && sha256sum -c "$here/SHA256SUMS")
+cd "$out"
+mkdir engine
+cd engine
+tar xf "$sources/fish-4.10.0.tar.xz"
+tar xf "$sources/cargo-sources.tar.zst"
+cd fish-4.10.0
+patch --fuzz=0 -p1 < "$here/engine.patch"
+cat "$here/vendored.toml" >> .cargo/config.toml
+cat "$here/shell.fish" >> share/config.fish
+export CARGO_HOME="$out/empty-cargo" CARGO_NET_OFFLINE=true CARGO_PROFILE_RELEASE_LTO=false
+export PATH="$HOME/.cargo/bin:/usr/bin"
+cargo build --release --frozen --no-default-features --features localize-messages --bin fish
+install -m755 target/release/fish "$out/shoal"
+cp COPYING "$out/Fish-LICENSE"

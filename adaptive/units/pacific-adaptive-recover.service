@@ -1,0 +1,10 @@
+[Unit]
+Description=Take back changes that Pacific Adaptive Engine left behind
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/lib/pacific-adaptive/pacific-adaptive-recover
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

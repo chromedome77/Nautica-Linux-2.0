@@ -1,0 +1,7 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_scalar_block_layout : require
+layout(buffer_reference,scalar) buffer F { float v[]; };
+layout(buffer_reference,scalar) buffer P { vec4 v[]; };
+layout(local_size_x=16,local_size_y=16) in; layout(push_constant,scalar) uniform C { F a; F b; int w; int h; };
+void main() { ivec2 g=ivec2(gl_GlobalInvocationID.xy)+1; if(g.x>=w-1||g.y>=h-1) return; int i=g.y*w+g.x; b.v[i]=a.v[i]+0.2*(a.v[i-1]+a.v[i+1]+a.v[i-w]+a.v[i+w]-4.0*a.v[i]); }

@@ -1,0 +1,336 @@
+--- a/draw.cc
++++ b/draw.cc
+@@ -1 +1 @@
+-// Chromium's pictures, from its graphics memory straight onto a part of the window. Nothing goes through main memory.
++// Retain Chromium's accelerated or software frames in a texture on the window's Wayland subsurface.
+@@ -178,16 +178,2 @@
+-bool Layer::keep(const CefAcceleratedPaintInfo &i, const CefRenderHandler::RectList &dirty) {
+-	if (!use())
+-		return false;
+-	EGLImageKHR now = take(i);
+-	if (!now) {
+-		static bool said;
+-		if (!said)
+-			g_printerr("PacificWeb: the page's picture can't be taken over (%x)\n", eglGetError());
+-		said = true;
+-		changed = {};
+-		return false;
+-	}
+-	// CEF may reuse its DMA-BUF as soon as OnAcceleratedPaint returns. Only our own
+-	// texture may be used later for a tab switch, a preview or a scroll bar fade.
+-	int w = i.extra.coded_size.width, h = i.extra.coded_size.height;
+-	bool resize = !texture || w != image_width || h != image_height;
++bool Layer::prepare(int w, int h, bool software, const CefRenderHandler::RectList &dirty) {
++	bool resize = !texture || w != image_width || h != image_height || bgra != software;
+@@ -201,0 +188,4 @@
++		bgra = software;
++		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, bgra ? GL_BLUE : GL_RED);
++		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, bgra ? GL_RED : GL_BLUE);
++		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ONE);
+@@ -206 +195,0 @@
+-			drop_image(egl, now);
+@@ -218 +207,41 @@
+-
++	return true;
++}
++
++bool Layer::keep(const void *pixels, int w, int h, const CefRenderHandler::RectList &dirty) {
++	if (!pixels || w < 1 || h < 1)
++		return false;
++	// A software EGL driver can allocate the first buffer as soon as the surface is bound.
++	if (native && !shown_width)
++		wl_egl_window_resize(native, w, h, 0, 0);
++	if (!use() || !prepare(w, h, true, dirty))
++		return false;
++	// CEF lends a full BGRA image until OnPaint returns. Upload the damaged rows in place.
++	glBindFramebuffer(GL_FRAMEBUFFER, 0);
++	glBindTexture(GL_TEXTURE_2D, texture);
++	glPixelStorei(GL_UNPACK_ROW_LENGTH, w);
++	auto first = static_cast<const uint8_t *>(pixels) + 4 * (size_t(changed.y) * w + changed.x);
++	glTexSubImage2D(GL_TEXTURE_2D, 0, changed.x, changed.y, changed.width, changed.height, GL_RGBA, GL_UNSIGNED_BYTE, first);
++	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
++	return true;
++}
++
++bool Layer::keep(const CefAcceleratedPaintInfo &i, const CefRenderHandler::RectList &dirty) {
++	if (!use())
++		return false;
++	EGLImageKHR now = take(i);
++	if (!now) {
++		static bool said;
++		if (!said)
++			g_printerr("PacificWeb: the page's picture can't be taken over (%x)\n", eglGetError());
++		said = true;
++		changed = {};
++		return false;
++	}
++	// CEF may reuse its DMA-BUF as soon as OnAcceleratedPaint returns. Only our own
++	// texture may be used later for a tab switch, a preview or a scroll bar fade.
++	int w = i.extra.coded_size.width, h = i.extra.coded_size.height;
++	if (!prepare(w, h, false, dirty)) {
++		drop_image(egl, now);
++		return false;
++	}
++	CefRect full(0, 0, w, h);
+@@ -327 +356,2 @@
+-	if (width == image_width && height == image_height && !edge) {
++	// Direct framebuffer reads bypass texture swizzling. Sample software pictures even at full size.
++	if (!bgra && width == image_width && height == image_height && !edge) {
+--- a/draw.h
++++ b/draw.h
+@@ -24 +24 @@
+-	bool shown = false, had_bars = false;
++	bool shown = false, had_bars = false, bgra = false;
+@@ -32,0 +33,2 @@
++	bool prepare(int w, int h, bool software, const CefRenderHandler::RectList &);
++	bool keep(const void *pixels, int w, int h, const CefRenderHandler::RectList &);
+--- a/page.cc
++++ b/page.cc
+@@ -271,5 +271,5 @@
+-void Page::OnPaint(CefRefPtr<CefBrowser>, PaintElementType, const RectList &, const void *, int, int) {
+-	static bool said;
+-	if (!said)
+-		g_printerr("PacificWeb: the graphics card doesn't give its pictures. Pages can't be shown.\n");
+-	said = true;
++void Page::OnPaint(CefRefPtr<CefBrowser>, PaintElementType type, const RectList &dirty, const void *pixels, int w, int h) {
++	if (type == PET_POPUP && (!popup_open || !popup.surface))
++		return;
++	if ((type == PET_POPUP ? popup : view).keep(pixels, w, h, dirty))
++		painted(type);
+@@ -277,0 +278,6 @@
++	if (type == PET_POPUP && (!popup_open || !popup.surface))
++		return;
++	if ((type == PET_POPUP ? popup : view).keep(i, dirty))
++		painted(type);
++}
++void Page::painted(PaintElementType type) {
+@@ -280,6 +286,3 @@
+-		if (popup_open && popup.surface && popup.keep(i, dirty))
+-			popup.show(popup.image_width, popup.image_height, around);
+-		return;
+-	}
+-	if (!view.keep(i, dirty))
+-		return;
++		popup.show(popup.image_width, popup.image_height, around);
++		return;
++	}
+@@ -657,26 +660,6 @@
+-	if (!browser_files())
+-		return true;
+-	if (!address)
+-		return false;
+-	if (!g_ascii_strncasecmp(address, "view-source:", 12))
+-		return !g_ascii_strncasecmp(address+12, "https://", 8) || !g_ascii_strncasecmp(address+12, "http://", 7);
+-	if (g_ascii_strncasecmp(address, "file:", 5))
+-		return true;
+-	CefURLParts parts;
+-	if (!CefParseURL(address, parts) || parts.host.length || parts.username.length || parts.password.length || parts.port.length)
+-		return false;
+-	g_autofree char *path = g_uri_unescape_string(utf8(CefString(&parts.path)).c_str(), "/\\");
+-	if (!path)
+-		return false;
+-	// The only bundled local page is Help. Match that file exactly, beside this executable.
+-	if (g_str_has_suffix(path, "/Data/help.html")) {
+-		g_autofree char *exe = g_file_read_link("/proc/self/exe", nullptr);
+-		if (exe) {
+-			g_autofree char *dir = g_path_get_dirname(exe);
+-			g_autofree char *help = g_build_filename(dir, "Data", "help.html", nullptr);
+-			g_autofree char *real = realpath(path, nullptr);
+-			if (real && !strcmp(path, help) && !strcmp(real, help))
+-				return true;
+-		}
+-	}
+-	return user_file(path, false, false);
++
++    if (!address || g_ascii_strncasecmp(address,"https://",8) || strpbrk(address,"\\\r\n\t"))
++        return false;
++    CefURLParts parts;
++    return CefParseURL(address, parts) && parts.host.length && !parts.username.length && !parts.password.length;
++
+@@ -686,3 +669,7 @@
+-	if (!pw_can_navigate(to.c_str()))
+-		return true;
+-	if (!known(scheme_of(to))) {
++
++    if (!pw_can_navigate(to.c_str())) {
++        if (frame->IsMain() && to != "about:blank")
++            tell([](Page *me) { if (me->on.failed) me->on.failed(me->owner,"",-20,"HTTPS only"); });
++        return to != "about:blank";
++    }
++    if (!known(scheme_of(to))) {
+@@ -761,22 +748,9 @@
+-	std::string to = utf8(url);
+-	if (!pw_can_navigate(to.c_str()))
+-		return true;
+-	if (!gesture) {
+-		tell([to](Page *me) {
+-			if (me->on.popup)
+-				me->on.popup(me->owner, to.c_str());
+-		});
+-		return true;
+-	}
+-	if (!to.empty() && !known(scheme_of(to))) {
+-		tell([to](Page *me) {
+-			if (me->on.external)
+-				me->on.external(me->owner, to.c_str());
+-		});
+-		return true;
+-	}
+-	CefRefPtr<Page> child = new Page;
+-	child->inherit(*this);
+-	info = window(), client = child, s = child->settings(), more = child->extra;
+-	hand_over(child, place(how), f.widthSet ? f.width : 0, f.heightSet ? f.height : 0);
+-	return false;
++
++    std::string target = utf8(url);
++    if (gesture && pw_can_navigate(target.c_str())) {
++        auto where = how == CEF_WOD_NEW_BACKGROUND_TAB ? PW_TAB_BEHIND : PW_TAB;
++        tell([target,where](Page *me) { if (me->on.open) me->on.open(me->owner,target.c_str(),where); });
++    } else
++        tell([](Page *me) { if (me->on.popup) me->on.popup(me->owner,""); });
++    return true;
++
+@@ -894,28 +868,5 @@
+-	int32_t kind = mode == FILE_DIALOG_OPEN ? PW_OPEN_FILE : mode == FILE_DIALOG_OPEN_MULTIPLE ? PW_OPEN_FILES : mode == FILE_DIALOG_OPEN_FOLDER ? PW_OPEN_FOLDER : PW_SAVE_FILE;
+-	std::string name = utf8(path), says = utf8(title), types;
+-	for (auto &one : filters)
+-		types += utf8(one) + "\n";
+-	for (auto &one : extensions) // ".png;.jpg"
+-		types += utf8(one) + "\n";
+-	std::replace(types.begin(), types.end(), ';', '\n');
+-	tell([=](Page *me) {
+-		if (!me->on.files) {
+-			callback->Cancel();
+-			return;
+-		}
+-		me->on.files(me->owner, kind, says.c_str(), name.c_str(), types.c_str(), answer([callback, kind](bool yes, const char *paths, const char *) {
+-			std::vector<CefString> all;
+-			g_auto(GStrv) lines = g_strsplit(yes && paths ? paths : "", "\n", 0);
+-			for (char **l = lines; *l; l++) {
+-				if (!**l)
+-					continue;
+-				if (browser_files() && !panel_file(*l, kind == PW_OPEN_FOLDER, kind == PW_SAVE_FILE)) {
+-					callback->Cancel();
+-					return;
+-				}
+-				all.push_back(*l);
+-			}
+-			all.empty() ? callback->Cancel() : callback->Continue(all);
+-		}));
+-	});
+-	return true;
++
++    callback->Cancel();
++    tell([](Page *me) { if (me->on.failed) me->on.failed(me->owner,"",-20,"File uploads are disabled in this client."); });
++    return true;
++
+@@ -981,42 +932,5 @@
+-	if (!pw_can_navigate(utf8(item->GetURL()).c_str()))
+-		return true;
+-	std::string folder, name = utf8(suggested);
+-	bool ask;
+-	{
+-		std::lock_guard<std::mutex> hold(lock);
+-		folder = downloads, ask = ask_downloads;
+-	}
+-	if (folder.empty()) {
+-		const char *usual = g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD);
+-		folder = usual ? usual : std::string(g_get_home_dir()) + "/Downloads";
+-	}
+-	uint32_t number = item->GetId();
+-	if (ask) {
+-		tell([=](Page *me) {
+-			if (!me->on.files)
+-				return;
+-			me->on.files(me->owner, PW_SAVE_FILE, "", name.c_str(), "", answer([callback, number](bool yes, const char *path, const char *) {
+-				if (!yes || !path || !*path || (browser_files() && !panel_file(path, false, true)))
+-					return; // Chromium drops a download that nobody answers for
+-				{
+-					std::lock_guard<std::mutex> hold(download_lock);
+-					paths[number] = path;
+-				}
+-				callback->Continue(path, false);
+-			}));
+-		});
+-		return true;
+-	}
+-	if (browser_files() && !user_file(folder.c_str(), true, true))
+-		return true;
+-	g_mkdir_with_parents(folder.c_str(), 0700);
+-	std::string path;
+-	{
+-		std::lock_guard<std::mutex> hold(download_lock);
+-		path = free_path(folder, name);
+-		if (browser_files() && !user_file(path.c_str(), false, true))
+-			return true;
+-		promised.insert(path), paths[number] = path;
+-	}
+-	callback->Continue(path, false);
+-	return true;
++
++
++    tell([](Page *me) { if (me->on.failed) me->on.failed(me->owner,"",-20,"Downloads are disabled in this client."); });
++    return true;
++
+@@ -1055,0 +970,2 @@
++
++extern "C" __attribute__((visibility("default"))) int chat_web_v1() { return 1; }
+--- a/page.h
++++ b/page.h
+@@ -163,0 +164 @@
++	void painted(PaintElementType);
+--- a/view.cc
++++ b/view.cc
+@@ -636,42 +636 @@
+-	CefRefPtr<CefDragData> copy = data->Clone();
+-	tell([copy, ops](Page *me) {
+-		if (!me->last_press) {
+-			me->with([](auto b) { b->GetHost()->DragSourceSystemDragEnded(); });
+-			return;
+-		}
+-		GtkTargetList *list = gtk_target_list_new(nullptr, 0);
+-		me->dragged_file.clear();
+-		bool file = !copy->GetFileName().empty();
+-		if (file || !copy->GetLinkURL().empty())
+-			gtk_target_list_add_uri_targets(list, LINKS);
+-		if (!copy->GetFragmentHtml().empty())
+-			gtk_target_list_add(list, gdk_atom_intern_static_string("text/html"), 0, HTML);
+-		if (!copy->GetFragmentText().empty() || !copy->GetLinkURL().empty())
+-			gtk_target_list_add_text_targets(list, TEXT);
+-		gtk_target_list_add(list, gdk_atom_intern_static_string("application/x-pacific-web"), GTK_TARGET_SAME_APP, 99);
+-		me->dragged = copy, me->dragged_ops = ops;
+-		GdkDragContext *context = gtk_drag_begin_with_coordinates(me->widget, list, to_gdk(ops), 1, me->last_press, -1, -1);
+-		gtk_target_list_unref(list);
+-		if (!context) {
+-			me->dragged = nullptr;
+-			me->with([](auto b) { b->GetHost()->DragSourceSystemDragEnded(); });
+-			return;
+-		}
+-		if (copy->HasImage()) {
+-			int w = 0, h = 0;
+-			CefPoint spot = copy->GetImageHotspot();
+-			int s = gtk_widget_get_scale_factor(me->widget);
+-			if (auto pixels = copy->GetImage()->GetAsBitmap(s, CEF_COLOR_TYPE_RGBA_8888, CEF_ALPHA_TYPE_POSTMULTIPLIED, w, h)) {
+-				g_autoptr(GdkPixbuf) icon = gdk_pixbuf_new(GDK_COLORSPACE_RGB, TRUE, 8, w, h);
+-				std::vector<uint8_t> all(pixels->GetSize());
+-				pixels->GetData(all.data(), all.size(), 0);
+-				for (int y = 0; y < h; y++)
+-					memcpy(gdk_pixbuf_get_pixels(icon) + y * gdk_pixbuf_get_rowstride(icon), all.data() + (size_t)y * w * 4, (size_t)w * 4);
+-				cairo_surface_t *sheet = gdk_cairo_surface_create_from_pixbuf(icon, s, gtk_widget_get_window(me->widget));
+-				cairo_surface_set_device_offset(sheet, -spot.x * s, -spot.y * s);
+-				gtk_drag_set_icon_surface(context, sheet);
+-				cairo_surface_destroy(sheet);
+-			}
+-		}
+-	});
+-	return true;
++    return false;
+@@ -938,8 +896,0 @@
+-	gtk_drag_dest_set(widget, (GtkDestDefaults)0, nullptr, 0, (GdkDragAction)(GDK_ACTION_COPY | GDK_ACTION_MOVE | GDK_ACTION_LINK));
+-	gtk_drag_dest_set_track_motion(widget, TRUE);
+-	g_signal_connect(widget, "drag-motion", G_CALLBACK(drag_motion), this);
+-	g_signal_connect(widget, "drag-leave", G_CALLBACK(drag_left), this);
+-	g_signal_connect(widget, "drag-drop", G_CALLBACK(drag_drop), this);
+-	g_signal_connect(widget, "drag-data-received", G_CALLBACK(drag_received), this);
+-	g_signal_connect(widget, "drag-data-get", G_CALLBACK(drag_get), this);
+-	g_signal_connect(widget, "drag-end", G_CALLBACK(drag_ended), this);

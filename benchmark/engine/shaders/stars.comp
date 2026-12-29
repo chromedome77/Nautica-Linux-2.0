@@ -1,0 +1,7 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_scalar_block_layout : require
+layout(buffer_reference,scalar) buffer F { float v[]; };
+layout(buffer_reference,scalar) buffer P { vec4 v[]; };
+layout(local_size_x=256) in; layout(push_constant,scalar) uniform C { P at; P pull; int n; };
+void main() { uint i=gl_GlobalInvocationID.x; if(i>=n) return; vec3 me=at.v[i].xyz,sum=vec3(0); for(int j=0;j<n;++j){ vec4 o=at.v[j]; vec3 d=o.xyz-me; float r=dot(d,d)+0.01,k=inversesqrt(r); sum+=d*(o.w*k*k*k); } pull.v[i]=vec4(sum,0); }

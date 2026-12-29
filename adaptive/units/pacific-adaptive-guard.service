@@ -1,0 +1,18 @@
+[Unit]
+Description=Pacific memory watchdog
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+ExecStart=%h/.local/lib/pacific-adaptive/pacific-adaptive-guard
+Restart=always
+RestartSec=2
+OOMScoreAdjust=100
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+# The notifications that it sends stay when it is started again.
+KillMode=process
+
+[Install]
+WantedBy=default.target

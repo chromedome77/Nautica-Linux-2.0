@@ -1,0 +1,112 @@
+{
+  "fir_tree_01_1k.gltf": [
+    "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/fir_tree_01/fir_tree_01_1k.gltf",
+    "72e49eefb4ed4db6a8ca5e17fb10980f8463dd300d94589ac774cde95ade7709",
+    ""
+  ],
+  "fir_tree_01.bin": [
+    "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/fir_tree_01/fir_tree_01.bin",
+    "ba2ef15a1061a84c73b0a74643e88c118f801ce1664ca7a25a6a79bcc2c63790",
+    ""
+  ],
+  "fir_tree_01_twig_diff_2k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fir_tree_01/fir_tree_01_twig_diff_2k.jpg",
+    "5504646d484a08649a9cd14402860063e69fd10072238f5afe72214e6bf478be",
+    "twig_diff.jpg"
+  ],
+  "fir_tree_01_twig_alpha_2k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fir_tree_01/fir_tree_01_twig_alpha_2k.jpg",
+    "69c1a0ab17e57ef3b74913ba883b853e1c7a9409a9a43743cce1dd756a7adfee",
+    "twig_alpha.jpg"
+  ],
+  "fir_tree_01_bark_diff_1k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/fir_tree_01/fir_tree_01_bark_diff_1k.jpg",
+    "a5d25150ba1bee10008c039f98aa3c73b4477a404d6715c511ca9b5b0f4a9077",
+    "bark_diff.jpg"
+  ],
+  "rock_moss_set_01_2k.gltf": [
+    "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/rock_moss_set_01/rock_moss_set_01_2k.gltf",
+    "794beaf2f4dc0ab155114f286049dc912a8f3287520965ca8bf6bb0d821ae3e2",
+    ""
+  ],
+  "rock_moss_set_01.bin": [
+    "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/rock_moss_set_01/rock_moss_set_01.bin",
+    "de8360e6175879aaf02c171911069cf5f1852547f9ca7f10e440085dbcc3315e",
+    ""
+  ],
+  "rock_moss_set_01_diff_2k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/rock_moss_set_01/rock_moss_set_01_diff_2k.jpg",
+    "bdee6da8baba67bd7e85e414e669cd46aab9afaf755114fb5163f0e68775c3d6",
+    "stones.jpg"
+  ],
+  "rock_moss_set_01_nor_gl_2k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/rock_moss_set_01/rock_moss_set_01_nor_gl_2k.jpg",
+    "f11c238a203eebd5e82da3a50468040a78d25fd2e46783c4ad79b1022b144c0d",
+    "stones_n.jpg"
+  ],
+  "fern_02_2k.gltf": [
+    "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/fern_02/fern_02_2k.gltf",
+    "50540d37531f93fd693d5340d5b3095c9d6d2834fa05c74bea797d54f290cb6a",
+    ""
+  ],
+  "fern_02.bin": [
+    "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/fern_02/fern_02.bin",
+    "fe1abb762bcbbc7ad9e86925c8080437a62add257d9280e9142fdc85c226e64c",
+    ""
+  ],
+  "fern_02_diff_2k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fern_02/fern_02_diff_2k.jpg",
+    "9ee18172170728050871772e2cd6d8d37b52f9138e61b49b04486623f9caf84b",
+    "fern.jpg"
+  ],
+  "fern_02_alpha_2k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fern_02/fern_02_alpha_2k.jpg",
+    "9882f62a38def23a8707584e413a9ef210bb5819d9c60179a003a250b3d06279",
+    "fern_alpha.jpg"
+  ],
+  "forest_ground_04_diff_2k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_ground_04/forest_ground_04_diff_2k.jpg",
+    "24b8aaf4c8547305d80b0e029ec365219ab1b90748d4ca5651bdc9e75bfde5e6",
+    "floor.jpg"
+  ],
+  "forest_ground_04_nor_gl_1k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_nor_gl_1k.jpg",
+    "9c3a0200e02ce40edffbbf9f5f623ef08ea9b1b7812b556182ec978f88887151",
+    "floor_n.jpg"
+  ],
+  "forest_ground_04_arm_1k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_arm_1k.jpg",
+    "1dea651a5626530a08544804a616847bfb47b97bb93ecb8c84f13c4f1d498d83",
+    "floor_arm.jpg"
+  ],
+  "seaside_rock_diff_2k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/seaside_rock/seaside_rock_diff_2k.jpg",
+    "a0e01ad03110a84046c0e7ee611cd6d20bf11a9001e96dfa6e92ac6b59989d83",
+    "granite.jpg"
+  ],
+  "seaside_rock_nor_gl_1k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/seaside_rock/seaside_rock_nor_gl_1k.jpg",
+    "a08c85d5c5b57484892ecfc0569512ecfd75d4e499a15bc142779aaf61d8d6a7",
+    "granite_n.jpg"
+  ],
+  "seaside_rock_arm_1k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/seaside_rock/seaside_rock_arm_1k.jpg",
+    "055a6a059a8805055bb2ed33e133438eb07ab59049016435ef4c5aec21e5a176",
+    "granite_arm.jpg"
+  ],
+  "grass_ground_diff_2k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grass_ground/grass_ground_diff_2k.jpg",
+    "4272bddc71a7fa659d1deeb13a9df8c42e68a5ac8cde7523187e4a081e028258",
+    "meadow.jpg"
+  ],
+  "grass_ground_nor_gl_1k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_nor_gl_1k.jpg",
+    "7000e2ccd479bb7b66dcdf4faef7b47554324566886314ca620cbf03e274e826",
+    "meadow_n.jpg"
+  ],
+  "grass_ground_arm_1k.jpg": [
+    "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_ground/grass_ground_arm_1k.jpg",
+    "b8c13e5972827dda6465fc98bbb8b3a0e67215bf8e864c729072fc9c1cc502ef",
+    "meadow_arm.jpg"
+  ]
+}

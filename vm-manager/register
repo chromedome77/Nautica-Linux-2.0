@@ -1,0 +1,47 @@
+#!/usr/bin/python3 -IB
+"""Restore this account's launchers without replacing custom registrations."""
+import os
+from pathlib import Path
+import subprocess as sp
+import tempfile
+
+def entries(home):
+    app=home/"Applications/Nautica VM Manager.app"
+    vm="local.app.NauticaVMManager.desktop"
+    if not app.is_dir(): raise FileNotFoundError(app)
+    with tempfile.TemporaryDirectory() as folder:
+        sp.run(["/usr/bin/pacific","register",app],env={**os.environ,"XDG_DATA_HOME":folder},check=True)
+        files={vm:(Path(folder)/"applications"/vm).read_bytes()}
+    for key,title,folder,keywords in (
+        ("FirmwareLab","Nautica Firmware Lab","Firmware-Lab","Probe;Slots;"),
+        ("UEFI","Nautica UEFI (VM)","Nautica-UEFI-1.0.0","Setup;BIOS;")):
+        start=home/"Projects/NauticaOS/Previews"/folder/"Start"
+        if not start.is_file() or not os.access(start,os.X_OK):raise FileNotFoundError(start)
+        if any(c in str(start) for c in '\n\r"\\$%`'):raise ValueError("Unsupported launcher path")
+        files[f"local.app.Nautica{key}.desktop"]=f"""[Desktop Entry]
+Type=Application
+Name={title}
+Exec="{start}"
+Icon={app}/Contents/Resources/VM.png
+Terminal=false
+Categories=System;Emulator;
+Keywords=VM;Firmware;FW;UEFI;OVMF;QEMU;{keywords}
+""".encode()
+    return files
+
+def register(data,files):
+    apps=data/"applications"
+    apps.mkdir(exist_ok=True,parents=True)
+    with tempfile.TemporaryDirectory(dir=apps) as temp:
+        for name,contents in files.items():
+            dest=apps/name
+            if dest.is_symlink() or (dest.exists() and dest.read_bytes()!=contents):
+                raise FileExistsError(f"Preserving custom launcher {dest}")
+            (Path(temp)/name).write_bytes(contents)
+        sp.run(["desktop-file-validate",*Path(temp).iterdir()],check=True)
+        for name in files:
+            if not (apps/name).exists():os.link(Path(temp)/name,apps/name)
+            print(apps/name)
+
+if __name__=="__main__":
+    register(Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share"),entries(Path.home()))

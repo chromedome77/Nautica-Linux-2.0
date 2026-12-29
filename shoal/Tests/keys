@@ -1,0 +1,22 @@
+#!/bin/bash
+# Only run in a new session bus and temporary keyring.
+set -euo pipefail
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export PATH="$(realpath "$1"):/usr/bin" HOME="$tmp" XDG_RUNTIME_DIR="$tmp/run" PACIFIC_TEST=1
+unset XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME GNOME_KEYRING_CONTROL DBUS_SESSION_BUS_ADDRESS
+mkdir -m700 "$XDG_RUNTIME_DIR"
+dbus-run-session -- bash -euc '
+head -c24 /dev/urandom | base64 | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+test "$(shoal-store keys)" = "{}"
+printf %s first | shoal-store store TEST_KEY
+printf %s rotated | shoal-store store TEST_KEY
+shoal-store keys | grep -q TEST_KEY
+test "$(shoal -c "with-key TEST_KEY printenv TEST_KEY")" = rotated
+! shoal -c "set -q TEST_KEY"
+! shoal-store list | grep -q rotated
+shoal-store forget TEST_KEY
+test "$(shoal-store keys)" = "{}"
+if shoal-store inject TEST_KEY true 2>/dev/null; then exit 1; fi
+'
+echo "Disposable keyring passed save, rotation, injection, isolation and deletion."

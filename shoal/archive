@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+app=$(realpath "$1")
+cd "$(dirname "$0")/.."
+src=$(mktemp -d)
+trap 'rm -rf "$src"' EXIT
+mkdir -p "$src"/{sdk,tools,shoal,inputs}
+cp -r shoal/{App,Core,Tests,README.md,archive,build,bundle} "$src/shoal/"
+cp -r sdk/PacificApp "$src/sdk/"
+cp tools/app-vault "$src/tools/"
+inputs=${SHOAL_SOURCES:-"$HOME/Projects/NauticaOS/Sources/Shoal-1.0.0"}
+cp "$inputs"/{fish-4.10.0.tar.xz,cargo-sources.tar.zst} "$src/inputs/"
+(cd "$src/inputs" && sha256sum -c ../shoal/Core/SHA256SUMS)
+tools/app-vault save "$app" --source "$src"
