@@ -40,6 +40,12 @@ The host needs BlueZ and python-dbus. Pairing uses the host’s Bluetooth agent 
 
 Open **Nautica AI → File → Pending Work** or run `pacific-native work` on the host. [Review open fixes, audit findings and handoffs](AI.md#pending-work) without starting an AI request.
 
+## Find large folders
+
+Open **System Settings → General → Storage** and choose **Scan Folders** under the volume bar. The five largest folders appear first. Choose **Show All** for the rest of the measured list. Open a row with a chevron to compare its subfolders. **Back** or Escape returns one level. **Scan Again** refreshes the numbers.
+
+The [read-only scan](host/system/folder_usage.nsys) counts allocated space in Home, including hidden folders, and in `/usr`, `/var` and `/opt` on the same filesystem. It skips symbolic link targets and counts hard-linked files once. Settings keeps up to 2,048 of the largest folders across all levels for this session. Files directly in a folder and smaller subfolders outside that list still count toward its size. A partial scan means some space could not be measured. The volume bar includes all used space. **Finder Folders** lists the files in Finder’s index separately.
+
 ## Appearance
 
 **Dock Theme** groups Icons, Background and Texture under the pinned-app preview. Try an icon set and choose Apply to use it across the desktop. Individual overrides stay in place. Click a preview icon to open its library in Icon Studio. To use a PNG as the Dock background, drop it in Texture.

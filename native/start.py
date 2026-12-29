@@ -59,7 +59,7 @@ def main():
     from host.network import traffic_service
     from host.network import firewall_service
     from host.network import network_service
-    from host.system import system_service, storage_service, boot_service
+    from host.system import system_service, storage_service, boot_service, folder_usage
     from host.network import shield_service, mail_service
     from host.system import hardware_service, bluetooth_service
     from host.media import recorder_service
@@ -115,6 +115,7 @@ def main():
             ("pilot",pilot),
             ("bootusb",boot_service.Controller()),
             ("storage",storage_service.Controller()),
+            ("usage",folder_usage.Controller()),
             ("system",system_service.Controller(updates=options.command=="window")),
             ("hardware",hardware_service.Controller()),
             ("bluetooth",bluetooth_service.Controller()),

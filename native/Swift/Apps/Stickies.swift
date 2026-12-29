@@ -373,16 +373,14 @@ extension WidgetSurface {
         let current=stickyOrder.last.flatMap{stickies[$0]}
         let text=sample ? "Weekend plans\n• Pick up the prints\n• Pack the camera\n• Walk the coastal trail":current?.note.text ?? ""
         let lines=text.prefix(800).split(maxSplits:4,omittingEmptySubsequences:false,whereSeparator:{$0.isNewline})
+        gpu.rect(b,night ? 0x594923:0xffeb9e,radius)
         type("Notes",28,44,28,.bold)
-        type("Stickies",568,44,24,.medium,dim,2)
-        let paper=layout.rect(22,85,556,211)
-        gpu.rect(paper,night ? 0x695632:0xffeb9e,size(19),night ? 0.78:0.72)
+        if mode != .desktop || !layout.rect(0,0,600,78).has(pointerX,pointerY) {type("Stickies",568,44,24,.medium,dim,2)}
         for i in 0..<4 {
             let line=lines.indices.contains(i) ? String(lines[i]):""
-            lineText(i==0 && text.isEmpty ? "Write a note…":line,44,119+48*i,504,i==0 ? 28:25,i==0 ? .semibold:.regular)
+            lineText(i==0 && text.isEmpty ? "Write a note…":line,28,108+50*i,544,i==0 ? 28:25,i==0 ? .semibold:.regular)
         }
-        if !sample {control(paper){openStickies()}}
-        rule(313)
+        if !sample {control(b){openStickies()}}
         footer("New Note",347){newSticky()}
     }
 }

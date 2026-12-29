@@ -28,19 +28,22 @@ private var drives=[Drive](),selectedDrive="",selectedRegion=0
 private var diskToken="",diskNotice="",diskBusy=false,atStorage=false
 private var operation="",amount=0
 private var danger:Int {dark ? 0xff8177:0xb6291e}
-var viewingDisk:Bool {pane=="storage" && (!selectedDrive.isEmpty || bootOpen)}
+var viewingDisk:Bool {pane=="storage" && (!selectedDrive.isEmpty || bootOpen || folderUsage.inside)}
 private var showPartitions:Bool {!on(SettingsModule.partitions.hideKey)}
 private var showUSB:Bool {!on(SettingsModule.bootUSB.hideKey)}
 private var customizing=false
 private let modules=SettingsModule.all.filter{$0.pane=="storage"}
 private var moduleHeight:Int {44+(customizing ? modules.count*39+12:0)}
-func leaveDisk() {closeBootUSB();selectedDrive="";selectedRegion=0;operation="";scroll=0;leaveControls()}
+func leaveDisk() {
+    if selectedDrive.isEmpty && !bootOpen {folderUsage.back();return}
+    closeBootUSB();selectedDrive="";selectedRegion=0;operation="";scroll=0;leaveControls()
+}
 func storageNavigation() {
     let visible=shownStack.contains("settings") && pane=="storage"
     if visible != atStorage {
         atStorage=visible
         if visible {if showPartitions {requestStorage()}}
-        else {closeBootUSB();selectedDrive="";operation="";customizing=false}
+        else {closeBootUSB();selectedDrive="";operation="";customizing=false;folderUsage.resetPath()}
     }
 }
 private func requestStorage(_ packet:String="scan") {
@@ -79,7 +82,7 @@ func driveList(_ area:Box) {
     gpu.text("Storage Tools",top.x+4,top.y+16,14,ink,face:.semibold)
     diskButton(top.child(top.w-108,3,106,26),customizing ? "Done":"Customize…"){customizing.toggle()}
     if showUSB {
-        diskButton(top.child(top.w-262,3,145,26),bootBusy ? "USB Progress…":"Create Boot USB…",!showPartitions || bootBusy){openBootUSB()}
+        diskButton(top.child(top.w-262,3,145,26),bootBusy ? "USB Progress…":"Create Boot USB…",bootBusy){openBootUSB()}
     }
     if customizing {
         let rows=SettingsGroup(top,modules.count,pitch:39,offset:41)
@@ -96,7 +99,7 @@ func driveList(_ area:Box) {
     let b=top.offset(0,moduleHeight)
     gpu.text("Disks & Partitions",b.x+4,b.y+16,14,ink,face:.semibold)
     diskButton(b.child(b.w-186,3,82,26),"Rescan"){requestStorage()}
-    diskButton(b.child(b.w-96,3,94,26),"Manage…",true,enabled:!bootBusy && !drives.isEmpty){
+    diskButton(b.child(b.w-96,3,94,26),"Manage…",enabled:!bootBusy && !drives.isEmpty){
         if let first=drives.first {selectDrive(first.name)}
     }
     let list=SettingsGroup(b,max(1,drives.count),pitch:51,offset:39);list.draw()

@@ -88,24 +88,25 @@ struct WidgetSurface {
         if mode == .thumbnail {
             gpu.rect(b.offset(0,3),0,radius,dark ? 0.15:0.05)
             gpu.rect(b.offset(0,1),0,radius,0.06)
+        } else {shadow(b,radius)}
+        if widget == .notes {notePreview();return}
+        if !passive && !sample {button(b){}}
+        if mode == .thumbnail {
             let palette=widgetColors
             gpu.gradient(b,radius,Color(palette.0),Color(palette.1),Color(palette.2))
-        } else {shadow(b,radius)}
-        if mode == .inspector {
+        } else if mode == .inspector {
             let color=night ? (widget == .weather ? 0x1a3457:0x303139):(widget == .battery ? 0xb9b9ef:0xd6d7da)
             gpu.rect(b,color,radius)
-        } else if mode != .thumbnail {
+        } else {
             gpu.frost(b,radius)
             gpu.rect(b,night ? 0x18191d:0xf3f3f6,radius,night ? 0.68:0.65)
         }
         gpu.outline(b,radius,night ? 0xffffff:0,mode == .thumbnail ? 0.10:0.23)
-        if !passive && !sample {button(b){}}
         switch widget {
         case .calendar:monthView()
         case .tasks:reminderList()
         case .monitor:systemMonitor()
         case .storage:diskSpace()
-        case .notes:notePreview()
         case .media:nowPlaying()
         case .wifi,.vpn,.bluetooth:connection()
         case .sound:audioControls()
@@ -266,7 +267,6 @@ private extension WidgetSurface {
         switch widget {
         case .tasks:return 0x7254e8
         case .calendar:return 0xf04846
-        case .notes:return 0xebad16
         case .media:return 0xe55893
         case .storage:return 0x048986
         case .monitor:return 0x12a98e

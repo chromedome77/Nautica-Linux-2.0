@@ -170,6 +170,7 @@ private func serviceAnswered(_ type:Int32) {
     case 43:receiveArchUpdates();dirty()
     case 13:receiveSystem();dirty()
     case 47:receiveStorage();dirty()
+    case 49:folderUsage.receive();dirty()
     case 48:receiveBootUSB();dirty()
     case 14:receiveHardware();dirty()
     case 46:soundChanged()

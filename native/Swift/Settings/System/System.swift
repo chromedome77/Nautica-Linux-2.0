@@ -299,7 +299,7 @@ func storagePane(_ b:Box) {
     let entries=[("Documents","tag-folder-Blue","Review Documents","See your largest documents first."),
                  ("Downloads","tag-folder-Green","Review Downloads","Check saved downloads and move files you no longer need to Trash."),
                  ("Trash","trash","Review Trash","Inspect or restore files you’ve moved to Trash.")]
-    settingsScroll(b,710+driveListHeight){area in
+    settingsScroll(b,710+driveListHeight+folderUsage.height){area in
         let p=area
         let header=p.child(0,0,p.w,96)
         card(header,8,tile,colors.s_line.rgb)
@@ -322,8 +322,9 @@ func storagePane(_ b:Box) {
                 x+=w
             }
         } else {gpu.text(systemBusy ? "Checking volume…":systemNotice,p.x+12,p.y+59,13,muted)}
-        driveList(p)
-        let lower=p.offset(0,driveListHeight)
+        folderUsage.draw(p)
+        driveList(p.offset(0,folderUsage.height))
+        let lower=p.offset(0,driveListHeight+folderUsage.height)
         gpu.text("Recommendations",lower.x+4,lower.y+131,14,ink,face:.semibold)
         let rec=SettingsGroup(lower,entries.count,pitch:65,offset:151);rec.draw()
         for (i,e) in entries.enumerated() {
@@ -336,10 +337,11 @@ func storagePane(_ b:Box) {
                 navigate(e.0)
             }
         }
-        gpu.text("Folders",lower.x+4,lower.y+380,14,ink,face:.semibold)
+        gpu.text("Finder Folders",lower.x+4,lower.y+380,14,ink,face:.semibold)
         smallButton(lower.child(lower.w-84,367,84,24),"Refresh",enabled:!systemBusy){refreshNativeFiles();requestSystem()}
-        let list=SettingsGroup(lower,folders.count,pitch:38,offset:400);list.draw()
-        for (i,name) in folders.enumerated() {
+        let ranked=folders.sorted{(sizes[$0] ?? 0)>(sizes[$1] ?? 0)}
+        let list=SettingsGroup(lower,ranked.count,pitch:38,offset:400);list.draw()
+        for (i,name) in ranked.enumerated() {
             let row=list.row(i)
             itemIcon(name,name=="Trash" ? "trash":"folder",row.x+23,row.cy,24)
             gpu.text(name,row.x+45,row.cy,13,ink)
@@ -347,7 +349,7 @@ func storagePane(_ b:Box) {
             symbol("forward",row.right-16,row.cy,15)
             button(row){navigate(name)}
         }
-        gpu.text("Folder sizes include indexed files. The bar shows usage on this volume.",lower.x+8,lower.y+688,12,muted)
+        gpu.text("Finder totals include indexed files only.",lower.x+8,lower.y+688,12,muted)
     }
 }
 
