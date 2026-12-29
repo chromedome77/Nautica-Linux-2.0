@@ -223,7 +223,8 @@ func localItems(_ folder:String)->[(String,String)] {
     }
 }
 func applicationFolder(_ id:String)->String {
-    opensOutside(id) ? outsideFolder:isTool(id) ? utilityFolder:"Applications"
+    if isTool(id) {return utilityFolder}
+    return opensOutside(id) && id != "citrix" ? outsideFolder:"Applications"
 }
 func contents(_ folder:String)->[(String,String)] {
     if OtherPlace.has(folder) {return otherItems(folder)}

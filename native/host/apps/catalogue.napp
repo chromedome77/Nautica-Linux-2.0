@@ -44,7 +44,7 @@ def utility(name, info):
     """A tool that looks after the computer, not one to work or play with."""
     kinds = categories(info)
     return name!="local.pacific.Settings" and (name in ("wslg-screenshot","org.puredarwin.SystemInformation") or
-        bool(kinds & {"System","Settings","DesktopSettings","Security","X-GNOME-Utilities"}) and not kinds & {"FileManager","Game","Emulator"})
+        ("Utility" in kinds and native(name,info) or bool(kinds & {"System","Settings","DesktopSettings","Security","X-GNOME-Utilities"})) and not kinds & {"FileManager","Game","Emulator"})
 
 
 def shown():

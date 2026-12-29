@@ -11,13 +11,17 @@ struct App {
         self.id=id; self.name=name; self.icon=icon; self.words=words
     }
 }
+private let launcherFolders = [utilityFolder,outsideFolder].map {
+    App("match:group:"+$0,NativeVolume.name($0),"folder")
+}
 var matches:[App] {
     let base=results()
-    // Launchpad shows Native's own apps, and one folder for all others. A search finds both.
-    guard overlay=="spotlight" else {
-        return query.isEmpty ? base.filter{!opensOutside($0.id)}+[App("match:group:"+outsideFolder,"Non-Native Apps","folder")]:base
+    guard overlay != "spotlight" else {return spotlightResults(base)}
+    if query.isEmpty {
+        // Keep built-in shortcuts such as Terminal alongside the Finder folders.
+        return launcherFolders+base.filter{!opensOutside($0.id) || applicationFolder($0.id)=="Applications"}
     }
-    return spotlightResults(base)
+    return base+launcherFolders.filter{$0.name.lowercased().contains(query.lowercased())}
 }
 func results()->[App] {
     // A name that starts with what was typed comes first, then one that contains it, then the keywords of the launcher.

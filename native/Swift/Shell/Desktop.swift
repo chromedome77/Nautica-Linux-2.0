@@ -203,7 +203,8 @@ func launchpad() {
     for (i,a) in items.enumerated() where i/cols>=first && i/cols<first+launchRows {
         let x=x0+i%cols*160,y=183+(i/cols-first)*141
         let hit=Box(x-67,y-53,134,123)
-        button(hit){dockPress(a.id,fromApps:true){select(a)}}
+        if a.id.hasPrefix("match:group:") {button(hit){select(a)}}
+        else {button(hit){dockPress(a.id,fromApps:true){select(a)}}}
         launcherAreas.append((hit,a.id))
         if i==cursor { gpu.rect(hit,0xffffff,13,0.16) }
         gpu.icon(a.icon,x,y,80)

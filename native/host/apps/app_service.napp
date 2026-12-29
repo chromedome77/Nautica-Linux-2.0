@@ -838,7 +838,7 @@ class Controller:
             except OSError:
                 state = "missing"
             rows.append("\t".join((key,profile.name,state,"Swift" if profile.swift else "Pacific" if profile.part else "Linux",
-                                   str(int(key in self.children)),str(int(profile.tool)),"","")))
+                                   str(int(key in self.children)),str(int(profile.tool)),"","workspace receiver ica storebrowse" if key=="citrix" else "")))
         for key,app in self.shared.items():
             try:
                 own_apps.bundle_path(self.home,app,key in self.copied)

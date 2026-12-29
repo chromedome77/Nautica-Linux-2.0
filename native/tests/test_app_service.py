@@ -504,6 +504,9 @@ class Exceptions(unittest.TestCase):
         binary.parent.mkdir(parents=True)
         binary.write_bytes(b"first")
         binary.chmod(0o700)
+        row=next(line.split("\t") for line in self.controller.handle(b"list",lambda:False).splitlines() if line.startswith("citrix\t"))
+        self.assertEqual(row[1:4],["Citrix Desk","yes","Swift"])
+        self.assertIn("workspace",row[7].split())
         with patch.object(service.subprocess,"Popen") as spawn, patch.object(service,"stop"):
             spawn.return_value.poll.return_value=None
             self.assertEqual(self.ask("open citrix")[0],"started")

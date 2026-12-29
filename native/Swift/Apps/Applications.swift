@@ -66,10 +66,10 @@ var runningOutside:[String] {
 private(set) var outsideOwners=WindowOwners()
 /// The Utilities folder in Applications: Native's own tools, and those that Hybrid's Finder keeps there too.
 let utilityFolder="Applications/Utilities"
-/// Everything that isn't built into Native: Linux, Hybrid and Windows apps. The kind of app decides, so a new one always lands here.
+/// Remaining Linux, Hybrid and Windows apps. Folder placement never grants launch access.
 let outsideFolder="Applications/Non-Native Apps"
 private let nativeTools:Set<String>=["terminal","shell","activity","care","screenshot"]
-func isTool(_ id:String)->Bool {nativeTools.contains(id) || profiles.contains{$0.app.id==id && $0.tool}}
+func isTool(_ id:String)->Bool {nativeTools.contains(id) || profiles.contains{$0.app.id==id && $0.tool && $0.toolkit.hasSuffix("Swift")}}
 func outsideKind(_ id:String)->String {
     let toolkit=profiles.first{$0.app.id==id}?.toolkit ?? ""
     return toolkit.hasSuffix("Swift") ? "Swift App":toolkit=="Pacific" ? "Pacific App":"Linux App"

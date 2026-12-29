@@ -35,6 +35,9 @@ class Catalogue(unittest.TestCase):
             self.assertTrue(catalogue.offered("local.app.Tern",Info(bundle="/a/Tern.app")))
 
     def test_utilities(self):
+        self.assertTrue(catalogue.utility("local.example.Tool",Info("Utility;","/a/Tool.app")))
+        self.assertFalse(catalogue.utility("external",Info("Utility;")))
+        self.assertFalse(catalogue.utility("local.example.Game",Info("Game;Utility;","/a/Game.app")))
         for name, kinds, wanted in (("htop","System;",True),("x","System;Game;",False),("x","Office;",False),("local.pacific.Settings","Settings;",False)):
             self.assertEqual(catalogue.utility(name,Info(kinds)),wanted,(name,kinds))
 
