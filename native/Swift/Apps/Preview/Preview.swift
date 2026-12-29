@@ -47,7 +47,6 @@ private func send() {
 }
 func openPreview() {
     if !running {running=true;tab="adjust";editing=false;flight=nil}
-    if state.phase=="empty" {choosePhoto()}
 }
 func closePreview() {
     if lift != nil {previewLift()}
@@ -319,13 +318,14 @@ func previewWindow(_ b:Box) {
     let title=previewTitle()+(edited && turnSaves==0 && saving==nil ? " — Edited":"")
     func header() {
         DiminutiveTitleBar.draw(b,title,close:{closePage("preview")},zoom:{toggleFull("preview")},tools:tools,
-                                action:editing || saving != nil || state.phase=="empty" ? nil:("Open…",choosePhoto),
+                                action:editing || saving != nil ? nil:("Open…",choosePhoto),
+                                background:state.phase=="empty" ? colors.pane:nil,
                                 tiled:isTiled("preview"),active:page=="preview" && outsideFront==nil,overlayContent:frameless)
     }
     if frameless {gpu.paint(b,colors.pane,isTiled("preview") ? 0:PreviewLayout.corner)}
     else {header()}
     gpu.clipped(l.canvas) {
-        if editing || (shownFrame.isEmpty && heldCanvas==nil) {gpu.rect(l.canvas.child(0,0,l.canvas.w+(editing ? 20:0),l.canvas.h),ink,isTiled("preview") ? 0:PreviewLayout.inner,0.06)}
+        if editing || (state.phase != "empty" && shownFrame.isEmpty && heldCanvas==nil) {gpu.rect(l.canvas.child(0,0,l.canvas.w+(editing ? 20:0),l.canvas.h),ink,isTiled("preview") ? 0:PreviewLayout.inner,0.06)}
         canvas(l)
         if !editing,let p=problem {
             // The footer that tells of a problem belongs to the controls, so the viewer says it over the photo.
@@ -357,13 +357,7 @@ private func canvas(_ l:PreviewLayout) {
         return
     }
     guard !shownFrame.isEmpty else {
-        if state.phase=="empty" {
-            gpu.icon("preview",c.cx,c.cy-52,86)
-            gpu.text("No photo is open",c.cx,c.cy+14,15,ink,center:true,face:.bold)
-            let b=Box(c.cx-45,c.cy+34,90,26)
-            if button(b,choosePhoto) {gpu.rect(b,tint,6,0.85)} else {gpu.rect(b,tint,6)}
-            gpu.text("Open…",b.cx,b.cy,13,0xffffff,center:true,face:.medium)
-        } else if state.phase != "failed" {gpu.text("Opening…",c.cx,c.cy,12,muted,center:true)}
+        if state.phase != "empty" && state.phase != "failed" {gpu.text("Opening…",c.cx,c.cy,12,muted,center:true)}
         return
     }
     drawCanvas(l,size,recipe,cropping,zoomed,&shift)
@@ -749,7 +743,7 @@ func previewKey(_ key:Int32)->Bool {
     if overlay=="previewOpen" {
         let photos=folders.filter{$0.count==2 && $0[0]=="photo"}.count,places=folders.filter{$0.count==2 && $0[0]=="folder"}.count,count=photos+places
         switch key {
-        case 0xff1b:overlay="";if state.phase=="empty" {closePage("preview")}
+        case 0xff1b:overlay=""
         case 0xff0d:openPicked()
         case 0xff51,0xff52,0xff53,0xff54:
             let step=key==0xff51 ? -1:key==0xff53 ? 1:key==0xff52 ? -4:4
@@ -852,7 +846,7 @@ private func chooser() {
     }
     let y=b.bottom-42
     dialogKey(Box(b.right-100,y,80,26),"Open",picked != nil,true,openPicked)
-    dialogKey(Box(b.right-188,y,80,26),"Cancel",true,false){overlay="";if state.phase=="empty" {closePage("preview")}}
+    dialogKey(Box(b.right-188,y,80,26),"Cancel",true,false){overlay=""}
 }
 private func dialogKey(_ b:Box,_ title:String,_ enabled:Bool,_ primary:Bool,_ run:@escaping ()->Void) {
     let over=enabled && button(b,run),alpha:Float=enabled ? 1:0.5

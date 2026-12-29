@@ -25,6 +25,12 @@ def check(desk):
             assert time.monotonic()<until,(name,state)
             time.sleep(.05)
 
+    def blank():
+        layer("none")
+        assert json.loads((desk.run/"pacific-pilot/navigation").read_text())["app"]=="preview"
+        data=subprocess.check_output(["grim","-g","420,285 360x230","-t","ppm","-"],env=desk.env,timeout=3)
+        assert all(high-low<=2 for low,high in Image.open(io.BytesIO(data)).getextrema())
+
     def sample(x=600,y=400):
         data=subprocess.check_output(["grim","-g",f"{x-4},{y-4} 8x8","-t","ppm","-"],env=desk.env,timeout=3)
         return Image.open(io.BytesIO(data)).getpixel((4,4))
@@ -58,6 +64,11 @@ def check(desk):
         Image.new("RGB",(5400,3800) if color==orange else (740,510),color).save(path)
         (desk.home/"Pictures"/name).write_bytes(path.read_bytes())
     (docs/"Zulu.png").write_bytes(b"not an image")
+    click(38,300);layer("launcher")
+    desk("type",text="Preview");click(200,183);blank()
+    key("super+o");layer("previewOpen")
+    key("Escape");blank()
+    key("super+w")
     key("super+shift+o");key("super+r")
     time.sleep(.6)
     click(481,233);key("space");layer("quick");expect(green)
@@ -93,11 +104,14 @@ def check(desk):
     transition("Finder Gallery",lambda:click(485,565),orange,green)
     key("super+1")
 
-    desk.app("preview");layer("previewOpen");time.sleep(.5)
+    desk.app("preview");blank()
+    key("super+o");layer("previewOpen");time.sleep(.5)
     click(413,229,2);layer("none");expect(blue)
     key("super+o");layer("previewOpen");time.sleep(.5)
     transition("Preview",lambda:click(654,198,2),blue,orange,chooser=True)
     layer("none");expect(orange)
+    key("super+w")
+    desk.app("preview");blank()
     key("super+w")
     desk.app("imagecapture");time.sleep(1)
     key("Right");key("space");layer("cameraPeek");expect(blue)

@@ -28,6 +28,8 @@ The [control order](Kit/Controls/ControlOrder.swift) uses the clipped hits of on
 
 **Finder copies** stay hidden while data is written and checked. Finder stops if it detects a changed source or destination, a short read or a failed write. A batch keeps earlier completed items. Replace checks the selected destination again and tries to restore it if the new item cannot take its name. If another file claimed the name, find the original in Trash. If the disk cannot confirm a final rename, keep the source. These checks do not freeze files other programs are editing.
 
+**Preview** opens with a blank canvas when launched from Applications. Choose **Open…**, press ⌘O, or drop an image onto the window. Cancelling the chooser leaves the canvas or current photo in place.
+
 **Pictures** has three editing icons. Select a picture, then choose Adjust, Crop or Rotate Left. Each opens an editable copy in Preview under Pictures, keeping the wallpaper source intact. Right-click a picture to see the names. Rotate starts an undoable edit. Choose Save in Preview to keep changes.
 
 **Bluetooth** starts a 30-second scan when you open the pane with a powered adapter. Put accessories into pairing mode. Look under Nearby Devices and use Pair. My Devices shows saved connections, connection status and battery percentage when reported. Stop ends this desktop’s discovery session. Scan Again starts a new one. Leaving Bluetooth releases the scan. Control Center checks status without starting discovery.
