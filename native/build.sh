@@ -49,6 +49,11 @@ c++ -std=c++17 -O3 -Wall -Wextra -fno-exceptions -fPIC -fstack-protector-strong 
     Swift/Files/FileNameIndex.swift tests/FileNames.swift "$work/names.o" -o "$work/names-test"
 "$work/names-test"
 cc -Wall -Wextra -Wno-unused-parameter -fstack-protector-strong -fPIC -O3 -I"$work" $(pkg-config --cflags $deps) -c Swift/Bridge/Bridge.c -o "$work/bridge.o"
+for name in PlayerVideo PlayerChannel; do
+    cc -Wall -Wextra -Werror -fstack-protector-strong -fPIC -O3 $(pkg-config --cflags egl glesv2) -c Swift/Bridge/"$name.c" -o "$work/$name.o"
+    objects+=("$work/$name.o")
+done
+c++ -std=c++17 -O3 -fPIE -pie -fstack-protector-strong -Wl,-z,relro,-z,now -Wall -Wextra -Werror PlayerVideo.cpp $(pkg-config --cflags --libs libavformat libavcodec libavutil libva libva-drm libdrm) -o "$out/pacific-video"
 cc -Wall -Wextra -Wno-unused-parameter -fPIC -O2 $(pkg-config --cflags vterm) -c Swift/Bridge/Terminal.c -o "$work/terminal.o"
 cc -Wall -Wextra -Wno-unused-parameter -O2 tests/Terminal.c $(pkg-config --cflags --libs vterm) -o "$work/terminal-test"
 "$work/terminal-test"

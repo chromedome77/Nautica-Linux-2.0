@@ -6,6 +6,12 @@ Nautica OS is an experimental Swift desktop for Arch Linux and Wayland. This bra
 
 [Build Native](docs/Native-install.md#source-installation) · [System stacks](#system-stacks) · [Built-in apps](native/README.md) · [26 standalone apps](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main) · [Play Letterpress Lane](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main#play-letterpress-lane)
 
+### Native system and media overhaul
+
+Open **Player**, choose a local file and press **Space** to pause or resume. Drag the timeline while paused to preview a new position. Native starts MP3 playback with a dedicated decoder and displays the first video frame while hardware decoding starts. On compatible NVIDIA systems, eligible high-resolution video then stays on the GPU through preview rendering.
+
+The [system services](docs/Modules.md) separate file access, decoding and display. See [where a system file lands](docs/System-files.md) for the build, installation and session paths, and [Player measurements](native/Media.md) for timing and fallback tests. The filesystem migration remains planned.
+
 ### Choose your profile picture
 
 Open **System Settings → Users & Accounts → My Account** and select **Choose Picture…**. Pick a still PNG or JPEG, review the round crop and click **Use Picture**. You can change it later or click **Reset** to bring back your initial.

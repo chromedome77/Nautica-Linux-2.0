@@ -61,13 +61,15 @@ class Audio(unittest.TestCase):
         os.link(song,root/"Music/Copy.mp3")
         self.assertRaises(variants.Problem,m.track,root,name,controller)
         player=m.Controller(controller)
+        self.addCleanup(player.finish)
         player.open(root)
         paused=player.playing=Mock(pause=1.,streams={"audio"})
         paused.name=name
         self.assertEqual(player.timeout(),.5)
         self.assertIsNone(player.handle(b"timeout"))
         paused.streams={"video"}
-        paused.image=(1,b"poster")
+        (root/"video1").write_bytes(b"poster")
+        paused.image=(1,True)
         paused.failed=False
         paused.workers=[Mock()]
         paused.offset=10
@@ -150,6 +152,8 @@ class PlaybackLayout(unittest.TestCase):
         p.pause=p.start=1.
         p.image=None
         p.frames=0
+        p.hardware=None
+        p.folder=None
         p.cancel=m.threading.Event()
         p.clock=m.threading.Condition()
         p.ready=os.eventfd(0)

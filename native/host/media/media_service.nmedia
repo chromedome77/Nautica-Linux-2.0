@@ -15,7 +15,7 @@ import subprocess
 
 from host.files.variants_service import Problem
 from host.core.isolation import HERE, stop
-from host.media import audio_devices
+from host.media import audio_devices,video_surface
 from host.core.settings_channel import framed
 from host.core.registry import executable, REGISTRY
 
@@ -73,18 +73,22 @@ def decoder(probe=False,*,pipe=False):
 AUDIO_FRAMES=480
 BIN=HERE.parent/"Packages/native-build" if (HERE/"build.sh").is_file() else HERE
 MP3=BIN/"pacific-mp3"
+VIDEO=BIN/"pacific-video"
 SIZE=960*540*3
 RATE=24
 
 
-def probe(fd):
-    data=subprocess.check_output(decoder(True)+["-i","fd:","-show_entries","stream=codec_type,channels:stream_disposition=attached_pic:format=duration","-of","json"],
+def probe(fd,video=None):
+    data=subprocess.check_output(decoder(True)+["-i","fd:","-show_entries","stream=codec_type,channels,codec_name,width,height,pix_fmt,sample_aspect_ratio,field_order:stream_disposition=attached_pic:stream_side_data=rotation:format=duration","-of","json"],
                                      stdin=fd,stderr=subprocess.DEVNULL,timeout=8,env={"PATH":"/usr/bin"})
     info=json.loads(data)
     streams={s["codec_type"] for s in info["streams"] if not s.get("disposition",{}).get("attached_pic")}
     duration=float(info["format"].get("duration",0))
     if not math.isfinite(duration) or duration<0 or not streams.intersection({"audio","video"}):raise ValueError
     channels=next((s.get("channels",2) for s in info["streams"] if s["codec_type"]=="audio"),0)
+    if video is not None:
+        ordinary=[s for s in info["streams"] if s["codec_type"]=="video" and not s.get("disposition",{}).get("attached_pic")]
+        if len(ordinary)==1:video.update(ordinary[0])
     return streams,duration,channels
 
 
@@ -143,7 +147,7 @@ def mp3(fd,offset):
 
 
 class Playback:
-    def __init__(self,home,name,volume,offset=0,paused=False,sharing=None,spatial=None,previous=None):
+    def __init__(self,home,name,volume,offset=0,paused=False,sharing=None,spatial=None,previous=None,display=None,folder=None):
         self.name=name
         self.cancel=threading.Event()
         self.clock=threading.Condition()
@@ -160,6 +164,11 @@ class Playback:
         self.spatial=spatial
         self.offset=offset
         self.channels=2
+        self.display=display
+        self.folder=folder
+        self.video_info={}
+        self.hardware=None
+        self.backup=None
         fd=track(home,name,sharing)
         try:
             info=os.fstat(fd)
@@ -176,13 +185,14 @@ class Playback:
                 # Reopen and authorize every seek. Reuse only metadata for the unchanged file.
                 source=None
                 if previous and self.identity==previous.identity and not previous.fast:
+                    self.video_info=previous.video_info
                     self.streams,self.duration,self.original_channels=previous.streams,previous.duration,previous.original_channels
                 else:
                     # Independent positions on the checked file, bounded by pipes until authorized.
                     if not offset:
                         source=self.audio(fd)
                         if kind not in MUSIC:movie=self.video(fd)
-                    self.streams,self.duration,self.original_channels=probe(fd)
+                    self.streams,self.duration,self.original_channels=probe(fd,self.video_info) if display else probe(fd)
                 self.offset=min(offset,max(0,self.duration-.05))
             if name.startswith(SHARED):sharing.shared()
             self.ready=os.eventfd(0,os.EFD_CLOEXEC|os.EFD_NONBLOCK)
@@ -200,6 +210,11 @@ class Playback:
                 self.workers.append(threading.Thread(target=self.pump,args=(source,False,sink),daemon=True))
             if "video" in self.streams:
                 source=movie or self.video(fd)
+                if display and kind in {"mp4","m4v","mov","mkv","webm"} and video_surface.eligible(self.video_info,self.duration-self.offset):
+                    try:
+                        self.backup=os.dup(fd)
+                        self.hardware=video_surface.Decoder(fd,display,isolate(),VIDEO,self.offset)
+                    except OSError:pass
                 self.workers.append(threading.Thread(target=self.pump,args=(source,True,None),daemon=True))
             if paused:self.pause=time.monotonic()
             for worker in self.workers:worker.start()
@@ -213,16 +228,16 @@ class Playback:
         proc.stdout.close()
         self.children.remove(proc)
 
-    def video(self,fd):
-        return self.decode(fd,["-map","0:V:0","-an","-vf",f"fps={RATE},scale=960:540:force_original_aspect_ratio=decrease,pad=960:540:(ow-iw)/2:(oh-ih)/2","-pix_fmt","rgb24","-f","rawvideo"])
+    def video(self,fd,skip=0):
+        return self.decode(fd,["-map","0:V:0","-an","-vf",f"fps={RATE},scale=960:540:force_original_aspect_ratio=decrease,pad=960:540:(ow-iw)/2:(oh-ih)/2","-pix_fmt","rgb24","-f","rawvideo"],skip)
 
     def audio(self,fd):
         layout="5.1" if self.channels==6 else "stereo"
         return self.decode(fd,["-map","0:a:0","-vn","-ar","48000","-ch_layout",layout,"-f","s16le"])
 
-    def decode(self,fd,opts):
+    def decode(self,fd,opts,skip=0):
         with open(f"/proc/self/fd/{fd}","rb") as source:
-            proc=subprocess.Popen(decoder()+["-nostdin","-threads","2","-filter_threads","1","-ss",str(self.offset),"-i","fd:","-sn","-dn",*opts,"pipe:1"],
+            proc=subprocess.Popen(decoder()+["-nostdin","-threads","2","-filter_threads","1","-ss",str(self.offset+skip),"-i","fd:","-sn","-dn",*opts,"pipe:1"],
                 stdin=source,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env={"PATH":"/usr/bin"})
         self.children.append(proc)
         return proc
@@ -239,26 +254,57 @@ class Playback:
                 self.pause=None
             self.clock.notify_all()
 
+    def wait_for(self,pos,video):
+        with self.clock:
+            if self.start is None:self.start=self.pause or time.monotonic()
+            while not self.cancel.is_set():
+                # A paused seek still needs a poster frame.
+                if self.pause and not (video and pos==0):self.clock.wait()
+                elif (delay:=pos-self.elapsed())>0:self.clock.wait(delay)
+                else:return True
+            return False
+
+    def read_frame(self,pipe):
+        if not self.folder:return pipe.read(SIZE)
+        # Pipe directly into a new tmpfs inode. Never overwrite a frame mapped by Swift.
+        left=SIZE
+        path=self.folder/"frame"
+        with path.open("wb",buffering=0) as out:
+            while left:
+                n=os.splice(pipe.fileno(),out.fileno(),left)
+                if not n:
+                    if left!=SIZE:raise ValueError
+                    return None
+                left-=n
+        return path
+
     def pump(self,source,video,sink):
         pos=0.
         try:
             while not self.cancel.is_set():
-                block=source.stdout.read(SIZE if video else AUDIO_FRAMES*2*self.channels)
-                if not block:break
-                # A paused seek still needs a poster frame at the new position.
-                with self.clock:
-                    # Anchor both streams to the first block, excluding decoder initialization.
-                    if self.start is None:self.start=self.pause or time.monotonic()
-                    while True:
+                # Publish the CPU poster immediately. Keep decoding while the device warms up.
+                if video and pos and self.hardware and self.hardware.ready():
+                    gpu=self.hardware
+                    try:
+                        gpu.play(self,pos,source)
+                        return
+                    except (OSError,ValueError,subprocess.SubprocessError):
                         if self.cancel.is_set():return
-                        if self.pause and not (video and pos==0):self.clock.wait()
-                        elif (delay:=pos-self.elapsed())>0:self.clock.wait(delay)
-                        else:break
+                        if gpu.active:
+                            pos=self.elapsed()
+                            source=self.video(self.backup,pos)
+                    finally:
+                        gpu.close()
+                        self.hardware=None
+                block=self.read_frame(source.stdout) if video else source.stdout.read(AUDIO_FRAMES*2*self.channels)
+                if not block:break
+                if not self.wait_for(pos,video):return
                 if video:
-                    if len(block)!=SIZE:raise ValueError
+                    if not self.folder and len(block)!=SIZE:raise ValueError
                     if self.elapsed()-pos<.12 or self.image is None:
                         self.frames+=1
-                        self.image=(self.frames,block)
+                        if self.folder:block.replace(self.folder/f"video{self.frames%3}")
+                        self.image=(self.frames,True if self.folder else block)
                         os.eventfd_write(self.ready,1)
                     pos+=1/RATE
                 else:
@@ -279,9 +325,16 @@ class Playback:
     def close(self):
         self.cancel.set()
         with self.clock:self.clock.notify_all()
+        if (gpu:=self.hardware) is not None:
+            try:gpu.socket.shutdown(2)
+            except OSError:pass
         for proc in self.children:stop(proc)
         for worker in self.workers:
             if worker.ident:worker.join(2)
+        if self.hardware:self.hardware.close()
+        if self.backup is not None:
+            os.close(self.backup)
+            self.backup=None
         if self.ready is not None:
             os.close(self.ready)
             self.ready=None
@@ -300,11 +353,18 @@ class Controller:
         self.volume=80
         self.surround=False
         self.folder=None
+        self.surfaces=None
         self.published=0
         self.incoming=None
 
     def open(self,folder):
         self.folder=folder
+        if VIDEO.is_file() and (render:=video_surface.device()):
+            try:self.surfaces=video_surface.Display(folder,render)
+            except OSError:pass
+
+    def finish(self):
+        if self.surfaces:self.surfaces.close()
 
     @property
     def wake_fd(self):
@@ -349,7 +409,7 @@ class Controller:
             return "importing\n"
         if cmd=="timeout" and self.incoming:
             return self.incoming.poll(self)
-        if p and p.name.startswith(SHARED) and cmd!="play":
+        if p and p.name.startswith(SHARED) and cmd not in ("play","playVideo"):
             self.sharing.shared()
             if cmd=="timeout" and p.pause and (self.published or "video" not in p.streams):return None
         if cmd=="output":
@@ -366,9 +426,10 @@ class Controller:
             self.volume=max(0,min(100,int(arg)))
             if not p:return None
             p.volume=self.volume
-        elif cmd=="play":
+        elif cmd in ("play","playVideo"):
             self.close()
-            self.playing=p=Playback(Path.home(),arg,self.volume,sharing=self.sharing,spatial=headphones() if self.surround else None)
+            display=self.surfaces.connect() if cmd=="playVideo" and self.surfaces else None
+            self.playing=p=Playback(Path.home(),arg,self.volume,sharing=self.sharing,display=display,folder=self.folder,spatial=headphones() if self.surround else None)
         elif not p:return None
         elif cmd=="seek" and p.duration>0:
             offset=max(0,int(arg))/1000
@@ -378,20 +439,19 @@ class Controller:
 
     def restart(self,p,offset,spatial):
         self.close()
-        self.playing=Playback(Path.home(),p.name,self.volume,offset,bool(p.pause),self.sharing,spatial,p)
+        self.playing=Playback(Path.home(),p.name,self.volume,offset,bool(p.pause),self.sharing,spatial,p,p.display,self.folder)
         return self.status(self.playing)
 
     def status(self,p):
         if p.failed or not any(w.is_alive() for w in p.workers):
             self.close()
             return "failed\n" if p.failed else "ended\n"
+        kind="video" if "video" in p.streams else "audio"
         if p.image and self.folder:
             frame,data=p.image
-            if self.published!=frame:
-                # The GPU upload can still be reading a mapped frame when the slot is reused.
-                stage=self.folder/"frame"
-                stage.write_bytes(data)
-                stage.replace(self.folder/f"video{frame%3}")
+            if data is None:
+                kind="surface"
                 self.published=frame
+            else:self.published=frame
         state="paused" if p.pause else "playing"
-        return "\t".join(map(str,[state,int((p.offset+p.elapsed())*1000),int(p.duration*1000),self.published,*p.levels,"video" if "video" in p.streams else "audio"]))+"\n"
+        return "\t".join(map(str,[state,int((p.offset+p.elapsed())*1000),int(p.duration*1000),self.published,*p.levels,kind]))+"\n"

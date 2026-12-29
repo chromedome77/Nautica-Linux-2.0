@@ -439,7 +439,22 @@ final class Renderer {
     func plot(_ b:Box) {if hasPlot {rect(b,0xffffff,0,1,10,V(0,0,1,1))}}
     // The whole screen as it was when the person began to choose a part of it.
     private var movieTexture:GLuint=0
+    private var surfaceTexture=false
+    func surface(_ ticket:UInt32)->Bool {
+        if !surfaceTexture {
+            dropVideo()
+            glActiveTexture(GLenum(GL_TEXTURE14))
+            glGenTextures(1,&movieTexture)
+            glBindTexture(target,movieTexture)
+            for (key,value) in [(GL_TEXTURE_MIN_FILTER,GL_LINEAR),(GL_TEXTURE_MAG_FILTER,GL_LINEAR),(GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE),(GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)] {glTexParameteri(target,GLenum(key),value)}
+            glTexImage2D(target,0,GL_RGBA,960,540,0,GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),nil)
+            glActiveTexture(GLenum(GL_TEXTURE0))
+            surfaceTexture=true
+        }
+        return player_surface_show(movieTexture,ticket) != 0
+    }
     func video(_ rgb:UnsafeRawPointer) {
+        if surfaceTexture {dropVideo()}
         glActiveTexture(GLenum(GL_TEXTURE14))
         if movieTexture==0 {
             glGenTextures(1,&movieTexture);glBindTexture(target,movieTexture)
@@ -449,7 +464,7 @@ final class Renderer {
         glActiveTexture(GLenum(GL_TEXTURE0))
     }
     func movie(_ b:Box,alpha:Float) {if movieTexture != 0 {rect(b,0xffffff,0,alpha,18,V(0,0,1,1))}}
-    func dropVideo() {if movieTexture != 0 {glDeleteTextures(1,&movieTexture);movieTexture=0}}
+    func dropVideo() {surfaceTexture=false;if movieTexture != 0 {glDeleteTextures(1,&movieTexture);movieTexture=0}}
     private var shotTexture:GLuint=0
     func loadShot(_ rgb:UnsafePointer<UInt8>,_ w:Int,_ h:Int) {
         dropShot()

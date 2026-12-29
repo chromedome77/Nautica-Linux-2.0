@@ -4,10 +4,32 @@ Select a file in Music or Videos, press Space to pause, then seek with the arrow
 
 ## Work per request
 
-* The [broker](host/media/media_service.nmedia) opens and authorizes the file for each play and seek. Each decoder gets an independent position on the verified file in a private namespace without network or graphics devices. The broker rechecks sharing before output. Unchanged-file metadata may be reused on a seek.
+* The [broker](host/media/media_service.nmedia) opens and authorizes the file for each play and seek. Each decoder gets an independent position on the verified file in a private namespace without network access. Only the hardware video worker receives graphics device access. The broker rechecks sharing before output. Unchanged-file metadata may be reused on a seek.
 * [MP3](PlayerMP3.cpp) uses the system libmpg123 and libsoxr. The worker sends duration, offset and input channels once decoded PCM is available. A missing worker, rejected header, startup timeout or unavailable library falls back to FFmpeg. [mpg123's length and scan documentation](https://www.mpg123.de/api/group__mpg123__status.shtml) explains when a file length is an estimate. For headerless VBR, scan before reporting length. Seeks start on a 40 ms grid to preserve resampler phase, decode history and discard the lead-in.
 * [CPU volume and metering](PlayerPCM.cpp) apply the integer gain and measure 48 peaks in the same native call. Stereo output uses 480 frames at 48 kHz. The playback client requests 20 ms. Microphone and system capture retain 60 ms. The server controls actual scheduling and buffering, including [per-client minimums](https://docs.pipewire.org/page_man_pipewire-pulse_conf_5.html).
-* For video, start decoding alongside stream discovery. The worker signals a ready frame through an event descriptor. The broker atomically replaces one of three RAM-backed slots. [Swift](Swift/Apps/Player.swift) maps the frame for texture upload and the compositor reuses the GPU texture for display. Preview stays at 960 × 540 and 24 fps. [FFmpeg's hardware acceleration notes](https://ffmpeg.org/ffmpeg.html#Advanced-Video-options) describe the cost of moving frames back to system memory. A GPU-resident pipeline would need a new comparison.
+* For video, start CPU decoding alongside stream discovery. The broker uses Linux splice to transfer complete RGB frames from the pipe into RAM-backed files without a Python frame buffer. Atomic replacement keeps a previously mapped frame valid. [Swift](Swift/Apps/Player.swift) maps the slot for texture upload. This path targets 24 frames per second.
+
+## GPU handoff
+
+The [selector](host/media/video_surface.nmedia) checks the render node, driver, renderer support, stream metadata and remaining duration. It tries NVIDIA VA-API on progressive 8-bit 4:2:0 H.264, HEVC, VP9 or AV1 video with square pixels, even dimensions up to 4096 per axis, at least 2560 × 1440 pixels in total and at least three seconds left. Unsupported material and software desktops keep the CPU path. Set `PACIFIC_VIDEO_CPU=1` before starting a session to disable the attempt.
+
+The [worker](PlayerVideo.cpp) exports NV12 planes as DMA-BUF descriptors. The [renderer](Swift/Bridge/PlayerVideo.c) imports them with EGL and runs color conversion and scaling into a reusable 960 × 540 texture. This avoids a download of every decoded frame into host memory and a second upload. GPU conversion and driver-internal transfers can still occur. Hardware presentation follows the source timestamps up to 60 fps. Both paths keep the same preview resolution.
+
+One frame can be outstanding. The decoder holds it until the renderer acknowledges sampling. CPU decoding continues until the first successful handoff. On a timeout or rejected frame the broker keeps or restarts CPU playback at the playback clock. The audio stream continues independently.
+
+## What changed
+
+Median request times on one workstation with synthetic media, in milliseconds. The 159.2 audio and preview overhaul and the 160.1 GPU handoff were measured on the same host. The monitor includes capture. The preview timing ends before display.
+
+| Request | 158.1 | 159.2 | 160.1 |
+| --- | ---: | ---: | ---: |
+| MP3 play to processed PCM | 51.29 | 4.13 | 4.00 |
+| MP3 seek to processed PCM | 99.97 | 5.84 | 5.73 |
+| Play to private PipeWire monitor | 58.58 | 23.81 | 23.77 |
+| Paused seek and resume to monitor | 127.58 | 26.41 | 21.22 |
+| 1080p first preview | 150.26 | 77.15 | 74.71 |
+
+The hardware path in 160.1 targets sustained playback. In a packaged 4K H.264 test, the first CPU preview arrived at 133 ms and the first DMA-BUF at 540 ms. Those are single broker observations, before scanout. Forced rejection after handoff returned playback to CPU. In a separate Swift Player run, the first 2.4 seconds included 55 distinct GPU frames. Pause, scrub and GPU resume passed. Actual startup varies with source, load and driver.
 
 ## Reproduce
 
@@ -20,6 +42,8 @@ python3 -IB tests/player_monitor.py "$lib" 10
 python3 -IB tests/player_video.py "$lib" 10
 python3 -IB tests/player_output.py "$lib"
 ```
+
+On a compatible NVIDIA host with libva-nvidia-driver, run `python3 -IB tests/player_surfaces.py "$lib"` for the 4K handoff, forced fallback, paused seek and small-file checks. This test acknowledges descriptors without drawing. To check actual Swift rendering, run `PACIFIC_PILOT_VIEW=0 python3 -IB tests/player_gpu.py /path/to/Desktop "$lib" /path/to/evidence` in a private test session. It checks moving color bars, pause, scrub and GPU resume.
 
 The first probe measures command handling to the first processed block, excluding the output device. The second goes through the request pipe, a private PipeWire null sink and a monitor. It includes capture latency. The third times the first complete frame in the broker, before display. Compare medians and p90 on the same host. Physical output needs a separate loopback measurement.
 

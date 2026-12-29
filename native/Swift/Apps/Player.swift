@@ -35,7 +35,9 @@ private func play(_ index:Int) {
     guard playlist.indices.contains(index) else {return}
     song=playlist[index];playback="waiting";positionMS=0;durationMS=0;videoFrame=0;loadedFrame=0;seekTo=nil;levels=[]
     gpu.dropVideo()
-    control("volume\t"+String(mutedPlayer ? 0:loudness)+"\u{1e}play\t"+song)
+    let kind=String(song.split(separator:".").last ?? "").lowercased()
+    let route=["mp4","m4v","mov","mkv","webm"].contains(kind) && player_surface_open() != 0 ? "playVideo":"play"
+    control("volume\t"+String(mutedPlayer ? 0:loudness)+"\u{1e}"+route+"\t"+song)
 }
 func playerAccepts(_ path:String)->Bool {
     let shared=OtherPlace.has(path)
@@ -97,7 +99,12 @@ func receivePlayer() {
     if playing && row.count>=4 {
         positionMS=Int(row[1]) ?? 0;durationMS=Int(row[2]) ?? 0;videoFrame=Int(row[3]) ?? 0
         // A seek and a paused first frame can both publish a zero frame number.
-        if row.last=="video" || videoFrame>0 {presentation.video=true}
+        if row.last=="surface" {
+            presentation.video=true
+            if videoFrame != loadedFrame,let ticket=UInt32(exactly:videoFrame),gpu.surface(ticket) {loadedFrame=videoFrame}
+            videoFrame=loadedFrame
+        }
+        else if row.last=="video" || videoFrame>0 {presentation.video=true}
         else if row.last=="audio" || row.count>4 {presentation.video=false}
         levels=row.dropFirst(4).compactMap{Int($0)}
         return

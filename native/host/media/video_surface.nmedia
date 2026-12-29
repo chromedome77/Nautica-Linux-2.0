@@ -1,0 +1,145 @@
+"""A single in-flight NV12 surface, held by the decoder until the display finishes sampling it."""
+from contextlib import closing
+from pathlib import Path
+import os
+import select
+import socket
+import struct
+import subprocess
+import time
+
+from host.core.isolation import graphics,stop
+
+FRAME=struct.Struct("<16I")
+TICKET=struct.Struct("<I")
+
+
+def eligible(stream,remaining):
+    width,height=stream.get("width",0),stream.get("height",0)
+    return (remaining>=3 and isinstance(width,int) and isinstance(height,int)
+        and 0<width<=4096 and 0<height<=4096 and not (width|height)&1
+        and width*height>=2560*1440
+        and stream.get("codec_name") in {"h264","hevc","vp9","av1"}
+        and stream.get("pix_fmt") in {"yuv420p","yuvj420p"}
+        and stream.get("sample_aspect_ratio","1:1") in ("1:1","N/A")
+        and stream.get("field_order","unknown") in ("progressive","unknown")
+        and not stream.get("side_data_list"))
+
+
+def device():
+    if os.getenv("PACIFIC_VIDEO_CPU")=="1":return None
+    for path in sorted(Path("/dev/dri").glob("renderD[0-9]*")):
+        try:
+            if (path.is_char_device() and os.access(path,os.R_OK|os.W_OK)
+                and (Path("/sys/class/drm")/path.name/"device/vendor").read_text().strip()=="0x10de"
+                and Path("/usr/lib/dri/nvidia_drv_video.so").is_file()):return path
+        except OSError:continue
+
+
+def command(sandbox,worker,render,offset):
+    args=sandbox+graphics(render)+["--tmpfs","/tmp"]
+    for path in ("/sys/devices/system/cpu","/sys/devices/system/node","/sys/module/nvidia_uvm"):
+        args+=["--ro-bind",path,path]
+    return args+["--setenv","LIBVA_DRIVER_NAME","nvidia","--setenv","NVD_BACKEND","direct",
+                 "--ro-bind",str(worker),"/video","--","/video",str(render),str(round(offset*1000))]
+
+
+class Display:
+    def __init__(self,folder,render):
+        self.render=render
+        self.number=1<<30
+        self.client=None
+        self.server=socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET)
+        try:
+            self.server.bind(str(folder/"surfaces"))
+            self.server.listen(1)
+            self.server.setblocking(False)
+        except OSError:
+            self.server.close()
+            raise
+
+    def connect(self):
+        if self.client:self.client.close()
+        self.client=None
+        try:
+            self.client,_=self.server.accept()
+            self.client.settimeout(.45)
+            return self
+        except OSError:return None
+
+    def close(self):
+        if self.client:self.client.close()
+        self.server.close()
+
+    def present(self,packet,fds,player):
+        self.number=(self.number+1)&0x7fffffff or (1<<30)
+        code=TICKET.pack(self.number)
+        if socket.send_fds(self.client,[packet[:-4]+code],fds)!=FRAME.size:raise OSError
+        player.image=(self.number,None)
+        os.eventfd_write(player.ready,1)
+        deadline=time.monotonic()+.45
+        while not player.cancel.is_set() and time.monotonic()<deadline:
+            if select.select([self.client],[],[],.025)[0]:
+                reply=self.client.recv(5)
+                if len(reply)!=4 or reply==bytes(4):raise OSError
+                if reply==code:return
+        raise TimeoutError
+
+
+def validate(packet,fds,flags):
+    if flags&(socket.MSG_CTRUNC|socket.MSG_TRUNC) or len(fds)!=2 or len(packet)!=FRAME.size:raise ValueError
+    words=FRAME.unpack(packet)
+    _,w,h,matrix,full=words[:5]
+    if not (0<w<=4096 and 0<h<=4096 and not (w|h)&1 and matrix<=1 and full<=1):raise ValueError
+    for index,lines,fd in ((5,h,fds[0]),(9,h//2,fds[1])):
+        pitch,offset=words[index:index+2]
+        if not (w<=pitch<=65536 and offset<=128*1024**2):raise ValueError
+        if not os.readlink(f"/proc/self/fd/{fd}").startswith("/dmabuf:"):raise ValueError
+        if offset+(lines-1)*pitch+w>os.fstat(fd).st_size:raise ValueError
+    return words[0]/1000
+
+
+class Decoder:
+    def __init__(self,fd,display,sandbox,worker,offset):
+        self.display=display
+        self.active=False
+        self.socket,peer=socket.socketpair(socket.AF_UNIX,socket.SOCK_SEQPACKET)
+        try:
+            with closing(peer),open(f"/proc/self/fd/{fd}","rb") as file:
+                self.proc=subprocess.Popen(command(sandbox,worker,display.render,offset),stdin=file,stdout=peer,
+                        stderr=subprocess.DEVNULL,env={"PATH":"/usr/bin"})
+            self.socket.settimeout(1)
+        except BaseException:
+            self.socket.close()
+            raise
+
+    def ready(self):
+        return bool(select.select([self.socket],[],[],0)[0])
+
+    def play(self,player,pos,source):
+        last=-1.
+        while not player.cancel.is_set():
+            packet,fds,flags,_=socket.recv_fds(self.socket,FRAME.size,2,socket.MSG_CMSG_CLOEXEC)
+            try:
+                if not packet:
+                    if not self.active or self.proc.wait(timeout=1):raise OSError
+                    return
+                stamp=validate(packet,fds,flags)
+                pts=stamp-player.offset
+                if pts<last or pts>max(pos,player.elapsed())+1:raise ValueError
+                last=pts
+                if pts>=pos-.001 and pts>=player.elapsed()-.045:
+                    if not player.wait_for(pts,True):return
+                    self.display.present(packet,fds,player)
+                    if not self.active:
+                        self.active=True
+                        stop(source)
+                        source.stdout.close()
+                    pos=pts+1/60-.001
+            finally:
+                for descriptor in fds:os.close(descriptor)
+            self.socket.sendall(b"a")
+
+    def close(self):
+        self.socket.close()
+        stop(self.proc)

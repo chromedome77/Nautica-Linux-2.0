@@ -1,6 +1,8 @@
 #pragma once
 #include "FileNames.h"
 #include <stdint.h>
+int player_surface_open(void);
+int player_surface_show(unsigned texture, uint32_t ticket);
 #include <GLES3/gl3.h>
 int connect_desktop(void);
 int pixel_scale(void);
