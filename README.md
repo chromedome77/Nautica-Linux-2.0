@@ -2,86 +2,57 @@
 
 ## Nautica Linux 2.0
 
-**Play a track while you work.** Open a song in Music, click **Playlist** to hide the queue, then drag the side of Player inward. The small window keeps the timeline, volume and playback controls in reach.
+Nautica OS is an experimental Swift desktop for Arch Linux and Wayland. This branch contains the Native session, built-in apps and host services. The [package recipe](native/PKGBUILD) lists the current version and dependencies.
 
-[Build the Native desktop](docs/Native-install.md#source-installation) · [Explore built-in apps](native/README.md) · [Browse 25 standalone apps](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main) · [Inspect the audio path](native/host/media/media_service.nmedia)
+[Build Native](docs/Native-install.md#source-installation) · [System stacks](#system-stacks) · [Built-in apps](native/README.md) · [26 standalone apps](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main) · [Play Letterpress Lane](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main#play-letterpress-lane)
 
-| Keep Player beside your work | Listen on headphones |
-| --- | --- |
-| [![Compact Player with the queue hidden, a blue pause button and 3D selected](docs/showcase/player-compact.png)](docs/showcase/player-compact.png) | [![Player with the Stereo and 3D Surround headphone choices open above the playlist](docs/showcase/player-output.png)](docs/showcase/player-output.png) |
-| Click **Playlist** again to see upcoming tracks. | Open **Stereo** and choose **3D Surround (Headphones)**. Return to **Stereo** at any time. |
+### Choose your profile picture
 
-This repository contains the Native source for Nautica OS, an experimental Swift desktop for Arch Linux and Wayland. The [package recipe](native/PKGBUILD) builds **Native 0.5.0-148.1**. The Player screenshots show 147.1 running in a private test desktop with sample files. The companion Hybrid desktop and Setup installer are separate private projects.
+Open **System Settings → Users & Accounts → My Account** and select **Choose Picture…**. Pick a still PNG or JPEG, review the round crop and click **Use Picture**. You can change it later or click **Reset** to bring back your initial.
 
-Player sends 48 kHz stereo to the desktop audio server. The optional [headphone renderer](native/host/media/spatial_audio.nmedia) uses the system KEMAR profile to position virtual speakers around the listener. It works with stereo and up to 5.1 surround channels. Other applications keep their own sound settings.
+[![Users & Accounts showing a sample account and the round preview of Rowan, the android from Letterpress Lane](docs/showcase/profile-picture.png)](docs/showcase/profile-picture.png)
 
-### Calculator in motion
+*The preview uses sample accounts and [Rowan from Letterpress Lane](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main/Letterpress%20Lane). Only the signed-in account can change its picture here.*
 
-**Which ring passes in front?** Rotate three rings around a gold sphere in Calculator. Hide two rings, turn them back on and follow the blue one through the others.
+The [offline image decoder](native/host/media/profile_picture.nmedia) checks the file contents and limits each image to 16 MiB, 24 megapixels and 8,192 pixels per side. Native saves only a 128 × 128 square of pixels. The original file and metadata stay out of the profile.
 
-[![Calculator rotating blue, red and green rings around a gold sphere, then isolating the green ring](docs/showcase/rings.gif)](docs/showcase/rings.mp4)
+## System stacks
 
-[Watch the full recording](docs/showcase/rings.mp4) · [Try the four equations](docs/Calculator.md#three-rings-and-a-sphere) · [Open the still image](docs/showcase/calculator-3d.png) · [Build Native](docs/Native-install.md#source-installation)
+Native supplies the desktop controls and [host services](docs/Modules.md). Linux provides the kernel and drivers. The [package recipe](native/PKGBUILD) separates required libraries from optional services, so individual features depend on what the host has installed.
 
-Recorded in **Nautica OS Native 0.5.0-143.1** on a test desktop.
+| Stack | What you can do | Components |
+| --- | --- | --- |
+| [Network](native/host/network/network_service.nnet) | Manage Wi-Fi, Ethernet, VPN profiles and DNS. Check [link traffic](native/host/network/dashboard.nnet) and [connections by process](native/host/network/traffic_service.nnet). | Linux networking, NetworkManager and D-Bus. Interface details are read-only without NetworkManager. |
+| [Audio](native/host/media/mixer.nmedia) | Pick input and output devices and adjust individual playback streams. | PulseAudio-compatible server, including PipeWire with pipewire-pulse. |
+| [Media](native/host/media/media_service.nmedia) | Play music and video or switch to [3D headphone output](native/host/media/spatial_audio.nmedia). | FFmpeg for playback, NumPy and libmysofa for spatial audio, wf-recorder for screen capture. |
+| [Graphics and windows](native/windowserver/README.md) | Use built-in Swift windows alongside Linux apps. | Wayland, patched labwc, EGL and OpenGL ES. |
+| [Bluetooth](native/host/system/bluetooth_service.nsys) | Discover, pair and reconnect devices. | BlueZ and the host pairing agent. |
+| [Storage](native/host/system/storage_service.nsys) | Inspect disks, mount removable drives and check drive health. | Linux block devices, util-linux and UDisks2. |
+| [Firewall](native/host/network/firewall_service.nnet) | Inspect rules and review changes before applying them. | UFW or firewalld. Zone controls use firewalld. |
+| [Power](native/host/system/power_service.nsys) | Sleep, restart or shut down the machine and select an energy profile. | systemd-logind and power-profiles-daemon. |
+| [App isolation](native/host/core/isolation.ncore) | Launch isolated apps and choose files through a [file picker](native/host/files/filepanel_service.nfiles). | Bubblewrap, Linux namespaces, seccomp and desktop portals. |
+| [Accessibility](native/README.md#keyboard-and-assistive-technology) | Navigate controls by keyboard and optionally expose them to assistive clients. | Native focus controls and an optional AT-SPI bridge. |
 
-## A tour of my test desktop
+## Try the built-in apps
 
-| Put a nebula on the desktop | Keep your place in Finder |
-| --- | --- |
-| [![Pictures showing the Orion Nebula selected as the wallpaper](docs/showcase/pictures-orion.png)](docs/showcase/pictures-orion.png) | [![Calculator in front of Finder’s Applications folder with the Dock on the left and Earth behind both windows](docs/showcase/finder-calculator.png)](docs/showcase/finder-calculator.png) |
-| Choose an image in Pictures and click **Set as Wallpaper**. | Open Calculator over Applications. Its menus take over the top bar while Finder stays open underneath. |
+- **Player** — Open a song in Music, click **Playlist** to hide the queue and drag the window narrower. Choose **Stereo → 3D Surround (Headphones)** to try the headphone renderer.
+- **Calculator** — [Plot three rings and a sphere](docs/Calculator.md#three-rings-and-a-sphere). Rotate the plot and hide two rings to follow the remaining curve.
+- **Finder** — Select the [sample survey](docs/showcase/coastal-survey.csv) and press **Space**. Sort by **Depth (m)**, filter for `Pacific` and press **⌘F** to find `kelp`. [Quick Look controls and limits](native/README.md#quick-look-tables)
+- **Pictures** — Select an image and click **Set as Wallpaper**.
 
-These two views show **Native 0.5.0-119.1**. The Orion Nebula (NASA, ESA and the Hubble team) and Earth (NASA) images come from the COSMIC collection. Select any screenshot for a closer look.
+### Startup and recovery
 
-### Which stations recorded kelp?
-
-[![Quick Look showing 13 Pacific stations in depth order with three matching observations highlighted](docs/showcase/quick-look-tables.png)](docs/showcase/quick-look-tables.png)
-
-On Native 0.5.0-143.1, open the [sample CSV](docs/showcase/coastal-survey.csv) in Finder with **Space**. Click **Depth (m)**, filter for `Pacific` and press **⌘F** to find `kelp`. Double-click a cell to edit it. [Quick Look controls and limits](native/README.md#quick-look-tables)
-
-### What if Arch won’t start?
-
-| Pause the countdown | Open Recovery Desk |
-| --- | --- |
-| [![Nautica boot menu with Arch Linux selected and Hardware tools and recovery choices below it](docs/showcase/startup.png)](docs/showcase/startup.png) | [![Recovery Desk with System Check, Files, Hardware report and Boot Log on a lighthouse desktop](docs/showcase/recovery-desk.png)](docs/showcase/recovery-desk.png) |
-| Press **Space** to pause. Press **Delete** at the wave menu to open Hardware tools. | Press **Enter** in Hardware tools. Read the boot log offline while internal drives stay unmounted. |
-
-These virtual machine captures show [workstation startup 1.2.0](boot/startup/workstation.md), a separate project. Setup 1.3.0 ships **Native 0.4.0-40.1** without this menu. Keep a working login and independent recovery media.
+The [workstation startup menu and Recovery Desk](boot/startup/workstation.md) are a separate project. Setup 1.3.0 ships Native 0.4.0-40.1 without this menu. Keep a working login and independent recovery media.
 
 ### What survives a renderer failure?
 
 The graphical login test typed `nauticaltest` in TextEdit on 116.1, powered off the VM and upgraded the same writable disk to 119.1. It appended `upgrade`, killed the renderer and typed `continued` after the replacement opened the draft. Both edits landed at the saved insertion point without moving the cursor.
-
-| Before the upgrade · 116.1 | After the forced exit · 119.1 |
-| --- | --- |
-| [![TextEdit with the saved draft nauticaltest and the caret at the end](docs/showcase/draft-116.png)](docs/showcase/draft-116.png) | [![TextEdit with nauticaltestupgradecontinued, the recovery notice and Find open](docs/showcase/recovered-119.png)](docs/showcase/recovered-119.png) |
 
 An independent accessibility client opened **Find** after the restart. The test then signed out and back in through GDM. This checks one document and a replacement renderer in a virtual machine. Work since the last draft save can still be lost.
 
 ### Keyboard and assistive controls
 
 Press **F7** to reach the active window’s controls, **Tab** to move, **Space** to activate and **Escape** to return. [AT-SPI](native/README.md#keyboard-and-assistive-technology) defaults to off. Read-only mode reports controls. A separate action mode lets trusted clients select visible Finder items, change views, press Calculator keys and open Editor Find. That mode also exposes visible filenames and the Calculator display. It cannot approve dialogs.
-
-<details>
-<summary>Earlier screenshots and silent recordings</summary>
-
-The [desktop](docs/showcase/desktop.png), Appearance, [solid wallpaper palette](docs/showcase/wallpaper.png) and graph below show Native 0.4.0-75. The recordings show earlier builds at normal speed. All use test desktops and sample data. The Earth and ocean bloom backgrounds are NASA images from the COSMIC collection.
-
-| [Window themes](docs/showcase/themes.mp4) | [Firewall controls](docs/showcase/firewall.mp4) |
-| --- | --- |
-| [![Appearance with an Acrylic frame and live window preview](docs/showcase/themes.png)](docs/showcase/themes.png) | [![Dark firewall panel showing sample services and ports](docs/showcase/firewall.png)](docs/showcase/firewall.png) |
-| See the Lagoon frame color in dark mode, then inspect the [menu bar](docs/showcase/menu-bar.png). | Switch between runtime and saved rules. Review adding a port and removing a rule. The demo uses simulated firewalld state and cancels both changes. |
-| **[Study and 3D graphs](docs/showcase/graphs.mp4)** | **[Spotlight and moving windows](docs/showcase/motion.mp4)** |
-| [![Calculator plotting concentric ripples from a radial cosine function](docs/showcase/graph.png)](docs/showcase/graph.png) | [![Spotlight open over Pictures with the Applications category selected](docs/showcase/spotlight.png)](docs/showcase/spotlight.png) |
-| Go from [quadratic roots](docs/showcase/roots.png) to a [tangent](docs/showcase/tangent.png), then [plot a function](docs/showcase/study.png) and turn the surface. | Launch Pictures, filter Spotlight to Applications, open Calculator, drag it in front and minimize it. |
-
-| **[Bluetooth discovery](docs/showcase/bluetooth.mp4)** | **[Editing in Pictures](docs/showcase/pictures.mp4)** |
-| --- | --- |
-| [![A saved keyboard and a nearby headset during a simulated discovery scan](docs/showcase/bluetooth.png)](docs/showcase/bluetooth.png) | [![Preview showing image adjustment controls and a tone curve](docs/showcase/preview.png)](docs/showcase/preview.png) |
-| Stop a scan, start another and pair sample headphones. This tests the interface with a simulated adapter. | Open the [gallery](docs/showcase/pictures.png), select a wallpaper and adjust or [crop a copy](docs/showcase/crop.png). |
-
-</details>
 
 ## Why build another window manager?
 
@@ -175,7 +146,7 @@ For local HTML, [Editor’s Web View](native/Swift/Apps/TextEdit/WebView.swift) 
 
 The Native session draws built-in tools with [PacificNativeKit](native/Kit/). Swift supplies the window geometry to the compositor. A host broker checks requests that need access outside the desktop. Standalone Swift applications such as Roller and Pacific Installer use PacificApp. One AT-SPI test exercises both toolkits.
 
-![How applications, Finder, Native, Hybrid and Setup fit together on Arch Linux](docs/nautica-os.svg)
+[Architecture diagram for Native, Hybrid and Setup](docs/nautica-os.svg)
 
 ## Current source
 
