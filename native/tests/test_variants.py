@@ -111,7 +111,7 @@ class Variants(TestCase):
         rows=[line.split("\t") for line in (self.run/"list").read_text().splitlines()]
         row=next(r for r in rows if r[1]=="Review")
         self.assertEqual(row[4:],["1",str(0o700)])
-        for name in ("Review.sh","Inventory.tsv"):
+        for name in ("Review.sh","Inventory.tsv","Report.CSV","Export.tab","Stock.psv","List.dsv"):
             p=folder/name
             p.write_text("sample\tdata\n")
             relative=str(p.relative_to(self.home))
@@ -122,6 +122,22 @@ class Variants(TestCase):
             self.assertEqual(p.read_text(),"sample\tdata\n")
         self.ask("mode","off")
         self.assertTrue(self.ask("look",relative)["look"][0][-1])
+
+    def test_table_save_checks_permissions_and_original(self):
+        for ext in v.TABLES:
+            path="Documents/Data"+ext.upper()
+            file=self.home/path
+            file.write_text("Name,Age\nTuna,4")
+            new="Name,Age\nTuna,5"
+            file.chmod(0o700)
+            self.assertEqual(self.save(file.read_text(),new,path),v.LOCKED)
+            file.chmod(0o600)
+            self.ask("mode","read")
+            self.assertEqual(self.save(file.read_text(),new,path),v.REFUSED)
+            self.ask("mode","write")
+            self.assertEqual(self.save("stale",new,path),v.CHANGED)
+            self.assertEqual(self.save(file.read_text(),new,path),"")
+            self.assertEqual(file.read_text(),new)
 
     def test_permissions_are_changed_on_the_disk_or_refused(self):
         letter = self.home/"Documents/Letter.txt"

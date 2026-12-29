@@ -5,52 +5,12 @@ import Glibc
 
 var quickMarkdown:MarkdownReader?
 var quickKey="",quickRows=[String](),quickScroll=0,quickMax=0
-private struct QuickTable {
-    let lines:[Substring],weights:[Int]
-    init?(_ text:String) {
-        let lines=text.split(omittingEmptySubsequences:false,whereSeparator:{$0.isNewline})
-        guard let first=lines.first else {return nil}
-        let n=first.split(separator:"\t",maxSplits:10,omittingEmptySubsequences:false).count
-        guard (2...10).contains(n) else {return nil}
-        var widths=[Int](repeating:68,count:n)
-        for line in lines.prefix(40) {
-            let cells=line.split(separator:"\t",maxSplits:n-1,omittingEmptySubsequences:false)
-            for (i,cell) in cells.enumerated() {
-                let w=gpu.measure(String(cell.prefix(40)),12,face:.medium)+20
-                widths[i]=max(widths[i],min(340,w))
-            }
-        }
-        self.lines=lines
-        weights=widths
-    }
-    func draw(_ area:Box) {
-        let n=weights.count,total=weights.reduce(0,+),count=max(1,area.h/26-1)
-        quickMax=max(0,lines.count-count-1)
-        quickScroll=min(quickMax,quickScroll)
-        for i in 0...min(count,lines.count-1-quickScroll) {
-            let index=i==0 ? 0:i+quickScroll
-            let row=area.child(0,i*26,area.w,26)
-            if i==0 {gpu.rect(row,tile,5)}
-            else if index%2==0 {gpu.rect(row,ink,4,0.04)}
-            let cells=lines[index].split(separator:"\t",maxSplits:n-1,omittingEmptySubsequences:false)
-            var x=row.x
-            for (j,cell) in cells.enumerated() {
-                let extra=max(0,area.w-total)
-                let w=weights[j]*(area.w-extra)/total+extra/n
-                let value=cell.prefix(120).split(separator:"\t",omittingEmptySubsequences:false).joined(separator:"  ·  ")
-                let face:Typeface=i==0 ? .semibold:.regular
-                gpu.text(gpu.fitted(value,max(1,w-14),12,face:face),x+7,row.cy,12,ink,face:face)
-                x+=w
-            }
-        }
-    }
-}
-private var quickTable:QuickTable?
+var quickTable:QuickTable?
 func quickLook(_ key:String,stepping:Bool=false) {
     if NativeVolume.paper(key) && canPreview(key) {openPaper(key);return}
     if isOtherFile(key),otherText(key)==nil,otherPicture(key)==nil {fetchOther(key,open:false,from:stepping ? quickKey:nil);return}
     if htmlName(key) {editDocument(key);return}
-    quickMarkdown=nil
+    quickMarkdown=nil;quickTable=nil
     if overlay != "quick" {quickWhole=true}
     if localPhotos[key] != nil || imageID(key) != nil {
         quickPictures=QuickPictures(key);picturesChanged=false
@@ -64,7 +24,7 @@ func quickLook(_ key:String,stepping:Bool=false) {
     quickPictures=nil
     guard let text=documentText(key) else {complain("No text preview available.");return}
     quickKey=key;quickScroll=0;quickRows=[]
-    quickTable=ending(key)=="tsv" ? QuickTable(text):nil
+    quickTable=DelimitedTable(text,extension:ending(key)).map(QuickTable.init)
     if quickTable != nil {overlay="quick";dirty();return}
     if Markdown.matches(itemTitle(key)) {quickMarkdown=MarkdownReader();quickRows=[text];overlay="quick";dirty();return}
     let columns=max(18,(min(width-40,680)-60)/10)
@@ -126,6 +86,7 @@ func stepQuickLook(_ step:Int) {
 }
 private var opensInPreview:Bool { !isOtherFile(quickKey) && quickKey.hasPrefix("local:") && localPhotos[quickKey] != nil}
 func openPreviewItem() {
+    if let quickTable,quickTable.selected != nil {quickTable.beginEdit();return}
     overlay=""
     if localPhotos[quickKey] != nil {editImage(quickKey,.edit);return}
     if let i=imageID(quickKey) {pickedPhoto=i;album=artwork[i].group;openPage("pictures")}
@@ -162,8 +123,8 @@ func quickView() {
         picturesChanged=false
         quickPictures=image==nil ? nil:QuickPictures(quickKey)
     }
-    let b=image==nil ? quickFrame(min(width-40,quickTable==nil ? 680:1040),min(height-68,quickTable==nil ? 510:596)):quickFrame(min(width-62,920),min(height-78,656))
-    let label=image==nil ? (NativeVolume.previewOnly(quickKey) ? "Edit a Copy":"Open in Editor"):opensInPreview ? "Edit Image":localPhotos[quickKey] != nil ? "Edit a Copy":"Open in Pictures"
+    let b=image==nil ? quickFrame(min(width-40,quickTable==nil ? 680:1040),min(height-68,quickTable?.height ?? 510)):quickFrame(min(width-62,920),min(height-78,656))
+    let label=quickTable?.selected != nil ? "Edit Cell":image==nil ? (NativeVolume.previewOnly(quickKey) ? "Edit a Copy":"Open in Editor"):opensInPreview ? "Edit Image":localPhotos[quickKey] != nil ? "Edit a Copy":"Open in Pictures"
     titleShadow(b,DiminutiveTitleBar.corner)
     if let image,borderless {
         gpu.paint(b,colors.pane,DiminutiveTitleBar.corner)

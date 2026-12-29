@@ -61,8 +61,9 @@ public final class NativeVolume {
         return ["txt","html","htm"].contains(ext.lowercased()) || SourceCode.languages[ext.lowercased()] != nil || Markdown.extensions.contains(ext.lowercased())
     }
     public static func previewOnly(_ name:String)->Bool {
-        let lower=name.lowercased()
-        return lower.hasSuffix(".tsv") || lower.hasSuffix(".sh")
+        guard let dot=name.lastIndex(of:".") else {return false}
+        let ext=name[name.index(after:dot)...].lowercased()
+        return ext=="sh" || DelimitedTable.extensions.contains(ext)
     }
     public static func image(_ name:String)->Bool {
         let lower=name.lowercased()
@@ -230,6 +231,12 @@ public final class NativeVolume {
               !text.utf8.contains(0) else {return false}
         return write(Array(text.utf8),dir,name,previous)
     }
+    public func saveTable(_ table:DelimitedTable,at path:String,previous:String)->Bool {
+        let name=Self.name(path)
+        guard Self.valid(name),let dot=name.lastIndex(of:"."),DelimitedTable.extensions.contains(name[name.index(after:dot)...].lowercased()),
+              !table.source.utf8.contains(0) else {return false}
+        return write(Array(table.source.utf8),Self.parent(path),name,previous,table:true)
+    }
     /// Something new from another program. The name was checked by Arrival, and it never replaces a file.
     public func saveNew(_ data:[UInt8],at path:String)->Bool {
         Self.valid(Self.name(path)) && write(data,Self.parent(path),Self.name(path),nil)
@@ -239,17 +246,18 @@ public final class NativeVolume {
         Self.valid(Self.name(path)) && Self.paper(path) && data.count<=48*1024*1024 && write(data,Self.parent(path),Self.name(path),nil)
     }
     public static func paper(_ name:String)->Bool {name.lowercased().hasSuffix(".pdf")}
-    func write(_ bytes:[UInt8],_ dir:String,_ name:String,_ previous:String?)->Bool {
+    func write(_ bytes:[UInt8],_ dir:String,_ name:String,_ previous:String?,table:Bool=false)->Bool {
         guard dir.split(separator:"/").first != "Trash" else {return false}
         let fd=dir.isEmpty && (name=="Preferences.txt" || name.hasPrefix(".art-")) ? openat(root,".",Self.flags):directory(dir)
         guard fd>=0 else {return false}
         defer {close(fd)}
         guard lockfForDirectory(fd) else {return false}
-        if let expected=previous,read(fd,name) != expected {return false}
+        if let expected=previous,read(fd,name)?.utf8.elementsEqual(expected.utf8) != true {return false}
         // A new file takes the place of the old one. It keeps the permissions, and one that is read only stays as it is.
         var meta=stat(),bits:mode_t=0o600
         if previous != nil {
             guard fstatat(fd,name,&meta,AT_SYMLINK_NOFOLLOW)==0,meta.st_mode & 0o200 != 0 else {return false}
+            if table && (meta.st_uid != geteuid() || meta.st_mode & 0o111 != 0) {return false}
             bits=meta.st_mode & 0o777
         }
         let tmp=".write-"+String(UInt64.random(in:1...UInt64.max))

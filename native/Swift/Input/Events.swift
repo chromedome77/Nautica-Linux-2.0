@@ -75,6 +75,7 @@ private func wheelTurned(_ a:Int32) {
     if calculatorScroll(a>0 ? 1:-1) {return}
     if overlay=="clipboard" {scrollClipboard(a>0 ? 1:-1);return}
     if overlay=="downloads" {scrollStack(a>0 ? 1:-1);return}
+    if overlay=="quick",let quickTable {quickTable.scroll(lines);return}
     if overlay=="quick",let reader=quickMarkdown {reader.move(a>0 ? 60:-60);return}
     if overlay=="quick" {quickScroll=max(0,min(quickMax,quickScroll+(lines)));dirty();return}
     if isTerminal(page) && overlay.isEmpty && pending==nil {scrollTerminal(-lines);return}
@@ -223,6 +224,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
         if type==4 || type==5 {documentKey(a,b,type==5);return}
         if type==8 {return}
     }
+    if overlay=="quick",let quickTable,type==5,!layered,quickTable.key(a,b,command:true) {return}
     if type==5 && desktopShortcut(a) {return}
     if type==4 && optionTyped(a,b) {return}
     if type==5 && a==32 && [12,6].contains(terminal_modifiers()&14) {openCharacters();return}

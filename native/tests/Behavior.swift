@@ -1522,9 +1522,66 @@ precondition(TerminalLink.target("file:///home/test/x\nquit")==nil)
 precondition(TerminalLink.target("terminal:rm")==nil && TerminalLink.target("open foo")==nil)
 precondition(OtherPlace.terminalFolder("Pacific-Hybrid/Documents/Review notes"))
 precondition(!OtherPlace.terminalFolder("Pacific-Hybrid/Applications") && !OtherPlace.terminalFolder("Pacific-Hybrid"))
-for name in ["Review.sh","Inventory.TSV"] {
+for name in ["Review.sh","Inventory.TSV","Report.CSV","Export.tab","Stock.psv","List.dsv"] {
     precondition(NativeVolume.previewOnly(name) && !NativeVolume.document(name))
 }
+do {
+    var t=DelimitedTable("\u{feff}Name,Amount,Comment\r\n\"Hill, East\",10,\"line 1\r\nline 2\"\r\nNorth,2,\"a \"\"quote\"\"\"\r\nSouth,2,\r\nWest,-1.5,North\r\nOther\r\n",extension:"csv")!
+    precondition(t.columns==3 && t.count==5 && t.title(0)=="Name")
+    precondition(t.cell(1,0)=="Hill, East" && t.cell(1,2)=="line 1\r\nline 2" && t.cell(2,2)=="a \"quote\"")
+    precondition(t.cell(3,2)=="" && t.cell(5,2)=="")
+    t.sort(1);precondition(t.visible==[4,2,3,1,5])
+    t.sort(1);precondition(t.visible==[1,2,3,4,5])
+    t.filter("nOrTh");precondition(t.visible==[2,4])
+    t.filter("NORTH",column:2);precondition(t.visible==[4])
+    t.filter("unknown");precondition(t.visible.isEmpty)
+    t.filter("line 2");precondition(t.visible==[1])
+    t.filter("");precondition(t.visible==[1,2,3,4,5])
+    t.sort(0);precondition(t.ascending && t.visible==[1,2,5,3,4])
+    t.sort(nil);precondition(t.visible==[1,2,3,4,5])
+    t.useHeader(false);precondition(t.visible==[0,1,2,3,4,5] && t.title(0)=="Column 1")
+    t.useHeader(true);precondition(t.title(0)=="Name")
+    var numbers=DelimitedTable("Value\n9007199254740993\n 2.5 \n9007199254740992\n2e1\n2a\n-4\n",extension:"csv")!
+    numbers.sort(0);precondition(numbers.visible==[6,2,4,3,1,5])
+    for (ext,sep) in [("tsv","\t"),("tab","\t"),("psv","|"),("dsv",";"),("csv",";"),("csv","\t")] {
+        let s=DelimitedTable("\"Label, name\"\(sep)\(sep)C\nΔ\(sep)\"a\(sep)b\"\(sep)3\n\n",extension:ext)!
+        precondition(s.title(1)=="Column 2" && s.cell(1,1)=="a\(sep)b" && s.columns==3 && s.count==1)
+    }
+    let excel=DelimitedTable("sep=;\r\nCity;Time\r\nOslo;10\r\n",extension:"csv")!
+    precondition(excel.title(0)=="City" && excel.count==1)
+    var wide=DelimitedTable(String(repeating:"a\t",count:20)+"z\n1\n"+String(repeating:"\t",count:20)+"tail",extension:"tsv")!
+    wide.filter("tail",column:20);precondition(wide.columns==21 && wide.visible==[2])
+    precondition(DelimitedTable("a,b\n",extension:"csv")?.count==0)
+    precondition(DelimitedTable("a,b\n\"broken,2",extension:"csv")==nil)
+    precondition(DelimitedTable("a,b\n1,2",extension:"sh")==nil)
+    precondition(DelimitedTable("",extension:"csv")==nil)
+    precondition(DelimitedTable(String(repeating:"a",count:NativeVolume.limit+1),extension:"csv")==nil)
+    print("Delimited table previews, stable ordering and scoped filters passed.")
+}
+
+do {
+    let original="\u{feff}sep=;\r\nName;Count;Comment\r\n\"Red\";10;\"A;B\"\r\n\r\nBlue;2\r\n"
+    var t=DelimitedTable(original,extension:"csv")!
+    t.sort(1);t.filter("blue")
+    let found=t.find("BLUE")
+    precondition(found==[.init(2,0)] && t.find("red").isEmpty)
+    let changed=t.replacing(found[0],with:"Ice; \"blue\"\nWater")!
+    precondition(changed.source=="\u{feff}sep=;\r\nName;Count;Comment\r\n\"Red\";10;\"A;B\"\r\n\r\n\"Ice; \"\"blue\"\"\nWater\";2\r\n")
+    precondition(changed.sortedColumn==1 && changed.visible==[2] && changed.scope==nil && changed.query=="blue")
+    precondition(t.replacing(.init(2,2),with:"added")?.source==original.dropLast(1)+";added\r\n")
+    precondition(t.replacing(.init(2,0),with:"")?.visible.isEmpty==true)
+    precondition(t.replacing(.init(2,1),with:"\u{0}")==nil)
+    precondition(t.replacing(.init(2,0),with:String(repeating:"X",count:NativeVolume.limit))==nil)
+    let file="Documents/Sheet.csv"
+    precondition(storage.saveNew(Array(original.utf8),at:file))
+    precondition(storage.saveTable(changed,at:file,previous:original))
+    precondition(!storage.saveTable(t,at:file,previous:original) && storage.load(file)==changed.source)
+    precondition(storage.permit(file,0o400)==nil && !storage.saveTable(t,at:file,previous:changed.source))
+    precondition(storage.permit(file,0o700)==nil && !storage.saveTable(t,at:file,previous:changed.source))
+    precondition(!storage.saveTable(t,at:"Documents/Run.sh",previous:original))
+    print("Table find, precise cell replacement, stale, locked and executable saves passed.")
+}
+
 let folderAccess=VariantReport.items([["folder","Review","0","3","1","448"]]).first?.permissions
 precondition(folderAccess?.mine==true && folderAccess?.bits==0o700)
 print("Terminal link targets and visible labels passed.")

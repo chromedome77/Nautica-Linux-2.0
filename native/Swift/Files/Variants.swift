@@ -166,9 +166,10 @@ func sharedItemCount(_ key:String)->Int? {
     return list.items.count
 }
 func textKind(_ key:String)->String {
-    switch ending(key) {
+    let ext=ending(key)
+    if DelimitedTable.extensions.contains(ext) {return ext.uppercased()+" table"}
+    switch ext {
     case "sh":return "Shell script"
-    case "tsv":return "TSV table"
     case "md","markdown":return "Markdown"
     default:return SourceCode.language(key).map{$0+" source"} ?? "Plain text"
     }
@@ -253,7 +254,7 @@ private func readText(_ path:String)->String? {
 private var saving:(key:String,text:String,began:Double,done:(String?)->Void)?
 /// Puts a new text into the file itself, if it still holds the old one. The texts go through a file in Native's own folder.
 func saveOther(_ key:String,old:String,new:String,done:@escaping (String?)->Void) {
-    if let last=saving,frame_time()-last.began<6 {beep();return}
+    if let last=saving,frame_time()-last.began<6 {done("Another save is still in progress.");return}
     guard otherShown,otherMode=="write" else {done("The files of Pacific-Hybrid can’t be changed.");return}
     let place="/run/native-data/.save",bytes=Array("\(old.utf8.count)\n".utf8)+Array(old.utf8)+Array(new.utf8)
     unlink(place)

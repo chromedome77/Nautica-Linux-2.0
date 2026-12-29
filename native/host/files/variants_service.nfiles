@@ -41,7 +41,8 @@ SCANNED = 20000         # entries that are looked at for it
 ITEMS = 50000           # files and folders in one copy
 CHOSEN = 5000           # names in one request to copy
 LEVELS = 12             # folders inside each other, as in Native's own Finder
-PREVIEW_TEXT = (".sh", ".tsv")
+TABLES = (".tsv", ".csv", ".tab", ".psv", ".dsv")
+PREVIEW_TEXT = (".sh",) + TABLES
 TEXTS = (".txt", ".html", ".htm", ".swift", ".js", ".py", ".json", ".css", ".md", ".markdown",
          ".jsx", ".ts", ".tsx", ".rs", ".go", ".java", ".c", ".h", ".cpp", ".hpp")
 PICTURES = (".png", ".jpg", ".jpeg")
@@ -423,7 +424,7 @@ def replace(above, name, old, new):
                 raise Problem(CHANGED)
         return info
     info = current()
-    if not info.st_mode & 0o200 or info.st_uid != os.getuid():
+    if not info.st_mode & 0o200 or info.st_uid != os.getuid() or (os.path.splitext(name)[1].lower() in TABLES and info.st_mode & 0o111):
         raise Problem(LOCKED)
     hidden = ".save-"+secrets.token_hex(8)
     fd = os.open(hidden, NEW, 0o600, dir_fd=above)
@@ -633,7 +634,7 @@ class Controller:
         try:
             self.shared()
             folder, _, name = path.rpartition("/")
-            if self.mode != "write" or not folder or not valid(name) or os.path.splitext(name)[1].lower() not in TEXTS:
+            if self.mode != "write" or not folder or not valid(name) or os.path.splitext(name)[1].lower() not in TEXTS+TABLES:
                 raise Problem(REFUSED)
             # Native's own folder is the only place that it can write to.
             own = self.own.open("")

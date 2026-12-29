@@ -62,7 +62,7 @@ class Links(unittest.TestCase):
         sharing.mode="read"
         docs=self.home/"Documents/Review files"
         docs.mkdir(parents=True)
-        for name in ("Read me.md","Review.sh","Inventory.tsv"):
+        for name in ("Read me.md","Review.sh","Inventory.tsv","Report.CSV","Export.tab","Stock.psv","List.dsv"):
             p=docs/name
             p.write_text("example")
             self.assertEqual(self.controller.link(p.as_uri()),"linked\tother:Pacific-Hybrid/Documents/Review files/"+name)

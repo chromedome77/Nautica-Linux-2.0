@@ -135,6 +135,7 @@ private func overlayKey(_ a:Int32,_ b:Int32)->Bool {
 /// Quick Look: another item, scrolling, open and close.
 private func quickLookKey(_ a:Int32,_ b:Int32)->Bool {
     if overlay=="quick" {
+        if quickTable?.key(a,b)==true {return true}
         if a==0xff0d {openPreviewItem()}
         else if a==0xff51 || a==0xff53 {
             stepQuickLook(a==0xff51 ? -1:1)
