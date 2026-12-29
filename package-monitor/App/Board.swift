@@ -47,6 +47,72 @@ extension NSColor{
             draw([(0.6,7.4),(11,12.7),(11,24),(0.6,18.2)],0.86)
             draw([(23.4,7.4),(13,12.7),(13,24),(23.4,18.2)],1)
         }
+        var x:CGFloat=24,rw=w-48,y:CGFloat=103-scroll
+        func wrap(_ value:String,_ size:CGFloat,_ tint:NSColor,_ bold:Bool=false,_ inset:CGFloat=0){
+            let f=NSFont.systemFont(ofSize:size,weight:bold ? .semibold:.regular)
+            var str=""
+            func flush(){text(str,x+inset,y,size,tint,rw-inset*2,bold);y+=size+6;str=""}
+            for word in value.split(separator:" "){
+                let next=str.isEmpty ? String(word):str+" "+word
+                if f._width(next)>rw-inset*2 && !str.isEmpty{flush()}
+                if f._width(String(word))>rw-inset*2{
+                    for ch in word{if f._width(str+String(ch))>rw-inset*2{flush()};str.append(ch)}
+                }else{str=str.isEmpty ? String(word):str+" "+word}
+            }
+            if !str.isEmpty{flush()}
+        }
+        if let d=detail{
+            let p=d.item
+            c._fill(bounds,paper);c._fill(box(0,0,w,78),bg);c._fill(box(0,77,w,1),line)
+            c._fill(box(x,16,46,46),selectBg,radius:12);cube(x+10,25,1.12,blue)
+            text(p.name,x+60,28,19,ink,rw-60,true)
+            text(p.scope+"   ·   "+p.version+"   ·   "+stamp(d.at)+(d.stale ? "   ·   Earlier report":""),x+60,52,13,d.stale ? amber:muted,rw-60)
+            let view=box(0,80,w,h-144)
+            c.saveGState();c.addPath(CGPath(rect:view));c.clip()
+            for (i,l) in d.lines.enumerated(){
+                switch l.style{
+                case .title:
+                    if i>0{y+=12}
+                    wrap(l.text,15,ink,true);y+=4
+                case .body:wrap(l.text,14,ink);y+=5
+                case .note:wrap(l.text,13,muted);y+=6
+                case .jump,.link:
+                    let jump=l.style == .jump
+                    let r=box(x-4,y-12,rw+8,27)
+                    if r.intersects(view){
+                        if jump{c._fill(r,soft,radius:6)}
+                        text(l.text,x+7,y+1,13,blue,rw-28,true)
+                        text(jump ? "›":"↗",w-x-8,y,16,blue,20,true,.right)
+                        if view.contains(r){control("detail-\(i)",r){if jump{self.jump(l.target)}else{self.open(l.target)}}}
+                    }
+                    y+=32
+                }
+            }
+            c.restoreGState()
+            maxScroll=max(0,y+scroll-view.maxY+8)
+            if maxScroll>0{
+                let thumb=max(24,view.height*view.height/(view.height+maxScroll))
+                c._fill(box(w-10,view.minY+(view.height-thumb)*scroll/maxScroll,5,thumb),muted,radius:3)
+            }
+            if scroll>maxScroll{scroll=maxScroll;needsDisplay=true}
+            c._fill(box(0,h-63,w,63),bg);c._fill(box(0,h-63,w,1),line)
+            button(copied ? "Copied":"Copy report",box(20,h-48,111,33)){self.copy(d.copyText)}
+            let cmd=box(144,h-48,158,33)
+            if !p.config && d.section==1 && p.pending{
+                button("Verify plan…",cmd,false,!d.stale){[weak self] in
+                    guard let host=self?.parentBoard,!host.busy,host.sheet==nil else{return}
+                    host.window?.makeKeyAndOrderFront(nil);host.verify()
+                }
+            }else if !p.config && d.section==2 && !p.missing.isEmpty{
+                button("Copy build list",cmd){self.copy(p.missing.joined(separator:"\n"))}
+            }else if !p.config && d.section==3 && !p.before.isEmpty{
+                button("Show installed",cmd,false,!d.stale){self.jump("Installed/"+p.name)}
+            }else if !p.digest.isEmpty{
+                button("Copy SHA-256",cmd){self.copy(p.digest)}
+            }
+            button("Done",box(w-115,h-48,95,33),true){self.window?.close()}
+            return
+        }
         c._fill(bounds,bg);c._fill(box(0,0,w,74),paper);c._fill(box(0,73,w,1),line)
         c._fill(box(22,16,42,42),color(0x1559b3,0x214b7c),radius:12)
         cube(30,23,1.12,white)
@@ -59,15 +125,15 @@ extension NSColor{
         button("Review & Install…",box(w-301,20,149,34),false,!busy && !groups[0].isEmpty){self.install()}
         let elapsed=Int(Date().timeIntervalSince(scanStart))
         button(installing ? "Reviewing":busy ? "Checking \(elapsed)s":"Check Now",box(w-141,20,119,34),true,!busy){self.load(true)}
-        let labels=["Pending","Installed","Review","CVEs","Changes","Config"]
-        let tw=min(w-44-search.frame.width-18,665)
-        let widths:[CGFloat]=[0.172,0.199,0.161,0.14,0.169,0.159]
+        let labels=["Pending","Installed","Review","CVEs","Changes","Config","Cleanup"]
+        let tw=min(w-44-search.frame.width-18,750)
+        let widths:[CGFloat]=[0.155,0.178,0.137,0.114,0.142,0.133,0.141]
         var tx:CGFloat=22
         for (i,name) in labels.enumerated(){
             let n=groups[i].count,r=box(tx,88,floor(tw*widths[i])-3,32)
             if i==group {c._fill(r,paper,radius:9)}
-            let title=name+(n>0 ? "  \(n)":"")
-            center(title,r,tw<588 ? 12:13,i==group ? blue:muted)
+            let title=name+(n>0 && tw>610 ? "  \(n)":"")
+            center(title,r,tw<610 ? 11:13,i==group ? blue:muted)
             control(name,r){self.switchGroup(i)}
             tx+=floor(tw*widths[i])
         }
@@ -76,9 +142,9 @@ extension NSColor{
         let count=shown.count,cap=capacity
         offset=max(0,min(offset,count-cap))
         let top=left.minY+24
-        let sum=shown.reduce(0){$0+$1.bytes}
-        let total=group==0 && sum>0 ? String(format:"%.2f MiB",Double(sum)/1048576):count==1 ? "1 item":"\(count) items"
-        let heading=["Upgrade plan","Installed packages","Needs review","CVE matches","Revision history","Configuration"][group]
+        let sum=shown.reduce(0){$0+(group==6 ? ($1.cleanupBytes ?? 0):$1.bytes)}
+        let total=(group==0 || group==6) && sum>0 ? String(format:"%.2f MiB",Double(sum)/1048576):count==1 ? "1 item":"\(count) items"
+        let heading=["Upgrade plan","Installed packages","Needs review","CVE matches","Revision history","Configuration","Removal candidates"][group]
         text(heading,left.minX+17,top,15,ink,column-126,true)
         text(total,left.maxX-16,top,12,muted,104,false,.right)
         let first=left.minY+46
@@ -91,7 +157,7 @@ extension NSColor{
             c._fill(box(r.minX+11,r.midY-4,8,8),code.isEmpty ? muted:shade,radius:4)
             let short=item.config ? item.name.components(separatedBy:"/").last ?? item.name:item.name
             text(short,r.minX+30,r.midY-10,14,selected==i ? blue:ink,r.width-43-use,true)
-            let subtitle=item.config ? item.base:(group>1 ? item.scope+"   ·   ":"")+item.versions
+            let subtitle=group==6 ? String(format:"%.2f MiB   ·   No declared users",Double(item.cleanupBytes ?? 0)/1048576):item.config ? item.base:(group>1 ? item.scope+"   ·   ":"")+item.versions
             text(subtitle,r.minX+30,r.midY+11,12,muted,r.width-42)
             if !code.isEmpty{let tag=box(r.maxX-68,r.midY-19,60,20);c._fill(tag,mark,radius:6);center(code,tag,11,shade)}
             control("row-\(i)",r){self.select(i)}
@@ -145,15 +211,16 @@ extension NSColor{
             }
         }
         guard let p=active,let r=report else{
-            let empty=group==4 ? "Version and source changes appear after a later check.":group==3 ? "Check coverage before drawing conclusions.":"Choose another view or change the search."
+            let empty=group==6 ? (report?.cleanupChecked==true ? "No removal candidates in this view.":"Run Check Now with full coverage to check for orphans."):group==4 ? "Version and source changes appear after a later check.":group==3 ? "Check coverage before drawing conclusions.":"Choose another view or change the search."
             text(!problem.isEmpty ? "Unable to load report":busy ? "Preparing report…":"No item selected",right.midX,right.midY-14,19,ink,right.width-30,true,.center)
             text(empty,right.midX,right.midY+16,13,muted,right.width-30,false,.center)
             return
         }
-        let x=right.minX+21,rw=right.width-42
+        x=right.minX+21;rw=right.width-42
         c._fill(box(x,155,49,49),selectBg,radius:13);cube(x+10,164,1.22,blue)
         let title=p.config ? p.name.components(separatedBy:"/").last ?? p.name:p.name
-        text(title,x+63,166,21,ink,rw-66,true)
+        text(title,x+63,166,rw<445 ? 17:21,ink,rw-191,true)
+        button(p.context(section),box(right.maxX-138,152,117,30)){self.inspect()}
         text(p.config ? p.base:p.scope+"    ·    "+p.versions,x+64,192,13,muted,rw-65)
         let titles=p.config ? ["Overview","Policy","File details","History"]:["Overview","Security","Source & build","History"]
         let sw=rw/4
@@ -166,20 +233,7 @@ extension NSColor{
         }
         let view=box(x-5,260,rw+10,right.maxY-271)
         c.saveGState();c.addPath(CGPath(rect:view));c.clip()
-        var y:CGFloat=278-scroll
-        func wrap(_ value:String,_ size:CGFloat,_ tint:NSColor,_ bold:Bool=false,_ inset:CGFloat=0){
-            let f=NSFont.systemFont(ofSize:size,weight:bold ? .semibold:.regular)
-            var str=""
-            func flush(){text(str,x+inset,y,size,tint,rw-inset*2,bold);y+=size+6;str=""}
-            for word in value.split(separator:" "){
-                let next=str.isEmpty ? String(word):str+" "+word
-                if f._width(next)>rw-inset*2 && !str.isEmpty{flush()}
-                if f._width(String(word))>rw-inset*2{
-                    for ch in word{if f._width(str+String(ch))>rw-inset*2{flush()};str.append(ch)}
-                }else{str=str.isEmpty ? String(word):str+" "+word}
-            }
-            if !str.isEmpty{flush()}
-        }
+        y=278-scroll
         func sub(_ name:String){text(name.uppercased(),x,y,11,muted,rw,true);y+=23}
         func field(_ name:String,_ value:String,_ tone:NSColor?=nil){
             guard !value.isEmpty else{return}
@@ -206,22 +260,26 @@ extension NSColor{
         let kev=p.alerts.filter{$0.kev}.count
         switch section{
         case 0:
-            advice()
+            if group==6{
+                wrap("Consider removing only if unused",15,amber,true);wrap(p.cleanupNote,14,ink);y+=12
+                wrap("Pacman’s preview lists this package alone. Local scripts can still use it. Nothing will be removed here.",13,muted);y+=12
+            }else{advice()}
+            if !p.config && !p.added{
+                wrap(p.need,15,ink,true)
+                if !p.added && !p.users.isEmpty{wrap(p.users.prefix(4).joined(separator:", ")+(p.users.count>4 ? " and \(p.users.count-4) more":""),13,muted)}
+                y+=10
+            }
             sub(p.config ? "Role":"Why it matters")
             wrap(p.desc.isEmpty ? "No package description available.":p.desc,15,ink,true)
             if !p.config {
                 if !p.impact.isEmpty {wrap(p.impact,14,ink);y+=3}
-                let examples=p.users.prefix(5).joined(separator:", ")
-                let suffix=p.users.count>5 ? " and \(p.users.count-5) more":""
-                let usage=p.users.isEmpty ? "No direct dependents found by name. Apps can still use it at runtime.":(p.added ? "Requested by ":"Direct dependents include ")+examples+suffix+"."
-                if !p.added{wrap(usage,13,muted)}
             }
             y+=15
             if p.config{field("Type",p.base);field("Checks",p.files);wrap(p.signature,13,ink);wrap(p.name,13,muted)}
             else{
-                field("Repository",p.repo)
+                field("Runtime",p.runStatus,(p.runtimeMissing ?? []).isEmpty ? nil:red)
                 field("CVEs / CISA","\(p.alerts.count) related  ·  \(kev) KEV"+(r.feeds.arch && !r.feeds.kev.isEmpty ? "":"  ·  incomplete"))
-                field("Build",p.readiness(r.tools))
+                field("Rebuild only",p.readiness(r.tools))
                 field(p.pending ? "Archive":"Files",p.pending ? p.archive:p.files)
                 if !p.change.isEmpty{field("Revision",p.change)}
             }
@@ -232,6 +290,8 @@ extension NSColor{
                 if p.users.isEmpty{wrap("Only content fingerprints and findings are stored. Configuration commands are never run.",13,muted)}
             }else{
                 sub("Integrity");wrap(p.signature,14,ink,true);wrap(p.pending ? p.archive:p.files,13,muted)
+                if let signer=p.signer{wrap("Signed by "+signer,14,ink,true)}
+                if p.pending{wrap(p.recipeResult,13,p.tagDigest==nil ? muted:p.recipe==p.tagDigest ? teal:red)}
                 if let verified=p.verifiedAt{wrap("Verified this digest on "+stamp(verified)+".",13,teal)}
                 y+=14
                 sub("Vulnerabilities and CISA KEV")
@@ -250,9 +310,14 @@ extension NSColor{
         case 2:
             if p.config{wrap(p.name,14,ink,true);wrap(p.files,13,muted);y+=12}
             else{
-                sub("Building from source");wrap(p.readiness(r.tools),15,ink,true)
-                if p.build && p.buildChecked && !p.missing.isEmpty{wrap("Missing build, test or runtime dependencies",13,muted);wrap(p.missing.joined(separator:", "),13,ink)}
-                if p.build{wrap("Check the recipe and source signatures before building. A successful build has not been tested.",13,muted)}
+                sub("Using the compiled package");wrap(p.runStatus,15,ink,true)
+                if let covered=p.covered,!covered.isEmpty{wrap(covered.joined(separator:", "),13,muted)}
+                if let unresolved=p.runtimeMissing,!unresolved.isEmpty{wrap(unresolved.joined(separator:", "),13,red)}
+                y+=12
+                sub("Rebuilding from source");wrap(p.readiness(r.tools),15,ink,true)
+                wrap("You only need build tools to compile from source. Open Rebuild plan for the checklist.",13,muted)
+                if p.pending{wrap(p.recipeResult,13,ink,true)}
+                if let url=p.recipeLink{y+=8;link("Review versioned PKGBUILD",url)}
                 if ["core","extra","multilib"].contains(p.repo){y+=8;link("View "+p.base+" packaging","https://gitlab.archlinux.org/archlinux/packaging/packages/"+p.base)}
                 y+=8;field("Packager",p.packager);field("Repository",p.repo)
             }
@@ -276,10 +341,10 @@ extension NSColor{
 }
 extension Package{
     func readiness(_ tools:Bool)->String{
-        if !build{return "Exact recipe unconfirmed"}
-        if !tools{return "Missing build tools"}
+        if !build{return "Exact build requirements unknown"}
+        if !tools{return "Build tools needed"}
         if !buildChecked{return "Dependencies unchecked"}
-        return missing.isEmpty ? "Listed dependencies present":"\(missing.count) dependencies missing"
+        return missing.isEmpty ? "Build requirements present":"\(missing.count) build or test requirements absent"
     }
 }
 extension Package{
@@ -287,7 +352,7 @@ extension Package{
         switch base {
         case "resvg":return "Converts SVG artwork to pixels. Rendering bugs can affect programs that open unfamiliar graphics."
         case "fcft","fontconfig","lib32-fontconfig":return "Controls how apps find or render fonts. A regression can make text disappear or change its layout."
-        case "gstreamer":return "Apps use this media framework to decode audio and video, including media from the web."
+        case "gstreamer":return name.contains("plugins-bad") ? "GStreamer calls this plugin group “Bad” for its maturity level. The libraries support media playback and processing." : "Apps use this media framework to decode audio and video, including media from the web."
         case "ngtcp2","lib32-ngtcp2","s2n-tls","openssl","gnutls":return "Handles encrypted network traffic. Bugs can affect connections in every program that links to it."
         case "seatd":return "Controls access to displays and input devices. A failed update can interfere with desktop login."
         case "libnvme","nvme-cli":return "Storage tools use this library to communicate with NVMe drives."

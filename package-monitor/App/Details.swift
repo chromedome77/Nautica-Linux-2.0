@@ -1,0 +1,204 @@
+import Foundation
+import AppKit
+
+extension Package{
+    var cleanupNote:String{
+        switch name{
+        case "lua54":return "Keep if scripts use lua5.4 or luac5.4, or an app loads liblua5.4. A newer Lua version may be incompatible."
+        case "python-pyelftools":return "Keep if you use readelf.py or Python tools that import elftools for ELF or debugging data."
+        default:return "Check local scripts, plugins and manually installed tools for uses that pacman cannot see."
+        }
+    }
+    var need:String{
+        if cleanupBytes != nil && level==0{return "Removal candidate · no declared users"}
+        if added{return users.isEmpty ? "New package · reason unclear":"New dependency for "+users.joined(separator:", ")}
+        guard let role else{return "Run Check Now to assess usage"}
+        if !users.isEmpty{return "Keep · required by \(users.count) installed "+(users.count==1 ? "package":"packages")}
+        if role=="Explicit"{return "Installed by choice · check your usage"}
+        if let n=optionalUsers?.count,n>0{return "Optional features for \(n) packages"}
+        if role=="Dependency"{return "No declared users · check local usage"}
+        return "Usage uncertain · check manually"
+    }
+    var runStatus:String{
+        guard runtimeChecked==true else{return "Runtime needs unchecked"}
+        if let n=runtimeMissing?.count,n>0{return "\(n) unresolved · review required"}
+        if let n=covered?.count,n>0{return "\(n) supplied by the full upgrade"}
+        return "All declared requirements present"
+    }
+    var recipeResult:String{
+        guard let recipe else{return "Signed recipe hash unavailable"}
+        guard let tagDigest else{return "Tagged recipe not checked or unavailable"}
+        return recipe==tagDigest ? "Tagged recipe matches the signed build record":"Recipe mismatch · stop and investigate"
+    }
+    var recipeLink:String?{
+        guard ["extra","core","multilib"].contains(repo) else{return nil}
+        let tag=version.replacingOccurrences(of:":",with:"-")
+        return "https://gitlab.archlinux.org/archlinux/packaging/packages/"+base+"/-/blob/"+tag+"/PKGBUILD"
+    }
+    func context(_ section:Int)->String{
+        if cleanupBytes != nil && section==0{return "Review use"}
+        return (config ? ["Explain role","Audit policy","Inspect file","Compare"]:[ "Why needed?","Inspect","Rebuild plan","Compare"])[section]
+    }
+}
+struct Details{
+    enum Style{case title,body,note,link,jump}
+    struct Line{let text:String,style:Style,target:String}
+    let item:Package,section:Int,title:String,at:Double
+    var lines=[Line](),stale=false
+    var copyText:String{([item.name+"  "+item.version,title,stamp(at)]+lines.map{$0.text+($0.style == .link ? "  "+$0.target:"")}).joined(separator:"\n")}
+    init(_ p:Package,_ tab:Int,_ report:Report){
+        item=p;section=tab;at=report.at
+        self.title=(p.config ? ["Configuration role","Policy audit","Source details","Revision comparison"]:["Dependency impact","Security inspection","Rebuild plan","Revision comparison"])[tab]
+        func add(_ value:String,_ style:Style = .body,_ target:String=""){
+            if !value.isEmpty{lines.append(Line(text:value,style:style,target:target))}
+        }
+        func title(_ value:String){add(value,.title)}
+        func list(_ a:[String]){if !a.isEmpty{add(a.joined(separator:", "))}}
+        func sha(_ label:String,_ value:String?){if let value,!value.isEmpty{title(label);add(value)}}
+        func evidence(){
+            add(p.signature);add(p.pending ? p.archive:p.files)
+            if let t=p.verifiedAt{add("Archive evidence recorded "+stamp(t),.note)}
+            if let who=p.signer{add("Signed by "+who)}
+            sha("Signing fingerprint",p.fingerprint)
+            sha("Local repack signing fingerprint",p.localSigner)
+        }
+        func build(){
+            title("Running this package")
+            add(p.runStatus)
+            if let all=p.covered,!all.isEmpty{add("Included in the full upgrade",.note);list(all)}
+            if let missing=p.runtimeMissing,!missing.isEmpty{add("Unresolved requirements",.note);list(missing)}
+            if let all=p.runtime,!all.isEmpty{title("Declared runtime requirements · \(all.count)");list(all)}
+        }
+        if tab==3{
+            title("Current · "+stamp(report.at))
+            add(p.version+"  ·  "+p.repo);add(p.source);add(p.packager)
+            sha(p.config ? "Current file SHA-256":"Current repository SHA-256",p.digest)
+            let original=p.pending ? report.rows.first{$0.scope=="Installed" && $0.name==p.name}:nil
+            func compare(_ label:String,_ version:String,_ repo:String,_ source:String,_ packager:String?,_ base:String?,_ digest:String?){
+                title(label)
+                var changes=0
+                for (field,a,b) in [("Version",version,p.version),("Repository",repo,p.repo),("Preferred mirror",source,p.source),("Packager",packager ?? "",p.packager),("Source package",base ?? "",p.base)] where !a.isEmpty && a != b{
+                    add(field+"   "+a+"   →   "+(b.isEmpty ? "Unknown":b));changes+=1
+                }
+                if let d=digest,!d.isEmpty,d != p.digest{sha("Earlier SHA-256",d);changes+=1}
+                if changes==0{add("No differences in the available fields.",.note)}
+            }
+            if let old=original{compare("Installed → pending",old.version,old.repo,old.source,old.packager,old.base,old.digest)}
+            if p.history.isEmpty{title("Saved history");add("No earlier revision in this view. A new version, hash or source creates a revision.",.note)}
+            for old in p.history{compare(stamp(old.at)+"  ·  "+old.version,old.version,old.repo,old.source,old.packager,old.base,old.digest)}
+            add("A preferred mirror is a configuration setting. Pacman may have used a fallback.",.note)
+        }else if p.config{
+            title(p.base);add(p.name);add(p.desc)
+            if tab==0{
+                title("What to check")
+                switch p.base{
+                case "Transaction hook":add("Review which package changes trigger this hook, its executable and who can modify it.")
+                case "Build settings":add("Review compiler flags, source checksums, build paths and the signing identity before rebuilding.")
+                case "Package tool":add("Compare the file with a trusted release and check for unexpected ownership or permission changes.")
+                default:add("Review signature enforcement, source order, update exclusions and custom download commands.")
+                }
+            }else if tab==1{
+                title("Policy findings");add(p.signature)
+                if p.reasons.isEmpty{add("No policy warning from completed checks. Review custom includes separately.",.note)}
+                for reason in p.reasons{add(reason)}
+                if !p.users.isEmpty{title("Mirror order");for (i,url) in p.users.enumerated(){add("\(i+1)    "+url)}}
+            }else{
+                title("Observed settings");add(p.files);add(p.source)
+                sha("File SHA-256",p.digest)
+                add("Raw settings are kept out of the database. Compare fingerprints in History.",.note)
+            }
+            add("Pacman configuration reference",.link,"https://man.archlinux.org/man/pacman.conf.5.en")
+        }else if tab==0{
+            title(p.need)
+            add(p.added ? "Part of the proposed upgrade. Check the requesting packages before approving.":p.role=="Explicit" ? "Marked as explicitly installed. You may use it directly even if no other package requires it.":p.role=="Dependency" ? "Installed to satisfy a dependency.":"Installation reason unavailable.")
+            if let bytes=p.cleanupBytes,p.level==0{
+                title(String(format:"%.2f MiB installed",Double(bytes)/1048576))
+                add("Pacman lists this as an orphan. No required or optional users were found. The removal preview lists only this package.")
+                add(p.cleanupNote)
+                add("Recheck before removal. Nothing is selected or removed automatically.",.note)
+            }
+            if !p.users.isEmpty{
+                title(p.added ? "Requested by":"Required by")
+                for name in p.users{add(name,.jump,(p.added ? "Pending/":"Installed/")+name)}
+            }
+            if let optional=p.optionalUsers,!optional.isEmpty{
+                title("Optional features")
+                for name in optional{add(name,.jump,"Installed/"+name)}
+            }
+            if p.users.isEmpty{add("Scripts, plugins and local software can use a package without declaring it. Check those uses before considering removal.",.note)}
+            build()
+            add("The dependency graph shows why software is present. It cannot decide whether you use an app or whether an update is urgent.",.note)
+        }else if tab==1{
+            title("Integrity")
+            evidence()
+            if let d=p.payload{
+                title("Archive · \(d.count) files and links")
+                if let a=d.added,let b=d.removed{add("\(a) paths added  ·  \(b) removed since installation")}
+                for path in d.examples ?? []{add(path,.note)}
+                if d.specialCount==0{add("No install script, package hooks or monitored system paths found.")}
+                else{add("\(d.specialCount) install actions or system paths to inspect");for v in d.special{add(v,.note)}}
+                add("A path comparison cannot detect changed code inside a file.",.note)
+            }else if p.pending{add("Use Verify Archives to inspect the signed package and compare its file paths.",.note)}
+            if p.pending{title("Source check");add(p.recipeResult)}
+            title("Vulnerabilities · \(p.alerts.count) related")
+            if !report.feeds.arch || report.feeds.kev.isEmpty{add("Incomplete sources. Check coverage before relying on this result.")}
+            else{add("Arch tracker  ·  CISA KEV "+report.feeds.kev,.note)}
+            for a in p.alerts{add(a.id+(a.kev ? "  ·  CISA KEV":"")+(a.possible ? "  ·  Possible match":""),.link,"https://www.cve.org/CVERecord?id="+a.id);add(a.title)}
+            for note in p.news{add(note)}
+            add("Check Arch advisories",.link,"https://security.archlinux.org/package/"+p.name)
+            sha("Repository SHA-256",p.digest)
+            add("Signatures establish who signed these bytes. They cannot prove that the code is harmless.",.note)
+        }else{
+            title("Rebuild "+p.base+"  ·  "+p.version)
+            add(p.readiness(report.tools))
+            if let recipe=p.recipeLink{add("Open versioned PKGBUILD",.link,recipe)}
+            add(p.recipeResult,.note)
+            title("Build and test only")
+            add("Arch supplies a compiled package. You can use that package without installing its build tools.")
+            if !report.tools{add("Local setup incomplete. Check git, makepkg and base-devel.")}
+            if p.buildChecked && !p.missing.isEmpty{title("Missing build or test requirements · \(p.missing.count)");list(p.missing)}
+            if !p.buildChecked{add("No dependency assessment for this exact build. Check its tagged recipe.",.note)}
+            title("Independent check")
+            add(report.reproTool==true ? "makerepropkg is available.":"makerepropkg is unavailable. Arch devtools supplies it.")
+            add("Review the exact recipe, sources and patches. Use a clean build environment and the signed archive’s .BUILDINFO to reproduce it. Compare the result before trusting a local build.")
+            add("Rebuild instructions",.link,"https://man.archlinux.org/man/makerepropkg.1.en")
+            if let b=p.builder{add("Recorded build tool · "+b,.note)}
+            title("Local repackaging")
+            add("For a reviewed local recipe, increase the package release and run nautica-repack build in its packaging folder. GnuPG asks for a passphrase on first use. The signed archive and its signature stay local.")
+            add("Your configured name and email will be visible in packages you share. Keep a separate backup of your key and fingerprint.",.note)
+            sha("Recipe SHA-256 from signed build",p.recipe)
+            sha("Tagged recipe SHA-256",p.tagDigest)
+            build()
+        }
+    }
+}
+@MainActor extension Board{
+    func inspect(){
+        guard let p=active,let r=report,sheet==nil else{return}
+        let key=p.key+"#"+p.version+"#"+String(section)
+        if let win=inspectors[key]{win.makeKeyAndOrderFront(nil);return}
+        let d=Details(p,section,r)
+        let size=NSSize(width:636,height:max(420,min(630,(NSScreen.main?.visibleFrame.height ?? 810)-135)))
+        let frame=NSRect(origin:.zero,size:size)
+        let win=NSWindow(contentRect:frame,styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
+        let view=Board(frame:frame)
+        view.parentBoard=self;view.detail=d
+        win.contentMinSize=NSSize(width:468,height:350);win.title=d.title
+        win.contentView=view;win.delegate=view;inspectors[key]=win
+        win.center();win.makeKeyAndOrderFront(nil);win.makeFirstResponder(view)
+    }
+    func windowWillClose(_ n:Notification){
+        if let host=parentBoard{host.inspectors=host.inspectors.filter{$0.value.contentView !== self}}
+        close()
+    }
+    func jump(_ key:String){
+        guard let host=parentBoard,host.sheet==nil,let d=detail,!d.stale else{return}
+        let group=key.hasPrefix("Pending/") ? 0:1
+        guard let i=host.groups[group].firstIndex(where:{$0.key==key}) else{return}
+        host.switchGroup(group);host.select(i);host.window?.makeKeyAndOrderFront(nil);host.window?.makeFirstResponder(host)
+    }
+    func copy(_ value:String){
+        let paste=NSPasteboard.general;paste.clearContents()
+        copied=paste.setString(value,forType:.string);needsDisplay=true
+    }
+}

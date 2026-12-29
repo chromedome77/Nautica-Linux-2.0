@@ -4,7 +4,7 @@ from pathlib import Path
 app=Path(sys.argv[1]).resolve()/"Contents"
 meta=plistlib.loads((app/"Info.plist").read_bytes())
 assert meta["CFBundleDeveloperName"]=="User 0101 + Codex"
-assert (meta["CFBundleShortVersionString"],meta["CFBundleVersion"])==("1.0.0","1")
+assert (meta["CFBundleShortVersionString"],meta["CFBundleVersion"])==("1.1.0","2")
 exe=app/"MacOS"/meta["CFBundleExecutable"]
 assert plistlib.loads(subprocess.check_output([exe,"--pacific-app-info"])).items()<=meta.items()
 with tempfile.TemporaryDirectory() as home:
@@ -13,6 +13,13 @@ with tempfile.TemporaryDirectory() as home:
     raw=json.loads(subprocess.check_output(cmd+["--show"],env=env))
     installed={i["name"] for i in raw["rows"] if i["scope"]=="Installed"}
     assert installed==set(subprocess.check_output(["/usr/bin/pacman","-Qq"],text=True).splitlines())
+    for p in raw["rows"]:
+        if p["scope"]=="Config":continue
+        assert p["runtimeChecked"] and len(set(p["missing"]))==len(p["missing"])
+        assert not set(p["covered"]) & set(p["runtimeMissing"])
+        if p["scope"]=="Installed":
+            assert p["role"] in {"Explicit","Dependency"} and not p["covered"]
+            assert set(p["users"]+p["optionalUsers"])<=installed
     config={i["name"] for i in raw["rows"] if i["scope"]=="Config"}
     assert {"/etc/pacman.conf","/usr/bin/pacman","/etc/makepkg.conf"}<=config
     assert not raw["full"] and not raw["feeds"]["arch"] and not raw["feeds"]["kev"]

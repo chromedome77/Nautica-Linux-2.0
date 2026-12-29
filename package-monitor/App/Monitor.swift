@@ -7,11 +7,17 @@ struct Alert:Decodable {
     let id,title:String
     let kev,possible,fixed:Bool
 }
-struct Change:Decodable {let at:Double,version,source,repo:String,digest:String?}
+struct Change:Decodable {let at:Double,version,source,repo:String,digest,packager,base:String?}
 struct Package:Decodable {
     let name,scope,version,before,base,desc,packager,repo,source,digest,change,archive,files,signature:String
     let level,bytes:Int,build,buildChecked:Bool,missing:[String]
+    let cleanupBytes:Int?
     let verifiedAt:Double?
+    let role,signer,localSigner,fingerprint,builder,recipe,tagDigest:String?
+    let runtimeChecked:Bool?
+    let optionalUsers,runtime,runtimeMissing,covered:[String]?
+    let payload:Payload?
+    struct Payload:Decodable {let count,specialCount:Int,special:[String],added,removed:Int?,examples:[String]?}
     let users,reasons,news:[String],alerts:[Alert],history:[Change]
     var key:String {scope+"/"+name}
     var pending:Bool {scope=="Pending"}
@@ -28,6 +34,7 @@ struct Package:Decodable {
 struct Feeds:Decodable {let arch:Bool,kev:String,news:[String]}
 struct Report:Decodable {
     let at:Double,rows:[Package],source:String,lock,plan,tools,files,full:Bool,feeds:Feeds
+    let reproTool,cleanupChecked:Bool?
     var gaps:[String] {
         var g=[String]()
         if !plan {g.append("upgrade plan")}
@@ -59,20 +66,21 @@ func review(_ scan:Bool,_ verify:Bool)throws->Report {
     return try JSONDecoder().decode(Report.self,from:output)
 }
 struct ReviewModel:WindowCommands {
-    enum Action:Hashable {case check,find,coverage}
+    enum Action:Hashable {case check,find,coverage,details}
     let board:Board
-    var commands:[AppCommand<Action>] { [AppCommand(.check,"Check Now",shortcut:"r"),AppCommand(.find,"Find Package",shortcut:"f"),AppCommand(.coverage,"Check Coverage",shortcut:"i")] }
+    var commands:[AppCommand<Action>] { [AppCommand(.check,"Check Now",shortcut:"r"),AppCommand(.find,"Find Package",shortcut:"f"),AppCommand(.details,"Inspect Section",shortcut:"i"),AppCommand(.coverage,"Check Coverage",shortcut:"k")] }
     @MainActor static func dispatch(_ action:Action,in window:WindowSession<ReviewModel>){
         let b=window.model.board;guard b.sheet==nil else{return}
         switch action{
         case .check:b.load(true)
         case .find:b.window?.makeFirstResponder(b.search)
         case .coverage:b.coverage()
+        case .details:b.inspect()
         }
     }
 }
 @main struct Monitor:PacificWindowApplication {
-    static let identity=AppIdentity("Package Monitor",identifier:"local.nautica.PackageMonitor",developer:"User 0101 + Codex",version:"1.0.0",build:1)
+    static let identity=AppIdentity("Package Monitor",identifier:"local.nautica.PackageMonitor",developer:"User 0101 + Codex",version:"1.1.0",build:2)
     static let credits="User 0101 + Codex\nArch Linux, CISA KEV, pacman, GnuPG and SQLite"
     static let allowsNewWindows=false,quitsOnLastClose=true
     static let minimumSize=CGSize(width:770,height:500)
@@ -86,13 +94,16 @@ struct ReviewModel:WindowCommands {
     static func opened(_ window:WindowSession<ReviewModel>){window.model.board.start()}
     static func closing(_ window:WindowSession<ReviewModel>){window.model.board.close()}
 }
-@MainActor final class Board:NSView,NSTextFieldDelegate{
+@MainActor final class Board:NSView,NSTextFieldDelegate,NSWindowDelegate{
+    var inspectors=[String:NSWindow](),detail:Details?
+    weak var parentBoard:Board?
+    var copied=false
     override var isFlipped:Bool{true}
     override var acceptsFirstResponder:Bool{true}
     struct Hit {let id:String,rect:CGRect,invoke:()->Void}
     let search=NSSearchField(frame:.zero)
     var hits=[Hit](),focus="",hover="",pressed="",busy=false,closed=false,problem=""
-    var report:Report?,groups=[[Package]](repeating:[],count:6),shown=[Package]()
+    var report:Report?,groups=[[Package]](repeating:[],count:7),shown=[Package]()
     var group=0,section=0,selected=0,offset=0,scroll:CGFloat=0,maxScroll:CGFloat=0
     var column:CGFloat {max(288,min(392,floor(bounds.width*0.371)))}
     var capacity:Int {max(1,Int((bounds.height-267)/53))}
@@ -107,7 +118,11 @@ struct ReviewModel:WindowCommands {
         load(false)
     }
     override func layout(){let w=bounds.width;let width=min(260,w-600);search.frame=CGRect(x:w-width-22,y:88,width:width,height:32)}
-    func close(){closed=true;hits=[]}
+    func close(){
+        closed=true;hits=[]
+        for win in Array(inspectors.values){win.close()}
+        inspectors.removeAll()
+    }
     func load(_ scan:Bool,_ verify:Bool=false){
         guard !closed && !busy else{return}
         busy=true;problem="";needsDisplay=true;scanStart=Date()
@@ -123,9 +138,16 @@ struct ReviewModel:WindowCommands {
                     let key=active?.key
                     report=r
                     let list=r.rows.sorted{$0.priority != $1.priority ? $0.priority>$1.priority:$0.name<$1.name}
-                    groups=[list.filter{$0.pending},list.filter{$0.scope=="Installed"},list.filter{$0.level>0},list.filter{!$0.alerts.isEmpty},list.filter{!$0.history.isEmpty},list.filter{$0.config}]
+                    groups=[list.filter{$0.pending},list.filter{$0.scope=="Installed"},list.filter{$0.level>0},list.filter{!$0.alerts.isEmpty},list.filter{!$0.history.isEmpty},list.filter{$0.config},list.filter{$0.cleanupBytes != nil && $0.level==0}.sorted{($0.cleanupBytes ?? 0)>($1.cleanupBytes ?? 0)}]
                     if key==nil && groups[0].isEmpty {group=1}
                     filter(keeping:key)
+                    for win in inspectors.values{
+                        guard let v=win.contentView as? Board,let d=v.detail else{continue}
+                        if let p=r.rows.first(where:{$0.key==d.item.key && $0.version==d.item.version}){
+                            v.detail=Details(p,d.section,r)
+                        }else{v.detail?.stale=true}
+                        v.copied=false;v.needsDisplay=true
+                    }
                 }
                 needsDisplay=true
             }
@@ -156,7 +178,7 @@ struct ReviewModel:WindowCommands {
     }
     func dismiss(){sheet=nil;search.isHidden=false;focus="";hover="";pressed="";hits=[];needsDisplay=true}
     func verify(){
-        present("Verify pending archives?","Fetch missing files from the Arch mirror into temporary storage for plans up to 256 MiB. This reveals package requests to the mirror.\n\nThe monitor checks the hash, signature and package identity, then removes its temporary files. Nothing is installed.","Verify"){[weak self] in self?.load(true,true)}
+        present("Verify pending archives?","For plans up to 256 MiB, request missing archives from the Arch mirror and tagged recipes from Arch GitLab. These sites see the requested packages.\n\nCompare hashes, signatures, build records and file paths. Temporary archives are removed. No package code runs and nothing is installed.","Verify"){[weak self] in self?.load(true,true)}
     }
     func coverage(){
         guard let r=report else{return}
@@ -177,11 +199,22 @@ struct ReviewModel:WindowCommands {
     override func scrollWheel(with e:NSEvent){
         guard sheet==nil,e.scrollingDeltaY != 0 else{return}
         let step=e.scrollingDeltaY<0 ? 1 : -1
-        if convert(e.locationInWindow,from:nil).x<column+26{offset=max(0,min(shown.count-capacity,offset+step*2))}
+        if detail==nil && convert(e.locationInWindow,from:nil).x<column+26{offset=max(0,min(shown.count-capacity,offset+step*2))}
         else{scroll=min(maxScroll,max(0,scroll+CGFloat(step)*55))}
         focus="";needsDisplay=true
     }
     override func keyDown(with e:NSEvent){
+        if detail != nil{
+            switch e.keyCode{
+            case 0xff1b:window?.close();return
+            case 0xff52,0xff54,0xff55,0xff56:
+                let step:CGFloat=[0xff52,0xff54].contains(e.keyCode) ? 44:max(40,bounds.height-200)
+                scroll=min(maxScroll,max(0,scroll+([0xff52,0xff55].contains(e.keyCode) ? -step:step)));needsDisplay=true;return
+            case 0xff50,0xff57:scroll=e.keyCode==0xff50 ? 0:maxScroll;needsDisplay=true;return
+            case 0xff09,0xfe20,0xff0d,0xff8d,32:break
+            default:super.keyDown(with:e);return
+            }
+        }
         if sheet != nil{
             if e.keyCode==0xff1b{dismiss();return}
             if ![0xff09,0xfe20,0xff0d,0xff8d,32].contains(e.keyCode){return}

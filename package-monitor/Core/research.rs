@@ -4,7 +4,7 @@ const CISA:&str="https://www.cisa.gov/sites/default/files/feeds/known_exploited_
 const KEV_MIRROR:&str="https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json";
 const NEWS:&str="https://archlinux.org/feeds/news/";
 unsafe extern "C"{fn headlines(data:*const u8,len:i32,out:*mut u8,cap:usize)->i32;}
-fn get(url:&str,limit:usize)->Option<Vec<u8>>{
+pub(super) fn get(url:&str,limit:usize)->Option<Vec<u8>>{
     let output=command("/usr/bin/curl").args(["-q","--fail","--proto","=https","--silent","--connect-timeout","6","--max-time","25","--max-filesize",&limit.to_string(),"--write-out","%{http_code}",url]).output().ok()?;
     if !output.status.success(){return None}
     let mut bytes=output.stdout;
@@ -12,7 +12,7 @@ fn get(url:&str,limit:usize)->Option<Vec<u8>>{
     bytes.truncate(bytes.len()-3);
     Some(bytes)
 }
-pub(super) fn verify(dir:&Path,m:&Meta,name:&str)->(&'static str,i32) {
+pub(super) fn verify(dir:&Path,m:&Meta,name:&str,p:&mut Value)->(&'static str,i32) {
     // Only first-party mirror paths from a new HTTPS index, never an arbitrary package URL.
     if !stable(&m.repo) || m.file!=format!("{}-{}-{}.pkg.tar.zst",name,m.version,m.arch) || m.size>256<<20 {
         return ("Unsupported archive path or size",1);
@@ -22,7 +22,7 @@ pub(super) fn verify(dir:&Path,m:&Meta,name:&str)->(&'static str,i32) {
     if data.len()!=m.size as usize{return ("Archive size mismatch",2)}
     let path=dir.join(format!("verify-{}.pkg.tar.zst",std::process::id()));
     let Ok(mut f)=fs::File::create_new(&path)else{return ("Cannot stage verification",1)};
-    let result=if f.write_all(&data).is_ok(){drop(f);signature(&path,m,name)}else{("Cannot stage verification",1)};
+    let result=if f.write_all(&data).is_ok(){drop(f);signature(&path,m,name,p)}else{("Cannot stage verification",1)};
     let _=fs::remove_file(path);
     result
 }

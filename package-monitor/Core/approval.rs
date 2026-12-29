@@ -10,6 +10,9 @@ fn ready(r:&Value,at:u64)->Result<()> {
     if rows.iter().any(|p|p["level"].as_i64().unwrap_or(2)>=2){return Err("Resolve priority alerts before continuing.")}
     let mut count=0;
     for p in rows.iter().filter(|p|p["scope"]=="Pending"){
+        if p["runtimeChecked"]!=true || !p["runtimeMissing"].as_array().is_some_and(Vec::is_empty){
+            return Err("Resolve pending runtime requirements and verify again.")
+        }
         if !stable(s(p,"repo")) || !digest(s(p,"digest")) || !s(p,"archive").starts_with("SHA-256,") || !p["verifiedAt"].is_u64(){
             return Err("All pending archives must pass verification first.")
         }
@@ -48,8 +51,9 @@ mod tests{
     #[test]fn require_current_verified_report(){
         let at=now();
         let mut r=json!({"at":at,"plan":true,"files":true,"full":true,"lock":false,"source":"Arch mirror","feeds":{"arch":true,"news":["notice"],"kev":"catalog"},
-            "rows":[{"scope":"Pending","repo":"extra","digest":"a".repeat(64),"archive":"SHA-256, trusted signature and identity match","verifiedAt":at,"level":1}]});
+            "rows":[{"scope":"Pending","repo":"extra","digest":"a".repeat(64),"archive":"SHA-256, trusted signature and identity match","verifiedAt":at,"runtimeChecked":true,"runtimeMissing":[],"level":1}]});
         assert!(ready(&r,at).is_ok());assert!(ready(&r,at-1).is_err());
+        r["rows"][0]["runtimeMissing"]=json!(["lib>=2"]);assert!(ready(&r,at).is_err());r["rows"][0]["runtimeMissing"]=json!([]);
         r["lock"]=json!(true);assert!(ready(&r,at).is_err());r["lock"]=json!(false);
         r["rows"][0]["level"]=json!(2);assert!(ready(&r,at).is_err());
         r["rows"][0]["level"]=json!(0);r["rows"][0]["archive"]=json!("Not cached");assert!(ready(&r,at).is_err());
@@ -57,7 +61,7 @@ mod tests{
     }
     #[test]fn detect_drift(){
         let hash="f".repeat(64);
-        let items=parse(&format!("example\t1-1\tcore\texample.tar\t{hash}\t10\tany\texample\t\tTeam\t\t\t\tExample")).unwrap();
+        let items=parse(&format!("example\t1-1\tcore\texample.tar\t{hash}\t10\tany\texample\t\tTeam\t\t\t\t\tExample")).unwrap();
         let mut rows=vec![json!({"scope":"Pending","name":"example","repo":"core","version":"1-1","digest":hash,"bytes":10})];
         assert!(same_plan(&rows,&items));rows[0]["version"]=json!("1-2");assert!(!same_plan(&rows,&items));
         rows[0]["version"]=json!("1-1");rows[0]["digest"]=json!("0".repeat(64));assert!(!same_plan(&rows,&items));

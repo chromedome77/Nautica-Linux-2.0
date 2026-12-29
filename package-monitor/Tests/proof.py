@@ -12,6 +12,11 @@ assert len({(p["scope"],p["name"]) for p in report["rows"]})==len(report["rows"]
 pending=[r for r in report["rows"] if r["scope"]=="Pending"]
 if "--verified" in sys.argv:
     assert report["feeds"]["arch"] and report["feeds"]["kev"] and report["feeds"]["news"]
+    for p in report["rows"]:
+        if "cleanupBytes" in p:
+            assert p["scope"]=="Installed" and not p["users"] and not p["optionalUsers"] and p["role"]=="Dependency"
+    assert all(r["fingerprint"] and r["payload"]["count"]>=0 for r in pending)
+    assert all(not p.get("tagDigest") or p["tagDigest"]==p["recipe"] or p["level"]==2 for p in pending)
     assert report["source"]=="Arch mirror" and report["files"]
     assert all(r["archive"].startswith("SHA-256,") and r["verifiedAt"] for r in pending)
 print("SQLite, history and findings checked.",len(pending),"pending")

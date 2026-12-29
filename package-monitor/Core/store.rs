@@ -52,9 +52,16 @@ impl Store {
             if let Some(prev)=last{
                 if row["scope"]=="Pending" && row["version"]==prev["version"] && row["digest"]==prev["digest"] &&
                    s(row,"archive").starts_with("Not cached") && prev["verifiedAt"].is_u64(){
-                    row["verifiedAt"]=prev["verifiedAt"].clone();
+                    for k in ["verifiedAt","signer","fingerprint","recipe","builder","tagDigest","payload"]{
+                        row[k]=prev[k].clone()
+                    }
+                    if row["before"]!=prev["before"]{row["payload"]=Value::Null}
                 }
             }
+            if let Some(prev)=last.filter(|old|row["digest"]==old["digest"] && row["recipe"]==old["recipe"] && row["tagDigest"].is_null() && digest(s(old,"tagDigest")) && old["recipe"]!=old["tagDigest"]){
+                row["tagDigest"]=prev["tagDigest"].clone();
+            }
+            if digest(s(row,"tagDigest")) && row["tagDigest"]!=row["recipe"]{flag(row,2,"Tagged PKGBUILD differs from the signed build record. Check the source before approval.")}
             if s(row,"archive").starts_with("SHA-256,"){row["verifiedAt"]=json!(now())}
 
             let past=prior.get(&(s(row,"scope").to_string(),s(row,"name").to_string())).map(Vec::as_slice).unwrap_or(&[]);
@@ -90,7 +97,7 @@ fn compare(p:&mut Value,id:&Value,past:&[&Value]){
         flag(p,2,"Different SHA-256 for a previously seen version. Verify the rebuild before trusting it.");
     }
     p["history"]=Value::Array(past.iter().filter(|r|r["version"]!=version || r["identity"]!=*id).take(5).map(|r|
-        json!({"at":r["at"],"version":r["version"],"source":r["identity"]["source"],"repo":r["identity"]["repo"],"digest":r["identity"]["digest"]})).collect());
+        json!({"at":r["at"],"version":r["version"],"source":r["identity"]["source"],"repo":r["identity"]["repo"],"packager":r["identity"]["packager"],"base":r["identity"]["base"],"digest":r["identity"]["digest"]})).collect());
 }
 
 #[cfg(test)]
@@ -111,6 +118,15 @@ mod tests{
         assert_eq!(check("2","b","3")["level"],2);
         assert_eq!(check("1","b","1")["level"],2);
         assert_eq!(db.read(true).unwrap().as_array().unwrap().len(),5);
+    }
+    #[test]fn recipe_evidence_is_tied_to_hash(){
+        let db=Store::open(Path::new(":memory:")).unwrap();
+        let mut report=json!({"rows":[{"scope":"Pending","name":"a","version":"1-1","digest":"b".repeat(64),"archive":"SHA-256, verified","recipe":"a".repeat(64),"tagDigest":"c".repeat(64),"level":0,"reasons":[]}]});
+        db.commit(&mut report).unwrap();assert_eq!(report["rows"][0]["level"],2);
+        let mut later=json!({"rows":[{"scope":"Pending","name":"a","version":"1-1","digest":"b".repeat(64),"archive":"Not cached","level":0,"reasons":[]}]});
+        db.commit(&mut later).unwrap();assert_eq!(later["rows"][0]["level"],2);assert!(later["rows"][0]["verifiedAt"].is_number());
+        let mut next=json!({"rows":[{"scope":"Pending","name":"a","version":"2-1","digest":"d".repeat(64),"archive":"Not cached","level":0,"reasons":[]}]});
+        db.commit(&mut next).unwrap();assert!(next["rows"][0]["tagDigest"].is_null());assert!(next["rows"][0]["verifiedAt"].is_null());
     }
     #[test]fn removed_config(){
         let db=Store::open(Path::new(":memory:")).unwrap();

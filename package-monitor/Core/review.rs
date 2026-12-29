@@ -5,11 +5,14 @@ mod store;
 mod config;
 mod approval;
 mod research;
+mod dependencies;
+mod inspect;
+mod local;
 type Result<T>=std::result::Result<T,&'static str>;
 const PAC:&str="/usr/bin/pacman";
 const LOCAL:&str="/var/lib/pacman/local";
 const MIRROR:&str="https://fastly.mirror.pkgbuild.com";
-const FMT:&str="%n\t%v\t%r\t%f\t%h\t%s\t%a\t%e\t%D\t%p\t%g\t%M\t%C\t%d";
+const FMT:&str="%n\t%v\t%r\t%f\t%h\t%s\t%a\t%e\t%D\t%p\t%g\t%M\t%C\t%P\t%d";
 unsafe extern "C" {
     fn alpm_pkg_vercmp(a:*const i8,b:*const i8)->i32;
     fn inspect_archive(path:*const i8,n:*const i8,v:*const i8,arch:*const i8)->i32;
@@ -56,14 +59,14 @@ fn sources()->Result<HashMap<String,Repo>>{
         Ok((repo.to_string(),Repo{source:host(servers.lines().next().unwrap_or("")),strict}))
     }).collect()
 }
-struct Meta{version:String,repo:String,file:String,sha:String,size:u64,arch:String,base:String,deps:Vec<String>,needs:Vec<String>,packager:String,sig:String,desc:String}
+struct Meta{version:String,repo:String,file:String,sha:String,size:u64,arch:String,base:String,deps:Vec<String>,provides:Vec<String>,needs:Vec<String>,packager:String,sig:String,desc:String}
 fn parse(raw:&str)->Result<HashMap<String,Meta>>{
     let mut items=HashMap::new();
     for line in raw.lines(){
-        let cols:Vec<_>=line.splitn(14,'\t').collect();
-        let [name,version,repo,file,sha,size,arch,base,deps,packager,sig,make,check,desc]=cols[..] else{return Err("Incomplete transaction data")};
+        let cols:Vec<_>=line.splitn(15,'\t').collect();
+        let [name,version,repo,file,sha,size,arch,base,deps,packager,sig,make,check,provides,desc]=cols[..] else{return Err("Incomplete transaction data")};
         if ![name,version,repo,file,arch].into_iter().all(token) || items.contains_key(name){return Err("Invalid transaction metadata")}
-        items.insert(name.to_string(),Meta{version:version.into(),repo:repo.into(),file:file.into(),sha:sha.into(),size:size.parse().map_err(|_|"Bad size")?,arch:arch.into(),base:if token(base){base}else{name}.into(),deps:deps.split_whitespace().map(dep).collect(),needs:[deps,make,check].into_iter().flat_map(str::split_whitespace).map(str::to_owned).collect(),packager:author(packager),sig:sig.into(),desc:clean(desc)});
+        items.insert(name.to_string(),Meta{version:version.into(),repo:repo.into(),file:file.into(),sha:sha.into(),size:size.parse().map_err(|_|"Bad size")?,arch:arch.into(),base:if token(base){base}else{name}.into(),deps:deps.split_whitespace().map(str::to_owned).collect(),provides:provides.split_whitespace().map(str::to_owned).collect(),needs:[make,check].into_iter().flat_map(str::split_whitespace).map(str::to_owned).collect(),packager:author(packager),sig:sig.into(),desc:clean(desc)});
     }
     Ok(items)
 }
@@ -83,36 +86,43 @@ fn record(name:&str,scope:&str,v:&str,base:&str,desc:&str,author:&str,m:Option<&
     let source=repos.get(repo).map(|r|r.source.as_str()).unwrap_or("");
     let digest=m.filter(|m|m.version==v && digest(&m.sha)).map(|m|m.sha.as_str()).unwrap_or("");
     let mut p=json!({"scope":scope,"name":name,"version":v,"before":"","base":base,"desc":desc,"packager":author,"repo":repo,"source":source,"digest":digest,
-        "change":"","level":0,"reasons":[],"alerts":[],"users":[],"history":[],"bytes":0,"archive":"","files":"","signature":"","build":stable(repo) && m.is_some_and(|m|m.version==v),"needs":m.map(|m|m.needs.clone()).unwrap_or_default(),"missing":[],"news":[]});
+        "change":"","level":0,"reasons":[],"alerts":[],"users":[],"history":[],"bytes":0,"archive":"","files":"","signature":"","build":stable(repo) && m.is_some_and(|m|m.version==v),"missing":[],"news":[]});
+    p["needs"]=json!(m.filter(|m|m.version==v).map(|m|&m.needs));
+    p["runtime"]=json!(m.filter(|m|m.version==v).map(|m|&m.deps));
     secure_origin(&mut p,repos);
     p
 }
-fn installed(repos:&HashMap<String,Repo>)->Result<(Vec<Value>,HashMap<String,Vec<String>>)>{
+fn installed(repos:&HashMap<String,Repo>)->Result<Vec<Value>>{
     let official=query(PAC,&["-Qqn"])?;
     let mut args=vec!["-Sddp","--print-format",FMT,"--"];
     args.extend(official.lines());
     let meta=if args.len()>4{parse(&query(PAC,&args)?)?}else{HashMap::new()};
     let mut rows=vec![];
-    let mut used:HashMap<String,Vec<String>>=HashMap::new();
+    let home=PathBuf::from(env::var_os("HOME").unwrap());
+    let identity=fs::read_to_string(home.join(".config/nautica-package-monitor/repackager")).unwrap_or_default();
+    let info=query(PAC,&["-Qi"])?;let usage=dependencies::usage(&info)?;
     for line in query(PAC,&["-Q"])?.lines(){
         let (name,v)=line.split_once(' ').ok_or("Invalid installed record")?;
         if !token(name)|| !token(v){return Err("Unusual installed package name or version")}
         let path=Path::new(LOCAL).join(format!("{name}-{v}/desc"));
-        let text=fs::read_to_string(path).map_err(|_|"The installed database changed. Check again.")?;
+        let text=fs::read_to_string(&path).map_err(|_|"The installed database changed. Check again.")?;
         let fields:HashMap<_,_>=text.split("\n\n").filter_map(|x|x.split_once('\n')).collect();
         let val=|key:&str|fields.get(key).copied().unwrap_or("");
         let base=val("%BASE%");
         let mut p=record(name,"Installed",v,if token(base){base}else{name},&clean(val("%DESC%")),&author(val("%PACKAGER%")),meta.get(name),repos);
-        for d in val("%DEPENDS%").lines(){used.entry(dep(d)).or_default().push(name.into())}
+        let u=usage.get(name).ok_or("Cannot resolve installed dependents")?;
+        p["role"]=json!(u.role);p["users"]=json!(u.required);p["optionalUsers"]=json!(u.optional);
+        p["runtime"]=json!(val("%DEPENDS%").lines().collect::<Vec<_>>());
         let signed=val("%VALIDATION%").lines().any(|t|t=="pgp");
         p["signature"]=json!(if signed{"PGP recorded at install"}else{"No PGP validation recorded"});
         if !signed && stable(s(&p,"repo")){flag(&mut p,1,"Local records do not show signature validation at install.")}
+        local::assess(&mut p,&home,path.parent().unwrap(),val("%ARCH%"),val("%PACKAGER%"),identity.trim());
         p["files"]=json!("Not checked yet");
         if let Some(m)=meta.get(name){if cmp(v,&m.version)>0{flag(&mut p,1,"Installed version is newer than the local repository index.")}}
         rows.push(p);
     }
     if rows.is_empty(){return Err("Installed package list is empty")}
-    Ok((rows,used))
+    Ok(rows)
 }
 
 fn file_checks()->Result<(HashMap<String,(u32,u32,String)>,usize)>{
@@ -137,7 +147,7 @@ fn file_checks()->Result<(HashMap<String,(u32,u32,String)>,usize)>{
     Ok((flags,n))
 }
 
-fn signature(path:&Path,m:&Meta,name:&str)->(&'static str,i32){
+fn signature(path:&Path,m:&Meta,name:&str,p:&mut Value)->(&'static str,i32){
     let Some(path)=path.to_str()else{return ("Unreadable archive",1)};
     let Ok(sum)=query("/usr/bin/sha256sum",&[path]) else{return ("Cannot read archive",1)};
     if sum.split_whitespace().next()!=Some(&m.sha){return ("SHA-256 mismatch",2)}
@@ -152,18 +162,8 @@ fn signature(path:&Path,m:&Meta,name:&str)->(&'static str,i32){
        ["BADSIG","EXPSIG","REVKEYSIG","EXPKEYSIG","ERRSIG"].iter().any(|t|has(t)){return ("Signature invalid or untrusted",2)}
     let verified=unsafe{inspect_archive(c(path).as_ptr(),c(name).as_ptr(),c(&m.version).as_ptr(),c(&m.arch).as_ptr())};
     if verified!=1{return ("Archive identity not verified",2)}
+    inspect::details(p,path,&status);
     ("SHA-256, trusted signature and identity match",0)
-}
-fn builds(rows:&mut [Value]){
-    let deps:HashSet<String>=rows.iter().flat_map(|r|r["needs"].as_array().unwrap()).filter_map(|x|x.as_str().map(str::to_string)).collect();
-    let valid=deps.iter().all(|d|!d.starts_with('-') && d.len()<=240 && !d.contains('\0'));
-    let check=if valid && !deps.is_empty(){command(PAC).args(["-T","--"]).args(&deps).output().ok().filter(|r|matches!(r.status.code(),Some(0|127)) && r.stderr.is_empty())}else{None};
-    let missing:HashSet<_>=check.as_ref().map(|r|String::from_utf8_lossy(&r.stdout).lines().map(str::to_owned).collect()).unwrap_or_default();
-    for p in rows {
-        let needs=p.as_object_mut().unwrap().remove("needs").unwrap();
-        p["missing"]=json!(needs.as_array().unwrap().iter().filter(|d|missing.contains(d.as_str().unwrap())).collect::<Vec<_>>());
-        p["buildChecked"]=json!(check.is_some());
-    }
 }
 fn candidates(items:&HashMap<String,Meta>,local:&HashMap<String,String>,repos:&HashMap<String,Repo>,verify:Option<&Path>)->Vec<Value>{
     let mut out=vec![];
@@ -174,7 +174,7 @@ fn candidates(items:&HashMap<String,Meta>,local:&HashMap<String,String>,repos:&H
             row["before"]=json!(old);
             if cmp(&m.version,old)<0{flag(&mut row,2,"Planned downgrade. Verify the repository and rollback.")}
         }else{
-            let mut requested:Vec<_>=items.iter().filter(|(_,p)|p.deps.contains(name)).map(|(n,_)|n.clone()).collect();
+            let mut requested:Vec<_>=items.iter().filter(|(_,p)|p.deps.iter().any(|d|dependencies::provider(d,items)==Some(name.as_str()))).map(|(n,_)|n.clone()).collect();
             requested.sort();
             let why=if requested.is_empty(){"New package. Check why it was added.".into()}else{format!("New dependency requested by {}.",requested.join(", "))};
             flag(&mut row,1,&why);
@@ -183,8 +183,8 @@ fn candidates(items:&HashMap<String,Meta>,local:&HashMap<String,String>,repos:&H
         let cache=Path::new("/var/cache/pacman/pkg").join(&m.file);
         let (message,level)=if !digest(&m.sha){("Missing SHA-256",2)}
             else if m.sig.is_empty() || m.sig.len()>32768 || BASE64_STANDARD.decode(&m.sig).is_err(){("Missing or malformed signature",2)}
-            else if cache.symlink_metadata().is_ok_and(|f|f.is_file()){signature(&cache,m,name)}
-            else if let Some(dir)=verify{research::verify(dir,m,name)}
+            else if cache.symlink_metadata().is_ok_and(|f|f.is_file()){signature(&cache,m,name,&mut row)}
+            else if let Some(dir)=verify{research::verify(dir,m,name,&mut row)}
             else{("Not cached. Archive not verified",0)};
         row["archive"]=json!(message);
         if level>0{flag(&mut row,level,message)}
@@ -197,7 +197,7 @@ fn scan(dir:&Path,full:bool,verify:bool)->Result<Value>{
     let stamp=||fs::metadata(LOCAL).ok().and_then(|f|f.modified().ok());
     let start=stamp();
     let repos=sources()?;
-    let (mut local,users)=installed(&repos)?;
+    let mut local=installed(&repos)?;
     let versions:HashMap<_,_>=local.iter().map(|p|(s(p,"name").to_owned(),s(p,"version").to_owned())).collect();
     let dry=query(PAC,&["-Sup","--print-format",FMT]).and_then(|raw|parse(&raw));
     let (feeds,fresh,checks)=thread::scope(|scope|{
@@ -212,6 +212,7 @@ fn scan(dir:&Path,full:bool,verify:bool)->Result<Value>{
     let (plan,source)=if let Some(remote)=&fresh{(Some(remote),"Arch mirror")}else{(local_plan,"Local index")};
     let permit=verify && fresh.as_ref().is_some_and(|items|items.values().try_fold(0u64,|n,m|n.checked_add(m.size)).is_some_and(|n|n<=256<<20));
     let mut rows=plan.map(|items|candidates(items,&versions,&repos,permit.then_some(dir))).unwrap_or_default();
+    if permit{inspect::recipes(&mut rows)}
     for p in &mut rows{
         if verify && !permit && s(p,"archive").starts_with("Not cached"){p["archive"]=json!("Skipped. Fresh index required and plan must be ≤ 256 MiB.");}
         if let Some(old)=local_plan.and_then(|items|items.get(s(p,"name"))){
@@ -221,7 +222,9 @@ fn scan(dir:&Path,full:bool,verify:bool)->Result<Value>{
         }
         let name=s(p,"name");
         if let Some(before)=local.iter().find(|l|s(l,"name")==name){
-            if p["packager"]!=before["packager"]{flag(p,1,&format!("Packager changed from {} to {}. Review the handover.",s(before,"packager"),s(p,"packager")))}
+            if before["localSigner"].is_string(){flag(p,1,"This update replaces a locally signed repack. Review local changes first.")}
+            for key in ["users","optionalUsers","role"]{p[key]=before[key].clone()}
+            if p["packager"]!=before["packager"]{flag(p,1,&format!("Different packager for this build. Previously {}. Now {}. Check the signer in Security.",s(before,"packager"),s(p,"packager")))}
             if p["base"]!=before["base"]{flag(p,1,"The source package changed since installation.")}
         }
     }
@@ -237,17 +240,18 @@ fn scan(dir:&Path,full:bool,verify:bool)->Result<Value>{
     }
     rows.extend(local);
     for p in &mut rows {
-        let name=s(p,"name").to_owned();
-        if p["users"].as_array().unwrap().is_empty(){p["users"]=json!(users.get(&name).cloned().unwrap_or_default())}
         if let Some(ref f)=feeds{f.assess(p)}
     }
-    builds(&mut rows);
+    dependencies::assess(&mut rows,plan);
     rows.extend(config::inspect(&repos,Path::new(&env::var_os("HOME").unwrap())));
     if stamp()!=start{return Err("Packages changed during the check. Run it again.")}
     let build=toolchain() && versions.contains_key("base-devel");
     let lock=Path::new("/var/lib/pacman/db.lck").exists();
+    let cleanup_checked=complete && !lock && fresh.is_some() && feeds.as_ref().is_some_and(|f|f.status()["arch"]==true && !s(&f.status(),"kev").is_empty());
+    if let Some(plan)=fresh.as_ref().filter(|_|cleanup_checked){dependencies::cleanup(&mut rows,plan)}
+    if stamp()!=start{return Err("Packages changed during the check. Run it again.")}
     let status=feeds.map(|f|f.status()).unwrap_or(json!({"arch":false,"kev":"","news":[]}));
-    Ok(json!({"at":now(),"rows":rows,"source":source,"lock":lock,"plan":plan.is_some(),"feeds":status,"tools":build,"files":complete,"full":full}))
+    Ok(json!({"at":now(),"rows":rows,"source":source,"lock":lock,"plan":plan.is_some(),"feeds":status,"tools":build,"reproTool":Path::new("/usr/bin/makerepropkg").is_file(),"files":complete,"full":full,"cleanupChecked":cleanup_checked}))
 }
 fn run()->Result<()>{
     unsafe{umask(0o077);}

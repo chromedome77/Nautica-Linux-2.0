@@ -10,6 +10,10 @@ import Dispatch
         let count=items.count
         let verified=items.filter{$0.verifiedAt != nil && $0.archive.hasPrefix("SHA-256,")}.count
         let blocked=r.rows.contains{$0.level>1}
+        if items.contains(where:{$0.runtimeChecked != true || $0.runtimeMissing?.isEmpty != true}){
+            present("Check runtime requirements","Verify Archives to refresh the dependency information. Resolve any unmet runtime requirements before approval.")
+            return
+        }
         guard !blocked && r.gaps.isEmpty && !r.lock && verified==count && Date().timeIntervalSince1970-r.at<=900 else{
             let reason=blocked ? "Resolve priority alerts first.":r.lock ? "Wait for pacman to finish and check again.":!r.gaps.isEmpty ? "Missing checks include "+r.gaps.joined(separator:", ")+".":"\(verified) of \(count) archives verified in this report."
             present("Review needed before installation",reason+"\n\nUse Verify Archives for a fresh review. Only a complete review less than 15 minutes old can proceed.")
