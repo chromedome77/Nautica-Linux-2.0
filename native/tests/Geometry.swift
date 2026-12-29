@@ -199,14 +199,15 @@ do {
         let final=player.layout(frame,at:4,still:false)
         let both=final.layout
         precondition(!final.moving && both.stage.w==frame.w && both.list.w==frame.w)
-        precondition(both.stage.h>=106 && both.play.bottom<both.list.y && both.list.h>=110)
+        precondition(both.stage.h>=104 && both.play.bottom<both.list.y && both.list.h>=110)
         player.video=false;player.list=false;player.video=true
         precondition(player.list)
     }
 }
 
 do {
-    let work=Box(0,30,1120,770),initial=Box(118,141,884,548)
+    let work=Box(0,30,1120,770),initial=DesktopLayout.window("player",in:work)
+    precondition(initial.w==680 && initial.h==460)
     var player=PlayerTransition()
     var box=player.frame(initial,in:work,opening:true,at:0,still:true)
     func update(_ area:Box=work)->Box {
@@ -215,12 +216,18 @@ do {
         return box
     }
     let audio=box
+    precondition(audio==initial)
+    func controls(_ frame:Box)->PlayerLayout {
+        player.layout(frame.child(10,53,frame.w-20,frame.h-63),at:1,still:true).layout
+    }
+    let expanded=controls(audio)
     player.list=false
     let compact=update()
-    precondition(compact.y==audio.y && compact.bottom<audio.bottom)
+    precondition(compact.y==audio.y && compact.h==227 && compact.bottom<audio.bottom)
+    precondition(controls(compact).play==expanded.play)
     player.video=true
     let video=update()
-    precondition(video.y<compact.y && video.bottom==compact.bottom)
+    precondition(video.y<compact.y && video.bottom==compact.bottom+77)
     player.list=true
     let both=update()
     precondition(both.y==video.y && both.bottom==audio.bottom)
@@ -238,7 +245,7 @@ do {
     let resized=box
     precondition(update()==resized)
     player.video=false
-    precondition(update().h>=390)
+    precondition(update().h>=DesktopLayout.least("player").1)
     _=update(Box(0,30,620,390))
 }
 print("Player grows above for video and below for playlists, with independent choices and no drift.")

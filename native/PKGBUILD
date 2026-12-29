@@ -1,6 +1,6 @@
 pkgname=pacific-native
 pkgver=0.5.0
-pkgrel=145.1
+pkgrel=147.1
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
 license=('BSD-3-Clause' 'GPL-2.0-or-later' 'ISC' 'LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')
@@ -8,13 +8,14 @@ depends=('at-spi2-core' 'json-glib' 'swaybg' 'hwdata' 'xdg-desktop-portal' 'xdg-
          'libvterm>=0.3' 'ttf-jetbrains-mono' 'binutils' 'git' 'ripgrep' 'curl' 'openssl' 'ca-certificates' 'nftables' 'iproute2' 'iputils' 'openssh' 'gtklock' 'swayidle' 'wl-clipboard' 'python-pywayland' 'python-gobject' 'python-cairo' 'poppler-glib' 'chromium' 'gtk3' 'gtk-layer-shell' 'librsvg' 'python-defusedxml')
 optdepends=('github-cli: online features in GitHub Manager' 'libpcap: basic offline packet summaries' 'libsecret: Gmail and UniFi keyring' 'tesseract: image text recognition' 'tesseract-data-eng: English OCR' 'wireshark-cli: offline packet capture reports' 'wf-recorder: screen recordings in the capture toolbar' 'poppler: Quick Look for PDF attachments' 'ffmpeg: Player and compressed audio clips' 'yt-dlp: optional authorized media imports' 'pipewire: recording indicators and private Windows audio' 'wireplumber: private Windows audio routing' 'pipewire-pulse: audio server for Windows apps' 'steam: optional Steam exception' 'xwayland-satellite: windows of Steam, Citrix and Windows apps without a frame around them' 'xorg-xwayland: the same apps, inside a frame' 'wine: Windows apps'
             'pacific-browser: optional Swift browser exception' 'pacific-shell: Pilot for Flow, photo, camera, disk, password and log apps that are not native yet' 'ollama: local Pacific AI and Editor writing tools' 'pacman-contrib: scheduled package review' 'arch-audit: advisory severity for patch reviews'
-            'python-pillow: Image Capture, Preview and Flow screen checks' 'python-numpy: Preview' 'libraw: RAW photos' 'nvidia-utils: Preview on the graphics card' 'udisks2: removable storage and SMART health' 'e2fsprogs: ext4 disk operations' 'exfatprogs: exFAT formatting' 'dosfstools: FAT safety checks' 'util-linux: disk inventory and partition editing'
+            'python-pillow: Image Capture, Preview and Flow screen checks' 'python-numpy: Preview and 3D headphone output' 'libmysofa: Player 3D headphone profile' 'libraw: RAW photos' 'nvidia-utils: Preview on the graphics card' 'udisks2: removable storage and SMART health' 'e2fsprogs: ext4 disk operations' 'exfatprogs: exFAT formatting' 'dosfstools: FAT safety checks' 'util-linux: disk inventory and partition editing'
             'libnotify: host patch prompts' 'libpulse: sound devices and volume' 'bluez: Bluetooth connections' 'power-profiles-daemon: power profiles'
             'wlr-randr: Wayland display configuration' 'networkmanager: host connection management' 'python-dbus: NetworkManager and Bluetooth device controls'
             'ufw: firewall configuration' 'firewalld: zone configuration' 'pacific-admin: approve disk, account and firewall changes' 'openai-codex: Codex CLI for Terminal'
             'gnome-shell: GNOME desktop' 'gnome-terminal: GNOME desktop' 'nautilus: GNOME desktop' 'firefox: GNOME desktop'
             'pipewire: GNOME display' 'wireplumber: GNOME display')
 options=('!debug' 'staticlibs')
+checkdepends=('libmysofa')
 makedepends=('libpipewire' 'python-numpy' 'python-cairo' 'licenses' 'desktop-file-utils' 'wayland-protocols' 'pkgconf')
 # Keep the unprivileged network helper private to Native and pin the upstream Arch package.
 _transport=passt-2026_12_23.4f22a85-1-x86_64.pkg.tar.zst

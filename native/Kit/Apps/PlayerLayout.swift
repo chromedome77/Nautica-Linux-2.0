@@ -7,16 +7,16 @@ public struct PlayerLayout {
         self.video=video
         func mix(_ a:Int,_ b:Int)->Int {a+Int((Double(b-a)*video).rounded())}
         // Keep the picture and transport in place when the lower edge has room to open.
-        let audio=max(0,body.h-204),movies=min(150,max(0,body.h-206))
+        let audio=max(0,body.h-172),movies=min(148,max(0,body.h-192))
         let height=Int((queue*Double(mix(audio,movies))).rounded())
-        let gap=Int((10*queue).rounded())
+        let gap=Int((8*queue).rounded())
         list=Box(body.x,body.bottom-height,body.w,height)
         let bottom=body.bottom-height-gap
-        stage=body.child(0,0,body.w,max(0,bottom-body.y-90))
-        let size=mix(50,42),y=bottom-29
+        stage=body.child(0,0,body.w,max(0,bottom-body.y-80))
+        let size=mix(42,38),y=bottom-24
         play=Box(body.cx-size/2,y-size/2,size,size)
-        spacing=mix(60,52)
-        seek=Box(body.x+55,y-41,body.w-110,4)
+        spacing=mix(48,44)
+        seek=Box(body.x+50,y-37,body.w-100,4)
     }
 }
 
@@ -35,7 +35,7 @@ public struct PlayerTransition {
         let goal=SIMD4<Float>(video ? 1:0,list ? 1:0,0,0)
         if motion?.to != goal || still && motion?.duration != 0 {
             let here=motion?.sample(now).bounds ?? goal
-            motion=WindowMotion(here,goal,at:now,duration:still || here==goal ? 0:0.42)
+            motion=WindowMotion(here,goal,at:now,duration:still || here==goal ? 0:0.24)
         }
         return motion!.sample(now)
     }
@@ -43,15 +43,17 @@ public struct PlayerTransition {
     /// Only floating windows expand. Keep a neutral frame so repeated switches cannot drift.
     public mutating func frame(_ box:Box,in work:Box,opening:Bool,at now:Double,still:Bool)->Box {
         let progress=sample(now,still).bounds
-        let minimum=min(DesktopLayout.least("player").1,work.h)
-        let lift=Int((96*progress.x).rounded()),drop=Int((160*progress.y).rounded())
+        let minimum=min(DesktopLayout.least("player").1+Int((77*progress.y).rounded()),work.h)
+        // With the queue closed, music folds right to the transport. Movies retain the picture height.
+        let lift=Int((176*progress.x).rounded())
+        let drop=Int((233*progress.y+77*progress.x*(1-progress.y)).rounded())
         var base=box
         if !opening,let previous=last,let saved=anchor {
             // A move or resize changes only the edges the user moved.
             base.y=box.y==previous.y ? saved.y:box.y+lift
             base.h=(box.bottom==previous.bottom ? saved.bottom:box.bottom-drop)-base.y
         } else {
-            base.h=max(minimum,box.h-64)
+            base.h=max(DesktopLayout.least("player").1,box.h-233)
         }
         anchor=base
         let top=max(work.y,base.y-lift)

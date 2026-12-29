@@ -43,11 +43,11 @@ def check(d):
     sound()
     d("key",keys="space")
     paused=shot("paused")
-    d("click",x=1119,y=628)
+    d("click",x=994,y=500)
     both=shot("both",1.1)
-    picture=(370,138,1120,559)
+    picture=(405,105,1035,403)
     delta=ImageChops.difference(paused,both)
-    assert not delta.crop(picture).getbbox() and delta.crop((338,685,590,780)).getbbox()
+    assert not delta.crop(picture).getbbox() and delta.crop((398,537,624,661)).getbbox()
     d("key",keys="Right")
     seek=shot("seek",1.1)
     assert ImageChops.difference(both,seek).crop(picture).getbbox()
@@ -70,5 +70,5 @@ def check(d):
 
 # Use a private home and compositor. Production playback starts pacat, which PACIFIC_TEST=1 omits.
 with NativeSandbox(Path(sys.argv[2]),width=1440,height=900,dark=False,samples=False,extra={"PACIFIC_TEST":"0"},
-                   settings=dict(titleBarTheme="Graphite",aiNoWeekly=1,logoStill=1)) as desk:
+                   settings=dict(titleBarTheme="Graphite",dock_hide=1,aiNoWeekly=1,logoStill=1)) as desk:
     check(desk)

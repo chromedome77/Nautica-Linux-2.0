@@ -47,7 +47,7 @@ func openPage(_ id:String) {
     if id=="stickies" {openStickies();return}
     if id=="screenshot" {openCaptureBar();return}
     if id=="terminal" {if let front=frontTerminal {openPage(front)} else {newTerminal()};return}
-    if id=="player" {refreshPlayer()}
+    if id=="player" {refreshPlayer(rescan:true)}
     if stashed.contains(id) {
         overlay="";clearInput();focus(id);dirty();return
     }
