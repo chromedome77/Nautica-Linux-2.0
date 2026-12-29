@@ -1,0 +1,37 @@
+#!/usr/bin/python3 -IB
+"""Install the shipped document defaults for this Pacific account. Preserve explicit choices."""
+from pathlib import Path
+import os,shutil,sys,tempfile
+from gi.repository import GioUnix
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"native"))
+import naut
+from host.apps import default_apps as apps, launch_services as ls
+
+os.umask(0o077)
+entry=apps.preferences()
+original=entry.to_data()[0]
+group="Default Applications"
+for kind in ls.MIME:
+    key=ls.preferred(kind)
+    if apps.explicit(entry,kind) or not GioUnix.DesktopAppInfo.new(key):
+        continue
+    if key.removesuffix(".desktop") in ls.BUNDLES and not apps.bundle_option(key):
+        continue
+    entry.set_string(group,kind,key)
+# GIO cannot tell an Arch package from a tar archive. Native resolves the compound suffix first.
+tags={r[1] for r in apps.associations(entry)}
+for ext in ("pkg","xar","plist"):
+    key=ls.preferred(None,"file."+ext)
+    if ext not in tags and apps.bundle_option(key):
+        entry.set_string(apps.EXTENSIONS,ext,key)
+if original!=entry.to_data()[0]:
+    root=Path.home()/".local/state/pacific-shell/backups"
+    root.mkdir(parents=True,exist_ok=True)
+    backup=Path(tempfile.mkdtemp(prefix="launch-services-",dir=root))
+    for src in (apps.CONFIG,apps.HANDLERS):
+        if src.is_file():shutil.copyfile(src,backup/src.name)
+    apps.write(entry)
+    print("Saved previous settings in",backup)
+else:
+    print("Document handlers are current.")

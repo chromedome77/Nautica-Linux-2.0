@@ -16,7 +16,7 @@ struct Question {
     let tick:String?
     var ticked=false
     let destroys:Bool
-    var cautious=false
+    var cautious=false,originalIcon=false
     var form:NameSheet?=nil
     let answer:(Int,Bool)->Void
 }
@@ -38,10 +38,10 @@ var inputSheet:NameSheet? {
     set {if let key=facingKey,let form=newValue {questions[key]!.form=form}}
 }
 /// `over` is the window that asks, by default the one in front. The icon is that of its app.
-func ask(_ title:String,_ detail:String,over:String?=nil,icon:String?=nil,_ buttons:[String],destroys:Bool=false,cautious:Bool=false,tick:String?=nil,_ answer:@escaping (Int,Bool)->Void) {
+func ask(_ title:String,_ detail:String,over:String?=nil,icon:String?=nil,_ buttons:[String],destroys:Bool=false,cautious:Bool=false,originalIcon:Bool=false,tick:String?=nil,_ answer:@escaping (Int,Bool)->Void) {
     let window=over ?? page
     overlay="";leaveControls()
-    questions[window]=Question(title:title,icon:icon ?? (window.isEmpty ? "files":appID(window)),buttons:buttons,detail:detail,tick:tick,destroys:destroys,cautious:cautious,answer:answer)
+    questions[window]=Question(title:title,icon:icon ?? (window.isEmpty ? "files":appID(window)),buttons:buttons,detail:detail,tick:tick,destroys:destroys,cautious:cautious,originalIcon:originalIcon,answer:answer)
     dirty()
 }
 func showPrompt(_ title:String,_ detail:String,_ action:String,_ initial:String,over:String?=nil,label:String="",secure:Bool=false,
@@ -125,6 +125,7 @@ private func questionBox(_ asked:Question,_ window:String) {
     alertPanel(l.panel);button(l.panel){}
     let badge=l.badge
     if asked.icon=="logo" {gpu.icon("logo-frame-large",badge.cx,badge.cy,64,ink);gpu.icon("logo-letter-large",badge.cx,badge.cy,64,ink)}
+    else if asked.originalIcon {gpu.picture(app(asked.icon).icon,badge.cx,badge.cy,64)}
     else {gpu.icon(app(asked.icon).icon,badge.cx,badge.cy,64)}
     for t in l.title {gpu.text(t.text,t.x,t.y,13,ink,center:true,face:.bold)}
     for t in l.detail {gpu.text(t.text,t.x,t.y,11,ink,center:true)}

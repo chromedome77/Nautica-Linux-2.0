@@ -195,7 +195,7 @@ func receiveApplications() {
     if applicationBusy && requestVerb=="always" && !["unopened","error","isolation"].contains(status) {
         guard let row=data.first(where:{$0.count==2 && $0[0]=="associated"}) else {return}
         let key=(OtherPlace.has(row[1]) ? "other:":"local:")+row[1]
-        if (canPreview(key) || playsHere(key)) && !hasAssociation(ending(key)) {outsideEndings.insert(ending(key));nativePrefs.changed()}
+        if opensHere(key) && !hasAssociation(ending(key)) {outsideEndings.insert(ending(key));nativePrefs.changed()}
     }
     applicationBusy=false
     if status=="openers" {openers=(wanted.key,data.compactMap{$0.count==4 && $0[0]=="opener" ? ($0[1],$0[2],$0[3]=="1"):nil})}

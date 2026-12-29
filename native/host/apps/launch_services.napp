@@ -1,0 +1,44 @@
+"""Document declarations, independent of the desktop's installed launchers and permission grants."""
+from pathlib import Path
+import plistlib
+
+from host.apps import own_apps
+from host.core.isolation import HERE
+from host.core.safety import bounded_file
+
+USER_FILE = Path("Library/Preferences/org.pacific.LaunchServices.plist")
+HANDLERS = plistlib.loads(bounded_file(HERE/"icons/LaunchServices.plist",65536))["LSHandlers"]
+EXT = {suffix:row for row in HANDLERS for suffix in row["CFBundleTypeExtensions"]}
+MIME = {kind:row for row in HANDLERS for kind in row["CFBundleTypeMIMETypes"]}
+BUNDLES = {"local.nautica.Installer":"Pacific Installer", "local.nautica.Roller":"Roller",
+           "local.nautica.PlistExplorer":"Plist Explorer"}
+INSTALLER = "local.nautica.Installer.desktop"
+# Only these two protected types may be reviewed, and only by our fixed package inspector.
+INSPECTIONS = {".deb":("application/vnd.debian.binary-package","application/x-deb"), ".rpm":("application/x-rpm",)}
+
+
+def declaration(path):
+    parts = Path(path).name.lower().split(".")
+    return next((EXT[tag] for i in range(max(1,len(parts)-3),len(parts)) if (tag:=".".join(parts[i:])) in EXT),None)
+
+
+def preferred(kind,path=None):
+    row = (declaration(path) if path else None) or MIME.get(kind)
+    if not row:
+        return None
+    name = row.get("LSHandlerRoleViewer") or row["LSHandlerRoleEditor"]
+    if row["LSHandlerContentType"] in {"public.tab-separated-values-text","public.shell-script"}:
+        name="local.pacific.TextEdit"
+    if name=="local.pacific.Preview":
+        name="local.pacific.QuickLookFiles"    # shared photos use the read-only external viewer
+    return name+".desktop"
+
+
+def inspection(path,kind):
+    return kind in INSPECTIONS.get(Path(path).suffix.lower(),()) and preferred(kind,path)==INSTALLER
+
+
+def installed(home,item):
+    name = BUNDLES.get(item.launcher)
+    return bool(name and item.argv==("/usr/bin/pacific","open",str(home/"Applications"/(name+".app"))) and
+                own_apps.local_bundle(home,item))

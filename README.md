@@ -21,7 +21,7 @@ These three views show **Native 0.5.0-119.1**. The Orion Nebula (NASA, ESA and t
 
 [![Quick Look showing 13 Pacific stations in depth order with three matching observations highlighted](docs/showcase/quick-look-tables.png)](docs/showcase/quick-look-tables.png)
 
-On Native 0.5.0-140.1, open the [sample CSV](docs/showcase/coastal-survey.csv) in Finder with **Space**. Click **Depth (m)**, filter for `Pacific` and press **⌘F** to find `kelp`. Double-click a cell to edit it. [Quick Look controls and limits](native/README.md#quick-look-tables)
+On Native 0.5.0-143.1, open the [sample CSV](docs/showcase/coastal-survey.csv) in Finder with **Space**. Click **Depth (m)**, filter for `Pacific` and press **⌘F** to find `kelp`. Double-click a cell to edit it. [Quick Look controls and limits](native/README.md#quick-look-tables)
 
 ### What if Arch won’t start?
 

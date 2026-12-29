@@ -89,6 +89,7 @@ private func didRelocate(_ path:String,_ folder:String,_ name:String) {
     let next=folder+"/"+name
     FolderTags.move(&itemTags,from:path,to:next)
     FolderTags.move(&folderSymbols,from:path,to:next)
+    FolderTags.move(&documentOpeners,from:path,to:next)
     FolderTags.move(&comments,from:path,to:next)
     FolderTags.move(&lastOpened,from:path,to:next)
     func moved(_ old:String)->String {old==path ? next:old.hasPrefix(path+"/") ? next+old.dropFirst(path.count):old}
@@ -170,6 +171,7 @@ private func forget(_ path:String) {
         return (key.hasPrefix("local:") || key.hasPrefix("group:")) && (p==path || p.hasPrefix(path+"/"))
     }
     itemTags=itemTags.filter{!inside($0.key)};folderSymbols=folderSymbols.filter{!inside($0.key)}
+    documentOpeners=documentOpeners.filter{!inside($0.key)}
     comments=comments.filter{!inside($0.key)};lastOpened=lastOpened.filter{!inside($0.key)}
     updateCopiedFiles{$0==path || $0.hasPrefix(path+"/") ? nil:$0}
 }

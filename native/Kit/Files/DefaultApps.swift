@@ -27,7 +27,7 @@ public struct DefaultApp {
         switch key {
         case "text":return Markdown.extensions.union(["txt"])
         case "pdf":return ["pdf"]
-        case "images":return ["png","jpg","jpeg"]
+        case "images":return LaunchServices.standard.extensions(for:"local.pacific.Preview").union(["png","jpg","jpeg"])
         case "browser":return ["htm","html"]
         case "music":return NativeVolume.audioTypes
         case "video":return NativeVolume.videoTypes

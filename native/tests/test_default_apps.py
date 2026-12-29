@@ -1,6 +1,7 @@
 """Use real desktop registration in an isolated account. No graphical app is started."""
 from pathlib import Path
 import os
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ class Defaults(unittest.TestCase):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.apps = self.home/".local/share/applications"
         self.apps.mkdir(parents=True)
+        self.handlers = self.home/"Library/Preferences/org.pacific.LaunchServices.plist"
         self.config = self.home/".config/pacific-mimeapps.list"
         self.config.parent.mkdir()
         self.config.write_text("# keep\n[Default Applications]\ntext/csv=sheet.desktop\n")
@@ -144,14 +146,16 @@ class Defaults(unittest.TestCase):
     def test_custom_extension_and_reset_all(self):
         self.choose("browser","browser")
         self.choose("text","viewer")
+        self.config.write_text(self.config.read_text()+"[Native Extensions]\n"+"".join(f"note{i}=viewer.desktop\n" for i in range(100)))
         self.assertIn("candidate\tnotesxyz\tviewer.desktop\tviewer",self.ask("default .notesxyz\tchoose"))
         self.assertIn("association\tnotesxyz\tviewer.desktop\tviewer",self.ask("default .notesxyz\tviewer.desktop"))
         document = self.docs/"project.notesxyz"
         document.write_text("Some notes")
         self.assertEqual(self.ask("file Documents/project.notesxyz")[0],"refresh")
         self.assertEqual(self.spawn.call_args.args[0],str(self.apps/"viewer.desktop"))
-        self.config.write_text(self.config.read_text().replace("text/markdown=viewer.desktop","text/markdown=other.desktop",1)
-                               +"".join(f"note{i}=viewer.desktop\n" for i in range(100)))
+        self.config.write_text(self.config.read_text().replace("text/markdown=viewer.desktop","text/markdown=other.desktop",1))
+        self.assertNotIn("Native Extensions",self.config.read_text())
+        self.assertEqual(len(plistlib.loads(self.handlers.read_bytes())["LSHandlers"]),101)
         rows = self.ask("defaults")
         self.assertEqual(sum(r.startswith("association\t") for r in rows),101)
         rows = self.ask("default all\treset")
@@ -205,3 +209,41 @@ class Defaults(unittest.TestCase):
         other.allow("read")
         self.assertEqual(self.ask(packet+"Pacific-Hybrid/Documents")[0],"refresh")
         self.assertEqual(self.spawn.call_args.args[-1],self.home/"Documents")
+
+    def test_change_all_is_a_private_plist(self):
+        self.ask("default .png\tother.desktop")
+        rows=plistlib.loads(self.handlers.read_bytes())["LSHandlers"]
+        self.assertEqual(rows,[dict(LSHandlerContentTagClass="public.filename-extension",LSHandlerContentTag="png",LSHandlerRoleAll="other")])
+        self.assertEqual(self.handlers.stat().st_mode & 0o777,0o600)
+        self.config.unlink()
+        self.assertIn("association\tpng\tother.desktop\tother",self.ask("list"))
+        self.assertEqual(self.ask("default .png\treset")[0],"defaults\t.png\treset")
+        self.assertEqual(plistlib.loads(self.handlers.read_bytes())["LSHandlers"],[])
+        self.handlers.unlink()
+        self.handlers.symlink_to(self.config)
+        before=self.config.read_bytes()
+        self.assertEqual(self.ask("default .png\tother.desktop")[0],"defaultError")
+        self.assertEqual(self.config.read_bytes(),before)
+
+    def test_own_bundles_and_review_only_packages(self):
+        for key,name in (("Installer","Pacific Installer"),("Roller","Roller"),("PlistExplorer","Plist Explorer")):
+            bundle=self.home/"Applications"/(name+".app")
+            executable=bundle/"Contents/MacOS"/name
+            executable.parent.mkdir(parents=True)
+            executable.touch(mode=0o700)
+            item="local.nautica."+key
+            (bundle/"Contents/Info.plist").write_bytes(plistlib.dumps(dict(CFBundleIdentifier=item,CFBundleExecutable=name)))
+            (self.apps/(item+".desktop")).write_text(f'[Desktop Entry]\nType=Application\nName={name}\nExec=/usr/bin/pacific open "{bundle}" %F\nX-Pacific-Bundle={bundle}\n')
+        for suffix,key in (("deb","Installer"),("rpm","Installer"),("pkg.tar.zst","Installer"),("pkg","Roller"),("tar.zst","Roller"),("plist","PlistExplorer")):
+            document=self.docs/("example."+suffix)
+            document.write_text("example")
+            target=self.apps/("local.nautica."+key+".desktop")
+            self.assertEqual(self.ask("file Documents/"+document.name)[0],"refresh",suffix)
+            self.assertEqual(self.spawn.call_args.args,(str(target),document))
+        self.spawn.reset_mock()
+        launcher=self.apps/"local.nautica.Installer.desktop"
+        launcher.write_text(launcher.read_text().replace("/usr/bin/pacific open","/usr/bin/true"))
+        self.assertEqual(self.ask("file Documents/example.deb")[0],"program")
+        (self.docs/"example.sh").write_text("#!/bin/sh\nexit 0")
+        self.assertEqual(self.ask("file Documents/example.sh")[0],"program")
+        self.spawn.assert_not_called()

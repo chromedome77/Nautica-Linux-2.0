@@ -169,7 +169,7 @@ func textKind(_ key:String)->String {
     let ext=ending(key)
     if DelimitedTable.extensions.contains(ext) {return ext.uppercased()+" table"}
     switch ext {
-    case "sh":return "Shell script"
+    case "sh","bash","zsh":return "Shell script"
     case "md","markdown":return "Markdown"
     default:return SourceCode.language(key).map{$0+" source"} ?? "Plain text"
     }
