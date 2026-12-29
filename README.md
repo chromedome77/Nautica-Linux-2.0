@@ -53,7 +53,7 @@ pacific open "$PWD/Letterpress Lane/Letterpress Lane.app"
 | [Tern WebKit](Tern-WebKit/) | Browse JavaScript sites, switch to Reader, search bookmarks and history, or request iPhone Safari by site. |
 | [ChatGPT Swift](chatgpt-swift/) | Open ChatGPT in a dedicated WebKit window. |
 | [Claude Swift](utilities/Claude/) | Use Claude in a separate PacificWeb window. |
-| [Citrix Desk](Citrix%20Desk/) | Launch a remote workspace using a separately installed client. |
+| [Citrix Desk](Citrix%20Desk/) | Find remote apps, start email setup or open an ICA file with Citrix Workspace. Swift, Rust and C++. |
 | [Mara](Mara/) | Review local health reports and configure optional notifications. |
 
 ### Development and system tools

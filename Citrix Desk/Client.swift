@@ -33,7 +33,7 @@ enum Catalog {
     static func address(_ text: String) throws -> String {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if input.contains("@") {
-            throw DeskError("For email setup, choose “Use work email” below.")
+            throw DeskError("Enter a work email or a workspace address without sign-in details.")
         }
         let full = input.contains("://") ? input : "https://" + input
         guard !input.isEmpty, full.count < 2048, !input.contains("\\"),
@@ -48,58 +48,35 @@ enum Catalog {
         return url.absoluteString
     }
 
-    // Storebrowse emits one record per line. Keep the exact discovery URL, including its path.
-    static func stores(_ output: String) -> [String] {
+    static func workEmail(_ value: String) -> Bool {
+        var text = value
+        return text.withUTF8 { desk_work_email($0.baseAddress, $0.count) }
+    }
+
+    private static func rows(_ output: String, stores: Bool) throws -> [Resource] {
+        var text = output, records = [Resource]()
+        let ok = text.withUTF8 { bytes in
+            withUnsafeMutablePointer(to: &records) { pointer in
+                desk_catalog(bytes.baseAddress, bytes.count, stores, { context, id, name, folder in
+                    context!.assumingMemoryBound(to: [Resource].self).pointee.append(
+                        Resource(id: String(cString: id!), name: String(cString: name!), folder: String(cString: folder!)))
+                }, pointer)
+            }
+        }
+        guard ok else { throw DeskError("Couldn’t read this catalog. Try opening Citrix Workspace.") }
+        return records
+    }
+
+    static func stores(_ output: String) throws -> [String] {
         var seen = Set<String>()
-        return output.components(separatedBy: .newlines).compactMap { line in
-            let separators = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "'\""))
-            guard let token = line.components(separatedBy: separators).first(where: {
-                $0.lowercased().hasPrefix("https://")
-            }), let url = try? address(token), seen.insert(url).inserted else { return nil }
+        return try rows(output, stores: true).compactMap {
+            guard let url = try? address($0.id), seen.insert(url).inserted else { return nil }
             return url
         }
     }
 
-    static func fields(_ line: String) -> [String] {
-        let s = line.trimmingCharacters(in: .whitespaces)
-        if s.contains("\t") {
-            return s.components(separatedBy: "\t").map { field in
-                var f = field.trimmingCharacters(in: .whitespaces)
-                if f.count > 1 && (f.first == "'" || f.first == "\"") && f.last == f.first {
-                    f = String(f.dropFirst().dropLast())
-                }
-                return f
-            }
-        }
-        guard let quote = s.first, quote == "'" || quote == "\"" else { return [] }
-        var result: [String] = []
-        var rest = s[...]
-        while rest.first == quote {
-            rest = rest.dropFirst()
-            guard let end = rest.indices.first(where: { i in
-                guard rest[i] == quote else { return false }
-                let next = rest.index(after: i)
-                return next == rest.endIndex || rest[next].isWhitespace
-            }) else { break }
-            result.append(String(rest[..<end]))
-            rest = rest[rest.index(after: end)...].drop(while: \.isWhitespace)
-        }
-        return result
-    }
-
     static func resources(_ output: String) throws -> [Resource] {
-        var seen = Set<String>()
-        let items: [Resource] = output.components(separatedBy: .newlines).compactMap {
-            let f = fields($0)
-            guard f.count >= 2, !f[0].isEmpty, !f[0].contains("\0"),
-                  seen.insert(f[0]).inserted else { return nil }
-            let folder = f.count > 2 ? f[2].trimmingCharacters(in: CharacterSet(charactersIn: "\\/")) : ""
-            return Resource(id: f[0], name: f[1].isEmpty ? f[0] : f[1], folder: folder)
-        }
-        if items.isEmpty && !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            throw DeskError("Couldn’t read this catalog. Try opening Citrix Workspace.")
-        }
-        return items.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        try rows(output, stores: false).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 }
 
@@ -147,7 +124,7 @@ struct Client {
         try task.run()
     }
 
-    func process(_ path: String, _ arguments: [String], useWebKit: Bool = true) throws -> Process {
+    private func command(_ path: String, _ arguments: [String], useWebKit: Bool = true) throws -> (argv: [String], env: [String: String]) {
         let fm = FileManager.default
         guard fm.isExecutableFile(atPath: path) else { throw DeskError("Citrix Workspace is missing. Check the Linux installation.") }
         var env = ProcessInfo.processInfo.environment
@@ -157,16 +134,19 @@ struct Client {
         env["ICAROOT"] = root
         let local = home + "/.local/opt/citrix-webkit-4.1/usr/lib"
         let helper = "/webkit2gtk-4.1/WebKitWebProcess"
-        let task = Process()
         // Present WebKit's helper programs at their expected locations only for Citrix.
         if useWebKit && !fm.isExecutableFile(atPath: "/usr/lib" + helper) && fm.isExecutableFile(atPath: local + helper) {
-            task.executableURL = URL(fileURLWithPath: "/usr/bin/bwrap")
-            task.arguments = ["--dev-bind", "/", "/", "--overlay-src", "/usr/lib", "--overlay-src", local,
-                              "--ro-overlay", "/usr/lib", "--", path] + arguments
-        } else {
-            task.executableURL = URL(fileURLWithPath: path)
-            task.arguments = arguments
+            return (["/usr/bin/bwrap", "--dev-bind", "/", "/", "--overlay-src", "/usr/lib", "--overlay-src", local,
+                     "--ro-overlay", "/usr/lib", "--", path] + arguments, env)
         }
+        return ([path] + arguments, env)
+    }
+
+    private func process(_ path: String, _ arguments: [String], useWebKit: Bool = true) throws -> Process {
+        let (argv, env) = try command(path, arguments, useWebKit: useWebKit)
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: argv[0])
+        task.arguments = Array(argv.dropFirst())
         task.environment = env
         task.standardInput = FileHandle.nullDevice
         task.standardOutput = FileHandle.nullDevice
@@ -178,6 +158,11 @@ struct Client {
         try process(home + "/.local/bin/citrix-workspace", [], useWebKit: false)
     }
 
+    var downloads: URL {
+        let native = ProcessInfo.processInfo.environment["PACIFIC_NATIVE_PANEL"] == "1"
+        return URL(fileURLWithPath: home + (native ? "/.local/share/pacific-native" : "") + "/Downloads", isDirectory: true)
+    }
+
     func ica(_ url: URL) throws -> Process {
         guard url.isFileURL, url.pathExtension.lowercased() == "ica",
               (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
@@ -187,29 +172,43 @@ struct Client {
         return try process(root + "/wfica", [url.path])
     }
 
-    func query(_ request: Request, cancelled: @escaping () -> Bool = { false }) throws -> String {
-        let task = try process(root + "/util/storebrowse", request.arguments)
-        let pipe = Pipe()
-        task.standardOutput = pipe
-        let reader = pipe.fileHandleForReading
-        let fd = reader.fileDescriptor
-        guard fcntl(fd, F_SETFL, O_NONBLOCK) == 0 else { throw DeskError("Can’t read the Citrix response.") }
-        try task.run()
-        var bytes = Data(), buffer = [UInt8](repeating: 0, count: 16384)
-        let deadline = ProcessInfo.processInfo.systemUptime + (request == .stores ? 12 : 240)
-        // Some Citrix helpers inherit stdout. Stop at the command's exit without waiting for all helpers.
-        while true {
-            let running = task.isRunning
-            let count = read(fd, &buffer, buffer.count)
-            if count > 0 { bytes.append(contentsOf: buffer.prefix(count)) }
-            if !running && count <= 0 { break }
-            if cancelled() || ProcessInfo.processInfo.systemUptime > deadline || bytes.count > 16_777_216 {
-                if task.isRunning { task.terminate() }
-                throw DeskError("Citrix didn’t respond in time. Try again or open Citrix Workspace.")
+    func query(_ request: Request, timeoutMS: Int32? = nil) throws -> String {
+        let (args, environment) = try command(root + "/util/storebrowse", request.arguments)
+        let env = environment.map { "\($0.key)=\($0.value)" }
+        let timeout = timeoutMS ?? (request == .stores ? 12_000 : 240_000)
+        var output = Data()
+        let status = try withVector(args) { argv in
+            try withVector(env) { envp in
+                withUnsafeMutablePointer(to: &output) { pointer in
+                    desk_run(argv, envp, timeout, { Task.isCancelled }, { context, buffer, size in
+                        context!.assumingMemoryBound(to: Data.self).pointee.append(buffer!, count: size)
+                    }, pointer)
+                }
             }
-            if count <= 0 { Thread.sleep(forTimeInterval: 0.04) }
         }
-        guard task.terminationStatus == 0 else { throw request.error(task.terminationStatus) }
-        return String(decoding: bytes, as: UTF8.self)
+        switch Int(status) {
+        case 0:
+            guard let text = String(data: output, encoding: .utf8) else {
+                throw DeskError("Couldn’t read the Citrix response. Try opening Citrix Workspace.")
+            }
+            return text
+        case DeskCancelled: throw CancellationError()
+        case DeskTimeout: throw DeskError("Citrix didn’t respond in time. Try again or open Citrix Workspace.")
+        case DeskTooLarge: throw DeskError("This catalog is too large. Open it in Citrix Workspace.")
+        case DeskRead: throw DeskError("Can’t read the Citrix response.")
+        case DeskSpawn: throw DeskError("Couldn’t start Citrix. Check your installation.")
+        default: throw request.error(status)
+        }
     }
+}
+
+private func withVector<T>(_ strings: [String], _ body: (UnsafePointer<UnsafeMutablePointer<CChar>?>) throws -> T) throws -> T {
+    var vector = [UnsafeMutablePointer<CChar>?]()
+    defer { vector.forEach { free($0) } }
+    for string in strings {
+        guard !string.utf8.contains(0), let s = strdup(string) else { throw DeskError("Invalid Citrix command.") }
+        vector.append(s)
+    }
+    vector.append(nil)
+    return try vector.withUnsafeBufferPointer { try body($0.baseAddress!) }
 }

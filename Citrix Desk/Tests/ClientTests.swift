@@ -7,7 +7,7 @@ import Foundation
         count += 1
     }
 
-    static func main() throws {
+    @MainActor static func main() async throws {
         let address = "https://apps.example.org/Citrix/Store/discovery"
         let gateway = "https://remote.example.org"
         check(Catalog.origin("https://Remote.Example.org/\n") == gateway, "Normalize HTTPS gateway")
@@ -22,8 +22,8 @@ import Foundation
         for invalid in ["", "user@example.org", "user:password@host.example.org", "http://apps.example.org", "app\ns.org", "javascript:alert(1)", "file:///tmp/example.org", "https://a.example.org?token=secret", "https://a.example.org/#fragment", "apps.example.org:99999"] {
             check((try? Catalog.address(invalid)) == nil, "Reject \(invalid)")
         }
-        check(Catalog.stores("'\(address)' 'Name'\n\"\(address)\"\nhttps://second.example.org\tNext\n") == [address, "https://second.example.org"], "Unique addresses")
-        check(Catalog.stores("").isEmpty, "Empty account")
+        check(try Catalog.stores("'\(address)' 'Name'\n\"\(address)\"\nhttps://second.example.org\tNext\n") == [address, "https://second.example.org"], "Unique addresses")
+        check(try Catalog.stores("").isEmpty, "Empty account")
         let text = "'Lab.Editor'\t'Editor'\t'Office'\n'Farm Desktop' 'Alex’s Desktop' 'Desktops'\n\"Teams.A\" \"Chat\" \"\"\n'Lab.Editor' 'Duplicate' ''\n"
         let items = try Catalog.resources(text)
         check(items.count == 3, "No duplicate resources")
@@ -71,6 +71,53 @@ import Foundation
         check((try? client.ica(util)) == nil, "Reject directory")
         check((try? client.ica(URL(string:"https://test.example.org/file.ica")!)) == nil, "Reject remote file")
         check((try? client.ica(temp.appendingPathComponent("missing.ica"))) == nil, "Reject missing file")
+        let desk = Desk(client: client)
+        check(desk.primaryTitle == "Connect", "Default action")
+        desk.input = "abc:pass@host.example.org"
+        desk.submit()
+        check(desk.failed && !desk.waiting && !desk.emailSelected, "Credentials never trigger email setup")
+        let bin = temp.appendingPathComponent(".local/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try executable(bin.path + "/citrix-workspace", #"[ "$#" = 0 ] && touch "$ICAROOT/started""#)
+        desk.input = "sample+desk@example.org"
+        check(desk.primaryTitle == "Use work email", "Offer email setup instead of rejecting the address")
+        desk.submit()
+        let marker = client.root + "/started"
+        for _ in 0..<100 where !FileManager.default.fileExists(atPath: marker) {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        check(FileManager.default.fileExists(atPath: marker) && !desk.waiting && !desk.failed, "Email opens Workspace without email in argv")
+        desk.navigate(.apps(address))
+        desk.search = "Office"
+        check(!desk.drop([file, file]), "Reject multiple drops")
+        check(desk.drop([file]) && desk.screen == .confirm(file), "Confirm ICA before opening")
+        desk.navigate(desk.previous)
+        check(desk.screen == .apps(address) && desk.search == "Office", "Keep search on cancel")
+        let store = util.path + "/storebrowse"
+        try executable(store, #"printf '%s' "$2""#)
+        let literal = "Desk ; $(echo nope) ' ☕"
+        check(try client.query(.launch(literal, address)) == literal, "Exact argument, no shell expansion")
+        check((try? client.query(.launch("bad\0id", address))) == nil, "Never truncate an argument")
+        try executable(store, "sleep 2 &\nprintf 'ok'")
+        check(try client.query(.stores, timeoutMS: 600) == "ok", "Do not await inherited stdout")
+        try executable(store, "head -c 200000 /dev/zero | tr '\\\\0' x")
+        check(try client.query(.stores).utf8.count == 200000, "Drain a full pipe after exit")
+        try executable(store, "exec head -c 16777217 /dev/zero")
+        do { _ = try client.query(.stores); check(false, "Oversized output") }
+        catch let error as DeskError { check(error.message.contains("large"), "Limit output") }
+        try executable(store, "trap '' TERM\nexec sleep 10")
+        do { _ = try client.query(.stores, timeoutMS: 100); check(false, "Expected timeout") }
+        catch let error as DeskError { check(error.message.contains("time"), "Stop an unresponsive command") }
+        let task = Task.detached { try client.query(.stores) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        task.cancel()
+        do { _ = try await task.value; check(false, "Expected cancellation") }
+        catch is CancellationError { check(true, "Cancel while blocked") }
+        try executable(store, #"printf '\377'"#)
+        check((try? client.query(.stores)) == nil, "Reject malformed UTF-8 rather than changing an identifier")
+        try executable(store, "exit 150")
+        do { _ = try client.query(.stores); check(false, "Expected failure") }
+        catch let error as DeskError { check(error == Request.stores.error(150), "Propagate exit status") }
         fputs("\(count) checks passed\n", stderr)
     }
 }

@@ -8,6 +8,16 @@ struct CitrixDesk: App {
         WindowGroup("Citrix Desk") { Home(desk: desk) }
             .windowResizability(.contentSize)
             .commands {
+                CommandGroup(replacing: .appInfo) {
+                    Button("About Citrix Desk") {
+                        let info = Bundle.main.infoDictionary ?? [:]
+                        let alert = NSAlert()
+                        alert.messageText = "Citrix Desk"
+                        alert.informativeText = "Version \(info["CFBundleShortVersionString"] as? String ?? "") (build \(info["CFBundleVersion"] as? String ?? ""))\n\(info["CFBundleDeveloperName"] as? String ?? "")"
+                        alert.addButton(withTitle: "OK")
+                        _ = alert.runModal()
+                    }
+                }
                 CommandMenu("Workspace") {
                     Button("Add Workspace…") { desk.navigate(.setup) }.keyboardShortcut("n", modifiers: [.command, .shift])
                     Button("Refresh") { desk.reload() }.keyboardShortcut("r").disabled(desk.waiting)
@@ -102,7 +112,7 @@ struct Home: View {
             header("Connect to Citrix").padding(.top, 14)
             info(desk.setupHint).padding(.top, 4)
             HStack(spacing: 0) {
-                Text("Workspace address").font(.system(size: 13, weight: .semibold)).foregroundStyle(ink)
+                Text(desk.emailSelected ? "Work email" : "Workspace address").font(.system(size: 13, weight: .semibold)).foregroundStyle(ink)
                 Spacer()
                 if let gateway = desk.gateway, !desk.parentSelected {
                     textLink(desk.savedSelected ? "Clear" : "Use saved gateway") {
@@ -110,26 +120,31 @@ struct Home: View {
                     }.disabled(desk.waiting)
                 }
             }.frame(width: 362, height: 28).padding(.top, 7)
-            TextField("workspace.example.com", text: $desk.input)
+            TextField("Workspace address or work email", text: $desk.input)
                 .textFieldStyle(.roundedBorder).controlSize(.large)
                 .onSubmit { desk.submit() }
                 .onChange(of: desk.input) { if !desk.waiting { desk.message() } }
                 .disabled(desk.waiting)
                 .frame(width: 362, height: 40).padding(.top, 4)
             if desk.waiting {
-                primary("Cancel") { desk.cancel() }.padding(.top, 12)
+                Button("Cancel") { desk.cancel() }.controlSize(.large).frame(width: 362, height: 41).padding(.top, 12)
             } else {
-                primary(desk.savedSelected ? "Sign in with Firefox" : desk.parentSelected ? "Use saved gateway" : "Connect") {
+                primary(desk.primaryTitle) {
                     desk.submit()
                 }.padding(.top, 12)
             }
             HStack(spacing: 0) {
-                textLink("Use work email") { desk.handOff() }
-                Spacer()
-                if desk.savedSelected {
-                    textLink("Connect in app", symbol: "desktopcomputer") { desk.connect() }
+                if desk.emailSelected {
+                    textLink("Use workspace address") { desk.input = "" }
+                    Spacer()
                 } else {
-                    textLink("Open in browser", symbol: "arrow.up.right") { desk.website() }
+                    textLink("Use work email") { desk.handOff() }
+                    Spacer()
+                    if desk.savedSelected {
+                        textLink("Connect in app", symbol: "desktopcomputer") { desk.connect() }
+                    } else {
+                        textLink("Open in browser", symbol: "arrow.up.right") { desk.website() }
+                    }
                 }
             }.frame(width: 362, height: 34).padding(.top, 10).disabled(desk.waiting)
         }.frame(width: 362, height: 414)
@@ -203,6 +218,7 @@ struct Home: View {
             info(status)
             TextField("Search apps and desktops", text: $desk.search)
                 .textFieldStyle(.roundedBorder).controlSize(.large).frame(width: 362, height: 36)
+                .onChange(of: desk.search) { if !desk.waiting { desk.message() } }
                 .onSubmit { if visible.count == 1 { desk.launch(visible[0]) } }
             ScrollView {
                 VStack(spacing: 1) {
