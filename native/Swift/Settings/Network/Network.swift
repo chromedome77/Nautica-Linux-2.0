@@ -12,6 +12,7 @@ private var review:[String]=[],reviewTitle="",reviewText=""
 func networkNavigation(_ name:String) {
     if name==lastNetworkPane {return}
     lastNetworkPane=name
+    if name=="network" {networkOverview=true}
     if ["network","vpn"].contains(name) {request()}
 }
 /// A look at the networks in the background. It never blocks the controls: what is clicked meanwhile follows its answer.
@@ -186,7 +187,13 @@ private func networkGroups(_ data:NetworkReport?)->[ListGroup] {
     }
     return [services,security,virtual,saved]
 }
-func networkPane(_ b:Box) {
+func networkPane(_ bounds:Box) {
+    var b=bounds
+    if pane=="network" {
+        networkToolbar(bounds)
+        b=bounds.child(0,40,bounds.w,bounds.h-40)
+        if networkOverview {dashboardPane(b);return}
+    }
     let groups=networkGroups(network).filter{!$0.entries.isEmpty}
     let hasTools=pane != "wifi" && pane != "bluetooth"
     var required=hasTools ? 44:0

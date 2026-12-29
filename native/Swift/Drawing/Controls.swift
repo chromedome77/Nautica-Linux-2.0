@@ -81,3 +81,14 @@ func capacity(_ bytes:Int)->String {
     let n=Int64((Double(bytes)*100/Double(unit)).rounded())
     return "\(n/100)."+(n%100<10 ? "0":"")+String(n%100)+" "+name
 }
+
+func segmentedControl(_ b:Box,_ names:[String],_ active:Int,_ change:@escaping (Int)->Void) {
+    gpu.paint(b,colors.fill,7)
+    for (i,label) in names.enumerated() {
+        let x=i*b.w/names.count
+        let cell=b.child(x+1,1,(i+1)*b.w/names.count-x-2,b.h-2)
+        if active==i {card(cell,6,colors.key.rgb,colors.keyline.rgb)}
+        else if button(cell,{change(i)}) {gpu.rect(cell,ink,6,0.08)}
+        gpu.text(label,cell.cx,cell.cy,12,active==i ? ink:muted,center:true,face:.medium)
+    }
+}

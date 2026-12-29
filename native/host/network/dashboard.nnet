@@ -1,0 +1,56 @@
+"""Per-interface rates and current application sockets. Never initiate a connection."""
+from collections import Counter,deque
+from pathlib import Path
+from statistics import median
+import re
+
+def counters(device):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}",device) or device in (".","..","lo"):return
+    try:
+        root=Path("/sys/class/net")/device/"statistics"
+        return tuple(int((root/key).read_text()) for key in ("rx_bytes","tx_bytes"))
+    except (ValueError,OSError):return
+
+class Dashboard:
+    def __init__(self):
+        self.previous=None
+        self.points=deque(maxlen=60)
+        self.holders=Counter()
+        self.destinations=set()
+        self.delay=-1
+        self.blocked=self.failed=0
+        self.device=""
+
+    def update(self,source,observations,clock,sample=False):
+        self.holders.clear()
+        self.destinations.clear()
+        for event in observations:
+            if event.kind!="Connected":continue
+            self.destinations.add(event.ip)
+            owners=getattr(source,"owners",{}).get(event[1:5])
+            name=("Shared" if len(owners)>1 else next(iter(owners))) if owners else "Unknown"
+            self.holders[name]+=1
+        delays=getattr(source,"delays",[])
+        self.delay=round(median(delays)) if delays else -1
+        if sample:
+            self.delay=24
+            values=[(83000,23000),(760000,88000),(360000,70000),(1670000,202000),(840000,73000),(1260000,192000),
+                    (710000,250000),(590000,136000),(942000,283000),(1800000,330000),(970000,214000),(325000,76000)]
+            if not self.points:self.points.extend(values*2)
+            self.points.append(values[int(clock/2)%len(values)])
+            return
+        pair=counters(self.device)
+        old=self.previous
+        self.previous=(clock,pair) if pair else None
+        if not pair or not old or not 0<clock-old[0]<8 or any(a<b for a,b in zip(pair,old[1])):
+            self.points.clear()
+            return
+        self.points.append(tuple(int((a-b)/(clock-old[0])) for a,b in zip(pair,old[1])))
+
+    def report(self,history,now,status):
+        blocked,failed=history.db.execute("""SELECT coalesce(sum(n) FILTER (WHERE kind IN ('Blocked','Rejected')),0),
+            coalesce(sum(n) FILTER (WHERE kind='Failed'),0) FROM events WHERE minute>=?""",(now-300,)).fetchone()
+        rows=[("dashboard",self.device,status,self.delay,sum(self.holders.values()),len(self.destinations),blocked,failed),
+              ("rates",*(f"{rx},{tx}" for rx,tx in self.points))]
+        rows.extend(("app",name,count) for name,count in self.holders.most_common(4))
+        return "".join("\t".join(map(str,r))+"\n" for r in rows)

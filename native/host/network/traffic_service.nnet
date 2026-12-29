@@ -4,6 +4,7 @@ import fcntl,os,re,sqlite3,time
 from host.network.traffic_sources import Sources,Samples,lookup
 from host.core.settings_channel import framed
 from host.core.diagnostics import TRAFFIC_LIMIT
+from host.network.dashboard import Dashboard
 
 DAY=86400
 RANGES=(300,3600,DAY,7*DAY,30*DAY)
@@ -118,6 +119,7 @@ class Controller:
         self.source=source or (Samples() if self.test else Sources())
         self.history=None
         self.visible=False
+        self.dashboard=None
         self.query=(0,0,"",0,6)
         self.next=self.reported=0
         self.status=""
@@ -147,7 +149,17 @@ class Controller:
             self.history=History(self.folder if path.exists() else None)
         now=int(time.time())
         clock=time.monotonic()
-        if op in ("view","summary","ports"):
+        if op=="dashboard":
+            device,=args
+            if not re.fullmatch(r"[a-zA-Z0-9_.-]{0,15}",device) or device in (".",".."):raise ValueError
+            if self.dashboard is None or self.dashboard.device!=device:
+                self.dashboard=Dashboard()
+                self.dashboard.device=device
+                self.next=0
+            self.visible=True
+            self.peers.clear()
+        elif op in ("view","summary","ports"):
+            self.dashboard=None
             interval,group,needle,page,size=args
             interval,group,page,size=map(int,(interval,group,page,size))
             if not (0<=interval<len(RANGES) and 0<=group<len(FILTERS) and 0<=page<=1000000 and 1<=size<=50
@@ -158,6 +170,7 @@ class Controller:
             if not self.visible:self.next=0
             self.visible=True
         elif op=="leave":
+            self.dashboard=None
             self.visible=False
             self.name="";self.peers.clear()
             if self.history.lock is None:self.close()
@@ -180,8 +193,10 @@ class Controller:
         if clock>=self.next:
             observations,self.status=self.source.sample(now)
             self.history.record(now,observations)
+            if self.dashboard:self.dashboard.update(self.source,observations,clock,self.test)
             self.next=time.monotonic()+(2 if self.visible else 15)
         if not self.visible:return None
+        if self.dashboard:return self.dashboard.report(self.history,now,self.status)
         # A long historical aggregate can span millions of socket-minutes. Keep the live capture cadence independent.
         if op=="timeout" and self.query[0]>=3 and clock-self.reported<30:return None
         self.reported=clock

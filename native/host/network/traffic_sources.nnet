@@ -19,7 +19,7 @@ def port(value):
     if not 0<=n<=65535:raise ValueError
     return n
 
-def socket_rows(text, owners=None):
+def socket_rows(text, owners=None, delays=None):
     for line in text.splitlines():
         try:
             proto,state,_,_,local,peer,info=(line+" -").split(None,6)
@@ -29,6 +29,8 @@ def socket_rows(text, owners=None):
             if owners is not None:
                 names=set(re.findall(r'\("([A-Za-z0-9._+ -]{1,32})",pid=\d+,fd=\d+\)',info))
                 if names:owners.setdefault(key,set()).update(names)
+            if delays is not None and proto=="tcp" and (match:=re.search(r"\brtt:([0-9]{1,6}(?:\.[0-9]+)?)/",info)):
+                delays.append(float(match[1]))
             fields=dict(re.findall(r"\b(sk|ino|bytes_received|bytes_sent):([0-9a-f]+)",info))
             ident=(fields.get("sk") or fields.get("ino"),local,*key)
             yield ident,(key,int(fields.get("bytes_received",0)),int(fields.get("bytes_sent",0)))
@@ -74,8 +76,9 @@ class Sources:
         self.checked=0
     def sockets(self,now):
         self.owners={}
+        self.delays=[]
         raw=safety.output(["/usr/bin/ss","-HntuiOep"],timeout=2,limit=8<<20)
-        current=dict(socket_rows(raw.decode(errors="replace"),self.owners))
+        current=dict(socket_rows(raw.decode(errors="replace"),self.owners,self.delays))
         rows=[]
         for ident,(key,rx,tx) in current.items():
             old=(self.previous or {}).get(ident)

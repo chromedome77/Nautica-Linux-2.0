@@ -281,6 +281,7 @@ class Manager:
             if uid in state.services:
                 service = state.services[uid]
                 service["state"] = {1:"Connecting", 2:"Connected", 3:"Disconnecting"}.get(ac["State"], "Disconnected")
+                if ac.get("Default") or ac.get("Default6"):service["defaultRoute"]="1"
                 active[str(path)] = service
         for path in base.get("Devices", ()):
             dev = self.properties(path, ".Device")

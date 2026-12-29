@@ -520,7 +520,7 @@ private func moreItems()->[MenuItem] {
             MenuItem("Update Frequency",children:speeds.map{n,title in MenuItem(title,checked:Int(step)==n){prefs["activity_step"]=String(n)}}),
             MenuItem(paused ? "Resume Updates":"Pause Updates"){paused.toggle()},.divider,
             MenuItem("CPU History"){coresOfCard=false;popup("activityCores")},MenuItem("GPU History",enabled:live?.card.isEmpty==false){coresOfCard=true;popup("activityCores")},
-            panelItem("Memory Pressure","activityPressure"),MenuItem("Drive Health"){showDrives()},.divider,
+            panelItem("Memory Pressure","activityPressure"),MenuItem("Drive Health"){showDrives()},MenuItem("Crash Reports"){showCrashReports()},.divider,
             MenuItem("Save Report"){saveReport()},MenuItem("Clear History"){samples=Array(samples.suffix(1));points=Array(points.suffix(1));past=nil;updateList()}]
 }
 private func showDrives() {
@@ -529,9 +529,9 @@ private func showDrives() {
 }
 /// The menus in the menu bar, arranged like the ones on a Mac.
 private func barMenu(_ name:String)->[MenuItem]? {
-    let more=moreItems(),panels=6..<10
+    let more=moreItems(),panels=6..<11
     switch name {
-    case "File":return Array(more[11...])+[.divider,MenuItem("Close Window","⌘W"){closePage("activity")}]
+    case "File":return Array(more[12...])+[.divider,MenuItem("Close Window","⌘W"){closePage("activity")}]
     case "View":
         return ActivityTab.allCases.map{t in MenuItem(t.title,"⌘\(t.rawValue+1)",checked:t==tab){if tab != t {tab=t}}}+[.divider]+Array(more[..<5])+[.divider]+processItems()
     case "Window":
@@ -554,6 +554,7 @@ func activityOverlay(_ name:String)->Bool {
     case "activityCores":corePanel()
     case "activityPressure":pressurePanel()
     case "activityDrives":drivePanel()
+    case "activityCrashes":crashPanel(floating(702,498,"Crash Reports"))
     default:return false
     }
     return true
@@ -789,6 +790,7 @@ func activityShortcut(_ key:Int32,_ shift:Bool)->Bool {
     dirty();return true
 }
 func activityScroll(_ direction:Int)->Bool {
+    if overlay=="activityCrashes" {scrollCrashes(direction);return true}
     if overlay=="activityInspect" {sheetOffset=min(sheetLimit,max(0,sheetOffset+direction*3));dirty();return true}
     guard page=="activity",overlay.isEmpty,pending==nil else {return false}
     offset=max(0,offset+direction*3);dirty();return true

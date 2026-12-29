@@ -29,6 +29,11 @@ private func send(_ packet:String) {
     requestError=sendRecord("traffic",packet) ? "":"Monitor unavailable"
 }
 func trafficTick() {
+    if page=="settings" && pane=="network" && networkOverview {
+        let packet="dashboard\t"+(primaryLink?["device"] ?? "")
+        if sent != packet {resetDashboard();send(packet);sent=packet}
+        return
+    }
     if page != "settings" || pane != "traffic" {
         if !sent.isEmpty {send("leave");sent="";records=[];bins=[];selected="";resolution="";confirming=false}
     }
@@ -36,6 +41,11 @@ func trafficTick() {
 func receiveTraffic() {
     let rows=readRows("/run/traffic/status")
     guard let first=rows.first,first.first != "hidden" else {return}
+    if first.first=="dashboard" {receiveDashboard(rows);return}
+    if sent.hasPrefix("dashboard\t") {
+        if first.first=="error" {resetDashboard(first.count>1 ? first[1]:"Unavailable")}
+        return
+    }
     guard first.count==7,first.first=="state",rows.count>=2 else {
         requestError=first.count>1 ? first[1]:"Traffic data unavailable"
         records=[];bins=[];return
@@ -46,16 +56,6 @@ func receiveTraffic() {
     bins=rows[1].dropFirst().map{$0.split(separator:",").compactMap{Int($0)}}.filter{$0.count==3}
     records=rows.dropFirst(2).filter{$0.count==12 && $0[0]=="peer"}
 }
-private func control(_ b:Box,_ names:[String],_ active:Int,_ change:@escaping (Int)->Void) {
-    gpu.paint(b,colors.fill,7)
-    for (i,label) in names.enumerated() {
-        let x=i*b.w/names.count
-        let cell=b.child(x+1,1,(i+1)*b.w/names.count-x-2,b.h-2)
-        if active==i {card(cell,6,colors.key.rgb,colors.keyline.rgb)}
-        else if button(cell,{change(i)}) {gpu.rect(cell,ink,6,0.08)}
-        gpu.text(label,cell.cx,cell.cy,12,active==i ? ink:muted,center:true,face:.medium)
-    }
-}
 private func chart(_ b:Box) {
     card(b,10,tile,stroke)
     let data=metric==0 ? 0:2
@@ -63,7 +63,7 @@ private func chart(_ b:Box) {
     let amount=metric==0 ? "\(sum) "+(sum==1 ? "event":"events"):capacity(sum)+" over TCP"
     let summary=amount+"   ·   \(flagged) flagged"
     gpu.text(summary,b.x+14,b.y+20,14,flagged>0 ? (dark ? 0xffbe71:0xa54d00):ink,limit:b.w-196,face:.semibold)
-    control(b.child(b.w-175,7,163,26),["Events","Bytes"],metric){metric=$0}
+    segmentedControl(b.child(b.w-175,7,163,26),["Events","Bytes"],metric){metric=$0}
     let help=flagged>0 ? "Review the orange rows for repeated login failures or blocks across several ports." :
         "Flags cover repeated login failures and blocks across several ports."
     gpu.text(gpu.fitted(help,b.w-28,12),b.x+14,b.y+43,12,muted)
@@ -170,12 +170,12 @@ func trafficPanel(_ b:Box) {
         smallButton(root.child(w-151,1,151,28),recording ? "Stop & Clear…":"Save up to 30 Days") {
             if recording {confirming=true} else {send("record");setView()}
         }
-        control(root.child(0,40,w,28),["Live","1 hour","24 hours","7 days","30 days"],rangeIndex){i in rangeIndex=i;setView()}
+        segmentedControl(root.child(0,40,w,28),["Live","1 hour","24 hours","7 days","30 days"],rangeIndex){i in rangeIndex=i;setView()}
         chart(root.child(0,78,w,124))
         let field=max(118,min(175,w/4)),modes=min(158,w/4)
         searchBox(root.child(0,212,field,28),"traffic",rangeIndex==0 ? "App, IP, port":"IP, port, type")
-        control(root.child(field+8,212,w-field-modes-16,28),["All","Flagged","Blocked","Failed","Routine"],category){i in category=i;setView()}
-        control(root.child(w-modes,212,modes,28),["Summary","Ports"],layout){layout=$0;setView()}
+        segmentedControl(root.child(field+8,212,w-field-modes-16,28),["All","Flagged","Blocked","Failed","Routine"],category){i in category=i;setView()}
+        segmentedControl(root.child(w-modes,212,modes,28),["Summary","Ports"],layout){layout=$0;setView()}
         table(root.child(0,250,w,33+numberOfRows*30))
         footer(root.child(2,h-68,w-4,68))
     }

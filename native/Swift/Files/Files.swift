@@ -226,6 +226,7 @@ func contents(_ folder:String)->[(String,String)] {
     case _ where OtherPlace.folders.contains(folder):items+=homeItems(folder)
     case "Applications":items=[("group:"+outsideFolder,"folder"),("group:"+utilityFolder,"folder")]+apps.filter{!isTool($0.id) && !opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
     case utilityFolder:items=apps.filter{isTool($0.id) && !opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
+        if itemInfo["local:"+crashReportFile] != nil {items.append(("local:"+crashReportFile,"file"))}
     case outsideFolder:items=apps.filter{opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
     case "Computer":items=[("home","folder")]+(otherShown ? [(OtherPlace.name,"about")]:[])
     case "Wallpapers":items=artwork.indices.map{("photo:"+String($0),"pictures")}
@@ -261,6 +262,7 @@ func finderItems()->[(String,String)] {
 }
 func enterFolder(_ key:String) {
     guard !key.isEmpty else {return}
+    if folder==utilityFolder && key=="local:"+crashReportFile {showCrashReports();return}
     if let manager=prefs["folderManager"] {
         let path=key.hasPrefix("group:") ? String(key.dropFirst(6)):key
         if (key.hasPrefix("group:") && indexByFolder[path] != nil && !path.hasPrefix("Trash"))
