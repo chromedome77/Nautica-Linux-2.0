@@ -57,7 +57,7 @@ def snapshot(home):
 
 
 _digests={}
-def digest(bundle):
+def digest(bundle,*,direct=False):
     """SHA-256 over every name, mode, link and content below an app. Read again only when a file's metadata changed."""
     root=Path(bundle)
     files=sorted(root.rglob("*"))
@@ -66,6 +66,7 @@ def digest(bundle):
     for p in files:
         st=p.lstat()
         if not (stat.S_ISREG(st.st_mode) or stat.S_ISDIR(st.st_mode) or stat.S_ISLNK(st.st_mode)) or st.st_uid!=os.getuid():raise PermissionError
+        if direct and (stat.S_ISLNK(st.st_mode) or st.st_mode&0o022):raise PermissionError
         seen.append((str(p.relative_to(root)),st.st_mode,st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns))
     if _digests.get(bundle,(None,))[0]!=seen:
         total=hashlib.sha256()
@@ -76,6 +77,29 @@ def digest(bundle):
             total.update(json.dumps((name,mode,content)).encode())
         _digests[bundle]=seen,total.hexdigest()
     return _digests[bundle][1]
+
+
+def installed_app(home,argv):
+    if len(argv)!=3 or tuple(argv[:2])!=("/usr/bin/pacific","open"):return False
+    path=Path(argv[2])
+    return path.parent==home/"Applications" and path.suffix==".app"
+
+
+def build_digest(home,argv):
+    if not installed_app(home,argv):raise PermissionError
+    app=Path(argv[2])
+    for p in (app.parent,app):
+        st=p.lstat()
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o022:raise PermissionError
+    if not (app/"Contents/Linux"/app.stem).is_file():raise PermissionError
+    return digest(str(app),direct=True)
+
+
+def trusted_build(home,key,stamp,argv,saved):
+    row=(saved[0] or {}).get("apps",{}).get(key,{})
+    if "build" not in row:return False
+    try:return True if row.get("stamp")==stamp and row["build"]==build_digest(home,argv) else None
+    except OSError:return None
 
 
 class Permissions:
@@ -129,6 +153,7 @@ class Permissions:
             if row.get("stamp")!=stamp:
                 row={**{k:"off" for k in ("gpu","clipboard") if row.get(k)=="off"},
                      **({"network":"isolated"} if "network" in row else {}),"stamp":stamp}
+            row.pop("build",None)
             if field=="pages":
                 row.pop(field,None)
                 if content:row[field]=content
@@ -139,9 +164,16 @@ class Permissions:
         edit(home,modify)
         self.temporary.get(key,{}).pop(field,None)
 
-    def clear_network(self,home,key):
-        if key in read(home)["apps"]:
-            edit(home,lambda data:data["apps"].get(key,{}).pop("network",None))
+    def access_level(self,home,key,stamp,argv,mode):
+        trusted=build_digest(home,argv) if mode=="build" else None
+        def modify(data):
+            if trusted:
+                data["apps"][key]={"stamp":stamp,"build":trusted}
+            else:
+                row=data["apps"].get(key,{})
+                row.pop("build",None)
+                row.pop("network",None)
+        if trusted or key in read(home)["apps"]:edit(home,modify)
         self.temporary.get(key,{}).pop("network",None)
 
     def revoke(self,home,key,stamp):

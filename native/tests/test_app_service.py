@@ -297,6 +297,47 @@ class Exceptions(unittest.TestCase):
                 self.assertEqual("--wait" in cmd,program=="/usr/bin/code-oss")
                 self.assertEqual("PACIFICWEB_SWITCHES" in cmd,"pacific-browser" in program)
 
+    def test_trust_build_survives_login_and_rechecks_links_updates_and_revocation(self):
+        c=self.controller
+        root=self.root/"Applications/Tern.app"
+        program=root/"Contents/Linux/Tern"
+        program.parent.mkdir(parents=True)
+        program.write_text("#!/bin/sh\n")
+        program.chmod(0o755)
+        app=service.shared_apps.Shared("local.app.Tern","Tern",("/usr/bin/pacific","open",str(root)),str(self.root))
+        c.shared={app.key:app}
+        item=dict(id=app.launcher,name=app.name,argv=app.argv,folder=app.folder)
+        args,stamp=c.spec(app.key,app)
+        access=f"access {app.key}\t{stamp}\t"
+        url="https://example.invalid/"
+        with patch.object(c,"catalogue",return_value=item),patch.object(c,"look"),patch.object(c,"publish"),patch.object(c,"spawn") as spawn,patch.object(service,"stop"):
+            spawn.side_effect=lambda *a:Mock(poll=Mock(return_value=None))
+            self.assertEqual(self.ask(f"access mpv\t{c.spec('mpv')[1]}\tbuild"),["denied"])
+            self.assertEqual(self.ask(access+"build"),["changed"])
+            c.grants=service.app_sandbox.Grants()
+            self.assertIn(f"access\t{app.key}\tbuild\t{stamp}",c.status("refresh").splitlines())
+            self.assertEqual(c.mode(app.key,stamp),"account")
+            self.assertEqual(c.launch(app.key,lambda:False),"started")
+            self.assertEqual(spawn.call_args.args[0][-3:],list(args))
+            c.target("x-scheme-handler/https",url)
+            self.assertEqual(spawn.call_args.args[0][-4:],[*args,url])
+            library=root/"Contents/engine.so"
+            library.write_text("new")
+            self.assertEqual(c.mode(app.key,stamp),"isolated")
+            c.target("x-scheme-handler/https",url)
+            plan=json.loads((spawn.call_args.args[2]/"plan.json").read_text())
+            self.assertFalse(plan["network"])
+            library.unlink()
+            library.symlink_to(program)
+            self.assertEqual(self.ask(access+"build"),["denied"])
+            self.assertEqual(c.mode(app.key,stamp),"isolated")
+            library.unlink()
+            self.assertEqual(self.ask(access+"isolated"),["changed"])
+            self.assertEqual(c.mode(app.key,stamp),"isolated")
+            self.assertEqual(self.ask(access+"build"),["changed"])
+            self.assertEqual(self.ask(f"revoke {app.key}\t{stamp}"),["revoked"])
+            self.assertEqual(c.mode(app.key,stamp),"isolated")
+
     def test_changed_browser_bundle_loses_pages_and_network(self):
         c=self.controller
         app=self.root/"Applications/Web.app"

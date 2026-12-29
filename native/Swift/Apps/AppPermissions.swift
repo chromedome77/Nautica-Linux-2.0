@@ -9,7 +9,7 @@ private struct AccessRow {
     let choice:String, gpuLife:String, networkLife:String, folder:String, folderLife:String, clipboard:Bool, clipboardLife:String
     let pages:Bool?     // nil: not an app folder, so there is nothing to allow
     var broad:Bool {netNames[mode]==nil}
-    var files:String {broad ? accessTitle(mode):folder=="selected" ? "Selected":folder}
+    var files:String {mode=="build" ? "Account":broad ? accessTitle(mode):folder=="selected" ? "Selected":folder}
     var target:String {app.id+"\t"+stamp}
 }
 private var entries=[AccessRow](),automatic=false

@@ -113,6 +113,7 @@ class Launch:
     clipboard: bool = True
     clipboard_life: str = "always"
     pages: bool = False
+    pinned: bool = False
 
 
 # Desktop controls inside a private guest can only control that guest. A user
@@ -410,13 +411,17 @@ class Controller:
 
     def policy(self,key,stamp,argv,launcher,*,web=True,saved=None):
         app=self.access_app(key,launcher,argv)
+        state=saved if saved is not None else access.snapshot(self.home)
+        pinned=access.trusted_build(self.home,key,stamp,argv,state)
+        # Revalidate on each launch and each URL. Never export this as an unverified full-access shortcut.
+        if pinned:return Launch("account",argv,key,gpu=True,pinned=True)
+        if pinned is None:return Launch("isolated",argv,key)
         session=self.grants.mode(key,stamp)
         mode=session if session!="isolated" else spaces.chosen(app,self.home) if app else None
         browser=browser_command(self.home,launcher,argv,app)
         if mode in access.BROAD:
             return Launch(mode,argv,key,browser=bool(browser),gpu=True)
         mode=mode or ("network" if browser and web else "isolated")
-        state=saved if saved is not None else access.snapshot(self.home)
         gpu,mode,folder,choice,gl,nl,fl,clipboard,cl=self.permissions.resolve(key,stamp,mode,self.automatic(key),self.busy(key),state)
         if session=="network" and nl=="always" and mode=="network":nl="session"
         # An engine that was swapped keeps neither its page sandbox nor the network.
@@ -842,7 +847,8 @@ class Controller:
             if self.automatic(key):rows.append("trustedGPU\t"+key)
             if plan.gpu:rows.append("directGPU\t"+key)
             if plan.browser:rows.append("webBrowser\t"+key)
-            rows.append("\t".join(("access",key,plan.mode,stamp)))
+            if access.installed_app(self.home,argv):rows.append("buildAccess\t"+key)
+            rows.append("\t".join(("access",key,"build" if plan.pinned else plan.mode,stamp)))
             app=self.spaces.get(self.launcher(key))
             if key in self.shared:
                 rows.append("program\t"+key+"\t"+shared_apps.title(self.shared[key].launcher))
@@ -978,17 +984,22 @@ class Controller:
                             self.publish()
                     audit("exception_disabled" if mode in ("off","isolated","selected") else "exception_enabled")
                     return self.status("changed")
-                if mode not in ("isolated","network",*access.BROAD):raise PermissionError
+                if mode not in ("isolated","network","build",*access.BROAD):raise PermissionError
                 self.web_request=None
-                self.permissions.clear_network(self.home,key)
-                if mode in access.BROAD:self.permissions.temporary.pop(key,None)
                 grant=mode
-                if mode in ("isolated","network") and browser_command(self.home,launcher,argv,app):
+                if mode=="build":
+                    available(self.home,key,self.shared.get(key))
+                    access.build_digest(self.home,argv)
+                    if app:spaces.choose(self.home,app,"isolated")
+                    grant="isolated"
+                elif mode in ("isolated","network") and browser_command(self.home,launcher,argv,app):
                     if not app:raise PermissionError
                     spaces.choose(self.home,app,"isolated" if mode=="isolated" else None)
                     grant="isolated"  # Clear any session grant. Network restores the browser default.
                 elif app and mode in ("isolated",*spaces.LEVELS):
                     spaces.choose(self.home,app,mode if mode in spaces.LEVELS else None)
+                self.permissions.access_level(self.home,key,current,argv,mode)
+                if mode=="build" or mode in access.BROAD:self.permissions.temporary.pop(key,None)
                 self.grants.change(key,current,expected,"isolated" if mode in spaces.LEVELS else grant)
                 self.publish()
                 audit("exception_disabled" if mode=="isolated" else "exception_enabled")

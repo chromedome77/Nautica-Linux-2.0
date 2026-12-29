@@ -17,15 +17,19 @@ func requestBundle(_ id:String,_ stamp:String,_ take:@escaping (String)->Void) {
     applicationRequest("bundle",id+"\t"+stamp+"\t"+String(bundleTicket))
     if applicationBusy {bundleReply=take}
 }
-private var webBrowsers=Set<String>()
+private var webBrowsers=Set<String>(),buildAccess=Set<String>()
 private var spaced=Set<String>()        // apps that can have a space of their own, see spaces.napp
 func accessTitle(_ mode:String)->String {
-    ["network":"Network","local":"Local only","internet":"Internet","closed":"Downloads","files":"My Files","account":"Account"][mode] ?? "Isolated"
+    ["network":"Network","local":"Local only","internet":"Internet","closed":"Downloads","files":"My Files","account":"Account","build":"Account · This Build"][mode] ?? "Isolated"
 }
 private func changeAccess(_ item:App,_ mode:String){
     guard let state=permissions[item.id],!applicationBusy,mode != state.mode else {return}
     func apply(){applicationRequest("access",item.id+"\t"+state.stamp+"\t"+mode)}
     if mode=="isolated" {apply();return}
+    if mode=="build" {
+        ask("Trust this build of "+item.name+"?","This app can use your Linux account, files, network, services and programs. Access continues after logout until you revoke it or the app changes. Quit and reopen to apply.",icon:"settings",["Trust This Build","Cancel"],destroys:true){i,_ in if i==0 {apply()}}
+        return
+    }
     let space=mode=="closed" || mode=="files"
     let text=space ? "Use the app’s real profile, the network, sound, the graphics card and "+(mode=="closed" ? "your Downloads folder":"your personal folders")+". Your other files and the passwords of other apps stay out of reach.":mode=="network" ? "Keep private files separate and allow network access including the local network. Previously opened files may have been copied by the app.":"Trust this app with your Linux account, files, network, services and programs. Only allow apps and updates you trust."
     let saved=space || (mode=="network" && webBrowsers.contains(item.id))
@@ -33,9 +37,9 @@ private func changeAccess(_ item:App,_ mode:String){
 }
 func manageAccess(_ item:App,_ r:Box){
     guard let state=permissions[item.id] else {return}
-    let choices=["isolated","network"]+(spaced.contains(item.id) ? ["closed","files"]:[])+["account"]
+    let choices=["isolated","network"]+(spaced.contains(item.id) ? ["closed","files"]:[])+["account"]+(buildAccess.contains(item.id) ? ["build"]:[])
     smallButton(r,accessTitle(state.mode)+"  ↓",enabled:!applicationBusy){
-        titlePopup(r,choices.map{key in MenuItem(accessTitle(key),checked:state.mode==key){changeAccess(item,key)}})
+        titlePopup(r,choices.map{key in MenuItem(key=="account" ? "Account Until Logout":accessTitle(key),checked:state.mode==key){changeAccess(item,key)}})
     }
 }
 private var requestTime=0.0
@@ -180,6 +184,7 @@ func receiveApplications() {
         take?(text);return
     }
     refreshAppPermissions(data,profiles.filter{$0.state=="yes"}.map{$0.app},permissions)
+    buildAccess=Set(data.filter{$0.count==2 && $0[0]=="buildAccess"}.map{$0[1]})
     webBrowsers=Set(data.filter{$0.count==2 && $0[0]=="webBrowser"}.map{$0[1]})
     spaced=Set(data.filter{$0.count==2 && $0[0]=="space"}.map{$0[1]})
     apps.removeAll{isException($0.id)}

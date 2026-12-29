@@ -89,7 +89,11 @@ def checks(store,grants,now):
             "No active service detected in the expected set. Check for an alternative." if code==3 else "Service state unavailable.")
     if grants is not None:
         modes=[mode for _,mode in grants.allowed.copy().values()]
-        add("Application exceptions",REVIEW if modes or grants.spaces else OK,f"{modes.count('account')} account and {modes.count('network')} network grants this session, {len(grants.spaces)} apps with Downloads or My Files. Review in Applications.")
+        from host.apps import app_permissions
+        saved=app_permissions.snapshot(Path.home())[0]
+        builds=sum("build" in row for row in saved["apps"].values()) if saved else None
+        count=f"{builds} saved Account approvals" if builds is not None else "Saved approvals unavailable"
+        add("Application exceptions",REVIEW if modes or grants.spaces or builds!=0 else OK,f"{count}, {modes.count('account')} account and {modes.count('network')} network grants this session, {len(grants.spaces)} apps with Downloads or My Files. Review in Applications.")
     else:add("Application exceptions",UNKNOWN,"No live session policy available.")
     with store.open() as db:
         totals=dict(db.execute("SELECT kind,count(*) FROM entries WHERE kind IN ('account-locked','critical') AND time BETWEEN ? AND ? GROUP BY kind",(now-WEEK,now)))
