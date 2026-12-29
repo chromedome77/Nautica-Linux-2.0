@@ -27,7 +27,9 @@ class GitHub(unittest.TestCase):
         if "--method" in args:
             self.writes.append(args)
             if "DELETE" in args:self.rows=[];return b""
-            self.row["visibility"]=args[args.index("-f")+1].split("=")[1]
+            field,value=args[args.index("-f")+1].split("=")
+            if field=="name":self.row["full_name"]="team/"+value
+            else:self.row[field]=value
         return json.dumps(self.row).encode()
 
     def sync(self):return self.ask("cloud","")["rows"][0]["key"]
@@ -56,6 +58,46 @@ class GitHub(unittest.TestCase):
                 self.assertEqual((env["XDG_RUNTIME_DIR"],env["DBUS_SESSION_BUS_ADDRESS"],env["HOME"]),
                                  (runtime,"unix:path="+runtime+"/bus",str(self.home)))
             self.assertEqual(service.online(self.home)["GIT_CONFIG_GLOBAL"],"/dev/null")
+
+    def test_rename_review_and_revalidation(self):
+        key=self.sync()
+        for name in ("../new","other/test","bad name",".","..","", ".github","x"*101):
+            with self.assertRaises(repos.Problem):self.ask("rename",key+"/"+name)
+        for field,value in (("archived",True),("admin",False),("id",12)):
+            q=self.ask("rename",key+"/Project-2.0")
+            with patch.dict(self.row,{field:value}),self.assertRaises(repos.Problem):self.approve(q,"")
+        self.assertFalse(self.writes)
+        q=self.ask("rename",key+"/Project-2.0")
+        self.assertIn("team/Project-2.0",q["detail"])
+        self.assertEqual(self.approve(q,"")["rows"][0]["label"],"team/Project-2.0")
+        with self.assertRaises(repos.Problem):self.approve(q,"")
+        self.assertEqual(len(self.writes),1)
+        self.assertIn("name=Project-2.0",self.writes[0])
+
+    def test_profile_warning_and_sign_in(self):
+        self.row.update(full_name="team/Team",visibility="public")
+        key=self.sync()
+        for op,suffix in (("delete",""),("private",""),("rename","/new")):
+            self.assertIn("profile README",self.ask(op,key+suffix)["detail"])
+        with patch.object(repos,"output",return_value=b'{"state":"success"}') as cli:
+            self.assertIn("signed in",self.ask("account","")["note"])
+            self.assertIn("--no-refresh",cli.call_args.args[0])
+            cli.return_value=b'{"offline":true,"error":"private"}'
+            with self.assertRaisesRegex(repos.Problem,"unreachable"):self.ask("account","")
+
+    def test_codex_only_receives_approved_names_and_question(self):
+        key=self.sync()
+        with patch("host.ai.assistant_service.ask_online",return_value="Answer") as codex:
+            for keys,question in (([],"hello"),([key,key],"hello"),(["old"],"hello"),([key],"ghp_"+"x"*22)):
+                with self.assertRaises(repos.Problem):self.ask("advice",json.dumps(dict(keys=keys,question=question)))
+            q=self.ask("advice",json.dumps(dict(keys=[key],question="Why rename?")))
+            self.assertIn("team/.github",q["detail"])
+            codex.assert_not_called()
+            self.assertEqual(self.approve(q,"")["text"],"Answer")
+            self.assertEqual(json.loads(codex.call_args.args[2]),dict(repositories=["team/.github"],question="Why rename?"))
+            with self.assertRaises(repos.Problem):self.approve(q,"")
+            codex.assert_called_once()
+        self.assertFalse(self.writes)
 
     def test_change_and_delete_are_single_use(self):
         key=self.sync()

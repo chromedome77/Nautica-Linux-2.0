@@ -1,10 +1,26 @@
 import PacificNativeKit
 
-private var rangeIndex=0,category=0,offset=0,numberOfRows=6,total=0,metric=0
+private var rangeIndex=0,category=0,offset=0,numberOfRows=6,total=0,metric=0,layout=0
 private var status="Reading sources…",stamp="",resolution="",sent="",selected="",requestError=""
 private var recording=false,confirming=false
 private var records=[[String]](),bins=[[Int]]()
-private func selection(_ row:[String])->String {row[2...6].joined(separator:" ")}
+private func selection(_ row:[String])->String {row[2...6].joined(separator:" ")+" "+row[11]}
+private func service(_ row:[String])->String {
+    if row[3]=="SSH" {return "SSH login"}
+    let port=row[6]=="Connected" ? row[5]:row[4]
+    switch port {
+    case "53":return "DNS"
+    case "67","68":return "DHCP"
+    case "123":return "Time sync"
+    case "443":return "HTTPS"
+    case "80":return "HTTP"
+    case "22":return "SSH"
+    case "993":return "IMAP"
+    case "587","465":return "SMTP"
+    case "0":return row[3]
+    default:return row[3]+" "+port
+    }
+}
 private func setView(_ first:Bool=true) {
     if first {offset=0}
     selected="";resolution="";confirming=false;sent="";dirty()
@@ -28,7 +44,7 @@ func receiveTraffic() {
     recording=first[1]=="1";status=first[2];total=Int(first[3]) ?? 0;offset=Int(first[4]) ?? 0
     resolution=first[5];stamp=first[6]
     bins=rows[1].dropFirst().map{$0.split(separator:",").compactMap{Int($0)}}.filter{$0.count==3}
-    records=rows.dropFirst(2).filter{$0.count==11 && $0[0]=="peer"}
+    records=rows.dropFirst(2).filter{$0.count==12 && $0[0]=="peer"}
 }
 private func control(_ b:Box,_ names:[String],_ active:Int,_ change:@escaping (Int)->Void) {
     gpu.paint(b,colors.fill,7)
@@ -44,10 +60,14 @@ private func chart(_ b:Box) {
     card(b,10,tile,stroke)
     let data=metric==0 ? 0:2
     let sum=bins.reduce(0){$0+$1[data]},flagged=bins.reduce(0){$0+$1[1]}
-    let amount=metric==0 ? "\(sum) events   ·   \(flagged) suspect":capacity(sum)+"   ·   TCP"
-    gpu.text(amount,b.x+14,b.y+20,14,ink,limit:b.w-196,face:.semibold)
+    let amount=metric==0 ? "\(sum) "+(sum==1 ? "event":"events"):capacity(sum)+" over TCP"
+    let summary=amount+"   ·   \(flagged) flagged"
+    gpu.text(summary,b.x+14,b.y+20,14,flagged>0 ? (dark ? 0xffbe71:0xa54d00):ink,limit:b.w-196,face:.semibold)
     control(b.child(b.w-175,7,163,26),["Events","Bytes"],metric){metric=$0}
-    let plot=b.child(14,42,b.w-28,b.h-64)
+    let help=flagged>0 ? "Review the orange rows for repeated login failures or blocks across several ports." :
+        "Flags cover repeated login failures and blocks across several ports."
+    gpu.text(gpu.fitted(help,b.w-28,12),b.x+14,b.y+43,12,muted)
+    let plot=b.child(14,59,b.w-28,b.h-81)
     for i in 0...2 {gpu.rect(plot.child(0,i*plot.h/2,plot.w,1),ink,0,0.11)}
     let peak=max(1,bins.map{$0[data]}.max() ?? 0)
     for (i,bucket) in bins.enumerated() {
@@ -61,14 +81,15 @@ private func chart(_ b:Box) {
     gpu.text("Now",plot.right-24,b.bottom-11,11,muted)
     if metric==0 && flagged>0 {
         gpu.rect(Box(plot.cx-40,b.bottom-15,8,8),0xff9f0a,4)
-        gpu.text("Suspect",plot.cx-27,b.bottom-11,11,muted)
+        gpu.text("Flagged",plot.cx-27,b.bottom-11,11,muted)
     }
 }
 private func table(_ b:Box) {
     let w=b.w
     card(b,9,tile,stroke)
-    let starts=[12,w-310,w-202,w-112,w-52]
-    let labels=["Remote IP","Local / Remote","Status","Type",metric==0 ? "Hits":"Bytes"]
+    let grouped=layout==0
+    let starts=[12,w/4,w-305,w-202,w-70]
+    let labels=[rangeIndex==0 ? "Process":"Protocol","Remote IP",grouped ? "Usual service":"Local / Remote","Status",metric==0 ? "Events":"Bytes"]
     for (i,title) in labels.enumerated() {gpu.text(title,b.x+starts[i],b.y+15,11,muted,face:.semibold)}
     gpu.rect(b.child(0,29,w,1),stroke)
     for (i,row) in records.prefix(numberOfRows).enumerated() {
@@ -76,16 +97,17 @@ private func table(_ b:Box) {
         let key=selection(row)
         let over=button(line){selected=key;resolution="";confirming=false}
         let suspect = !row[10].isEmpty
-        let name=suspect ? "Suspect":row[6]
-        let tone=suspect || row[6]=="Failed" ? 0xff9f0a:ink
+        let name=suspect ? (row[6]=="Failed" ? "Repeated failures":"Multiple blocks"):row[6]
+        let tone=suspect || row[6]=="Failed" ? (dark ? 0xffbe71:0xa54d00):ink
         if selected==key {gpu.rect(line,tint,6,0.24)}
         else if over {gpu.rect(line,ink,6,0.06)}
         let ports=[row[4],row[5]].map{$0=="0" ? "–":$0}.joined(separator:" / ")
         let bytes=(Int(row[8]) ?? 0)+(Int(row[9]) ?? 0)
-        let n=metric==0 ? row[7]:(bytes<1000 ? "\(bytes) B":capacity(bytes))
-        for (j,title) in [row[2],ports,name,row[3],n].enumerated() {
+        let n=metric==0 ? row[7]:(row[3] != "TCP" || row[6] != "Connected" ? "–":bytes<1000 ? "\(bytes) B":capacity(bytes))
+        let process=rangeIndex>0 ? row[3]:row[6] != "Connected" ? (row[3]=="SSH" ? "SSH server":"Firewall log"):row[11].isEmpty ? "Unknown":row[11]
+        for (j,title) in [process,row[2],grouped ? service(row):ports,name,n].enumerated() {
             let width=(j<4 ? starts[j+1]:w)-starts[j]-5
-            gpu.text(gpu.fitted(title,width,j==4 ? 11:12),b.x+starts[j],line.cy,j==4 ? 11:12,j==2 ? tone:ink)
+            gpu.text(gpu.fitted(title,width,j==4 ? 11:12),b.x+starts[j],line.cy,j==4 ? 11:12,j==3 ? tone:ink)
         }
     }
     if records.isEmpty {gpu.text("No matching traffic",b.cx,b.cy+13,13,muted,center:true)}
@@ -99,15 +121,28 @@ private func footer(_ b:Box) {
         gpu.text("Erase",erase.cx,erase.cy,13,0xffffff,center:true,face:.medium)
         button(erase){send("erase");rangeIndex=0;setView()}
     } else if let row=records.first(where:{selection($0)==selected}) {
-        let reason=row[10].isEmpty ? row[6]:row[6]+" · "+row[10]
-        gpu.text(gpu.fitted(row[2]+"   ·   "+reason,b.w-110,12),b.x,b.y+12,12,ink,face:.medium)
+        let reason=row[10].isEmpty ? row[6]:row[10]
+        let endpoint=row[3]+(row[5]=="0" ? "":" port "+row[5])
+        gpu.text(gpu.fitted(row[2]+"   ·   "+endpoint+"   ·   "+reason,b.w-110,12),b.x,b.y+12,12,ink,face:.medium)
         let volume="↓ "+capacity(Int(row[8]) ?? 0)+"    ↑ "+capacity(Int(row[9]) ?? 0)
-        let detail=resolution.isEmpty ? row[1]+"    "+(row[6]=="Connected" && row[3]=="TCP" ? volume:"\(row[7]) events"):resolution
+        let purpose:String
+        switch service(row) {
+        case "HTTPS":purpose="Secure web port"
+        case "HTTP":purpose="Web port"
+        case "DHCP":purpose="Network address assignment"
+        case "DNS":purpose="Domain name lookup"
+        case "SSH login":purpose="Remote sign-in attempt"
+        case "SSH":purpose="Remote access port"
+        default:purpose=service(row)
+        }
+        let figures=row[6]=="Connected" && row[3]=="TCP" ? volume:row[7]+(row[7]=="1" ? " event":" events")
+        let detail=resolution.isEmpty ? row[1]+"    "+purpose+"    "+figures:resolution
         gpu.text(gpu.fitted(detail,b.w-110,12),b.x,b.y+32,12,muted)
         smallButton(b.child(b.w-95,7,95,26),"Resolve IP"){resolution="Looking up name…";send("resolve\t"+row[2])}
     } else {
-        gpu.text("Select an address to review details or resolve its name.",b.x,b.y+11,12,muted,limit:b.w)
-        gpu.text("Samples connected sockets and available logs. Short connections may be missed.",b.x,b.y+30,11,muted,limit:b.w)
+        let hint=rangeIndex==0 ? "Process names come from open connections. Select a row for details.":"Process names are available only in Live. Select a row for details."
+        gpu.text(hint,b.x,b.y+11,12,muted,limit:b.w)
+        gpu.text("Services are estimated from ports. Short connections may be missed.",b.x,b.y+30,11,muted,limit:b.w)
     }
     let bottom=b.bottom-15
     let count=total==0 ? "0 rows":"\(offset*numberOfRows+1)–\(min(total,(offset+1)*numberOfRows)) of \(total)"
@@ -124,22 +159,23 @@ func trafficPanel(_ b:Box) {
     let root=b.offset(0,-min(h-b.h,scroll*24))
     numberOfRows=min(50,max(1,(h-352)/30))
     let text=focusField=="traffic" ? query:""
-    let allowed=text.utf8.allSatisfy{(48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0==46 || $0==58}
+    let allowed=text.utf8.allSatisfy{(48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [32,43,45,46,58,95].contains($0)}
     let needle=allowed && text.utf8.count<=64 && (text.count<=5 || !text.allSatisfy{$0.isNumber}) ? text:"invalid"
-    let packet="view\t\(rangeIndex)\t\(category)\t\(needle)\t\(offset)\t\(numberOfRows)"
+    let packet=(layout==0 ? "summary":"ports")+"\t\(rangeIndex)\t\(category)\t\(needle)\t\(offset)\t\(numberOfRows)"
     if sent != packet {send(packet);sent=packet;resolution="";selected=""}
     gpu.clipped(b) {
         gpu.rect(root.child(1,11,9,9),recording ? 0xff9500:0x31be72,5)
-        gpu.text(recording ? "Recording · 30 days":"Live · Memory only",root.x+17,root.y+15,13,ink,face:.semibold)
+        gpu.text(recording ? "Recording · Up to 30 days":"Live · Memory only",root.x+17,root.y+15,13,ink,face:.semibold)
         smallButton(root.child(w-263,1,104,28),"Firewall…"){settingsPage("firewall")}
-        smallButton(root.child(w-151,1,151,28),recording ? "Stop & Clear…":"Save 30-Day History",primary:!recording) {
+        smallButton(root.child(w-151,1,151,28),recording ? "Stop & Clear…":"Save up to 30 Days") {
             if recording {confirming=true} else {send("record");setView()}
         }
         control(root.child(0,40,w,28),["Live","1 hour","24 hours","7 days","30 days"],rangeIndex){i in rangeIndex=i;setView()}
         chart(root.child(0,78,w,124))
-        let field=max(118,min(188,w/3))
-        searchBox(root.child(0,212,field,28),"traffic","IP, port or type")
-        control(root.child(field+8,212,w-field-8,28),["All","Suspect","Blocked","Failed","Routine"],category){i in category=i;setView()}
+        let field=max(118,min(175,w/4)),modes=min(158,w/4)
+        searchBox(root.child(0,212,field,28),"traffic",rangeIndex==0 ? "App, IP, port":"IP, port, type")
+        control(root.child(field+8,212,w-field-modes-16,28),["All","Flagged","Blocked","Failed","Routine"],category){i in category=i;setView()}
+        control(root.child(w-modes,212,modes,28),["Summary","Ports"],layout){layout=$0;setView()}
         table(root.child(0,250,w,33+numberOfRows*30))
         footer(root.child(2,h-68,w-4,68))
     }

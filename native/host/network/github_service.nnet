@@ -128,6 +128,7 @@ def online(home):
 class Controller:
     def __init__(self,home=None):
         self.home=home or Path.home()
+        self.stopped=lambda:False
         self.repos=Repositories(self.home)
         self.close()
     def close(self):
@@ -151,20 +152,49 @@ class Controller:
             info=[access]+(["Archived"] if item["archived"] else [])+(["Fork"] if item["fork"] else [])
             if item["description"]:info.append(item["description"])
             rows.append(dict(key=key,label=item["full_name"],mark=item["visibility"].upper(),detail=" · ".join(info),
-                             admin=item["admin"],editable=item["admin"] and not item["archived"] and not item["fork"]))
+                             admin=item["admin"],renamable=item["admin"] and not item["archived"],
+                             editable=item["admin"] and not item["archived"] and not item["fork"]))
         return dict(page="cloud",rows=rows,more=bool(self.remaining),note=note)
-    def review(self,item,action):
+    def review(self,item,action,leaf=""):
         allowed(item,action)
-        title,warning=ACTIONS[action]
         name=item["full_name"]
+        if action=="rename":
+            target=name.split("/")[0]+"/"+leaf
+            if not re.fullmatch(SLUG,target) or name==target:raise Problem("Enter a different name without the owner.")
+            title,warning="Rename","New name on GitHub: "+target+". Local folders and Git remotes stay unchanged."
+        else:title,warning=ACTIONS[action]
+        owner,repo=name.split("/")
+        if owner.lower()==repo.lower() and item["visibility"]=="public" and action in ("private","delete","rename"):
+            warning="This name matches the owner. Changing it can remove the profile README. "+warning
         def apply():
-            note=self.repos.apply(item,action,name)
+            note=self.repos.rename(item,leaf) if action=="rename" else self.repos.apply(item,action,name)
             if action=="download":return dict(note=note)
             self.items={};self.remaining=[]
             try:return self.catalog(note)
             except (Problem,ValueError,KeyError,TypeError):
                 return dict(page="cloud",rows=[],note=note+". Sync again to reload the list.")
-        return self.confirm(title+"?",name+"\n"+warning,title,apply,"" if action=="download" else name)
+        return self.confirm(title+"?",name+"\n"+warning,title,apply,"" if action in ("download","rename") else name)
+
+    def advice(self,value):
+        data=json.loads(value)
+        keys,question=data["keys"],data["question"]
+        if (not isinstance(keys,list) or not 1<=len(keys)<=12 or len(set(keys))!=len(keys)
+            or not isinstance(question,str) or not 1<=len(question.strip())<=215 or not question.isprintable()):
+            raise Problem("Select up to 12 repositories and enter a short question.")
+        if re.search(r"(?i)\b(?:github_pat_|gh[pours]_|sk-)[a-z\d_-]{10}",question):
+            raise Problem("Keep credentials out of questions. Use GitHub CLI sign-in.")
+        if not all(key in self.items for key in keys):raise Problem("Sync and select the repositories again.")
+        names=[self.items[key]["full_name"] for key in keys]
+        if len(", ".join(names))>350:raise Problem("Select fewer repositories to review their names.")
+        def answer():
+            from host.ai.assistant_service import ask_online, Refused
+            try:
+                text=ask_online("codex","You are the read-only adviser in GitHub Manager. Answer briefly using only the selected names and question. "
+                    "Explain the next steps using the My repositories, Rename, Clone and Delete controls. You cannot perform actions or inspect files. "
+                    "Never request credentials. Return plain text.", json.dumps(dict(repositories=names,question=question)),self.stopped)
+            except Refused as e:raise Problem(str(e))
+            return dict(text=text[:12000],note="Codex replied. No repository changes were made.")
+        return self.confirm("Ask Codex?", "Send the question you just entered and these repository names to Codex? No files or credentials are included.\n"+", ".join(names),"Send",answer)
     def view(self,page,rows,note=""):
         self.page=page
         self.items={};self.remaining=[]
@@ -231,6 +261,7 @@ class Controller:
     def dispatch(self,action,value):
         pending,self.pending=self.pending,None
         if action=="close":self.close();return dict(page="closed")
+        if action=="account":return dict(note=self.repos.connection())
         if action=="approve":
             ticket,_,typed=value.partition(":")
             if not pending or pending[0]!=ticket or pending[3]!=typed or time.monotonic()>pending[1]:raise Problem("Confirmation expired. Review again.")
@@ -242,6 +273,11 @@ class Controller:
             return self.browse(root if root.is_dir() else self.home)
         if action=="refresh" and self.page=="browse":return self.browse(self.folder)
         if action=="open":return self.request(directory(self.home,value))
+        if self.page=="cloud" and action=="advice":return self.advice(value)
+        if self.page=="cloud" and action=="rename":
+            key,_,leaf=value.partition("/")
+            if key in self.items:return self.review(self.items[key],action,leaf)
+            raise Problem("Sync and choose the repository again.")
         item=self.items.get(value)
         if action=="pick" and self.page=="browse" and item:
             return self.request(item) if (item/".git").exists() else self.browse(item)
@@ -265,7 +301,7 @@ class Controller:
                 output(["/usr/bin/git","-c","credential.helper=!/usr/bin/gh auth git-credential","-c","core.hooksPath=/dev/null",
                         "clone","--template=","--","https://github.com/"+slug+".git",str(dest)],env=online(self.home),timeout=90)
                 return self.request(dest)
-            return self.confirm("Clone "+slug+"?","Create a new folder in Projects. Existing folders will be left alone.","Clone",clone)
+            return self.confirm("Clone "+slug+"?","Create ~/Projects/"+slug.split("/")[1]+". Existing folders will be left alone.","Clone",clone)
         p=self.project
         if not p:raise Problem("Open a project first.")
         p.check()
@@ -320,6 +356,7 @@ class Controller:
         raise Problem("Refresh the view and try again.")
 
     def handle(self,packet,stopped):
+        self.stopped=stopped
         q=json.loads(packet)
         try:
             if set(q)!={"id","action","value"} or not isinstance(q["value"],str) or stopped():raise ValueError

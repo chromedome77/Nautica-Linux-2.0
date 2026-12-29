@@ -83,6 +83,9 @@ def main():
     pilot,front=pilot_service.Controller(),front_service.Controller()
     from contextlib import ExitStack
     with ExitStack() as services:
+        if options.command=="window":
+            from host.core import diagnostics
+            services.enter_context(diagnostics.monitor())
         services.enter_context(accessibility.channel(command))
         services.enter_context(filepanel_service.session(other))
         services.enter_context(terminal_service.channel(command,other))

@@ -98,9 +98,10 @@ class Safeguards(unittest.TestCase):
             return status,(pathlib.Path(folder)/"runs").read_text().split(),[c.args[0] for c in report.call_args_list]
 
     def test_the_session_goes_on_after_a_crash(self):
-        crash="[ $(wc -l < runs) -gt 1 ] || kill -SEGV $$\n"
+        # A fatal signal exercises the restart path without logging a synthetic core dump.
+        crash="[ $(wc -l < runs) -gt 1 ] || kill -KILL $$\n"
         self.assertEqual(self.run_program(crash+"exit 0\n",0),(0,[".","1."],[b"S",b"C",b"S"]))
-        self.assertEqual(self.run_program("kill -SEGV $$\n",0),(1,[".","1.","1.","1."],[b"S",b"C"]*4))
+        self.assertEqual(self.run_program("kill -KILL $$\n",0),(1,[".","1.","1.","1."],[b"S",b"C"]*4))
         self.assertEqual(self.run_program("exit 1\n",10),(1,["."],[b"S",b"C"]))
         self.assertEqual(self.run_program("exit 0\n",10),(0,["."],[b"S"]))
 

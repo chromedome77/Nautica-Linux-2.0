@@ -94,12 +94,27 @@ class Log:
         except (OSError, ValueError, KeyError, plistlib.InvalidFileException):
             return []
 
+    @staticmethod
+    def retained(rows):
+        # Repair decisions are also used for rollback and cooldown.
+        kept = []
+        ordinary = 0
+        for row in reversed(sorted(rows, key=lambda r: r["time"])):
+            if row["state"] == "update":
+                ordinary += 1
+                if ordinary > 8:
+                    continue
+            kept.append(row)
+            if len(kept) == 60:
+                break
+        return kept[::-1]
+
     def write(self, rows):
         temp = self.folder/".Patches.new"
         temp.unlink(missing_ok=True)
         fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "wb") as file:
-            plistlib.dump({"schema": 1, "patches": rows[-60:]}, file)
+            plistlib.dump({"schema": 1, "patches": self.retained(rows)}, file)
         os.replace(temp, self.folder/"Patches.plist")
 
     def add(self, **row):
@@ -392,20 +407,27 @@ def undo(home, log, row, why):
 def updates(log, path=Path("/var/lib/pacific-updates/log")):
     """Ordinary versions that the updater installed stand in the same log."""
     try:
-        lines = path.read_text(errors="replace").splitlines()[-40:]
+        with path.open("rb") as source:
+            source.seek(max(0, os.fstat(source.fileno()).st_size - 65536))
+            lines = source.read(65536).decode(errors="replace").splitlines()
     except OSError:
-        return
+        lines = []
     rows = log.read()
     known = {r["version"] for r in rows}
     new = []
     for line in lines:
-        found = re.fullmatch(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) .* installed (\d[\d.]*-\d+)", line)
+        found = re.fullmatch(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) .* (?<!not )installed (\d+(?:\.\d+)*-\d+(?:\.\d+)?)", line)
         if found and found[2] not in known:
+            try:
+                at = int(time.mktime(time.strptime(found[1], "%Y-%m-%d %H:%M:%S")))
+            except (ValueError, OverflowError):
+                continue
             known.add(found[2])
-            new.append({"time": int(time.mktime(time.strptime(found[1], "%Y-%m-%d %H:%M:%S"))), "state": "update", "severity": "small", "title": "Pacific-Native "+found[2],
+            new.append({"time": at, "state": "update", "severity": "small", "title": "Pacific-Native "+found[2],
                         "detail": "A new version.", "version": found[2], "before": "", "fault": ""})
-    if new:
-        log.write(sorted([*rows, *new], key=lambda r: r["time"]))
+    retained = log.retained([*rows, *new])
+    if rows != retained:
+        log.write(retained)
 
 
 def worse(row, found):

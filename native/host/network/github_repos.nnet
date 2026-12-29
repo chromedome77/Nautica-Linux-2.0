@@ -31,7 +31,9 @@ def validate(row):
 def allowed(row,action):
     validate(row)
     if action=="download":return
-    if action not in ACTIONS or not row["admin"]:raise Problem("Repository admin access required.")
+    if not row["admin"]:raise Problem("Repository admin access required.")
+    if action=="rename" and not row["archived"]:return
+    if action not in ACTIONS:raise Problem("This repository cannot be changed here.")
     if action!="delete" and (row["archived"] or row["fork"] or row["visibility"]==action):
         raise Problem("Visibility cannot be changed here. Check GitHub settings.")
 
@@ -46,6 +48,17 @@ class Repositories:
         except (OSError,subprocess.SubprocessError):
             raise Problem("Check your connection and gh auth login for github.com, then sync again.")
 
+    def connection(self):
+        fields='.hosts["github.com"][0] | {state, offline:((.error // "") | test("dial tcp|lookup |timeout|connection|network|resolve host";"i"))}'
+        try:
+            status=json.loads(output(["/usr/bin/gh","auth","status","--active","--no-refresh","--hostname","github.com",
+                                      "--json","hosts","--jq",fields],env=self.env,timeout=15,limit=4096))
+        except (OSError,ValueError,subprocess.SubprocessError):
+            raise Problem("GitHub CLI did not respond. Check your connection and try again.")
+        if status.get("offline"):raise Problem("GitHub is unreachable. Check the network before changing your sign-in.")
+        if status.get("state")!="success":raise Problem("Sign in with gh auth login on the host, then check again.")
+        return "GitHub CLI is signed in. Each repository has its own permissions."
+
     def catalog(self):
         data=self.api(CATALOG,"--paginate","--jq",".[] | "+FIELDS+" | @json")
         rows={}
@@ -55,14 +68,32 @@ class Repositories:
             rows[row["id"]]=row
         return sorted(rows.values(),key=lambda r:r["full_name"].lower())
 
-    def apply(self,row,action,typed):
-        allowed(row,action)
-        name=row["full_name"]
-        if action!="download" and typed!=name:raise Problem("Type the complete owner/name exactly.")
-        route="repos/"+name
+    def current(self,row):
+        route="repos/"+row["full_name"]
         now=validate(json.loads(self.api(route,"--jq",FIELDS)))
         if any(now[k]!=row[k] for k in ("id","full_name","visibility","admin","fork","archived")):
             raise Problem("Repository or access changed. Sync again before continuing.")
+        return route
+
+    def rename(self,row,leaf):
+        allowed(row,"rename")
+        name=row["full_name"]
+        target=name.split("/")[0]+"/"+leaf
+        if not re.fullmatch(SLUG,target) or target==name:raise Problem("Enter a different repository name without the owner.")
+        route=self.current(row)
+        try:
+            changed=json.loads(self.api(route,"--method","PATCH","-f","name="+leaf,"--jq","{id,full_name}"))
+            if changed.get("id")==row["id"] and changed.get("full_name")==target:
+                return "Renamed "+name+" to "+target+". Local folders are unchanged."
+        except (Problem,ValueError):pass
+        raise Problem("Rename unconfirmed. Sync and check the name and your admin permissions.")
+
+    def apply(self,row,action,typed):
+        if action not in ACTIONS:raise Problem("Unsupported action.")
+        allowed(row,action)
+        name=row["full_name"]
+        if action!="download" and typed!=name:raise Problem("Type the complete owner/name exactly.")
+        route=self.current(row)
         if action=="download":return self.download(route,name)
         try:
             if action=="delete":

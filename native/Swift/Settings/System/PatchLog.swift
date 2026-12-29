@@ -27,7 +27,7 @@ private struct PatchLog:Decodable {
             [r.title,r.detail,r.version,r.before].allSatisfy{$0.utf8.count<=1600 && $0.unicodeScalars.allSatisfy{$0.value>=32}}}
     }
 }
-private var patchLog=[PatchLog.Row](),openPatch = -1,allPatches=false
+private var patchLog=[PatchLog.Row](),openPatch = -1
 private let sessionStart=Glibc.time(nil)
 
 func receivePatchLog(){
@@ -68,12 +68,12 @@ func patchLogSections()->[PrefSection] {
             gpu.text(title,r.x+52,r.cy-8,13,ink,true)
             gpu.text(version,r.x+52,r.cy+9,11,muted)
         },prefSwitch("Automatic updates",!on("noSelfRepair"),default:true){toggle("noSelfRepair")}])]
-    let shown=patchLog.enumerated().reversed().filter{allPatches || $0.element.used}.prefix(allPatches ? 60:8)
+    let shown=patchLog.enumerated().reversed().filter{$0.element.used}.prefix(8)
     var rows=[PrefRow]()
     for (i,p) in shown {
         rows.append{r in
             if button(r,{openPatch=openPatch==i ? -1:i;dirty()}) {gpu.rect(r.inset(2),ink,6,0.045)}
-            let state=p.state=="refused" ? "Not installed":p.state=="none" ? "No repair needed":p.state=="removed" ? "Taken back":p.critical ? "Critical":""
+            let state=p.critical ? "Critical":""
             let w=gpu.measure(state,12)
             gpu.text(gpu.fitted(p.title,r.w-w-62,13),r.x+13,r.cy-8,13,ink)
             gpu.text(p.day,r.x+13,r.cy+9,11,muted)
@@ -93,9 +93,6 @@ func patchLogSections()->[PrefSection] {
         }
     }
     if rows.isEmpty {rows=[readout("No updates yet","")]}
-    if allPatches || patchLog.contains(where:{!$0.used}) || patchLog.count>8 {
-        rows.append(prefAction(allPatches ? "Everything that was tried":"Repairs that weren't used are hidden",allPatches ? "Show Less":"Show All"){allPatches.toggle();openPatch = -1;dirty()})
-    }
     groups+=accessSections()
     groups.append(("Installed Updates",rows))
     return groups

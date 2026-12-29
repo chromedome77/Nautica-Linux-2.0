@@ -124,6 +124,23 @@ class Heal(unittest.TestCase):
         (folder/"org.pacific.finder.plist").write_bytes(plistlib.dumps({"noSelfRepair": True}))
         self.assertTrue(heal.wanted(self.home))
 
+    def test_keep_eight_recent_updates_and_repair_evidence(self):
+        path = self.home/"log"
+        path.write_text("".join(f"2026-12-25 10:00:{i:02} 'p.zst' installed 0.5.0-{i}.2\n" for i in reversed(range(12)))+
+                        "2026-12-25 11:00:00 'p.zst' not installed 0.5.0-99\n2026-13-25 11:00:00 'p.zst' installed 0.5.0-100\n")
+        log = heal.Log(self.home)
+        repair = row(time=1)
+        log.write([repair])
+        heal.updates(log, path)
+        self.assertEqual(log.read()[0], repair)
+        self.assertEqual([r["version"] for r in log.read()[1:]], [f"0.5.0-{i}.2" for i in range(4,12)])
+        with patch.object(log, "write") as write:
+            heal.updates(log, path)
+            write.assert_not_called()
+        with patch.object(log, "read", return_value=[row(time=i,state="update") for i in range(20)]):
+            heal.updates(log, self.home/"missing")
+        self.assertEqual([r["time"] for r in log.read()], list(range(12,20)))
+
     def test_ordinary_versions_stand_in_the_log(self):
         path = self.home/"log"
         path.write_text("2026-12-25 09:46:46 'p.zst' installed 0.4.0-15\n2026-12-25 09:47:00 'p.zst' not installed: no\n")

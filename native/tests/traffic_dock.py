@@ -32,8 +32,12 @@ def exercise(d):
     click(490,420);shot("details")
     click(953,692);resolved=shot("resolved")
     assert initial.crop((430,678,978,714)).tobytes()!=resolved.crop((430,678,978,714)).tobytes()
-    click(729,352);shot("suspect")
-    click(648,352);click(515,352);d("type",text="443");shot("filter");key("Escape")
+    click(648,352);shot("flagged")
+    click(595,352);click(515,352);d("type",text="Browser");grouped=shot("process")
+    click(952,352);ports=shot("ports")
+    assert grouped.crop((420,440,980,480)).tobytes()!=ports.crop((420,440,980,480)).tobytes()
+    click(883,352);key("Escape")
+    click(515,352);d("type",text="443");shot("filter");key("Escape")
     click(911,138);shot("recording")
     assert db.exists() and db.stat().st_mode&0o777==0o600
     click(940,180);click(939,222);shot("month")
@@ -52,7 +56,7 @@ def exercise(d):
     click(569,181);shot("faces");state("app","iconpreview")
     print("Traffic inspection, recording, history, erasure, Dock Theme, override and Finder handoff passed.")
 
-with NativeSandbox(Path(sys.argv[2]),width=1120,height=800,dark=True,settings={"loginApps":"settings","titleBarTheme":"GrayAcrylic","icon.finder":"folder-metal-graphite","reduceMotion":1}) as desk:
+with NativeSandbox(Path(sys.argv[2]),width=1120,height=800,dark=True,settings={"titleBarTheme":"GrayAcrylic","icon.finder":"folder-metal-graphite","reduceMotion":1}) as desk:
     try:exercise(desk)
     finally:
         logs=desk.logs()

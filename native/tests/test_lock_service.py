@@ -15,12 +15,13 @@ from host.desktop import lock_service as l
 from host.core import settings_channel
 
 # Stands in for gtklock: says that the lock is up (-L), then does what the file “plan” asks for next.
+# KILL, unlike SEGV, does not record a fake locker crash in the system journal.
 SCREEN = """#!/bin/bash
 echo "$*" >> "$XDG_RUNTIME_DIR/calls"
 plan=$(head -n 1 "$XDG_RUNTIME_DIR/plan"); sed -i 1d "$XDG_RUNTIME_DIR/plan"
 [[ $plan == never ]] && exit 1
 while [[ $1 != -L ]]; do shift; done; sh -c "$2"
-[[ $plan == crash ]] && kill -SEGV $$
+[[ $plan == crash ]] && kill -KILL $$
 while [[ ! -e $XDG_RUNTIME_DIR/password ]]; do sleep .01; done
 """
 

@@ -3,6 +3,7 @@ from pathlib import Path
 import fcntl,os,re,sqlite3,time
 from host.network.traffic_sources import Sources,Samples,lookup
 from host.core.settings_channel import framed
+from host.core.diagnostics import TRAFFIC_LIMIT
 
 DAY=86400
 RANGES=(300,3600,DAY,7*DAY,30*DAY)
@@ -38,6 +39,21 @@ class History:
         else:self.db=sqlite3.connect(":memory:")
         self.db.execute("pragma secure_delete=on")
         self.db.executescript(SCHEMA)
+        if self.lock is not None:
+            self.pages=TRAFFIC_LIMIT//self.db.execute("pragma page_size").fetchone()[0]
+            if self.db.execute("pragma page_count").fetchone()[0]>self.pages:
+                self.trim()
+                self.db.execute("vacuum")
+            self.db.execute(f"pragma max_page_count={self.pages}")
+
+    def trim(self):
+        with self.db as db:
+            while db.execute("pragma page_count").fetchone()[0]-db.execute("pragma freelist_count").fetchone()[0] > self.pages*4//5:
+                cutoff=db.execute("SELECT minute FROM events ORDER BY minute LIMIT 1 OFFSET 8191").fetchone()
+                if not cutoff:
+                    db.execute("DELETE FROM events")
+                    break
+                db.execute("DELETE FROM events WHERE minute<=?",cutoff)
     def close(self):
         self.db.close()
         if self.lock is not None:os.close(self.lock)
@@ -46,6 +62,7 @@ class History:
         # Retain no partial minute older than the horizon. Include idle sockets without counting them twice.
         cutoff=now-(30*DAY if self.lock is not None else 600)
         recent=now-600
+        if self.lock is not None:self.trim()
         with self.db as db:
             db.execute("DELETE FROM events WHERE minute<? OR minute>?",(cutoff,now))
             db.executemany("""INSERT INTO events(minute,ip,proto,local,remote,kind,n,rx,tx) VALUES (?,?,?,?,?,?,?,?,?)
@@ -57,8 +74,16 @@ class History:
                 db.execute(f"""UPDATE events SET reason=? WHERE minute>=? AND reason='' AND kind in ('Failed','Blocked','Rejected')
                     AND ip IN (SELECT ip FROM events WHERE minute>=? AND {rule})""",(reason,recent,recent))
 
-    def report(self,now,period,category,needle,page,size):
+    def report(self,now,period,category,needle,page,size,mode="view",owners=None):
         length=RANGES[period]
+        # A process name comes from the latest socket sample only. Never save it with history.
+        owner="''"
+        if mode!="view" and period==0 and owners:
+            def process(ip,proto,local,remote):
+                names=owners.get((ip,proto,local,remote))
+                return ("Multiple" if len(names)>1 else next(iter(names))) if names else ""
+            self.db.create_function("process",4,process)
+            owner="iif(kind='Connected',process(ip,proto,local,remote),'')"
         start=now-length
         clause="minute>=? AND "+FILTERS[category]
         args=[start]
@@ -67,17 +92,22 @@ class History:
                 clause+=" AND (local=? OR remote=?)"
                 args.extend([int(needle)]*2)
             else:
-                clause+=" AND (instr(ip,?) OR instr(lower(proto),?))"
-                args.extend([needle.lower()]*2)
+                clause+=f" AND (instr(ip,?) OR instr(lower(proto),?) OR instr(lower({owner}),?))"
+                args.extend([needle.lower()]*3)
         bins=5 if period==0 else BINS
         chart=[[0,0,0] for _ in range(bins)]
         for i,total,flagged,volume in self.db.execute(f"""SELECT min({bins-1},(minute-?)*{bins}/?),sum(n),sum(iif(reason='',0,n)),sum(rx+tx)
                 FROM events WHERE {clause} GROUP BY 1""",(start,length,*args)):
             chart[i]=[total,flagged,volume]
-        sql=f"""SELECT max(minute) as last,ip,proto,local,remote,kind,sum(n),sum(rx),sum(tx),max(reason),count(*) over()
-                FROM events WHERE {clause} GROUP BY ip,proto,local,remote,kind ORDER BY last DESC,max(reason) DESC,7 DESC,ip,proto,local,remote,kind LIMIT ? OFFSET ?"""
+        grouped=mode=="summary"
+        local="iif(kind='Connected',0,local)" if grouped else "local"
+        remote="iif(kind='Failed' AND proto='SSH',0,remote)" if grouped else "remote"
+        extra="" if mode=="view" else f",{owner}"
+        sql=f"""SELECT max(minute) as last,ip,proto,{local},{remote},kind,sum(n),sum(rx),sum(tx),max(reason){extra},count(*) over()
+                FROM events WHERE {clause} GROUP BY 2,3,4,5,6{',11' if extra else ''}
+                ORDER BY max(reason) DESC,last DESC,7 DESC,2,3,4,5,6{',11' if extra else ''} LIMIT ? OFFSET ?"""
         rows=list(self.db.execute(sql,(*args,size,page*size)))
-        if not rows and page:return self.report(now,period,category,needle,0,size)
+        if not rows and page:return self.report(now,period,category,needle,0,size,mode,owners)
         return chart,rows,page
 
 class Controller:
@@ -117,13 +147,13 @@ class Controller:
             self.history=History(self.folder if path.exists() else None)
         now=int(time.time())
         clock=time.monotonic()
-        if op=="view":
+        if op in ("view","summary","ports"):
             interval,group,needle,page,size=args
             interval,group,page,size=map(int,(interval,group,page,size))
             if not (0<=interval<len(RANGES) and 0<=group<len(FILTERS) and 0<=page<=1000000 and 1<=size<=50
-                and re.fullmatch(r"[A-Za-z0-9:.]{0,64}",needle) and (not needle.isdecimal() or len(needle)<=5)):raise ValueError
+                and re.fullmatch(r"[A-Za-z0-9:. _+-]{0,64}",needle) and (not needle.isdecimal() or len(needle)<=5)):raise ValueError
             if (interval,group,needle)!=self.query[:3]:page=0
-            self.query=(interval,group,needle,page,size)
+            self.query=(interval,group,needle,page,size,op)
             self.name=""
             if not self.visible:self.next=0
             self.visible=True
@@ -155,7 +185,7 @@ class Controller:
         # A long historical aggregate can span millions of socket-minutes. Keep the live capture cadence independent.
         if op=="timeout" and self.query[0]>=3 and clock-self.reported<30:return None
         self.reported=clock
-        chart,rows,page=self.history.report(now,*self.query)
+        chart,rows,page=self.history.report(now,*self.query,owners=getattr(self.source,"owners",None))
         self.peers={r[1] for r in rows}
         lines=[("state",int(self.history.lock is not None),self.status,rows[0][-1] if rows else 0,page,self.name,time.strftime("%H:%M:%S")),
                ("chart",*(",".join(map(str,b)) for b in chart))]

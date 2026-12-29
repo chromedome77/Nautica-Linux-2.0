@@ -12,6 +12,15 @@ def event(kind="Connected",at=NOW,port=443):
     return Observation(at,PEER,"TCP",port,53100,kind,1,12,9)
 
 class Capture(unittest.TestCase):
+    def test_visible_owners_only(self):
+        source=Sources()
+        line="tcp ESTAB 0 0 192.0.2.2:5000 "+PEER+':443 users:(("Browser",pid=11,fd=9)) ino:12 sk:a\n'
+        with patch("host.core.safety.output",side_effect=[line.encode(),line.replace("Browser","bad\tname").encode()]):
+            source.sockets(NOW)
+            self.assertEqual(source.owners,{(PEER,"TCP",5000,443):{"Browser"}})
+            source.sockets(NOW+1)
+            self.assertFalse(source.owners)
+
     def test_socket_deltas(self):
         sample="tcp ESTAB 0 0 192.0.2.2:5000 "+PEER+":443 ino:12 sk:a bytes_sent:7 bytes_received:90\n"
         v6="udp ESTAB 0 0 [::]:5001 [2001:db8::2]:53 sk:b\n"
@@ -51,6 +60,30 @@ class Retention(unittest.TestCase):
         root=tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
         self.folder=Path(root.name)/"traffic"
+
+    def test_group_before_paging_keep_processes_separate(self):
+        h=History(self.folder)
+        self.addCleanup(h.close)
+        h.record(NOW,[event(port=i) for i in range(8)]+[event(port=20),event(port=21)])
+        owners={(PEER,"TCP",i,53100):{"Browser" if i<8 else "Mail"} for i in range(8+13)}
+        chart,rows,_=h.report(NOW,0,0,"",0,1,"summary",owners)
+        self.assertEqual(rows[0][6:],(8,96,72,"","Browser",3))
+        self.assertEqual(sum(b[0] for b in chart),10)
+        self.assertEqual(len(h.report(NOW,0,0,"browser",0,10,"ports",owners)[1]),8)
+        self.assertEqual(h.report(NOW,4,0,"",0,10,"summary",owners)[1][0][6:],(10,120,90,"","",1))
+        self.assertNotIn(b"Browser",(self.folder/"history.sqlite").read_bytes())
+
+    def test_history_size_prunes_oldest_first(self):
+        with patch("host.network.traffic_service.TRAFFIC_LIMIT",2<<20):
+            h=History(self.folder)
+            self.addCleanup(h.close)
+            for i in range(40):
+                at=NOW+i*60
+                h.record(at,[event(at=at,port=p) for p in range(650)])
+            self.assertLessEqual((self.folder/"history.sqlite").stat().st_size,2<<20)
+            first,last=h.db.execute("select min(minute),max(minute) from events").fetchone()
+            self.assertGreater(first,NOW)
+            self.assertEqual(last,at)
 
     def test_history(self):
         h=History(self.folder)

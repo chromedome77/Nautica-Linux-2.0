@@ -19,13 +19,16 @@ def port(value):
     if not 0<=n<=65535:raise ValueError
     return n
 
-def socket_rows(text):
+def socket_rows(text, owners=None):
     for line in text.splitlines():
         try:
             proto,state,_,_,local,peer,info=(line+" -").split(None,6)
             if state!="ESTAB" or proto not in ("tcp","udp"):continue
             host,r=peer.rsplit(":",1)
             key=(address(host),proto.upper(),port(local.rsplit(":",1)[1]),port(r))
+            if owners is not None:
+                names=set(re.findall(r'\("([A-Za-z0-9._+ -]{1,32})",pid=\d+,fd=\d+\)',info))
+                if names:owners.setdefault(key,set()).update(names)
             fields=dict(re.findall(r"\b(sk|ino|bytes_received|bytes_sent):([0-9a-f]+)",info))
             ident=(fields.get("sk") or fields.get("ino"),local,*key)
             yield ident,(key,int(fields.get("bytes_received",0)),int(fields.get("bytes_sent",0)))
@@ -63,14 +66,16 @@ def lookup(ip):
 
 class Sources:
     def __init__(self):
+        self.owners={}
         self.previous=None
         self.last=None
         self.seen=set()
         self.readable=None
         self.checked=0
     def sockets(self,now):
-        raw=safety.output(["/usr/bin/ss","-HntuiOe"],timeout=2,limit=8<<20)
-        current=dict(socket_rows(raw.decode(errors="replace")))
+        self.owners={}
+        raw=safety.output(["/usr/bin/ss","-HntuiOep"],timeout=2,limit=8<<20)
+        current=dict(socket_rows(raw.decode(errors="replace"),self.owners))
         rows=[]
         for ident,(key,rx,tx) in current.items():
             old=(self.previous or {}).get(ident)
@@ -115,8 +120,10 @@ class Sources:
 
 class Samples:
     """Private desktop fixtures use documentation ranges exclusively."""
+    owners={("192.0.2.3","TCP",p,443):{"Browser"} for p in (51000,51001)}
     def sample(self,now):
         return ([Observation(now,"192.0.2.3","TCP",51000,443,"Connected",1,12000,3100),
+                 Observation(now,"192.0.2.3","TCP",51001,443,"Connected",1,7200,600),
                  Observation(now,"2001:db8::42","UDP",44010,53,"Connected"),
                  Observation(now,"203.0.113.18","TCP",443,50900,"Allowed"),
                  Observation(now,"203.0.113.6","TCP",22,48000,"Blocked")]+

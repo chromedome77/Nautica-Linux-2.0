@@ -230,7 +230,7 @@ func receiveApplications() {
             if answer==0 {openException(app("blender"))}
         }
     case "localLauncher":complain("This shortcut links to a program in your home folder. Review its source before choosing Account access in Applications.")
-    case "isolation":complain("The app couldn’t open. Review access in Settings → General → Applications. No automatic increase in access.")
+    case "isolation":postNotice("App couldn’t open","Review access in Applications.","settings:apps",historyOnly:true)
     case "denied":complain("This app couldn’t be opened. It may have been removed.")
     case "linked":
         if let row=data.first,row.count==2 {
