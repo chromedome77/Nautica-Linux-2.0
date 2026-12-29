@@ -133,7 +133,7 @@ def live():
     return root
 
 def menu(root):
-    extra=[] if root==Path("/boot") else ["--boot-path="+str(root)]
+    extra=[] if root==Path("/boot") else ["--variables=no","--boot-path="+str(root)]
     rows=json.loads(sp.check_output(["/usr/bin/bootctl","--esp-path="+str(root),*extra,
                                      "--json=short","--no-pager","list"]))
     rows=[r for r in rows if r["type"]!="reported"]

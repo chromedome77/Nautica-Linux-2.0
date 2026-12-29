@@ -12,6 +12,7 @@ from PIL import Image
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from startup.preview import checked,command
 from check import Guest,require
+from startup.grub_check import check_header
 
 def run(folder,preview,proof,mode,choices):
     runtime=preview.resolve()/"runtime"
@@ -68,7 +69,7 @@ def run(folder,preview,proof,mode,choices):
                 else:
                     g.shot("missing")
                     raise RuntimeError("Theme did not load")
-                g.shot("menu")
+                check_header(g.shot("menu"))
                 if test=="failure":
                     time.sleep(3)
                     g.shot("error")
