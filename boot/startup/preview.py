@@ -41,14 +41,9 @@ def command(runtime,disk,work,headless=False,video="VGA"):
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime",type=Path,default=RUNTIME)
-    parser.add_argument("--code",action="store_true",help="Show the local sign-in code on this terminal")
     args=parser.parse_args()
     folder=Path(__file__).resolve().parent
     disk=checked(folder)
-    if args.code:
-        if not sys.stdout.isatty():raise SystemExit("Use a private terminal to view the recovery code.")
-        print((folder/"recovery-code").read_text().strip())
-        sys.exit()
     rt=args.runtime.resolve()
     with tempfile.TemporaryDirectory() as tmp:
         work=Path(tmp)

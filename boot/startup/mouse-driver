@@ -1,0 +1,14 @@
+#!/bin/bash
+# In a fresh edk2-stable202611 source export including submodules. Only the mouse driver is shipped.
+set -eo pipefail
+umask 077
+cd "${1:?new EDK II tree}"
+test ! -d Build
+sed -i '/UsbKbDxe/{p;s/UsbKbDxe/UsbMouseDxe/g;}' OvmfPkg/Include/Dsc/UsbComponents.dsc.inc
+unset WORKSPACE EDK_TOOLS_PATH CONF_PATH
+mkdir -p Conf
+make -C BaseTools -j8
+set --
+source edksetup.sh
+build -a X64 -t GCC -b RELEASE -p OvmfPkg/OvmfPkgX64.dsc -m MdeModulePkg/Bus/Usb/UsbMouseDxe/UsbMouseDxe.inf -n 8 -D FD_SIZE_4MB -D SECURE_BOOT_ENABLE=TRUE -D SMM_REQUIRE=TRUE -D TPM2_ENABLE=TRUE -D TPM1_ENABLE=FALSE -D NETWORK_ISCSI_ENABLE=FALSE
+cp Build/OvmfX64/RELEASE_GCC/X64/UsbMouseDxe.efi .

@@ -1,5 +1,6 @@
 // Fixed-size canvas and fixed operations only. Device descriptors stay in init.
 #include <linux/fs.h>
+#include <deque>
 #include "desk_wire.hpp"
 
 #ifndef NAUTICA_HARDWARE
@@ -43,7 +44,32 @@ struct Desks {
     struct Seat {
         int fd=-1,peer=-1,memory=-1;
         void *frame=MAP_FAILED;
-        bool wanted=false;
+        // Allow one outstanding motion. Preserve press/release order even during a long repaint.
+        bool wanted=false,inFlight=false;
+        deque<Message> queue;
+        bool edge=false;
+        int lastButtons=0;
+        void pump(){
+            if(!inFlight && !queue.empty()){
+                send(queue.front());queue.pop_front();inFlight=true;
+            }
+        }
+        void pointer(Message m){
+            if(m.op==Op::reset)queue.clear();
+            if(!edge && !queue.empty() && m.op==Op::move && queue.back().op==Op::move &&
+               queue.back().buttons==m.buttons){
+                auto &last=queue.back();
+                last.x=clamp(last.x+m.x,-32768,32768);
+                last.y=clamp(last.y+m.y,-32768,32768);
+                last.wheel=clamp(last.wheel+m.wheel,-128,128);
+            }else{
+                if(queue.size()>=64){queue.clear();m={Op::reset};}
+                edge=m.op==Op::reset || lastButtons!=m.buttons;
+                lastButtons=m.buttons;
+                queue.push_back(m);
+            }
+            pump();
+        }
         void clear() {
             if(frame!=MAP_FAILED)munmap(frame,deskBytes);
             for(int n:{fd,peer,memory})if(n>=0)close(n);
@@ -80,7 +106,7 @@ struct Desks {
         int fd=tty(owner);
         display.release();
         if(fd>=0){ioctl(fd,KDSETMODE,KD_TEXT);close(fd);}
-        seat[owner].send({Op::reset});
+        seat[owner].pointer({Op::reset});
         owner=0;
     }
     void paint(int vt) {
@@ -114,6 +140,7 @@ struct Desks {
         auto &s=seat[vt];
         Message m{};
         if(recv(s.fd,&m,sizeof m,MSG_DONTWAIT|MSG_TRUNC)!=sizeof m) {detach(vt);return;}
+        if(m.op==Op::consumed){s.inFlight=false;s.pump();return;}
         if(m.op==Op::close) {
             if(owner==vt)hide();
             s.wanted=false;s.send({Op::done});

@@ -1,3 +1,18 @@
+static int startup_text(){
+    Raw raw;
+    printf("\033[2J\033[H  Nautica hardware tools   /   text mode\r\n  Enter   Open Recovery Desk       B   Restart       P   Power off\r\n");
+    fflush(stdout);
+    for(;;){
+        int k=stroke();
+        if(k<0)return 1;
+        if(k==13 || k==10)return openDeskCode;
+        if(k=='p' || k=='b'){
+            printf("  Press %c again to confirm or any other key to cancel.\r\n",k);
+            fflush(stdout);
+            if(stroke()==k)return k=='p'?shutdownCode:restartCode;
+        }
+    }
+}
 struct Startup:Drawing {
     Channel &link;
     Inventory info;
@@ -6,7 +21,8 @@ struct Startup:Drawing {
     struct Hit {Rect r;int action;};
     vector<Hit> hits;
     int tab=0,offset=0,mx=1000,my=535;
-    bool clicked=false,confirm=false,mouse=false;
+    bool clicked=false,mouse=false;
+    int confirm=0;
     string ram,kit;
     static constexpr int chunk=8;
     const array<string,4> titles={"Overview","Storage","PCI devices","Diagnostics"};
@@ -33,7 +49,7 @@ struct Startup:Drawing {
         text(122,60,"NAUTICA",33,true,fg);
         line(302,30,302,68,0x465060,1);
         text(324,45,"LINUX STARTUP",18,true,fg);
-        label(324,68,"1.1.0    /    "+info.release,14,muted,240);
+        label(324,68,"1.2.0    /    "+info.release,14,muted,240);
         time_t now=time(nullptr);
         char clock[40];
         strftime(clock,sizeof clock,"%H:%M:%S",gmtime(&now));
@@ -66,6 +82,7 @@ struct Startup:Drawing {
         line(0,701,1280,701,edge,1);
         text(38,744,"1 - 4    Select a tool",17,true,fg);
         label(38,771,"Left / Right   Switch views        Up / Down   Scroll lists",15);
+        button({541,724,159,52},'b',"B    Restart");
         button({716,724,181,52},'p',"P    Power off");
         button({913,724,333,52},13,"Enter    Open Recovery Desk",true);
     }
@@ -90,7 +107,7 @@ struct Startup:Drawing {
         row(521,"Firmware",Inventory::value(info.bios));
         row(562,"CPU temperature",Inventory::temperature());
         row(603,"Boot mode",fs::exists("/sys/firmware/efi")?"UEFI":"Legacy");
-        label(390,645,"Sign in to Recovery Desk for the boot log, files and terminal.",15);
+        label(390,645,"Open Recovery Desk for the boot log, files and terminal. No code required.",15);
     }
     void list(){
         bool storage=tab==1;
@@ -139,11 +156,11 @@ struct Startup:Drawing {
         if(confirm){
             hits.clear();color(0x040608,.8);cairo_paint(c);
             box({344,262,592,276},panel,edge,7);
-            text(376,321,"Power off this computer?",25,true,fg);
+            text(376,321,confirm=='b'?"Restart this computer?":"Power off this computer?",25,true,fg);
             label(376,369,"Anything saved only in RAM will be lost.",17);
-            label(376,400,"Press P again to shut down or Esc to go back.",17);
+            label(376,400,confirm=='b'?"Press B again to restart or Esc to cancel.":"Press P again to shut down or Esc to cancel.",17);
             button({376,449,205,49},27,"Esc    Cancel");
-            button({692,449,211,49},'p',"P    Power off",false,true);
+            button({692,449,211,49},confirm,confirm=='b'?"B    Restart":"P    Power off",false,true);
         }
         if(mouse)shape({mx,my,mx+1,my+23,mx+7,my+17,mx+12,my+26,mx+17,my+23,mx+12,my+15,mx+21,my+15},fg,base,1.5);
         cairo_surface_flush(surface);
@@ -151,8 +168,8 @@ struct Startup:Drawing {
     int loop(){
         Raw raw;
         render();
-        if(link.request(Op::open,Op::ready)<0)return 0;
-        bool off=false;
+        if(link.request(Op::open,Op::ready)<0)return startup_text();
+        int result=1;
         for(;;){
             pollfd f[]={{link.fd,POLLIN,0},{0,POLLIN,0}};
             if(poll(f,2,1000)<0)break;
@@ -172,10 +189,10 @@ struct Startup:Drawing {
             if(f[1].revents){k=stroke();mouse=false;if(k<0)break;}
             if(k>='A' && k<='Z')k=tolower(k);
             if(confirm){
-                if(k=='p'){off=true;break;}
+                if(k==confirm){result=k=='p'?shutdownCode:restartCode;break;}
                 if(k==27 || k=='n')confirm=false;
-            } else if(k==13 || k==10)break;
-            else if(k=='p')confirm=true;
+            } else if(k==13 || k==10){result=openDeskCode;break;}
+            else if(k=='p' || k=='b')confirm=k;
             else if(k=='r'){info.scan();offset=0;}
             else if(k==Left || k==Right || k==9 || (k>='1' && k<='4')){
                 tab=(k>='1' && k<='4')?k-'1':(tab+(k==Left?3:1))%4;
@@ -193,6 +210,6 @@ struct Startup:Drawing {
             if(!link.tell(Op::paint))break;
         }
         if(link.fd>=0)link.request(Op::close,Op::done);
-        return off?shutdownCode:0;
+        return result;
     }
 };

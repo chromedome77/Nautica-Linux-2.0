@@ -201,7 +201,7 @@ struct Boot {
                 usleep(27000);
             }
         }
-        if (n==6) dprintf(fd,"\033[17;7HShift + Delete + 1-9   Console     0   Return\033[19;1H\033[?25h");
+        if (n==6) dprintf(fd,startup?"\033[19;1H\033[?25h":"\033[17;7HShift + Delete + 1-9   Console     0   Return\033[19;1H\033[?25h");
     }
     ~Boot(){if(fd>=0) close(fd);}
 };
@@ -215,6 +215,7 @@ static void claim_terminal(int vt) {
     ioctl(0,KDSKBMODE,K_UNICODE);
     setenv("TERM","linux",1);
 }
+#ifndef NAUTICA_RAM_DESK
 static void authenticate(int vt,int logfd,Display &display,bool fresh=false) {
     claim_terminal(vt);
     bool graphical=vt==screen && (display.card>=0 || fresh) && display.draw(0,7);
@@ -247,3 +248,4 @@ static void authenticate(int vt,int logfd,Display &display,bool fresh=false) {
     }
     dprintf(logfd,"SIGNED IN %d\n",vt);
 }
+#endif

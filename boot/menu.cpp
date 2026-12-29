@@ -187,7 +187,7 @@ int main(int argc,char **argv) {
     hardware=fs::exists("/run/hardware");
     if(hardware && argc==2 && string(argv[1])=="--startup"){
         Channel channel;
-        if(channel.pixels==MAP_FAILED || channel.fd<0)return 0;
+        if(channel.pixels==MAP_FAILED || channel.fd<0)return startup_text();
         return Startup(channel).loop();
     }
     installer=fs::exists("/run/installer");
@@ -229,9 +229,9 @@ int main(int argc,char **argv) {
         }
         if(!hardware)row(14,"  I    Download ISO / IMG     Use startup choice D to enable internet",muted);
         else row(14,string(width,'-'),muted);
-        row(15,"  Up / Down    Select      Enter    Open      Q    Sign out",cyan);
-        row(16,"  Shift + Delete + 1-9     Switch consoles");
-        row(17,"  Shift + Delete + 0       Return to the main screen");
+        row(15,kit?"  Up / Down    Select      Enter    Open      Q    Leave Desk":"  Up / Down    Select      Enter    Open      Q    Sign out",cyan);
+        if(!kit)row(16,"  Shift + Delete + 1-9     Switch consoles");
+        if(!kit)row(17,"  Shift + Delete + 0       Return to the main screen");
         if(graphic) row(19,"  Ctrl + Shift + C / V     Copy and paste     Alt + Tab   Switch windows",muted);
         if(desk)row(18,"  G    Return to the recovery desktop",cyan);
         k=key();

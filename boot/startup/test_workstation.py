@@ -70,6 +70,16 @@ def layout(root,parts):
     clash.write_bytes(w.entries()[clash.name])
     apply("remove")
     assert snapshot()==old and tuple(state)==initial
+    for rank,name in enumerate(w.OLD):
+        (conf/name).write_text(f"title Original\nsort-key 00-nautica\nversion {4-rank}\nlinux /vmlinuz-linux\n")
+    state[:]=w.PRIOR
+    config.write_text("default "+w.PRIOR[0]+"\ntimeout 0\n")
+    prior=snapshot()
+    assert apply("install")[:11]==[*w.entries(),*w.OLD,*w.ARCH]
+    apply("remove")
+    assert snapshot()==prior and tuple(state)==w.PRIOR
+    for name in w.OLD:(conf/name).unlink()
+    state[:]=initial
     config.write_text("default missing.conf\ntimeout 8\n")
     assert apply("install")[:7]==installed[:7]
     print("Install, removal, collision, rollback and stale default passed")
@@ -91,7 +101,7 @@ def rehearse(src,preview,out):
         fat=str(disk)+"@@1M"
         sp.run(["mdeltree","-i",fat,"::/loader"],check=True)
         sp.run(["mdel","-i",fat,*("::/"+n for n in w.FILES)],check=True)
-        assert (root/"loader/loader.conf").read_text()=="default nautica-menu.conf\ntimeout 0\n"
+        assert (root/"loader/loader.conf").read_text()=="default nautica-12-menu.conf\ntimeout 0\n"
         for folder in Path("/usr/lib/modules").iterdir():
             if not (folder/"pkgbase").is_file():continue
             name=(folder/"pkgbase").read_text().strip()

@@ -19,14 +19,9 @@ def build(grub,preview,out,mode):
     theme(grub,assets,kit,mode)
     preview_disk(grub,preview,out,mode,kit,assets)
 
-def theme(grub,assets,kit,mode):
-    (assets/"icons").mkdir()
-    width,height=map(int,mode.split("x"))
-    s=min(width/1920,height/1080)
-    def z(n):return round(n*s)
-    def svg(name,w,h,body):
-        data=f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{z(w)}" height="{z(h)}">{body}</svg>'
-        sp.run(["rsvg-convert","-o",assets/(name+".png")],input=data.encode(),check=True)
+LEGACY="nautica-startup-1.1.0"
+
+def artwork(svg):
     svg("plate",654,778,'''<rect x="1" y="1" width="652" height="776" rx="44" fill="#061a35" fill-opacity=".91" stroke="#bde6ff" stroke-opacity=".24" stroke-width="2"/>
 <g transform="translate(54 54) scale(.62)"><path d="M24 0H51L27 96H0ZM101 0H128L104 96H77Z" fill="#86f3e2"/><path d="M49 0H76L103 96H76Z" fill="white"/></g>
 <g font-family="Inter"><text x="158" y="100" font-weight="800" font-size="44" letter-spacing="7" fill="white">NAUTICA</text>
@@ -44,6 +39,16 @@ def theme(grub,assets,kit,mode):
         "clock":'<circle cx="16" cy="16" r="12"/><path d="M16 9v8l5 3"/>'
     }.items():
         svg("icons/"+key,52,32,'<g transform="translate(20 0)" fill="none" stroke="#deefff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'+shape+'</g>')
+
+def theme(grub,assets,kit,mode):
+    (assets/"icons").mkdir()
+    width,height=map(int,mode.split("x"))
+    s=min(width/1920,height/1080)
+    def z(n):return round(n*s)
+    def svg(name,w,h,body):
+        data=f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{z(w)}" height="{z(h)}">{body}</svg>'
+        sp.run(["rsvg-convert","-o",assets/(name+".png")],input=data.encode(),check=True)
+    artwork(svg)
     shutil.copyfile(kit/"Waves.jpg",assets/"Waves.jpg")
     sp.run([grub/"bin/grub-mkfont","-i","12","-n","Nautica","-s",str(z(27)),"-r","0x20-0x7e",
             "-o",assets/"body.pf2","/usr/share/fonts/inter/Inter.ttc"],check=True)
@@ -136,10 +141,10 @@ export theme
         sp.run(["cc","-Wall","-Wextra","-Werror","-Os","-static",kit.parents[1]/"native/tests/boot/init.c","-o",root/"init"],check=True)
         with (root/"probe").open("xb") as f:
             sp.run(["cpio","--quiet","--owner=0:0","-o","-H","newc"],input=b"sys\nvars\ninit\n",cwd=root,stdout=f,check=True)
-        sp.run(["mmd","-i",fat,"::/"+w.FOLDER],check=True)
+        sp.run(["mmd","-i",fat,"::/"+LEGACY],check=True)
         for name in w.FILES:
-            sp.run(["mmove","-i",fat,"::/"+name,"::/"+w.FOLDER+"/"],check=True)
-        for path,name in ((out/"BOOTX64.EFI","EFI/BOOT/BOOTX64.EFI"),(kernel,w.FOLDER+"/arch"),(root/"probe","probe")):
+            sp.run(["mmove","-i",fat,"::/"+name,"::/"+LEGACY+"/"],check=True)
+        for path,name in ((out/"BOOTX64.EFI","EFI/BOOT/BOOTX64.EFI"),(kernel,LEGACY+"/arch"),(root/"probe","probe")):
             sp.run(["mcopy","-oi",fat,path,"::/"+name],check=True)
         sp.run(["mdeltree","-i",fat,"::/loader"],check=True)
     disk.chmod(0o400)

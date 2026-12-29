@@ -24,7 +24,10 @@ struct Channel {
     }
     Message receive(){
         Message m{};
-        if(recv(fd,&m,sizeof m,0)==sizeof m)return m;
+        if(recv(fd,&m,sizeof m,0)==sizeof m){
+            if(m.op==Op::move || m.op==Op::reset)tell(Op::consumed);
+            return m;
+        }
         fd=-1;return {Op::text};
     }
     int request(Op op,Op expected){
@@ -143,7 +146,7 @@ struct Desk:Drawing {
         text(25,26,"Nautica OS",19,true);
         target({10,1,133,35},0);
         int a=158;
-        for(auto [title,id]:vector<pair<string,int>>{{"Files",2},{"System",1},{"Terminal",7},{"Text mode",Plain},{"Sign out",SignOut}}) {
+        for(auto [title,id]:vector<pair<string,int>>{{"Files",2},{"System",1},{"Terminal",7},{"Text mode",Plain},{kit?"Leave Desk":"Sign out",SignOut}}) {
             int w=title.size()*9+38;
             Rect r{a,4,w,30};
             if(r.has(x,y))box(r,mint,-1);
@@ -354,7 +357,7 @@ struct Desk:Drawing {
             hits.clear();
             color(ink,.22);cairo_paint(c);
             box({390,314,512,198},ink,ink,11);box({384,308,512,198},paper,ink,11,2.6);
-            string title=modal==SignOut?"Sign out":names[modal];
+            string title=modal==SignOut?(kit?"Leave Desk":"Sign out"):names[modal];
             text(640,340,title,19,true,ink,true);line(384,354,896,354);
             text(640,389,modal==4?"Restore changed desktop files on the guest disk?":modal==9?(installer?"Write Setup 1.3.0 to the empty 7 GiB stick?":"Write LTS recovery to the blank guest USB?"):"Save your work before continuing.",16,true,ink,true);
             text(640,415,modal==9?"U to write the empty QEMU device or Escape to cancel.":modal==4?"R to repair or Escape to cancel.":"Press Escape to cancel.",15,false,ink,true);

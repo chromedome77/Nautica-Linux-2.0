@@ -22,11 +22,11 @@ def require(ok,message):
 
 
 class Guest:
-    def __init__(self,root,runtime,proof,**options):
+    def __init__(self,root,runtime,proof,*,public=False,**options):
         self.options=options
         self.root,self.runtime,self.proof=root,runtime,proof
-        self.code=(root/"guest-code").read_text().strip()
-        require(re.fullmatch("[a-f0-9]{16}",self.code),"Not a test guest")
+        self.code=None if public else (root/"guest-code").read_text().strip()
+        require(public or re.fullmatch("[a-f0-9]{16}",self.code),"Not a test guest")
         self.sock=None
 
     def log(self):

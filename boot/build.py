@@ -97,8 +97,8 @@ def assemble(root,archive,release,code,*,hardware=False,startup=False):
     if startup:assets=("usr/lib/locale/C.utf8","usr/share/fonts/inter/Inter.ttc")
     for path in assets:
         copy(Path("/")/path,root/path)
-    write(root,"etc/pam.d/nautica","auth required pam_unix.so\naccount required pam_unix.so\n")
-    hashed=sp.check_output(["openssl","passwd","-6","-stdin"],input=code+"\n",text=True,env=ENV).strip()
+    if not startup:write(root,"etc/pam.d/nautica","auth required pam_unix.so\naccount required pam_unix.so\n")
+    hashed="!" if startup else sp.check_output(["openssl","passwd","-6","-stdin"],input=code+"\n",text=True,env=ENV).strip()
     write(root,"etc/shadow",f"root:!:::::::\nnautica:{hashed}:::::::\n")
     (root/"etc/shadow").chmod(0o600)
     copy(Path("/usr/lib/initcpio/busybox"),root/"usr/bin/busybox")
@@ -106,7 +106,7 @@ def assemble(root,archive,release,code,*,hardware=False,startup=False):
         (root/"usr/bin"/name).symlink_to("busybox")
     programs=["usr/bin/"+p for p in ("seatd","bwrap","udevadm","unix_chkpwd","setfont")]
     programs+=["usr/lib/security/pam_unix.so","usr/lib/libkmod.so.2","usr/lib/libEGL_mesa.so.0","usr/lib/dri/swrast_dri.so"]
-    if startup:programs=["usr/bin/unix_chkpwd","usr/bin/setfont","usr/lib/security/pam_unix.so","usr/lib/libkmod.so.2","usr/bin/kmod"]
+    if startup:programs=["usr/bin/setfont","usr/lib/libkmod.so.2","usr/bin/kmod"]
     for path in programs:
         copy(Path("/")/path,root/path)
     if not startup:
@@ -116,7 +116,7 @@ def assemble(root,archive,release,code,*,hardware=False,startup=False):
             (root/name).symlink_to(link)
         (root/"usr/lib/systemd/systemd-udevd").symlink_to("../../bin/udevadm")
     sp.run(["c++","-std=c++20","-Os","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3",
-            "-fPIE","-pie","-Wl,-z,relro,-z,now",*(["-DNAUTICA_HARDWARE"] if hardware else []),"-I/usr/include/libdrm",HERE/"init.cpp","-o",root/"init","-ldrm","-lseccomp","-lpam","-lpam_misc"],env=ENV,check=True)
+            "-fPIE","-pie","-Wl,-z,relro,-z,now",*(["-DNAUTICA_HARDWARE"] if hardware else []),*(["-DNAUTICA_RAM_DESK"] if startup else []),"-I/usr/include/libdrm",HERE/"init.cpp","-o",root/"init","-ldrm","-lseccomp",*([] if startup else ["-lpam","-lpam_misc"])],env=ENV,check=True)
     sp.run(["c++","-std=c++20","-Os","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3",
             "-fPIE","-pie","-Wl,-z,relro,-z,now",HERE/"menu.cpp","-o",root/"usr/bin/nautica-console","-lcairo"],env=ENV,check=True)
     (root/"usr/bin/nano").symlink_to("nautica-console")

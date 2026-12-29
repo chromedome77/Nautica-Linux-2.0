@@ -1,4 +1,4 @@
-# Nautica Linux Startup 1.1.0 · build 2
+# Nautica Linux Startup 1.2.0 · build 3
 
 User 0101 + Codex · x86-64 UEFI · Linux 7.3.11 with a separate 6.18.71 LTS fallback
 
@@ -6,27 +6,27 @@ This recovery image runs in RAM after the motherboard firmware hands off to Linu
 
 ## Try it locally
 
-In the private preview folder, run `sha256sum -c SHA256SUMS` and `./Start --code` in a private terminal. Keep the sign-in code separate from any boot media. Run `./Start` to launch QEMU. It attaches the image as a read-only VirtIO disk, uses a fresh temporary OVMF variable store and has no other disks, shared clipboard or network device. Maximize the preview for a larger display. Ctrl+Alt+G releases input.
+In the private preview folder, run `sha256sum -c SHA256SUMS`. Run `./Start` to launch QEMU. It attaches the image as a read-only VirtIO disk, uses a fresh temporary OVMF variable store and has no other disks, shared clipboard or network device. Maximize the preview for a larger display. Ctrl+Alt+G releases input.
 
 During the two-second countdown, use the arrow keys and Enter. Letting it finish selects Linux Startup.
 
 | Choice | What opens |
 | --- | --- |
 | Nautica Linux Startup | Hardware overview and diagnostics, then Enter for Recovery Desk |
-| Recovery Desk | Direct sign-in using a separate LTS kernel and boot archive |
-| Recovery console | LTS with a text login and tools, skipping the graphical interface |
+| Recovery Desk | Direct access using a separate LTS kernel and boot archive |
+| Recovery console | LTS with text tools, skipping the graphical interface |
 
 In Linux Startup, use the mouse or press 1 through 4 for the overview, storage, PCI devices and diagnostics. R refreshes the hardware list. M tests a 32 MiB memory sample with two patterns. V checks the loaded programs, drivers, libraries and splash assets against a manifest in the archive. A missing sensor shows as unavailable. The sample cannot rule out a RAM fault elsewhere. The manifest detects accidental corruption and cannot establish the source of an image.
 
-Enter opens the sign-in prompt. Type the code and press Enter. Recovery Desk provides the boot log, a file browser for temporary files, a hardware report and an unprivileged terminal. Open System Check to see available memory and the CPU sensor. M samples 32 MiB of memory and V verifies the recovery files. Both results remain visible until sign-out. Q closes the front window or signs out from the welcome screen. In text mode, 5 and 6 run the memory and file checks. From Startup, press P twice to power off or Esc to cancel. Work in RAM disappears on shutdown.
+Enter opens Recovery Desk without a code. Recovery Desk provides the boot log, a file browser for temporary files, a hardware report and an unprivileged terminal. Open System Check to see available memory and the CPU sensor. M samples 32 MiB of memory and V verifies the recovery files. Both results remain visible until you leave the desk. Q closes the front window or returns from the welcome screen to Hardware tools. In text mode, 5 and 6 run the memory and file checks. From Startup, press B twice to restart, P twice to power off or Esc to cancel. Work in RAM disappears on shutdown.
 
 ## Alongside Arch
 
-The [workstation menu](workstation.md) starts Nautica Linux Startup after two seconds. Tap Space on the graphical menu to pause it. Hold Space earlier, during firmware startup, to reach the original systemd-boot menu. Select Arch for the normal desktop. The loader and motherboard firmware images stay in place. The supplied wave wallpaper appears during graphical loading and sign-in. Use the private code from the matching build.
+The [workstation menu](workstation.md) starts Arch after two seconds. Press Delete at the wave menu for Hardware tools. Early Space reaches the original systemd-boot menu. The standalone recovery disk starts diagnostics instead.
 
 ## Limits and fallback
 
-The startup panel runs as a separate unprivileged user before PAM sign-in. It reads Linux hardware reports. This profile leaves internal volumes unmounted and interfaces unconfigured. The VM repair, download and USB writing services are absent. The code gates the session. It does not encrypt the medium or protect against changes to the boot files.
+Anyone with local access can open the recovery tools. The panel and desk use separate unprivileged accounts. The offline build omits PAM login and locks both passwords. It does not mount internal volumes or start network services. The VM repair, download and USB writing services are absent. No normal desktop sign-in or administrator rule changes.
 
 The two LTS routes bypass the primary kernel and its archive. Select them manually at the next boot if the primary fails. All three routes share the bootloader and medium. If the medium fails, power down, disconnect it and use the existing boot drive. This is independent recovery media, with no ability to recover a motherboard that cannot start UEFI.
 
@@ -43,6 +43,6 @@ python3 -IB boot/startup/check.py "$work/startup" "$work/proof" --runtime "$runt
 python3 -IB boot/startup/tour.py "$work/proof" "$work/Tour.html"
 ```
 
-The builder checks the kernel configuration and driver closure, validates the GPT and FAT and reads each boot file back from the finished image. Each build creates a new private recovery code and password hash. Never publish the output directory, code or module signing keys. Use a sibling `runtime` folder next to Start or pass `--runtime` with its absolute path.
+The builder checks the kernel configuration and driver closure, validates the GPT and FAT and reads each boot file back from the finished image. Keep the output directory and module signing keys private. Use a sibling `runtime` folder next to Start or pass `--runtime` with its absolute path.
 
-The suite exercises native and scaled display modes, keyboard and mouse input, diagnostics, rejected and accepted sign-in, boot log, files, sign-out and shutdown. It replaces the main archive only in a disposable copy to exercise independent LTS recovery. It compares random virtual SATA and NVMe disks before and after each test. The screenshots in the optional offline tour come directly from those VMs.
+The suite exercises native and scaled display modes, keyboard and mouse input, diagnostics, sustained mouse input, USB reconnection, code-free entry, boot log, files, return, restart and shutdown. It replaces the main archive only in a disposable copy to exercise independent LTS recovery. It compares random virtual SATA and NVMe disks before and after each test. The screenshots in the optional offline tour come directly from those VMs.

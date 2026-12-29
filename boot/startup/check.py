@@ -20,10 +20,20 @@ def pixel(frame,x,y,color,tolerance=0):
     actual=frame.getpixel((round(w/2+(x-640)*scale),round(h/2+(y-400)*scale)))
     require(max(abs(a-b) for a,b in zip(actual,color))<=tolerance,f"Wrong pixel {x},{y} at {w}x{h} ({actual})")
 
+def motion(g):
+    start=time.monotonic()
+    for i in range(1500):
+        g.send("mouse_move "+("2" if (i//30)%2==0 else "-2")+" 0")
+        delay=start+(i+1)/500-time.monotonic()
+        if delay>0:time.sleep(delay)
+    time.sleep(.6)
+    require("SESSION EXIT" not in g.log().split("RAM DESK UID")[-1],"Lost control under pointer load")
+
 def test(g,disk,choice,video):
     g.serial=g.proof/(g.tag+".log")
     print("Boot",g.tag,flush=True)
     cmd=command(g.runtime,disk,g.root,True,video)
+    cmd[cmd.index("usb-mouse")]="usb-mouse,id=pointer"
     cmd+=["-S","-drive","file=nvme.raw,if=none,format=raw,id=ssd","-device","nvme,serial=NAUTICATEST,drive=ssd",
           "-drive","file=sata.raw,if=none,format=raw,id=hdd","-device","ide-hd,drive=hdd,bus=ide.0"]
     with g.serial.open("xb") as out:
@@ -47,19 +57,27 @@ def test(g,disk,choice,video):
         g.shot("rescue")
     for _ in range(choice):g.key("down")
     if choice:g.key("ret")
-    g.wait("STARTUP UID 65534" if not choice else "LOGIN 10",timeout=40)
+    g.wait("STARTUP UID 65534" if not choice else "RAM DESK UID 1000",timeout=40)
     time.sleep(1.25)
     for msg in ("NAUTICA "+(LTS if choice else MAIN),"KEYBOARD USB","DEVICE block   sda","DEVICE block   nvme0n1","DEVICE block   vda",
                 "RAM session. No system disk mounted."):
         require(msg in g.log(),msg)
     if not choice:
-        require("LOGIN 10" not in g.log(),"Startup bypassed")
+        require("RAM DESK" not in g.log(),"Startup bypassed")
         accent=(243,47,73)
         pixel(g.shot("overview"),36,200,accent)
+        motion(g)
+        pixel(g.shot("after-motion"),36,200,accent)
+        g.key("b");g.key("esc")
         g.key("p");g.key("esc")
         g.key("2");g.key("r")
         pixel(g.shot("storage"),36,262,accent)
         if g.tag=="main":
+            g.send("device_del pointer")
+            time.sleep(.7)
+            n=len(g.log())
+            g.send("device_add usb-mouse,id=pointer2")
+            g.wait("INPUT 3 mouse",n)
             for event in ("mouse_move -830 -202","mouse_button 1","mouse_button 0"):
                 g.send(event)
                 time.sleep(.22)
@@ -68,22 +86,16 @@ def test(g,disk,choice,video):
         g.key("pgdn");g.key("4");g.key("m");g.key("v",.65)
         shot=g.shot("checks")
         for y in (325,519):pixel(shot,672,y,(86,219,178))
-        g.key("ret")
-        g.wait("LOGIN 10")
+        if g.tag=="main":
+            for event in ("mouse_move 895 420","mouse_button 1","mouse_button 0"):
+                g.send(event)
+                time.sleep(.2)
+        else:g.key("ret")
+        g.wait("RAM DESK UID 1000")
         time.sleep(.3)
     else:
         require("STARTUP UID" not in g.log(),"LTS did not bypass startup")
-    gate=g.shot("gate")
-    if choice!=2:
-        # The pale sun is inside the supplied wave artwork at both display scales.
-        pixel(gate,1207,60,(251,241,216),5)
-    if choice==0:
-        g.text("invalid")
-        g.key("ret")
-        g.wait(r"REFUSED 10[\s\S]+LOGIN 10")
-        require("SIGNED IN" not in g.log(),"Invalid login accepted")
-        time.sleep(.25)
-    g.login(10)
+    require("LOGIN " not in g.log() and "SIGNED IN" not in g.log(),"Unexpected authentication")
     time.sleep(.7)
     frame=g.shot("recovery")
     if choice==2:
@@ -97,6 +109,7 @@ def test(g,disk,choice,video):
             g.key("spc")
     else:
         pixel(frame,411,185,(255,250,233))
+        motion(g)
         g.key("m",.55)
         g.key("v",.7)
         frame=g.shot("system")
@@ -115,17 +128,17 @@ def test(g,disk,choice,video):
         g.wait("STARTUP UID 65534",n)
         time.sleep(.45)
         pixel(g.shot("return"),36,200,accent)
-        g.key("p");g.key("p")
-        require(g.proc.wait(timeout=12)==0 and "POWER OFF" in g.log(),"Failed power off")
+        k="b" if g.tag=="efi" else "p"
+        g.key(k);g.key(k)
+        require(g.proc.wait(timeout=12)==0 and ("RESTART" if k=="b" else "POWER OFF") in g.log(),"Failed exit")
     else:g.shutdown(menu=True,volume=False)
-    require(g.code not in g.log(),"Code leaked to serial")
+    require("LOGIN " not in g.log(),"Unexpected code prompt")
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("directory",type=Path)
     p.add_argument("proof",type=Path)
     p.add_argument("--runtime",type=Path)
-    p.add_argument("--workstation",action="store_true")
     args=p.parse_args()
     args.proof.mkdir(mode=0o700)
     disk=checked(args.directory.resolve())
@@ -134,11 +147,11 @@ if __name__=="__main__":
     for tag,choice,video in (("desk",1,"VGA"),("text",2,"VGA"),("main",0,"VGA"),("efi",0,"ramfb")):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
-            shutil.copyfile(args.directory/"recovery-code",root/"guest-code")
+
             # Keep the partition table areas empty so firmware never parses random headers.
             targets={root/name:bytes(1<<20)+os.urandom(6<<20)+bytes(1<<20) for name in ("sata.raw","nvme.raw")}
             for path,b in targets.items():path.write_bytes(b)
-            g=Guest(root,runtime.resolve(),args.proof.resolve())
+            g=Guest(root,runtime.resolve(),args.proof.resolve(),public=True)
             g.tag=tag
             boot=disk
             if choice==1:
@@ -146,7 +159,7 @@ if __name__=="__main__":
                 shutil.copyfile(disk,boot)
                 bad=root/"bad"
                 bad.write_bytes(b"Invalid primary boot archive")
-                sp.run(["mcopy","-o","-i",str(boot)+"@@1M",bad,("::/nautica-startup-1.1.0/initrd" if args.workstation else "::/initrd")],check=True)
+                sp.run(["mcopy","-o","-i",str(boot)+"@@1M",bad,"::/initrd"],check=True)
             try:test(g,boot,choice,video)
             finally:g.stop()
             for path,b in targets.items():require(path.read_bytes()==b,"Disk changed "+path.name)

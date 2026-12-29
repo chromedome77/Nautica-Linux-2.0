@@ -4,7 +4,6 @@ import argparse
 import base64
 import json
 import os
-import secrets
 import shutil
 import subprocess as sp
 import sys
@@ -22,11 +21,9 @@ DISK="Nautica-Startup-x64.img"
 def screens(root):
     # No image decoder runs in PID 1.
     wallpaper=base64.b64encode((HERE/"Waves.jpg").read_bytes()).decode()
-    for step,title in enumerate(("Linux kernel","Memory ready","Input and video","RAM-only session","Console ready","Startup tools",
-                                 "Recovery Desk","Code rejected"),start=1):
-        login=step>6
+    for step,title in enumerate(("Linux kernel","Memory ready","Input and video","RAM-only session","Console ready","Startup tools"),start=1):
         bar=''.join(f'<rect x="{108+i*60}" y="307" width="54" height="5" rx="2.5" fill="{("#86f3e2" if i<step else "#345074")}"/>' for i in range(6))
-        caption=("Enter your recovery code and press Enter" if step==7 else "Check your code and try again") if login else f"{title}    /    {step} of 6"
+        caption=f"{title}    /    {step} of 6"
         svg=f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="800" viewBox="0 0 1280 800">
 <image width="1280" height="800" preserveAspectRatio="xMaxYMid slice" xlink:href="data:image/jpeg;base64,{wallpaper}"/>
 <g transform="translate(108 112) scale(.48)">
@@ -35,9 +32,9 @@ def screens(root):
 </g>
 <g fill="#f5f7fc" font-family="Inter">
 <text x="192" y="149" font-weight="800" letter-spacing="6" font-size="34">NAUTICA</text>
-<text x="105" y="232" font-size="47" font-weight="650">{"Recovery Desk" if login else "Linux Startup"}</text>
-<text x="108" y="279" font-size="21" fill="{"#ffb8af" if step==8 else "#e3efff"}">{caption}</text>
-{'<text x="108" y="318" font-size="17" fill="#9fdfec">Input stays hidden</text>' if login else bar}</g></svg>'''
+<text x="105" y="232" font-size="47" font-weight="650">Linux Startup</text>
+<text x="108" y="279" font-size="21" fill="#e3efff">{caption}</text>
+{bar}</g></svg>'''
         png=sp.check_output(["rsvg-convert"],input=svg.encode())
         raw=sp.check_output(["ffmpeg","-loglevel","error","-i","pipe:0","-threads","1","-pix_fmt","bgra","-f","rawvideo","pipe:1"],input=png)
         check(len(raw)==1280*800*4,"Frame size")
@@ -46,7 +43,7 @@ def screens(root):
 def media(out,tree):
     write(tree,"loader/loader.conf","default startup.conf\ntimeout 2\neditor no\nauto-entries no\nauto-firmware no\n")
     for i,(entry,title,kernel,initrd,options) in enumerate((
-        ("startup","Nautica Linux Startup 1.1.0","linux","initrd","startup"),
+        ("startup","Nautica Linux Startup 1.2.0","linux","initrd","startup"),
         ("desk","Recovery Desk   (independent LTS)","linux-lts","recovery-initrd","desk"),
         ("text","Recovery console   (LTS, text only)","linux-lts","recovery-initrd","desk nautica.boot=plain"))):
         write(tree,"loader/entries/"+entry+".conf",
@@ -89,16 +86,13 @@ def build(args):
     config=(hw/".config").read_text().splitlines()
     for option in ("DRM_EFIDRM","DRM_BOCHS","EFI_STUB","INPUT_UINPUT","SENSORS_CORETEMP"):
         check(f"CONFIG_{option}=y" in config,"Missing "+option)
-    code=secrets.token_hex(8)
-    write(out,"recovery-code",code+"\n")
-    (out/"recovery-code").chmod(0o600)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         work=Path(tmp)
         tree=work/"efi"
         root=work/"root"
         copy(hw/"arch/x86/boot/bzImage",tree/"linux")
         copy(Path("/usr/lib/modules")/LTS/"vmlinuz",tree/"linux-lts")
-        assemble(root,None,None,code,hardware=True,startup=True)
+        assemble(root,None,None,None,hardware=True,startup=True)
         (root/"etc/nautica").mkdir()
         screens(root)
         microcode="kernel/x86/microcode/GenuineIntel.bin"
@@ -108,7 +102,7 @@ def build(args):
             with (tree/archive).open("xb") as f:
                 sp.run(["cpio","--quiet","--owner=0:0","-o","-H","newc"],cwd=work,
                        input=(microcode+"\n").encode(),stdout=f,check=True)
-            paths=[root/"init",*(root/"usr").rglob("*"),*(root/"etc/nautica").glob("[1-8]")]
+            paths=[root/"init",*(root/"usr").rglob("*"),*(root/"etc/nautica").glob("[1-6]")]
             paths=sorted(p for p in paths if p.is_file() and not p.is_symlink())
             # The signing tree is private. Only shipped binaries and data are readable by the checker.
             for p in paths:p.chmod((p.stat().st_mode & 0o111)|0o644)

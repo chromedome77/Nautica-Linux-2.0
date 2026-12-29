@@ -179,7 +179,10 @@ int main(int argc,char **argv) {
     startup=command.find(" nautica.mode=startup ")!=string::npos;
     boot.startup=startup || command.find(" nautica.mode=desk ")!=string::npos;
     if(!access("/etc/nautica/kit.sha256",F_OK))boot.startup=true;
-    if(startup && !boot.plain)boot.titles[5]="Startup utilities";
+    if(boot.startup){
+        boot.titles[4]="Console ready";
+        boot.titles[5]=startup?"Hardware tools":boot.plain?"Recovery console":"Recovery Desk";
+    }
 #endif
     boot.step(1);
     boot.step(2);
@@ -282,16 +285,28 @@ int main(int argc,char **argv) {
         if(vt!=screen)appearance(vt);
         if(vt==screen && preflight){
             claim_terminal(vt);
+            tcflush(0,TCIFLUSH);
             check(!unshare(CLONE_NEWNET),"startup network namespace");
             limit_session(false,65534);
             seat.inherit();
             dprintf(logfd,"STARTUP UID %d\n",getuid());
             launch({"/usr/bin/nautica-console","--startup"});
         }
+#ifdef NAUTICA_RAM_DESK
+        // Only this offline archive has a public seat. Never select it by a kernel argument.
+        check(vt==screen && console && boot.startup,"offline console");
+        claim_terminal(vt);
+        ioctl(0,KDSETMODE,KD_TEXT);
+        tcflush(0,TCIFLUSH);
+#else
         authenticate(vt,logfd,boot.display,boot.startup && !boot.plain);
+#endif
         const bool tools=rescue || (console_net && vt!=screen);
         if(!tools) check(!unshare(CLONE_NEWNET),"session network namespace");
         limit_session(tools);
+#ifdef NAUTICA_RAM_DESK
+        dprintf(logfd,"RAM DESK UID %d\n",getuid());
+#endif
         if(tools) {
             setenv("PATH","/rescue/bin:/usr/bin",1);
             setenv("LD_LIBRARY_PATH","/rescue/usr/lib",1);
@@ -347,8 +362,11 @@ int main(int argc,char **argv) {
                 auto &in=inputs[i];
                 input_event e;
                 for(int batch=0;batch<128 && read(in.source,&e,sizeof e)==sizeof e;batch++) {
-                    int vt=in.event(e,[&](Message m){if(desks.owner)desks.seat[desks.owner].send(m);});
+                    int vt=in.event(e,[&](Message m){if(desks.owner)desks.seat[desks.owner].pointer(m);});
                     if(vt<0){off=true;continue;}
+#ifdef NAUTICA_RAM_DESK
+                    if(vt!=screen)continue;
+#endif
                     if(vt && vt!=active) {
                         desks.hide();
                         if(activate(vt)) {
@@ -358,7 +376,7 @@ int main(int argc,char **argv) {
                     }
                 }
                 if(p[3+i].revents&(POLLHUP|POLLERR)) {
-                    if(in.mouse && desks.owner)desks.seat[desks.owner].send({Op::reset});
+                    if(in.mouse && desks.owner)desks.seat[desks.owner].pointer({Op::reset});
                     in.reset();close(in.source);in={};refresh=true;
                 }
             }
@@ -394,11 +412,14 @@ int main(int argc,char **argv) {
                 printf("SESSION EXIT %d %d\n",vt,status);
                 sessions[vt]=0;
                 if(vt==screen && preflight){
-                    preflight=false;
+                    preflight=!(WIFEXITED(status) && WEXITSTATUS(status)==openDeskCode);
+                    if(WIFEXITED(status) && WEXITSTATUS(status)==restartCode){
+                        sync();puts("RESTART");reboot(RB_AUTOBOOT);
+                    }
                     if(WIFEXITED(status) && WEXITSTATUS(status)==shutdownCode){
                         sync();puts("POWER OFF");reboot(RB_POWER_OFF);
                     }
-                } else if(vt==screen && startup && !boot.plain)preflight=true;
+                } else if(vt==screen && boot.startup && !boot.plain)preflight=true;
                 if(vt==screen && !console && status!=0) {
                     console=true;
                     ofstream("/run/profile")<<"Display stopped - recovery console";
