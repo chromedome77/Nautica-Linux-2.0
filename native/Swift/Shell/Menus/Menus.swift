@@ -28,7 +28,7 @@ func scrollMenu(_ step:Int)->Bool {
 }
 private func invoke(_ item:MenuItem) {
     guard item.enabled && item.children.isEmpty else {return}
-    overlay="";resetMenu();item.action();dirty()
+    dismissOverlay();resetMenu();item.action()
 }
 func menuKey(_ key:Int32)->Bool {
     guard !currentMenu.isEmpty,overlay==currentMenu else {return false}
@@ -39,7 +39,7 @@ func menuKey(_ key:Int32)->Bool {
         let count=rootItems.prefix{$0.swatch != nil}.count
         if activeRow<count {activeRow=MenuLayout.next(activeRow,by:key==0xff51 ? -1:1,enabled:Array(repeating:true,count:count))}
     case 0xff1b,0xff51:
-        if nested {childRow = -1} else if key==0xff1b {overlay="";resetMenu();dirty();return true}
+        if nested {childRow = -1} else if key==0xff1b {dismissOverlay();resetMenu();return true}
     case 0xff52,0xff54:
         let step=key==0xff52 ? -1:1
         if nested {childRow=MenuLayout.next(childRow,by:step,enabled:children.map{$0.enabled})}

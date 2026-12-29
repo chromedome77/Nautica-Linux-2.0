@@ -100,7 +100,7 @@ private func pageKey(_ a:Int32,_ b:Int32)->Bool {
     if overlay=="downloads" {stackKey(a);return true}
     if menuKey(a) {return true}
     if !overlay.isEmpty && overlay != "spotlight" && overlay != "launcher" {
-        if a==0xff1b {overlay="";dirty()}
+        if a==0xff1b {dismissOverlay()}
         return true
     }
     if overlay.isEmpty && pending==nil && isTerminal(page) && focusField != "terminalFind" {terminalKey(a,b);return true}

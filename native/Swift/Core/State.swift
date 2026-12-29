@@ -19,7 +19,24 @@ var customSize=[String:Box]()
 /// A resize in progress: the window, the edges it moves, its frame and the pointer when it began.
 var resizing:(id:String,edges:WindowEdges,start:Box,x:Int,y:Int)?
 var message="", cursor = -1, menuX=8, menuY=30
-var overlay="" {didSet {if oldValue=="overview" && overlay != oldValue {clearOverviewPress()}}}
+// Replacing the scene drops its whole chain. A subordinate panel only covers its owner.
+var overlayLayers=[String]()
+var overlay:String {
+    get {overlayLayers.last ?? ""}
+    set {
+        let old=overlay
+        if old==newValue {return}
+        if old=="overview" {clearOverviewPress()}
+        switch (old,newValue) {
+        case ("quick","info"),("quick","titleActions"),("info","tags"):overlayLayers.append(newValue)
+        default:overlayLayers=newValue.isEmpty ? []:[newValue]
+        }
+    }
+}
+func dismissOverlay() {
+    if overlayLayers.count>1 {overlayLayers.removeLast()} else {overlay=""}
+    dirty()
+}
 var stack=[String](), stashed=[String](), frames=[String:Box](), expanded=Set<String>()
 var drawing="", hits=[Hit](), drag:(id:String,x:Int,y:Int)?
 var slide:((Int)->Void)?

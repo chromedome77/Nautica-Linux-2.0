@@ -171,7 +171,7 @@ func quickView() {
         quickPictures?.draw(b)
         if !showViewerControls(b) {return}
     }
-    defer {if outsideFront==nil {activeWindowStroke(b,DiminutiveTitleBar.corner)}}
+    defer {if overlay=="quick",outsideFront==nil {activeWindowStroke(b,DiminutiveTitleBar.corner)}}
     quickGrab(b)
     var tools=[TitleTool]()
     if image != nil && localPhotos[quickKey] != nil {

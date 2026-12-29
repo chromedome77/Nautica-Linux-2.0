@@ -2,7 +2,7 @@ import PacificNativeKit
 
 /// Emoji & Symbols, and the menus of text fields. They lie above everything, also above a search or a dialog, which stay open.
 private let layers:Set<String>=["characters","characterItem","textField","promptField","launcherItem"]
-private var beneath=""
+private var beneath=[String]()
 private var table=[SpecialCharacter](),sections=[(name:String,range:Range<Int>)](),loaded=false
 private var wanted="",chosen=0,offset=0,limit=0,itemAt=0
 private var place=Box(0,0,0,0),lines=[Line](),shown=[Int](),jumps=[(row:Int,name:String)](),stale=true
@@ -22,17 +22,17 @@ var layered:Bool {layers.contains(overlay)}
 /// After a menu or the picker has closed, what was open under it is there again.
 func settleLayer() {
     guard !layered,!beneath.isEmpty else {return}
-    if overlay.isEmpty {overlay=beneath}
-    beneath=""
+    if overlay.isEmpty {overlayLayers=beneath}
+    beneath=[]
 }
 private func lay(_ name:String,_ x:Int,_ y:Int) {
-    if !layered {beneath=overlay}
+    if !layered {beneath=overlayLayers}
     resetMenu();overlay=name;menuX=x;menuY=y;dirty()
 }
 /// Everything else is drawn as if the layer were not there.
 func drawBeneath(_ draw:()->Void) {
     let top=layered ? overlay:""
-    if !top.isEmpty {overlay=beneath}
+    if !top.isEmpty {overlayLayers=beneath}
     draw()
     if !top.isEmpty {overlay=top}
 }

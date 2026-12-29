@@ -296,7 +296,13 @@ final class Renderer {
     private var loaded=Set<Int>(), unavailable=Set<Int>()
     private let tiles=ImageDecoder(thumbnail:true), selection=ImageDecoder(thumbnail:false)
     private var quickTexture:GLuint=0
-    private var currentQuick = -1
+    // One full-size texture, shared with the document viewer. Only the frontmost request
+    // in a frame can replace it. A previous image can stand in only in its own viewer.
+    private enum Source:Equatable {case file(Int),photo(String)}
+    private var displayed:(source:Source,w:Int,h:Int)?
+    private var wanted:(source:Source,path:String,viewer:String)?
+    private var previousViewer="",failedFile:(index:Int,viewer:String)?
+    private var decodedPhotos=[PhotoLoader.Item]()
     private let previewDecoder=ImageDecoder(thumbnail:false)
     private(set) var wallpaperID = -1
     private(set) var lightTop = false
@@ -488,7 +494,6 @@ final class Renderer {
     private var photoTexture:GLuint=0,photoSide=0,photoTile=0,photoFrame=0
     private var photoSlots=[String:PhotoSlot](),photoCells=[String:Int](),freeCells=[Int](),emptyPhotos=Set<String>()
     private let photoLoader=PhotoLoader()
-    private var largePhoto="",largeSize=(0,0)
     /// The size of a preview when it is ready, zero when there is none to wait for, nil when it has to be asked for.
     func photoSize(_ path:String)->(Int,Int)? {
         if let slot=photoSlots[path] {photoSlots[path]!.used=photoFrame;return (slot.w,slot.h)}
@@ -500,18 +505,40 @@ final class Renderer {
     func photo(_ path:String,_ b:Box,_ radius:Int,_ alpha:Float) {
         if let slot=photoSlots[path] {rect(b,0xffffff,radius,alpha,7,slot.uv)}
     }
-    func photo(_ path:String,filling b:Box,corner:Int)->Bool {
-        guard largePhoto==path,largeSize.0>0 else {
-            if access(path,R_OK)==0 && !emptyPhotos.contains(path) {photoLoader.request(path,2048,large:true)}
-            return emptyPhotos.contains(path)
+    private func fitImage(_ b:Box,_ aspect:Float)->Box {
+        let w=max(1,min(b.w,Int(Float(b.h)*aspect))),h=max(1,min(b.h,Int(Float(b.w)/aspect)))
+        return Box(b.cx-w/2,b.cy-h/2,w,h)
+    }
+    private func showImage(_ b:Box,_ corner:Int,holding:Bool=false) {
+        guard let image=displayed else {return}
+        rect(fitImage(b,Float(image.w)/Float(image.h)),0xffffff,corner,1,5,V(0,0,1,1))
+        if holding {opening(b)}
+    }
+    func opening(_ b:Box) {
+        let badge=Box(b.cx-48,b.y+12,96,26)
+        rect(badge,0x202125,13,0.85)
+        text("Opening…",badge.cx,badge.cy,12,0xffffff,center:true)
+    }
+    func photo(_ path:String,filling b:Box,corner:Int,viewer:String="",thumbnail:String?=nil)->Bool {
+        let source=Source.photo(path)
+        wanted=(source,path,viewer)
+        if displayed?.source==source {showImage(b,corner);return true}
+        if let thumbnail,let (w,h)=photoSize(thumbnail),w>0 {
+            photo(thumbnail,fitImage(b,Float(w)/Float(h)),corner,1)
+            return true
         }
-        let r=min(Double(b.w)/Double(largeSize.0),Double(b.h)/Double(largeSize.1))
-        let w=Int(Double(largeSize.0)*r),h=Int(Double(largeSize.1)*r)
-        rect(Box(b.cx-w/2,b.cy-h/2,w,h),0xffffff,corner,1,5,V(0,0,1,1))
-        return true
+        if emptyPhotos.contains(path) {
+            text("No preview for this file.",b.cx,b.cy,13,muted,center:true)
+            return true
+        }
+        if !viewer.isEmpty,viewer==previousViewer,case .photo=displayed?.source {
+            showImage(b,corner,holding:true);return true
+        }
+        return false
     }
     func forgetPhotos() {
-        photoSlots.removeAll();photoCells.removeAll();emptyPhotos.removeAll();largePhoto=""
+        photoSlots.removeAll();photoCells.removeAll();emptyPhotos.removeAll();decodedPhotos.removeAll(keepingCapacity:true)
+        if case .photo=displayed?.source {displayed=nil}
         if photoTexture != 0 {glDeleteTextures(1,&photoTexture);photoTexture=0}
         photoLoader.forget()
     }
@@ -543,7 +570,7 @@ final class Renderer {
             glBindTexture(target,quickTexture)
         } else {
             glGenerateMipmap(target)
-            currentQuick = -1;largePhoto=""
+            displayed=nil
         }
         glActiveTexture(GLenum(GL_TEXTURE0))
         return (Int(w),Int(h))
@@ -552,16 +579,7 @@ final class Renderer {
         photoFrame+=1
         for item in photoLoader.take() {
             guard let data=item.bytes,item.width>0,item.height>0 else {emptyPhotos.insert(item.path);continue}
-            if item.large {
-                if overlay=="document" {continue}
-                glActiveTexture(GLenum(GL_TEXTURE8));glBindTexture(target,quickTexture)
-                glTexParameteri(target,GLenum(GL_TEXTURE_MIN_FILTER),GL_LINEAR)
-                glTexParameteri(target,GLenum(GL_TEXTURE_MAG_FILTER),GL_LINEAR)
-                glTexImage2D(target,0,GL_RGBA,item.width,item.height,0,GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),data)
-                glActiveTexture(GLenum(GL_TEXTURE0))
-                currentQuick = -2;largePhoto=item.path;largeSize=(Int(item.width),Int(item.height))
-                continue
-            }
+            if item.large {decodedPhotos.append(item);continue}
             let tile=(scale>1 ? 420:210)+2
             glActiveTexture(GLenum(GL_TEXTURE10))
             if photoTexture==0 || tile != photoTile {
@@ -632,32 +650,53 @@ final class Renderer {
         glActiveTexture(GLenum(GL_TEXTURE0))
     }
     func fullPreview(_ index:Int,_ b:Box,path:String="",corner:Int=14) {
-        if currentQuick != index {
-            previewDecoder.request(index,path:path)
-            if index<120 {thumbnail(index,b,corner)}
-            return
+        let viewer=drawing.isEmpty ? "quick":drawing,source=Source.file(index)
+        wanted=(source,path,viewer)
+        if displayed?.source==source {showImage(b,corner)}
+        else if failedFile?.index==index && failedFile?.viewer==viewer {text("This image is unavailable.",b.cx,b.cy,13,muted,center:true)}
+        else if let (uv,aspect)=localCache[index] {rect(fitImage(b,aspect),0xffffff,corner,1,6,uv)}
+        else if index<120 && loaded.contains(index) {thumbnail(index,fitImage(b,236.0/133),corner)}
+        else if viewer==previousViewer,case .file=displayed?.source {showImage(b,corner,holding:true)}
+        else {text("Opening…",b.cx,b.cy,12,muted,center:true)}
+    }
+    // All quads sampling the old texture must be submitted before replacing its contents.
+    private func finishPreview() {
+        let decoded=previewDecoder.take()
+        defer {wanted=nil;decodedPhotos.removeAll(keepingCapacity:true)}
+        guard let request=wanted,overlay != "document" else {previousViewer="";failedFile=nil;return}
+        let source=request.source
+        if case let .file(index)=source,index==failedFile?.index,failedFile?.viewer==request.viewer {return}
+        failedFile=nil
+        if displayed?.source==source {previousViewer=request.viewer;return}
+        if request.viewer != previousViewer {previousViewer=""}
+        let data:UnsafeMutablePointer<UInt8>,w:Int32,h:Int32
+        switch source {
+        case let .file(index):
+            guard let item=decoded,item.index==index else {previewDecoder.request(index,path:request.path);return}
+            guard let bytes=item.bytes else {failedFile=(index,request.viewer);previousViewer="";dirty();return}
+            data=bytes;w=item.width;h=item.height
+            dimensions[index]=(Int(w),Int(h))
+        case let .photo(path):
+            guard let item=decodedPhotos.first(where:{$0.path==path}),let bytes=item.bytes else {
+                if access(path,R_OK)==0 && !emptyPhotos.contains(path) {photoLoader.request(path,2048,large:true)}
+                return
+            }
+            data=bytes;w=item.width;h=item.height
         }
-        guard let (w,h)=dimensions[index] else {return}
-        let ratio=min(Double(b.w)/Double(w),Double(b.h)/Double(h))
-        let rw=Int(Double(w)*ratio),rh=Int(Double(h)*ratio)
-        rect(Box(b.cx-rw/2,b.cy-rh/2,rw,rh),0xffffff,corner,1,5,V(0,0,1,1))
+        glActiveTexture(GLenum(GL_TEXTURE8));glBindTexture(target,quickTexture)
+        glTexParameteri(target,GLenum(GL_TEXTURE_MIN_FILTER),GL_LINEAR)
+        glTexParameteri(target,GLenum(GL_TEXTURE_MAG_FILTER),GL_LINEAR)
+        withExtendedLifetime((decoded,decodedPhotos)) {
+            glTexImage2D(target,0,GL_RGBA,w,h,0,GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),data)
+        }
+        glActiveTexture(GLenum(GL_TEXTURE0))
+        displayed=(source,Int(w),Int(h));previousViewer=request.viewer
+        dirty()
     }
     func receiveImages() {
         receivePhotos()
         visibleThumbnails.removeAll(keepingCapacity:true)
         receiveLocalImages()
-        if let item=previewDecoder.take(),overlay != "document" {
-            if let bytes=item.bytes {
-                glActiveTexture(GLenum(GL_TEXTURE8))
-                glBindTexture(target,quickTexture)
-                glTexParameteri(target,GLenum(GL_TEXTURE_MIN_FILTER),GL_LINEAR)
-                glTexParameteri(target,GLenum(GL_TEXTURE_MAG_FILTER),GL_LINEAR)
-                glTexImage2D(target,0,GL_RGBA,item.width,item.height,0,GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),bytes)
-                glActiveTexture(GLenum(GL_TEXTURE0))
-                currentQuick=item.index
-                dimensions[item.index]=(Int(item.width),Int(item.height))
-            } else {overlay="";complain("This image is unavailable.")}
-        }
         if let item=tiles.take() {
             let index=item.index
             if let bytes=item.bytes {
@@ -1188,6 +1227,7 @@ final class Renderer {
         stream.removeAll(keepingCapacity:true)
         readCapture()
         present()
+        finishPreview()
     }
 }
 

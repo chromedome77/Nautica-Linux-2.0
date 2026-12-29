@@ -77,7 +77,7 @@ func tagPanel() {
     button(b){}
     gpu.text(folder ? "Customize Folder":"Edit Tags",b.x+18,b.y+23,14,ink,true)
     gpu.text("Done",b.right-51,b.y+23,13,tint,true)
-    button(b.child(b.w-68,5,60,36)){overlay=""}
+    button(b.child(b.w-68,5,60,36),dismissOverlay)
     if folder {
         fileIcon(key,b.cx,b.y+91,104)
         gpu.text(gpu.fitted(itemTitle(key),b.w-36,13,face:.semibold),b.cx,b.y+151,13,ink,true,center:true)

@@ -124,7 +124,7 @@ private func commandPressed(_ a:Int32,_ b:Int32) {
     if queryShortcut(a) || shortcut(a) {return}
     if a==32 { popup("spotlight") }
     if a==113 && !page.isEmpty { if isSticky(page) {quitStickies()} else {closePage(page)} }
-    if a==119 { if overlay.isEmpty {if !page.isEmpty {closePage(page)}} else {overlay="";dirty()} }
+    if a==119 { if overlay.isEmpty {if !page.isEmpty {closePage(page)}} else {dismissOverlay()} }
     if a==102 && page != "settings" { focusField=page=="activity" ? "activity":"files"; query=""; dirty() }
     if a==109 && !page.isEmpty { closePage(page,true) }
 }

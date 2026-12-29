@@ -171,7 +171,7 @@ func fileInfo() {
     if compactFrames {floatingPanel(b,name+" Info")} else {
         shadow(b,15);card(b,15,colors.pane.rgb,stroke);button(b){}
         for i in 0...2 {gpu.light(i,"on",b.x+18+i*26,b.y+18,16)}
-        button(b.child(6,6,24,24)){overlay=""}
+        button(b.child(6,6,24,24),dismissOverlay)
         fileIcon(key,b.x+103,b.y+17,17)
         gpu.text(gpu.fitted(name+" Info",164,14,face:.semibold),b.x+117,b.y+18,14,ink,true)
         gpu.rect(b.child(0,35,b.w,1),stroke)

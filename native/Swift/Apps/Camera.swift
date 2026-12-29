@@ -561,14 +561,8 @@ private func peekPanel() {
     let w=min(width-62,920),h=min(height-78,656),b=Box((width-w)/2,(height-h)/2,w,h),file=path(peeked,2048)
     titleShadow(b,DiminutiveTitleBar.corner);button(b){}
     let area=DiminutiveTitleBar.draw(b,list.files[peeked].name,close:{overlay=""},background:colors.pane)
-    if !gpu.photo(file,filling:area,corner:DiminutiveTitleBar.inner) {
-        // The small preview holds the place until the sharp one is there.
-        if let (pw,ph)=gpu.photoSize(path(peeked)),pw>0 {
-            let r=min(Double(area.w)/Double(pw),Double(area.h)/Double(ph)),a=Int(Double(pw)*r),c=Int(Double(ph)*r)
-            gpu.photo(path(peeked),Box(area.cx-a/2,area.cy-c/2,a,c),DiminutiveTitleBar.inner,1)
-        } else {gpu.text("Reading photo…",area.cx,area.cy,13,muted,center:true)}
-    } else if access(file,R_OK)==0,gpu.photoSize(path(peeked)).map({$0.0==0}) ?? false {
-        gpu.text("No preview for this file.",area.cx,area.cy,13,muted,center:true)
+    if !gpu.photo(file,filling:area,corner:DiminutiveTitleBar.inner,viewer:"cameraPeek",thumbnail:path(peeked)) {
+        gpu.text("Reading photo…",area.cx,area.cy,13,muted,center:true)
     }
 }
 

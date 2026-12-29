@@ -182,9 +182,17 @@ func launchpad() {
     }
 }
 func drawOverlay() {
-    let current=overlay
-    hits.removeAll(keepingCapacity:true)
-    button(full){ if !showingOverview && overlay != "titleActions" {clearInput()}; overlay="" }
+    for current in overlayLayers {
+        // Only the front panel receives input. Dismissing a child preserves the owner's selection and scroll.
+        hits.removeAll(keepingCapacity:true)
+        button(full) {
+            if overlayLayers.count==1 && !showingOverview && overlay != "titleActions" {clearInput()}
+            dismissOverlay()
+        }
+        drawOverlay(current)
+    }
+}
+private func drawOverlay(_ current:String) {
     switch current {
     case "desktops":drawMenu(current,desktopChoices());return
     case "barIcon":barIconPicker();return

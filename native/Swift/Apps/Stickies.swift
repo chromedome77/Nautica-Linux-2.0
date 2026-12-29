@@ -97,7 +97,7 @@ final class Sticky {
         titleShadow(b,corner,active:active)
         gpu.acrylic(b,corner,color.paper,opacity)
         button(b){focusField=""}
-        defer {if active && overlay != "quick" {activeWindowStroke(b,corner)}}
+        defer {if active && !overlayLayers.contains("quick") {activeWindowStroke(b,corner)}}
         if let theme=titleTheme {
             button(b.child(0,0,b.w,DiminutiveTitleBar.height)){[self] in
                 let now=frame_time()

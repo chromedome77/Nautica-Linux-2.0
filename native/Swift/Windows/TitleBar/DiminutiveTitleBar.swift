@@ -61,5 +61,5 @@ extension DiminutiveTitleBar {
 func floatingPanel(_ b:Box,_ title:String) {
     titleShadow(b,DiminutiveTitleBar.corner)
     button(b){}
-    DiminutiveTitleBar.draw(b,title,close:{overlay=""},background:colors.pane)
+    DiminutiveTitleBar.draw(b,title,close:dismissOverlay,background:colors.pane)
 }

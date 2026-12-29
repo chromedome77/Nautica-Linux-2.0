@@ -83,7 +83,7 @@ func drawWindow(_ id:String) {
             gpu.outline(b.inset(-1),radius+1,colors.ring.rgb,colors.ring.opacity)
         }
     }
-    if active && overlay != "quick" && !isFull(id) && id != "preview" {activeWindowStroke(b,radius)}
+    if active && !overlayLayers.contains("quick") && !isFull(id) && id != "preview" {activeWindowStroke(b,radius)}
     // Every edge and corner resizes, from a little outside the frame, as on a Mac.
     if !tiled && id != "about" && (id != "math" || calculatorGraph) {grips(id,b)}
 }

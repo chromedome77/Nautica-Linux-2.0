@@ -9,19 +9,21 @@ enum PhotoTool {case edit,crop,rotate}
 private var nextTool:(name:String,tool:PhotoTool,after:Int)?
 private var editing=false,flight:(from:Box,to:Box,since:Double)?,turnSaves=0.0
 private var tab="adjust",panelOffset=0,sideLimit=0
-private var serial=0,shownSerial = -1,shownFrame="",asked=PhotoRecipe()
+private var serial=0,shownFrame="",asked=PhotoRecipe()
 private var ratio:Double?,shapeName="free",straightening=false,picking=false,comparing=false,saving:Int?
 private var zoomed=1.0,shift=(0.0,0.0),closerAt=0.0,sharpAsked = -1
 private var note="",noteEnds=0.0,problem:(title:String,text:String,ends:Bool)?,seenTrouble=("","")
 private var lift:(()->Void)?,clicked=(what:"",x:0,y:0,time:0.0)
 private var folders=[[String]](),picked:Int?,listOffset=0,listLimit=0,thumbsAsked=("",0.0),pointer=""
 
-private var ready:Bool {state.phase=="ready"}
+// Keep only the placement of the outgoing texture. Its edits and controls have no authority over the next file.
+private var heldCanvas:(size:(Double,Double),recipe:PhotoRecipe,cropping:Bool,zoom:Double,shift:(Double,Double))?
+private var ready:Bool {state.phase=="ready" && !shownFrame.isEmpty}
 private var cropping:Bool {tab=="crop"}
 private var size:(Double,Double) {(state.width,state.height)}
 private var edited:Bool {ready && recipe != state.saved}
 private var controls:Bool {ready && problem?.ends != true}
-private var frameless:Bool {borderless && !editing && ready}
+private var frameless:Bool {borderless && !editing && (ready || heldCanvas != nil)}
 private func layout(_ b:Box)->PreviewLayout {
     PreviewLayout(glass:b,viewing:!editing,borderless:frameless,tiled:compactFrames && isTiled("preview"))
 }
@@ -52,18 +54,18 @@ func closePreview() {
     settle();setAside()
     running=false;nextTool=nil
     ask("close")
-    forget()
+    forget();heldCanvas=nil;gpu.dropCanvas()
     state=PreviewState()
     gpu.forgetPhotos()
 }
 func previewEdited()->Bool {edited}
 func previewTitle()->String {state.name.isEmpty ? "Preview":state.name}
 private func forget() {
-    recipe=PhotoRecipe();steps=PhotoHistory();shownFrame="";shownSerial = -1;asked=PhotoRecipe()
+    recipe=PhotoRecipe();steps=PhotoHistory();shownFrame="";asked=PhotoRecipe()
     ratio=nil;shapeName="free";straightening=false;picking=false;comparing=false;saving=nil;lift=nil;turnSaves=0
     zoomed=1;shift=(0,0);closerAt=0;sharpAsked = -1;note="";noteEnds=0;problem=nil;seenTrouble=("","")
     panelOffset=0
-    gpu.dropCanvas();point("")
+    point("")
 }
 func receivePreview() {
     folders=readRows("/run/preview/folders")
@@ -71,16 +73,27 @@ func receivePreview() {
     if next.answered != answered {answered=next.answered;waiting=0}
     guard running else {send();return}
     let before=state
+    if next.generation != before.generation {
+        if ready {heldCanvas=(size,recipe,cropping,zoomed,shift)}
+        forget()
+    }
     state=next
-    if next.generation != before.generation {forget()}
+    if next.phase=="empty" || next.phase=="failed" {
+        heldCanvas=nil;shownFrame="";gpu.dropCanvas()
+    }
     if next.phase=="ready" && (before.phase != "ready" || next.generation != before.generation) {
         steps=PhotoHistory(saved:next.saved,loose:next.loose);recipe=steps.current
         wish()
-        if edited {say("Your unsaved changes are back")}
+        if recipe != next.saved {say("Your unsaved changes are back")}
         else if next.raw {say("RAW: Save makes a new JPEG",lasting:true)}
         else if !next.inplace {say("Save makes a new file",lasting:true)}
     }
-    if let intent=nextTool,next.generation>intent.after,next.phase=="ready" || next.phase=="failed" {
+    let awaitingFirstFrame=shownFrame.isEmpty
+    if next.phase=="ready",next.frame != shownFrame,!next.frame.isEmpty,!next.sharp || next.serial==serial,
+       gpu.loadCanvas("/run/preview/frames/"+next.frame) {
+        heldCanvas=nil;shownFrame=next.frame
+    }
+    if let intent=nextTool,next.generation>intent.after,ready || next.phase=="failed" {
         nextTool=nil
         if ready,next.name==intent.name {
             setTab(intent.tool == .crop ? "crop":"adjust")
@@ -88,14 +101,9 @@ func receivePreview() {
             if intent.tool == .rotate {turn(-1)}
         }
     }
-    if next.width != before.width || next.phase != before.phase {
-        if before.generation != next.generation || before.phase != "ready" {fitWindow()}
-        lookCloser()
-    }
-    if next.frame != shownFrame,!next.frame.isEmpty,!next.sharp || next.serial==serial,
-       gpu.loadCanvas("/run/preview/frames/"+next.frame) {
-        shownFrame=next.frame;shownSerial=next.serial
-    }
+    // Include a pending rotation or crop in the first window fit.
+    if ready && awaitingFirstFrame {fitWindow();lookCloser()}
+    else if ready && (next.width != before.width || next.height != before.height) {lookCloser()}
     if next.offerSerial != before.offerSerial && next.offerSerial==serial {
         if let offer=next.offer {
             var r=offer
@@ -176,7 +184,7 @@ private func wake() {
 
 private var wanted:PhotoRecipe {comparing ? recipe.plain:recipe}
 private func wish() {
-    guard ready else {return}
+    guard state.phase=="ready" else {return}
     serial+=1;asked=wanted
     ask("show\t\(serial)\t0\t"+wanted.text)
     lookCloser()
@@ -262,7 +270,7 @@ private func swapSides() {
 // MARK: Zoom
 
 private func zoomTo(_ value:Double,_ about:(Double,Double)?=nil) {
-    guard ready,!shownFrame.isEmpty,!cropping,let frame=windowBox("preview") else {return}
+    guard ready,!cropping,let frame=windowBox("preview") else {return}
     let l=layout(frame),at=l.place(size,recipe,cropping:false,zoom:zoomed,shift:&shift)
     let next=max(1,min(value,max(1,8/(at.by/zoomed*Double(gpu.scale)))))
     let (w,h)=PreviewLayout.part(size,recipe,cropping:false),(px,py)=about ?? (Double(l.canvas.w)/2,Double(l.canvas.h)/2),more=next/zoomed
@@ -317,7 +325,7 @@ func previewWindow(_ b:Box) {
     if frameless {gpu.paint(b,colors.pane,isTiled("preview") ? 0:PreviewLayout.corner)}
     else {header()}
     gpu.clipped(l.canvas) {
-        if editing || shownFrame.isEmpty {gpu.rect(l.canvas.child(0,0,l.canvas.w+(editing ? 20:0),l.canvas.h),ink,isTiled("preview") ? 0:PreviewLayout.inner,0.06)}
+        if editing || (shownFrame.isEmpty && heldCanvas==nil) {gpu.rect(l.canvas.child(0,0,l.canvas.w+(editing ? 20:0),l.canvas.h),ink,isTiled("preview") ? 0:PreviewLayout.inner,0.06)}
         canvas(l)
         if !editing,let p=problem {
             // The footer that tells of a problem belongs to the controls, so the viewer says it over the photo.
@@ -343,6 +351,11 @@ func previewWindow(_ b:Box) {
 private func canvas(_ l:PreviewLayout) {
     let c=l.canvas
     button(c){press(l)}
+    if var old=heldCanvas {
+        drawCanvas(l,old.size,old.recipe,old.cropping,old.zoom,&old.shift)
+        gpu.opening(c)
+        return
+    }
     guard !shownFrame.isEmpty else {
         if state.phase=="empty" {
             gpu.icon("preview",c.cx,c.cy-52,86)
@@ -353,7 +366,12 @@ private func canvas(_ l:PreviewLayout) {
         } else if state.phase != "failed" {gpu.text("Opening…",c.cx,c.cy,12,muted,center:true)}
         return
     }
-    let at=l.place(size,recipe,cropping:cropping,zoom:zoomed,shift:&shift),part=PreviewLayout.part(size,recipe,cropping:cropping)
+    drawCanvas(l,size,recipe,cropping,zoomed,&shift)
+    if cropping {cropMarks(cropBox(l))}
+}
+private func drawCanvas(_ l:PreviewLayout,_ size:(Double,Double),_ recipe:PhotoRecipe,_ cropping:Bool,_ zoom:Double,_ shift:inout (Double,Double)) {
+    let c=l.canvas
+    let at=l.place(size,recipe,cropping:cropping,zoom:zoom,shift:&shift),part=PreviewLayout.part(size,recipe,cropping:cropping)
     let (fw,fh)=recipe.frame(size.0,size.1)
     let x=Double(c.x)+at.x,y=Double(c.y)+at.y,left=Int(x.rounded()),top=Int(y.rounded())
     let shown=Box(left,top,max(1,Int((x+part.0*at.by).rounded())-left),max(1,Int((y+part.1*at.by).rounded())-top))
@@ -364,7 +382,6 @@ private func canvas(_ l:PreviewLayout) {
         gpu.canvas(cx,cy,size.0*p.scale*at.by,size.1*p.scale*at.by,p.cos,p.sin,mirrored:p.mirrored,
                    corner:editing || isTiled("preview") ? 0:frameless ? PreviewLayout.corner:PreviewLayout.inner)
     }
-    if cropping {cropMarks(cropBox(l))}
 }
 private func cropBox(_ l:PreviewLayout)->(Double,Double,Double,Double) {
     let at=l.place(size,recipe,cropping:true,zoom:1,shift:&shift),(w,h)=PreviewLayout.part(size,recipe,cropping:true),c=recipe.crop
@@ -586,7 +603,7 @@ private func understood() {
 // MARK: The mouse on the photo
 
 private func press(_ l:PreviewLayout) {
-    guard ready,!shownFrame.isEmpty else {return}
+    guard ready else {return}
     let c=l.canvas,x=Double(pointerX-c.x),y=Double(pointerY-c.y)
     let at=l.place(size,recipe,cropping:cropping,zoom:zoomed,shift:&shift),(w,h)=PreviewLayout.part(size,recipe,cropping:cropping)
     if picking {
@@ -635,7 +652,7 @@ private func point(_ name:String) {
 func previewPointer() {
     guard running || !pointer.isEmpty,slide==nil else {return}
     var name=""
-    if page=="preview",overlay.isEmpty,ready,!shownFrame.isEmpty,pending==nil,let frame=windowBox("preview") {
+    if page=="preview",overlay.isEmpty,ready,pending==nil,let frame=windowBox("preview") {
         let l=layout(frame)
         if l.canvas.has(pointerX,pointerY) {
             if picking {name="crosshair"}
