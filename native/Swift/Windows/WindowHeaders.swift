@@ -14,7 +14,7 @@ extension TitleTool {
 func windowHeader(_ id:String)->WindowHeader {
     let name=windowTitle(id)
     func popupTool(_ symbol:String,_ label:String,_ menu:String)->TitleTool {
-        TitleTool("pk-"+symbol,label){box in popup(menu,box.x,box.bottom+3)}
+        TitleTool("pk-"+symbol,label){box in popup(menu,box.right,box.bottom+3,trailing:true)}
     }
     let side=TitleTool("pk-sidebar","Sidebar"){_ in toggleSide(id)}
     let search=TitleTool("pk-search","Search"){_ in
@@ -47,7 +47,7 @@ func windowHeader(_ id:String)->WindowHeader {
                 MenuItem("Copy Path",enabled:!editor.path.isEmpty){pasteboard=editor.path}])},
             popupTool("ellipsis","More","editorOptions")],action:("Save",{saveEditor()}))
     case "terminal":
-        return WindowHeader(title:name,tools:[search,TitleTool("pk-ellipsis","More"){titlePopup($0,terminalViewMenu()+[.divider]+terminalMenu())},
+        return WindowHeader(title:name,tools:[search,TitleTool("pk-ellipsis","More"){titlePopup($0,terminalViewMenu()+[.divider]+terminalMenu(),trailing:true)},
                                               TitleTool("pk-plus","New Window"){_ in newTerminal()}])
     case "math":return calculatorHeader()
     case "activity":return activityHeader(search)

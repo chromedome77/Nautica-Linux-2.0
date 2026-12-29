@@ -111,7 +111,7 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175,paper:Int?=nil)
             }
         }
         func layout()->MenuLayout {
-            MenuLayout(screen:screen,x:x,y:y,width:min(362,w),heights:heights,parent:parent,scroll:nested ? 0:menuScroll,swatches:swatches)
+            MenuLayout(screen:screen,x:x,y:y,width:min(362,w),heights:heights,parent:parent,scroll:nested ? 0:menuScroll,swatches:swatches,trailing:menuTrailing)
         }
         var plan=layout()
         if !nested {

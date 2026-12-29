@@ -4,11 +4,11 @@ import FoundationEssentials
 import Glibc
 
 func clearInput() { query=""; cursor = -1; focusField=""; scroll=0; maxScroll=0; message=""; group="" }
-func popup(_ name:String,_ x:Int=8,_ y:Int=30) {
+func popup(_ name:String,_ x:Int=8,_ y:Int=30,trailing:Bool=false) {
     resetMenu()
     overlay=overlay==name ? "" : name
     if name=="spotlight" {spotlightScope(preferenceNumber("spotlightStart"))}
-    monthDelta=0; menuX=x; menuY=y
+    monthDelta=0; menuX=x; menuY=y; menuTrailing=trailing
     if name=="spotlight" || name=="launcher" {clearInput()}
     dirty()
 }

@@ -27,7 +27,7 @@ func settleLayer() {
 }
 private func lay(_ name:String,_ x:Int,_ y:Int) {
     if !layered {beneath=overlayLayers}
-    resetMenu();overlay=name;menuX=x;menuY=y;dirty()
+    resetMenu();overlay=name;menuX=x;menuY=y;menuTrailing=false;dirty()
 }
 /// Everything else is drawn as if the layer were not there.
 func drawBeneath(_ draw:()->Void) {
