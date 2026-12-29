@@ -43,6 +43,13 @@ class Grants:
         self.allowed={}
         self.spaces=()      # launchers with a space of their own, for the security review. app_service.napp keeps it
 
+    def audit_counts(self):
+        from host.apps import app_permissions
+        modes=[mode for _,mode in self.allowed.copy().values()]
+        saved=app_permissions.snapshot(Path.home())[0]
+        builds=sum("build" in row for row in saved["apps"].values()) if saved is not None else None
+        return modes.count("account"), modes.count("network"), len(self.spaces), builds
+
     def mode(self,key,current):
         if self.allowed.get(key,(None,))[0]!=current:self.allowed.pop(key,None)
         return self.allowed[key][1] if key in self.allowed else "isolated"

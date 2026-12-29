@@ -63,6 +63,12 @@ def usable_server(home):
         return False
 
 
+def nested_server(home):
+    """Follow the login seat's fallback after an update or compositor failure."""
+    patched = os.getenv("PACIFIC_PANES") if os.getenv("PACIFIC_NATIVE_SEAT")=="1" else usable_server(home)
+    return PATCHED if patched else None
+
+
 def window_server(home, seat):
     """The copy that gives every window its place among those of other apps, and the pipe that it needs for that. None: the
     ordinary one, as before. A copy that has crashed is not tried again until there is a new build of it."""

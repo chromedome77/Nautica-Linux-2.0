@@ -24,7 +24,9 @@ PacificNativeKit draws nothing and knows no services, so tests run it directly. 
 
 ## The host services, `native/host`
 
-From the lowest to the highest. A module loads only from its own layer or a lower one (checked). An import inside a function may point upwards, when two services need each other.
+From the lowest to the highest. A module imports only from its own layer or a lower one. The check includes conditional, relative and function-local imports and rejects cycles even within one layer.
+
+When a lower layer needs a capability from a higher one, `start.py` connects them. For example, Finder receives a function to resolve selected application IDs to copy sources. File handling still checks the paths and permissions. The security review receives grant counts without access to the live permission controls. Shared data formats belong below both consumers, as with the Windows app catalog used by the window list and launcher.
 
 1. **core** `.ncore`: safety, isolation, the list of programs, text and settings
 2. **files** `.nfiles`: other folders, documents, transfers, the file panel

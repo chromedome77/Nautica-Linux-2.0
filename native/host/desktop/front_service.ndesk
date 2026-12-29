@@ -109,7 +109,7 @@ class Controller:
 
     def watch(self):
         try:
-            from host.apps.app_service import interpreter
+            from host.core.registry import interpreter
             self.helper = subprocess.Popen([interpreter(), "-I", "-B", str(HERE/"naut.py"), str(HERE/"host/desktop/front_service.ndesk"), "watch", str(self.place)], stdin=subprocess.PIPE,
                                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         except OSError:
@@ -404,7 +404,7 @@ class Outside:
         import gi
         gi.require_version("Gtk", "3.0")
         from gi.repository import Gio, GLib, Gtk
-        from host.apps.shared_apps import originals
+        from host.media.app_icons import originals, themed_name
         info = None
         for entry in Gio.AppInfo.get_all():
             launcher = (entry.get_id() or "").removesuffix(".desktop").lower()
@@ -416,7 +416,7 @@ class Outside:
             return self.program(app.lower())
         original = originals(Gtk, Gio, GLib)
         icon = info.get_icon() if info else None
-        if isinstance(icon,Gio.ThemedIcon) and icon.get_names()[0]=="application-x-executable":
+        if themed_name(icon, Gio)=="application-x-executable":
             icon = None
         picture = original(icon) or original(Gio.ThemedIcon.new(app.lower()))
         if not picture:
@@ -430,8 +430,8 @@ class Outside:
 
     def program(self, program):
         """Windows programs are only known by their file. The list of Windows apps has the name that Native shows."""
-        from host.apps.windows_service import Shelf
-        for app in Shelf(Path.home()).all():
+        from host.files.windows_catalog import WindowsCatalog
+        for app in WindowsCatalog(Path.home()).all():
             for name, path in app.programs:
                 if path.lower().rpartition("\\")[2] == program:
                     return plain(name)

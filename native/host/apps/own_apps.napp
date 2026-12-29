@@ -120,7 +120,7 @@ def copy(home, app, icon=None):
 
 def copies(home):
     """The apps that Native has a copy of, by the name of their launcher."""
-    from host.apps.shared_apps import Shared, title
+    from host.apps.launcher import Shared, title
     found = {}
     try:
         places = sorted(store(home).iterdir())

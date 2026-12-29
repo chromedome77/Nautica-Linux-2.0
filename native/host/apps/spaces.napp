@@ -208,7 +208,7 @@ def listing():
 def scan(home):
     """All of them by launcher, or nothing if the helper fails. Then links and files open the way they did before."""
     from host.apps import shared_apps
-    from host.apps.app_service import interpreter
+    from host.core.registry import interpreter
     from host.core.safety import output
     env = {k: os.environ[k] for k in ("LANG", "XDG_DATA_DIRS") if k in os.environ}
     found = {}
@@ -439,7 +439,7 @@ def system():
 
 
 def walls(app, level, home, room, place, env, filt, info, agent, argv):
-    from host.apps.app_service import interpreter
+    from host.core.registry import interpreter
     from host.core.registry import REGISTRY, executable
     runtime = f"/run/user/{os.getuid()}"
     args = [executable(REGISTRY["bwrap"]), "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try", "--hostname", HOST,
@@ -541,7 +541,7 @@ def data(text):
 def bus(app, place, address, number):
     """The filtered bus: xdg-dbus-proxy in a small sandbox, which carries the app's identity, and the password filter in front of it."""
     from host.apps import space_keys
-    from host.apps.app_service import trusted
+    from host.core.registry import trusted
     from host.core.registry import REGISTRY, executable
     kept, ready, told = data(flatpak_info(app, number)), *os.pipe()
     os.set_inheritable(told, True)

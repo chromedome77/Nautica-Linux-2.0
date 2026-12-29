@@ -7,16 +7,32 @@
 app_service.napp enforces the launch policy. Only display metadata crosses into Native. Paths and command arguments stay here.
 """
 import ctypes
-from dataclasses import dataclass
 import json
 import mmap
 import os
 from pathlib import Path
-import re
-import shlex
 import shutil
 import subprocess
 import sys
+
+
+def stay(folder, argv):
+    ctypes.CDLL(None).prctl(36,1,0,0,0)             # what the app leaves behind becomes ours
+    try:
+        first,result = subprocess.Popen(argv,cwd=folder).pid,0
+        while True:
+            pid,status = os.wait()
+            if pid == first:
+                result = os.waitstatus_to_exitcode(status)
+    except ChildProcessError:
+        return min(abs(result),125)
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["stay"]:
+    sys.exit(stay(sys.argv[2],sys.argv[3:]))
+
+from host.apps.launcher import Shared, words, title
+from host.media.app_icons import originals, themed_name
 
 DESKTOP = "Pacific:wlroots"         # as in Hybrid: launchers are hidden, and browsers find their saved passwords, by this name
 MOST = 400
@@ -26,28 +42,12 @@ KNOWN = frozenset("local.pacific."+n for n in ("About","Activity","Assistant","C
     "SystemInformation","Terminal","TextEdit")) | {"local.app.GitHubManager","steam","blender","mpv","org.pacific.WebBrowser","local.swift.CitrixDesk"}
 # Apps that app_service.napp knows by name, and their launchers. Native shows their own pictures as well.
 NAMED = {"steam":"steam","blender":"blender","mpv":"mpv","browser":"org.pacific.WebBrowser","citrix":"local.swift.CitrixDesk"}
-# The launchers of the old desktop only name a white sign of its theme. These say the same in WhiteSur.
-SAME = {"wslg-"+a:b for a,b in {"terminal":"utilities-terminal","documents":"libreoffice-writer","sheets":"libreoffice-calc","music":"multimedia-audio-player",
-        "photon":"applications-graphics","pictures":"image-viewer","settings":"preferences-system","taskman":"utilities-system-monitor",
-        "themes":"preferences-desktop-theme","updates":"system-software-update","browser":"web-browser"}.items()}
 # These act on the desktop around them, which here would be the app's own small one.
 SESSION = frozenset(("labwc","gtklock","swaylock","footclient","gammastep","gammastep-indicator","wdisplays","wslg-screenshot","wslg-launcher"))
 
 
 def search(home):
     return ":".join(("/usr/local/bin","/usr/bin",f"{home}/.local/bin",f"{home}/.nix-profile/bin","/nix/var/nix/profiles/default/bin"))
-
-
-def words(line):
-    """The command of a launcher, without the places for files. Raises ValueError for one that can't be read."""
-    found = []
-    for word in shlex.split(line):
-        if re.fullmatch("%[a-zA-Z]",word):
-            continue
-        found.append(re.sub("%(.)",lambda m:"%" if m[1] == "%" else "",word))
-    if not found or not found[0] or any("\0" in w or "\n" in w for w in found):
-        raise ValueError
-    return found
 
 
 def offered(name, argv, terminal=False):
@@ -60,46 +60,10 @@ def offered(name, argv, terminal=False):
     return not any(Path(w).name == "pacific-native" or w.endswith("/native/start.py") for w in argv)
 
 
-def title(text):
-    return " ".join("".join(c if c.isprintable() else " " for c in text).split())[:64]
-
-
 def keywords(found):
     """What else Spotlight finds an app by. It has to fit into a line of 2048 bytes in Native, together with the name."""
     text = " ".join("".join(c if c.isprintable() else " " for c in " ".join(found)).split()).casefold()
     return text.encode()[:600].decode(errors="ignore").strip()
-
-
-@dataclass(frozen=True)
-class Shared:
-    launcher: str
-    name: str
-    argv: tuple
-    folder: str
-    tool: bool = False              # belongs into the Utilities folder, by the same rule as in Hybrid's Finder
-    native: bool = False            # written in Swift
-    words: str = ""
-    generic: bool = False
-
-    @property
-    def icon_name(self):
-        from host.system.process_apps import is_host, script
-        process = Path(self.argv[0]).name
-        if is_host(process):
-            process = (script(self.argv) or (self.name,))[0]
-        return title(process) or self.name
-    swift = False
-    part = ()
-    x11 = True
-
-    @property
-    def key(self):
-        from host.core.text import app_key
-        return "shared-"+app_key(self.launcher)
-
-    @property
-    def full(self):
-        return any(w.startswith("steam://rungameid/") for w in self.argv)
 
 
 def read(data):
@@ -116,7 +80,7 @@ def read(data):
 
 def scan(home, icons=None):
     """All of them by number."""
-    from host.apps.app_service import interpreter
+    from host.core.registry import interpreter
     from host.core.safety import output
     try:
         args = [interpreter(),"-I","-B",str(Path(__file__).resolve().parents[2]/"naut.py"),str(Path(__file__).resolve()),"list"]+([str(icons)] if icons else [])
@@ -124,6 +88,11 @@ def scan(home, icons=None):
         return read(output(args,timeout=5,env={**env,"HOME":str(home),"PATH":search(home),"XDG_CURRENT_DESKTOP":DESKTOP}))
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
         return {}
+
+
+def copy_sources(home, keys):
+    from host.apps.own_apps import source
+    return {key:found[0] for key,app in scan(home).items() if key in keys and (found:=source(home,app))}
 
 
 def surroundings(home):
@@ -156,46 +125,6 @@ def is_swift(argv):
         except (OSError,ValueError):
             continue
     return False
-
-
-def originals(Gtk, Gio, GLib):
-    """Finds an app's own artwork: what it installed itself, whatever icon theme the account has. WhiteSur, Native's own
-    set, only stands in for launchers that bring none, and the account's theme for names that nobody else knows."""
-    def themed(name):
-        theme = Gtk.IconTheme.new()
-        theme.set_custom_theme(name)
-        return theme
-    # GTK also looks into Adwaita on its own. So the place of the file decides whether it counts.
-    order = ((themed("hicolor"),("/hicolor/","/pixmaps/")),(themed("WhiteSur"),("/WhiteSur/",)),
-             (Gtk.IconTheme.get_default() or Gtk.IconTheme.new(),("/",)))
-
-    def find(icon):
-        if isinstance(icon,Gio.ThemedIcon) and icon.get_names()[0] in SAME:
-            icon = Gio.ThemedIcon.new(SAME[icon.get_names()[0]])
-        for theme, places in order if icon else ():
-            found = theme.lookup_by_gicon_for_scale(icon,96,1,Gtk.IconLookupFlags.FORCE_SIZE)
-            file = found and found.get_filename()
-            if not file or not (isinstance(icon,Gio.FileIcon) or any(p in file for p in places)) or file.endswith("-symbolic.svg"):
-                continue
-            try:
-                path=Path(file).resolve(strict=True)
-                if path.is_relative_to("/usr/share") and path.stat().st_uid==0:
-                    picture=found.load_icon()
-                else:
-                    from gi.repository import GdkPixbuf
-                    from host.files import svg_guard
-                    loader=GdkPixbuf.PixbufLoader.new_with_type("png")
-                    loader.set_size(96,96)
-                    loader.write(svg_guard.icon(path))
-                    loader.close()
-                    picture=loader.get_pixbuf()
-                    if not picture:continue
-            except (GLib.Error,OSError,ValueError,subprocess.SubprocessError):
-                continue
-            if max(picture.get_width(),picture.get_height()) <= 256:
-                return picture
-        return None
-    return find
 
 
 def listing(folder):
@@ -233,7 +162,7 @@ def listing(folder):
         picture = None
         if folder:
             icon = info.get_icon()
-            if isinstance(icon,Gio.ThemedIcon) and icon.get_names()[0]=="application-x-executable":
+            if themed_name(icon, Gio)=="application-x-executable":
                 icon = None
             picture = original(icon) or original(Gio.ThemedIcon.new(name))
             save(picture or original(Gio.ThemedIcon.new("application-x-executable")),app.key)
@@ -242,21 +171,7 @@ def listing(folder):
                           "words":keywords(getattr(info,"get_keywords",lambda:())() or ())}))
 
 
-def stay(folder, argv):
-    ctypes.CDLL(None).prctl(36,1,0,0,0)             # what the app leaves behind becomes ours
-    try:
-        first,result = subprocess.Popen(argv,cwd=folder).pid,0
-        while True:
-            pid,status = os.wait()
-            if pid == first:
-                result = os.waitstatus_to_exitcode(status)
-    except ChildProcessError:
-        return min(abs(result),125)
-
-
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["stay"]:
-        sys.exit(stay(sys.argv[2],sys.argv[3:]))
     if sys.argv[1]=="resolve":
         from gi.repository import Gio
         target=sys.argv[2]

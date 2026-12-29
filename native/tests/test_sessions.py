@@ -43,6 +43,17 @@ class Sessions(TestCase):
                 program.write_text("#!/bin/sh\nexit 127\n")
                 self.assertIsNone(used("broken")[0])                # a library is missing
 
+    def test_nested_server_respects_the_login_fallback(self):
+        from host.desktop import session
+        with patch.object(session,"usable_server",return_value=True) as probe, patch.dict(os.environ, PACIFIC_NATIVE_SEAT="1", PACIFIC_PANES=""):
+            self.assertIsNone(session.nested_server(ROOT))
+            os.environ["PACIFIC_PANES"]="/ignored"
+            self.assertEqual(session.nested_server(ROOT), session.PATCHED)
+            probe.assert_not_called()
+            del os.environ["PACIFIC_NATIVE_SEAT"]
+            self.assertEqual(session.nested_server(ROOT), session.PATCHED)
+            probe.assert_called_once_with(ROOT)
+
     def test_labels_and_launchers(self):
         entries=configparser.ConfigParser()
         entries.read(ROOT/"native/pacific-native-session.desktop")
@@ -77,7 +88,7 @@ class Sessions(TestCase):
                 'dock_size':44,'dock':['firefox','fake.desktop','local.pacific.Finder','pacific:apps','local.pacific.Calculator','local.pacific.Finder'],'bar_background':False,
                 'wallpaper':'/etc/passwd','bar_hidden':[]}))
             with patch.dict(os.environ,PACIFIC_TEST='1'):
-                args=appearance(home,ROOT/'assets')
+                args=appearance(home,ROOT/'assets',models=('local','lmstudio'))
             fd=int(args[-2])
             try:
                 data=os.read(fd,65536).decode()
@@ -86,6 +97,7 @@ class Sessions(TestCase):
                 for i,arg in enumerate(args):
                     if arg=="--ro-bind-fd": os.close(int(args[i+1]))
             self.assertIn("name\tGuest\n",data)
+            self.assertIn("installedModels\tlocal,lmstudio\n",data)
             self.assertIn("dock_size\t44",data)
             self.assertIn("bar_background\t0",data)
             self.assertIn("pins\tfiles\tlauncher\tmath\n",data)

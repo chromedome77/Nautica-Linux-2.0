@@ -20,7 +20,7 @@ INNER = "pacific-gnome"
 
 def launch():
     from host.core.isolation import display, stop
-    from host.apps.app_service import trusted
+    from host.core.registry import trusted
     from host.core.registry import executable, REGISTRY
     for binary in PROGRAMS:
         trusted(binary)

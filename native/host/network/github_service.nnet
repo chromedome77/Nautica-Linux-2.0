@@ -126,7 +126,8 @@ def online(home):
     return BASE|account(home)
 
 class Controller:
-    def __init__(self,home=None):
+    def __init__(self,home=None,*,adviser=None):
+        self.adviser=adviser
         self.home=home or Path.home()
         self.stopped=lambda:False
         self.repos=Repositories(self.home)
@@ -186,13 +187,10 @@ class Controller:
         if not all(key in self.items for key in keys):raise Problem("Sync and select the repositories again.")
         names=[self.items[key]["full_name"] for key in keys]
         if len(", ".join(names))>350:raise Problem("Select fewer repositories to review their names.")
+        if self.adviser is None:raise Problem("Codex is unavailable in this session.")
         def answer():
-            from host.ai.assistant_service import ask_online, Refused
-            try:
-                text=ask_online("codex","You are the read-only adviser in GitHub Manager. Answer briefly using only the selected names and question. "
-                    "Explain the next steps using the My repositories, Rename, Clone and Delete controls. You cannot perform actions or inspect files. "
-                    "Never request credentials. Return plain text.", json.dumps(dict(repositories=names,question=question)),self.stopped)
-            except Refused as e:raise Problem(str(e))
+            try:text=self.adviser(names,question,self.stopped)
+            except ValueError as e:raise Problem(str(e)) from e
             return dict(text=text[:12000],note="Codex replied. No repository changes were made.")
         return self.confirm("Ask Codex?", "Send the question you just entered and these repository names to Codex? No files or credentials are included.\n"+", ".join(names),"Send",answer)
     def view(self,page,rows,note=""):

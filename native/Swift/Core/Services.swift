@@ -21,6 +21,6 @@ func sendSetting(_ service:String,_ value:String)->Bool {
     guard fd>=0 else {return false}
     defer {_=close(fd)}
     let count=value.utf8.count
-    guard count<=4096,value.withCString({write(fd,$0,count)})==count else {return false}
+    guard count>0,count<4096,value.withCString({write(fd,$0,count)})==count else {return false}
     return true
 }

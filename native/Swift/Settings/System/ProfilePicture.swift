@@ -50,7 +50,7 @@ func receivePortrait(_ id:UInt64,_ problem:String) {
     guard pendingProfile?.id==id else {return}
     pendingProfile=nil
     guard page=="settings",pane=="users",viewingMyAccount,!asking,activeFileSheet==nil else {return}
-    guard problem.isEmpty,let pixels=NativeVolume.profilePreview() else {
+    guard problem.isEmpty,let pixels=portraitPreview() else {
         ask("Couldn’t use this picture",problem.isEmpty ? "The preview is unavailable. Try a different picture.":problem,["Choose Another…","Cancel"]){choice,_ in
             if choice==0 {chooseProfile()}
         }

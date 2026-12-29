@@ -187,6 +187,9 @@ class Icons(unittest.TestCase):
                 self.assertEqual(first("only-plain"),(0,0,255))         # better than nothing
                 self.assertIsNone(find(Gio.ThemedIcon.new("nobody-has-this-icon")))
                 self.assertIsNone(find(None))
+                icon = Gio.ThemedIcon.new("empty")
+                with patch.object(Gio.ThemedIcon,"get_names",return_value=[]):
+                    self.assertIsNone(find(icon))
 
 
 if __name__ == "__main__":

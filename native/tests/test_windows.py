@@ -181,7 +181,7 @@ class Asking(Case):
     def test_a_damaged_app_is_left_out(self):
         key = self.installed("Program Files/Tool/tool.exe")
         w.finish(self.shelf, key)
-        for data in (b"", b"bplist00garbage", w.App(key, "x/y").pack()):
+        for data in (b"", b"bplist00garbage", w.App(key, "x/y").pack(), w.App(key, [1]).pack()):
             (self.shelf.folder(key)/"App.plist").write_bytes(data)
             self.assertEqual(self.shelf.all(), [])
             self.assertEqual(self.ask("list")[0], "refresh\t")

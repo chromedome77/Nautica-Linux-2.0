@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import naut
-from host.files import variants_service as variants
+from start import shared_folders
 from host.media import profile_picture as profile
 from PIL import Image, PngImagePlugin
 
@@ -30,7 +30,7 @@ class ProfilePicture(unittest.TestCase):
         self.local.mkdir(parents=True)
         (self.home/"Pictures").mkdir()
         self.run.mkdir()
-        self.controller = variants.Controller(self.home, there=True)
+        self.controller = shared_folders(self.home, there=True)
         self.controller.open(self.run)
         self.addCleanup(self.controller.finish)
         self.preview = self.run/"portrait"

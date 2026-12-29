@@ -1,6 +1,7 @@
 """Resolve launches on the host. Only explicit session grants may skip isolation."""
 from host.apps import app_sandbox, app_management, app_permissions as access, app_activity
 from host.files import svg_guard
+from host.files.file_handlers import PROGRAMS, RUNNERS
 from dataclasses import dataclass
 import json
 import os
@@ -18,7 +19,7 @@ from types import MappingProxyType
 from urllib.parse import unquote, urlsplit
 
 from host.core.isolation import HERE, display, stop
-from host.core.registry import REGISTRY, executable
+from host.core.registry import REGISTRY, executable, trusted, interpreter
 from host.desktop import clipboard_service
 from host.apps import own_apps, launch_services as ls
 from host.apps import shared_apps
@@ -44,12 +45,6 @@ class Profile:
 HYBRID = "/usr/lib/pacific-shell/run.py"
 APPS = "/usr/lib/pacific-shell/pacificapps/"
 BOXED = frozenset(("steam",))
-# Opening these would run code, or install it. The window that asks for it is sealed, so it may not choose what runs outside.
-PROGRAMS = frozenset(("application/"+t for t in """x-executable x-pie-executable x-sharedlib x-desktop x-shellscript x-perl x-ruby x-php x-csh x-msdownload
-    x-ms-dos-executable x-dosexec vnd.microsoft.portable-executable x-msi x-bat x-ms-shortcut x-mswinurl java-archive x-java-archive x-java-jnlp-file
-    vnd.appimage x-iso9660-appimage vnd.flatpak vnd.flatpak.ref vnd.flatpak.repo vnd.snap x-rpm vnd.debian.binary-package x-deb""".split())) | {
-    "text/x-shellscript", "text/x-csh", "text/x-perl", "text/x-python", "text/x-python3", "text/x-ruby", "text/x-lua", "text/x-tcl"}
-RUNNERS = frozenset(("local.pacific.RunScript.desktop","wine.desktop"))
 QUICK = 5       # seconds: an app that fails this soon is tried once more with X11
 
 
@@ -73,28 +68,6 @@ PROFILES = MappingProxyType({
     "hybrid-keychain": hybrid("Keychain Access", "keychain", bus=True, tool=True),
     "hybrid-console": hybrid("Console", "console", tool=True),
 })
-
-
-def trusted(path, program=True):
-    path = Path(path)
-    if not path.is_relative_to("/usr") or ".." in path.parts:
-        raise PermissionError
-    owner = Path("/usr").stat().st_uid
-    if owner not in (0, 65534) or owner == os.geteuid():
-        raise PermissionError
-    for parent in (path, *path.parents):
-        if parent == Path("/"):
-            break
-        info = parent.lstat()
-        if info.st_uid != owner or info.st_mode & 0o022 or stat.S_ISLNK(info.st_mode):
-            raise PermissionError
-    if not stat.S_ISREG(path.stat().st_mode) or not os.access(path, os.X_OK if program else os.R_OK):
-        raise PermissionError
-    return str(path)
-
-
-def interpreter():
-    return trusted(os.path.realpath("/usr/bin/python3"))
 
 
 @dataclass(frozen=True)

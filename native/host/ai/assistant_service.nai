@@ -18,7 +18,7 @@ import tempfile
 import threading
 import time
 from host.core.safety import bounded_file
-from host.ai import ai_bridge, answer_figures, code_edits
+from host.ai import ai_endpoint as ai_bridge, answer_figures, code_edits
 from host.ai import pending_work, assistant_skills, app_inspection, app_test
 
 # The first one that is installed is the backup. It was the most careful and the fastest with the page of facts.
@@ -755,3 +755,12 @@ def patch_priority(facts, model):
     except (HTTPException,OSError,ValueError,KeyError,AttributeError,TypeError,RecursionError):
         pass
     return "unavailable"
+
+
+def github_advice(names, question, stopped):
+    try:
+        return ask_online("codex","You are the read-only adviser in GitHub Manager. Answer briefly using only the selected names and question. "
+            "Explain the next steps using the My repositories, Rename, Clone and Delete controls. You cannot perform actions or inspect files. "
+            "Never request credentials. Return plain text.", json.dumps(dict(repositories=names,question=question)),stopped)
+    except Refused as e:
+        raise ValueError(str(e)) from e

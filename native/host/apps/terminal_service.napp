@@ -19,7 +19,7 @@ if __name__=="__main__":
     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
     os.execve(os.environ["SHELL"], ["bash", "--noprofile", "--norc", "-i"], os.environ)
 
-from host.apps.app_service import trusted
+from host.core.registry import trusted
 from host.files import variants_service
 from host.apps.toolchain import environment, prefix, build
 

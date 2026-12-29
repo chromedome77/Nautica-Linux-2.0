@@ -72,19 +72,30 @@ def executable(item):
     """Allow only the exact package-owned executable in a trusted directory."""
     if not item.program or REGISTRY.get(item.id) is not item:
         raise PermissionError("No approved program")
-    binary = Path("/usr/bin") / item.program
-    # /usr is mounted read-only. Host root appears as overflowuid inside
-    # an unprivileged user namespace. A user-owned path is never authorized.
+    return trusted(Path("/usr/bin") / item.program)
+
+
+def trusted(path, program=True):
+    path = Path(path)
+    if not path.is_relative_to("/usr") or ".." in path.parts:
+        raise PermissionError
+    # Host root is overflowuid in the unprivileged namespace. Never accept the caller as owner.
     owner = Path("/usr").stat().st_uid
     if owner not in (0, 65534) or owner == os.geteuid():
-        raise PermissionError("Untrusted system directory")
-    for path in (Path("/usr"), binary.parent, binary):
-        info = path.lstat()
+        raise PermissionError
+    for parent in (path, *path.parents):
+        if parent == Path("/"):
+            break
+        info = parent.lstat()
         if info.st_uid != owner or info.st_mode & 0o022 or stat.S_ISLNK(info.st_mode):
-            raise PermissionError(f"Untrusted path {path}")
-    if not stat.S_ISREG(info.st_mode) or not os.access(binary, os.X_OK):
-        raise PermissionError("Program unavailable")
-    return str(binary)
+            raise PermissionError
+    if not stat.S_ISREG(path.stat().st_mode) or not os.access(path, os.X_OK if program else os.R_OK):
+        raise PermissionError
+    return str(path)
+
+
+def interpreter():
+    return trusted(os.path.realpath("/usr/bin/python3"))
 
 
 def terminal():

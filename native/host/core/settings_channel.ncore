@@ -8,6 +8,30 @@ import tempfile
 import threading
 
 
+class Frames:
+    """A read can straddle two atomic writes. Keep only an unfinished record, never a whole queue."""
+    def __init__(self):
+        self.tail=b""
+
+    def feed(self, chunk):
+        if self.tail is None:      # discard the rest of an oversized record
+            _,end,chunk=chunk.partition(b"\x1e")
+            if not end:return b""
+            self.tail=b""
+        records=(self.tail+chunk).split(b"\x1e")
+        self.tail=records.pop()
+        if len(self.tail)>=4095:
+            audit("request_rejected")
+            self.tail=None
+        valid=[]
+        for record in records:
+            if len(record)>=4095 or b"\0" in record or b"\n" in record:
+                audit("request_rejected")
+            elif record:
+                valid.append(record)
+        return b"\x1e".join(valid)
+
+
 def framed(receive):
     # A FIFO read may contain several complete writes. Preserve their order and the last visible reply.
     def handle(self,packet,stopped=lambda:False):
@@ -17,6 +41,7 @@ def framed(receive):
                 value=receive(self,record,stopped)
                 if value is not None:reply=value
         return reply
+    handle.framed=True
     return handle
 
 
@@ -29,6 +54,7 @@ def serve(directory, fd, stopping, controller):
 
 
 def _serve(directory, fd, stopping, controller):
+    frames=Frames() if getattr(controller.handle,"framed",False) is True else None
     while not stopping.is_set():
         timeout = controller.timeout() if hasattr(controller,"timeout") else None
         ready = select.select([fd], [], [], timeout)[0]
@@ -36,7 +62,10 @@ def _serve(directory, fd, stopping, controller):
         if stopping.is_set():
             break
         try:
-            if len(packet)>=4096 or b"\0" in packet or b"\n" in packet:
+            if frames and ready:
+                packet=frames.feed(packet)
+                if not packet:continue
+            elif len(packet)>=4096 or b"\0" in packet or b"\n" in packet:
                 audit("request_rejected")
                 raise ValueError
             text = controller.handle(packet, stopping.is_set)

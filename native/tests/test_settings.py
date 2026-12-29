@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -12,7 +13,53 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import naut
 from host.network import firewall_service as f
 from host.network import network_service as n
-from host.core.settings_channel import channel
+from host.core.settings_channel import channel, framed, Frames, serve
+
+
+class Records(unittest.TestCase):
+    def test_two_writes_crossing_one_read(self):
+        seen=[]
+        stop=threading.Event()
+        class Receiver:
+            @framed
+            def handle(self,packet,stopped):
+                seen.append(packet)
+                if len(seen)==2:stop.set()
+        reader,writer=os.pipe()
+        self.addCleanup(os.close,reader)
+        self.addCleanup(os.close,writer)
+        for byte in (b"a",b"b"):
+            os.write(writer,byte*2047+b"\x1e")
+        with tempfile.TemporaryDirectory() as root:
+            worker=threading.Thread(target=serve,args=(Path(root),reader,stop,Receiver()),daemon=True)
+            worker.start()
+            worker.join(2)
+            if worker.is_alive():
+                stop.set()
+                os.write(writer,b"quit")
+                worker.join(1)
+        self.assertEqual(seen,[b"a"*2047,b"b"*2047])
+
+    def test_fifo_boundary_keeps_order_and_last_reply(self):
+        seen=[]
+        @framed
+        def accept(_,record,stopped):
+            seen.append(record)
+            return record
+        frames=Frames()
+        one,two,three=b"a"*3000,b"b"*3000,b"close"
+        data=b"\x1e".join((one,two,three,b""))
+        self.assertEqual(accept(None,frames.feed(data[:4096])),one)
+        self.assertEqual(accept(None,frames.feed(data[4096:])),three)
+        self.assertEqual(seen,[one,two,three])
+
+    @patch("host.core.settings_channel.audit")
+    def test_discard_only_the_invalid_record(self,audit):
+        frames=Frames()
+        self.assertEqual(frames.feed(b"a"*4094+b"\x1e"),b"a"*4094)
+        self.assertEqual(frames.feed(b"x"*4095),b"")
+        self.assertEqual(frames.feed(b"ignore\x1egood\x1ebad\n\x1eok\x1e"),b"good\x1eok")
+        self.assertEqual(audit.call_count,2)
 
 
 class Firewall(unittest.TestCase):

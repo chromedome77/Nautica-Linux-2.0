@@ -1,10 +1,9 @@
 """Read-only machine inventory and reversible Wayland output previews for Native Settings."""
-from functools import partial
 from dataclasses import dataclass, replace
 import json
 from host.core import safety
 from host.system.report_facts import Inventory, SECTIONS
-from host.core.text import printable
+from host.core.text import clean
 import os
 from pathlib import Path
 import re
@@ -29,7 +28,6 @@ def read(path):
     return ""
 
 
-clean = partial(printable, most=150)
 
 
 def machine():

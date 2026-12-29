@@ -51,6 +51,22 @@ class Audit(unittest.TestCase):
         self.assertNotIn("filesystem",rows["System files"][1])
         self.assertIn("systemd",rows["System files"][1])
 
+    def test_application_review_receives_only_totals(self):
+        from host.apps import app_sandbox, app_permissions
+        grants=app_sandbox.Grants()
+        grants.change("first","a","a","account")
+        grants.change("second","b","b","network")
+        grants.spaces=("sensitive",)
+        with patch.object(audit,"run",return_value=(None,"")), patch.object(app_permissions,"snapshot") as snapshot:
+            snapshot.return_value=({"apps":{"private":{"build":"value"}}},{})
+            self.assertEqual(grants.audit_counts(),(1,1,1,1))
+            snapshot.return_value=(None,{})
+            rows=real_checks(self.db,grants.audit_counts,0)
+            state,detail=next((s,d) for k,s,d in rows if k=="Application exceptions")
+            self.assertEqual(state,audit.REVIEW)
+            self.assertIn("Saved approvals unavailable",detail)
+            self.assertNotIn("sensitive",detail)
+
     def test_diagnostics_never_echo_raw_output(self):
         with patch.object(audit,"run",return_value=(None,"private value")):
             rows=real_checks(self.db,None,0)

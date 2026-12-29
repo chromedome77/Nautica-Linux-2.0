@@ -99,8 +99,8 @@ extension NativeVolume {
     public func profilePicture()->[UInt8]? {
         Self.pixels(root,Self.profileName,Self.profileBytes,privateFile:true)
     }
-    public static func profilePreview()->[UInt8]? {
-        pixels(AT_FDCWD,"/run/variants/portrait",profileBytes)
+    public static func profilePreview(at path:String)->[UInt8]? {
+        pixels(AT_FDCWD,path,profileBytes)
     }
     public func setProfilePicture(_ pixels:[UInt8]?)->Bool {
         guard let pixels else {

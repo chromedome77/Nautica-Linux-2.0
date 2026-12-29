@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import naut
+from host.ai import assistant_service
 from host.network import github_repos as repos,github_service as service
 
 class GitHub(unittest.TestCase):
@@ -10,7 +11,7 @@ class GitHub(unittest.TestCase):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home=Path(tmp.name)
-        self.c=service.Controller(self.home)
+        self.c=service.Controller(self.home,adviser=assistant_service.github_advice)
         self.ask=self.c.dispatch
         self.row=dict(id=11,full_name="team/.github",description="Sample",visibility="private",admin=True,archived=False,fork=False)
         self.rows=[self.row]

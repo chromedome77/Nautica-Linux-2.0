@@ -8,8 +8,9 @@ from host.core.safety import bounded_file
 
 from gi.repository import Gio, GLib
 from host.files import file_handlers
-from host.apps import catalogue, shared_apps, launch_services as ls
-from host.apps.app_service import PROGRAMS
+from host.apps import catalogue, launch_services as ls
+from host.apps.launcher import Shared, words
+from host.files.file_handlers import PROGRAMS
 
 HANDLERS = Path.home()/ls.USER_FILE
 CONFIG = Path.home()/".config/pacific-mimeapps.list"
@@ -62,7 +63,7 @@ def bundle_option(key):
         home = Path.home()
         if not app or app.get_boolean("Terminal") or app.get_filename()!=str(home/".local/share/applications"/key):
             return None
-        item = shared_apps.Shared(key.removesuffix(".desktop"),app.get_name(),tuple(shared_apps.words(app.get_commandline())),str(home))
+        item = Shared(key.removesuffix(".desktop"),app.get_name(),tuple(words(app.get_commandline())),str(home))
         if ls.installed(home,item):
             return dict(id=key,name=ls.BUNDLES[item.launcher],file=app.get_filename(),usual=True,swift=True)
     except (TypeError,ValueError,OSError):

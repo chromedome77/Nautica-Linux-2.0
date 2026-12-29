@@ -40,6 +40,9 @@ func requestPortrait(_ id:UInt64,_ path:String) {
     let shared=OtherPlace.has(path)
     ask(["portrait",String(id),shared ? "shared":"own",shared ? OtherPlace.inner(path):path].joined(separator:"\t"))
 }
+func portraitPreview()->[UInt8]? {
+    NativeVolume.profilePreview(at:"/run/variants/portrait")
+}
 /// The host shares nothing until it knows the choice of the person.
 func variantsTick() {
     profileTick()

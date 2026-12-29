@@ -4,7 +4,7 @@ import re
 import secrets
 import time
 from host.core.settings_channel import framed
-from host.system.system_service import clean
+from host.core.text import clean
 
 ADAPTER="org.bluez.Adapter1"
 DEVICE="org.bluez.Device1"

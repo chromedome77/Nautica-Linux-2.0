@@ -12,7 +12,7 @@ import socket
 import subprocess
 import time
 
-from host.apps.app_service import interpreter, trusted
+from host.core.registry import interpreter, trusted
 from host.core.call_filter import EAFNOSUPPORT, EPERM, build
 from host.core.registry import REGISTRY, executable
 

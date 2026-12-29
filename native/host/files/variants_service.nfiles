@@ -264,12 +264,10 @@ class Tree:
 
 class Bundle:
     """Only a discovered personal application can act as a copy source. Never a write destination."""
-    def __init__(self,home,app):
-        from host.apps import own_apps
-        source=own_apps.source(home,app) if app else None
+    def __init__(self,home,source):
         if not source:raise Problem(REFUSED)
         self.home=home
-        path=source[0].relative_to(home)
+        path=source.relative_to(home)
         self.name=path.name
         self.parents=path.parts[:-1]
         if not valid(self.name) or not (self.parents==(".local","lib") or
@@ -291,7 +289,8 @@ class Bundle:
 
 class Copy:
     """One batch, in a thread of its own, so that Finder goes on."""
-    def __init__(self, source, target, folder, wanted, changed):
+    def __init__(self, source, target, folder, wanted, changed, app_sources=None):
+        self.app_sources=app_sources
         self.source, self.target, self.folder, self.wanted, self.changed = source, target, folder, wanted, changed
         self.stopped = threading.Event()
         self.done = self.total = self.left = 0
@@ -309,8 +308,8 @@ class Copy:
                     source=self.source
                     if place=="Applications" and source.names==NAMES:
                         if apps is None:
-                            from host.apps import shared_apps
-                            apps=shared_apps.scan(source.root)
+                            if not self.app_sources:raise Problem(REFUSED)
+                            apps=self.app_sources(source.root,{key for folder,key in self.wanted if folder=="Applications"})
                         source=Bundle(source.root,apps.get(name))
                         name=source.name
                     elif not source.allowed(place,name):
@@ -513,7 +512,8 @@ class Controller:
     # Finder waits for each reply before asking for the next shared folder.
     realtime=True
 
-    def __init__(self, home=None, there=None):
+    def __init__(self, home=None, there=None, *, app_sources=None, portrait_preview=None, decoder_factory=None):
+        self.app_sources, self.portrait_preview, self.decoder_factory = app_sources, portrait_preview, decoder_factory
         home = home or Path.home()
         self.there = installed(home) if there is None else there
         self.other = Place(home, NAMES, (0o666, 0o777))
@@ -641,7 +641,6 @@ class Controller:
             self.portrait_reply = None
 
     def portrait(self, number, volume, path):
-        from host.media.profile_picture import preview
         if not number.isascii() or not number.isdigit() or len(number)>20:
             return
         self.discard()
@@ -650,11 +649,11 @@ class Controller:
             if volume == "shared":
                 self.shared()
             suffix = Path(path).suffix.lower()
-            if volume not in ("own", "shared") or suffix not in PICTURES:
+            if not self.portrait_preview or volume not in ("own", "shared") or suffix not in PICTURES:
                 raise Problem(REFUSED)
             fd, info = (self.own if volume == "own" else self.other).file(path)
             with os.fdopen(fd, "rb") as source:
-                pixels = preview(source, info, suffix)
+                pixels = self.portrait_preview(source, info, suffix)
             with (self.place/"portrait").open("xb") as output:
                 output.write(pixels)
         except (Problem, OSError, ValueError, subprocess.SubprocessError):
@@ -670,8 +669,8 @@ class Controller:
                 if not 0<info.st_size<=16*1024*1024:return
                 data=source.read(info.st_size)
             if self.decoder is None:
-                from host.media.camera_service import Decoder
-                self.decoder=Decoder()
+                if not self.decoder_factory:return
+                self.decoder=self.decoder_factory()
             jpeg=self.decoder.picture(data,180)
             if not jpeg or len(jpeg)>128*1024:return
             file=self.place/f"thumb-{number}.jpg"
@@ -769,7 +768,7 @@ class Controller:
             return
         wanted, self.waiting = [row[3:] for row in self.waiting], []
         self.jobs += 1
-        self.job = Copy(source, target, folder, wanted, self.fresh.set)
+        self.job = Copy(source, target, folder, wanted, self.fresh.set, self.app_sources)
         if not allowed or not self.there:
             self.job.running, self.job.note = False, REFUSED
             return

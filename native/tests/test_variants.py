@@ -8,6 +8,7 @@ from unittest import TestCase, mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import naut
+from start import shared_folders
 from host.files import variants_service as v
 
 
@@ -61,7 +62,7 @@ class Variants(TestCase):
         (self.home/".ssh/id").write_text("secret")
         (self.home/"Projects").mkdir()
         (self.home/"Documents/Letter.txt").write_text("Dear all")
-        self.c = v.Controller(self.home, there=True)
+        self.c = shared_folders(self.home, there=True)
         self.c.open(self.run)
         self.addCleanup(self.c.finish)
         self.ask("mode", "write")

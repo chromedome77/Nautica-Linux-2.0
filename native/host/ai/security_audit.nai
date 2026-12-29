@@ -14,7 +14,7 @@ def run(*args,seconds=5,warnings=False):
         return p.returncode,(p.stdout+b"\n"+(p.stderr or b"")).decode("utf-8","replace").strip()
     except (OSError,subprocess.SubprocessError):return None,""
 
-def checks(store,grants,now):
+def checks(store,grant_counts,now):
     rows=[]
     def add(title,status,detail):rows.append((title,status,detail))
     code,out=run("pacman","-Qq")
@@ -87,13 +87,10 @@ def checks(store,grants,now):
         add(name,OK if code==0 and "active" in out.splitlines() else REVIEW if code==3 else UNKNOWN,
             "Active service detected. Rules and effectiveness require separate verification." if code==0 else
             "No active service detected in the expected set. Check for an alternative." if code==3 else "Service state unavailable.")
-    if grants is not None:
-        modes=[mode for _,mode in grants.allowed.copy().values()]
-        from host.apps import app_permissions
-        saved=app_permissions.snapshot(Path.home())[0]
-        builds=sum("build" in row for row in saved["apps"].values()) if saved else None
+    if grant_counts is not None:
+        account, network, spaces, builds = grant_counts()
         count=f"{builds} saved Account approvals" if builds is not None else "Saved approvals unavailable"
-        add("Application exceptions",REVIEW if modes or grants.spaces or builds!=0 else OK,f"{count}, {modes.count('account')} account and {modes.count('network')} network grants this session, {len(grants.spaces)} apps with Downloads or My Files. Review in Applications.")
+        add("Application exceptions",REVIEW if account or network or spaces or builds!=0 else OK,f"{count}, {account} account and {network} network grants this session, {spaces} apps with Downloads or My Files. Review in Applications.")
     else:add("Application exceptions",UNKNOWN,"No live session policy available.")
     with store.open() as db:
         totals=dict(db.execute("SELECT kind,count(*) FROM entries WHERE kind IN ('account-locked','critical') AND time BETWEEN ? AND ? GROUP BY kind",(now-WEEK,now)))
@@ -115,8 +112,8 @@ def render(rows,previous):
     return "\n".join(body),chart,states
 
 class Auditor:
-    def __init__(self,store,grants=None):
-        self.store,self.grants=store,grants
+    def __init__(self,store,grant_counts=None):
+        self.store,self.grant_counts=store,grant_counts
         self.next=None
 
     def enable(self,enabled):
@@ -137,7 +134,7 @@ class Auditor:
         if weekly:
             with self.store.open() as db:
                 if not due(db):return
-        rows=checks(self.store,self.grants,now)
+        rows=checks(self.store,self.grant_counts,now)
         title="Security audit · "+time.strftime("%Y-%m-%d %H:%M",time.localtime(now))
         with self.store.change() as db:
             if weekly and not due(db):return

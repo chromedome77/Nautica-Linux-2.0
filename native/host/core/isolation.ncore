@@ -150,7 +150,7 @@ def graphics(render):
     return args
 
 
-def native_command(assets, software, icon_preview=False, assistant=False):
+def native_command(assets, software, icon_preview=False, assistant=False, *, models, server):
     from host.core.appearance import appearance
     env = NATIVE.copy()
     # Give the native compositor render access without a DRM master or input devices.
@@ -179,16 +179,13 @@ def native_command(assets, software, icon_preview=False, assistant=False):
     except OSError:
         pass
     args += battery_inputs(Path("/sys/class/power_supply"))
-    args += appearance(Path.home(),assets,icon_preview,assistant)
+    args += appearance(Path.home(),assets,icon_preview,assistant,models=models)
     for filename, fd in snapshots(Path.home() / "Documents"):
         args += ["--ro-bind-data", str(fd), HOME+"/Documents/"+filename]
     compositor = executable(REGISTRY["labwc"])
-    from host.desktop.session import PATCHED, usable_server
-    # Follow the login seat's fallback after an update or compositor failure.
-    patched = os.getenv("PACIFIC_PANES") if os.getenv("PACIFIC_NATIVE_SEAT")=="1" else usable_server(Path.home())
-    if patched:
+    if server is not None:
         compositor = MOUNT+"/windowserver/labwc"
-        args += ["--ro-bind", str(PATCHED), compositor, "--setenv", "PACIFIC_FINDER_DRAG", "1"]
+        args += ["--ro-bind", str(server), compositor, "--setenv", "PACIFIC_FINDER_DRAG", "1"]
     return args + ["--", compositor, "-C", MOUNT+"/labwc",
                    "-t", "Pacific-Native", "-S", "/usr/bin/python3 -I "+MOUNT+"/broker.py"]
 

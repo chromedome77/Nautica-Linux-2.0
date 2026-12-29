@@ -3,7 +3,7 @@ from unittest.mock import patch,Mock
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import naut
-from host.ai import ai_bridge as bridge
+from host.ai import ai_endpoint as bridge
 from host.ai import assistant_service as ai
 
 class Connections(unittest.TestCase):

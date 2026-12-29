@@ -495,7 +495,7 @@ class Exceptions(unittest.TestCase):
             thread.call_args.kwargs["target"]()
             self.assertEqual(run.call_args.args[0][-1],"Pacific Exception · Steam")
             self.assertFalse(set(run.call_args.kwargs["env"])&{"LD_PRELOAD","DISPLAY","DBUS_SESSION_BUS_ADDRESS"})
-        with patch.object(service,"trusted",side_effect=PermissionError):
+        with patch("host.core.registry.trusted",side_effect=PermissionError):
             self.assertFalse(self.fill_screen(service.PROFILES["steam"],env))
 
     def test_citrix_runs_from_a_private_copy(self):

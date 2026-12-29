@@ -6,7 +6,7 @@
 A Windows app sees its own Windows folder and one folder for files, ~/Windows Files/NAME, as drive D. It has no home folder, no
 session bus, no other app and no connection to this computer's own services. Internet and sound are choices of the person.
 """
-from dataclasses import dataclass, field
+from host.files.windows_catalog import App, WindowsCatalog, label, MOST
 import fcntl
 import hashlib
 import os
@@ -29,7 +29,6 @@ from host.core.safety import audit, bounded_file, output
 
 HOME = "/home/windows"
 PREFIX = HOME+"/prefix"
-MOST = 100                 # apps, and files in Downloads
 LARGEST = 32*1024**3
 UNNAMED = "Windows App"
 # Wine's own, and helpers that installers leave behind.
@@ -50,66 +49,13 @@ def called(path, home):
     return UNNAMED
 
 
-def label(text):
-    """A name that is safe on screen, in a list and as a folder."""
-    text = " ".join("".join(ch if ch.isprintable() and ch not in '/\\:*?"<>|' else " " for ch in text).split()).strip(". ")
-    return text[:48].strip(". ")
-
-
-@dataclass
-class App:
-    id: str
-    name: str
-    programs: list = field(default_factory=list)        # (name, path on drive C)
-    internet: bool = False
-    sound: bool = True
-    ready: bool = False
-    source: str = ""
-    mic: bool = False
-    system: bool = False
-
-    def pack(self):
-        return plistlib.dumps({"Version": 1, "Name": self.name, "Programs": [list(p) for p in self.programs], "Internet": self.internet,
-                               "Sound": self.sound, "Microphone":self.mic, "SystemAudio":self.system, "Ready": self.ready, "Source": self.source}, fmt=plistlib.FMT_BINARY)
-
-    @classmethod
-    def unpack(cls, identifier, data):
-        doc = plistlib.loads(data, fmt=plistlib.FMT_BINARY)
-        programs = [(label(a), b) for a, b in doc["Programs"][:20] if isinstance(b, str) and b.isprintable() and re.fullmatch(r"C:\\.{1,400}", b)]
-        if doc["Version"] != 1 or label(doc["Name"]) != doc["Name"] or not doc["Name"] or not isinstance(doc["Source"], str):
-            raise ValueError
-        return cls(identifier, doc["Name"], [p for p in programs if p[0]], doc["Internet"] is True, doc["Sound"] is True, doc["Ready"] is True, doc["Source"],
-                   doc.get("Microphone") is True, doc.get("SystemAudio") is True)
-
-
-class Shelf:
-    """All Windows apps of this account."""
-    def __init__(self, home):
-        self.home = home
-        self.path = home/".local/share/pacific-windows"
-        self.etc = self.path/"etc"
-        self.files = home/"Windows Files"
-
-    def folder(self, identifier):
-        if not re.fullmatch("[0-9a-f]{16}", identifier):
-            raise PermissionError
-        return self.path/identifier
-
-    def check(self, path):
-        info = path.lstat()
-        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
-            raise PermissionError
-        return path
-
+class Shelf(WindowsCatalog):
     def open(self):
         self.path.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.check(self.path).chmod(0o700)
         self.etc.mkdir(mode=0o700, exist_ok=True)
         for name, text in names().items():
             (self.check(self.etc)/name).write_text(text)
-
-    def load(self, identifier):
-        return App.unpack(identifier, bounded_file(self.check(self.folder(identifier))/"App.plist", 65536))
 
     def save(self, app):
         folder = self.check(self.folder(app.id))
@@ -118,19 +64,6 @@ class Shelf:
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(handle.name, folder/"App.plist")
-
-    def all(self):
-        found = []
-        try:
-            names = sorted(os.listdir(self.check(self.path)))[:4*MOST]
-        except OSError:
-            return found
-        for name in names:
-            try:
-                found.append(self.load(name))
-            except (OSError, ValueError, KeyError, TypeError, plistlib.InvalidFileException):
-                continue
-        return sorted(found, key=lambda app: app.name.casefold())[:MOST]
 
     def exchange(self, app):
         """The folder that the app and the person share."""

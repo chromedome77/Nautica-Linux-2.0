@@ -58,7 +58,7 @@ def art(home, assets, chosen):
                 yield folder/name,title,group
 
 
-def appearance(home, assets, icon_preview=False, assistant=False):
+def appearance(home, assets, icon_preview=False, assistant=False, *, models=()):
     data=settings(home)
     args=[]
     rows=[]
@@ -68,8 +68,7 @@ def appearance(home, assets, icon_preview=False, assistant=False):
     put("name",user)
     from host.core.access import icon_theme
     put("systemIconTheme",icon_theme())
-    from host.ai.assistant_service import answerers
-    put("installedModels",",".join(answerers()))
+    put("installedModels",",".join(models))
     if assistant:
         put("openAssistant",1)
     if icon_preview:

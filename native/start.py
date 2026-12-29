@@ -9,6 +9,20 @@ from host.core.safety import audit, finish, no_dumps
 from host.core.isolation import HERE, native_command
 
 
+def desktop_command(assets, software, icon_preview=False, assistant=False):
+    from host.ai.assistant_service import answerers
+    from host.desktop.session import nested_server
+    return native_command(assets, software, icon_preview, assistant, models=answerers(), server=nested_server(Path.home()))
+
+
+def shared_folders(home=None, there=None):
+    from host.files import variants_service
+    from host.apps import shared_apps
+    from host.media import profile_picture, camera_service
+    return variants_service.Controller(home, there, app_sources=shared_apps.copy_sources,
+                                       portrait_preview=profile_picture.preview, decoder_factory=camera_service.Decoder)
+
+
 def main():
     no_dumps()
     if sys.argv[1:2]==["flow"]:
@@ -41,7 +55,7 @@ def main():
         return login(options.software)
     assets = HERE if (HERE/"LumenOS-Wallpaper-Dark.png").is_file() else HERE.parent/"assets"
     audit("session_started")
-    command = native_command(assets, options.software, options.command=="icons", options.command=="assistant")
+    command = desktop_command(assets, options.software, options.command=="icons", options.command=="assistant")
     if options.command=="window":
         import os
         if os.getenv("PACIFIC_TEST")=="1" and os.getenv("PACIFIC_TEST_CONTROLS")=="1" and os.getenv("PACIFIC_NATIVE_SEAT")!="1":
@@ -63,7 +77,7 @@ def main():
     from host.network import shield_service, mail_service
     from host.system import hardware_service, bluetooth_service
     from host.media import recorder_service
-    from host.files import document_service, variants_service
+    from host.files import document_service
     from host.ai import assistant_service, knowledge_service, pilot_service
     from host.apps import app_service, windows_service
     from host.system import power_service, processes
@@ -74,11 +88,11 @@ def main():
     from host.core.settings_channel import channel
     from host.ai import ai_studio
     from host.network import github_service
-    other = variants_service.Controller()
+    other = shared_folders()
     studio=ai_studio.Studio(Store(),sharing=other)
     preview=photo_service.Controller()
     apps=app_service.Controller(other)
-    studio.auditor.grants=apps.grants
+    studio.auditor.grant_counts=apps.grants.audit_counts
     board = clipboard_service.Controller(other)
     pilot,front=pilot_service.Controller(),front_service.Controller()
     from contextlib import ExitStack
@@ -110,7 +124,7 @@ def main():
             ("activity",processes.Controller()),
             ("assistant",assistant_service.Controller(studio.store,studio,pilot,front)),
             ("insights",studio),
-            ("github",github_service.Controller()),
+            ("github",github_service.Controller(adviser=assistant_service.github_advice)),
             ("knowledge",knowledge_service.Controller(studio.store,studio.trap)),
             ("windows",windows_service.Controller()),
             ("variants",other),
