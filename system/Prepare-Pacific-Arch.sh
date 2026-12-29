@@ -19,7 +19,7 @@ tty_check() {
 }
 # Read dependencies from the package recipe, keeping optional guests optional.
 metadata=$(makepkg --printsrcinfo)
-mapfile -t packages < <(awk '$1=="depends" || $1=="makedepends" {print $3}' <<< "$metadata")
+mapfile -t packages < <(awk '$1=="depends" || $1=="makedepends" || $1=="checkdepends" {print $3}' <<< "$metadata")
 (( ${#packages[@]} > 0 )) || fail 'No dependency metadata.'
 version=$(awk '$1=="pkgver" {v=$3} $1=="pkgrel" {print v"-"$3}' <<<"$metadata")
 [[ $version =~ ^[0-9]+([.][0-9]+)*-[0-9]+([.][0-9]+)?$ ]] || fail 'Invalid package version.'

@@ -1,12 +1,29 @@
 # ![Nautica OS · Native desktop](docs/showcase/nautica.svg)
 
+## Nautica Linux 2.0
+
+**Play a track while you work.** Open a song in Music, click **Playlist** to hide the queue, then drag the side of Player inward. The small window keeps the timeline, volume and playback controls in reach.
+
+[Build the Native desktop](docs/Native-install.md#source-installation) · [Explore the apps](native/README.md) · [Inspect the audio path](native/host/media/media_service.nmedia)
+
+| Keep Player beside your work | Listen on headphones |
+| --- | --- |
+| [![Compact Player with the queue hidden, a blue pause button and 3D selected](docs/showcase/player-compact.png)](docs/showcase/player-compact.png) | [![Player with the Stereo and 3D Surround headphone choices open above the playlist](docs/showcase/player-output.png)](docs/showcase/player-output.png) |
+| Click **Playlist** again to see upcoming tracks. | Open **Stereo** and choose **3D Surround (Headphones)**. Return to **Stereo** at any time. |
+
+This repository contains the Native source for Nautica OS, an experimental Swift desktop for Arch Linux and Wayland. These screenshots show **Native 0.5.0-147.1** running in a private test desktop with sample files. The companion Hybrid desktop and Setup installer are separate private projects.
+
+Player sends 48 kHz stereo to the desktop audio server. The optional [headphone renderer](native/host/media/spatial_audio.nmedia) uses the system KEMAR profile to position virtual speakers around the listener. It works with stereo and up to 5.1 surround channels. Other applications keep their own sound settings.
+
+### Calculator in motion
+
 **Which ring passes in front?** Rotate three rings around a gold sphere in Calculator. Hide two rings, turn them back on and follow the blue one through the others.
 
 [![Calculator rotating blue, red and green rings around a gold sphere, then isolating the green ring](docs/showcase/rings.gif)](docs/showcase/rings.mp4)
 
 [Watch the full recording](docs/showcase/rings.mp4) · [Try the four equations](docs/Calculator.md#three-rings-and-a-sphere) · [Open the still image](docs/showcase/calculator-3d.png) · [Build Native](docs/Native-install.md#source-installation)
 
-Recorded in **Nautica OS Native 0.5.0-143.1** on a test desktop. Native is an experimental Swift desktop for Arch Linux and Wayland. This repository contains the Native source. The companion Hybrid desktop and Setup installer are private.
+Recorded in **Nautica OS Native 0.5.0-143.1** on a test desktop.
 
 ## A tour of my test desktop
 

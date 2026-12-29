@@ -1,6 +1,6 @@
 # Nautica OS architecture and plans
 
-[Current architecture](nautica-os.svg) · [Latest package versions](https://github.com/chromedome77/nautica-linux/blob/main/nautica.json) · [Native commits](https://github.com/chromedome77/nautica-linux-native/commits/native-0.4/)
+[Current architecture](nautica-os.svg) · [Native package version](../native/PKGBUILD) · [Native commits](https://github.com/chromedome77/Nautica-Linux-2.0/commits/native-0.4/)
 
 This design snapshot covers Native 0.4.0-31.3 on December 26, 2026. The FreeBSD installer and roadmap describe proposals at that point.
 
@@ -14,9 +14,9 @@ The Swift login screen starts the session through greetd. Native draws into its 
 | --- | --- |
 | Desktop, services, patch of the window server | this repository, branch `native-0.4` |
 | Shared Swift controls, geometry and models | `native/Kit` |
-| Login screen, earlier desktop (Hybrid), test tools, list of changes | [Desktop](https://github.com/chromedome77/nautica-linux) |
+| Login screen, earlier desktop (Hybrid), test tools, list of changes | [Desktop (private)](https://github.com/chromedome77/nautica-linux) |
 | Parts that replace NetworkManager and BlueZ | [Native bridges branch](https://github.com/chromedome77/nautica-linux-native/tree/bridges) |
-| FreeBSD | [Desktop FreeBSD branch](https://github.com/chromedome77/nautica-linux/tree/pacific-freebsd) |
+| FreeBSD | [Desktop FreeBSD branch (private)](https://github.com/chromedome77/nautica-linux/tree/pacific-freebsd) |
 
 ## 2. Proposed FreeBSD port
 
@@ -39,11 +39,11 @@ The proposed installer asks for confirmation before writing to disk. Choosing Re
 | Beside another system | only free space, with an EFI partition of its own | the other system's partitions stay as they are. Shrinking them isn't offered |
 | If something fails | LightDM and Xfce stay installed | Native hasn't run on a real graphics card there yet |
 
-The team tested the USB image, a windowed Native desktop and the login screen in a virtual machine. At this milestone the installer had yet to run, and hardware testing was pending. Activity Monitor, networking, the firewall, Bluetooth, audio, hardware details and Software Update still needed FreeBSD services. [FreeBSD status](https://github.com/chromedome77/nautica-linux/blob/pacific-freebsd/docs/STATUS.md)
+The team tested the USB image, a windowed Native desktop and the login screen in a virtual machine. At this milestone the installer had yet to run, and hardware testing was pending. Activity Monitor, networking, the firewall, Bluetooth, audio, hardware details and Software Update still needed FreeBSD services. [FreeBSD status (private)](https://github.com/chromedome77/nautica-linux/blob/pacific-freebsd/docs/STATUS.md)
 
 ## 3. Goals
 
-The original roadmap aimed to share one desktop across Linux and FreeBSD. These milestones reflect the design snapshot. The [change notes](https://github.com/chromedome77/nautica-linux/blob/main/CHANGES.md) track later work.
+The original roadmap aimed to share one desktop across Linux and FreeBSD. These milestones reflect the design snapshot. The [private change notes](https://github.com/chromedome77/nautica-linux/blob/main/CHANGES.md) track later work.
 
 | Stage | Work in progress or in testing | Planned work |
 | --- | --- | --- |

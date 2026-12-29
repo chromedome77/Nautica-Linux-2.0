@@ -34,7 +34,7 @@ The GPT disk image uses 512-byte sectors and a FAT32 EFI partition with the remo
 
 ## Offline build and checks
 
-Use the matching Arch build environment and verified Linux sources described in [the workstation build](https://github.com/chromedome77/nautica-linux-native/tree/native-0.4/boot/hardware). Retain the exact distribution LTS kernel, modules, Intel microcode, systemd-boot, fonts, runtime libraries and toolchain. Include mtools, dosfstools, librsvg, FFmpeg, Pillow and the private QEMU runtime. From the Native checkout, use empty output paths as an ordinary user.
+Use the matching Arch build environment and verified Linux sources described in [the workstation build](../hardware). Retain the exact distribution LTS kernel, modules, Intel microcode, systemd-boot, fonts, runtime libraries and toolchain. Include mtools, dosfstools, librsvg, FFmpeg, Pillow and the private QEMU runtime. From the Native checkout, use empty output paths as an ordinary user.
 
 ```sh
 boot/hardware/kernel "$linux_source" "$nvidia_package" "$work/hw"
