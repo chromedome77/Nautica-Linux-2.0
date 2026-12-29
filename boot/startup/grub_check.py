@@ -13,6 +13,19 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from startup.preview import checked,command
 from check import Guest,require
 
+def check_header(im):
+    # Sample both menu renderers in the plate's 1080p coordinates, outside the live timer.
+    scale=im.height/1080
+    def sample(x,y):
+        return im.getpixel((round((138+x)*scale),round((151+y)*scale)))[:3]
+    def mint(x,y):
+        r,g,b=sample(x,y)
+        return g>160 and g-r>55 and b>130
+    require(mint(65,94) and mint(105,72),"Missing mint N")
+    ink=[any(min(sample(x,y))>170 for y in range(60,109)) for x in range(120,408)]
+    require(sum(b and not a for a,b in zip([False]+ink,ink))==6,"Expected six letters after the N")
+    require(any(sample(x,y)[1]>96 for x in range(622,648) for y in range(35,84)),"Missing wave")
+
 def run(folder,preview,proof,mode,choices):
     runtime=preview.resolve()/"runtime"
     disk=checked(folder.resolve())
@@ -48,7 +61,7 @@ def run(folder,preview,proof,mode,choices):
                         if im.size==mode and selected(im,0):break
                     time.sleep(.12)
                 else:raise RuntimeError("Theme did not load")
-                g.shot("menu")
+                check_header(g.shot("menu"))
                 if row:
                     g.key("spc")
                     time.sleep(2.2)
