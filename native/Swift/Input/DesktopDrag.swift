@@ -71,14 +71,17 @@ func desktopShows(_ widget:Widget)->Bool {
 func drawDesktopWidgets() {
     for entry in desktopWidgets.entries where carried?.widget != entry.widget {
         let w=entry.widget,b=destination(w,entry.x,entry.y)
-        WidgetSurface(w,b.x,b.y,scale:entry.size.scale,mode:.desktop).draw()
-        let grab=b.child(0,0,b.w,Int((39*entry.size.scale).rounded()))
+        drawDesktopWidget(w,b,entry.size,drag:false)
+        let small=entry.size == .small
+        let strip=w == .search && !small && glassSpotlight ? spotlightStrip(b):nil
+        let grab=strip.map{Box(b.x,$0.y-34,b.w,34)} ?? b.child(0,0,b.w,small ? 33:Int((39*entry.size.scale).rounded()))
         let over=button(grab){widgetPress(w,from:b,desktop:true){openWidget(w,b.x)}}
-        if over {
-            let sizes=b.child(b.w-125,grab.h/2-13,86,26)
+        if (over || strip?.has(pointerX,pointerY)==true) && overlay.isEmpty && !placingWidget {
+            let pitch=small ? 21:28
+            let sizes=grab.child(b.w-41-pitch*3,grab.h/2-13,pitch*3+2,26)
             gpu.rect(sizes,tile,13)
             for (i,size) in DesktopWidgetSize.allCases.enumerated() {
-                let box=sizes.child(1+28*i,1,28,24),selected=entry.size==size
+                let box=sizes.child(1+pitch*i,1,pitch,24),selected=entry.size==size
                 let hover=button(box){
                     guard !selected else {return}
                     if let dest=placement(w).resized(w,from:b,size:size) {
@@ -88,7 +91,7 @@ func drawDesktopWidgets() {
                 if selected || hover {gpu.rect(box,tint,12,selected ? 1:0.16)}
                 gpu.text(size.rawValue,box.cx,box.cy,12,selected ? 0xffffff:ink,true,center:true)
             }
-            let r=b.child(b.w-34,grab.h/2-13,26,26)
+            let r=grab.child(b.w-34,grab.h/2-13,26,26)
             gpu.rect(r,tile,13)
             gpu.text("×",r.cx,r.cy,18,ink,true,center:true)
             button(r){desktopWidgets.remove(w);nativePrefs.changed()}
@@ -99,12 +102,11 @@ func drawCarriedWidget() {
     guard let item=carried else {return}
     let target=widgetTarget(item)
     let b=target ?? item.frame(pointerX,pointerY,in:desktopWork)
-    let surface=WidgetSurface(item.widget,b.x,b.y,scale:item.size.scale,mode:.drag)
-    surface.draw()
-    if target==nil {gpu.rect(b,0xff453a,surface.radius,0.14)}
+    let radius=drawDesktopWidget(item.widget,b,item.size,drag:true)
+    if target==nil {gpu.rect(b,0xff453a,radius,0.14)}
     let color=target==nil ? 0xff453a:tint
-    gpu.outline(b.inset(-3),surface.radius+3,color)
-    gpu.outline(b.inset(-4),surface.radius+4,color,0.78)
+    gpu.outline(b.inset(-3),radius+3,color)
+    gpu.outline(b.inset(-4),radius+4,color,0.78)
 }
 func widgetPlacementBar() {
     guard arrangingWidgets,!placingWidget else {return}

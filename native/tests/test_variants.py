@@ -12,6 +12,42 @@ from host.files import variants_service as v
 
 
 class Variants(TestCase):
+    def test_app_selection_and_personal_folder_share_one_copy(self):
+        from host.apps import shared_apps
+        from types import SimpleNamespace
+        bundle=self.home/"Applications/Sample.app"
+        binary=bundle/"Contents/MacOS/Sample"
+        binary.parent.mkdir(parents=True)
+        binary.write_bytes(b"sample")
+        binary.chmod(0o755)
+        (bundle/"outside").symlink_to(self.home/".ssh")
+        app=SimpleNamespace(launcher="local.app.Sample",argv=["/usr/bin/pacific","open",str(bundle)])
+        linux=self.home/".local/lib/Example/Run"
+        linux.parent.mkdir(parents=True)
+        linux.write_bytes(b"tool")
+        other=SimpleNamespace(launcher="local.app.Example",native=True,argv=[str(linux)])
+        with mock.patch.object(shared_apps,"scan",return_value={"one":app,"two":other}):
+            self.ask("mode","read")
+            self.ask("take","more","Desktop","","Documents")
+            self.copied("take","last","Desktop","Applications","one","two")
+            root=self.own/"Desktop"
+            self.assertEqual((root/"Documents/Letter.txt").read_text(),"Dear all")
+            self.assertEqual((root/"Sample.app/Contents/MacOS/Sample").stat().st_mode&0o777,0o700)
+            self.assertEqual((root/"Example/Run").read_bytes(),b"tool")
+            self.assertFalse((root/"Sample.app/outside").exists())
+            self.assertEqual(binary.read_bytes(),b"sample")
+            self.copied("take","last","Desktop","Applications","one")
+            self.assertEqual(len(list(root.glob("Sample*"))),2)
+            (self.own/"Applications/Opt").mkdir(parents=True)
+            self.copied("take","last","Applications/Opt","Applications","one")
+            self.assertEqual((self.own/"Applications/Opt/Sample.app/Contents/MacOS/Sample").read_bytes(),b"sample")
+            for key in ("unknown","../one","Sample.app"):
+                self.copied("take","last","Desktop","Applications",key)
+                self.assertFalse(self.c.job.made)
+            self.ask("mode","off")
+            self.ask("take","last","Desktop","Applications","one")
+            self.assertFalse(self.c.job.made)
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

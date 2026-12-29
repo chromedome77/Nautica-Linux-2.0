@@ -15,6 +15,7 @@
 #include <xkbcommon/xkbcommon.h>
 #include <xkbcommon/xkbcommon-compose.h>
 #include <hb.h>
+#include <glib.h>
 #include <linux/input-event-codes.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -85,6 +86,16 @@ void command(const char *s) { puts(s); fflush(stdout); }
 void second_clock(int enabled) { seconds=enabled; }
 double frame_time(void) { return milliseconds()/1000.; }
 const char *graphics_card(void) { return (const char *)glGetString(GL_RENDERER); }
+// Read the installed zone rules without changing the session's local time zone.
+int32_t world_offset(int32_t city,int64_t now) {
+    static const char *names[]={"America/Los_Angeles","Asia/Tokyo","Australia/Sydney","Europe/Paris"};
+    static GTimeZone *zones[G_N_ELEMENTS(names)];
+    if ((unsigned)city>=G_N_ELEMENTS(names)) return INT32_MIN;
+    if (!zones[city]) zones[city]=g_time_zone_new_identifier(names[city]);
+    if (!zones[city]) return INT32_MIN;
+    int n=g_time_zone_find_interval(zones[city],G_TIME_TYPE_UNIVERSAL,now);
+    return n<0 ? INT32_MIN:g_time_zone_get_offset(zones[city],n);
+}
 const char *clock_text(const char *format) {
     static char label[96];
     time_t now=time(NULL);

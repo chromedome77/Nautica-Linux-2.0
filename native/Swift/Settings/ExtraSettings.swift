@@ -38,7 +38,11 @@ private func extraSections()->[PrefSection] {
                 ("Motion",[prefToggle("Reduce motion","reduceMotion")]),
                 ("Input",[paneLink("keyboard","Key repeat and delay"),paneLink("mouse","Buttons and scrolling")])]
     case "appearance":
-        return [("",themeOptions()),("Icons & Colors",[prefAction("App and folder icons","Icon Studio…"){openPage("iconpreview")},dockAppearanceRow(),accentRow,prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast")]),
+        let themes=["widgetTheme","spotlightTheme"].compactMap{nativePrefs.book.fields[$0]}.map{field in
+            let names=field.names
+            return segmented(field.title,names,names.firstIndex(of:prefs[field.key] ?? "") ?? 0,default:0){prefs[field.key]=names[$0]}
+        }
+        return [("",themeOptions()),("Widgets & Spotlight",themes),("Icons & Colors",[prefAction("App and folder icons","Icon Studio…"){openPage("iconpreview")},dockAppearanceRow(),accentRow,prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast")]),
                 ("Finder",[prefSwitch("Color folders using tags",!on("noTagTint"),default:true){toggle("noTagTint")},paneLink("wallpaper")])]
     case "screenshots":return screenshotSections()
     case "games":

@@ -4,12 +4,15 @@ import Glibc
 private var capacity:(total:Int,available:Int)?,nextCapacity=0.0
 
 extension WidgetSurface {
-    func diskSpace() {
+    var widgetDisk:(total:Int,available:Int)? {
         if mode == .desktop && frame_time()>=nextCapacity {
             capacity=volume.capacity;nextCapacity=frame_time()+30
         }
         if mode == .desktop {pulse_at(nextCapacity)}
-        let disk=sample ? (total:512000000000,available:183040000000):capacity
+        return sample ? (total:512000000000,available:183040000000):capacity
+    }
+    func diskSpace() {
+        let disk=widgetDisk
         type("Storage",28,42,28,.bold)
         type("Data volume",570,42,23,.medium,dim,2)
         if let disk {

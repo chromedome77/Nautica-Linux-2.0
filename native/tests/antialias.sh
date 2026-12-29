@@ -16,5 +16,5 @@ for stage in ("vertex","fragment"):
     print(f"static const char *{stage}={json.dumps(source)};")
 PY
 cc -O2 -I"$work" tests/Antialias.c Swift/Bridge/Terminal.c "$work/xdg-shell.c" -o "$work/check" \
-    $(pkg-config --cflags --libs wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg xkbcommon libseccomp vterm harfbuzz) -lm
+    $(pkg-config --cflags --libs wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg xkbcommon libseccomp vterm harfbuzz glib-2.0) -lm
 "$work/check" "$@"

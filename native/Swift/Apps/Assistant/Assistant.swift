@@ -352,8 +352,29 @@ func figureItems(_ reply:ChatMessage?=nil)->[MenuItem] {
         }
     }
 }
+enum CleanupScope:String {
+    case both,caches,trash
+    static func request(_ draft:String)->Self? {
+        guard draft.utf8.count<160 else {return nil}
+        let words=draft.lowercased().split{!$0.isLetter && $0 != "/"}.filter{!["my","the","please","can","you"].contains($0)}.joined(separator:" ")
+        switch words {
+        case "/cleanup","/cleanup both","empty trash and clear app caches","empty trash and clear caches","empty trash and clear cache","clear caches and empty trash":return .both
+        case "/cleanup trash","empty trash","clear trash":return .trash
+        case "/cleanup caches","clear cache","clear caches","clear app cache","clear app caches":return .caches
+        default:return nil
+        }
+    }
+    func open() {
+        guard self == .caches || (!working && !editing(["Trash"])) else {return}
+        newTerminal("/usr/lib/pacific-native/native-cleanup "+rawValue)
+    }
+}
 private func submitChat() {
     guard !busy else {return}
+    if let scope=CleanupScope.request(draft) {
+        guard approvedEvidence==nil,!research,!makeReport,!forceChart else {complain("Clear attachments and other tools before local cleanup.");return}
+        draft="";scope.open();return
+    }
     if draft.split(whereSeparator:{$0.isWhitespace}).first?.lowercased()=="/testapp" {chooseTest();return}
     if let (style,prompt)=FigureStyle.parse(draft) {
         guard answererID=="codex",!on("aiPrivate") else {complain("Choose Codex with private mode off for illustrated answers.");return}
@@ -545,7 +566,9 @@ func assistantWindow(_ b:Box) {
     let info=model==0 ? "Choose a provider before sending. Your draft stays here.":resuming ? hint:detail
     let drawing=chat.messages.last.flatMap{$0.role=="You" ? FigureStyle.parse($0.text)?.0:nil}
     let waiting=appTest != nil ? "Preparing window test…":drawing.map{"Creating "+$0.title.lowercased()+" with Codex…"} ?? (localRequest != nil ? "Loading messages…":showingFacts ? "Reading the facts…":name+(makeReport ? " is preparing a report…":" is answering…"))
+    let cleanup=CleanupScope.request(draft) != nil
     var hints=[String]()
+    if cleanup {hints.append("Review locally in Terminal  ·  Deletion requires Pacific Admin")}
     if on("aiPrivate"){hints.append("Private")}
     if draft.hasPrefix("/testapp ") {hints.append("Choose a window and review sharing before testing with Codex")}
     if draft.hasPrefix("/inspect ") {hints.append("Local app inspection · Enter the installed app’s name")}
@@ -586,7 +609,7 @@ func assistantWindow(_ b:Box) {
         titleMenuItems=aiTools();popup("titleActions",tools.x,max(28,tools.y-titleMenuItems.reduce(10){$0+$1.height}))
     }
     smallButton(Box(b.right-192,pick.y,94,27),"Attach…",enabled:!busy && !insightBusy){chooseAttachment()}
-    let local=draft.lowercased()=="/pending" || draft.lowercased().hasPrefix("/inspect ")
+    let local=cleanup || draft.lowercased()=="/pending" || draft.lowercased().hasPrefix("/inspect ")
     if busy && !writingRequest && taker==nil && localRequest==nil {
         smallButton(Box(b.right-90,pick.y,73,27),"Stop"){stopAnswer()}
     } else {smallButton(Box(b.right-90,pick.y,73,27),local ? "Open":"Send",enabled:(local || model != 0) && !busy && !draft.isEmpty,primary:local || model != 0){submitChat()}}
@@ -666,6 +689,7 @@ private func aiTools(nested:Bool=false)->[MenuItem] {
                MenuItem("Configure Site Manager…",enabled:!on("aiPrivate")){setupRouter("isp")}]
     return [MenuItem("Test an App…"){chooseTest()},
             MenuItem("Inspect App Build…"){editQuestion("/inspect ")},
+            MenuItem("Review Cleanup in Terminal…"){CleanupScope.both.open()},
             .divider,MenuItem("Prepare report",checked:makeReport){makeReport.toggle()},
             MenuItem("Include a chart",checked:forceChart){forceChart.toggle()},
             illustrated,

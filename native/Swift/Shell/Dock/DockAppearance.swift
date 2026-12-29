@@ -129,7 +129,7 @@ func dockThemePane(_ b:Box) {
     for (i,label) in ["Icons","Background","Texture"].enumerated() {
         let spot=bar.child(bar.w*i/3+2,2,bar.w/3-4,bar.h-4)
         if section==i {card(spot,6,colors.key.rgb,colors.keyline.rgb)}
-        else if button(spot,{section=i;scroll=0}) {gpu.rect(spot,ink,6,0.06)}
+        if windowTool(spot,"dock.tab."+label,label,checked:section==i,{if section != i {section=i;scroll=0}}) && section != i {gpu.rect(spot,ink,6,0.06)}
         gpu.text(label,spot.cx,spot.cy,13,section==i ? ink:muted,center:true,face:.medium)
     }
     let body=b.child(0,height+84,b.w,b.h-height-136)
@@ -143,11 +143,15 @@ func dockThemePane(_ b:Box) {
     let y=b.h-34
     gpu.rect(b.child(0,y-13,b.w,1),stroke)
     action(b.child(0,y,130,28),"Restore Defaults"){draft=DockDesign();iconSet=DockIconSet(.desktop());palette=[];image=""}
-    action(b.child(b.w-181,y,81,28),"Cancel"){beginDockTheme();stepSettings(0)}
-    smallButton(b.child(b.w-90,y,90,28),"Apply",primary:true){
+    let changed=draft != dockDesign || iconSet.map{DockIconSet($0.applying(to:savedIcons)) != DockIconSet(savedIcons)} == true
+    let scope=windowScope("settings")
+    smallButton(b.child(b.w-181,y,81,28),changed ? "Cancel":"Done",primary:!changed,id:ControlID(scope,"dock.done")){
+        beginDockTheme();stepSettings(0)
+    }
+    smallButton(b.child(b.w-90,y,90,28),changed ? "Apply":"Applied",enabled:changed,primary:changed,id:ControlID(scope,"dock.apply")){
         dockDesign=draft
         if let basis=iconSet {applyDockIconSet(basis);iconSet=nil}
-        nativePrefs.changed();stepSettings(0)
+        nativePrefs.changed();dirty()
     }
 }
 private func dockBackground(_ r:Box) {

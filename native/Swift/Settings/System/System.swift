@@ -299,7 +299,7 @@ func storagePane(_ b:Box) {
     let entries=[("Documents","tag-folder-Blue","Review Documents","See your largest documents first."),
                  ("Downloads","tag-folder-Green","Review Downloads","Check saved downloads and move files you no longer need to Trash."),
                  ("Trash","trash","Review Trash","Inspect or restore files you’ve moved to Trash.")]
-    settingsScroll(b,710+driveListHeight+folderUsage.height){area in
+    settingsScroll(b,815+driveListHeight+folderUsage.height){area in
         let p=area
         let header=p.child(0,0,p.w,96)
         card(header,8,tile,colors.s_line.rgb)
@@ -324,7 +324,16 @@ func storagePane(_ b:Box) {
         } else {gpu.text(systemBusy ? "Checking volume…":systemNotice,p.x+12,p.y+59,13,muted)}
         folderUsage.draw(p)
         driveList(p.offset(0,folderUsage.height))
-        let lower=p.offset(0,driveListHeight+folderUsage.height)
+        let cleanup=p.child(0,driveListHeight+folderUsage.height+116,p.w,90)
+        card(cleanup,8,tile,colors.s_line.rgb)
+        let automatic=cleanup.child(0,0,cleanup.w,44)
+        option(automatic,"Automatically clear old app caches",on("autoClearCaches"),control:(ControlID(ControlScope("settings","storage"),"autoClearCaches"),"Automatically clear old app caches")){
+            toggle("autoClearCaches")
+        }
+        let note="At sign-in, clear caches unused for 30 days. No backup."
+        gpu.text(gpu.fitted(note,cleanup.w-158,12),cleanup.x+13,cleanup.y+61,12,muted)
+        smallButton(cleanup.child(cleanup.w-139,48,126,26),"Review Caches…",id:ControlID(ControlScope("settings","storage"),"reviewCaches")){CleanupScope.caches.open()}
+        let lower=p.offset(0,driveListHeight+folderUsage.height+105)
         gpu.text("Recommendations",lower.x+4,lower.y+131,14,ink,face:.semibold)
         let rec=SettingsGroup(lower,entries.count,pitch:65,offset:151);rec.draw()
         for (i,e) in entries.enumerated() {

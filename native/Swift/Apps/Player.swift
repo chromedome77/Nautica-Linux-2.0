@@ -10,6 +10,7 @@ private var shuffle=false,loopMode=0,visual=0,mutedPlayer=false
 private var seekTo:Int?,seekAfter=0.0
 private let displays=["Levels","Wave","Off"]
 var playerActive:Bool {playing}
+var widgetTrack:String {playing ? shortTrack(song):"Nothing playing"}
 private var playing:Bool {playback=="playing" || playback=="paused"}
 private var currentTrack:Int {playlist.firstIndex(of:song) ?? 0}
 private func shortTrack(_ path:String)->String {String(path.split(separator:"/").last ?? "")}
@@ -373,7 +374,7 @@ extension WidgetSurface {
         let tile=layout.rect(28,90,116,116)
         gpu.gradient(tile,size(24),Color(0xb755d4),Color(0xf45286),Color(0xf08752))
         symbol(!sample && presentation.video ? "player-video":"music",tile.cx,tile.cy,size(58),0xffffff)
-        let title=sample ? "Coastal Walk":active ? shortTrack(song):"Nothing playing"
+        let title=sample ? "Coastal Walk":widgetTrack
         lineText(title,172,110,395,29,.semibold)
         if active {
             meter(172,151,400,8,Double(position)/Double(max(1,duration)),color)

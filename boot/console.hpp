@@ -216,6 +216,7 @@ static void claim_terminal(int vt) {
     setenv("TERM","linux",1);
 }
 #ifndef NAUTICA_RAM_DESK
+#include "signin.hpp"
 static void authenticate(int vt,int logfd,Display &display,bool fresh=false) {
     claim_terminal(vt);
     bool graphical=vt==screen && (display.card>=0 || fresh) && display.draw(0,7);
@@ -225,18 +226,21 @@ static void authenticate(int vt,int logfd,Display &display,bool fresh=false) {
     check(!tcgetattr(0,&mode),"terminal");
     mode.c_lflag|=ECHO|ICANON|ISIG;
     check(!tcsetattr(0,TCSAFLUSH,&mode),"reset tty");
+    int frame=7;
     for (;;) {
         dprintf(logfd,"LOGIN %d\n",vt);
         printf("  %s   /   nautica\n  ",vt==screen?"Sign in":"Diagnostic shell");
         pam_handle_t *handle=nullptr;
-        pam_conv conv{misc_conv,nullptr};
+        SignIn login(display,graphical);
+        login.frame=frame;
+        pam_conv conv=graphical ? pam_conv{SignIn::converse,&login}:pam_conv{misc_conv,nullptr};
         int rc=pam_start("nautica","nautica",&conv,&handle);
         if (rc==PAM_SUCCESS) rc=pam_authenticate(handle,PAM_DISALLOW_NULL_AUTHTOK);
         if (rc==PAM_SUCCESS) rc=pam_acct_mgmt(handle,0);
         if (handle) pam_end(handle,rc);
         if (rc==PAM_SUCCESS) break;
         dprintf(logfd,"REFUSED %d rc=%d\n",vt,rc);
-        if(graphical) graphical=display.draw(0,8);
+        if(graphical) graphical=display.draw(0,frame=8);
         if(!graphical)puts("\n  Login failed. Try again.");
         sleep(1);
         tcflush(0,TCIFLUSH);

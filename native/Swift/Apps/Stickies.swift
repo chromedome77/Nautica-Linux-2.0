@@ -368,12 +368,18 @@ func stickyShortcut(_ key:Int32,_ shift:Bool)->Bool {
 }
 
 extension WidgetSurface {
-    func notePreview() {
+    var widgetNote:String {
         if mode == .desktop && !restored {_=restoreStickies()}
-        let current=stickyOrder.last.flatMap{stickies[$0]}
-        let text=sample ? "Weekend plans\n• Pick up the prints\n• Pack the camera\n• Walk the coastal trail":current?.note.text ?? ""
+        return stickyOrder.last.flatMap{stickies[$0]}?.note.text ?? ""
+    }
+    func notePaper(_ box:Box,_ corner:Int) {
+        if (mode == .desktop || mode == .drag) && ["Color","Glass"].contains(prefs["widgetTheme"]) {desktopMaterial(box,corner)}
+        else {gpu.rect(box,night ? 0x594923:0xffeb9e,corner)}
+    }
+    func notePreview() {
+        let text=sample ? "Weekend plans\n• Pick up the prints\n• Pack the camera\n• Walk the coastal trail":widgetNote
         let lines=text.prefix(800).split(maxSplits:4,omittingEmptySubsequences:false,whereSeparator:{$0.isNewline})
-        gpu.rect(b,night ? 0x594923:0xffeb9e,radius)
+        notePaper(b,radius)
         type("Notes",28,44,28,.bold)
         if mode != .desktop || !layout.rect(0,0,600,78).has(pointerX,pointerY) {type("Stickies",568,44,24,.medium,dim,2)}
         for i in 0..<4 {

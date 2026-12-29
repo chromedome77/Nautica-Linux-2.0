@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess as sp
 import sys
 import tempfile
@@ -19,11 +20,12 @@ class Workstation(Guest):
         self.serial=self.proof/(tag+".log")
         self.tag=tag
         (self.root/"monitor").unlink(missing_ok=True)
+        (self.root/"input").unlink(missing_ok=True)
         rt=self.runtime
         cmd=[rt/"bin/ld-linux-x86-64.so.2","--inhibit-cache","--library-path",rt/"lib",
              rt/"bin/qemu-system-x86_64","-no-user-config","-L",rt/"firmware","-machine","q35",
              "-accel","kvm","-cpu","host","-smp","20","-m","6144","-display","none","-nic","none",
-             "-serial","stdio","-no-reboot","-monitor","unix:monitor,server=on,wait=off","-vga","std",
+             "-serial","stdio","-no-reboot","-qmp","unix:input,server=on,wait=off","-monitor","unix:monitor,server=on,wait=off","-vga","std",
              "-device","qemu-xhci,id=xhci","-device","usb-kbd,bus=xhci.0","-device","usb-tablet,bus=xhci.0",
              "-drive","file=nvme.raw,if=none,format=raw,id=ssd","-device","nvme,serial=NAUTICATEST,drive=ssd",
              "-drive","file=sata.raw,if=none,format=raw,id=hdd","-device","ide-hd,drive=hdd,bus=ide.0"]
@@ -37,6 +39,35 @@ class Workstation(Guest):
         print("Boot",tag,flush=True)
         with self.serial.open("xb") as out:
             self.proc=sp.Popen(cmd,cwd=self.root,stdout=out,stderr=sp.STDOUT,env={"QEMU_MODULE_DIR":str(rt/"modules")})
+
+    def login(self,number):
+        if number!=10 or self.tag!="main":return super().login(number)
+        self.key("a")
+        one=self.shot("one")
+        self.key("backspace")
+        empty=self.shot("erased")
+        require(one.crop((470,460,750,496)).tobytes()!=empty.crop((470,460,750,496)).tobytes(),"No typing feedback")
+        self.text(self.code)
+        with socket.socket(socket.AF_UNIX) as q:
+            q.settimeout(5)
+            q.connect(str(self.root/"input"))
+            io=q.makefile('rwb',0)
+            assert "QMP" in json.loads(io.readline())
+            def call(name,**args):
+                io.write(json.dumps(dict(execute=name,arguments=args)).encode()+b"\n")
+                while True:
+                    r=json.loads(io.readline())
+                    if "event" not in r:break
+                assert "return" in r,r
+            call("qmp_capabilities")
+            call("input-send-event",events=[dict(type="abs",data=dict(axis=k,value=v)) for k,v in (("x",20327),("y",19580))])
+            time.sleep(.4)
+            self.shot("typed")
+            call("input-send-event",events=[dict(type="btn",data=dict(button="left",down=True))])
+            time.sleep(.25)
+            call("input-send-event",events=[dict(type="btn",data=dict(button="left",down=False))])
+            io.close()
+        self.wait("SIGNED IN 10",timeout=6)
 
     def verify(self,release):
         log=self.log()
@@ -67,7 +98,7 @@ if __name__=="__main__":
         guest=Workstation(folder,args.runtime.resolve(),args.proof.resolve())
         try:
             for mode,tag in [("normal","main"),("backup","lts"),("normal","efi")]:
-                guest.start(mode,tag,login_timeout=55,desktop_pattern="Swift shell" if tag=="efi" else "first frame")
+                guest.start(mode,tag,negative=tag=="main",login_timeout=55,desktop_pattern="Swift shell" if tag=="efi" else "first frame")
                 guest.verify(record["kernels"]["linux" if mode=="normal" else "linux-lts"])
                 # Non-instrumented EFI boots announce Swift before presentation.
                 for _ in range(35):

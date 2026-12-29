@@ -43,7 +43,7 @@ for protocol in unstable/xdg-foreign/xdg-foreign-unstable-v{1,2} staging/xdg-dia
     cc -fPIC -O2 -c "$work/$name.c" -o "$work/$name.o"
     objects+=("$work/$name.o")
 done
-deps="wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg xkbcommon libseccomp vterm harfbuzz"
+deps="wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg xkbcommon libseccomp vterm harfbuzz glib-2.0"
 c++ -std=c++17 -O3 -Wall -Wextra -fno-exceptions -fPIC -fstack-protector-strong -c Swift/Bridge/FileNames.cpp -o "$work/names.o"
 "$compiler" -O -whole-module-optimization -static-stdlib -import-objc-header Swift/Bridge/FileNames.h \
     Swift/Files/FileNameIndex.swift tests/FileNames.swift "$work/names.o" -o "$work/names-test"

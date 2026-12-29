@@ -14,6 +14,7 @@ void leave(void);
 void command(const char *s);
 char *read_document(const char *name);
 const char *clock_text(const char *format);
+int32_t world_offset(int32_t city,int64_t now);
 const char *graphics_card(void);
 unsigned char *picture(int index, int *w, int *h, int thumbnail, int fd);
 unsigned char *photo(const char *path, int limit, int *w, int *h);

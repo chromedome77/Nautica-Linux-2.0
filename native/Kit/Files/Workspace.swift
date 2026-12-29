@@ -20,6 +20,8 @@ public struct NativeItem {
 
 public final class NativeVolume {
     public static let limit=256*1024
+    public static let opt="Applications/Opt"
+    public static func inOpt(_ path:String)->Bool {path==opt || path.hasPrefix(opt+"/")}
     public static let roots=["Desktop","Documents","Downloads","Music","Pictures","Videos","Screenshots","Trash"]
     let root:Int32
     static let flags=O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW
@@ -46,7 +48,7 @@ public final class NativeVolume {
     func directory(_ path:String)->Int32 {
         guard root>=0 else {return -1}
         let parts=path.split(separator:"/",omittingEmptySubsequences:false).map(String.init)
-        guard parts.count<=Self.levels,let first=parts.first,Self.roots.contains(first),parts.allSatisfy(Self.valid) else {return -1}
+        guard parts.count<=Self.levels,let first=parts.first,(Self.roots.contains(first) || Self.inOpt(path)),parts.allSatisfy(Self.valid) else {return -1}
         var fd=dup(root)
         for part in parts {
             let next=openat(fd,part,Self.flags)

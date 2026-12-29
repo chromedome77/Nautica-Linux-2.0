@@ -27,7 +27,7 @@ def frame(n):
         parts+=[label(640,416,18,"nautica", "#acd3ef"),
                 bar(454,450,372,56,14,"#10243e","#5297df"),label(600,485,17,"Guest code","#aec9e3"),
                 bar(771,458,46,40,10,"#176cde"),'<path d="M802 471v9h-17m6-6-6 6 6 6" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>',
-                label(640,545,15,"Code rejected. Try again." if n==8 else "Input stays hidden   ·   Press Enter", "#ffafa7" if n==8 else "#b3c5dd")]
+                label(640,545,15,"Code rejected. Try again." if n==8 else "Type your code   ·   Press Enter or click the arrow", "#ffafa7" if n==8 else "#b3c5dd")]
     else:
         caption=("Linux kernel","Memory ready","Display and input ready","System image checked","Console ready","Starting sign-in")[n-1]
         parts+=[bar(458,454,364,6,3,"#233a54"),bar(458,454,round(364*n/6),6,3,"url(#progress)"),

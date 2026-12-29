@@ -10,6 +10,8 @@
   <dict><key>key</key><string>monday</string><key>title</key><string>Start calendar weeks on Monday</string><key>value</key><false/></dict>
 </array>
 <key>appearance</key><array>
+  <dict><key>key</key><string>widgetTheme</string><key>title</key><string>Widget theme</string><key>value</key><string>Standard</string><key>options</key><array><string>Standard</string><string>Glass</string><string>Color</string></array></dict>
+  <dict><key>key</key><string>spotlightTheme</string><key>title</key><string>Spotlight theme</string><key>value</key><string>Standard</string><key>options</key><array><string>Standard</string><string>Glass</string></array></dict>
   <dict><key>key</key><string>contrast</string><key>title</key><string>Increase contrast</string><key>value</key><false/></dict>
   <dict><key>key</key><string>reduceTransparency</string><key>title</key><string>Reduce transparency</string><key>value</key><false/></dict>
 </array>
@@ -56,6 +58,7 @@
   <dict><key>key</key><string>quickText</string><key>title</key><string>Use Quick Look for plain text</string><key>value</key><false/></dict>
 </array>
 <key>services</key><array>
+  <dict><key>key</key><string>autoClearCaches</string><key>title</key><string>Automatically clear old app caches</string><key>value</key><false/></dict>
   <dict><key>key</key><string>hidePartitions</string><key>title</key><string>Hide partition editor</string><key>value</key><false/></dict>
   <dict><key>key</key><string>hideBootUSB</string><key>title</key><string>Hide USB creator</string><key>value</key><false/></dict>
   <dict><key>key</key><string>reportSeconds</string><key>title</key><string>System Report refresh</string><key>note</key><string>Seconds between requests for visible device details</string><key>value</key><integer>5</integer><key>options</key><array><integer>5</integer><integer>10</integer><integer>30</integer><integer>60</integer></array></dict>

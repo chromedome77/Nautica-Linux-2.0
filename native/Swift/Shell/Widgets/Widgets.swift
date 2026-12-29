@@ -57,7 +57,9 @@ struct WidgetSurface {
         self.widget=widget;self.mode=mode
         let example=mode == .inspector || (mode == .thumbnail && widget.illustrative)
         self.sample=example
-        self.night=mode == .inspector ? previewDark:mode == .thumbnail && widget == .weather || dark
+        let style=mode == .desktop || mode == .drag ? prefs["widgetTheme"]:nil
+        let blueSky=widget == .weather && (style=="Color" || mode == .thumbnail)
+        self.night=mode == .inspector ? previewDark:dark || style=="Glass" || blueSky
         layout=WidgetLayout(widget,x:x,y:y,scale:scale)
     }
     func size(_ n:Int)->Int {max(1,layout.length(n))}
@@ -84,6 +86,19 @@ struct WidgetSurface {
         if over {gpu.rect(r,tint,size(9))}
         type(name,29,y-1,25,.regular,over ? 0xffffff:fg)
     }
+    func desktopMaterial(_ box:Box,_ corner:Int) {
+        switch prefs["widgetTheme"] {
+        case "Glass":
+            gpu.acrylic(box,corner,0x162141,on("contrast") ? 0.94:0.55,blur:22)
+            gpu.rect(box,0xffffff,corner,0.075)
+        case "Color":
+            let colors=widgetColors
+            gpu.gradient(box,corner,Color(colors.0),Color(colors.1),Color(colors.2))
+        default:
+            gpu.frost(box,corner)
+            gpu.rect(box,night ? 0x18191d:0xf3f3f6,corner,night ? 0.68:0.65)
+        }
+    }
     func draw() {
         if mode == .thumbnail {
             gpu.rect(b.offset(0,3),0,radius,dark ? 0.15:0.05)
@@ -97,6 +112,8 @@ struct WidgetSurface {
         } else if mode == .inspector {
             let color=night ? (widget == .weather ? 0x1a3457:0x303139):(widget == .battery ? 0xb9b9ef:0xd6d7da)
             gpu.rect(b,color,radius)
+        } else if mode == .desktop || mode == .drag {
+            desktopMaterial(b,radius)
         } else {
             gpu.frost(b,radius)
             gpu.rect(b,night ? 0x18191d:0xf3f3f6,radius,night ? 0.68:0.65)
@@ -265,6 +282,7 @@ struct WidgetSurface {
 private extension WidgetSurface {
     var widgetAccent:Int {
         switch widget {
+        case .notes:return 0xebad16
         case .tasks:return 0x7254e8
         case .calendar:return 0xf04846
         case .media:return 0xe55893

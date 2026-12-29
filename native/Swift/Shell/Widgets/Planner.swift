@@ -65,7 +65,8 @@ func openReminder(_ name:String) {
     if let i=items.firstIndex(where:{!$0.done && $0.title==name}) {editReminder(day:items[i].day,index:i)}
     else {popup("date")}
 }
-private func completion(_ i:Int) {
+var widgetReminders:[(Int,AgendaItem)] {items.enumerated().filter{!$0.element.done}}
+func completion(_ i:Int) {
     var changed=items;changed[i].done.toggle()
     if let message=replaceItems(changed){complain(message)}
 }

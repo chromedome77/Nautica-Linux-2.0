@@ -73,7 +73,18 @@ func isExtension(_ key:String)->Bool {
 
 // MARK: The menu bar
 
-var extensionBarNames:[String] {(report?.items ?? []).filter{$0.menu?.isEmpty==false}.map{"extension:"+$0.id}}
+private var barExtensions:[ExtensionReport.Item] {(report?.items ?? []).filter{$0.menu?.isEmpty==false}}
+var extensionBarNames:[String] {barExtensions.map{"extension:"+$0.id}}
+func manageExtensions() {
+    chosen="";settingsPage("extensions");scroll=0
+}
+func extensionVisibilityItems()->[MenuItem] {
+    let hidden=barItemLayout.hidden
+    return barExtensions.map{item in
+        let name="extension:"+item.id
+        return MenuItem("Show "+item.name,"Extension",checked:!hidden.contains(name)){toggleBarVisibility(name)}
+    }
+}
 func extensionBarTitle(_ name:String)->String? {
     guard name.hasPrefix("extension:") else {return nil}
     return report?.items.first(where:{"extension:"+$0.id==name})?.menu
@@ -345,16 +356,14 @@ func extensionQuestion() {
 }
 
 func extensionMenuRows()->[PrefRow] {
-    let entries=(report?.items ?? []).filter{$0.menu?.isEmpty==false}
+    let entries=barExtensions
     guard !entries.isEmpty else {return [paneLink("extensions","Manage extensions")]}
     return entries.map{item in {row in
         let name="extension:"+item.id
         emblem(item.face,row.x+25,row.cy,23)
         let enabled = !barItemLayout.hidden.contains(name)
         option(row.child(30,0,row.w-30,row.h),gpu.fitted(item.name,row.w-113,13),enabled) {
-            var layout=barItemLayout
-            if enabled {layout.hidden.insert(name)} else {layout.hidden.remove(name)}
-            prefs["bar.items"]=layout.saved
+            toggleBarVisibility(name)
         }
     }}
 }

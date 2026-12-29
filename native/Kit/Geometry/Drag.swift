@@ -11,7 +11,13 @@ public struct DragGesture {
 
 public enum DesktopWidgetSize:String,CaseIterable {
     case small="S",medium="M",large="L"
-    public var scale:Double {self == .small ? 0.86:self == .large ? 1.25:1}
+    public var scale:Double {self == .large ? 1.25:1}
+    public func frame(_ widget:Widget,x:Int,y:Int)->Box {
+        let side=154
+        if self == .small {return Box(x,y,side,side)}
+        if self == .medium && widget == .weather {return Box(x,y,2*side+12,side)}
+        return WidgetLayout(widget,x:x,y:y,scale:scale).bounds
+    }
 }
 public struct DesktopWidgets {
     public private(set) var entries=[(widget:Widget,x:Int,y:Int,size:DesktopWidgetSize)]()
@@ -36,7 +42,7 @@ public struct DesktopWidgets {
         remove(w);entries.append((w,x,y,style))
     }
     public static func box(_ widget:Widget,_ x:Int,_ y:Int,in work:Box,size:DesktopWidgetSize = .medium)->Box {
-        let b=WidgetLayout(widget,x:x,y:y,scale:size.scale).bounds
+        let b=size.frame(widget,x:x,y:y)
         return Box(max(work.x+6,min(work.right-b.w-6,x)),max(work.y+6,min(work.bottom-b.h-6,y)),b.w,b.h)
     }
 }
@@ -47,7 +53,7 @@ public struct WidgetDrag {
     private let dx,dy:Int
     public init(_ widget:Widget,from source:Box?,at x:Int,_ y:Int,size:DesktopWidgetSize = .medium) {
         self.widget=widget;self.size=size
-        let b=WidgetLayout(widget,x:0,y:0,scale:size.scale).bounds
+        let b=size.frame(widget,x:0,y:0)
         if let s=source,s.has(x,y) {
             dx=((x-s.x)*b.w+s.w/2)/s.w
             dy=((y-s.y)*b.h+s.h/2)/s.h

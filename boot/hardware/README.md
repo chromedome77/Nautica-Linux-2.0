@@ -8,6 +8,8 @@ The 64-CPU build includes Intel microcode, NVMe, SATA, USB input and storage, In
 
 The trial reads the Native release from the workspace manifest and verifies its package digest. Check the native field of the generated inventory.json against the build shown in Calculator → About Calculator. The trial mounts the package metadata read-only. Both kernels use the Coast desktop and the same built-in views. The temporary session omits the Hybrid folder service and can report that shared folders are unavailable.
 
+For VM Manager RAM profiles, use **Login Code** and type the code into the focused guest. Dots indicate input. Use Backspace to correct a digit or Ctrl+U to clear the field. Press Enter or click the blue arrow.
+
 After a Native update, rebuild the trial and both firmware disks together. Keep the matching guest code with each private set. VM Manager imports create independent copies, so an already imported disk keeps its original desktop.
 
 ## Build and test

@@ -2490,14 +2490,24 @@ do {
     let frame=DesktopWidgets.box(.clock,30,48,in:work)
     precondition(layout.resized(.clock,from:frame,size:.large)==nil)
     let smaller=layout.resized(.clock,from:frame,size:.small)!
-    precondition(smaller.w==258 && smaller.h==132)
+    precondition(smaller==Box(30,48,154,154))
+    for widget in Widget.allCases where widget.works {
+        let square=DesktopWidgetSize.small.frame(widget,x:0,y:0)
+        precondition(square.w==square.h && square.w==frame.h)
+        let from=Box(20,40,200,100)
+        let lifted=WidgetDrag(widget,from:from,at:from.cx,from.cy,size:.small)
+        precondition(lifted.frame(350,200,in:work)==Box(273,123,154,154))
+    }
+    precondition(DesktopWidgetSize.medium.frame(.weather,x:0,y:0)==Box(0,0,320,154))
+    precondition(DesktopWidgetSize.large.frame(.weather,x:0,y:0).h>300)
     widgets.place(.clock,30,48,size:.small)
     let drag=WidgetDrag(.clock,from:smaller,at:40,58,size:widgets.size(of:.clock))
     precondition(layout.target(drag,40,58,dock:clear)==smaller)
     widgets.place(.clock,60,400)
     precondition(DesktopWidgets(widgets.saved).size(of:.clock) == .small)
     let area=WidgetPlacement(in:work,widgets:widgets,excluding:.calendar,icons:[])
-    precondition(area.resized(.calendar,from:Box(540,333,0,0),size:.large)==nil)
+    precondition(area.resized(.calendar,from:Box(540,333,0,0),size:.large) != nil)
+    precondition(area.resized(.calendar,from:Box(492,333,0,0),size:.large)==nil)
 }
 
 do {

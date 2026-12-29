@@ -86,6 +86,37 @@ func statusIcon(_ name:String,_ b:Box,_ color:Int,_ settings:[String:String]=pre
     else if name.hasPrefix("extension:") {gpu.text("···",b.cx,b.cy,14,color,center:true)}
     else {symbol(statusSymbol(name),b.cx,b.cy,18,color)}
 }
+func barContextMenu()->[MenuItem] {
+    func settings() {settingsPage("menubar");scroll=0}
+    func spacing(_ key:String,_ value:Int,_ compact:Int,_ standard:Int,_ wide:Int)->[MenuItem] {
+        let choices=[("Compact",compact),("Default",standard),("Wide",wide)]
+        let custom = !choices.contains{$0.1==value}
+        return choices.map { label,points in
+            MenuItem(label,"\(points) pt",checked:value==points){
+                prefs[key]=points==standard ? nil:String(points)
+            }
+        } + [.divider,MenuItem("Custom…",custom ? "\(value) pt":"",checked:custom,action:settings)]
+    }
+    let icons=spacing("bar.pitch",BarSpacing.pitch(prefs),26,BarSpacing.pitch([:]),44)
+    let labels=spacing("bar.padding",BarSpacing.padding(prefs),6,BarSpacing.padding([:]),16)
+    let extensions=extensionVisibilityItems()
+    var rows:[MenuItem]=[
+        MenuItem("Customize Menu Bar…",action:editBar),
+        MenuItem("Add or Remove Extensions…",action:manageExtensions),.divider,
+        MenuItem("Icon Spacing",children:icons),MenuItem("Menu Padding",children:labels),
+        MenuItem("Show Background",checked:barBackground){barBackground.toggle()},
+        MenuItem("Show Menu Bar Stats",checked:on("bar.stats"),action:toggleMenuStats)]
+    if !extensions.isEmpty {rows += [.divider]+extensions}
+    return rows+[.divider,MenuItem("Menu Bar Settings…",action:settings)]
+}
+
+func toggleBarVisibility(_ name:String,menus:Bool=false) {
+    var layout=menus ? appMenuLayout:barItemLayout
+    guard layout.names.contains(name) else {return}
+    if layout.hidden.contains(name) {layout.hidden.remove(name)} else {layout.hidden.insert(name)}
+    prefs[menus ? "bar.menus":"bar.items"]=layout.saved
+}
+
 private var editingMenus=false,itemOffset=0
 func editBar() {
     editingMenus=false;itemOffset=0;popup("barEditor")
@@ -116,10 +147,7 @@ func barEditor() {
                 if enabled {visibleModules.remove(widget)} else {visibleModules.insert(widget)}
             } else if barOrder.contains(name) {
                 if enabled {hidden.insert(name)} else {hidden.remove(name)}
-            } else {
-                if enabled {layout.hidden.insert(name)} else {layout.hidden.remove(name)}
-                prefs[key]=layout.saved
-            }
+            } else {toggleBarVisibility(name,menus:editingMenus)}
         }
         let icon=r.child(37,4,33,33)
         if !editingMenus {statusIcon(name,icon,ink)} else if !barPicture(name,icon,ink) {gpu.text("Aa",icon.cx,icon.cy,12,muted,center:true)}

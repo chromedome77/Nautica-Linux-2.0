@@ -71,7 +71,7 @@ func desktopMenu()->[MenuItem] {
     return items
 }
 func fileMenu(_ key:String,_ place:String)->[MenuItem] {
-    if isOther(key) || (key.isEmpty && OtherPlace.has(place)) {return otherMenu(key,place)}
+    if isOther(key) || (OtherPlace.has(place) && (key.isEmpty || key.hasPrefix("app:"))) {return otherMenu(key,place)}
     if key.isEmpty {
         var rows:[MenuItem]=place=="Trash" ? [MenuItem("Empty Trash…","⇧⌘⌫",enabled:trashFull){emptyTrash()},.divider]:[sidebarItem(place),.divider]
         if canDock(place) {rows.insert(dockFolderItem(place),at:1)}
@@ -139,11 +139,12 @@ private func severalMenu(_ key:String,_ keys:[String])->[MenuItem] {
     }
     var rows:[MenuItem]=[MenuItem("Open \(keys.count) Items","⌘O"){openFiles(keys)},.divider,operation("Move to Trash","⌘⌫"),.divider,operation("Duplicate","⌘D")]
     for place in ["Desktop","Documents"] where !paths.allSatisfy({NativeVolume.parent($0)==place}) {rows.append(operation("Move to "+place))}
-    rows += [.divider,operation("Cut","⌘X"),operation("Copy","⌘C"),MenuItem("Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]+mailItems(paths+otherPaths(keys))+[.divider,.tags]
+    rows += [.divider,operation("Cut","⌘X"),MenuItem("Copy","⌘C",enabled:!copyPaths(keys).isEmpty){copyFiles(copyPaths(keys))},MenuItem("Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]+mailItems(paths+otherPaths(keys))+[.divider,.tags]
     return rows
 }
 func contextClick(_ x:Int,_ y:Int) {
-    guard y>=Metric.barHeight && (overlay.isEmpty || overlay==currentMenuName) else {return}
+    if y<Metric.barHeight {showBarContext(x,y);return}
+    guard overlay.isEmpty || overlay==currentMenuName else {return}
     pointerX=x;pointerY=y;endRename()
     func show(_ name:String) {overlay="";popup(name,x+1,y+1)}
     // Several chosen items stay chosen when the click is on one of them.

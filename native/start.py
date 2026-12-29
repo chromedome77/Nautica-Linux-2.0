@@ -86,6 +86,10 @@ def main():
         if options.command=="window":
             from host.core import diagnostics
             services.enter_context(diagnostics.monitor())
+            from host.system import cleanup
+            from threading import Thread
+            if os.getenv("PACIFIC_TEST")!="1":
+                Thread(target=cleanup.automatic,args=(Path.home(),),daemon=True).start()
         services.enter_context(accessibility.channel(command))
         services.enter_context(filepanel_service.session(other))
         services.enter_context(terminal_service.channel(command,other))

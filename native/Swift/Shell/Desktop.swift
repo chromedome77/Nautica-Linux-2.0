@@ -74,10 +74,24 @@ func switchBarMenu(at x:Int,_ y:Int,click:Bool)->Bool {
     if click || target.name != overlay {popup(target.name,target.box.x)}
     return true
 }
+private var barGap=0..<0
+private let barTrailing=9
+func showBarContext(_ x:Int,_ y:Int) {
+    guard barDrop>0,(0..<Metric.barHeight).contains(y),(0..<width).contains(x),
+          barGap.contains(x) || x<Metric.barInset || x>=width-barTrailing,
+          !captureCovers,!asking,!alerting,pending==nil,!showingOverview,
+          overlay.isEmpty || overlay==currentMenuName else {return}
+    endRename()
+    overlay=""
+    popup("barContext",x,Metric.barHeight)
+}
 func topBar() {
     let bar=Box(0,0,width,Metric.barHeight)
     BarStyle().paint(bar)
-    button(bar){if let front=outsideFront {tellOutside("show",[front.number])}}
+    button(bar){
+        if terminal_modifiers()&4 != 0 {showBarContext(pointerX,pointerY)}
+        else if let front=outsideFront {tellOutside("show",[front.number])}
+    }
     let logoBox=Box(Metric.barInset,0,39,bar.h)
     menuHeads=[(logoBox,"system")]
     let overLogo=button(logoBox){ popup("system") }
@@ -97,7 +111,7 @@ func topBar() {
         x+=w
     }
     dateArea=Box(0,0,0,0)
-    var right=width-9
+    var right=width-barTrailing
     if !audioListeners.isEmpty {
         right-=20
         let dot=Box(right,0,20,30)
@@ -168,6 +182,7 @@ func topBar() {
         if overlay=="controls" ? title=="Control Center":overlay=="widget" && opens==activeWidget {gpu.rect(b,barInk,5,gpu.lightTop ? 0.1:0.2)}
         statusIcon(title,b,barInk)
     }
+    barGap=x..<max(x,right)
 }
 func launchpad() {
     button(full){overlay=""; clearInput()}
@@ -202,7 +217,7 @@ func drawOverlay() {
         // Only the front panel receives input. Dismissing a child preserves the owner's selection and scroll.
         hits.removeAll(keepingCapacity:true)
         button(full) {
-            if overlayLayers.count==1 && !showingOverview && overlay != "titleActions" {clearInput()}
+            if overlayLayers.count==1 && !showingOverview && !["titleActions","barContext","barEditor","barIcon"].contains(overlay) {clearInput()}
             dismissOverlay()
         }
         drawOverlay(current)
@@ -214,6 +229,7 @@ private func drawOverlay(_ current:String) {
     case "desktops":drawMenu(current,desktopChoices());return
     case "barIcon":barIconPicker();return
     case "barThemes":barThemes();return
+    case "barContext":drawMenu(current,barContextMenu());return
     case "barEditor":barEditor();return
     case "document":documentViewer();return
     case "frameColor":frameColorPicker();return

@@ -131,7 +131,7 @@ func matchingPictures(_ term:String,limit:Int)->[String] {
 }
 var nextPhoto=120
 func photoPath(_ key:String)->String {otherPicture(key) ?? String(key.dropFirst(6))}
-var isLibrary:Bool {NativeVolume.roots.contains(String(folder.split(separator:"/").first ?? ""))}
+var isLibrary:Bool {NativeVolume.inOpt(folder) || NativeVolume.roots.contains(String(folder.split(separator:"/").first ?? ""))}
 var targetFolder:String {isLibrary && !folder.hasPrefix("Trash") ? folder:"Documents"}
 func itemTitle(_ key:String)->String {
     if let i=imageID(key) {return artwork[i].title}
@@ -199,6 +199,10 @@ func refreshNativeFiles() {
             else if !name.hasPrefix("Trash") {recent.append(("local:"+path,item.modified))}
         }
     }
+    // Opt contains bundle resources. Index only the displayed level, never flood Recents with them.
+    if volume.isFolder(NativeVolume.opt) {
+        indexByFolder[NativeVolume.opt]=volume.list(NativeVolume.opt)
+    }
     mergeOther()
     extensionFiles(packages)
     trashFull=volume.trashCount>0
@@ -210,6 +214,9 @@ func mergeRecents() {
     documents=FileNameIndex((ownRecent+otherRecent).sorted{$0.1>$1.1}.map{$0.0},title:itemTitle)
 }
 func localItems(_ folder:String)->[(String,String)] {
+    if NativeVolume.inOpt(folder),indexByFolder[folder]==nil {
+        indexByFolder[folder]=volume.list(folder)
+    }
     let entries=indexByFolder[folder] ?? []
     return entries.map{item in
         ((item.directory ? "group:":"local:")+folder+"/"+item.name,item.directory ? "folder":"file")
@@ -229,7 +236,10 @@ func contents(_ folder:String)->[(String,String)] {
     case _ where OtherPlace.folders.contains(folder):items+=homeItems(folder)
     case "Applications",utilityFolder,outsideFolder:
         items=apps.filter{applicationFolder($0.id)==folder}.map{("app:"+$0.id,$0.icon)}
-        if folder=="Applications" {items=[("group:"+outsideFolder,"folder"),("group:"+utilityFolder,"folder")]+items}
+        if folder=="Applications" {
+            items=[("group:"+outsideFolder,"folder"),("group:"+utilityFolder,"folder")]+items
+            if indexByFolder[NativeVolume.opt] != nil {items.append(("group:"+NativeVolume.opt,"folder"))}
+        }
         if folder==utilityFolder,itemInfo["local:"+crashReportFile] != nil {items.append(("local:"+crashReportFile,"file"))}
     case "Computer":items=[("home","folder")]+(otherShown ? [(OtherPlace.name,"about")]:[])
     case "Wallpapers":items=artwork.indices.map{("photo:"+String($0),"pictures")}
@@ -306,7 +316,7 @@ func fileAction(_ label:String,_ key:String) {
     if label=="Open" {openFiles(targets(key));return}
     if label=="Quick Look" {quickLook(key);return}
     // Several that are chosen together are all meant.
-    if label=="Copy" {copyFiles(filePaths(targets(key))+otherPaths(targets(key)));return}
+    if label=="Copy" {copyFiles(copyPaths(targets(key)));return}
     let paths=filePaths(targets(key))
     guard !paths.isEmpty else {
         if !targets(key).isEmpty {complain("This item belongs to the system or to Hybrid. It can’t be changed here.")}

@@ -49,7 +49,7 @@ def exercise(d):
     click(699,292);shot("background")
     click(894,292);shot("texture")
     click(497,292);click(706,446);shot("paper")
-    click(941,724);shot("saved")
+    click(941,724);shot("saved");state("pane","docktheme")
     assert prefs()["icon.letters"]=="Paper",prefs().get("icon.letters")
     assert prefs()["icon.finder"]=="folder-metal-graphite"
     route("docktheme")

@@ -11,7 +11,7 @@ import naut
 
 ORDER = tuple(naut.ENDINGS)
 # Root starts these alone, at a fixed place outside host/. So they load nothing of ours at the top.
-ALONE = {"access", "user_accounts", "app_management", "dns_shield", "ufw_model", "disk_edit", "boot_media"}
+ALONE = {"access", "user_accounts", "app_management", "dns_shield", "ufw_model", "disk_edit", "boot_media", "cleanup"}
 
 
 class Layers(unittest.TestCase):

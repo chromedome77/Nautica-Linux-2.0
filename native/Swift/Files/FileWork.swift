@@ -70,7 +70,7 @@ func inTrash(_ path:String)->Bool {path.hasPrefix("Trash/")}
 private func hasOpenDocument(_ path:String)->Bool {
     editors.values.contains{$0.path==path || $0.path.hasPrefix(path+"/")}
 }
-private func editing(_ paths:[String])->Bool {
+func editing(_ paths:[String])->Bool {
     guard paths.contains(where:hasOpenDocument) else {return false}
     complain("Close the open document before moving, replacing or renaming it.");return true
 }
@@ -427,7 +427,7 @@ func finderEditMenu()->[MenuItem] {
     let keys=chosenKeys,paths=filePaths(keys),place=page.isEmpty ? "Desktop":folder
     let back=fileHistory.undo,again=fileHistory.redo
     let filled=fileClip.paths.isEmpty ? writableFolder(place) && (canPasteMedia || !pasteboard.isEmpty):receives(place,fileClip.paths)
-    let copied=paths+otherPaths(keys)
+    let copied=copyPaths(keys)
     return [MenuItem(back.map{"Undo "+$0} ?? "Undo","⌘Z",enabled:back != nil){turnFiles(back:true)},
             MenuItem(again.map{"Redo "+$0} ?? "Redo","⇧⌘Z",enabled:again != nil){turnFiles(back:false)},.divider,
             MenuItem("Cut","⌘X",enabled:!paths.isEmpty){copyFiles(paths,cut:true)},
@@ -446,7 +446,7 @@ func fileShortcut(_ key:Int32,_ shift:Bool)->Bool {
     let paths=filePaths(chosenKeys),place=page.isEmpty ? "Desktop":folder,option=pressedSelection.option
     switch key {
     case 97:if option {selectedItem=""} else {selectAllFiles()}
-    case 99:if option {if !paths.isEmpty {pasteboard=paths.joined(separator:"\n")}} else {copyFiles(paths+otherPaths(chosenKeys))}
+    case 99:if option {if !paths.isEmpty {pasteboard=paths.joined(separator:"\n")}} else {copyFiles(copyPaths(chosenKeys))}
     case 120:copyFiles(paths,cut:true)
     case 118:pasteFiles(place,move:option && !fileClip.paths.isEmpty)
     case 122,90:turnFiles(back:!shift)

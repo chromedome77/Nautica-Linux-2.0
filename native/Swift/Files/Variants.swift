@@ -289,6 +289,18 @@ private func finishSaving(_ problem:String) {
 
 // MARK: Copying
 
+func copyPaths(_ keys:[String])->[String] {
+    if otherShown && OtherPlace.has(folder) {
+        let apps=Set(hybridApps.map{$0.0})
+        let listed=keys.flatMap{key -> [String] in
+            if key==otherApplications {return apps.sorted()}
+            return [key]
+        }
+        let bundles=listed.filter{apps.contains($0)}.map{otherApplications+"/"+$0.dropFirst(4)}
+        return outermost(otherPaths(listed)+bundles)
+    }
+    return filePaths(keys)+otherPaths(keys)
+}
 func otherPaths(_ keys:[String])->[String] {
     // Hybrid's text documents also stand in Native's Documents, as copies from the start of the session. The file itself is meant.
     let keys=keys.map{$0.hasPrefix("snapshot:") && otherShown ? OtherPlace.path("Documents/"+$0.dropFirst(9)):$0}
@@ -356,7 +368,7 @@ func otherMenu(_ key:String,_ place:String)->[MenuItem] {
         }
         return rows
     }
-    let keys=targets(key),paths=otherPaths(keys),one=keys.count==1
+    let keys=targets(key),paths=copyPaths(keys),one=keys.count==1
     var rows=[MenuItem(one ? "Open":"Open \(keys.count) Items","⌘O"){openFiles(keys)}]
     if one {rows+=openWithItems(key);if !isOtherFile(key),canDock(key) {rows.append(dockFolderItem(key))}}
     if one && !isOtherFile(key) {
@@ -367,7 +379,7 @@ func otherMenu(_ key:String,_ place:String)->[MenuItem] {
     if one && canPreview(key) {rows.append(MenuItem("Quick Look","⌘Y"){quickLook(key)})}
     rows += [.divider,MenuItem("Copy","⌘C",enabled:!paths.isEmpty){copyFiles(paths)}]
     for place in ["Desktop","Documents","Downloads"] {rows.append(MenuItem("Copy to Native "+place,enabled:!paths.isEmpty){carry(paths,to:place)})}
-    return rows+mailItems(paths)+[.divider,MenuItem(one ? "Copy Name":"Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]
+    return rows+mailItems(otherPaths(keys))+[.divider,MenuItem(one ? "Copy Name":"Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]
 }
 func sharingSections()->[PrefSection] {
     let words=["Off","Read Only","Read & Write"]

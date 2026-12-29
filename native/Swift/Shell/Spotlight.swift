@@ -99,12 +99,55 @@ private func label(_ item:App)->String {
     if id.hasPrefix("answer:") {return "Calculator"}
     return isException(id) ? outsideKind(id):"Application"
 }
-func spotlight() {
-    let results=matches
-    let empty=results.isEmpty && scope != .all
-    let w=min(680,width-36),h=Metric.resultHeight
-    let rows=min(results.count,8,max(1,(height-160)/h)),space=empty ? 56:rows*h+(rows>0 ? 10:0)
-    let b=Box((width-w)/2,min(height/5,height-117-space),w,100+space)
+var glassSpotlight:Bool {prefs["spotlightTheme"]=="Glass"}
+
+func spotlightStrip(_ widget:Box)->Box {
+    let h=widget.w>300 ? 40:32
+    return Box(widget.x,widget.cy-h/2,widget.w,h)
+}
+
+func glassSearchBar(_ bar:Box,widget:Box?=nil,passive:Bool=false) {
+    let pinned=widget != nil
+    let h=bar.h,gap=max(5,h/6),radius=h/2
+    let field=bar.child(0,0,bar.w-4*(h+gap),h)
+    let color=0x20253b,opaque=on("contrast") || on("reduceTransparency")
+    func glass(_ box:Box,_ selected:Bool=false,_ hover:Bool=false) {
+        shadow(box,radius)
+        if selected {gpu.rect(box,0x096bdc,radius)}
+        else {gpu.acrylic(box,radius,0xf2f5ff,opaque ? 1:hover ? 0.95:0.82,blur:23)}
+        gpu.outline(box,radius,0xffffff,selected ? 0.55:0.76)
+    }
+    let chosen=pinned ? Scope.all:scope
+    let over = !passive && button(field){
+        if let widget {widgetPress(.search,from:widget,desktop:true){popup("spotlight");spotlightScope(0)}}
+        else {spotlightScope(0)}
+    }
+    glass(field,false,over && pinned)
+    if !pinned {textAreas.append((field,"","spotlight"))}
+    let size=pinned ? h*41/100:23
+    symbol("search",field.x+radius+2,bar.cy,size+2,color)
+    let hint=chosen == .all ? "Spotlight Search":"Search "+chosen.title
+    let placeholder=pinned || query.isEmpty
+    let label=gpu.fittedEnd(placeholder ? hint:query,field.w-h-radius/2,size)
+    gpu.text(label,field.x+h,bar.cy,size,color,alpha:placeholder && !opaque ? 0.78:1)
+    for s in Scope.allCases.dropFirst() {
+        let disc=bar.child(field.w+gap+(s.rawValue-1)*(h+gap),0,h,h)
+        let active=s==chosen
+        let hot = !passive && button(disc){
+            if pinned {popup("spotlight")}
+            spotlightScope(active ? 0:s.rawValue)
+        }
+        glass(disc,active,hot)
+        symbol(s.icon,disc.cx,disc.cy,h/2,active ? 0xffffff:color)
+        if hot && (pinned ? overlay.isEmpty:overlay=="spotlight") && !pointerDown {
+            let text=s.title+"  ⌘"+String(s.rawValue),w=gpu.measure(text,12)+22
+            settingsBadge(text,Box(min(width-w-6,disc.cx-w/2),disc.y-33,w,25))
+        }
+    }
+}
+
+private func standardSearchBar(_ b:Box) {
+    let w=b.w
     titleShadow(b,19)
     gpu.frost(b,19);gpu.rect(b,dark ? 0x202127:0xfafafb,19,0.94);rim(b,19)
     button(b){}
@@ -129,16 +172,36 @@ func spotlight() {
         if !detail.isEmpty {gpu.text(detail,x+size-21,r.cy,11,chosen ? 0xffffff:muted)}
         left=right
     }
-    if space>0 {gpu.rect(b.child(12,98,w-24,1),stroke)}
+    if b.h>100 {gpu.rect(b.child(12,98,w-24,1),stroke)}
+}
+
+func spotlight() {
+    let results=matches,glass=glassSpotlight
+    let empty=results.isEmpty && scope != .all
+    let w=min(glass ? 640:680,width-36),h=Metric.resultHeight
+    let top=glass ? min(height*38/100,height-215):height/5
+    let header=glass ? 66:100
+    let capacity=glass ? (height-top-header-24)/h:(height-160)/h
+    let rows=min(results.count,8,max(1,capacity)),space=empty ? 56:rows*h+(rows>0 ? 10:0)
+    let frame=Box((width-w)/2,min(top,height-header-17-space),w,header+space)
+    if glass {
+        glassSearchBar(frame.child(0,0,w,56))
+        guard space>0 else {return}
+        let panel=frame.child(0,header,w,space)
+        titleShadow(panel,19)
+        gpu.acrylic(panel,19,dark ? 0x202127:0xfafafb,on("contrast") ? 1:0.91)
+        rim(panel,19);button(panel){}
+    } else {standardSearchBar(frame)}
+    let b=frame.child(0,header,w,space)
     if empty {
         let message=query.isEmpty && scope == .clipboard ? "Nothing copied yet":"No matching "+scope.title.lowercased()+" items"
-        gpu.text(message,b.cx,b.y+125,13,muted,center:true)
+        gpu.text(message,b.cx,b.y+space/2,13,muted,center:true)
         return
     }
     let current=min(results.count-1,max(0,cursor)),start=max(0,current-rows+1)
     let selected=launcherTarget.isEmpty ? current:results.firstIndex{$0.id==launcherTarget} ?? current
     for (i,item) in results.enumerated().dropFirst(start).prefix(rows) {
-        let row=b.child(9,104+(i-start)*h,w-18,h)
+        let row=b.child(9,4+(i-start)*h,w-18,h)
         if apps.contains(where:{$0.id==item.id}) {launcherAreas.append((row,item.id))}
         let over=button(row){select(item)} && launcherTarget.isEmpty
         if i==selected || over {gpu.rect(row,i==selected ? tint:hover,8)}
@@ -149,6 +212,6 @@ func spotlight() {
     }
     if results.count>rows {
         let length=max(12,rows*h*rows/results.count)
-        gpu.rect(b.child(w-7,104+(rows*h-length)*start/(results.count-rows),4,length),muted,2,0.55)
+        gpu.rect(b.child(w-7,4+(rows*h-length)*start/(results.count-rows),4,length),muted,2,0.55)
     }
 }
