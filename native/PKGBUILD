@@ -1,6 +1,6 @@
 pkgname=pacific-native
 pkgver=0.5.0
-pkgrel=149.2
+pkgrel=149.3
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
 license=('BSD-3-Clause' 'GPL-2.0-or-later' 'ISC' 'LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')
@@ -61,7 +61,8 @@ package() {
     install -Dm755 pacific-firewall "$dest/pacific-firewall"
     install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" local.pacific.native.firewall.policy
     install -Dm644 -t "$dest/extensions/Temperature.pax" extensions/Temperature.pax/*
-    cp -R Assistant "$dest/"
+    local file
+    for file in Assistant/SOUL.md Assistant/skills/*/SKILL.md; do install -Dm644 "$file" "$dest/$file"; done
     install -Dm644 AI.md "$pkgdir/usr/share/doc/$pkgname/AI.md"
     install -Dm644 Pasteboard.md "$pkgdir/usr/share/doc/$pkgname/Pasteboard.md"
     install -Dm644 Extensions.md "$pkgdir/usr/share/doc/$pkgname/Extensions.md"
