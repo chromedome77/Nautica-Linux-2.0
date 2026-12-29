@@ -10,7 +10,7 @@ private func pointerMoved(_ x:Int,_ y:Int) {
     pointerX=x; pointerY=y
     if desktopDragMotion() {return}
     if overviewMotion(x,y) {return}
-    menuMotion()
+    menuMotion();desktopPickerMotion()
     if switchBarMenu(at:x,y,click:false) {return}
     cornerMotion(x,y)
     settlePointer()

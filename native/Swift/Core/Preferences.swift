@@ -35,7 +35,7 @@ final class Preferences {
         case "pins","dock_size","dock_hide","dock_magnify","stack","dockEdge","dockFolders","dockDesign","dockPreviews","noIndicators":name="dock"
         case "night","tone","warmth","brightness":name="display"
         case "terminalFont","keyDelay","keyRate","clickDelay","leftHanded","naturalScroll":name="input"
-        case "lowPower","lockAfter":name="power"
+        case "lowPower","lockAfter","lockLook":name="power"
         case "notification_size","notification_seconds","notification_corner","notification_text","notification_buttons","date_notifications","do_not_disturb","focusUntil":name="notifications"
         case "quickText":name="launcher"
         case "hiddenPanes","aiMode","aiCharts","loginApps","reopen","noReopen","lastReview","lastPatch","noSelfRepair","calculator","aiModel","aiNoFacts","aiForgets":name="services"
@@ -147,6 +147,7 @@ final class Preferences {
         if let id=saved["aiModel"],answererIDs.contains(id) {prefs["aiModel"]=id}
         if let text=saved["calculator"] {restoreCalculator(text)}
         if let mark=saved["logo"] {prefs["logo"]=mark;if !logoSaved {prefs["logo"]=nil}}
+        if let look=saved["lockLook"],validLockLook(look) {prefs["lockLook"]=look}
         if let minutes=saved["lockAfter"],lockMinutes.map(String.init).contains(minutes) {prefs["lockAfter"]=minutes}
         if let list=saved["reopen"],!list.isEmpty,list.utf8.count<=2048 {prefs["reopen"]=list}
         loginApps=Set((saved["loginApps"] ?? "").split(separator:",").map(String.init)).intersection(loginIDs)
@@ -219,7 +220,7 @@ final class Preferences {
         for key in book.fields.keys where result[key]==nil {result[key]=prefs[key]}
         if !favoriteIcons.isEmpty {result["icon.favorites"]=favoriteIcons.sorted().joined(separator:",")}
         for key in toggles+["camera_size","camera_formats","camera_destination","desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
-        for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","logo","aiModel","aiMode","aiCharts","otherFiles","openOutside","hiddenPanes","folderManager","calculator"]+activityChoices+characterChoices {result[key]=prefs[key]}
+        for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","lockLook","logo","aiModel","aiMode","aiCharts","otherFiles","openOutside","hiddenPanes","folderManager","calculator"]+activityChoices+characterChoices {result[key]=prefs[key]}
         result["lastReview"]=prefs["lastReview"]
         result["lastPatch"]=prefs["lastPatch"]
         result["reopen"]=prefs["reopen"]

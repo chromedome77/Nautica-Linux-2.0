@@ -33,6 +33,7 @@ func soundChanged() {
 /// A drag stays with the endpoint where it began, even when the default changes.
 private var wanted=[String:Int](),asked:(identity:String,level:Int)?,sliding=false
 private var hostWanted:String {
+    if ownsSeat && overlay=="widget" && activeWidget == .users {return "users"}
     if (overlay=="widget" && activeWidget == .sound) || (overlay=="controls" && !showModules) {return "sound"}
     if page=="iconpreview" {return "icons"}
     if page=="settings" && hostPages.contains(pane) {return pane}
@@ -88,6 +89,7 @@ func setSystemIcons(_ pack:IconPack) {
         return nil
     }
 }
+var userListReady:Bool {ownsSeat && hostSection=="users" && !inFlight && hardwareStatus.isEmpty}
 func usersPane()->[PrefSection] {
     userSections(answers["users"]?.status ?? "Checking…",inFlight,hostToken){requestDevices()}
 }

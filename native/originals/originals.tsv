@@ -96,7 +96,6 @@ pk-appearance	src/actions/symbolic/dark-mode-symbolic.svg
 control-dark	src/actions/symbolic/dark-mode-symbolic.svg
 pk-briefcase	src/actions/symbolic/briefcase-symbolic.svg
 pk-shared	src/actions/symbolic/workspacelistentryicon-people-symbolic.svg
-control-people	src/actions/symbolic/workspacelistentryicon-people-symbolic.svg
 pk-utilities	src/actions/symbolic/wrench-wide-symbolic.svg
 pk-gallery	src/actions/symbolic/view-bottom-pane-symbolic.svg
 pk-sidebar	src/actions/symbolic/view-left-pane-symbolic.svg

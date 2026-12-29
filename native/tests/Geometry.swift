@@ -48,6 +48,13 @@ for theme in [true,false] {
         precondition(selected.intersection(list.list)==selected)
     }
 }
+for width in [782,850,1140] {
+    let screen=SettingsLayout(Box(10,20,width,458)),bar=screen.navigationCapsule
+    precondition(bar.x-screen.window.x-DesktopLayout.sidebar("settings")>=10)
+    precondition(bar.y-screen.window.y>=10 && screen.window.y+Metric.titleUnified-bar.bottom>=10)
+    precondition(screen.headingX-bar.right>=12 && screen.content.y-bar.bottom>=18)
+    for i in 0...1 {precondition(screen.navigation(i).has(bar.x+18+i*36,bar.cy))}
+}
 let gallery=GalleryLayout(settings.content)
 actual["settings.search"]=settings.search
 actual["settings.account"]=settings.account

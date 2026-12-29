@@ -20,6 +20,17 @@ func askToLeave(_ wish:Ending = .logout) {
     }
     questions[""]?.ticked = !on("noReopen")
 }
+/// The greeter still authenticates the next account. Choosing a name never starts a logout countdown.
+func askToSwitchUser(_ login:String) {
+    guard ownsSeat,case .none=stage,!alerting else {return}
+    ask("Log out to switch users?","Your apps will close. Choose “"+login+"” on the login screen to sign in.",
+        over:"",icon:"logo",["Log Out","Cancel"],destroys:true,tick:"Reopen windows when logging back in") {index,reopen in
+        guard index==0 else {return}
+        ending = .logout
+        frontChosen();beginLeaving(reopen)
+    }
+    questions[""]?.ticked = !on("noReopen")
+}
 private func remaining(_ seconds:Double)->String {
     let n=max(0,Int(seconds.rounded(.up)))
     return "If you do nothing, \(ending.outcome) automatically in \(n) second\(n==1 ? "":"s")."

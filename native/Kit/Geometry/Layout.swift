@@ -184,6 +184,8 @@ public struct SettingsLayout {
         if selected.y<list.y {return max(0,offset+selected.y-list.y)}
         return offset+max(0,selected.bottom-list.bottom)
     }
+    public var navigationCapsule:Box {window.child(235,(Metric.titleUnified-28)/2,72,28)}
+    public var headingX:Int {navigationCapsule.right+14}
     public func navigation(_ index:Int) -> Box {window.child(236+38*index,6,32,38)}
     public var content:Box {
         let start=DesktopLayout.sidebar("settings")+20

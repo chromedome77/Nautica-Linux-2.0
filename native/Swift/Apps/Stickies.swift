@@ -380,6 +380,7 @@ extension WidgetSurface {
         let text=sample ? "Weekend plans\n• Pick up the prints\n• Pack the camera\n• Walk the coastal trail":widgetNote
         let lines=text.prefix(800).split(maxSplits:4,omittingEmptySubsequences:false,whereSeparator:{$0.isNewline})
         notePaper(b,radius)
+        widgetEdge(b,radius)
         type("Notes",28,44,28,.bold)
         if mode != .desktop || !layout.rect(0,0,600,78).has(pointerX,pointerY) {type("Stickies",568,44,24,.medium,dim,2)}
         for i in 0..<4 {

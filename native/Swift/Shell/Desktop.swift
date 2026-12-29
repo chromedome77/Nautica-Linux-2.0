@@ -165,7 +165,7 @@ func topBar() {
         if let module=Widget(rawValue:title),module.group != .core,utilityBar(title,b) {continue}
         button(b){
             switch title {
-            case "Desktops":popup("desktops",b.x)
+            case "Desktops":showDesktops(b.cx)
             case "Search":popup("spotlight")
             case "Control Center":showModules=false;popup("controls",width-330)
             case "Stage Manager":openWidget(.stage,b.x)
@@ -180,7 +180,9 @@ func topBar() {
         }
         let opens=["Network":Widget.wifi,"Sound":.sound,"Stage Manager":.stage,"Display":.display,"Bluetooth":.bluetooth,"Focus":.focus][title]
         if overlay=="controls" ? title=="Control Center":overlay=="widget" && opens==activeWidget {gpu.rect(b,barInk,5,gpu.lightTop ? 0.1:0.2)}
-        statusIcon(title,b,barInk)
+        let desktops=title=="Desktops" && overlay=="desktops" && !hasBarIcon(prefs[iconKey(title)])
+        if desktops {gpu.rect(Box(b.x,b.cy-12,b.w,25),colors.accent("blue"),5)}
+        statusIcon(title,b,desktops ? 0xffffff:barInk)
     }
     barGap=x..<max(x,right)
 }
@@ -227,7 +229,7 @@ func drawOverlay() {
 private func drawOverlay(_ current:String) {
     switch current {
     case "controlVisibility":drawVisibilityMenu();return
-    case "desktops":drawMenu(current,desktopChoices());return
+    case "desktops":desktopPicker();return
     case "barIcon":barIconPicker();return
     case "barThemes":barThemes();return
     case "barContext":drawMenu(current,barContextMenu());return

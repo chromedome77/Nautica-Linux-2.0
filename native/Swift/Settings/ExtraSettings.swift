@@ -29,6 +29,12 @@ private func moduleRows(_ modules:[Widget]=optionalModules+utilityModules)->[Pre
     }
 }
 var barColorOffset=0
+private func styleChoices(_ keys:[String])->[PrefRow] {
+    keys.compactMap{nativePrefs.book.fields[$0]}.map{field in
+        let names=field.names
+        return segmented(field.title,names,names.firstIndex(of:prefs[field.key] ?? "") ?? 0,default:0){prefs[field.key]=names[$0]}
+    }
+}
 private func extraSections()->[PrefSection] {
     switch pane {
     case "sound":return hostSections()+soundEffectRows()
@@ -38,10 +44,7 @@ private func extraSections()->[PrefSection] {
                 ("Motion",[prefToggle("Reduce motion","reduceMotion")]),
                 ("Input",[paneLink("keyboard","Key repeat and delay"),paneLink("mouse","Buttons and scrolling")])]
     case "appearance":
-        let themes=["widgetTheme","spotlightTheme"].compactMap{nativePrefs.book.fields[$0]}.map{field in
-            let names=field.names
-            return segmented(field.title,names,names.firstIndex(of:prefs[field.key] ?? "") ?? 0,default:0){prefs[field.key]=names[$0]}
-        }
+        let themes=styleChoices(["widgetTheme","spotlightTheme"])
         return [("",themeOptions()),("Widgets & Spotlight",themes),("Icons & Colors",[prefAction("App and folder icons","Icon Studio…"){openPage("iconpreview")},dockAppearanceRow(),accentRow,prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast")]),
                 ("Finder",[prefSwitch("Color folders using tags",!on("noTagTint"),default:true){toggle("noTagTint")},paneLink("wallpaper")])]
     case "screenshots":return screenshotSections()
@@ -88,9 +91,8 @@ private func extraSections()->[PrefSection] {
                      segmented("Temperature",["°F","°C"],weatherCelsius ? 1:0,default:0){weatherCelsius=($0==1)},
                      readout("Time format","Date & Time"){settingsPage("datetime")}])]+hostSections()
     case "energy":
-        return [("Power",[readout("Power source",powerLevel.map{"\($0)%  ·  "+powerStatus} ?? "Power Adapter"),
-                     prefToggle("Low Power Mode for Dock effects","lowPower"),prefAction("Battery widget","Preview…"){showGallery(.battery)}]),
-                ("Lock Screen",lockRows())]+hostSections()
+        return [("Lock Screen",lockRows()),("Power",[readout("Power source",powerLevel.map{"\($0)%  ·  "+powerStatus} ?? "Power Adapter"),
+                     prefToggle("Low Power Mode for Dock effects","lowPower"),prefAction("Battery widget","Preview…"){showGallery(.battery)}])]+hostSections()
     case "dock":
         let size=min(96,max(32,Int(nativePrefs.inherited["dock_size"] ?? "") ?? 52))
         let sizeRow=resettable(prefScale("Size",dockSize,32,96," pt"){dockSize=$0},dockSize != size){dockSize=size}
@@ -103,6 +105,7 @@ private func extraSections()->[PrefSection] {
                          downloadsPreference()]),("",[iconStudioRow()]),
                 ("Desktop & Stage Manager",[prefToggle("Show items on desktop","desktop_icons"),scalar("Icon size","desktop_icon_size",64,32,128," px"),
                                            prefSwitch("Stage Manager",on("stage"),default:false){widgetAction(.stage)}]),
+                ("Widgets",styleChoices(["widgetTheme"])+[prefAction("Edit desktop widgets","Widget Gallery…"){showGallery()}]),
                 ("Virtual Desktops",[prefAction("Switch desktops or move windows","Manage…"){popup("desktops",pointerX-174,pointerY)}]),
                 ("Hot Corners",cornerRows()),
                 ("Apps",[paneLink("defaults","Web browser and files"),paneLink("apps",exceptionSummary)])]
@@ -123,7 +126,7 @@ private func extraSections()->[PrefSection] {
 }
 func extraPane(_ b:Box) {
     let sections=extraSections().filter{!$0.1.isEmpty}
-    let offset=pane=="appearance" ? 334:pane=="menubar" ? 108:0
+    let offset=pane=="appearance" ? 334:pane=="menubar" ? 108:pane=="energy" ? 162:0
     let footer=pane=="screenshots" ? "⌘ is the Windows key. Hold Ctrl while capturing to copy instead of saving.":""
     let compact=pane=="defaults"
     let (pitch,headingHeight,gap)=compact ? (34,26,10):pane=="screenshots" ? (41,30,13):(45,32,14)
@@ -136,6 +139,7 @@ func extraPane(_ b:Box) {
     settingsScroll(area,h){p in
         if pane=="appearance" {appearanceChoices(p)}
         else if pane=="menubar" {menuBarPreview(p)}
+        else if pane=="energy" {lockGallery(p)}
         var y=offset
         for (heading,rows) in sections {
             if pane=="menubar" && heading=="Menu Bar Appearance" {barColorOffset=min(maxScroll,y/24)}

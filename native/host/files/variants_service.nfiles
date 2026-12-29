@@ -9,6 +9,7 @@ Requests, with tabs between the words:
     mode off|read|write                             what is allowed. Off until Native says otherwise.
     list FOLDER                                     “Documents/Letters”, or nothing for the six folders
     thumb NUMBER FILE                                a small image for a visible file in the Dock
+    background ID own|shared FILE                   temporary lock image for Settings
     portrait ID own|shared FILE                     a temporary profile picture for Settings
     discard ID                                     release the matching temporary preview
     look FILE                                       a text or a picture for Quick Look and TextEdit
@@ -568,6 +569,7 @@ class Controller:
         try:
             command, *words = packet.decode("utf-8").split("\t")
             action = {"mode": self.allow, "list": self.show, "look": self.look, "thumb": self.thumb,
+                      "background": lambda n,v,p: self.portrait(n,v,p,background=True),
                       "portrait": self.portrait, "discard": self.discard, "save": self.save, "permit": self.permit, "take": self.take, "give": self.give,
                       "stop": self.stop}[command]
             action(*words)
@@ -640,7 +642,7 @@ class Controller:
             (self.place/"portrait").unlink(missing_ok=True)
             self.portrait_reply = None
 
-    def portrait(self, number, volume, path):
+    def portrait(self, number, volume, path, *, background=False):
         if not number.isascii() or not number.isdigit() or len(number)>20:
             return
         self.discard()
@@ -653,7 +655,7 @@ class Controller:
                 raise Problem(REFUSED)
             fd, info = (self.own if volume == "own" else self.other).file(path)
             with os.fdopen(fd, "rb") as source:
-                pixels = self.portrait_preview(source, info, suffix)
+                pixels = self.portrait_preview(source, info, suffix, background=True) if background else self.portrait_preview(source, info, suffix)
             with (self.place/"portrait").open("xb") as output:
                 output.write(pixels)
         except (Problem, OSError, ValueError, subprocess.SubprocessError):

@@ -89,7 +89,7 @@ with TemporaryDirectory() as home:
         assert background(shot("legacy"))==three
         click(880,15);shot("menu")
         assert navigation()["overlay"]=="desktops"
-        click(930,99)
+        click(880,94)
         assert background(shot("new"))==two
         desk.app("settings")
         key("super+f");desk("type",text="Wallpaper");key("Return")
@@ -108,7 +108,7 @@ with TemporaryDirectory() as home:
         copytree(desk.home/store/"Preferences",Path(home)/store/"Preferences")
         (Path(home)/store).chmod(0o700)
         click(880,14);shot("merging")
-        click(965,234);shot("merged")
+        click(900,168);shot("merged")
         assert saved("appearance")["desktopPapers"]==[coast,coast]
         assert saved("appearance")["paper"]==coast and saved("windowmanager")["desktopCount"]=="2"
         assert "Traceback" not in desk.logs(),desk.logs()

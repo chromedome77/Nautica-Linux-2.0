@@ -52,7 +52,7 @@ def check(d,mode):
     d("scroll",x=730,y=430,clicks=24)
     shot("accounts-end")
     click(723,710,"email")
-    click(200,694,"keyboard")
+    click(200,722,"keyboard")
     click(698,486,"shortcuts")
     click(620,380,"screenshots")
     shot("from-keyboard")
