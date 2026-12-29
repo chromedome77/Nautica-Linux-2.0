@@ -122,6 +122,41 @@ class Exceptions(unittest.TestCase):
         self.assertFalse(check("/usr/bin/sample"))
         self.assertFalse(check(str(self.root/"firefox")))
 
+    def test_legacy_shortcuts_open_only_fixed_views(self):
+        c=self.controller
+        dispatcher=self.root/".local/share/wslg-nvidia/desktop/bin/wslg-app"
+        dispatcher.parent.mkdir(parents=True)
+        dispatcher.touch(0o700)
+        programs=self.root/".local/bin"
+        programs.mkdir(parents=True)
+        with patch.object(c,"look"),patch.object(c,"spawn") as spawn:
+            for name,result in (("music","nativePlayer"),("settings","nativeSettings"),("taskman","nativeActivity"),
+                                ("themes","nativeAppearance"),("updates","nativeUpdates")):
+                launcher="wslg-"+name
+                path=programs/launcher
+                path.symlink_to(dispatcher)
+                def shortcut(*args,identifier=launcher):
+                    app=service.shared_apps.Shared(identifier,"Example",(str(path),*args),str(self.root))
+                    c.shared={app.key:app}
+                    c.next_launch=0
+                    return self.ask("open "+app.key)
+                self.assertEqual(shortcut(),[result])
+                self.assertEqual(shortcut("--other"),["localLauncher"])
+                self.assertEqual(shortcut(identifier="different"),["localLauncher"])
+                self.assertEqual(shortcut(),[result])
+                key=next(iter(c.shared))
+                self.assertEqual(c.handle(("open "+key).encode(),iter([False,True]).__next__).splitlines()[0],"denied")
+                c.grants.allowed[key]=(c.spec(key,c.shared[key])[1],"account")
+                with patch.object(c,"launch",return_value="started") as launch:
+                    self.assertEqual(shortcut(),["started"])
+                    launch.assert_called_once()
+                c.grants.allowed.clear()
+                path.unlink()
+                path.symlink_to("/usr/bin/true")
+                self.assertEqual(shortcut(),["localLauncher"])
+            spawn.assert_not_called()
+            self.assertFalse(c.children or c.boxes or c.files)
+
     def test_legacy_web_uses_installed_chromium_and_tracks_actual_window(self):
         c=self.controller
         program=self.root/".local/bin/wslg-web"

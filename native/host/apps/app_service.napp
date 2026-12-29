@@ -115,6 +115,26 @@ class Launch:
     pages: bool = False
 
 
+# Desktop controls inside a private guest can only control that guest. A user
+# click on the old dispatcher can request one of these fixed views, never a command.
+LEGACY_VIEWS = MappingProxyType({
+    "wslg-music":"nativePlayer", "wslg-settings":"nativeSettings", "wslg-taskman":"nativeActivity",
+    "wslg-themes":"nativeAppearance", "wslg-updates":"nativeUpdates",
+})
+
+
+def native_shortcut(home, app):
+    view = LEGACY_VIEWS.get(app.launcher)
+    if not view:return None
+    path = home/".local/bin"/app.launcher
+    if app.argv != (str(path),) or not path.is_symlink():return None
+    try:
+        if path.resolve(strict=True)==home/".local/share/wslg-nvidia/desktop/bin/wslg-app" and path.is_file() and os.access(path,os.X_OK):
+            return view
+    except (OSError,RuntimeError):
+        pass
+
+
 def browser_command(home,launcher,argv,app):
     """Only installed browser commands. Never execute a local shortcut with implicit access."""
     if launcher in ("wslg-web","wslg-web-private") and argv[0]==str(home/".local/bin/wslg-web") and Path(argv[0]).is_symlink():
@@ -1022,6 +1042,10 @@ class Controller:
                 return self.status(self.show(key))
             if key in self.shared:
                 self.look()                     # what the launcher says now, not when the list was made
+                app=self.shared[key]
+                if key not in self.children and key not in self.copied and (view:=native_shortcut(self.home,app)):
+                    if self.mode(key,self.spec(key,app)[1]) not in access.BROAD:
+                        return self.status("denied" if stopped() else view)
             return self.status(self.launch(key,stopped))
         except (OSError,ValueError,KeyError):
             audit("launch_denied")

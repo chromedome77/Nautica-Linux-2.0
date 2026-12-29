@@ -211,6 +211,11 @@ func receiveApplications() {
     case "folderError":complain("Can’t open this folder. Check Default Apps and sharing.")
     case "revoked":message="Access revoked for future launches. Private app data kept."
     case "changed":message="Access updated for future launches. Quit and reopen the app."
+    case "nativePlayer":openPage("player")
+    case "nativeSettings":openPage("settings")
+    case "nativeActivity":openPage("activity")
+    case "nativeAppearance":settingsPage("appearance")
+    case "nativeUpdates":settingsPage("update")
     case "networkSettings":
         ask("Open Network settings?","Advanced Network Configuration needs the host NetworkManager service. Use Network settings here, or choose Account access for this app if you trust it.",["Network Settings","Cancel"]){answer,_ in
             if answer==0 {settingsPage("network")}
