@@ -4,7 +4,7 @@ import json, os, plistlib, shutil, subprocess, tempfile
 
 os.chdir(Path(__file__).resolve().parent)
 cargo = shutil.which("cargo") or Path.home()/".cargo/bin/cargo"
-subprocess.run([cargo,"build","--locked","--release"],cwd="Core",check=True)
+subprocess.run([cargo,"build","--locked","--offline","--release"],cwd="Core",check=True)
 Path("Stage").mkdir(exist_ok=True)
 output = Path("Stage/Tern WebKit.app")
 source = plistlib.loads(Path("App/Info.plist").read_bytes())
@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory(dir="Stage") as tmp:
     info = plistlib.loads(plist.read_bytes())
     assert info["CFBundleIdentifier"] == source["CFBundleIdentifier"]
     info.update(source)
+    info.pop("PKConvertedFrom",None)
     plist.write_bytes(plistlib.dumps(info))
     shutil.copyfile("App/Resources/AppIcon.png", contents/"Resources/AppIcon.png")
     (contents/"Resources/AppIcon.svg").unlink(missing_ok=True)

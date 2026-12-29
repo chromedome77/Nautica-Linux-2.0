@@ -35,3 +35,29 @@ print("Rust tab state and reopen bridge passed")
 precondition(Address.parse("swift programming", reader: true)?.host == "html.duckduckgo.com")
 precondition(Address.parse("user:password@example.org", reader: true) == nil)
 for (_, site) in Address.readerShortcuts { precondition(Address.parse(site, reader: true)?.scheme == "https") }
+let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+defer { try? FileManager.default.removeItem(at: directory) }
+let chosen = Address.parse("https://example.org/story")!
+let story = SavedPage(chosen, "Ocean charts")
+let first = try Library.access(in: directory) {
+    $0.add(story, to: .bookmarks)
+    $0.add(story, to: .history)
+    $0.mobile.insert("example.org")
+}
+precondition(first.phone(chosen) && !first.phone(Address.parse("other.example.org")))
+let again = try Library.access(in: directory) {
+    $0.add(story, to: .bookmarks)
+    $0.add(story, to: .history)
+}
+precondition(again.history.count == 1 && again.bookmarks.count == 1)
+precondition(again.entries(.history, matching: "OCEAN").count == 1)
+precondition(again.entries(.bookmarks, matching: "story").count == 1)
+let many = try Library.access(in: directory) {
+    for i in 0...500 { $0.add(SavedPage(URL(string: "https://example.org/\(i)")!, "Article"), to: .history) }
+}
+precondition(many.history.count == 500 && many.history.first?.url.lastPathComponent == "500")
+let cleared = try Library.access(in: directory) { $0.history.removeAll() }
+precondition(cleared.history.isEmpty && cleared.saved(chosen))
+let removed = try Library.access(in: directory) { $0.remove(chosen, from: .bookmarks) }
+precondition(!removed.saved(chosen))
+print("Saved pages, filtering, history limit, independent clearing and exact site preferences passed")

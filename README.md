@@ -40,7 +40,7 @@ pacific open "$PWD/Pawprint/Pawprint.app"
 | --- | --- |
 | [Pacific Browser](browser/) | Browse with the Swift desktop browser and Chromium engine. |
 | [Tern](Tern/) | Browse with Chromium or open a simplified reading view. |
-| [Tern WebKit](Tern-WebKit/) | Use the WebKitGTK edition of Tern. |
+| [Tern WebKit](Tern-WebKit/) | Browse JavaScript sites, switch to Reader, search bookmarks and history, or request iPhone Safari by site. |
 | [ChatGPT Swift](chatgpt-swift/) | Open ChatGPT in a dedicated WebKit window. |
 | [Claude Swift](utilities/Claude/) | Use Claude in a separate PacificWeb window. |
 | [Citrix Desk](Citrix%20Desk/) | Launch a remote workspace using a separately installed client. |

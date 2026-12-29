@@ -1,7 +1,7 @@
 import SwiftUI
 import PacificWeb
 
-// The two AppKit controls keep their native input focus and Chromium surface across SwiftUI updates.
+// The two AppKit controls keep their native input focus and WebKit surface across SwiftUI updates.
 private struct AddressField: NSViewRepresentable {
     let field: NSTextField
     func makeNSView(context: Context) -> NSTextField { field }
@@ -70,9 +70,7 @@ private struct PageSurface: NSViewRepresentable {
                 icon("plus", "New tab") { browser.newTab() }
                 Spacer(minLength: 0)
                 if total > count { icon("chevron.down", "All tabs") { browser.tabList() } }
-                icon("ellipsis", "Browse") {
-                    browser.menu.popUp(positioning: nil, at: CGPoint(x: browser.chrome.bounds.width - 36, y: 38), in: browser.chrome)
-                }
+                icon("ellipsis", "Browse") { browser.pop(browser.menu) }
             }.padding(.horizontal, 8).frame(height: 41)
         }.frame(height: 41).background(strip)
     }
@@ -85,8 +83,26 @@ private struct PageSurface: NSViewRepresentable {
             HStack(spacing: 9) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 14))
                 AddressField(field: browser.field).frame(maxWidth: .infinity).frame(height: 24)
+                if browser.collection == nil && !browser.start {
+                    if browser.library.phone(browser.current.address) && !browser.reading {
+                        Button(action: { browser.togglePhone() }) {
+                            Text("iPhone").font(.system(size: 12, weight: .medium)).foregroundColor(.blue)
+                        }.buttonStyle(.plain).help("Use desktop site")
+                    }
+                    if browser.canRead {
+                        Button(action: { browser.toggleReader() }) {
+                            if browser.reading { Text("Exit Reader").font(.system(size: 12, weight: .medium)).foregroundColor(.blue) }
+                            else { Image(systemName: "doc.text").font(.system(size: 15)).frame(width: 22, height: 28) }
+                        }.buttonStyle(.plain).help("Toggle Reader (⇧⌘R)")
+                    }
+                    let saved = browser.library.saved(browser.current.address)
+                    Button(action: { browser.bookmark() }) {
+                        Image(systemName: saved ? "star.fill" : "star").font(.system(size: 16))
+                            .foregroundColor(saved ? .blue : .primary).frame(width: 22, height: 28)
+                    }.buttonStyle(.plain).help(saved ? "Remove bookmark (⌘D)" : "Add bookmark (⌘D)")
+                }
                 Button(action: { browser.submit() }) {
-                    Text("Go").font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                    Text(browser.collection == nil ? "Go" : "Open").font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
                         .frame(width: 54, height: 28).background(Color.blue).cornerRadius(8)
                 }.buttonStyle(.plain)
             }.padding(.leading, 12).padding(.trailing, 4).frame(height: 36)
@@ -95,8 +111,8 @@ private struct PageSurface: NSViewRepresentable {
     }
 
     var home: some View {
-        let shortcuts = browser.reading ? Address.readerShortcuts : Address.shortcuts
-        let symbols = browser.reading ? ["magnifyingglass","book.fill","chevron.left.forwardslash.chevron.right","gearshape.fill","globe","doc.text.fill"] : ["magnifyingglass","envelope.fill","folder.fill","doc.text.fill","map.fill","play.fill"]
+        let shortcuts = Address.shortcuts
+        let symbols = ["magnifyingglass","envelope.fill","folder.fill","doc.text.fill","map.fill","play.fill"]
         let colors: [Color] = [.blue, .red, .green, .indigo, .orange, .red]
         return VStack(spacing: 17) {
             HStack(spacing: 9) {
@@ -107,8 +123,8 @@ private struct PageSurface: NSViewRepresentable {
             }
             if let message = browser.engineIssue {
                 VStack(spacing: 6) {
-                    Text(browser.reading ? "Reader mode · Text and links" : message).font(.headline)
-                    Text(browser.reading ? "Search DuckDuckGo or enter an HTTPS address. Network access is required." : "This window can’t open sites.").font(.caption).foregroundStyle(.secondary)
+                    Text("Full browsing needs Page sandbox").font(.headline)
+                    Text(message).font(.caption).foregroundStyle(.secondary)
                 }
             } else {
                 Text("Search Google or enter an HTTPS address above").foregroundStyle(.secondary).font(.system(size: 14))
@@ -123,9 +139,13 @@ private struct PageSurface: NSViewRepresentable {
                                 .foregroundColor(colors[n]).frame(width: 46, height: 46).background(paper).cornerRadius(14)
                             Text(shortcuts[n].0).font(.system(size: 12)).lineLimit(1)
                         }.frame(width: 70, height: 80)
-                    }.buttonStyle(.plain).disabled(browser.engineIssue != nil && !browser.reading)
+                    }.buttonStyle(.plain)
                 }
             }.padding(.top, 9)
+            HStack(spacing: 24) {
+                Button(action: { browser.panel(.bookmarks) }) { Label("Bookmarks", systemImage: "star") }
+                Button(action: { browser.panel(.history) }) { Label("History", systemImage: "clock") }
+            }.buttonStyle(.plain).foregroundColor(.blue)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(LinearGradient(colors: [strip, paper], startPoint: .top, endPoint: .bottom))
     }
@@ -146,18 +166,23 @@ private struct PageSurface: NSViewRepresentable {
                     Color.blue.frame(width: p.size.width * min(1, max(0.05, page.progress)), height: 2)
                 }.frame(height: 2)
             } else { Divider() }
-            if browser.start { home }
-            else if let problem = browser.current.problem {
+            if let list = browser.collection {
+                LibraryView(browser: browser, list: list).id(list.rawValue)
+            } else if browser.start { home }
+            else if browser.current.reader.busy {
+                ProgressView("Opening in Reader…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let article = browser.current.reader.article {
+                Reading(browser: browser, article: article).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let problem = browser.current.problem {
                 VStack(spacing: 12) {
                     Image(systemName: "globe").font(.system(size: 40)).foregroundStyle(.secondary)
                     Text("Can’t open this page").font(.title2)
                     Text(problem).foregroundStyle(.secondary)
-                    if browser.reading || browser.engineIssue == nil { Button("Try Again") { browser.reload() } }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if browser.current.reader.busy {
-                ProgressView("Opening in Reader…").frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let article = browser.current.reader.article {
-                Reading(browser: browser, article: article).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Button(action: { if browser.engineIssue != nil { browser.toggleReader() } else { browser.reload() } }) {
+                        Text(browser.engineIssue == nil ? "Try Again" : "Open in Reader")
+                            .padding(.horizontal, 16).frame(height: 30).foregroundColor(.white).background(Color.blue).cornerRadius(8)
+                    }.buttonStyle(.plain)
+                }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let page = browser.page {
                 PageSurface(page: page).frame(maxWidth: .infinity, maxHeight: .infinity)
             }

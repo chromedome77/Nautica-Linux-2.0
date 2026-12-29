@@ -1,4 +1,5 @@
 import SwiftUI
+import PacificWeb
 
 struct Article: Decodable, Sendable {
     struct Block: Decodable, Sendable { let text: String, heading: Bool, href: URL? }
@@ -8,42 +9,51 @@ struct Article: Decodable, Sendable {
 @MainActor final class Reader {
     private(set) var article: Article?
     private var process: Process?
-    private var history: [URL] = []
-    private var position = -1
-    var busy: Bool { process != nil }
-    var back: Bool { position > 0 }
-    var forward: Bool { position + 1 < history.count }
+    private var generation = 0
+    private(set) var active = false
+    var busy: Bool { active && article == nil }
     var scale: CGFloat = 1
 
-    func move(_ offset: Int) -> URL? {
-        guard history.indices.contains(position + offset) else { return nil }
-        position += offset
-        return history[position]
-    }
-
     func stop() {
+        generation &+= 1
+        active = false
+        article = nil
         if let process, process.isRunning { process.terminate() }
         process = nil
     }
 
-    func load(_ address: URL, record: Bool, done: @escaping (Article?) -> Void) {
+    func load(_ address: URL, page: PacificWebView?, done: @escaping (Article?) -> Void) {
         stop()
-        article = nil
-        if record {
-            history.removeSubrange((position + 1)..<history.count)
-            history.append(address)
-            if history.count > 100 { history.removeFirst() }
-            position = history.count - 1
+        active = true
+        let token = generation
+        guard let page else { extract(address, html: nil, done: done); return }
+        // Keep the live document, its scroll position and any signed-in content in this tab.
+        page.run("""
+            (() => {
+              const root = document.querySelector('article') || document.querySelector('main') || document.body;
+              if (!root) return null;
+              const copy = root.cloneNode(true);
+              copy.querySelectorAll('script,style,noscript,template,svg,nav,form').forEach(e => e.remove());
+              return ((document.querySelector('title')?.outerHTML || '') + copy.outerHTML).slice(0, 1048576);
+            })()
+            """) { [weak self] value, _ in
+            guard let self, self.generation == token else { return }
+            guard let html = value as? String, html.utf8.count <= 2097152 else { done(nil); return }
+            self.extract(address, html: html, done: done)
         }
+    }
+
+    private func extract(_ address: URL, html: String?, done: @escaping (Article?) -> Void) {
         let job = Process(), input = Pipe(), output = Pipe()
         guard let exe = try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe") else { done(nil); return }
         job.executableURL = URL(fileURLWithPath: exe).deletingLastPathComponent().appendingPathComponent("tern-reader")
+        if html != nil { job.arguments = ["--snapshot"] }
         job.standardInput = input
         job.standardOutput = output
         job.standardError = FileHandle.nullDevice
         do { try job.run() } catch { done(nil); return }
         process = job
-        let data = Data(address.absoluteString.utf8)
+        let data = Data((address.absoluteString + (html.map { "\n" + $0 } ?? "")).utf8)
         Task.detached { [weak self] in
             try? input.fileHandleForWriting.write(contentsOf: data)
             try? input.fileHandleForWriting.close()
@@ -54,7 +64,6 @@ struct Article: Decodable, Sendable {
                 guard let self, self.process === job else { return }
                 self.process = nil
                 self.article = result
-                if let result { self.history[self.position] = result.url }
                 done(result)
             }
         }
@@ -72,7 +81,7 @@ struct Article: Decodable, Sendable {
                 Text(verbatim: article.title).font(.system(size: 28 * scale, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 Divider()
-                if article.blocks.isEmpty { Text("No readable text was found. This page may need JavaScript.") }
+                if article.blocks.isEmpty { Text("No article text found. Exit Reader to use the full page.") }
                 ForEach(article.blocks.indices, id: \.self) { i in
                     let block = article.blocks[i]
                     if let url = block.href {

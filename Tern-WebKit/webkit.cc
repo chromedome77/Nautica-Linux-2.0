@@ -393,7 +393,7 @@ static P make(WebKitWebContext *context, WebKitWebView *related, const pw_page_o
 	if (auto i = identities.find(identity); i != identities.end() && !i->second.script.empty()) script(i->second.script, true, true);
 	for (int64_t i = 0; o && i < o->script_count; i++) if (strlen(o->scripts[i]) > 2) script(o->scripts[i] + 2, o->scripts[i][0] == 'S', o->scripts[i][1] == 'A');
 	g_autoptr(WebKitSettings) settings = webkit_settings_new_with_settings("enable-developer-extras", gboolean(!strict), "enable-back-forward-navigation-gestures", TRUE, "enable-smooth-scrolling", TRUE,
-		"javascript-can-open-windows-automatically", FALSE, "enable-media-stream", gboolean(!strict), "enable-webrtc", gboolean(!strict), "allow-file-access-from-file-urls", FALSE, nullptr);
+		"enable-javascript", TRUE, "javascript-can-open-windows-automatically", FALSE, "enable-media-stream", gboolean(!strict), "enable-webrtc", gboolean(!strict), "allow-file-access-from-file-urls", FALSE, nullptr);
 	if (g_getenv("LIBGL_ALWAYS_SOFTWARE") || strstr(s(g_getenv("PACIFICWEB_SWITCHES")), "disable-gpu")) webkit_settings_set_hardware_acceleration_policy(settings, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
 	p->view = WEBKIT_WEB_VIEW(related ? g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", related, "user-content-manager", p->manager, "settings", settings, nullptr)
 	                                  : g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, "user-content-manager", p->manager, "settings", settings, nullptr));

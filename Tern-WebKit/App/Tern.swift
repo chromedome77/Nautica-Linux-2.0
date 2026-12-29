@@ -58,28 +58,94 @@ import Glibc
     var page: PacificWebView? { current.page }
     var menu = NSMenu()
     var start: Bool { current.address == nil }
-    static let isolated = "Reader mode"
-    var reading: Bool { engineIssue == Browser.isolated }
+    private let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory())
+        .appendingPathComponent(".local/share/local.app.TernWebKit")
+    private(set) var library = Library()
+    private(set) var collection: CollectionView?
+    private(set) var filter = ""
+    var reading: Bool { current.reader.active }
     var loading: Bool { current.reader.busy || page?.isLoading == true }
-    var canBack: Bool { reading ? current.reader.back : page?.canGoBack == true }
-    var canForward: Bool { reading ? current.reader.forward : page?.canGoForward == true }
+    var canBack: Bool { collection != nil || reading || page?.canGoBack == true }
+    var canForward: Bool { collection == nil && !reading && page?.canGoForward == true }
+    var canRead: Bool { !start && (reading || engineIssue != nil || (page != nil && !loading && current.problem == nil)) }
+    private var readerItem: NSMenuItem?, bookmarkItem: NSMenuItem?, phoneItem: NSMenuItem?
     lazy var engineIssue: String? = {
-        if getenv("TERN_READER_ONLY") != nil { return Browser.isolated }
-        guard dlsym(nil, "tern_restricted_v1") != nil else {
+        guard let symbol = dlsym(nil, "tern_restricted_v1"),
+              unsafeBitCast(symbol, to: (@convention(c) () -> Int32).self)() == 1 else {
             return "Tern’s web library is missing. Reinstall Tern to browse."
         }
-        // Chromium aborts the whole app if the outer desktop sandbox forbids its renderer sandbox.
+        let issue = "Enable Page sandbox for Tern WebKit in App Permissions, then reopen the app."
+        if getenv("TERN_READER_ONLY") != nil { return issue }
         let probe = Process()
         probe.executableURL = URL(fileURLWithPath: "/usr/bin/unshare")
         probe.arguments = ["--user", "/usr/bin/true"]
         probe.standardError = FileHandle.nullDevice
-        do { try probe.run(); probe.waitUntilExit() } catch { return "Couldn’t check Chromium’s sandbox." }
-        return probe.terminationStatus == 0 ? nil : Browser.isolated
+        do { try probe.run(); probe.waitUntilExit() } catch { return issue }
+        return probe.terminationStatus == 0 ? nil : issue
     }()
+
+    @discardableResult func save(_ change: ((inout Library) -> Void)? = nil) -> Bool {
+        do { library = try Library.access(in: folder, change: change) }
+        catch {
+            current.notice = "Couldn’t access local bookmarks and history."
+            refresh()
+            return false
+        }
+        refresh()
+        return true
+    }
+
+    func panel(_ list: CollectionView?) {
+        collection = collection == list ? nil : list
+        filter = ""
+        if collection != nil { page?.unfocus(); save(); locate() }
+        else { show() }
+    }
+
+    func bookmark() {
+        guard let url = current.address else { return }
+        let entry = SavedPage(url, current.name)
+        save { store in
+            if store.saved(url) { store.remove(url, from: .bookmarks) }
+            else { store.add(entry, to: .bookmarks) }
+        }
+    }
+
+    func togglePhone() {
+        guard let host = current.address?.host?.lowercased(), engineIssue == nil, !reading else { return }
+        guard save({ store in
+            if !store.mobile.insert(host).inserted { store.mobile.remove(host) }
+        }) else { return }
+        for tab in tabs where tab.address?.host?.lowercased() == host {
+            tab.page?.identity = library.phone(tab.address) ? 1 : 0
+        }
+        if let url = current.address { visit(url) }
+    }
+
+    func toggleReader() {
+        guard canRead else { return }
+        collection = nil
+        let tab = current
+        if reading { tab.reader.stop(); show(); return }
+        guard let url = tab.address else { return }
+        page?.unfocus()
+        tab.notice = nil
+        tab.reader.load(url, page: page) { [weak self, weak tab] result in
+            guard let self, let tab else { return }
+            if result == nil || result?.blocks.isEmpty == true {
+                tab.reader.stop()
+                tab.notice = "No article text found for this page."
+            }
+            if tab === self.current { self.show() } else { self.redraw() }
+        }
+        refresh()
+    }
 
     func applicationDidFinishLaunching(_ n: Notification) {
         field.isBezeled = false
-        field.toolTip = reading ? "Search DuckDuckGo or enter an HTTPS address" : "Search Google or enter an HTTPS address"
+        if engineIssue == nil {
+            WebEngine.add(WebIdentity(number: 1, agent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1"))
+        }
         field.delegate = self
         field.target = self
         field.action = Selector { [weak self] in self?.submit() }
@@ -89,6 +155,7 @@ import Glibc
         window.contentView = chrome
         window._keys = { [weak self] e in self?.key(e) ?? false }
         installMenu()
+        save()
         if let symbol = dlsym(nil, "tern_bind_close") {
             typealias Bind = @convention(c) (@convention(c) () -> Void) -> Void
             let bindClose = unsafeBitCast(symbol, to: Bind.self)
@@ -129,7 +196,7 @@ import Glibc
         let existing = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
         tabs = reply.state.ids.map { existing[$0] ?? Tab($0) }
         index = reply.state.active
-        if current !== old { old.page?.unfocus() }
+        if current !== old { collection = nil; old.page?.unfocus() }
         if let url = reply.restored { visit(url) }
         else if current !== old { show() }
         else { redraw() }
@@ -163,10 +230,18 @@ import Glibc
             list.item(String(tab.name.prefix(48))) { self.select(i) }
             if i == index { list.items.last?.state = .on }
         }
-        list.popUp(positioning: nil, at: CGPoint(x: chrome.bounds.width - 106, y: 38), in: chrome)
+        pop(list, inset: 41)
+    }
+
+    func pop(_ list: NSMenu, inset: CGFloat = 8) {
+        // Pacific dropdowns use 5 pt + a 1 pt border, then 9 pt per row edge.
+        let titles = list.items.map { $0.title.size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width }
+        let width = ceil(titles.max() ?? 0) + 30 + (list === menu ? 0 : 22)
+        list.popUp(positioning: nil, at: CGPoint(x: max(8, chrome.bounds.width - inset - width), y: 40), in: chrome)
     }
 
     func controlTextDidChange(_ n: Notification) {
+        if collection != nil { filter = field.stringValue; redraw(); return }
         current.draft = field.stringValue
         if current.notice != nil { current.notice = nil; refresh() }
     }
@@ -181,21 +256,34 @@ import Glibc
         refresh()
         DispatchQueue.main.async { [weak self, weak tab = current] in
             guard let self, self.current === tab else { return }
+            guard self.collection == nil, !self.reading else { return }
             if self.start || self.current.problem != nil || self.current.draft != nil { self.locate() }
             else { self.page?.focus() }
         }
     }
 
     func refresh() {
-        let address = current.draft ?? current.address?.absoluteString ?? ""
+        readerItem?.title = reading ? "Exit Reader" : "Show Reader"
+        readerItem?.isEnabled = canRead
+        bookmarkItem?.title = library.saved(current.address) ? "Remove Bookmark" : "Add Bookmark"
+        bookmarkItem?.isEnabled = !start
+        phoneItem?.title = library.phone(current.address) ? "Use Desktop Site" : "Use iPhone Safari"
+        phoneItem?.isEnabled = !start && !reading && engineIssue == nil
+        let prompt = collection.map { "Search " + $0.rawValue } ?? "Search Google or enter an HTTPS address"
+        if field.placeholderString != prompt { field.placeholderString = prompt; field.toolTip = prompt }
+        let address = collection != nil ? filter : current.draft ?? current.address?.absoluteString ?? ""
         if field.stringValue != address { field.stringValue = address }
-        let title = start ? "Tern" : current.name + " — Tern"
+        let title = collection.map { $0.rawValue + " — Tern" } ?? (start ? "Tern" : current.name + (reading ? " — Reader — Tern" : " — Tern"))
         if window.title != title { window.title = title }
         redraw()
     }
 
     func submit() {
-        guard let url = Address.parse(field.stringValue, reader: reading) else {
+        if let collection {
+            if let hit = library.entries(collection, matching: filter).first { visit(hit.url) }
+            return
+        }
+        guard let url = Address.parse(field.stringValue) else {
             current.notice = "Enter an HTTPS address or search words. Start with ? to search literally."
             refresh()
             return
@@ -203,28 +291,25 @@ import Glibc
         visit(url)
     }
 
-    func visit(_ url: URL, in target: Tab? = nil, record: Bool = true) {
+    func visit(_ url: URL, in target: Tab? = nil) {
         let tab = target ?? current
         guard let url = Address.parse(url.absoluteString, typed: false) else {
             tab.notice = "Tern opens HTTPS links only."
             if tab === current { refresh() }
             return
         }
+        if tab === current { collection = nil }
+        tab.reader.stop()
         tab.notice = nil
         tab.draft = nil
         tab.address = url
-        tab.problem = reading ? nil : engineIssue
-        if reading {
-            tab.reader.load(url, record: record) { [weak self, weak tab] result in
-                guard let self, let tab else { return }
-                if let result { tab.address = result.url }
-                else { tab.problem = "Reader couldn’t open the page. Check Network access or try another HTTPS site." }
-                if tab === self.current { self.refresh() } else { self.redraw() }
-            }
-        } else if tab.problem == nil {
-            if let view = tab.page { view.load(url) }
+        tab.problem = engineIssue
+        if tab.problem == nil {
+            var options = WebOptions()
+            options.identity = library.phone(url) ? 1 : 0
+            if let view = tab.page { view.identity = options.identity; view.load(url) }
             else {
-                let view = PacificWebView(frame: NSRect(x: 0, y: 0, width: max(1, chrome.bounds.width), height: max(1, chrome.bounds.height - 90)), options: WebOptions(), url: url)
+                let view = PacificWebView(frame: NSRect(x: 0, y: 0, width: max(1, chrome.bounds.width), height: max(1, chrome.bounds.height - 90)), options: options, url: url)
                 view.delegate = self
                 tab.page = view
             }
@@ -233,17 +318,15 @@ import Glibc
     }
 
     func history(_ offset: Int) {
-        if reading {
-            if let target = current.reader.move(offset) { visit(target, record: false) }
-        } else if offset < 0 { page?.goBack() } else { page?.goForward() }
+        if collection != nil { panel(nil) }
+        else if reading { toggleReader() }
+        else if offset < 0 { page?.goBack() } else { page?.goForward() }
     }
 
     func reload() {
-        if current.reader.busy {
-            current.reader.stop()
-            current.problem = "Loading stopped."
-            refresh()
-        } else if reading || current.problem != nil, let url = current.address { visit(url, record: false) }
+        if collection != nil { save() }
+        else if reading { toggleReader() }
+        else if current.problem != nil, let url = current.address { visit(url) }
         else if page?.isLoading == true { page?.stopLoading() }
         else { current.draft = nil; current.notice = nil; refresh(); page?.reload() }
     }
@@ -252,6 +335,8 @@ import Glibc
 
     func key(_ e: NSEvent) -> Bool {
         if e.characters == "\u{1b}" {
+            if collection != nil { panel(nil); return true }
+            if reading { toggleReader(); return true }
             current.draft = nil
             current.notice = nil
             refresh()
@@ -265,7 +350,10 @@ import Glibc
         case "l": locate()
         case "t": if e.modifierFlags.contains(.shift) { update(.reopen) } else { newTab() }
         case "w": close(index)
-        case "r": reload()
+        case "r": if e.modifierFlags.contains(.shift) { toggleReader() } else { reload() }
+        case "d": bookmark()
+        case "y": panel(.history)
+        case "b": panel(.bookmarks)
         case "[": history(-1)
         case "]": history(1)
         case "=", "+": zoom(0.1)
@@ -280,7 +368,7 @@ import Glibc
 
     private func zoom(_ amount: CGFloat) {
         if reading { current.reader.scale = amount == 0 ? 1 : min(2, max(0.7, current.reader.scale + amount)); redraw() }
-        if let page { page.zoom = amount == 0 ? 1 : min(3, max(0.5, page.zoom + amount)) }
+        else if let page { page.zoom = amount == 0 ? 1 : min(3, max(0.5, page.zoom + amount)) }
     }
 
     func installMenu() {
@@ -305,6 +393,16 @@ import Glibc
         menu.item("Forward", "]") { self.history(1) }
         menu.item("Reload or Stop", "r") { self.reload() }
         menu.addItem(.separator())
+        menu.item("Show Reader", "R") { self.toggleReader() }
+        readerItem = menu.items.last
+        menu.item("Use iPhone Safari") { self.togglePhone() }
+        phoneItem = menu.items.last
+        menu.addItem(.separator())
+        menu.item("Add Bookmark", "d") { self.bookmark() }
+        bookmarkItem = menu.items.last
+        menu.item("Bookmarks", "b") { self.panel(.bookmarks) }
+        menu.item("History", "y") { self.panel(.history) }
+        menu.addItem(.separator())
         menu.item("Zoom In", "=") { self.zoom(0.1) }
         menu.item("Zoom Out", "-") { self.zoom(-0.1) }
         menu.item("Actual Size", "0") { self.zoom(0) }
@@ -324,7 +422,7 @@ import Glibc
 
     func about() {
         NSApp.orderFrontStandardAboutPanel(options: [
-            .applicationName: "Tern WebKit", .applicationVersion: "1.0.0 (build 1)",
+            .applicationName: "Tern WebKit", .applicationVersion: "1.1.0 (build 2)",
             .credits: NSAttributedString(string: "Rust · SwiftUI · PacificWeb · " + WebEngine.name),
             .init(rawValue: "Copyright"): "User 0101 + Codex / Claude"
         ])
@@ -340,6 +438,9 @@ import Glibc
 
     func webView(_ view: PacificWebView, didStart url: URL?) {
         guard let tab = owner(view), let url, url.scheme == "https" else { return }
+        tab.reader.stop()
+        let identity = library.phone(url) ? 1 : 0
+        if view.identity != identity { view.identity = identity }
         if url != tab.address { tab.draft = nil }
         let recovering = tab.problem != nil
         tab.problem = nil
@@ -347,6 +448,14 @@ import Glibc
         tab.icon = nil
         tab.notice = nil
         if tab === current { if recovering { show() } else { refresh() } }
+    }
+
+    func webView(_ view: PacificWebView, didFinish url: URL?) {
+        guard let tab = owner(view), tab.problem == nil, let url,
+              let valid = Address.parse(url.absoluteString, typed: false) else { return }
+        tab.address = valid
+        let entry = SavedPage(valid, tab.name)
+        save { $0.add(entry, to: .history) }
     }
 
     func webView(_ view: PacificWebView, didFind icon: NSImage?, data: Data?) {
@@ -361,6 +470,7 @@ import Glibc
             if tab === current { refresh() }
             return
         }
+        tab.reader.stop()
         if let url, url.scheme == "https" { tab.address = url }
         if error.isCertificate { tab.problem = "The site’s certificate couldn’t be verified." }
         else if error.isUnknownHost { tab.problem = "Check the spelling and your network connection." }
@@ -370,6 +480,7 @@ import Glibc
     }
 
     func webViewDidCrash(_ view: PacificWebView, text: String) {
+        owner(view)?.reader.stop()
         owner(view)?.problem = "The page stopped responding. Reload to try again."
         if page === view { show() }
     }

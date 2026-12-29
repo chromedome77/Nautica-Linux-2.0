@@ -108,9 +108,18 @@ fn read_page(input:&str)->Option<Page> {
     None
 }
 
+fn snapshot(input: &str) -> Option<Page> {
+    let (url, source) = input.split_once('\n')?;
+    if source.len()>2*1024*1024 {return None}
+    Some(render(Url::parse(&address(url,false)?).ok()?, source))
+}
+
 fn main() {
     let mut input=String::new();
-    if io::stdin().take(8193).read_to_string(&mut input).is_ok() && let Some(page)=read_page(&input) {
+    let local=std::env::args().nth(1).as_deref()==Some("--snapshot");
+    let limit=if local {8193+2*1024*1024} else {8192};
+    if io::stdin().take(limit+1).read_to_string(&mut input).is_ok() && input.len()<=limit as usize
+        && let Some(page) = (if local {snapshot(&input)} else {read_page(&input)}) {
         let _=serde_json::to_writer(io::stdout(), &page);
     } else {std::process::exit(1)}
 }
@@ -141,6 +150,13 @@ mod tests {
         assert_eq!(page.blocks.len(),3);
         assert_eq!(page.blocks[0].href.as_deref(),Some("https://example.org/"));
         assert!(page.blocks[1..].iter().all(|b| b.href.is_none()))
+    }
+    #[test]
+    fn snapshot_is_local_and_uses_real_page_origin() {
+        let page=snapshot("https://example.org/news/\n<article><a href='story'>Loaded by JavaScript</a></article>").unwrap();
+        assert_eq!(page.blocks[0].href.as_deref(),Some("https://example.org/news/story"));
+        assert!(snapshot("file:///tmp/page\n<p>text</p>").is_none());
+        assert!(snapshot(&format!("https://example.org/\n{}", "a".repeat(2*1024*1024+1))).is_none());
     }
     #[test]
     fn document_limits() {

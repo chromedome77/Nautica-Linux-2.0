@@ -1,9 +1,28 @@
-# Tern WebKit 1.0.0 · build 1 (trial)
+# Tern WebKit 1.1.0 · build 2
 
-User 0101 + Codex / Claude. Tern's Swift window and Rust core on WebKitGTK instead of Chromium. `webkit.cc` implements `pacificweb.h`, so the app only gets another `libpacificweb.so`. Own app ID and data; Tern itself is untouched.
+Browse full HTTPS pages with JavaScript, then press **⇧⌘R** to read an article without the surrounding site. Press Escape or choose Exit Reader to return to the same document. The normal view uses WebKitGTK 4.1 with its page sandbox. If Nautica cannot start it, Tern explains the permission and offers text-only Reader as a separate choice.
 
-- Build: `bash build.sh`, then `python3 -B stage.py`. `.engine/root` holds Arch's signed webkit2gtk-4.1 2.54.6-1 (SHA-256 b21bca9a…b42c), used until the package is installed. GTK 3 because Pacific's Swift windows are GTK 3.
-- Tests, in a private visible desktop: `Tests/urls.py`, `Tests/use.py webkit|chromium`.
-- 2026-12-28, one run each with 4 pages: WebKit 1949 MB in 48 processes, Chromium Tern 1627 MB in 21. WebKit's count includes its sandbox helpers and pages kept for going back.
-- `STRICT= bash build.sh` builds without Tern's rules, for other apps. Still missing there: host blocking, download progress, correcting spelling, the page's edge colour.
-- Under Nautica the app sandbox forbids nested user namespaces, so this shows Reader like Tern does. See Pending Work #73.
+| Action | Where |
+| --- | --- |
+| Save or remove a bookmark | Star or ⌘D |
+| Search bookmarks by title or URL | ⌘B |
+| Search recent visits | ⌘Y |
+| Request a mobile page for this host | Browse → Use iPhone Safari |
+| Restore the default user agent | Click iPhone in the address bar |
+
+History keeps the latest visit to each of up to 500 addresses in the local app profile. Remove one with × or choose Clear History and confirm. Bookmarks, cookies and the Back list in open tabs are separate. The iPhone option changes the WebKit user agent and remembers the exact hostname. Screen size, hardware and available APIs still belong to the desktop.
+
+## Build and check
+
+Install the Nautica Pacific SDK and Swift compiler, Rust 2024 toolchain, GTK 3, libsoup 3, and WebKitGTK 4.1 development files. The tested WebKitGTK package is 2.54.6-1. With a populated Cargo cache or a vendored source directory configured for Cargo, run these commands from this folder.
+
+```sh
+bash build.sh
+python3 -IB stage.py
+cargo test --manifest-path Core/Cargo.toml --release --frozen
+bash test.sh
+```
+
+The result is `Stage/Tern WebKit.app`. Run the JavaScript check in a private Wayland desktop. With Pacific Pilot installed, run `python3 -IB Tests/reader.py` for the library and Reader flow, `python3 -IB Tests/urls.py` for HTTPS and navigation, and `python3 -IB Tests/native.py /usr/lib/pacific-native` to compare app launches with and without permission to sandbox pages. Those three checks use the network and disposable homes. The Chromium edition is maintained separately.
+
+User 0101 + Codex / Claude. SwiftUI and AppKit window, Rust URL and Reader core, and the PacificWeb interface implemented in C++ on WebKitGTK. The package includes acknowledgements for its Rust dependencies.

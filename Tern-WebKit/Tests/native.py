@@ -8,6 +8,7 @@ from pacificpilot.sandbox import Sandbox
 nautica=Path(sys.argv[1]).resolve(); sys.path.insert(0,str(nautica)); import naut
 from host.apps import app_sandbox
 root=Path(__file__).resolve().parents[1]; out=root/".build/shots"
+out.mkdir(parents=True,exist_ok=True)
 with Sandbox(width=1280,height=880,software=True,dark=False) as d:
     for pages in (False,True):
         with tempfile.TemporaryDirectory(prefix="tern-native-") as tmp:
@@ -29,5 +30,6 @@ with Sandbox(width=1280,height=880,software=True,dark=False) as d:
                             print("   a page's process sees in /home:",seen)
                     except (psutil.Error,OSError): pass
                 print("page sandbox",pages,"→ page processes (pid namespaces, seccomp, no new privileges):",web,flush=True)
+                assert bool(web)==pages and all(n>=3 and s=="2" and p=="1" for n,s,p in web)
             finally: p.terminate(); p.wait(8)
     print(d.logs(8))
