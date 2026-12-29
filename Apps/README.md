@@ -2,9 +2,9 @@
 
 [← Nautica Linux 2.0](../README.md) · [Build instructions](../BUILDING.md) · [Credits](../NOTICES.md)
 
-Choose an app to open its source. For a quick start, [play Pawprint](../README.md#nautica-linux-20) offline on Nautica OS without compiling anything.
+Choose an app to open its source. For a quick start, [play Letterpress Lane](../README.md#play-letterpress-lane) offline on Nautica OS without compiling anything.
 
-[Files](#files-and-utilities) · [Internet](#internet-and-communication) · [Development](#development-and-system-tools) · [Games](#games-and-experiments) · [Built-in apps](#built-in-apps)
+[Files](#files-and-utilities) · [Internet](#internet-and-communication) · [Development](#development-and-system-tools) · [Games](#games-and-experiments) · [Built-in apps](#built-in-apps) · [System stacks](../README.md#system-stacks)
 
 ## Files and utilities
 
@@ -22,11 +22,11 @@ Choose an app to open its source. For a quick start, [play Pawprint](../README.m
 
 [Adaptive Engine](../adaptive/) · [GitHub Manager](../github-manager/) · [Nautica VM Manager](../vm-manager/) · [Open Native](../Open%20Native/) · [Package Monitor](../package-monitor/) · [Pacific Codex](../Pacific%20Codex/) · [Pacific Film](../Pacific%20Film/) · [PacificBench](../benchmark/) · [Tidefetch](../Tidefetch/)
 
-[![PacificBench showing the Sustained Load controls with five minutes selected](../docs/showcase/bench-actions.png)](../benchmark/)
-
-*PacificBench can run a timed workload to show how performance changes as the machine warms up.*
-
 ## Games and experiments
+
+<p align="center">
+  <a href="../Letterpress%20Lane/"><img src="../Letterpress%20Lane/Letterpress%20Lane.app/Contents/Resources/Rowan.png" width="96" alt="Rowan, the white and teal android with a yellow antenna"></a>
+</p>
 
 [Letterpress Lane](../Letterpress%20Lane/) · [Pawprint](../Pawprint/) · [Tidepool](../tidepool/)
 

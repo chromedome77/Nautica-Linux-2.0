@@ -34,7 +34,7 @@ class Palette:
         self.ink='#FBF9EF' if night else '#162F2D'
         self.dim='#B7CBC7' if night else '#516B65'
         self.accent='#79E2C8' if night else '#096654'
-        self.primary='#097663' if night else '#08634E'
+        self.primary='#1269CF' if night else '#0061C9'
         self.shade='#244B44' if night else '#DEF0E8'
         self.warn='#FFBC9E' if night else '#A04023'
         self.amber='#FFD782'
@@ -65,7 +65,7 @@ class Play(View,Session):
             return VStack(label(title,14,"semibold",tint),label(score,34,"bold",p.white),spacing=2).frame(width=64)
         return (HStack(column("You",g.scores[0],p.amber),label("vs",13,"bold","#ACD1BD"),
                        column(g.rival,g.scores[1],"#D3E7DB"),
-                       Image("Finch" if g.rank<3 else "Professor").resizable().scaledToFit().frame(94,94),
+                       Image("Rowan" if g.rank<3 else "Professor").resizable().scaledToFit().frame(94,94),
                        spacing=10).padding("horizontal",16).padding("vertical",6).frame(width=300,height=108)
                 .background(Color("#12493F")).cornerRadius(17))
 
@@ -164,7 +164,7 @@ class Play(View,Session):
         info="Starting a new game replaces this match." if new else "Changing levels keeps the current board."
         return VStack(label("New game" if new else "Choose an opponent",23,"bold",p.ink,True),
                       label(info,13,"medium",p.dim).frame(width=294).multilineTextAlignment("center"),
-                      Spacer(),group(0,"High School","Finch"),group(3,"College","Professor"),Spacer(),
+                      Spacer(),group(0,"High School","Rowan"),group(3,"College","Professor"),Spacer(),
                       self.action("Start game" if new else "Apply level",self.apply,primary=True),
                       self.action("Cancel",self.show),spacing=13).frame(width=300,maxHeight=infinity)
 

@@ -4,7 +4,7 @@ Start on a Nautica OS development system. Use the installed Pacific SDK and the 
 
 ## Ready to open
 
-Pawprint, Letterpress Lane, Tidefetch, Open Native and Pacific Film use PacificKit. From the repository root, `pacific build "Pawprint/Pawprint.app" --json` validates one of these source bundles. Run it with `pacific open "$PWD/Pawprint/Pawprint.app"`. Open Native requires the system Native launcher. Pacific Film uses Pacific Pilot, Wayland protocols and FFmpeg development files. Build its recorder with `bash "Pacific Film/build.sh"` before opening it. Use a private test session for recordings.
+Letterpress Lane, Pawprint, Tidefetch, Open Native and Pacific Film use PacificKit. From the repository root, `pacific build "Letterpress Lane/Letterpress Lane.app" --json` validates one of these source bundles. Run it with `pacific open "$PWD/Letterpress Lane/Letterpress Lane.app"`. Open Native requires the system Native launcher. Pacific Film uses Pacific Pilot, Wayland protocols and FFmpeg development files. Build its recorder with `bash "Pacific Film/build.sh"` before opening it. Use a private test session for recordings.
 
 ## Swift apps
 

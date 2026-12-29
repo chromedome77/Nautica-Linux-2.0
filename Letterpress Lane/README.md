@@ -6,6 +6,8 @@ An offline, single-player word game for Pacific Desktop. Python handles the game
 
 The first match opens on RIVER with TALPONS on your rack. Click the square below the first R, press Space to turn the arrow down, then type A and T. The preview shows RAT for four points. Press Return or click **Play word**. The next game deals a new hand and randomly selects a starter.
 
+![Rowan the android beside the opening board with RAT formed across RIVER for four points](../docs/showcase/letterpress-lane.png)
+
 ## Controls and rules
 
 - Drag a tile to the board or select it and click an empty square. Click a placed tile to retrieve it. Drag between rack positions to reorder.
@@ -17,7 +19,7 @@ The first match opens on RIVER with TALPONS on your rack. Click the square below
 
 ## Opponents
 
-Click the level under the score to change it while keeping the board. The initial setting is High School Medium. Rowan plays the High School levels and favors familiar words. Olive plays the College levels and uses the full vocabulary. Low, Medium, and High use progressively longer words and aim for progressively higher scoring plays. College High selects a highest-scoring available move. The school names describe relative game difficulty.
+Click the level under the score to change it while keeping the board. The initial setting is High School Medium. Rowan, the android, plays the High School levels and favors familiar words. Olive plays the College levels and uses the full vocabulary. Low, Medium, and High use progressively longer words and aim for progressively higher scoring plays. College High selects a highest-scoring available move. The school names describe relative game difficulty.
 
 ## Local progress
 

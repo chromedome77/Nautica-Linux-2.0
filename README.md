@@ -6,15 +6,19 @@
 
 # Nautica Linux 2.0
 
-Browse a property list, unpack a single file from a ZIP, or check what a package will install. Explore [26 standalone Nautica OS apps](Apps/) and their source code.
+Play a word game offline, inspect a property list or unpack a single file from a ZIP. Explore [26 standalone Nautica OS apps](Apps/) and their source code.
 
-**Try [Pawprint](Pawprint/) on Nautica OS** from the top of this checkout. The puzzle runs offline and needs no compilation.
+[Apps](#apps) · [System stacks](#system-stacks) · [Native desktop](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) · [Build Plist Explorer](#build-plist-explorer) · [Run the checks](#verification) · [Credits](NOTICES.md)
+
+## Play Letterpress Lane
+
+Challenge Rowan, the android, to a game of [Letterpress Lane](Letterpress%20Lane/). On Nautica OS, run this from the top of the checkout. The game includes its own dictionary and needs no compilation.
 
 ```sh
-pacific open "$PWD/Pawprint/Pawprint.app"
+pacific open "$PWD/Letterpress Lane/Letterpress Lane.app"
 ```
 
-[Apps](#apps) · [Native desktop](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) · [Build Plist Explorer](#build-plist-explorer) · [Run the checks](#verification) · [Credits](NOTICES.md)
+[See the opening move](#games-and-experiments) · [Read the rules](Letterpress%20Lane/README.md#controls-and-rules)
 
 <a name="app-directory"></a>
 
@@ -68,19 +72,36 @@ pacific open "$PWD/Pawprint/Pawprint.app"
 
 ### Games and experiments
 
+<p align="center">
+  <a href="Letterpress%20Lane/"><img src="Letterpress%20Lane/Letterpress%20Lane.app/Contents/Resources/Rowan.png" width="96" alt="Rowan, the white and teal android with a yellow antenna"></a>
+</p>
+
+[![Letterpress Lane with Rowan the android and RAT down from the first R in RIVER, with a four-point preview and the Play word button](docs/showcase/letterpress-lane.png)](Letterpress%20Lane/)
+
+*On your first turn, click below the first R in RIVER. Press Space to point down, type AT and press Return to play RAT for four points.*
+
 | App | What you can do |
 | --- | --- |
+| [Letterpress Lane](Letterpress%20Lane/) | Build words across a board against six levels of computer play. |
 | [Pawprint](Pawprint/) | Place one cat in each row, column and color region. |
-| [Letterpress Lane](Letterpress%20Lane/) | Play a word game against a computer opponent. |
 | [Tidepool](tidepool/) | Try physics experiments in a 3D scene. |
 
-![Pawprint showing two cats placed on a six-by-six puzzle board in dark mode](Pawprint/Previews/dark.png)
+## System stacks
 
-*Pawprint starts with two cats in place. Find four more without letting them touch.*
+The [Native desktop](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4#system-stacks) runs on Arch Linux. Its Swift controls use host services and drivers. Some features need optional packages.
 
-![Nautica VM Manager displaying the CPU, memory and offline network settings for a sample guest](vm-manager/Images/Compact.png)
+| Stack | What Nautica provides | What runs underneath |
+| --- | --- | --- |
+| Network | Wi-Fi, Ethernet, VPN profiles and traffic by process | Linux networking and NetworkManager |
+| Audio | Input and output selection, volume and per-app mixing | A PulseAudio-compatible server, including PipeWire with pipewire-pulse |
+| Video and media | Player, recording and optional 3D headphone sound | FFmpeg, wf-recorder and libmysofa |
+| Graphics and windows | Swift desktop, Dock and window placement | Wayland, patched labwc, EGL and OpenGL ES |
+| Bluetooth | Discovery, pairing and connections | BlueZ and the host pairing agent |
+| Storage | Disk inventory, removable drives and health reports | Linux block devices, util-linux and UDisks2 |
+| Firewall | Rule review and zone controls | UFW or firewalld |
+| Power | Sleep, shutdown and performance profiles | systemd-logind and power-profiles-daemon |
 
-*VM Manager shows the resources assigned to a guest before it starts.*
+[Explore the implementation and optional packages](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4#system-stacks)
 
 ## Build Plist Explorer
 
