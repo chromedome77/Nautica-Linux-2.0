@@ -9,7 +9,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if captureKeyPress(a) || dockChooserKey(a) || titleKey(a) {return}
     // Print Screen opens the capture bar, for keyboards without ⌘.
     if a==0xff61 && pending==nil && !alerting {openCaptureBar();return}
-    if a==0xff1b && (cancelDesktopDrag() || cancelIconDrag() || cancelFileDrag()) {return}
+    if a==0xff1b && (cancelTerminalTabDrag() || cancelDesktopDrag() || cancelIconDrag() || cancelFileDrag()) {return}
     if let item=pending,asksItself(item.id) {
         if a==0xff1b {pending=nil;dirty()}
         return

@@ -28,7 +28,7 @@ private struct GitView {
     var name="",branch="",page="start",write=false
     var rows=[GitRow](),filter="",top=0,limit=0
     var collecting=[GitRow](),syncNote="",visibility=""
-    var selected:GitRow?,patch="",lines=[String](),width=0
+    var selected:GitRow?,patch="",lines=[GitReviewLine](),width=0
     var notice="",problem=false,busy=false,closing=false,started=0.0
     var checked=Set<String>(),activity=[String](),report="",sending="",pendingAction=""
     mutating func record(_ line:String){
@@ -311,14 +311,26 @@ func gitWindow(_ b:Box){
     gpu.rect(Box(x,content.y-6,main.w,1),stroke)
     if !hub.patch.isEmpty {
         if hub.width != content.w {
-            hub.width=content.w;hub.lines=assistantWrap(hub.patch,max(80,content.w-28))
+            hub.width=content.w
+            hub.lines=GitReviewLine.layout(hub.patch,history:hub.page=="history" && hub.report.isEmpty,width:max(40,content.w-32)) {
+                gpu.measure($0,$1,face:$2)
+            }
         }
-        let count=max(1,content.h/19)
+        let pitch=21,count=max(1,content.h/pitch)
         hub.limit=max(0,hub.lines.count-count);hub.top=min(hub.top,hub.limit)
         gpu.clipped(content){
-            for (i,s) in hub.lines.dropFirst(hub.top).prefix(count).enumerated(){
-                let color=s.hasPrefix("+") ? (dark ? 0x69d79f:0x087344):s.hasPrefix("-") ? (dark ? 0xff918b:0xb32326):ink
-                gpu.text(s,content.x+7,content.y+10+i*19,12,color)
+            for (i,line) in hub.lines.dropFirst(hub.top).prefix(count).enumerated(){
+                let row=content.child(3,i*pitch,content.w-6,pitch)
+                var color=ink
+                switch line.kind {
+                case .added:color=dark ? 0x82e3ad:0x086635;gpu.rect(row,color,0,0.09)
+                case .removed:color=dark ? 0xffaba4:0xaa2228;gpu.rect(row,color,0,0.09)
+                case .hunk:color=tint;gpu.rect(row,tint,0,0.09)
+                case .file,.section:gpu.rect(row,ink,0,0.07)
+                case .meta:color=muted
+                default:break
+                }
+                gpu.text(line.text,row.x+13,row.cy,line.size,color,limit:row.w-26,face:line.face)
             }
         }
     } else {

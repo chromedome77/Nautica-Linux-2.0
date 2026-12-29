@@ -2499,3 +2499,29 @@ do {
     let area=WidgetPlacement(in:work,widgets:widgets,excluding:.calendar,icons:[])
     precondition(area.resized(.calendar,from:Box(540,333,0,0),size:.large)==nil)
 }
+
+do {
+    var tabs=TerminalTabs(4)
+    tabs.add(9);tabs.add(11);tabs.select(9);tabs.move(9,to:4)
+    precondition(tabs.slots==[9,4,11] && tabs.active==9)
+    tabs.cycle(-1);precondition(tabs.active==11)
+    precondition(tabs.take(4) && tabs.active==11)
+    precondition(tabs.take(11) && tabs.active==9 && !tabs.take(9))
+    tabs.add(4)
+    for i in 12...24 {tabs.add(Int32(i))}
+    let bar=Box(20,40,380,TerminalTabs.height)
+    for slot in tabs.slots {
+        tabs.select(slot)
+        let items=tabs.layout(bar)
+        precondition(items.contains{$0.slot==slot} && items.allSatisfy{$0.box.x>=bar.x && $0.box.right<=bar.right-34})
+    }
+    let sample="commit abc\nAuthor: Example\nDate:   Today\n\n    Inspect the board\n\n    Long paragraph about games\n\n board.swift | 2 +-\n 1 file changed\n\ndiff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-old\n+    new\n"
+    let lines=GitReviewLine.layout(sample,history:true,width:168){text,size,_ in text.count*size/2}
+    precondition(lines.first?.kind == .title && lines.first?.text=="Inspect the board")
+    precondition(lines.contains{$0.face == .mono && $0.text==" board.swift | 2 +-"})
+    precondition(lines.filter{$0.kind == .removed || $0.kind == .added}.map(\.text)==["-old","+    new"])
+    let source="+\t"+String(repeating:"é",count:100)
+    let narrow=GitReviewLine.layout("@@ section\n"+source,history:false,width:80){s,_,_ in s.count*8}
+    precondition(narrow.allSatisfy{$0.text.count<=10})
+    precondition(narrow.filter{$0.kind == .added}.map(\.text).joined()=="+    "+String(repeating:"é",count:100))
+}

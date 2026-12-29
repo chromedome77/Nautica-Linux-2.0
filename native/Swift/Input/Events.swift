@@ -18,7 +18,7 @@ private func pointerMoved(_ x:Int,_ y:Int) {
     if calculatorMotion(x,y) {return}
     if fileMotion(x,y) {return}
     previewPointer()
-    if toolbarDrag != nil || draggedTab != nil {dirty();return}
+    if toolbarDrag != nil || draggedTab != nil || draggingTerminalTab {dirty();return}
     if terminalSelecting {terminalPoint(x,y);return}
     if trackingText {editor.point(x,y,drag:true);return}
     if let r=resizing {

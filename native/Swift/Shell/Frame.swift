@@ -64,7 +64,7 @@ private func drawDesktop() {
     }
     if let item=pending { dialog(item) }
     filePanel()
-    drawFileDrag();drawSidebarDrag();drawIconDrag();drawCarriedWidget()
+    drawTerminalTabDrag();drawFileDrag();drawSidebarDrag();drawIconDrag();drawCarriedWidget()
     appTest?.draw()
     alertView()
     leaveView()

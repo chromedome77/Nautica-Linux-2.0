@@ -2,11 +2,11 @@ import Glibc
 import PacificNativeKit
 
 // Terminal windows as on a Mac: each opens straight into a shell of its own, 80 by 24 characters.
-// Terminal.c keeps the shells and their screens by number; the window "terminal-3" shows number 3.
+// The bridge owns each PTY, screen and scrollback by slot. A window owns only a group of slots.
 private enum Phase { case starting, running, finished }
-private struct Shell {
+private final class Shell {
+    init(command:String) {self.command=command}
     var phase=Phase.starting,command=""
-    let opened=frame_time()
     var grid=Box(0,0,0,0),columns=80,rows=24
     var anchor:Int?,end:Int?
     var selection:ClosedRange<Int>? {
@@ -14,7 +14,8 @@ private struct Shell {
         return min(a,b)...max(a,b)
     }
 }
-private var shells=[String:Shell]()
+private var sessions=[Int32:Shell](),groups=[String:TerminalTabs](),nextWindowID=0
+private func activeShell(_ id:String)->Shell? {groups[id].flatMap{sessions[$0.active]}}
 var terminalSelecting=false
 private var pressedLink:(id:String,cell:Int,target:String)?
 private let usualFont=13
@@ -25,40 +26,77 @@ private var pitch:Int {terminalFont+3}
 private let edge=5
 private var paper:Int {dark ? 0x1b1b1f:0xffffff}
 
-func isTerminal(_ id:String)->Bool {shells[id] != nil}
+func isTerminal(_ id:String)->Bool {groups[id] != nil}
 var frontTerminal:String? {stack.last(where:isTerminal) ?? stashed.last(where:isTerminal)}
 /// The calls to Terminal.c that follow are about this window.
 @discardableResult private func use(_ id:String)->Bool {
     terminal_light(dark ? 0:1)
-    return terminal_select(Int32(id.split(separator:"-").last.flatMap{Int($0)} ?? -1)) != 0
+    return terminal_select(groups[id]?.active ?? -1) != 0
 }
-private func clearSelection() {shells[page]?.anchor=nil;shells[page]?.end=nil;terminalSelecting=false}
-private func frame(_ columns:Int,_ rows:Int)->(w:Int,h:Int) {(columns*advance+2*edge,Metric.titleHeight+rows*pitch+2*edge)}
-
-/// The command is typed into the new window’s shell.
-func newTerminal(_ command:String="",at folder:String="") {
-    let number=terminal_open(24,80,folder)
-    guard number>=0 else {complain(shells.count>=16 ? "Close a Terminal window before opening another.":"Terminal service unavailable.");return}
-    let id="terminal-"+String(number),size=frame(80,24)
-    customSize[id]=Box(0,0,size.w,size.h)
-    shells[id]=Shell(command:command)
+private func clearSelection() {activeShell(page)?.anchor=nil;activeShell(page)?.end=nil;terminalSelecting=false}
+private func frame(_ columns:Int,_ rows:Int)->(w:Int,h:Int) {
+    let rim=compactFrames ? DiminutiveTitleBar.rim:0
+    let header=compactFrames ? DiminutiveTitleBar.height:Metric.titleHeight
+    return (columns*advance+2*(TerminalTabs.gutter+rim),header+rim+TerminalTabs.height+rows*pitch+2*edge)
+}
+private func showTerminal(_ slot:Int32,at point:(Int,Int)?=nil) {
+    guard let shell=sessions[slot] else {return}
+    nextWindowID+=1
+    let id="terminal-"+String(nextWindowID),size=frame(shell.columns,shell.rows)
+    groups[id]=TerminalTabs(slot)
+    var box=Box(0,0,size.w,size.h)
+    if let (x,y)=point {
+        box=DesktopLayout.constrained(Box(x-size.w/2,y-16,size.w,size.h),to:desktopWork)
+        frames[id]=box;placed.insert(id)
+    }
+    customSize[id]=box
     openPage(id)
+}
+func newTerminal(_ command:String="",at folder:String="",tab:Bool=false) {
+    let slot=terminal_open(24,80,folder)
+    guard slot>=0 else {complain(sessions.count>=Int(TERMINALS) ? "Close a Terminal tab before opening another.":"Terminal service unavailable.");return}
+    sessions[slot]=Shell(command:command)
+    if tab && isTerminal(page) {
+        groups[page]?.add(slot)
+        tabChanged()
+    } else {showTerminal(slot)}
+}
+private func tabChanged() {
+    terminalSelecting=false;pressedLink=nil;contextLink=nil;tabDrag=nil
+    clearInput();dirty()
 }
 /// What the title bar and the Window menu say: the folder or what a program calls itself, the program, and the size.
 func terminalTitle(_ id:String)->String {
-    guard let shell=shells[id],use(id) else {return "Terminal"}
+    guard let shell=activeShell(id),use(id) else {return "Terminal"}
     let title=String(cString:terminal_title()),program=String(cString:terminal_program())
     let folder=title.isEmpty || title=="~" ? user:title
     return folder+" — "+(program.isEmpty ? "bash":program)+" — \(shell.columns)×\(shell.rows)"
 }
-/// Closes the window, or asks first while a program runs in it. Returns whether it is closed.
+private func busy(_ slot:Int32)->Bool {terminal_select(slot) != 0 && terminal_busy() != 0}
+private func dropShell(_ slot:Int32) {
+    if terminal_select(slot) != 0 {terminal_close()}
+    sessions[slot]=nil
+}
+private func closeTab(_ id:String,_ slot:Int32) {
+    guard let tabs=groups[id],tabs.slots.contains(slot) else {return}
+    if tabs.slots.count==1 {closePage(id);return}
+    func remove() {
+        guard groups[id]?.take(slot)==true else {return}
+        dropShell(slot);tabChanged()
+    }
+    if busy(slot) {
+        ask("Close this tab?","Its running process will terminate. Other tabs will stay open.",over:id,["Terminate","Cancel"],destroys:true) { answer,_ in
+            if answer==0 {remove()}
+        }
+    } else {remove()}
+}
 func closeTerminal(_ id:String,_ then:@escaping ()->Void)->Bool {
-    guard use(id) else {return true}
-    if terminal_busy() != 0 {
+    guard let tabs=groups[id] else {return true}
+    let count=tabs.slots.filter(busy).count
+    if count>0 {
         openPage(id)
-        let program=String(cString:terminal_program())
-        ask("Do you want to terminate running processes in this window?",
-            "Closing this window will terminate the running process"+(program.isEmpty ? ".":": "+program+"."),over:id,["Terminate","Cancel"]) { answer,_ in
+        let detail=tabs.slots.count==1 ? "The running process will terminate.":"All \(tabs.slots.count) tabs will close. Tabs with running processes: \(count)."
+        ask("Close this Terminal window?",detail,over:id,["Terminate","Cancel"],destroys:true) { answer,_ in
             let more=quitting
             quitting=false
             guard answer==0 else {return}
@@ -71,9 +109,10 @@ func closeTerminal(_ id:String,_ then:@escaping ()->Void)->Bool {
     return true
 }
 private func dropTerminal(_ id:String) {
-    if use(id) {terminal_close()}
+    groups.removeValue(forKey:id)?.slots.forEach(dropShell)
     if contextLink?.id==id {contextLink=nil}
-    shells[id]=nil;terminalSelecting=false
+    if tabDrag?.id==id {tabDrag=nil}
+    terminalSelecting=false
 }
 private var quitting=false
 /// Closes one window after the other. A question on the way holds it up, and Cancel ends it.
@@ -86,7 +125,7 @@ func quitTerminal() {
     quitting=false
     appEnded("terminal")
 }
-func endTerminals() {for id in Array(shells.keys) {dropTerminal(id)}}
+func endTerminals() {for id in Array(groups.keys) {dropTerminal(id)}}
 
 private func destination(_ id:String,_ shell:Shell,_ cell:Int)->String? {
     guard use(id) else {return nil}
@@ -113,14 +152,15 @@ private func destination(_ id:String,_ shell:Shell,_ cell:Int)->String? {
 }
 
 func terminalLinkHovered()->Bool {
-    guard let s=shells[page],s.grid.has(pointerX,pointerY),overlay.isEmpty,!asking,
+    guard let s=activeShell(page),s.grid.has(pointerX,pointerY),overlay.isEmpty,!asking,
           !terminalSelecting,use(page) else {return false}
     return destination(page,s,(pointerY-s.grid.y)/pitch*s.columns+(pointerX-s.grid.x)/advance) != nil
 }
 
 func liftTerminal(_ x:Int,_ y:Int) {
+    if let drag=tabDrag {finishTab(drag,x,y);return}
     defer {pressedLink=nil;terminalSelecting=false}
-    guard terminalSelecting,let link=pressedLink,link.id==page,let shell=shells[page],
+    guard terminalSelecting,let link=pressedLink,link.id==page,let shell=activeShell(page),
           shell.grid.has(x,y),link.cell==(y-shell.grid.y)/pitch*shell.columns+(x-shell.grid.x)/advance,
           shell.anchor==link.cell,shell.end==link.cell,overlay.isEmpty,!asking,
           destination(page,shell,link.cell)==link.target else {return}
@@ -139,18 +179,18 @@ func offerLink(_ target:String) {
 }
 
 func terminalPoint(_ x:Int,_ y:Int) {
-    guard let shell=shells[page] else {return}
+    guard let shell=activeShell(page) else {return}
     let column=max(0,min(shell.columns-1,(x-shell.grid.x)/advance))
     let row=max(0,min(shell.rows-1,(y-shell.grid.y)/pitch))
     let cell=row*shell.columns+column
     if shell.anchor==nil {
-        shells[page]?.anchor=cell
+        activeShell(page)?.anchor=cell
         pressedLink=nil
         if shell.grid.has(x,y),shift_pressed()==0,let target=destination(page,shell,cell) {
             pressedLink=(page,cell,target)
         }
     } else if cell != shell.anchor {pressedLink=nil}
-    shells[page]?.end=cell
+    activeShell(page)?.end=cell
     dirty()
 }
 private func characters(_ cell:TerminalCell)->String {
@@ -163,7 +203,7 @@ private func characters(_ cell:TerminalCell)->String {
     return text
 }
 private func copySelection() {
-    guard let shell=shells[page],let range=shell.selection,use(page) else {return}
+    guard let shell=activeShell(page),let range=shell.selection,use(page) else {return}
     let columns=shell.columns
     var result="",line=""
     for i in range {
@@ -180,12 +220,12 @@ private func copySelection() {
 }
 private var codex:Bool {use(page) && String(cString:terminal_program())=="codex"}
 func terminalBundleDrop(_ id:String,_ app:String,_ stamp:String)->DropArea? {
-    guard let shell=shells[id],shell.phase == .running,let box=windowBox(id),
+    guard let shell=activeShell(id),shell.phase == .running,let box=windowBox(id),
           overlay.isEmpty,!asking,pending==nil,bundleStamp(app)==stamp else {return nil}
     return DropArea(box:box.inset(2),folder:"",radius:Metric.windowRadius-2,window:id,tab:nil) {
         openPage(id)
         requestBundle(app,stamp) { text in
-            guard page==id,shells[id]?.opened==shell.opened,overlay.isEmpty,!asking,pending==nil,
+            guard page==id,activeShell(id) === shell,overlay.isEmpty,!asking,pending==nil,
                   running,terminalPaste(text) else {complain("Terminal couldn’t take the app path. Try again.");return}
         }
     }
@@ -200,9 +240,9 @@ private func pasteText(preferImage:Bool) {
     if !paths.isEmpty {
         if !terminalPasteFiles(paths) {complain("Terminal couldn’t paste these files.")}
     } else if canPastePicture && (preferImage || pasteboard.isEmpty) {
-        let opened=shells[page]?.opened,program=codex
+        let opened=activeShell(page),program=codex
         loadClipboardMedia {path in
-            guard running,shells[page]?.opened==opened,program==codex,overlay.isEmpty,pending==nil else {return}
+            guard running,activeShell(page) === opened,program==codex,overlay.isEmpty,pending==nil else {return}
             if !terminalPasteFiles([path]) {complain("Terminal couldn’t paste this picture.")}
         }
     } else if pasteboard.isEmpty {
@@ -211,26 +251,26 @@ private func pasteText(preferImage:Bool) {
 }
 func terminalPaste(_ text:String)->Bool {use(page) && terminal_paste(text) != 0}
 private func selectAll() {
-    guard let shell=shells[page] else {return}
-    shells[page]?.anchor=0;shells[page]?.end=shell.columns*shell.rows-1
+    guard let shell=activeShell(page) else {return}
+    activeShell(page)?.anchor=0;activeShell(page)?.end=shell.columns*shell.rows-1
 }
 private func clearScreen() {clearSelection();use(page);terminal_clear()}
 private func fontSize(_ size:Int) {
     prefs["terminalFont"]=String(min(28,max(9,size)))
     // As on a Mac the window grows with its characters, and keeps the number of them.
     let work=desktopWork
-    for (id,shell) in shells where !isTiled(id) {
-        guard let old=frames[id] else {continue}
+    for id in groups.keys where !isTiled(id) {
+        guard let shell=activeShell(id),let old=frames[id] else {continue}
         let size=frame(shell.columns,shell.rows),next=DesktopLayout.constrained(Box(old.x,old.y,size.w,size.h),to:work)
         frames[id]=next;customSize[id]=next
     }
     dirty()
 }
-private var running:Bool {shells[page]?.phase == .running}
+private var running:Bool {activeShell(page)?.phase == .running}
 private var contextLink:(id:String,target:String)?
 func terminalContext(_ x:Int,_ y:Int) {
     contextLink=nil
-    guard let s=shells[page],s.grid.has(x,y),let target=destination(page,s,(y-s.grid.y)/pitch*s.columns+(x-s.grid.x)/advance) else {return}
+    guard let s=activeShell(page),s.grid.has(x,y),let target=destination(page,s,(y-s.grid.y)/pitch*s.columns+(x-s.grid.x)/advance) else {return}
     contextLink=(page,target)
 }
 func terminalContextMenu()->[MenuItem] {
@@ -238,13 +278,17 @@ func terminalContextMenu()->[MenuItem] {
     return [MenuItem("Open Link…"){offerLink(link.target)},MenuItem("Copy Link"){pasteboard=link.target},.divider]+terminalMenu()
 }
 func terminalMenu()->[MenuItem] {
-    [MenuItem("Copy","⌘C",enabled:shells[page]?.selection != nil,action:copySelection),MenuItem("Paste","⌘V",enabled:running && (!fileClip.paths.isEmpty || canPastePicture || !pasteboard.isEmpty)){pasteText(preferImage:false)},
+    [MenuItem("Copy","⌘C",enabled:activeShell(page)?.selection != nil,action:copySelection),MenuItem("Paste","⌘V",enabled:running && (!fileClip.paths.isEmpty || canPastePicture || !pasteboard.isEmpty)){pasteText(preferImage:false)},
      MenuItem("Select All","⌘A",action:selectAll),.divider,MenuItem("Clear to Start","⌘K",enabled:running,action:clearScreen),.divider,symbolsItem]
 }
 func shellMenu()->[MenuItem] {
-    [MenuItem("New Window","⌘N"){newTerminal()},MenuItem("New Window with Claude"){newTerminal("claude")},MenuItem("New Window with Codex"){newTerminal("codex")},.divider,
+    let several=(groups[page]?.slots.count ?? 0)>1
+    return [MenuItem("New Tab","⌘T"){newTerminal(tab:true)},MenuItem("New Window","⌘N"){newTerminal()},MenuItem("New Window with Claude"){newTerminal("claude")},MenuItem("New Window with Codex"){newTerminal("codex")},.divider,
      MenuItem("Isolated Bash"){select(App("shell","Isolated Bash","terminal"))},MenuItem("Linux Desktop"){openGnome()},.divider,
-     MenuItem("Close Window","⌘W"){closePage(page)}]
+     MenuItem("Previous Tab","⌘[",enabled:several){cycleTab(-1)},MenuItem("Next Tab","⌘]",enabled:several){cycleTab(1)},
+     MenuItem("Move Tab to New Window",enabled:several){detachTab(page)},.divider,
+     MenuItem("Close Tab","⌘W"){if let slot=groups[page]?.active {closeTab(page,slot)}},
+     MenuItem("Close Window","⇧⌘W"){closePage(page)}]
 }
 func terminalViewMenu()->[MenuItem] {
     [MenuItem("Default Font Size","⌘0"){fontSize(usualFont)},MenuItem("Bigger","⌘+"){fontSize(terminalFont+1)},MenuItem("Smaller","⌘−"){fontSize(terminalFont-1)},.divider,
@@ -264,25 +308,25 @@ func terminalReply(_ number:Int,_ status:Int) {
         message=status==1 ? "":status==2 ? "GNOME is open in a separate window.":"Check GNOME Shell, Terminal, Files and Firefox."
         return
     }
-    let id="terminal-"+String(number)
-    guard let shell=shells[id],use(id) else {return}
+    let slot=Int32(number)
+    guard let shell=sessions[slot],terminal_select(slot) != 0 else {return}
     switch status {
     case 1:
-        shells[id]?.phase = .running
+        shell.phase = .running
         if !shell.command.isEmpty {
             _=terminal_paste(shell.command)
             terminal_key(0xff0d,0,0)
         }
-    case 3:shells[id]?.phase = .finished
+    case 3:shell.phase = .finished
     default:
-        shells[id]?.phase = .finished
+        shell.phase = .finished
         terminal_say("The shell could not be started. Run “pacific-native tools” to refresh the CLI runtime.\r\n")
     }
 }
 func terminalKey(_ key:Int32,_ scalar:Int32) {
     guard running,use(page) else {return}
     if shift_pressed() != 0 && (key==0xff55 || key==0xff56) {
-        scrollTerminal((key==0xff55 ? 1 : -1)*((shells[page]?.rows ?? 24)-1))
+        scrollTerminal((key==0xff55 ? 1 : -1)*((activeShell(page)?.rows ?? 24)-1))
         return
     }
     guard terminal_key(UInt32(bitPattern:key),UInt32(bitPattern:scalar),terminal_modifiers()) != 0 else {return}
@@ -294,7 +338,7 @@ func terminalShortcut(_ key:Int32,_ scalar:Int32)->Bool {
     let command=modifiers&8 != 0
     // Bash uses ^V to quote the next character. Codex tries a display clipboard unavailable in this PTY.
     if key==118 && modifiers==4 && codex {pasteText(preferImage:true);dirty();return true}
-    if modifiers==4 && key==99,let range=shells[page]?.selection,range.count>1 {
+    if modifiers==4 && key==99,let range=activeShell(page)?.selection,range.count>1 {
         copySelection();clearSelection();dirty();return true
     }
     if command || modifiers&1 != 0 {
@@ -306,6 +350,12 @@ func terminalShortcut(_ key:Int32,_ scalar:Int32)->Bool {
         case 97:selectAll()
         case 107:clearScreen()
         case 110:newTerminal()
+        case 116:newTerminal(tab:true)
+        case 91,123:cycleTab(-1)
+        case 93,125:cycleTab(1)
+        case 119,87:
+            if shift_pressed() != 0 {closePage(page)}
+            else if let slot=groups[page]?.active {closeTab(page,slot)}
         case 113:quitTerminal()
         case 0xff50:scrollTerminal(Int(use(page) ? terminal_history():0))
         case 0xff57:scrollTerminal(-1_000_000)
@@ -324,14 +374,13 @@ func terminalShortcut(_ key:Int32,_ scalar:Int32)->Bool {
 }
 
 private func drawGrid(_ id:String,_ body:Box) {
-    guard var shell=shells[id] else {return}
+    guard let shell=activeShell(id) else {return}
     let size=terminalFont,cw=advance,ch=pitch
-    let inset=compactFrames ? 0:edge,top=compactFrames ? edge-1:edge
+    let inset=TerminalTabs.gutter,top=edge
     let cols=max(4,min(480,(body.w-2*inset)/cw)),lines=max(2,min(200,(body.h-2*top)/ch))
     if shell.columns != cols || shell.rows != lines {shell.anchor=nil;shell.end=nil}
     shell.columns=cols;shell.rows=lines
-    shell.grid=Box(body.x+inset,body.y+top,cols*cw,lines*ch)
-    shells[id]=shell
+    shell.grid=Box(body.cx-cols*cw/2,body.y+top,cols*cw,lines*ch)
     terminal_size(Int32(lines),Int32(cols))
     button(body){
         if focusField=="terminalFind" {clearInput()}
@@ -380,8 +429,94 @@ func terminalWindow(_ id:String,_ b:Box) {
     let bar=b.child(0,0,b.w,Metric.titleHeight)
     gpu.clipped(bar){gpu.paint(b,colors.bar,radius)}
     gpu.paint(b.child(0,Metric.titleHeight-1,b.w,1),colors.line)
-    let body=b.child(0,Metric.titleHeight,b.w,b.h-Metric.titleHeight)
+    let strip=b.child(0,Metric.titleHeight,b.w,TerminalTabs.height)
+    terminalTabs(id,strip)
+    guard use(id) else {return}
+    let body=Box(b.x,strip.bottom,b.w,b.bottom-strip.bottom)
     gpu.clipped(body){drawGrid(id,body)}
     let front=page==id && outsideFront==nil
     gpu.text(gpu.fitted(terminalTitle(id),max(0,b.w-160),13,face:.semibold),b.cx,bar.cy,13,front ? ink:muted,center:true,face:.semibold)
+}
+
+private struct TabDrag {
+    let id:String,slot:Int32,bar:Box,x:Int,y:Int
+    func moved(_ px:Int,_ py:Int)->Bool {max(abs(px-x),abs(py-y))>6}
+}
+private var tabDrag:TabDrag?
+var draggingTerminalTab:Bool {tabDrag != nil}
+func cancelTerminalTabDrag()->Bool {
+    guard tabDrag != nil else {return false}
+    tabDrag=nil;dirty();return true
+}
+private func cycleTab(_ step:Int) {
+    groups[page]?.cycle(step);tabChanged()
+}
+private func detachTab(_ id:String,at point:(Int,Int)?=nil) {
+    guard let slot=groups[id]?.active,groups[id]?.take(slot)==true else {return}
+    tabChanged()
+    showTerminal(slot,at:point)
+}
+private func finishTab(_ drag:TabDrag,_ x:Int,_ y:Int) {
+    tabDrag=nil;dirty()
+    guard drag.id==page,drag.moved(x,y),let tabs=groups[page],tabs.active==drag.slot,
+          overlay.isEmpty,!asking,pending==nil else {return}
+    if !drag.bar.inset(-12).has(x,y) {
+        detachTab(page,at:(x,y))
+    } else if let target=tabs.layout(drag.bar).first(where:{$0.box.has(x,y)}) {
+        groups[page]?.move(drag.slot,to:target.slot)
+    }
+}
+func drawTerminalTabDrag() {
+    guard let drag=tabDrag,drag.moved(pointerX,pointerY) else {return}
+    let detach = !drag.bar.inset(-12).has(pointerX,pointerY)
+    let box=DesktopLayout.constrained(Box(pointerX-79,pointerY+14,158,29),to:desktopWork)
+    gpu.rect(box,tint,8,0.94)
+    gpu.text(detach ? "Move to New Window":"Reorder Tab",box.cx,box.cy,12,0xffffff,true,center:true)
+}
+private func terminalTabs(_ id:String,_ bar:Box) {
+    guard let group=groups[id] else {return}
+    gpu.paint(bar,colors.pane)
+    gpu.rect(bar.child(0,bar.h-1,bar.w,1),stroke)
+    let items=group.layout(bar)
+    for (slot,r) in items {
+        let selected=slot==group.active
+        let over=button(r){
+            groups[id]?.select(slot);tabChanged()
+            if group.slots.count>1 {tabDrag=TabDrag(id:id,slot:slot,bar:bar,x:pointerX,y:pointerY)}
+        }
+        if selected {gpu.rect(r,paper)}
+        else if over {gpu.rect(r,ink,0,0.06)}
+        gpu.rect(r.child(r.w-1,4,1,r.h-8),stroke)
+        guard terminal_select(slot) != 0 else {continue}
+        let title=String(cString:terminal_title()),program=String(cString:terminal_program())
+        let name=title.isEmpty || title=="~" ? (program.isEmpty ? "Terminal":program):title
+        let index=(group.slots.firstIndex(of:slot) ?? 0)+1
+        let label="\(index)  "+name+(sessions[slot]?.phase == .finished ? " · Done":"")
+        let face:Typeface=selected ? .semibold:.regular
+        gpu.text(gpu.fittedMiddle(label,r.w-52,12,face:face),r.cx,r.cy,12,selected ? ink:muted,center:true,face:face)
+        if selected && page==id {gpu.rect(r.child(6,r.h-2,r.w-12,2),tint,1)}
+        if group.slots.count>1 {
+            let close=r.child(4,5,20,20)
+            let hover=button(close){closeTab(id,slot)}
+            if hover {gpu.rect(close,ink,5,0.11)}
+            if selected || over || hover {gpu.text("×",close.cx,close.cy-1,15,muted,center:true)}
+        }
+    }
+    if items.count<group.slots.count {
+        let menu=Box(bar.right-63,bar.y+1,30,bar.h-2)
+        gpu.text("⌄",menu.cx,menu.cy-2,16,ink,center:true)
+        button(menu){
+            let tabs=group.slots.enumerated().map { i,slot in
+                let name=terminal_select(slot) != 0 ? String(cString:terminal_title()):""
+                return MenuItem(String(i+1)+"  "+(name.isEmpty ? "Terminal":String(name.prefix(48))),checked:slot==group.active){
+                    groups[id]?.select(slot);tabChanged()
+                }
+            }
+            titlePopup(menu,tabs,trailing:true)
+        }
+    }
+    let plus=Box(bar.right-33,bar.y+1,31,bar.h-2)
+    let hover=button(plus){newTerminal(tab:true)}
+    if hover {gpu.rect(plus.inset(2),ink,6,0.08)}
+    gpu.text("+",plus.cx,plus.cy-1,19,tint,center:true)
 }

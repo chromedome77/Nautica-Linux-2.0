@@ -47,8 +47,7 @@ func windowHeader(_ id:String)->WindowHeader {
                 MenuItem("Copy Path",enabled:!editor.path.isEmpty){pasteboard=editor.path}])},
             popupTool("ellipsis","More","editorOptions")],action:("Save",{saveEditor()}))
     case "terminal":
-        return WindowHeader(title:name,tools:[search,TitleTool("pk-ellipsis","More"){titlePopup($0,terminalViewMenu()+[.divider]+terminalMenu(),trailing:true)},
-                                              TitleTool("pk-plus","New Window"){_ in newTerminal()}])
+        return WindowHeader(title:name,tools:[search,TitleTool("pk-ellipsis","More"){titlePopup($0,terminalViewMenu()+[.divider]+terminalMenu(),trailing:true)}])
     case "math":return calculatorHeader()
     case "activity":return activityHeader(search)
     case "assistant":return assistantHeader()
