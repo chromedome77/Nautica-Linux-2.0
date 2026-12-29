@@ -215,6 +215,9 @@ func localItems(_ folder:String)->[(String,String)] {
         ((item.directory ? "group:":"local:")+folder+"/"+item.name,item.directory ? "folder":"file")
     }
 }
+func applicationFolder(_ id:String)->String {
+    opensOutside(id) ? outsideFolder:isTool(id) ? utilityFolder:"Applications"
+}
 func contents(_ folder:String)->[(String,String)] {
     if OtherPlace.has(folder) {return otherItems(folder)}
     var items=localItems(folder)
@@ -224,10 +227,10 @@ func contents(_ folder:String)->[(String,String)] {
     case "Documents" where !otherShown:items+=copies.map{($0,"file")}
     case "Pictures":items+=homeItems(folder)+[("Wallpapers","pictures-folder")]
     case _ where OtherPlace.folders.contains(folder):items+=homeItems(folder)
-    case "Applications":items=[("group:"+outsideFolder,"folder"),("group:"+utilityFolder,"folder")]+apps.filter{!isTool($0.id) && !opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
-    case utilityFolder:items=apps.filter{isTool($0.id) && !opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
-        if itemInfo["local:"+crashReportFile] != nil {items.append(("local:"+crashReportFile,"file"))}
-    case outsideFolder:items=apps.filter{opensOutside($0.id)}.map{("app:"+$0.id,$0.icon)}
+    case "Applications",utilityFolder,outsideFolder:
+        items=apps.filter{applicationFolder($0.id)==folder}.map{("app:"+$0.id,$0.icon)}
+        if folder=="Applications" {items=[("group:"+outsideFolder,"folder"),("group:"+utilityFolder,"folder")]+items}
+        if folder==utilityFolder,itemInfo["local:"+crashReportFile] != nil {items.append(("local:"+crashReportFile,"file"))}
     case "Computer":items=[("home","folder")]+(otherShown ? [(OtherPlace.name,"about")]:[])
     case "Wallpapers":items=artwork.indices.map{("photo:"+String($0),"pictures")}
     default:break

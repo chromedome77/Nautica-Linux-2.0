@@ -64,6 +64,14 @@ func leaveAppPermissions() {
     if !filterBefore.isEmpty {focusField="accessFilter";query=filterBefore;cursor = -1}
     dirty()
 }
+func appPermissionsItem(_ id:String)->MenuItem? {
+    guard entries.contains(where:{$0.app.id==id}) else {return nil}
+    return MenuItem("App Permissions…"){
+        settleLayer()
+        guard let row=entries.first(where:{$0.app.id==id}) else {return}
+        frontChosen();settingsPage("appaccess");details(row)
+    }
+}
 private func details(_ row:AccessRow) {
     filterBefore=focusField=="accessFilter" ? query:""
     listPosition=scroll;clearInput();scroll=0;selection=row.app.id

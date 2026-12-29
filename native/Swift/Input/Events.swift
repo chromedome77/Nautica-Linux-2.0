@@ -230,6 +230,7 @@ func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
     if type==4 && optionTyped(a,b) {return}
     if type==5 && a==32 && [12,6].contains(terminal_modifiers()&14) {openCharacters();return}
     if type==8 && textContext(Int(a),Int(b)) {return}
+    if type==5,a==114,terminal_modifiers()&7==0,["spotlight","launcher","launcherItem"].contains(overlay) {revealSearchResult();return}
     if layered {
         if type==4 {characterKey(a,b);return}
         if type==5 {return}

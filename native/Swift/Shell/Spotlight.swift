@@ -135,10 +135,12 @@ func spotlight() {
         gpu.text(message,b.cx,b.y+125,13,muted,center:true)
         return
     }
-    let selected=min(results.count-1,max(0,cursor)),start=max(0,selected-rows+1)
+    let current=min(results.count-1,max(0,cursor)),start=max(0,current-rows+1)
+    let selected=launcherTarget.isEmpty ? current:results.firstIndex{$0.id==launcherTarget} ?? current
     for (i,item) in results.enumerated().dropFirst(start).prefix(rows) {
         let row=b.child(9,104+(i-start)*h,w-18,h)
-        let over=button(row){select(item)}
+        if apps.contains(where:{$0.id==item.id}) {launcherAreas.append((row,item.id))}
+        let over=button(row){select(item)} && launcherTarget.isEmpty
         if i==selected || over {gpu.rect(row,i==selected ? tint:hover,8)}
         gpu.icon(item.icon,row.x+23,row.cy,28)
         gpu.text(gpu.fitted(item.name,row.w-161,13),row.x+48,row.cy,13,i==selected ? 0xffffff:ink)

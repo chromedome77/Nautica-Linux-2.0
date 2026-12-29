@@ -67,6 +67,21 @@ private func columnItems(_ rect:Box,_ entries:[(String,String)],highlight:String
     }
 }
 
+private var revealKey=""
+func revealApplication(_ id:String) {
+    guard apps.contains(where:{$0.id==id}) else {return}
+    frontChosen();navigate(applicationFolder(id))
+    selectedItem="app:"+id;lastClick=0;collapseTo=""
+    revealKey=selectedItem
+}
+// Sorting, expanded folders and the window's current grid all affect the destination row.
+private func finderStart()->Int {
+    if !revealKey.isEmpty,drawing==page {
+        if revealKey==selectedItem,let index=shownKeys.firstIndex(of:revealKey) {revealFinderRow(index)}
+        revealKey=""
+    }
+    return min(scroll,maxScroll)
+}
 func revealFinderRow(_ index:Int) {
     let columns=max(1,fileColumns),row=index/columns
     let visible=(shownKeys.count+columns-1)/columns-maxScroll
@@ -82,7 +97,7 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
     let limit=max(1,(body.bottom-top)/29)
     fileColumns=1
     maxScroll=max(0,items.count-limit)
-    let offset=min(maxScroll,scroll)
+    let offset=finderStart()
     finderPitch=29;finderOffset=offset
     finderSpot={i in Box(first.x-2,first.y-4+(i-offset)*29,last-first.x+2,29)}
     if columns {
@@ -164,7 +179,7 @@ func iconView(_ layout:FinderLayout,_ items:[(String,String)]) {
     fileColumns=grid.columns
     let rows=gallery ? 1:max(1,(layout.body.h-5)/grid.pitch)
     maxScroll=max(0,(items.count+grid.columns-1)/grid.columns-rows)
-    let offset=min(scroll,maxScroll)
+    let offset=finderStart()
     let start=offset*grid.columns
     finderPitch=gallery ? 0:grid.pitch;finderOffset=offset
     finderSpot={i in grid.cell(i,scroll:offset*grid.pitch).inset(6)}

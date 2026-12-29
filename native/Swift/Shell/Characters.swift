@@ -23,6 +23,7 @@ var layered:Bool {layers.contains(overlay)}
 func settleLayer() {
     guard !layered,!beneath.isEmpty else {return}
     if overlay.isEmpty {overlayLayers=beneath}
+    launcherTarget=""
     beneath=[]
 }
 private func lay(_ name:String,_ x:Int,_ y:Int) {
@@ -130,13 +131,28 @@ private func promptMenu()->[MenuItem] {
             MenuItem("Paste","⌘V",enabled:!pasteboard.isEmpty){settleLayer();questionKey(118,0,command:true)},
             MenuItem("Select All","⌘A",enabled:!value.isEmpty){settleLayer();questionKey(97,0,command:true)},.divider,symbolsItem]
 }
-private var launcherTarget=""
+private(set) var launcherTarget=""
 private func launcherMenu()->[MenuItem] {
-    let id=launcherTarget,known=apps.contains{$0.id==id} && !isWindowsApp(id),pinned=pins.contains(id)
-    return [MenuItem("Open"){settleLayer();if let item=matches.first(where:{$0.id==id}) {select(item)}},.divider,
-            MenuItem(pinned ? "Remove from Dock":"Keep in Dock",enabled:known && id != "files" && id != "launcher"){
-                if pinned {pins.removeAll{$0==id};hear(.poof)} else {pins.append(id)}
-            }]
+    let id=launcherTarget,pinned=pins.contains(id)
+    var items=[MenuItem("Open"){settleLayer();if let item=matches.first(where:{$0.id==id}) {select(item)}}]
+    guard apps.contains(where:{$0.id==id}) else {return items}
+    items.append(MenuItem("Show in Finder","⌘R"){settleLayer();revealApplication(id)})
+    if let permissions=appPermissionsItem(id) {items.append(permissions)}
+    if !isWindowsApp(id) && id != "files" && id != "launcher" {
+        items += [.divider,MenuItem(pinned ? "Remove from Dock":"Keep in Dock"){
+            if pinned {pins.removeAll{$0==id};hear(.poof)} else {pins.append(id)}
+        }]
+    }
+    return items
+}
+func revealSearchResult() {
+    if overlay=="launcherItem" {
+        let id=launcherTarget
+        overlay="";settleLayer();revealApplication(id)
+    } else {
+        let results=matches
+        if !results.isEmpty {revealApplication(results[min(results.count-1,max(0,cursor))].id)}
+    }
 }
 /// Right click on a text field, in the launcher or in the picker.
 func textContext(_ x:Int,_ y:Int)->Bool {
@@ -155,7 +171,9 @@ func textContext(_ x:Int,_ y:Int)->Bool {
         return true
     }
     guard pending==nil,!asking else {return false}
-    if overlay=="launcher",let hit=launcherAreas.last(where:{$0.0.has(x,y)}) {launcherTarget=hit.1;lay("launcherItem",x+1,y+1);return true}
+    if overlay=="launcher" || overlay=="spotlight",let hit=launcherAreas.last(where:{$0.0.has(x,y)}) {
+        launcherTarget=hit.1;lay("launcherItem",x+1,y+1);return true
+    }
     guard let area=textAreas.last(where:{$0.box.has(x,y)}) else {return false}
     if area.window.isEmpty {
         guard overlay=="spotlight" || overlay=="launcher" else {return false}
