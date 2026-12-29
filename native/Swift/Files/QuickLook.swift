@@ -47,6 +47,7 @@ private struct QuickTable {
 }
 private var quickTable:QuickTable?
 func quickLook(_ key:String,stepping:Bool=false) {
+    if previewPhoto(key) && localPhotos[key]==nil {previewFile(photoPath(key));return}
     if NativeVolume.paper(key) && canPreview(key) {openPaper(key);return}
     if isOtherFile(key),otherText(key)==nil,otherPicture(key)==nil {fetchOther(key,open:false,from:stepping ? quickKey:nil);return}
     if htmlName(key) {editDocument(key);return}

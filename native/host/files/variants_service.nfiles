@@ -41,9 +41,10 @@ SCANNED = 20000         # entries that are looked at for it
 ITEMS = 50000           # files and folders in one copy
 CHOSEN = 5000           # names in one request to copy
 LEVELS = 12             # folders inside each other, as in Native's own Finder
-PREVIEW_TEXT = (".sh", ".tsv")
-TEXTS = (".txt", ".html", ".htm", ".swift", ".js", ".py", ".json", ".css", ".md", ".markdown",
-         ".jsx", ".ts", ".tsx", ".rs", ".go", ".java", ".c", ".h", ".cpp", ".hpp")
+PREVIEW_TEXT = (".sh", ".bash", ".zsh", ".tsv")
+TEXTS = (".txt", ".text", ".log", ".csv", ".xml", ".html", ".htm", ".swift", ".js", ".py", ".json", ".css", ".md", ".markdown",
+         ".jsx", ".ts", ".tsx", ".rs", ".go", ".java", ".c", ".h", ".cpp", ".hpp",
+         ".ini", ".cfg", ".conf", ".properties", ".cc", ".cxx", ".hh", ".hxx", ".m", ".mm", ".rb", ".sql", ".diff", ".patch", ".lua", ".pl", ".yaml", ".yml", ".toml", ".json5", ".jsonl", ".ndjson", ".xsd", ".xsl", ".xslt")
 PICTURES = (".png", ".jpg", ".jpeg")
 TEXT, PICTURE = 256*1024, 48*1024*1024
 PIECE = 1 << 20

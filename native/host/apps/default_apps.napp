@@ -3,25 +3,28 @@ from pathlib import Path
 import os
 import re
 import tempfile
+import plistlib
+from host.core.safety import bounded_file
 
 from gi.repository import Gio, GLib
 from host.files import file_handlers
-from host.apps import catalogue
+from host.apps import catalogue, shared_apps, launch_services as ls
 from host.apps.app_service import PROGRAMS
 
+HANDLERS = Path.home()/ls.USER_FILE
 CONFIG = Path.home()/".config/pacific-mimeapps.list"
 GROUPS = {
     "browser": ("x-scheme-handler/https","x-scheme-handler/http","text/html"),
     "mail": ("x-scheme-handler/mailto",),
     "folders": ("inode/directory",),
     "text": ("text/plain","text/markdown"),
-    "images": tuple("image/"+k for k in ("png","jpeg","gif","webp","bmp","tiff","svg+xml")),
+    "images": tuple("image/"+k for k in ("png","jpeg","gif","webp","bmp","tiff","svg+xml","avif")),
     "pdf": ("application/pdf",),
     "music": tuple("audio/"+k for k in ("mpeg","flac","ogg","x-wav","mp4","aac","x-opus+ogg")),
     "video": tuple("video/"+k for k in ("mp4","x-matroska","webm","quicktime","x-msvideo","mpeg","ogg")),
     "archives": tuple("application/"+k for k in ("zip","x-tar","gzip","x-compressed-tar","x-7z-compressed","vnd.rar","x-xz","x-bzip")),
 }
-ENDINGS = {"application/pdf":"pdf","text/html":"html|htm","text/plain":"txt","text/markdown":"md|markdown","image/jpeg":"jpg|jpeg","image/png":"png",
+ENDINGS = {"image/avif":"avif","image/webp":"webp","image/gif":"gif","image/tiff":"tif|tiff","image/bmp":"bmp","application/pdf":"pdf","text/html":"html|htm","text/plain":"txt","text/markdown":"md|markdown","image/jpeg":"jpg|jpeg","image/png":"png",
            "audio/mpeg":"mp3","audio/flac":"flac","audio/ogg":"ogg","audio/x-wav":"wav","audio/mp4":"m4a","audio/aac":"aac","audio/x-opus+ogg":"opus",
            "video/mp4":"mp4|m4v","video/x-matroska":"mkv","video/webm":"webm","video/quicktime":"mov","video/x-msvideo":"avi","video/ogg":"ogv"}
 
@@ -50,12 +53,70 @@ def choices(kind):
     return found
 
 
+def bundle_option(key):
+    """An app can understand more suffixes than the host file type database distinguishes."""
+    if not key or key.removesuffix(".desktop") not in ls.BUNDLES:
+        return None
+    try:
+        app = Gio.DesktopAppInfo.new(key)
+        home = Path.home()
+        if not app or app.get_boolean("Terminal") or app.get_filename()!=str(home/".local/share/applications"/key):
+            return None
+        item = shared_apps.Shared(key.removesuffix(".desktop"),app.get_name(),tuple(shared_apps.words(app.get_commandline())),str(home))
+        if ls.installed(home,item):
+            return dict(id=key,name=ls.BUNDLES[item.launcher],file=app.get_filename(),usual=True,swift=True)
+    except (TypeError,ValueError,OSError):
+        pass
+    return None
+
+
+def ordered_options(kind,path=None):
+    options=choices(kind)
+    preferred=ls.preferred(kind,path)
+    for key in set(options) | {preferred}:
+        if key and key.removesuffix(".desktop") in ls.BUNDLES:
+            if extra:=bundle_option(key):
+                options[key]=extra
+            else:
+                options.pop(key,None)
+    if preferred=="local.pacific.TextEdit.desktop" and preferred not in options and kind!="text/plain":
+        if editor:=choices("text/plain").get(preferred):
+            options[preferred]=editor
+    selected=file_handlers.chosen(kind,CONFIG)
+    if selected not in options or (path and preferred==ls.INSTALLER and preferred in options):
+        selected=preferred
+    if selected in options:
+        options={selected:options.pop(selected),**options}
+        for key,item in options.items():
+            item["usual"]=key==selected
+    return options
+
+
 def preferences():
     entry = GLib.KeyFile()
     if CONFIG.is_symlink():
         raise ValueError
     if CONFIG.exists():
         entry.load_from_file(str(CONFIG),GLib.KeyFileFlags.KEEP_COMMENTS)
+    if HANDLERS.resolve()!=HANDLERS:
+        raise ValueError
+    if HANDLERS.exists():
+        try:
+            rows = plistlib.loads(bounded_file(HANDLERS,1024*1024))["LSHandlers"]
+            if not isinstance(rows,list) or len(rows)>MAX_ASSOCIATIONS:
+                raise ValueError
+            if entry.has_group(EXTENSIONS):
+                entry.remove_group(EXTENSIONS)
+            seen=set()
+            for row in rows:
+                ext,key=row["LSHandlerContentTag"],row["LSHandlerRoleAll"]
+                if (row["LSHandlerContentTagClass"]!="public.filename-extension" or not SUFFIX.fullmatch(ext)
+                    or ext in seen or not isinstance(key,str) or not key or len(key.encode())>247 or not key.isprintable() or "/" in key):
+                    raise ValueError
+                seen.add(ext)
+                entry.set_string(EXTENSIONS,ext,key+".desktop")
+        except (KeyError,TypeError,plistlib.InvalidFileException) as error:
+            raise ValueError from error
     return entry
 
 
@@ -107,7 +168,7 @@ def custom(ext, key):
             return []
         raise ValueError
     # For an unrecognised suffix only offer registered text viewers. Check the actual file again at open.
-    options = choices("text/plain" if Gio.content_type_is_unknown(kind) else kind)
+    options = ordered_options("text/plain" if Gio.content_type_is_unknown(kind) else kind,"file."+ext)
     if key=="choose":
         return [["candidate",ext,v["id"],v["name"]] for v in list(options.values())[:128]]
     if key not in list(options)[:128]:
@@ -135,22 +196,43 @@ def save(kinds, key, *, reset_all=False):
     write(entry)
 
 
-def write(entry):
-    data = entry.to_data()[0].encode()
-    if CONFIG.is_symlink():
+def replace(path,data,mode):
+    if path.is_symlink():
         raise ValueError
-    if CONFIG.exists() and CONFIG.read_bytes()==data:
+    if path.exists() and bounded_file(path,1024*1024)==data:
         return
-    CONFIG.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=CONFIG.parent,delete=False) as out:
-        out.write(data)
-    os.chmod(out.name,0o644)
-    os.replace(out.name,CONFIG)
+    path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as out:
+        try:
+            out.write(data)
+            out.flush()
+            os.fchmod(out.fileno(),mode)
+            os.fsync(out.fileno())
+            os.replace(out.name,path)
+        finally:
+            Path(out.name).unlink(missing_ok=True)
+
+
+def write(entry):
+    # Import the old extension group once. GIO still owns the MIME associations.
+    if CONFIG.is_symlink() or HANDLERS.resolve()!=HANDLERS:
+        raise ValueError
+    if entry.has_group(EXTENSIONS) or HANDLERS.exists():
+        rows=[dict(LSHandlerContentTagClass="public.filename-extension",LSHandlerContentTag=ext,
+                   LSHandlerRoleAll=key.removesuffix(".desktop")) for _,ext,key,_ in associations(entry)]
+        replace(HANDLERS,plistlib.dumps(dict(LSHandlers=rows)),0o600)
+        if entry.has_group(EXTENSIONS):
+            entry.remove_group(EXTENSIONS)
+    replace(CONFIG,entry.to_data()[0].encode(),0o644)
 
 
 def openers(path, prefer=None):
     kind = catalogue.kind(path)
     if not kind or kind in PROGRAMS:
+        if kind and ls.inspection(path,kind) and (viewer:=bundle_option(ls.INSTALLER)):
+            if prefer and prefer!=viewer["id"]:
+                raise ValueError
+            return {"kind":kind,"apps":[viewer]}
         return {"kind":kind,"apps":[]}
     ext = Path(path).suffix[1:].lower()
     override = None
@@ -160,7 +242,7 @@ def openers(path, prefer=None):
         except (GLib.Error,ValueError,OSError):
             pass
     unknown = Gio.content_type_is_unknown(kind)
-    found = choices("text/plain" if override and unknown else kind)
+    found = ordered_options("text/plain" if override and unknown else kind,path)
     if override in found:
         selected = found.pop(override)
         for app in found.values():
@@ -168,7 +250,7 @@ def openers(path, prefer=None):
         selected.update(usual=True,chosen=True)
         found = {override:selected,**found}
     elif found:
-        next(iter(found.values()))["chosen"] = next(iter(found))==file_handlers.chosen(kind,CONFIG)
+        next(iter(found.values()))["chosen"] = next(iter(found)) in (file_handlers.chosen(kind,CONFIG),ls.preferred(kind,path))
     if prefer:
         if prefer not in found:
             raise ValueError
@@ -193,7 +275,7 @@ def defaults(group=None, prefer=None):
     entry = preferences()
     rows = []
     for name,kinds in GROUPS.items():
-        options = {kind:choices(kind) for kind in kinds}
+        options = {kind:ordered_options(kind) for kind in kinds}
         primary = options[kinds[0]]
         if name=="browser":
             primary = {key:item for key,item in primary.items() if key in options[kinds[1]]}

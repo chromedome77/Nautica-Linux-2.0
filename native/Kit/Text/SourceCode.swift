@@ -5,7 +5,7 @@ public enum SourceCode {
     public static func language(_ name:String)->String? {
         guard let dot=name.lastIndex(of:".") else {return nil}
         let ext=name[name.index(after:dot)...].lowercased()
-        return ext=="sh" ? "Shell":languages[ext]
+        return ["sh","bash","zsh"].contains(ext) ? "Shell":languages[ext]
     }
     public static func detected(_ chars:[Character])->String? {
         for line in chars.prefix(1024).split(whereSeparator:\.isNewline).prefix(12) {

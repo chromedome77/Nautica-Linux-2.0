@@ -20,7 +20,7 @@ from urllib.parse import unquote, urlsplit
 from host.core.isolation import HERE, display, stop
 from host.core.registry import REGISTRY, executable
 from host.desktop import clipboard_service
-from host.apps import own_apps
+from host.apps import own_apps, launch_services as ls
 from host.apps import shared_apps
 from host.apps import spaces
 from host.files import variants_service
@@ -517,7 +517,10 @@ class Controller:
     def handlers(self,path,prefer=None):
         answer = self.catalogue("openers",str(path),*([prefer] if prefer else []))
         # Scripts have openers too, and one of them could be what runs them.
-        return [] if answer["kind"] in PROGRAMS else [app for app in answer["apps"] if app["id"] not in RUNNERS]
+        if answer["kind"] in PROGRAMS:
+            if not ls.inspection(path,answer["kind"]):return []
+            return [app for app in answer["apps"] if app["id"]==ls.INSTALLER]
+        return [app for app in answer["apps"] if app["id"] not in RUNNERS]
 
     def link(self, target, *, interactive=False):
         """Resolve a clicked terminal link. No command strings, hidden account files or remote file hosts."""
@@ -611,6 +614,11 @@ class Controller:
                                   timeout=5,check=True,text=True).stdout
         kind = ask("info","-a","standard::content-type",str(path)).rpartition("standard::content-type: ")[2].strip()
         if not kind or kind in PROGRAMS:
+            if name and ls.inspection(path,kind):
+                choices=self.handlers(path)
+                if choices and choices[0]["id"]==ls.INSTALLER:
+                    self.target(choices[0]["file"],path)
+                    return "refresh"
             return "program" if kind else "unopened"
         if document and kind not in ("image/png","image/jpeg","image/gif","image/webp","application/pdf",
                                      "text/plain","text/markdown","text/csv","application/json","text/html"):
@@ -712,6 +720,9 @@ class Controller:
         d=self.catalogue("resolve",launcher)
         item=shared_apps.Shared(d["id"],d["name"],tuple(d["argv"]),d["folder"])
         if not item.argv or not os.path.isabs(item.argv[0]):raise PermissionError
+        if isinstance(target,Path) and target.suffix.lower() in ls.INSPECTIONS:
+            if item.launcher+".desktop"!=ls.INSTALLER or not ls.installed(self.home,item):
+                raise PermissionError
         key=item.key
         if item.launcher==shared_apps.NAMED["browser"] and item.argv in (("/usr/bin/pacific-browser",),(str(self.home/".local/bin/pacific-browser"),)):
             key="browser"  # Packaged wrapper and Dock both run the fixed executable.
@@ -860,7 +871,7 @@ class Controller:
             if packet==b"list":
                 self.look(icons=True)
                 result = self.status("refresh")
-                if (self.home/".config/pacific-mimeapps.list").is_file():
+                if (self.home/".config/pacific-mimeapps.list").is_file() or (self.home/ls.USER_FILE).is_file():
                     try:
                         result += "".join("\t".join(row)+"\n" for row in self.catalogue("associations"))
                     except (OSError,ValueError,KeyError,subprocess.SubprocessError):

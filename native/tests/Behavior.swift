@@ -2366,3 +2366,22 @@ do {
     precondition(original.saved=="Display,100,100|Clock,700,300")
     print("Widget grid reflow, filtering, scrolling, drag anchors, snap, rejection and automatic placement passed.")
 }
+
+do {
+    let service=LaunchServices.standard
+    for (name,id) in [("photo.AVIF","local.pacific.Preview"),("a.txt","local.pacific.TextEdit"),
+                      ("Info.plist","local.nautica.PlistExplorer"),("read.sh","local.pacific.QuickLookFiles"),
+                      ("Archive.pkg.tar.ZST","local.nautica.Installer"),("Archive.tar.zst","local.nautica.Roller"),
+                      ("settings.YAML","local.pacific.TextEdit"),("photo.NEF","local.pacific.Preview"),
+                      ("video.mkv","local.pacific.Player"),("song.opus","local.pacific.Player"),
+                      ("installer.pkg","local.nautica.Roller")] {precondition(service.handler(name)==id)}
+    precondition(service.handler("a.sh.exe")==nil && service.handler("Documents.tar/readme")==nil)
+    for name in ["sample.sh","sample.BASH","sample.zsh"] {
+        let path="Documents/"+name
+        precondition(storage.saveNew(Array("#!/bin/sh\n".utf8),at:path))
+        precondition(storage.load(path)=="#!/bin/sh\n" && !storage.save("changed",at:path))
+    }
+    for ext in service.extensions(for:"local.pacific.TextEdit") {precondition(NativeVolume.document("sample."+ext))}
+    precondition(service.extensions(for:"local.pacific.Player")==NativeVolume.audioTypes.union(NativeVolume.videoTypes))
+    print("Document handlers and read-only shell scripts passed.")
+}

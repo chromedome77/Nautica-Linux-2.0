@@ -167,7 +167,7 @@ func sharedItemCount(_ key:String)->Int? {
 }
 func textKind(_ key:String)->String {
     switch ending(key) {
-    case "sh":return "Shell script"
+    case "sh","bash","zsh":return "Shell script"
     case "tsv":return "TSV table"
     case "md","markdown":return "Markdown"
     default:return SourceCode.language(key).map{$0+" source"} ?? "Plain text"

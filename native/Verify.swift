@@ -41,6 +41,9 @@ check(library+"/PacificNative",X_OK)
 check(library+"/pacific-preferences",X_OK)
 guard let catalog=try? PreferenceCatalog(Data(contentsOf:URL(fileURLWithPath:library+"/icons/PreferenceDefaults.plist"))),
       !catalog.fields.isEmpty else {fail("Preference defaults")}
+guard let types=LaunchServices.read(library+"/icons/LaunchServices.plist"),
+      types.handler("photo.AVIF")=="local.pacific.Preview",types.handler("test.pkg.tar.zst")=="local.nautica.Installer",
+      types.handler("settings.plist")=="local.nautica.PlistExplorer" else {fail("Document handlers")}
 check(library+"/start.py",X_OK)
 check(library+"/Assistant/SOUL.md")
 for name in ["app-inspection","app-test","troubleshooting"] {check(library+"/Assistant/skills/"+name+"/SKILL.md")}

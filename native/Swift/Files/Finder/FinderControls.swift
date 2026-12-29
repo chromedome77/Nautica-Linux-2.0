@@ -101,7 +101,7 @@ func pathBar(_ b:Box) {
 }
 func inspect(_ key:String) {
     guard !key.isEmpty else {complain("Select an item in Finder.");return}
-    fileInfoKey=key;accessMenu=nil;overlay="info";dirty()
+    fileInfoKey=key;infoOpener=nil;choosingOpener=false;accessMenu=nil;overlay="info";dirty()
 }
 /// Where the disk has it. Apps, wallpapers and the places Finder makes up have no file of their own.
 private func diskPlace(_ key:String,_ path:String)->String? {
@@ -166,7 +166,9 @@ func fileInfo() {
     let name=itemTitle(key)
     let info=itemInfo[key]
     let work=desktopWork
-    let b=DesktopLayout.constrained(infoFrame ?? Box((width-340)/2,(height-468)/2,340,468),to:work)
+    let hasOpeners=(key.hasPrefix("local:") || isOtherFile(key)) && !key.hasPrefix("local:Trash/") && !isExtension(key)
+    let h=hasOpeners ? 494:468
+    let b=DesktopLayout.constrained(Box(infoFrame?.x ?? (width-340)/2,infoFrame?.y ?? (height-h)/2,340,h),to:work)
 
     if compactFrames {floatingPanel(b,name+" Info")} else {
         shadow(b,15);card(b,15,colors.pane.rgb,stroke);button(b){}
@@ -198,13 +200,15 @@ func fileInfo() {
     gpu.text(gpu.fitted(itemTags[key]?.names.joined(separator:", ") ?? (isOther(key) ? "No Tags":"Add Tags…"),tags.w-20,12),tags.x+10,tags.cy,12,muted)
     if !isOther(key) {button(tags){selectedItem=key;popup("tags",tags.x,tags.bottom)}}
     var y=b.y+145
-    for (i,title) in ["General","More Info","Name & Extension","Comments","Preview","Sharing & Permissions"].enumerated() {
+    let titles=["General","More Info","Name & Extension","Comments","Preview","Sharing & Permissions","Open with"]
+    for i in (hasOpeners ? [0,1,2,3,6,4,5]:[0,1,2,3,4,5]) {
+        let title=titles[i]
         let row=Box(b.x+8,y,b.w-16,27)
         let open=inspectorOpen.contains(i)
         gpu.rect(Box(row.x+4,y,row.w-8,1),stroke)
         symbol(open ? "down":"forward",row.x+12,row.cy,13)
         gpu.text(title,row.x+26,row.cy,13,ink,true)
-        button(row){inspectorOpen=open ? []:[i];accessMenu=nil}
+        button(row){inspectorOpen=open ? []:[i];accessMenu=nil;choosingOpener=false}
         y+=row.h
         if !open {continue}
         func detail(_ line:Int,_ label:String,_ text:String) {
@@ -239,6 +243,7 @@ func fileInfo() {
                 comments[key]=value.isEmpty ? nil:value;return nil
             }}
             gpu.text("Comments and tags are kept by Finder, not in the file.",b.x+26,y+94,11,muted)
+        case 6:openerPanel(key,Box(b.x+22,y+9,b.w-44,118))
         case 4:
             fileIcon(key,b.cx,y+63,96)
             if canPreview(key){button(Box(b.x,y,b.w,128)){overlay="";quickLook(key)}}
@@ -247,6 +252,7 @@ func fileInfo() {
         }
         y+=i==5 ? 150:134
     }
+    if choosingOpener {openerList(key)}
 }
 var comments=[String:String]()
 func fileIcon(_ key:String,_ x:Int,_ y:Int,_ size:Int) {
@@ -355,4 +361,40 @@ func serverPanel() {
     let go=layout.connect
     gpu.rect(go,tint,5);gpu.text("Connect",go.cx,go.cy,12,0xffffff,center:true,face:.medium)
     button(go){connectServer()}
+}
+
+private var infoOpener:String?,choosingOpener=false,openerAnchor=Box(0,0,0,0)
+private func openerPanel(_ key:String,_ b:Box) {
+    let apps=fileChoices(key),ext=ending(key)
+    let selected=apps.first{$0.id==infoOpener} ?? apps.first
+    let r=b.child(0,0,b.w,28)
+    openerAnchor=r
+    card(r,6,panel,stroke)
+    gpu.text(gpu.fitted(selected?.name ?? (applicationBusy ? "Looking for apps…":"No compatible app"),r.w-42,13),r.x+10,r.cy,13,ink)
+    symbol("fine-arrow",r.right-14,r.cy,12,ink)
+    if apps.count>1 {button(r){choosingOpener=true;dirty()}}
+    gpu.text("Use this application to open all documents",b.x,b.y+47,12,muted)
+    gpu.text("like this one.",b.x,b.y+63,12,muted)
+    let canChange=apps.count>1 && selected != nil && DefaultApp.fileExtension(ext) != nil && !applicationBusy
+    smallButton(b.child(0,80,115,28),"Change All…",enabled:canChange,primary:canChange) {
+        guard let selected else {return}
+        overlay=""
+        ask("Change all ."+ext+" documents?","They will open with "+selected.name+". You can change this again in Get Info.",["Continue","Cancel"]) { result,_ in
+            if result==0 {setDefaultViewer(key,selected.id)}
+        }
+    }
+}
+private func openerList(_ key:String) {
+    let choices=fileChoices(key),r=openerAnchor
+    let box=DesktopLayout.constrained(Box(r.x,r.y,r.w,8+24*choices.count),to:desktopWork)
+    button(full){choosingOpener=false;dirty()}
+    shadow(box,7);card(box,7,colors.pane.rgb,stroke)
+    for (i,app) in choices.enumerated() {
+        let row=box.child(4,4+i*24,box.w-8,24)
+        let over=button(row){infoOpener=app.id;chooseDocumentViewer(key,app.id);choosingOpener=false;dirty()}
+        if over {gpu.rect(row,tint,4)}
+        let color=over ? 0xffffff:ink
+        if infoOpener.map({app.id==$0}) ?? app.usual {symbol("check",row.x+10,row.cy,11,color)}
+        gpu.text(gpu.fitted(app.name+(app.usual ? " (default)":""),row.w-28,12),row.x+22,row.cy,12,color)
+    }
 }

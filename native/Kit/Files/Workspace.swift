@@ -58,11 +58,11 @@ public final class NativeVolume {
     }
     public static func document(_ name:String)->Bool {
         guard let ext=name.split(separator:".",omittingEmptySubsequences:false).last,name.contains(".") else {return false}
-        return ["txt","html","htm"].contains(ext.lowercased()) || SourceCode.languages[ext.lowercased()] != nil || Markdown.extensions.contains(ext.lowercased())
+        return ["txt","text","log","csv","xml","html","htm"].contains(ext.lowercased()) || LaunchServices.standard.handler(name)=="local.pacific.TextEdit" || SourceCode.languages[ext.lowercased()] != nil || Markdown.extensions.contains(ext.lowercased())
     }
     public static func previewOnly(_ name:String)->Bool {
         let lower=name.lowercased()
-        return lower.hasSuffix(".tsv") || lower.hasSuffix(".sh")
+        return [".tsv",".sh",".bash",".zsh"].contains{lower.hasSuffix($0)}
     }
     public static func image(_ name:String)->Bool {
         let lower=name.lowercased()

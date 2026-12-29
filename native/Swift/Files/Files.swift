@@ -9,7 +9,12 @@ var unshown=[String:Int]()
 private var foreign=[String:String]()
 func isForeign(_ key:String)->Bool {foreign[key] != nil}
 func foreignKind(_ key:String)->String? {foreign[key]}
-func openForeign(_ key:String) {applicationRequest("file",String(key.dropFirst(6)))}
+var documentOpeners=[String:String]()
+func openForeign(_ key:String) {
+    let path=String(key.dropFirst(6))
+    if let choice=documentOpeners[key],choice != "builtin" {applicationRequest("with",choice+"\t"+path)}
+    else {applicationRequest("file",path)}
+}
 // MARK: Which app opens a file
 
 /// Endings of files that Native could show, but that the person always wants in another app.
@@ -24,40 +29,76 @@ func ending(_ key:String)->String {
 func isPictureFile(_ path:String)->Bool {NativeVolume.image(path) || ["webp","avif"].contains(ending(path))}
 private func isFile(_ key:String)->Bool {(key.hasPrefix("local:") || isOtherFile(key)) && !isExtension(key)}
 func playsHere(_ key:String)->Bool {isFile(key) && foreignKind(key) != "Alias" && playerAccepts(String(key.dropFirst(6)))}
-func goesOutside(_ key:String)->Bool {isFile(key) && ((!canPreview(key) && !playsHere(key)) || hasAssociation(ending(key)) || outsideEndings.contains(ending(key)))}
+func previewPhoto(_ key:String)->Bool {
+    key.hasPrefix("local:") && !key.hasPrefix("local:Trash/") && foreignKind(key) != "Alias" &&
+    LaunchServices.standard.handler(key)=="local.pacific.Preview" && itemInfo[key] != nil
+}
+func opensHere(_ key:String)->Bool {canPreview(key) || playsHere(key)}
+func goesOutside(_ key:String)->Bool {
+    guard isFile(key) else {return false}
+    if NativeVolume.previewOnly(key) && canPreview(key) {return false}
+    if let id=documentOpeners[key] {return id != "builtin" || !opensHere(key)}
+    return !opensHere(key) || hasAssociation(ending(key)) || outsideEndings.contains(ending(key))
+}
+private func nativeViewer(_ key:String)->String {
+    if playsHere(key) {return "Player"}
+    if NativeVolume.paper(key) {return "Document Viewer"}
+    if previewPhoto(key) {return "Preview"}
+    return NativeVolume.image(key) || NativeVolume.previewOnly(key) || on("quickText") ? "Quick Look":"TextEdit"
+}
 private func openHere(_ key:String) {
     if playsHere(key) {playInPlayer(String(key.dropFirst(6)));return}
     if NativeVolume.paper(key) {openPaper(key);return}
+    if previewPhoto(key) {previewFile(photoPath(key));return}
     if NativeVolume.previewOnly(key) {quickLook(key)}
     else if isOtherFile(key) {fetchOther(key,open:!on("quickText"))}
     else if NativeVolume.image(key) || on("quickText") {quickLook(key)}
     else {editDocument(key)}
 }
-/// “Open With” and “Always Open With”. Native's own view comes first where there is one.
+
+struct FileOpener {
+    let id:String,name:String,usual:Bool
+}
+func fileChoices(_ key:String)->[FileOpener] {
+    guard isFile(key),!key.hasPrefix("local:Trash/") else {return []}
+    let outside=goesOutside(key)
+    var rows=opensHere(key) ? [FileOpener(id:"",name:nativeViewer(key),usual:!outside)]:[]
+    for app in fileOpeners(key) ?? [] {
+        let name=rows.contains(where:{$0.name==app.name}) ? app.name+" (Hybrid)":app.name
+        rows.append(FileOpener(id:app.id,name:name,usual:outside && (documentOpeners[key].map{$0==app.id} ?? app.usual)))
+    }
+    if let n=rows.firstIndex(where:{$0.usual}),n>0 {rows.insert(rows.remove(at:n),at:0)}
+    return rows
+}
+func chooseDocumentViewer(_ key:String,_ id:String) {
+    documentOpeners[key]=id.isEmpty ? "builtin":id
+    nativePrefs.changed()
+}
+func setDefaultViewer(_ key:String,_ id:String) {
+    guard let ext=DefaultApp.fileExtension(ending(key)),!applicationBusy else {return}
+    documentOpeners[key]=nil
+    nativePrefs.changed()
+    if !id.isEmpty {applicationRequest("default","."+ext+"\t"+id);return}
+    if hasAssociation(ext) {applicationRequest("default","."+ext+"\treset")}
+    outsideEndings.remove(ext)
+    nativePrefs.changed()
+}
 func openWithItems(_ key:String)->[MenuItem] {
     guard isFile(key),!key.hasPrefix("local:Trash/") else {return []}
-    let found=fileOpeners(key),path=String(key.dropFirst(6)),here=canPreview(key) || playsHere(key),out=goesOutside(key)
-    func rows(_ always:Bool)->[MenuItem] {
+    let apps=fileChoices(key)
+    return [("Open With",false),("Always Open With",true)].map { title,always in
         var rows=[MenuItem]()
-        if here {
-            rows=[MenuItem(playsHere(key) ? "Player (Native)":NativeVolume.paper(key) ? "Document Viewer":NativeVolume.image(key) || NativeVolume.previewOnly(key) || on("quickText") ? "Quick Look":"Editor (Native)",checked:!out){
-                if always {
-                    let ext=ending(key)
-                    if hasAssociation(ext) {applicationRequest("default","."+ext+"\treset")}
-                    outsideEndings.remove(ext)
-                    nativePrefs.changed()
-                }
-                openHere(key)
-            }]
-            if found?.isEmpty==false {rows.append(.divider)}
+        for app in apps {
+            if rows.count==1 && apps[0].usual {rows.append(.divider)}
+            rows.append(MenuItem(app.name+(app.usual ? " (default)":"")) {
+                if always {chooseDocumentViewer(key,app.id)}
+                if app.id.isEmpty {
+                    openHere(key)
+                } else {applicationRequest("with",app.id+"\t"+String(key.dropFirst(6)))}
+            })
         }
-        return rows+(found ?? []).map{app in
-            MenuItem(app.name,checked:out && app.usual){
-                applicationRequest(always ? "always":"with",app.id+"\t"+path)
-            }
-        }
+        return MenuItem(title,enabled:!rows.isEmpty,children:rows)
     }
-    return [("Open With",false),("Always Open With",true)].map{let r=rows($0.1);return MenuItem($0.0,enabled:!r.isEmpty,children:r)}
 }
 var emptyFolder:String {
     if OtherPlace.has(folder) {return otherNote(folder)}
@@ -100,6 +141,7 @@ func itemTitle(_ key:String)->String {
     return key
 }
 func canPreview(_ key:String)->Bool {
+    if previewPhoto(key) {return true}
     if isFile(key) && NativeVolume.paper(key) {return foreignKind(key) != "Alias" && (itemInfo[key]?.bytes ?? 0)<=48<<20}
     if isOtherFile(key) {
         // As much as the host brings here: TEXT and PICTURE in variants_service.py.
@@ -229,7 +271,7 @@ func enterFolder(_ key:String) {
     if !isOther(key) {lastOpened[key]=time(nil)}
     if isExtension(key) {openExtension(String(key.dropFirst(6)));return}
     if goesOutside(key) {openForeign(key);return}
-    if isOtherFile(key) || playsHere(key) {openHere(key);return}
+    if isFile(key) {openHere(key);return}
     if localPhotos[key] != nil || imageID(key) != nil || (canPreview(key) && (on("quickText") || NativeVolume.paper(key) || NativeVolume.previewOnly(key))) {quickLook(key);return}
     if key.hasPrefix("app:") {
         if let view=apps.first(where:{$0.id==String(key.dropFirst(4))}) { select(view) }
