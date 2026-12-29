@@ -43,7 +43,7 @@ pub fn preview(name:&str,version:&str)->Result<Value>{
     if versions.get(name)!=Some(&version){return Err("Package changed. Run Check Now.")}
     let info=query(PAC,&["-Qi"])?;
     let usage=dependencies::usage(&info)?;
-    // Always request print-only output. There is no mutating removal command.
+    // Only the impact preview may use cascade, always with --print.
     let plan=query(PAC,&["--print","--remove","--cascade","--print-format","%n","--",name])?;
     let affected:BTreeSet<_>=plan.lines().collect();
     if !affected.contains(name) || !affected.iter().all(|p|versions.contains_key(p) && usage.contains_key(p)){return Err("Incomplete impact preview")}

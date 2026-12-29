@@ -12,6 +12,9 @@ struct Package:Decodable {
     let name,scope,version,before,base,desc,packager,repo,source,digest,change,archive,files,signature:String
     let level,bytes:Int,build,buildChecked:Bool,missing:[String]
     let cleanupBytes:Int?
+    let directory,arch:String?
+    let elf:BinaryEvidence?
+    let compat:[String]?
     let verifiedAt:Double?
     let role,signer,localSigner,fingerprint,builder,recipe,tagDigest:String?
     let runtimeChecked:Bool?
@@ -34,6 +37,7 @@ struct Package:Decodable {
 struct Feeds:Decodable {let arch:Bool,kev:String,news:[String]}
 struct Report:Decodable {
     let at:Double,rows:[Package],source:String,lock,plan,tools,files,full:Bool,feeds:Feeds
+    let processes:ProcessEvidence?
     let reproTool,cleanupChecked:Bool?
     var gaps:[String] {
         var g=[String]()
@@ -52,11 +56,17 @@ func stamp(_ seconds:Double)->String {
 }
 let contents=URL(fileURLWithPath:CommandLine.arguments[0]).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
 struct Failure:LocalizedError {let errorDescription:String?}
-func helper<T:Decodable>(_ args:[String])throws->T {
+func helper<T:Decodable>(_ args:[String],input:Data?=nil)throws->T {
     let p=Process(),pipe=Pipe(),err=Pipe()
     p.executableURL=contents.appendingPathComponent("Helpers/package-review")
     p.arguments=args;p.standardOutput=pipe;p.standardError=err
+    let stdin=Pipe()
+    if input != nil{p.standardInput=stdin}
     try p.run()
+    if let input{
+        try stdin.fileHandleForWriting.write(contentsOf:input)
+        try stdin.fileHandleForWriting.close()
+    }
     let output=pipe.fileHandleForReading.readDataToEndOfFile()
     p.waitUntilExit()
     guard p.terminationStatus==0 else{
@@ -66,12 +76,13 @@ func helper<T:Decodable>(_ args:[String])throws->T {
     return try JSONDecoder().decode(T.self,from:output)
 }
 struct ReviewModel:WindowCommands {
-    enum Action:Hashable {case check,find,coverage,details}
+    enum Action:Hashable {case check,find,coverage,details,back}
     let board:Board
-    var commands:[AppCommand<Action>] { [AppCommand(.check,"Check Now",shortcut:"r"),AppCommand(.find,"Find Package",shortcut:"f"),AppCommand(.details,"Inspect Section",shortcut:"i"),AppCommand(.coverage,"Check Coverage",shortcut:"k")] }
+    var commands:[AppCommand<Action>] { [AppCommand(.back,"Back",shortcut:"["),AppCommand(.check,"Check Now",shortcut:"r"),AppCommand(.find,"Find Package",shortcut:"f"),AppCommand(.details,"Inspect Section",shortcut:"i"),AppCommand(.coverage,"Check Coverage",shortcut:"k")] }
     @MainActor static func dispatch(_ action:Action,in window:WindowSession<ReviewModel>){
         let b=window.model.board;guard b.sheet==nil else{return}
         switch action{
+        case .back:b.goBack()
         case .check:b.load(true)
         case .find:b.window?.makeFirstResponder(b.search)
         case .coverage:b.coverage()
@@ -80,7 +91,7 @@ struct ReviewModel:WindowCommands {
     }
 }
 @main struct Monitor:PacificWindowApplication {
-    static let identity=AppIdentity("Package Monitor",identifier:"local.nautica.PackageMonitor",developer:"User 0101 + Codex",version:"1.1.0",build:2)
+    static let identity=AppIdentity("Package Monitor",identifier:"local.nautica.PackageMonitor",developer:"User 0101 + Codex",version:"1.3.0",build:4)
     static let credits="User 0101 + Codex\nArch Linux, CISA KEV, pacman, GnuPG and SQLite"
     static let allowsNewWindows=false,quitsOnLastClose=true
     static let minimumSize=CGSize(width:770,height:500)
@@ -97,17 +108,21 @@ struct ReviewModel:WindowCommands {
 @MainActor final class Board:NSView,NSTextFieldDelegate,NSWindowDelegate{
     var inspectors=[String:NSWindow](),detail:Details?
     weak var parentBoard:Board?
-    var copied=false
+    var copied=false,turns=[[String:String]]()
+    let question=NSTextField(frame:.zero)
     override var isFlipped:Bool{true}
     override var acceptsFirstResponder:Bool{true}
     struct Hit {let id:String,rect:CGRect,invoke:()->Void}
     let search=NSSearchField(frame:.zero)
     var hits=[Hit](),focus="",hover="",pressed="",busy=false,closed=false,problem=""
-    var report:Report?,groups=[[Package]](repeating:[],count:7),shown=[Package]()
+    var live:ProcessEvidence?
+    var report:Report?,groups=[[Package]](repeating:[],count:8),shown=[Package]()
     var group=0,section=0,selected=0,offset=0,scroll:CGFloat=0,maxScroll:CGFloat=0
     var column:CGFloat {max(288,min(392,floor(bounds.width*0.371)))}
     var capacity:Int {max(1,Int((bounds.height-267)/53))}
     var active:Package? {shown.indices.contains(selected) ? shown[selected]:nil}
+    struct Visit{let group,section,offset:Int,key,query:String,scroll:CGFloat}
+    var trail=[Visit]()
     var scanStart=Date(),installing=false
     var schedule:Bool {
         FileManager.default.fileExists(atPath:NSHomeDirectory()+"/.config/systemd/user/timers.target.wants/nautica-package-monitor.timer")
@@ -117,7 +132,14 @@ struct ReviewModel:WindowCommands {
         addSubview(search);layout();window?.makeFirstResponder(self)
         load(false)
     }
-    override func layout(){let w=bounds.width;let width=min(260,w-600);search.frame=CGRect(x:w-width-22,y:88,width:width,height:32)}
+    override func layout(){
+        let w=bounds.width
+        if detail?.section==Details.advisor{
+            question.frame=CGRect(x:18,y:bounds.height-49,width:w-203,height:35)
+        }else if detail==nil{
+            let width=min(260,w-600);search.frame=CGRect(x:w-width-22,y:88,width:width,height:32)
+        }
+    }
     func close(){
         closed=true;hits=[]
         for win in Array(inspectors.values){win.close()}
@@ -138,12 +160,17 @@ struct ReviewModel:WindowCommands {
                     let key=active?.key
                     report=r
                     let list=r.rows.sorted{$0.priority != $1.priority ? $0.priority>$1.priority:$0.name<$1.name}
-                    groups=[list.filter{$0.pending},list.filter{$0.scope=="Installed"},list.filter{$0.level>0},list.filter{!$0.alerts.isEmpty},list.filter{!$0.history.isEmpty},list.filter{$0.config},list.filter{$0.cleanupBytes != nil && $0.level==0}.sorted{($0.cleanupBytes ?? 0)>($1.cleanupBytes ?? 0)}]
+                    groups=[list.filter{$0.pending},list.filter{$0.scope=="Installed"},list.filter{$0.level>0},list.filter{!$0.alerts.isEmpty},list.filter{!$0.history.isEmpty},list.filter{$0.repository}+list.filter{$0.config && !$0.repository},list.filter{$0.cleanupBytes != nil && $0.level==0}.sorted{($0.cleanupBytes ?? 0)>($1.cleanupBytes ?? 0)}]
+                    live=r.processes
+                    groups.append(list.filter{$0.compatibility}.sorted{a,b in
+                        a.compatRank==b.compatRank ? a.name<b.name:a.compatRank<b.compatRank
+                    })
                     if key==nil && groups[0].isEmpty {group=1}
                     filter(keeping:key)
                     for win in inspectors.values{
                         guard let v=win.contentView as? Board,let d=v.detail else{continue}
                         if let p=r.rows.first(where:{$0.key==d.item.key && $0.version==d.item.version}){
+                            if d.section==Details.advisor{v.turns=[];v.busy=false;v.question.isEnabled=true;v.question.placeholderString="New report · ask a question…"}
                             v.detail=Details(p,d.section,r);v.checkImpact()
                         }else{v.detail?.stale=true}
                         v.copied=false;v.needsDisplay=true
@@ -171,12 +198,26 @@ struct ReviewModel:WindowCommands {
         if selected>=offset+capacity{offset=selected-capacity+1}
         scroll=0;needsDisplay=true
     }
-    func switchGroup(_ i:Int){group=i;section=0;search.stringValue="";filter()}
+    func switchGroup(_ i:Int){trail=[];group=i;section=0;search.stringValue="";filter()}
+    func goBack(){
+        guard sheet==nil else{return}
+        while let last=trail.popLast(){
+            guard groups[last.group].contains(where:{$0.key==last.key}) else{continue}
+            group=last.group;section=last.section;search.stringValue=last.query
+            filter(keeping:last.key)
+            if active?.key != last.key{search.stringValue="";filter(keeping:last.key)}
+            offset=max(0,min(selected,max(last.offset,selected-capacity+1)))
+            scroll=last.scroll;focus="";hover="";hits=[]
+            window?.makeFirstResponder(self)
+            return
+        }
+        needsDisplay=true
+    }
     func controlTextDidChange(_ note:Notification){filter()}
-    struct Sheet {let title,body,button:String;let proceed:(()->Void)?}
+    struct Sheet {let title,body,button:String;let destructive:Bool,proceed:(()->Void)?}
     var sheet:Sheet?
-    func present(_ title:String,_ body:String,_ button:String="Done",_ proceed:(()->Void)?=nil){
-        sheet=Sheet(title:title,body:body,button:button,proceed:proceed)
+    func present(_ title:String,_ body:String,_ button:String="Done",destructive:Bool=false,_ proceed:(()->Void)?=nil){
+        sheet=Sheet(title:title,body:body,button:button,destructive:destructive,proceed:proceed)
         search.isHidden=true;window?.makeFirstResponder(self);focus=proceed==nil ? button:"Cancel"
         hover="";pressed="";hits=[];needsDisplay=true
     }
@@ -234,6 +275,7 @@ struct ReviewModel:WindowCommands {
             let back=e.modifierFlags.contains(.shift),i=hits.firstIndex{$0.id==focus} ?? (back ? 0:-1)
             focus=hits[(i+(back ? -1:1)+hits.count)%hits.count].id
         case 0xff0d,0xff8d,32:hits.first{$0.id==focus}?.invoke()
+        case 0xff08:goBack()
         case 0xff1b:focus="";pressed="";search.stringValue="";filter()
         default:super.keyDown(with:e);return
         }

@@ -10,6 +10,7 @@ fn ready(r:&Value,at:u64)->Result<()> {
     if rows.iter().any(|p|p["level"].as_i64().unwrap_or(2)>=2){return Err("Resolve priority alerts before continuing.")}
     let mut count=0;
     for p in rows.iter().filter(|p|p["scope"]=="Pending"){
+        if !p["elf"]["small"].is_u64(){return Err("Verify archive architectures before continuing.")}
         if p["runtimeChecked"]!=true || !p["runtimeMissing"].as_array().is_some_and(Vec::is_empty){
             return Err("Resolve pending runtime requirements and verify again.")
         }
@@ -51,7 +52,7 @@ mod tests{
     #[test]fn require_current_verified_report(){
         let at=now();
         let mut r=json!({"at":at,"plan":true,"files":true,"full":true,"lock":false,"source":"Arch mirror","feeds":{"arch":true,"news":["notice"],"kev":"catalog"},
-            "rows":[{"scope":"Pending","repo":"extra","digest":"a".repeat(64),"archive":"SHA-256, trusted signature and identity match","verifiedAt":at,"runtimeChecked":true,"runtimeMissing":[],"level":1}]});
+            "rows":[{"scope":"Pending","elf":{"small":0},"repo":"extra","digest":"a".repeat(64),"archive":"SHA-256, trusted signature and identity match","verifiedAt":at,"runtimeChecked":true,"runtimeMissing":[],"level":1}]});
         assert!(ready(&r,at).is_ok());assert!(ready(&r,at-1).is_err());
         r["rows"][0]["runtimeMissing"]=json!(["lib>=2"]);assert!(ready(&r,at).is_err());r["rows"][0]["runtimeMissing"]=json!([]);
         r["lock"]=json!(true);assert!(ready(&r,at).is_err());r["lock"]=json!(false);

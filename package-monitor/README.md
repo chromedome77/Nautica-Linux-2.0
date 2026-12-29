@@ -21,16 +21,40 @@ pacific open "$out/Package Monitor.app"
 
 - **Check Now** refreshes stable Arch indexes in private storage, reads the upgrade plan including new dependencies and examines installed files. While it works you can keep browsing the last report. A local preview is available before the first scan.
 - **Installed** covers the pacman database, including local builds. **Review** collects changes worth investigating. **CVEs** lists related entries, including possible product matches and updates that reach a listed fix. Select **Security** for links. Package base matches can cover several split packages. A product name alone cannot establish exposure.
-- **Config** checks standard pacman, makepkg, mirror and hook files, three package tools and the effective repository rules. It checks permissions, policy and fingerprints without executing configuration scripts. Direct includes under the standard package directory are followed. Other includes need manual review.
+- **Config** checks standard pacman, makepkg, mirror and hook files, three package tools and the effective repository rules. It checks permissions, policy and fingerprints without executing configuration scripts. Direct includes under the standard package directory are followed. Other includes need manual review. Full scans compare configured stable repository hosts with the [active Arch HTTPS mirror list](https://archlinux.org/mirrors/status/). A listed host is one piece of evidence. Check signatures and any changes too.
 - **Changes** shows revisions from local SQLite history. Look for a changed repository, preferred mirror, packager, source package, version rollback or a different hash at the same version. Pacman may use another mirror. An installed package does not retain proof of the exact server that supplied it.
-- **Affected apps** runs a print-only pacman preview for the installed version. It lists packages that would go if removal included dependents, highlights selected system and login components, and shows direct applications and indirect paths through other packages. Optional features are listed separately. It reads visible desktop launchers in package file lists. A package may own several launchers. Manually installed apps or plugins can be missed. **Why needed?** explains new packages. Follow a dependent to its own entry. Required, optional, explicitly installed and newly requested packages have distinct explanations. Direct dependencies come from pacman, including virtual providers.
+- **Affected apps** runs a print-only pacman preview for the installed version. It lists packages that would go if removal included dependents, highlights selected system and login components, and shows direct applications and indirect paths through other packages. Optional features are listed separately. It reads visible desktop launchers in package file lists. A package may own several launchers. Manually installed apps or plugins can be missed. **Why needed?** explains new packages. Select a blue package name under **Required by** or **Requested by** to open its overview. **+ more** opens the full list with descriptions. **Back** restores the previous search, section and position. Required, optional, explicitly installed and newly requested packages have distinct explanations. Direct dependencies come from pacman, including virtual providers.
 - **Source & build** checks installed requirements with pacman and matches missing runtime constraints to the planned packages and their versioned provides. Unresolved runtime needs get priority. A missing compiler or test dependency is relevant to building locally. The **Rebuild plan** window lists those separately and links to the versioned recipe and clean reproduction instructions. The dependency check alone cannot guarantee a successful build.
-- **Cleanup** recommends a manual review only for dependency installs with no required or optional users. A complete file scan, fresh plan, advisory coverage, a pacman orphan check and a single-package removal preview are required. Packages with warnings, pending uses, selected critical names or sensitive system paths are excluded. Check scripts, plugins and local software first. This view cannot remove packages.
+- **Cleanup** recommends a manual review only for dependency installs with no required or optional users. A complete file scan, fresh plan, advisory coverage, a pacman orphan check and a single-package removal preview are required. Packages with warnings, pending uses, selected critical names or sensitive system paths are excluded. Check scripts, plugins and local software first. **Uninstall** rechecks the installed version and orphan status, then asks for Pacific Admin approval and a final decision in pacman. It requests just the selected package. Decline any unexpected transaction.
 - **Inspect Section** opens a separate window tied to the current entry and tab. Compare an installed version with a pending one, inspect configuration policy, follow advisory links or copy a report. Multiple windows can stay open during a review.
 
 ![Build view showing missing dependencies and the source project](Images/build.png)
 
 *The rebuild checklist separates source requirements from the compiled package.*
+
+## Review 32-bit support on x86-64
+
+Open **32-bit** to see pending updates, installed apps with lib32 requirements and packages containing 32-bit programs or shared libraries. An x86_64 package can include both formats. **Source & build** shows file counts and examples. **Affected apps** traces reverse dependencies. A compiler can carry helper libraries for another target.
+
+**Processes** reads the executable header of each accessible process on demand. It separates kernel threads from unknown entries and reports the time of the snapshot. Only aggregate counts are saved. Running executable names are shown locally for detected 32-bit processes. It never stops a program. Restricted processes, emulators, nested downloads and embedded runtimes can escape detection.
+
+Full scans check executable files and likely libraries owned by pacman under /usr and /opt. Verified archives are checked for x86 ELF programs and libraries before approval. New 32-bit support triggers a priority alert that blocks approval through Package Monitor. Updates to existing compatibility packages stay in the full plan with a reminder. Review apps that need them before retiring any libraries or disabling multilib. This policy applies to the monitor’s review. It does not change pacman or prevent other programs from starting.
+
+## Ask about a package
+
+Choose **Ask AI** on a package or repository. Try asking which applications could be affected or what a warning means. The selected report, a limited set of related packages, a removal preview when available and up to two previous exchanges go to the local Ollama service on loopback. The advisor can make mistakes. Compare the answer with the evidence above it. It has no actions, tools or web access. Closing the window clears its conversation from the app.
+
+![Package Advisor showing the selected package, evidence and suggested questions](Images/advisor.png)
+
+*Ask about an update while keeping its source and runtime status in view.*
+
+The optional advisor looks for local model manifests and weights under `/var/lib/ollama` for `gpt-oss:20b`, `mimo-v2.6:9b` or `gemma4:12b`. It does not download a model. Reviews and checks work independently.
+
+## Manage repositories
+
+Follow the **Repository** link or choose a repository under **Config**. Review its signature policy, mirror coverage, installed matches and pending updates. Keep [Arch’s official repositories](https://wiki.archlinux.org/title/Official_repositories) enabled for a full system upgrade. Disabling a repository can leave installed packages without fixes.
+
+**Disable repository** asks for approval, backs up `/etc/pacman.conf` beside the original, comments out the selected section with recognizable markers and checks the resulting repository list before replacing the file. **Enable repository** restores lines marked by this app. The helper handles only a single section defined in the main file and refuses a changed fingerprint or disabling the last repository. The monitor blocks upgrade approval while core or extra is disabled. Changes require Pacific Admin.
 
 ## Approving an upgrade
 
@@ -54,8 +78,8 @@ Reports and previous revisions stay under `~/.local/state/nautica-package-monito
 
 ## Offline build and tests
 
-Use Pacific Swift and AppKit, the sibling sdk/PacificApp package, Rust with Cargo, C++20, SQLite, libxml2 with XML_PARSE_NO_XXE, libalpm, rsvg-convert, Python and bash. Runtime tools include bsdtar, pacman, pacman-conf, curl, GnuPG, sha256sum and notify-send. Interactive upgrades use foot and Pacific Admin. `./check test` runs the helper tests. The build uses the locked Cargo cache or a vendor directory created from Core/Cargo.lock. Populate a new cache once with `cargo fetch --locked --manifest-path Core/Cargo.toml`. The separately retained offline source archive includes the dependency sources and a rebuild script.
+Use Pacific Swift and AppKit, the sibling sdk/PacificApp package, Rust with Cargo, C++20, SQLite, libxml2 with XML_PARSE_NO_XXE, libalpm, libarchive, rsvg-convert, Python and bash. Runtime tools include bsdtar, pacman, pacman-conf, curl, GnuPG, sha256sum and notify-send. Interactive upgrades use foot and Pacific Admin. `./check test` runs the helper tests. The build uses the locked Cargo cache or a vendor directory created from Core/Cargo.lock. Populate a new cache once with `cargo fetch --locked --manifest-path Core/Cargo.toml`. The separately retained offline source archive includes the dependency sources and a rebuild script.
 
-After a scan, `python3 -IB Tests/proof.py` checks the SQLite report. Add `--verified` to require all pending archives and live feeds. Use `Tests/repack.sh ./repack` to build a tiny local fixture and test tamper rejection using an isolated, disposable GnuPG key. These tests cannot approve updates.
+After a scan, `python3 -IB Tests/proof.py` checks the SQLite report. Add `--verified` to require all pending archives and live feeds. Use `Tests/repack.sh ./repack` to build a tiny local fixture and test tamper rejection using an isolated, disposable GnuPG key. Run `Tests/removal.sh` with fakeroot installed to test declining and confirming a removal against a disposable pacman root. The helper tests exercise the configuration backup and restore in a separate directory.
 
-Version 1.1.0 (build 2) by User 0101 + Codex. The icon adapts Nautica’s dark pastel letter artwork. Credits to Arch Linux, the pacman and GnuPG teams, CISA, SQLite, libxml2, PacificApp and the authors of the Rust dependencies listed in Core/Cargo.lock. Their respective licenses apply.
+Version 1.3.0 (build 4) by User 0101 + Codex. The icon adapts Nautica’s dark pastel letter artwork. Credits to Arch Linux, the pacman and GnuPG teams, CISA, SQLite, libxml2, PacificApp and the authors of the Rust dependencies listed in Core/Cargo.lock. Their respective licenses apply.

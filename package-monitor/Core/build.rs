@@ -9,5 +9,5 @@ fn main() {
         "-I/usr/include/libxml2", "-c", &format!("{name}.cpp"), "-o", &obj]).status().unwrap().success());
     println!("cargo:rustc-link-arg={obj}");
     }
-    for lib in ["alpm", "xml2", "stdc++", "sqlite3"] { println!("cargo:rustc-link-lib={lib}"); }
+    for lib in ["alpm", "archive", "xml2", "stdc++", "sqlite3"] { println!("cargo:rustc-link-lib={lib}"); }
 }

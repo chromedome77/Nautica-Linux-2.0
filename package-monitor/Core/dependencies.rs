@@ -97,11 +97,6 @@ pub fn assess(rows:&mut [Value],plan:Option<&HashMap<String,Meta>>){
     }
 }
 
-fn protected(name:&str,files:&str)->bool{
-    matches!(name,"base"|"base-devel"|"grub"|"systemd"|"pacman"|"linux"|"linux-lts"|"networkmanager"|"bash"|"sudo"|"openssh"|"polkit"|"glibc"|"mkinitcpio"|"dracut"|"archlinux-keyring") ||
-    name.starts_with("pacific-") || name.starts_with("nautica-") ||
-    files.lines().any(|path|["boot/","efi/","usr/lib/modules/","usr/lib/firmware/","usr/lib/systemd/","usr/share/libalpm/hooks/","etc/","usr/lib/initcpio/","usr/lib/NetworkManager/"].iter().any(|root|path.starts_with(root)))
-}
 pub fn cleanup(rows:&mut [Value],plan:&HashMap<String,Meta>){
     let Ok(list)=query(PAC,&["-Qdtq"]) else{return};
     let orphans:HashSet<_>=list.lines().collect();

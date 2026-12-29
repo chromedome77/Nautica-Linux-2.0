@@ -1,6 +1,9 @@
 use serde_json::{Value,json};
 use std::{collections::{HashMap,HashSet},env,ffi::CString,fs,io::{BufRead,BufReader,Write},os::unix::fs::{DirBuilderExt,PermissionsExt},path::{Path,PathBuf},process::{Command,Stdio},thread,time::{SystemTime,UNIX_EPOCH}};
 use base64::prelude::*;
+mod common;
+mod width;
+use common::*;
 mod store;
 mod config;
 mod approval;
@@ -8,10 +11,8 @@ mod research;
 mod dependencies;
 mod inspect;
 mod impact;
+mod advisor;
 mod local;
-type Result<T>=std::result::Result<T,&'static str>;
-const PAC:&str="/usr/bin/pacman";
-const LOCAL:&str="/var/lib/pacman/local";
 const MIRROR:&str="https://fastly.mirror.pkgbuild.com";
 const FMT:&str="%n\t%v\t%r\t%f\t%h\t%s\t%a\t%e\t%D\t%p\t%g\t%M\t%C\t%P\t%d";
 unsafe extern "C" {
@@ -23,18 +24,7 @@ fn c(x:&str)->CString{CString::new(x).expect("NUL in input")}
 fn cmp(a:&str,b:&str)->i32{unsafe{alpm_pkg_vercmp(c(a).as_ptr(),c(b).as_ptr())}}
 fn s<'a>(obj:&'a Value,key:&str)->&'a str{obj[key].as_str().unwrap_or("")}
 fn now()->u64{SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()}
-fn token(x:&str)->bool{
-    !x.is_empty() && x.len()<=180 && !x.starts_with(['-','.']) && x.bytes().all(|b|b.is_ascii_alphanumeric() || b"+_.@-:~".contains(&b))
-}
 fn clean(x:&str)->String{x.chars().filter(|ch|!ch.is_control() && !matches!(*ch,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')).take(300).collect()}
-fn command(program:&str)->Command{
-    let mut cmd=Command::new(program);cmd.env_clear().env("LC_ALL","C").env("PATH","/usr/bin").stdin(Stdio::null());cmd
-}
-fn query(program:&str,args:&[&str])->Result<String>{
-    let out=command(program).args(args).output().map_err(|_|"Package tool unavailable")?;
-    if !out.status.success() || out.stdout.len()>32<<20 || (program==PAC && out.stderr.split(|x|*x==10).any(|l|l.starts_with(b"error:"))){return Err("Package query failed")}
-    String::from_utf8(out.stdout).map_err(|_|"Package metadata encoding failed")
-}
 fn flag(p:&mut Value,level:i32,msg:&str){
     p["level"]=json!(p["level"].as_i64().unwrap_or(0).max(level as i64));
     let list=p["reasons"].as_array_mut().unwrap();
@@ -73,7 +63,6 @@ fn parse(raw:&str)->Result<HashMap<String,Meta>>{
 }
 fn author(p:&str)->String{clean(p.split('<').next().unwrap_or("").trim())}
 fn dep(p:&str)->String{p.split(['<','>','=']).next().unwrap_or("").into()}
-fn digest(x:&str)->bool{x.len()==64 && x.bytes().all(|b|b.is_ascii_hexdigit())}
 fn secure_origin(p:&mut Value,repos:&HashMap<String,Repo>){
     let repo=s(p,"repo");
     if let Some(r)=repos.get(repo){
@@ -114,6 +103,7 @@ fn installed(repos:&HashMap<String,Repo>)->Result<Vec<Value>>{
         let u=usage.get(name).ok_or("Cannot resolve installed dependents")?;
         p["role"]=json!(u.role);p["users"]=json!(u.required);p["optionalUsers"]=json!(u.optional);
         p["runtime"]=json!(val("%DEPENDS%").lines().collect::<Vec<_>>());
+        p["arch"]=json!(clean(val("%ARCH%")));
         let signed=val("%VALIDATION%").lines().any(|t|t=="pgp");
         p["signature"]=json!(if signed{"PGP recorded at install"}else{"No PGP validation recorded"});
         if !signed && stable(s(&p,"repo")){flag(&mut p,1,"Local records do not show signature validation at install.")}
@@ -163,6 +153,7 @@ fn signature(path:&Path,m:&Meta,name:&str,p:&mut Value)->(&'static str,i32){
        ["BADSIG","EXPSIG","REVKEYSIG","EXPKEYSIG","ERRSIG"].iter().any(|t|has(t)){return ("Signature invalid or untrusted",2)}
     let verified=unsafe{inspect_archive(c(path).as_ptr(),c(name).as_ptr(),c(&m.version).as_ptr(),c(&m.arch).as_ptr())};
     if verified!=1{return ("Archive identity not verified",2)}
+    width::archive(p,path);
     inspect::details(p,path,&status);
     ("SHA-256, trusted signature and identity match",0)
 }
@@ -170,7 +161,7 @@ fn candidates(items:&HashMap<String,Meta>,local:&HashMap<String,String>,repos:&H
     let mut out=vec![];
     for (name,m) in items{
         let mut row=record(name,"Pending",&m.version,&m.base,&m.desc,&m.packager,Some(m),repos);
-        row["bytes"]=json!(m.size);
+        row["bytes"]=json!(m.size);row["arch"]=json!(m.arch);row["runtime"]=json!(m.deps);
         if let Some(old)=local.get(name){
             row["before"]=json!(old);
             if cmp(&m.version,old)<0{flag(&mut row,2,"Planned downgrade. Verify the repository and rollback.")}
@@ -201,12 +192,13 @@ fn scan(dir:&Path,full:bool,verify:bool)->Result<Value>{
     let mut local=installed(&repos)?;
     let versions:HashMap<_,_>=local.iter().map(|p|(s(p,"name").to_owned(),s(p,"version").to_owned())).collect();
     let dry=query(PAC,&["-Sup","--print-format",FMT]).and_then(|raw|parse(&raw));
-    let (feeds,fresh,checks)=thread::scope(|scope|{
-        if !full{return (None,None,None)}
+    let (feeds,fresh,checks,directory)=thread::scope(|scope|{
+        if !full{return (None,None,None,None)}
+        let directory=scope.spawn(research::mirror_directory);
         let feeds=scope.spawn(research::Feeds::load);
         let db=scope.spawn(||research::mirror(dir,&repos));
         let files=file_checks().ok();
-        (feeds.join().ok(),db.join().ok().flatten(),files)
+        (feeds.join().ok(),db.join().ok().flatten(),files,directory.join().ok().flatten())
     });
     if stamp()!=start{return Err("Packages changed during the check. Run it again.")}
     let local_plan=dry.as_ref().ok();
@@ -231,6 +223,11 @@ fn scan(dir:&Path,full:bool,verify:bool)->Result<Value>{
     }
     let complete=checks.as_ref().is_some_and(|(_,n)|*n==local.len());
     for p in &mut local{
+        if full{
+            let db=Path::new(LOCAL).join(format!("{}-{}",s(p,"name"),s(p,"version")));
+            width::installed(p,&db.join("files"));
+        }
+        width::assess(p,None);
         if let Some((flags,_))=&checks{
             if let Some((changed,unreadable,path))=flags.get(s(p,"name")){
                 p["files"]=json!(format!("{changed} differences · {unreadable} unreadable"));
@@ -239,12 +236,19 @@ fn scan(dir:&Path,full:bool,verify:bool)->Result<Value>{
             else{p["files"]=json!("Check incomplete")}
         }
     }
+    for p in &mut rows{
+        let prior=local.iter().find(|v|v["name"]==p["name"]);
+        width::assess(p,prior);
+    }
     rows.extend(local);
     for p in &mut rows {
         if let Some(ref f)=feeds{f.assess(p)}
     }
     dependencies::assess(&mut rows,plan);
-    rows.extend(config::inspect(&repos,Path::new(&env::var_os("HOME").unwrap())));
+    for mut row in config::inspect(&repos,Path::new(&env::var_os("HOME").unwrap())){
+        if full{research::compare_mirrors(&mut row,directory.as_ref())}
+        rows.push(row)
+    }
     if stamp()!=start{return Err("Packages changed during the check. Run it again.")}
     let build=toolchain() && versions.contains_key("base-devel");
     let lock=Path::new("/var/lib/pacman/db.lck").exists();
@@ -252,11 +256,12 @@ fn scan(dir:&Path,full:bool,verify:bool)->Result<Value>{
     if let Some(plan)=fresh.as_ref().filter(|_|cleanup_checked){dependencies::cleanup(&mut rows,plan)}
     if stamp()!=start{return Err("Packages changed during the check. Run it again.")}
     let status=feeds.map(|f|f.status()).unwrap_or(json!({"arch":false,"kev":"","news":[]}));
-    Ok(json!({"at":now(),"rows":rows,"source":source,"lock":lock,"plan":plan.is_some(),"feeds":status,"tools":build,"reproTool":Path::new("/usr/bin/makerepropkg").is_file(),"files":complete,"full":full,"cleanupChecked":cleanup_checked}))
+    Ok(json!({"processes":width::processes(false).ok(),"at":now(),"rows":rows,"source":source,"lock":lock,"plan":plan.is_some(),"feeds":status,"tools":build,"reproTool":Path::new("/usr/bin/makerepropkg").is_file(),"files":complete,"full":full,"cleanupChecked":cleanup_checked}))
 }
 fn run()->Result<()>{
     unsafe{umask(0o077);}
     let arg=env::args().nth(1).unwrap_or_default();
+    if arg=="--processes"{println!("{}",width::processes(true)?);return Ok(())}
     if arg=="--impact"{
         let args:Vec<_>=env::args().skip(2).collect();
         if args.len()!=2{return Err("Expected one installed package and version")}
@@ -267,6 +272,7 @@ fn run()->Result<()>{
     if !dir.symlink_metadata().is_ok_and(|d|d.is_dir() && d.permissions().mode()&0o077==0){return Err("The history folder must be private")}
     let db=store::Store::open(&dir.join("history.sqlite3"))?;
     let report=match arg.as_str(){
+        "--ask"=>{let mut old=db.read(false)?;if old.is_null(){old=scan(&dir,false,false)?}advisor::ask(&old)?},
         "--preflight"=>return approval::preflight(&db,&dir,env::args().nth(2).and_then(|v|v.parse().ok()).ok_or("Missing report date")?),
         "--show"=>{let old=db.read(false)?;if old.is_null(){scan(&dir,false,false)?}else{old}},
         "--scan"|"--weekly"|"--verify"=>{

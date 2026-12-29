@@ -63,7 +63,7 @@ pacific open "$PWD/Letterpress Lane/Letterpress Lane.app"
 | [GitHub Manager](github-manager/) | Review diffs, stage files and commit work. |
 | [Pacific Codex](Pacific%20Codex/) | Use a local Codex app server from a Swift window. |
 | [Nautica VM Manager](vm-manager/) | Inspect hardware and manage local virtual machines. |
-| [Package Monitor](package-monitor/) | Inspect signatures, CVEs, runtime needs, rebuilds and removal candidates. |
+| [Package Monitor](package-monitor/) | Check signatures, CVEs and 32-bit components, follow dependencies and ask a local AI. |
 | [Adaptive Engine](adaptive/) | Inspect how the desktop responds to resource pressure. |
 | [PacificBench](benchmark/) | Compare benchmark runs or measure sustained load. |
 | [Tidefetch](Tidefetch/) | Check the desktop, graphics hardware and system summary. |

@@ -22,7 +22,9 @@ import Dispatch
         let size=String(format:"%.2f MiB",Double(items.reduce(0){$0+$1.bytes})/1048576)
         let added=items.filter{$0.added}.map{$0.name}.joined(separator:", ")
         let summary=added.isEmpty ? "No new dependencies.":"New dependencies include "+String(added.prefix(120))+"."
-        let detail="\(size)  ·  \(verified) verified  ·  \(alerts) to review\n"+summary+"\n\nContinue rechecks this plan and opens Pacific Admin for a full system upgrade. Pacman refreshes the repositories and asks for the final OK. If the list differs, decline and check again."
+        let existing=items.filter{$0.compatibility}.count
+        let warning=existing==0 ? "":"\nThis updates 32-bit support in "+String(existing)+" existing packages."
+        let detail="\(size)  ·  \(verified) verified  ·  \(alerts) to review\n"+summary+warning+"\n\nContinue rechecks this plan and opens Pacific Admin for a full system upgrade. Pacman refreshes the repositories and asks for the final OK. If the list differs, decline and check again."
         present("Review \(count) pending packages",detail,"Continue"){[weak self] in self?.confirm(r)}
     }
     private func confirm(_ r:Report){

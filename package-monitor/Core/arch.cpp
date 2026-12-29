@@ -41,3 +41,36 @@ extern "C" int headlines(const char *body, int length, char *out, size_t capacit
     }
     return static_cast<int>(used);
 }
+
+#include <archive.h>
+#include <archive_entry.h>
+#include <cstdint>
+
+// Only executable images and shared objects. Ignore relocatable objects, core dumps and other CPUs.
+extern "C" int x86_width(const uint8_t *h){
+    if(memcmp(h,"\177ELF",4) || h[5]!=1 || h[6]!=1 || h[17] || (h[16]!=2 && h[16]!=3) || h[19]) return 0;
+    if(h[4]==1 && (h[18]==3 || h[18]==62)) return 32;
+    return h[4]==2 && h[18]==62 ? 64 : 0;
+}
+// Read only fixed-size prefixes of regular members of an already authenticated package.
+extern "C" bool archive_widths(const char *path, uint32_t *small, uint32_t *native){
+    std::unique_ptr<archive,decltype(&archive_read_free)> a(archive_read_new(),archive_read_free);
+    if(!a) return false;
+    archive_read_support_filter_zstd(a.get());
+    archive_read_support_filter_xz(a.get());
+    archive_read_support_filter_gzip(a.get());
+    archive_read_support_format_tar(a.get());
+    if(archive_read_open_filename(a.get(),path,65536)!=ARCHIVE_OK) return false;
+    archive_entry *e=nullptr;
+    for(unsigned i=0;i<500000;i++){
+        int rc=archive_read_next_header(a.get(),&e);
+        if(rc==ARCHIVE_EOF) return true;
+        if(rc!=ARCHIVE_OK) return false;
+        uint8_t h[20];
+        if(archive_entry_filetype(e)!=AE_IFREG || archive_entry_size(e)<20 || archive_entry_hardlink(e)) continue;
+        if(archive_read_data(a.get(),h,sizeof h)!=sizeof h) return false;
+        auto width=x86_width(h);
+        *small+=width==32; *native+=width==64;
+    }
+    return false;
+}

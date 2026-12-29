@@ -85,7 +85,7 @@ fn compare(p:&mut Value,id:&Value,past:&[&Value]){
         let last=s(old,"version");
         if last!=version {
             p["change"]=json!(format!("{last} → {version}"));
-            if p["scope"]=="Config"{flag(p,1,"File permissions or presence changed.")}else if cmp(&version,last)<0{flag(p,2,"Version moved backwards. Check the reason for the rollback.")}
+            if p["scope"]=="Config"{flag(p,1,if p["base"]=="Repository"{"Repository status changed."}else{"File permissions or presence changed."})}else if cmp(&version,last)<0{flag(p,2,"Version moved backwards. Check the reason for the rollback.")}
         }
         for (field,label) in [("source","Configured source"),("repo","Repository"),("packager","Packager"),("base","Source package")] {
             let a=s(&old["identity"],field);let b=s(id,field);

@@ -165,3 +165,28 @@ mod tests{
         assert_eq!(p["alerts"][0]["possible"],true);
     }
 }
+
+pub fn mirror_directory()->Option<HashSet<String>>{
+    let raw=get("https://archlinux.org/mirrors/status/json/",4<<20)?;
+    let body:Value=serde_json::from_slice(&raw).ok()?;
+    let hosts:HashSet<_>=body["urls"].as_array()?.iter().filter(|m|m["active"]==true && m["protocol"]=="https")
+        .map(|m|host(s(m,"url"))).filter(|h|h.starts_with("https://")).collect();
+    (!hosts.is_empty()).then_some(hosts)
+}
+pub fn compare_mirrors(row:&mut Value,directory:Option<&HashSet<String>>){
+    if row["base"]!="Repository" || row["version"]!="Policy" || !stable(s(row,"repo")){return}
+    let Some(list)=directory else{row["directory"]=json!("Arch mirror directory unavailable");return};
+    let Some(urls)=row["users"].as_array() else{return};
+    let count=urls.len();
+    let listed=urls.iter().filter(|u|u.as_str().is_some_and(|h|list.contains(h))).count();
+    row["directory"]=json!(format!("{listed} of {count} mirror hosts listed by Arch"));
+    if listed<count{flag(row,1,"One or more configured hosts are absent from the active Arch HTTPS mirror directory. Check private mirrors and recent changes.")}
+}
+#[cfg(test)]mod directory_tests{
+    use super::*;
+    #[test]fn check_exact_mirror_hosts(){
+        let mut p=json!({"base":"Repository","version":"Policy","repo":"extra","users":["https://example.test","https://example.test.invalid"],"reasons":[]});
+        compare_mirrors(&mut p,Some(&HashSet::from(["https://example.test".into()])));
+        assert_eq!(p["level"],1);assert_eq!(p["directory"],"1 of 2 mirror hosts listed by Arch");
+    }
+}

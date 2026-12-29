@@ -12,7 +12,11 @@ assert len({(p["scope"],p["name"]) for p in report["rows"]})==len(report["rows"]
 pending=[r for r in report["rows"] if r["scope"]=="Pending"]
 if "--verified" in sys.argv:
     assert report["feeds"]["arch"] and report["feeds"]["kev"] and report["feeds"]["news"]
+    assert report["processes"]["names"]==[]
+    assert all(r["elf"]["missed"]==0 for r in pending)
     for p in report["rows"]:
+        if p.get("elf",{}).get("small",0)>0:assert isinstance(p["compat"],list)
+        if p["scope"]=="Pending" and "compat" in p and not p["before"]:assert p["level"]==2
         if "cleanupBytes" in p:
             assert p["scope"]=="Installed" and not p["users"] and not p["optionalUsers"] and p["role"]=="Dependency"
     assert all(r["fingerprint"] and r["payload"]["count"]>=0 for r in pending)

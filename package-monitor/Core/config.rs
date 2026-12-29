@@ -37,6 +37,9 @@ pub(super) fn file_row(name:&str,path:&Path,kind:&str,notes:&str)->Value{
     }
     p
 }
+fn disabled(raw:&str)->BTreeSet<&str>{
+    raw.lines().filter_map(marked).filter(|(repo,line)|line.split('#').next().unwrap().trim()==format!("[{repo}]")).map(|(repo,_)|repo).collect()
+}
 pub fn inspect(repos:&HashMap<String,Repo>,home:&Path)->Vec<Value>{
     let mut out=vec![];
     let mut files=BTreeSet::from(["/etc/pacman.conf".to_owned(),"/etc/makepkg.conf".into(),"/etc/pacman.d/mirrorlist".into()]);
@@ -77,6 +80,15 @@ pub fn inspect(repos:&HashMap<String,Repo>,home:&Path)->Vec<Value>{
         if file=="/etc/pacman.conf" && uncovered{flag(&mut row,1,"An include path could not be fingerprinted. Inspect nested, external or wildcard includes.")}
         out.push(row);
     }
+    if let Ok(raw)=fs::read_to_string("/etc/pacman.conf"){
+        for repo in disabled(&raw){
+            if repos.contains_key(repo){continue}
+            let mut row=json!({"name":format!("[{repo}]"),"scope":"Config","base":"Repository","version":"Disabled","desc":"Package Monitor commented out this repository in /etc/pacman.conf. Packages available only here no longer get updates from it.","repo":repo,"source":"","packager":"","digest":"","level":0,"reasons":[],"users":[],"signature":"Disabled in pacman.conf","archive":"","files":"Updates disabled","build":false,"buildChecked":false,"missing":[],"news":[],"bytes":0,"before":"","change":"","history":[],"alerts":[]});
+            if matches!(repo,"core"|"extra"){flag(&mut row,2,"Essential repository disabled. Re-enable it before upgrading.")}
+            else{flag(&mut row,1,"Repository disabled. Review missed security updates.")}
+            out.push(row)
+        }
+    }
     for (repo,r) in repos{
         let mut row=json!({"name":format!("[{repo}]"),"scope":"Config","base":"Repository","version":"Policy","desc":"Effective package policy and the first configured server. Actual download servers can differ after fallback.","repo":repo,"source":r.source,"packager":"","digest":"","level":0,"reasons":[],"users":[],"signature":if r.strict{"Trusted package signatures required"}else{"Review signature policy"},"archive":"","files":"","build":false,"buildChecked":false,"missing":[],"news":[],"bytes":0,"before":"","change":"","history":[],"alerts":[]});
         secure_origin(&mut row,repos);
@@ -94,6 +106,10 @@ pub fn inspect(repos:&HashMap<String,Repo>,home:&Path)->Vec<Value>{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn disabled_sections(){
+        let raw="#[testing]\n# Package Monitor disabled extra | [extra]\n# Package Monitor disabled extra | Include = example\n# Package Monitor disabled other | [wrong]";
+        assert_eq!(disabled(raw),BTreeSet::from(["extra"]));
+    }
     #[test]fn config_policy(){
         let mut row=json!({"reasons":[],"level":0});
         assess(&mut row,"# SigLevel = Never\nSigLevel = Required DatabaseOptional\nServer = https://example.test");

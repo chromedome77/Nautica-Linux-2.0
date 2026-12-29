@@ -3,6 +3,7 @@ import AppKit
 import Dispatch
 
 extension Package{
+    func dependentKey(_ name:String)->String{(added ? "Pending/":"Installed/")+name}
     var cleanupNote:String{
         switch name{
         case "lua54":return "Keep if scripts use lua5.4 or luac5.4, or an app loads liblua5.4. A newer Lua version may be incompatible."
@@ -46,7 +47,8 @@ struct Impact:Decodable{
     let affected,optional,critical:[String],direct,indirect:[App],at:Double
 }
 struct Details{
-    enum Style{case title,body,note,link,jump,warning}
+    static let dependents=4,advisor=5
+    enum Style{case title,body,note,link,jump,warning,prompt}
     struct Line{let text:String,style:Style,target:String}
     let item:Package,section:Int,title:String,at:Double
     var lines=[Line](),stale=false
@@ -91,6 +93,32 @@ struct Details{
     }
     init(_ p:Package,_ tab:Int,_ report:Report){
         item=p;section=tab;at=report.at
+        if tab==Self.advisor{
+            self.title="Package Advisor"
+            let summary=p.config ? [p.signature,p.files,p.directory ?? ""].filter{!$0.isEmpty}.joined(separator:"  ·  "):p.need+"  ·  "+p.runStatus
+            lines=[Line(text:"Report  ·  "+p.repo+"  ·  "+summary,style:.title,target:""),
+                   Line(text:p.desc,style:.note,target:""),
+                   Line(text:"Ask about this "+(p.config ? "configuration":"package"),style:.title,target:"")]
+            let prompts=p.repository ? ["Does this repository look suspicious?","What happens if I disable it?","How can I verify the mirrors?"] :
+                p.config ? ["What does this setting do?","Which warnings should I investigate?"] :
+                ["What does this package do and why is it here?",p.added ? "Why is this included in the upgrade?":"Which apps could break if I remove it?","What does the security evidence tell me?","Can I rebuild this package locally?"]
+            if p.compatibility{lines.append(Line(text:"Which 32-bit components are here and who needs them?",style:.prompt,target:""))}
+            for prompt in prompts{lines.append(Line(text:prompt,style:.prompt,target:""))}
+            lines.append(Line(text:"A local Ollama model uses this report, related packages and recent questions in this window. It cannot run commands or change your system. Close the window to clear the conversation.",style:.note,target:""))
+            return
+        }
+        if tab==Self.dependents{
+            self.title=p.added ? "Requested by":"Required by"
+            let lookup=Dictionary(report.rows.map{($0.key,$0.desc)},uniquingKeysWith:{a,_ in a})
+            for name in p.users{
+                let key=p.dependentKey(name)
+                guard let desc=lookup[key] else{continue}
+                lines.append(Line(text:name,style:.jump,target:key))
+                if !desc.isEmpty{lines.append(Line(text:desc,style:.note,target:""))}
+            }
+            if lines.isEmpty{lines.append(Line(text:"No dependents in this report.",style:.note,target:""))}
+            return
+        }
         self.title=(p.config ? ["Configuration role","Policy audit","Source details","Revision comparison"]:[p.added ? "Dependency impact":"Affected apps","Security inspection","Rebuild plan","Revision comparison"])[tab]
         func add(_ value:String,_ style:Style = .body,_ target:String=""){
             if !value.isEmpty{lines.append(Line(text:value,style:style,target:target))}
@@ -106,6 +134,16 @@ struct Details{
             sha("Local repack signing fingerprint",p.localSigner)
         }
         func build(){
+            title("Package target  ·  "+(p.arch ?? "Unknown"))
+            add(p.binaryStatus)
+            if let elf=p.elf{for path in elf.examples{add("/"+path,.note)}}
+            if let deps=p.compat,!deps.isEmpty{
+                title("32-bit requirements")
+                let names=Set(report.rows.filter{$0.scope=="Installed"}.map{$0.name})
+                for dep in deps{
+                    if names.contains(dep){add(dep,.jump,"Installed/"+dep)}else{add(dep)}
+                }
+            }
             title("Running this package")
             add(p.runStatus)
             if let all=p.covered,!all.isEmpty{add("Included in the full upgrade",.note);list(all)}
@@ -141,7 +179,7 @@ struct Details{
                 default:add("Review signature enforcement, source order, update exclusions and custom download commands.")
                 }
             }else if tab==1{
-                title("Policy findings");add(p.signature)
+                title("Policy findings");add(p.signature);add(p.directory ?? "")
                 if p.reasons.isEmpty{add("No policy warning from completed checks. Review custom includes separately.",.note)}
                 for reason in p.reasons{add(reason)}
                 if !p.users.isEmpty{title("Mirror order");for (i,url) in p.users.enumerated(){add("\(i+1)    "+url)}}
@@ -158,12 +196,12 @@ struct Details{
                 title(String(format:"%.2f MiB installed",Double(bytes)/1048576))
                 add("Pacman lists this as an orphan. No required or optional users were found. The removal preview lists only this package.")
                 add(p.cleanupNote)
-                add("Recheck before removal. Nothing is selected or removed automatically.",.note)
+                add("Choose Uninstall in Cleanup to review a single-package removal.",.note)
             }
             if !p.added{previewIndex=lines.count;add("Checking affected apps with pacman…",.note)}
             if !p.users.isEmpty{
                 title(p.added ? "Requested by":"Required by")
-                for name in p.users{add(name,.jump,(p.added ? "Pending/":"Installed/")+name)}
+                for name in p.users{add(name,.jump,p.dependentKey(name))}
             }
             if let optional=p.optionalUsers,!optional.isEmpty{
                 title("Optional features")
@@ -228,7 +266,8 @@ struct Details{
             }
         }
     }
-    func inspect(){
+    func inspect(_ tab:Int?=nil){
+        let section=tab ?? self.section
         guard let p=active,let r=report,sheet==nil else{return}
         let key=p.key+"#"+p.version+"#"+String(section)
         if let win=inspectors[key]{win.makeKeyAndOrderFront(nil);return}
@@ -238,19 +277,33 @@ struct Details{
         let win=NSWindow(contentRect:frame,styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
         let view=Board(frame:frame)
         view.parentBoard=self;view.detail=d
+        if section==Details.advisor{view.attachAdvisor()}
         win.contentMinSize=NSSize(width:468,height:350);win.title=d.title
         win.contentView=view;win.delegate=view;inspectors[key]=win
-        win.center();win.makeKeyAndOrderFront(nil);win.makeFirstResponder(view);view.checkImpact()
+        win.center();win.makeKeyAndOrderFront(nil);win.makeFirstResponder(section==Details.advisor ? view.question:view);view.checkImpact()
     }
     func windowWillClose(_ n:Notification){
         if let host=parentBoard{host.inspectors=host.inspectors.filter{$0.value.contentView !== self}}
         close()
     }
     func jump(_ key:String){
-        guard let host=parentBoard,host.sheet==nil,let d=detail,!d.stale else{return}
-        let group=key.hasPrefix("Pending/") ? 0:1
-        guard let i=host.groups[group].firstIndex(where:{$0.key==key}) else{return}
-        host.switchGroup(group);host.select(i);host.window?.makeKeyAndOrderFront(nil);host.window?.makeFirstResponder(host)
+        if let d=detail{
+            guard !d.stale else{return}
+            parentBoard?.jump(key)
+            return
+        }
+        guard sheet==nil,!closed else{return}
+        let destination=key.hasPrefix("Pending/") ? 0:key.hasPrefix("Config/") ? 5:1
+        guard groups[destination].contains(where:{$0.key==key}) else{
+            present("Package unavailable","This package is missing from the current report. Run Check Now to refresh the list.")
+            return
+        }
+        if let current=active,current.key != key{
+            trail.append(Visit(group:group,section:section,offset:offset,key:current.key,query:search.stringValue,scroll:scroll))
+        }
+        group=destination;section=0;search.stringValue="";filter(keeping:key)
+        hits=[];hover="";focus=trail.isEmpty ? "":"Back"
+        window?.makeKeyAndOrderFront(nil);window?.makeFirstResponder(self)
     }
     func copy(_ value:String){
         let paste=NSPasteboard.general;paste.clearContents()
