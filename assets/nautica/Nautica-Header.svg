@@ -20,7 +20,7 @@
     <clipPath id="nhclip"><rect width="1000" height="192" rx="32"/></clipPath>
   </defs>
   <rect width="1000" height="192" rx="32" fill="url(#nhsea)"/>
-  <g clip-path="url(#nhclip)" stroke="url(#nhflow)" fill="none" stroke-width="1.4">
+  <g id="nh-waves" clip-path="url(#nhclip)" stroke="url(#nhflow)" fill="none" stroke-width="1.4">
     <path d="M502 206C696 121 739 218 852 112 923 45 980 26 1040 51" stroke-opacity="0.87"/>
     <path d="M502 211.33C697.67 125.2 744.93 224.13 857.67 115.53 926.4 49.73 981.87 32.13 1040 56.2" stroke-opacity="0.83"/>
     <path d="M502 216.67C699.33 129.4 750.87 230.27 863.33 119.07 929.8 54.47 983.73 38.27 1040 61.4" stroke-opacity="0.78"/>
@@ -39,7 +39,7 @@
     <path d="M502 286C721 184 828 310 937 165 974 116 1008 118 1040 129" stroke-opacity="0.21"/>
   </g>
   <rect x="1" y="1" width="998" height="190" rx="31" fill="none" stroke="#BDE6FF" stroke-opacity=".23" stroke-width="2"/>
-  <g transform="translate(80 58.875) scale(1.375)">
+  <g id="nh-logo" transform="translate(80 58.875) scale(1.375)">
     <g id="nh-symbol" transform="scale(.5625)">
       <path d="M24 0H52L28 96H0Z" fill="url(#nhfold)"/>
       <g transform="rotate(180 64 48)"><path d="M24 0H52L28 96H0Z" fill="url(#nhfold)"/></g>

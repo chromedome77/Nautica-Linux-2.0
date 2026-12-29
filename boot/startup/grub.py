@@ -22,10 +22,18 @@ def build(grub,preview,out,mode):
 LEGACY="nautica-startup-1.1.0"
 
 def artwork(svg):
-    svg("plate",654,778,'''<rect x="1" y="1" width="652" height="776" rx="44" fill="#061a35" fill-opacity=".91" stroke="#bde6ff" stroke-opacity=".24" stroke-width="2"/>
-<g transform="translate(54 54) scale(.62)"><path d="M24 0H51L27 96H0ZM101 0H128L104 96H77Z" fill="#86f3e2"/><path d="M49 0H76L103 96H76Z" fill="white"/></g>
-<g font-family="Inter"><text x="158" y="100" font-weight="800" font-size="44" letter-spacing="7" fill="white">NAUTICA</text>
-<path d="M52 150H602M52 671H602" stroke="#c0ddfb" stroke-opacity=".24" stroke-width="2"/>
+    header=(Path(__file__).resolve().parents[2]/"assets/nautica/Nautica-Header.svg").read_text()
+    # Share the vector artwork, keeping the live GRUB and EFI status labels above a dark field.
+    svg("plate",654,778,f'''<defs>{header}
+<radialGradient id="status"><stop offset=".52" stop-color="#061a35"/><stop offset="1" stop-color="#061a35" stop-opacity="0"/></radialGradient></defs>
+<rect x="1" y="1" width="652" height="776" rx="44" fill="#061a35" fill-opacity=".91"/>
+<path d="M1 150V45A44 44 0 0 1 45 1H609A44 44 0 0 1 653 45V150Z" fill="url(#nhsea)"/>
+<use href="#nh-waves" transform="translate(1 9) scale(.652 .734375)"/>
+<ellipse cx="536" cy="86" rx="124" ry="58" fill="url(#status)"/>
+<use href="#nh-logo" transform="translate(4 24) scale(.625)"/>
+<rect x="1" y="1" width="652" height="776" rx="44" fill="none" stroke="#bde6ff" stroke-opacity=".24" stroke-width="2"/>
+<g font-family="Inter">
+<path d="M1 150H653M52 671H602" stroke="#c0ddfb" stroke-opacity=".24" stroke-width="2"/>
 <text x="54" y="731" font-size="21" fill="#ccddf1" font-weight="500">↑ ↓   Select</text>
 <text x="226" y="731" font-size="21" fill="#ccddf1" font-weight="500">Enter   Start</text>
 <text x="598" y="731" font-size="21" fill="#ccddf1" font-weight="500" text-anchor="end">Space   Pause</text></g>''')
