@@ -53,7 +53,7 @@ func terminalItem(_ place:String)->MenuItem {
 func desktopMenu()->[MenuItem] {
     var items=creationItems("Desktop")
     items += [pasteItem("Desktop"),.divider,MenuItem("Get Info","⌘I"){inspect("Desktop")},
-              MenuItem("Change Wallpaper…"){settingsPage("wallpaper")},.divider]
+              MenuItem("Change Wallpaper…"){settingsPage("wallpaper")},MenuItem("Widget Gallery…"){showGallery()},.divider]
     let visible=prefs["desktop_icons"] != "0"
     if visible {
         var sorts=desktopSortFields.map { key in MenuItem(key,checked:key==desktopSort){prefs["desktop_sort"]=key} }

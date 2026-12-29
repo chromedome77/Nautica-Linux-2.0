@@ -3,8 +3,8 @@ import Glibc
 
 func widgetDetail(_ w:Widget)->(String,String,String) {
     switch w {
-    case .stage:return (on("stage") ? "On":"Off","Show one window at a time when turned on.",on("stage") ? "Show All Windows":"Turn On Stage Manager")
-    case .focus:return ("Do Not Disturb",on("do_not_disturb") ? "On":"Off",on("do_not_disturb") ? "Turn Off":"Turn On")
+    case .stage:return ("Window layout","Show one window at a time when turned on.",on("stage") ? "Show All Windows":"Turn On Stage Manager")
+    case .focus:return ("Do Not Disturb",on("do_not_disturb") ? "Notifications are silenced.":"Notifications are allowed.",on("do_not_disturb") ? "Turn Off":"Turn On")
     case .clock:return (timeLabel(),"Date and calendar","Show Calendar")
     case .search:return ("Search apps, documents and calculations","Press Ctrl + Space from any window.","Open Spotlight")
     case .accessibility:return ("Reduce Motion","Turns off Dock magnification.",on("reduceMotion") ? "Turn Off":"Turn On")
@@ -14,10 +14,10 @@ func widgetDetail(_ w:Widget)->(String,String,String) {
     case .media:return ("Nothing Playing","No media session is connected.","Sound Settings…")
     case .airdrop:return ("Nearby sharing unavailable","This session has no access to nearby devices.","Open Downloads")
     case .mirror:return ("No external displays available","Mirroring is managed by the host.","Display Settings…")
-    case .vpn:return ("VPN & Filters","Review host VPN connections.","VPN Settings…")
-    case .wifi:return ("Wi-Fi","View known networks and connection details.","Wi-Fi Settings…")
+    case .vpn:return ("Connections","Review VPN connections and filters.","VPN Settings…")
+    case .wifi:return ("Known Networks","View connections and network details.","Wi-Fi Settings…")
     case .sound:return ("Audio output","Volume and sound effects","Sound Settings…")
-    case .bluetooth:return ("Bluetooth",bluetoothSummary,"Bluetooth Settings…")
+    case .bluetooth:return ("Devices",bluetoothSummary,"Bluetooth Settings…")
     case .recognition:return ("Music recognition unavailable","No Shazam service is connected.","Sound Settings…")
     default:return ("Unavailable in this session","Hardware controls are managed by the host.",w == .keyboard ? "Keyboard Settings…":w == .bluetooth ? "Bluetooth Settings…":w == .wifi ? "Wi-Fi Settings…":"Sound Settings…")
     }
@@ -57,7 +57,7 @@ func choosePreview(_ widget:Widget) {
     galleryWidget=widget;previewDark=widget == .weather
     panX=0;panY=0
 }
-func widgetGallery(_ b:Box) {
+func widgetInspector(_ b:Box) {
     let side=GalleryPreview.sidebar
     let layout=GalleryPreview(b,galleryWidget,previewZoom,density:gpu.scale,panX:panX,panY:panY)
     let frame=layout.panel.bounds,viewport=layout.viewport
@@ -66,15 +66,18 @@ func widgetGallery(_ b:Box) {
     gpu.frost(b,11)
     gpu.paint(b,colors.side,11)
     gpu.clipped(b.child(side,0,b.w-side,b.h)){gpu.paint(b,colors.pane,11)}
-    gpu.text("Widget Gallery",b.x+85,b.y+26,14,ink,true)
+    let back=b.child(compactFrames ? 12:82,11,120,30)
+    if windowTool(back,"allWidgets","All Widgets",pressable:true,allWidgets) {gpu.rect(back,ink,7,0.08)}
+    symbol("back",back.x+13,back.cy,16,tint)
+    gpu.text("All Widgets",back.x+28,back.cy,14,ink,face:.semibold)
     let sample=[Widget.weather,.battery,.display].contains(galleryWidget)
     let label=galleryWidget.rawValue+(sample ? " sample":"")
     let title=gpu.fitted(label,bar.w-(compact ? 138:448),13,face:.semibold)
     gpu.text(title,bar.x+15,compact ? bar.y+18:bar.cy,13,ink,true)
-    let dims="Drag to place"
+    let dims=(layout.overflowX>0 || layout.overflowY>0) ? "Drag to pan":"Drag to place"
     let labelX=compact ? bar.right-105:bar.right-418
     gpu.text(dims,labelX,compact ? bar.y+18:bar.cy,12,muted)
-    let options=bar.child(compact ? 15:bar.w-310,compact ? 33:(bar.h-25)/2,118,25)
+    let options=bar.child(compact ? max(4,min(15,bar.w-311)):bar.w-310,compact ? 33:(bar.h-25)/2,118,25)
     card(options,7,colors.key.rgb,colors.keyline.rgb)
     for (i,zoom) in PreviewZoom.allCases.enumerated() {
         let r=options.child(2+38*i,2,38,21)
@@ -101,12 +104,12 @@ func widgetGallery(_ b:Box) {
                 if picked {gpu.rect(row,tint,6)}
                 gpu.icon(entry.symbol,row.x+17,row.cy,16,picked ? 0xffffff:ink)
                 gpu.text(entry.rawValue,row.x+35,row.cy,13,picked ? 0xffffff:ink)
-                button(row){choosePreview(entry);widgetPress(entry)}
+                button(row){widgetPress(entry){choosePreview(entry)}}
                 y+=27
             }
         }
     }
-    let preview=WidgetSurface(galleryWidget,frame.x,frame.y,scale:layout.panel.scale,sample:true)
+    let preview=WidgetSurface(galleryWidget,frame.x,frame.y,scale:layout.panel.scale,mode:.inspector)
     gpu.clipped(viewport) {
         if layout.overflowX>0 || layout.overflowY>0 {
             button(viewport) {
@@ -118,8 +121,8 @@ func widgetGallery(_ b:Box) {
             }
         }
         preview.draw()
-        if previewZoom == .fit || (layout.overflowX==0 && layout.overflowY==0) {
-            button(frame){widgetPress(galleryWidget){openWidget(galleryWidget,width-326)}}
+        if layout.overflowX==0 && layout.overflowY==0 {
+            button(frame){widgetPress(galleryWidget,from:frame){openWidget(galleryWidget,width-326)}}
         }
         if let chip=layout.chip {
             gpu.rect(chip,0xa0abc2,preview.size(8))

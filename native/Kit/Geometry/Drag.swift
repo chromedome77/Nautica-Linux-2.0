@@ -28,3 +28,70 @@ public struct DesktopWidgets {
         return Box(max(work.x+6,min(work.right-b.w-6,x)),max(work.y+6,min(work.bottom-b.h-6,y)),b.w,b.h)
     }
 }
+
+/// The point picked up on a scaled preview stays under the pointer at desktop size.
+public struct WidgetDrag {
+    public let widget:Widget
+    private let dx,dy:Int
+    public init(_ widget:Widget,from source:Box?,at x:Int,_ y:Int) {
+        self.widget=widget
+        let b=WidgetLayout(widget,x:0,y:0).bounds
+        if let s=source,s.has(x,y) {
+            dx=((x-s.x)*b.w+s.w/2)/s.w
+            dy=((y-s.y)*b.h+s.h/2)/s.h
+        } else {dx=b.w/2;dy=b.h/2}
+    }
+    public func frame(_ x:Int,_ y:Int,in work:Box)->Box {
+        DesktopWidgets.box(widget,x-dx,y-dy,in:work)
+    }
+}
+
+public struct WidgetPlacement {
+    private let work:Box,neighbors:[Box],icons:[Box]
+    public init(in work:Box,widgets:DesktopWidgets,excluding widget:Widget,icons:[Box]) {
+        self.work=work
+        self.icons=icons
+        neighbors=widgets.entries.compactMap{$0.widget==widget ? nil:DesktopWidgets.box($0.widget,$0.x,$0.y,in:work)}
+    }
+    private func fits(_ b:Box)->Bool {
+        func overlaps(_ obstacle:Box)->Bool {
+            let p=b.inset(-5).intersection(obstacle)
+            return p.w>0 && p.h>0
+        }
+        return b.intersection(work.inset(6))==b && !neighbors.contains(where:overlaps) && !icons.contains(where:overlaps)
+    }
+    public func automatic(_ widget:Widget)->Box? {
+        let obstacles=neighbors+icons
+        let xs=Set([work.x+16]+obstacles.map{$0.right+12}).sorted()
+        let ys=Set([work.y+16]+obstacles.map{$0.bottom+12}).sorted()
+        for x in xs {
+            for y in ys {
+                let b=DesktopWidgets.box(widget,x,y,in:work)
+                if fits(b) {return b}
+            }
+        }
+        return nil
+    }
+    /// Free placement until an edge approaches a neighboring widget. Try the
+    /// closest aligned position first, without pushing a third item aside.
+    public func target(_ drag:WidgetDrag,_ x:Int,_ y:Int,dock:Box)->Box? {
+        guard work.has(x,y),!dock.has(x,y) else {return nil}
+        let b=drag.frame(x,y,in:work)
+        var snapped:Box?,distance=Int.max
+        func offer(_ left:Int,_ top:Int) {
+            let dx=abs(b.x-left),dy=abs(b.y-top)
+            if max(dx,dy)>20 || dx+dy>=distance {return}
+            let candidate=Box(left,top,b.w,b.h)
+            if fits(candidate) {snapped=candidate;distance=dx+dy}
+        }
+        for n in neighbors {
+            for left in [n.x,n.right-b.w] {
+                offer(left,n.bottom+12);offer(left,n.y-b.h-12)
+            }
+            for top in [n.y,n.bottom-b.h] {
+                offer(n.right+12,top);offer(n.x-b.w-12,top)
+            }
+        }
+        return snapped ?? (fits(b) ? b:nil)
+    }
+}

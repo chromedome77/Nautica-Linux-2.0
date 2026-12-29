@@ -76,7 +76,7 @@ private func extraSections()->[PrefSection] {
         return [("",tools),("",[prefAction("Applications folder","Show in Finder"){navigate("Applications")},
                                 readout("Package repositories","Pacman"){inspectPackage("repositories")}])]+exceptionSections()
     case "extensions":
-        return extensionSections()+[("Menu Bar Modules",moduleRows()+[prefAction("Built-in widgets","Widget Gallery…"){showGallery(.display)}])]
+        return extensionSections()+[("Menu Bar Modules",moduleRows()+[prefAction("Built-in widgets","Widget Gallery…"){showGallery()}])]
     case "datetime":return hostSections()+[("Menu Bar Clock",clockRows())]
     case "language":
         return [("Regional Formats",[readout("Interface language","English"),segmented("First day of the week",["Sunday","Monday"],on("monday") ? 1:0,default:0){prefs["monday"]=String($0)},
@@ -111,7 +111,7 @@ private func extraSections()->[PrefSection] {
                      spacingRow("Icon spacing","bar.pitch",BarSpacing.pitch(prefs),35,24...56),
                      spacingRow("Menu padding","bar.padding",BarSpacing.padding(prefs),11,4...20),background]),
                 ("Show in Menu Bar",barOrder.map(statusRow)+moduleRows(utilityModules)),
-                ("Menu Bar & Control Center",moduleRows(optionalModules)+[prefAction("Preview widgets","Widget Gallery…"){showGallery(.display)}]),
+                ("Menu Bar & Control Center",moduleRows(optionalModules)+[prefAction("Preview widgets","Widget Gallery…"){showGallery()}]),
                 ("Menu Bar Appearance",BarStyle().rows),("Clock",clockRows())]
     default:return []
     }

@@ -61,6 +61,7 @@ func openPage(_ id:String) {
     dirty()
 }
 func closePage(_ id:String,_ minimize:Bool=false) {
+    if id=="widgets" {cancelDesktopDrag();if !minimize {allWidgets()}}
     if id=="report" {lockPreferences()}
     let app=appID(id)       // unknown once the window is gone
     if !minimize && isSticky(id) {deleteSticky(id);return}

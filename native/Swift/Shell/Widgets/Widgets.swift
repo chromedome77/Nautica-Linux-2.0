@@ -14,9 +14,9 @@ func displayAdjustments()->(Float,Float,Float) {
     let warmth:Float=on("night") ? Float(Int(prefs["warmth"] ?? "") ?? 75)/75:on("tone") ? (gpu.lightTop ? 0.12:0.28):0
     return (level,level*(1-0.12*warmth),level*(1-0.36*warmth))
 }
-func showGallery(_ widget:Widget) {
-    choosePreview(widget)
+func showGallery(_ widget:Widget?=nil) {
     openPage("widgets")
+    if let widget {inspectWidget(widget)} else if inspectingWidget {allWidgets()}
 }
 func openWidget(_ widget:Widget,_ x:Int) {
     switch widget {
@@ -40,13 +40,19 @@ func menuWidget() {
 struct WidgetSurface {
     let widget:Widget
     let layout:WidgetLayout
-    let sample:Bool,night:Bool
+    enum Mode {case panel,inspector,thumbnail,desktop,drag}
+    let mode:Mode,night:Bool,sample:Bool
+    var passive:Bool {mode == .thumbnail || mode == .drag}
+    var radius:Int {size(mode == .panel || mode == .inspector ? (widget == .display ? 26:13):34)}
     var fg:Int {night ? 0xf6f6f8:0x19191c}
     var dim:Int {night ? 0xd4d4dd:0x46464c}
     var b:Box {layout.bounds}
     var accent:Int {0x087ff6}
-    init(_ widget:Widget,_ x:Int,_ y:Int,scale:Double=1,sample:Bool=false){
-        self.widget=widget;self.sample=sample;self.night=sample ? previewDark:dark
+    init(_ widget:Widget,_ x:Int,_ y:Int,scale:Double=1,mode:Mode = .panel){
+        self.widget=widget;self.mode=mode
+        let example=mode == .inspector || (mode == .thumbnail && [Widget.display,.battery,.weather].contains(widget))
+        self.sample=example
+        self.night=mode == .inspector ? previewDark:mode == .thumbnail && widget == .weather || dark
         layout=WidgetLayout(widget,x:x,y:y,scale:scale)
     }
     func size(_ n:Int)->Int {max(1,layout.length(n))}
@@ -56,25 +62,36 @@ struct WidgetSurface {
         let left=layout.x(x)-(align==1 ? measured/2:align==2 ? measured:0)
         gpu.text(text,left,layout.y(y),font,color ?? fg,limit:max(1,b.right-left-size(12)),face:weight)
     }
-    func rule(_ y:Int) {gpu.rect(layout.rule(y,span:widget.panelSize.0-56),night ? 0xffffff:0,0,night ? 0.13:0.12)}
+    func rule(_ y:Int) {
+        var line=layout.rule(y,span:widget.panelSize.0-56)
+        line.h=max(1,line.h)
+        gpu.rect(line,night ? 0xffffff:0,0,night ? 0.13:0.12)
+    }
+    @discardableResult private func control(_ box:Box,_ action:@escaping ()->Void)->Bool {
+        !passive && button(box,action)
+    }
     func footer(_ name:String,_ y:Int,_ action:@escaping ()->Void) {
         let r=Box(b.x+size(10),layout.y(y-26),b.w-size(20),size(52))
-        let over=button(r,action)
+        let over = control(r,action)
         if over {gpu.rect(r,tint,size(9))}
         type(name,29,y-1,25,.regular,over ? 0xffffff:fg)
     }
     func draw() {
-        let radius=size(widget == .display ? 26:13)
-        shadow(b,radius)
-        if sample {
+        if mode == .thumbnail {
+            gpu.rect(b.offset(0,3),0,radius,dark ? 0.15:0.05)
+            gpu.rect(b.offset(0,1),0,radius,0.06)
+            let palette=widgetColors
+            gpu.gradient(b,radius,Color(palette.0),Color(palette.1),Color(palette.2))
+        } else {shadow(b,radius)}
+        if mode == .inspector {
             let color=night ? (widget == .weather ? 0x1a3457:0x303139):(widget == .battery ? 0xb9b9ef:0xd6d7da)
             gpu.rect(b,color,radius)
-        } else {
+        } else if mode != .thumbnail {
             gpu.frost(b,radius)
             gpu.rect(b,night ? 0x18191d:0xf3f3f6,radius,night ? 0.68:0.65)
         }
-        gpu.outline(b,radius,night ? 0xffffff:0,0.23)
-        if !sample {button(b){}}
+        gpu.outline(b,radius,night ? 0xffffff:0,mode == .thumbnail ? 0.10:0.23)
+        if !passive && !sample {button(b){}}
         switch widget {
         case .display:displayControls()
         case .battery:batteryControls()
@@ -84,9 +101,9 @@ struct WidgetSurface {
     }
     func displayControls() {
         type("Display",29,44,25,.bold)
-        type(sample ? "Apple XDR Display (P3-1600 nits)":"Nautica OS Native (\(width*gpu.scale) × \(height*gpu.scale))",29,73,22,.regular,dim)
+        type(sample ? "Nautica OS Native (2560 × 1440)":"Nautica OS Native (\(width*gpu.scale) × \(height*gpu.scale))",29,73,22,.regular,dim)
         gpu.icon("pk-forward",layout.x(553),layout.y(53),size(33),dim)
-        button(layout.rect(12,8,570,87)){settingsPage("displays")}
+        control(layout.rect(12,8,570,87)){settingsPage("displays")}
         let level=sample ? previewLevel:10*(Int(prefs["brightness"] ?? "") ?? 100)
         let rail=layout.brightness,r=rail.h/2
         gpu.rect(rail,fg,r,0.12)
@@ -96,10 +113,10 @@ struct WidgetSurface {
         gpu.icon("control-brightness",rail.x+r,rail.cy,size(22),0xb0b0b5)
         gpu.rect(thumb.inset(-size(2)).offset(0,size(2)),0,r+1,0.09)
         gpu.rect(thumb,0xffffff,thumb.h/2);gpu.outline(thumb,thumb.h/2,0,0.18)
-        slider(rail){pos in
+        if !passive {slider(rail){pos in
             let value=layout.brightnessPerMille(pos)
             if sample {previewLevel=value} else {prefs["brightness"]=String(max(15,(value+5)/10))}
-        }
+        }}
         let enabled=sample ? previewMode:[dark,on("night"),on("tone")]
         for i in 0..<3 {
             let disc=layout.displayMode(i),active=enabled[i]
@@ -111,7 +128,7 @@ struct WidgetSurface {
             let until=sample && i==1 && !active
             type(active ? "On":until ? "Off Until":"Off",x,297,22,.regular,dim,1)
             if until {type("Tomorrow",x,325,22,.regular,dim,1)}
-            button(layout.rect(x-89,163,178,181)) {
+            control(layout.rect(x-89,163,178,181)) {
                 if sample {previewMode[i].toggle()}
                 else if i==0 {dark.toggle()}
                 else {toggle(i==1 ? "night":"tone")}
@@ -124,6 +141,9 @@ struct WidgetSurface {
         let low=sample ? previewLow:on("lowPower")
         let source=sample || powerStatus=="Discharging" ? "Battery":"Power Adapter"
         type("Battery",28,43,26,.bold)
+        if mode != .inspector,let level=sample ? 100:powerLevel {
+            batteryLabel(layout.rect(437,18,125,50),level,low,!sample && powerStatus=="Charging",fg,layout.scale)
+        }
         type("Power Source: "+source,28,90,24,.regular,dim)
         rule(120)
         type("Energy Mode",28,155,24,.semibold,dim)
@@ -131,7 +151,7 @@ struct WidgetSurface {
         gpu.rect(disc,low ? accent:fg,disc.w/2,low ? 1:0.13)
         gpu.icon("control-low",disc.cx,disc.cy,size(38),low ? 0xffffff:dim)
         type(low ? "Low Power":"Automatic",96,208,25)
-        button(layout.rect(12,177,590,64)){
+        control(layout.rect(12,177,590,64)){
             if sample {previewLow.toggle()} else {toggle("lowPower")}
         }
         rule(250)
@@ -146,7 +166,7 @@ struct WidgetSurface {
             gpu.icon("weather",b.cx,layout.y(195),size(144))
             type(weatherStatus,310,310,26,.medium,dim,1)
             type("Preview Forecast",310,395,26,.medium,accent,1)
-            button(layout.rect(44,352,532,88)){showGallery(.weather)}
+            control(layout.rect(44,352,532,88)){showGallery(.weather)}
             rule(509)
             footer("Open Weather",542){openPage("weather")}
             return
@@ -172,7 +192,7 @@ struct WidgetSurface {
         for i in 1..<all.count {
             let item=all[i],y=366+54*(i-1)
             let row=layout.city(i-1)
-            let over=button(row){cityIndex=i;openPage("weather")}
+            let over = control(row){cityIndex=i;openPage("weather")}
             if over {gpu.rect(row,tint,size(8))}
             type(locations[item.id],28,y-1,25,.regular,over ? 0xffffff:fg)
             gpu.icon("control-"+Forecast.icon(item.code),layout.x(436),layout.y(y),size(40),fg)
@@ -183,12 +203,66 @@ struct WidgetSurface {
     }
     func basic() {
         let info=widgetDetail(widget)
-        type(widget.rawValue,28,43,26,.bold)
-        gpu.icon(widget.symbol,layout.x(546),layout.y(44),size(40),fg)
-        rule(84)
-        type(info.0,28,130,26,.medium)
-        type(info.1,28,185,22,.regular,dim)
+        if widget == .clock {clockFace()}
+        else {
+            let chip=layout.rect(28,28,76,76)
+            gpu.rect(chip,widgetAccent,chip.h/2)
+            gpu.icon(widget.symbol,chip.cx,chip.cy,size(44),0xffffff)
+            type(widget.rawValue,128,66,widget == .accessibility ? 25:30,.semibold)
+            let name=mode == .thumbnail && widget == .users ? "Current user":info.0
+            if [.focus,.stage,.accessibility].contains(widget) {
+                let state=widget == .focus ? on("do_not_disturb"):widget == .stage ? on("stage"):on("reduceMotion")
+                let badge=layout.rect(452,42,114,48)
+                gpu.rect(badge,state ? widgetAccent:fg,badge.h/2,state ? 1:0.08)
+                type(state ? "On":"Off",509,66,23,.semibold,state ? 0xffffff:dim,1)
+            }
+            type(name,30,151,widget == .search ? 24:28,.medium)
+            type(info.1,30,199,23,.regular,dim)
+        }
         rule(239)
         footer(info.2,272){widgetAction(widget)}
+    }
+}
+
+private extension WidgetSurface {
+    var widgetAccent:Int {
+        switch widget {
+        case .focus:return 0x7453d6
+        case .stage:return 0x368486
+        case .sound:return 0xd6576d
+        case .bluetooth:return 0x4860ce
+        case .vpn:return 0x118a72
+        case .users:return 0xaf5e31
+        case .accessibility:return 0x2875bc
+        case .search:return 0x545969
+        default:return accent
+        }
+    }
+    var widgetColors:(Int,Int,Int) {
+        if widget == .weather {return (0x25528b,0x3975b1,0x235283)}
+        let hue=widget == .battery ? 0x38b67e:widget == .display ? 0x9381cc:widget == .clock ? 0xf18a44:widgetAccent
+        let base=night ? 0x25262e:0xffffff
+        return (blend(base,hue,night ? 0.29:0.16),blend(base,hue,night ? 0.13:0.04),base)
+    }
+    func clockFace() {
+        var t=time(nil)
+        let now=localtime(&t).pointee
+        let face=layout.rect(30,28,180,180)
+        gpu.rect(face,night ? 0x171820:0xffffff,face.h/2)
+        gpu.outline(face,face.h/2,dim,0.24)
+        func spoke(_ angle:Float,_ start:Int,_ end:Int,_ width:Int,_ color:Int) {
+            gpu.rotated(face.cx,face.cy,angle*2*Float.pi){
+                let w=size(width)
+                gpu.rect(Box(face.cx-w/2,face.cy-size(end),w,size(end-start)),color,w/2)
+            }
+        }
+        for i in 0..<12 {spoke(Float(i)/12,68,80,4,dim)}
+        let minutes=Float(now.tm_min)/60
+        spoke((Float(now.tm_hour%12)+minutes)/12,-6,43,10,fg)
+        spoke(minutes,-8,63,7,fg)
+        gpu.rect(layout.rect(112,110,16,16),0xf27831,size(8))
+        type(String(cString:clock_text("%A")),243,64,25,.semibold,night ? 0xff947c:0xc53c29)
+        type(String(cString:clock_text(on("clock_24h") ? "%H:%M":"%-I:%M %p")),240,120,49,.semibold)
+        type(String(cString:clock_text(on("dayFirst") ? "%-d %B":"%B %-d")),243,177,26,.regular,dim)
     }
 }

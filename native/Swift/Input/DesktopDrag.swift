@@ -34,39 +34,43 @@ func desktopDrop(_ x:Int,_ y:Int) {
 }
 
 var desktopWidgets=DesktopWidgets()
-private var carried:(widget:Widget,dx:Int,dy:Int)?
+private var carried:WidgetDrag?
 var placingWidget:Bool {carried != nil}
 private func destination(_ widget:Widget,_ x:Int,_ y:Int)->Box {DesktopWidgets.box(widget,x,y,in:desktopWork)}
 private func place(_ widget:Widget,_ box:Box) {
     desktopWidgets.place(widget,box.x,box.y)
     nativePrefs.changed()
 }
-func widgetPress(_ widget:Widget,from box:Box?=nil,click:@escaping ()->Void={}) {
-    let b=WidgetLayout(widget,x:0,y:0).bounds
-    let dx=box.map{pointerX-$0.x} ?? b.w/2,dy=box.map{pointerY-$0.y} ?? b.h/2
-    beginDrag(move:{carried=(widget,dx,dy)},click:click,drop:{
-        carried=nil
-        if desktopWork.has(pointerX,pointerY) {place(widget,destination(widget,pointerX-dx,pointerY-dy))}
+private func placement(_ w:Widget)->WidgetPlacement {
+    let occupied=fullPage != nil && !placingWidget ? desktopIconBoxes(desktopItems().count):desktopAreas.map{$0.0}
+    return WidgetPlacement(in:desktopWork,widgets:desktopWidgets,excluding:w,icons:occupied)
+}
+private func widgetTarget(_ drag:WidgetDrag)->Box? {
+    guard overlay.isEmpty,pending==nil,!alerting else {return nil}
+    return placement(drag.widget).target(drag,pointerX,pointerY,dock:dockBox)
+}
+func widgetPress(_ widget:Widget,from box:Box?=nil,desktop:Bool=false,click:@escaping ()->Void={}) {
+    let drag=WidgetDrag(widget,from:box,at:pointerX,pointerY)
+    beginDrag(move:{carried=drag},click:click,drop:{
+        defer {carried=nil}
+        guard let b=widgetTarget(drag),desktop ? desktopWidgets.contains(widget):page=="widgets" else {return}
+        place(widget,b)
+        if !desktop {showDesktop(widgets:true)}
     },cancel:{carried=nil})
 }
 func toggleWidget(_ widget:Widget) {
-    if desktopWidgets.contains(widget) {desktopWidgets.remove(widget);return}
-    let work=desktopWork
-    let occupied=desktopWidgets.entries.map{destination($0.widget,$0.x,$0.y)}+desktopAreas.map{$0.0}
-    for x in stride(from:work.x+16,to:work.right,by:320) {
-        for y in stride(from:work.y+16,to:work.bottom,by:24) {
-            let b=destination(widget,x,y)
-            if !occupied.contains(where:{let p=$0.inset(-5).intersection(b);return p.w>0 && p.h>0}) {place(widget,b);return}
-        }
+    if desktopWidgets.contains(widget) {desktopWidgets.remove(widget);nativePrefs.changed();return}
+    if let b=placement(widget).automatic(widget) {
+        place(widget,b);showDesktop(widgets:true);return
     }
     complain("Drag the widget where you want it on the desktop.")
 }
 func drawDesktopWidgets() {
     for entry in desktopWidgets.entries where carried?.widget != entry.widget {
         let w=entry.widget,b=destination(w,entry.x,entry.y)
-        WidgetSurface(w,b.x,b.y).draw()
+        WidgetSurface(w,b.x,b.y,mode:.desktop).draw()
         let grab=b.child(0,0,b.w,39)
-        let over=button(grab){widgetPress(w,from:b){openWidget(w,b.x)}}
+        let over=button(grab){widgetPress(w,from:b,desktop:true){openWidget(w,b.x)}}
         if over {
             let r=b.child(b.w-34,6,26,26)
             gpu.rect(r,tile,13)
@@ -77,9 +81,25 @@ func drawDesktopWidgets() {
 }
 func drawCarriedWidget() {
     guard let item=carried else {return}
-    let b=destination(item.widget,pointerX-item.dx,pointerY-item.dy)
-    let count=hits.count
-    WidgetSurface(item.widget,b.x,b.y).draw()
-    hits.removeSubrange(count...)
-    gpu.outline(b.inset(-3),15,desktopWork.has(pointerX,pointerY) ? tint:0xff453a,1)
+    let target=widgetTarget(item)
+    let b=target ?? item.frame(pointerX,pointerY,in:desktopWork)
+    let surface=WidgetSurface(item.widget,b.x,b.y,mode:.drag)
+    surface.draw()
+    if target==nil {gpu.rect(b,0xff453a,surface.radius,0.14)}
+    let color=target==nil ? 0xff453a:tint
+    gpu.outline(b.inset(-3),surface.radius+3,color)
+    gpu.outline(b.inset(-4),surface.radius+4,color,0.78)
+}
+func widgetPlacementBar() {
+    guard arrangingWidgets,!placingWidget else {return}
+    let work=desktopWork
+    let bottom=Box(work.cx-104,work.bottom-60,208,46)
+    let bar=desktopWidgets.entries.contains{entry in
+        let overlap=destination(entry.widget,entry.x,entry.y).intersection(bottom)
+        return overlap.w>0 && overlap.h>0
+    } ? Box(bottom.x,work.y+14,bottom.w,bottom.h):bottom
+    shadow(bar,15);gpu.frost(bar,15);gpu.paint(bar,colors.center,15);rim(bar,15)
+    button(bar){}
+    action(bar.child(9,9,111,28),"Add Widgets…"){showDesktop();allWidgets()}
+    smallButton(bar.child(128,9,71,28),"Done",primary:true){showDesktop();closePage("widgets")}
 }

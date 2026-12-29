@@ -145,7 +145,7 @@ func searchBox(_ b:Box,_ field:String,_ hint:String="Search") {
         gpu.paint(key,colors.fill,5)
         gpu.text("⌘F",key.cx,key.cy,11,muted,center:true,face:.medium)
     }
-    let closable=active && ((settings || field=="accessFilter") && populated || compactFrames && ["terminalFind","files","activity"].contains(field))
+    let closable=active && ((settings || field=="accessFilter" || field=="widgets") && populated || compactFrames && ["terminalFind","files","activity"].contains(field))
     let room=max(0,b.w-(closable ? 59:36))
     let text=populated ? gpu.fittedEnd(query,room,13):hint
     gpu.text(text,b.x+31,b.cy,13,populated ? ink:settings ? muted:0x88888b,limit:room)

@@ -89,11 +89,7 @@ private func wheelTurned(_ a:Int32) {
     if !overlay.isEmpty {return}
     if pending==nil {
         let frame=windowBox(page).map{clientWindow(page,$0)}
-        if page=="widgets",let r=frame,pointerX>=r.x+GalleryPreview.sidebar {
-            let preview=GalleryPreview(r,galleryWidget,previewZoom,density:gpu.scale,panX:panX,panY:panY)
-            panY=max(0,min(preview.overflowY,preview.panY+(a>0 ? 48:-48)))
-            dirty()
-        } else if isFinder(page),let r=frame,pointerX<r.x+finderWidth {
+        if page=="widgets",let r=frame {widgetWheel(r,lines)} else if isFinder(page),let r=frame,pointerX<r.x+finderWidth {
             sideOffset=min(maxSideOffset,max(0,sideOffset+(a>0 ? 56:-56)));dirty()
         } else if page=="report",let r=frame,pointerX<r.x+DesktopLayout.sidebar("report") {
             reportOffset=max(0,min(reportLimit,reportOffset+(a>0 ? 2:-2)*ReportLayout.rowHeight));dirty()
@@ -116,6 +112,7 @@ private func commandPressed(_ a:Int32,_ b:Int32) {
     if overlay=="spotlight" && (48...52).contains(a) {spotlightScope(Int(a-48));return}
     if appShortcut(a) {return}
     if frontID=="files" && overlay.isEmpty && finderCommand(a) {return}
+    if page=="widgets",a==102,overlay.isEmpty {allWidgets();focusField="widgets";query="";scroll=0;return}
     if page=="settings",a==102,overlay.isEmpty {findSettings();return}
     if compactFrames,a==102,overlay.isEmpty,let field=titleSearchField(page) {
         focusField=field;query="";dirty();return

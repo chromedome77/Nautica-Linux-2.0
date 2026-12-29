@@ -2,7 +2,8 @@ import PacificNativeKit
 
 /// Hot corners, all windows side by side, and Show Desktop.
 private var corners=HotCorners()
-private var desktopReturn:(page:String,bar:String,outside:Int?)?
+private var desktopReturn:(page:String,bar:String,outside:Int?,widgets:Bool)?
+var arrangingWidgets:Bool {desktopReturn?.widgets==true && stack.contains("widgets")}
 var showingDesktop:Bool {desktopReturn != nil}
 func leaveDesktop() {desktopReturn=nil}
 private var overviewIndex = -1
@@ -32,7 +33,7 @@ func cornerMotion(_ x:Int,_ y:Int) {
 }
 /// The compositor keeps the entire mixed scene under the same cover as Overview.
 /// A temporary view of the desktop must not hide, minimize or restack any client.
-func showDesktop() {
+func showDesktop(widgets:Bool=false) {
     overlay="";clearInput()
     if let old=desktopReturn {
         leaveDesktop()
@@ -43,7 +44,7 @@ func showDesktop() {
         }
     } else {
         guard !stack.isEmpty || outsideWindows.contains(where:{!$0.minimized}) else {dirty();return}
-        desktopReturn=(page,barApp,outsideFront?.number)
+        desktopReturn=(page,barApp,outsideFront?.number,widgets)
         if outsideFront != nil {_=sendSetting("front","native;")}
         endRename();outsideLeft();barApp="";useWindow("")
     }
@@ -122,6 +123,7 @@ func overviewKey(_ key:Int32)->Bool {
         return true
     }
     let free=pending==nil && !alerting
+    if free && key==0xff1b && arrangingWidgets && overlay.isEmpty {showDesktop();return true}
     if free && (key==0xffc0 || key==0xffc8) && (showingOverview || overlay.isEmpty) {
         if key==0xffc0 {showOverview("overview")} else {showDesktop()}
         return true

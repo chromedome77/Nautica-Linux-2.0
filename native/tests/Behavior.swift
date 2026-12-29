@@ -2326,3 +2326,43 @@ do {
     precondition(reopened.previous(source:"local:Desktop/one.py",title:before.title)==nil)
     print("Editor code lines, comments, undo, private backup and reopen passed.")
 }
+
+do {
+    let widgets=Widget.allCases.filter{$0.works}
+    precondition(WidgetGrid.matches(" WIFI ") == [.wifi])
+    precondition(WidgetGrid.matches("fast USER") == [.users])
+    precondition(WidgetGrid.matches("nothing here").isEmpty)
+    for width in stride(from:520,through:2010,by:7) {
+        let window=Box(37,71,width,416)
+        let first=WidgetGrid(window),last=WidgetGrid(window,scroll:10000)
+        precondition(first.tiles.count==widgets.count && Set(first.tiles.map{$0.widget})==Set(widgets))
+        precondition(first.tiles[0].caption.y==first.tiles[1].caption.y)
+        precondition(last.offset==first.overflow && last.tiles.last!.caption.bottom<=last.viewport.bottom)
+        for (i,entry) in first.tiles.enumerated() {
+            let b=entry.preview.bounds
+            precondition(b.x>=window.x && b.right<=window.right && b.y>=first.viewport.y)
+            precondition(entry.caption.y>=b.bottom && entry.action.intersection(entry.caption)==entry.action)
+            precondition(b.offset(0,-last.offset)==last.tiles[i].preview.bounds)
+            for other in first.tiles.prefix(i) {
+                precondition(other.caption.bottom<=b.y || other.caption.right<=b.x)
+            }
+        }
+    }
+    let work=Box(0,30,1280,690),clear=Box(0,0,0,0)
+    let drag=WidgetDrag(.clock,from:Box(100,50,150,77),at:125,60)
+    precondition(drag.frame(400,200,in:work)==Box(350,180,300,154))
+    let original=DesktopWidgets("Display,100,100|Clock,700,300")
+    let space=WidgetPlacement(in:work,widgets:original,excluding:.clock,icons:[Box(1100,200,88,116)])
+    precondition(space.target(drag,455,125,dock:clear)==Box(411,100,300,154))
+    precondition(space.target(drag,155,355,dock:clear)==Box(100,326,300,154))
+    precondition(space.target(drag,750,320,dock:clear)==Box(700,300,300,154))
+    precondition(space.target(drag,300,240,dock:clear)==nil)
+    precondition(space.target(drag,1000,247,dock:clear)==nil)
+    precondition(space.target(drag,700,29,dock:clear)==nil)
+    precondition(space.target(drag,700,320,dock:Box(690,301,15,20))==nil)
+    precondition(space.target(drag,1279,719,dock:clear)==Box(974,560,300,154))
+    precondition(space.automatic(.clock)==Box(16,326,300,154))
+    precondition(WidgetPlacement(in:work,widgets:original,excluding:.clock,icons:[work]).automatic(.clock)==nil)
+    precondition(original.saved=="Display,100,100|Clock,700,300")
+    print("Widget grid reflow, filtering, scrolling, drag anchors, snap, rejection and automatic placement passed.")
+}

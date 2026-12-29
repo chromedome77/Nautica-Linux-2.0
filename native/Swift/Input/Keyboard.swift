@@ -112,6 +112,7 @@ private func pageKey(_ a:Int32,_ b:Int32)->Bool {
     if overlay.isEmpty && pending==nil && isEditor(page) {editor.key(a,b);return true}
     if overlay.isEmpty && pending==nil,let note=stickies[page] {note.key(a,b);return true}
     if page=="iconpreview" && overlay.isEmpty && pending==nil && iconPreviewKey(a,b) {return true}
+    if page=="widgets" && overlay.isEmpty && pending==nil && widgetKey(a) {return true}
     if settingsSearchKey(a) {return true}
     return false
 }

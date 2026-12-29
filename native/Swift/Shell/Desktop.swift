@@ -2,18 +2,29 @@ import PacificNativeKit
 import Glibc
 
 var desktopAreas=[(Box,String)]()
+private var desktopIconSize:Int {max(32,min(128,Int(prefs["desktop_icon_size"] ?? "") ?? 64))}
+private var iconRows:Int {max(1,(desktopWork.h-26)/(desktopIconSize+52))}
+func desktopIconBoxes(_ count:Int)->[Box] {
+    if prefs["desktop_icons"]=="0" {return []}
+    let work=desktopWork,size=desktopIconSize
+    let cell=max(104,size+40),pitch=size+52
+    let perColumn=iconRows
+    var result=[Box]()
+    for n in 0..<count {
+        let x=work.right-14-cell/2-cell*(n/perColumn)
+        if x<work.x+48 {break}
+        result.append(Box(x-cell/2+8,work.y+12+pitch*(n%perColumn),cell-16,pitch))
+    }
+    return result
+}
 func desktopIcons() {
     if prefs["desktop_icons"]=="0" { return }
-    let size=max(32,min(128,Int(prefs["desktop_icon_size"] ?? "") ?? 64))
-    let cell=max(104,size+40), pitch=size+52
-    let perColumn=max(1,(desktopWork.h-26)/pitch)
+    let size=desktopIconSize,cell=max(104,size+40)
     let items=desktopItems()
-    desktopRows=items.map{$0.0};desktopPerColumn=perColumn
-    for (n,(key,icon)) in items.enumerated() {
+    desktopRows=items.map{$0.0};desktopPerColumn=iconRows
+    for (b,(key,icon)) in zip(desktopIconBoxes(items.count),items) {
         let name=itemTitle(key)
-        let x=desktopWork.right-14-cell/2-cell*(n/perColumn), y=Metric.barHeight+16+size/2+pitch*(n%perColumn)
-        if x<desktopWork.x+48 { break }
-        let b=Box(x-cell/2+8,y-size/2-4,cell-16,pitch)
+        let x=b.cx,y=b.y+size/2+4
         desktopAreas.append((b,key))
         button(b){
             if !page.isEmpty || windowless {focus("");clearInput()}
