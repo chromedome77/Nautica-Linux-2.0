@@ -4,7 +4,7 @@
   <img src="desktop-apps/Installer/Icon.svg" alt="" width="68">
 </p>
 
-# Nautica Native Apps
+# Nautica Linux 2.0
 
 Browse a property list, unpack a single file from a ZIP, or check what a package will install. This collection brings together 25 standalone Nautica OS apps and the source behind them.
 
