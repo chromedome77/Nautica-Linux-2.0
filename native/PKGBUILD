@@ -1,12 +1,12 @@
 pkgname=pacific-native
 pkgver=0.5.0
-pkgrel=158.1
+pkgrel=159.2
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
 license=('BSD-3-Clause' 'GPL-2.0-or-later' 'ISC' 'LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')
 depends=('glib2' 'tzdata' 'at-spi2-core' 'json-glib' 'swaybg' 'hwdata' 'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-dbus-proxy' 'polkit' 'labwc' 'python' 'wayland' 'libglvnd' 'libpng' 'libjpeg-turbo' 'freetype2' 'harfbuzz' 'noto-fonts-emoji' 'libxkbcommon' 'mesa' 'gcc-libs' 'inter-font' 'bubblewrap' 'dbus' 'foot' 'grim' 'libseccomp' 'vulkan-icd-loader'
          'libvterm>=0.3' 'ttf-jetbrains-mono' 'binutils' 'git' 'ripgrep' 'curl' 'openssl' 'ca-certificates' 'nftables' 'iproute2' 'iputils' 'openssh' 'gtklock' 'swayidle' 'wl-clipboard' 'python-pywayland' 'python-gobject' 'python-cairo' 'poppler-glib' 'chromium' 'gtk3' 'gtk-layer-shell' 'librsvg' 'python-defusedxml' 'python-pillow')
-optdepends=('github-cli: online features in GitHub Manager' 'libpcap: basic offline packet summaries' 'libsecret: Gmail and UniFi keyring' 'tesseract: image text recognition' 'tesseract-data-eng: English OCR' 'wireshark-cli: offline packet capture reports' 'wf-recorder: screen recordings in the capture toolbar' 'poppler: Quick Look for PDF attachments' 'ffmpeg: Player and compressed audio clips' 'yt-dlp: optional authorized media imports' 'pipewire: recording indicators and private Windows audio' 'wireplumber: private Windows audio routing' 'pipewire-pulse: audio server for Windows apps' 'steam: optional Steam exception' 'xwayland-satellite: windows of Steam, Citrix and Windows apps without a frame around them' 'xorg-xwayland: the same apps, inside a frame' 'wine: Windows apps'
+optdepends=('mpg123: fast MP3 playback' 'libsoxr: MP3 sample rate conversion' 'github-cli: online features in GitHub Manager' 'libpcap: basic offline packet summaries' 'libsecret: Gmail and UniFi keyring' 'tesseract: image text recognition' 'tesseract-data-eng: English OCR' 'wireshark-cli: offline packet capture reports' 'wf-recorder: screen recordings in the capture toolbar' 'poppler: Quick Look for PDF attachments' 'ffmpeg: Player and compressed audio clips' 'yt-dlp: optional authorized media imports' 'pipewire: recording indicators and private Windows audio' 'wireplumber: private Windows audio routing' 'pipewire-pulse: audio server for Windows apps' 'steam: optional Steam exception' 'xwayland-satellite: windows of Steam, Citrix and Windows apps without a frame around them' 'xorg-xwayland: the same apps, inside a frame' 'wine: Windows apps'
             'pacific-browser: optional Swift browser exception' 'pacific-shell: Pilot for Flow, photo, camera, disk, password and log apps that are not native yet' 'ollama: local Pacific AI and Editor writing tools' 'pacman-contrib: scheduled package review' 'arch-audit: advisory severity for patch reviews'
             'python-numpy: Preview and 3D headphone output' 'libmysofa: Player 3D headphone profile' 'libraw: RAW photos' 'nvidia-utils: Preview on the graphics card' 'udisks2: removable storage and SMART health' 'e2fsprogs: ext4 disk operations' 'exfatprogs: exFAT formatting' 'dosfstools: FAT safety checks' 'util-linux: disk inventory and partition editing'
             'libnotify: host patch prompts' 'libpulse: sound devices and volume' 'bluez: Bluetooth connections' 'power-profiles-daemon: power profiles'
@@ -16,7 +16,7 @@ optdepends=('github-cli: online features in GitHub Manager' 'libpcap: basic offl
             'pipewire: GNOME display' 'wireplumber: GNOME display')
 options=('!debug' 'staticlibs')
 checkdepends=('libmysofa')
-makedepends=('libpipewire' 'python-numpy' 'python-cairo' 'licenses' 'desktop-file-utils' 'wayland-protocols' 'pkgconf')
+makedepends=('mpg123' 'libsoxr' 'libpipewire' 'python-numpy' 'python-cairo' 'licenses' 'desktop-file-utils' 'wayland-protocols' 'pkgconf')
 # Keep the unprivileged network helper private to Native and pin the upstream Arch package.
 _transport=passt-2026_12_23.4f22a85-1-x86_64.pkg.tar.zst
 source=("https://archive.archlinux.org/packages/p/passt/$_transport")
@@ -41,8 +41,8 @@ package() {
     cd "$startdir"
     install -Dm755 -t "$dest" "$srcdir/bin/pasta" "$srcdir/bin/pasta.avx2"
     install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname/passt" "$srcdir/transport/usr/share/licenses/passt/"*.txt
-    install -Dm644 -t "$dest" broker.py Info.plist guest.conf ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png "$srcdir/bin/GnomeDisplay.so"
-    install -Dm755 -t "$dest" "$srcdir/bin/pacific-preferences" "$srcdir/bin/pacific-native-accessibility"
+    install -Dm644 -t "$dest" broker.py Info.plist guest.conf ../assets/Pacific.png ../assets/LumenOS-Wallpaper-{Dark,Light}.png "$srcdir/bin/GnomeDisplay.so" "$srcdir/bin/libpacific-pcm.so"
+    install -Dm755 -t "$dest" "$srcdir/bin/pacific-mp3" "$srcdir/bin/pacific-preferences" "$srcdir/bin/pacific-native-accessibility"
     local part file
     for part in host/*/; do install -Dm644 -t "$dest/$part" $(find "$part" -maxdepth 1 -type f); done
     # Pacific Admin and polkit start these at fixed places, and check them.

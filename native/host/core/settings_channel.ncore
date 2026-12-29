@@ -57,7 +57,10 @@ def _serve(directory, fd, stopping, controller):
     frames=Frames() if getattr(controller.handle,"framed",False) is True else None
     while not stopping.is_set():
         timeout = controller.timeout() if hasattr(controller,"timeout") else None
-        ready = select.select([fd], [], [], timeout)[0]
+        wake=getattr(controller,"wake_fd",None)
+        events=select.select([fd] if wake is None else [fd,wake], [], [], timeout)[0]
+        if wake in events:os.eventfd_read(wake)
+        ready=fd in events
         packet = os.read(fd, 4096) if ready else b"timeout"
         if stopping.is_set():
             break
@@ -91,7 +94,9 @@ def _serve(directory, fd, stopping, controller):
                 audit("service_failed")
                 if hasattr(controller,"close"):
                     controller.close()
-        stopping.wait(0.01 if getattr(controller,"realtime",False) else 0.25)
+        if getattr(controller,"wake_fd",None) is not None:
+            if ready:stopping.wait(.001)
+        else:stopping.wait(0.01 if getattr(controller,"realtime",False) else 0.25)
 
 
 @contextmanager

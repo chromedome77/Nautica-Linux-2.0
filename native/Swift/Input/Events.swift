@@ -145,6 +145,7 @@ private func pointerReleased(_ x:Int,_ y:Int) {
     previewLift()
     iconLift()
     soundLift()
+    playerLift()
     volumeLift()
     extensionLift()
     settlePointer()

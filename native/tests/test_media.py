@@ -94,6 +94,26 @@ class Audio(unittest.TestCase):
         self.assertNotIn(str(Path.home()),args)
         self.assertNotIn("--dev-bind",args)
 
+    def test_mp3_unresponsive_or_invalid_worker_is_reaped_before_fallback(self):
+        with tempfile.TemporaryFile() as track,patch.object(m,"MP3",Path(__file__)), \
+             patch.object(m.subprocess,"Popen") as launch,patch.object(m,"stop") as stop:
+            for reply in (None,b"",m.struct.pack("<qqq",100,50,6),m.struct.pack("<qqq",1,2,1)):
+                reader,writer=os.pipe()
+                proc=Mock(stdout=os.fdopen(reader,"rb"))
+                launch.return_value=proc
+                if reply is not None:os.write(writer,reply)
+                os.close(writer)
+                track.seek(0)
+                ready=[reader] if reply is not None else []
+                with patch.object(m.select,"select",return_value=(ready,[],[])):
+                    self.assertIsNone(m.mp3(track.fileno(),0))
+                self.assertTrue(proc.stdout.closed)
+                stop.assert_called_with(proc)
+                cmd=launch.call_args.args[0]
+                self.assertIn("--unshare-net",cmd)
+                self.assertNotIn("--dev-bind",cmd)
+                self.assertIn("--disable-userns",cmd)
+
     def test_selected_library_and_audio_levels(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
@@ -130,9 +150,11 @@ class PlaybackLayout(unittest.TestCase):
         p.pause=p.start=1.
         p.image=None
         p.frames=0
-        p.cancel=Mock()
-        p.cancel.is_set.return_value=False
-        p.cancel.wait.return_value=True
+        p.cancel=m.threading.Event()
+        p.clock=m.threading.Condition()
+        p.ready=os.eventfd(0)
+        self.addCleanup(os.close,p.ready)
+        p.clock.wait=Mock(side_effect=p.cancel.set)
         source=Mock()
         source.stdout.read.return_value=b"a"*m.SIZE
         p.streams={"video"}
@@ -140,6 +162,8 @@ class PlaybackLayout(unittest.TestCase):
         c.playing=p
         self.assertEqual(c.timeout(),.03)
         p.pump(source,True,None)
+        p.clock.wait.assert_called_once_with()
+        self.assertEqual(os.eventfd_read(p.ready),1)
         self.assertEqual(p.frames,1)
         self.assertEqual(p.image,(1,source.stdout.read.return_value))
         c.published=1

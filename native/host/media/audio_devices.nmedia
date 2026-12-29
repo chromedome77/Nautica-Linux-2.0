@@ -7,7 +7,7 @@ import threading
 SOURCES=("mic","system")
 RUNTIME=f"/run/user/{os.getuid()}"
 HOST={"PATH":"/usr/bin","XDG_RUNTIME_DIR":RUNTIME,"PULSE_SERVER":"unix:"+RUNTIME+"/pulse/native"}
-PCM=["--format=s16le","--channels=2","--rate=48000","--latency-msec=60","--raw"]
+PCM=["--format=s16le","--channels=2","--rate=48000","--raw"]
 
 
 def endpoint(source,env):
@@ -26,9 +26,9 @@ def endpoint(source,env):
 def stream(source,title,*,env=HOST,pipe=subprocess.PIPE):
     command=["/usr/bin/pacat","--client-name="+title,"--stream-name="+title,*PCM]
     if source=="sound":
-        return subprocess.Popen([*command,"--playback"],env=env,stdin=pipe,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        return subprocess.Popen([*command,"--playback","--latency-msec=20"],env=env,stdin=pipe,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     device=endpoint(source,env)
-    return subprocess.Popen([*command,"--record","--device="+device,"--property=node.dont-fallback=true",
+    return subprocess.Popen([*command,"--record","--latency-msec=60","--device="+device,"--property=node.dont-fallback=true",
                              "--property=node.dont-reconnect=true"],env=env,stdin=subprocess.DEVNULL,
                             stdout=pipe,stderr=subprocess.DEVNULL)
 

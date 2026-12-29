@@ -24,7 +24,7 @@ Native supplies the desktop controls and [host services](docs/Modules.md). Linux
 | --- | --- | --- |
 | [Network](native/host/network/network_service.nnet) | Manage Wi-Fi, Ethernet, VPN profiles and DNS. Check [link traffic](native/host/network/dashboard.nnet) and [connections by process](native/host/network/traffic_service.nnet). | Linux networking, NetworkManager and D-Bus. Interface details are read-only without NetworkManager. |
 | [Audio](native/host/media/mixer.nmedia) | Pick input and output devices and adjust individual playback streams. | PulseAudio-compatible server, including PipeWire with pipewire-pulse. |
-| [Media](native/host/media/media_service.nmedia) | Play music and video or switch to [3D headphone output](native/host/media/spatial_audio.nmedia). | FFmpeg for playback, NumPy and libmysofa for spatial audio, wf-recorder for screen capture. |
+| [Media](native/host/media/media_service.nmedia) | Play music and video or switch to [3D headphone output](native/host/media/spatial_audio.nmedia). | mpg123 and libsoxr for [fast MP3 playback](native/Media.md), FFmpeg for other formats and fallback, NumPy and libmysofa for spatial audio, wf-recorder for screen capture. |
 | [Graphics and windows](native/windowserver/README.md) | Use built-in Swift windows alongside Linux apps. | Wayland, patched labwc, EGL and OpenGL ES. |
 | [Bluetooth](native/host/system/bluetooth_service.nsys) | Discover, pair and reconnect devices. | BlueZ and the host pairing agent. |
 | [Storage](native/host/system/storage_service.nsys) | Inspect disks, mount removable drives and check drive health. | Linux block devices, util-linux and UDisks2. |

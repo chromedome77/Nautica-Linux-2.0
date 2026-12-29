@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as temp,patch.dict(os.environ,HOME=temp,PACIF
     music=home/".local/share/pacific-native/Music"
     music.mkdir(parents=True)
     def fixture(channels,channel):
-        raw=np.zeros((960,channels),dtype="<i2")
+        raw=np.zeros((media.AUDIO_FRAMES,channels),dtype="<i2")
         raw[0,channel]=16000
         with wave.open(str(music/"Test.wav"),"wb") as f:
             f.setparams((channels,2,48000,0,"NONE","NONE"))

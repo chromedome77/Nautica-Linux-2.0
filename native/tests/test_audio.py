@@ -102,6 +102,21 @@ class Recorder(unittest.TestCase):
         self.assertEqual(g.update([{"id":3},{"id":4}]),[])
         self.assertEqual(g.update([node(2,"Stream/Output/Audio"),*links]),[])
 
+
+    def test_playback_latency_leaves_capture_alone(self):
+        with patch.object(devices,"endpoint",return_value="checked") as endpoint,patch.object(subprocess,"Popen") as launch:
+            for source,delay in (("sound",20),("mic",60),("system",60)):
+                devices.stream(source,"Test")
+                args=launch.call_args.args[0]
+                self.assertEqual([v for v in args if v.startswith("--latency")],[f"--latency-msec={delay}"])
+                if source=="sound":
+                    endpoint.assert_not_called()
+                    self.assertIn("--playback",args)
+                else:
+                    endpoint.assert_called_with(source,devices.HOST)
+                    self.assertIn("--device=checked",args)
+                    self.assertIn("--record",args)
+
     def test_refuse_a_monitor_as_the_microphone(self):
         with patch.object(subprocess,"check_output",side_effect=["out.monitor",json.dumps([{"name":"out.monitor"}])]):
             with self.assertRaises(ValueError):devices.endpoint("mic",{})

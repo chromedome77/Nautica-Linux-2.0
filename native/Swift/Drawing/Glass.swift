@@ -114,10 +114,16 @@ final class GlassTexture {
         glUseProgram(program)
         glDisable(GLenum(GL_BLEND))
         glBindFramebuffer(fb,framebuffer)
+        // Unit 14 belongs to Player between blur passes, including while a movie is paused.
+        glActiveTexture(GLenum(GL_TEXTURE14))
+        var movie:GLint=0
+        glGetIntegerv(GLenum(GL_TEXTURE_BINDING_2D),&movie)
         defer {
             glBindFramebuffer(fb,0)
             glEnable(GLenum(GL_BLEND))
             glUseProgram(normal)
+            glActiveTexture(GLenum(GL_TEXTURE14))
+            glBindTexture(target,GLuint(bitPattern:movie))
             glActiveTexture(GLenum(GL_TEXTURE0))
         }
         glUniform2f(glGetUniformLocation(program,"material"),sigma/4,saturation)

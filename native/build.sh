@@ -52,6 +52,9 @@ cc -Wall -Wextra -Wno-unused-parameter -fstack-protector-strong -fPIC -O3 -I"$wo
 cc -Wall -Wextra -Wno-unused-parameter -fPIC -O2 $(pkg-config --cflags vterm) -c Swift/Bridge/Terminal.c -o "$work/terminal.o"
 cc -Wall -Wextra -Wno-unused-parameter -O2 tests/Terminal.c $(pkg-config --cflags --libs vterm) -o "$work/terminal-test"
 "$work/terminal-test"
+c++ -std=c++17 -O3 -fPIE -pie -fstack-protector-strong -Wall -Wextra -Werror -Wl,-z,relro,-z,now PlayerMP3.cpp -lmpg123 -lsoxr -o "$out/pacific-mp3"
+c++ -std=c++17 -O3 -fPIC -shared -fstack-protector-strong -Wall -Wextra -Werror -Wl,-z,relro,-z,now PlayerPCM.cpp -o "$out/libpacific-pcm.so"
+python3 -IB tests/pcm.py "$out/libpacific-pcm.so"
 cc -Wall -fPIC -O2 -shared GnomeDisplay.c $(pkg-config --cflags --libs libpipewire-0.3) -o "$out/GnomeDisplay.so"
 cc -fPIC -O2 -c "$work/xdg-shell.c" -o "$work/xdg.o"
 "$compiler" -O -whole-module-optimization -parse-as-library -static-stdlib \

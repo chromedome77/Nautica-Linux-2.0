@@ -64,7 +64,17 @@ private func togglePlay() {
 }
 private func seek(_ ms:Int) {
     guard playing,durationMS>0 else {return}
-    seekTo=max(0,min(durationMS-1,ms));seekAfter=frame_time()+0.08;pulse_at(seekAfter)
+    seekTo=max(0,min(durationMS-1,ms))
+    if slide == nil {playerLift()}
+    else {seekAfter=frame_time()+0.08;pulse_at(seekAfter)}
+}
+func playerLift() {
+    guard let target=seekTo else {return}
+    seekTo=nil
+    guard playing else {return}
+    loadedFrame=0
+    positionMS=target
+    control("seek\t"+String(target))
 }
 func playerKey(_ key:Int32)->Bool {
     switch key {
@@ -242,7 +252,7 @@ private func playerViewport(_ layout:PlayerLayout) {
         gpu.text(gpu.fitted(detail,textWidth,12),r.x+17,r.cy+12,12,0xbacde7,alpha:audio)
     }
     guard movie>0 && presentation.video else {return}
-    if videoFrame>0,videoFrame != loadedFrame,let data=try? Data(contentsOf:URL(filePath:"/run/player/video"+String(videoFrame%3))),data.count==960*540*3 {
+    if videoFrame>0,videoFrame != loadedFrame,let data=try? Data(contentsOf:URL(filePath:"/run/player/video"+String(videoFrame%3)),options:.alwaysMapped),data.count==960*540*3 {
         data.withUnsafeBytes{buffer in if let address=buffer.baseAddress {gpu.video(address)}}
         loadedFrame=videoFrame
     }
@@ -281,7 +291,7 @@ private func playerButton(_ box:Box,_ label:String,_ icon:String,_ size:Int,_ co
 }
 
 private func transport(_ body:Box,_ layout:PlayerLayout) {
-    if let target=seekTo,frame_time()>=seekAfter {seekTo=nil;loadedFrame=0;control("seek\t"+String(target))}
+    if seekTo != nil,frame_time()>=seekAfter {playerLift()}
     let pos=seekTo ?? positionMS,bar=layout.seek
     gpu.text(mediaTime(pos),bar.x-46,bar.cy,12,muted)
     trailing(mediaTime(durationMS),bar.right+46,bar.cy,46,12,muted)
