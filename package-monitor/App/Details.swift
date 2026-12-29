@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import Dispatch
 
 extension Package{
     var cleanupNote:String{
@@ -36,19 +37,61 @@ extension Package{
         return "https://gitlab.archlinux.org/archlinux/packaging/packages/"+base+"/-/blob/"+tag+"/PKGBUILD"
     }
     func context(_ section:Int)->String{
-        if cleanupBytes != nil && section==0{return "Review use"}
+        if !added && !config && section==0{return "Affected apps"}
         return (config ? ["Explain role","Audit policy","Inspect file","Compare"]:[ "Why needed?","Inspect","Rebuild plan","Compare"])[section]
     }
 }
+struct Impact:Decodable{
+    struct App:Decodable{let app,package,via:String}
+    let affected,optional,critical:[String],direct,indirect:[App],at:Double
+}
 struct Details{
-    enum Style{case title,body,note,link,jump}
+    enum Style{case title,body,note,link,jump,warning}
     struct Line{let text:String,style:Style,target:String}
     let item:Package,section:Int,title:String,at:Double
     var lines=[Line](),stale=false
     var copyText:String{([item.name+"  "+item.version,title,stamp(at)]+lines.map{$0.text+($0.style == .link ? "  "+$0.target:"")}).joined(separator:"\n")}
+    var previewIndex:Int?
+    mutating func impact(_ result:Result<Impact,Error>){
+        guard let index=previewIndex else{return}
+        var entries=[Line]()
+        func add(_ value:String,_ style:Style = .body,_ target:String=""){entries.append(Line(text:value,style:style,target:target))}
+        switch result{
+        case .failure(let e):
+            add("Live removal preview unavailable",.title);add(e.localizedDescription,.note)
+        case .success(let info):
+            let n=info.affected.count-1
+            if !info.critical.isEmpty{
+                add("Keep · system or login components at risk",.warning)
+                add(info.critical.joined(separator:", "))
+            }
+            let apps=info.direct+info.indirect
+            add("Removing "+item.name+"  ·  "+stamp(info.at),.title)
+            add(n==0 ? "Pacman lists only this package.":"A normal removal would be blocked. Removing dependents too would include \(n) other packages.")
+            add("Read-only preview. Nothing has been removed.",.note)
+            if !apps.isEmpty{
+                add("\(apps.count) desktop entries in the removal preview",.title)
+                for (title,items) in [("Direct or bundled",info.direct),("Through other packages",info.indirect)] where !items.isEmpty{
+                    add(title,.note)
+                    for app in items{
+                        add(app.app+"   ·   "+app.package,.jump,"Installed/"+app.package)
+                        if title=="Through other packages"{add(app.via,.note)}
+                    }
+                }
+            }else{add("No visible desktop launchers found in this set.")}
+            add("Uses launchers owned by pacman packages. Apps installed separately, scripts and plugins can be missed. Multiple launchers can belong to one app.",.note)
+            if !info.optional.isEmpty{
+                add("Optional features · packages that stay installed",.title)
+                for line in info.optional{add(line,.note)}
+            }
+            if n>0{add("Other packages in the preview · \(n)",.title);add(info.affected.filter{$0 != item.name}.joined(separator:", "))}
+        }
+        lines.replaceSubrange(index...index,with:entries)
+        previewIndex=nil
+    }
     init(_ p:Package,_ tab:Int,_ report:Report){
         item=p;section=tab;at=report.at
-        self.title=(p.config ? ["Configuration role","Policy audit","Source details","Revision comparison"]:["Dependency impact","Security inspection","Rebuild plan","Revision comparison"])[tab]
+        self.title=(p.config ? ["Configuration role","Policy audit","Source details","Revision comparison"]:[p.added ? "Dependency impact":"Affected apps","Security inspection","Rebuild plan","Revision comparison"])[tab]
         func add(_ value:String,_ style:Style = .body,_ target:String=""){
             if !value.isEmpty{lines.append(Line(text:value,style:style,target:target))}
         }
@@ -117,6 +160,7 @@ struct Details{
                 add(p.cleanupNote)
                 add("Recheck before removal. Nothing is selected or removed automatically.",.note)
             }
+            if !p.added{previewIndex=lines.count;add("Checking affected apps with pacman…",.note)}
             if !p.users.isEmpty{
                 title(p.added ? "Requested by":"Required by")
                 for name in p.users{add(name,.jump,(p.added ? "Pending/":"Installed/")+name)}
@@ -173,6 +217,17 @@ struct Details{
     }
 }
 @MainActor extension Board{
+    func checkImpact(){
+        guard let d=detail,d.previewIndex != nil else{return}
+        let name=d.item.name,v=d.item.pending ? d.item.before:d.item.version,at=d.at
+        DispatchQueue.global(qos:.userInitiated).async{
+            let result=Result{try helper(["--impact",name,v]) as Impact}
+            DispatchQueue.main.async{[weak self] in
+                guard let self,!closed,detail?.at==at,detail?.stale==false else{return}
+                detail?.impact(result);hits=[];copied=false;needsDisplay=true
+            }
+        }
+    }
     func inspect(){
         guard let p=active,let r=report,sheet==nil else{return}
         let key=p.key+"#"+p.version+"#"+String(section)
@@ -185,7 +240,7 @@ struct Details{
         view.parentBoard=self;view.detail=d
         win.contentMinSize=NSSize(width:468,height:350);win.title=d.title
         win.contentView=view;win.delegate=view;inspectors[key]=win
-        win.center();win.makeKeyAndOrderFront(nil);win.makeFirstResponder(view)
+        win.center();win.makeKeyAndOrderFront(nil);win.makeFirstResponder(view);view.checkImpact()
     }
     func windowWillClose(_ n:Notification){
         if let host=parentBoard{host.inspectors=host.inspectors.filter{$0.value.contentView !== self}}

@@ -65,12 +65,14 @@ extension NSColor{
             let p=d.item
             c._fill(bounds,paper);c._fill(box(0,0,w,78),bg);c._fill(box(0,77,w,1),line)
             c._fill(box(x,16,46,46),selectBg,radius:12);cube(x+10,25,1.12,blue)
-            text(p.name,x+60,28,19,ink,rw-60,true)
+            text(p.name,x+60,28,19,ink,rw-153,true)
             text(p.scope+"   ·   "+p.version+"   ·   "+stamp(d.at)+(d.stale ? "   ·   Earlier report":""),x+60,52,13,d.stale ? amber:muted,rw-60)
             let view=box(0,80,w,h-144)
             c.saveGState();c.addPath(CGPath(rect:view));c.clip()
             for (i,l) in d.lines.enumerated(){
                 switch l.style{
+                case .warning:
+                    y+=10;wrap(l.text,15,red,true);y+=5
                 case .title:
                     if i>0{y+=12}
                     wrap(l.text,15,ink,true);y+=4
@@ -95,6 +97,11 @@ extension NSColor{
                 c._fill(box(w-10,view.minY+(view.height-thumb)*scroll/maxScroll,5,thumb),muted,radius:3)
             }
             if scroll>maxScroll{scroll=maxScroll;needsDisplay=true}
+            if maxScroll>0{
+                let step=max(50,view.height-48)
+                button("↑",box(w-101,14,34,28),false,scroll>0){self.scroll=max(0,self.scroll-step)}
+                button("↓",box(w-60,14,34,28),false,scroll<maxScroll){self.scroll=min(self.maxScroll,self.scroll+step)}
+            }
             c._fill(box(0,h-63,w,63),bg);c._fill(box(0,h-63,w,1),line)
             button(copied ? "Copied":"Copy report",box(20,h-48,111,33)){self.copy(d.copyText)}
             let cmd=box(144,h-48,158,33)

@@ -25,4 +25,11 @@ with tempfile.TemporaryDirectory() as home:
     assert not raw["full"] and not raw["feeds"]["arch"] and not raw["feeds"]["kev"]
     assert subprocess.run(cmd+["--preflight",str(raw["at"])],env=env,stderr=subprocess.PIPE).returncode!=0
     assert subprocess.run(cmd+["--install"],env=env,stderr=subprocess.PIPE).returncode!=0
+    target=next(p for p in raw["rows"] if p["scope"]=="Installed" and p["name"]==("gtk4" if "gtk4" in installed else "pacman"))
+    preview=json.loads(subprocess.check_output(cmd+["--impact",target["name"],target["version"]],env=env))
+    expected=subprocess.check_output(["/usr/bin/pacman","--print","--remove","--cascade","--print-format","%n","--",target["name"]],text=True).splitlines()
+    assert set(preview["affected"])==set(expected)
+    assert all(entry["package"] in expected for entry in preview["direct"]+preview["indirect"])
+    for arg in ["--help","../fake",target["name"]]:
+        assert subprocess.run(cmd+["--impact",arg,"invalid-version"],env=env,stderr=subprocess.PIPE).returncode!=0
     print("Metadata, installed packages, config inventory and refusal without a review passed")

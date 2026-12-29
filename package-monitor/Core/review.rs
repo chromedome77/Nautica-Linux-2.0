@@ -7,6 +7,7 @@ mod approval;
 mod research;
 mod dependencies;
 mod inspect;
+mod impact;
 mod local;
 type Result<T>=std::result::Result<T,&'static str>;
 const PAC:&str="/usr/bin/pacman";
@@ -256,6 +257,11 @@ fn scan(dir:&Path,full:bool,verify:bool)->Result<Value>{
 fn run()->Result<()>{
     unsafe{umask(0o077);}
     let arg=env::args().nth(1).unwrap_or_default();
+    if arg=="--impact"{
+        let args:Vec<_>=env::args().skip(2).collect();
+        if args.len()!=2{return Err("Expected one installed package and version")}
+        println!("{}",impact::preview(&args[0],&args[1])?);return Ok(())
+    }
     let dir=PathBuf::from(env::var_os("HOME").ok_or("No home folder")?).join(".local/state/nautica-package-monitor");
     fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(|_|"Cannot create private folder")?;
     if !dir.symlink_metadata().is_ok_and(|d|d.is_dir() && d.permissions().mode()&0o077==0){return Err("The history folder must be private")}

@@ -52,10 +52,10 @@ func stamp(_ seconds:Double)->String {
 }
 let contents=URL(fileURLWithPath:CommandLine.arguments[0]).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
 struct Failure:LocalizedError {let errorDescription:String?}
-func review(_ scan:Bool,_ verify:Bool)throws->Report {
+func helper<T:Decodable>(_ args:[String])throws->T {
     let p=Process(),pipe=Pipe(),err=Pipe()
     p.executableURL=contents.appendingPathComponent("Helpers/package-review")
-    p.arguments=[verify ? "--verify":scan ? "--scan":"--show"];p.standardOutput=pipe;p.standardError=err
+    p.arguments=args;p.standardOutput=pipe;p.standardError=err
     try p.run()
     let output=pipe.fileHandleForReading.readDataToEndOfFile()
     p.waitUntilExit()
@@ -63,7 +63,7 @@ func review(_ scan:Bool,_ verify:Bool)throws->Report {
         let note=String(decoding:err.fileHandleForReading.readDataToEndOfFile().prefix(180),as:UTF8.self)
         throw Failure(errorDescription:note.isEmpty ? "Package check stopped. Try again.":note)
     }
-    return try JSONDecoder().decode(Report.self,from:output)
+    return try JSONDecoder().decode(T.self,from:output)
 }
 struct ReviewModel:WindowCommands {
     enum Action:Hashable {case check,find,coverage,details}
@@ -128,7 +128,7 @@ struct ReviewModel:WindowCommands {
         busy=true;problem="";needsDisplay=true;scanStart=Date()
         if scan{tick()}
         DispatchQueue.global(qos:.userInitiated).async {
-            let result=Result{try review(scan,verify)}
+            let result=Result{try helper([verify ? "--verify":scan ? "--scan":"--show"]) as Report}
             DispatchQueue.main.async { [weak self] in
                 guard let self,!closed else{return}
                 busy=false
@@ -144,7 +144,7 @@ struct ReviewModel:WindowCommands {
                     for win in inspectors.values{
                         guard let v=win.contentView as? Board,let d=v.detail else{continue}
                         if let p=r.rows.first(where:{$0.key==d.item.key && $0.version==d.item.version}){
-                            v.detail=Details(p,d.section,r)
+                            v.detail=Details(p,d.section,r);v.checkImpact()
                         }else{v.detail?.stale=true}
                         v.copied=false;v.needsDisplay=true
                     }
@@ -157,7 +157,11 @@ struct ReviewModel:WindowCommands {
         DispatchQueue.main.asyncAfter(deadline:.now()+1){[weak self] in self?.tick()}
     }
     func filter(keeping key:String?=nil){
-        shown=groups[group].filter{$0.matches(search.stringValue)}
+        let q=search.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
+        shown=groups[group].filter{$0.matches(q)}
+        if !q.isEmpty,let exact=shown.firstIndex(where:{$0.name.lowercased()==q.lowercased()}),exact>0{
+            let match=shown.remove(at:exact);shown.insert(match,at:0)
+        }
         offset=0;select(shown.firstIndex{$0.key==key} ?? 0)
         needsDisplay=true
     }
