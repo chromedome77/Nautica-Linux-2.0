@@ -4,6 +4,12 @@ Independent, RAM-only UEFI profile for the Intel Z890 workstation. The ordinary 
 
 The 64-CPU build includes Intel microcode, NVMe, SATA, USB input and storage, Intel VT-d, KVM, VFIO, Intel Arc, NVIDIA open kernel modules, Realtek 8126, Intel AX210, Bluetooth and audio support. For the A380 the loader requests i915. The Xe module is available for separate testing. Driver presence and matching PCI aliases do not establish physical operation. Userspace still uses software rendering. Binding graphics to VFIO is outside this boot target.
 
+## Checking the desktop version
+
+The trial reads the Native release from the workspace manifest and verifies its package digest. Check the native field of the generated inventory.json against the build shown in Calculator → About Calculator. The trial mounts the package metadata read-only. Both kernels use the Coast desktop and the same built-in views. The temporary session omits the Hybrid folder service and can report that shared folders are unavailable.
+
+After a Native update, rebuild the trial and both firmware disks together. Keep the matching guest code with each private set. VM Manager imports create independent copies, so an already imported disk keeps its original desktop.
+
 ## Build and test
 
 Start from signature-verified Linux 7.3.11 sources, the matching NVIDIA open DKMS archive, the installed LTS kernel with its matching modules and the firmware packages on the build machine. The scripts check the NVIDIA and regulatory package digests, Native release archive, module ABI, required aliases, custom module signatures and dependency closure. Run as the normal desktop user. Use a fresh private output directory. The boot lab prerequisites also apply, plus mtools, dosfstools, util-linux, kmod and zstd.

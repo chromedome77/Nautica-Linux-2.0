@@ -102,6 +102,9 @@ static void limit_session(bool online,uid_t user=1000) {
         "--symlink","usr/lib","/lib","--proc","/proc","--dev","/dev","--tmpfs","/tmp","--tmpfs","/run",
         "--perms","0700","--dir","/run/native-data","--perms","0700","--dir","/run/client",
         "--perms","0700","--dir","/home/nautica","--ro-bind","/run/desktop","/run/desktop",
+#ifdef NAUTICA_HARDWARE
+        "--ro-bind",APP "/Info.plist","/opt/pacific-native/Info.plist",
+#endif
         "--ro-bind",string("/run/seat/")+display,"/run/display","--clearenv","--setenv","HOME","/home/nautica",
         "--setenv","LANG","C.UTF-8","--setenv","XDG_RUNTIME_DIR","/run/client","--setenv","WAYLAND_DISPLAY","/run/display",
         "--setenv","LIBGL_ALWAYS_SOFTWARE","1",
@@ -238,9 +241,15 @@ int main(int argc,char **argv) {
     private_dir("/run/seat");
     if(!boot.startup){
         check(!mkdir("/run/desktop",0755) && !mkdir("/run/desktop/art",0755),"art");
+#ifdef NAUTICA_HARDWARE
+        check(!symlink(APP "/Pacific.png","/run/desktop/art/0"),"wallpaper");
+        ofstream("/run/desktop/appearance")<<"name\tGuest\nkernel\t"<<info.release
+            <<"\nart\tNautica OS Coast\tNautica OS\tlight\nactive\t0\ndark\t0\naccent\tblue\nsystemIconTheme\tMcMojave-circle\npins\tfiles\ttextedit\tpictures\tmath\tstickies\tsettings\n";
+#else
         check(!symlink(APP "/LumenOS-Wallpaper-Dark.png","/run/desktop/art/0"),"wallpaper");
         ofstream("/run/desktop/appearance")<<"name\tGuest\nkernel\t"<<info.release
             <<"\nart\tNautica OS Dark\tNautica OS\tdark\nactive\t0\npins\tfiles\ttextedit\tmath\tstickies\n";
+#endif
     }
     if(!console) {
         int ready[2];

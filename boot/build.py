@@ -79,6 +79,7 @@ def assemble(root,archive,release,code,*,hardware=False,startup=False):
         native=Path("usr/lib/pacific-native")
         parts=["PacificNative","Info.plist","icons","windowserver/labwc","labwc/rc.xml",
                "share/themes/PacificNativeDark","LumenOS-Wallpaper-Dark.png"]
+        if hardware:parts.append("Pacific.png")
         sp.run(["bsdtar","-xf",archive,"--no-same-owner",*(native/p for p in parts)],cwd=root,check=True)
         app=root/native
         meta=plistlib.loads((app/"Info.plist").read_bytes())
@@ -86,6 +87,7 @@ def assemble(root,archive,release,code,*,hardware=False,startup=False):
             raise ValueError("Native metadata and archive differ")
         views={v["Identifier"]:v for v in meta["PacificViews"]}
         ids=("files","textedit","math","stickies","about")
+        if hardware:ids+=("settings","preview","pictures")
         write(root,"etc/views","".join(f'{i}\t{views[i]["DisplayName"]}\t{views[i]["Icon"]}\n' for i in ids))
     write(root,"etc/passwd","root:x:0:0::/:/nonexistent\nnautica:x:1000:1000::/home/nautica:/nonexistent\n")
     write(root,"etc/group","root:x:0:\nnautica:x:1000:\n")
