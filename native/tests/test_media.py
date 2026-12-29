@@ -150,15 +150,91 @@ class PlaybackLayout(unittest.TestCase):
         streams=[dict(codec_type="audio"),dict(codec_type="video",disposition={"attached_pic":1})]
         def probe():
             return m.json.dumps(dict(streams=streams,format={"duration":7}))
-        with patch.object(m,"track",return_value=4),patch.object(m.os,"close"),patch.object(m.subprocess,"check_output",side_effect=lambda *a,**kw:probe()):
+        with patch.object(m.subprocess,"check_output",side_effect=lambda *a,**kw:probe()):
             c=m.Controller()
             p=c.playing=Mock(pause=None,failed=False,workers=[Mock()],image=None,levels=[10,20],duration=7,offset=0)
             p.name="Music/Private.mp3"
             p.elapsed.return_value=0.0
-            p.streams,_=m.probe(None,"track")
+            p.streams,_,_=m.probe(4)
             self.assertEqual(c.process(b"",lambda:False),"playing\t0\t7000\t0\t10\t20\taudio\n")
             streams[-1]["disposition"]["attached_pic"]=0
-            p.streams,_=m.probe(None,"track")
+            p.streams,_,_=m.probe(4)
             self.assertEqual(c.process(b"",lambda:False),"playing\t0\t7000\t0\t10\t20\tvideo\n")
             p.pause=1
             self.assertTrue(c.process(b"",lambda:False).endswith("\tvideo\n"))
+
+
+class Output(unittest.TestCase):
+    def test_default_stereo_is_exact_and_missing_profile_preserves_playback(self):
+        pcm=m.array.array('h',[32767,-32768,0,1]*480).tobytes()
+        self.assertEqual(m.samples(pcm,100)[0],pcm)
+        player=m.Controller()
+        self.assertFalse(player.surround)
+        track=player.playing=Mock(pause=3,failed=False,workers=[Mock()],levels=[],image=None,original_channels=2,
+                                  offset=1,duration=42,streams={"audio"},spatial=None)
+        track.name="Music/Tone.wav"
+        track.elapsed.return_value=2
+        with patch.object(m,"headphones",return_value=None):
+            self.assertEqual(player.handle(b"output\tsurround"),"stereoOnly\n")
+            self.assertIsNone(track.spatial)
+            self.assertFalse(player.surround)
+        with patch.object(m,"headphones",return_value=object()):
+            self.assertTrue(player.handle(b"output\tsurround").startswith("paused\t3000\t"))
+            self.assertIsNotNone(track.spatial)
+            self.assertTrue(player.handle(b"output\tstereo").startswith("paused\t3000\t"))
+            self.assertIsNone(track.spatial)
+        track.close.assert_not_called()
+        self.assertEqual(player.handle(b"output\tbogus"),"failed\n")
+        self.assertFalse(player.surround)
+
+    def test_parallel_music_open_is_scoped_and_failed_probe_stops_decoder(self):
+        home=Path(self.enterContext(tempfile.TemporaryDirectory()))
+        music=home/".local/share/pacific-native/Music"
+        music.mkdir(parents=True)
+        song=music/"One.flac"
+        song.write_bytes(b"audio")
+        source=Mock()
+        def decoder(*args,stdin,**kw):
+            self.assertEqual(stdin.read(),b"audio")
+            song.rename(music/"Renamed.flac")
+            song.write_bytes(b"other")
+            return source
+        def reject(fd):
+            self.assertEqual(os.read(fd,5),b"audio")
+            raise ValueError
+        with patch.object(m.subprocess,"Popen",side_effect=decoder),patch.object(m,"probe",side_effect=reject),patch.object(m,"stop") as stop:
+            self.assertRaises(ValueError,m.Playback,home,"One.flac",100)
+            stop.assert_called_once_with(source)
+            source.stdout.close.assert_called_once()
+
+    def test_surround_separates_front_back_and_ears_and_handles_partial_blocks(self):
+        from host.media import spatial_audio as s
+        np=s.np
+        def impulse(channels,index):
+            v=np.zeros((960,channels),dtype="<i2")
+            v[0,index]=24000
+            out=s.Headphones().render(v.tobytes(),channels)
+            self.assertEqual(len(out),3840)
+            return np.frombuffer(out,dtype="<i2").reshape(-1,2).astype(float)
+        for pair in [impulse(2,0),impulse(6,0),impulse(6,4)]:
+            left,right=pair.T
+            self.assertGreater(np.linalg.norm(left),np.linalg.norm(right)*1.5)
+            self.assertGreater(np.linalg.norm(right),0)
+            self.assertLess(abs(left).argmax(),abs(right).argmax())
+        for channels,index in [(2,1),(6,1),(6,5)]:
+            left,right=impulse(channels,index).T
+            self.assertGreater(np.linalg.norm(right),np.linalg.norm(left)*1.5)
+        self.assertFalse(np.array_equal(impulse(6,0),impulse(6,4)))
+        for i in (2,3):
+            left,right=impulse(6,i).T
+            self.assertTrue(left.any())
+            np.testing.assert_array_equal(left,right)
+        # Splitting across the rear delay and the convolution must not reset either.
+        src=np.random.default_rng(1).integers(-16000,16000,(960,2),dtype="<i2").tobytes()
+        r=s.Headphones()
+        pieces=b"".join(r.render(src[a:b],2) for a,b in [(0,16),(16,2172),(2172,len(src))])
+        reference=s.Headphones().render(src,2)
+        np.testing.assert_allclose(np.frombuffer(reference,dtype="<i2"),np.frombuffer(pieces,dtype="<i2"),atol=1)
+        self.assertEqual(s.Headphones().render(bytes(3840),2),bytes(3840))
+        self.assertRaises(ValueError,r.render,bytes(3844),2)
+        self.assertRaises(ValueError,r.render,b"\0",6)

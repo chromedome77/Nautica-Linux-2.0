@@ -469,6 +469,9 @@ def installed(home):
 
 
 class Controller:
+    # Finder waits for each reply before asking for the next shared folder.
+    realtime=True
+
     def __init__(self, home=None, there=None):
         home = home or Path.home()
         self.there = installed(home) if there is None else there

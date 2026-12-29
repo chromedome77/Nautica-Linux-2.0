@@ -1,0 +1,75 @@
+"""Headphone output from 48 kHz stereo or 5.1 PCM. No access to the original media or the output device."""
+import ctypes as C
+from functools import cache
+import math
+import numpy as np
+
+NATIVE_RATE=44100
+BLOCK=960
+FFT=2048
+
+
+@cache
+def speakers():
+    # SOFA coordinates are front, left, up. FFmpeg 5.1 order without the non-directional LFE.
+    sofa=C.CDLL("libmysofa.so.1")
+    integer=C.POINTER(C.c_int)
+    real=C.POINTER(C.c_float)
+    sofa.mysofa_open.argtypes=[C.c_char_p,C.c_float,integer,integer]
+    sofa.mysofa_open.restype=C.c_void_p
+    sofa.mysofa_getfilter_float.argtypes=[C.c_void_p,*([C.c_float]*3),*([real]*4)]
+    sofa.mysofa_getfilter_float.restype=None
+    sofa.mysofa_close.argtypes=[C.c_void_p]
+    sofa.mysofa_close.restype=None
+    length,error=C.c_int(),C.c_int()
+    profile=sofa.mysofa_open(b"/usr/share/libmysofa/MIT_KEMAR_normal_pinna.sofa",NATIVE_RATE,C.byref(length),C.byref(error))
+    if not profile:raise OSError("No headphone profile")
+    try:
+        if not 0<length.value<=588:raise ValueError
+        kernels=np.zeros((5,2,588),dtype=np.float32)
+        for pair,(az,el) in zip(kernels,[(35,0),(-35,0),(0,0),(125,15),(-125,15)]):
+            a,e=math.radians(az),math.radians(el)
+            impulse=np.empty((2,length.value),dtype=np.float32)
+            delays=C.c_float(),C.c_float()
+            sofa.mysofa_getfilter_float(profile,math.cos(a)*math.cos(e),math.sin(a)*math.cos(e),math.sin(e),
+                *(ear.ctypes.data_as(real) for ear in impulse),*(C.byref(d) for d in delays))
+            for ear,ir,delay in zip(pair,impulse,delays):
+                start=round(delay.value*NATIVE_RATE)
+                if not 0<=start<=588-length.value:raise ValueError
+                ear[start:start+length.value]=ir
+        if not np.isfinite(kernels).all() or not kernels.any():raise ValueError
+        # Resample just the selected filters, not the entire measurement set.
+        # 588 samples at 44.1 kHz span exactly 640 at 48 kHz. Preserve DC gain.
+        bins=np.fft.rfft(kernels)
+        bins[:,:,-1]*=.5
+        return np.fft.rfft(np.fft.irfft(bins,n=640),n=FFT)
+    finally:sofa.mysofa_close(profile)
+
+
+class Headphones:
+    def __init__(self):
+        self.filters=speakers()
+        self.tail=np.zeros((2,BLOCK),dtype=np.float32)
+        self.delay=np.zeros(480,dtype=np.float32)
+
+    def render(self,pcm,channels):
+        if channels not in (2,6):raise ValueError
+        source=np.frombuffer(pcm,dtype="<i2").reshape(-1,channels).T.astype(np.float32)
+        n=source.shape[1]
+        if not 0<n<=BLOCK:raise ValueError
+        if channels==2:
+            # Only the stereo difference feeds the rear pair, 10 ms behind the fronts.
+            left,right=source
+            side=np.concatenate((self.delay,(left-right)*.16))
+            self.delay=side[n:].copy()
+            source=np.stack((left,right,np.zeros_like(left),side[:n],-side[:n]))
+            bass=0
+        else:
+            bass=source[3]*.5
+            source=source[[0,1,2,4,5]]
+        spectrum=np.fft.rfft(source,n=FFT)
+        mixed=np.fft.irfft((spectrum[:,None]*self.filters).sum(axis=0),n=FFT)
+        mixed[:,:BLOCK]+=self.tail
+        self.tail[:]=mixed[:,n:n+BLOCK]
+        out=(mixed[:,:n]+bass)*(.72 if channels==2 else .45)
+        return np.clip(out.T,-32768,32767).astype("<i2").tobytes()

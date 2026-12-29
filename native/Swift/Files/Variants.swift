@@ -106,6 +106,10 @@ func mergeOther() {
     updateDockContents()
     invalidateQuickPictures()
 }
+func refreshSharedMedia() {
+    guard otherShown else {return}
+    for name in ["Music","Videos"] where asked.insert(name).inserted {ask("list\t"+name)}
+}
 func sharedTracks(_ folder:String)->[String] {
     let path=OtherPlace.path(folder)
     guard otherShown,let list=lists[path],list.problem.isEmpty else {return []}

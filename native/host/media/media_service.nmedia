@@ -11,10 +11,12 @@ import subprocess
 
 from host.files.variants_service import Problem
 from host.core.isolation import stop
+from host.media import audio_devices
 from host.core.settings_channel import framed
 from host.core.registry import executable, REGISTRY
 
-FORMATS = {"mp3","wav","flac","ogg","opus","m4a","aac","mp4","m4v","mov","mkv","webm","avi","ogv"}
+MUSIC = {"mp3","wav","flac","ogg","opus","m4a","aac"}
+FORMATS = MUSIC | {"mp4","m4v","mov","mkv","webm","avi","ogv"}
 LIMIT = 8*1024**3
 SHARED = "Pacific-Hybrid/"
 
@@ -64,20 +66,27 @@ SIZE=960*540*3
 RATE=24
 
 
-def probe(home,name,sharing=None):
-    fd=track(home,name,sharing)
-    try:
-        data=subprocess.check_output(decoder(True)+["-i","fd:","-show_entries","stream=codec_type:stream_disposition=attached_pic:format=duration","-of","json"],
+def probe(fd):
+    data=subprocess.check_output(decoder(True)+["-i","fd:","-show_entries","stream=codec_type,channels:stream_disposition=attached_pic:format=duration","-of","json"],
                                      stdin=fd,stderr=subprocess.DEVNULL,timeout=8,env={"PATH":"/usr/bin"})
-    finally:os.close(fd)
     info=json.loads(data)
     streams={s["codec_type"] for s in info["streams"] if not s.get("disposition",{}).get("attached_pic")}
     duration=float(info["format"].get("duration",0))
     if not math.isfinite(duration) or duration<0 or not streams.intersection({"audio","video"}):raise ValueError
-    return streams,duration
+    channels=next((s.get("channels",2) for s in info["streams"] if s["codec_type"]=="audio"),0)
+    return streams,duration,channels
+
+
+def headphones():
+    try:
+        from host.media.spatial_audio import Headphones
+        return Headphones()
+    except (ImportError,AttributeError,OSError,ValueError):
+        return None
 
 
 def samples(data,volume):
+    if not volume:return bytes(len(data)),[0]*48
     pcm=array.array("h",data)
     if volume!=100:
         pcm=array.array("h",(int(v*volume/100) for v in pcm))
@@ -87,8 +96,7 @@ def samples(data,volume):
 
 
 class Playback:
-    def __init__(self,home,name,volume,offset=0,paused=False,sharing=None):
-        self.sharing=sharing
+    def __init__(self,home,name,volume,offset=0,paused=False,sharing=None,spatial=None):
         self.name=name
         self.cancel=threading.Event()
         self.children=[]
@@ -100,21 +108,33 @@ class Playback:
         self.volume=volume
         self.start=time.monotonic()
         self.pause=None
-        self.streams,self.duration=probe(home,name,sharing)
-        self.offset=min(offset,max(0,self.duration-.05))
+        self.spatial=spatial
+        self.offset=offset
+        self.channels=2
+        fd=track(home,name,sharing)
         try:
+            # Decode likely music while metadata loads. Both readers see the same checked file,
+            # with independent positions. No audio goes to the sink until probe succeeds.
+            early=name.rsplit(".",1)[-1].lower() in MUSIC
+            source=self.audio(fd) if early and not offset else None
+            self.streams,self.duration,self.original_channels=probe(fd)
+            if name.startswith(SHARED):sharing.shared()
+            self.offset=min(offset,max(0,self.duration-.05))
+            if spatial and self.original_channels>2:self.channels=6
+            if source and (self.channels!=2 or "audio" not in self.streams):
+                stop(source)
+                source.stdout.close()
+                self.children.remove(source)
+                source=None
             if "audio" in self.streams:
-                source=self.decode(home,["-map","0:a:0","-vn","-ar","48000","-ac","2","-f","s16le"])
+                if not source:source=self.audio(fd)
                 sink=None
                 if os.getenv("PACIFIC_TEST")!="1":
-                    runtime="/run/user/"+str(os.getuid())
-                    sink=subprocess.Popen(["/usr/bin/pacat","--playback","--raw","--rate=48000","--channels=2","--format=s16le",
-                        "--client-name=Pacific Player","--latency-msec=80"],stdin=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                        env={"PATH":"/usr/bin","XDG_RUNTIME_DIR":runtime,"PULSE_SERVER":"unix:"+runtime+"/pulse/native"})
+                    sink=audio_devices.stream("sound","Pacific Player")
                     self.children.append(sink)
                 self.workers.append(threading.Thread(target=self.pump,args=(source,False,sink),daemon=True))
             if "video" in self.streams:
-                source=self.decode(home,["-map","0:V:0","-an","-vf",f"fps={RATE},scale=960:540:force_original_aspect_ratio=decrease,pad=960:540:(ow-iw)/2:(oh-ih)/2","-pix_fmt","rgb24","-f","rawvideo"])
+                source=self.decode(fd,["-map","0:V:0","-an","-vf",f"fps={RATE},scale=960:540:force_original_aspect_ratio=decrease,pad=960:540:(ow-iw)/2:(oh-ih)/2","-pix_fmt","rgb24","-f","rawvideo"])
                 self.workers.append(threading.Thread(target=self.pump,args=(source,True,None),daemon=True))
             self.start=time.monotonic()
             if paused:self.pause=self.start
@@ -122,15 +142,18 @@ class Playback:
         except BaseException:
             self.close()
             raise
-
-    def decode(self,home,opts):
-        fd=track(home,self.name,self.sharing)
-        try:
-            proc=subprocess.Popen(decoder()+["-nostdin","-threads","2","-ss",str(self.offset),"-i","fd:","-sn","-dn",*opts,"pipe:1"],
-                stdin=fd,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env={"PATH":"/usr/bin"})
-            self.children.append(proc)
-            return proc
         finally:os.close(fd)
+
+    def audio(self,fd):
+        layout="5.1" if self.channels==6 else "stereo"
+        return self.decode(fd,["-map","0:a:0","-vn","-ar","48000","-ch_layout",layout,"-f","s16le"])
+
+    def decode(self,fd,opts):
+        with open(f"/proc/self/fd/{fd}","rb") as source:
+            proc=subprocess.Popen(decoder()+["-nostdin","-threads","2","-filter_threads","1","-ss",str(self.offset),"-i","fd:","-sn","-dn",*opts,"pipe:1"],
+                stdin=source,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env={"PATH":"/usr/bin"})
+        self.children.append(proc)
+        return proc
 
     def elapsed(self):
         return max(0,(self.pause or time.monotonic())-self.start)
@@ -139,7 +162,7 @@ class Playback:
         pos=0.
         try:
             while not self.cancel.is_set():
-                block=source.stdout.read(SIZE if video else 3840)
+                block=source.stdout.read(SIZE if video else 960*2*self.channels)
                 if not block:break
                 # A paused seek still needs a poster frame at the new position.
                 while (self.pause and not (video and pos==0)) or pos>self.elapsed():
@@ -151,9 +174,13 @@ class Playback:
                         self.image=(self.frames,block)
                     pos+=1/RATE
                 else:
+                    renderer=self.spatial
+                    if renderer:block=renderer.render(block,self.channels)
                     pcm,self.levels=samples(block,self.volume)
-                    if sink:sink.stdin.write(pcm)
-                    pos+=len(block)/192000
+                    if sink:
+                        sink.stdin.write(pcm)
+                        sink.stdin.flush()
+                    pos+=len(pcm)/192000
             if source.wait(timeout=3) or not pos:self.failed=True
             if sink:
                 sink.stdin.close()
@@ -178,6 +205,7 @@ class Controller:
         self.sharing=sharing
         self.playing=None
         self.volume=80
+        self.surround=False
         self.folder=None
         self.published=0
         self.incoming=None
@@ -227,22 +255,39 @@ class Controller:
         if p and p.name.startswith(SHARED) and cmd!="play":
             self.sharing.shared()
             if cmd=="timeout" and p.pause and (self.published or "video" not in p.streams):return None
-        if cmd=="volume":
+        if cmd=="output":
+            if arg not in ("stereo","surround"):raise ValueError
+            spatial=headphones() if arg=="surround" else None
+            if arg=="surround" and spatial is None:return "stereoOnly\n"
+            self.surround=bool(spatial)
+            if not p:return None
+            if p.original_channels>2 and bool(p.spatial)!=self.surround:
+                # Only multichannel media needs a different decoder channel layout.
+                return self.restart(p,p.offset+p.elapsed(),spatial)
+            p.spatial=spatial
+        elif cmd=="volume":
             self.volume=max(0,min(100,int(arg)))
             if not p:return None
             p.volume=self.volume
         elif cmd=="play":
             self.close()
-            self.playing=p=Playback(Path.home(),arg,self.volume,sharing=self.sharing)
+            self.playing=p=Playback(Path.home(),arg,self.volume,sharing=self.sharing,spatial=headphones() if self.surround else None)
         elif not p:return None
         elif cmd=="seek" and p.duration>0:
             offset=max(0,int(arg))/1000
-            self.close()
-            self.playing=p=Playback(Path.home(),p.name,self.volume,offset,bool(p.pause),self.sharing)
+            return self.restart(p,offset,headphones() if self.surround else None)
         elif cmd=="pause" and not p.pause:p.pause=time.monotonic()
         elif cmd=="resume" and p.pause:
             p.start+=time.monotonic()-p.pause
             p.pause=None
+        return self.status(p)
+
+    def restart(self,p,offset,spatial):
+        self.close()
+        self.playing=Playback(Path.home(),p.name,self.volume,offset,bool(p.pause),self.sharing,spatial)
+        return self.status(self.playing)
+
+    def status(self,p):
         if p.failed or not any(w.is_alive() for w in p.workers):
             self.close()
             return "failed\n" if p.failed else "ended\n"

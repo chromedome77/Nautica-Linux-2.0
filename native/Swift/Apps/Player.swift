@@ -3,7 +3,7 @@ import FoundationEssentials
 import Glibc
 
 private var playlist=[String](),song="",playback="stopped",levels=[Int]()
-private var manualOrder=false
+private var manualOrder=false,surround=false
 private var durationMS=0,positionMS=0,videoFrame=0,loadedFrame=0,loudness=80
 private var presentation=PlayerTransition()
 private var shuffle=false,loopMode=0,visual=0,mutedPlayer=false
@@ -12,7 +12,8 @@ private let displays=["Levels","Wave","Off"]
 private var playing:Bool {playback=="playing" || playback=="paused"}
 private var currentTrack:Int {playlist.firstIndex(of:song) ?? 0}
 private func shortTrack(_ path:String)->String {String(path.split(separator:"/").last ?? "")}
-func refreshPlayer() {
+func refreshPlayer(rescan:Bool=false) {
+    if rescan {refreshSharedMedia()}
     var available=[String]()
     for folder in ["Music","Videos"] {
         available+=volume.tracks(in:folder).map{folder+"/"+$0}
@@ -25,14 +26,14 @@ func refreshPlayer() {
     playlist=playlist.filter{live.contains($0)}+available.filter{!known.contains($0)}
 }
 private func control(_ text:String) {
-    if !sendRecord("player",text) {playback="failed"}
+    if !sendRecord("player",text) {playback="error"}
 }
 private func playTrack(_ item:String) {if let n=playlist.firstIndex(of:item) {play(n)}}
 private func play(_ index:Int) {
     guard playlist.indices.contains(index) else {return}
     song=playlist[index];playback="waiting";positionMS=0;durationMS=0;videoFrame=0;loadedFrame=0;seekTo=nil;levels=[]
     gpu.dropVideo()
-    control("volume\t"+String(mutedPlayer ? 0:loudness));control("play\t"+song)
+    control("volume\t"+String(mutedPlayer ? 0:loudness)+"\u{1e}play\t"+song)
 }
 func playerAccepts(_ path:String)->Bool {
     let shared=OtherPlace.has(path)
@@ -61,7 +62,7 @@ private func togglePlay() {
 }
 private func seek(_ ms:Int) {
     guard playing,durationMS>0 else {return}
-    seekTo=max(0,min(durationMS-1,ms));seekAfter=frame_time()+0.14;pulse_at(seekAfter)
+    seekTo=max(0,min(durationMS-1,ms));seekAfter=frame_time()+0.08;pulse_at(seekAfter)
 }
 func playerKey(_ key:Int32)->Bool {
     switch key {
@@ -75,6 +76,11 @@ func playerKey(_ key:Int32)->Bool {
 }
 func receivePlayer() {
     let row=readRows("/run/player/status").first ?? []
+    if row.first=="stereoOnly" {
+        surround=false
+        complain("3D Surround needs NumPy and the libmysofa headphone profile. Stereo is still available.")
+        return
+    }
     playback=row.first ?? "failed"
     if playing && row.count>=4 {
         positionMS=Int(row[1]) ?? 0;durationMS=Int(row[2]) ?? 0;videoFrame=Int(row[3]) ?? 0
@@ -108,12 +114,24 @@ private func importMedia(_ kind:String) {
         return nil
     }
 }
+private func outputOptions()->[MenuItem] {
+    ["Stereo","3D Surround (Headphones)"].enumerated().map { i,title in
+        let enabled=i==1
+        return MenuItem(title,checked:surround==enabled) {
+            guard surround != enabled else {return}
+            surround=enabled
+            loadedFrame=0
+            control("output\t"+(enabled ? "surround":"stereo"))
+        }
+    }
+}
 private func playerOptions(_ r:Box) {
     titlePopup(r,[
         MenuItem("Open Link in Browser…"){importMedia("web")},
         MenuItem("Import Audio…"){importMedia("audio")},MenuItem("Import Video…"){importMedia("video")},.divider,
         MenuItem("Open Music Folder"){navigate("Music")},MenuItem("Open Videos Folder"){navigate("Videos")},
-        MenuItem("Refresh Library"){refreshPlayer()},.divider,
+        MenuItem("Refresh Library"){refreshPlayer(rescan:true)},.divider,
+        MenuItem("Audio Output",children:outputOptions()),
         MenuItem("Shuffle",checked:shuffle){shuffle.toggle()},
         MenuItem("Repeat",children:["Off","All","One"].enumerated().map{i,title in MenuItem(title,checked:loopMode==i){loopMode=i}}),
         MenuItem("Visualizer",enabled:!presentation.video,children:displays.enumerated().map{i,title in MenuItem(title,checked:visual==i){visual=i}})])
@@ -154,27 +172,27 @@ private func moveTrack(_ item:String,by delta:Int) {
 }
 private func playerList(_ b:Box) {
     gpu.paint(b,colors.pane,9)
-    gpu.text("Playlist",b.x+12,b.y+20,14,ink,true)
-    trailing(String(playlist.count),b.right-14,b.y+20,62)
-    let count=max(1,(b.h-42)/36)
+    gpu.text("Playlist",b.x+12,b.y+16,13,ink,true)
+    trailing(String(playlist.count),b.right-14,b.y+16,62,12)
+    let count=max(1,(b.h-32)/30)
     maxScroll=max(0,playlist.count-count)
     let start=min(scroll,maxScroll)
     for i in playlist.indices.dropFirst(start).prefix(count) {
-        let item=playlist[i],row=b.child(5,40+(i-start)*36,b.w-10,34)
+        let item=playlist[i],row=b.child(5,31+(i-start)*30,b.w-10,29)
         let active=song==item,over=button(row){
             beginDrag(move:{movingTrack=item},click:{playTrack(item)},drop:{
                 movingTrack=nil
                 guard b.has(pointerX,pointerY),let index=playlist.firstIndex(of:item) else {return}
-                let target=min(playlist.count-1,max(0,start+(pointerY-b.y-40)/36))
+                let target=min(playlist.count-1,max(0,start+(pointerY-b.y-31)/30))
                 moveTrack(item,by:target-index)
             },cancel:{movingTrack=nil})
         }
         if movingTrack != nil && over {gpu.rect(Box(row.x,pointerY<row.cy ? row.y:row.bottom-2,row.w,2),tint,1)}
         if active || over {gpu.rect(row,active ? tint:ink,6,active ? 0.17:0.05)}
         let movie=NativeVolume.videoTypes.contains(ending(item))
-        gpu.icon(active && playing ? "control-wave":movie ? "pk-player-video":"pk-music",row.x+18,row.cy,17,active ? tint:muted)
-        gpu.text(gpu.fitted(shortTrack(item),row.w-68,13),row.x+34,row.cy,13,ink,active)
-        let more=row.child(row.w-33,2,28,30)
+        gpu.icon(active && playing ? "control-wave":movie ? "pk-player-video":"pk-music",row.x+16,row.cy,15,active ? tint:muted)
+        gpu.text(gpu.fitted(shortTrack(item),row.w-64,13),row.x+31,row.cy,13,ink,active)
+        let more=row.child(row.w-33,0,28,29)
         symbol("player-more",more.cx,more.cy,18,muted)
         button(more){
             titlePopup(more,[MenuItem("Play"){playTrack(item)},MenuItem("Move Up",enabled:i>0){moveTrack(item,by:-1)},
@@ -196,22 +214,22 @@ private func playerViewport(_ layout:PlayerLayout) {
         let title=song.isEmpty ? "Player":shortTrack(song)
         let detail=["waiting":"Opening…","playing":"Playing","paused":"Paused","ended":"Finished","imported":"Imported",
                     "importing":"Importing…","failed":"Can’t play or import this item.","error":"Player is unavailable."][playback] ?? (playlist.isEmpty ? "Add files to Music or Videos":"Select a track or press Play")
-        let width=min(394,r.w*45/100),cx=r.right-width/2-24
-        let textWidth=r.w-width-70
+        let width=min(332,r.w*42/100),cx=r.right-width/2-18
+        let textWidth=r.w-width-52
         if levels.isEmpty || visual==2 {
-            gpu.icon("player",r.right-57,r.cy,56,0xffffff,audio*0.85)
+            gpu.icon("player",r.right-40,r.cy,42,0xffffff,audio*0.85)
         } else {
-            let w=max(3,min(13,width/levels.count)),height=min(max(24,r.h-36),184)
+            let w=max(3,min(13,width/levels.count)),height=min(max(22,r.h-28),136)
             for (i,level) in levels.enumerated() {
                 let x=cx-levels.count*w/2+i*w
                 let h=max(4,Int(Double(height)*sqrt(Double(min(100,max(0,level)))/100)*Double(audio)))
                 let y=visual==1 ? r.cy-h/2:r.cy+height/2-h
                 let color=blend(0x62e5fa,0xad91ff,Double(i)/Double(levels.count))
-                gpu.rect(Box(x,y,max(2,w-3),h),color,min(4,h/2),audio)
+                gpu.rect(Box(x,y,max(2,w-2),h),color,min(4,h/2),audio)
             }
         }
-        gpu.text(gpu.fitted(title,textWidth,20,face:.semibold),r.x+24,r.cy-12,20,0xffffff,true,alpha:audio)
-        gpu.text(gpu.fitted(detail,textWidth,13),r.x+24,r.cy+16,13,0xbacde7,alpha:audio)
+        gpu.text(gpu.fitted(title,textWidth,16,face:.semibold),r.x+17,r.cy-10,16,0xffffff,true,alpha:audio)
+        gpu.text(gpu.fitted(detail,textWidth,12),r.x+17,r.cy+12,12,0xbacde7,alpha:audio)
     }
     guard movie>0 && presentation.video else {return}
     if videoFrame>0,videoFrame != loadedFrame,let data=try? Data(contentsOf:URL(filePath:"/run/player/video"+String(videoFrame%3))),data.count==960*540*3 {
@@ -255,55 +273,65 @@ private func playerButton(_ box:Box,_ label:String,_ icon:String,_ size:Int,_ co
 private func transport(_ body:Box,_ layout:PlayerLayout) {
     if let target=seekTo,frame_time()>=seekAfter {seekTo=nil;loadedFrame=0;control("seek\t"+String(target))}
     let pos=seekTo ?? positionMS,bar=layout.seek
-    gpu.text(mediaTime(pos),bar.x-49,bar.cy,12,muted)
-    trailing(mediaTime(durationMS),bar.right+49,bar.cy,46,12,muted)
+    gpu.text(mediaTime(pos),bar.x-46,bar.cy,12,muted)
+    trailing(mediaTime(durationMS),bar.right+46,bar.cy,46,12,muted)
     playerTrack(bar,pos,durationMS,tint,playing && durationMS>0,seek)
 
     let playBox=layout.play,enabled = !playlist.isEmpty && playback != "importing"
-    func side(_ dx:Int)->Box {Box(playBox.cx+dx-20,playBox.cy-20,40,40)}
+    func side(_ dx:Int)->Box {Box(playBox.cx+dx-17,playBox.cy-17,34,34)}
     let audio=layout.video<0.23,video=layout.video>0.77
     if audio {
-        playerButton(side(-112),"Shuffle","player-shuffle",20,muted,selected:shuffle){shuffle.toggle()}
+        playerButton(side(-89),"Shuffle","player-shuffle",18,muted,selected:shuffle){shuffle.toggle()}
     }
-    playerButton(side(-layout.spacing),"Previous","player-previous",24,ink,enabled:enabled){advanceTrack(-1)}
+    playerButton(side(-layout.spacing),"Previous","player-previous",21,ink,enabled:enabled){advanceTrack(-1)}
     let paused=playback != "playing"
     let over=windowTool(playBox,"player.play",paused ? "Play":"Pause",enabled:enabled,pressable:true,togglePlay)
     let face=over && pointerDown ? playBox.inset(2):playBox
     gpu.rect(face,colors.accent("blue"),face.w/2,enabled ? 1:0.44)
     if over {gpu.rect(face,0xffffff,face.w/2,0.12)}
     gpu.icon(paused ? "pk-play-solid":"pk-player-pause",face.cx,face.cy,face.w/2,0xffffff,enabled ? 1:0.6)
-    playerButton(side(layout.spacing),"Next","player-next",24,ink,enabled:enabled){advanceTrack(1)}
+    playerButton(side(layout.spacing),"Next","player-next",21,ink,enabled:enabled){advanceTrack(1)}
     if audio {
-        playerButton(side(112),["Repeat off","Repeat all","Repeat one"][loopMode],loopMode==2 ? "player-repeat-one":"player-repeat",21,muted,selected:loopMode != 0){loopMode=(loopMode+1)%3}
+        playerButton(side(89),["Repeat off","Repeat all","Repeat one"][loopMode],loopMode==2 ? "player-repeat-one":"player-repeat",18,muted,selected:loopMode != 0){loopMode=(loopMode+1)%3}
     } else if video {
         for delta in [-1,1] {
-            let hit=side(delta*103),canSeek=playing && durationMS>0
-            playerButton(hit,delta<0 ? "Back 10 seconds":"Forward 10 seconds",delta<0 ? "player-rewind":"player-forward",24,ink,enabled:canSeek){seek((seekTo ?? positionMS)+delta*10000)}
+            let hit=side(delta*86),canSeek=playing && durationMS>0
+            playerButton(hit,delta<0 ? "Back 10 seconds":"Forward 10 seconds",delta<0 ? "player-rewind":"player-forward",22,ink,enabled:canSeek){seek((seekTo ?? positionMS)+delta*10000)}
             gpu.text("10",hit.cx,hit.cy+1,9,canSeek ? ink:muted,true,center:true)
         }
     }
     let y=playBox.cy
-    let stop=Box(body.x,y-18,36,36),canStop = !song.isEmpty || playback=="importing"
+    let stop=Box(body.x,y-16,32,32),canStop = !song.isEmpty || playback=="importing"
     if windowTool(stop,"player.stop","Stop",enabled:canStop,pressable:true,stopPlayer) {gpu.rect(stop,ink,18,0.08)}
-    gpu.rect(stop.inset(12),ink,3,canStop ? 1:0.36)
-    playerButton(stop.offset(39,0),"Mute",mutedPlayer || loudness==0 ? "speaker-off":"speaker-3",21,ink,selected:mutedPlayer){
+    gpu.rect(stop.inset(11),ink,3,canStop ? 1:0.36)
+    playerButton(stop.offset(33,0),"Mute",mutedPlayer || loudness==0 ? "speaker-off":"speaker-3",18,ink,selected:mutedPlayer){
         mutedPlayer.toggle();control("volume\t"+String(mutedPlayer ? 0:loudness))
     }
-    playerTrack(Box(body.x+85,y-2,min(76,max(24,body.w/2-232)),4),mutedPlayer ? 0:loudness,100,tint,true){
-        loudness=$0;mutedPlayer=false;control("volume\t"+String(loudness))
-    }
-    let more=Box(body.right-36,y-18,36,36),queue=more.offset(-40,0)
-    if audio {
-        let compact=body.w<636
-        let visualizer=compact ? queue.offset(-40,0):Box(queue.x-102,y-17,94,34)
-        if windowTool(visualizer,"player.visual","Visualizer, "+displays[visual],{visual=(visual+1)%3}) {
-            gpu.rect(visualizer,ink,17,0.08)
+    if body.w>=454 {
+        playerTrack(Box(body.x+75,y-2,min(70,body.w/2-194),4),mutedPlayer ? 0:loudness,100,tint,true){
+            loudness=$0;mutedPlayer=false;control("volume\t"+String(loudness))
         }
-        gpu.icon("control-wave",visualizer.x+19,y,19,visual==2 ? muted:ink)
-        if !compact {gpu.text(displays[visual],visualizer.x+36,y,13,ink,face:.medium)}
-    } else if video {
+    }
+    let more=Box(body.right-32,y-16,32,32),queue=more.offset(-34,0)
+    let extra=queue.offset(-34,0)
+    if audio && body.w>=574 {
+        if windowTool(extra,"player.visual","Visualizer, "+displays[visual],{visual=(visual+1)%3}) {
+            gpu.rect(extra,ink,16,0.08)
+        }
+        gpu.icon("control-wave",extra.cx,y,18,visual==2 ? muted:ink)
+    } else if video && body.w>=454 {
         let full=isFull("player")
-        playerButton(queue.offset(-40,0),full ? "Exit Full Screen":"Full Screen",full ? "player-shrink":"player-expand",18,ink){toggleFull("player")}
+        playerButton(extra,full ? "Exit Full Screen":"Full Screen",full ? "player-shrink":"player-expand",17,ink){toggleFull("player")}
+    }
+    if body.w>=574 || (audio && body.w>=496) {
+        let wide=body.w>=574
+        let pick=Box((wide ? extra:queue).x-(wide ? 81:74),y-15,wide ? 76:72,30)
+        let label=surround ? "3D Surround":"Stereo"
+        let over=windowTool(pick,"player.output","Audio Output, "+label){titlePopup(pick,outputOptions())}
+        let color=surround ? (dark ? 0x71baff:0x0055b5):ink
+        gpu.rect(pick.inset(2),color,8,over ? 0.14:surround ? 0.10:0.055)
+        gpu.text(surround ? "3D":"Stereo",pick.cx-8,y,12,color,center:true,face:.medium)
+        symbol("down",pick.right-15,y,11,color)
     }
     playerButton(queue,"Playlist","player-queue",20,ink,selected:presentation.list){presentation.list.toggle()}
     playerButton(more,"More","player-more",21,ink){playerOptions(more)}
@@ -317,7 +345,7 @@ func playerFrame(_ box:Box,in work:Box,opening:Bool)->Box {
 func playerWindow(_ b:Box) {
     let title=presentation.video && !song.isEmpty ? shortTrack(song):"Player"
     gpu.text(gpu.fitted(title,b.w-168,15,face:.semibold),b.cx,b.y+24,15,ink,true,center:true)
-    let body=b.child(13,53,b.w-26,b.h-66),now=frame_time()
+    let body=b.child(10,53,b.w-20,b.h-63),now=frame_time()
     let (layout,moving)=presentation.layout(body,at:now,still:instantPlayer)
     if moving {pulse_at(now+0.016)}
     playerViewport(layout)
