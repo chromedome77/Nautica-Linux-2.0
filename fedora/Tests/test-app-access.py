@@ -68,15 +68,16 @@ with TemporaryDirectory(prefix="nautica-upgrade-") as tmp:
     if original == fix["SYSTEM"]:
         p = stage/lib/"host/apps/shared_apps.napp"
         p.write_text(p.read_text().replace("#!/opt/nautica-linux-2.0/usr/lib/","#!/usr/lib/",1))
-    changed = stage/lib/"host/apps/terminal_service.napp"
-    before = changed.read_bytes()
-    changed.write_bytes(before + b"\n# preserve local edits\n")
-    try:
-        fix["changes"](stage,payload)
-        raise AssertionError("Overwrote an unrelated edit")
-    except RuntimeError as exc:
-        assert "Preserving" in str(exc)
-    changed.write_bytes(before)
+    for name in ("host/apps/terminal_service.napp", "host/ai/assistant_service.nai"):
+        changed = stage/lib/name
+        before = changed.read_bytes()
+        changed.write_bytes(before + b"\n# preserve local edits\n")
+        try:
+            fix["changes"](stage,payload)
+            raise AssertionError("Overwrote an unrelated edit")
+        except RuntimeError as exc:
+            assert "Preserving" in str(exc)
+        changed.write_bytes(before)
     updates = fix["changes"](stage,payload)
     if len(updates) > 1:
         publish = fix["write"]
@@ -213,11 +214,19 @@ with TemporaryDirectory(prefix="nautica-upgrade-") as tmp:
         print("Forged launchers, stale choices, saved restrictions, network-only mode and revocation passed.")
         assert assistant_service.cli_home()==account
         assert all(assistant_service.program(t)==str(tools/t) for t in ("codex","claude"))
+        args=assistant_service.codex_args("codex",research=True,doctor=True)
+        assert any(arg.startswith("tools.web_search.allowed_domains=") for arg in args)
+        try:
+            assistant_service.screen_research("UNSAFE_SOURCE",True)
+            raise AssertionError("Expected a source warning")
+        except assistant_service.ResearchAlert as warning:
+            assert "Security alert" in str(warning)
         child,fd=terminal_service.spawn_pty(h)
         try:
-            os.write(fd,b"codex && claude && pwd > start-folder; exit\n")
+            os.write(fd,b"nautica-he\t > guide && codex && claude && pwd > start-folder; exit\n")
             assert child.wait(timeout=10)==0
         finally:
             os.close(fd)
+        assert "Show the current folder" in (account/"guide").read_text()
         assert all((account/file).read_text().strip()==str(account) for file in ("codex-result","claude-result","start-folder"))
         print("CLI discovery, interactive Terminal and account working directory passed.")

@@ -25,9 +25,13 @@ MONO = {
     "share/JetBrainsMono-Bold.otf": "aeb06620f935cd8c75769154228943ca1051962727eb07213a8bb7f31dbb9c36",
     "share/JetBrainsMono-OFL.txt": "30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad",
 }
-PREVIOUS_DESKTOPS = {
-    "c8568e7ca70d7926758f8295a725e3d48ed647be48938ffd33e8ac0217f1514a",
-    "cde86a77a5bb517d6bf928d36a385ac9a87ef5352a2a01d6b358f9cfc9476aa5",
+PREVIOUS = {
+    "host/apps/terminal_service.napp": {"4b37a8ab6cafb323971bf3cdbb94c4e8bacaf5730ec2a322cfcad7d39c2855df"},
+    "host/ai/assistant_service.nai": {"423739e894596dd27c2292e9058fb3455cb4334c930ee363c88b41e3bfa82c32"},
+    "PacificNative": {
+        "c8568e7ca70d7926758f8295a725e3d48ed647be48938ffd33e8ac0217f1514a",
+        "cde86a77a5bb517d6bf928d36a385ac9a87ef5352a2a01d6b358f9cfc9476aa5",
+    },
 }
 # The same sources are used for the login and windowed editions. boot.py
 # relocates the interpreter line in shared_apps.napp when packing a login.
@@ -112,7 +116,7 @@ def changes(root, files, *, system=False, staging=False):
             original = "64de4b0d55999b112da217f42b994f03386f6bd20dfedc27a96bed4bb75cdf7a"
         if before != src:
             digest = hashlib.sha256(before).hexdigest() if before is not None else None
-            require(original == digest or (name == "PacificNative" and digest in PREVIOUS_DESKTOPS),
+            require(original == digest or digest in PREVIOUS.get(name, ()),
                     f"Preserving a local change or a different release at {path}")
             updates[path] = before, src, mode
     return updates

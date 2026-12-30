@@ -21,7 +21,7 @@ In the REPL try `check`, `access-status`, `help` and `quit`. Use `menu` for the 
 
 ## Rebuild from source
 
-[Build/rebuild.sh](Build/rebuild.sh) uses Git revision [d4da3a8](https://github.com/chromedome77/Nautica-Linux-2.0/commit/d4da3a856be8626b3751ce2d4a19aa64e0c8461c) from this checkout. The original Arch sources stay separate from the Fedora patches. A full build requires a Fedora 45 development machine with the Swift 6.3.2 toolchain and PacificWidgets SDK at the paths in [Build/env](Build/env) and the build script. The [pinned Fedora package list](Build/fedora-packages.txt) supports a local cache via `NAUTICA_RPMS` or download using DNF5. Use `./install-rpm-build.sh` in a foreground terminal if the system RPM builder is needed.
+[Build/rebuild.sh](Build/rebuild.sh) uses Git revision [26ce789](https://github.com/chromedome77/Nautica-Linux-2.0/commit/26ce789bf339fcfe94d5e67899bd53fca472a0d5) from this checkout. The original Arch sources stay separate from the Fedora patches. A full build requires a Fedora 45 development machine with the Swift 6.3.2 toolchain and PacificWidgets SDK at the paths in [Build/env](Build/env) and the build script. The [pinned Fedora package list](Build/fedora-packages.txt) supports a local cache via `NAUTICA_RPMS` or download using DNF5. Use `./install-rpm-build.sh` in a foreground terminal if the system RPM builder is needed.
 
 Provide the original Pacific Login 0.1.0-1 sources, the pinned labwc source archive and the Inter font archive with its license. The build verifies the labwc and font digests. The window server source RPM in `Build/` can also supply labwc when `NAUTICA_LABWC_SOURCE` is unset.
 
@@ -42,6 +42,12 @@ A fresh build produces its own manifest. Keep the output outside Git. Review the
 After starting an updated session, open **System Settings → Accessibility → Motion** and turn on **Use a tinted preview when moving windows**. Drag a built-in window by its title bar. A blue preview follows the pointer. Let go to show the window at full detail or press Escape to cancel. Reduce transparency and Increase contrast give it a solid fill. The switch starts off and can be changed immediately. External applications and resizing keep their existing behavior.
 
 On Intel Arrow Lake integrated graphics this uses the standard Wayland subsurface protocol. No graphics driver replacement, firmware setting, reserved video memory or kernel parameter is required. To test a Fedora installation on a private GPU display run `python3 -IB native/tests/drag_preview.py /opt/nautica-linux-2.0` from the repository root. The [renderer change](https://github.com/chromedome77/Nautica-Linux-2.0/commit/d4da3a856be8626b3751ce2d4a19aa64e0c8461c) is also available as a [source patch](https://github.com/chromedome77/Nautica-Linux-2.0/commit/d4da3a856be8626b3751ce2d4a19aa64e0c8461c.patch) for the earlier native tree.
+
+## Terminal and diagnostic research
+
+Start a new session after upgrading. In Terminal, press **F1** at the Bash prompt for the guide. Try `git sta` and **Tab** to show choices, **Shift+Tab** to cycle backward and **Up** to recall a command by its first letters. Suggestions stay local. Review pasted commands before pressing Enter.
+
+In Nautica AI, choose public web research with Codex and start a troubleshooting question with **Doctor** to select the official site list. Leave private data out of the question. Suspicious replies are blocked before display, history or export. The alert describes the problem without reproducing the instructions. Verify findings independently. Detection depends in part on the provider and cannot guarantee safety.
 
 ## What the installer applies
 
