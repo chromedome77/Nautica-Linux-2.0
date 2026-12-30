@@ -1,6 +1,6 @@
-"""python3 -IB native/tests/settings_documents.py /path/to/Desktop Native/native evidence"""
+"""python3 -IB native/tests/settings_documents.py /path/to/Desktop Native/native evidence [--settings-only]"""
 from pathlib import Path
-import sys,time,plistlib,cairo
+import sys,time,plistlib,cairo,json
 from PIL import Image
 
 sys.path.insert(0,sys.argv[1])
@@ -39,9 +39,14 @@ def check(desk):
     Image.new("RGB",(512,300),"purple").save(docs/"ImageProof.png")
     (root/"Pictures").mkdir(exist_ok=True)
     Image.new("RGB",(24,24),"magenta").save(root/"Pictures/Marker.png")
+    nav=desk.run/"pacific-pilot/navigation"
+    until=time.monotonic()+5
+    while not nav.exists() or json.loads(nav.read_bytes())["app"]!="settings":
+        assert time.monotonic()<until,"Settings did not open"
+        time.sleep(.05)
     key("super+f");type_in("frame color")
     assert shot("results").getpixel((330,198))[2]>210
-    key("Return");shot("appearance");click(893,481);shot("picker")
+    key("Return");shot("appearance");click(895,527);shot("picker")
     click(516,350)
     click(471,487)
     assert shot("desaturated").getpixel((630,300))==(181,181,181)
@@ -49,27 +54,40 @@ def check(desk):
     assert shot("saturated").getpixel((630,300))==(0,181,175)
     key("Escape")
     assert values("appearance")["frame.GrayAcrylic.color"]=="Ocean"
-    click(893,481)
+    click(895,527)
     type_in("237abc");click(691,562);shot("custom")
     assert values("appearance")["frame.GrayAcrylic.color"].lower()=="#237abc"
     search("menu bar");shot("menu")
-    click(740,259);shot("colors")
-    click(774,251);black=shot("black")
-    click(868,251);white=shot("white")
+    click(740,301);shot("colors")
+    click(774,297);black=shot("black")
+    click(868,297);white=shot("white")
     assert max(black.getpixel((540,10)))<10 and min(white.getpixel((540,10)))>245
-    click(787,343);click(825,387);shot("tint")
+    click(787,387);shot("tint")
+    search("menu bar transparency");solid=shot("solid")
+    click(895,436);hidden=shot("hidden")
+    click(736,481);partial=shot("partial")
     style=values("menubar")
-    assert 0<int(style["bar.strength"])<100 and 0<int(style["bar.opacity"])<100
-    search("menu bar");click(868,261);shot("items")
-    click(632,220);shot("choose");key("Down");key("Return")
+    assert style["bar_background"] and style["bar.opacity"]=="75" and 0<int(style["bar.strength"])<100
+    desk("drag",x=736,y=481,to_x=920,to_y=481,seconds=.25)
+    clear=shot("clear")
+    assert values("menubar")["bar.opacity"]=="0"
+    for point in [(540,10),(600,144)]:
+        assert clear.getpixel(point)==hidden.getpixel(point)
+        assert partial.getpixel(point) not in (clear.getpixel(point),solid.getpixel(point))
+    click(938,481);reset=shot("reset")
+    assert "bar.opacity" not in values("menubar") and reset.getpixel((540,10))==solid.getpixel((540,10))
+    click(868,301);shot("items")
+    click(632,261);click(703,589);shot("choose");key("Down");key("Return")
     loaded=shot("loaded")
-    assert values("menubar")["bar.icon.Desktops"]=="Pictures/Marker.png"
+    icon=values("menubar")["bar.icon.Desktops"]
+    assert icon.startswith("icon-") and (root/(".art-"+icon)).is_file()
     assert sum(r>180 and g<10 and b>180 for r,g,b in loaded.crop((520,2,990,27)).get_flattened_data())>120
-    click(805,220);shot("reordered")
-    assert not values("menubar")["bar.items"].startswith("Desktops|")
+    click(796,261);shot("reordered")
+    assert values("menubar")["bar.items"].split("|")[2]=="Desktops"
     key("Escape")
     search("Wi-Fi");shot("wifi")
-    print("Settings search, custom frame, menu background, tint, opacity, PNG and order passed.")
+    print("Settings search, custom frame, menu background, tint, transparency, PNG and order passed.")
+    if "--settings-only" in sys.argv:return
 
     key("super+w");desk.app("finder");key("super+shift+o");key("super+r")
     shot("finder")

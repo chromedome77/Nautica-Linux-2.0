@@ -24,7 +24,18 @@ struct BarStyle {
             if !preview {gpu.rect(area.child(0,area.h-1,area.w,1),0,0,0.12)}
         }
     }
-    var rows:[PrefRow] {
+    var backgroundRows:[PrefRow] {
+        let visible=prefSwitch("Show menu bar background",background,default:nativePrefs.inherited["bar_background"] != "0"){barBackground.toggle()}
+        let transparency=prefScale("Transparency",100-opacity,0,100,"%"){
+            prefs["bar.opacity"]=String(100-$0);barBackground=true
+        }
+        var rows=[visible,resettable(transparency,settings["bar.opacity"] != nil){prefs["bar.opacity"]=nil}]
+        if background && opacity<100 && on("reduceTransparency") {
+            rows.append(prefAction("Reduce transparency keeps the menu bar solid","Accessibility…"){settingsPage("accessibility")})
+        }
+        return rows
+    }
+    var colorRows:[PrefRow] {
         let baseRow=segmented("Base color",Self.bases,base,default:0){i in
             prefs["bar.base"]=String(i);barBackground=true
         }
@@ -37,8 +48,7 @@ struct BarStyle {
             smallButton(Box(r.right-94,r.cy-13,81,26),"Choose…"){chooseBarTint(color)}
         }
         return [baseRow,tintRow,
-            resettable(prefScale("Tint strength",strength,0,100,"%"){prefs["bar.strength"]=String($0);barBackground=true},strength != 0){prefs["bar.strength"]=nil},
-            resettable(prefScale("Opacity",opacity,0,100,"%"){prefs["bar.opacity"]=String($0);barBackground=true},prefs["bar.opacity"] != nil){prefs["bar.opacity"]=nil}]
+            resettable(prefScale("Tint strength",strength,0,100,"%"){prefs["bar.strength"]=String($0);barBackground=true},strength != 0){prefs["bar.strength"]=nil}]
     }
 }
 

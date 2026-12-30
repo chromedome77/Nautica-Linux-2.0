@@ -113,14 +113,14 @@ private func extraSections()->[PrefSection] {
     case "sharing":return [pairedSection()]+sharingSections()+[("Mail",[paneLink("email","Gmail")])]
     case "windows":return windowsSections()
     case "menubar":
-        let background=prefSwitch("Show menu bar background",barBackground,default:nativePrefs.inherited["bar_background"] != "0"){barBackground.toggle()}
+        let style=BarStyle()
         return [("",[barThemesRow(.menu),menuBarLogoRow,
                      spacingRow("Icon spacing","bar.pitch",BarSpacing.pitch(prefs),35,24...56),
-                     spacingRow("Menu padding","bar.padding",BarSpacing.padding(prefs),11,4...20),background]),
+                     spacingRow("Menu padding","bar.padding",BarSpacing.padding(prefs),11,4...20)]+style.backgroundRows),
                 ("Allow in Menu Bar",[statsRow]+extensionMenuRows()),
                 ("Show in Menu Bar",barOrder.map(statusRow)+moduleRows(utilityModules)),
                 ("Menu Bar & Control Center",moduleRows(optionalModules)+[prefAction("Preview widgets","Widget Gallery…"){showGallery()}]),
-                ("Menu Bar Appearance",BarStyle().rows),("Clock",clockRows())]
+                ("Menu Bar Appearance",style.colorRows),("Clock",clockRows())]
     default:return []
     }
 }

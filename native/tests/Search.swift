@@ -8,7 +8,7 @@
         }
         for (term,id) in [("Profile picture","users"),("avatar","users"),("Auto clear caches","storage"),("Largest folders","storage"),("Folder sizes","storage"),("Partitions","storage"),("partition editor","storage"),("App Permissions","appaccess"),("Internet only","appaccess"),("direct GPU","appaccess"),("network access","appaccess"),("OptiX","appaccess"),("pacman","update"),("paused updates","update"),("uninstall","apps"),("WiFi","wifi"),(" WI-FI password ","wifi"),("Date and Time","datetime"),
                           ("DPI","displays"),("Larger Text","displays"),("More Space","displays"),("System font","appearance"),("Text size","appearance"),("Font weight","appearance"),("Noto Serif","appearance"),("Widget theme","appearance"),("Spotlight theme","appearance"),("dark MODE","appearance"),("neutral frame","appearance"),("stroke","appearance"),("acrylic transparency","appearance"),("gradient logo","logo"),("size dock","dock"),("default browser","defaults"),
-                          ("Control Center","controlcenter"),("solid colors","wallpaper"),("background","wallpaper"),("system report","about"),("nextdns","vpn"),("control d","vpn"),("gmail","email"),("logo","logo"),("firewall","firewall")] {
+                          ("menu bar transparency","menubar"),("menu bar opacity","menubar"),("Control Center","controlcenter"),("solid colors","wallpaper"),("background","wallpaper"),("system report","about"),("nextdns","vpn"),("control d","vpn"),("gmail","email"),("logo","logo"),("firewall","firewall")] {
             precondition(search.matches(term).first?.row[0]==id,term)
         }
         for module in SettingsModule.all {
