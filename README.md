@@ -6,7 +6,7 @@ Nautica OS is an experimental Swift desktop for Arch Linux and Wayland. This bra
 
 [Build Native](docs/Native-install.md#source-installation) · [System stacks](#system-stacks) · [Built-in apps](native/README.md) · [26 standalone apps](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main) · [Play Letterpress Lane](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main#play-letterpress-lane)
 
-### Native 0.5.0-162.1
+### Native 0.5.0-162.2
 
 Open **Settings → Energy & Lock Screen** to choose your own picture, clock style and inactivity delay. The account menu lists local users. Press **F3** to see your desktops and move a window. Supported built-in apps remember their size, position and workspace for each display.
 

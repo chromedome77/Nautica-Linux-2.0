@@ -54,6 +54,17 @@ func timeLabel(_ settings:[String:String]=prefs)->String {
     if !date.isEmpty { fmt=date.joined(separator:" ")+"  "+fmt }
     return String(cString:clock_text(fmt))
 }
+// Reserve the wide C-locale day and month in Inter. The neighboring click targets
+// must stay put across midnight, the 9th to the 10th, and the AM/PM change.
+func menuClockWidth(_ settings:[String:String])->Int {
+    var sample=settings["clock_day"]=="0" ? "":"Wed "
+    if settings["clock_date"] != "0" {sample+="May 00 "}
+    if !sample.isEmpty {sample+=" "}
+    sample+="00:00"
+    if settings["clock_seconds"]=="1" {sample+=":00"}
+    if settings["clock_24h"] != "1" && settings["clock_ampm"] != "0" {sample+=" AM"}
+    return gpu.measure(sample,13,face:.medium)+8
+}
 private let statusSymbols=["Control Center":"bar-controls","Search":"bar-search","Sound":"bar-speaker",
                            "Bluetooth":"bar-bluetooth","Focus":"bar-moon","Screenshot":"bar-camera"]
 func statusSymbol(_ title:String)->String {
@@ -134,14 +145,7 @@ func topBar() {
     }
     let items=statusItems().reversed().map{title -> (String,String?,Int) in
         if hasBarIcon(prefs[iconKey(title)]) {return (title,nil,0)}
-        if title=="Clock" {
-            let now=timeLabel()
-            var sample=now.map{$0.isNumber ? Character("0"):$0}
-            if let colon=sample.firstIndex(of:":"),colon==1 || (colon>1 && sample[colon-2]==" ") {
-                sample.insert("0",at:colon-1)
-            }
-            return (title,now,gpu.measure(String(sample),13,face:.medium)+17)
-        }
+        if title=="Clock" {return (title,timeLabel(),menuClockWidth(prefs))}
         if title==statsTitle {return (title,nil,statsWidth)}
         if let text=extensionBarTitle(title) {
             let label=gpu.fitted(text,150,13,face:.medium)
@@ -158,7 +162,7 @@ func topBar() {
         right=b.x
         if title=="Clock" {
             if overlay=="date" {gpu.rect(b,barInk,5,0.1)}
-            if let label {gpu.text(label,b.x+8,15,13,barInk,face:.medium)}
+            if let label {gpu.text(label,b.cx,15,13,barInk,center:true,face:.medium)}
             else {statusIcon(title,b,barInk)}
             dateArea=b;button(b){popup("date",width-326);noticeOffset=0}
             continue

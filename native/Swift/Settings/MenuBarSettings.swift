@@ -56,8 +56,8 @@ func drawBarSample(_ scene:Box,settings:[String:String],mark:String,background:B
     for name in items.reversed() {
         if name=="Clock" && !hasBarIcon(settings[iconKey(name)]) {
             let now=timeLabel(settings)
-            let w=gpu.measure(now,13,face:.medium)+17
-            if x-w>=left {x-=w;edit(name,Box(x,scene.cy-15,w,30));gpu.text(now,x+8,scene.cy,13,color,face:.medium)}
+            let w=menuClockWidth(settings)
+            if x-w>=left {x-=w;edit(name,Box(x,scene.cy-15,w,30));gpu.text(now,x+w/2,scene.cy,13,color,center:true,face:.medium)}
         } else {
             let pitch=BarSpacing.pitch(settings)
             guard x-pitch>=left else {break}
