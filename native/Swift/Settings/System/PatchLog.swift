@@ -67,7 +67,7 @@ func patchLogSections()->[PrefSection] {
             gpu.icon("pref-update",r.x+27,r.cy,19)
             gpu.text(title,r.x+52,r.cy-8,13,ink,true)
             gpu.text(version,r.x+52,r.cy+9,11,muted)
-        },prefSwitch("Automatic updates",!on("noSelfRepair"),default:true){toggle("noSelfRepair")}])]
+        },prefSwitch("Allow manual repair reviews",!on("noSelfRepair"),default:true){toggle("noSelfRepair")}])]
     let shown=patchLog.enumerated().reversed().filter{$0.element.used}.prefix(8)
     var rows=[PrefRow]()
     for (i,p) in shown {

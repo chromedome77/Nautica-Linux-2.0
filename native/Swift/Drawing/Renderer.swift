@@ -88,7 +88,9 @@ vec4 artwork(vec2 at,vec2 dx,vec2 dy) {
 float edge(vec2 p) {
     vec2 q=abs(p)-spec.xy+abs(spec.z);
     float d=length(max(q,0.))+min(max(q.x,q.y),0.)-abs(spec.z);
-    return spec.z<0. ? abs(d+.5)-.5 : d;
+    if (spec.z>=0.) return d;
+    float halfWidth=spec.w==0. && tile.x>0. ? tile.x : .5;
+    return abs(d+halfWidth)-halfWidth;
 }
 
 // The shape casts inward from above. Only darken existing pixels, including during fades.
@@ -187,6 +189,7 @@ void main() {
             if(stops.y<0. && l<.63) c.rgb=mix(c.rgb,vec3(1.),.8*(.63-l)/(1.-l));
         }
     }
+    if (spec.w==0. && spec.z<0. && tile.x>0.) c.a*=mix(1.,tile.y,clamp(.5+.5*local.y/spec.y,0.,1.));
     if (spec.w==1.) c*=artwork(uv,across,down);
     if (spec.w==2.) c*=texture(wallpaper,uv);
     if (spec.w==3.) c*=texture(previews,uv);
@@ -380,6 +383,10 @@ final class Renderer {
         tx+=w+2
         row=max(row,h)
         return pos
+    }
+    // One device pixel inside the crop. Keep the ordinary point-wide outlines for controls and focus.
+    func hairline(_ b:Box,_ radius:Int,_ color:Int,_ alpha:Float,fade:Float=1) {
+        rect(b,color,-max(1,radius),alpha,0,V(0.5/Float(scale),fade,0,0))
     }
     func outline(_ b:Box,_ radius:Int,_ color:Int,_ alpha:Float=1) {
         rect(b,color,-max(1,radius),alpha)
@@ -865,6 +872,7 @@ final class Renderer {
     }
     func acrylic(_ box:Box,_ radius:Int,_ rgb:Int,_ opacity:Float,blur:Int?=nil) {
         guard !on("reduceTransparency"),opacity<1 else {rect(box,rgb,radius);return}
+        if noteProcess {rect(box,rgb,radius,max(0.79,opacity));return}
         let blur=blur ?? max(12,frameAppearance.blur)
         let style=V(Float(radius),19,opacity,log2f(Float(blur*scale)))
         stream.append(Quad(rect:box.vector,tint:tone(rgb),uv:.zero,params:style,clip:clip.vector))
@@ -1217,6 +1225,7 @@ final class Renderer {
         }
     }
     func flush(_ w:Int,_ h:Int) {
+        probe_flush()
         precondition(initialized)
         glViewport(0,0,Int32(w*scale),Int32(h*scale))
         glUniform2f(screen,Float(w),Float(h))

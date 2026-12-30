@@ -98,6 +98,62 @@ class Lock(unittest.TestCase):
         self.assertEqual(len(made.findall(".//keybind")), len(shared.findall(".//keybind"))+1+len(front_service.KEYS))
         self.assertFalse(shared.findall(".//action[@name='Execute']"))
 
+    def test_appearance(self):
+        control=l.Controller()
+        control.process=Watch([])
+        for tone in "012":
+            for size,px in enumerate([68,92,112]):
+                for clock,fmt in enumerate([None,"%I:%M %p","%H:%M"]):
+                    code=f"{tone}{size}{clock}"
+                    control.handle(f"look {code};".encode(),lambda:False)
+                    opts=l.look()
+                    self.assertEqual(opts[2:],["-t",fmt] if fmt else [])
+                    css=Path(opts[1]).read_text()
+                    self.assertIn(f"font-size: {px}px",css)
+                    self.assertIn(["LumenOS-Wallpaper-Dark.png","#125d75","#723957"][int(tone)],css)
+                    self.assertFalse(control.process.ended)
+                    self.assertEqual(control.minutes,l.USUAL)
+        for request in (b"look 0000",b"look 003",b"look xyz",b"look -p",b"look \xff",b"look 00"):
+            control.handle(request,lambda:False)
+        file=l.folder()/"appearance"
+        self.assertEqual(file.read_bytes(),b"222")
+        file.write_bytes(b"unexpected CSS")
+        self.assertEqual(l.look()[2:],[])
+        self.assertIn("font-size: 92px",Path(l.look()[1]).read_text())
+        with mock.patch.object(l,"write_setting",side_effect=OSError):
+            self.assertEqual(l.look(),[])
+
+    def test_private_picture_and_fallback(self):
+        from PIL import Image
+        control=l.Controller()
+        control.process=Watch([])
+        file=self.run/".local/share/pacific-native/.art-lock"
+        file.parent.mkdir(parents=True)
+        cached=l.folder()/"background.png"
+        with mock.patch.dict(os.environ,{"HOME":str(self.run)}):
+            file.write_bytes(bytes(240*135*4)+bytes((37,66,211,4))*1920*1080)
+            control.handle(b"look 321;",lambda:False)
+            self.assertIn("background.png",Path(l.look()[1]).read_text())
+            self.assertEqual(l.look()[2:],["-t","%I:%M %p"])
+            self.assertEqual(cached.stat().st_mode & 0o777,0o600)
+            with Image.open(cached) as pic:
+                self.assertEqual(pic.size,(1920,1080))
+                self.assertEqual(pic.getpixel((0,0)),(21,38,120))
+            control.handle(b"look 100;",lambda:False)
+            self.assertFalse(cached.exists())
+            file.write_bytes(b"truncated")
+            for failure in ("truncated","link","missing"):
+                if failure=="link":
+                    file.unlink()
+                    file.symlink_to(self.run/"plan")
+                elif failure=="missing":
+                    file.unlink()
+                control.handle(b"look 322;look 412;",lambda:False)
+                self.assertEqual((l.folder()/"appearance").read_bytes(),b"022")
+                self.assertNotIn("background.png",Path(l.look()[1]).read_text())
+                self.assertFalse(cached.exists())
+            self.assertFalse(control.process.ended)
+
     def test_times(self):
         made = []
         c = l.Controller(lambda *a, **k: made.append(Watch(*a)) or made[-1])

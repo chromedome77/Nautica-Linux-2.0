@@ -58,7 +58,7 @@ var tile:Int { drawing=="settings" ? colors.card.rgb:colors.s_group.rgb }
 var stroke:Int { colors.line.rgb }
 var tint:Int { colors.accent(prefs["accent"] ?? "blue") }
 var hover:Int { dark ? 0x393b46 : 0xe6e8f0 }
-var barInk:Int {BarStyle().foreground}
+var barInk:Int {noteProcess ? (dark ? 0xffffff:0x171717):BarStyle().foreground}
 var user:String { prefs["name"] ?? "Home" }
 var full:Box { Box(0,0,width,height) }
 /// Whole rows of the launcher that fit under its search field.

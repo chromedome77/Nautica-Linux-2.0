@@ -115,7 +115,6 @@ func gallery(_ b:Box) {
     if items.isEmpty {gpu.text("No matching wallpapers",b.cx,b.y+239,12,muted,center:true)}
 }
 func preferences(_ b:Box) {
-    let x=b.x,y=b.y
     let layout=SettingsLayout(b,compact:compactFrames)
     let right=layout.content
     defer {drawResetBadge(right)}
@@ -123,23 +122,24 @@ func preferences(_ b:Box) {
     settingsSidebar(b)
     let label=settingsTitle
     if !compactFrames {
-        if dark {
-            let nav=layout.navigation(0)
-            card(Box(nav.x-2,y+9,73,34),17,0x2b2d30,0x444649)
-            gpu.rect(Box(nav.x+34,y+16,1,20),0x454649)
-        }
+        let capsule=layout.navigationCapsule
+        gpu.rect(capsule,dark ? 0x2b2d30:0xfafafa,14)
+        gpu.hairline(capsule,14,ink,dark ? 0.15:0.12)
+        gpu.rect(Box(capsule.cx,capsule.cy-7,1,14),ink,0,0.15)
         for i in 0...1 {
             let nav=layout.navigation(i)
             let enabled=i==0 ? viewingDisk || viewingAppPermissions || reviewingPackage || !paneHistory.isEmpty:!paneForward.isEmpty
-            symbol(i==0 ? "back":"forward",nav.cx,nav.cy,17,enabled ? ink:dark ? 0x686868:0xaaaaaa)
-            if enabled && button(nav,{stepSettings(i)}) {gpu.rect(nav.inset(3),ink,7,0.06)}
+            if enabled && windowTool(nav,"settings.history."+String(i),i==0 ? "Back":"Forward",{stepSettings(i)}) {
+                gpu.rect(Box(nav.cx-12,capsule.cy-12,24,24),ink,12,0.07)
+            }
+            symbol(i==0 ? "back":"forward",nav.cx,capsule.cy,17,enabled ? ink:dark ? 0x87878a:0xaaaaaa)
         }
-        gpu.text(label,x+312,y+26,15,ink,face:.bold)
+        gpu.text(label,layout.headingX,capsule.cy,15,ink,face:.bold)
         if let ask=paneAskTool {
-            let from=x+312+gpu.measure(label,15,face:.bold)+14
-            if let box=DiminutiveTitleBar.centered(right,captionWidth(ask.caption),captionHeight,cy:y+26,from:from,to:right.right) {captionButton(box,ask,1)}
+            let from=layout.headingX+gpu.measure(label,15,face:.bold)+14
+            if let box=DiminutiveTitleBar.centered(right,captionWidth(ask.caption),captionHeight,cy:capsule.cy,from:from,to:right.right) {captionButton(box,ask,1)}
             else {
-                let hit=Box(right.right-40,y+11,42,30)
+                let hit=Box(right.right-40,capsule.cy-15,40,30)
                 let hover=button(hit){ask.run(hit)}
                 drawPaneAI(hit,hover,1)
             }

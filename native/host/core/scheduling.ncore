@@ -1,0 +1,23 @@
+import os
+
+
+def background():
+    """Linux nice is per-thread. Only call on a new, dedicated batch thread or process."""
+    try:
+        if os.getpriority(os.PRIO_PROCESS,0)<10:
+            os.setpriority(os.PRIO_PROCESS,0,10)
+    except OSError:
+        return False
+    return True
+
+
+def batch():
+    """Run on a new worker before exec. Keep interactive jobs eligible on every CPU."""
+    background()
+    try:
+        cpus=sorted(os.sched_getaffinity(0))
+        if len(cpus)>=4:
+            os.sched_setaffinity(0,cpus[2:])
+    except OSError:
+        return False
+    return True

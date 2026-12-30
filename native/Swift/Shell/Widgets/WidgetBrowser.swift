@@ -66,16 +66,15 @@ private func widgetTile(_ item:WidgetGrid.Tile) {
     let hoverName=button(name){widgetPress(w,click:inspect)}
     let hot=(over || hoverName) && drawing==page && overlay.isEmpty && !asking
     if hot {
-        gpu.outline(b.inset(-3),surface.radius+3,tint,0.95)
-        gpu.outline(b.inset(-4),surface.radius+4,tint,0.45)
+        gpu.outline(b.inset(-3),surface.radius+3,tint,0.9)
     }
-    let title=w.rawValue
+    let title=gpu.fitted(w.rawValue,name.w-8,14,face:.semibold)
     gpu.text(title,name.x+2,name.cy,14,hot ? tint:ink,face:.semibold)
     let end=name.x+gpu.measure(title,14,face:.semibold)+10
     let pinned=desktopWidgets.contains(w)
     if pinned || surface.sample {
         let status=pinned ? "On Desktop":"Sample"
-        if end+gpu.measure(status,11,face:.medium)<=name.right {gpu.text(status,end,name.cy,11,muted,face:.medium)}
+        if end+gpu.measure(status,11,face:.medium)<=name.right-6 {gpu.text(status,end,name.cy,11,muted,face:.medium)}
     }
     let action=item.action
     let adding=windowTool(action,"place-"+w.glyph,(pinned ? "Remove ":"Add ")+title,pressable:true){toggleWidget(w)}

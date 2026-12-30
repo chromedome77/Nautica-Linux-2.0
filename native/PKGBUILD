@@ -1,10 +1,10 @@
 pkgname=pacific-native
 pkgver=0.5.0
-pkgrel=161.1
+pkgrel=162.1
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
 license=('BSD-3-Clause' 'GPL-2.0-or-later' 'ISC' 'LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')
-depends=('glib2' 'tzdata' 'at-spi2-core' 'json-glib' 'swaybg' 'hwdata' 'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-dbus-proxy' 'polkit' 'labwc' 'python' 'wayland' 'libglvnd' 'libpng' 'libjpeg-turbo' 'freetype2' 'harfbuzz' 'noto-fonts-emoji' 'libxkbcommon' 'mesa' 'gcc-libs' 'inter-font' 'bubblewrap' 'dbus' 'foot' 'grim' 'libseccomp' 'vulkan-icd-loader'
+depends=('glib2' 'tzdata' 'at-spi2-core' 'json-glib' 'swaybg' 'hwdata' 'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-dbus-proxy' 'polkit' 'labwc' 'python' 'wayland' 'libglvnd' 'libpng' 'lcms2' 'libjpeg-turbo' 'freetype2' 'harfbuzz' 'noto-fonts-emoji' 'libxkbcommon' 'mesa' 'gcc-libs' 'inter-font' 'bubblewrap' 'dbus' 'foot' 'grim' 'libseccomp' 'vulkan-icd-loader'
          'libvterm>=0.3' 'ttf-jetbrains-mono' 'binutils' 'git' 'ripgrep' 'curl' 'openssl' 'ca-certificates' 'nftables' 'iproute2' 'iputils' 'openssh' 'gtklock' 'swayidle' 'wl-clipboard' 'python-pywayland' 'python-gobject' 'python-cairo' 'poppler-glib' 'chromium' 'gtk3' 'gtk-layer-shell' 'librsvg' 'python-defusedxml' 'python-pillow')
 optdepends=('libva-nvidia-driver: NVIDIA video surfaces for Player' 'mpg123: fast MP3 playback' 'libsoxr: MP3 sample rate conversion' 'github-cli: online features in GitHub Manager' 'libpcap: basic offline packet summaries' 'libsecret: Gmail and UniFi keyring' 'tesseract: image text recognition' 'tesseract-data-eng: English OCR' 'wireshark-cli: offline packet capture reports' 'wf-recorder: screen recordings in the capture toolbar' 'poppler: Quick Look for PDF attachments' 'ffmpeg: Player and compressed audio clips' 'yt-dlp: optional authorized media imports' 'pipewire: recording indicators and private Windows audio' 'wireplumber: private Windows audio routing' 'pipewire-pulse: audio server for Windows apps' 'steam: optional Steam exception' 'xwayland-satellite: windows of Steam, Citrix and Windows apps without a frame around them' 'xorg-xwayland: the same apps, inside a frame' 'wine: Windows apps'
             'pacific-browser: optional Swift browser exception' 'pacific-shell: Pilot for Flow, photo, camera, disk, password and log apps that are not native yet' 'ollama: local Pacific AI and Editor writing tools' 'pacman-contrib: scheduled package review' 'arch-audit: advisory severity for patch reviews'

@@ -21,6 +21,24 @@ func receiveUsers(_ rows:[[String]]) {
     if !accounts.contains(where:{$0.uid==selectedUID}) {selectedUID=accounts.first(where:{$0.me})?.uid ?? accounts.first?.uid ?? ""}
 }
 
+func userMenuItems()->[MenuItem] {
+    func display(_ name:String,_ login:String)->String {
+        let clean=name.split(whereSeparator: \.isWhitespace).joined(separator:" ")
+        return clean.isEmpty || clean=="-" ? login:clean
+    }
+    let current=MenuItem(display(user,"Guest"),checked:true)
+    guard userListReady,let me=accounts.first(where:{$0.me}) else {return [current]}
+    let names=accounts.map{display($0.full,$0.name)}
+    let counts=Dictionary(grouping:names,by:{$0}).mapValues(\.count)
+    return zip(accounts,names).map { person,name in
+        let label=counts[name]==1 ? name:person.name
+        let active=person.uid==me.uid
+        return MenuItem(label,checked:active) {
+            if !active {askToSwitchUser(person.name)}
+        }
+    }
+}
+
 func userSections(_ status:String,_ busy:Bool,_ token:String,_ refresh:@escaping ()->Void)->[PrefSection] {
     let admin=accounts.contains{$0.me && $0.admin}
     func add() {

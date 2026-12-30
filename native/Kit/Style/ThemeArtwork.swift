@@ -79,13 +79,14 @@ extension NativeVolume {
         guard kind.accepts(id) else {return nil}
         return Self.pixels(root,".art-"+id,kind.width*kind.height*4)
     }
-    static func pixels(_ dir:Int32,_ name:String,_ count:Int,privateFile:Bool=false)->[UInt8]? {
+    static func pixels(_ dir:Int32,_ name:String,_ count:Int,privateFile:Bool=false,prefix:Int?=nil)->[UInt8]? {
         let fd=openat(dir,name,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC)
         guard fd>=0 else {return nil}
         defer {close(fd)}
         var meta=stat()
         guard fstat(fd,&meta)==0,meta.st_mode & S_IFMT==S_IFREG,meta.st_nlink==1,meta.st_size==count else {return nil}
         if privateFile && (meta.st_uid != geteuid() || meta.st_mode & 0o177 != 0) {return nil}
+        let count=prefix ?? count
         var pixels=[UInt8](repeating:0,count:count)
         return pixels.withUnsafeMutableBytes{Glibc.read(fd,$0.baseAddress!,count)}==count ? pixels:nil
     }
@@ -109,5 +110,22 @@ extension NativeVolume {
             return true
         }
         return pixels.count==Self.profileBytes && write(pixels,"",Self.profileName,nil)
+    }
+}
+
+extension NativeVolume {
+    static let lockName=".art-lock"
+    private static let thumbnailBytes=240*135*4,lockBytes=(240*135+1920*1080)*4
+    public func lockPicture()->[UInt8]? {
+        Self.pixels(root,Self.lockName,Self.lockBytes,privateFile:true,prefix:Self.thumbnailBytes)
+    }
+    public func importLockPicture(at path:String)->Bool {
+        guard let bytes=Self.pixels(AT_FDCWD,path,Self.lockBytes) else {return false}
+        return write(bytes,"",Self.lockName,nil)
+    }
+    public func removeLockPicture()->Bool {
+        guard unlinkat(root,Self.lockName,0)==0 else {return errno==ENOENT}
+        _=fsync(root)
+        return true
     }
 }

@@ -1,10 +1,12 @@
 // ABI glue for Wayland callbacks, EGL, FreeType and libpng. Swift owns drawing and input.
 #define _GNU_SOURCE
+#include <stdbool.h>
 #include "Bridge.h"
 #include <sys/inotify.h>
 #include <sys/resource.h>
 #include <sys/prctl.h>
 #include "xdg-shell.h"
+#include "presentation-time.h"
 #include "xdg-foreign-unstable-v1.h"
 #include "xdg-foreign-unstable-v2.h"
 #include "xdg-dialog-v1.h"
@@ -28,6 +30,7 @@
 #include <math.h>
 #include <malloc.h>
 #include <turbojpeg.h>
+#include "ImageColor.h"
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_SYNTHESIS_H
@@ -53,6 +56,13 @@ static struct wl_seat *seat;
 void move_panel(void) {
     if (panel_top && panel_press) xdg_toplevel_move(panel_top,seat,panel_press);
 }
+static int panel_maximized,panel_active;
+void panel_state(int minimize) {
+    if (!panel_top) return;
+    if (minimize) xdg_toplevel_set_minimized(panel_top);
+    else if (panel_maximized) xdg_toplevel_unset_maximized(panel_top);
+    else xdg_toplevel_set_maximized(panel_top);
+}
 static struct wl_cursor *arrow;
 static struct wl_egl_window *window;
 static struct xkb_context *context;
@@ -70,12 +80,49 @@ static int pos_x, pos_y, last_minute=-1;
 static int profile;
 static int controls=-1, action_fd=-1, keyboard_here;
 int controls_active(void) {return keyboard_here;}
-static double event_time;
+static double event_time, motion_time;
+static int primary;
 static double milliseconds(void) {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC,&now);
     return now.tv_sec*1000.0+now.tv_nsec*0.000001;
 }
+// A blocked event loop must also stop sending heartbeats. No redraw or blocking IPC.
+static int monitoring;
+static unsigned long generation;
+static double next_beat;
+static void heartbeat(double now) {
+    if (now<next_beat) return;
+    next_beat=now+1000;
+    int fd=open("/run/health/request",O_WRONLY|O_CLOEXEC|O_NONBLOCK|O_NOFOLLOW);
+    if (fd<0) return;
+    char text[32];
+    int len=snprintf(text,sizeof text,"beat %lu\x1e",generation);
+    if (len>0 && (size_t)len<sizeof text) { ssize_t sent=write(fd,text,len); (void)sent; }
+    close(fd);
+}
+static struct wp_presentation *feedback;
+static double build_start,flush_start;
+static uintptr_t frame_id;
+static void clock_feedback(void *data,struct wp_presentation *p,uint32_t clock) {
+    fprintf(stderr,"probe clock %u %d\n",clock,CLOCK_MONOTONIC);
+}
+static const struct wp_presentation_listener clock_events={clock_feedback};
+static void sync_output(void *data,struct wp_presentation_feedback *f,struct wl_output *output) {}
+static void visible(void *data,struct wp_presentation_feedback *f,uint32_t hi,uint32_t lo,uint32_t ns,
+                    uint32_t refresh,uint32_t seqh,uint32_t seql,uint32_t flags) {
+    fprintf(stderr,"probe visible %lu %.6f %u %u %u\n",(unsigned long)data, (hi*4294967296.0+lo)*1000.0+ns/1e6, refresh,seql,flags);
+    wp_presentation_feedback_destroy(f);
+}
+static void discarded(void *data,struct wp_presentation_feedback *f) {
+    fprintf(stderr,"probe discarded %lu\n",(unsigned long)data);
+    wp_presentation_feedback_destroy(f);
+}
+static const struct wp_presentation_feedback_listener timestamps={sync_output,visible,discarded};
+void probe_flush(void) {
+    if(profile && motion_time) flush_start=milliseconds();
+}
+
 void leave(void) { closing=1; }
 void dirty(void) { changed=1; }
 static int ready_fd=-1;
@@ -106,11 +153,56 @@ static void ping(void *d, struct xdg_wm_base *base, uint32_t serial) {
     xdg_wm_base_pong(base,serial);
 }
 static const struct xdg_wm_base_listener wm_events={.ping=ping};
+struct connector {
+    struct wl_output *output;
+    uint32_t id;
+    bool entered;
+    char name[64];
+};
+static struct connector connectors[32];
+static void geometry(void *d,struct wl_output *o,int x,int y,int w,int h,int sub,const char *make,const char *model,int t) {}
+static void mode(void *d,struct wl_output *o,unsigned flags,int w,int h,int rate) {}
+static void done_output(void *d,struct wl_output *o) {}
+static void scale_output(void *d,struct wl_output *o,int factor) {}
+static void description(void *d,struct wl_output *o,const char *s) {}
+static void connector_name(void *d,struct wl_output *o,const char *name) {
+    struct connector *c=d;
+    if (strlen(name)<sizeof c->name && strspn(name,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.")==strlen(name))
+        strcpy(c->name,name);
+}
+static const struct wl_output_listener output_events={geometry,mode,done_output,scale_output,connector_name,description};
+static void output_event(void *d,struct wl_surface *s,struct wl_output *o) {
+    for(int i=0;i<32;i++) if(connectors[i].output==o) connectors[i].entered=true;
+}
+static void leave_output(void *d,struct wl_surface *s,struct wl_output *o) {
+    for(int i=0;i<32;i++) if(connectors[i].output==o) connectors[i].entered=false;
+}
+const char *shell_output(void) {
+    const char *found=NULL;
+    for(int i=0;i<32;i++) if(connectors[i].entered) {
+        if(found) return "";
+        found=connectors[i].name;
+    }
+    return found ? found:"";
+}
 static void registry_add(void *d, struct wl_registry *registry, uint32_t name,
                          const char *type, uint32_t version) {
     #define BIND(t,object,v) if (!strcmp(type,t##_interface.name)) \
         object=wl_registry_bind(registry,name,&t##_interface,version<v?version:v)
     BIND(wl_compositor,compositor,6);
+    if (profile && !strcmp(type,wp_presentation_interface.name)) {
+        feedback=wl_registry_bind(registry,name,&wp_presentation_interface,1);
+        wp_presentation_add_listener(feedback,&clock_events,NULL);
+    }
+    if (version>=4 && !strcmp(type,wl_output_interface.name)) {
+        for(int i=0;i<32;i++) if(!connectors[i].output) {
+            struct connector *c=&connectors[i];
+            c->id=name;
+            c->output=wl_registry_bind(registry,name,&wl_output_interface,4);
+            wl_output_add_listener(c->output,&output_events,c);
+            break;
+        }
+    }
     BIND(wl_shm,shm,1);
     BIND(wl_seat,seat,4);
     BIND(xdg_wm_base,wm,1);
@@ -120,13 +212,18 @@ static void registry_add(void *d, struct wl_registry *registry, uint32_t name,
         BIND(xdg_wm_dialog_v1,dialogs,1);
     }
 }
-static void removed(void *d, struct wl_registry *r, uint32_t n) {}
+static void removed(void *d, struct wl_registry *r, uint32_t n) {
+    for(int i=0;i<32;i++) if(connectors[i].output && connectors[i].id==n) {
+        wl_output_release(connectors[i].output);
+        connectors[i]=(struct connector){0};
+    }
+}
 static const struct wl_registry_listener globals={registry_add,removed};
 // Input, xdg_toplevel configure and Swift layout use surface coordinates.
 // Only the EGL buffer and glyph rasterization use physical pixels.
 static int scale=1;
 int pixel_scale(void) { return scale; }
-static void output_event(void *d, struct wl_surface *s, struct wl_output *output) {}
+
 static void preferred_transform(void *d, struct wl_surface *s, uint32_t transform) {}
 static void preferred_scale(void *d, struct wl_surface *s, int32_t factor) {
     if (factor<1 || factor==scale) return;
@@ -136,7 +233,7 @@ static void preferred_scale(void *d, struct wl_surface *s, int32_t factor) {
     dirty();
 }
 static const struct wl_surface_listener surface_events={
-    .enter=output_event, .leave=output_event, .preferred_buffer_scale=preferred_scale,
+    .enter=output_event, .leave=leave_output, .preferred_buffer_scale=preferred_scale,
     .preferred_buffer_transform=preferred_transform
 };
 static void configure(void *d, struct xdg_surface *s, uint32_t serial) {
@@ -146,6 +243,14 @@ static void configure(void *d, struct xdg_surface *s, uint32_t serial) {
     input(0,width,height);
 }
 static void resize(void *d, struct xdg_toplevel *top, int32_t w, int32_t h, struct wl_array *states) {
+    if (top==panel_top) {
+        uint32_t *state;
+        panel_maximized=panel_active=0;
+        wl_array_for_each(state, states) {
+            if (*state==XDG_TOPLEVEL_STATE_ACTIVATED) panel_active=1;
+            if (*state==XDG_TOPLEVEL_STATE_MAXIMIZED) panel_maximized=1;
+        }
+    }
     if (w>0 && h>0) { width=w; height=h; }
 }
 static void close_view(void *d, struct xdg_toplevel *top) { input(9,0,0); }
@@ -153,6 +258,7 @@ static const struct xdg_surface_listener configure_events={configure};
 static const struct xdg_toplevel_listener top_events={.configure=resize,.close=close_view};
 
 static void motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
+    if (profile && primary && !motion_time) motion_time=milliseconds();
     pos_x=wl_fixed_to_int(x); pos_y=wl_fixed_to_int(y);
     input(1,pos_x,pos_y);
 }
@@ -185,7 +291,7 @@ static void entered(void *d, struct wl_pointer *p, uint32_t serial, struct wl_su
     motion(d,p,0,x,y);
 }
 static void out(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) { input(1,-1,-1); }
-static int swapped, reverse_axis, primary;
+static int swapped, reverse_axis;
 static uint32_t press_time;
 uint32_t pointer_press_time(void) { return press_time; }
 static void button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t code, uint32_t state) {
@@ -328,6 +434,8 @@ int connect_desktop(void) {
     struct rlimit no_core={0,0};
     if (setrlimit(RLIMIT_CORE,&no_core)!=0 || prctl(PR_SET_DUMPABLE,0L,0L,0L,0L)!=0) return 0;
     profile=getenv("PACIFIC_PROFILE") != NULL;
+    monitoring=access("/run/health/request",F_OK)==0;
+    generation=(unsigned long)(milliseconds()*1000);
     if (!no_exec()) return 0;
     ready_fd=eventfd(0,EFD_CLOEXEC|EFD_NONBLOCK);
     if (ready_fd<0) return 0;
@@ -374,7 +482,17 @@ int connect_desktop(void) {
     xdg_surface_add_listener(xdg,&configure_events,NULL);
     struct xdg_toplevel *top=xdg_surface_get_toplevel(xdg);
     xdg_toplevel_add_listener(top,&top_events,NULL);
-    if (panel_parent) {
+    if (getenv("PACIFIC_NOTE_WINDOWS")) {
+        panel_top=top;
+        xdg_toplevel_set_app_id(top,"local.pacific.Native.Stickies");
+        xdg_toplevel_set_title(top,"Stickies");
+        xdg_toplevel_set_maximized(top);
+    } else if (getenv("PACIFIC_ACTIVITY_WINDOW")) {
+        panel_top=top; width=968; height=552;
+        xdg_toplevel_set_app_id(top,"local.pacific.Native.ActivityMonitor");
+        xdg_toplevel_set_title(top,"Activity Monitor");
+        xdg_toplevel_set_min_size(top,816,400);
+    } else if (panel_parent) {
         panel_top=top; width=760; height=508;
         xdg_toplevel_set_app_id(top,"local.pacific.Native.FilePanel");
         xdg_toplevel_set_title(top,"Finder");
@@ -403,7 +521,7 @@ int connect_desktop(void) {
         int samples=levels[i];
         if (samples && (getenv("LIBGL_ALWAYS_SOFTWARE") || pixels*samples*4>128*1024*1024)) continue;
         EGLint choose[]={EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT,
-                         EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,0,
+                         EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,getenv("PACIFIC_NOTE_WINDOWS") ? 8 : 0,
                          EGL_SAMPLE_BUFFERS,samples>0,EGL_SAMPLES,samples,EGL_NONE};
         EGLConfig config;
         EGLint count,actual;
@@ -426,26 +544,59 @@ int connect_desktop(void) {
     return 0;
 }
 static void done(void *d, struct wl_callback *callback, uint32_t when) {
+    if (d) fprintf(stderr,"probe ready %lu %.6f\n",(unsigned long)d,milliseconds());
     wl_callback_destroy(callback); painting=0;
 }
 static const struct wl_callback_listener frame_events={done};
+static struct wl_region *targets;
+int scene_begin(void) {
+    targets=wl_compositor_create_region(compositor);
+    glClearColor(0,0,0,0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glBlendFuncSeparate(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_ONE,GL_ONE_MINUS_SRC_ALPHA);
+    return panel_active;
+}
+void scene_target(int x,int y,int w,int h) {
+    if (targets && w>0 && h>0) wl_region_add(targets,x,y,w,h);
+}
 void present(void) {
-    wl_callback_add_listener(wl_surface_frame(surface),&frame_events,NULL);
+    if (targets) {
+        wl_surface_set_input_region(surface,targets);
+        wl_region_destroy(targets);
+        targets=NULL;
+    }
+    double queued=motion_time ? milliseconds():0;
+    void *tag=motion_time ? (void*)++frame_id:NULL;
+    if (tag && feedback) {
+        struct wp_presentation_feedback *f=wp_presentation_feedback(feedback,surface);
+        wp_presentation_feedback_add_listener(f,&timestamps,tag);
+    }
+    wl_callback_add_listener(wl_surface_frame(surface),&frame_events,tag);
     painting=1;
     if (!eglSwapBuffers(egl,framebuffer)) { leave(); return; }
     if (profile) {
         static int first=1;
         if (first) fprintf(stderr,"first frame %.3f\n",milliseconds());
         else if (event_time) fprintf(stderr,"input to submit %.3f\n",milliseconds()-event_time);
+        if (motion_time) {
+            double submitted=milliseconds();
+            fprintf(stderr,"probe drag %lu %.6f %.6f %.6f %.6f %.6f\n",(unsigned long)tag,motion_time,build_start,flush_start,queued,submitted);
+            fprintf(stderr,"drag submit %.3f %.3f\n",submitted,submitted-motion_time);
+            motion_time=0;
+        }
         first=0; event_time=0;
     }
 }
 int wait_for_events(void) {
-    static int preferences=-1,bluetooth=-1,traffic=-1,recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, mail=-1, shield=-1, bootusb=-1, storage=-1, usage=-1, system_info=-1, patches=-1, documents=-1, github=-1, insights=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
+    static int notes=-1,preferences=-1,bluetooth=-1,traffic=-1,recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, mail=-1, shield=-1, bootusb=-1, storage=-1, usage=-1, system_info=-1, patches=-1, documents=-1, github=-1, insights=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
     if (forecast==-2) {
         forecast=inotify_init1(IN_CLOEXEC|IN_NONBLOCK);
         if (forecast>=0) {
             inotify_add_watch(forecast,"/run/forecast",IN_MOVED_TO|IN_DELETE);
+            if (getenv("PACIFIC_SEPARATE_STICKIES")) {
+                notes=inotify_add_watch(forecast,"/run/notes",IN_MOVED_TO);
+                input(50,0,0);
+            }
             preferences=inotify_add_watch(forecast,"/run/native-data/Preferences",IN_MOVED_TO|IN_CLOSE_WRITE|IN_DELETE);
             patches=inotify_add_watch(forecast,"/run/patch-review",IN_MOVED_TO|IN_DELETE);
             applications=inotify_add_watch(forecast,"/run/applications",IN_MOVED_TO);
@@ -482,7 +633,8 @@ int wait_for_events(void) {
     while (!closing) {
         int minute=time(NULL)/(seconds?1:60);
         if (minute!=last_minute) { dirty(); last_minute=minute; }
-        if (changed && !painting) { changed=0; return 1; }
+        if (monitoring) heartbeat(milliseconds());
+        if (changed && !painting) { changed=0; if(profile)build_start=milliseconds(); return 1; }
         while (wl_display_prepare_read(display)) {
             if (wl_display_dispatch_pending(display)<0) return 0;
         }
@@ -490,6 +642,10 @@ int wait_for_events(void) {
         int write_pending=wl_display_flush(display)<0 && errno==EAGAIN;
         struct pollfd fds[6+2*TERMINALS]={{wl_display_get_fd(display),POLLIN|(write_pending?POLLOUT:0),0},{0,POLLIN,0},{ready_fd,POLLIN,0},{forecast,POLLIN,0}};
         int timeout=seconds?1000:1000*(60-time(NULL)%60);
+        if (monitoring) {
+            int delay=(int)(next_beat-milliseconds()+.999);
+            if (delay<timeout) timeout=delay>0 ? delay:0;
+        }
         if (held_key) {
             int delay=(int)(next_repeat-milliseconds()+0.999);
             if (delay<timeout) timeout=delay>0 ? delay:0;
@@ -533,7 +689,8 @@ int wait_for_events(void) {
             ssize_t length=read(forecast,changes,sizeof changes);
             for (ssize_t pos=0;pos<length;) {
                 const struct inotify_event *event=(const struct inotify_event *)(changes+pos);
-                if (event->wd==preferences && event->len && !strncmp(event->name,"org.pacific.",12)) {
+                if (event->wd==notes && event->len && !strcmp(event->name,"status")) input(50,0,0);
+                else if (event->wd==preferences && event->len && !strncmp(event->name,"org.pacific.",12)) {
                     extern void preference_event(const char *);
                     preference_event(event->name);
                 } else if (event->wd==firewall && event->len && !strcmp(event->name,"status"))
@@ -592,7 +749,7 @@ int wait_for_events(void) {
         }
         if (fds[1].revents) {
             char data[128];
-            if (read(0,data,sizeof data)<=0) return 0;
+            if (read(0,data,getenv("PACIFIC_NOTE_WINDOWS") ? 1:sizeof data)<=0) return 0;
             input(6,data[0],0);
         }
     }
@@ -700,22 +857,34 @@ static unsigned char *decode_image(FILE *file, int *w, int *h, int least_w, int 
         if (!bytes || fread(bytes,1,length,file)!=(size_t)length) {
             free(bytes); return NULL;
         }
-        tjhandle decoder=tjInitDecompress();
-        int sub=0,space=0;
-        if (decoder && tjDecompressHeader3(decoder,bytes,length,w,h,&sub,&space)==0 &&
-            *w>0 && *h>0 && *w<=8192 && *h<=8192 && (uint64_t)*w*(*h)<=24000000) {
+        tjhandle decoder=tj3Init(TJINIT_DECOMPRESS);
+        if (decoder && tj3Set(decoder,TJPARAM_SAVEMARKERS,2)==0 && tj3DecompressHeader(decoder,bytes,length)==0 &&
+            (*w=tj3Get(decoder,TJPARAM_JPEGWIDTH))>0 && (*h=tj3Get(decoder,TJPARAM_JPEGHEIGHT))>0 &&
+            *w<=8192 && *h<=8192 && (uint64_t)*w*(*h)<=24000000) {
             int divisor=1;
             if (least_w) while (divisor<8 && *w/(2*divisor)>=least_w && *h/(2*divisor)>=least_h) divisor*=2;
             int x=(*w+divisor-1)/divisor,y=(*h+divisor-1)/divisor;
-            data=malloc((size_t)x*y*4);
-            if (data && tjDecompress2(decoder,bytes,length,data,x,0,y,TJPF_RGBA,TJFLAG_FASTDCT)!=0) {
-                free(data); data=NULL;
+            unsigned char *profile=NULL;
+            size_t size=0;
+            if (tj3GetICCProfile(decoder,NULL,&size)==0 && size && size<=MAX_PROFILE_BYTES)
+                tj3GetICCProfile(decoder,&profile,&size);
+            if (tj3SetScalingFactor(decoder,(tjscalingfactor){1,divisor})==0) {
+                tj3Set(decoder,TJPARAM_FASTDCT,1);
+                data=malloc((size_t)x*y*4);
+                if (data && tj3Decompress8(decoder,bytes,length,data,0,TJPF_RGBA)!=0) {
+                    free(data);data=NULL;
+                }
+                to_srgb(data,(size_t)x*y,profile,size);
             }
+            tj3Free(profile);
             *w=x; *h=y;
         }
-        if (decoder) tjDestroy(decoder);
+        if (decoder) tj3Destroy(decoder);
         free(bytes);
     } else if (first==0x89) {
+        rewind(file);
+        data=tagged_png(file,w,h);
+        if (data) return data;
         rewind(file);
         png_image image={.version=PNG_IMAGE_VERSION};
         if (png_image_begin_read_from_stdio(&image,file) && image.width<=8192 && image.height<=8192 && (uint64_t)image.width*image.height<=24000000) {

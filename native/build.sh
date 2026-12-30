@@ -36,14 +36,14 @@ wayland-scanner client-header "$xml" "$work/xdg-shell.h"
 wayland-scanner private-code "$xml" "$work/xdg-shell.c"
 protocols=$(pkg-config --variable=pkgdatadir wayland-protocols)
 objects=()
-for protocol in unstable/xdg-foreign/xdg-foreign-unstable-v{1,2} staging/xdg-dialog/xdg-dialog-v1; do
+for protocol in stable/presentation-time/presentation-time unstable/xdg-foreign/xdg-foreign-unstable-v{1,2} staging/xdg-dialog/xdg-dialog-v1; do
     name=${protocol##*/}
     wayland-scanner client-header "$protocols/$protocol.xml" "$work/$name.h"
     wayland-scanner private-code "$protocols/$protocol.xml" "$work/$name.c"
     cc -fPIC -O2 -c "$work/$name.c" -o "$work/$name.o"
     objects+=("$work/$name.o")
 done
-deps="wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg xkbcommon libseccomp vterm harfbuzz glib-2.0"
+deps="wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg lcms2 xkbcommon libseccomp vterm harfbuzz glib-2.0"
 c++ -std=c++17 -O3 -Wall -Wextra -fno-exceptions -fPIC -fstack-protector-strong -c Swift/Bridge/FileNames.cpp -o "$work/names.o"
 "$compiler" -O -whole-module-optimization -static-stdlib -import-objc-header Swift/Bridge/FileNames.h \
     Swift/Files/FileNameIndex.swift tests/FileNames.swift "$work/names.o" -o "$work/names-test"

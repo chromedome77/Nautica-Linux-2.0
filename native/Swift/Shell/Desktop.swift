@@ -61,9 +61,10 @@ func statusSymbol(_ title:String)->String {
 }
 /// The menus of what is in front.
 var menuTitles:[String] {
+    if noteProcess || noteMenuActive {return noteMenuTitles}
     let front = outsideFront != nil ? outsideFront!.name:frontID=="files" ? "Finder" : app(frontID).name
     let ownView=isEditor(page) || ["activity","imagecapture","iconpreview","math"].contains(page)
-    return outsideFront != nil ? [front,"Window","Help"]:windowless ? [front,barApp=="terminal" ? "Shell":"File","Window","Help"]:isSticky(page) ? [front,"File","Edit","Font","Color","Window","Help"]:page=="preview" ? [front,"File","Edit","View","Photo","Window","Help"]:isTerminal(page) ? [front,"Shell","Edit","View","Window","Help"]:front=="Finder" ? ["Finder","File","Edit","View","Go","Window","Help"]:isEditor(page) ? [front,"File","Edit","Format","View","Window","Help"]:ownView ? [front,"File","Edit","View","Window","Help"]:[front,"File","Edit","Window","Help"]
+    return outsideFront != nil ? [front,"Window","Help"]:windowless ? [front,barApp=="terminal" ? "Shell":"File","Window","Help"]:isSticky(page) ? noteMenuTitles:page=="preview" ? [front,"File","Edit","View","Photo","Window","Help"]:isTerminal(page) ? [front,"Shell","Edit","View","Window","Help"]:front=="Finder" ? ["Finder","File","Edit","View","Go","Window","Help"]:isEditor(page) ? [front,"File","Edit","Format","View","Window","Help"]:ownView ? [front,"File","Edit","View","Window","Help"]:[front,"File","Edit","Window","Help"]
 }
 private var menuHeads=[(box:Box,name:String)]()
 func switchBarMenu(at x:Int,_ y:Int,click:Bool)->Bool {
@@ -87,7 +88,7 @@ func showBarContext(_ x:Int,_ y:Int) {
 }
 func topBar() {
     let bar=Box(0,0,width,Metric.barHeight)
-    BarStyle().paint(bar)
+    if !noteProcess {BarStyle().paint(bar)}
     button(bar){
         if terminal_modifiers()&4 != 0 {showBarContext(pointerX,pointerY)}
         else if let front=outsideFront {tellOutside("show",[front.number])}
@@ -96,7 +97,7 @@ func topBar() {
     menuHeads=[(logoBox,"system")]
     let overLogo=button(logoBox){ popup("system") }
     if overlay=="system" { gpu.rect(logoBox,barInk,5,gpu.lightTop ? 0.1:0.2) }
-    drawMenuLogo(27,15,barInk,hovered:overLogo)
+    if !noteProcess {drawMenuLogo(27,15,barInk,hovered:overLogo)}
     let labels=barLabels(menuTitles,prefs)
     var x=logoBox.right
     for (i,label) in labels.enumerated() {
@@ -107,9 +108,11 @@ func topBar() {
         menuHeads.append((b,i==0 ? "front":label))
         button(b){ popup(i==0 ? "front":label,b.x) }
         if overlay==(i==0 ? "front":label) { gpu.rect(b,barInk,5,0.14) }
-        if i==0 || !barPicture(label,b) {gpu.text(label,b.cx,15,13,barInk,center:true,face:font)}
+        if noteProcess {scene_target(Int32(x),0,Int32(w),30)}
+        else if i==0 || !barPicture(label,b) {gpu.text(label,b.cx,15,13,barInk,center:true,face:font)}
         x+=w
     }
+    if noteProcess {return}
     dateArea=Box(0,0,0,0)
     var right=width-barTrailing
     if !audioListeners.isEmpty {
@@ -165,7 +168,7 @@ func topBar() {
         if let module=Widget(rawValue:title),module.group != .core,utilityBar(title,b) {continue}
         button(b){
             switch title {
-            case "Desktops":popup("desktops",b.x)
+            case "Desktops":showDesktops(b.cx)
             case "Search":popup("spotlight")
             case "Control Center":showModules=false;popup("controls",width-330)
             case "Stage Manager":openWidget(.stage,b.x)
@@ -180,7 +183,9 @@ func topBar() {
         }
         let opens=["Network":Widget.wifi,"Sound":.sound,"Stage Manager":.stage,"Display":.display,"Bluetooth":.bluetooth,"Focus":.focus][title]
         if overlay=="controls" ? title=="Control Center":overlay=="widget" && opens==activeWidget {gpu.rect(b,barInk,5,gpu.lightTop ? 0.1:0.2)}
-        statusIcon(title,b,barInk)
+        let desktops=title=="Desktops" && overlay=="desktops" && !hasBarIcon(prefs[iconKey(title)])
+        if desktops {gpu.rect(Box(b.x,b.cy-12,b.w,25),colors.accent("blue"),5)}
+        statusIcon(title,b,desktops ? 0xffffff:barInk)
     }
     barGap=x..<max(x,right)
 }
@@ -227,7 +232,7 @@ func drawOverlay() {
 private func drawOverlay(_ current:String) {
     switch current {
     case "controlVisibility":drawVisibilityMenu();return
-    case "desktops":drawMenu(current,desktopChoices());return
+    case "desktops":desktopPicker();return
     case "barIcon":barIconPicker();return
     case "barThemes":barThemes();return
     case "barContext":drawMenu(current,barContextMenu());return
@@ -351,6 +356,9 @@ private func drawOverlay(_ current:String) {
     drawMenu(current,entries)
 }
 func activateMenu(_ menu:String,_ label:String) {
+    if noteProcess && menu=="front" && label=="Settings…" {
+        overlay="";_=sendRecord("notes","settings");panel_state(1);return
+    }
     if menu=="location",let id=locations.firstIndex(of:label) {
         var next=chosenPlaces
         if let old=next.firstIndex(of:id) {next.swapAt(cityIndex,old)} else {next[cityIndex]=id}

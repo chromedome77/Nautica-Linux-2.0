@@ -42,7 +42,9 @@ def shrink(data, edge, turn, adobe, raw):
         source = io.BytesIO(profile) if profile and len(profile) < 4*1024*1024 else ADOBE if adobe and os.path.exists(ADOBE) else None
         if source:
             try:
-                image = ImageCms.profileToProfile(image, source, ImageCms.createProfile("sRGB"), outputMode="RGB")
+                image = ImageCms.profileToProfile(image, source, ImageCms.createProfile("sRGB"), outputMode="RGB",
+                                                  renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC,
+                                                  flags=ImageCms.Flags.BLACKPOINTCOMPENSATION)
             except (ImageCms.PyCMSError, OSError, ValueError):
                 pass
         # Pixels only. Comments, places and other notes in the photo stay out of the preview.

@@ -106,10 +106,20 @@ private func updateList() {
     // Only what can be seen stays selected, so that nobody quits a process that a search has hidden.
     chosen.formIntersection(rows.map{$0.process.pid})
 }
+private var notifiedVRAM=0,lastVRAMNotice = -120.0
 func receiveActivity() {
     guard active || needsSummary else {return}
     let data=readRows("/run/activity/status")
     guard let next=ActivitySample(data) else {if active {fault=true};return}
+    if let free=next.freeVRAM,let level=next.vramPressure {
+        if level==0 {notifiedVRAM=0}
+        else if level>notifiedVRAM && (frame_time()-lastVRAMNotice>60 || level==2 && notifiedVRAM==1) {
+            lastVRAMNotice=frame_time()
+            notifiedVRAM=level
+            postNotice(level==2 ? "GPU memory critical":"GPU memory low",
+                       Format.memory(free)+" free. Check GPU Memory in Activity Monitor.","activity",quiet:true)
+        }
+    }
     let summary=data.dropFirst().first?.first=="summary"
     if needsSummary {
         summaryAt=frame_time()
@@ -350,6 +360,19 @@ func activityWindow(_ b:Box) {
         symbol("recent",bar.x+20,bar.cy,14,ink)
         gpu.text("This is how it was at "+clock(t)+". Click the graph for another moment.",bar.x+36,bar.cy,12,ink)
         smallButton(Box(bar.right-106,bar.y+3,92,24),"Back to Now"){past=nil;updateList()}
+    }
+    if tab == .gpu,let s=shown,let free=s.freeVRAM {
+        let bar=Box(b.x,top,b.w,34),level=s.vramPressure ?? 0
+        top+=bar.h
+        let color=level==2 ? systemText:level==1 ? warnText:userText
+        let label=level==2 ? "Critical":level==1 ? "Low":"GPU memory"
+        gpu.rect(bar,color,0,0.07)
+        let info=label+"  ·  "+Format.memory(free)+" free of "+Format.memory(s.graphic(2))
+        gpu.text(gpu.fitted(info,bar.w-216,13),bar.x+14,bar.cy,13,level>0 ? color:ink,true)
+        let track=bar.child(bar.w-184,14,168,6)
+        gpu.rect(track,ink,3,0.11)
+        let used=Int((Double(track.w)*s.graphic(1)/s.graphic(2)).rounded())
+        if used>0 {gpu.rect(track.child(0,0,used,6),color,min(3,used/2))}
     }
     let table=Box(b.x,top,b.w,max(0,b.bottom-116-top)),inner=table.w-12
     gpu.paint(table,colors.pane)

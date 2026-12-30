@@ -154,7 +154,12 @@ var weatherBarWidth:Int {32+gpu.measure(weatherBarText,13,face:.medium)+8}
 func utilityBar(_ title:String,_ b:Box)->Bool {
     guard let widget=Widget(rawValue:title),visibleModules.contains(widget) else {return false}
     let selected=overlay=="widget" && activeWidget==widget
-    if selected {gpu.rect(Box(b.x,b.cy-12,b.w,25),barInk,5,barInk==0xffffff ? 0.26:0.14)}
+    let switcher=selected && widget == .users && !hasBarIcon(prefs[iconKey(title)])
+    if selected {
+        let highlight=Box(b.x,b.cy-12,b.w,25)
+        if switcher {gpu.rect(highlight,colors.accent("blue"),5)}
+        else {gpu.rect(highlight,barInk,5,barInk==0xffffff ? 0.26:0.14)}
+    }
     if barPicture(title,b) {button(b){openWidget(widget,b.x)};return true}
     if widget == .battery {
         batteryLabel(b,powerLevel ?? -1,on("lowPower"),powerStatus=="Charging",barInk)
@@ -163,7 +168,7 @@ func utilityBar(_ title:String,_ b:Box)->Bool {
         let temp=weatherBarText
         gpu.icon("control-"+Forecast.icon(f?.code ?? 3),b.x+19,b.cy,16,barInk)
         gpu.text(temp,b.x+32,b.cy,13,barInk,face:.medium)
-    } else {gpu.icon(widget.symbol,b.cx,b.cy,18,barInk)}
+    } else {gpu.icon(widget.symbol,b.cx,b.cy,18,switcher ? 0xffffff:barInk)}
     button(b){openWidget(widget,b.x)}
     return true
 }

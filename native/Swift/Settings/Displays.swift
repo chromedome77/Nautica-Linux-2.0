@@ -40,7 +40,8 @@ func displayPane(_ b:Box){
     let lines=max(1,(outputs.count+cols-1)/cols)
     let top=142*lines
     let boxHeight=90+rows*26
-    let required=top+boxHeight+277
+    let extra=screen?.adaptive == nil ? 0:1
+    let required=top+boxHeight+277+extra*41
     settingsScroll(b,required){p in
         for i in 0..<max(1,outputs.count) {
             let s=outputs.isEmpty ? nil:outputs[i]
@@ -79,7 +80,7 @@ func displayPane(_ b:Box){
         let bottom=modes.child(0,boxHeight-38,p.w,38)
         if all.count>3 {option(bottom,"Show all resolutions",showAll){showAll.toggle()}}
         else {gpu.text(screen==nil ? "Host display modes unavailable.":"All available resolutions shown",bottom.x+14,bottom.cy,12,muted)}
-        let properties=SettingsGroup(p,4,pitch:41,offset:top+boxHeight+21)
+        let properties=SettingsGroup(p,4+extra,pitch:41,offset:top+boxHeight+21)
         properties.draw()
         let transforms=[("Standard","normal"),("90°","90"),("180°","180"),("270°","270")]
         let scales=[("100%","1.0"),("125%","1.25"),("150%","1.5"),("175%","1.75"),("200%","2.0")]
@@ -87,6 +88,11 @@ func displayPane(_ b:Box){
             settingValue(properties.row(0),"Display",s.name+(s.inches>0 ? "  ·  \(s.inches)-inch":""))
             picker(properties.row(1),"Refresh rate",s.active.hertz,"mode",String(s.current),s.rates.map{(s.modes[$0].hertz,String($0))})
             picker(properties.row(2),"Rotation",transforms.first(where:{$0.1==s.transform})?.0 ?? s.transform,"rotate",s.transform,transforms.contains(where:{$0.1==s.transform}) ? transforms:[])
+            if let adaptive=s.adaptive {
+                let virtual=["HEADLESS-","WL-","X11-"].contains{ s.name.hasPrefix($0) }
+                if virtual {settingValue(properties.row(4),"Variable refresh","Managed by host")}
+                else {picker(properties.row(4),"Variable refresh",adaptive ? "On":"Off","adaptive",adaptive ? "1":"0",[("Off","0"),("On","1")])}
+            }
             picker(properties.row(3),"Scale","\(Int((s.scale*100).rounded()))%","scale",String(s.scale),scales)
         } else {
             for (i,title) in ["Display","Refresh rate","Rotation","Scale"].enumerated() {

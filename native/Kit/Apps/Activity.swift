@@ -90,6 +90,11 @@ public struct ActivitySample {
     public private(set) var memory=[Double]()
     public private(set) var disk:ActivityFlow,network:ActivityFlow
     public private(set) var card="",graphics=[Double]()
+    public private(set) var vramPressure:Int?
+    public var freeVRAM:Double? {
+        guard graphic(2)>0,(0...graphic(2)).contains(graphic(1)) else {return nil}
+        return graphic(2)-graphic(1)
+    }
     public private(set) var processes=[ActivityProcess]()
     public private(set) var detail:ActivityDetail?,gone=0
     public private(set) var drives=[ActivityDrive]()
@@ -113,7 +118,9 @@ public struct ActivitySample {
             case "net":if n.count==8 {network=ActivityFlow(ArraySlice(n))}
             case "gpu":
                 let v=f.dropFirst(2).compactMap(Double.init)
-                if v.count==10 {card=f[1];graphics=v}
+                if v.count==10,v.allSatisfy({$0.isFinite && abs($0)<1e16}) {card=f[1];graphics=v}
+            case "vram":
+                if f.count==2,let level=Int(f[1]),(0...2).contains(level) {vramPressure=level}
             case "p":if let p=ActivityProcess(f) {processes.append(p)}
             case "detail":detail=ActivityDetail(f)
             case "gone":gone=Int(f.count>1 ? f[1]:"") ?? 0

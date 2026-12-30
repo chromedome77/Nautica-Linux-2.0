@@ -10,7 +10,7 @@ import time
 
 from host.system import process_apps
 from host.system import process_control
-from host.system import process_devices
+from host.system import process_devices, governor
 from host.core.safety import bounded_file
 
 PROC = Path("/proc")
@@ -95,7 +95,7 @@ class Controller:
         self.traffic = None
         self.users = {}
         self.sockets, self.closed = {}, {}
-        self.apps = self.card = self.guard = None
+        self.apps = self.guard = None
         self.awake = (-100, set())
         self.drives = (-100, [])
         self.notice = ""
@@ -104,7 +104,7 @@ class Controller:
 
     def prepare(self):
         """Only when somebody opens Activity Monitor."""
-        self.apps, self.card, self.guard = process_apps.Apps(), process_devices.Card(), process_control.Guard()
+        self.apps, self.guard = process_apps.Apps(), process_control.Guard()
         base = Path("/sys/block")
         self.disks = {n.encode() for n in os.listdir(base) if (base/n/"device").exists()}
         base = Path("/sys/class/net")
@@ -252,7 +252,7 @@ class Controller:
                 p["talk"] = totals.get(key, (0,)*4)
         self.closed = {k: v for k, v in self.closed.items() if k in alive}
 
-    def processes(self, seconds, stopped):
+    def processes(self, seconds, stopped, load):
         me, rows, fresh, kernel, truncated = os.getuid(), [], {}, None, False
         pids = [int(n) for n in os.listdir(PROC) if n.isdecimal()]
         if len(pids) > LIMIT:
@@ -306,7 +306,6 @@ class Controller:
             p["name"], p["app"], _ = self.label(pid, p["start"], p["name"])
             rows.append(p)
         self.talk(rows)
-        load = self.card.processes()
         now = time.monotonic()
         if now-self.awake[0] > 10:
             self.awake = now, process_devices.awake()
@@ -389,7 +388,7 @@ class Controller:
         self.stamp = 0
         self.asked = None
         seconds = elapsed if self.summary_stamp and 0 < elapsed < 30 else 0
-        self.summary_last = f"sample\t{time.time():.0f}\t{seconds:.2f}\t0\t0\t0\nsummary\n"+self.totals(seconds)
+        self.summary_last = f"sample\t{time.time():.0f}\t{seconds:.2f}\t0\t0\t0\nsummary\n"+self.totals(seconds,governor.gpu.sample()[0])
         self.summary_stamp = now
         return self.summary_last
 
@@ -402,8 +401,9 @@ class Controller:
             self.prepare()
         seconds = since if 0 < since < 30 else 0
         self.summary_stamp = 0
-        out = self.totals(seconds)
-        rows, truncated = self.processes(seconds, stopped)
+        card,load=governor.gpu.sample(details=True)
+        out = self.totals(seconds,card)
+        rows, truncated = self.processes(seconds, stopped,load)
         if stopped():
             return ""
         self.stamp, self.asked = now, (pid, start)
@@ -422,9 +422,11 @@ class Controller:
         self.last = f"sample\t{time.time():.0f}\t{seconds:.2f}\t{int(truncated)}\t{int(process_control.allowed())}\t{int(process_control.reversible())}\n"+out+self.notice
         return self.last
 
-    def totals(self, seconds):
+    def totals(self, seconds,card):
         out = self.processors(seconds)+self.memory()+self.flows(seconds)
-        card = self.card.read()
         if card:
+            level=governor.pressure(card)
+            if level is not None:
+                out += f"vram\t{level}\n"
             out += "gpu\t"+text(card[0])+"\t"+"\t".join(f"{n:.1f}" if isinstance(n, float) else str(n) for n in card[1:])+"\n"
         return out

@@ -55,6 +55,7 @@ public struct DisplayOutput {
     public let inches,current,x,y:Int
     public let scale:Double
     public var modes=[DisplayMode]()
+    public var adaptive:Bool?=nil
     public var active:DisplayMode {modes[current]}
     public var builtIn:Bool {name.hasPrefix("eDP") || name.hasPrefix("LVDS") || name.hasPrefix("DSI")}
     public var summary:String {(inches>0 ? "\(inches)-inch  ·  ":"")+active.size}
@@ -91,6 +92,9 @@ public struct MachineInfo {
                 guard let inches=Int(row[3]),let index=Int(row[4]),let scale=Double(row[5]),scale.isFinite,(0.1...8).contains(scale),
                       let x=Int(row[7]),let y=Int(row[8]) else {return nil}
                 outputs.append(DisplayOutput(name:row[1],title:row[2],transform:row[6],inches:inches,current:index,x:x,y:y,scale:scale))
+            case "adaptive" where row.count==2 && !outputs.isEmpty:
+                guard row[1]=="1" || row[1]=="0" else {return nil}
+                outputs[outputs.count-1].adaptive=row[1]=="1"
             case "mode" where row.count==5 && !outputs.isEmpty:
                 guard let w=Int(row[1]),let h=Int(row[2]),let hz=Double(row[3]),(1...65535).contains(w),(1...65535).contains(h),(0...2000).contains(hz) else {return nil}
                 outputs[outputs.count-1].modes.append(DisplayMode(w:w,h:h,rate:hz,preferred:row[4]=="1"))

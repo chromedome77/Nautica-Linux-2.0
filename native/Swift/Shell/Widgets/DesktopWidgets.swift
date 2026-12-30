@@ -15,12 +15,10 @@ import Glibc
         return surface.radius
     }
     let radius=small ? 25:22
-    shadow(box,radius)
+    surface.widgetShadow(box,radius)
     if widget == .notes {surface.notePaper(box,radius)}
-    else {
-        surface.desktopMaterial(box,radius)
-        gpu.outline(box,radius,surface.night ? 0xffffff:0,0.24)
-    }
+    else {surface.desktopMaterial(box,radius)}
+    surface.widgetEdge(box,radius)
     if !drag {
         button(box){widgetPress(widget,from:box,desktop:true){
             if widget == .weather {cityIndex=0;openPage("weather")}
@@ -62,7 +60,8 @@ private extension WidgetSurface {
     func desktopForecast(_ box:Box,_ small:Bool) {
         guard let now=liveWeather.first else {
             gpu.icon("control-conditions",box.cx,box.cy-24,43,fg)
-            gpu.text(weatherStatus,box.cx,box.cy+16,12,fg,center:true,face:.medium)
+            let label=small && weatherStatus=="Live forecasts are off" ? "Forecasts off":weatherStatus
+            gpu.text(gpu.fitted(label,box.w-30,12,face:.medium),box.cx,box.cy+16,12,fg,center:true,face:.medium)
             gpu.text("Open Weather",box.cx,box.cy+39,12,dim,center:true)
             return
         }
@@ -72,7 +71,7 @@ private extension WidgetSurface {
         gpu.icon("control-"+Forecast.icon(now.code),box.right-29,y+(small ? 61:20),26,fg)
         let range="H:"+degrees(now.high)+"  L:"+degrees(now.low)
         if small {
-            gpu.text(now.condition,x,y+115,13,fg,face:.semibold)
+            gpu.text(gpu.fitted(now.condition,box.w-30,13,face:.semibold),x,y+115,13,fg,face:.semibold)
             gpu.text(range,x,y+136,12,dim)
             return
         }
@@ -141,9 +140,9 @@ private extension WidgetSurface {
             for (i,entry) in rows.prefix(3).enumerated() {
                 let (index,task)=entry,cy=y+57+i*34
                 gpu.outline(Box(x,cy-8,16,16),8,color)
-                gpu.text(gpu.fitted(task.title,box.w-52,12),x+23,cy,12,fg)
+                gpu.text(gpu.fitted(task.title,box.w-55,12),x+23,cy,12,fg)
                 control(Box(x-6,cy-14,28,28)){completion(index)}
-                control(Box(x+22,cy-14,110,28)){editReminder(day:task.day,index:index)}
+                control(Box(x+22,cy-14,box.w-50,28)){editReminder(day:task.day,index:index)}
             }
             if rows.isEmpty {line("No reminders",80,13,dim);line("+  Add Reminder",137,13,color)}
             return

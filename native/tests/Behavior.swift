@@ -786,6 +786,16 @@ let activityRows=[activityRow(1,0,0,"init","-","system",cpu:0,memory:10),activit
     activityRow(21,20,20,"Web Helper","Web","mine",cpu:9,memory:200),activityRow(30,1,0,"shell","-","mine",cpu:4,memory:50,state:"T"),
     activityRow(0,0,0,"kernel_task","-","system",cpu:1,memory:-1)]
 let monitor=ActivitySample(activityHead+activityRows)!
+func graphicsSample(_ used:String,_ total:String,_ level:String)->ActivitySample {
+    let card=["gpu","Card","20",used,total,"43","45","65","700","0","0","0"]
+    return ActivitySample(activityHead+[card,["vram",level]])!
+}
+precondition(monitor.freeVRAM==nil && monitor.vramPressure==nil)
+precondition(graphicsSample("900","1000","1").freeVRAM==100)
+precondition(graphicsSample("1000","1000","2").vramPressure==2)
+precondition(graphicsSample("-1","1000","0").freeVRAM==nil)
+precondition(graphicsSample("nan","1000","8").vramPressure==nil)
+precondition(graphicsSample("2000","1000","1").freeVRAM==nil)
 precondition(monitor.processes.count==5 && monitor.idle==85 && monitor.pressure==0.75 && monitor.cores.count==1 && monitor.disk.bytesOutRate==8)
 let cpuColumns=ActivityColumn.all(.cpu),cpuColumn=cpuColumns[1],nameColumn=cpuColumns[0],memoryColumn=ActivityColumn.all(.memory)[1]
 func order(_ f:ActivityFilter,_ s:String="",_ c:ActivityColumn,_ up:Bool=false,_ t:Set<Int>=[])->[Int] {

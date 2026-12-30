@@ -91,20 +91,16 @@ final class Sticky {
         if note.collapsed {b.h=compactFrames ? 36:StickyNote.strip}
         b=DesktopLayout.constrained(b,to:work)
         frames[id]=b
-        let active=page==id && outsideFront==nil,color=note.color
+        let color=note.color,corner=compactFrames ? DiminutiveTitleBar.corner:0
         let opacity:Float=note.translucent ? (on("contrast") ? 0.71:0.57):1
-        let corner=compactFrames ? DiminutiveTitleBar.corner:0
-        titleShadow(b,corner,active:active)
-        gpu.acrylic(b,corner,color.paper,opacity)
-        button(b){focusField=""}
-        defer {if active && !overlayLayers.contains("quick") {activeWindowStroke(b,corner)}}
-        if let theme=titleTheme {
-            button(b.child(0,0,b.w,DiminutiveTitleBar.height)){[self] in
-                let now=frame_time()
-                if now-lastStrip<doubleClickTime {lastStrip=0;collapse();return}
-                lastStrip=now;drag=(id,pointerX-b.x,pointerY-b.y)
-            }
-            let area=DiminutiveTitleBar.content(b)
+        managedFrame(id,b,corner,title:StickyNote.strip,edges:note.collapsed ? [.left,.right]:.all,doublePress:{ [self] in
+            let now=frame_time()
+            if now-lastStrip<doubleClickTime {lastStrip=0;collapse();return true}
+            lastStrip=now;return false
+        }) { active in
+            gpu.acrylic(b,corner,color.paper,opacity)
+            let strip=b.child(0,0,b.w,StickyNote.strip)
+            let area=compactFrames ? DiminutiveTitleBar.content(b):b.child(0,strip.h,b.w,b.h-strip.h)
             if !note.collapsed {
                 gpu.clipped(area) {
                     editor.area=body(b)
@@ -113,45 +109,25 @@ final class Sticky {
                         typing=nil;trackingText=true;editor.point(pointerX,pointerY,drag:false)
                     }
                     editor.drawText(focused:active,ink:0,selected:0,mark:Color(0,0.2))
+                    if !compactFrames && editor.rows.count>editor.visible {
+                        let r=editor.area,h=max(16,r.h*editor.visible/editor.rows.count)
+                        gpu.rect(Box(b.right-5,r.y+editor.offset*(r.h-h)/(editor.rows.count-editor.visible),3,h),0,1,0.28)
+                    }
                 }
             }
-            let lightInk=MenuColors.luminance(frameAppearance.material.text)>0.5
-            let rim=lightInk ? Color(blend(0x101016,color.strip,0.19),0.95):Color(color.strip,0.55)
-            windowHeader(id).draw(b,theme,id:id,active:active,rim:rim)
-            grips(id,b,note.collapsed ? [.left,.right]:.all)
-            return
+            if let theme=titleTheme {
+                let light=MenuColors.luminance(frameAppearance.material.text)>0.5
+                let rim=light ? Color(blend(0x101016,color.strip,0.19),0.95):Color(color.strip,0.55)
+                windowHeader(id).draw(b,theme,id:id,active:active,rim:rim)
+            } else {
+                gpu.clipped(b) {
+                    gpu.rect(strip,color.strip,0,on("reduceTransparency") ? 1:opacity)
+                    if note.collapsed {gpu.text(gpu.fitted(note.title,b.w-70,9),b.cx,strip.cy,9,0,center:true,alpha:0.8)}
+                    if active || note.text.isEmpty {controls(b,color)}
+                }
+                gpu.outline(b.inset(-1),1,0,0.13)
+            }
         }
-        let strip=b.child(0,0,b.w,StickyNote.strip)
-        gpu.clipped(b) {
-            gpu.rect(strip,color.strip,0,on("reduceTransparency") ? 1:opacity)
-            if !note.collapsed {
-                editor.area=body(b)
-                button(b.child(0,strip.h,b.w,b.h-strip.h)) { [self] in
-                    if editor.lift(id) {return}
-                    typing=nil;trackingText=true
-                    editor.point(pointerX,pointerY,drag:false)
-                }
-                editor.drawText(focused:active,ink:0,selected:0,mark:Color(0,0.2))
-                if editor.rows.count>editor.visible {
-                    let area=editor.area,h=max(16,area.h*editor.visible/editor.rows.count)
-                    gpu.rect(Box(b.right-5,area.y+editor.offset*(area.h-h)/(editor.rows.count-editor.visible),3,h),0,1,0.28)
-                }
-            }
-            button(strip) { [self] in
-                let now=frame_time()
-                if now-lastStrip<doubleClickTime {lastStrip=0;collapse();return}
-                lastStrip=now
-                drag=(id,pointerX-b.x,pointerY-b.y)
-            }
-            if note.collapsed {
-                let label=gpu.fitted(note.title,b.w-70,9)
-                gpu.text(label,b.cx,strip.cy,9,0,center:true,alpha:0.8)
-            }
-            if active || note.text.isEmpty {controls(b,color)}
-        }
-        gpu.outline(b.inset(-1),1,0,0.13)
-        // A collapsed note only gets wider or narrower.
-        grips(id,b,note.collapsed ? [.left,.right]:.all)
     }
     private func controls(_ b:Box,_ color:StickyColor) {
         func outline(_ r:Box) {
@@ -204,8 +180,10 @@ private func saveOrder() {
 }
 /// All notes come to the front, the last one used on top.
 func openStickies() {
+    if requestNotes(false) {return}
     guard restoreStickies() else {dirty();return}
     if stickies.isEmpty {newSticky();return}
+    if !stack.contains(where:isSticky) {_=sendRecord("health","notes opened")}
     overlay="";clearInput()
     let ids=stickyOrder
     stack.removeAll(where:isSticky);stashed.removeAll(where:isSticky)
@@ -214,6 +192,7 @@ func openStickies() {
     dirty()
 }
 func newSticky() {
+    if requestNotes(true) {return}
     guard restoreStickies() else {dirty();return}
     if !stickies.isEmpty && !stack.contains(where:isSticky) {openStickies()}
     guard stickies.count<StickyNote.maximum else {complain("Delete a note before adding another.");return}
@@ -254,6 +233,10 @@ private func leaveStickies() {
 func hideStickies() {hideApp("stickies")}
 func quitStickies() {
     collectStickies()
+    if noteProcess {
+        guard nativePrefs.commitNotes() else {complain("Couldn’t save Stickies. Copy or export your changes before quitting.");return}
+        leave();return
+    }
     for id in stickyOrder {frames[id]=nil}
     stack.removeAll(where:isSticky);stashed.removeAll(where:isSticky)
     leaveStickies()
@@ -277,6 +260,7 @@ func dropSticky(_ id:String) {
     nativePrefs.saveNotes([s.note.key:nil]);saveOrder()
     leaveStickies()
     if !s.note.title.isEmpty {hear(.trash)}
+    if noteProcess && stickies.isEmpty {quitStickies()}
 }
 func deleteSticky(_ id:String) {
     collectStickies()
@@ -293,8 +277,8 @@ func exportSticky(_ id:String,thenDelete:Bool=false) {
     showPrompt("Export Text","Nautica OS Native  ›  Documents","Save",s.note.filename+".txt",over:id){ raw in
         let name=raw.lowercased().hasSuffix(".txt") ? raw:raw+".txt"
         guard NativeVolume.valid(raw),NativeVolume.valid(name) else {return "Choose a valid document name."}
-        guard volume.save(s.note.text+"\n",at:"Documents/"+name) else {return "Can’t save here. Try a different name."}
-        refreshNativeFiles()
+        guard nativePrefs.exportNote(name,s.note.text+"\n") else {return "Can’t save here. Try a different name."}
+        if !noteProcess {refreshNativeFiles()}
         if thenDelete {dropSticky(id)}
         return nil
     }
@@ -367,8 +351,17 @@ func stickyShortcut(_ key:Int32,_ shift:Bool)->Bool {
     dirty();return true
 }
 
+private var noteExcerpt:String?
+func invalidateNoteWidget() {noteExcerpt=nil}
 extension WidgetSurface {
     var widgetNote:String {
+        if separateNotes {
+            if let text=noteExcerpt {return text}
+            let notes=StickyNote.restore(nativePrefs.loadNotes() ?? [:],now:time(nil))
+            let text=String((notes.last?.text ?? "").prefix(800))
+            noteExcerpt=text
+            return text
+        }
         if mode == .desktop && !restored {_=restoreStickies()}
         return stickyOrder.last.flatMap{stickies[$0]}?.note.text ?? ""
     }
@@ -380,6 +373,7 @@ extension WidgetSurface {
         let text=sample ? "Weekend plans\n• Pick up the prints\n• Pack the camera\n• Walk the coastal trail":widgetNote
         let lines=text.prefix(800).split(maxSplits:4,omittingEmptySubsequences:false,whereSeparator:{$0.isNewline})
         notePaper(b,radius)
+        widgetEdge(b,radius)
         type("Notes",28,44,28,.bold)
         if mode != .desktop || !layout.rect(0,0,600,78).has(pointerX,pointerY) {type("Stickies",568,44,24,.medium,dim,2)}
         for i in 0..<4 {

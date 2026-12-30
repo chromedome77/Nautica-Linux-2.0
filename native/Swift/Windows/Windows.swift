@@ -17,6 +17,10 @@ func lights(_ id:String,_ b:Box) {
         let enabled=i==0 || (id != "about" && (id != "math" || i==1 || calculatorGraph))
         let r=DesktopLayout.light(b,appID(id),i)
         button(DesktopLayout.lightTarget(r)){
+            if monitorProcess {
+                if i==0 {leave()} else {panel_state(i==1 ? 1:0)}
+                return
+            }
             let all=terminal_modifiers()&2 != 0     // with ⌥ for all windows of the app
             if i==0 {if all {closeAll()} else {closePage(id)}}
             else if i==1 && enabled {if all {minimizeAll()} else {closePage(id,true)}}
@@ -57,35 +61,44 @@ func drawWindow(_ id:String) {
     let tiled=isTiled(id)
     let b=tiled ? (windowBox(id) ?? desktopWork):regularFrame(id)
     let radius=tiled ? 0 : compactFrames ? DiminutiveTitleBar.corner:id=="about" ? 20:id=="math" ? Metric.calcRadius:id=="preview" ? PreviewLayout.corner:Metric.windowRadius
+    let title=isEditor(id) || isTerminal(id) ? Metric.titleHeight:id=="preview" ? PreviewLayout.bar:Metric.titleUnified
+    let resize=id != "about" && (id != "math" || calculatorGraph)
+    managedFrame(id,b,radius,title:title,tiled:tiled,edges:resize ? .all:[],stroke:id != "preview" && !isFull(id)) {active in
+        if let theme=titleTheme,id != "preview" {
+            let body=DiminutiveTitleBar.content(b,tiled:tiled)
+            gpu.clipped(body) {
+                // Capture the sidebar before painting any part of this window's content.
+                if !isFinder(id) && id != "settings" {gpu.rect(body,panel)}
+                drawClient(id,clientWindow(id,b),0)
+            }
+            windowHeader(id).draw(b,theme,id:id,tiled:tiled,active:active)
+        } else {
+            gpu.clipped(b) {
+                drawClient(id,b,radius)
+                if id != "preview" && !isFull(id) {gpu.standardMaterial(b,radius)}
+                if id != "preview" && (!isFull(id) || barDrop>0) {lights(id,b)}
+                if editors[id]?.modified==true {gpu.rect(b.child(15,14,4,4),0x6c1617,2)}
+            }
+            if !tiled && id != "preview" {
+                gpu.outline(b,radius,0xffffff,dark ? 0.13:0.5)
+                gpu.outline(b.inset(-1),radius+1,colors.ring.rgb,colors.ring.opacity)
+            }
+        }
+    }
+}
+
+// The frame owns drag, focus, shadow and hit geometry. Clients supply their content and available edges.
+func managedFrame(_ id:String,_ b:Box,_ radius:Int,title:Int,tiled:Bool=false,edges:WindowEdges = .all,
+                  stroke:Bool=true,doublePress:(()->Bool)?=nil,content:(Bool)->Void) {
     let active=page==id && outsideFront==nil
     if !tiled {titleShadow(b,radius,active:active)}
     button(b){focusField=""}
-    button(Box(b.x,b.y,b.w,compactFrames ? DiminutiveTitleBar.height:isEditor(id) || isTerminal(id) ? Metric.titleHeight:id=="preview" ? PreviewLayout.bar:Metric.titleUnified)){
-        if !tiled {drag=(id,pointerX-b.x,pointerY-b.y)}
+    button(b.child(0,0,b.w,compactFrames ? DiminutiveTitleBar.height:title)) {
+        if !tiled && doublePress?() != true {drag=(id,pointerX-b.x,pointerY-b.y)}
     }
-    if let theme=titleTheme,id != "preview" {
-        let body=DiminutiveTitleBar.content(b,tiled:tiled)
-        gpu.clipped(body) {
-            // Capture the sidebar before painting any part of this window's content.
-            if !isFinder(id) && id != "settings" {gpu.rect(body,panel)}
-            drawClient(id,clientWindow(id,b),0)
-        }
-        windowHeader(id).draw(b,theme,id:id,tiled:tiled,active:active)
-    } else {
-        gpu.clipped(b) {
-            drawClient(id,b,radius)
-            if id != "preview" && !isFull(id) {gpu.standardMaterial(b,radius)}
-            if id != "preview" && (!isFull(id) || barDrop>0) {lights(id,b)}
-            if editors[id]?.modified==true {gpu.rect(b.child(15,14,4,4),0x6c1617,2)}
-        }
-        if !tiled && id != "preview" {
-            gpu.outline(b,radius,0xffffff,dark ? 0.13:0.5)
-            gpu.outline(b.inset(-1),radius+1,colors.ring.rgb,colors.ring.opacity)
-        }
-    }
-    if active && !overlayLayers.contains("quick") && !isFull(id) && id != "preview" {activeWindowStroke(b,radius)}
-    // Every edge and corner resizes, from a little outside the frame, as on a Mac.
-    if !tiled && id != "about" && (id != "math" || calculatorGraph) {grips(id,b)}
+    content(active)
+    if active && stroke && !overlayLayers.contains("quick") {activeWindowStroke(b,radius)}
+    if !tiled && !edges.isEmpty {grips(id,b,edges)}
 }
 private func drawClient(_ id:String,_ b:Box,_ radius:Int) {
     let side=isFinder(id) ? finderWidth:DesktopLayout.sidebar(id)

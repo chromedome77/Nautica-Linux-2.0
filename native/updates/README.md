@@ -32,19 +32,10 @@ systemctl --user list-timers --all pacific-patch-review.timer
 
 Run `pacific-patches` to inspect the last report. Run `pacific-patches --check` to check now. To stop scheduling and any ongoing check while keeping reports and prior packages, run `systemctl --user disable --now pacific-patch-review.timer` followed by `systemctl --user stop pacific-patch-review.service`. Neither command changes the host update service.
 
-# Self-repair
+# Staged repair review
 
-`heal.py` repairs faults of Pacific-Native that keep coming, with Codex. `pacific-heal.timer` starts it 20 minutes after sign-in and every three hours. The switch is **System Settings → General → Software Update → Automatic updates**.
+**Nautica Care → Repairs** shows the last review. The timer runs without arguments and cannot contact providers, apply a patch or undo an installation. The separate system package updater is unchanged.
 
-1. The services note a fault in `~/.local/state/pacific-native/Faults.plist`: the kind, and the file, function and line in Pacific's own code. Never a message or a value.
-2. A fault that came three times in the installed version is given to Codex (`gpt-6.3-astra`, `xhigh`). It works on a copy of the source, in a sandbox without the person's files. The parts of the source that it reads are sent to OpenAI.
-3. The patch must be small, must not touch the files in `GUARDED`, and may only add to tests. It is measured with git, not by what Codex says.
-4. A second Codex reviews it. All tests that passed before must still pass, the package must build, and the desktop must start on a hidden screen.
-5. `pacific-update` hands it to the updater of the administrator, which checks the package by its own rules.
-6. It is used from the next sign-in on. If its fault goes on or a new one begins, it is taken back by itself.
+**Software Update → Allow manual repair reviews** controls eligibility. Running `heal.py --stage` explicitly can send a limited fault description and source changes to configured online providers. Claude diagnoses the fault, Codex proposes a patch in a separate source tree, local checks run, and a fresh Claude review must approve the result. The tests use simulated providers. A reviewed patch stays local for separate inspection and deployment.
 
-At most two tries a day, and one per fault and version. The log is in Software Update, or `heal.py --log`. `heal.py --undo` takes the last patch back. The patches are on the branch `self-repair` of the source, whose place stands in `~/.config/pacific-native/source`.
-
-Not covered: crashes of the Swift program itself, because they leave no place in the code yet, and everything that runs as administrator.
-
-What it doesn't protect against: a program that already runs as this person can write false faults or change the source. It gains nothing by that which it couldn't do before, because the updater keeps administrator files out.
+Use `heal.py --log` to see decisions. Keep the previous verified desktop package and its source for recovery.

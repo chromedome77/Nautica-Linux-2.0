@@ -6,6 +6,14 @@ Nautica OS is an experimental Swift desktop for Arch Linux and Wayland. This bra
 
 [Build Native](docs/Native-install.md#source-installation) · [System stacks](#system-stacks) · [Built-in apps](native/README.md) · [26 standalone apps](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main) · [Play Letterpress Lane](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main#play-letterpress-lane)
 
+### Native 0.5.0-162.1
+
+Open **Settings → Energy & Lock Screen** to choose your own picture, clock style and inactivity delay. The account menu lists local users. Press **F3** to see your desktops and move a window. Supported built-in apps remember their size, position and workspace for each display.
+
+**Nautica Care** shows local health checks, GPU memory, recent saves and faults. The [repair review](native/updates/README.md#staged-repair-review) requires a manual request. Its tests use simulated providers. Automatic repair installation and rollback are disabled in this build.
+
+The [creator session](docs/Creator-session.md) describes the GPU governor and experimental process isolation. In a disposable Pacific Pilot window, set `NAUTICA_SEPARATE_ACTIVITY=1` and `NAUTICA_SEPARATE_STICKIES=1` to test the isolated app processes. Stickies requires Pilot’s `PACIFIC_TEST=1`. Built-in apps normally share the shell process.
+
 ### Native system and media overhaul
 
 Open **Player**, choose a local file and press **Space** to pause or resume. Drag the timeline while paused to preview a new position. Native starts MP3 playback with a dedicated decoder and displays the first video frame while hardware decoding starts. On compatible NVIDIA systems, eligible high-resolution video then stays on the GPU through preview rendering.

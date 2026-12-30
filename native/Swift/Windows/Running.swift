@@ -98,6 +98,7 @@ func quitApp(_ app:String) {
     dirty()
 }
 func hideApp(_ app:String) {
+    if noteProcess {panel_state(1);return}
     if hasOutside(app) {hideOutside{$0.owner==app};overlay="";dirty();return}
     guard !opensOutside(app) else {beep();return}
     let front=frontID==app,ids=stack.filter{appID($0)==app}

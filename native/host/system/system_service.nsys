@@ -69,6 +69,41 @@ def machine():
     yield "software","Desktop","Pacific-Native"
 
 
+def paired_devices():
+    """Only ask the already-running daemon. Pin its owner for the duration of the request."""
+    if os.getenv("PACIFIC_TEST")=="1" or not os.getenv("DBUS_SESSION_BUS_ADDRESS"):
+        return [("Service","Unavailable in this session")]
+    bus=None
+    try:
+        import dbus
+        bus=dbus.SessionBus(private=True)
+        owner=bus.get_name_owner("org.kde.kdeconnect")
+        def remote(path,iface):
+            return dbus.Interface(bus.get_object(owner,path,introspect=False),iface)
+        daemon=remote("/modules/kdeconnect","org.kde.kdeconnect.daemon")
+        ids=daemon.devices(False,True,timeout=0.75)
+        result=[]
+        deadline=time.monotonic()+1.0
+        for key in ids[:12]:
+            if not re.fullmatch("[A-Za-z0-9_]{1,128}",str(key)):continue
+            if time.monotonic()>deadline:
+                result.append(("More devices","Refresh to retry"))
+                break
+            props=remote("/modules/kdeconnect/devices/"+key,"org.freedesktop.DBus.Properties")
+            state=props.GetAll("org.kde.kdeconnect.device",timeout=0.25)
+            if state.get("isPaired"):
+                name=clean(state.get("name"),most=48,squeeze=True) or "Device"
+                result.append((name,"Connected" if state.get("isReachable") else "Offline"))
+        return result or [("Devices","No paired devices")]
+    except (ImportError,OSError,TypeError,ValueError):
+        return [("Service","Unavailable")]
+    except Exception as error:
+        if error.__class__.__module__.startswith("dbus"):return [("Service","KDE Connect unavailable")]
+        raise
+    finally:
+        if bus is not None:bus.close()
+
+
 def volume():
     usage=os.statvfs(Path.home())
     unit=usage.f_frsize
@@ -86,12 +121,15 @@ class Screen:
     rotation: str
     x: int
     y: int
+    adaptive: bool | None = None
 
     def flags(self, before):
         args=["--output",self.name]
         if self.current!=before.current:
             w,h,hz,_=self.modes[self.current]
             args+=["--mode",f"{w}x{h}@{hz:.6f}Hz"]
+        if self.adaptive is not None and self.adaptive!=before.adaptive:
+            args+=["--adaptive-sync","enabled" if self.adaptive else "disabled"]
         if self.rotation!=before.rotation:
             args+=["--transform",self.rotation]
         if self.scale!=before.scale:
@@ -121,7 +159,8 @@ def parse_screen(data):
     title="Built-in Display" if built_in else data.get("model") or name
     pos=data["position"]
     return Screen(name,title,inches,tuple(modes),current,float(data["scale"]),data["transform"],
-                  int(pos["x"]),int(pos["y"]))
+                  int(pos["x"]),int(pos["y"]),
+                  data["adaptive_sync"] if type(data.get("adaptive_sync")) is bool else None)
 
 
 def screens():
@@ -141,6 +180,8 @@ def propose(current, fields):
     result=list(current)
     if kind=="mode" and value.isdecimal() and int(value)<len(screen.modes):
         result[i]=replace(screen,current=int(value))
+    elif kind=="adaptive" and screen.adaptive is not None and value in ("0","1"):
+        result[i]=replace(screen,adaptive=value=="1")
     elif kind=="scale" and float(value) in SCALES:
         result[i]=replace(screen,scale=float(value))
     elif kind=="rotate" and value in TRANSFORMS and screen.rotation in TRANSFORMS:
@@ -165,9 +206,13 @@ def configure(before, target):
     args=[RANDR]
     for a,b in zip(before,target):
         args+=b.flags(a)
+    def run(command):
+        return subprocess.run(command,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL,timeout=4).returncode==0
     try:
-        return len(args)>1 and subprocess.run(args,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
-                                             stderr=subprocess.DEVNULL,timeout=4).returncode==0
+        if "--adaptive-sync" in args and not run([RANDR,"--dryrun",*args[1:]]):
+            return False
+        return len(args)>1 and run(args)
     except (OSError,subprocess.SubprocessError):
         return False
 
@@ -218,6 +263,8 @@ class Controller:
                 self.report.release()
                 self.expire=0
             return None
+        if packet==b"paired" and not self.previous:
+            return "paired\n"+"".join(clean(name)+"\t"+clean(value)+"\n" for name,value in paired_devices())
         if packet.startswith(b"report\t"):
             key=packet[7:].decode("ascii")
             if self.previous:
@@ -248,6 +295,11 @@ class Controller:
                         self.previous=found
                         self.current=target
                         self.deadline=time.monotonic()+PREVIEW
+                        if fields[1]=="adaptive":
+                            live={s.name:s.adaptive for s in screens()}
+                            asked=target[int(fields[0])]
+                            if live.get(asked.name) is not asked.adaptive:
+                                message="Variable refresh unavailable." if self.close() else "Check the display settings. Revert failed."
                     else:
                         message="This display change was unavailable."
                 except (ValueError, IndexError):
@@ -263,5 +315,7 @@ class Controller:
         rows.extend(("info",key,name,value) for key,name,value in self.inventory if value)
         for i,s in enumerate(self.current):
             rows.append(("screen",s.name,s.title,s.inches,s.current,s.scale,s.rotation,s.x,s.y))
+            if s.adaptive is not None:
+                rows.append(("adaptive",int(s.adaptive)))
             rows.extend(("mode",w,h,hz,int(preferred)) for w,h,hz,preferred in s.modes)
         return "".join("\t".join(map(clean,row))+"\n" for row in rows)

@@ -145,7 +145,9 @@ for name,body in {
     'battery':line('M7 6H4Q2 6 2 9V15Q2 18 5 18H7M15 6H17Q20 6 20 9V15Q20 18 17 18H15M22.5 11V13')+solid('M13.5 3L6 13H11L9 21L16 10H12Z'),
     'wave':line('M2 11V13M6 7V17M10 2V22M14 6V18M18 9V15M22 11V13'),
     'hearing':line('M4 10A8 8 0 1 1 18 15L15 18Q14 23 10 22Q7 22 7 19 M8 12V9A4 4 0 0 1 16 9M9 10Q14 10 12 14L10 16'),
-    'people':circle(9,7,4)+circle(18,9,3)+line('M1 21Q1 13 9 13Q16 13 16 21M17 14Q23 14 23 20'),
+    'people':('<circle cx="12" cy="12" r="10.45" stroke-width="1.6"/>'
+              '<circle cx="12" cy="9" r="2.95" fill="white" stroke="none"/>'
+              +solid('M4.1 18.1C5.2 15.45 8.1 14.1 12 14.1S18.8 15.45 19.9 18.1A10 10 0 0 1 4.1 18.1Z')),
     'keyboard':'<rect x="1.5" y="4" width="21" height="16" rx="3"/>'+line('M5 8H5.3M10 8H10.3M14 8H14.3M19 8H19.3M5 12H5.3M10 12H10.3M14 12H14.3M19 12H19.3M8 16H16'),
     'clock':circle(12,12,10)+line('M12 5V12L9 16'),
     'voice':line('M2 11V13M6 7V17M10 3V21M14 5V19M18 8V16M22 11V13'),
@@ -181,6 +183,7 @@ for name,body in {
 }.items():
     mask("pk-player-"+name,body)
 
+mask("pk-move-window",line("M19 8V6Q19 4 17 4H4Q2 4 2 6V18Q2 20 4 20H12 M2 8H19 M11 14H22 M18 10L22 14L18 18"))
 mask('pk-reset',line('M3 3.5V9H8.5 M3 9A9.1 9.1 0 1 1 3.7 16'))
 mask('pk-more-circle',circle(12,12,9.5)+line('M8 12H8.1M12 12H12.1M16 12H16.1'))
 render('weather','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#0788f5"/><stop offset="1" stop-color="#75c3ff"/></linearGradient></defs><rect width="92" height="92" x="2" y="2" rx="21" fill="url(#bg)"/><circle cx="60" cy="35" r="18" fill="#ffcc36"/><path d="M29 73a13 13 0 0 1-3-26a20 20 0 0 1 38 3a12 12 0 0 1-1 23Z" fill="white"/></svg>')

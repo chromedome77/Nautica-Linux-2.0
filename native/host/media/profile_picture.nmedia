@@ -1,4 +1,4 @@
-"""One still image in a fresh offline decoder. Only a square of opaque RGBA pixels comes back."""
+"""One still image in a fresh offline decoder. Only a fixed crop of opaque RGBA pixels comes back."""
 import io
 from pathlib import Path
 import resource
@@ -10,9 +10,10 @@ import warnings
 LIMIT = 16 << 20
 SIDE = 128
 SIZE = SIDE * SIDE * 4
+BACKGROUND = (240 * 135 + 1920 * 1080) * 4
 
 
-def decode(data, kind):
+def decode(data, kind, background=False):
     from PIL import Image, ImageOps
     Image.MAX_IMAGE_PIXELS = 24_000_000
     warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -33,13 +34,15 @@ def decode(data, kind):
     with Image.open(io.BytesIO(data), formats=(kind,)) as image:
         image.load()
         ImageOps.exif_transpose(image, in_place=True)
-        square = ImageOps.fit(image.convert("RGBA"), (SIDE, SIDE))
-        canvas = Image.new("RGBA", square.size, (94, 132, 182, 255))
-        canvas.alpha_composite(square)
+        crop = ImageOps.fit(image.convert("RGBA"), (1920,1080) if background else (SIDE,SIDE))
+        canvas = Image.new("RGBA", crop.size, (94, 132, 182, 255))
+        canvas.alpha_composite(crop)
+        if background:
+            return canvas.resize((240,135)).tobytes() + canvas.tobytes()
         return canvas.tobytes()
 
 
-def preview(file, info, suffix):
+def preview(file, info, suffix, *, background=False):
     from host.media.camera_service import sealed
     kind = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG"}[suffix]
     if info.st_mode & 0o111 or not 0 < info.st_size <= LIMIT:
@@ -49,17 +52,19 @@ def preview(file, info, suffix):
         raise ValueError
     # Output is size-limited in the worker and read back with an independent bound.
     with tempfile.TemporaryFile(dir="/dev/shm") as output:
-        subprocess.run([*sealed(Path(__file__)), kind], input=data, stdout=output, stderr=subprocess.DEVNULL,
+        size = BACKGROUND if background else SIZE
+        subprocess.run([*sealed(Path(__file__)), kind, "background" if background else "profile"], input=data, stdout=output, stderr=subprocess.DEVNULL,
                        env={"PATH": "/usr/bin"}, timeout=6, check=True)
         output.seek(0)
-        pixels = output.read(SIZE+1)
-        if len(pixels) != SIZE:
+        pixels = output.read(size+1)
+        if len(pixels) != size:
             raise ValueError
         return pixels
 
 
 if __name__ == "__main__":
+    background = sys.argv[2:] == ["background"]
     for key, limit in ((resource.RLIMIT_CORE, 0), (resource.RLIMIT_CPU, 4), (resource.RLIMIT_AS, 512 << 20),
-                       (resource.RLIMIT_FSIZE, SIZE)):
+                       (resource.RLIMIT_FSIZE, BACKGROUND if background else SIZE)):
         resource.setrlimit(key, (limit, limit))
-    sys.stdout.buffer.write(decode(sys.stdin.buffer.read(LIMIT+1), sys.argv[1]))
+    sys.stdout.buffer.write(decode(sys.stdin.buffer.read(LIMIT+1), sys.argv[1], background))

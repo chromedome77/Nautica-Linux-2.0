@@ -15,13 +15,39 @@ var sidebarDetailInk:Int? {sidebarGlass == nil ? nil:dark ? 0xdde1e9:0x262932}
 func draw() {
     frameAppearance=FrameAppearance(theme:titleTheme,dark:dark,settings:prefs)
     settleLayer()
-    drawBeneath(drawDesktop)
+    drawBeneath(noteProcess ? drawDocumentScene:drawDesktop)
     drawLayer()
     activeFileSheet?.draw()
     finishControls()
     settlePointer()
-    sendPanes(since:windowsDrawn)
+    if !noteProcess {sendPanes(since:windowsDrawn)}
     gpu.flush(width,height)
+}
+private func drawDocumentScene() {
+    let active=scene_begin() != 0
+    updateSceneFocus(active)
+    collectStickies();nativePrefs.check();clipboardTick()
+    gpu.receiveImages()
+    hits.removeAll(keepingCapacity:true)
+    dropAreas.removeAll(keepingCapacity:true);textAreas.removeAll(keepingCapacity:true)
+    paneBoxes.removeAll(keepingCapacity:true)
+    gpu.drawWindows()
+    drawing=""
+    for id in stack {
+        if let box=frames[id]?.inset(-5) {scene_target(Int32(box.x),Int32(box.y),Int32(box.w),Int32(box.h))}
+    }
+    if active {
+        topBar()
+        if !overlay.isEmpty {drawOverlay()}
+        if !overlay.isEmpty || asking || alerting {scene_target(0,0,Int32(width),Int32(height))}
+        alertView()
+    }
+    if !message.isEmpty {
+        let box=Box(32,36,max(1,width-64),36)
+        card(box,9,tile,stroke);gpu.text(message,box.cx,box.cy,13,ink,center:true)
+        scene_target(Int32(box.x),Int32(box.y),Int32(box.w),Int32(box.h))
+        button(box){message="";dirty()}
+    }
 }
 private func drawDesktop() {
     // The window went away by itself, for example because the program in it ended.

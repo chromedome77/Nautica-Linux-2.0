@@ -9,6 +9,27 @@ for arg in CommandLine.arguments.dropFirst() {
 }
 guard connect_desktop() != 0 else { exit(1) }
 gpu.prepare()
+if noteProcess {runNoteScene();exit(0)}
+if monitorProcess {
+    page="activity";stack=[page]
+    prefs["activity_tab"]="gpu"
+    while wait_for_events() != 0 {
+        hits.removeAll(keepingCapacity:true)
+        drawing="activity";frames[drawing]=full
+        gpu.receiveImages()
+        activityTick()
+        gpu.paint(full,colors.window,0)
+        button(full.child(0,0,full.w,52)){move_panel()}
+        activityWindow(full)
+        lights("activity",full)
+        windowQuestion("activity",from:0)
+        drawing=""
+        drawOverlay()
+        settlePointer()
+        gpu.flush(width,height)
+    }
+    exit(0)
+}
 if panelProcess {
     FinderSheet.start()
     while wait_for_events() != 0 {gpu.receiveImages();activeFileSheet?.draw();gpu.flush(width,height)}

@@ -36,6 +36,7 @@ func openWidget(_ widget:Widget,_ x:Int) {
     }
 }
 func menuWidget() {
+    if activeWidget == .users {drawMenu("widget",userMenuItems(),minimum:160);return}
     if activeWidget == .sound {soundPanel(menuX,menuY);return}
     if activeWidget == .wifi {wifiPanel(menuX,menuY);return}
     let w=activeWidget.panelSize.0/2
@@ -99,11 +100,21 @@ struct WidgetSurface {
             gpu.rect(box,night ? 0x18191d:0xf3f3f6,corner,night ? 0.68:0.65)
         }
     }
+    func widgetShadow(_ box:Box,_ corner:Int) {
+        if mode == .panel {shadow(box,corner);return}
+        let preview=mode == .thumbnail
+        let pad:Float=preview ? 8:18
+        gpu.rect(box.inset(-Int(pad)),0,corner,preview ? 0.13:0.25,-5,V(pad,pad,preview ? 2.6:5.5,preview ? 1.5:3))
+    }
+    func widgetEdge(_ box:Box,_ corner:Int) {
+        if mode == .panel {gpu.outline(box,corner,night ? 0xffffff:0,0.23);return}
+        if on("contrast") {gpu.outline(box,corner,night ? 0xffffff:0,0.48);return}
+        let glass=(mode == .desktop || mode == .drag) && prefs["widgetTheme"]=="Glass"
+        if glass || night {gpu.hairline(box,corner,0xffffff,glass ? 0.48:0.23,fade:glass ? 0.34:0.55)}
+        else {gpu.hairline(box,corner,0,mode == .thumbnail ? 0.08:0.12)}
+    }
     func draw() {
-        if mode == .thumbnail {
-            gpu.rect(b.offset(0,3),0,radius,dark ? 0.15:0.05)
-            gpu.rect(b.offset(0,1),0,radius,0.06)
-        } else {shadow(b,radius)}
+        widgetShadow(b,radius)
         if widget == .notes {notePreview();return}
         if !passive && !sample {button(b){}}
         if mode == .thumbnail {
@@ -118,7 +129,7 @@ struct WidgetSurface {
             gpu.frost(b,radius)
             gpu.rect(b,night ? 0x18191d:0xf3f3f6,radius,night ? 0.68:0.65)
         }
-        gpu.outline(b,radius,night ? 0xffffff:0,mode == .thumbnail ? 0.10:0.23)
+        widgetEdge(b,radius)
         switch widget {
         case .calendar:monthView()
         case .tasks:reminderList()

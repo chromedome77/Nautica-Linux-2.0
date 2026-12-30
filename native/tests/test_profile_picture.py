@@ -42,6 +42,28 @@ class ProfilePicture(unittest.TestCase):
         reply = self.ask(f"portrait\t{number}\t{volume}\t{path}")
         return f"portrait\t{number}\t\n" in reply
 
+    def test_background(self):
+        source=self.local/"Wall.png"
+        meta=PngImagePlugin.PngInfo()
+        meta.add_text("Description","private note")
+        original=sample(pnginfo=meta)
+        source.write_bytes(original)
+        for volume,ok in (("shared",False),("own",True)):
+            self.ask(f"background\t56\t{volume}\tPictures/Wall.png")
+            self.assertEqual(self.preview.exists(),ok)
+        raw=self.preview.read_bytes()
+        self.assertEqual(len(raw),(240*135+1920*1080)*4)
+        self.assertNotIn(b"private note",raw)
+        self.assertEqual(source.read_bytes(),original)
+        for at,w,h in ((0,240,135),(240*135*4,1920,1080)):
+            tile=Image.frombytes("RGBA",(w,h),raw[at:at+w*h*4])
+            self.assertEqual(tile.getpixel((w//2,h//2)),(7,88,169,255))
+        self.ask("discard\t56")
+        self.assertFalse(self.preview.exists())
+        source.write_bytes(b"not a picture")
+        self.ask("background\t57\town\tPictures/Wall.png")
+        self.assertFalse(self.preview.exists())
+
     def test_crop_metadata_repeat_and_shared_access(self):
         meta = PngImagePlugin.PngInfo()
         meta.add_text("Description", "private note")

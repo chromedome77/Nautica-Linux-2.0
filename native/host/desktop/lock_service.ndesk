@@ -9,6 +9,8 @@ window server shows nothing but black, and that process brings the password fiel
 In a window on another desktop, that desktop locks the screen, and nothing here does anything."""
 import fcntl
 import os
+import re
+import tempfile
 from pathlib import Path
 import subprocess
 import sys
@@ -16,7 +18,7 @@ import threading
 import time
 
 HERE = Path(__file__).resolve().parents[2]
-from host.core.safety import audit
+from host.core.safety import audit, bounded_file
 
 WAIT = 4.0          # logind lets the computer sleep after 5 seconds, whatever still runs
 PLAIN = 1.5         # a lock screen that is not up by then is tried again without Pacific's look
@@ -25,12 +27,12 @@ USUAL = 10
 LOCKER, WATCHER = "/usr/bin/gtklock", "/usr/bin/swayidle"
 STYLE = """* { font-family: "Inter"; color: white; text-shadow: 0 1px 4px rgba(0,0,0,.45); }
 window { background: #20242c%s; background-size: cover; background-position: center; }
-#clock-label { font-size: 92px; font-weight: 700; margin-bottom: 4px; }
+#clock-label { font-size: %dpx; font-weight: 700; margin-bottom: 4px; }
 #date-label { font-size: 22px; font-weight: 600; }
 #input-label { font-size: 0; }
 #input-field { min-width: 210px; min-height: 34px; border-radius: 18px; border: 1px solid rgba(255,255,255,.35);
  background: rgba(255,255,255,.22); padding: 0 14px; box-shadow: none; caret-color: white; }
-#unlock-button { min-height: 32px; border-radius: 17px; border: 0; background: rgba(255,255,255,.26); box-shadow: none; padding: 0 18px; }
+#unlock-button { min-height: 32px; border-radius: 17px; border: 0; background: #0064ce; box-shadow: none; padding: 0 18px; }
 #error-label, #warning-label { color: #ffd2cf; }
 """
 
@@ -78,13 +80,61 @@ def locked():
     return False
 
 
+def write_setting(name,data):
+    place=folder()
+    with tempfile.NamedTemporaryFile(dir=place,delete=False) as out:
+        try:
+            out.write(data)
+            out.flush()
+            os.replace(out.name,place/name)
+        finally:
+            Path(out.name).unlink(missing_ok=True)
+
+def apply_look(code):
+    # Prepare an opaque, metadata-free image before locking. The locker never opens a user-supplied file.
+    cached = folder()/"background.png"
+    try:
+        cached.unlink(missing_ok=True)
+        if code[:1] == b"3":
+            from io import BytesIO
+            from PIL import Image
+            size = (240 * 135 + 1920 * 1080) * 4
+            raw = bounded_file(Path.home()/".local/share/pacific-native/.art-lock", size)
+            if len(raw) != size:
+                raise ValueError
+            image = Image.frombytes("RGB", (1920,1080), raw[240*135*4:], "raw","RGBX")
+            # Dim the copy to keep the clock and password field legible on white photos.
+            image = image.point([n * 0.57 for n in range(256)] * 3)
+            data = BytesIO()
+            image.save(data, format="PNG", compress_level=1)
+            write_setting("background.png",data.getvalue())
+    except (ImportError, OSError, ValueError):
+        code = b"0" + code[1:]
+    write_setting("appearance",code)
+
+
 def look():
     """gtklock's options for Pacific's look. Without them it still locks."""
     picture = next((p for p in (HERE/"LumenOS-Wallpaper-Dark.png", HERE.parent/"assets/LumenOS-Wallpaper-Dark.png") if p.is_file()), None)
     try:
-        style = folder()/"style.css"
-        style.write_text(STYLE % (f' url("{picture.as_uri()}")' if picture else ""))
-        return ["-s", str(style)]
+        code = bounded_file(folder()/"appearance",3)
+    except (ValueError,OSError):
+        code = b""
+    # Keep every CSS token and command argument under the locker's control.
+    background,size,clock = map(int, (code if re.fullmatch(rb"[0-3][0-2]{2}",code) else b"010").decode())
+    if background == 3:
+        cached = folder()/"background.png"
+        if cached.is_file() and not cached.is_symlink():
+            picture = cached
+        background = 0
+    fills = (f' url("{picture.as_uri()}")' if picture else "",
+             " linear-gradient(145deg, #125d75, #093649 55%, #071923)",
+             " linear-gradient(150deg, #723957, #382652 50%, #181b37)")
+    try:
+        write_setting("style.css",(STYLE % (fills[background],(68,92,112)[size])).encode())
+        options = ["-s",str(folder()/"style.css")]
+        if clock: options += ["-t","%I:%M %p" if clock==1 else "%H:%M"]
+        return options
     except OSError:
         return []
 
@@ -149,7 +199,7 @@ def watcher(minutes):
 
 
 class Controller:
-    """What the desktop may ask for: lock now, and after how many minutes. It can't switch the lock off."""
+    """What the desktop may ask for: appearance, lock now, and after how many minutes. It can't switch the lock off."""
     def __init__(self, start=subprocess.Popen):
         self.start, self.minutes, self.process, self.guard = start, USUAL, None, threading.Lock()
 
@@ -195,6 +245,8 @@ class Controller:
             if request == b"now":
                 if not lock():
                     audit("service_failed")
+            elif re.fullmatch(rb"look [0-3][0-2]{2}",request):
+                apply_look(request[5:])
             elif request.startswith(b"after "):
                 raw = request[6:]
                 if not (1 <= len(raw) <= 4 and raw.isdigit() and not raw.startswith(b"0")):

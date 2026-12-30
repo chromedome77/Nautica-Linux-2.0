@@ -1,5 +1,5 @@
 [Unit]
-Description=Repair faults of Pacific-Native with Codex, test the patch and hand it to the updater
+Description=Show Native repair review instructions (manual staging only)
 
 [Service]
 Type=oneshot

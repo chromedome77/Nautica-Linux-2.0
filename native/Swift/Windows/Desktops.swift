@@ -40,7 +40,9 @@ func switchDesktop(_ next:Int,moving:Bool=false) {
     for n in show {outsideDesks[n]=nil}
     tellOutside("hide",hide)
     tellOutside("show",show)
-    activeDesktop=next;endRename();outsideLeft();leaveDesktop();frontChosen()
+    activeDesktop=next
+    if !id.isEmpty {rememberPlacement(id,appID(id))}
+    endRename();outsideLeft();leaveDesktop();frontChosen()
     overlay="";barApp="";clearInput();useWindow(stack.last ?? "")
     if !page.isEmpty {touch(appID(page));raisePanes(stack.count)}
     dirty()
@@ -60,25 +62,120 @@ private func removeDesktop() {
     for w in outsideWindows where !w.minimized && outsideDesks[w.number]==nil {outsideDesks[w.number]=destination}
     switchDesktop(destination)
     desktopPapers.remove(old)
+    forgetPlacementDesktop(old)
     if activeDesktop>old {activeDesktop-=1}
     parked=parked.mapValues{$0>old ? $0-1:$0}
     outsideDesks=outsideDesks.mapValues{$0>old ? $0-1:$0}
 }
-func desktopChoices()->[MenuItem] {
-    func entry(_ i:Int,moving:Bool)->MenuItem {
-        var item=MenuItem("Desktop \(i)",checked:i==activeDesktop){switchDesktop(i,moving:moving)}
-        item.preview={desktopPreview(i,$0)}
-        return item
+private var moveWindow=false,desktopFocus:Int?
+private var columns:Int {desktopCount<=3 ? desktopCount:(desktopCount+1)/2}
+private var canMove:Bool {!page.isEmpty || outsideFront != nil}
+
+func showDesktops(_ center:Int) {
+    moveWindow=false
+    desktopFocus=nil
+    popup("desktops",center,Metric.barHeight+3)
+}
+private enum DesktopTool:String,CaseIterable {
+    case overview="grid",move="move-window",merge="minus",add="plus"
+    var enabled:Bool {
+        switch self {
+        case .overview:return true
+        case .move:return canMove
+        case .merge:return !moveWindow && desktopCount>1
+        case .add:return canAdd
+        }
     }
-    var rows=(1...desktopCount).map{entry($0,moving:false)}
-    let places=(1...desktopCount).filter{$0 != activeDesktop}.map{entry($0,moving:true)}
-    let create=MenuItem("New Desktop",enabled:canAdd){addDesktop(true)}
-    rows += [.divider,MenuItem("New Desktop",enabled:canAdd){addDesktop(false)},
-             MenuItem("Move Window to",enabled:!page.isEmpty || outsideFront != nil,children:places+[create]),
-             MenuItem("Merge Desktop \(activeDesktop)",enabled:desktopCount>1){removeDesktop()},.divider,
-             MenuItem("Show All Windows","F3"){showOverview("overview")},
-             MenuItem("Switch desktops","⌃⌘←  ⌃⌘→",enabled:false)]
-    return rows
+}
+private func chooseDesktopItem(_ index:Int) {
+    let carry=moveWindow && canMove
+    if index<desktopCount {
+        dismissOverlay()
+        switchDesktop(index+1,moving:carry)
+        return
+    }
+    let tools=DesktopTool.allCases,offset=index-desktopCount
+    guard tools.indices.contains(offset),tools[offset].enabled else {return}
+    if tools[offset] == .move {
+        moveWindow.toggle()
+        desktopFocus=nil
+        dirty()
+        return
+    }
+    dismissOverlay()
+    switch tools[offset] {
+    case .overview:showOverview("overview")
+    case .merge:removeDesktop()
+    case .add:addDesktop(carry)
+    case .move:break
+    }
+}
+func desktopPickerMotion() {
+    if overlay=="desktops",desktopFocus != nil {desktopFocus=nil;dirty()}
+}
+func desktopPickerKey(_ key:Int32)->Bool {
+    guard overlay=="desktops" else {return false}
+    let n=desktopCount,selected=desktopFocus ?? activeDesktop-1
+    let enabled=Array(repeating:true,count:n)+DesktopTool.allCases.map(\.enabled)
+    switch key {
+    case 0xff1b where moveWindow:moveWindow=false;desktopFocus=nil
+    case 0xff0d,32:chooseDesktopItem(selected)
+    case 0xff51,0xff53,0xff09,0xfe20:
+        let back=key==0xff51 || key==0xfe20 || (key==0xff09 && shift_pressed() != 0)
+        desktopFocus=MenuLayout.next(selected,by:back ? -1:1,enabled:enabled)
+    case 0xff54:
+        if selected>=n {desktopFocus=min(selected-n,columns-1)}
+        else if selected+columns<n {desktopFocus=selected+columns}
+        else {
+            let tool=n+selected%columns
+            desktopFocus=enabled[tool] ? tool:n
+        }
+    case 0xff52:
+        if selected>=n {desktopFocus=min(n-1,((n-1)/columns)*columns+min(selected-n,columns-1))}
+        else {desktopFocus=selected<columns ? n:selected-columns}
+    default:return false
+    }
+    dirty();return true
+}
+
+func desktopPicker() {
+    let n=desktopCount,cols=columns,rows=(n+cols-1)/cols
+    let gap=14,pad=14
+    let w=min(cols==1 ? 176:140,(width-2*pad-16-(cols-1)*gap)/cols)
+    let h=min(w*height/max(1,width),(height-120)/rows,98)
+    let span=cols*(w+gap)-gap+2*pad
+    let b=Box(max(8,min(width-span-8,menuX-span/2)),menuY,span,pad+(h+gap)*rows+43)
+    let palette=menuMaterial(b,14)
+    button(b){}
+    let blue=colors.accent("blue")
+    func item(_ rect:Box,_ index:Int)->Bool {
+        let over=button(rect){chooseDesktopItem(index)}
+        return desktopFocus.map{$0==index} ?? over
+    }
+    for i in 0..<n {
+        let row=i/cols,count=min(cols,n-row*cols)
+        let x=(b.w-count*(w+gap)+gap)/2+(i%cols)*(w+gap)
+        let tile=b.child(x,pad+row*(h+gap),w,h)
+        let over=item(tile.inset(-4),i),current=i+1==activeDesktop
+        if current || over {
+            gpu.rect(tile.inset(-4),current ? blue:palette.text,11,current ? 1:0.38)
+            gpu.rect(tile.inset(-1),0x20232a,9)
+        }
+        desktopPreview(i+1,tile)
+        if current && over && desktopFocus != nil {gpu.outline(tile,8,0xffffff,1)}
+        if moveWindow && canMove && !current {
+            gpu.rect(tile,0x11151a,8,over ? 0.19:0.38)
+            symbol("move-window",tile.cx,tile.cy,24,0xffffff)
+        }
+    }
+    gpu.rect(Box(b.x+12,b.bottom-43,b.w-24,1),palette.text,0,0.15)
+    for (i,tool) in DesktopTool.allCases.enumerated() {
+        let key=Box(b.cx-80+i*40,b.bottom-37,40,32)
+        let over=tool.enabled && item(key,n+i)
+        let selected=tool == .move && moveWindow && canMove
+        if over || selected {gpu.rect(key.child(2,0,36,32),selected ? blue:palette.text,8,selected ? 1:0.11)}
+        symbol(tool.rawValue,key.cx,key.cy,19,selected ? 0xffffff:tool.enabled ? palette.text:palette.disabled)
+    }
 }
 func desktopShortcut(_ key:Int32)->Bool {
     guard key==0xff51 || key==0xff53,terminal_modifiers()&14==12 else {return false}
@@ -108,6 +205,7 @@ func moveOverviewWindow(_ id:String,to destination:Int) {
         if page==id {endRename();clearInput();barApp="";useWindow(stack.last ?? "")}
     }
     if destination>desktopCount {desktopPapers.add()}
+    if parked[id] != nil {rememberPlacement(id,appID(id))}
     overviewPicked=id
     dirty()
 }
