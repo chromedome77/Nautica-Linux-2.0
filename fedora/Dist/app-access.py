@@ -34,6 +34,7 @@ PREVIOUS = {
     },
     "host/ai/assistant_service.nai": {"423739e894596dd27c2292e9058fb3455cb4334c930ee363c88b41e3bfa82c32"},
     "PacificNative": {
+        "62adffd6c3c014834031baa524c5847ee1b6873c6ee2f08622c94f15cc2d1082",
         "92aa0eabcfeadbcf9a30156767b23ef6a6fcdf4f21cf5191256be422059b7efc",
         "c8568e7ca70d7926758f8295a725e3d48ed647be48938ffd33e8ac0217f1514a",
         "cde86a77a5bb517d6bf928d36a385ac9a87ef5352a2a01d6b358f9cfc9476aa5",

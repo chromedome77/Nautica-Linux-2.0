@@ -21,7 +21,7 @@ In the REPL try `check`, `access-status`, `help` and `quit`. Use `menu` for the 
 
 ## Rebuild from source
 
-[Build/rebuild.sh](Build/rebuild.sh) uses Git revision [bcd5356](https://github.com/chromedome77/Nautica-Linux-2.0/commit/bcd5356181e828e69eb4551fb5a323d957872948) from this checkout. The original Arch sources stay separate from the Fedora patches. A full build requires a Fedora 45 development machine with the Swift 6.3.2 toolchain and PacificWidgets SDK at the paths in [Build/env](Build/env) and the build script. The [pinned Fedora package list](Build/fedora-packages.txt) supports a local cache via `NAUTICA_RPMS` or download using DNF5. Use `./install-rpm-build.sh` in a foreground terminal if the system RPM builder is needed.
+[Build/rebuild.sh](Build/rebuild.sh) uses Git revision [05fd534](https://github.com/chromedome77/Nautica-Linux-2.0/commit/05fd534a4be99a9d93f2c8b4eaa7ae6531abc9b6) from this checkout. The original Arch sources stay separate from the Fedora patches. A full build requires a Fedora 45 development machine with the Swift 6.3.2 toolchain and PacificWidgets SDK at the paths in [Build/env](Build/env) and the build script. The [pinned Fedora package list](Build/fedora-packages.txt) supports a local cache via `NAUTICA_RPMS` or download using DNF5. Use `./install-rpm-build.sh` in a foreground terminal if the system RPM builder is needed.
 
 Provide the original Pacific Login 0.1.0-1 sources, the pinned labwc source archive and the Inter font archive with its license. The build verifies the labwc and font digests. The window server source RPM in `Build/` can also supply labwc when `NAUTICA_LABWC_SOURCE` is unset.
 
@@ -52,6 +52,10 @@ In **Appearance**, choose **Ink** under Widget theme for the optional high-contr
 ## Terminal and diagnostic research
 
 Start a new session after upgrading. In Terminal, press **F1** at the Bash prompt for the guide. Try `git sta` and **Tab** to show choices, **Shift+Tab** to cycle backward and **Up** to recall a command by its first letters. Suggestions stay local. Review pasted commands before pressing Enter.
+
+If the terminal font lacks a Braille pattern (U+2800–U+28FF), the renderer draws the dots in the cell at the current zoom. Leave btop’s **Graph symbol** on **braille** for full detail. The shell text, ANSI colors and btop configuration stay unchanged. To check the grid in Bash, run `printf '⠁⠂⠄⡀ ⠈⠐⠠⢀ ⣿ █\n'`. Two groups of four dots should descend from left to right, followed by an eight-dot cell and a solid block.
+
+From the repository root, run `python3 -IB native/tests/terminal_graphs.py /opt/nautica-linux-2.0` to check all 256 patterns in regular and bold on a disposable Wayland display. An optional second argument selects a candidate PacificNative executable. The test uses the installed labwc, grim and Pillow.
 
 In Nautica AI, choose public web research with Codex and start a troubleshooting question with **Doctor** to select the official site list. Leave private data out of the question. Suspicious replies are blocked before display, history or export. The alert describes the problem without reproducing the instructions. Verify findings independently. Detection depends in part on the provider and cannot guarantee safety.
 
