@@ -278,14 +278,19 @@ final class Preferences {
         return result
     }
     // Explicit library edits finish on the preferences queue before the sheet confirms them.
-    func barLibrary(_ edit:((inout PacificPreferences.Values)throws->Void)?=nil)throws->[String:BarTheme] {
+    func themeLibrary<T>(_ domain:String,decode:(PropertyValue)->T?,_ edit:((inout PacificPreferences.Values)throws->Void)?=nil)throws->[String:T] {
         try queue.sync {
             guard let database else {throw PreferenceError.unavailable}
-            let domain="org.pacific.bar-themes"
             if let edit {try database.update(domain,edit)}
             else {try database.reload(domain)}
-            return try database.values(domain).compactMapValues{BarTheme(record:$0)}
+            return try database.values(domain).compactMapValues(decode)
         }
+    }
+    func barLibrary(_ edit:((inout PacificPreferences.Values)throws->Void)?=nil)throws->[String:BarTheme] {
+        try themeLibrary("org.pacific.bar-themes",decode:BarTheme.init(record:),edit)
+    }
+    func desktopLibrary(_ edit:((inout PacificPreferences.Values)throws->Void)?=nil)throws->[String:DesktopTheme] {
+        try themeLibrary("org.pacific.desktop-themes",decode:DesktopTheme.init(record:),edit)
     }
     private var inspected="",inspecting=false,saved:PacificPreferences.Values?
     func readSaved(_ name:String) {

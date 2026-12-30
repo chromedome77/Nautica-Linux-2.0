@@ -12,7 +12,7 @@ private let presets=[
 private var names:[String] {saved.keys.sorted{$0.lowercased()<$1.lowercased()}}
 private var allNames:[String] {["Current"]+(previous==nil ? []:["Previous"])+presets.map{$0.0}+names}
 
-private func current()->BarTheme {
+func currentBars()->BarTheme {
     var values=prefs
     values["titleBarTheme"]=titleTheme?.id ?? "Standard"
     values["windowControls"]=windowControls.rawValue
@@ -24,7 +24,7 @@ private func current()->BarTheme {
 private func look(_ name:String)->BarTheme {
     if name=="Previous",let previous {return previous}
     if let item=saved[name] {return item}
-    var settings=current().values
+    var settings=currentBars().values
     guard let (_,mark,rgb,style,swatch,pitch,buttons,tools)=presets.first(where:{$0.0==name}) else {return BarTheme(settings)}
     let prefix="frame."+style+"."
     for key in settings.keys where key.hasPrefix(prefix) {settings[key]=nil}
@@ -47,7 +47,7 @@ private func exclusions(_ values:[String:String])->Set<String> {
 private func applySelected() {
     guard selected>0,allNames.indices.contains(selected) else {return}
     let choice=look(allNames[selected])
-    previous=current()
+    previous=currentBars()
     choice.apply(to:&prefs,scope:scope)
     if scope != .title {
         hidden=exclusions(prefs);visibleModules=modules(prefs)
@@ -63,10 +63,11 @@ private func applySelected() {
     overlay="";dirty()
 }
 func barThemesRow(_ initial:BarTheme.Scope,primary:Bool=true)->PrefRow {
-    prefAction("Saved bar themes","Bar Themes…",primary:primary){
+    prefAction("Desktop and bar themes","Themes…",primary:primary){
         do {saved=try nativePrefs.barLibrary()}
         catch {complain("Couldn’t read your bar themes.");return}
         scope=initial;selected=0;first=0;popup("barThemes")
+        if initial == .title {openDesktopThemes()} else {showDesktopThemes=false}
     }
 }
 private func selectTheme(_ index:Int) {
@@ -75,9 +76,12 @@ private func selectTheme(_ index:Int) {
     dirty()
 }
 func scrollThemes(_ by:Int) {
+    if showDesktopThemes {scrollDesktopThemes(by);return}
     first=min(max(0,allNames.count-capacity),max(0,first+by));dirty()
 }
 func barThemeKey(_ key:Int32) {
+    if showDesktopThemes {desktopThemeKey(key);return}
+    if key==0xff09 || key==0xfe20 {openDesktopThemes();return}
     switch key {
     case 0xff1b:overlay="";dirty()
     case 0xff52,0xff54:selectTheme(selected+(key==0xff52 ? -1:1))
@@ -86,7 +90,7 @@ func barThemeKey(_ key:Int32) {
     }
 }
 private func saveCurrent() {
-    let item=current()
+    let item=currentBars()
     showPrompt("Save Bar Theme","Save both bars as they look now. You can apply either one later.","Save","My Theme"){entry in
         let name=entry.split(whereSeparator:{$0.isWhitespace}).joined(separator:" ")
         guard !name.isEmpty,name.count<=40 else {return "Use a name of 1 to 40 characters."}
@@ -104,7 +108,7 @@ private func saveCurrent() {
 private func revise(_ name:String,remove:Bool) {
     guard let before=saved[name] else {return}
     var values=before.values
-    current().apply(to:&values,scope:scope)
+    currentBars().apply(to:&values,scope:scope)
     let updated=remove ? nil:BarTheme(values).record
     let target=scope == .menu ? "the menu bar":scope == .title ? "the title bars":"both bars"
     ask((remove ? "Delete “":"Replace “")+name+"”?",remove ? "You’ll keep your current settings.":"Update "+target+" in this theme with your current settings.",[remove ? "Delete":"Replace","Cancel"],destroys:true){index,_ in
@@ -125,12 +129,14 @@ func barThemes() {
     let w=min(690,width-28),h=min(452,height-54)
     let b=Box((width-w)/2,(height-h+24)/2,w,h)
     gpu.rect(full,0,0,0.24);sheet(b);button(b){}
+    if showDesktopThemes {drawDesktopThemes(b);return}
     gpu.text("Bar Themes",b.x+20,b.y+28,18,ink,face:.bold)
+    smallButton(b.child(213,15,146,27),"Desktop Themes",openDesktopThemes)
     smallButton(b.child(w-161,15,142,27),"Save Current…",primary:selected==0,saveCurrent)
     let list=b.child(16,58,185,h-124)
     let panel=b.child(217,58,w-233,h-124)
     gpu.paint(list,colors.pane,10)
-    let entries=allNames,name=entries[selected],original=current(),theme=look(name)
+    let entries=allNames,name=entries[selected],original=currentBars(),theme=look(name)
     capacity=max(1,(list.h-12)/38)
     first=min(first,max(0,entries.count-capacity))
     for i in first..<min(first+capacity,entries.count) {

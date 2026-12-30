@@ -32,7 +32,7 @@ def stop(child):
             child.wait()
 
 
-def trial(mode):
+def trial(mode, *, exercise=None, extra_settings=""):
     with tempfile.TemporaryDirectory() as d, ExitStack() as stack:
         root = Path(d)
         os.environ.clear()
@@ -76,11 +76,13 @@ def trial(mode):
             settings += "tintedDrag\t1\n"
         if mode == "opaque":
             settings += "reduceTransparency\t1\n"
-        (data/"Preferences.txt").write_text(settings)
+        (data/"Preferences.txt").write_text(settings+extra_settings)
         command = native_command(package, False, models=[], server=package/"windowserver/labwc")
         at = command.index("--")
         command[at:at] = ["--setenv","PACIFIC_PROFILE","1","--ro-bind",
                           str(binary),"/opt/pacific-native/PacificNative"]
+        if exercise:
+            command[at:at] = ["--setenv","PACIFIC_TEST_CONTROLS","1"]
         fds = [int(command[i+1]) for i,a in enumerate(command) if a in ("--ro-bind-fd","--ro-bind-data")]
         try:
             shell = launch(command, pass_fds=fds)
@@ -121,6 +123,10 @@ def trial(mode):
         time.sleep(.15)
         move(2210,790)
         time.sleep(.25)
+        if exercise:
+            exercise(data,info,sock,send,point,move)
+            assert shell.poll() is None and b"Traceback" not in log.read_bytes()
+            return
         before = shot()
         # Use the solid content area of the General pane for comparison.
         area = (1830,820,2330,1380)
@@ -163,5 +169,6 @@ def trial(mode):
               round(statistics.median(intervals),2), "ms between submissions", flush=True)
 
 
-for mode in ("default","blue","opaque"):
-    trial(mode)
+if __name__=="__main__":
+    for mode in ("default","blue","opaque"):
+        trial(mode)

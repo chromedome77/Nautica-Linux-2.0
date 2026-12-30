@@ -1,8 +1,30 @@
-# Menu bar, title bars and Dock
+# Desktop and bar themes
+
+## Desktop Themes
+
+Open **System Settings → Appearance → Themes…**. Choose **Save Current…** or press **S**. Name the look and press Return. Change settings as usual and save another look to build a library. **Replace** updates all five groups after confirmation. **Delete** removes the selected entry and preserves the current appearance.
+
+Select a name with the arrow keys, choose the groups you want and press **Return**. Use the switches or keys **1–5**. **Escape** cancels. **Tab** switches between the desktop library and the existing bar library. Choose **Previous** to reapply the look from before the most recent change in this session.
+
+| Key | Group | Stored choices |
+| --- | --- | --- |
+| 1 | Colors and fonts | Light or dark mode, accent, interface font, size and weight |
+| 2 | Menu and title bars | Bar colors, materials, logo, icons, active title style, controls and spacing |
+| 3 | Dock and icons | Dock design and size, desktop icon size and Icon Studio selection |
+| 4 | Widgets, Spotlight and Terminal | Widget style including Ink, Spotlight style and Terminal font size |
+| 5 | Current wallpaper | The current desktop’s gallery key or solid color |
+
+The accent also colors the Terminal guide and cursor and the optional drag preview. Slate gives the preview a neutral gray. Theme selection leaves the drag setting, accessibility options, startup apps, clock preferences, security, pins, widget positions and other desktops alone. A wallpaper missing from the gallery is skipped. A theme refers to local artwork by key and does not copy image files. Set a different style for just the bars with **Bar Themes**.
+
+### Extending the library
+
+[DesktopTheme](Swift/Settings/DesktopTheme.swift) keeps versioned records in the local `org.pacific.desktop-themes` preference domain. [Preferences](Swift/Core/Preferences.swift) serializes edits on the same queue used by the existing bar library. Updates compare the selected record with the stored value. Unknown record versions or unexpected keys are ignored. The renderer captures only listed visual values. Register new visual settings in the capture and application paths, validate through the preference catalog or a bounded component decoder and add a regression case. Keep shell input, paths, commands and private state out of the format.
+
+Run `python3 -IB native/tests/theme_profiles.py /opt/nautica-linux-2.0` on a GPU host with the updated Fedora installation. This uses a private compositor, validates the socket owner before virtual input and creates a disposable home. It checks saved and partial themes, switching back, missing or invalid records, Ink and protected preferences.
 
 ## Bar Themes
 
-Open **System Settings → Menu Bar → Bar Themes** or **Appearance → Bar Themes**. Click **Save Current** to name a snapshot of both bars. Choose a saved theme, Previous, or one of the three built-in looks. The preview combines your current settings with the parts you selected. Choose **Menu Bar**, **Title Bars** or **Both**, then **Apply**. The initial selection follows the pane you opened. Escape leaves the desktop alone. **Previous** holds the last look in this session.
+Open **System Settings → Menu Bar → Themes…** or **Appearance → Themes… → Bar Themes**. Click **Save Current** to name a snapshot of both bars. Choose a saved theme, Previous, or one of the three built-in looks. The preview combines your current settings with the parts you selected. Choose **Menu Bar**, **Title Bars** or **Both**, then **Apply**. The initial selection follows the pane you opened. Escape leaves the desktop alone. **Previous** holds the last look in this session.
 
 To edit a saved theme, apply it and make your changes. Select it again and use **Replace** to update the selected parts, or **Save Current** for a new copy. Deleting a saved theme leaves the desktop as it is. A theme includes the logo, bar colors, icon choices, spacing, order, visibility, modules, clock format, active window style and title bar actions. Changing themes leaves the Dock, wallpaper, light or dark mode, accessibility and Focus alone.
 

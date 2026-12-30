@@ -39,7 +39,8 @@ func moveTintedWindow(_ x:Int,_ y:Int)->Bool {
         // Avoid a flash for a click or slight hand movement on the title bar.
         if max(abs(rect.x-old.x),abs(rect.y-old.y))<4 {return true}
         guard preview_start(Int32(rect.x),Int32(rect.y),Int32(rect.w),Int32(rect.h),
-                            on("reduceTransparency") || on("contrast") ? 1:0) != 0 else {return false}
+                            on("reduceTransparency") || on("contrast") ? 1:0,
+                            prefs["accent"] == nil || prefs["accent"] == "blue" ? -1:Int32(tint)) != 0 else {return false}
         movingTint=(grip.id,old)
         dirty()
     } else if rect != old {

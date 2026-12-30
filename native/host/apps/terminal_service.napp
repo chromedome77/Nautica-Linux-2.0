@@ -69,15 +69,15 @@ __nautica_complete() {
 complete -o default -F __nautica_complete git dnf dnf5 systemctl pacific-doctor
 
 nautica-help() {
-    printf '\n\033[1;36mNautica Terminal\033[0m   Type a command and press Enter to run it.\n'
-    printf '  \033[36m%-17s\033[0m %s\n' \
+    printf '\n\033[1;18;36mNautica Terminal\033[0m   Type a command and press Enter to run it.\n'
+    printf '  \033[18;36m%-17s\033[0m %s\n' \
         'pwd'             'Show the current folder' \
         'ls'              'List files and folders' \
         'cd ..'           'Go up one folder' \
         'cd'              'Return home' \
         'clear'           'Clear the screen'
     printf '\n'
-    printf '  \033[36m%-17s\033[0m %s\n' \
+    printf '  \033[18;36m%-17s\033[0m %s\n' \
         'Tab'             'Complete a name or show choices. Try git sta then Tab.' \
         'Shift+Tab'       'Cycle back through choices' \
         'Up / Down'       'Recall commands starting with what you typed' \
@@ -89,7 +89,7 @@ nautica-help() {
 }
 bind -x '"\eOP":nautica-help'
 bind -x '"\e[11~":nautica-help'
-printf '\033[36mTab\033[0m completes names   \033[36mF1\033[0m shows help   \033[36mCtrl+C\033[0m cancels\n'
+printf '\033[18;36mTab\033[0m completes names   \033[18;36mF1\033[0m shows help   \033[18;36mCtrl+C\033[0m cancels\n'
 __nautica_prompt() {
     __nautica_color=$(( $? ? 31 : 36 ))
     __nautica_branch=

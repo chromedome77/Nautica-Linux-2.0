@@ -569,7 +569,17 @@ static struct wl_subsurface *preview_role;
 static struct wl_buffer *preview_buffer;
 static int preview_moved,preview_hiding;
 
-int preview_start(int x,int y,int w,int h,int solid) {
+// Color the preview once per drag. The compositor receives premultiplied pixels.
+static uint32_t preview_fill(int rgb,int alpha,int white) {
+    uint32_t result=(uint32_t)alpha<<24;
+    for (int shift=0;shift<=16;shift+=8) {
+        int c=(rgb>>shift)&255;
+        c=(c*(100-white)+255*white)/100;
+        result|=(uint32_t)(c*alpha/255)<<shift;
+    }
+    return result;
+}
+int preview_start(int x,int y,int w,int h,int solid,int accent) {
     if (!subcompositor || preview || w<32 || h<32 || w>8192 || h>8192 || w*h>16*1024*1024) return 0;
     int bytes=w*h*4;
     int fd=memfd_create("window-preview",MFD_CLOEXEC);
@@ -580,19 +590,26 @@ int preview_start(int x,int y,int w,int h,int solid) {
     // Premultiplied ARGB. A dark outer keyline and light inner edge stay
     // visible over both light documents and dark wallpaper.
     static const int inset[]={7,5,4,3,2,1,1,0};
+    uint32_t header=solid ? 0xff739bba:0x98477090,body=solid ? 0xffb4cce0:0x50223b4d;
+    uint32_t rim=0xff315880,inner=0xffbddfff;
+    if (accent>=0) {
+        header=preview_fill(accent,solid ? 255:152,35);
+        body=preview_fill(accent,solid ? 255:80,62);
+        rim=0xff000000u|((accent&0xfefefe)>>1);
+        inner=preview_fill(accent,255,77);
+    }
     for (int j=0;j<h;j++) {
         int edge=MIN(j,h-1-j),left=edge<8 ? inset[edge]:0;
-        uint32_t fill=solid ? (j<30 ? 0xff739bba:0xffb4cce0)
-                            : (j<30 ? 0x98477090:0x50223b4d);
+        uint32_t fill=j<30 ? header:body;
         uint32_t *row=pixels+j*w;
         for (int i=left;i<w-left;i++) row[i]=fill;
         if (!edge) {
-            for (int i=left;i<w-left;i++) row[i]=0xff315880;
+            for (int i=left;i<w-left;i++) row[i]=rim;
         } else {
-            row[left]=row[w-1-left]=0xff315880;
+            row[left]=row[w-1-left]=rim;
             if (edge==1) {
-                for (int i=left+1;i<w-left-1;i++) row[i]=0xffbddfff;
-            } else row[left+1]=row[w-2-left]=0xffbddfff;
+                for (int i=left+1;i<w-left-1;i++) row[i]=inner;
+            } else row[left+1]=row[w-2-left]=inner;
         }
     }
     munmap(pixels,bytes);
