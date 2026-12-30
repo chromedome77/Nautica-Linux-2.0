@@ -13,10 +13,25 @@ private var forAll=false,editingDark=false
 private var gridOffset=0,listOffset=0,pageOffset=0,shelfOffset=0,gridLimit=0,listLimit=0,pageLimit=0,shelfLimit=0
 private var sliding=false
 private var roleQuery="",finding=false
-private var roles:[IconRole] {IconRole.matching(roleQuery,files:showFiles)}
+private var installedIcons=[IconRole]()
+private var roles=IconRole.apps
+func refreshInstalledIcons() {
+    var seen=Set<String>()
+    installedIcons=apps.compactMap { item in
+        guard item.id==item.icon,seen.insert(item.icon).inserted else {return nil}
+        return IconRole(launcher:item.icon,name:item.name)
+    }.sorted{$0.title.lowercased()<$1.title.lowercased()}
+    updateRoles()
+}
+private func updateRoles() {
+    roles=IconRole.matching(roleQuery,files:showFiles,installed:installedIcons)
+    if let current=roles.first(where:{$0==selectedRole}) {selectedRole=current}
+    else if let first=roles.first {selectedRole=first;pageOffset=0}
+}
 private func filterRoles(_ text:String) {
     roleQuery=String(text.filter{!$0.isNewline && $0 != "\t"}.prefix(48))
     finding=true;gridOffset=0;pageOffset=0;forAll=false
+    updateRoles()
     if !roleQuery.isEmpty,let first=roles.first {selectedRole=first}
     reveal();dirty()
 }
@@ -33,6 +48,7 @@ func refreshIconStyle() {
 func beginIconPreview() {
     if !stack.contains("iconpreview") && !stashed.contains("iconpreview") {
         draft=savedIcons;sample=false;forAll=false;editingDark=dark;roleQuery="";finding=false
+        refreshInstalledIcons()
         steps=[Step(icons:draft,looks:iconLooks)];position=0
         gridOffset=0;pageOffset=0
     }
@@ -89,9 +105,9 @@ private func setStyle(_ change:(inout IconStyle)->Void) {
 private func resetIcon() {edit{draft.reset(selectedRole)}}
 private func resetAll() {edit{draft=IconSelection.desktop()}}
 private func pick(_ role:IconRole) {
-    if !roles.contains(role) {roleQuery=""}
+    if !roles.contains(role) {roleQuery="";updateRoles()}
     if selectedRole != role {pageOffset=0}
-    selectedRole=role;finding=false;forAll=false
+    selectedRole=roles.first(where:{$0==role}) ?? role;finding=false;forAll=false
     reveal();dirty()
 }
 /// From a page that shows this kind of icon.
@@ -109,7 +125,7 @@ private func reveal() {
 private func switchTab(_ files:Bool) {
     guard files != showFiles else {return}
     showFiles=files;gridOffset=0;pageOffset=0;forAll=false;roleQuery="";finding=false
-    selectedRole=roles[0]
+    updateRoles();selectedRole=roles[0]
     dirty()
 }
 private func saveLook() {
@@ -220,7 +236,7 @@ func iconOverlay(_ name:String)->Bool {
 
 private func heading(_ words:String,_ x:Int,_ y:Int) {gpu.text(words,x,y,11,muted,face:.bold)}
 private func face(_ role:IconRole,_ x:Int,_ y:Int,_ size:Int,_ icons:IconSelection) {
-    gpu.face(icons.face(role,system:systemIcons),x,y,size,dark:night)
+    gpu.face(gpu.iconFace(role,icons),x,y,size,dark:night)
 }
 /// Segments in the shape of the ones in Preview and Image Capture.
 private func segments(_ b:Box,_ names:[String],_ on:Int,enabled:Bool=true,_ change:@escaping (Int)->Void) {
@@ -433,7 +449,7 @@ private func inspector(_ l:IconStudioLayout) {
             }
             heading("Picture",x,y+6);y+=18
             for (i,name) in role.thumbnails(current:now).enumerated() {
-                let b=Box(x+i*36,y,34,34),on=name==now && (draft.letters==nil || draft.overrides[role] != nil || IconRole.files.contains(role))
+                let b=Box(x+i*36,y,34,34),on=name==now && (role.installed || draft.letters==nil || draft.overrides[role] != nil || IconRole.files.contains(role))
                 let over=button(b){choosePicture(name)}
                 if on || over {gpu.rect(b,on ? tint:ink,7,on ? 0.15:0.06)}
                 if on {gpu.outline(b,7,tint,0.8)}
@@ -480,7 +496,7 @@ private func inspector(_ l:IconStudioLayout) {
         }
         y+=50
         heading("Background",x,y+6);swatches(x-2,y+17,s.background){name in setStyle{$0.background=name}};y+=80
-        heading(!forAll && draft.face(role,system:systemIcons).mark != nil ? "Symbol Color":"Tint",x,y+6);swatches(x-2,y+17,s.tint){name in setStyle{$0.tint=name}};y+=80
+        heading(!forAll && gpu.iconFace(role,draft).mark != nil ? "Symbol Color":"Tint",x,y+6);swatches(x-2,y+17,s.tint){name in setStyle{$0.tint=name}};y+=80
         heading("Shadow",x,y+6)
         let shadows=IconShadow.allCases
         segments(Box(x,y+18,w,26),shadows.map(\.title),shadows.firstIndex(of:s.shadow) ?? 0){i in setStyle{$0.shadow=shadows[i]}}
@@ -553,7 +569,7 @@ private func thumbnail(_ name:String,_ x:Int,_ y:Int,_ size:Int) {
 
 private func choosePicture(_ name:String) {
     overlay="";finding=false
-    edit{draft.overrides[selectedRole]=draft.letters==nil && name==draft.usual(selectedRole,system:systemIcons) ? nil:name}
+    edit{draft.overrides[selectedRole]=(selectedRole.installed || draft.letters==nil) && name==draft.usual(selectedRole,system:systemIcons) ? nil:name}
 }
 func openIconLibrary() {
     guard !forAll,!roles.isEmpty else {return}

@@ -920,15 +920,28 @@ final class Renderer {
     var iconSurface:Int?
     func icon(_ name: String,_ x: Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1) {
         if let worn=desktopIconsStyle[name] {face(worn,x,y,size,color,alpha,dark:dark);return}
-        if isShared(name) || isOutsideWindow(name) || isWindowsApp(name) {
+        if isShared(name) || isWindowsApp(name),let role=IconRole(launcher:name,name:"") {
+            face(iconFace(role,activeIcons),x,y,size,color,alpha,dark:dark);return
+        }
+        if isOutsideWindow(name) {
             let item=app(name)
             if activeIcons.letters != nil,(item.fallback != nil || tile(name)==nil),
                let worn=activeIcons.fallback(process:item.fallback ?? item.name,name:item.name) {
                 face(worn,x,y,size,color,alpha,dark:dark);return
             }
-            if isWindowsApp(name),item.fallback != nil {picture("windowsapp",x,y,size,color,alpha);return}
+
         }
         picture(name,x,y,size,color,alpha)
+    }
+    func iconFace(_ role:IconRole,_ icons:IconSelection)->IconFace {
+        let face=icons.face(role,system:systemIcons)
+        guard role.installed,icons.overrides[role]==nil else {return face}
+        let item=app(role.rawValue)
+        if let letters=icons.letters,item.fallback != nil || tile(role.rawValue)==nil {
+            return IconFace(asset:"portal",finish:face.finish,mark:letters.processMark(item.fallback ?? item.name,name:item.name))
+        }
+        if isWindowsApp(role.rawValue),item.fallback != nil {return IconFace(asset:"windowsapp",finish:face.finish)}
+        return face
     }
     /// The icon of a role in its style. Only the roles have one, never a sign or a control.
     func face(_ worn:IconFace,_ x:Int,_ y:Int,_ size:Int,_ color:Int=0xffffff,_ alpha:Float=1,dark night:Bool) {

@@ -591,6 +591,24 @@ for pack in IconPack.allCases {
 precondition(IconLook("")==nil && IconLook(";icon.finder=mpv")==nil && IconLook("a\u{202e}b")==nil && IconLook("A;junk;icon.finder=../x")?.selection==IconSelection())
 precondition(IconLook(String(repeating:"x",count:9000))==nil && IconLook(String(repeating:"x",count:90),IconSelection()).name.count==32)
 for entry in IconSelection.styles {precondition(IconFinish(entry.finish.text)==entry.finish)}
+do {
+    let tern=IconRole(launcher:"shared-1234567890abcdef",name:"Tern")!
+    let web=IconRole(launcher:"shared-0123456789abcdef",name:"Tern WebKit")!
+    let list=[tern,web]
+    precondition(IconRole.matching("tern",files:false,installed:list)==list)
+    precondition(IconRole.matching("WEB tern",files:false,installed:list)==[web])
+    precondition(IconRole.matching("tern",files:true,installed:list).isEmpty)
+    var choices=IconSelection.desktop()
+    choices.overrides[web]="finder-smile"
+    choices.finishes[web]=IconFinish(IconStyle(shape:.circle))
+    let saved=IconSelection.desktop(choices.desktopPreferences)
+    precondition(saved==choices && saved.face(web,system:.tela).asset=="finder-smile")
+    precondition(!saved.isChanged(tern) && saved.face(tern,system:.tela).asset==tern.rawValue)
+    precondition(IconLook(IconLook("Tern",choices).text)?.selection==choices)
+    for bad in ["shared-../../icons/test","shared-0","shared-1234567890abcde/","win-0123456789abcdef-1/","win-0123456789abcdef-123"] {
+        precondition(IconRole(rawValue:bad)==nil && IconSelection(["icon."+bad:"finder-smile","icon.math":bad]).preferences.isEmpty)
+    }
+}
 precondition(IconRole.matching("FiNd",files:false)==[.finder])
 precondition(IconRole.matching("monitor ACT",files:false)==[.activity])
 precondition(IconRole.matching("calculator",files:false)==[.math,.calculatorApp])

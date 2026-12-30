@@ -1,6 +1,6 @@
 # Icon Studio
 
-Open **Icon Studio** from Applications, Spotlight or System Settings → Appearance. Run `pacific-native icons` with this version installed, or `./native/start.py icons` from a built checkout. The sidebar has the icon sets, styles for all apps and your own looks. The grid shows every app, or every folder and file. The inspector on the right changes the selected icon, or all apps at once.
+Open **Icon Studio** from Applications, Spotlight or System Settings → Appearance. Run `pacific-native icons` with this version installed, or `./native/start.py icons` from a built checkout. The sidebar has the icon sets, styles for all apps and your own looks. The Apps grid includes installed launchers from Finder. Search by display name. Changes follow the launcher ID so similarly named apps can have different icons. Folders & Files lists the built-in file and folder icons. The inspector on the right changes the selected icon, or all apps at once.
 
 - **Find an app** by typing its name or pressing ⌘F. The first match is selected. Use the arrow keys to move, Return to finish searching and Escape to clear. The same search works in Folders & Files.
 - **Picture** shows a few choices for the selected app, folder or file. Open **Icon Library** with the toolbar button, the dots beside the pictures, or ⌘L. Click any picture to try it in the draft. Finder keeps its original green face until you choose a replacement.

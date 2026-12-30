@@ -189,6 +189,7 @@ func receiveApplications() {
     spaced=Set(data.filter{$0.count==2 && $0[0]=="space"}.map{$0[1]})
     apps.removeAll{isException($0.id)}
     apps+=rows.filter{$0.state=="yes" && !quiet.contains($0.app.id)}.map{$0.app}
+    if stack.contains("iconpreview") || stashed.contains("iconpreview") {refreshInstalledIcons()}
     if status != "error" {mailTool=data.contains{$0.count==2 && $0[0]=="mailer"}}
     if status=="mailing" {mailing=true;message="Sending the email…"} else if status=="mailed" || status=="unmailed" {mailing=false}
     // A background refresh or mail completion is not an acknowledgement of a preference write.

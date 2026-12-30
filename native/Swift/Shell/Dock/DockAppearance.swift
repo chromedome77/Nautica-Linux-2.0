@@ -116,7 +116,7 @@ private func dockSample(_ preview:Box) {
             gpu.rect(cell.inset(-2),0xffffff,10,0.24)
             gpu.outline(cell.inset(-2),10,0xffffff,0.75)
         }
-        gpu.face(style.face(role,system:systemIcons),cell.cx,cell.cy,size,dark:dark)
+        gpu.face(gpu.iconFace(role,style),cell.cx,cell.cy,size,dark:dark)
     }
     gpu.iconSurface=nil
 }

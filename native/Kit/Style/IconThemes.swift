@@ -13,66 +13,79 @@ public enum IconPack:String,CaseIterable,Sendable {
     public func asset(_ role:IconRole)->String {"set-"+rawValue+"-"+role.rawValue}
 }
 
-public enum IconRole:String,CaseIterable,Sendable {
-    case finder,launcher,terminal,pictures,textedit,math,settings,weather,widgets,about,details,iconpreview
-    case folder,downloads,desktop,documents,music,videos,picturesFolder="pictures-folder",file,trash
-    // These have artwork of their own only. The sets don't cover them.
-    case stickies,imagecapture,preview,player,activity,care,assistant,browser,steam,blender,mpv,citrix
-    case photosApp="hybrid-photos",imagecaptureApp="hybrid-imagecapture",playerApp="hybrid-player",calculatorApp="hybrid-calculator"
-    case extensionFile="extension"
-    case disksApp="hybrid-disks",keychainApp="hybrid-keychain",consoleApp="hybrid-console"
-    case screenshot,recorder
-    public var title:String {
-        switch self {
-        case .screenshot:return "Screenshot"
-        case .recorder:return "Recorder"
-        case .finder:return "Finder"
-        case .launcher:return "Applications"
-        case .terminal:return "Terminal"
-        case .pictures:return "Pictures"
-        case .textedit:return "Editor"
-        case .math:return "Calculator"
-        case .settings:return "Settings"
-        case .weather:return "Weather"
-        case .widgets:return "Widgets"
-        case .about:return "About"
-        case .details:return "System Report"
-        case .iconpreview:return "Icon Studio"
-        case .folder:return "Folder"
-        case .downloads:return "Downloads"
-        case .desktop:return "Desktop"
-        case .documents:return "Documents"
-        case .music:return "Music"
-        case .videos:return "Videos"
-        case .picturesFolder:return "Pictures"
-        case .file:return "Document"
-        case .trash:return "Trash"
-        case .extensionFile:return "Extension"
-        case .stickies:return "Stickies"
-        case .imagecapture:return "Image Capture"
-        case .preview:return "Preview"
-        case .player:return "Player"
-        case .activity:return "Activity Monitor"
-        case .care:return "Nautica Care"
-        case .assistant:return "Nautica AI"
-        case .browser:return "Pacific Browser"
-        case .steam:return "Steam"
-        case .blender:return "Blender"
-        case .mpv:return "mpv"
-        case .citrix:return "Citrix Desk"
-        case .photosApp:return "Photos"
-        case .imagecaptureApp:return "Image Capture (GTK)"
-        case .playerApp:return "Video Player"
-        case .calculatorApp:return "Full Calculator"
-        case .disksApp:return "Disk Utility"
-        case .keychainApp:return "Keychain Access"
-        case .consoleApp:return "Console"
-        }
+public struct IconRole:RawRepresentable,Hashable,CaseIterable,Sendable {
+    public let rawValue:String,title:String
+    private init(_ key:String,_ name:String) {rawValue=key;title=name}
+    public static func ==(a:Self,b:Self)->Bool {a.rawValue==b.rawValue}
+    public func hash(into hasher:inout Hasher) {hasher.combine(rawValue)}
+    public static let finder=Self("finder","Finder")
+    public static let launcher=Self("launcher","Applications")
+    public static let terminal=Self("terminal","Terminal")
+    public static let pictures=Self("pictures","Pictures")
+    public static let textedit=Self("textedit","Editor")
+    public static let math=Self("math","Calculator")
+    public static let settings=Self("settings","Settings")
+    public static let weather=Self("weather","Weather")
+    public static let widgets=Self("widgets","Widgets")
+    public static let about=Self("about","About")
+    public static let details=Self("details","System Report")
+    public static let iconpreview=Self("iconpreview","Icon Studio")
+    public static let folder=Self("folder","Folder")
+    public static let downloads=Self("downloads","Downloads")
+    public static let desktop=Self("desktop","Desktop")
+    public static let documents=Self("documents","Documents")
+    public static let music=Self("music","Music")
+    public static let videos=Self("videos","Videos")
+    public static let picturesFolder=Self("pictures-folder","Pictures")
+    public static let file=Self("file","Document")
+    public static let trash=Self("trash","Trash")
+    public static let stickies=Self("stickies","Stickies")
+    public static let imagecapture=Self("imagecapture","Image Capture")
+    public static let preview=Self("preview","Preview")
+    public static let player=Self("player","Player")
+    public static let activity=Self("activity","Activity Monitor")
+    public static let care=Self("care","Nautica Care")
+    public static let assistant=Self("assistant","Nautica AI")
+    public static let browser=Self("browser","Pacific Browser")
+    public static let steam=Self("steam","Steam")
+    public static let blender=Self("blender","Blender")
+    public static let mpv=Self("mpv","mpv")
+    public static let citrix=Self("citrix","Citrix Desk")
+    public static let photosApp=Self("hybrid-photos","Photos")
+    public static let imagecaptureApp=Self("hybrid-imagecapture","Image Capture (GTK)")
+    public static let playerApp=Self("hybrid-player","Video Player")
+    public static let calculatorApp=Self("hybrid-calculator","Full Calculator")
+    public static let extensionFile=Self("extension","Extension")
+    public static let disksApp=Self("hybrid-disks","Disk Utility")
+    public static let keychainApp=Self("hybrid-keychain","Keychain Access")
+    public static let consoleApp=Self("hybrid-console","Console")
+    public static let screenshot=Self("screenshot","Screenshot")
+    public static let recorder=Self("recorder","Recorder")
+    public static let allCases:[Self]=[
+        .finder,.launcher,.terminal,.pictures,.textedit,.math,.settings,.weather,
+        .widgets,.about,.details,.iconpreview,.folder,.downloads,.desktop,.documents,
+        .music,.videos,.picturesFolder,.file,.trash,.stickies,.imagecapture,.preview,
+        .player,.activity,.care,.assistant,.browser,.steam,.blender,.mpv,
+        .citrix,.photosApp,.imagecaptureApp,.playerApp,.calculatorApp,.extensionFile,.disksApp,.keychainApp,
+        .consoleApp,.screenshot,.recorder]
+    private static let builtins=Dictionary(uniqueKeysWithValues:allCases.map{($0.rawValue,$0)})
+    public var installed:Bool {Self.builtins[rawValue]==nil}
+    public init?(rawValue:String) {
+        if let role=Self.builtins[rawValue] {self=role;return}
+        self.init(launcher:rawValue,name:"Application")
+    }
+    // Only host-issued keys can reach the two directories of installed artwork.
+    public init?(launcher:String,name:String) {
+        let parts=launcher.split(separator:"-",omittingEmptySubsequences:false)
+        guard (parts.count==2 && parts[0]=="shared") ||
+              (parts.count==3 && parts[0]=="win" && (1...2).contains(parts[2].utf8.count) && parts[2].utf8.allSatisfy({(48...57).contains($0)})),
+              parts[1].utf8.count==16,parts[1].utf8.allSatisfy({(48...57).contains($0) || (97...102).contains($0)}) else {return nil}
+        self.init(launcher,name)
     }
     public static let files:[IconRole]=[.folder,.downloads,.desktop,.documents,.music,.videos,.picturesFolder,.file,.extensionFile,.trash]
     public static let apps:[IconRole]=allCases.filter{!files.contains($0)}
-    public static func matching(_ query:String,files:Bool)->[IconRole] {
-        let choices=files ? Self.files:apps,words=query.lowercased().split(whereSeparator:{$0.isWhitespace})
+    public static func matching(_ query:String,files:Bool,installed:[IconRole]=[])->[IconRole] {
+        let choices=files ? Self.files:apps+installed,words=query.lowercased().split(whereSeparator:{$0.isWhitespace})
         guard !words.isEmpty else {return choices}
         return choices.filter {role in
             let name=role.title.lowercased()
@@ -129,12 +142,12 @@ public enum IconRole:String,CaseIterable,Sendable {
         if role == .finder,name.hasPrefix("mark:") {return finderMark(String(name.dropFirst(5)))}
         // Earlier versions stored the name of a set.
         if let pack=IconPack(rawValue:name) {return inSets.contains(role) ? pack.asset(role):nil}
-        return known.contains(name) || ArtworkKind.icon.accepts(name) ? name:nil
+        return known.contains(name) || ArtworkKind.icon.accepts(name) || IconRole(launcher:name,name:"") != nil ? name:nil
     }
     static func letterSource(_ name:String)->(LetterSet,IconRole)? {
         guard name.hasPrefix("letter:") else {return nil}
         let parts=name.split(separator:":",omittingEmptySubsequences:false)
-        guard parts.count==3,let style=LetterSet(rawValue:String(parts[1])),let role=IconRole(rawValue:String(parts[2])) else {return nil}
+        guard parts.count==3,let style=LetterSet(rawValue:String(parts[1])),let role=builtins[String(parts[2])] else {return nil}
         return (style,role)
     }
     public static func finderMark(_ text:String)->String? {
@@ -264,9 +277,12 @@ public struct IconSelection:Equatable,Sendable {
         letters=values["icon.letters"].flatMap(LetterSet.init(rawValue:))
         pack=values["iconTheme"].flatMap(IconPack.init(rawValue:))
         base=values["icon.all.style"].flatMap{IconFinish($0)} ?? IconFinish()
-        for role in IconRole.allCases {
-            overrides[role]=values["icon."+role.rawValue].flatMap{IconRole.artwork(named:$0,for:role)}
-            finishes[role]=values["icon.style."+role.rawValue].flatMap{IconFinish($0)}
+        for (key,value) in values where key.hasPrefix("icon.") {
+            if key.hasPrefix("icon.style."),let role=IconRole(rawValue:String(key.dropFirst(11))) {
+                finishes[role]=IconFinish(value)
+            } else if let role=IconRole(rawValue:String(key.dropFirst(5))) {
+                overrides[role]=IconRole.artwork(named:value,for:role)
+            }
         }
     }
     public static func desktop(_ values:[String:String]=[:])->Self {

@@ -41,6 +41,7 @@ func receiveWindows() {
     bottles=found;offers=files
     apps.removeAll{isWindowsApp($0.id)}
     apps+=found.flatMap{$0.programs}
+    if stack.contains("iconpreview") || stashed.contains("iconpreview") {refreshInstalledIcons()}
     waiting=""
     if first[0]=="review" {ticket=first[1];return}
     if ["added","nothing","failed","closed"].contains(first[0]),message.hasPrefix("Windows is being")||message.hasPrefix("Opening ") {message=""}
