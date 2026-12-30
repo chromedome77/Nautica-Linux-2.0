@@ -89,9 +89,11 @@ def check(desk,dark):
         click(938,row)
         wait_for(lambda d:d[key]==expected,domain)
         assert values(domain)[neighbor]==untouched
-    click(216,489)
+    desk("key",keys="super+f");desk("type",text="DPI");desk("key",keys="Return")
+    desk("wait",seconds=2,quiet=.22)
+    desk("scroll",x=800,y=565,clicks=10)
     shot("displays")
-    click(898,597)
+    click(898,676)
     click(680,364)
     wait_for(lambda d:d["night"] is True,"display")
     desk("move",x=727,y=415)
