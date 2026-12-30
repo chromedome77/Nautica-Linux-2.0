@@ -11,8 +11,9 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import naut
 from host.core import safety
-import broker
-from broker import LaunchBudget,Revival
+from broker import LaunchBudget
+from host.core import shell_session
+from host.core.shell_session import Revival
 
 
 class Safeguards(unittest.TestCase):
@@ -92,9 +93,9 @@ class Safeguards(unittest.TestCase):
             program=pathlib.Path(folder)/"PacificNative"
             program.write_text("#!/bin/sh\ncd "+folder+"\necho \"$PACIFIC_RESTARTED.\" >> runs\n"+script)
             program.chmod(0o700)
-            with patch.object(broker,"HERE",pathlib.Path(folder)),patch.object(broker,"no_dumps"),patch.object(broker,"report") as report, \
-                 patch.object(broker,"native_views",return_value=[]),patch.object(Revival,"SETTLED",settled):
-                status=broker.main()
+            with patch.object(shell_session,"HERE",pathlib.Path(folder)),patch.object(shell_session,"no_dumps"),patch.object(shell_session,"report") as report, \
+                 patch.object(shell_session,"native_views",return_value=[]),patch.object(Revival,"SETTLED",settled):
+                status=shell_session.run(LaunchBudget().authorize)
             return status,(pathlib.Path(folder)/"runs").read_text().split(),[c.args[0] for c in report.call_args_list]
 
     def test_the_session_goes_on_after_a_crash(self):
@@ -104,6 +105,15 @@ class Safeguards(unittest.TestCase):
         self.assertEqual(self.run_program("kill -KILL $$\n",0),(1,[".","1.","1.","1."],[b"S",b"C"]*4))
         self.assertEqual(self.run_program("exit 1\n",10),(1,["."],[b"S",b"C"]))
         self.assertEqual(self.run_program("exit 0\n",10),(0,["."],[b"S"]))
+
+    def test_guest_outlives_a_shell_crash(self):
+        with patch.object(shell_session,"Workspace") as guest:
+            guest.return_value.poll.return_value=None
+            command='if [ $(wc -l < runs) -eq 1 ]; then echo terminal; sleep .1; kill -KILL $$; fi\n'
+            status,runs,events=self.run_program(command+"echo terminal; sleep .1; exit 0\n",0)
+            self.assertEqual((status,runs,events),(0,[".","1."],[b"S",b"A",b"C",b"S"]))
+            guest.assert_called_once()
+            guest.return_value.close.assert_called_once()
 
     def test_core_policy_in_subprocess_only(self):
         script="""import sys,ctypes,resource

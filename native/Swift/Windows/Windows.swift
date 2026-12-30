@@ -17,6 +17,10 @@ func lights(_ id:String,_ b:Box) {
         let enabled=i==0 || (id != "about" && (id != "math" || i==1 || calculatorGraph))
         let r=DesktopLayout.light(b,appID(id),i)
         button(DesktopLayout.lightTarget(r)){
+            if monitorProcess {
+                if i==0 {leave()} else {panel_state(i==1 ? 1:0)}
+                return
+            }
             let all=terminal_modifiers()&2 != 0     // with ⌥ for all windows of the app
             if i==0 {if all {closeAll()} else {closePage(id)}}
             else if i==1 && enabled {if all {minimizeAll()} else {closePage(id,true)}}

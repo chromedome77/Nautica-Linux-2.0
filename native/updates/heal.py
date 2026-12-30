@@ -36,7 +36,7 @@ DAY = 86400
 A_DAY = 2                       # tries
 OFTEN = 3                       # times that a fault has to come before it counts
 FILES, LINES = 6, 250
-GUARDED = frozenset("""access.py safety.ncore isolation.ncore broker.py naut.py restrict.ncore session.ndesk lock_service.ndesk power_service.nsys firewall_service.nnet ufw_model.py pacific-firewall
+GUARDED = frozenset("""access.py safety.ncore isolation.ncore scheduling.ncore shell_session.ncore monitor_window.ndesk governor.nsys broker.py naut.py restrict.ncore session.ndesk lock_service.ndesk power_service.nsys firewall_service.nnet ufw_model.py pacific-firewall
     dns_shield.py user_accounts.py app_management.py
     pax_box.npax pax_format.npax pax_service.npax settings_channel.ncore app_service.napp windows_service.napp toolchain.napp terminal_service.napp
     PKGBUILD build.sh Info.plist""".split())

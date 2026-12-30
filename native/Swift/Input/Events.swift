@@ -206,6 +206,11 @@ private func serviceAnswered(_ type:Int32) {
 }
 @_cdecl("input")
 func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
+    if monitorProcess {
+        if type==9 || (type==5 && (a==113 || a==119)) {leave();return}
+        if type==5 && ![97,99,102,118,120].contains(a) {return}
+        if type==6 {return}
+    }
     if type==8 || (type==27 && a != 0) {leaveControls()}
     defer {if type==2 || type==4 || type==5 || type==7 {nativePrefs.changed()}}
     settleLayer()

@@ -7,13 +7,13 @@ import socket
 import sys
 import tempfile
 import time
-import types
 import unittest
 from unittest.mock import patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 import naut
 from host.extensions import pax_service as service
+from host.system import governor
 from host.extensions import pax_format as pax
 from pax_samples import make
 
@@ -287,12 +287,10 @@ class Wishes(Base):
         state.parent.mkdir(parents=True)
         for text, told, seen in (("active", 41, [41.0]), ("suspended", 41, []), ("active", -1, [])):
             state.write_text(text+"\n")
-            asked = []
-            fake = types.SimpleNamespace(lib=True, number=lambda *which: asked.append(which) or told)
-            with patch.object(service, "card", return_value=fake):
+            with patch.object(governor.gpu,"sample",return_value=(["gpu",0,0,0,told],{})) as asked:
                 self.assertEqual([t["celsius"] for t in service.graphics(cards)], seen)
-            self.assertEqual(bool(asked), text == "active")
-        with patch.object(service, "card", return_value=types.SimpleNamespace(lib=None)):
+            self.assertEqual(asked.called, text == "active")
+        with patch.object(governor.gpu,"sample",return_value=(None,{})):
             state.write_text("active\n")
             self.assertEqual(service.graphics(cards), [])
 

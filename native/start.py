@@ -141,6 +141,11 @@ def main():
             ("network",network_service.controller()),
         ):
             services.enter_context(channel(command,name,controller))
+        if options.command=="window" and os.getenv("NAUTICA_SEPARATE_ACTIVITY")=="1":
+            from host.desktop.monitor_window import Monitor
+            services.enter_context(channel(command,"monitor",Monitor(options.software)))
+            i=command.index("--")
+            command[i:i]=["--setenv","PACIFIC_SEPARATE_ACTIVITY","1"]
         status=supervise(command,Path.home()/".local/share/pacific-native")
         audit("session_stopped" if status==0 else "session_failed")
         return status

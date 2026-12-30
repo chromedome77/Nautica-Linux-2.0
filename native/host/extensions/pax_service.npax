@@ -3,7 +3,6 @@ extension ends it. One thread does everything: it starts and watches the extensi
 agreed to, and tells the desktop what to draw. The desktop reads the file “status” and writes requests, one per line."""
 from collections import deque
 from contextlib import contextmanager
-from functools import cache
 import hashlib
 import json
 import os
@@ -79,21 +78,17 @@ def temperatures(root=Path("/sys/class/hwmon")):
     return found[:128]
 
 
-@cache
-def card():
-    from host.system.process_devices import Card            # NVIDIA's library is only loaded when somebody asks
-    return Card()
-
-
 def graphics(cards=Path("/sys/bus/pci/drivers/nvidia")):
     """NVIDIA's cards tell their temperature only through NVIDIA's own library. One that sleeps isn't woken up for this."""
     try:
         states = [file.read_text().strip() for file in cards.glob("*:*/power/runtime_status")]
     except OSError:
         states = []
-    if not states or "suspended" in states or not card().lib:
+    if not states or "suspended" in states:
         return []
-    value = card().number("nvmlDeviceGetTemperature", 0)
+    from host.system import governor
+    sample,_=governor.gpu.sample()
+    value=sample[4] if sample else -1
     return [{"name": "nvidia", "kind": "graphics", "celsius": float(value)}] if 0 < value < 150 else []
 
 

@@ -420,6 +420,8 @@ class Controller:
             threading.Thread(target=self.make_thumbs, daemon=True).start()
 
     def make_thumbs(self):
+        from host.core import scheduling
+        scheduling.background()
         decoder = Decoder()
         try:
             while True:

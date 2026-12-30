@@ -41,7 +41,12 @@ func useWindow(_ id:String) {
     focusedSticky(id)
     restorePosition(id)
 }
+let monitorProcess=CommandLine.arguments.dropFirst().first=="--activity-window"
 func openPage(_ id:String) {
+    if monitorProcess {return}
+    if id=="activity",getenv("PACIFIC_SEPARATE_ACTIVITY") != nil,sendSetting("monitor","open;") {
+        dismissOverlay();clearInput();return
+    }
     // Finder means its last window, unless this very one is open.
     if id=="files",finderID != id,!stack.contains(id),!stashed.contains(id) {openPage(finderID);return}
     if id=="stickies" {openStickies();return}

@@ -53,6 +53,13 @@ static struct wl_seat *seat;
 void move_panel(void) {
     if (panel_top && panel_press) xdg_toplevel_move(panel_top,seat,panel_press);
 }
+static int panel_maximized;
+void panel_state(int minimize) {
+    if (!panel_top) return;
+    if (minimize) xdg_toplevel_set_minimized(panel_top);
+    else if (panel_maximized) xdg_toplevel_unset_maximized(panel_top);
+    else xdg_toplevel_set_maximized(panel_top);
+}
 static struct wl_cursor *arrow;
 static struct wl_egl_window *window;
 static struct xkb_context *context;
@@ -70,7 +77,8 @@ static int pos_x, pos_y, last_minute=-1;
 static int profile;
 static int controls=-1, action_fd=-1, keyboard_here;
 int controls_active(void) {return keyboard_here;}
-static double event_time;
+static double event_time, motion_time;
+static int primary;
 static double milliseconds(void) {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC,&now);
@@ -146,6 +154,13 @@ static void configure(void *d, struct xdg_surface *s, uint32_t serial) {
     input(0,width,height);
 }
 static void resize(void *d, struct xdg_toplevel *top, int32_t w, int32_t h, struct wl_array *states) {
+    if (top==panel_top) {
+        uint32_t *state;
+        panel_maximized=0;
+        wl_array_for_each(state, states) {
+            if (*state==XDG_TOPLEVEL_STATE_MAXIMIZED) panel_maximized=1;
+        }
+    }
     if (w>0 && h>0) { width=w; height=h; }
 }
 static void close_view(void *d, struct xdg_toplevel *top) { input(9,0,0); }
@@ -153,6 +168,7 @@ static const struct xdg_surface_listener configure_events={configure};
 static const struct xdg_toplevel_listener top_events={.configure=resize,.close=close_view};
 
 static void motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) {
+    if (profile && primary && !motion_time) motion_time=milliseconds();
     pos_x=wl_fixed_to_int(x); pos_y=wl_fixed_to_int(y);
     input(1,pos_x,pos_y);
 }
@@ -185,7 +201,7 @@ static void entered(void *d, struct wl_pointer *p, uint32_t serial, struct wl_su
     motion(d,p,0,x,y);
 }
 static void out(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) { input(1,-1,-1); }
-static int swapped, reverse_axis, primary;
+static int swapped, reverse_axis;
 static uint32_t press_time;
 uint32_t pointer_press_time(void) { return press_time; }
 static void button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t code, uint32_t state) {
@@ -374,7 +390,12 @@ int connect_desktop(void) {
     xdg_surface_add_listener(xdg,&configure_events,NULL);
     struct xdg_toplevel *top=xdg_surface_get_toplevel(xdg);
     xdg_toplevel_add_listener(top,&top_events,NULL);
-    if (panel_parent) {
+    if (getenv("PACIFIC_ACTIVITY_WINDOW")) {
+        panel_top=top; width=968; height=552;
+        xdg_toplevel_set_app_id(top,"local.pacific.Native.ActivityMonitor");
+        xdg_toplevel_set_title(top,"Activity Monitor");
+        xdg_toplevel_set_min_size(top,816,400);
+    } else if (panel_parent) {
         panel_top=top; width=760; height=508;
         xdg_toplevel_set_app_id(top,"local.pacific.Native.FilePanel");
         xdg_toplevel_set_title(top,"Finder");
@@ -437,6 +458,11 @@ void present(void) {
         static int first=1;
         if (first) fprintf(stderr,"first frame %.3f\n",milliseconds());
         else if (event_time) fprintf(stderr,"input to submit %.3f\n",milliseconds()-event_time);
+        if (motion_time) {
+            double submitted=milliseconds();
+            fprintf(stderr,"drag submit %.3f %.3f\n",submitted,submitted-motion_time);
+            motion_time=0;
+        }
         first=0; event_time=0;
     }
 }

@@ -298,6 +298,10 @@ def api(payload=None, progress=None):
         if payload is None:
             conn.request("GET", "/api/tags")
         else:
+            if "keep_alive" in payload:
+                from host.system import governor
+                duration=governor.gpu.keep_alive(payload["keep_alive"])
+                payload={**payload,"keep_alive":duration}
             conn.request("POST", "/api/chat", json.dumps(payload).encode(),
                          {"Content-Type": "application/json"})
         response = conn.getresponse()
