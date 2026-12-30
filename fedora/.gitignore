@@ -1,0 +1,9 @@
+# Private inputs and generated packages
+/Build/*.rpm
+/Build/*.tar.gz
+/Dist/Support packages/
+/Dist/nautica-welcome
+/Dist/*.tar.zst
+/Nautica-Fedora-45-Setup.tar.gz*
+/Nautica-Fedora-45-Setup/
+/out/

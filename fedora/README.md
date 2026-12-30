@@ -1,0 +1,51 @@
+# Nautica Desktop for Fedora 45
+
+This directory contains the Fedora 45 x86_64 installer source for Native 0.5.0-171.2. It adds a windowed installation and a separate Wayland login. Use a regular Fedora account. The system installer asks for sudo locally and leaves the current session open.
+
+**Start with a local kit.** The repository keeps compiled packages and machine-specific files private. The files under `Dist` are the installer scripts and the checksum manifest for the tested kit. Choose one of the two paths below.
+
+## Assemble from a matching private kit
+
+From the repository root, run the following commands with a private `Dist` directory or an extracted kit and an unused output directory.
+
+```bash
+cd fedora
+./Build/assemble.sh /path/to/private/Dist "$HOME/Nautica-Fedora-45"
+cd "$HOME/Nautica-Fedora-45"
+./nautica_setup.sh --repl
+```
+
+The assembler takes the desktop archive, welcome program and support packages from the private kit. It uses this branch's scripts, verifies [every checksum](Dist/SHA256SUMS) and runs the offline check before publishing the output directory. Missing or changed inputs stop assembly.
+
+In the REPL try `check`, `access-status`, `help` and `quit`. Use `menu` for the keyboard interface. When ready, run `./nautica_setup.sh --now` in the assembled directory to install or repair the login session. Run `./nautica_setup.sh install` for the windowed desktop alone. See [installation, recovery and reboot options](Boot-setup.md).
+
+## Rebuild from source
+
+[Build/rebuild.sh](Build/rebuild.sh) uses Git revision [3e35f12](https://github.com/chromedome77/Nautica-Linux-2.0/commit/3e35f12ca1f043def7c381313fb7b5bbd3f42438) from this checkout. The original Arch sources stay separate from the Fedora patches. A full build requires a Fedora 45 development machine with the Swift 6.3.2 toolchain and PacificWidgets SDK at the paths in [Build/env](Build/env) and the build script. The [pinned Fedora package list](Build/fedora-packages.txt) supports a local cache via `NAUTICA_RPMS` or download using DNF5. Use `./install-rpm-build.sh` in a foreground terminal if the system RPM builder is needed.
+
+Provide the original Pacific Login 0.1.0-1 sources, the pinned labwc source archive and the Inter font archive with its license. The build verifies the labwc and font digests. The window server source RPM in `Build/` can also supply labwc when `NAUTICA_LABWC_SOURCE` is unset.
+
+```bash
+# Run from fedora/
+export PACIFIC_LOGIN_SRC=/path/to/PACIFIC_LOGIN
+export NAUTICA_LABWC_SOURCE=/path/to/labwc-0.20.3.tar.gz
+export NAUTICA_INTER_FONT=/path/to/inter-font.tar.zst
+./Build/rebuild.sh "$HOME/Nautica-rebuild"
+cd "$HOME/Nautica-rebuild/Dist"
+./nautica_setup.sh check
+```
+
+A fresh build produces its own manifest. Keep the output outside Git. Review the repository's asset credits before distribution.
+
+## What the installer applies
+
+- [App access](Build/app-access.patch) uses the Fedora account home for Terminal, Codex, Claude and verified Linux launchers. Account access includes the user's files and network. Saved restrictions, safe mode and the account opt-out take precedence. Windows programs keep their existing policy.
+- [Runtime repair](Dist/app-access.py) verifies known versions before replacing files and preserves local edits. Protected Nautica brokers reject writable executable memory. Browser engines retain their own runtime protections.
+- [Window tracking](Build/window-tracking.patch) adapts the desktop and its private PyWayland 0.4.17 copy so the Dock, overview and app switcher can see open windows.
+- [Pacific Login](Build/pacific-login.patch) lists Nautica Desktop first and remembers successful session choices. Setup updates the matching active Pacific Login package only.
+
+## Verification
+
+Read the [test results](Tests/access-result.txt). Run `./nautica_setup.sh verify-system` and `./nautica_setup.sh verify` from a complete kit to check the installed copies. Run `python3 -IB Tests/test-session.py --private` from `fedora/` to check the installed login and actual window tracking on a temporary display.
+
+The pipeline and access suites expect a complete local `Dist` directory. Run `python3 -IB Tests/test-pipeline.py` for the menu, REPL and install guards. On a matching installed system, run `python3 -IB Tests/test-app-access.py` for policy and repair tests. `./Tests/test-access-vm.sh` exercises the desktop in a disposable Fedora guest with Firefox, loopback networking and a synthetic unprivileged account.

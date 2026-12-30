@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Nautica Linux 2.0
+Comment=Start the Nautica desktop on its own Wayland seat
+TryExec=/opt/nautica-linux-2.0/start-session
+Exec=/opt/nautica-linux-2.0/start-session
+Categories=System;

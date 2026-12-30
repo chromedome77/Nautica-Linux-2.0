@@ -1,0 +1,21 @@
+[Unit]
+Description=Nautica Linux 2.0 installation and guided setup
+ConditionKernelCommandLine=nautica.setup=1
+ConditionKernelCommandLine=!nautica.sos=1
+ConditionPathExists=/var/lib/nautica-firstboot/pending
+RequiresMountsFor=/boot /opt /usr/local /var/lib/nautica-firstboot /home
+After=local-fs.target systemd-user-sessions.service plymouth-quit.service
+Before=display-manager.service getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /usr/local/libexec/nautica-firstboot.py boot
+StandardInput=tty
+StandardOutput=tty
+StandardError=journal+console
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVTDisallocate=yes
+TimeoutStartSec=10min
+UMask=0077
+LimitCORE=0

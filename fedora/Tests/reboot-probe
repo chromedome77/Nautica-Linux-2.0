@@ -1,0 +1,62 @@
+#!/usr/bin/bash
+[[ $EUID == 0 && -f /nautica-test-disk && -f /scenario ]] || exit 1
+set -eu
+export PATH=/usr/bin LANG=C.UTF-8
+exec >/dev/console 2>&1
+trap 'echo "VM check failed at $LINENO"; sync; python3 -IB /poweroff.py' ERR
+mode=$(cat /scenario)
+echo "Checking scenario $mode"
+state=/var/lib/nautica-firstboot
+session=/usr/share/wayland-sessions/nautica.desktop
+if [[ $mode == console ]]; then
+    [[ ! -e /etc/systemd/system/display-manager.service ]]
+else
+    [[ -f /etc/systemd/system/display-manager.service ]]
+fi
+grub2-editenv /boot/grub2/grubenv list | grep '^saved_entry=fedora-test$'
+if grub2-editenv /boot/grub2/grubenv list | grep -q '^next_entry=.'; then
+    echo 'Stale next boot'; exit 1
+fi
+grep -q '^title Fedora fixture' /boot/loader/entries/fedora-test.conf
+case $mode in
+    sos)
+        grep -q 'nautica.sos=1' /proc/cmdline
+        grep -q 'systemd.unit=multi-user.target' /proc/cmdline
+        [[ -f $state/pending && ! -e $session ]]
+        [[ $(systemctl show -p LoadState --value nautica-firstboot.service) == masked ]]
+        ;;
+    skip)
+        [[ ! -f $state/pending && ! -e $session && ! -e /boot/loader/entries/0-nautica-linux-2.conf ]]
+        grep -q '"cancelled"' "$state/plan.json"
+        ;;
+    broken)
+        [[ ! -f $state/pending && ! -e $session ]]
+        grep -q '"failed"' "$state/plan.json"
+        ;;
+    *)
+        [[ ! -f $state/pending && -e $session && ! -f $state/image.tar ]]
+        grep -q '"installed"' "$state/plan.json"
+        grep -q '^title Nautica Linux 2.0 (' /boot/loader/entries/0-nautica-linux-2.conf
+        grep -q '^title Nautica SOS' /boot/loader/entries/0-nautica-linux-2-sos.conf
+        desktop-file-validate "$session"
+        python3 -IB /Dist/boot.py refresh
+        root=/opt/nautica-linux-2.0
+        setpriv --reuid 1000 --regid 1000 --clear-groups env HOME=/home/tester USER=tester LOGNAME=tester XDG_RUNTIME_DIR=/run/user/1000 "$root/usr/bin/pacific-native-check" --root "$root"
+        [[ -x $root/start-session ]]
+        if [[ $mode == auto || $mode == now ]]; then
+            setpriv --reuid 1000 --regid 1000 --clear-groups env HOME=/home/tester USER=tester LOGNAME=tester XDG_RUNTIME_DIR=/run/user/1000 python3 -IB /test-session.py
+        fi
+        if [[ $mode == auto ]]; then
+            id -nG admin | grep -w wheel
+            awk -F: '$1=="admin" && $2~/^\$/ && $8=="" {ok=1} END{exit !ok}' /etc/shadow
+        else
+            ! id admin &>/dev/null || exit 1
+        fi
+        if [[ $mode == defer ]]; then
+            python3 -IB /Dist/boot.py status | grep -q 'Resume onboarding'
+        fi
+        ;;
+esac
+echo "QEMU REBOOT PASSED $mode"
+sync
+python3 -IB /poweroff.py

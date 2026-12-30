@@ -1,0 +1,39 @@
+#!/bin/bash
+[[ $$ == 1 && $EUID == 0 && -f /fedora-key && -f /Dist/Install.sh ]] || exit 1
+export PATH=/usr/bin LANG=C.UTF-8
+mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+echo 'NAUTICA FEDORA 45 VM'
+uname -a
+finish() {
+    echo "VM result $?"
+    sleep 1
+    /usr/bin/python3 -IB -c "import ctypes; ctypes.CDLL(None).reboot(0x4321fedc)"
+}
+trap finish EXIT
+set -e
+mkdir -p /dev/{pts,shm} /run/user/1000
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /dev/shm
+mount -t tmpfs -o size=1200M tmpfs /tmp
+mount -t tmpfs -o size=1200M tmpfs /home
+mkdir -p /home/tester
+chmod 1777 /tmp /dev/shm
+chown 1000:1000 /home/tester /run/user/1000
+chmod 700 /run/user/1000 /home/tester
+ldconfig 2>/tmp/ld.log
+rpm --initdb -vv >/tmp/rpm.log 2>&1 || { tail -12 /tmp/rpm.log; exit 1; }
+rpmkeys --import /fedora-key
+rpm -E '%fedora'
+echo 'Guest test begins'
+cd /Dist
+setpriv --reuid 1000 --regid 1000 --clear-groups /usr/bin/env HOME=/home/tester USER=tester LOGNAME=tester XDG_RUNTIME_DIR=/run/user/1000 /bin/bash -ec '
+   id
+   ./Install.sh install
+   ./Install.sh verify
+   ./Install.sh test /tmp/frame.png
+   /usr/bin/python3 -IB -c "from PIL import Image; im=Image.open(\"/tmp/frame.png\"); print(\"Verified PNG\", im.size); im.verify()"
+'
+echo 'VM TEST PASSED'

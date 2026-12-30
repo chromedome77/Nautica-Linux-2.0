@@ -1,0 +1,14 @@
+#!/usr/bin/bash
+set -eu
+root="$HOME/.local/opt/nautica-linux-2.0"
+case "${1:-window}" in
+  check) exec "$root/usr/bin/pacific-native-check" --root "$root";;
+  pilot) exec "$root/usr/bin/pacific-native-pilot";;
+  login) echo 'Use nautica window on this separate Fedora installation.' >&2; exit 2;;
+esac
+umask 077
+export HOME="$HOME/.local/share/nautica-linux-2.0/home"
+mkdir -p "$HOME"
+export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
+unset PACIFIC_NATIVE_SEAT PACIFIC_TEST PACIFIC_PANES PACIFIC_SAFE_MODE
+exec /usr/bin/python3 -IB "$root/usr/lib/pacific-native/start.py" "$@"

@@ -1,0 +1,90 @@
+diff -urN a/host/desktop/toplevel_list.ndesk b/host/desktop/toplevel_list.ndesk
+--- a/host/desktop/toplevel_list.ndesk
++++ b/host/desktop/toplevel_list.ndesk
+@@ -274,11 +274,11 @@
+         self._destroy()
+ 
+ 
+-class ExtForeignToplevelHandleV1Global(Global[ExtForeignToplevelHandleV1]):
++class ExtForeignToplevelHandleV1Global(Global):
+     interface = ExtForeignToplevelHandleV1
+ 
+ 
+-class ExtForeignToplevelListV1Global(Global[ExtForeignToplevelListV1]):
++class ExtForeignToplevelListV1Global(Global):
+     interface = ExtForeignToplevelListV1
+ 
+ 
+diff -urN a/host/desktop/toplevel_manager.ndesk b/host/desktop/toplevel_manager.ndesk
+--- a/host/desktop/toplevel_manager.ndesk
++++ b/host/desktop/toplevel_manager.ndesk
+@@ -30,11 +30,11 @@
+ from pywayland.protocol_core import Argument, ArgumentType, Global, Interface, Proxy, Resource
+ 
+ from pywayland.protocol.wayland import WlOutput
+-from pywayland.protocol.wayland import WlOutputProxy
++from pywayland.protocol.wayland.wl_output import WlOutputProxy
+ from pywayland.protocol.wayland import WlSeat
+-from pywayland.protocol.wayland import WlSeatProxy
++from pywayland.protocol.wayland.wl_seat import WlSeatProxy
+ from pywayland.protocol.wayland import WlSurface
+-from pywayland.protocol.wayland import WlSurfaceProxy
++from pywayland.protocol.wayland.wl_surface import WlSurfaceProxy
+ 
+ 
+ class ZwlrForeignToplevelHandleV1(Interface):
+@@ -399,11 +399,11 @@
+         self._marshal(0)
+ 
+ 
+-class ZwlrForeignToplevelHandleV1Global(Global[ZwlrForeignToplevelHandleV1]):
++class ZwlrForeignToplevelHandleV1Global(Global):
+     interface = ZwlrForeignToplevelHandleV1
+ 
+ 
+-class ZwlrForeignToplevelManagerV1Global(Global[ZwlrForeignToplevelManagerV1]):
++class ZwlrForeignToplevelManagerV1Global(Global):
+     interface = ZwlrForeignToplevelManagerV1
+ 
+ 
+diff -urN a/pywayland/dispatcher.py b/pywayland/dispatcher.py
+--- a/pywayland/dispatcher.py
++++ b/pywayland/dispatcher.py
+@@ -40,7 +40,9 @@
+         return 0
+ 
+     # rebuild the args into python objects
+-    args = self.dispatcher.messages[opcode].c_to_arguments(c_args)
++    args = self.dispatcher.messages[opcode].c_to_arguments(
++        c_args, getattr(self, "_display", None)
++    )
+ 
+     try:
+         ret = func(self, *args)
+diff -urN a/pywayland/protocol_core/message.py b/pywayland/protocol_core/message.py
+--- a/pywayland/protocol_core/message.py
++++ b/pywayland/protocol_core/message.py
+@@ -94,7 +94,7 @@
+ 
+         return name, cdata_signature, types
+ 
+-    def c_to_arguments(self, args_ptr):
++    def c_to_arguments(self, args_ptr, display=None):
+         """Create a list of arguments
+ 
+         Generate the arguments of the method from a CFFI cdata array of
+@@ -146,8 +146,12 @@
+                         )
+                     args.append(obj)
+             elif argument.argument_type == ArgumentType.NewId:
+-                # TODO
+-                raise NotImplementedError
++                # Backport of pywayland 0.4.18+: the server announces a new object.
++                # Use the display of the proxy that received the event.
++                if display is None or argument.interface is None:
++                    raise NotImplementedError
++                proxy_ptr = ffi.cast("struct wl_proxy *", arg_ptr.o)
++                args.append(argument.interface.proxy_class(proxy_ptr, display))
+             elif argument.argument_type == ArgumentType.Array:
+                 array_ptr = arg_ptr.a
+                 args.append(ffi.buffer(array_ptr.data, array_ptr.size)[:])

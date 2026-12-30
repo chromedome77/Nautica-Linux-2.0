@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eo pipefail
+for file in "$@"; do
+  rpmkeys -K "$file" | grep -q 'digests signatures OK' || { echo "Signature check failed $file"; exit 1; }
+  rpm2cpio "$file" | (cd dev && cpio --quiet -idmu)
+done
+D=$PWD/dev/usr
+sed -i "s|^prefix=/usr$|prefix=$D|;s|^libdir=/usr|libdir=$D|;s|^includedir=/usr|includedir=$D|;s|^datarootdir=/usr|datarootdir=$D|" "$D"/{lib64,share}/pkgconfig/*.pc
+for link in "$D"/lib64/lib*.so; do
+  if [[ -L "$link" && ! -e "$link" && -f /usr/lib64/$(readlink "$link") ]]; then ln -snf "/usr/lib64/$(readlink "$link")" "$link"; fi
+done

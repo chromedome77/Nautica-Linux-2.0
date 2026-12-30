@@ -1,0 +1,150 @@
+--- a/native/build.sh
++++ b/native/build.sh
+@@ -17,11 +17,11 @@
+ mapfile -t kit < <(find Kit -name '*.swift' | sort)
+ mapfile -t sources < <(find Swift -name '*.swift' | sort)
+ frames() {
+-    "$compiler" -static-stdlib -I "${1:-$out/Kit}" FrameThemes.swift "$work/Kit.o" -o "$work/frames" &&
++    "$compiler" -no-toolchain-stdlib-rpath -use-ld=bfd -L "$D/lib64" -I "${1:-$out/Kit}" FrameThemes.swift "$work/Kit.o" -o "$work/frames" &&
+     "$work/frames" | python3 -IB generators/window_lights.py "$out/themes"
+ }
+ if [[ ${2:-} == --frames ]]; then
+-    "$compiler" -Onone -whole-module-optimization -parse-as-library -static-stdlib \
++    "$compiler" -Onone -whole-module-optimization  -parse-as-library -no-toolchain-stdlib-rpath -use-ld=bfd -L "$D/lib64" \
+         -emit-module -module-name PacificNativeKit -emit-module-path "$work/PacificNativeKit.swiftmodule" \
+         -emit-object Kit/Geometry/Layout.swift Kit/Style/{Style,DiminutiveTitleBar,TitleBarTheme}.swift Kit/Controls/Menu.swift Kit/Apps/Camera.swift -o "$work/Kit.o"
+     frames "$work"
+@@ -45,7 +45,7 @@
+ done
+ deps="wayland-client wayland-cursor wayland-egl egl glesv2 freetype2 libpng libturbojpeg lcms2 xkbcommon libseccomp vterm harfbuzz glib-2.0"
+ c++ -std=c++17 -O3 -Wall -Wextra -fno-exceptions -fPIC -fstack-protector-strong -c Swift/Bridge/FileNames.cpp -o "$work/names.o"
+-"$compiler" -O -whole-module-optimization -static-stdlib -import-objc-header Swift/Bridge/FileNames.h \
++"$compiler" -O -whole-module-optimization -num-threads 8 -no-toolchain-stdlib-rpath -use-ld=bfd -L "$D/lib64" -import-objc-header Swift/Bridge/FileNames.h \
+     Swift/Files/FileNameIndex.swift tests/FileNames.swift "$work/names.o" -o "$work/names-test"
+ "$work/names-test"
+ cc -Wall -Wextra -Wno-unused-parameter -fstack-protector-strong -fPIC -O3 -I"$work" $(pkg-config --cflags $deps) -c Swift/Bridge/Bridge.c -o "$work/bridge.o"
+@@ -62,20 +62,20 @@
+ python3 -IB tests/pcm.py "$out/libpacific-pcm.so"
+ cc -Wall -fPIC -O2 -shared GnomeDisplay.c $(pkg-config --cflags --libs libpipewire-0.3) -o "$out/GnomeDisplay.so"
+ cc -fPIC -O2 -c "$work/xdg-shell.c" -o "$work/xdg.o"
+-"$compiler" -O -whole-module-optimization -parse-as-library -static-stdlib \
++"$compiler" -O -whole-module-optimization  -parse-as-library -no-toolchain-stdlib-rpath -use-ld=bfd -L "$D/lib64" \
+     -emit-module -module-name PacificNativeKit -emit-module-path "$out/Kit/PacificNativeKit.swiftmodule" \
+     -emit-object "${kit[@]}" -o "$work/Kit.o"
+ ar rcs "$out/Kit/libPacificNativeKit.a" "$work/Kit.o"
+ geometry() {
+-    "$compiler" -O -static-stdlib -I "$out/Kit" tests/Geometry.swift "$out/Kit/libPacificNativeKit.a" -o "$work/geometry" &&
++    "$compiler" -O -no-toolchain-stdlib-rpath -use-ld=bfd -L "$D/lib64" -I "$out/Kit" tests/Geometry.swift "$out/Kit/libPacificNativeKit.a" -o "$work/geometry" &&
+     "$work/geometry" tests/hybrid.tsv
+ }
+ behavior() {
+-    "$compiler" -O -static-stdlib -I "$out/Kit" tests/Behavior.swift "$out/Kit/libPacificNativeKit.a" -o "$work/behavior" &&
++    "$compiler" -O -no-toolchain-stdlib-rpath -use-ld=bfd -L "$D/lib64" -I "$out/Kit" tests/Behavior.swift "$out/Kit/libPacificNativeKit.a" -o "$work/behavior" &&
+     mkdir "$work/storage" && "$work/behavior" "$work/storage"
+ }
+ desktop() {
+-    "$compiler" -O -whole-module-optimization -static-stdlib -I "$out/Kit" "$work/Kit.o" -import-objc-header Swift/Bridge/Bridge.h \
++    "$compiler" -O -whole-module-optimization -num-threads 8 -no-toolchain-stdlib-rpath -use-ld=bfd -L "$D/lib64" -I "$out/Kit" "$work/Kit.o" -import-objc-header Swift/Bridge/Bridge.h \
+         "${sources[@]}" "$work/terminal.o" "$work/bridge.o" "$work/names.o" "$work/xdg.o" "${objects[@]}" $(pkg-config --libs $deps) \
+         -Xlinker -z -Xlinker relro -Xlinker -z -Xlinker now -o "$out/PacificNative"
+ }
+@@ -96,21 +96,21 @@
+         photo_gpu.cu -o "$out/libpacific-photo.so"
+ }
+ search() {
+-    "$compiler" -static-stdlib Swift/Settings/{SettingsNavigation,SettingsModules,SettingsSearch}.swift tests/Search.swift -o "$work/search" &&
++    "$compiler" -no-toolchain-stdlib-rpath -use-ld=bfd -L "$D/lib64" Swift/Settings/{SettingsNavigation,SettingsModules,SettingsSearch}.swift tests/Search.swift -o "$work/search" &&
+         python3 -IB -c 'import plistlib; print("\n-\n".join("\n".join("\t".join(p.values()) for p in g) for g in plistlib.load(open("panes.plist","rb"))))' | "$work/search"
+ }
+ together search
+ together cc -O2 -Wall -Wextra -Wno-unused-parameter -Werror -o "$out/pacific-native-accessibility" Accessibility.c $(pkg-config --cflags --libs atk-bridge-2.0 atk json-glib-1.0)
+ together desktop
+-together "$compiler" -O -static-stdlib -I "$out/Kit" PreferencesCLI.swift "$out/Kit/libPacificNativeKit.a" -o "$out/pacific-preferences"
++together "$compiler" -O -no-toolchain-stdlib-rpath -use-ld=bfd -L "$D/lib64" -I "$out/Kit" PreferencesCLI.swift "$out/Kit/libPacificNativeKit.a" -o "$out/pacific-preferences"
+ together geometry
+ together behavior
+-together "$compiler" -O -static-stdlib -I "$out/Kit" Verify.swift "$out/Kit/libPacificNativeKit.a" -o "$out/pacific-native-check"
+-together "$compiler" -O -static-stdlib Pilot.swift -o "$out/pacific-native-pilot"
++together "$compiler" -O -no-toolchain-stdlib-rpath -use-ld=bfd -L "$D/lib64" -I "$out/Kit" Verify.swift "$out/Kit/libPacificNativeKit.a" -o "$out/pacific-native-check"
++together "$compiler" -O -no-toolchain-stdlib-rpath -use-ld=bfd -L "$D/lib64" Pilot.swift -o "$out/pacific-native-pilot"
+ together pictures
+ together frames
+ together photo
+-together python3 -I generators/sounds.py "$out/sounds"
++together python3 -P -s generators/sounds.py "$out/sounds"
+ finish
+ cp artwork/letters/*.png "$out/icons/"
+ cp artwork/letters/*.svg "$out/sources/"
+--- a/native/Swift/Settings/Network/Firewall.swift
++++ b/native/Swift/Settings/Network/Firewall.swift
+@@ -323,7 +323,8 @@
+     if custom {
+         gpu.rect(form.child(14,98,472,1),stroke)
+         gpu.text("Protocol",form.x+14,form.y+123,13,ink)
+-        for (i,name) in (zoned ? ["TCP","UDP"]:["TCP","UDP","TCP and UDP"]).enumerated() {
++        let protocols: [String] = zoned ? ["TCP","UDP"] : ["TCP","UDP","TCP and UDP"]
++        for (i,name) in protocols.enumerated() {
+             let r=form.child(137+i*118,109,113,27)
+             smallButton(r,name,primary:i==draft.kind){draft.kind=i}
+         }
+--- a/native/windowserver/build.sh
++++ b/native/windowserver/build.sh
+@@ -15,8 +15,7 @@
+ patch -p1 --quiet < "$here/app-clipboard.patch"
+ cp "$here/app-clipboard.c" src/
+ cp "$here/file-drag.c" src/
+-export PATH=/usr/bin; unset LD_LIBRARY_PATH
+-arch-meson . build -Dxwayland=enabled -Dman-pages=disabled -Dwerror=false >/dev/null
++meson setup build . --buildtype=release -Dxwayland=enabled -Dman-pages=disabled -Dwerror=false
+ ninja -C build labwc
+ strip build/labwc
+ install -m755 build/labwc "$here/labwc"
+--- a/native/windowserver/file-drag.c
++++ b/native/windowserver/file-drag.c
+@@ -46,6 +46,7 @@
+ 	struct wl_surface *surface;
+ 	struct wl_data_device_manager *manager;
+ 	struct wl_seat *seat;
++	struct wl_pointer *mouse;
+ 	struct wl_data_device *device;
+ 	struct wl_data_offer *local;
+ 	struct transfer *active;
+@@ -407,11 +408,24 @@
+ 	.enter = p_enter, .leave = p_leave, .motion = p_move, .button = button, .axis = p_axis
+ };
+ static void
++drag_capabilities(void *d, struct wl_seat *seat, uint32_t caps)
++{
++    if ((caps & WL_SEAT_CAPABILITY_POINTER) && !hand.mouse) {
++        hand.mouse = wl_seat_get_pointer(seat);
++        wl_pointer_add_listener(hand.mouse, &pointer, NULL);
++    } else if (!(caps & WL_SEAT_CAPABILITY_POINTER) && hand.mouse) {
++        wl_pointer_destroy(hand.mouse);
++        hand.mouse = NULL;
++        hand.button = 0;
++    }
++}
++static const struct wl_seat_listener drag_seat = { .capabilities = drag_capabilities };
++static void
+ found(void *d, struct wl_registry *registry, uint32_t id, const char *name, uint32_t v)
+ {
+ 	if (!strcmp(name, "wl_seat") && !hand.seat) {
+ 		hand.seat = wl_registry_bind(registry, id, &wl_seat_interface, 1);
+-		wl_pointer_add_listener(wl_seat_get_pointer(hand.seat), &pointer, NULL);
++		wl_seat_add_listener(hand.seat, &drag_seat, NULL);
+ 	}
+ 	if (!strcmp(name, "wl_data_device_manager") && v >= 3 && !hand.manager) {
+ 		hand.manager = wl_registry_bind(registry, id, &wl_data_device_manager_interface, 3);
+--- a/native/Swift/Apps/Applications.swift
++++ b/native/Swift/Apps/Applications.swift
+@@ -287,8 +287,8 @@
+             readout("Network","Private storage · network on"),
+             readout("Downloads","Real profile · network on · Downloads folder"),
+             readout("My Files","Real profile · network on · personal folders"),
+-            readout("Account","Full access as you"),
+-            readout("Web browsers","Network by default · local files open offline"),
++            readout("Account","Your files and net"),
++            readout("Web browsers","Account by default · saved choices come first"),
+             readout("At logout","Temporary Network and Account grants end"),
+             readout("Clipboard","Manage sharing in App Permissions"),
+             readout("After a change","Quit and reopen the app")]),

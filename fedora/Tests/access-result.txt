@@ -1,0 +1,49 @@
+Nautica on Fedora 45 x86_64, 30 December 2026
+
+The offline kit passed manifest and signature checks on this host and from
+the extracted portable archive. A new windowed installation in a temporary
+home passed verify. Reapplying both host patches to the original runtime
+and Fedora PyWayland 0.4.17 produced matching sources. Git applied the
+Fedora changes at revision 3e35f12 and all four labwc changes at 0.20.3.
+The Pacific Login RPM was built locally and the unit suite passed.
+A full rebuild of the desktop from upstream was not performed.
+
+python3 -IB Tests/test-app-access.py
+  Copied login and windowed upgrades, interrupted update rollback and
+  repeat verification passed. Local edits survived. The isolated test
+  catalogue gave 55 verified entries Account access. Saved restrictions,
+  network-only mode, revocation, invalid entries, safe mode and access-off
+  passed. A real PTY started both test CLIs in the correct account home.
+  The broker rejected writable executable memory, disabled dumping and
+  left a separate child runtime free to implement its own JIT policy.
+
+Tests/test-access-vm.sh with a prebuilt Tests/prepare.sh base under QEMU
+  Fedora synthetic unprivileged user, no supplementary groups. Network
+  device disabled. Terminal wrote home and a writable mount, failed writes
+  to /etc and another private home, and reached loopback HTTP. Firefox
+  received a loopback page and wrote its rendered PNG to the account home.
+  The login drew a 1280 x 720 desktop. Its own window helper listed an
+  external foot window and removed it after close. Repeated repair kept
+  the user's opt-out. Exit 0.
+
+python3 -IB Tests/test-pipeline.py and Dist/check-login.sh
+  Passed the TUI and REPL checks, GRUB flag checks, package identity,
+  manager guard, changed-file refusal, simulated offline transaction and
+  selection order with and without Nautica. The packaged greeter's
+  --check gave Nautica Desktop first in the host's seven-session catalogue.
+  No physical login or live RPM transaction was attempted in these tests.
+
+A second disposable VM ran the system-update helper as guest root twice
+against the old pinned files with the four window fixes already present.
+It preserved private defaults until the normal account ran repair, then
+verified the system runtime and all 21 Swift views. Exit 0. Pacific Login
+was tested separately from this simulated system update.
+
+The new Pacific Login executable ran in a third Fedora guest using labwc,
+a 1280 x 720 headless output and a simulated greetd. Fixed startup delays
+in the broader UI rehearsal proved unreliable under CPU emulation. A
+keyboard-focused test waited for the actual rendered greeter on each run.
+Tab, Down and Enter selected Pacific-Native. Reopening the greeter with
+the same test account restored Pacific-Native. Tab, Up and Enter selected
+nautica. All three simulated sign-ins passed, including verification of
+XDG_SESSION_DESKTOP and the saved session ID. Login VM exit 0.

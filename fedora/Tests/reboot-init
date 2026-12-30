@@ -1,0 +1,78 @@
+#!/usr/bin/bash
+# PID 1 on the disposable QEMU disk only.
+[[ $$ == 1 && $EUID == 0 && -f /nautica-test-disk && -f /Dist/Install.sh ]] || exit 1
+export PATH=/usr/bin LANG=C.UTF-8
+exec </dev/console >/dev/console 2>&1
+set -eu
+trap 'echo "VM init failed at $LINENO"; sync; python3 -IB /poweroff.py' ERR
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /dev/shm
+mount -t tmpfs tmpfs /run
+mount /dev/vda /boot
+mkdir -p /run/user/1000 /home/tester
+chown 1000:1000 /run/user/1000 /home/tester
+chmod 700 /run/user/1000 /home/tester
+chmod 1777 /dev/shm /tmp
+if [[ ! -f /scenario ]]; then
+    mode=$(sed -n 's/.*nautica.test=\([a-z]*\).*/\1/p' /proc/cmdline)
+    [[ -n $mode ]]
+    echo "$mode" >/scenario
+    if [[ $mode == console ]]; then
+        mv /etc/systemd/system/display-manager.service /tmp/inactive-login-fixture
+        ln -sfn /usr/lib/systemd/system/multi-user.target /etc/systemd/system/default.target
+    fi
+    echo "QEMU preparing $mode"
+    ldconfig >/tmp/ld.log 2>&1
+    rpm --initdb
+    rpmkeys --import /fedora-key
+    cd /Dist
+    # The fixture has copied system libraries and an empty RPM database.
+    # Preinstall the three verified tools in the fixture, then check dynamic linkage.
+    rpm -i --nodeps "Support packages"/{gtklock-*,gtk-session-lock-*,swayidle-*}.rpm
+    for program in /usr/bin/{swayidle,gtklock}; do
+        if ldd "$program" | grep 'not found'; then exit 1; fi
+    done
+    setpriv --reuid 1000 --regid 1000 --clear-groups env HOME=/home/tester USER=tester LOGNAME=tester XDG_RUNTIME_DIR=/run/user/1000 ./Install.sh image /home/tester/image.tar
+    sum=$(sha256sum /home/tester/image.tar)
+    case $mode in
+        auto|defer) install=auto;;
+        *) install=interactive;;
+    esac
+    setup=(python3 -IB /Dist/boot.py)
+    queue=("${setup[@]}" queue "$install" /home/tester/image.tar "${sum%% *}")
+    if [[ $mode == now ]]; then
+        # Reproduce a missed prompt, then recover from the desktop without a reboot.
+        "${queue[@]}"
+        "${setup[@]}" cancel
+        "${setup[@]}" queue now /home/tester/image.tar "${sum%% *}"
+        [[ ! -e /etc/systemd/system/nautica-firstboot.service ]]
+        [[ ! -e /usr/local/libexec/nautica-firstboot.py ]]
+        /probe
+        exit 1
+    fi
+    "${queue[@]}"
+    if [[ $mode == cancel ]]; then
+        "${setup[@]}" cancel
+        [[ ! -e /boot/loader/entries/0-nautica-linux-2.conf ]]
+        [[ ! -e /boot/loader/entries/0-nautica-linux-2-sos.conf ]]
+        [[ ! -f /var/lib/nautica-firstboot/pending ]]
+        if grub2-editenv /boot/grub2/grubenv list | grep -q '^next_entry='; then exit 1; fi
+        "${queue[@]}"
+    elif [[ $mode == sos ]]; then
+        grub2-editenv /boot/grub2/grubenv set next_entry=0-nautica-linux-2-sos
+    elif [[ $mode == broken ]]; then
+        echo damage >>/var/lib/nautica-firstboot/image.tar
+    fi
+    grub2-editenv /boot/grub2/grubenv list | grep '^saved_entry=fedora-test$'
+    echo "VM PREPARED"
+    sync
+    cd /
+    umount /boot
+    python3 -IB /poweroff.py
+fi
+echo "QEMU starting systemd"
+cat /proc/cmdline
+exec /usr/lib/systemd/systemd --system --show-status=no --log-target=console --log-level=info

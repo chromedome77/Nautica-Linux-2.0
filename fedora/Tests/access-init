@@ -1,0 +1,36 @@
+#!/usr/bin/bash
+[[ $$ == 1 && $EUID == 0 && -f /nautica-test-disk && -f /access-guest.py ]] || exit 1
+export PATH=/usr/bin LANG=C.UTF-8
+mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+finish() {
+    echo "Access VM result $?"
+    sleep 1
+    /usr/bin/python3 -IB -c "import ctypes; ctypes.CDLL(None).reboot(0x4321fedc)"
+}
+trap finish EXIT
+set -e
+mkdir -p /dev/{pts,shm} /run/user/1000 /mnt/work /home/other
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /dev/shm
+mount -t tmpfs tmpfs /mnt/work
+ip link set lo up
+chmod 1777 /tmp /dev/shm
+chown 1000:1000 /home/tester /run/user/1000 /mnt/work
+chmod 700 /run/user/1000 /home/{tester,other}
+ldconfig 2>/tmp/ld.log
+# Keep GIO enumeration within its production time budget under CPU emulation.
+mv /usr/share/applications /usr/share/test-catalogue
+mkdir /usr/share/applications
+cp /usr/share/test-catalogue/{org.mozilla.firefox,foot}.desktop /usr/share/applications/
+cd /home/tester
+setpriv --reuid 1000 --regid 1000 --clear-groups /usr/bin/env HOME=/home/tester USER=tester LOGNAME=tester XDG_RUNTIME_DIR=/run/user/1000 /usr/bin/bash -ec '
+    python3 -IB /app-access.py access-status
+    python3 -IBu /access-guest.py
+    python3 -IBu /test-session.py
+    python3 -IB /app-access.py access-off
+    python3 -IB /app-access.py repair
+    grep -qx private-v1 /home/tester/.config/nautica-linux-2.0/account-apps
+'

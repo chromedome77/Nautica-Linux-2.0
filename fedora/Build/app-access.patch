@@ -1,0 +1,471 @@
+diff -urN a/host/ai/assistant_service.nai b/host/ai/assistant_service.nai
+--- a/host/ai/assistant_service.nai
++++ b/host/ai/assistant_service.nai
+@@ -18,6 +18,7 @@
+ import threading
+ import time
+ from host.core.safety import bounded_file
++from host.apps import fedora_access
+ from host.ai import ai_endpoint as ai_bridge, answer_figures, code_edits
+ from host.ai import pending_work, assistant_skills, app_inspection, app_test, report_export
+ 
+@@ -159,9 +160,17 @@
+             continue
+ 
+ 
++def cli_home():
++    return fedora_access.account(Path.home()) or Path.home()
++
++
+ def program(name, home=None):
+-    """The command line program of an online service, from the two places where it is installed."""
+-    for folder in (Path(home or Path.home())/".local/bin", Path("/usr/bin")):
++    """Look up CLI programs without importing a shell startup file."""
++    base = Path(home) if home is not None else cli_home()
++    paths = (base/".local/bin", Path("/usr/bin"))
++    if home is None and base != Path.home():
++        paths = (base/".local/bin", base/".npm-global/bin", Path("/usr/local/bin"), Path("/usr/bin"))
++    for folder in paths:
+         path = folder/name
+         if os.access(path, os.X_OK):
+             return str(path)
+@@ -206,8 +215,9 @@
+ 
+ def converse(args, prompt, stopped, seconds, pictures=()):
+     """Runs one of the two programs in an empty folder, with nothing of this session's surroundings."""
+-    home = str(Path.home())
+-    env = {"HOME":home, "PATH":home+"/.local/bin:/usr/bin", "USER":os.environ.get("USER",""), "LANG":"C.UTF-8", "TERM":"dumb"}
++    home = str(cli_home())
++    path = fedora_access.search(home) if home != str(Path.home()) else home+"/.local/bin:/usr/bin"
++    env = {"HOME":home, "PATH":path, "USER":os.environ.get("USER",""), "LANG":"C.UTF-8", "TERM":"dumb"}
+     with tempfile.TemporaryDirectory(prefix="pacific-ai-") as work, tempfile.TemporaryFile() as given, tempfile.TemporaryFile() as told:
+         if pictures:
+             args=list(args)
+@@ -254,7 +264,7 @@
+     first=json.loads(log.split("\n",1)[0])
+     thread=first.get("thread_id") if isinstance(first,dict) and first.get("type")=="thread.started" else None
+     if not isinstance(thread,str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",thread):raise ValueError
+-    folder=Path.home()/".codex"/"generated_images"/thread
++    folder=cli_home()/".codex"/"generated_images"/thread
+     if folder.is_symlink() or folder.stat().st_ctime<start:raise ValueError
+     files=list(folder.glob("*.png"))
+     if len(files)!=1 or files[0].lstat().st_mtime<start:raise ValueError
+diff -urN a/host/apps/app_service.napp b/host/apps/app_service.napp
+--- a/host/apps/app_service.napp
++++ b/host/apps/app_service.napp
+@@ -1,8 +1,8 @@
+-"""Resolve launches on the host. Only explicit session grants may skip isolation."""
++"""Resolve launches on the host. Apply saved restrictions before Fedora account defaults."""
+ from host.apps import app_sandbox, app_management, app_permissions as access, app_activity
+ from host.files import svg_guard
+ from host.files.file_handlers import RUNNERS
+-from dataclasses import dataclass
++from dataclasses import dataclass, replace
+ import json
+ import os
+ import signal
+@@ -23,7 +23,7 @@
+ from host.desktop import clipboard_service
+ from host.apps import own_apps, launch_services as ls
+ from host.apps import shared_apps
+-from host.apps import spaces
++from host.apps import spaces, fedora_access
+ from host.files import variants_service
+ from host.core.safety import bounded_file, audit, output
+ from host.core.text import app_key
+@@ -87,6 +87,7 @@
+     clipboard_life: str = "always"
+     pages: bool = False
+     pinned: bool = False
++    account_home: Path | None = None
+ 
+ 
+ # Desktop controls inside a private guest can only control that guest. A user
+@@ -326,6 +327,10 @@
+     def look(self, icons=False):
+         self.seen = self.launchers()
+         self.originals = shared_apps.scan(self.home,self.icons if icons else None)
++        if item := fedora_access.desktop(self.home):
++            from host.apps.catalogue import native_only
++            if not native_only():
++                self.originals.setdefault(item.key, item)
+         copies = {app.key:app for app in own_apps.copies(self.home).values() if app.launcher!="local.app.GitHubManager"}
+         self.shared, self.copied = self.originals | copies, set(copies)
+         if icons:
+@@ -377,6 +382,8 @@
+         if key in self.copied or not launcher:return None
+         # Even without a space catalogue, remember an explicit offline choice.
+         if app:=self.spaces.get(launcher):return app
++        if launcher == fedora_access.CLAUDE:
++            return dict(launcher=launcher,argv=list(argv),name="Claude",kinds=["Development"])
+         if len(argv)==1 and argv[0] in app_sandbox.BROWSERS:
+             return dict(launcher=launcher,argv=list(argv),name=launcher,kinds=["WebBrowser"])
+ 
+@@ -386,7 +393,7 @@
+         except OSError:return False
+         return True
+ 
+-    def policy(self,key,stamp,argv,launcher,*,web=True,saved=None):
++    def policy(self,key,stamp,argv,launcher,*,web=True,saved=None,opening=False,source=None):
+         app=self.access_app(key,launcher,argv)
+         state=saved if saved is not None else access.snapshot(self.home)
+         pinned=access.trusted_build(self.home,key,stamp,argv,state)
+@@ -396,6 +403,14 @@
+         session=self.grants.mode(key,stamp)
+         mode=session if session!="isolated" else spaces.chosen(app,self.home) if app else None
+         browser=browser_command(self.home,launcher,argv,app)
++        # Never infer account access from a MIME handler's label or category.
++        # Document/URL resolution must match the independently scanned system entry.
++        if (mode is None and app and key in self.shared and key not in self.copied
++                and self.shared[key].argv == argv and key not in self.permissions.temporary
++                and (not opening or source == app.get("file"))):
++            real = fedora_access.default_home(self.home,key,launcher,argv,app,state,opening=opening)
++            if real:
++                return Launch("account",argv,key,browser=bool(browser) or launcher in fedora_access.BROWSERS,gpu=True,account_home=real)
+         if mode in access.BROAD:
+             return Launch(mode,argv,key,browser=bool(browser),gpu=True)
+         mode=mode or ("network" if browser and web else "isolated")
+@@ -736,7 +751,7 @@
+         else:
+             args,stamp=self.spec(key,item)
+         web=launcher in ("x-scheme-handler/https","x-scheme-handler/http") and isinstance(target,str)
+-        plan=self.policy(key,stamp,args,item.launcher,web=web)
++        plan=self.policy(key,stamp,args,item.launcher,web=web,opening=True,source=d.get("file"))
+         mode,args,name=plan.mode,plan.argv,plan.title or item.name
+         if plan.title:stamp=(stamp,app_sandbox.stamp(key,args,""))
+         if approved is not None:
+@@ -752,8 +767,8 @@
+             runtime=Path(folder.name)
+             target=svg_guard.preview(target,runtime,launcher)
+             if mode=="account":
+-                selected=shared_apps.Shared(item.launcher,item.name,(*args,str(target)),item.folder)
+-                commandline,env=command(key,args[0],runtime,self.home,selected)
++                selected=shared_apps.Shared(item.launcher,item.name,(*args,str(target)),str(plan.account_home or item.folder))
++                commandline,env=command(key,args[0],runtime,plan.account_home or self.home,selected)
+                 child=self.spawn(commandline,env,runtime)
+             elif mode in spaces.LEVELS:
+                 child=self.spawn(*command(key,args[0],runtime,self.home,item,space=(item.launcher,str(target))),runtime)
+@@ -791,7 +806,9 @@
+             direct=mode=="account" or mode in spaces.LEVELS
+             space=(self.launcher(key),) if mode in spaces.LEVELS else None
+             if direct:
+-                args,env=command(key,program,runtime,self.home,shared,space=space)
++                if plan.account_home:
++                    shared=replace(shared,folder=str(plan.account_home))
++                args,env=command(key,program,runtime,plan.account_home or self.home,shared,space=space)
+                 if stopped():raise PermissionError
+                 child=self.spawn(args,env,runtime)
+             else:
+@@ -800,7 +817,7 @@
+                 child=self.isolated(key,plan.storage,name,argv,mode,runtime,gpu=plan.gpu,folder=plan.folder,clipboard=plan.clipboard,pages=plan.pages,stopped=stopped)
+             self.children[key] = child,folder
+             if not direct:self.permissions.launched(key,stamp)
+-            again = None if not direct or needs_box(key,shared) else (*command(key,program,runtime,self.home,shared,True,space),runtime)
++            again = None if not direct or needs_box(key,shared) else (*command(key,program,runtime,plan.account_home or self.home,shared,True,space),runtime)
+             self.started[key] = time.monotonic(),again
+             if direct:fill_screen(shared or PROFILES[key],env)
+             audit("exception_started")
+@@ -964,11 +981,17 @@
+                 if mode not in ("isolated","network","build",*access.BROAD):raise PermissionError
+                 self.web_request=None
+                 grant=mode
++                account_app = (app and key in self.shared and key not in self.copied
++                               and fedora_access.account(self.home) and (launcher == fedora_access.CLAUDE
++                               or fedora_access.installed(launcher,argv,app)))
+                 if mode=="build":
+                     available(self.home,key,self.shared.get(key))
+                     access.build_digest(self.home,argv)
+                     if app:spaces.choose(self.home,app,"isolated")
+                     grant="isolated"
++                elif account_app and mode in ("isolated", "network"):
++                    # Explicitly leaving Account must survive a fresh login.
++                    spaces.choose(self.home,app,"isolated")
+                 elif mode in ("isolated","network") and browser_command(self.home,launcher,argv,app):
+                     if not app:raise PermissionError
+                     spaces.choose(self.home,app,"isolated" if mode=="isolated" else None)
+@@ -976,6 +999,9 @@
+                 elif app and mode in ("isolated",*spaces.LEVELS):
+                     spaces.choose(self.home,app,mode if mode in spaces.LEVELS else None)
+                 self.permissions.access_level(self.home,key,current,argv,mode)
++                if mode == "network" and account_app:
++                    self.permissions.change(self.home,key,current,"network","network","always",self.busy(key))
++                    grant="isolated"
+                 if mode=="build" or mode in access.BROAD:self.permissions.temporary.pop(key,None)
+                 self.grants.change(key,current,expected,"isolated" if mode in spaces.LEVELS else grant)
+                 self.publish()
+diff -urN a/host/apps/fedora_access.napp b/host/apps/fedora_access.napp
+--- /dev/null
++++ b/host/apps/fedora_access.napp
+@@ -0,0 +1,159 @@
++"""Account access for verified Fedora applications. Never change UID, groups or system policy."""
++import json
++import os
++from pathlib import Path
++import pwd
++import stat
++import shutil
++
++from host.core.registry import trusted
++from host.core.safety import bounded_file
++from host.core.text import app_key
++
++PRIVATE = ".local/share/nautica-linux-2.0/home"
++SETTING = ".config/nautica-linux-2.0/account-apps"
++CLAUDE = "com.anthropic.Claude"
++# The system desktop file and command must both match. Categories and labels are not authority.
++BROWSERS = {
++    "org.mozilla.firefox": ("/usr/bin/firefox",),
++    "chromium": ("/usr/bin/chromium",),
++    "chromium-browser": ("/usr/bin/chromium-browser",),
++    "google-chrome": ("/usr/bin/google-chrome-stable",),
++    "com.google.Chrome": ("/usr/bin/google-chrome-stable",),
++    "google-chrome-unstable": ("/usr/bin/google-chrome-unstable",),
++    "com.google.Chrome.unstable": ("/usr/bin/google-chrome-unstable",),
++    "local.pacific.Safari": ("/usr/bin/pacific-safari", "--open"),
++}
++LINKS = {
++    "/usr/bin/google-chrome-stable": "/opt/google/chrome/google-chrome",
++    "/usr/bin/google-chrome-unstable": "/opt/google/chrome-unstable/google-chrome-unstable",
++    "/usr/bin/pacific-safari": "/usr/lib/pacific-native/Safari/PacificSafari",
++}
++
++
++def owned(path, root, uid):
++    for p in (path, *path.parents):
++        st = p.lstat()
++        if st.st_uid != uid or st.st_mode & 0o022 or stat.S_ISLNK(st.st_mode):
++            return False
++        if p == root:
++            return True
++    return False
++
++
++def account(home):
++    """Only the invoking user's actual Nautica home can use this preference."""
++    if os.getuid() == 0 or os.getenv("PACIFIC_TEST") == "1" or os.getenv("PACIFIC_SAFE_MODE"):
++        return None
++    try:
++        real = Path(pwd.getpwuid(os.getuid()).pw_dir)
++        if home != real/PRIVATE:
++            return None
++        flag = real/SETTING
++        try:
++            flag.lstat()
++        except FileNotFoundError:
++            # Fresh images get this file at install time. In-place upgrades
++            # instead enable only the user who ran Setup.
++            default = Path(__file__).with_name("account-defaults")
++            return real if bounded_file(default, 32) == b"account-v1\n" else None
++        if owned(flag, real, os.getuid()) and bounded_file(flag, 32) == b"account-v1\n":
++            return real
++    except (KeyError, OSError, ValueError):
++        pass
++    return None
++
++
++def search(home):
++    return f"{home}/.local/bin:{home}/.npm-global/bin:/usr/local/bin:/usr/bin"
++
++
++def desktop(home):
++    """Use the installed Claude Desktop binary directly. Never import user launcher commands."""
++    from host.apps.launcher import Shared
++    real = account(home)
++    if not real:
++        return None
++    program = real/".local/lib/claude-desktop/claude-desktop"
++    try:
++        if (owned(program, real, os.getuid()) and program.is_file() and os.access(program, os.X_OK)
++                and (real/".local/bin/claude-desktop").resolve(strict=True) == program):
++            return Shared(CLAUDE, "Claude", (str(program),), str(home), generic=True)
++    except (OSError, RuntimeError):
++        pass
++    return None
++
++
++def windows(launcher, argv):
++    """A Windows shortcut or compatibility launcher keeps its existing policy."""
++    if launcher.casefold().startswith(("wine-", "wine.", "wine/", "windows-")):
++        return True
++    for word in argv:
++        name = Path(word.casefold()).name
++        if (name.endswith((".exe", ".msi", ".lnk", ".bat", ".cmd", ".com", ".scr"))
++                or name in ("wine", "wine64", "wineboot", "wine-stable", "wineserver", "proton",
++                            "bottles", "bottles-cli", "com.usebottles.bottles", "winetricks")):
++            return True
++    return False
++
++
++def installed(launcher, argv, app):
++    """Both scans must agree with the current system desktop file and its executable."""
++    from gi.repository import Gio
++    from host.apps.launcher import words
++    if not app or not argv or tuple(app["argv"]) != argv or app["launcher"] != launcher:
++        return False
++    entry = "/usr/share/applications/" + launcher + ".desktop"
++    if app.get("file") != entry or "/" in launcher or windows(launcher, argv):
++        return False
++    try:
++        trusted(entry, False)
++        info = Gio.DesktopAppInfo.new_from_filename(entry)
++        if not info:
++            return False
++        args = words(info.get_commandline() or "")
++        args[0] = shutil.which(args[0], path="/usr/local/bin:/usr/bin")
++        if tuple(args) != argv:
++            return False
++        program = Path(argv[0])
++        if not program.is_symlink():
++            return trusted(program) == argv[0]
++        # Fedora uses links for some applications. Check the link, its
++        # directory, and the final target, including Chrome under /opt.
++        owner = Path("/usr").stat().st_uid
++        if (program.parent != Path("/usr/bin") or program.lstat().st_uid != owner
++                or not owned(program.parent, Path("/"), owner)):
++            return False
++        target = program.resolve(strict=True)
++        if argv[0] in LINKS:
++            return (str(target) == LINKS[argv[0]] and owned(target, Path("/"), owner)
++                    and target.is_file() and os.access(target, os.X_OK))
++        link = Path(os.path.normpath(program.parent/os.readlink(program)))
++        return link == target and trusted(target) == str(target)
++    except (OSError, RuntimeError, ValueError, TypeError):
++        return False
++
++
++def default_home(home, key, launcher, argv, app, state, *, opening=False):
++    """A saved restriction, stale command or unreadable store takes precedence over defaults."""
++    if not launcher or (opening and launcher == CLAUDE):
++        return None
++    real = account(home)
++    if not real or state[0] is None or key != "shared-" + app_key(launcher):
++        return None
++    # Fedora ships alternate Chrome IDs for the very same channel.
++    aliases = {launcher} | {name for name, command in BROWSERS.items() if command == argv}
++    if any("shared-" + app_key(name) in state[0]["apps"] for name in aliases):
++        return None
++    try:
++        choices = json.loads(bounded_file(home/".config/pacific-spaces.json", 262144))
++        if not isinstance(choices, dict) or aliases.intersection(choices):
++            return None
++    except FileNotFoundError:
++        pass
++    except (OSError, ValueError):
++        return None
++    if launcher == CLAUDE:
++        item = desktop(home)
++        return real if item and app and argv == item.argv and not app.get("file") else None
++    return real if installed(launcher, argv, app) else None
+diff -urN a/host/apps/shared_apps.napp b/host/apps/shared_apps.napp
+--- a/host/apps/shared_apps.napp
++++ b/host/apps/shared_apps.napp
+@@ -17,6 +17,8 @@
+ 
+ 
+ def stay(folder, argv):
++    from host.core.safety import no_dumps
++    no_dumps()
+     ctypes.CDLL(None).prctl(36,1,0,0,0)             # what the app leaves behind becomes ours
+     try:
+         first,result = subprocess.Popen(argv,cwd=folder).pid,0
+@@ -183,7 +185,7 @@
+         argv[0]=shutil.which(argv[0])
+         if not argv[0]:sys.exit(1)
+         folder=app.get_string("Path") or os.environ["HOME"]
+-        print(json.dumps(dict(id=key,name=title(app.get_name()),argv=argv,folder=folder if os.path.isdir(folder) else os.environ["HOME"])))
++        print(json.dumps(dict(id=key,name=title(app.get_name()),argv=argv,file=app.get_filename(),folder=folder if os.path.isdir(folder) else os.environ["HOME"])))
+         sys.exit()
+     if sys.argv[1] in ("openers","defaults","folder","associations"):
+         from host.apps import default_apps
+diff -urN a/host/apps/terminal_service.napp b/host/apps/terminal_service.napp
+--- a/host/apps/terminal_service.napp
++++ b/host/apps/terminal_service.napp
+@@ -21,6 +21,7 @@
+ 
+ from host.core.registry import trusted
+ from host.files import variants_service
++from host.apps import fedora_access
+ from host.apps.toolchain import environment, prefix, build
+ 
+ 
+@@ -59,9 +60,18 @@
+ 
+ def account_env(home):
+     user = pwd.getpwuid(os.getuid()).pw_name
+-    return dict(HOME=str(home), USER=user, LOGNAME=user, LANG="C.UTF-8", TERM="xterm-256color",
++    real = fedora_access.account(home)
++    if real:
++        # The user shell already runs outside the UI namespace. Use Fedora's tools,
++        # CA store and loader without injecting an old runtime into child programs.
++        runtime = dict(PACIFIC_RUNTIME="/usr", SHELL=trusted("/usr/bin/bash"), PATH=fedora_access.search(real))
++    else:
++        if not prefix(home).exists():
++            build(home)
++        runtime = environment(home)
++    return dict(HOME=str(real or home), USER=user, LOGNAME=user, LANG="C.UTF-8", TERM="xterm-256color",
+                 COLORTERM="truecolor", TERM_PROGRAM="Pacific-Native",
+-                PS1=PROMPT, PS0=BEFORE, PROMPT_COMMAND=START, **environment(home))
++                PS1=PROMPT, PS0=BEFORE, PROMPT_COMMAND=START, **runtime)
+ 
+ 
+ def folder_of(home, words):
+@@ -74,8 +84,6 @@
+ 
+ 
+ def spawn_pty(home, folder=None):
+-    if not prefix(home).exists():
+-        build(home)
+     master, slave = os.openpty()
+     try:
+         termios.tcsetwinsize(slave, (24, 80))
+@@ -84,7 +92,7 @@
+         # preexec_fn in the multithreaded desktop supervisor.
+         child = subprocess.Popen(["/usr/bin/python3", "-I", str(HERE/"host/apps/terminal_service.napp"), "--child"],
+                                  stdin=slave, stdout=slave, stderr=slave, env=env,
+-                                 cwd=folder or home, start_new_session=True)
++                                 cwd=folder or env["HOME"], start_new_session=True, close_fds=True)
+         return child, master
+     except BaseException:
+         os.close(master)
+diff -urN a/host/apps/toolchain.napp b/host/apps/toolchain.napp
+--- a/host/apps/toolchain.napp
++++ b/host/apps/toolchain.napp
+@@ -35,7 +35,7 @@
+                 continue
+             if not re.fullmatch(r"[A-Za-z0-9_.+-]+", soname):
+                 raise ValueError("Invalid library name")
+-            path = Path("/usr/lib")/soname
++            path = Path("/usr/lib64")/soname
+             if not path.is_file():
+                 raise FileNotFoundError(str(path))
+             result[soname] = path
+@@ -58,7 +58,7 @@
+             if binary.read(4) == b"\x7fELF":
+                 sources["bin/"+name] = source
+     for name in ("git-remote-http", "git-upload-pack", "git-receive-pack", "git-upload-archive"):
+-        source = Path("/usr/lib/git-core")/name
++        source = Path("/usr/libexec/git-core")/name
+         if source.is_file():
+             sources["git-core/"+name] = source
+     for name in ("bash", "git", "curl", "ld", "as", "readelf"):
+diff -urN a/host/core/safety.ncore b/host/core/safety.ncore
+--- a/host/core/safety.ncore
++++ b/host/core/safety.ncore
+@@ -16,6 +16,17 @@
+     libc = ctypes.CDLL(None, use_errno=True)
+     if libc.prctl(4, 0, 0, 0, 0) != 0:  # PR_SET_DUMPABLE
+         raise OSError("Core protection unavailable")
++    # Linux 6.6+. Deny new writable/executable mappings in this broker.
++    # NO_INHERIT leaves independent JIT runtimes and developer tools alone.
++    get_mdwe, set_mdwe = 66, 65
++    refuse_exec_gain, no_inherit = 1, 2
++    mask = libc.prctl(get_mdwe, 0, 0, 0, 0)
++    if mask == 0:
++        if libc.prctl(set_mdwe, refuse_exec_gain | no_inherit, 0, 0, 0) != 0:
++            raise OSError(ctypes.get_errno(), "Cannot protect broker memory")
++        mask = libc.prctl(get_mdwe, 0, 0, 0, 0)
++    if mask < 0 or not mask & refuse_exec_gain:
++        raise OSError("Broker memory protection unavailable")
+ 
+ 
+ def bounded_file(path, limit):

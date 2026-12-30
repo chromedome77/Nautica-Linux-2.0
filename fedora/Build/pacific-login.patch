@@ -1,0 +1,119 @@
+--- a/src/Accounts.swift
++++ b/src/Accounts.swift
+@@ -36,7 +36,8 @@
+         if let need=keys["TryExec"],!need.isEmpty,!exists(need) {return nil}
+         let command=exec.split(separator:" ").map(String.init).filter {!($0.count==2 && $0.hasPrefix("%"))}
+         let names=(keys["DesktopNames"] ?? "").split(separator:";").joined(separator:":")
+-        return Session(id:id,name:keys["Name"] ?? id,command:command,desktop:names.isEmpty ? id:names)
++        let label = id == "nautica" ? "Nautica Desktop" : (keys["Name"] ?? id)
++        return Session(id:id,name:label,command:command,desktop:names.isEmpty ? id:names)
+     }
+     private static func trim<S:StringProtocol>(_ s:S)->String {
+         var v=Substring(s)
+@@ -57,9 +58,16 @@
+                 need.hasPrefix("/") ? access(need,X_OK)==0:["/usr/bin/","/usr/local/bin/"].contains {access($0+need,X_OK)==0}
+             }}
+         }
+-        // Pacific first, its recovery session right after, then by name.
+-        func rank(_ s:Session)->Int {s.id=="pacific-native" ? 0:s.id.hasPrefix("pacific") ? 1:2}
+-        return found.sorted {(rank($0),$0.name)<(rank($1),$1.name)}
++        return ordered(found)
++    }
++    static func ordered(_ sessions:[Session])->[Session] {
++        // Order the menu by session ID. Saved selections still use the original ID.
++        func rank(_ s:Session)->Int {
++            if s.id == "nautica" { return 0 }
++            if s.id == "pacific-native" { return 1 }
++            return s.id.hasPrefix("pacific") ? 2 : 3
++        }
++        return sessions.sorted { (rank($0),$0.name,$0.id) < (rank($1),$1.name,$1.id) }
+     }
+     var environment:[String] {
+         ["XDG_SESSION_TYPE=wayland","XDG_CURRENT_DESKTOP="+desktop,"XDG_SESSION_DESKTOP="+id,"DESKTOP_SESSION="+id]
+--- a/build.sh
++++ b/build.sh
+@@ -8,7 +8,7 @@
+ mkdir -p "$dest"
+ cc -O2 -fPIE -fstack-protector-strong -D_FORTIFY_SOURCE=3 -Wall -Wextra -Werror -isystem "${headers:-/usr/include}" \
+    $(pkg-config --cflags pangocairo) -c src/Screen.c -o "$work/screen.o"
+-flags=(-no-toolchain-stdlib-rpath -use-ld=bfd -I src -O -whole-module-optimization)
++flags=(-Xlinker -z -Xlinker relro -Xlinker -z -Xlinker now -Xlinker -z -Xlinker noexecstack -no-toolchain-stdlib-rpath -use-ld=bfd -I src -O -whole-module-optimization)
+ swiftc "${flags[@]}" src/{Json,Greetd,Accounts,main}.swift "$work/screen.o" -o "$dest/pacific-login" \
+    -l:libSDL3.so.0 $(pkg-config --libs pangocairo)
+ mkdir "$work/t"; cp tests/unit.swift "$work/t/main.swift"
+--- a/pacific-login.spec
++++ b/pacific-login.spec
+@@ -1,10 +1,23 @@
+ Name:           pacific-login
+ Version:        0.1.0
+-Release:        1%{?dist}
++Release:        2%{?dist}
+ Summary:        Swift login screen for Pacific, on top of greetd
+ License:        MIT
+ ExclusiveArch:  x86_64
+ Requires:       greetd labwc pacific-native systemd
++Requires:       libswiftCore.so()(64bit)
++Requires:       libswift_Concurrency.so()(64bit)
++Requires:       libswift_StringProcessing.so()(64bit)
++Requires:       libswiftGlibc.so()(64bit)
++Requires:       libm.so.6()(64bit)
++Requires:       libSDL3.so.0()(64bit)
++Requires:       libpangocairo-1.0.so.0()(64bit)
++Requires:       libpango-1.0.so.0()(64bit)
++Requires:       libcairo.so.2()(64bit)
++Requires:       libharfbuzz.so.0()(64bit)
++Requires:       libgobject-2.0.so.0()(64bit)
++Requires:       libglib-2.0.so.0()(64bit)
++Requires:       libc.so.6()(64bit)
+ %global debug_package %{nil}
+ %global __spec_install_post %{nil}
+ 
+@@ -47,5 +60,8 @@
+ /usr/lib/systemd/system/pacific-login-fallback.service
+ 
+ %changelog
++* Wed Dec 30 2026 Pacific-Native Packaging <packaging@localhost> - 0.1.0-2
++- Show Nautica Desktop first where installed. Keep remembered session IDs.
++
+ * Wed Dec 23 2026 Pacific-Native Packaging <packaging@localhost> - 0.1.0-1
+ - First version: Swift login screen for greetd, with a switch tool and fallback.
+--- a/tests/unit.swift
++++ b/tests/unit.swift
+@@ -17,6 +17,13 @@
+ check(s?.name=="Demo" && s?.command==["/bin/demo","--go"] && s?.desktop=="A:B","session")
+ check(Session.parse("demo",d) {_ in false}==nil,"TryExec")
+ check(Session.parse("demo","[Desktop Entry]\nExec=a\nNoDisplay=true") {_ in true}==nil,"NoDisplay")
++let desktops = ["gnome","pacific-native-software","pacific-native","nautica"].compactMap {
++    Session.parse($0,d) { _ in true }
++}
++let sorted = Session.ordered(desktops)
++check(sorted.map { $0.id } == ["nautica","pacific-native","pacific-native-software","gnome"],"Nautica first")
++check(sorted.first?.name == "Nautica Desktop" && sorted.first?.command == ["/bin/demo","--go"],"Nautica label and launch")
++check(Session.ordered(Array(desktops.dropLast())).first?.id == "pacific-native","Pacific fallback")
+ var m=Memory("memory.conf");m.save("io","gnome");m.save("pacific","cosmic")
+ let again=Memory("memory.conf")
+ check(again.user=="pacific" && again.session("io")=="gnome" && again.session("x")==nil,"memory")
+--- a/tests/ui.py
++++ b/tests/ui.py
+@@ -11,6 +11,12 @@
+        "LABWC_UPDATE_ACTIVATION_ENV": "0", "WLR_XWAYLAND": "/usr/bin/false", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent", "GREETD_SOCK": str(sock),
+        "PACIFIC_LOGIN_STATE": str(root / "state"), "PACIFIC_LOGIN_PASSWD": str(root / "passwd"), "PACIFIC_LOGIN_BLANK": "4",
+        "PACIFIC_LOGIN_REHEARSAL": "1", "PACIFIC_LOGIN_WALLPAPER": str(here.parent / "assets/wallpaper.png")}
++# A fixed test catalogue keeps the system's installed choices out of this rehearsal.
++sessions = root / "wayland-sessions"
++sessions.mkdir()
++for desktop in ("pacific-native","nautica","gnome"):
++    (sessions / (desktop + ".desktop")).write_text("[Desktop Entry]\nName=" + desktop + "\nExec=/usr/bin/true\n")
++env["PACIFIC_LOGIN_SESSIONS"] = str(sessions)
+ fake = subprocess.Popen([sys.executable, here / "fake_greetd.py", sock, log])
+ until = time.time() + 10
+ while not sock.exists() and time.time() < until: time.sleep(.05)
+@@ -54,7 +60,7 @@
+     write("4217"); press(ENTER); wait("start "); ended()
+     rec = json.loads([l for l in lines() if l.startswith("start ")][0][6:])
+     assert "code 4217" in lines() and rec[0] == "ready" and rec[1] and "XDG_SESSION_TYPE=wayland" in rec[2], rec
+-    assert (root / "state").read_text().startswith("session.pacific=pacific-native\nuser=pacific"), (root / "state").read_text()
++    assert (root / "state").read_text().startswith("session.pacific=nautica\nuser=pacific"), (root / "state").read_text()
+     assert oct((root / "state").stat().st_mode & 0o777) == "0o600"
+     start(); shot("9-remembered"); time.sleep(5.5); dark = shot("10-asleep")
+     from PIL import Image

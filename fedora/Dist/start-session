@@ -1,0 +1,9 @@
+#!/usr/bin/bash
+# Keep both versions of Pacific's settings and personal files separate.
+set -eu
+umask 077
+[[ $EUID != 0 && $HOME == /* && -n ${XDG_RUNTIME_DIR:-} ]] || exit 1
+export HOME="$HOME/.local/share/nautica-linux-2.0/home"
+mkdir -p -- "$HOME"
+unset PYTHONPATH LD_LIBRARY_PATH PACIFIC_NATIVE_SEAT PACIFIC_TEST PACIFIC_PANES PACIFIC_SAFE_MODE
+exec /usr/bin/python3 -IB /opt/nautica-linux-2.0/usr/lib/pacific-native/start.py login

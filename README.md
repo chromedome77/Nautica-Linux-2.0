@@ -1,8 +1,12 @@
 # ![Nautica OS · Native desktop](docs/showcase/nautica.svg)
 
-## Nautica Linux 2.0
+## Nautica Linux 2.0 for Fedora 45
 
-Nautica OS is an experimental Swift desktop for Arch Linux and Wayland. This branch contains the Native session, built-in apps and host services. The [package recipe](native/PKGBUILD) lists the current version and dependencies.
+This branch adds the [Fedora installer, repair scripts and tests](fedora/) for Native 0.5.0-171.2. Start with the [Fedora build guide](fedora/README.md) to prepare a local kit. The [installation guide](fedora/Boot-setup.md) covers account access, Pacific Login, system installation and recovery. Compiled packages stay private.
+
+## Native desktop and Arch installation
+
+Nautica OS is an experimental Swift desktop for Wayland. The original Arch source tree contains the Native session, built-in apps and host services. The [package recipe](native/PKGBUILD) lists the current version and dependencies.
 
 [Build Native](docs/Native-install.md#source-installation) · [System stacks](#system-stacks) · [Built-in apps](native/README.md) · [26 standalone apps](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main) · [Play Letterpress Lane](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main#play-letterpress-lane)
 
