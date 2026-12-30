@@ -26,14 +26,18 @@ def socket_rows(text, owners=None, delays=None):
             if state!="ESTAB" or proto not in ("tcp","udp"):continue
             host,r=peer.rsplit(":",1)
             key=(address(host),proto.upper(),port(local.rsplit(":",1)[1]),port(r))
-            if owners is not None:
-                names=set(re.findall(r'\("([A-Za-z0-9._+ -]{1,32})",pid=\d+,fd=\d+\)',info))
-                if names:owners.setdefault(key,set()).update(names)
-            if delays is not None and proto=="tcp" and (match:=re.search(r"\brtt:([0-9]{1,6}(?:\.[0-9]+)?)/",info)):
-                delays.append(float(match[1]))
+            processes=set(re.findall(r'\("([A-Za-z0-9._+ -]{1,32})",pid=(\d{1,10}),fd=\d+\)',info))
+            names={name for name,_ in processes}
+            if names and owners is not None:owners.setdefault(key,set()).update(names)
+            delay=""
+            if proto=="tcp" and (match:=re.search(r"\brtt:([0-9]{1,6}(?:\.[0-9]+)?)/",info)):
+                delay=float(match[1])
+                if delays is not None:delays.append(delay)
+            owner=next(iter(names)) if len(names)==1 else "Shared" if names else "Unknown"
+            pid=next(iter(processes))[1] if len(processes)==1 else ""
             fields=dict(re.findall(r"\b(sk|ino|bytes_received|bytes_sent):([0-9a-f]+)",info))
             ident=(fields.get("sk") or fields.get("ino"),local,*key)
-            yield ident,(key,int(fields.get("bytes_received",0)),int(fields.get("bytes_sent",0)))
+            yield ident,(key,int(fields.get("bytes_received",0)),int(fields.get("bytes_sent",0)),owner,pid,delay)
         except ValueError:continue
 
 def journal_row(row,at):
@@ -77,13 +81,15 @@ class Sources:
     def sockets(self,now):
         self.owners={}
         self.delays=[]
+        self.live=[]
         raw=safety.output(["/usr/bin/ss","-HntuiOep"],timeout=2,limit=8<<20)
         current=dict(socket_rows(raw.decode(errors="replace"),self.owners,self.delays))
         rows=[]
-        for ident,(key,rx,tx) in current.items():
+        for ident,(key,rx,tx,owner,pid,delay) in current.items():
             old=(self.previous or {}).get(ident)
-            base=old[1:] if old else (rx,tx) if self.previous is None else (0,0)
+            base=old[1:3] if old else (rx,tx) if self.previous is None else (0,0)
             rows.append(Observation(now,*key,"Connected",int(not old),max(0,rx-base[0]),max(0,tx-base[1])))
+            self.live.append((owner,pid,delay))
         self.previous=current
         return rows
 
@@ -123,6 +129,7 @@ class Sources:
 
 class Samples:
     """Private desktop fixtures use documentation ranges exclusively."""
+    live=[("Browser","101",18.5),("Browser","101",29.5),("Unknown","","")]
     owners={("192.0.2.3","TCP",p,443):{"Browser"} for p in (51000,51001)}
     def sample(self,now):
         return ([Observation(now,"192.0.2.3","TCP",51000,443,"Connected",1,12000,3100),

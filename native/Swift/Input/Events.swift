@@ -85,6 +85,7 @@ private func wheelTurned(_ a:Int32) {
     if isText(page) && overlay.isEmpty {editor.offset=max(0,editor.offset+(lines));dirty();return}
     if overlay=="notifications" || (overlay=="date" && on("date_notifications") && pointerY>Metric.widgetSize+42) {scrollNotices(a>0 ? 1:-1);return}
     if cameraScroll(a>0 ? 1:-1) || previewScroll(a>0 ? 1:-1) || iconScroll(a>0 ? 1:-1) || activityScroll(a>0 ? 1:-1) {return}
+    if page=="networkanalysis" && overlay.isEmpty {shift(lines);return}
     if overlay=="date" {monthDelta=max(-1200,min(1200,monthDelta+(a>0 ? 1:-1)));dirty();return}
     if overlay=="launcher" && pending==nil {shift(a>0 ? 1:-1);return}
     if !overlay.isEmpty {return}
@@ -114,6 +115,7 @@ private func commandPressed(_ a:Int32,_ b:Int32) {
     if appShortcut(a) {return}
     if frontID=="files" && overlay.isEmpty && finderCommand(a) {return}
     if page=="widgets",a==102,overlay.isEmpty {allWidgets();focusField="widgets";query="";scroll=0;return}
+    if page=="networkanalysis",a==102,overlay.isEmpty {findConnection();return}
     if page=="settings",a==102,overlay.isEmpty {findSettings();return}
     if compactFrames,a==102,overlay.isEmpty,let field=titleSearchField(page) {
         focusField=field;query="";dirty();return

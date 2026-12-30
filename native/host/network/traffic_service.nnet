@@ -149,9 +149,10 @@ class Controller:
             self.history=History(self.folder if path.exists() else None)
         now=int(time.time())
         clock=time.monotonic()
-        if op=="dashboard":
+        if op in ("dashboard","analysis"):
             device,=args
             if not re.fullmatch(r"[a-zA-Z0-9_.-]{0,15}",device) or device in (".",".."):raise ValueError
+            self.detailed=op=="analysis"
             if self.dashboard is None or self.dashboard.device!=device:
                 self.dashboard=Dashboard(device)
                 self.next=0
@@ -195,7 +196,7 @@ class Controller:
             if self.dashboard:self.dashboard.update(self.source,observations,self.test)
             self.next=time.monotonic()+(2 if self.visible else 15)
         if not self.visible:return None
-        if self.dashboard:return self.dashboard.report(self.history,now,self.status)
+        if self.dashboard:return self.dashboard.report(self.history,now,self.status,self.detailed)
         # A long historical aggregate can span millions of socket-minutes. Keep the live capture cadence independent.
         if op=="timeout" and self.query[0]>=3 and clock-self.reported<30:return None
         self.reported=clock

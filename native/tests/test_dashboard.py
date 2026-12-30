@@ -16,6 +16,8 @@ class NetworkOverview(unittest.TestCase):
         panel=Dashboard("wlan0")
         panel.update(source,events)
         self.assertEqual((panel.delay,panel.holders,len(panel.destinations)),(26,{"Browser":2},1))
+        self.assertEqual(panel.flows[0][1:5],("Browser","11","TCP",5000))
+        self.assertEqual(panel.flows[1][7],30.5)
 
     def test_fast_rates_clock_gaps_counter_reset_and_device_change(self):
         panel=Throughput()
@@ -59,6 +61,19 @@ class NetworkOverview(unittest.TestCase):
             self.assertIsNone(panel.timeout())
             self.assertFalse(panel.points)
 
+    def test_full_counts_bounded_details_and_no_recorded_owner(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source=Samples()
+            c=Controller(Path(temp)/"traffic",source)
+            self.addCleanup(c.close)
+            rows=source.sample(0)[0]
+            with patch.object(source,"sample",side_effect=lambda now:([rows[0]._replace(at=now)]*4200,"Sockets")):
+                report=c.handle(b"analysis\twlan0",None)
+                self.assertEqual(report.count("flow\t"),4096)
+                self.assertIn("counts\t4200\t0\t1",report)
+                self.assertLess(len(report.encode()),1<<20)
+                self.assertFalse((Path(temp)/"traffic").exists())
+
     def test_view_transitions_and_no_history_without_consent(self):
         with tempfile.TemporaryDirectory() as temp:
             folder=Path(temp)/"traffic"
@@ -69,6 +84,12 @@ class NetworkOverview(unittest.TestCase):
             lines=c.handle(b"dashboard\twlan0",None).splitlines()
             self.assertEqual(lines[0].split("\t")[3:],["24","3","2","1","3"])
             self.assertIn("app\tBrowser\t2",lines)
+            self.assertIn("counts\t2\t1\t1\t1",lines)
+            self.assertFalse(any(line.startswith("flow") for line in lines))
+            detail=c.handle(b"analysis\twlan0",None)
+            self.assertEqual(detail.count("flow\t"),3)
+            self.assertIn("flow\tBrowser\t101\tTCP\t51001",detail)
+            self.assertNotIn("flow\t",c.handle(b"dashboard\twlan0",None))
             self.assertTrue(c.handle(b"summary\t0\t0\t\t0\t10",None).startswith("state"))
             self.assertIsNone(c.dashboard)
             c.handle(b"dashboard\twlan0",None)

@@ -62,6 +62,7 @@ public enum DesktopLayout {
         let size:(Int,Int)
         switch id {
         case "report": size=(932,670)
+        case "networkanalysis": size=(960,700)
         case "settings": size=(850,660)
         case "files": size=(960,580)
         case "care": size=(646,493)

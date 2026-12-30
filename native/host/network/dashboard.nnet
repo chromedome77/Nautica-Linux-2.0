@@ -69,23 +69,35 @@ class Dashboard:
         self.holders=Counter()
         self.destinations=set()
         self.delay=-1
+        self.flows=[]
+        self.tcp=self.unknown=0
         self.device=device
 
     def update(self,source,observations,sample=False):
         self.holders.clear()
         self.destinations.clear()
+        self.tcp=self.unknown=0
+        self.flows.clear()
+        live=iter(getattr(source,"live",()))
         for event in observations:
             if event.kind!="Connected":continue
             self.destinations.add(event.ip)
-            owners=getattr(source,"owners",{}).get(event[1:5])
-            name=("Shared" if len(owners)>1 else next(iter(owners))) if owners else "Unknown"
+            name,pid,delay=next(live,("Unknown","",""))
             self.holders[name]+=1
+            self.tcp+=event.proto=="TCP"
+            self.unknown+=name=="Unknown"
+            # Bound the private status file even on a host with many open sockets.
+            if len(self.flows)<4096:
+                self.flows.append(("flow",name,pid,event.proto,event.local,event.ip,event.remote,delay,event.rx,event.tx))
         delays=getattr(source,"delays",[])
         self.delay=24 if sample else round(median(delays)) if delays else -1
 
-    def report(self,history,now,status):
+    def report(self,history,now,status,detailed=False):
         blocked,failed=history.db.execute("""SELECT coalesce(sum(n) FILTER (WHERE kind IN ('Blocked','Rejected')),0),
             coalesce(sum(n) FILTER (WHERE kind='Failed'),0) FROM events WHERE minute>=?""",(now-300,)).fetchone()
-        rows=[("dashboard",self.device,status,self.delay,sum(self.holders.values()),len(self.destinations),blocked,failed)]
+        count=sum(self.holders.values())
+        rows=[("dashboard",self.device,status,self.delay,count,len(self.destinations),blocked,failed),
+              ("counts",self.tcp,count-self.tcp,len(self.holders.keys()-{"Shared","Unknown"}),self.unknown)]
         rows.extend(("app",name,count) for name,count in self.holders.most_common(4))
+        if detailed:rows.extend(self.flows)
         return "".join("\t".join(map(str,r))+"\n" for r in rows)

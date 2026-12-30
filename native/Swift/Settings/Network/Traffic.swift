@@ -30,21 +30,24 @@ private func send(_ packet:String) {
 }
 func trafficTick() {
     let overview=page=="settings" && pane=="network" && networkOverview
-    watchThroughput(overview ? primaryLink?["device"] ?? "":"")
-    if overview {
-        let packet="dashboard\t"+(primaryLink?["device"] ?? "")
+    let analysis=stack.contains("networkanalysis"),history=page=="settings" && pane=="traffic"
+    watchThroughput(overview || analysis ? primaryLink?["device"] ?? "":"")
+    if overview || (analysis && !history) {
+        let packet=(analysis ? "analysis\t":"dashboard\t")+(primaryLink?["device"] ?? "")
         if sent != packet {resetDashboard();send(packet);sent=packet}
         return
     }
-    if page != "settings" || pane != "traffic" {
+    if sent.hasPrefix("analysis\t") || sent.hasPrefix("dashboard\t") {resetDashboard()}
+    if !history {
         if !sent.isEmpty {send("leave");sent="";records=[];bins=[];selected="";resolution="";confirming=false}
     }
 }
 func receiveTraffic() {
     let rows=readRows("/run/traffic/status")
     guard let first=rows.first,first.first != "hidden" else {return}
-    if first.first=="dashboard" {receiveDashboard(rows);return}
-    if sent.hasPrefix("dashboard\t") {
+    let dashboard=sent.hasPrefix("dashboard\t") || sent.hasPrefix("analysis\t")
+    if first.first=="dashboard" {if dashboard {receiveDashboard(rows)};return}
+    if dashboard {
         if first.first=="error" {resetDashboard(first.count>1 ? first[1]:"Unavailable")}
         return
     }

@@ -57,6 +57,7 @@ extension DesktopLayout {
     /// The smallest size of an app's window.
     public static func least(_ id:String)->(Int,Int) {
         switch id {
+        case "networkanalysis":return (722,480)
         case "settings":return (782,420)
         case "files":return (710,360)
         case "textedit":return (454,320)

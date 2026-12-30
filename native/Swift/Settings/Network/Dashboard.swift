@@ -14,13 +14,21 @@ func watchThroughput(_ device:String) {
 func receiveThroughput() {
     if throughput.receive(readRows("/run/throughput/status")) {dirty()}
 }
+var networkSockets=LiveConnections()
 private var holders=[(String,Int)](),metrics=[Int](),source="Reading local activity…"
+var socketTotals:[Int]? {
+    let c=networkSockets.counts
+    guard metrics.count==5,c.count==4,!source.contains("Sockets unavailable") else {return nil}
+    return [metrics[1],c[0],c[1],metrics[2],c[2],c[3]]
+}
+var socketStatus:String {source}
 func resetDashboard(_ text:String="Reading local activity…") {
-    holders=[];metrics=[];source=text
+    holders=[];metrics=[];source=text;networkSockets=LiveConnections()
 }
 func receiveDashboard(_ rows:[[String]]) {
     guard rows.first?.count==8,rows[0][1]==(primaryLink?["device"] ?? "") else {return}
     source=rows[0][2]
+    networkSockets.receive(rows)
     metrics=rows[0].dropFirst(3).compactMap{Int($0)}
     holders=rows.dropFirst().filter{$0.count==3 && $0[0]=="app"}.map{($0[1],Int($0[2]) ?? 0)}
 }
@@ -72,10 +80,19 @@ private func trace(_ rates:ArraySlice<Throughput.Sample>,_ series:Int,_ peak:Int
     if start<plot.right && top<plot.bottom {gpu.rect(Box(start,top,plot.right-start,plot.bottom-top),color,0,0.10)}
     gpu.dot(Double(plot.right),y(rates.endIndex-1),3,color)
 }
-private func bandwidth(_ r:Box,_ link:NetworkService?) {
+func bandwidth(_ r:Box,_ link:NetworkService?,expandable:Bool=false) {
     card(r,12,tile,stroke)
     let device=link?["device"] ?? ""
     gpu.text("Throughput",r.x+15,r.y+21,14,ink,face:.semibold)
+    if expandable {
+        let action={openAnalysis(0)}
+        let over=button(r.child(0,36,r.w,r.h-36),action)
+        let expand=r.child(107,7,88,27)
+        if controlButton(expand,ControlID(windowScope(drawing),"network.graph"),.button,"Expand throughput",action) || over {
+            gpu.rect(expand,tint,6,0.12)
+        }
+        gpu.text("Expand  ↗",expand.cx,expand.cy,12,down,center:true,face:.medium)
+    }
     let rates=throughput.visible
     rightText(device.isEmpty ? "No active interface":device,r.right-145,r.y+21,r.w-270)
     segmentedControl(r.child(r.w-133,8,118,26),["15 s","2 min"],throughput.longRange ? 1:0){throughput.longRange=$0==1;dirty()}
@@ -130,15 +147,22 @@ func dashboardPane(_ b:Box) {
             gpu.text(gpu.fitted(value.split(separator:"/").first.map(String.init) ?? "–",width/4-12,13),col,head.y+55,13,ink,face:.medium)
         }
         if let item=link {button(head){if !networkBusy {details(item)}}}
-        bandwidth(root.child(0,91,width,h-303),link)
+        bandwidth(root.child(0,91,width,h-303),link,expandable:true)
         let apps=root.child(0,h-201,left,164),health=root.child(left+12,h-201,width-left-12,164)
         for (r,title) in [(apps,"Open connections"),(health,"Device activity")] {
             card(r,12,tile,stroke)
             gpu.text(title,r.x+14,r.y+22,14,ink,face:.semibold)
         }
+        let over=controlButton(apps,ControlID(windowScope(drawing),"network.sockets"),.button,"Expand open connections"){openAnalysis(1)}
+        if over {gpu.rect(apps,tint,12,0.06)}
+        rightText((sockets ? String(metrics[1])+"  ":"")+"↗",apps.right-13,apps.y+22,apps.w-155,down)
+        if sockets,networkSockets.counts.count==4 {
+            let counts=networkSockets.counts
+            gpu.text("\(counts[0]) TCP   ·   \(counts[1]) UDP   ·   \(counts[2]) "+(counts[2]==1 ? "known app":"known apps"),apps.x+14,apps.y+45,11,muted,limit:apps.w-26)
+        }
         if holders.isEmpty {gpu.text(sockets ? "No open connections":"No socket data",apps.cx,apps.cy,12,muted,center:true)}
         for (i,entry) in holders.prefix(4).enumerated() {
-            let y=apps.y+53+i*29
+            let y=apps.y+70+i*24
             gpu.text(gpu.fitted(entry.0,apps.w/2-13,12),apps.x+14,y,12,ink)
             let length=apps.w/2-52
             let n=length*entry.1/max(1,holders.first?.1 ?? 1)
@@ -146,7 +170,6 @@ func dashboardPane(_ b:Box) {
             gpu.rect(Box(apps.cx,y-3,max(3,n),6),down,3)
             rightText(String(entry.1),apps.right-13,y,37)
         }
-        button(apps){settingsPage("traffic")}
         let names=["Sockets now","Remote IPs now","Blocked · 5 min","Login failures · 5 min"]
         for (i,label) in names.enumerated() {
             let y=health.y+53+i*29
