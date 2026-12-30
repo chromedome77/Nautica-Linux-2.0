@@ -13,14 +13,15 @@ import sys
 import tempfile
 
 HERE=Path(__file__).resolve().parent
-FOLDER="nautica-startup-1.2.0"
+FOLDER="nautica-startup-1.2.1"
 FILES=("linux","linux-lts","initrd","recovery-initrd")
 MAX=128<<20
 BLOB="workstation.bin"
 IMAGE="Nautica-Startup-x64.img"
-NEW=("nautica-12-menu.conf","0")
-PRIOR=("nautica-menu.conf","0")
-OLD=[PRIOR[0],"nautica-startup.conf","nautica-desk.conf","nautica-console.conf"]
+NEW=("nautica-121-menu.conf","0")
+OLD=["nautica-"+key+".conf" for key in ("menu","startup","desk","console")]
+V12=[name.replace("nautica-","nautica-12-") for name in OLD]
+PREVIOUS=(OLD,V12,V12+OLD)
 ARCH=("arch.conf","arch-safe.conf","arch-lts.conf")
 
 def require(ok,message):
@@ -30,12 +31,12 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 def entries():
-    result={NEW[0]:f"title Nautica OS 1.2.0   (graphical menu)\nsort-key 00-nautica\nversion 8\nefi /{FOLDER}/Nautica.efi\n".encode()}
-    for version,key,title,mode in (("7","startup","Nautica Hardware tools 1.2.0","startup"),
-                           ("6","desk","Nautica Recovery Desk 1.2.0 (LTS)","desk"),
-                           ("5","console","Nautica Recovery console 1.2.0 (LTS)","desk nautica.boot=plain")):
+    result={NEW[0]:f"title Nautica OS 1.2.1   (graphical menu)\nsort-key 00-nautica\nversion 12\nefi /{FOLDER}/Nautica.efi\n".encode()}
+    for version,key,title,mode in (("11","startup","Nautica Hardware tools 1.2.1","startup"),
+                           ("10","desk","Nautica Recovery Desk 1.2.1 (LTS)","desk"),
+                           ("9","console","Nautica Recovery console 1.2.1 (LTS)","desk nautica.boot=plain")):
         kernel,ram=("linux","initrd") if mode=="startup" else ("linux-lts","recovery-initrd")
-        result[f"nautica-12-{key}.conf"]=(f"title {title}\nsort-key 00-nautica\nversion {version}\nlinux /{FOLDER}/{kernel}\ninitrd /{FOLDER}/{ram}\n"
+        result[f"nautica-121-{key}.conf"]=(f"title {title}\nsort-key 00-nautica\nversion {version}\nlinux /{FOLDER}/{kernel}\ninitrd /{FOLDER}/{ram}\n"
             f"options console=tty0 console=ttyS0,115200 quiet loglevel=3 nautica.mode={mode}\n").encode()
     return result
 
@@ -124,7 +125,7 @@ def live():
     fs,uuid,opts=sp.check_output(["/usr/bin/findmnt","-nr","-M","/boot","-o","FSTYPE,PARTUUID,OPTIONS"],text=True).split()
     require(fs=="vfat" and "rw" in opts.split(",") and uuid.lower()==value("LoaderDevicePartUUID").lower(),
             "Expected the mounted, writable EFI partition used for this boot")
-    require(value("LoaderInfo").startswith("systemd-boot ") and value("LoaderEntrySelected") in ("arch.conf",NEW[0],PRIOR[0]),
+    require(value("LoaderInfo").startswith("systemd-boot ") and value("LoaderEntrySelected") in ("arch.conf",NEW[0],V12[0],OLD[0]),
             "Run from the regular Arch entry under systemd-boot")
     require(variable("SecureBoot")==b"\0","Unsigned kit requires Secure Boot already off")
     root=Path("/boot")
@@ -169,8 +170,6 @@ def apply(root,parts,action,settings,set_option,inspect=menu):
     require(adding or action=="remove","Invalid action")
     saved=target/"previous.json"
     if adding:
-        require((before[:3]==list(ARCH) and default==ARCH[0] and not set(OLD).intersection(before)) or
-                (before[:7]==[*OLD,*ARCH] and default==PRIOR[0] and current==PRIOR),"Unexpected Arch order or default")
         require(not present and not any(os.path.lexists(p) for p in (target,*(conf/k for k in files))),"Name already in use")
         require(shutil.disk_usage(root).free>sum(map(len,parts.values()))+(128<<20),"Insufficient ESP space")
         previous=current
@@ -181,10 +180,16 @@ def apply(root,parts,action,settings,set_option,inspect=menu):
                 set(p.name for p in target.iterdir())==set(parts)|{saved.name},"Unexpected recovery installation")
         previous=desired=tuple(json.loads(saved.read_bytes())["prior"])
     prior,seconds=previous
-    require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,240}\.conf",prior) and prior not in files and
-            ((seconds.isdecimal() and 1<=int(seconds)<=60 and prior not in OLD) or tuple(previous)==PRIOR),"Unexpected prior boot settings")
-    original=([*OLD,*ARCH] if tuple(previous)==PRIOR else list(ARCH))
-    require(before[:len(original)]==original if adding else before[4:4+len(original)]==original,"Prior menu changed")
+    prior_ids=before if adding else before[len(files):]
+    legacy=[i for i in prior_ids if i in OLD or i in V12]
+    require(not legacy or legacy in PREVIOUS,"Unexpected prior Nautica entries")
+    original=[*legacy,*ARCH]
+    require(prior_ids[:len(original)]==original and (not adding or default==original[0]),"Prior menu changed")
+    if legacy:
+        require((prior,seconds)==(legacy[0],"0"),"Unexpected prior Nautica settings")
+    else:
+        require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,240}\.conf",prior) and prior not in (*files,*OLD,*V12) and
+                seconds.isdecimal() and 1<=int(seconds)<=60,"Unexpected prior boot settings")
     parts[saved.name]=json.dumps({"prior":previous,"sha256":digest(json.dumps(previous).encode())}).encode()
     paths={**{target/k:v for k,v in parts.items()},**{conf/k:v for k,v in files.items()}}
     if not adding:
@@ -264,7 +269,7 @@ def main(args):
     elif args[:1] in (["install"],["remove"]) and args[1:] in ([],["--askpass"]):
         checked(HERE,"workstation.py")
         expected=checked(HERE,BLOB)
-        why=("Add Nautica 1.2.0 alongside the current menu. Start Arch after 2 seconds. Allow offline recovery without a code."
+        why=("Make Nautica 1.2.1 the default. Keep previous entries. Allow 3 extra seconds for a late USB keyboard before the 2-second Arch countdown. Offline recovery stays code-free."
              if args[0]=="install" else "Restore previous boot selection and timer. Remove only this Nautica recovery kit.")
         broker=["/usr/bin/pacific-admin","--why",why]
         if args[1:]:

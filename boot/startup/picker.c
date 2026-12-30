@@ -6,7 +6,8 @@
 #include <Protocol/SimplePointer.h>
 #include <Protocol/AbsolutePointer.h>
 #include <Protocol/UsbIo.h>
-#define KIT L"\\nautica-startup-1.2.0\\"
+#include <Protocol/SimpleTextInEx.h>
+#define KIT L"\\nautica-startup-1.2.1\\"
 #define RECOVERY L" console=tty0 console=ttyS0,115200 quiet loglevel=3 nautica.mode="
 #define RAM L"initrd=" KIT L"recovery-initrd" RECOVERY L"desk"
 static struct Entry {CHAR16 *kernel,*options,*title;} entries[]={
@@ -85,7 +86,10 @@ static EFI_STATUS start(int index){
 extern const UINT32 art[];
 static EFI_GRAPHICS_OUTPUT_PROTOCOL *gop;
 static UINT32 *back;
-static int w,h,ox,oy,sel,state=2,x=812,y=550,pressed=-1;
+enum {PAUSED,BOOT1,BOOT2,FAILED,USB1,USB2,USB3};
+static CHAR16 *status[]={L"Paused",L"Boot in 1 s",L"Boot in 2 s",L"Boot failed. Choose another entry.",
+    L"Checking keyboard (1 s)",L"Checking keyboard (2 s)",L"Checking keyboard (3 s)"};
+static int w,h,ox,oy,sel,state,x=812,y=550,pressed=-1;
 static BOOLEAN visible;
 static int clamp(int v,int lo,int hi){return v<lo?lo:v>hi?hi:v;}
 static void graphics(void){
@@ -117,7 +121,7 @@ static void blit(int l,int t,int width,int height){
         bs->FreePool(back);back=NULL;
     }
 }
-enum {base=1920*1080,labels=base+6*582*72,cursor=labels+4*190*52};
+enum {base=1920*1080,labels=base+6*582*72,cursor=labels+(USB3+1)*190*52};
 static void pointer(void){
     int l=x*w/1920,t=y*h/1080;
     int width=clamp(27*w/1920,1,w-l),height=clamp(38*h/1080,1,h-t);
@@ -155,7 +159,7 @@ static void draw(void){
         out->OutputString(out,entries[i].title);
         out->OutputString(out,L"\r\n");
     }
-    out->OutputString(out,state==3?L"Boot failed. Choose another entry.":state==2?L"Boot in 2 s":state==1?L"Boot in 1 s":L"Paused");
+    out->OutputString(out,status[state]);
 }
 static int hover(void){
     if(x<174 || x>=756 || y<326 || y>=326+6*78 || (y-326)%78>=72)return -1;
@@ -169,7 +173,7 @@ static int move(int nx,int ny,BOOLEAN down,BOOLEAN *was){
     }
     x=clamp(nx,0,1919);y=clamp(ny,0,1079);visible=TRUE;
     int row=hover(),old=sel,before=state;
-    state=0;
+    state=PAUSED;
     if(row>=0)sel=row;
     if(down && !*was)pressed=row;
     int choice=(!down && *was && pressed==row)?row:-1;
@@ -209,6 +213,48 @@ static void connect_mice(void){
         }
     }
     bs->FreePool(handles);
+}
+static EFI_GUID simple=EFI_SIMPLE_TEXT_INPUT_PROTOCOL_GUID,extended=EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL_GUID;
+static EFI_HANDLE keyboards[8];
+static UINTN keyboard_count;
+
+// A console splitter may exist even with every external port offline. Only a
+// USB boot keyboard with a text input protocol ends the extra wait early.
+static BOOLEAN scan_keyboards(void){
+    EFI_GUID usb=EFI_USB_IO_PROTOCOL_GUID;
+    EFI_HANDLE *handles;
+    UINTN count;
+    keyboard_count=0;
+    if(EFI_ERROR(bs->LocateHandleBuffer(ByProtocol,&usb,NULL,&count,&handles)))return FALSE;
+    for(UINTN i=0;i<count && keyboard_count<sizeof keyboards/sizeof *keyboards;i++){
+        EFI_HANDLE h=handles[i];
+        EFI_USB_IO_PROTOCOL *io=protocol(h,&usb);
+        EFI_USB_INTERFACE_DESCRIPTOR d;
+        if(!io || EFI_ERROR(io->UsbGetInterfaceDescriptor(io,&d)) ||
+           d.InterfaceClass!=3 || d.InterfaceSubClass!=1 || d.InterfaceProtocol!=1)continue;
+        if(!protocol(h,&simple) && !protocol(h,&extended))bs->ConnectController(h,NULL,NULL,FALSE);
+        if(protocol(h,&simple) || protocol(h,&extended))keyboards[keyboard_count++]=h;
+    }
+    bs->FreePool(handles);
+    return keyboard_count!=0;
+}
+static BOOLEAN read_key(EFI_INPUT_KEY *key){
+    for(UINTN i=0;i<=keyboard_count;i++){
+        EFI_HANDLE h=i?keyboards[i-1]:st->ConsoleInHandle;
+        if(i && h==st->ConsoleInHandle)continue;
+        EFI_SIMPLE_TEXT_INPUT_PROTOCOL *in=i?protocol(h,&simple):st->ConIn;
+        if(in){
+            if(in->WaitForKey)bs->CheckEvent(in->WaitForKey);
+            if(!EFI_ERROR(in->ReadKeyStroke(in,key)) && (key->ScanCode || key->UnicodeChar))return TRUE;
+        }
+        EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL *ex=h?protocol(h,&extended):NULL;
+        EFI_KEY_DATA data={0};
+        if(ex && !EFI_ERROR(ex->ReadKeyStrokeEx(ex,&data)) && (data.Key.ScanCode || data.Key.UnicodeChar)){
+            *key=data.Key;
+            return TRUE;
+        }
+    }
+    return FALSE;
 }
 static int poll_mouse(void){
     static BOOLEAN down,touch;
@@ -251,30 +297,34 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE handle,EFI_SYSTEM_TABLE *system){
     disk=self->DeviceHandle;
     bs->SetWatchdogTimer(0,0,0,NULL);
     st->ConOut->EnableCursor(st->ConOut,FALSE);
-    connect_mice();graphics();draw();
+    connect_mice();graphics();
+    state=scan_keyboards()?BOOT2:USB3;
+    draw();
     EFI_EVENT timer=NULL;
     if(EFI_ERROR(bs->CreateEvent(EVT_TIMER,TPL_APPLICATION,NULL,NULL,&timer)) ||
-       EFI_ERROR(bs->SetTimer(timer,TimerPeriodic,10000000))){state=0;draw();}
+       EFI_ERROR(bs->SetTimer(timer,TimerPeriodic,10000000))){state=PAUSED;draw();}
     for(;;){
         EFI_INPUT_KEY k={0};
         int choice=-1;
-        if(!EFI_ERROR(st->ConIn->ReadKeyStroke(st->ConIn,&k))){
+        if(read_key(&k)){
             if(k.ScanCode==SCAN_DELETE || k.UnicodeChar==127)choice=1;
             else if(k.UnicodeChar=='\r')choice=sel;
             else {
                 if(k.ScanCode==SCAN_UP)sel=(sel+5)%6;
                 if(k.ScanCode==SCAN_DOWN)sel=(sel+1)%6;
                 if(k.ScanCode==SCAN_ESC)sel=0;
-                state=0;pressed=-1;draw();
+                state=PAUSED;pressed=-1;draw();
             }
         }else choice=poll_mouse();
-        if(choice<0 && (state==2 || state==1) && !EFI_ERROR(bs->CheckEvent(timer))){
-            if(!--state)choice=0;
+        if(choice<0 && state!=PAUSED && state!=FAILED && !EFI_ERROR(bs->CheckEvent(timer))){
+            if(state>=USB1 && (scan_keyboards() || state==USB1))state=BOOT2;
+            else state--;
+            if(state==PAUSED)choice=0;
             else draw();
         }
         if(choice>=0){
             start(choice);
-            state=3;pressed=-1;draw();
+            state=FAILED;pressed=-1;draw();
         }
         bs->Stall(5000);
     }

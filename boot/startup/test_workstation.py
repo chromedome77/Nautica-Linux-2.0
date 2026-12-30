@@ -70,15 +70,25 @@ def layout(root,parts):
     clash.write_bytes(w.entries()[clash.name])
     apply("remove")
     assert snapshot()==old and tuple(state)==initial
-    for rank,name in enumerate(w.OLD):
-        (conf/name).write_text(f"title Original\nsort-key 00-nautica\nversion {4-rank}\nlinux /vmlinuz-linux\n")
-    state[:]=w.PRIOR
-    config.write_text("default "+w.PRIOR[0]+"\ntimeout 0\n")
-    prior=snapshot()
-    assert apply("install")[:11]==[*w.entries(),*w.OLD,*w.ARCH]
-    apply("remove")
-    assert snapshot()==prior and tuple(state)==w.PRIOR
-    for name in w.OLD:(conf/name).unlink()
+    for group in w.PREVIOUS:
+        for rank,name in enumerate(group):
+            (conf/name).write_text(f"title Original\nsort-key 00-nautica\nversion {len(group)-rank}\nlinux /vmlinuz-linux\n")
+        state[:]=[group[0],"0"]
+        config.write_text("default "+group[0]+"\ntimeout 0\n")
+        prior=snapshot()
+        before=list(state)
+        def reject_default(option,value):
+            set_option(option,value)
+            if value==w.NEW[0]:raise ValueError("Interrupted after writing default")
+        reject(lambda:apply("install",setter=reject_default))
+        assert snapshot()==prior and state==before
+        expected=[*w.entries(),*group,*w.ARCH]
+        assert apply("install")[:len(expected)]==expected
+        apply("remove")
+        assert snapshot()==prior and state==before
+        (conf/group[-1]).unlink()
+        reject(lambda:apply("install"))
+        for name in group[:-1]:(conf/name).unlink()
     state[:]=initial
     config.write_text("default missing.conf\ntimeout 8\n")
     assert apply("install")[:7]==installed[:7]
@@ -101,7 +111,7 @@ def rehearse(src,preview,out):
         fat=str(disk)+"@@1M"
         sp.run(["mdeltree","-i",fat,"::/loader"],check=True)
         sp.run(["mdel","-i",fat,*("::/"+n for n in w.FILES)],check=True)
-        assert (root/"loader/loader.conf").read_text()=="default nautica-12-menu.conf\ntimeout 0\n"
+        assert (root/"loader/loader.conf").read_text()==f"default {w.NEW[0]}\ntimeout 0\n"
         for folder in Path("/usr/lib/modules").iterdir():
             if not (folder/"pkgbase").is_file():continue
             name=(folder/"pkgbase").read_text().strip()

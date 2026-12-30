@@ -37,7 +37,7 @@ def draw(out):
         tile=base.crop((174,y,756,y+72))
         tile.alpha_composite(row(i,True))
         pixels(tile)
-    for label in ("Paused","Boot in 1 s","Boot in 2 s","Boot failed"):
+    for label in ("Paused","Boot in 1 s","Boot in 2 s","Boot failed","Keyboard 1 s","Keyboard 2 s","Keyboard 3 s"):
         tile=base.crop((550,211,740,263))
         tile.alpha_composite(render(190,52,text(label,188,38,26,"#ffbdaa" if label=="Boot failed" else "#98f5e3","end")))
         pixels(tile)

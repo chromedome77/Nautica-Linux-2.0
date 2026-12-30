@@ -2,7 +2,7 @@
 from pathlib import Path
 import os
 import shutil
-import socket
+import select
 import subprocess as sp
 import sys
 import tempfile
@@ -14,13 +14,26 @@ from startup.preview import checked,command
 from check import Guest,require
 from startup.grub_check import check_header
 
+class Monitor:
+    def __init__(self,proc):
+        self.proc=proc
+    def recv(self,n):
+        require(select.select([self.proc.stdout],[],[],15)[0],"Unresponsive QEMU monitor")
+        return os.read(self.proc.stdout.fileno(),n)
+    def sendall(self,data):
+        self.proc.stdin.write(data)
+        self.proc.stdin.flush()
+    def close(self):
+        self.proc.stdin.close()
+        self.proc.stdout.close()
+
 def run(folder,preview,proof,mode,choices):
     runtime=preview.resolve()/"runtime"
     disk=checked(folder.resolve())
     proof=proof.resolve()
     proof.mkdir(mode=0o700)
     for test in choices:
-        row={"del":1,"mouse":2,"space":0}.get(test,test)
+        row={"del":1,"mouse":2,"space":0,"hub":0,"late":0,"absent":0}.get(test,test)
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             g=Guest(root,runtime,proof,public=True)
@@ -34,16 +47,20 @@ def run(folder,preview,proof,mode,choices):
                 row=2
             cmd=command(runtime,boot,root,True,"VGA,vgamem_mb=64" if mode[0]>1920 else "VGA,vgamem_mb=8")
             cmd+=["-smbios","type=1,product=Nautica Boot Test"]
-            with g.serial.open("xb") as f:
-                g.proc=sp.Popen(cmd,cwd=root,env={"QEMU_MODULE_DIR":str(runtime/"modules")},stdout=f,stderr=sp.STDOUT)
+            if test in ("hub","late","absent"):
+                cmd[cmd.index("-machine")+1]+=",i8042=off"
+                i=cmd.index("usb-kbd")
+                if test=="hub":
+                    cmd[i:i+1]=["usb-hub,port=1","-device","usb-kbd,port=1.3"]
+                else:del cmd[i-1:i+1]
+            cmd[cmd.index("-monitor")+1]="stdio"
+            cmd[cmd.index("-serial")+1]="file:"+str(g.serial)
+            with (proof/(g.tag+".stderr")).open("xb") as err:
+                g.proc=sp.Popen(cmd,cwd=root,env={"QEMU_MODULE_DIR":str(runtime/"modules")},
+                                stdin=sp.PIPE,stdout=sp.PIPE,stderr=err)
+            g.sock=Monitor(g.proc)
             try:
-                end=time.monotonic()+20
-                while not (root/"monitor").exists():
-                    require(g.proc.poll() is None and time.monotonic()<end,"Monitor unavailable")
-                    time.sleep(.05)
-                g.sock=socket.socket(socket.AF_UNIX)
-                g.sock.settimeout(5)
-                g.sock.connect(str(root/"monitor"))
+                end=time.monotonic()+30
                 g.prompt()
                 if test=="escape":
                     while time.monotonic()<end and "Arch Linux (safe)" not in g.log():g.key("spc",.06)
@@ -69,8 +86,26 @@ def run(folder,preview,proof,mode,choices):
                 else:
                     g.shot("missing")
                     raise RuntimeError("Theme did not load")
-                check_header(g.shot("menu"))
-                if test=="failure":
+                first=g.shot("menu")
+                check_header(first)
+                # The longer keyboard message starts left of the normal countdown.
+                area=first.crop(tuple(round(n*first.height/1080) for n in (570,215,600,261)))
+                waiting=any(green>170 and green-red>35 and blue>160 for red,green,blue in area.get_flattened_data())
+                require(waiting==(test in ("late","absent")),"Wrong initial keyboard wait")
+                if test in ("hub","late"):
+                    if test=="late":
+                        time.sleep(2.2)
+                        g.send("device_add usb-kbd,id=late")
+                        time.sleep(.8)
+                    key,index,back=("down",1,"up") if test=="late" else ("up",5,"down")
+                    g.key(key,.5)
+                    require(selected(g.shot("first"),index),"First arrow missed")
+                    time.sleep(2.2)
+                    require(selected(g.shot("paused"),index),"First arrow did not pause")
+                    g.key(back,.5)
+                    require(selected(g.shot("back"),0),"Return arrow missed")
+                    g.key("ret")
+                elif test=="failure":
                     time.sleep(3)
                     g.shot("error")
                     g.key("down");g.key("down");g.key("ret")
@@ -86,7 +121,7 @@ def run(folder,preview,proof,mode,choices):
                     for button in [1,0]:
                         g.send("mouse_button "+str(button))
                         time.sleep(.2)
-                elif test!=0:
+                elif test not in (0,"absent"):
                     g.key("spc")
                     time.sleep(2.2)
                     for _ in range(row):g.key("down")
@@ -115,4 +150,4 @@ def run(folder,preview,proof,mode,choices):
 if __name__=="__main__":
     os.umask(0o077)
     run(*map(Path,sys.argv[1:4]),tuple(map(int,sys.argv[4].split("x"))),
-        [int(x) if x.isdigit() else x for x in sys.argv[5:]] or [*range(6),"del","space","mouse","escape","failure"])
+        [int(x) if x.isdigit() else x for x in sys.argv[5:]] or [*range(6),"del","space","mouse","escape","failure","hub","late","absent"])
