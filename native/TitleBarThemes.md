@@ -48,6 +48,34 @@ Under **Title bar actions**, drag to reorder, click to hide or show, or restore 
 
 The Swift renderer samples the desktop behind the frame. In compact themes the Finder and System Settings sidebars blur the windows behind them. The Acrylic transparency and Blur sliders control the effect. File lists and settings pages stay opaque, and the sidebar keeps a tint for legibility. Zero transparency, Reduce transparency and Increase contrast give solid sidebars. External windows with server decorations use the theme’s opaque palette and active border color. Applications with their own integrated title bars and attached sheets retain their controls. In a windowed test session the host controls windows outside the session.
 
+### GTK 3 and GTK 4 on Fedora 45
+
+The optional [Nautica GTK service](../tools/nautica_gtk.py) gives GNOME apps the Nautica login's title color, window controls, spacing and active border. It uses the opaque frame palette for Acrylic. The application still handles dragging, closing, minimizing, maximizing and restoring. Header actions, tabs and menus stay in place. GTK decides which buttons a window offers, their placement and the minimum space its tools need.
+
+After enabling the service or changing the title bar theme, **fully quit and reopen the application**. A new window in an existing process can keep the previous style. The service follows the installed Nautica login under `/opt/nautica-linux-2.0`. Running only the windowed edition on another desktop does not activate it.
+
+Install once as the desktop user from the repository root. This uses Fedora's Python 3, PyGObject and GLib. It does not require an administrator or a renderer rebuild.
+
+```sh
+install -Dm755 tools/nautica_gtk.py "$HOME/.local/libexec/nautica_gtk.py"
+install -Dm644 tools/nautica-gtk.service "$HOME/.config/systemd/user/nautica-gtk.service"
+systemctl --user daemon-reload
+systemctl --user enable --now nautica-gtk.service
+systemctl --user is-active nautica-gtk.service
+```
+
+During the login the service prepends one import to each profile's `gtk-3.0/gtk.css` and `gtk-4.0/gtk.css`. Both the account and Nautica's private home are supported. All apps using those profiles can pick up the style, including apps on another simultaneous desktop. The service watches the login and theme files without polling. It removes its import and generated files at logout or when stopped. It never edits `settings.ini` or global GNOME preferences. Put custom rules in `gtk.css` after the import. Linked configurations and edits to the generated files are protected.
+
+Use the following command to turn it off, then reopen the apps. If a prior service was interrupted, run `"$HOME/.local/libexec/nautica_gtk.py" --remove` after stopping it.
+
+```sh
+systemctl --user disable --now nautica-gtk.service
+```
+
+The original Graphite helper remains available separately. Avoid enabling both in the same profile. Applications that use a private configuration, ignore GTK CSS or draw their entire frame themselves may look different. Fully isolated guests retain their own outer Nautica frame.
+
+Run `python3 -IB native/tests/test_nautica_gtk.py -v` from the repository root. The installed Fedora tests use disposable profiles, a synthetic login and a headless compositor. To verify interaction, open Boxes and Calculator, switch focus, use F10 and Escape, then minimize, reactivate, maximize and restore each window. Check a dialog with only a close button. After disabling the service, relaunch the apps and confirm their original appearance.
+
 ## Dock
 
 **Desktop & Dock** controls position, size, magnification, hiding, indicators and window previews. With magnification enabled, the icon under the pointer grows most. Neighboring icons gradually grow and shrink as you move along the Dock. The divider stays the same width. Reduce Motion and Low Power turn magnification off. With previews enabled, hover over a running app with several windows and click a thumbnail or use arrows and Return. Use **Dock theme** in either pane to match the windows or choose a separate look. Drop a PNG onto the image well, then use the texture, choose one of its colors or request an AI suggestion. AI uses sampled colors and the configured model. Review the preview and click Apply. **Icon Studio** edits app and file icons separately.
