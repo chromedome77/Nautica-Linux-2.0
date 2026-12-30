@@ -2,7 +2,7 @@
 
 Finder reads [LaunchServices.plist](icons/LaunchServices.plist) for the system declarations. The host checks launchers and actual file types independently. A declaration cannot authorize a program, a package installation or additional file access. The longest matching suffix wins, so package archives such as .pkg.tar.zst can use Pacific Installer alongside .tar.zst archives in Roller. Apple flat .pkg files go to Roller for XAR inspection. A .ppm extension alone is ambiguous because portable pixmaps use it too.
 
-* Open With chooses a viewer once. Always Open With remembers the file in the Finder preference domain. Moves in Finder update the stored path.
+* Open With chooses a viewer once. Always Open With remembers the file in the Finder preference domain. The checkmark identifies that file’s saved choice. Moves and renames in Finder update the stored path, including renames in Projects. Choose Change All in the same submenu and confirm to use the viewer for the extension.
 * Get Info → Open with lets you choose a viewer. Change All asks before applying it to other files with the same extension. The account's extension overrides live in ~/Library/Preferences/org.pacific.LaunchServices.plist. The host imports the older Native Extensions group on the first change.
 * System Settings → Default Apps handles category preferences. Reset All clears per-document and extension choices and resets categories. MIME preferences shared with Hybrid stay in the Pacific-specific configuration file.
 * Double-clicking a small UTF-8 shell script opens a read-only preview. The viewer allows Edit a Copy. Double-clicking a supported local picture opens Preview. Space opens Quick Look for cached JPEG and PNG pictures. Other supported local formats use Preview directly.

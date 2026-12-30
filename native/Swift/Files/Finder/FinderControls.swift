@@ -379,10 +379,7 @@ private func openerPanel(_ key:String,_ b:Box) {
     let canChange=apps.count>1 && selected != nil && DefaultApp.fileExtension(ext) != nil && !applicationBusy
     smallButton(b.child(0,80,115,28),"Change All…",enabled:canChange,primary:canChange) {
         guard let selected else {return}
-        overlay=""
-        ask("Change all ."+ext+" documents?","They will open with "+selected.name+". You can change this again in Get Info.",["Continue","Cancel"]) { result,_ in
-            if result==0 {setDefaultViewer(key,selected.id)}
-        }
+        confirmDefaultViewer(key,selected)
     }
 }
 private func openerList(_ key:String) {

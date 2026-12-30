@@ -17,7 +17,7 @@ public struct FolderTags:Equatable {
     }
     public static func move<T>(_ values:inout [String:T],from:String,to:String) {
         for key in Array(values.keys) {
-            guard key.hasPrefix("local:") || key.hasPrefix("group:") else {continue}
+            guard key.hasPrefix("local:") || key.hasPrefix("group:") || key.hasPrefix("other:") else {continue}
             let path=String(key.dropFirst(6))
             if path==from || path.hasPrefix(from+"/") {
                 let next=String(key.prefix(6))+to+String(path.dropFirst(from.count))

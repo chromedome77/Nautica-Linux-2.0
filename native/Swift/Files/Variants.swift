@@ -77,7 +77,14 @@ func receiveVariants() {
         if ["save","create"].contains(part[0]),let saved=next.saved,saved.number != before.saved?.number {finishSaving(saved.problem)}
         if part.count>=2,["mkdir","rename"].contains(part[0]),let edit=next.edited,edit.number != before.edited?.number {
             if !edit.problem.isEmpty {complain(edit.problem)}
-            else {refreshAccount(NativeVolume.parent(OtherPlace.path(part[1])),part.count==3 ? part[2]:NativeVolume.name(part[1]))}
+            else {
+                let old=OtherPlace.path(part[1]),parent=NativeVolume.parent(old)
+                if part[0]=="rename",part.count==3 {
+                    FolderTags.move(&documentOpeners,from:old,to:parent+"/"+part[2])
+                    nativePrefs.changed()
+                }
+                refreshAccount(parent,part.count==3 ? part[2]:NativeVolume.name(part[1]))
+            }
         }
         if part[0]=="permit",part.count==3,let done=next.permitted,done.number != before.permitted?.number {
             if !done.problem.isEmpty {complain(done.problem)}

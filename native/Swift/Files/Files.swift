@@ -83,6 +83,12 @@ func setDefaultViewer(_ key:String,_ id:String) {
     outsideEndings.remove(ext)
     nativePrefs.changed()
 }
+func confirmDefaultViewer(_ key:String,_ selected:FileOpener) {
+    guard let ext=DefaultApp.fileExtension(ending(key)) else {return}
+    ask("Change all ."+ext+" documents?","They will open with "+selected.name+". You can change this again in Get Info.",["Continue","Cancel"]) { result,_ in
+        if result==0 {setDefaultViewer(key,selected.id)}
+    }
+}
 func openWithItems(_ key:String)->[MenuItem] {
     guard isFile(key),!key.hasPrefix("local:Trash/") else {return []}
     let apps=fileChoices(key)
@@ -90,12 +96,17 @@ func openWithItems(_ key:String)->[MenuItem] {
         var rows=[MenuItem]()
         for app in apps {
             if rows.count==1 && apps[0].usual {rows.append(.divider)}
-            rows.append(MenuItem(app.name+(app.usual ? " (default)":"")) {
+            let saved=documentOpeners[key]==(app.id.isEmpty ? "builtin":app.id)
+            rows.append(MenuItem(app.name+(app.usual ? " (default)":""),checked:always && saved) {
                 if always {chooseDocumentViewer(key,app.id)}
                 if app.id.isEmpty {
                     openHere(key)
                 } else {applicationRequest("with",app.id+"\t"+String(key.dropFirst(6)))}
             })
+        }
+        if always,documentOpeners[key] != nil,let selected=apps.first(where:{$0.usual}),
+           let ext=DefaultApp.fileExtension(ending(key)),!NativeVolume.previewOnly(key) || DelimitedTable.extensions.contains(ext) {
+            rows += [.divider,MenuItem("Change All ."+ext+" Files…",enabled:!applicationBusy){confirmDefaultViewer(key,selected)}]
         }
         return MenuItem(title,enabled:!rows.isEmpty,children:rows)
     }

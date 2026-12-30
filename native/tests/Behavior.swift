@@ -323,6 +323,12 @@ precondition(tags==FolderTags("Red"))
 var codes=["group:Desktop/A":"leaf","local:Desktop/A/Note.txt":"Blue","group:Desktop/AA":"star"]
 FolderTags.move(&codes,from:"Desktop/A",to:"Documents/B")
 precondition(codes==["group:Documents/B":"leaf","local:Documents/B/Note.txt":"Blue","group:Desktop/AA":"star"])
+var openers=["other:Pacific-Hybrid/Projects/Cook/Entry.swift":"local.pacific.Swift.desktop",
+             "other:Pacific-Hybrid/Projects/Cooker/Entry.swift":"builtin"]
+FolderTags.move(&openers,from:"Pacific-Hybrid/Projects/Cook",to:"Pacific-Hybrid/Projects/App Cook")
+FolderTags.move(&openers,from:"Pacific-Hybrid/Projects/App Cook/Entry.swift",to:"Pacific-Hybrid/Projects/App Cook/Cook.swift")
+precondition(openers==["other:Pacific-Hybrid/Projects/App Cook/Cook.swift":"local.pacific.Swift.desktop",
+                       "other:Pacific-Hybrid/Projects/Cooker/Entry.swift":"builtin"])
 precondition(FirewallForm.ports(" 22,  80 - 443,  65535 ")=="22,80:443,65535")
 for bad in ["0","1,,2","21–0","4:3","65536","*:2","１２","1-2-3","4,","  ","1,2,3,4,5,6,7,8,9,10,11,12,13,14:15,16"] {
     precondition(FirewallForm.ports(bad)==nil)
