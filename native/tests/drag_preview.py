@@ -74,7 +74,11 @@ def trial(mode, *, exercise=None, extra_settings=""):
         settings = "loginApps\tsettings\nreduceMotion\t1\nlogoStill\t1\nstage\t0\n"
         if mode != "default":
             settings += "tintedDrag\t1\n"
-        if mode == "opaque":
+        if mode in ("blue","opaque"):
+            settings += "accent\tblue\n"
+        if mode == "slate":
+            settings += "accent\tslate\n"
+        if mode in ("opaque","slate"):
             settings += "reduceTransparency\t1\n"
         (data/"Preferences.txt").write_text(settings+extra_settings)
         command = native_command(package, False, models=[], server=package/"windowserver/labwc")
@@ -157,6 +161,9 @@ def trial(mode, *, exercise=None, extra_settings=""):
                 assert difference(held)>12, "window visible under preview"
                 if mode=="opaque":
                     assert held.getpixel((dest[0]+30,920))==(180,204,224)
+                elif mode=="slate":
+                    # Slate has separate light and dark grayscale swatches.
+                    assert held.getpixel((dest[0]+30,920)) in ((211,)*3,(215,)*3)
                 else:
                     assert max(ImageStat.Stat(held.crop(dest)).stddev)>5, "background missing"
         lines = log.read_text(errors="replace")
@@ -170,5 +177,5 @@ def trial(mode, *, exercise=None, extra_settings=""):
 
 
 if __name__=="__main__":
-    for mode in ("default","blue","opaque"):
+    for mode in ("default","blue","opaque","slate"):
         trial(mode)

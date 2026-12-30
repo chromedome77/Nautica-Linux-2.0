@@ -25,10 +25,16 @@ MONO = {
     "share/JetBrainsMono-Bold.otf": "aeb06620f935cd8c75769154228943ca1051962727eb07213a8bb7f31dbb9c36",
     "share/JetBrainsMono-OFL.txt": "30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad",
 }
+THEME_CATALOG = "icons/PreferenceDefaults.plist"
+CATALOG_SHA256 = "06985cb334be870dda6b6ef4953f865848948717379dbc8102f15486e80c79b0"
 PREVIOUS = {
-    "host/apps/terminal_service.napp": {"4b37a8ab6cafb323971bf3cdbb94c4e8bacaf5730ec2a322cfcad7d39c2855df"},
+    "host/apps/terminal_service.napp": {
+        "4b37a8ab6cafb323971bf3cdbb94c4e8bacaf5730ec2a322cfcad7d39c2855df",
+        "351d7c517e7a8022f94e1ef82a01cd284ab373de515c67e4bb46d9b149260103",
+    },
     "host/ai/assistant_service.nai": {"423739e894596dd27c2292e9058fb3455cb4334c930ee363c88b41e3bfa82c32"},
     "PacificNative": {
+        "92aa0eabcfeadbcf9a30156767b23ef6a6fcdf4f21cf5191256be422059b7efc",
         "c8568e7ca70d7926758f8295a725e3d48ed647be48938ffd33e8ac0217f1514a",
         "cde86a77a5bb517d6bf928d36a385ac9a87ef5352a2a01d6b358f9cfc9476aa5",
     },
@@ -37,6 +43,7 @@ PREVIOUS = {
 # relocates the interpreter line in shared_apps.napp when packing a login.
 ORIGINAL = {
     **dict.fromkeys(MONO),
+    THEME_CATALOG: "87b2ceb8c3da2cdea791c61bf3e042a0e58b8acc54fd99dbfa47da01f43cad02",
     "PacificNative": "7aea122062ad7b478524117791e1520f58a6718608b5c47b13a4ff29e85c19ed",
     "host/desktop/toplevel_list.ndesk": "44c90250dfca5eeb84ec9604a39fb27cc7b1d7c1c86333ef1eef5de81e4425f9",
     "host/desktop/toplevel_manager.ndesk": "a0caeae3741c5dc5f894b53d20067827266b157fe094a3ec19b71b3ba0d6c99f",
@@ -77,7 +84,12 @@ def sources():
                 if name in MONO:
                     require(hashlib.sha256(content).hexdigest() == MONO[name],
                             "Changed JetBrains Mono component " + name)
+                elif name == THEME_CATALOG:
+                    require(hashlib.sha256(content).hexdigest() == CATALOG_SHA256,
+                            "Changed appearance preference catalog.")
                 elif name == "PacificNative":
+                    require(b"org.pacific.desktop-themes" in content,
+                            "Missing desktop theme library.")
                     require(content.startswith(b"\x7fELF") and b"Account by default" in content,
                             "Missing Settings update.")
                     require(b"Use a tinted preview when moving windows" in content,

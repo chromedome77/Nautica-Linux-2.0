@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from PIL import ImageFont
 import pwd
+import plistlib
 import resource
 import runpy
 import shutil
@@ -19,6 +20,9 @@ base = Path(__file__).resolve().parents[1]
 dist = base/"Dist"
 fix = runpy.run_path(str(dist/"app-access.py"))
 payload = fix["sources"]()
+catalog = plistlib.loads(payload[fix["THEME_CATALOG"]])
+widgets = next(row for row in catalog["appearance"] if row["key"] == "widgetTheme")
+assert widgets["value"] == "Standard" and "Ink" in widgets["options"]
 lib = fix["LIB"]
 home = Path(pwd.getpwuid(os.getuid()).pw_dir)
 with TemporaryDirectory(prefix="nautica-upgrade-") as tmp:
@@ -68,7 +72,7 @@ with TemporaryDirectory(prefix="nautica-upgrade-") as tmp:
     if original == fix["SYSTEM"]:
         p = stage/lib/"host/apps/shared_apps.napp"
         p.write_text(p.read_text().replace("#!/opt/nautica-linux-2.0/usr/lib/","#!/usr/lib/",1))
-    for name in ("host/apps/terminal_service.napp", "host/ai/assistant_service.nai"):
+    for name in ("host/apps/terminal_service.napp", "host/ai/assistant_service.nai", fix["THEME_CATALOG"]):
         changed = stage/lib/name
         before = changed.read_bytes()
         changed.write_bytes(before + b"\n# preserve local edits\n")
