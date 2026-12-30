@@ -20,7 +20,7 @@ from host.core.safety import audit
 
 WAIT = 4.0          # logind lets the computer sleep after 5 seconds, whatever still runs
 PLAIN = 1.5         # a lock screen that is not up by then is tried again without Pacific's look
-MINUTES = (5, 10, 15, 30, 60)
+MINUTES = range(1, 24*60+1)
 USUAL = 10
 LOCKER, WATCHER = "/usr/bin/gtklock", "/usr/bin/swayidle"
 STYLE = """* { font-family: "Inter"; color: white; text-shadow: 0 1px 4px rgba(0,0,0,.45); }
@@ -162,8 +162,10 @@ class Controller:
             self.watch()
             threading.Thread(target=self.stay, daemon=True).start()
 
-    def watch(self):
-        self.process = self.start(watcher(self.minutes), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    def watch(self, minutes=None):
+        duration = self.minutes if minutes is None else minutes
+        self.process = self.start(watcher(duration), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.minutes = duration
 
     def stay(self):
         """The watcher ends with the window server. If it ends before that, it starts again."""
@@ -193,11 +195,17 @@ class Controller:
             if request == b"now":
                 if not lock():
                     audit("service_failed")
-            elif request.startswith(b"after ") and request[6:] in [str(m).encode() for m in MINUTES]:
+            elif request.startswith(b"after "):
+                raw = request[6:]
+                if not (1 <= len(raw) <= 4 and raw.isdigit() and not raw.startswith(b"0")):
+                    continue
+                minutes = int(raw)
+                if minutes not in MINUTES:
+                    continue
                 with self.guard:
-                    if int(request[6:]) != self.minutes:
-                        self.minutes, old = int(request[6:]), self.process
-                        self.watch()
+                    if minutes != self.minutes:
+                        old = self.process
+                        self.watch(minutes)
                         old.terminate()
         return None
 

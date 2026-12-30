@@ -147,7 +147,7 @@ final class Preferences {
         if let id=saved["aiModel"],answererIDs.contains(id) {prefs["aiModel"]=id}
         if let text=saved["calculator"] {restoreCalculator(text)}
         if let mark=saved["logo"] {prefs["logo"]=mark;if !logoSaved {prefs["logo"]=nil}}
-        if let minutes=saved["lockAfter"],lockMinutes.map(String.init).contains(minutes) {prefs["lockAfter"]=minutes}
+        if let minutes=saved["lockAfter"].flatMap(lockDelay) {prefs["lockAfter"]=String(minutes)}
         if let list=saved["reopen"],!list.isEmpty,list.utf8.count<=2048 {prefs["reopen"]=list}
         loginApps=Set((saved["loginApps"] ?? "").split(separator:",").map(String.init)).intersection(loginIDs)
         for key in NotificationLayout.choices.keys {
