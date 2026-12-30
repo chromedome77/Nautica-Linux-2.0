@@ -15,7 +15,8 @@ func typesetReply(_ view:Editor,_ body:String,_ size:Int) {
 }
 
 final class ChatMessage {
-    var ref=""
+    var ref="",reportFile=""
+    var destination:ReportDestination?
     let role:String,view:Editor
     let updates:Bool
     private var chart:ChatChart?
@@ -50,7 +51,7 @@ final class ChatMessage {
     var text:String {view.saved}
     var speaker:String {role=="You" || role=="On this computer" || role.hasPrefix("What Nautica AI sees") ? role:"Nautica Assistant"}
 
-    func header(_ b:Box) {
+    func header(_ b:Box,latest:Bool) {
         let theme=frameAppearance.material
         let fill=titleTheme==nil ? colors.window.rgb:theme.fallback
         let label=titleTheme==nil ? ink:theme.text
@@ -58,20 +59,33 @@ final class ChatMessage {
         gpu.rect(b,color,9)
         gpu.outline(b,9,label,on("contrast") ? 0.6:0.1)
         var right=b.right-5
-        func tool(_ title:String,enabled:Bool=true,_ run:@escaping (Box)->Void) {
+        func tool(_ title:String,enabled:Bool=true,primary:Bool=false,_ run:@escaping (Box)->Void) {
             let w=gpu.measure(title,12,face:.medium)+20
             let box=Box(right-w,b.cy-12,w,24)
             right=box.x-5
             let hover=enabled && button(box){run(box)}
+            if primary && enabled {gpu.rect(box,tint,6)}
             gpu.rect(box,label,6,hover ? 0.17:0.066)
             gpu.outline(box,6,label,on("contrast") ? 0.5:0.12)
-            gpu.text(title,box.cx,box.cy,12,label,center:true,alpha:enabled ? 1:0.45,face:.medium)
+            gpu.text(title,box.cx,box.cy,12,primary && enabled ? 0xffffff:label,center:true,alpha:enabled ? 1:0.45,face:.medium)
         }
-        tool("Copy"){_ in pasteboard=self.text}
-        if updates {tool("Software Update…"){_ in settingsPage("update")}}
-        else if role=="You" {tool("Edit"){_ in editQuestion(self.text)}}
-        else if !ref.isEmpty {tool("Preview"){_ in inspectRef(self.ref)}}
-        if canIllustrate {tool("Illustrate ↓",enabled:!chatWorking){titlePopup($0,figureItems(self))}}
+        if destination != nil {
+            if !reportFile.isEmpty {
+                tool("Show in Finder",primary:latest){_ in
+                    guard volume.permissions(self.reportFile) != nil else {complain("The report has moved or was removed.");return}
+                    navigate(NativeVolume.parent(self.reportFile))
+                    selectedItem="local:"+self.reportFile
+                }
+            }
+            tool("Save As…",enabled:!insightBusy,primary:latest && reportFile.isEmpty){_ in saveChatReport(self,choose:true)}
+            tool("Preview",enabled:!insightBusy){_ in inspectRef(self.ref)}
+        } else {
+            tool("Copy"){_ in pasteboard=self.text}
+            if updates {tool("Software Update…"){_ in settingsPage("update")}}
+            else if role=="You" {tool("Edit"){_ in editQuestion(self.text)}}
+            else if !ref.isEmpty {tool("Preview"){_ in inspectRef(self.ref)}}
+            if canIllustrate {tool("Illustrate ↓",enabled:!chatWorking){titlePopup($0,figureItems(self))}}
+        }
         let available=max(1,right-b.x-15)
         gpu.text(gpu.fitted(speaker,available,13,face:.semibold),b.x+11,b.cy,13,label,face:.semibold)
     }
@@ -164,7 +178,7 @@ final class ChatText {
                 }
             }
             let header=Box(view.area.x-5,top-48,view.area.w+10,34)
-            if header.y>=body.y && header.bottom<=body.bottom {message.header(header)}
+            if header.y>=body.y && header.bottom<=body.bottom {message.header(header,latest:message===messages.last && draft.buffer.chars.isEmpty && !chatWorking)}
             let skip=max(0,(body.y+6-top)/height)
             let start=top+skip*height
             let count=min(view.rows.count-skip,(body.bottom-start-4)/height)

@@ -57,33 +57,55 @@ func openInsight(_ kind:String,query:String="",start:Int=0){
 }
 func selectReviewImage(_ index:Int){selectedImage=index;dirty()}
 func insightScroll(_ delta:Int) {position=max(0,min(maximum,position+delta));dirty()}
-private func reportName(_ r:Insight,_ ext:String)->String {
-    let name=(r.title ?? "").split(whereSeparator:{!$0.isLetter && !$0.isNumber}).prefix(7).joined(separator:" ")
-    return (name.isEmpty ? "Nautica Report":String(name.prefix(45)))+"."+ext
+private let reportFormats=["pdf","html","md","txt"]
+struct ReportDestination:Decodable {
+    let folder,name,format:String
+}
+func saveChatReport(_ message:ChatMessage,choose:Bool=false) {
+    guard let target=message.destination,!insightBusy else {return}
+    saveReport(message.ref,target,choose:choose,message:message)
 }
 private func saveReport(_ r:Insight,_ ext:String,choose:Bool=false) {
     guard let ref=r.ref else {return}
-    func write(_ file:String){
+    let words=(r.title ?? "").split(whereSeparator:{!$0.isLetter && !$0.isNumber}).prefix(7).joined(separator:" ")
+    let name=(words.isEmpty ? "Nautica Report":String(words.prefix(45)))+"."+ext
+    saveReport(ref,ReportDestination(folder:"Documents",name:name,format:ext),choose:choose)
+}
+private func saveReport(_ ref:String,_ target:ReportDestination,choose:Bool,message:ChatMessage?=nil) {
+    let ext=target.format,folder=target.folder
+    guard reportFormats.contains(ext) else {return}
+    let name=target.name.isEmpty ? "Nautica Report."+ext:target.name
+    func write(_ file:String) {
         var q=InsightRequest("export");q.ref=ref;q.path=file
         insight(q){reply in
-            if reply.choose==true {
-                if page=="aibrief" {saveReport(r,ext,choose:true)}
-                else {complain("Open the report and choose a different destination.")}
-            } else {
-                refreshNativeFiles()
-                drawer.removeAll{$0.0==ref}
-                postNotice("Report saved",file,"files")
+            guard reply.text==file else {
+                if page=="aibrief" && message==nil || page=="assistant" && message != nil {
+                    saveReport(ref,target,choose:true,message:message)
+                } else {complain("Choose Save As in Nautica AI to try a different destination.")}
+                return
             }
+            refreshNativeFiles()
+            drawer.removeAll{$0.0==ref}
+            if let message {
+                message.reportFile=file
+                message.view.saved="Saved to "+file
+                message.view.lettering={_ in (.regular,14,nil)}
+                message.view.buffer=TextBuffer(message.view.saved)
+                message.view.revision = -1
+            }
+            postNotice("Report saved",file,"files")
         }
     }
-    let name=reportName(r,ext)
-    if !choose && volume.permissions("Documents") != nil {
-        write("Documents/"+volume.unused(name,in:"Documents"))
-    } else {
-        FinderSheet.present(in:"Pacific",name:name,title:"Save report in a new file",format:ext.uppercased(),ending:"."+ext,accepts:{$0.lowercased().hasSuffix("."+ext)}){path,old in
-            guard old==nil,!path.hasPrefix("Trash/"),volume.permissions(path)==nil else {return "Choose a new file name."}
-            write(path);return nil
-        }
+    let available = !folder.isEmpty && volume.isFolder(folder)
+    if !choose && available {
+        write(folder+"/"+volume.unused(name,in:folder))
+        return
+    }
+    if message != nil && (page != "assistant" || !overlay.isEmpty || asking || pending != nil || activeFileSheet != nil) {return}
+    FinderSheet.present(in:available ? folder:"Pacific",name:name,title:"Save report in a new file",format:ext.uppercased(),ending:"."+ext,accepts:{$0.lowercased().hasSuffix("."+ext)}){path,old in
+        guard old==nil,!path.hasPrefix("Trash/"),volume.permissions(path)==nil else {return "Choose a new file name."}
+        guard !insightBusy else {return "Wait for the current review."}
+        write(path);return nil
     }
 }
 private func useImageReview(_ r:Insight) {
@@ -217,7 +239,7 @@ func reportWindow(_ b:Box) {
     if pictures>0 {
         let more=Box(box.x+15,bar-14,85,28)
         smallButton(more,"More  ↑"){
-            let save=["pdf","md","txt"].map{kind in MenuItem("Save as "+kind.uppercased()+"…"){saveReport(r,kind,choose:true)}}
+            let save=reportFormats.map{kind in MenuItem("Save as "+kind.uppercased()+"…"){saveReport(r,kind,choose:true)}}
             titlePopup(more,[MenuItem("Copy Text"){pasteboard=text},
                              MenuItem("Larger Text",enabled:zoom<19){zoom+=1;bodyWidth=0},
                              MenuItem("Smaller Text",enabled:zoom>11){zoom-=1;bodyWidth=0},
@@ -238,7 +260,7 @@ func reportWindow(_ b:Box) {
     }
     let pick=Box(box.right-266,bar-14,79,28)
     smallButton(pick,format.uppercased()+"  ↓"){
-        titlePopup(pick,["pdf","md","txt"].map{kind in MenuItem(kind.uppercased(),checked:kind==format){format=kind}}+[.divider,MenuItem("Save As…"){saveReport(r,format,choose:true)}])
+        titlePopup(pick,reportFormats.map{kind in MenuItem(kind.uppercased(),checked:kind==format){format=kind}}+[.divider,MenuItem("Save As…"){saveReport(r,format,choose:true)}])
     }
     smallButton(Box(box.right-178,bar-14,77,28),"Close"){closePage("aibrief")}
     smallButton(Box(box.right-92,bar-14,76,28),"Save",enabled:!insightBusy,primary:true){saveReport(r,format)}

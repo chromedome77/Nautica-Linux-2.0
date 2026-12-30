@@ -4,6 +4,7 @@ from pathlib import Path
 import base64,io,json,os,stat,subprocess,tempfile,re,time
 from host.network.router_kit import Problem
 from host.core import safety
+from host.ai import report_export
 from host.files import variants_service as variants
 
 ROOTS={"Documents","Desktop","Downloads","Pictures","Screenshots","Music","Videos"}
@@ -166,8 +167,11 @@ def pdf(title,text,points):
 
 def publish(home,path,title,text,points):
     ext=path.split(".")[-1].lower()
-    if ext not in ("pdf","md","txt"):raise Problem("Choose PDF, Markdown or text.")
-    data=pdf(title,text,points) if ext=="pdf" else ((("# " if ext=="md" else "")+title+"\n\n")+text+"\n"+"\n".join(f"{k}   {v:g}" for k,v in points)).encode()
+    text=text.removeprefix("# "+title+"\n").lstrip("\n")
+    if ext=="html":data=report_export.html(title,text,points)
+    elif ext=="pdf":data=pdf(title,text,points)
+    elif ext in ("md","txt"):data=((("# " if ext=="md" else "")+title+"\n\n")+text+"\n"+"\n".join(f"{k}   {v:g}" for k,v in points)).encode()
+    else:raise Problem("Choose HTML, PDF, Markdown or text.")
     with location(home,path) as (folder,name):
         temp=".nautica-"+os.urandom(16).hex()
         fd=os.open(temp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600,dir_fd=folder)

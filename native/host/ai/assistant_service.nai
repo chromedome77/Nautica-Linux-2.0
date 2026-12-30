@@ -19,7 +19,7 @@ import threading
 import time
 from host.core.safety import bounded_file
 from host.ai import ai_endpoint as ai_bridge, answer_figures, code_edits
-from host.ai import pending_work, assistant_skills, app_inspection, app_test
+from host.ai import pending_work, assistant_skills, app_inspection, app_test, report_export
 
 # The first one that is installed is the backup. It was the most careful and the fastest with the page of facts.
 MODELS = ("mimo-v2.6:9b", "gpt-oss:20b", "qwen3.6:35b", "gemma4:12b", "bonsai-2:27b", "qwen3.8:27b", "qwen3.5:2b")
@@ -331,6 +331,7 @@ def api(payload=None, progress=None):
 class Controller:
     def close(self):
         self.history.clear()
+        self.latest=""
         self.session=None
         self.pictures=()
 
@@ -344,6 +345,7 @@ class Controller:
         self.options={}
         self.effort="low"
         self.history = deque(maxlen=4)
+        self.latest=""
         self.session = None
         self.last = -1.0
         self.store = store
@@ -419,6 +421,7 @@ class Controller:
         if opts or self.studio and action in writing:
             shutting_down=stopped
             stopped=lambda:shutting_down() or token in self.studio.cancelled
+        destination=None
         def reply(answer="", error="", rate=0, by="", **extra):
             if task=="code" and answer and not error:
                 answer,extra["patch"]=code_edits.review(obj["text"],answer,language,whole)
@@ -428,11 +431,19 @@ class Controller:
                 if not answer.strip() or (task=="html" and not answer.lstrip().startswith("<")):
                     answer,error="","No HTML returned. Try a more specific design request."
             if opts and task!="examples" and answer and not error:
-                title=" ".join(text.split())[:80]
+                if destination:
+                    if stopped():return reply(error="Stopped.")
+                    answer=report_export.content(answer)
+                    if not answer.strip() or len(answer)>24000:
+                        return reply(error="No complete report returned. Try a shorter request.")
+                title=report_export.title(answer) if destination else " ".join(text.split())[:80]
                 ref=self.studio.hold(title,answer)
                 chart=self.studio.get(ref)[2]
                 extra.update(ref=ref,chart=bool(chart),title=title)
-                if chart:
+                if destination:
+                    extra["destination"]=destination
+                    answer="Report ready. Choose Save As to select a location."
+                elif chart:
                     from host.ai.ai_studio import chat_text
                     if opts.get("charts")!="off":extra["points"]=chart
                     answer=chat_text(answer,chart)
@@ -518,6 +529,7 @@ class Controller:
                     self.store.forget("thread",session)
                     if self.session and self.session[1]==session:
                         self.history.clear()
+                        self.latest=""
                         self.session=None
                     return reply()
             except (sqlite3.Error,OSError):
@@ -558,6 +570,7 @@ class Controller:
                 scope=(model,session,opts.get("private",False),opts.get("research",False))
                 if resume or scope != self.session or opts.get("research"):
                     self.history.clear()
+                    self.latest=""
                     self.session = scope
                     if resume and self.store is not None and not opts.get("private"):
                         try:
@@ -568,6 +581,17 @@ class Controller:
                             return reply(error="This conversation is no longer available. Start a new chat.")
                         for row in rows:
                             self.settle(row["question"],row["answer"],row["source"],False)
+                if opts:
+                    from host.ai import ai_files
+                    try:export=report_export.request(text,ai_files.ROOTS,opts.get("report"))
+                    except ValueError as e:return reply(error=str(e))
+                    if export:
+                        destination,text=export
+                        opts["report"]=True
+                        if not opts.get("ref") and report_export.PREVIOUS.fullmatch(text):
+                            if not self.latest:return reply(error="No recent reply to save. Ask for a report first.")
+                            return reply(self.latest)
+                        text=text or "Prepare a report using the preceding discussion."
                 if use_facts:
                     system = RULES+"\n\nFACTS ABOUT THIS COMPUTER, measured "+time.strftime("%A %d %B %Y, %H:%M (all times are local, %Z)")+"\n"+self.facts()
                     from host.ai.computer_facts import storage_breakdown
@@ -585,6 +609,7 @@ class Controller:
                     if opts.get("research"):
                         system="Answer the public research question. Search only public material. Cite source URLs and distinguish facts from inferences."
                     system+="\nUse brief Markdown headings, lists, **emphasis** and backticks for code where useful. No HTML. "+hint
+                    if destination:system+="\n"+report_export.CONTENT
                     if opts.get("investigate"):
                         system+=" Maintain a concise investigation record of objective, evidence, alternatives and unknowns. Challenge assumptions."
                     if opts.get("ref"):
@@ -636,7 +661,7 @@ class Controller:
                 for question, answer in self.history:
                     messages += [{"role":"user","content":question}, {"role":"assistant","content":answer}]
             messages.append({"role":"user", "content":text})
-            budget=3200 if task in ("html","fragment","code") else 1536
+            budget=3200 if destination or task in ("html","fragment","code") else 1536
             if bridge:
                 try:
                     if model=="workflow":
@@ -676,7 +701,7 @@ class Controller:
                 def partial(answer):
                     nonlocal last
                     if stopped():raise Refused("Stopped.")
-                    if not answer or time.monotonic()-last<0.14:return
+                    if destination or not answer or time.monotonic()-last<0.14:return
                     last=time.monotonic()
                     p=self.folder/"stream"
                     p.write_text(json.dumps(dict(id=token,partial=True,text=answer,rate=0,by=model,error="")))
@@ -723,6 +748,7 @@ class Controller:
         return answer
 
     def settle(self, text, answer, source, keep):
+        self.latest=answer
         if self.studio and "CHART | " in answer:
             from host.ai.ai_studio import chat_text,points
             answer=chat_text(answer,points(answer))

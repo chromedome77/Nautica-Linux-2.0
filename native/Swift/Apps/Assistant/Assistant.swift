@@ -55,6 +55,7 @@ func prepareChat(){if !busy {research=false;chatError="";stopBrowsing()}}
 private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?;var instruction,style,language:String?;var explain,whole:Bool?;var window:Int?}
 private struct Response:Decodable {
     let id,rate:Int;let text,error,by:String
+    let destination:ReportDestination?
     let progress:TestProgress?
     let patch:String?
     let ref,title,illustration,explanation,table:String?,partial,chart:Bool?
@@ -169,7 +170,10 @@ func receiveAssistant() {
         if page=="assistant" && overlay.isEmpty && !asking && pending==nil {figure?.open()}
         if !showingFacts,let ref=reply.ref {
             chat.messages.last?.ref=ref
-            if makeReport {queueReport(ref,reply.title ?? "Report");if !insightBusy {inspectRef(ref,"report",thread:conversation)}}
+            if let destination=reply.destination,let message=chat.messages.last {
+                message.destination=destination
+                saveChatReport(message)
+            } else if makeReport {queueReport(ref,reply.title ?? "Report");if !insightBusy {inspectRef(ref,"report",thread:conversation)}}
             else if reply.chart==true && (forceChart || prefs["aiCharts"] != "off") {queueReport(ref,reply.title ?? "Chart")}
             approvedEvidence=nil;makeReport=false;research=false;forceChart=false
         }
