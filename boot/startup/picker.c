@@ -7,14 +7,12 @@
 #include <Protocol/AbsolutePointer.h>
 #include <Protocol/UsbIo.h>
 #include <Protocol/SimpleTextInEx.h>
-#define KIT L"\\nautica-startup-1.2.1\\"
-#define RECOVERY L" console=tty0 console=ttyS0,115200 quiet loglevel=3 nautica.mode="
-#define RAM L"initrd=" KIT L"recovery-initrd" RECOVERY L"desk"
+#define KIT L"\\nautica-startup-1.3.0\\"
 static struct Entry {CHAR16 *kernel,*options,*title;} entries[]={
     {L"\\vmlinuz-linux",KIT L"arch.conf.cfg",L"Arch Linux"},
-    {KIT L"linux",L"initrd=" KIT L"initrd" RECOVERY L"startup",L"Hardware tools (Del)"},
-    {KIT L"linux-lts",RAM,L"Recovery Desk (LTS)"},
-    {KIT L"linux-lts",RAM L" nautica.boot=plain",L"Recovery console (LTS)"},
+    {KIT L"linux",KIT L"startup.cfg",L"Hardware tools (Del)"},
+    {KIT L"linux-lts",KIT L"desk.cfg",L"Recovery Desk (LTS)"},
+    {KIT L"linux-lts",KIT L"console.cfg",L"Recovery console (LTS)"},
     {L"\\vmlinuz-linux",KIT L"arch-safe.conf.cfg",L"Arch Linux (safe mode)"},
     {L"\\vmlinuz-linux-lts",KIT L"arch-lts.conf.cfg",L"Arch Linux (LTS)"}
 };

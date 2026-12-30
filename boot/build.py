@@ -108,7 +108,21 @@ def assemble(root,archive,release,code,*,hardware=False,startup=False):
         (root/"usr/bin"/name).symlink_to("busybox")
     programs=["usr/bin/"+p for p in ("seatd","bwrap","udevadm","unix_chkpwd","setfont")]
     programs+=["usr/lib/security/pam_unix.so","usr/lib/libkmod.so.2","usr/lib/libEGL_mesa.so.0","usr/lib/dri/swrast_dri.so"]
-    if startup:programs=["usr/bin/setfont","usr/lib/libkmod.so.2","usr/bin/kmod"]
+    if startup:
+        programs=["usr/lib/libkmod.so.2","usr/lib/security/pam_unix.so","usr/lib/security/pam_succeed_if.so"]
+        programs+=["usr/bin/"+name for name in """setfont kmod unix_chkpwd bash id whoami lsblk blkid findmnt mount umount
+                    fdisk fsck e2fsck find xargs tr top journalctl lspci lsusb""".split()]
+        for name in """awk basename chgrp chmod chown chroot cut dd dirname du env gzip hexdump install
+                       kill killall ln mktemp mountpoint paste pgrep pidof printf pwd readlink realpath rmdir
+                       sed seq sort stat strings tar tee touch tree uniq uptime vi wc which xxd xz""".split():
+            (root/"usr/bin"/name).symlink_to("busybox")
+        for name in ("lsmod","modinfo"):(root/"usr/bin"/name).symlink_to("kmod")
+        (root/"usr/bin/fsck.ext4").symlink_to("e2fsck")
+        (root/"etc/mtab").symlink_to("/proc/self/mounts")
+        for name in ("usr/share/terminfo/l/linux","usr/share/hwdata/pci.ids","usr/share/hwdata/usb.ids"):
+            copy(Path("/")/name,root/name)
+        for name in ("mnt","root"):(root/name).mkdir(mode=0o700)
+        write(root,"etc/pam.d/nautica-repair","auth required pam_unix.so\naccount required pam_unix.so\naccount required pam_succeed_if.so quiet user ingroup wheel\n")
     for path in programs:
         copy(Path("/")/path,root/path)
     if not startup:
@@ -118,7 +132,7 @@ def assemble(root,archive,release,code,*,hardware=False,startup=False):
             (root/name).symlink_to(link)
         (root/"usr/lib/systemd/systemd-udevd").symlink_to("../../bin/udevadm")
     sp.run(["c++","-std=c++20","-Os","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3",
-            "-fPIE","-pie","-Wl,-z,relro,-z,now",*(["-DNAUTICA_HARDWARE"] if hardware else []),*(["-DNAUTICA_RAM_DESK"] if startup else []),"-I/usr/include/libdrm",HERE/"init.cpp","-o",root/"init","-ldrm","-lseccomp",*([] if startup else ["-lpam","-lpam_misc"])],env=ENV,check=True)
+            "-fPIE","-pie","-Wl,-z,relro,-z,now",*(["-DNAUTICA_HARDWARE"] if hardware else []),*(["-DNAUTICA_RAM_DESK"] if startup else []),"-I/usr/include/libdrm",HERE/"init.cpp","-o",root/"init","-ldrm","-lseccomp","-lpam","-lpam_misc",*(["-lblkid"] if startup else [])],env=ENV,check=True)
     sp.run(["c++","-std=c++20","-Os","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3",
             "-fPIE","-pie","-Wl,-z,relro,-z,now",HERE/"menu.cpp","-o",root/"usr/bin/nautica-console","-lcairo"],env=ENV,check=True)
     (root/"usr/bin/nano").symlink_to("nautica-console")

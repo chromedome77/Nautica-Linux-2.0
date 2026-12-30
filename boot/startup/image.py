@@ -43,7 +43,7 @@ def screens(root):
 def media(out,tree):
     write(tree,"loader/loader.conf","default startup.conf\ntimeout 2\neditor no\nauto-entries no\nauto-firmware no\n")
     for i,(entry,title,kernel,initrd,options) in enumerate((
-        ("startup","Nautica Linux Startup 1.2.0","linux","initrd","startup"),
+        ("startup","Nautica Linux Startup 1.3.0","linux","initrd","startup"),
         ("desk","Recovery Desk   (independent LTS)","linux-lts","recovery-initrd","desk"),
         ("text","Recovery console   (LTS, text only)","linux-lts","recovery-initrd","desk nautica.boot=plain"))):
         write(tree,"loader/entries/"+entry+".conf",
@@ -98,7 +98,7 @@ def build(args):
         microcode="kernel/x86/microcode/GenuineIntel.bin"
         copy(Path("/usr/lib/firmware/intel-ucode/06-c6-02"),work/microcode)
         for release,modules,archive in ((MAIN,hw/"drivers","initrd"),(LTS,Path("/"),"recovery-initrd")):
-            drivers(root,modules,release,MODULES)
+            drivers(root,modules,release,MODULES+(["vfat","nls_iso8859-1","nls_cp437"] if release==LTS else []))
             with (tree/archive).open("xb") as f:
                 sp.run(["cpio","--quiet","--owner=0:0","-o","-H","newc"],cwd=work,
                        input=(microcode+"\n").encode(),stdout=f,check=True)

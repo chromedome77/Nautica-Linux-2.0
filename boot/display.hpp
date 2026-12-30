@@ -13,9 +13,12 @@ struct Display {
     void *pixels=MAP_FAILED;
     unsigned w=0,h=0;
     vector<unsigned> columns;
+    vector<uint32_t> previous;
+    bool active=false;
     void release(){
         if(pixels!=MAP_FAILED) munmap(pixels,buffer.size);
         pixels=MAP_FAILED;
+        active=false;previous.clear();
         if(card>=0)close(card);
         card=-1;output=crtc=fb=0;buffer={};
     }
@@ -70,21 +73,39 @@ struct Display {
         for(int i=0;i<8;i++){if(connect(i))return true;release();}
         return false;
     }
-    void present(const void *frame){
-        for(unsigned y=0;y<h;y++){
-            auto src=static_cast<const uint32_t*>(frame)+size_t(y*height/h)*width;
-            auto dst=reinterpret_cast<uint32_t*>(static_cast<char*>(pixels)+size_t(y+(buffer.height-h)/2)*buffer.pitch)+(buffer.width-w)/2;
-            if(w==width)memcpy(dst,src,width*4);
-            else for(unsigned x=0;x<w;x++)dst[x]=src[columns[x]];
+    bool present(const void *frame){
+        const auto *src=static_cast<const uint32_t*>(frame);
+        unsigned top=0,end=height;
+        if(active){
+            while(top<height && !memcmp(src+top*width,previous.data()+top*width,width*4))++top;
+            if(top==height)return true;
+            while(end>top && !memcmp(src+(end-1)*width,previous.data()+(end-1)*width,width*4))--end;
+        }else previous.resize(width*height);
+        memcpy(previous.data()+top*width,src+top*width,(end-top)*width*4);
+        unsigned x0=(buffer.width-w)/2,y0=(buffer.height-h)/2;
+        unsigned first=(top*h+height-1)/height,last=(end*h+height-1)/height;
+        for(unsigned y=first;y<last;y++){
+            auto row=previous.data()+size_t(y*height/h)*width;
+            auto dst=reinterpret_cast<uint32_t*>(static_cast<char*>(pixels)+size_t(y+y0)*buffer.pitch)+x0;
+            if(w==width)memcpy(dst,row,width*4);
+            else for(unsigned x=0;x<w;x++)dst[x]=row[columns[x]];
         }
+        // Never scan out a cleared canvas or modeset again just to move the pointer.
+        if(!active){
+            active=!drmModeSetCrtc(card,crtc,fb,0,0,&output,1,&mode);
+            return active;
+        }
+        if(first==last)return true;
+        drmModeClip clip{uint16_t(x0),uint16_t(y0+first),uint16_t(x0+w),uint16_t(y0+last)};
+        // Direct scanout has no dirty callback. Shadow drivers need the damage.
+        return !drmModeDirtyFB(card,fb,&clip,1) || errno==ENOSYS || errno==EOPNOTSUPP;
     }
     bool draw(int fd,int n){
         if(card<0 && !setup()){release();return false;}
         ifstream frame("/etc/nautica/"+to_string(n),ios::binary);
         vector<uint32_t> raw(width*height);
-        if(frame.read(reinterpret_cast<char*>(raw.data()),deskBytes))present(raw.data());
-        if(!frame || ioctl(fd,KDSETMODE,KD_GRAPHICS) ||
-           drmModeSetCrtc(card,crtc,fb,0,0,&output,1,&mode)){
+        if(!frame.read(reinterpret_cast<char*>(raw.data()),deskBytes) ||
+           (!active && ioctl(fd,KDSETMODE,KD_GRAPHICS)) || !present(raw.data())){
             release();ioctl(fd,KDSETMODE,KD_TEXT);return false;
         }
         return true;

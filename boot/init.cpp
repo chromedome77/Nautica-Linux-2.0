@@ -141,6 +141,9 @@ static void snapshot() {
 #include "console.hpp"
 #ifdef NAUTICA_HARDWARE
 #include "hardware/devices.hpp"
+#ifdef NAUTICA_RAM_DESK
+#include "startup/repair.hpp"
+#endif
 #else
 #include "recovery.hpp"
 #endif
@@ -279,6 +282,10 @@ int main(int argc,char **argv) {
     pid_t sessions[11]{};
     Desks desks;
     bool preflight=startup && !boot.plain;
+#ifdef NAUTICA_RAM_DESK
+    bool repairing=false;
+    if(auto root=arch_partition();!root.empty())ofstream("/run/arch-root")<<root;
+#endif
     if(preflight)boot.display.release();
     auto login=[&](int vt) {
         auto &seat=desks.seat[vt];
@@ -307,6 +314,11 @@ int main(int argc,char **argv) {
         claim_terminal(vt);
         ioctl(0,KDSETMODE,KD_TEXT);
         tcflush(0,TCIFLUSH);
+        if(repairing){
+            repair_arch(logfd);
+            sleep(2);
+            _exit(0);
+        }
 #else
         authenticate(vt,logfd,boot.display,boot.startup && !boot.plain);
 #endif
@@ -420,6 +432,12 @@ int main(int argc,char **argv) {
                 desks.detach(vt);
                 printf("SESSION EXIT %d %d\n",vt,status);
                 sessions[vt]=0;
+#ifdef NAUTICA_RAM_DESK
+                if(repairing)repairing=false;
+                else if(!preflight && WIFEXITED(status) && WEXITSTATUS(status)==repairCode &&
+                        !access("/run/arch-root",F_OK))repairing=true;
+                else
+#endif
                 if(vt==screen && preflight){
                     preflight=!(WIFEXITED(status) && WEXITSTATUS(status)==openDeskCode);
                     if(WIFEXITED(status) && WEXITSTATUS(status)==restartCode){

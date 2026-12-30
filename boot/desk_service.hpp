@@ -109,27 +109,27 @@ struct Desks {
         seat[owner].pointer({Op::reset});
         owner=0;
     }
-    void paint(int vt) {
+    void paint(int vt,bool requested=false) {
         auto &s=seat[vt];
-        if(!s.wanted || current_vt()!=vt)return;
+        if(!s.wanted || current_vt()!=vt){
+            if(requested)s.send({Op::ready});
+            return;
+        }
         if(!owner) {
             int fd=tty(vt);
-            bool ok=fd>=0 && s.frame!=MAP_FAILED && display.setup() && !ioctl(fd,KDSETMODE,KD_GRAPHICS) &&
-                !drmModeSetCrtc(display.card,display.crtc,display.fb,0,0,&display.output,1,&display.mode);
+            bool ok=fd>=0 && s.frame!=MAP_FAILED && display.setup() && !ioctl(fd,KDSETMODE,KD_GRAPHICS);
             if(!ok) {
                 display.release();
                 if(fd>=0)ioctl(fd,KDSETMODE,KD_TEXT);
                 s.wanted=false;s.send({Op::text});
-            } else {owner=vt;s.send({Op::ready});}
+            } else owner=vt;
             if(fd>=0)close(fd);
+            if(!ok)return;
         }
-        if(owner!=vt)return;
-        display.present(s.frame);
-        // Bochs scans out a shadow copy. The initial modeset alone only presents the empty buffer.
-        if(drmModeDirtyFB(display.card,display.fb,nullptr,0) &&
-           drmModeSetCrtc(display.card,display.crtc,display.fb,0,0,&display.output,1,&display.mode)) {
-            hide();s.wanted=false;s.send({Op::text});
-        }
+        if(owner!=vt || !display.present(s.frame)) {
+            if(owner==vt)hide();
+            s.wanted=false;s.send({Op::text});
+        }else if(requested)s.send({Op::ready});
     }
     void detach(int vt) {
         if(owner==vt)hide();
@@ -146,7 +146,7 @@ struct Desks {
             s.wanted=false;s.send({Op::done});
         } else if(m.op==Op::open || m.op==Op::paint) {
             if(m.op==Op::open)s.wanted=true;
-            paint(vt);
+            paint(vt,true);
         } else if(m.op==Op::repair || m.op==Op::check || m.op==Op::usb) {
 #ifdef NAUTICA_HARDWARE
             (void)console;

@@ -14,6 +14,17 @@ def reject(f):
     raise AssertionError("Unsafe change accepted")
 
 def layout(root,parts):
+    import uuid
+    part,volume=str(uuid.uuid4()),str(uuid.uuid4())
+    source=f"/dev/nvme0n1p2 ext4 {part} {volume}"
+    configs={"arch.conf.cfg":("root=UUID="+volume+" rw").encode()}
+    binding=w.root_binding(configs,source)
+    assert binding==f" nautica.arch={part},{volume}"
+    for trial in (source.replace("nvme0n1p2","sda1"),source.replace("ext4","vfat"),source.replace(volume,part),source.replace(part,"x")):
+        reject(lambda:w.root_binding(configs,trial))
+    for name,options in w.picker_configs(w.entries(binding)).items():
+        assert binding.encode() in options and options.startswith(("initrd=\\"+w.FOLDER+"\\").encode())
+        assert (b"nautica.boot=plain" in options)==(name=="console.cfg")
     conf=root/"loader/entries"
     conf.mkdir(parents=True)
     for name in ("vmlinuz-linux","vmlinuz-linux-lts","initramfs-linux.img","initramfs-linux-lts.img"):

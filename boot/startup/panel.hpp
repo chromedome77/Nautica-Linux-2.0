@@ -49,7 +49,7 @@ struct Startup:Drawing {
         text(122,60,"NAUTICA",33,true,fg);
         line(302,30,302,68,0x465060,1);
         text(324,45,"LINUX STARTUP",18,true,fg);
-        label(324,68,"1.2.0    /    "+info.release,14,muted,240);
+        label(324,68,"1.3.0    /    "+info.release,14,muted,240);
         time_t now=time(nullptr);
         char clock[40];
         strftime(clock,sizeof clock,"%H:%M:%S",gmtime(&now));
@@ -172,7 +172,7 @@ struct Startup:Drawing {
         int result=1;
         for(;;){
             pollfd f[]={{link.fd,POLLIN,0},{0,POLLIN,0}};
-            if(poll(f,2,1000)<0)break;
+            if(link.wait(f,1000)<0)break;
             int k=0;
             if(!f[0].revents && !f[1].revents && tab<3)info.scan();
             if(f[0].revents){
@@ -203,11 +203,11 @@ struct Startup:Drawing {
             else if(k=='m' || k=='v'){
                 tab=3;
                 string &s=k=='m'?ram:kit;
-                s="Checking...";render();link.tell(Op::paint);
+                s="Checking...";render();link.present();
                 s=k=='m'?memory_test():verify_kit()?"Passed   /   Checksums match":"File check failed";
             }
             render();
-            if(!link.tell(Op::paint))break;
+            if(!link.present())break;
         }
         if(link.fd>=0)link.request(Op::close,Op::done);
         return result;

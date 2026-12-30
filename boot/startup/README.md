@@ -1,4 +1,4 @@
-# Nautica Linux Startup 1.2.0 · build 3
+# Nautica Linux Startup 1.3.0 · build 5
 
 User 0101 + Codex · x86-64 UEFI · Linux 7.3.11 with a separate 6.18.71 LTS fallback
 
@@ -18,7 +18,7 @@ During the two-second countdown, use the arrow keys and Enter. Letting it finish
 
 In Linux Startup, use the mouse or press 1 through 4 for the overview, storage, PCI devices and diagnostics. R refreshes the hardware list. M tests a 32 MiB memory sample with two patterns. V checks the loaded programs, drivers, libraries and splash assets against a manifest in the archive. A missing sensor shows as unavailable. The sample cannot rule out a RAM fault elsewhere. The manifest detects accidental corruption and cannot establish the source of an image.
 
-Enter opens Recovery Desk without a code. Recovery Desk provides the boot log, a file browser for temporary files, a hardware report and an unprivileged terminal. Open System Check to see available memory and the CPU sensor. M samples 32 MiB of memory and V verifies the recovery files. Both results remain visible until you leave the desk. Q closes the front window or returns from the welcome screen to Hardware tools. In text mode, 5 and 6 run the memory and file checks. From Startup, press B twice to restart, P twice to power off or Esc to cancel. Work in RAM disappears on shutdown.
+Enter opens Recovery Desk without a code. Recovery Desk provides the boot log, a file browser for temporary files, a hardware report and an unprivileged Bash terminal. Press 7 for commands or type `exit` to return. Open System Check to see available memory and the CPU sensor. M samples 32 MiB of memory and V verifies the recovery files. Both results remain visible until you leave the desk. Q closes the front window or returns from the welcome screen to Hardware tools. In text mode, 5 and 6 run the memory and file checks. From Startup, press B twice to restart, P twice to power off or Esc to cancel. Work in RAM disappears on shutdown.
 
 ## Alongside Arch
 
@@ -26,7 +26,7 @@ The [workstation menu](workstation.md) starts Arch after a two-second countdown.
 
 ## Limits and fallback
 
-Anyone with local access can open the recovery tools. The panel and desk use separate unprivileged accounts. The offline build omits PAM login and locks both passwords. It does not mount internal volumes or start network services. The VM repair, download and USB writing services are absent. No normal desktop sign-in or administrator rule changes.
+Anyone with local access can open the recovery tools. The panel and desk use separate unprivileged accounts. The standalone image leaves internal disks offline. Only the [workstation installer](workstation.md) binds Repair Arch to the installed system. Press A there and authenticate as a local administrator to mount Arch read/write at `/mnt`. The recovery image has no network services. The VM repair, download and USB writing services are absent. No normal desktop sign-in or administrator rule changes.
 
 The two LTS routes bypass the primary kernel and its archive. Select them manually at the next boot if the primary fails. All three routes share the bootloader and medium. If the medium fails, power down, disconnect it and use the existing boot drive. This is independent recovery media, with no ability to recover a motherboard that cannot start UEFI.
 

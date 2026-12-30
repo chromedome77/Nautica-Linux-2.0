@@ -22,13 +22,33 @@ struct Channel {
         Message m{op};
         return fd>=0 && send(fd,&m,sizeof m,MSG_NOSIGNAL)==sizeof m;
     }
-    Message receive(){
+    // One outstanding pointer packet can arrive while init owns the canvas.
+    // Keep it unacknowledged until the event loop actually takes it.
+    Message pending{};
+    bool queued=false;
+    int wait(pollfd *p,int timeout){
+        int n=poll(p,2,queued?0:timeout);
+        if(queued){p[0].revents|=POLLIN;return 1;}
+        return n;
+    }
+    Message readPacket(){
         Message m{};
-        if(recv(fd,&m,sizeof m,0)==sizeof m){
-            if(m.op==Op::move || m.op==Op::reset)tell(Op::consumed);
-            return m;
-        }
+        if(recv(fd,&m,sizeof m,0)==sizeof m)return m;
         fd=-1;return {Op::text};
+    }
+    Message receive(){
+        auto m=queued?pending:readPacket();queued=false;
+        if(m.op==Op::move || m.op==Op::reset)tell(Op::consumed);
+        return m;
+    }
+    bool present(){
+        if(!tell(Op::paint))return false;
+        for(;;){
+            auto m=readPacket();
+            if(m.op==Op::ready)return true;
+            if(queued || (m.op!=Op::move && m.op!=Op::reset))return false;
+            pending=m;queued=true;
+        }
     }
     int request(Op op,Op expected){
         if(!tell(op))return -1;
@@ -49,7 +69,7 @@ struct Channel {
     }
 };
 struct Desk:Drawing {
-    enum {Raise=400,Close,Grip,Zoom,Row,Open,Confirm,Cancel,Check,Log,SignOut,Plain,Memory};
+    enum {Raise=400,Close,Grip,Zoom,Row,Open,Confirm,Cancel,Check,Log,SignOut,Plain,Memory,Arch};
     struct Window {int id;Rect r;Rect restore{};};
     struct Hit {Rect r;int which,action,index;};
     vector<Window> windows;
@@ -65,6 +85,7 @@ struct Desk:Drawing {
     time_t measured=0;
     bool rich=false;
     bool kit=hardware && fs::exists("/etc/nautica/kit.sha256");
+    bool repair=kit && fs::exists("/run/arch-root");
     void memory(){
         time_t now=time(nullptr);
         if(measured && now<measured+5)return;
@@ -214,11 +235,11 @@ struct Desk:Drawing {
         bool ok=first("/run/check")=="System files verified";
         dot(X+9,Y+116,8,ok?mint:peach);
         text(X+28,Y+122,kit?"Offline recovery in RAM":hardware?"RAM-only hardware trial":ok?"System files verified":"System files need review",17,true);
-        text(X,Y+156,kit?"Internal disks stay unmounted.":rich?"File previews and extended log enabled.":"Compact mode. Tools load on demand.",16);
+        text(X,Y+156,kit?(repair?"Sign in to mount Arch read/write at /mnt.":"No matching Arch partition. Disks offline."):rich?"File previews and extended log enabled.":"Compact mode. Tools load on demand.",16);
         int h=(w-12)/2,b=r.y+r.h-128;
-        button({X,b,h,41},"System Check",1,true);
+        button({X,b,h,41},kit?"7    Terminal":"System Check",kit?7:1,true);
         button({X+h+12,b,h,41},"Files",2);
-        button({X,b+52,h,41},names[4],4);
+        button({X,b+52,h,41},repair?"A    Repair Arch":names[4],repair?Arch:4);
         button({X+h+12,b+52,h,41},hardware?"Boot Log":names[9],hardware?10:9);
     }
     void manager(Rect r) {
@@ -376,7 +397,7 @@ struct Desk:Drawing {
             }
             return;
         }
-        notice="Working...";draw();link.tell(Op::paint);
+        notice="Working...";draw();link.present();
         notice=link.job(op);down=false;drag={};
     }
     void act(int a,int index=0) {
@@ -391,6 +412,7 @@ struct Desk:Drawing {
         if(modal)return;
         if(a>=0 && a<=10){open(a);return;}
         if(a=='i' && !hardware){leave='i';return;}
+        if(a==Arch && repair){leave='a';return;}
         if(a==Plain){leave='t';return;}
         if(a==SignOut){modal=SignOut;return;}
         if(windows.empty())return;
@@ -454,6 +476,7 @@ struct Desk:Drawing {
         if(k=='q'||k==27){if(windows.empty() || windows.back().id==0)leave='q';else act(Close);return;}
         if(k=='t'){leave='t';return;}
         if(!windows.empty() && windows.back().id==2){act(k);return;}
+        if(k=='a' && repair)leave='a';
         if(k=='s')leave='s';
         if(k=='d')open(10);
         if(k=='i' && !hardware)leave='i';
@@ -468,7 +491,7 @@ struct Desk:Drawing {
         if(link.request(Op::open,Op::ready)<0)return 't';
         while(!leave){
             pollfd p[]={{link.fd,POLLIN,0},{0,POLLIN,0}};
-            if(poll(p,2,30000)<0)break;
+            if(link.wait(p,30000)<0)break;
             if(p[0].revents) {
                 for(int n=0;n<32;n++) {
                     auto m=link.receive();
@@ -480,7 +503,7 @@ struct Desk:Drawing {
             }
             if(!leave && p[1].revents)keyboard(stroke());
             if(!windows.empty() && windows.back().id==2 && !down)peek();
-            if(!leave){draw();if(!link.tell(Op::paint))return 't';}
+            if(!leave){draw();if(!link.present())return 't';}
         }
         link.request(Op::close,Op::done);
         return leave?leave:'t';

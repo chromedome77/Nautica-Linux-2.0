@@ -48,8 +48,6 @@ struct SignIn {
         for(int j=0;j<int(size(arrow));j++)for(int i=0;arrow[j][i];i++)
             if(arrow[j][i]!=' ')dot(x+i,y+j,arrow[j][i]=='X'?0x050812:0xffffff);
         display.present(canvas.data());
-        if(drmModeDirtyFB(display.card,display.fb,nullptr,0))
-            drmModeSetCrtc(display.card,display.crtc,display.fb,0,0,&display.output,1,&display.mode);
     }
     bool pointer(size_t index,const input_event &e){
         auto &p=devices[index];

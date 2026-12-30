@@ -202,7 +202,9 @@ int main(int argc,char **argv) {
         {"Terminal",shoal?"Shoal   /   Type exit to return, or S for basic sh":"Use the shell, then type exit to return"},
         {"Power off",hardware?"Shut down this RAM session":"Save disk changes and stop the guest"},
         {"Boot USB","Create and verify recovery media"}};
+    const bool repair=kit && fs::exists("/run/arch-root");
     if(kit){
+        items[6].second="Bash and offline tools. Type exit to return.";
         items[0].second="Kernel, memory and boot log";
         items[4]={"Memory spot check","Test 32 MiB with two patterns"};
         items[5]={"Verify files","Check loaded tools and drivers"};
@@ -230,6 +232,7 @@ int main(int argc,char **argv) {
         if(!hardware)row(14,"  I    Download ISO / IMG     Use startup choice D to enable internet",muted);
         else row(14,string(width,'-'),muted);
         row(15,kit?"  Up / Down    Select      Enter    Open      Q    Leave Desk":"  Up / Down    Select      Enter    Open      Q    Sign out",cyan);
+        if(repair)row(16,"  A    Repair Arch     Sign in to mount /mnt read/write",cyan);
         if(!kit)row(16,"  Shift + Delete + 1-9     Switch consoles");
         if(!kit)row(17,"  Shift + Delete + 0       Return to the main screen");
         if(graphic) row(19,"  Ctrl + Shift + C / V     Copy and paste     Alt + Tab   Switch windows",muted);
@@ -245,6 +248,7 @@ int main(int argc,char **argv) {
             back();continue;
         }
         if(shoal && k=='s'){clear_screen();run({"/usr/bin/sh","-i"});continue;}
+        if(k=='a' && repair){clear_screen();return repairCode;}
         if(k=='q') break;
         int count=hardware?8:9;
         if(k=='k' || k=='j'){
@@ -283,7 +287,15 @@ int main(int argc,char **argv) {
         }
         if(active==6) {
             clear_screen();cout<<"Type exit to return.\n"<<flush;
-            if(!shoal || run({"/usr/bin/shoal","-i"})==127*256) run({"/usr/bin/sh","-i"});
+            if(kit){
+                cout<<"Offline Bash   /   Files in RAM disappear on shutdown.\n"
+                      "Disks     lsblk   findmnt   blkid   df -h\n"
+                      "System    lspci   lsusb   lsmod   dmesg   ps   top\n"
+                      "Files     find    grep    sed     tar     nano   vi     cp   mv\n";
+                if(repair)cout<<"To edit Arch, type exit and press A to sign in.\n";
+                cout<<flush;
+                run({"/usr/bin/bash","--noprofile","--norc","-i"});
+            }else if(!shoal || run({"/usr/bin/shoal","-i"})==127*256) run({"/usr/bin/sh","-i"});
         }
     }
     clear_screen();
