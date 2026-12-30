@@ -209,6 +209,7 @@ func rename(_ path:String,to wanted:String)->String? {
     settled("Rename",[.move(path,base+"/"+next)],select:[base+"/"+next]);return nil
 }
 func newFolder(_ whereAt:String) {
+    if whereAt=="home" || OtherPlace.has(whereAt) {createAccountFolder(whereAt);return}
     showPrompt("New Folder","Nautica OS Native  ›  "+whereAt,"Create",volume.unused("untitled folder",in:whereAt,directory:true)){name in
         guard volume.createFolder(whereAt,name) else {return "Choose a valid, unused folder name."}
         settled("New Folder",[.made(whereAt+"/"+name,nil)],select:[whereAt+"/"+name])

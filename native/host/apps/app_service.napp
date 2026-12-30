@@ -489,7 +489,7 @@ class Controller:
                 raise PermissionError
             self.other.shared()
             root = self.other.other.root
-            os.close(self.other.other.file(inner)[0])       # through no link, and nothing hidden
+            os.close(self.other.finder.file(inner)[0])       # through no link, and nothing hidden
             path = root/inner
             info = path.lstat()
         else:
@@ -581,7 +581,7 @@ class Controller:
 
     def folder(self,key,name):
         own = variants_service.Place(self.home/".local/share/pacific-native",variants_service.OWN,(0o600,0o700))
-        place, inner, info = clipboard_service.locate(name,own,self.other)
+        place, inner, info = clipboard_service.locate(name,own,self.other,finder=True)
         if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid():
             raise PermissionError
         return self.open_outside(place.root/inner,folder=key)

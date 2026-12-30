@@ -79,14 +79,15 @@ def pack(forms):
     return b"".join(f"{name} {len(data) if data is not None else -1}\n".encode()+ (data or b"") for name, data in forms.items())
 
 
-def locate(name, own, other):
+def locate(name, own, other, *, finder=False):
     place = own
     if name.startswith(OTHER+"/"):
         if not other:
             raise ValueError("not shared")
         other.shared()
-        place, name = other.other, name[len(OTHER)+1:]
-    if not name or ("/" not in name and name not in place.names):
+        place = other.finder if finder and other.mode == "write" else other.other
+        name = name[len(OTHER)+1:]
+    if not name or ("/" not in name and not place.allowed("", name)):
         raise ValueError("outside")
     try:
         fd = place.open(name)

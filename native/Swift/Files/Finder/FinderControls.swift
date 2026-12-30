@@ -32,6 +32,7 @@ func ancestors()->[String] {
 }
 func folderPrompt() {
     showPrompt("Go to Folder","Nautica OS Native","Go",folder){raw in
+        if let dir=accountDestination(raw) {navigate(dir);return nil}
         let value=raw.hasPrefix("~/") ? String(raw.dropFirst(2)):raw
         let all=Array(indexByFolder.keys)+["Applications",utilityFolder,outsideFolder,"Computer","Recents","Wallpapers","home"]+otherFolders
         let found=all.filter{$0.lowercased().hasPrefix(value.lowercased())}

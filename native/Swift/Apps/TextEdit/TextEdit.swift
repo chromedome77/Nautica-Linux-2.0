@@ -50,9 +50,20 @@ func saveEditor(as copy:Bool=false) {
     if NativeVolume.document(name),htmlName(name) != html,let split=name.lastIndex(of:".") {name=String(name[..<split])}
     if !NativeVolume.document(name) {name+=ext}
     let document=editor
-    FinderSheet.present(in:folder,name:name,format:html ? "HTML Document":"Text Document",ending:ext,accepts:NativeVolume.document){target,previous in
+    FinderSheet.present(in:folder,name:name,format:html ? "HTML Document":"Text Document",ending:ext,accountSave:true,accepts:NativeVolume.document){target,previous in
         let file=NativeVolume.name(target)
         guard htmlName(file)==html else {return html ? "Choose an HTML filename.":"Choose a text filename."}
+        if OtherPlace.has(target) {
+            let key="other:"+target,revision=document.buffer.revision,count=document.buffer.chars.count
+            saveOther(key,old:"",new:body,create:true){problem in
+                if let problem {complain(problem);return}
+                document.carryBackup(to:key,title:file)
+                document.path="";document.source=key;document.location=NativeVolume.parent(target);document.title=file
+                if document.buffer.revision==revision {document.markSaved(body)}
+                else {document.restoreSaved(body,count:count)}
+            }
+            return nil
+        }
         guard volume.save(body,at:target,previous:previous) else {return "Can’t save here. Check the folder or try a different name."}
         document.carryBackup(to:"local:"+target,title:file)
         document.path=target;document.source="local:"+target;document.location=NativeVolume.parent(target);document.title=file
@@ -63,6 +74,7 @@ func saveEditor(as copy:Bool=false) {
 }
 
 func editDocument(_ key:String="",in location:String="Documents") {
+    if key.isEmpty,OtherPlace.has(location),!otherWritable(location) {complain("This folder is read only.");return}
     if !key.isEmpty,let existing=editors.first(where:{$0.value.source==key})?.key {
         openPage(existing);return
     }
@@ -76,10 +88,11 @@ func editDocument(_ key:String="",in location:String="Documents") {
     if editors.count>=16 {complain("Close an Editor window before opening another.");return}
     let document=Editor(body)
     var rich=false
-    document.location=location
+    document.location=location=="home" ? "Documents":location
     document.source=key
     if !key.isEmpty {
         document.title=itemTitle(key)
+        if isOtherFile(key) {document.location=NativeVolume.parent(String(key.dropFirst(6)))}
         document.mode=htmlName(document.title) ? .html:.text
         // A formatted document of Editor itself opens as one. Any other HTML shows its source.
         if document.mode == .html,!body.isEmpty,let doc=RichText.decode(body),doc.styles.contains(where:{$0 != 0}),RichText.encode(doc)==body {rich=true}

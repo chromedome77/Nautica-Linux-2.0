@@ -110,7 +110,9 @@ func drawSidebarDrag() {
 }
 
 func finderSide(_ r:Box,_ active:String) {
-    let locations=[("Shared","shared"),(user,"home"),("Computer","computer")]+(otherShown ? [(OtherPlace.name,"computer")]:[])+[("Network","network"),("Trash","trash")]
+    var locations=[("Shared","shared"),(user,"home")]
+    if let projects=projectsFolder,!favorites.has(projects) {locations.append((projects,"folder"))}
+    locations += [("Computer","computer")]+(otherShown ? [(OtherPlace.name,"computer")]:[])+[("Network","network"),("Trash","trash")]
     let groups=[favorites.items.map{($0,favoriteIcon($0))},locations,tagColors.map{($0.0,"")}]
     let count=groups.indices.reduce(0){$0+(collapsed.contains($1) ? 0:groups[$1].count)}
     maxSideOffset=max(0,52+groups.count*30+count*28+8-r.h)

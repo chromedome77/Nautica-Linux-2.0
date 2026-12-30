@@ -88,6 +88,75 @@ class Variants(TestCase):
         self.c.job.thread.join(5)
         return self.rows(self.c.status())
 
+    def test_finder_account_folders_and_legacy_clients(self):
+        (self.home/"Lab Notes").mkdir()
+        (self.home/"Applications").mkdir()
+        (self.home/"Private").symlink_to(self.home/".ssh")
+        (self.home/"Loose.txt").write_text("outside folders")
+        (self.home/"Projects/Work").mkdir()
+        (self.home/"Projects/Work/report.txt").write_text("early")
+        r = self.ask("mode","read","home")
+        self.assertEqual(r["home"],[[str(self.home)]])
+        self.assertEqual(self.names("")[0],sorted((*v.NAMES,"Lab Notes","Projects")))
+        self.assertEqual(self.names("Projects")[0],["Work"])
+        self.assertEqual(self.ask("look","Projects/Work/report.txt")["look"][0][-1],"")
+        self.assertEqual(self.c.other.list("")[0], [row for row in self.c.finder.list("")[0] if row[1] in v.NAMES])
+        with self.assertRaises(v.Problem):
+            self.c.other.file("Projects/Work/report.txt")
+        self.ask("mode","off","home")
+        self.assertFalse(self.names("Projects")[0])
+        self.assertFalse(list((self.run/"look").iterdir()))
+        self.ask("mode","write")
+        self.assertEqual(self.names("")[0],sorted(v.NAMES))
+
+    def test_finder_create_edit_rename_and_copy(self):
+        self.ask("mode","write","home")
+        self.assertFalse(self.ask("mkdir","Lab Notes")["edited"][0][-1])
+        self.assertFalse(self.ask("mkdir","Projects/Day 1")["edited"][0][-1])
+        self.assertTrue(self.ask("mkdir","Projects/Day 1")["edited"][0][-1])
+        path="Projects/Day 1/data.txt"
+        for body,ok in [(b"start",True),(b"other",False)]:
+            (self.own/v.HANDOVER).write_bytes(b"0\n"+body)
+            self.assertEqual(self.ask("create",path)["saved"][0][-1]=="",ok)
+            self.assertEqual((self.home/path).read_text(),"start")
+        self.assertEqual(self.save("start","modified",path),"")
+        self.assertEqual(self.save("start","stale",path),v.CHANGED)
+        self.assertEqual(self.ask("rename",path,"today.txt")["edited"][0][-1],"")
+        self.assertFalse((self.home/path).exists())
+        for result in ("today.txt","today 2.txt"):
+            self.assertEqual(self.copied("copy","last","Lab Notes","Projects/Day 1","today.txt")["made"],[[result]])
+            self.assertEqual((self.home/"Lab Notes"/result).read_text(),"modified")
+        self.assertTrue(self.ask("rename","Lab Notes/today.txt","today 2.txt")["edited"][0][-1])
+        self.assertFalse(self.ask("rename","Projects/Day 1","Archive")["edited"][0][-1])
+        self.assertEqual(self.copied("take","last","Documents","Projects/Archive","today.txt")["made"],[["today.txt"]])
+        self.assertEqual(self.copied("give","last","Projects","Documents","today.txt")["made"],[["today.txt"]])
+        self.assertNotIn("made",self.copied("copy","last","Projects/Archive","","Projects"))
+        self.assertEqual((self.home/"Projects/today.txt").read_text(),"modified")
+
+    def test_account_scope_stops_at_links_and_read_only(self):
+        folder=self.home/"Projects"
+        (folder/"Alias").symlink_to(self.home/".ssh")
+        (folder/"Original.txt").write_text("keep")
+        os.link(self.home/".ssh/id",folder/"Second.txt")
+        self.ask("mode","write","home")
+        self.assertEqual(self.names("Projects")[0],["Original.txt"])
+        for path in ("Projects/../Bad","/Bad",".ssh/Bad","Projects/.hidden","Applications/Bad","Projects/Alias/Bad","Projects//Bad"):
+            self.assertTrue(self.ask("mkdir",path)["edited"][0][-1],path)
+        for path in ("Projects/Alias","Projects/Second.txt","Projects","Projects/../.ssh/id"):
+            self.assertTrue(self.ask("rename",path,"Bad")["edited"][0][-1],path)
+        self.assertFalse((self.home/".ssh/Bad").exists())
+        for mode in ("read","off"):
+            self.ask("mode",mode,"home")
+            for args in (("mkdir","Projects/New"),("rename","Projects/Original.txt","Bad")):
+                self.assertTrue(self.ask(*args)["edited"][0][-1])
+            self.assertTrue(self.save("keep","new","Projects/Original.txt"))
+            (self.own/v.HANDOVER).write_bytes(b"0\nnew")
+            self.assertTrue(self.ask("create","Projects/test.txt")["saved"][0][-1])
+            self.ask("copy","last","Projects","Documents","Letter.txt")
+            self.assertFalse(self.c.job.made)
+            self.assertFalse((folder/"New").exists() or (folder/"test.txt").exists())
+            self.assertEqual((folder/"Original.txt").read_text(),"keep")
+
     def test_only_the_personal_folders_are_there(self):
         self.assertEqual(self.names("")[0], sorted(v.NAMES))
         for path in (".ssh", "Projects", "Documents/..", "Documents/../.ssh", "/etc", "Documents//", ".", "Documents/./x"):

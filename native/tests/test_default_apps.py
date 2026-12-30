@@ -209,6 +209,12 @@ class Defaults(unittest.TestCase):
         other.allow("read")
         self.assertEqual(self.ask(packet+"Pacific-Hybrid/Documents")[0],"refresh")
         self.assertEqual(self.spawn.call_args.args[-1],self.home/"Documents")
+        (self.home/"Projects").mkdir()
+        other.allow("read","home")
+        self.assertEqual(self.ask(packet+"Pacific-Hybrid/Projects")[0],"folderError")
+        other.allow("write","home")
+        self.assertEqual(self.ask(packet+"Pacific-Hybrid/Projects")[0],"refresh")
+        self.assertEqual(self.spawn.call_args.args[-1],self.home/"Projects")
 
     def test_change_all_is_a_private_plist(self):
         self.ask("default .png\tother.desktop")

@@ -5,8 +5,22 @@ public enum OtherPlace {
     /// The folders that both variants have.
     public static let folders=["Desktop","Documents","Downloads","Music","Pictures","Videos"]
     public static func terminalFolder(_ path:String)->Bool {
-        guard has(path),let first=inner(path).split(separator:"/",omittingEmptySubsequences:false).first else {return false}
-        return folders.contains(String(first))
+        has(path) && !inner(path).isEmpty && accountPath(inner(path))
+    }
+    public static func accountPath(_ value:String)->Bool {
+        let parts=value.split(separator:"/",omittingEmptySubsequences:false)
+        return parts.count<=32 && parts.first != "Applications" && value.utf8.count<1700 && parts.allSatisfy{NativeVolume.valid(String($0))}
+    }
+    public static func resolve(_ input:String,home:String)->String? {
+        guard !home.isEmpty else {return nil}
+        var value=input
+        if value.hasSuffix("/") {value.removeLast()}
+        if value=="~" || value==home {return "home"}
+        for prefix in ["~/",home+"/",name+"/"] where value.hasPrefix(prefix) {
+            let relative=String(value.dropFirst(prefix.count))
+            return accountPath(relative) ? path(relative):nil
+        }
+        return nil
     }
     public static let modes=["off","read","write"]
     public static func has(_ path:String)->Bool {path==name || path.hasPrefix(name+"/")}
@@ -30,6 +44,7 @@ public struct VariantReport {
     public struct Look {public let number:Int,path:String,file:String,problem:String}
     public struct Job {public let number:Int,running:Bool,done:Int,total:Int,note:String}
     public private(set) var answered = -1,mode="off",there=false
+    public private(set) var home="",edited:(number:Int,problem:String)?
     public private(set) var folder:Folder?,look:Look?,job:Job?,made=[String](),changed=[String]()
     public private(set) var portrait:(number:UInt64,problem:String)?
     public private(set) var saved:(number:Int,problem:String)?,permitted:(number:Int,problem:String)?
@@ -38,6 +53,8 @@ public struct VariantReport {
         guard let state=rows.first,state.count==4,state[0]=="state",let n=Int(state[1]),OtherPlace.modes.contains(state[2]) else {return nil}
         answered=n;mode=state[2];there=state[3]=="1"
         for row in rows.dropFirst() {
+            if row.count==2,row[0]=="home",row[1].hasPrefix("/") {home=row[1]}
+            if row.count==3,row[0]=="edited",let n=Int(row[1]) {edited=(n,row[2])}
             if row.count==5,row[0]=="folder",let others=Int(row[3]),let reach=UInt32(row[4]) {folder=Folder(path:row[1],problem:row[2],others:others,reach:reach)}
             // The file is in a folder of its own and has a number for a name, never a path.
             if row.count==5,row[0]=="look",let n=Int(row[1]),!row[3].contains("/") {look=Look(number:n,path:row[2],file:row[3],problem:row[4])}

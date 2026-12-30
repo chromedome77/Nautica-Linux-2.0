@@ -82,7 +82,7 @@ class Sessions:
             raise PermissionError
         self.sharing.shared()
         # Keep the checked directory open until the child has changed into it.
-        fd = self.sharing.other.open(path)
+        fd = self.sharing.finder.open(path)
         try:
             return spawn_pty(home, f"/proc/self/fd/{fd}")
         finally:
