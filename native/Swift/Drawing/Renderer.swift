@@ -872,6 +872,7 @@ final class Renderer {
     }
     func acrylic(_ box:Box,_ radius:Int,_ rgb:Int,_ opacity:Float,blur:Int?=nil) {
         guard !on("reduceTransparency"),opacity<1 else {rect(box,rgb,radius);return}
+        if noteProcess {rect(box,rgb,radius,max(0.79,opacity));return}
         let blur=blur ?? max(12,frameAppearance.blur)
         let style=V(Float(radius),19,opacity,log2f(Float(blur*scale)))
         stream.append(Quad(rect:box.vector,tint:tone(rgb),uv:.zero,params:style,clip:clip.vector))
@@ -1224,6 +1225,7 @@ final class Renderer {
         }
     }
     func flush(_ w:Int,_ h:Int) {
+        probe_flush()
         precondition(initialized)
         glViewport(0,0,Int32(w*scale),Int32(h*scale))
         glUniform2f(screen,Float(w),Float(h))

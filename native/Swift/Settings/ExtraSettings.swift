@@ -110,7 +110,7 @@ private func extraSections()->[PrefSection] {
                 ("Hot Corners",cornerRows()),
                 ("Apps",[paneLink("defaults","Web browser and files"),paneLink("apps",exceptionSummary)])]
     case "ai":return knowledgeSections()
-    case "sharing":return sharingSections()+[("Mail",[paneLink("email","Gmail")])]
+    case "sharing":return [pairedSection()]+sharingSections()+[("Mail",[paneLink("email","Gmail")])]
     case "windows":return windowsSections()
     case "menubar":
         let background=prefSwitch("Show menu bar background",barBackground,default:nativePrefs.inherited["bar_background"] != "0"){barBackground.toggle()}

@@ -135,6 +135,7 @@ private func pointerReleased(_ x:Int,_ y:Int) {
     liftTerminal(x,y)
     desktopDrop(x,y)
     finishFinderDrag(x,y)
+    if let id=resizing?.id ?? drag?.id {rememberPlacement(id,appID(id))}
     drag=nil
     slide=nil
     dividing=""
@@ -172,6 +173,7 @@ private func serviceAnswered(_ type:Int32) {
     case 13:receiveSystem();dirty()
     case 47:receiveStorage();dirty()
     case 49:folderUsage.receive();dirty()
+    case 50:receiveNoteScene()
     case 48:receiveBootUSB();dirty()
     case 14:receiveHardware();dirty()
     case 46:soundChanged()
@@ -206,6 +208,7 @@ private func serviceAnswered(_ type:Int32) {
 }
 @_cdecl("input")
 func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
+    if noteProcess && sceneInput(type,a) {return}
     if monitorProcess {
         if type==9 || (type==5 && (a==113 || a==119)) {leave();return}
         if type==5 && ![97,99,102,118,120].contains(a) {return}

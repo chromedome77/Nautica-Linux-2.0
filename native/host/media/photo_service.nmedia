@@ -15,6 +15,7 @@ import stat
 import subprocess
 import tempfile
 import threading
+import time
 from urllib.parse import unquote
 from host.media import camera_files as media
 from host.media.camera_service import Decoder, pictures_folder, plain, preview, stop
@@ -547,20 +548,36 @@ class Controller:
                 self.about, self.saved, self.loose, self.edited = about, saved or fresh(), keep.unsaved(), keep.edited
                 self.phase = "ready"
                 self.publish()
+            promotion = None
             whole, seen, recent = not about["raw"], False, []
             while True:
                 with self.lock:
                     while generation == self.generation and not self.wish and not jobs and (whole or not seen):
+                        if promotion and time.monotonic() < deadline:
+                            self.wake.wait(0.05)
+                            break
+                        promotion = None
                         self.wake.wait()
                     if generation != self.generation and not jobs:
                         return
                     wish, self.wish = (self.wish, None) if generation == self.generation else (None, None)
                     job = jobs.pop(0) if not wish and jobs else None
                 if wish:
-                    self.picture(engine, generation, frames, recent, *wish)
+                    answer = self.picture(engine, generation, frames, recent, *wish, cpu=not seen)
+                    promotion = wish if answer and answer.get("promotable") else None
+                    deadline = time.monotonic()+5
                     seen = True
                 elif job:
+                    promotion = None
                     self.perform(engine, generation, path, frames, job)
+                elif promotion:
+                    answer = self.picture(engine, generation, frames, recent, *promotion, promote=True)
+                    if not answer or not answer.get("pending") or time.monotonic() >= deadline:
+                        promotion = None
+                    elif not whole:
+                        with self.lock:
+                            if not self.wish and not jobs and generation == self.generation:
+                                self.wake.wait(0.05)
                 else:
                     # Every pixel of a RAW, after the first picture and once nobody is waiting for something.
                     whole = True
@@ -585,13 +602,15 @@ class Controller:
     def replaces(path):
         return path.suffix.lower() in INPLACE
 
-    def picture(self, engine, generation, frames, recent, serial, sharp, recipe):
-        answer = engine.ask(do="show", recipe=recipe, sharp=sharp)
+    def picture(self, engine, generation, frames, recent, serial, sharp, recipe, **mode):
+        answer = engine.ask(do="show", recipe=recipe, sharp=sharp, **mode)
+        if "pending" in answer:
+            return answer
         name = str(answer["frame"])
         if not name.rstrip("s").isdigit():
             raise ValueError
         with self.lock:
-            if generation != self.generation:
+            if generation != self.generation or (mode.get("promote") and (self.wish or self.jobs)):
                 return
             old = self.frame
             self.frame = f"{generation}/{name}", serial, int(sharp)
@@ -606,6 +625,7 @@ class Controller:
             for file in frames.iterdir():
                 if file.name not in keep and file.name != "result":
                     file.unlink(missing_ok=True)
+        return answer
 
     def perform(self, engine, generation, path, frames, job):
         kind, *values = job

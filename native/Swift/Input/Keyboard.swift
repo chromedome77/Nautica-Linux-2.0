@@ -17,6 +17,7 @@ func keyPress(_ a:Int32,_ b:Int32) {
     if controlKey(a) {return}
     if overlayKey(a,b) {return}
     if quickLookKey(a,b) {return}
+    if page=="care" && pending==nil && !alerting && overlay.isEmpty && careKey(a) {return}
     if pageKey(a,b) {return}
     if a==0xff1b {
         if page=="settings" && overlay.isEmpty && viewingDisk {leaveDisk();return}

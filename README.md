@@ -1,10 +1,14 @@
 # ![Nautica OS · Native desktop](docs/showcase/nautica.svg)
 
-## Nautica Linux 2.0
+## Nautica Linux 2.0 · Desktop preview
 
-Nautica OS is an experimental Swift desktop for Arch Linux and Wayland. This branch contains the Native session, built-in apps and host services. The [package recipe](native/PKGBUILD) lists the current version and dependencies.
+Open **Nautica Care** in a private test session to see which applications are responding, check GPU memory, and review recent saves and faults. The **Repairs** tab shows the stages of an independent review. The review tests run offline with simulated providers. Installation and rollback are disabled in the preview repair tool.
 
-[Build Native](docs/Native-install.md#source-installation) · [System stacks](#system-stacks) · [Built-in apps](native/README.md) · [26 standalone apps](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main) · [Play Letterpress Lane](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main#play-letterpress-lane)
+**Source preview only.** Use [native-0.4](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) for release sources. This branch retains the base version for testing. Do not distribute it as an update or install it over the release.
+
+The preview also includes account and workspace menus, lock screen artwork, window placement, photo color conversion, and the [creator session](docs/Creator-session.md). In a disposable Pacific Pilot window, set `NAUTICA_SEPARATE_ACTIVITY=1` and `NAUTICA_SEPARATE_STICKIES=1` to test the isolated app processes. Stickies requires Pilot’s `PACIFIC_TEST=1`. Apps still running inside the shell share its heartbeat.
+
+[System stacks](#system-stacks) · [Built-in apps](native/README.md) · [Standalone apps](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main)
 
 ### Native system and media overhaul
 

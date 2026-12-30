@@ -12,8 +12,12 @@ from host.system import processes
 
 
 def window(software):
+    return client(software,dict(PACIFIC_ACTIVITY_WINDOW="1"),"--activity-window")
+
+
+def client(software,settings,role):
     binaries=HERE if (HERE/"PacificNative").is_file() else HERE.parent/"Packages/native-build"
-    env=dict(NATIVE,PACIFIC_ACTIVITY_WINDOW="1")
+    env=dict(NATIVE,**settings)
     node=None if software else next((p for p in Path("/dev/dri").glob("renderD*")
                                     if p.is_char_device() and os.access(p,os.R_OK|os.W_OK)),None)
     if node is None:
@@ -25,7 +29,7 @@ def window(software):
     command[command.index("--chdir")+1]=MOUNT
     for part in ("PacificNative","icons"):
         command+=["--ro-bind",str(binaries/part),MOUNT+"/"+part]
-    return command+["--",MOUNT+"/PacificNative","--activity-window"]
+    return command+["--",MOUNT+"/PacificNative",role]
 
 
 class Monitor:
@@ -63,6 +67,8 @@ class Monitor:
                 pass
             return
         command=window(self.software)
+        from host.system import health
+        self.resources.enter_context(health.child(command,'activity'))
         self.resources.enter_context(channel(command,"activity",processes.Controller()))
         self.process=subprocess.Popen(command,env={"PATH":"/usr/bin"},stdin=subprocess.PIPE,
                                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)

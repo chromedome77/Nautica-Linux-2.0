@@ -40,7 +40,9 @@ func switchDesktop(_ next:Int,moving:Bool=false) {
     for n in show {outsideDesks[n]=nil}
     tellOutside("hide",hide)
     tellOutside("show",show)
-    activeDesktop=next;endRename();outsideLeft();leaveDesktop();frontChosen()
+    activeDesktop=next
+    if !id.isEmpty {rememberPlacement(id,appID(id))}
+    endRename();outsideLeft();leaveDesktop();frontChosen()
     overlay="";barApp="";clearInput();useWindow(stack.last ?? "")
     if !page.isEmpty {touch(appID(page));raisePanes(stack.count)}
     dirty()
@@ -60,6 +62,7 @@ private func removeDesktop() {
     for w in outsideWindows where !w.minimized && outsideDesks[w.number]==nil {outsideDesks[w.number]=destination}
     switchDesktop(destination)
     desktopPapers.remove(old)
+    forgetPlacementDesktop(old)
     if activeDesktop>old {activeDesktop-=1}
     parked=parked.mapValues{$0>old ? $0-1:$0}
     outsideDesks=outsideDesks.mapValues{$0>old ? $0-1:$0}
@@ -202,6 +205,7 @@ func moveOverviewWindow(_ id:String,to destination:Int) {
         if page==id {endRename();clearInput();barApp="";useWindow(stack.last ?? "")}
     }
     if destination>desktopCount {desktopPapers.add()}
+    if parked[id] != nil {rememberPlacement(id,appID(id))}
     overviewPicked=id
     dirty()
 }

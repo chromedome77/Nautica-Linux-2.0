@@ -6,8 +6,12 @@ int player_surface_show(unsigned texture, uint32_t ticket);
 #include <GLES3/gl3.h>
 int connect_desktop(void);
 int pixel_scale(void);
+const char *shell_output(void);
 uint32_t pointer_press_time(void);
 int wait_for_events(void);
+void probe_flush(void);
+int scene_begin(void);
+void scene_target(int,int,int,int);
 void present(void);
 void move_panel(void);
 void panel_state(int minimize);

@@ -9,6 +9,7 @@ for arg in CommandLine.arguments.dropFirst() {
 }
 guard connect_desktop() != 0 else { exit(1) }
 gpu.prepare()
+if noteProcess {runNoteScene();exit(0)}
 if monitorProcess {
     page="activity";stack=[page]
     prefs["activity_tab"]="gpu"

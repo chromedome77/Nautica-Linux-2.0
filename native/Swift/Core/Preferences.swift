@@ -26,6 +26,7 @@ final class Preferences {
         if let name=book.owners[key] {return name}
         let name:String
         if key.hasPrefix("icon.") || key.hasPrefix("frame.") {return "org.pacific.appearance"}
+        if key.hasPrefix("placement.") {return "org.pacific.windowmanager"}
         if key.hasPrefix("bar.") {return "org.pacific.menubar"}
         switch key {
         case "titleBarTheme","windowControls","iconTheme","dark","accent","paper","desktopPapers","contrast","reduceTransparency":name="appearance"
@@ -125,6 +126,7 @@ final class Preferences {
         for (key,value) in saved where key.hasPrefix("frame.") && key.utf8.count<128 && value.utf8.count<=(key.hasPrefix("frame.icon.") ? 4096:512) {prefs[key]=value}
         for (key,value) in saved where key.hasPrefix("bar.") && key.utf8.count<128 && value.utf8.count<=4096 {prefs[key]=value}
         if let until=Int(saved["focusUntil"] ?? ""),(0...4102444800).contains(until) {prefs["focusUntil"]=String(until)}
+        for (key,value) in saved where key.hasPrefix("placement.") && key.utf8.count<128 && value.utf8.count<96 {prefs[key]=value}
         desktopWidgets=DesktopWidgets(saved["desktopWidgets"] ?? "")
         desktopPapers=DesktopWallpapers(keys:artKeys,count:Int(saved["desktopCount"] ?? "") ?? 2,inherited:number("active",2),saved:saved)
         chooseTitleTheme(saved["titleBarTheme"])
@@ -267,6 +269,7 @@ final class Preferences {
         result["bar_background"]=barBackground ? "1":"0"
         result["pins"]=pins.joined(separator:",")
         for (key,value) in prefs where key.hasPrefix("bar.") {result[key]=value}
+        for (key,value) in prefs where key.hasPrefix("placement.") {result[key]=value}
         result["desktopCount"]=String(desktopCount)
         result["hidden"]=hidden.sorted().joined(separator:",")
         result["finderView"]=String(finderView.rawValue)
@@ -370,6 +373,7 @@ final class Preferences {
     func reloadFile(_ file:String) {
         guard file.hasSuffix(".plist") else {return}
         let name=String(file.dropLast(6))
+        if separateNotes && name==StickyNote.domain {invalidateNoteWidget();dirty();return}
         guard let rows=book.sections[name] else {return}
         queue.async { [self] in
             do {
@@ -439,9 +443,18 @@ final class Preferences {
     // Only notes that changed are written. Another session keeps its own.
     private var notes=[String:PropertyValue?](),notesScheduled=false,attempts=0
     private var notesFailed=false
+    private let grant=NoteGrant()
+    func exportNote(_ name:String,_ text:String)->Bool {
+        if noteProcess {return queue.sync {grant.export(name,text)}}
+        return volume.save(text,at:"Documents/"+name)
+    }
+    func commitNotes()->Bool {queue.sync {writeNotes()}}
+
     func loadNotes()->PacificPreferences.Values? {
         queue.sync {
+            if noteProcess {return try? grant.load()}
             guard let db=database else {return nil}
+            try? db.reload(StickyNote.domain)
             return try? db.values(StickyNote.domain)
         }
     }
@@ -466,12 +479,15 @@ final class Preferences {
     }
     private func writeNotes()->Bool {
         if notes.isEmpty {return true}
+        var saved=false
+        defer { _=sendRecord("health",saved ? "notes saved":"notes failed") }
         do {
+            if noteProcess {try grant.save(notes);notes=[:];saved=true;return true}
             guard let db=database else {throw PreferenceError.unavailable}
             try db.update(StickyNote.domain){values in
                 for (key,value) in notes {values[key]=value}
             }
-            notes=[:]
+            notes=[:];saved=true
             return true
         } catch {return false}
     }

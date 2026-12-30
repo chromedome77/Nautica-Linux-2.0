@@ -16,7 +16,8 @@ TICKET=struct.Struct("<I")
 
 def eligible(stream,remaining):
     width,height=stream.get("width",0),stream.get("height",0)
-    return (remaining>=3 and isinstance(width,int) and isinstance(height,int)
+    return (not stream.get("multiple") and stream.get("color_transfer") not in {"smpte2084","arib-std-b67"} and stream.get("color_primaries")!="bt2020"
+        and remaining>=3 and isinstance(width,int) and isinstance(height,int)
         and 0<width<=4096 and 0<height<=4096 and not (width|height)&1
         and width*height>=2560*1440
         and stream.get("codec_name") in {"h264","hevc","vp9","av1"}

@@ -78,10 +78,26 @@ func requestSystem(_ fields:[String]=[],report:String=""){
     requestedSystem=frame_time()
     systemNotice=systemBusy ? "":"System information is unavailable."
 }
+private var linkedDevices=[(String,String)]()
+func pairedSection()->PrefSection {
+    let status=linkedDevices.map{readout($0.0,$0.1)}
+    let check=prefAction("Paired devices",systemBusy ? "Checking…":"Check Devices",enabled:!systemBusy && machine?.preview != true,primary:true){
+        linkedDevices=[]
+        requestedPage=""
+        systemBusy=sendSetting("system","paired")
+        requestedSystem=frame_time()
+        if !systemBusy {linkedDevices=[("Service","Unavailable")]}
+    }
+    return ("KDE Connect",[check]+status)
+}
 func receiveSystem(){
     systemBusy=false
     let rows=readRows("/run/system/status")
     let reply=rows.first ?? []
+    if reply.first=="paired" {
+        linkedDevices=rows.dropFirst().filter{$0.count==2}.map{($0[0],$0[1])}
+        return
+    }
     if reply.first=="report" || !requestedPage.isEmpty {
         defer {requestedPage=""}
         let simple=reply.count==3 && reply.first=="report" && reply[1]==requestedPage

@@ -44,6 +44,10 @@ private final class Write:@unchecked Sendable {
         self.slot=slot;self.draft=draft
         writer.async { [self] in
             success=draft.map{store.write($0,slot)} ?? store.clear(slot)
+            if let draft,access("/run/health/request",F_OK)==0 {
+                let verified=success && store.read(slot)?.draft==draft
+                _=sendRecord("health",verified ? "editor verified":"editor failed")
+            }
             ready.signal();pixels_ready()
         }
     }
@@ -81,6 +85,7 @@ final class DraftState {
         guard e.modified || slot != nil else {last=nil;failed=false;return true}
         guard let store=drafts,let n=slot ?? freeSlot() else {
             failed=true;last=Stamp(e)
+            _=sendRecord("health","editor failed")
             complain(drafts==nil ? "Draft storage is unavailable. Use Save As to keep this text.":"Draft storage is full. Save a file or remove an old draft.")
             return false
         }
@@ -133,6 +138,7 @@ private func restoredEditor(_ item:TextDraft,_ slot:Int)->Editor {
     e.reveal=true
     e.hasDraftBackup=true
     e.draft.restored(slot,e)
+    _=sendRecord("health","editor restored")
     return e
 }
 

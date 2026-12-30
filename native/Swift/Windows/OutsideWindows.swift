@@ -32,7 +32,11 @@ func receiveOutsideWindows() {
 }
 /// The other app that is in front of Native. The menu bar shows its name, and no window of Native looks active.
 private(set) var outsideFront:OutsideWindow?
-func outsideLeft() {outsideFront=nil}
+func outsideLeft() {
+    outsideFront=nil
+    // Shell focus must supersede the last menu even if the client is stopped.
+    noteMenuActive=false
+}
 /// The menus of another app. Its own ones stay in its window.
 func outsideMenu(_ menu:String)->[MenuItem]? {
     guard let front=outsideFront else {return nil}

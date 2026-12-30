@@ -99,6 +99,9 @@ def main():
     with ExitStack() as services:
         if options.command=="window":
             from host.core import diagnostics
+            from host.system import health
+            if os.getenv("PACIFIC_PROFILE") is None:
+                services.enter_context(health.monitor(command))
             services.enter_context(diagnostics.monitor())
             from host.system import cleanup
             from threading import Thread
@@ -146,6 +149,11 @@ def main():
             services.enter_context(channel(command,"monitor",Monitor(options.software)))
             i=command.index("--")
             command[i:i]=["--setenv","PACIFIC_SEPARATE_ACTIVITY","1"]
+        if options.command=="window" and os.getenv("PACIFIC_TEST")=="1" and os.getenv("NAUTICA_SEPARATE_STICKIES")=="1":
+            from host.desktop.notes_window import Notes
+            services.enter_context(channel(command,"notes",Notes(options.software)))
+            i=command.index("--")
+            command[i:i]=["--setenv","PACIFIC_SEPARATE_STICKIES","1"]
         status=supervise(command,Path.home()/".local/share/pacific-native")
         audit("session_stopped" if status==0 else "session_failed")
         return status

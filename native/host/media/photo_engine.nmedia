@@ -217,7 +217,7 @@ def read(path, half=False):
             xmp = picture.info.get("xmp") or b""
             kept = {k:picture.info[k] for k in ("dpi","compression","pnginfo") if k in picture.info}
             adobe = not icc and picture.getexif().get_ifd(34665).get(40961) == 2
-            upright = ImageOps.exif_transpose(picture)
+            upright = picture if picture.getexif().get(274,1) == 1 else ImageOps.exif_transpose(picture)
             notes = plain_exif(picture)         # after turning, because it sets the mark to upright
             if picture.mode == "CMYK" and icc:
                 upright, icc = ImageCms.applyTransform(upright,transform(icc,"CMYK")), None
@@ -226,7 +226,7 @@ def read(path, half=False):
             if upright.mode.startswith("I;16"):
                 pixels = np.repeat(np.array(upright).astype(np.uint16)[...,None],3,2)
             else:
-                pixels = np.array(upright.convert("RGB"))
+                pixels = np.array(upright if upright.mode == "RGB" else upright.convert("RGB"))
             if icc and (len(icc) > 4*1024*1024 or icc[16:20] != b"RGB "):
                 icc = None          # a profile for grey or printing doesn't fit the pixels any more
             return Source(path,pixels,alpha=alpha,icc=icc,adobe=adobe,exif=notes,xmp=xmp if isinstance(xmp,bytes) else b"",kept=kept,inplace=bool(inplace))
@@ -557,8 +557,10 @@ def vignette(size, recipe, top, end):
     return (1+recipe["vignette"]*far*far*(3-2*np.clip(far,0,1))*.75).astype(np.float32)
 
 
-def colours(source, recipe, deep_out=False):
+def colours(source, recipe, deep_out=False, cpu=False):
     """The whole picture with the recipe's tones and colours, not yet turned or cropped."""
+    if cpu and not source.raw and source.pixels.dtype == np.uint8 and recipe == fresh():
+        return source.pixels
     h = source.pixels.shape[0]
     tables = first_tables(source,recipe)
     plain = not any(recipe[n] for n in ("whites","blacks","contrast")) and recipe["curve"] == LINE
@@ -566,7 +568,7 @@ def colours(source, recipe, deep_out=False):
     if recipe["shadows"] or recipe["highlights"] or recipe["clarity"]:
         masks(source)
         first_tables_neutral(source)
-    if CARD:
+    if CARD and not cpu:
         done = on_card(source,recipe,tables,tones,regions,deep_out)
         if done is not None:
             return done
@@ -797,20 +799,25 @@ class Editor:
             self.full.base = half.base
         return {"size":list(self.full.size)}
 
-    def show(self, recipe, sharp=False):
+    def show(self, recipe, sharp=False, cpu=False, promote=False):
         if sharp:
             self.whole()
         source = self.full if sharp else self.small
+        name = f"{self.serial+1}{'s' if sharp else ''}"
+        columns = None if cpu else self.direct(source,recipe,name,sharp)
+        if columns is None and promote:
+            return {"pending":bool(CARD and CARD.ready is not False and not (isinstance(self.table,str) and self.table == "none"))}
         self.serial += 1
-        name = f"{self.serial}{'s' if sharp else ''}"
-        columns = self.direct(source,recipe,name,sharp)
         if columns is None:
-            pixels = colours(source,recipe)
+            pixels = colours(source,recipe,cpu=cpu)
             columns = None if sharp else histogram(pixels)
             self.save(source,pixels,name)
         if not sharp:
             self.made = [*self.made,name][-FRAMES:]
-        return {"frame":name} if sharp else {"bars":self.bars(columns),"frame":name}
+        answer = {"frame":name} if sharp else {"bars":self.bars(columns),"frame":name}
+        if cpu and CARD and not sharp and source.alpha is None:
+            answer["promotable"] = True
+        return answer
 
     def save(self, source, pixels, name):
         """The processor's picture in the colours of the screen."""

@@ -13,6 +13,7 @@ func popup(_ name:String,_ x:Int=8,_ y:Int=30,trailing:Bool=false) {
     dirty()
 }
 func focus(_ id:String) {
+    recallPlacement(id)
     followWindow(id)
     endRename();outsideLeft()
     appFocused(id)
@@ -43,7 +44,7 @@ func useWindow(_ id:String) {
 }
 let monitorProcess=CommandLine.arguments.dropFirst().first=="--activity-window"
 func openPage(_ id:String) {
-    if monitorProcess {return}
+    if monitorProcess || (noteProcess && !isSticky(id) && id != "stickies") {return}
     if id=="activity",getenv("PACIFIC_SEPARATE_ACTIVITY") != nil,sendSetting("monitor","open;") {
         dismissOverlay();clearInput();return
     }
@@ -86,6 +87,8 @@ func closePage(_ id:String,_ minimize:Bool=false) {
         editor=Editor()
     }
     if minimize && isFull(id) {beep();return}        // as on a Mac, it leaves the full screen first
+    // Preview fits each document. Only explicit moves and resizes should persist across documents.
+    if !minimize && id != "preview" {rememberPlacement(id,app)}
     leaveFull(id)
     if !minimize {forgetDesktop(id);forgetPosition(id);_=restoreTile(id);stashed.removeAll{$0==id}}
     staged.remove(id)
