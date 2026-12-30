@@ -20,10 +20,11 @@ struct BarStyle {
     }
     func paint(_ area:Box) {
         let radius=preview ? 7:0
-        if preview {gpu.menuBarBackdrop(area,radius)}
+        let amount=background && alpha<1 && on("liveBlur") ? blur:0
+        if preview {gpu.menuBarBackdrop(area,radius,amount)}
         guard background else {return}
-        if blur>0 && alpha<1 && on("liveBlur") {
-            gpu.acrylic(area,radius,rgb,alpha,blur:blur)
+        if !preview && amount>0 {
+            gpu.acrylic(area,radius,rgb,alpha,blur:amount)
         } else if alpha>0 {
             gpu.rect(area,rgb,radius,alpha)
         }

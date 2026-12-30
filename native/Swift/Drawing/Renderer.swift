@@ -795,9 +795,11 @@ final class Renderer {
         let x=min(1,ratio), y=min(1,1/ratio)
         return V((1-x)/2,(1-y)/2,x,y)
     }
-    func menuBarBackdrop(_ box:Box,_ radius:Int) {
+    func menuBarBackdrop(_ box:Box,_ radius:Int,_ blur:Int) {
         let uv=V(visibleUV.x,visibleUV.y,visibleUV.z,visibleUV.w*Float(Metric.barHeight)/Float(height))
         rect(box,0xffffff,radius,1,2,uv)
+        // Sample the frosted wallpaper here so nearby controls never bleed into the miniature.
+        if blur>0 {rect(box,0xffffff,radius,Float(blur)/40,4,V(0,0,1,Float(Metric.barHeight)/Float(height)))}
     }
     func wallpaperPreview(_ index:Int,_ box:Box,_ radius:Int) {
         guard index>=0 else {return}
