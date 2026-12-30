@@ -14,6 +14,10 @@ Run `./nautica_setup.sh --now` as your regular Fedora user in a terminal. The re
 
 Pacific Login shows **Nautica Desktop** first and remembers the desktop each person last selected. The installer upgrades the local Pacific Login 0.1.0-1 RPM only where that manager is active. Other session choosers can still show **Nautica Linux 2.0**. The GRUB titles stay the same.
 
+### Terminal spacing
+
+The repair includes regular and bold JetBrains Mono for the terminal grid. The fonts live inside Nautica. Desktop text and the terminal zoom setting stay unchanged. Start a new Nautica session to load the new renderer. Opening another tab in a running session uses the previous renderer.
+
 ### Files and networking
 
 * **Account** gives a verified Linux app the files, browser profile, session services and network available to your Fedora user. This includes private files that user can read. Use this level only for trusted apps. Your groups, ACLs, mount permissions, firewall and SELinux policy still apply. A standard user can write to their home and writable shares. System files and other users’ private homes stay protected. Administrative changes require ordinary Fedora authorization.

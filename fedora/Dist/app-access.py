@@ -18,9 +18,18 @@ VALUE = b"account-v1\n"
 OFF = b"private-v1\n"
 DEFAULT = LIB/"host/apps/account-defaults"
 ARCHIVE = HERE/"Nautica-0.5.0-171.2.fc45.tar.zst"
+# Pinned Fedora jetbrains-mono-fonts 2.304-11. Only these three data files
+# are exempt from the Python source check.
+MONO = {
+    "share/JetBrainsMono-Regular.otf": "621dcc09521ebed968763593bef20721aa3a886244b23f3db52f626b96c49427",
+    "share/JetBrainsMono-Bold.otf": "aeb06620f935cd8c75769154228943ca1051962727eb07213a8bb7f31dbb9c36",
+    "share/JetBrainsMono-OFL.txt": "30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad",
+}
+PRE_FONT_DESKTOP = "c8568e7ca70d7926758f8295a725e3d48ed647be48938ffd33e8ac0217f1514a"
 # The same sources are used for the login and windowed editions. boot.py
 # relocates the interpreter line in shared_apps.napp when packing a login.
 ORIGINAL = {
+    **dict.fromkeys(MONO),
     "PacificNative": "7aea122062ad7b478524117791e1520f58a6718608b5c47b13a4ff29e85c19ed",
     "host/desktop/toplevel_list.ndesk": "44c90250dfca5eeb84ec9604a39fb27cc7b1d7c1c86333ef1eef5de81e4425f9",
     "host/desktop/toplevel_manager.ndesk": "a0caeae3741c5dc5f894b53d20067827266b157fe094a3ec19b71b3ba0d6c99f",
@@ -42,6 +51,8 @@ def require(condition, message):
 
 
 def limit(name):
+    if name in MONO:
+        return 256 * 1024
     return 32 * 1024 * 1024 if name == "PacificNative" else 131072
 
 
@@ -56,9 +67,14 @@ def sources():
                 require(member.isfile() and 0 < member.size < limit(name) and name not in result,
                         "Invalid update member " + name)
                 content = archive.extractfile(member).read()
-                if name == "PacificNative":
+                if name in MONO:
+                    require(hashlib.sha256(content).hexdigest() == MONO[name],
+                            "Changed JetBrains Mono component " + name)
+                elif name == "PacificNative":
                     require(content.startswith(b"\x7fELF") and b"Account by default" in content,
                             "Missing Settings update.")
+                    require(all(("/opt/pacific-native/" + font).encode() in content
+                                for font in MONO if font.endswith(".otf")), "Missing fixed-width font support.")
                 else:
                     compile(content, name, "exec")
                 result[name] = content
@@ -91,7 +107,8 @@ def changes(root, files, *, system=False, staging=False):
             original = "64de4b0d55999b112da217f42b994f03386f6bd20dfedc27a96bed4bb75cdf7a"
         if before != src:
             digest = hashlib.sha256(before).hexdigest() if before is not None else None
-            require(original == digest, f"Preserving a local change or a different release at {path}")
+            require(original == digest or (name == "PacificNative" and digest == PRE_FONT_DESKTOP),
+                    f"Preserving a local change or a different release at {path}")
             updates[path] = before, src, mode
     return updates
 
@@ -159,7 +176,7 @@ def check_runtime(root, files, system=False, staging=False):
     if staging or os.path.lexists(root/DEFAULT):
         require(not (root/DEFAULT).is_symlink() and (root/DEFAULT).read_bytes() == VALUE,
                 "Invalid Nautica account defaults.")
-    print("Verified Nautica launchers, Terminal, AI, window tracking, Settings and memory protections.")
+    print("Verified Nautica launchers, Terminal, JetBrains Mono, AI, window tracking, Settings and memory protections.")
 
 
 def main(args):
@@ -219,7 +236,7 @@ def main(args):
         return
     if system or login:
         require(sys.stdin.isatty() and sys.stdout.isatty(), "Run ~/nautica_setup.sh --now in a terminal.")
-        print("Updating Nautica launch services. Other users keep their current preferences.", flush=True)
+        print("Updating the Nautica desktop and its private files. Current preferences are preserved.", flush=True)
         subprocess.run(["/usr/bin/sudo", "-k", "--", "/usr/bin/python3", "-IB", str(HERE/"app-access.py"),
                         "system-update"], check=True)
     if use_system:

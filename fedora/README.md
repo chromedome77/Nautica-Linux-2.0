@@ -39,6 +39,7 @@ A fresh build produces its own manifest. Keep the output outside Git. Review the
 
 ## What the installer applies
 
+- Terminal uses JetBrains Mono for regular and bold text. The Fedora build includes both faces and the SIL Open Font License from the signed `jetbrains-mono-fonts` RPM in Nautica's private share. The renderer checks character widths before selecting a font. It can also use Noto Sans Mono or Liberation Mono. Desktop labels keep their existing font. Run `./nautica_setup.sh --now` to repair existing copies, then start a new Nautica session after saving your work. For a windowed installation alone, use `./nautica_setup.sh install` and reopen Nautica.
 - [App access](Build/app-access.patch) uses the Fedora account home for Terminal, Codex, Claude and verified Linux launchers. Account access includes the user's files and network. Saved restrictions, safe mode and the account opt-out take precedence. Windows programs keep their existing policy.
 - [Runtime repair](Dist/app-access.py) verifies known versions before replacing files and preserves local edits. Protected Nautica brokers reject writable executable memory. Browser engines retain their own runtime protections.
 - [Window tracking](Build/window-tracking.patch) adapts the desktop and its private PyWayland 0.4.17 copy so the Dock, overview and app switcher can see open windows.

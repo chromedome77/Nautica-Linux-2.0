@@ -148,3 +148,68 @@
              readout("At logout","Temporary Network and Account grants end"),
              readout("Clipboard","Manage sharing in App Permissions"),
              readout("After a change","Quit and reopen the app")]),
+--- a/native/Swift/Bridge/Bridge.c
++++ b/native/Swift/Bridge/Bridge.c
+@@ -427,6 +427,52 @@
+     seccomp_release(f);
+     return ok;
+ }
++/* The terminal grid is 0.6 em wide. A proportional UI font leaves gaps and
++   clips adjacent cells. Prefer a complete pair, then a single fixed face. */
++static FT_Face fixed_face(const char *path) {
++    FT_Face face;
++    if (FT_New_Face(ft,path,0,&face)) return NULL;
++    /* Noto Sans Mono has multi-cell symbols and no fixed-width flag. Check
++       the actual printable ASCII advances in design units, before hinting. */
++    if (FT_IS_SCALABLE(face)) {
++        FT_Pos pitch=(3*face->units_per_EM+2)/5;
++        int c;
++        for (c=32;c<=126;c++) {
++            if (!FT_Get_Char_Index(face,c) || FT_Load_Char(face,c,FT_LOAD_NO_SCALE) ||
++                face->glyph->advance.x!=pitch) break;
++        }
++        if (c==127) return face;
++    }
++    FT_Done_Face(face);
++    return NULL;
++}
++
++static void load_mono(void) {
++    static const char *const pairs[][2]={
++        {"/usr/share/fonts/TTF/JetBrainsMono-Regular.ttf", "/usr/share/fonts/TTF/JetBrainsMono-Bold.ttf"},
++        {"/usr/share/fonts/jetbrains-mono-fonts/JetBrainsMono-Regular.otf", "/usr/share/fonts/jetbrains-mono-fonts/JetBrainsMono-Bold.otf"},
++        {"/opt/pacific-native/share/JetBrainsMono-Regular.otf", "/opt/pacific-native/share/JetBrainsMono-Bold.otf"},
++        {"/usr/share/fonts/google-noto/NotoSansMono-Regular.ttf", "/usr/share/fonts/google-noto/NotoSansMono-Bold.ttf"},
++        {"/usr/share/fonts/liberation-mono-fonts/LiberationMono-Regular.ttf", "/usr/share/fonts/liberation-mono-fonts/LiberationMono-Bold.ttf"}
++    };
++    FT_Face single=NULL;
++    for (size_t i=0;i<sizeof pairs/sizeof pairs[0];i++) {
++        FT_Face normal=fixed_face(pairs[i][0]);
++        if (!normal) continue;
++        FT_Face heavy=fixed_face(pairs[i][1]);
++        if (heavy) {
++            if (single) FT_Done_Face(single);
++            mono=normal;
++            mono_bold=heavy;
++            return;
++        }
++        if (!single) single=normal;
++        else FT_Done_Face(normal);
++    }
++    /* Keep the desktop usable even if the installation is damaged. */
++    mono=mono_bold=single ? single:regular;
++}
++
+ int connect_desktop(void) {
+     // glibc raises its limit for buffers of their own to the largest one ever freed, and from then on a picture stays in the
+     // arena of whichever worker thread held it: 4 MB more with nearly every screenshot. Fixed limits give such buffers back.
+@@ -458,8 +504,7 @@
+         emoji_shapes=hb_font_create(shapes);
+         hb_face_destroy(shapes);hb_blob_destroy(blob);
+     }
+-    if (FT_New_Face(ft,"/usr/share/fonts/TTF/JetBrainsMono-Regular.ttf",0,&mono)) mono=regular;
+-    if (FT_New_Face(ft,"/usr/share/fonts/TTF/JetBrainsMono-Bold.ttf",0,&mono_bold)) mono_bold=mono;
++    load_mono();
+     context=xkb_context_new(XKB_CONTEXT_NO_ENVIRONMENT_NAMES);
+     struct xkb_compose_table *table=context ? xkb_compose_table_new_from_locale(context,"en_US.UTF-8",XKB_COMPOSE_COMPILE_NO_FLAGS):NULL;
+     if (table) { accents=xkb_compose_state_new(table,XKB_COMPOSE_STATE_NO_FLAGS); xkb_compose_table_unref(table); }

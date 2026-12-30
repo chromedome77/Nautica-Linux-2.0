@@ -83,7 +83,7 @@ case "$cmd" in
         printf '\033[2J\033[H\n\033[1;36m  N A U T I C A     /     Linux 2.0\033[0m     ·     Fedora 45\n\n'
         if [[ -e $systemroot || -L $systemroot || -e $session || -L $session ]]; then
             [[ -x $systemroot/start-session && -f $session ]] || fail 'Incomplete system installation. Preserving existing files.'
-            echo '  Applying Nautica launch fixes and Pacific Login ordering. Saved choices stay in place.'
+            echo '  Checking Nautica, Terminal fonts and Pacific Login. Saved choices stay in place.'
             python3 -IB app-access.py repair
             verify_system
             printf '\n  Nautica is up to date and verified.\n\n'

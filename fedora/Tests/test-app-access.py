@@ -4,6 +4,7 @@ import json
 import mmap
 import os
 from pathlib import Path
+from PIL import ImageFont
 import pwd
 import resource
 import runpy
@@ -44,6 +45,17 @@ with TemporaryDirectory(prefix="nautica-upgrade-") as tmp:
         original = fix["SYSTEM"]
     assert original.is_dir(), "Run against a host with the pinned windowed or system edition."
     shutil.copytree(original, stage, symlinks=True)
+    # Rehearse an upgrade even when the host already has both private faces.
+    for name in fix["MONO"]:
+        (stage/lib/name).unlink(missing_ok=True)
+    edited = stage/lib/"share/JetBrainsMono-Regular.otf"
+    edited.write_bytes(b"local replacement")
+    try:
+        fix["changes"](stage,payload)
+        raise AssertionError("Accepted a modified font")
+    except RuntimeError as exc:
+        assert "Preserving" in str(exc)
+    edited.unlink()
     if original == fix["SYSTEM"]:
         p = stage/lib/"host/apps/shared_apps.napp"
         p.write_text(p.read_text().replace("#!/opt/nautica-linux-2.0/usr/lib/","#!/usr/lib/",1))
@@ -72,6 +84,14 @@ with TemporaryDirectory(prefix="nautica-upgrade-") as tmp:
         assert fix["changes"](stage,payload) == updates
     fix["apply"](updates)
     assert not fix["changes"](stage,payload)
+    for style in ("Regular", "Bold"):
+        path = stage/lib/f"share/JetBrainsMono-{style}.otf"
+        for size in range(9, 29):
+            face = ImageFont.truetype(str(path), size, layout_engine=ImageFont.Layout.BASIC)
+            assert face.getname() == ("JetBrains Mono", style)
+            widths = {face.getlength(chr(c)) for c in range(32, 127)}
+            assert widths == {(size*6+5)//10}, (style, size, widths)
+    print("Terminal font repair, local edit protection and regular/bold grid widths passed at 9–28 px.")
     print("Upgrade, changed-file protection, rollback and repeat check passed.")
     sys.path.insert(0,str(stage/lib))
     import naut

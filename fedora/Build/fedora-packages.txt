@@ -1,3 +1,4 @@
+jetbrains-mono-fonts-2.304-11.fc45.noarch
 json-glib-devel-1.10.8-11.fc45.x86_64
 libXcursor-devel-1.2.3-5.fc45.x86_64
 libavcodec-free-devel-9.0.3-1.fc45.x86_64
