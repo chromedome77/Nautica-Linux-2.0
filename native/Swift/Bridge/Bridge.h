@@ -50,7 +50,7 @@ int write_capture(const char *folder, const char *filename, const unsigned char 
 
 typedef struct {
     uint32_t chars[6];
-    int foreground, background, bold, underline, width;
+    int foreground, background, bold, underline, width, font;
 } TerminalCell;
 // Every call is about the window chosen with terminal_select, or the one that was opened last.
 enum { TERMINALS=16 };
@@ -76,6 +76,7 @@ int terminal_scroll(int change);
 int terminal_history(void);
 int terminal_cursor(void);
 TerminalCell terminal_cell(int row, int col);
+int terminal_paper(void);
 struct pollfd;
 // Both take 1+2*TERMINALS entries.
 void terminal_watch(struct pollfd *fds);

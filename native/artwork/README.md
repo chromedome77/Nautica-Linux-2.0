@@ -19,3 +19,5 @@ The seven folders with metal rims follow user-supplied references. `folder-metal
 The package installs the original selected vectors under /usr/share/doc/pacific-native/icons and license texts under /usr/share/licenses/pacific-native. See [GPL v3](https://www.gnu.org/licenses/gpl-3.0.html).
 
 The Appearance symbol in `symbols/28/pref-appearance.svg` is [Contrast by Lucide](https://lucide.dev/icons/contrast), with a white stroke for the mask. The [ISC license](LICENSE-Lucide) accompanies the installed icons.
+
+Terminal’s `symbols/18/pk-prompt-*.svg` use [Lucide](https://github.com/lucide-icons/lucide/tree/2be8263e72a5ec3b8ca07b4b64ed5385a5a545b5/icons) folder, git-branch and chevron-right with white strokes adjusted for small sizes. The [license file](LICENSE-Lucide) includes the Feather MIT notice for chevron-right.

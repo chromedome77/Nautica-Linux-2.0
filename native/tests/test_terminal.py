@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import select
 import socket
+import subprocess
 import sys
 import tempfile
 import termios
@@ -94,6 +95,39 @@ class Terminal(unittest.TestCase):
                     output+=os.read(fd,4096)
                 self.assertIn(end,output)
             self.assertIn(b"]133;A\x07",output)
+        finally:
+            os.close(fd)
+            child.kill()
+            child.wait()
+
+    def test_prompt_tracks_branch_and_status_without_changing_output(self):
+        (self.root/"bin/git").symlink_to("/usr/bin/git")
+        project=self.home/"Test folder"
+        subprocess.run(["git","init","-q","-b","$(touch${IFS}oops)",project],check=True)
+        child,fd=spawn_pty(self.home)
+        def prompt(line="",color=36):
+            if line: os.write(fd,line.encode()+b"\n")
+            end=f"\033[0;19;{color}m>\033[0m ".encode()
+            output=b""
+            until=time.monotonic()+4
+            # SIGWINCH can repaint the old prompt before the command runs.
+            mark=b"\033]133;C;" if line else b"\033]133;A"
+            while time.monotonic()<until and select.select([fd],[],[],1)[0]:
+                output+=os.read(fd,4096)
+                if end in output.partition(mark)[2]: return output.partition(mark)[2].decode()
+            self.fail(output)
+        try:
+            self.assertIn("\033[0;19;34m📁",prompt())
+            prompt("ls > names")
+            self.assertEqual((self.home/"names").read_text(),"Test folder\nnames\n")
+            result=prompt("cd 'Test folder'")
+            self.assertIn("~/Test folder",result)
+            self.assertIn("🌿 \033[10m$(touch${IFS}oops)",result)
+            self.assertFalse((project/"oops").exists())
+            prompt("false",31)
+            self.assertIn("status=1\r\n",prompt("echo status=$?"))
+            termios.tcsetwinsize(fd,(24,45))
+            self.assertNotIn("🌿",prompt("true"))
         finally:
             os.close(fd)
             child.kill()

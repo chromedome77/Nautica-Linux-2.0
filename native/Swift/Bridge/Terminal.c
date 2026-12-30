@@ -41,8 +41,8 @@ static Session *sessions[TERMINALS];
 static Session *cur;            // the one that the calls below are about
 static int desktop=-1, light;
 
-static int ink(void) {return light ? 0x1d1d22:0xeeeef2;}
-static int paper(void) {return light ? 0xffffff:0x1b1b1f;}
+static int ink(void) {return light ? 0x1d1d22:0xe1e6ef;}
+int terminal_paper(void) {return light ? 0xffffff:0x14171d;}
 static void link_fragment(Session *t,VTermStringFragment frag) {
     if (!t->links) t->links=calloc(1,sizeof(Links));
     Links *l=t->links;
@@ -171,7 +171,7 @@ static int query(int code,VTermStringFragment frag,void *user) {
     }
     if (!frag.initial || !frag.final || frag.len!=1 || *frag.str!='?') return 0;
     if (code!=10 && code!=11) return 0;
-    int c=code==10 ? ink():paper();
+    int c=code==10 ? ink():terminal_paper();
     char reply[48];
     snprintf(reply,sizeof reply,"\033]%d;rgb:%02x%02x/%02x%02x/%02x%02x\033\\",code,c>>16,c>>16,c>>8&255,c>>8&255,c&255,c&255);
     output(reply,strlen(reply),t);
@@ -353,12 +353,11 @@ int terminal_cursor(void) {
 }
 static int rgb(VTermColor c) {
     if (VTERM_COLOR_IS_DEFAULT_FG(&c)) return ink();
-    if (VTERM_COLOR_IS_DEFAULT_BG(&c)) return paper();
+    if (VTERM_COLOR_IS_DEFAULT_BG(&c)) return terminal_paper();
     if (VTERM_COLOR_IS_INDEXED(&c) && c.indexed.idx<16) {
-        // The colours of Pacific Shell's Terminal, for a dark and a light window.
         static const int palette[2][16]={
-            {0x2c2c31,0xff6b62,0x4cd964,0xffcc47,0x5aa9ff,0xd98cf0,0x5fd7e8,0xdcdce2,0x7b7b84,0xff8a83,0x7fe892,0xffdb7d,0x85c1ff,0xe6b0f7,0x8fe6f2,0xffffff},
-            {0x1d1d22,0xc4281c,0x1f8a34,0xa87400,0x0a5fd1,0xa0359e,0x0e7f96,0xc9c9cf,0x6c6c74,0xe2463f,0x28a745,0xc68a00,0x2f80ff,0xbf52bd,0x1a9fb8,0xffffff}};
+            {0x272c36,0xff807e,0x88d9a5,0xeac17e,0x82bbff,0xbca6ec,0x63dbc6,0xd5dce7,0x8a95a8,0xffa29b,0xa6edbf,0xffdb97,0xa0d0ff,0xd5c1ff,0x91ecdf,0xffffff},
+            {0x1d1d22,0xbd343e,0x237442,0x916000,0x125db6,0x7651ac,0x00766e,0xc9c9cf,0x676e7c,0xd03842,0x22804a,0xa36800,0x126adc,0x8c45b3,0x087785,0xffffff}};
         return palette[light][c.indexed.idx];
     }
     vterm_screen_convert_color_to_rgb(cur->screen,&c);
@@ -382,7 +381,7 @@ const char *terminal_link(int row,int col) {
     return id && l->targets[slot].id==id ? l->targets[slot].uri:NULL;
 }
 TerminalCell terminal_cell(int row,int col) {
-    TerminalCell result={.background=paper(),.width=1};
+    TerminalCell result={.background=terminal_paper(),.width=1};
     if (!cur || row<0 || row>=cur->rows || col<0 || col>=cur->cols) return result;
     VTermScreenCell cell={0};
     if (row<cur->offset) {
@@ -394,7 +393,7 @@ TerminalCell terminal_cell(int row,int col) {
     result.foreground=rgb(cell.attrs.reverse ? cell.bg:cell.fg);
     result.background=rgb(cell.attrs.reverse ? cell.fg:cell.bg);
     result.bold=cell.attrs.bold;result.underline=cell.attrs.underline;
-    result.width=cell.width;
+    result.width=cell.width;result.font=cell.attrs.font;
     return result;
 }
 int terminal_paste(const char *text) {

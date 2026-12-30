@@ -24,7 +24,6 @@ private var advance:Int {max(5,(terminalFont*6+5)/10)}
 private var pitch:Int {terminalFont+3}
 /// Room around the characters.
 private let edge=5
-private var paper:Int {dark ? 0x1b1b1f:0xffffff}
 
 func isTerminal(_ id:String)->Bool {groups[id] != nil}
 var frontTerminal:String? {stack.last(where:isTerminal) ?? stashed.last(where:isTerminal)}
@@ -373,9 +372,19 @@ func terminalShortcut(_ key:Int32,_ scalar:Int32)->Bool {
     return true
 }
 
+private func promptSymbol(_ cell:TerminalCell)->String? {
+    guard cell.font==9,cell.chars.1==0 else {return nil}
+    switch cell.chars.0 {
+    case 0x1f4c1:return "prompt-folder"
+    case 0x1f33f:return "prompt-git-branch"
+    case 0x3e:return "prompt-chevron-right"
+    default:return nil
+    }
+}
+
 private func drawGrid(_ id:String,_ body:Box) {
     guard let shell=activeShell(id) else {return}
-    let size=terminalFont,cw=advance,ch=pitch
+    let size=terminalFont,cw=advance,ch=pitch,paper=Int(terminal_paper())
     let inset=TerminalTabs.gutter,top=edge
     let cols=max(4,min(480,(body.w-2*inset)/cw)),lines=max(2,min(200,(body.h-2*top)/ch))
     if shell.columns != cols || shell.rows != lines {shell.anchor=nil;shell.end=nil}
@@ -403,12 +412,15 @@ private func drawGrid(_ id:String,_ body:Box) {
             let x=grid.x+c*cw,w=max(1,Int(cell.width))*cw
             let bg=range?.contains(i)==true ? (dark ? 0x3f638b:0xb3d7ff):Int(cell.background)
             if bg != paper {gpu.rect(Box(x,top,w,ch),bg)}
-            // A block, as on a Mac: filled in the window that takes the keys, an outline in the others.
             if i==cursor {
-                if inFront {gpu.rect(Box(x,top,w,ch),0x8a8a92)} else {gpu.outline(Box(x,top,w,ch),0,0x8a8a92)}
+                if !inFront {gpu.outline(Box(x,top,w,ch),0,0x8a8a92)}
+                else if terminal_busy() != 0 {gpu.rect(Box(x,top,w,ch),0x8a8a92)}
+                else {gpu.rect(Box(x,top+1,max(2,cw/5),ch-2),dark ? 0x8ecaff:0x0966ce,1)}
             }
             let fg=Int(cell.foreground)
-            if cell.chars.0>32 {
+            if let icon=promptSymbol(cell) {
+                symbol(icon,x+w/2,top+ch/2,min(ch,cw*2),fg)
+            } else if cell.chars.0>32 {
                 let text=cell.chars.1==0 ? String(Unicode.Scalar(cell.chars.0) ?? "?"):characters(cell)
                 gpu.text(text,x,top+ch/2,size,fg,face:cell.bold != 0 ? .monoBold:.mono)
             }
@@ -425,7 +437,7 @@ private func drawGrid(_ id:String,_ body:Box) {
 func terminalWindow(_ id:String,_ b:Box) {
     let radius=isTiled(id) ? 0:Metric.windowRadius
     guard use(id) else {return}
-    gpu.rect(b,paper,radius)
+    gpu.rect(b,Int(terminal_paper()),radius)
     let bar=b.child(0,0,b.w,Metric.titleHeight)
     gpu.clipped(bar){gpu.paint(b,colors.bar,radius)}
     gpu.bottomHairline(bar,stroke)
@@ -483,7 +495,7 @@ private func terminalTabs(_ id:String,_ bar:Box) {
             groups[id]?.select(slot);tabChanged()
             if group.slots.count>1 {tabDrag=TabDrag(id:id,slot:slot,bar:bar,x:pointerX,y:pointerY)}
         }
-        if selected {gpu.rect(r,paper)}
+        if selected {gpu.rect(r,dark ? 0x1b1b1f:0xffffff)}
         else if over {gpu.rect(r,ink,0,0.06)}
         guard terminal_select(slot) != 0 else {continue}
         let title=String(cString:terminal_title()),program=String(cString:terminal_program())

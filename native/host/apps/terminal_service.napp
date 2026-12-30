@@ -26,7 +26,32 @@ from host.apps.toolchain import environment, prefix, build
 
 # Marks around every command, as shells tell terminals (OSC 133): the prompt begins (A), a command begins (C) with its
 # program's name. The window's title and the question before closing go by them. OSC 2 is the title, the folder's name.
-PROMPT = r"\[\e]133;A\a\e]2;\W\a\]\[\e[1;36m\]\w\[\e[0m\] \$ "
+# SGR 19 selects the prompt symbols. Readline and libvterm still agree on the
+# width of each character. Branch names are output, never prompt source.
+PROMPT = (r"\[\e]133;A\a\e]2;\W\a\]\[\e[0;19;34m\]📁\[\e[0;1;34m\] \w"
+          r"\[\e[0;19;35m\]${__nautica_branch:+  🌿 }\[\e[10m\]${__nautica_branch}"
+          r" \[\e[0;19;${__nautica_color}m\]>\[\e[0m\] ")
+# Only this interactive shell gets the hook. Keep the exit status from before
+# the branch lookup, including when Git has no symbolic HEAD.
+START = r'''
+export -n PROMPT_COMMAND
+alias ls='ls --color=auto'
+PROMPT_DIRTRIM=3
+__nautica_prompt() {
+    __nautica_color=$(( $? ? 31 : 36 ))
+    __nautica_branch=
+    if (( COLUMNS >= 60 )) && [[ $PWD != "$HOME" || -e .git ]]; then
+        local ref
+        if ref=$("$PACIFIC_RUNTIME/bin/git" --no-optional-locks symbolic-ref -q HEAD 2>/dev/null); then
+            ref=${ref#refs/heads/}
+            (( ${#ref} <= 22 )) || ref="…${ref: -21}"
+            __nautica_branch=$ref
+        fi
+    fi
+}
+PROMPT_COMMAND=__nautica_prompt
+__nautica_prompt
+'''
 BEFORE = ("$(c=$(HISTTIMEFORMAT= builtin history 1); c=${c#*[0-9]  }; c=${c%%[[:space:]]*}; c=${c##*/}; "
           r"""printf '\033]133;C;%s\007' "${c//[^[:alnum:]._+-]/}")""")
 SHELLS = 16
@@ -36,7 +61,7 @@ def account_env(home):
     user = pwd.getpwuid(os.getuid()).pw_name
     return dict(HOME=str(home), USER=user, LOGNAME=user, LANG="C.UTF-8", TERM="xterm-256color",
                 COLORTERM="truecolor", TERM_PROGRAM="Pacific-Native",
-                PS1=PROMPT, PS0=BEFORE, **environment(home))
+                PS1=PROMPT, PS0=BEFORE, PROMPT_COMMAND=START, **environment(home))
 
 
 def folder_of(home, words):

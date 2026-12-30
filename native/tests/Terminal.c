@@ -45,6 +45,13 @@ int main(void) {
     cur=sessions[0]=calloc(1,sizeof(Session));
     cur->master=cur->request=-1;cur->rows=4;cur->cols=12;
     screen_for(cur);
+    feed("\033[19;34m📁\033[0m ~ \033[19;36m>\033[0m >");
+    assert(terminal_cell(0,0).font==9 && terminal_cell(0,0).width==2);
+    assert(terminal_cell(0,2).font==0 && terminal_cell(0,3).chars[0]=='~');
+    assert(terminal_cell(0,5).font==9 && terminal_cell(0,7).font==0);
+    feed("\r\n\r\n\r\n\r\n");
+    assert(terminal_scroll(1)==1 && terminal_cell(0,0).font==9);
+    feed("\033[3J\033[2J\033[H");
     feed("https://exam" "ple.org/a?b=1\r\nhard");
     assert(!terminal_continuation(0) && terminal_continuation(1) && terminal_continuation(2) && !terminal_continuation(3));
     feed("\r\nmore\r\nmore");
