@@ -210,7 +210,7 @@ def configure(before, target):
         return subprocess.run(command,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL,timeout=4).returncode==0
     try:
-        if "--adaptive-sync" in args and not run([RANDR,"--dryrun",*args[1:]]):
+        if "enabled" in args and "--adaptive-sync" in args and not run([RANDR,"--dryrun",*args[1:]]):
             return False
         return len(args)>1 and run(args)
     except (OSError,subprocess.SubprocessError):
@@ -226,6 +226,7 @@ class Controller:
         self.current=()
         self.previous=()
         self.deadline=0
+        self.vrr=""
 
     def open(self, folder):
         self.report=Inventory(folder)
@@ -245,16 +246,48 @@ class Controller:
         deadline=self.deadline if self.previous else self.expire
         return max(0,deadline-time.monotonic()) if deadline else None
 
+    def clear_preview(self):
+        self.previous=()
+        self.deadline=0
+        self.vrr=""
+
+    def vrr_active(self):
+        return next((s.adaptive for s in screens() if s.name==self.vrr),None)
+
     def close(self):
         if not self.previous:
             return True
         try:
+            if self.vrr:
+                # The compositor can accept an output request without applying it.
+                # Always send Off, including after a partially applied or timed out On.
+                for _ in range(2):
+                    configure(self.current,self.previous)
+                    if self.vrr_active() is False:
+                        safety.audit("vrr_disabled")
+                        return True
+                safety.audit("display_revert_failed")
+                return False
             restored=configure(self.current,self.previous)
             safety.audit("display_revert" if restored else "display_revert_failed")
             return restored
         finally:
-            self.previous=()
-            self.deadline=0
+            self.clear_preview()
+
+    def variable_refresh(self,found,target,index):
+        asked=target[index]
+        if not asked.adaptive:
+            configure(found,target)
+            if any(s.name==asked.name and s.adaptive is False for s in screens()):
+                return "Variable refresh is off."
+            return "Could not verify that variable refresh is off."
+        self.previous,self.current,self.vrr=found,target,asked.name
+        self.deadline=time.monotonic()+PREVIEW
+        if configure(found,target) and self.vrr_active() is True and self.timeout()>0:
+            safety.audit("vrr_preview")
+            return ""
+        return ("Variable refresh unavailable. Check Adaptive-Sync on the monitor." if self.close()
+                else "Could not verify that variable refresh is off.")
 
     def handle(self, packet, stopped=lambda:False):
         message=""
@@ -265,7 +298,7 @@ class Controller:
             return None
         if packet==b"paired" and not self.previous:
             return "paired\n"+"".join(clean(name)+"\t"+clean(value)+"\n" for name,value in paired_devices())
-        if packet.startswith(b"report\t"):
+        if packet.startswith(b"report\t") and not (self.previous and self.timeout()==0):
             key=packet[7:].decode("ascii")
             if self.previous:
                 return None
@@ -277,9 +310,16 @@ class Controller:
                 return f"report\t{key}\t{revision}\n"
             packet=b"refresh"
         if self.previous:
-            if packet==(self.token+"\tkeep").encode() and self.timeout()>0 and not stopped():
-                self.previous=()
-                self.deadline=0
+            if self.vrr:
+                if (packet==(self.token+"\taccept-vrr").encode() and self.timeout()>0
+                        and self.vrr_active() is True and self.timeout()>0 and not stopped()):
+                    self.clear_preview()
+                    safety.audit("vrr_accepted")
+                    message="Variable refresh is on for this session."
+                else:
+                    message="Variable refresh turned off." if self.close() else "Could not verify that variable refresh is off."
+            elif packet==(self.token+"\tkeep").encode() and self.timeout()>0 and not stopped():
+                self.clear_preview()
                 message="Display settings kept for this session."
             else:
                 message="Previous settings restored." if self.close() else "Could not restore the previous display settings."
@@ -291,15 +331,13 @@ class Controller:
                     if not self.token or self.token!=token or command!="preview" or not found or self.current!=found:
                         raise ValueError
                     target=propose(found,fields)
-                    if not stopped() and configure(found,target):
+                    if stopped():return None
+                    if fields[1]=="adaptive":
+                        message=self.variable_refresh(found,target,int(fields[0]))
+                    elif configure(found,target):
                         self.previous=found
                         self.current=target
                         self.deadline=time.monotonic()+PREVIEW
-                        if fields[1]=="adaptive":
-                            live={s.name:s.adaptive for s in screens()}
-                            asked=target[int(fields[0])]
-                            if live.get(asked.name) is not asked.adaptive:
-                                message="Variable refresh unavailable." if self.close() else "Check the display settings. Revert failed."
                     else:
                         message="This display change was unavailable."
                 except (ValueError, IndexError):
@@ -312,6 +350,7 @@ class Controller:
         if self.inventory is None or packet==b"refresh":
             self.inventory=list(machine())
         rows=[("status",self.token,int(bool(self.previous)),message),("volume",*volume())]
+        if self.vrr:rows.append(("vrrPreview",self.deadline))
         rows.extend(("info",key,name,value) for key,name,value in self.inventory if value)
         for i,s in enumerate(self.current):
             rows.append(("screen",s.name,s.title,s.inches,s.current,s.scale,s.rotation,s.x,s.y))

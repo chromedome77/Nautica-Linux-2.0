@@ -65,6 +65,66 @@ class Displays(unittest.TestCase):
         self.service.close()
         self.assertEqual(self.configure.call_args.args[1][0].scale,1.5)
 
+    def setup_vrr(self):
+        self.screens.return_value=(system.replace(self.screen,adaptive=False),)
+        def apply(before,target):
+            self.assertEqual(before,self.screens.return_value)
+            self.screens.return_value=target
+            return True
+        self.configure.side_effect=apply
+        self.service.handle(b"refresh")
+
+    def display(self,action):
+        return self.service.handle((self.service.token+"\t"+action).encode())
+
+    def test_vrr_requires_explicit_timely_acceptance(self):
+        self.setup_vrr()
+        for event in ("timeout","keep","revert","late","exit","stale","report"):
+            shown=self.display("preview\t0\tadaptive\t1")
+            self.assertIn("vrrPreview\t",shown)
+            self.assertIn("adaptive\t1",shown)
+            self.assertAlmostEqual(self.service.timeout(),15,delta=1)
+            if event=="exit":self.service.close()
+            elif event=="timeout":self.service.handle(b"timeout")
+            elif event=="stale":self.service.handle(b"wrong\taccept-vrr")
+            elif event in ("late","report"):
+                self.service.deadline=system.time.monotonic()-1
+                if event=="report":self.service.handle(b"report\tgraphics")
+                else:self.display("accept-vrr")
+            else:self.display(event)
+            self.assertIs(self.screens.return_value[0].adaptive,False)
+            self.assertIsNone(self.service.timeout())
+            self.service.handle(b"refresh")
+        self.display("preview\t0\tadaptive\t1")
+        self.assertIn("on for this session",self.display("accept-vrr"))
+        self.service.close()
+        self.assertIs(self.screens.return_value[0].adaptive,True)
+        off=self.display("preview\t0\tadaptive\t0")
+        self.assertIn("adaptive\t0",off)
+        self.assertIsNone(self.service.timeout())
+        self.assertNotIn("vrrPreview",off)
+
+    def test_vrr_checks_readback_and_retries_off(self):
+        self.setup_vrr()
+        self.display("preview\t0\tadaptive\t1")
+        previous=self.service.previous
+        self.screens.side_effect=[self.screens.return_value,previous,previous]
+        self.configure.side_effect=None
+        self.assertIn("turned off",self.service.handle(b"timeout"))
+        self.assertEqual(self.configure.call_count,3)
+        self.assertEqual(self.configure.call_args.args[1],previous)
+        self.screens.side_effect=None
+        self.screens.return_value=previous
+        self.assertIn("unavailable",self.display("preview\t0\tadaptive\t1"))
+        self.assertIsNone(self.service.timeout())
+
+    def test_failed_vrr_enable_still_sends_off(self):
+        self.setup_vrr()
+        self.configure.side_effect=[False,True]
+        self.assertIn("unavailable",self.display("preview\t0\tadaptive\t1"))
+        self.assertIs(self.configure.call_args.args[1][0].adaptive,False)
+        self.assertIsNone(self.service.timeout())
+
     def test_invalid_modes_and_arrangements(self):
         for change in (("scale","nan"),("mode","-1"),("rotate","flipped"),("arrange","0,0")):
             with self.assertRaises(ValueError):

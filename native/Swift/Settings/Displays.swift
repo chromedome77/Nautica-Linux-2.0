@@ -156,6 +156,19 @@ func displayOverlay(_ name:String){
         let b=Box(width/2-217,height/2-84,434,168)
         button(full){}
         sheet(b)
+        if let end=machine?.vrrDeadline {
+            let now=frame_time(),left=Int(min(15,max(0,end-now)).rounded(.up))
+            if left>0 {pulse_at(end-Double(left)+1.01)}
+            gpu.text("Is variable refresh working?",b.x+24,b.y+32,17,ink,true)
+            gpu.text("Move the pointer and click Accept to keep it on.",b.x+24,b.y+66,14,ink)
+            let note=left>0 ? "Turning off in \(left) \(left==1 ? "second":"seconds").":"Turning off…"
+            gpu.text(note,b.x+24,b.y+86,14,muted)
+            smallButton(b.child(191,118,110,27),"Turn Off",enabled:!systemBusy){endDisplayPreview(false)}
+            smallButton(b.child(314,118,96,27),"Accept",enabled:!systemBusy && left>0,primary:true){
+                if frame_time()<end {requestSystem(["accept-vrr"])}
+            }
+            return
+        }
         gpu.text("Keep these display settings?",b.x+24,b.y+32,17,ink,true)
         gpu.text("The previous settings return after 15 seconds",b.x+24,b.y+66,14,ink)
         gpu.text("unless you choose Keep.",b.x+24,b.y+86,14,ink)
@@ -168,7 +181,7 @@ func displayOverlay(_ name:String){
         for i in 0..<count {
             let choice=options[i+menuOffset]
             let row=box.child(5,5+i*27,206,27)
-            let over=button(row){preview(menuKind,choice.1)}
+            let over=button(row){if choice.1==chosen {overlay=""} else {preview(menuKind,choice.1)}}
             if over {gpu.rect(row,tint,6)}
             if choice.1==chosen {symbol("check",row.x+12,row.cy,13,over ? 0xffffff:ink)}
             gpu.text(choice.0,row.x+28,row.cy,13,over ? 0xffffff:ink)

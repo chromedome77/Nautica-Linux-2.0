@@ -81,6 +81,7 @@ public struct DisplayOutput {
 public struct MachineInfo {
     public let token,message:String,preview:Bool
     public private(set) var total=0,used=0,available=0
+    public private(set) var vrrDeadline:Double?
     public private(set) var outputs=[DisplayOutput]()
     public private(set) var fields=[String:[(String,String)]]()
     public subscript(_ category:String,_ key:String)->String {fields[category]?.first{$0.0==key}?.1 ?? ""}
@@ -89,6 +90,9 @@ public struct MachineInfo {
         token=head[1];preview=head[2]=="1";message=head[3]
         for row in rows.dropFirst() {
             switch row.first {
+            case "vrrPreview" where row.count==2 && preview:
+                guard let end=Double(row[1]),end.isFinite,end>0 else {return nil}
+                vrrDeadline=end
             case "volume" where row.count==4:
                 guard let t=Int(row[1]),let u=Int(row[2]),let a=Int(row[3]),t>0,u>=0,a>=0,u<=t,a<=t-u else {return nil}
                 total=t;used=u;available=a
