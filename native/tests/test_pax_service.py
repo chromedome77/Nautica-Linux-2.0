@@ -419,6 +419,9 @@ class Versions(Base):
         self.begin()
         self.assertEqual(len(FakeBox.made), 1)
         self.install("1.1", RunsAtLogin=True)
+        with patch.dict(os.environ,PACIFIC_SAFE_MODE="gpu"):
+            self.begin()
+            self.assertEqual(len(FakeBox.made),2)
         self.begin()
         self.assertEqual(len(FakeBox.made), 3)
 

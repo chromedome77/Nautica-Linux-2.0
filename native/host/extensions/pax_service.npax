@@ -185,7 +185,7 @@ class Service:
         except (OSError, ValueError, pax.Problems) as wrong:
             self.state, self.trouble = "error", "Extensions can't be used: "+pax.clean(wrong, 120)
             audit("service_failed")
-        if self.state == "ready":
+        if self.state == "ready" and not os.getenv("PACIFIC_SAFE_MODE"):
             for identifier, item in list(self.store.items.items()):
                 extension = self.usable(identifier)
                 if item["On"] and extension and extension.login:

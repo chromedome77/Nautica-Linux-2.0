@@ -153,6 +153,8 @@ def graphics(render):
 def native_command(assets, software, icon_preview=False, assistant=False, *, models, server):
     from host.core.appearance import appearance
     env = NATIVE.copy()
+    if os.getenv("PACIFIC_SAFE_MODE"):
+        env["PACIFIC_SAFE_MODE"]="software" if software else "gpu"
     # Give the native compositor render access without a DRM master or input devices.
     render = next((p for p in Path("/dev/dri").glob("renderD*")
                    if p.is_char_device() and os.access(p, os.R_OK | os.W_OK)), None)

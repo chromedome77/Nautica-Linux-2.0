@@ -59,7 +59,8 @@ def art(home, assets, chosen):
 
 
 def appearance(home, assets, icon_preview=False, assistant=False, *, models=()):
-    data=settings(home)
+    safe=bool(os.getenv('PACIFIC_SAFE_MODE'))
+    data={} if safe else settings(home)
     args=[]
     rows=[]
     user="Guest" if os.getenv("PACIFIC_TEST")=="1" else pwd.getpwuid(os.getuid()).pw_name
@@ -137,7 +138,8 @@ def appearance(home, assets, icon_preview=False, assistant=False, *, models=()):
                 chosen=resolved
     selected=2
     count=0
-    for src,title,group in art(home,assets,chosen):
+    items=art(home,assets,chosen)
+    for src,title,group in (islice(items,len(BUILTINS)) if safe else items):
         if src.suffix.lower() not in ('.jpg','.jpeg','.png'):
             continue
         try:

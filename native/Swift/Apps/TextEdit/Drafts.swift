@@ -152,7 +152,7 @@ func restoreDrafts() {
         draftRows[n]=DraftRow(item,at:files[n]!)
         draftOrder.append(n)
         // A crash while reopening a document leaves it in the drawer for manual recovery.
-        guard !item.closed,tries==0,editors.count<16,store.write(item,n,tries:1) else {continue}
+        guard safeMode==nil,!item.closed,tries==0,editors.count<16,store.write(item,n,tries:1) else {continue}
         let e=restoredEditor(item,n)
         _=showEditor(e);opened+=1
         e.draft.save(e,closing:false)

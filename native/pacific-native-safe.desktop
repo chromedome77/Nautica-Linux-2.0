@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Nautica OS Safe Mode with Networking
+Comment=Start Native with simpler graphics and no automatic apps
+TryExec=/usr/bin/pacific-native
+Exec=/usr/bin/pacific-native login --safe

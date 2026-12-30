@@ -3,7 +3,7 @@ import configparser
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import TestCase
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, MagicMock, patch
 import tempfile
 import sys
 
@@ -124,34 +124,74 @@ class Sessions(TestCase):
 
 class Fallback(TestCase):
     """A card without Vulkan must not send the person back to the login screen."""
-    def starts(self, *results, software=False):
+    def starts(self,*results,software=False,safe=False,prior=0):
         from host.desktop import session
-        asked, results = [], list(results)
-        def call(command, env, cwd, **_):
-            asked.append(("--software" in command[-1], env.get("WLR_RENDERER")))
-            result = results.pop(0)
-            if result is not None:
-                (Path(cwd)/"ended").write_text(f"{result}\n")
-            return 0
+        result_failed=results[-1] not in (0,"stable")
+        asked,results=[],list(results)
+        def call(command,env,cwd,**_):
+            asked.append((env.get("PACIFIC_SAFE_MODE"),"--software" in command[-1],env.get("WLR_RENDERER")))
+            self.assertEqual(env["PACIFIC_NATIVE_SEAT"],"1")
+            result=results.pop(0)
+            child=MagicMock()
+            if result=="stable":
+                child.__enter__.return_value.wait.side_effect=[session.subprocess.TimeoutExpired(command,20),0]
+            else:
+                if result is not None:
+                    (Path(cwd)/"ended").write_text(f"{result}\n")
+                child.__enter__.return_value.wait.return_value=0
+            return child
         class Installed(type(Path())):
-            def stat(self, **_):
+            def stat(self,**_):
                 return Mock(st_uid=0)
         with tempfile.TemporaryDirectory() as runtime, \
-                patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime, "HOME": runtime}, clear=True), \
-                patch.object(session, "HERE", Installed("/usr/lib/pacific-native")), \
-                patch.object(session, "executable", lambda entry: "/usr/bin/labwc"), \
-                patch.object(session.subprocess, "call", call):
-            session.login(software)
+                patch.dict(os.environ,{"XDG_RUNTIME_DIR":runtime,"HOME":runtime},clear=True), \
+                patch.object(session,"HERE",Installed("/usr/lib/pacific-native")), \
+                patch.object(session,"executable",lambda entry:"/usr/bin/labwc"), \
+                patch.object(session,"window_server",return_value=None) as patched, \
+                patch.object(session.subprocess,"Popen",call):
+            for count in range(prior):
+                guard=session.Startup(runtime)
+                self.assertEqual(guard.level,count)
+                guard.arm(count)   # Simulate a hard restart before the timeout.
+            session.login(software,safe)
+            if prior>=2 or safe or software:
+                patched.assert_not_called()
+            self.assertFalse(results)
+            self.assertEqual(session.Startup(runtime).level,4 if result_failed else 0)
         return asked
 
-    def test_works_at_once(self):
-        self.assertEqual(self.starts(0), [(False, None)])
+    normal=(None,False,None)
+    safe=("gpu",False,None)
+    software=("software",True,None)
+    pixman=("software",True,"pixman")
 
-    def test_without_vulkan_the_processor_draws(self):
-        self.assertEqual(self.starts(1, 0), [(False, None), (True, None)])
+    def test_quick_logout_and_one_interruption_stay_normal(self):
+        for n in (0,1):
+            self.assertEqual(self.starts(0,prior=n),[self.normal])
 
-    def test_without_any_graphics(self):
-        self.assertEqual(self.starts(None, None, 0), [(False, None), (True, None), (True, "pixman")])
+    def test_two_interrupted_starts_or_manual_choice_preserve_acceleration(self):
+        self.assertEqual(self.starts(0,prior=2),[self.safe])
+        self.assertEqual(self.starts("stable",safe=True),[self.safe])
 
-    def test_safe_session(self):
-        self.assertEqual(self.starts(0, software=True), [(True, None)])
+    def test_resets_during_recovery_advance_one_level(self):
+        self.assertEqual(self.starts("stable",prior=3),[self.software])
+        self.assertEqual(self.starts(0,prior=4),[self.pixman])
+        self.assertEqual(self.starts(1,prior=4),[self.pixman])
+
+    def test_immediate_failure_retries_in_order(self):
+        self.assertEqual(self.starts(1,0),[self.normal,self.safe])
+        self.assertEqual(self.starts(None,1,0),[self.normal,self.safe,self.software])
+        self.assertEqual(self.starts(None,None,None,0),[self.normal,self.safe,self.software,self.pixman])
+        self.assertEqual(self.starts(0,software=True),[self.software])
+
+    def test_invalid_marker_does_not_block_login_or_follow_symlink(self):
+        from host.desktop import session
+        with tempfile.TemporaryDirectory() as home:
+            guard=session.Startup(home)
+            target=Path(home)/"original"
+            target.write_text("4")
+            (guard.folder/"next-start").symlink_to(target)
+            self.assertEqual(session.Startup(home).level,0)
+            guard.arm(0)
+            self.assertEqual(target.read_text(),"4")
+            self.assertEqual(session.Startup(home).level,1)

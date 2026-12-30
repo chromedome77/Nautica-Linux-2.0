@@ -14,7 +14,7 @@ func askToLeave(_ wish:Ending = .logout) {
     ending=wish
     stage = .asking(until:frame_time()+countdown)
     ask(wish.question,remaining(countdown),over:"",icon:"logo",[wish.button,"Cancel"],
-        tick:"Reopen windows when logging back in") {index,ticked in
+        tick:safeMode==nil ? "Reopen windows when logging back in":nil) {index,ticked in
         stage = .none
         if index==0 {frontChosen();beginLeaving(ticked)}
     }
@@ -24,7 +24,7 @@ func askToLeave(_ wish:Ending = .logout) {
 func askToSwitchUser(_ login:String) {
     guard ownsSeat,case .none=stage,!alerting else {return}
     ask("Log out to switch users?","Your apps will close. Choose “"+login+"” on the login screen to sign in.",
-        over:"",icon:"logo",["Log Out","Cancel"],destroys:true,tick:"Reopen windows when logging back in") {index,reopen in
+        over:"",icon:"logo",["Log Out","Cancel"],destroys:true,tick:safeMode==nil ? "Reopen windows when logging back in":nil) {index,reopen in
         guard index==0 else {return}
         ending = .logout
         frontChosen();beginLeaving(reopen)
@@ -36,6 +36,7 @@ private func remaining(_ seconds:Double)->String {
     return "If you do nothing, \(ending.outcome) automatically in \(n) second\(n==1 ? "":"s")."
 }
 private func beginLeaving(_ reopen:Bool) {
+    if safeMode != nil {exitAfterSaving(closeOthers);return}
     prefs["noReopen"]=reopen ? nil:"1"
     // Each app once, and the one in front last. Documents and notes keep themselves.
     var apps=[String]()
@@ -59,7 +60,7 @@ private func closeOthers() {
     dirty()
 }
 private func fade() {
-    prefs["reopen"]=again.isEmpty ? nil:again.joined(separator:",")
+    if safeMode==nil {prefs["reopen"]=again.isEmpty ? nil:again.joined(separator:",")}
     // Written within the time the fade takes.
     nativePrefs.changed()
     overlay="";message="";stage = .fading(since:frame_time());dirty()

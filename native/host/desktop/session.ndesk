@@ -4,7 +4,6 @@ from pathlib import Path
 import stat
 import subprocess
 import tempfile
-import time
 from host.core import safety
 
 from host.desktop.front_service import binding, panes
@@ -90,7 +89,45 @@ def remember_crash(home):
         pass
 
 
-def login(software):
+# A reset leaves the next attempt on disk. Count sign-ins, not the compositor
+# retries inside one sign-in. No boot ID, account name or display data is needed.
+SETTLE=20
+SAFE,SOFTWARE,PIXMAN=2,3,4
+
+
+class Startup:
+    def __init__(self,home):
+        self.folder=None
+        self.level=0
+        try:
+            os.close(safety.state_directory(home))
+            self.folder=Path(home)/".local/state/pacific-native"
+            saved=safety.bounded_file(self.folder/"next-start",1)
+            if saved in (b"1",b"2",b"3",b"4"):
+                self.level=int(saved)
+        except (OSError,ValueError):
+            pass
+
+    def arm(self,level):
+        if self.folder:
+            try:
+                with tempfile.NamedTemporaryFile(dir=self.folder) as f:
+                    f.write(str(min(level+1,PIXMAN)).encode())
+                    f.flush()
+                    os.fsync(f.fileno())
+                    os.replace(f.name,self.folder/"next-start")
+            except OSError:
+                pass
+
+    def clear(self):
+        if self.folder:
+            try:
+                (self.folder/"next-start").unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def login(software,safe=False):
     if os.getenv("WAYLAND_DISPLAY") or os.getenv("DISPLAY"):
         raise PermissionError("Start this session at login, or use window mode")
     if HERE != Path("/usr/lib/pacific-native") or HERE.stat().st_uid != 0:
@@ -109,33 +146,42 @@ def login(software):
         settings = seat_settings(seat)
         ordinary = executable(REGISTRY["labwc"])
 
-        def attempt(software, server=ordinary, **extra):
-            """Whether the desktop came up at all, and the seat server's status."""
+        guard=Startup(env["HOME"])
+        first=max(guard.level,SOFTWARE if software else SAFE if safe else 0)
+
+        def attempt(level, server=ordinary, **extra):
             ended = Path(seat)/"ended"
             ended.unlink(missing_ok=True)
-            start = "/bin/sh -c '/usr/bin/pacific-native window"+(" --software" if software else "")+f"; echo $? > {ended}'"
-            began = time.monotonic()
-            status = subprocess.call([server, "-C", str(settings), "-S", start],
-                                     env=env | extra, cwd=seat, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            if time.monotonic()-began > 20:
-                return True, status
-            result = ended.read_text().strip() if ended.is_file() else ""
-            return result=="0", status or 1
+            if level>=SAFE:
+                extra["PACIFIC_SAFE_MODE"]="software" if level>=SOFTWARE else "gpu"
+            if level==PIXMAN:
+                extra["WLR_RENDERER"]="pixman"
+            start = "/bin/sh -c '/usr/bin/pacific-native window"+(" --software" if level>=SOFTWARE else "")+f"; echo $? > {ended}'"
+            guard.arm(level)
+            with subprocess.Popen([server,"-C",str(settings),"-S",start],env=env|extra,cwd=seat,
+                                  stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL) as child:
+                try:
+                    status=child.wait(timeout=SETTLE)
+                except subprocess.TimeoutExpired:
+                    guard.clear()
+                    return True,child.wait()
+            if ended.is_file() and ended.read_text().strip()=="0":
+                guard.clear()
+                return True,status
+            return False,status or 1
 
-        # A card without a Vulkan driver ends the desktop at once. Then the
-        # processor draws, instead of sending the person back to the login screen.
-        came_up, patched = False, window_server(env["HOME"], seat)
+        patched = window_server(env["HOME"],seat) if first<SAFE else None
         if patched:
-            came_up, status = attempt(software, patched, PACIFIC_PANES=str(panes(seat)))
-            if status < 0 or not came_up:
+            came_up,status=attempt(first,patched,PACIFIC_PANES=str(panes(seat)))
+            if status<0 or not came_up:
                 remember_crash(env["HOME"])
                 safety.audit("windowserver_failed")
-            if not came_up:
-                panes(seat).unlink(missing_ok=True)
-        if not came_up:
-            came_up, status = attempt(software)
-        if not came_up and not software:
-            came_up, status = attempt(True)
-        if not came_up:
-            status = attempt(True, WLR_RENDERER="pixman")[1]
+            if came_up:
+                return status
+            panes(seat).unlink(missing_ok=True)
+        levels=([first] if first<SAFE else [])+list(range(max(first,SAFE),PIXMAN+1))
+        for level in levels:
+            came_up,status=attempt(level)
+            if came_up:
+                break
         return status

@@ -3,6 +3,8 @@ import PacificNativeKit
 import FoundationEssentials
 import Glibc
 
+let safeMode=getenv("PACIFIC_SAFE_MODE").map{String(cString:$0)}
+
 func setup() {
     for row in readRows("/run/desktop/appearance") where !row.isEmpty {
         if row[0]=="hidden" { hidden=Set(row.dropFirst()) }
@@ -24,6 +26,17 @@ func setup() {
     refreshNativeFiles()
     weatherSetup()
     nativePrefs.restore()
+    if safeMode != nil {
+        prefs["reduceMotion"]="1"
+        prefs["reduceTransparency"]="1"
+        prefs["dock_magnify"]="0"
+        prefs["dock_hide"]="0"
+        prefs["night"]="0"
+        prefs["tone"]="0"
+        prefs["brightness"]="100"
+        prefs["stage"]="0"
+        desktopWidgets=DesktopWidgets("")
+    }
     dark=prefs["dark"] != "0"
     dockSize=min(96,max(32,Int(prefs["dock_size"] ?? "") ?? 52))
     magnify=prefs["dock_magnify"] != "0"; autoHide=prefs["dock_hide"]=="1"
@@ -41,6 +54,10 @@ func setup() {
     if getenv("PACIFIC_OPEN_TERMINAL") != nil {openPage("terminal");return}
     if prefs["openAssistant"]=="1" {openPage("assistant");return}
     if prefs["openIcons"]=="1" {openPage("iconpreview");return}
+    if let mode=safeMode {
+        message=mode=="software" ? "Safe Mode with Networking · Software rendering":"Safe Mode with Networking"
+        return
+    }
     for id in loginIDs where loginApps.contains(id) {
         if let item=apps.first(where:{$0.id==id}) {select(item)}
     }

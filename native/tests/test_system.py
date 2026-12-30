@@ -29,6 +29,26 @@ class Displays(unittest.TestCase):
         self.service.handle(b"refresh")
         self.packet=(self.service.token+"\tpreview\t0\tmode\t1").encode()
 
+    def test_safe_output_keeps_resolution_and_blocks_reenable(self):
+        modes=((1920,1080,300,True),(1280,720,60,False),(1920,1080,59.94,False))
+        on=system.replace(self.screen,modes=modes,adaptive=True)
+        off=system.replace(on,adaptive=False)
+        self.screens.side_effect=[(on,),(off,)]
+        system.safe_outputs()
+        self.assertEqual([c.args[1] for c in self.configure.call_args_list],[(off,),(system.replace(off,current=2),)])
+        self.screens.side_effect=None
+        self.screens.return_value=(off,)
+        self.service.handle(b"refresh")
+        with patch.dict(os.environ,PACIFIC_SAFE_MODE="gpu"):
+            answer=self.service.handle((self.service.token+"\tpreview\t0\tadaptive\t1").encode())
+            self.assertIn("Safe Mode",answer)
+        self.assertEqual(self.configure.call_count,2)
+
+    def test_safe_output_no_compatible_mode(self):
+        self.screens.return_value=(system.replace(self.screen,modes=((1024,768,75,True),)),)
+        system.safe_outputs()
+        self.configure.assert_not_called()
+
     def test_timeout_revert_exit(self):
         for event in ("timeout","revert","exit"):
             self.service.handle((self.service.token+"\tpreview\t0\tmode\t1").encode())

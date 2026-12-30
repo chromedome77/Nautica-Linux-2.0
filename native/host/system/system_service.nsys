@@ -217,6 +217,25 @@ def configure(before, target):
         return False
 
 
+def safe_outputs():
+    # Disable VRR independently so an unsupported mode cannot undo that request.
+    current=screens()
+    fixed=tuple(replace(s,adaptive=False) if s.adaptive else s for s in current)
+    if fixed!=current:
+        configure(current,fixed)
+        current=screens()
+        if any(s.adaptive for s in current):
+            safety.audit("display_revert_failed")
+            return
+    def standard(s):
+        size=s.modes[s.current][:2]
+        choices=[i for i,(w,h,hz,_) in enumerate(s.modes) if (w,h)==size and 59<=hz<=61]
+        return replace(s,current=min(choices,key=lambda i:abs(s.modes[i][2]-60))) if choices else s
+    target=tuple(map(standard,current))
+    if target!=current:
+        configure(current,target)
+
+
 class Controller:
     def __init__(self, updates=False):
         self.updates=updates
@@ -281,6 +300,8 @@ class Controller:
             if any(s.name==asked.name and s.adaptive is False for s in screens()):
                 return "Variable refresh is off."
             return "Could not verify that variable refresh is off."
+        if os.getenv("PACIFIC_SAFE_MODE"):
+            return "Variable refresh is unavailable in Safe Mode."
         self.previous,self.current,self.vrr=found,target,asked.name
         self.deadline=time.monotonic()+PREVIEW
         if configure(found,target) and self.vrr_active() is True and self.timeout()>0:

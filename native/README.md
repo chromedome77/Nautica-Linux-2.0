@@ -528,3 +528,11 @@ Only action mode creates a two-way socket. The adapter sends a frame number, arr
 After building, run `python3 -IB native/tests/accessibility.py /path/to/Desktop` and `python3 -IB native/tests/control_navigation.py /path/to/Desktop` from the repository root. The former uses an independent AT-SPI client. The latter checks the backing Swift state, keyboard and pointer actions, and file results at two scales.
 
 Editor saves the insertion point with each new draft snapshot. After recovery the cursor returns to that grapheme position. Moving the cursor alone does not rewrite the document. Version 1 and 2 drafts still load and open at the end. Builds predating version 3 cannot reopen the new format, so save recovered documents before downgrading.
+
+### Safe Mode with Networking
+
+At sign-in choose **Nautica OS Safe Mode with Networking**. Select **Nautica OS Native** again to switch back. The normal session also tries Safe Mode automatically after two interrupted sign-ins lasting less than 20 seconds each, including restarts. A clean logout or 20 seconds of continuous operation clears the automatic fallback. A failure before sign-in does not count.
+
+The first safe start uses the standard window server with GPU acceleration where available. The desktop requests fixed refresh and uses a 60 Hz mode at the current resolution if offered. It reduces motion and transparency, uses built-in backgrounds and skips login apps, automatic window and draft reopening, and extension startup. The network controls, saved connections and application access rules stay in place. Safe Mode does not install an older build or reset preferences.
+
+An immediate failure retries simpler settings within the same sign-in. If accelerated Safe Mode fails, the desktop next uses software rendering, then requests Pixman for the outer window server too. An interrupted recovery continues at the next level. This sequence indicates what was tried, not what caused a failure.

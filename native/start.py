@@ -42,7 +42,10 @@ def main():
     parser.add_argument("command", nargs="?", choices=("window", "terminal", "gnome", "tools", "recorder", "icons", "assistant", "login"), default="window",
                         help="what to open; “pacific-native extension --help” is about making extensions")
     parser.add_argument("--software", action="store_true")
+    parser.add_argument("--safe",action="store_true",help="start a login with simple settings and networking")
     options = parser.parse_args()
+    if options.safe and options.command!="login":
+        parser.error("--safe applies to login")
     if options.command == "tools":
         from host.apps.toolchain import build
         print("Pacific CLI runtime", build(Path.home()))
@@ -52,12 +55,15 @@ def main():
         return launch()
     if options.command == "login":
         from host.desktop.session import login
-        return login(options.software)
+        return login(options.software,options.safe)
+    import os
+    if options.command=="window" and os.getenv("PACIFIC_NATIVE_SEAT")=="1" and os.getenv("PACIFIC_SAFE_MODE"):
+        from host.system.system_service import safe_outputs
+        safe_outputs()
     assets = HERE if (HERE/"LumenOS-Wallpaper-Dark.png").is_file() else HERE.parent/"assets"
     audit("session_started")
     command = desktop_command(assets, options.software, options.command=="icons", options.command=="assistant")
     if options.command=="window":
-        import os
         if os.getenv("PACIFIC_TEST")=="1" and os.getenv("PACIFIC_TEST_CONTROLS")=="1" and os.getenv("PACIFIC_NATIVE_SEAT")!="1":
             i=command.index("--")
             command[i:i]=["--setenv","PACIFIC_TEST_CONTROLS","1"]
