@@ -915,9 +915,36 @@ static FT_Face typeface(int index) {
         default:return ui ? ui[0]:regular;
     }
 }
+// Match Terminal.swift's cell and Renderer.swift's baseline. The atlas copies
+// this scratch bitmap on a cache miss, just as it copies FreeType's bitmap.
+static Glyph braille(uint32_t dots, int size, bool heavy) {
+    static unsigned char pixels[160*256];
+    static const unsigned char bits[4][2]={{1,8},{2,16},{4,32},{64,128}};
+    int advance=MAX(5,(size*6+5)/10), pitch=size+3;
+    if (!dots) return (Glyph){.advance=advance};
+    int w=advance*scale, h=pitch*scale;
+    float dx=w/2.f, dy=h/4.f;
+    float radius=fminf(dx,dy)*(heavy ? .38f:.32f);
+    for (int y=0;y<h;y++) {
+        int row=4*y/h;
+        float ty=y+.5f-(row+.5f)*dy;
+        for (int x=0;x<w;x++) {
+            int col=2*x/w;
+            float tx=x+.5f-(col+.5f)*dx;
+            float coverage=radius+.5f-sqrtf(tx*tx+ty*ty);
+            pixels[y*w+x]=(dots & bits[row][col]) ? (unsigned char)(255*CLAMP(coverage,0,1)+.5f):0;
+        }
+    }
+    return (Glyph){w,h,0,(pitch/2+size*3/8)*scale,advance,pixels};
+}
 Glyph glyph(uint32_t scalar, int height, int face_index) {
     FT_Face face=typeface(face_index);
     if (!FT_Get_Char_Index(face,scalar)) {
+        // Only substitute missing monospaced patterns. Bound the scratch
+        // bitmap before multiplying by the compositor's scale factor.
+        if ((face_index==20 || face_index==21) && scalar>=0x2800 && scalar<=0x28ff &&
+            height>=9 && height<=28 && scale<=8)
+            return braille(scalar-0x2800,height,face_index==21);
         if (FT_Get_Char_Index(regular,scalar)) face=regular;
         else for (int i=0;i<4;i++) if (others[i] && FT_Get_Char_Index(others[i],scalar)) { face=others[i]; break; }
     }
