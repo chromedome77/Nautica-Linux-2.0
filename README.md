@@ -6,7 +6,7 @@ Nautica OS is an experimental Swift desktop for Arch Linux and Wayland. This bra
 
 [Build Native](docs/Native-install.md#source-installation) · [System stacks](#system-stacks) · [Built-in apps](native/README.md) · [26 standalone apps](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main) · [Play Letterpress Lane](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main#play-letterpress-lane)
 
-### Native 0.5.0-164.1
+### Native 0.5.0-164.2
 
 Open **Settings → Displays** to try five scales from Larger Text to More Space. To change only the text, go to **Appearance → System Font**. The preview updates as you choose a family, size and weight.
 
