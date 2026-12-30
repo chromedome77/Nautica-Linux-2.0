@@ -531,7 +531,7 @@ Editor saves the insertion point with each new draft snapshot. After recovery th
 
 ### Safe Mode with Networking
 
-At sign-in choose **Nautica OS Safe Mode with Networking**. Select **Nautica OS Native** again to switch back. The normal session also tries Safe Mode automatically after two interrupted sign-ins lasting less than 20 seconds each, including restarts. A clean logout or 20 seconds of continuous operation clears the automatic fallback. A failure before sign-in does not count.
+With the optional `pacific-native-safe-session` package installed, choose **Nautica OS Safe Mode with Networking** at sign-in. Build it with `makepkg` in `native/safe-session`. The automatic fallback works with Native alone. Select **Nautica OS Native** again to switch back. The normal session also tries Safe Mode automatically after two interrupted sign-ins lasting less than 20 seconds each, including restarts. A clean logout or 20 seconds of continuous operation clears the automatic fallback. A failure before sign-in does not count.
 
 The first safe start uses the standard window server with GPU acceleration where available. The desktop requests fixed refresh and uses a 60 Hz mode at the current resolution if offered. It reduces motion and transparency, uses built-in backgrounds and skips login apps, automatic window and draft reopening, and extension startup. The network controls, saved connections and application access rules stay in place. Safe Mode does not install an older build or reset preferences.
 

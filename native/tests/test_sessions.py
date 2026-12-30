@@ -66,6 +66,14 @@ class Sessions(TestCase):
         self.assertIn("wayland-sessions/pacific-native.desktop", recipe)
         self.assertNotIn("wayland-sessions/pacific-shell.desktop", recipe)
 
+    def test_safe_login_entry_is_optional_for_future_updates(self):
+        folder=ROOT/"native/safe-session"
+        entries=configparser.ConfigParser()
+        entries.read(folder/"pacific-native-safe.desktop")
+        self.assertEqual(entries["Desktop Entry"]["Exec"],"/usr/bin/pacific-native login --safe")
+        self.assertIn("wayland-sessions/pacific-native-safe.desktop",(folder/"PKGBUILD").read_text())
+        self.assertNotIn("pacific-native-safe.desktop",(ROOT/"native/PKGBUILD").read_text())
+
     def test_firewall_actions_require_admin_for_each_change(self):
         policy=ET.parse(ROOT/"native/local.pacific.native.firewall.policy")
         verbs=set()

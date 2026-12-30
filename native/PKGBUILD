@@ -1,6 +1,6 @@
 pkgname=pacific-native
 pkgver=0.5.0
-pkgrel=167.1
+pkgrel=167.2
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
 license=('BSD-3-Clause' 'GPL-2.0-or-later' 'ISC' 'LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')
@@ -93,7 +93,6 @@ package() {
     install -Dm644 -t "$dest/sounds" "$srcdir/bin/sounds/"*.wav
     install -Dm644 icons/portal.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/local.pacific.Native.svg"
     install -Dm644 pacific-native-session.desktop "$pkgdir/usr/share/wayland-sessions/pacific-native.desktop"
-    install -Dm644 pacific-native-safe.desktop "$pkgdir/usr/share/wayland-sessions/pacific-native-safe.desktop"
     install -Dm644 assistant.desktop "$pkgdir/usr/share/applications/local.pacific.Assistant.desktop"
     install -Dm644 "$srcdir/bin/icons/assistant.png" "$pkgdir/usr/share/icons/hicolor/96x96/apps/local.pacific.Assistant.png"
     install -Dm644 icon-preview.desktop "$pkgdir/usr/share/applications/local.pacific.IconPreview.desktop"
