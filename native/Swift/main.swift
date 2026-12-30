@@ -43,6 +43,11 @@ receivePatchReview()
 receiveArchUpdates()
 receivePatchLog()
 receiveExtensions()
-while wait_for_events() != 0 { draw() }
+while true {
+    let event=wait_for_events()
+    if event==0 {break}
+    if event==2 {sendMovingPane();preview_present()}
+    else {draw()}
+}
 
 endTerminals();collectStickies();keepDrafts(now:true);nativePrefs.finish();finishCapture()

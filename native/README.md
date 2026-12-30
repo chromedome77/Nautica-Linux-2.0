@@ -10,6 +10,14 @@ The native process is compiled Swift with a statically linked Swift standard lib
 
 The shell requests 8× MSAA at 2560 × 1440. At startup it tries 8×, 4×, 2× and single sampling in order, skipping multisampled color buffers above 128 MiB. On OpenGL ES 3.2 the rounded corners and outlines use the same samples as the window surface. Older contexts and software rendering use distance-based smoothing. Scaled icons use up to 16 texture samples per pixel. Text at its original size stays on the physical pixel grid. Other programs draw their own windows.
 
+### Faster window moves
+
+In **System Settings → Accessibility → Motion**, turn on **Use a tinted preview when moving windows**. Drag a built-in window by its title bar. The blue shape shows its size and drop position. Release to restore the full window, or press Escape to cancel. Reduce transparency and Increase contrast give the preview a solid fill. Turn the switch off for live window contents during movement.
+
+The switch defaults to off. It leaves the display mode, color depth, antialiasing, resizing and external app windows unchanged. The preview is available for ordinary frontmost Native windows. Sheets, floating notes, tiled windows and compositors without Wayland subsurfaces keep their usual behavior. A synchronized, input-transparent buffer is allocated once per move, limited to 64 MiB. Movement alone changes its position. Other desktop updates can still request full frames.
+
+The Fedora regression test uses a disposable 4K Wayland output and needs a render node, Python with Pillow, grim, wlr-randr and wayland-info. Run `python3 -IB native/tests/drag_preview.py /opt/nautica-linux-2.0` from the checkout. It moves Settings in both directions in all three modes, checks the images and counts position-only commits. These are headless timings. Physical input and scanout need a separate test.
+
 Python services handle session setup, the registry and permission checks outside the drawing path. The bundled [Info.plist](Info.plist) declares the application and its built-in views. [registry.py](host/core/registry.ncore) restricts the IDs independently. Each approved native entry selects a built-in view. A new external app needs a reviewed port and manifest change. A Pacific name or icon grants no privileges.
 
 | Class | Behavior |

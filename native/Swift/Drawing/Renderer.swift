@@ -1441,6 +1441,10 @@ extension Renderer {
             departing.append((id,layer))
         }
         for id in shownStack {
+            if id==tintedWindow,let b=windowBox(id) {
+                paneBoxes.append(Pane(id:paneIDs.number(id),box:b,radius:8))
+                continue
+            }
             drawing=id
             maxScroll=0
             let start=stream.count,firstHit=hits.count

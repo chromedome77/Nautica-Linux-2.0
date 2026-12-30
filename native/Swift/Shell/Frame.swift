@@ -58,6 +58,7 @@ private func drawDesktop() {
     collectStickies();keepDrafts()
     gpu.receiveImages()
     nativePrefs.check();checkCapture();stepFiles()
+    validateTintedMove()
     dropAreas.removeAll(keepingCapacity:true)
     hits.removeAll(keepingCapacity:true)
     textAreas.removeAll(keepingCapacity:true);launcherAreas.removeAll(keepingCapacity:true);pictureAreas.removeAll(keepingCapacity:true);desktopAreas.removeAll(keepingCapacity:true);fileAreas.removeAll(keepingCapacity:true);dockItems.removeAll(keepingCapacity:true)

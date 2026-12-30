@@ -5,6 +5,7 @@ import Glibc
 
 /// The pointer moved. Whatever is being dragged takes it first.
 private func pointerMoved(_ x:Int,_ y:Int) {
+    if moveTintedWindow(x,y) {return}
     let old=hitIndex(), was=dockBox.has(pointerX,pointerY)
     if borderless && (page=="preview" || overlay=="quick") {dirty()}
     pointerX=x; pointerY=y
@@ -130,6 +131,7 @@ private func commandPressed(_ a:Int32,_ b:Int32) {
 }
 /// The main button came up: everything that follows the pointer ends.
 private func pointerReleased(_ x:Int,_ y:Int) {
+    finishTintedMove()
     overviewRelease(x,y)
     calculatorLift()
     captureRelease(x,y)
@@ -211,6 +213,17 @@ private func serviceAnswered(_ type:Int32) {
 }
 @_cdecl("input")
 func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
+    if tintedWindow != nil {
+        // Handle the release even if a sheet opened while the button was down.
+        if type==7 {pointerReleased(Int(a),Int(b)); nativePrefs.changed(); return}
+        if type==0 || type==2 || type==4 || type==5 || type==8 || type==9 || (type==27 && a != 0) {
+            let escape=type==4 && a==0xff1b
+            finishTintedMove(cancel:escape)
+            drag=nil
+            pointerDown=false
+            if escape {return}
+        }
+    }
     if noteProcess && sceneInput(type,a) {return}
     if monitorProcess {
         if type==9 || (type==5 && (a==113 || a==119)) {leave();return}
