@@ -56,6 +56,11 @@ public struct DisplayOutput {
     public let scale:Double
     public var modes=[DisplayMode]()
     public var adaptive:Bool?=nil
+    public static let scales=[2.0,1.75,1.5,1.25,1.0]
+    public func workspace(at factor:Double)->String {
+        let w=Int((Double(active.w)/factor).rounded()),h=Int((Double(active.h)/factor).rounded())
+        return transform.hasSuffix("90") || transform.hasSuffix("270") ? "\(h) × \(w)":"\(w) × \(h)"
+    }
     public var active:DisplayMode {modes[current]}
     public var builtIn:Bool {name.hasPrefix("eDP") || name.hasPrefix("LVDS") || name.hasPrefix("DSI")}
     public var summary:String {(inches>0 ? "\(inches)-inch  ·  ":"")+active.size}

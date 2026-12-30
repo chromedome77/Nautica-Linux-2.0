@@ -419,6 +419,12 @@ let fixture=[reportHead,["volume","1000","400","550"],["screen","DP-1","Display"
              ["mode","1920","1080","60","1"],["mode","1920","1080","75","0"],["mode","1280","720","59.94","0"]]
 let info=MachineInfo(fixture)!
 precondition(info.outputs[0].resolutions==[1,2] && info.outputs[0].rates==[1,0] && info.outputs[0].active.hertz=="75 Hertz")
+precondition(DisplayOutput.scales.map{info.outputs[0].workspace(at:$0)}==["960 × 540","1097 × 617","1280 × 720","1536 × 864","1920 × 1080"])
+for rotation in ["90","270","flipped-90","flipped-270"] {
+    var portrait=fixture
+    portrait[2][6]=rotation
+    precondition(MachineInfo(portrait)!.outputs[0].workspace(at:1.25)=="864 × 1536")
+}
 precondition(MachineInfo(Array(fixture.prefix(4)))==nil)
 precondition(MachineInfo([reportHead,["volume","1000","400","800"]])==nil)
 print("Passed the wider search field, grouped rows, compact About, System Report and display modes.")

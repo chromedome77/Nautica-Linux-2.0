@@ -52,6 +52,19 @@ class Displays(unittest.TestCase):
         self.service.close()
         self.assertEqual(self.configure.call_count,1)
 
+    def test_scale_presets_preview_then_keep_or_revert(self):
+        for factor in (2.0,1.75,1.5,1.25):
+            self.service.handle(f"{self.service.token}\tpreview\t0\tscale\t{factor}".encode())
+            self.assertEqual(self.configure.call_args.args[1][0].scale,factor)
+            self.assertAlmostEqual(self.service.timeout(),15,delta=1)
+            self.service.handle(b"timeout")
+            self.assertEqual(self.configure.call_args.args[1],self.output)
+        self.service.handle(f"{self.service.token}\tpreview\t0\tscale\t1.5".encode())
+        self.assertEqual(system.propose(self.service.current,("0","scale","1.0")),self.output)
+        self.service.handle(f"{self.service.token}\tkeep".encode())
+        self.service.close()
+        self.assertEqual(self.configure.call_args.args[1][0].scale,1.5)
+
     def test_invalid_modes_and_arrangements(self):
         for change in (("scale","nan"),("mode","-1"),("rotate","flipped"),("arrange","0,0")):
             with self.assertRaises(ValueError):

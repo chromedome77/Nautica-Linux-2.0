@@ -29,6 +29,36 @@ private func picker(_ row:Box,_ title:String,_ value:String,_ kind:String,_ sele
         }
     }
 }
+private func scalePresets(_ b:Box,_ screen:DisplayOutput) {
+    let steps=DisplayOutput.scales,paper=desktopPapers[parkedDesktop("settings") ?? activeDesktop]
+    var shown=screen.scale
+    let w=min(108,(b.w-8)/steps.count)
+    for (i,factor) in steps.enumerated() {
+        let cell=Box(b.cx-steps.count*w/2+i*w,b.y+3,w,91)
+        let percent="\(Int(factor*100))%",current=screen.scale==factor
+        let over=windowTool(cell,"display.scale."+percent,"Scale "+percent+", "+screen.workspace(at:factor),enabled:!systemBusy,checked:current){
+            if !current {preview("scale",String(factor))}
+        }
+        if over {shown=factor}
+        let frame=cell.child(5,5,w-10,58)
+        if current || over {gpu.rect(frame.inset(-3),tint,9,current ? 1:0.35)}
+        gpu.rect(frame,dark ? 0x254361:0x93c2d6,6)
+        gpu.wallpaperPreview(paper,frame,6)
+        gpu.outline(frame,6,ink,0.15)
+        let k=Int(16*factor),window=Box(frame.cx-k,frame.cy-k*2/3,2*k,k*4/3)
+        gpu.rect(window,0xffffff,3)
+        gpu.rect(window.child(0,0,window.w,k/4),0xe0e5ed,2)
+        for j in 0..<3 {gpu.rect(window.child(3+4*j,k/8-1,2,2),0x8090a4,1)}
+        gpu.text("Aa",window.cx,window.cy+k/8,k*2/3,0x223046,center:true,face:.semibold)
+        gpu.text(percent,cell.cx,cell.y+79,12,current ? tint:ink,center:true,face:current ? .bold:.regular)
+    }
+    let y=b.y+108
+    gpu.text("Larger Text",b.x+8,y,12,muted)
+    trailing("More Space",b.right-8,y,b.w/3,12,muted)
+    let space=screen.workspace(at:shown)
+    let hint="Looks like "+space
+    gpu.text(gpu.measure(hint,12)<b.w-195 ? hint:space,b.cx,y,12,ink,center:true)
+}
 func displayPane(_ b:Box){
     let outputs=machine?.outputs ?? []
     let screen=outputs.isEmpty ? nil:outputs[outputIndex]
@@ -38,7 +68,7 @@ func displayPane(_ b:Box){
     if showAll {list=all}
     let rows=max(1,list.count),cols=min(3,max(1,outputs.count))
     let lines=max(1,(outputs.count+cols-1)/cols)
-    let top=142*lines
+    let split=142*lines,top=split+(screen==nil ? 0:128)
     let boxHeight=90+rows*26
     let extra=screen?.adaptive == nil ? 0:1
     let required=top+boxHeight+277+extra*41
@@ -60,7 +90,8 @@ func displayPane(_ b:Box){
             if active && outputs.count>1 {gpu.rect(Box(cell.cx-16,cell.bottom-5,32,3),tint,2)}
             button(cell){chosenDisplay=s?.name ?? "";showAll=false;scroll=0}
         }
-        gpu.rect(p.child(-1,top-1,p.w+2,1),colors.s_line.rgb)
+        gpu.rect(p.child(-1,split-1,p.w+2,1),colors.s_line.rgb)
+        if let screen {scalePresets(p.child(0,split+4,p.w,124),screen)}
         let modes=p.child(0,top+6,p.w,boxHeight)
         card(modes,12,tile,colors.s_line.rgb)
         let r=modes.child(0,0,p.w,43)
@@ -83,7 +114,7 @@ func displayPane(_ b:Box){
         let properties=SettingsGroup(p,4+extra,pitch:41,offset:top+boxHeight+21)
         properties.draw()
         let transforms=[("Standard","normal"),("90°","90"),("180°","180"),("270°","270")]
-        let scales=[("100%","1.0"),("125%","1.25"),("150%","1.5"),("175%","1.75"),("200%","2.0")]
+        let scales=DisplayOutput.scales.reversed().map{("\(Int($0*100))%",String($0))}
         if let s=screen {
             settingValue(properties.row(0),"Display",s.name+(s.inches>0 ? "  ·  \(s.inches)-inch":""))
             picker(properties.row(1),"Refresh rate",s.active.hertz,"mode",String(s.current),s.rates.map{(s.modes[$0].hertz,String($0))})

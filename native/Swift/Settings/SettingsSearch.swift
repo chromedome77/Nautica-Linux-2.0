@@ -53,7 +53,7 @@ struct SettingsSearch {
         "menubar":"Top bar|Status icons|Icon spacing|Saved themes|Bar themes|Menu spacing|Clock|Control Center|Widgets|Spotlight|Menu bar background|Tint|Black|White|Transparency|Customize items|Virtual desktops|Spaces|Allow in Menu Bar|Menu Bar Stats|Bluetooth batteries",
         "logo":"Menu bar logo|Custom picture|PNG|Silver cube|Sunset cube|Outline cube|Star|Heart|Leaf|Bolt|Pulse|Moving gradient|Animated logos|Aurora|Prism Cube|Solar Bloom",
         "dock":"Edit desktop widgets|Widget Gallery|Dock size|Magnification|Position on screen|Automatically hide and show the Dock|Downloads stack|Fan|Grid|List|Stage Manager|Hot corners|Show all windows|Desktop icons|Icon size|Window previews on hover|Native only apps|Swift|Spotlight",
-        "displays":"Monitor|Brightness|Refresh rate|Adaptive sync|Variable refresh|VRR|Resolution|Rotation|Scale|Night Shift|Screen arrangement",
+        "displays":"DPI|Display scaling|Larger Text|More Space|Monitor|Brightness|Refresh rate|Adaptive sync|Variable refresh|VRR|Resolution|Rotation|Scale|Night Shift|Screen arrangement",
         "wallpaper":"Desktop background|Background|Choose a picture|Collections|Solid colors|Custom wallpaper color",
         "screenshots":"Screen capture|Screenshot tools|Timer|Saved pictures|Save to|Floating thumbnail|Remember last selection|Keyboard shortcuts|Clipboard|Print Screen|Window capture|Screenshot notifications",
         "notifications":"Focus|Do Not Disturb|Notification Center|Message buttons|Banner position",

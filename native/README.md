@@ -48,6 +48,8 @@ The [read-only scan](host/system/folder_usage.nsys) counts allocated space in Ho
 
 ## Appearance
 
+In **Settings → Displays**, select a screen, then point at a thumbnail to see the workspace size at that scale. Choose **Larger Text** (200%) through **More Space** (100%) or use the Scale menu. Confirm within 15 seconds to keep the change for this session.
+
 **Dock Theme** groups Icons, Background and Texture under the pinned-app preview. Try an icon set and choose Apply to use it across the desktop. Apply keeps the current tab open. Done returns to Settings. Cancel discards only changes since the last Apply. Individual overrides stay in place. Click a preview icon to open its library in Icon Studio. To use a PNG as the Dock background, drop it in Texture.
 
 In System Settings, hover over the curved arrow beside a preference to see **reset to defaults**. A blue arrow restores only that setting. A muted arrow means the setting is already at its default. For preferences inherited from the desktop, the default is the value read at sign-in. Device controls and permissions have no reset arrow.
