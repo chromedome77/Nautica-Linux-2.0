@@ -1568,6 +1568,13 @@ precondition(TerminalLink.target("file:///home/test/a%20b.png") != nil)
 precondition(TerminalLink.target("file:///home/test/x\nquit")==nil)
 precondition(TerminalLink.target("terminal:rm")==nil && TerminalLink.target("open foo")==nil)
 precondition(OtherPlace.terminalFolder("Pacific-Hybrid/Documents/Review notes"))
+precondition(OtherPlace.terminalFolder("Pacific-Hybrid/Projects/Notes"))
+for test in ["~/Projects/Field notes/", "/home/test/Projects/Field notes","Pacific-Hybrid/Projects/Field notes"] {
+    precondition(OtherPlace.resolve(test,home:"/home/test")=="Pacific-Hybrid/Projects/Field notes")
+}
+for test in ["~/.ssh","~/Projects/../Documents","/home/testing/Projects","/etc","~/Projects//bad","~/Applications/A","~/x\tbad"] {
+    precondition(OtherPlace.resolve(test,home:"/home/test")==nil)
+}
 precondition(!OtherPlace.terminalFolder("Pacific-Hybrid/Applications") && !OtherPlace.terminalFolder("Pacific-Hybrid"))
 for name in ["Review.sh","Inventory.TSV","Report.CSV","Export.tab","Stock.psv","List.dsv"] {
     precondition(NativeVolume.previewOnly(name) && !NativeVolume.document(name))

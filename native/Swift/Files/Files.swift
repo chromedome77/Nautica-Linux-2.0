@@ -132,7 +132,10 @@ func matchingPictures(_ term:String,limit:Int)->[String] {
 var nextPhoto=120
 func photoPath(_ key:String)->String {otherPicture(key) ?? String(key.dropFirst(6))}
 var isLibrary:Bool {NativeVolume.inOpt(folder) || NativeVolume.roots.contains(String(folder.split(separator:"/").first ?? ""))}
-var targetFolder:String {isLibrary && !folder.hasPrefix("Trash") ? folder:"Documents"}
+var targetFolder:String {
+    if folder=="home" && otherShown || OtherPlace.has(folder) {return folder}
+    return isLibrary && !folder.hasPrefix("Trash") ? folder:"Documents"
+}
 func itemTitle(_ key:String)->String {
     if let i=imageID(key) {return artwork[i].title}
     if key.hasPrefix("app:") {return app(String(key.dropFirst(4))).name}
@@ -230,7 +233,7 @@ func contents(_ folder:String)->[(String,String)] {
     if OtherPlace.has(folder) {return otherItems(folder)}
     var items=localItems(folder)
     switch folder {
-    case "home":items=homeFolders
+    case "home":items=homeFolders+accountFolders
     case "Recents":items=recentKeys.map{($0,"file")}
     case "Documents" where !otherShown:items+=copies.map{($0,"file")}
     case "Pictures":items+=homeItems(folder)+[("Wallpapers","pictures-folder")]
@@ -277,7 +280,7 @@ func finderItems()->[(String,String)] {
 func enterFolder(_ key:String) {
     guard !key.isEmpty else {return}
     if folder==utilityFolder && key=="local:"+crashReportFile {showCrashReports();return}
-    if let manager=prefs["folderManager"] {
+    if let manager=prefs["folderManager"],!OtherPlace.has(key) || otherMode=="write" {
         let path=key.hasPrefix("group:") ? String(key.dropFirst(6)):key
         if (key.hasPrefix("group:") && indexByFolder[path] != nil && !path.hasPrefix("Trash"))
             || NativeVolume.roots.dropLast().contains(key) || (OtherPlace.has(key) && key != OtherPlace.name && key != otherApplications) {
@@ -317,6 +320,7 @@ func fileAction(_ label:String,_ key:String) {
     if label=="Open" {openFiles(targets(key));return}
     if label=="Quick Look" {quickLook(key);return}
     // Several that are chosen together are all meant.
+    if label=="Rename" && canRenameAccount(key) {beginRename(key);return}
     if label=="Copy" {copyFiles(copyPaths(targets(key)));return}
     let paths=filePaths(targets(key))
     guard !paths.isEmpty else {

@@ -1,13 +1,12 @@
 """The personal folders of the other Pacific variant, for Finder's Locations.
 
-Pacific-Hybrid works in the ordinary home folder. Native can't see that from its sandbox, so this service reads it on request:
-only Desktop, Documents, Downloads, Music, Pictures and Videos, and nothing hidden. A path is opened one folder after the other
-and never through a link, so it can't lead anywhere else. Files are copied, and a copy gets a new name when its own is in use.
-Only TextEdit changes a file there, by “save”: a text that is still the way it was opened. Nothing is ever deleted.
+Finder can request visible account folders in addition to the six personal folders.
+The narrower Place is retained for apps, clipboard imports, AI and other clients.
+No hidden names, links or special files. Open each directory via its parent's fd.
 
 Requests, with tabs between the words:
-    mode off|read|write                             what is allowed. Off until Native says otherwise.
-    list FOLDER                                     “Documents/Letters”, or nothing for the six folders
+    mode off|read|write [home]                      what is allowed. Off until Native says otherwise.
+    list FOLDER                                     “Documents/Letters”, or nothing for the available folders
     thumb NUMBER FILE                                a small image for a visible file in the Dock
     background ID own|shared FILE                   temporary lock image for Settings
     portrait ID own|shared FILE                     a temporary profile picture for Settings
@@ -17,6 +16,10 @@ Requests, with tabs between the words:
     give more|last TARGET SOURCE NAME…              the other way. The copy begins with “last”.
     save FILE                                       a text, from HANDOVER in Native's own folder: the length of the old text in
                                                     bytes, a new line, the old text and the new one. Requests are too short for it.
+    create FILE                                     new document from the same handover, never replaces
+    mkdir FOLDER                                    new folder
+    rename PATH NAME                                change a name in place, never replaces
+    copy more|last TARGET SOURCE NAME…              copy between two shared folders
     permit FILE BITS                                who may read and change an item of the person, as a decimal number like the
                                                     one in a list. Never through a link.
     stop
@@ -73,6 +76,10 @@ class Problem(Exception):
 def reason(error):
     if isinstance(error, Problem):
         return str(error)
+    if error.errno == errno.EEXIST:
+        return "That name is already taken. Choose a different name."
+    if error.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return "Your account doesn’t have access here or the disk is read only."
     if error.errno in (errno.ENOSPC, errno.EDQUOT):
         return SPACE
     return MISSING if error.errno in (errno.ENOENT, errno.ELOOP, errno.ENOTDIR) else FAILED
@@ -116,14 +123,15 @@ def numbered(name, count, folder):
 
 class Place:
     """Folders of one variant. Everything is reached through a descriptor of the folder above it."""
-    def __init__(self, root, names, modes, levels=32):
+    def __init__(self, root, names, modes, levels=32, *, home_folders=False):
+        self.home_folders = home_folders
         self.root, self.names, self.levels = root, names, levels
         self.file_mode, self.folder_mode = modes
 
     def open(self, path):
         parts = path.split("/") if path else []
         opt=self.names==OWN and parts[:2]==["Applications","Opt"]
-        if len(parts) > self.levels or (parts and parts[0] not in self.names and not opt) or not all(map(valid, parts)):
+        if len(parts) > self.levels or (parts and not self.allowed('', parts[0]) and not opt) or not all(map(valid, parts)):
             raise Problem(REFUSED)
         # The home folder itself may be a link. What it holds may not.
         fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
@@ -138,8 +146,8 @@ class Place:
             raise
 
     def allowed(self, path, name):
-        """Beside the six folders there are others in the home folder, and they don't exist here."""
-        return valid(name) and (bool(path) or name in self.names)
+        # Applications is a virtual list of registered bundles, never a writable launcher directory.
+        return valid(name) and (bool(path) or name in self.names or (self.home_folders and name != "Applications"))
 
     def list(self, path, *, permissions=False):
         """The items as (is a folder, name, bytes, time), and how many are left out."""
@@ -151,13 +159,15 @@ class Place:
                     if count >= SCANNED:
                         left += 1
                         break
-                    if entry.name.startswith(".") or (not path and entry.name not in self.names):
+                    if entry.name.startswith(".") or (not path and not self.allowed(path, entry.name)):
                         continue
                     try:
                         info = entry.stat(follow_symlinks=False)
                     except OSError:
                         continue
                     folder = stat.S_ISDIR(info.st_mode)
+                    if not path and not folder:
+                        continue
                     if self.allowed(path, entry.name) and (folder or path and plain(info)):
                         row = (folder, entry.name, info.st_size, int(info.st_mtime))
                         if permissions:
@@ -307,6 +317,9 @@ class Copy:
                 apps=None
                 for place, name in self.wanted:
                     source=self.source
+                    path = place+"/"+name if place else name
+                    if source is self.target and (self.folder == path or self.folder.startswith(path+"/")):
+                        raise Problem("A folder can’t be copied into itself.")
                     if place=="Applications" and source.names==NAMES:
                         if apps is None:
                             if not self.app_sources:raise Problem(REFUSED)
@@ -317,6 +330,8 @@ class Copy:
                         raise Problem(REFUSED)
                     above = source.open(place)
                     try:
+                        if not place and source is self.source and source.home_folders and not stat.S_ISDIR(os.stat(name, dir_fd=above, follow_symlinks=False).st_mode):
+                            raise Problem(REFUSED)
                         tree = Tree(above, name, ITEMS-count)
                     finally:
                         os.close(above)
@@ -518,6 +533,9 @@ class Controller:
         home = home or Path.home()
         self.there = installed(home) if there is None else there
         self.other = Place(home, NAMES, (0o666, 0o777))
+        self.finder = self.other
+        self.edited = None
+        self.edits = 0
         self.own = Place(home/".local/share/pacific-native", OWN, (0o600, 0o700), LEVELS)
         self.mode, self.answered = "off", 0
         self.folder = self.looked = self.saved = self.permitted = None
@@ -547,7 +565,7 @@ class Controller:
 
     def time(self, path):
         try:
-            fd = self.other.open(path)
+            fd = self.finder.open(path)
         except (Problem, OSError):
             return 0
         try:
@@ -571,16 +589,26 @@ class Controller:
             action = {"mode": self.allow, "list": self.show, "look": self.look, "thumb": self.thumb,
                       "background": lambda n,v,p: self.portrait(n,v,p,background=True),
                       "portrait": self.portrait, "discard": self.discard, "save": self.save, "permit": self.permit, "take": self.take, "give": self.give,
-                      "stop": self.stop}[command]
+                      "mkdir": self.mkdir, "rename": self.rename, "copy": self.copy_shared,
+                      "create": lambda path: self.save(path, create=True), "stop": self.stop}[command]
             action(*words)
         except (KeyError, TypeError, ValueError):
             pass        # A damaged request changes nothing. The answer tells Native how things are.
         self.answered += 1
         return self.status()
 
-    def allow(self, mode):
-        if mode not in ("off", "read", "write"):
+    def allow(self, mode, scope=""):
+        if mode not in ("off", "read", "write") or scope not in ("", "home"):
             raise ValueError
+        expanded = scope == "home" and mode != "off"
+        if expanded != self.finder.home_folders:
+            self.stop()
+            self.watched.clear()
+            self.folder = self.looked = self.saved = self.permitted = self.edited = None
+            if hasattr(self, "place"):
+                self.clear()
+            self.clear_thumbs()
+            self.finder = Place(self.other.root, NAMES, (0o600, 0o700), home_folders=True) if expanded else self.other
         self.mode = mode
         if mode != "write":
             self.stop()
@@ -599,7 +627,7 @@ class Controller:
         """The bits of group (8) and everyone (1) that every folder on the way lets through, the home folder included."""
         parts, bits = path.split("/") if path else [], 0o11
         for count in range(len(parts)+1):
-            fd = self.other.open("/".join(parts[:count]))
+            fd = self.finder.open("/".join(parts[:count]))
             try:
                 bits &= os.fstat(fd).st_mode
             finally:
@@ -611,7 +639,7 @@ class Controller:
         try:
             self.shared()
             before = self.time(path)        # what changes during the list is told as a change
-            items, left = self.other.list(path, permissions=True)
+            items, left = self.finder.list(path, permissions=True)
             reach = self.reach(path)
             self.watched.pop(path, None)
             self.watched[path] = before
@@ -666,7 +694,7 @@ class Controller:
         if not number.isascii() or not number.isdigit() or len(number)>16 or Path(path).suffix.lower() not in PICTURES+(".avif",".webp"):return
         try:
             self.shared()
-            fd,info=self.other.file(path)
+            fd,info=self.finder.file(path)
             with os.fdopen(fd,"rb") as source:
                 if not 0<info.st_size<=16*1024*1024:return
                 data=source.read(info.st_size)
@@ -692,7 +720,7 @@ class Controller:
             most = TEXT if ending in TEXTS+PREVIEW_TEXT else PICTURE if ending in PICTURES else 0
             if not most:
                 raise Problem("Native can’t show this kind of file yet.")
-            fd, info = self.other.file(path)
+            fd, info = self.finder.file(path)
             with os.fdopen(fd, "rb") as source:
                 data = source.read(most+1) if info.st_size <= most else b""
             if not data and info.st_size or len(data) > most:
@@ -703,7 +731,7 @@ class Controller:
             name, problem = "", reason(error)
         self.looked = (self.looks, path if problem != REFUSED else "", name, problem)
 
-    def save(self, path):
+    def save(self, path, *, create=False):
         problem = ""
         self.saves += 1
         try:
@@ -721,16 +749,63 @@ class Controller:
             finally:
                 os.close(own)
             old, new = texts[:int(length)], texts[int(length):]
-            if int(length) > len(texts) or len(old) > TEXT or len(new) > TEXT:
+            if not 0 <= int(length) <= len(texts) or len(old) > TEXT or len(new) > TEXT:
                 raise Problem(FAILED)
-            above = self.other.open(folder)
+            above = self.finder.open(folder)
             try:
-                replace(above, name, old, new)
+                if not create:
+                    replace(above, name, old, new)
+                else:
+                    if old or not self.finder.home_folders:
+                        raise Problem(REFUSED)
+                    stage = ".save-"+secrets.token_hex(8)
+                    fd = os.open(stage, NEW, 0o600, dir_fd=above)
+                    try:
+                        with os.fdopen(fd, "wb") as out:
+                            out.write(new)
+                            out.flush()
+                            os.fsync(fd)
+                        rename(above, stage, name)
+                    except Exception:
+                        os.unlink(stage, dir_fd=above)
+                        raise
+                    os.fsync(above)
             finally:
                 os.close(above)
         except (Problem, OSError, ValueError) as error:
             problem = FAILED if isinstance(error, ValueError) else reason(error)
         self.saved = (self.saves, problem)
+
+    def mkdir(self, path):
+        self.edit(path, None)
+
+    def rename(self, path, name):
+        self.edit(path, name)
+
+    def edit(self, path, new):
+        self.edits += 1
+        problem = ""
+        try:
+            self.shared()
+            parent, _, name = path.rpartition("/")
+            if (self.mode != "write" or not self.finder.home_folders or not self.finder.allowed(parent, name)
+                    or path.startswith("/") or (new is not None and (not parent or not valid(new)))):
+                raise Problem(REFUSED)
+            fd = self.finder.open(parent)
+            try:
+                if new is None:
+                    os.mkdir(name, 0o700, dir_fd=fd)
+                else:
+                    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                    if info.st_uid != os.getuid() or not (stat.S_ISDIR(info.st_mode) or plain(info)):
+                        raise Problem(REFUSED)
+                    rename(fd, name, new)
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        except (Problem, OSError) as error:
+            problem = reason(error)
+        self.edited = (self.edits, problem)
 
     def permit(self, path, bits):
         problem = ""
@@ -740,10 +815,12 @@ class Controller:
             folder, _, name = path.rpartition("/")
             bits = int(bits)
             # The owner always keeps the right to read: without it neither Finder nor a backup could open the item.
-            if self.mode != "write" or not self.other.allowed(folder, name) or not 0o400 <= bits <= 0o777:
+            if self.mode != "write" or not self.finder.allowed(folder, name) or path.startswith("/") or not 0o400 <= bits <= 0o777:
                 raise Problem(REFUSED)
-            above = self.other.open(folder)
+            above = self.finder.open(folder)
             try:
+                if not folder and not stat.S_ISDIR(os.stat(name, dir_fd=above, follow_symlinks=False).st_mode):
+                    raise Problem(REFUSED)
                 grant(above, name, bits)
             finally:
                 os.close(above)
@@ -752,10 +829,13 @@ class Controller:
         self.permitted = (self.permits, problem)
 
     def take(self, part, target, source, *names):
-        self.copy(self.other, self.own, self.mode != "off", part, target, source, names)
+        self.copy(self.finder, self.own, self.mode != "off", part, target, source, names)
 
     def give(self, part, target, source, *names):
-        self.copy(self.own, self.other, self.mode == "write", part, target, source, names)
+        self.copy(self.own, self.finder, self.mode == "write", part, target, source, names)
+
+    def copy_shared(self, part, target, source, *names):
+        self.copy(self.finder, self.finder, self.mode == "write" and self.finder.home_folders, part, target, source, names)
 
     def copy(self, source, target, allowed, part, folder, place, names):
         if part not in ("more", "last") or not folder or not names or self.job and self.job.running:
@@ -785,6 +865,10 @@ class Controller:
     def status(self):
         self.fresh.clear()
         rows = [("state", self.answered, self.mode, int(self.there))]
+        if self.finder.home_folders and self.there and not any(c in str(self.finder.root) for c in "\t\r\n"):
+            rows.append(("home", self.finder.root))
+        if self.edited:
+            rows.append(("edited", *self.edited))
         if self.folder:
             rows.append(("folder", *self.folder))
         if self.portrait_reply:

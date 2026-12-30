@@ -47,18 +47,18 @@ func portraitPreview()->[UInt8]? {
 func variantsTick() {
     profileTick()
     lockImageTick()
-    if !begun {begun=true;ask("mode\t"+otherMode);askHome()}
+    if !begun {begun=true;ask("mode\t"+otherMode+"\thome");askHome()}
 }
 func shareOther(_ mode:String) {
     prefs["otherFiles"]=mode
     lists=[:];asked=[];opening=[:];imports=[:];thumbnails=[]
-    ask("mode\t"+mode)
+    ask("mode\t"+mode+"\thome")
     refreshNativeFiles();refreshPlayer();askHome()
 }
 /// Finder's Desktop, Documents and so on show what is in the ordinary home folder too, so these are known from the start.
 private func askHome() {
     guard otherMode != "off" else {return}
-    for name in OtherPlace.folders where asked.insert(name).inserted {ask("list\t"+name)}
+    for name in [""]+OtherPlace.folders where asked.insert(name).inserted {ask("list\t"+name)}
 }
 func receiveVariants() {
     guard let next=VariantReport(readRows("/run/variants/status")) else {waiting=0;send();return}
@@ -74,7 +74,11 @@ func receiveVariants() {
         let part=sent.split(separator:"\t",omittingEmptySubsequences:false).map(String.init)
         if part[0]=="list",part.count==2 {receiveList(part[1],next.folder)}
         if part[0]=="look",part.count==2,let look=next.look,look.number != before.look?.number {receiveLook(part[1],look)}
-        if part[0]=="save",let saved=next.saved,saved.number != before.saved?.number {finishSaving(saved.problem)}
+        if ["save","create"].contains(part[0]),let saved=next.saved,saved.number != before.saved?.number {finishSaving(saved.problem)}
+        if part.count>=2,["mkdir","rename"].contains(part[0]),let edit=next.edited,edit.number != before.edited?.number {
+            if !edit.problem.isEmpty {complain(edit.problem)}
+            else {refreshAccount(NativeVolume.parent(OtherPlace.path(part[1])),part.count==3 ? part[2]:NativeVolume.name(part[1]))}
+        }
         if part[0]=="permit",part.count==3,let done=next.permitted,done.number != before.permitted?.number {
             if !done.problem.isEmpty {complain(done.problem)}
             // The panel shows what the disk says, never what was asked for.
@@ -107,7 +111,9 @@ private func receiveList(_ inner:String,_ place:VariantReport.Folder?) {
     if chosenLater.folder==path {
         let keys=Set(chosenLater.names.compactMap{name in lists[path]?.items.first{$0.name==name}.map{otherKey(path,$0)}})
         chosenLater=("",[])
-        if isFinder(page) && folder==path {shownKeys=finderItems().map{$0.0};choose(keys.intersection(shownKeys))}
+        if isFinder(page) && (folder==path || (folder=="home" && path==OtherPlace.name)) {
+            shownKeys=finderItems().map{$0.0};choose(keys.intersection(shownKeys))
+        }
     }
 }
 /// Finder's tables hold Native's own files, and are made anew each time. What is known of the others goes into them too.
@@ -166,6 +172,49 @@ func otherNote(_ path:String)->String {
     if path==otherApplications {return "No apps of your own"}
     guard let list=lists[path] else {return "Loading…"}
     return list.problem.isEmpty ? "No items":list.problem
+}
+var accountFolders:[(String,String)] {
+    guard otherShown,!report.home.isEmpty else {return []}
+    return otherItems(OtherPlace.name).filter{entry in !homeFolders.contains{$0.0==NativeVolume.name(entry.0)}}
+}
+var projectsFolder:String? {
+    let path=OtherPlace.path("Projects")
+    return accountFolders.contains{$0.0==path} ? path:nil
+}
+func accountDestination(_ input:String)->String? {
+    guard otherShown else {return nil}
+    if let path=OtherPlace.resolve(input,home:report.home) {return path}
+    if OtherPlace.accountPath(input),let first=input.split(separator:"/").first,
+       accountFolders.contains(where:{$0.0==OtherPlace.path(String(first))}) {return OtherPlace.path(input)}
+    return nil
+}
+func refreshAccount(_ path:String,_ name:String) {
+    chosenLater=(path,[name])
+    let inner=OtherPlace.inner(path)
+    if asked.insert(inner).inserted {ask("list\t"+inner)}
+}
+func createAccountFolder(_ place:String) {
+    let target=place=="home" ? OtherPlace.name:place
+    guard otherShown,otherMode=="write",target==OtherPlace.name || otherWritable(target) else {complain("This folder is read only.");return}
+    let parent=OtherPlace.inner(target)
+    showPrompt("New Folder","~/"+parent,"Create","untitled folder"){name in
+        let path=OtherPlace.inner(target+"/"+name)
+        guard NativeVolume.valid(name),OtherPlace.accountPath(path) else {return "Choose a valid folder name."}
+        if lists[target]?.items.contains(where:{$0.name==name})==true {return "That name is already taken."}
+        ask("mkdir\t"+path);return nil
+    }
+}
+func canRenameAccount(_ key:String)->Bool {
+    let path=isOtherFile(key) ? String(key.dropFirst(6)):key
+    return isOther(key) && otherWritable(NativeVolume.parent(path)) && sharedPermissions(key)?.mine==true
+}
+func renameAccount(_ key:String,_ name:String) {
+    let path=isOtherFile(key) ? String(key.dropFirst(6)):key
+    guard canRenameAccount(key),NativeVolume.valid(name) else {complain("Choose a valid name in a writable folder.");return}
+    guard !editors.values.contains(where:{$0.source=="other:"+path || $0.source.hasPrefix("other:"+path+"/")}) else {
+        complain("Close the open document before renaming it.");return
+    }
+    ask("rename\t"+OtherPlace.inner(path)+"\t"+name)
 }
 /// The folders that are known, for Go to Folder.
 var otherFolders:[String] {otherShown ? [OtherPlace.name]+homeFolders.map{OtherPlace.name+"/"+$0.0}+lists.keys.filter{$0.split(separator:"/").count>2}:[]}
@@ -271,7 +320,7 @@ private func readText(_ path:String)->String? {
 
 private var saving:(key:String,text:String,began:Double,done:(String?)->Void)?
 /// Puts a new text into the file itself, if it still holds the old one. The texts go through a file in Native's own folder.
-func saveOther(_ key:String,old:String,new:String,done:@escaping (String?)->Void) {
+func saveOther(_ key:String,old:String,new:String,create:Bool=false,done:@escaping (String?)->Void) {
     if let last=saving,frame_time()-last.began<6 {done("Another save is still in progress.");return}
     guard otherShown,otherMode=="write" else {done("The files of Pacific-Hybrid can’t be changed.");return}
     let place="/run/native-data/.save",bytes=Array("\(old.utf8.count)\n".utf8)+Array(old.utf8)+Array(new.utf8)
@@ -282,12 +331,15 @@ func saveOther(_ key:String,old:String,new:String,done:@escaping (String?)->Void
     close(fd)
     guard complete else {unlink(place);done("There isn’t enough free space.");return}
     saving=(key,new,frame_time(),done)
-    ask("save\t"+OtherPlace.inner(String(key.dropFirst(6))))
+    ask((create ? "create\t":"save\t")+OtherPlace.inner(String(key.dropFirst(6))))
 }
 private func finishSaving(_ problem:String) {
     guard let work=saving else {return}
     saving=nil
-    if problem.isEmpty,arrived.key==work.key {arrived.text=work.text}
+    if problem.isEmpty {
+        if arrived.key==work.key {arrived.text=work.text}
+        refreshAccount(NativeVolume.parent(String(work.key.dropFirst(6))),NativeVolume.name(work.key))
+    }
     work.done(problem.isEmpty ? nil:problem)
     dirty()
 }
@@ -319,18 +371,25 @@ func otherWritable(_ place:String)->Bool {
 /// Whether these files can go into this folder, on either side.
 func receives(_ place:String,_ paths:[String])->Bool {
     if paths.isEmpty {return false}
-    if OtherPlace.has(place) {return otherWritable(place) && !paths.contains(where:OtherPlace.has)}
+    if paths.contains(where:OtherPlace.has) && !paths.allSatisfy(OtherPlace.has) {return false}
+    if OtherPlace.has(place) {
+        return otherWritable(place) &&
+            !paths.contains{place==$0 || place.hasPrefix($0+"/")}
+    }
     return writableFolder(place)
 }
 /// Between the variants, files are always copied, as between two computers. What is there stays as it is.
 func carry(_ list:[String],to place:String) {
     guard !working else {return}
-    let give=OtherPlace.has(place),paths=outermost(list).filter{OtherPlace.has($0) != give}
+    let give=OtherPlace.has(place),paths=outermost(list)
+    let shared=paths.allSatisfy(OtherPlace.has)
+    if !give && !shared {complain("Copy files from one location at a time.");return}
     guard receives(place,paths) else {
         complain(give && otherMode=="read" ? "Pacific-Hybrid can only be read. System Settings › Sharing has the switch for it.":
-                 give && paths.isEmpty ? "Files can’t be copied within Pacific-Hybrid from here.":"Files can’t be put here.");return
+                 "Files can’t be put here.");return
     }
-    let packets=OtherPlace.packets(give ? "give":"take",to:give ? OtherPlace.inner(place):place,paths.map{give ? $0:OtherPlace.inner($0)})
+    let command=give ? (shared ? "copy":"give"):"take"
+    let packets=OtherPlace.packets(command,to:give ? OtherPlace.inner(place):place,shared ? paths.map(OtherPlace.inner):paths)
     guard paths.count<=5000,packets.allSatisfy({$0.utf8.count<4096}) else {complain("Choose fewer items for one copy.");return}
     let what=paths.count==1 ? "“"+NativeVolume.name(paths[0])+"”":"\(paths.count) items"
     carrying=("Copying "+what+" to “"+NativeVolume.name(place)+"”","Copy of "+what,place,frame_time(),report.job?.number ?? 0,false)
@@ -347,8 +406,8 @@ private func arrive(_ step:String,_ place:String,_ names:[String],_ note:String)
 }
 func stopOther() {
     guard carrying != nil else {return}
-    outbox.removeAll{$0.hasPrefix("give\t") || $0.hasPrefix("take\t")}
-    let begun=waiting>0 && (sent.hasPrefix("give\tlast") || sent.hasPrefix("take\tlast"))
+    outbox.removeAll{$0.hasPrefix("give\t") || $0.hasPrefix("take\t") || $0.hasPrefix("copy\t")}
+    let begun=waiting>0 && (sent.hasPrefix("give\tlast") || sent.hasPrefix("take\tlast") || sent.hasPrefix("copy\tlast"))
     if carrying?.running != true && !begun {carrying=nil}
     ask("stop")
 }
@@ -371,6 +430,10 @@ func otherMenu(_ key:String,_ place:String)->[MenuItem] {
         if OtherPlace.terminalFolder(place) {
             rows.insert(terminalItem(place),at:rows.count-1)
         }
+        if place != otherApplications {
+            rows += [.divider,MenuItem("New Folder","⇧⌘N",enabled:otherWritable(place) || (place==OtherPlace.name && otherMode=="write")){newFolder(place)},
+                     MenuItem("New Document","⌥⌘N",enabled:otherWritable(place)){editDocument(in:place)}]
+        }
         return rows
     }
     let keys=targets(key),paths=copyPaths(keys),one=keys.count==1
@@ -384,6 +447,7 @@ func otherMenu(_ key:String,_ place:String)->[MenuItem] {
     if one && canPreview(key) {rows.append(MenuItem("Quick Look","⌘Y"){quickLook(key)})}
     rows += [.divider,MenuItem("Copy","⌘C",enabled:!paths.isEmpty){copyFiles(paths)}]
     for place in ["Desktop","Documents","Downloads"] {rows.append(MenuItem("Copy to Native "+place,enabled:!paths.isEmpty){carry(paths,to:place)})}
+    if one && canRenameAccount(key) {rows.append(MenuItem("Rename","F2"){beginRename(key)})}
     return rows+mailItems(otherPaths(keys))+[.divider,MenuItem(one ? "Copy Name":"Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]
 }
 func sharingSections()->[PrefSection] {
@@ -391,7 +455,7 @@ func sharingSections()->[PrefSection] {
     guard report.there else {return [("Pacific-Hybrid",[readout("Files of Pacific-Hybrid","Not installed")])]}
     let open:PrefRow=prefAction("Pacific-Hybrid in Finder","Show in Finder",enabled:otherShown){navigate(OtherPlace.name)}
     return [("Pacific-Hybrid",[segmented("Folder access",words,OtherPlace.modes.firstIndex(of:otherMode) ?? 2){shareOther(OtherPlace.modes[$0])},open]),
-            ("Shared Folders",[readout("Folders","Desktop, Documents, Downloads, Music, Pictures, Videos"),
-                               readout("Hidden files and all other folders","Never"),
-                               readout("Existing files","Editable in Editor only · No deletion")])]
+            ("Shared Folders",[readout("Finder","Visible folders in your home directory"),
+                               readout("Hidden files and links","Excluded"),
+                               readout("Read & Write","Create, copy, rename and edit documents")])]
 }

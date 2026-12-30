@@ -4,8 +4,8 @@ import PacificNativeKit
 private var renaming:(key:String,window:String,entry:NameEntry)?
 private var field=Box(0,0,0,0),shownFrom=0
 func beginRename(_ key:String) {
-    guard filePaths([key]).count==1,!working else {beep();return}
-    let name=itemTitle(key),folder=key.hasPrefix("group:")
+    guard filePaths([key]).count==1 || canRenameAccount(key),!working else {beep();return}
+    let name=itemTitle(key),folder=key.hasPrefix("group:") || OtherPlace.has(key)
     let end=folder ? nil:name.lastIndex(of:".").map{name.distance(from:name.startIndex,to:$0)}.flatMap{$0>0 ? $0:nil}
     if isFinder(page),let i=shownKeys.firstIndex(of:key) {revealFinderRow(i)}
     overlay="";selectedItem=key
@@ -16,7 +16,9 @@ func beginRename(_ key:String) {
 func endRename(_ keep:Bool=true) {
     guard let r=renaming else {return}
     renaming=nil;dirty()
-    guard keep,r.entry.value != itemTitle(r.key),let path=filePaths([r.key]).first else {return}
+    guard keep,r.entry.value != itemTitle(r.key) else {return}
+    if isOther(r.key) {renameAccount(r.key,r.entry.value);return}
+    guard let path=filePaths([r.key]).first else {return}
     if let problem=rename(path,to:r.entry.value) {complain(problem)}
 }
 func renameClick(_ x:Int,_ y:Int)->Bool {

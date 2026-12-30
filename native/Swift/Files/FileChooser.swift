@@ -60,11 +60,15 @@ final class FinderSheet {
         activeFileSheet?.receive(data)
     }
     static func present(in path:String="Documents",name:String?=nil,title:String?=nil,format:String,
-                        ending:String="",includeBinary:Bool=false,accepts:@escaping (String)->Bool,done:@escaping (String,String?)->String?) {
+                        ending:String="",includeBinary:Bool=false,accountSave:Bool=false,accepts:@escaping (String)->Bool,done:@escaping (String,String?)->String?) {
         overlay="";pointerDown=false;hits.removeAll(keepingCapacity:true)
+        let shared=otherShown && (name==nil || (accountSave && otherMode=="write"))
+        let start=OtherPlace.has(path) && !shared ? "Documents":path
+        var sidebar=favorites.items
+        if shared,let projects=projectsFolder,!sidebar.contains(projects) {sidebar.append(projects)}
         let config=Settings(title:title ?? (name==nil ? "Open":"Save As"),mode:name==nil ? .open:.save,multiple:false,
-                            button:name==nil ? "Open":"Save",location:path,name:name ?? "",locations:["Pacific"]+(name==nil && otherShown ? [OtherPlace.name]:[]),
-                            recent:!on("hideRecents"),favorites:favorites.items,formats:[format],format:0,
+                            button:name==nil ? "Open":"Save",location:start,name:name ?? "",locations:["Pacific"]+(shared ? [OtherPlace.name]:[]),
+                            recent:!on("hideRecents"),favorites:sidebar,formats:[format],format:0,
                             choices:[],dark:dark,accent:"")
         activeFileSheet=FinderSheet(config,ending:ending,accepts:accepts,done:done)
         activeFileSheet?.includeBinary=includeBinary
@@ -109,14 +113,14 @@ final class FinderSheet {
         }
     }
     func showOther(_ path:String) {
-        guard !panelProcess,model.mode == .open else {return}
-        if OtherPlace.path(model.location)==path {
+        guard !panelProcess,locations.contains(OtherPlace.name) else {return}
+        if model.mode == .open,OtherPlace.path(model.location)==path {
             let own=model.items.filter{!OtherPlace.has($0.path)}
             model.show((own+others(homeItems(model.location))).sorted{$0.name.lowercased()<$1.name.lowercased()});dirty();return
         }
         guard model.location==path else {return}
         let rows=others(otherItems(path))
-        model.show(rows,destination:false)
+        model.show(rows,destination:model.mode == .save && otherWritable(path))
         note=rows.isEmpty ? otherNote(path):""
         dirty()
     }
@@ -150,6 +154,10 @@ final class FinderSheet {
             if panelProcess {send(Answer(pick:[],name:model.name,replace:replace,choices:choices.map(\.selected)))}
             else {
                 let target=accepts(path) ? path:path+defaultEnding
+                if OtherPlace.has(target) {
+                    if model.items.contains(where:{$0.path==target}) {note="That name is taken. Choose a new name or open the existing file to edit it.";return}
+                    finish(target);return
+                }
                 if NativeVolume.document(target),!replace,let text=volume.load(target) {previous=text;confirm=NativeVolume.name(target)}
                 else {finish(target,replace ? previous:nil)}
             }
