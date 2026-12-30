@@ -390,6 +390,10 @@ final class Renderer {
     func hairline(_ b:Box,_ radius:Int,_ color:Int,_ alpha:Float,fade:Float=1) {
         rect(b,color,-max(1,radius),alpha,0,V(0.5/Float(scale),fade,0,0))
     }
+    func bottomHairline(_ b:Box,_ color:Int) {
+        let pixel=1/Float(scale)
+        quad(V(Float(b.x),Float(b.bottom)-pixel,Float(b.w),pixel),color,0,1,0,.zero)
+    }
     func outline(_ b:Box,_ radius:Int,_ color:Int,_ alpha:Float=1) {
         rect(b,color,-max(1,radius),alpha)
     }

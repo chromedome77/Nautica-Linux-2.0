@@ -428,7 +428,7 @@ func terminalWindow(_ id:String,_ b:Box) {
     gpu.rect(b,paper,radius)
     let bar=b.child(0,0,b.w,Metric.titleHeight)
     gpu.clipped(bar){gpu.paint(b,colors.bar,radius)}
-    gpu.paint(b.child(0,Metric.titleHeight-1,b.w,1),colors.line)
+    gpu.bottomHairline(bar,stroke)
     let strip=b.child(0,Metric.titleHeight,b.w,TerminalTabs.height)
     terminalTabs(id,strip)
     guard use(id) else {return}
@@ -476,7 +476,6 @@ func drawTerminalTabDrag() {
 private func terminalTabs(_ id:String,_ bar:Box) {
     guard let group=groups[id] else {return}
     gpu.paint(bar,colors.pane)
-    gpu.rect(bar.child(0,bar.h-1,bar.w,1),stroke)
     let items=group.layout(bar)
     for (slot,r) in items {
         let selected=slot==group.active
@@ -486,7 +485,6 @@ private func terminalTabs(_ id:String,_ bar:Box) {
         }
         if selected {gpu.rect(r,paper)}
         else if over {gpu.rect(r,ink,0,0.06)}
-        gpu.rect(r.child(r.w-1,4,1,r.h-8),stroke)
         guard terminal_select(slot) != 0 else {continue}
         let title=String(cString:terminal_title()),program=String(cString:terminal_program())
         let name=title.isEmpty || title=="~" ? (program.isEmpty ? "Terminal":program):title
@@ -494,7 +492,6 @@ private func terminalTabs(_ id:String,_ bar:Box) {
         let label="\(index)  "+name+(sessions[slot]?.phase == .finished ? " · Done":"")
         let face:Typeface=selected ? .semibold:.regular
         gpu.text(gpu.fittedMiddle(label,r.w-52,12,face:face),r.cx,r.cy,12,selected ? ink:muted,center:true,face:face)
-        if selected && page==id {gpu.rect(r.child(6,r.h-2,r.w-12,2),tint,1)}
         if group.slots.count>1 {
             let close=r.child(4,5,20,20)
             let hover=button(close){closeTab(id,slot)}
@@ -519,4 +516,8 @@ private func terminalTabs(_ id:String,_ bar:Box) {
     let hover=button(plus){newTerminal(tab:true)}
     if hover {gpu.rect(plus.inset(2),ink,6,0.08)}
     gpu.text("+",plus.cx,plus.cy-1,19,tint,center:true)
+    gpu.bottomHairline(bar,stroke)
+    if page==id,let active=items.first(where:{$0.slot==group.active}) {
+        gpu.bottomHairline(active.box,tint)
+    }
 }
