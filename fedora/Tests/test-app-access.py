@@ -45,6 +45,15 @@ with TemporaryDirectory(prefix="nautica-upgrade-") as tmp:
         original = fix["SYSTEM"]
     assert original.is_dir(), "Run against a host with the pinned windowed or system edition."
     shutil.copytree(original, stage, symlinks=True)
+    renderer = stage/lib/"PacificNative"
+    installed = renderer.read_bytes()
+    renderer.write_bytes(installed+b"local change")
+    try:
+        fix["changes"](stage,payload)
+        raise AssertionError("Accepted an edited renderer")
+    except RuntimeError as exc:
+        assert "Preserving" in str(exc)
+    renderer.write_bytes(installed)
     # Rehearse an upgrade even when the host already has both private faces.
     for name in fix["MONO"]:
         (stage/lib/name).unlink(missing_ok=True)

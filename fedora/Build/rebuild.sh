@@ -4,7 +4,7 @@ set -euo pipefail
 export LC_ALL=C.UTF-8
 here=$(dirname "$(realpath "$0")")
 repo=${NAUTICA_REPO:-"$(realpath "$here/../..")"}
-revision=3e35f12ca1f043def7c381313fb7b5bbd3f42438
+revision=d4da3a856be8626b3751ce2d4a19aa64e0c8461c
 for name in NAUTICA_LABWC_SOURCE NAUTICA_INTER_FONT NAUTICA_RPMS PACIFIC_LOGIN_SRC; do
     if [[ -n ${!name:-} ]]; then
         input=$(realpath -e "${!name}")
