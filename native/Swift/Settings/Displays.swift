@@ -45,7 +45,7 @@ private func scalePresets(_ b:Box,_ screen:DisplayOutput) {
         gpu.rect(frame,dark ? 0x254361:0x93c2d6,6)
         gpu.wallpaperPreview(paper,frame,6)
         gpu.outline(frame,6,ink,0.15)
-        let k=Int(16*factor),window=Box(frame.cx-k,frame.cy-k*2/3,2*k,k*4/3)
+        let k=min(Int(16*factor),(frame.w-6)/2),window=Box(frame.cx-k,frame.cy-k*2/3,2*k,k*4/3)
         gpu.rect(window,0xffffff,3)
         gpu.rect(window.child(0,0,window.w,k/4),0xe0e5ed,2)
         for j in 0..<3 {gpu.rect(window.child(3+4*j,k/8-1,2,2),0x8090a4,1)}
@@ -53,6 +53,10 @@ private func scalePresets(_ b:Box,_ screen:DisplayOutput) {
         gpu.text(percent,cell.cx,cell.y+79,12,current ? tint:ink,center:true,face:current ? .bold:.regular)
     }
     let y=b.y+108
+    if !systemNotice.isEmpty && !systemBusy && shown==screen.scale {
+        gpu.text(gpu.fitted(systemNotice,b.w-16,12),b.cx,y,12,ink,center:true)
+        return
+    }
     gpu.text("Larger Text",b.x+8,y,12,muted)
     trailing("More Space",b.right-8,y,b.w/3,12,muted)
     let space=screen.workspace(at:shown)
