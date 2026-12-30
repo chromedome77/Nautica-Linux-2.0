@@ -17,8 +17,12 @@ extension WidgetSurface {
         type("Data volume",570,42,23,.medium,dim,2)
         if let disk {
             let used=Double(disk.total-disk.available)/Double(disk.total)
-            let color=used>0.9 ? 0xef6a37:night ? 0x47cfbb:0x00897e
-            type(ActivityFormat.data(Double(disk.available))+" available",28,104,36,.semibold)
+            let color=usesInk ? fg:used>0.9 ? 0xef6a37:night ? 0x47cfbb:0x00897e
+            if usesInk {
+                let amount=ActivityFormat.data(Double(disk.available))
+                lineText(amount,28,100,383,55,.regular)
+                type("available",570,109,27,.regular,fg,2)
+            } else {type(ActivityFormat.data(Double(disk.available))+" available",28,104,36,.semibold)}
             meter(28,144,544,20,used,color)
             type(ActivityFormat.percent(used*100,0)+" used or reserved",28,201,23,.medium,dim)
             type(ActivityFormat.data(Double(disk.total))+" total",572,201,23,.medium,dim,2)
@@ -33,7 +37,7 @@ extension WidgetSurface {
     }
 
     func connection() {
-        let tint=night ? 0x7abbff:0x176ac7
+        let tint=usesInk ? fg:night ? 0x7abbff:0x176ac7
         let icon=layout.rect(28,20,48,48)
         gpu.icon(widget.symbol,icon.cx,icon.cy,icon.w,tint)
         type(widget.rawValue,96,44,27,.bold)
@@ -120,7 +124,7 @@ extension WidgetSurface {
         for (i,label) in ["Apps","Files","Actions","Clipboard"].enumerated() {
             let x=91+139*i,r=layout.rect(x-65,164,130,131)
             if control(r,{popup("spotlight");spotlightScope(i+1)}) {gpu.rect(r,fg,size(18),0.08)}
-            symbol(["apps","folder","bolt","documents"][i],r.cx,layout.y(202),size(40),night ? 0x82c2ff:0x0069c5)
+            symbol(["apps","folder","bolt","documents"][i],r.cx,layout.y(202),size(40),usesInk ? fg:night ? 0x82c2ff:0x0069c5)
             type(label,x,260,22,.medium,fg,1)
         }
     }
@@ -137,7 +141,7 @@ extension WidgetSurface {
     }
     func focusControls() {
         let active=on("do_not_disturb")
-        let violet=night ? 0xc0abff:0x6243c0
+        let violet=usesInk ? fg:night ? 0xc0abff:0x6243c0
         type("Focus",28,42,28,.bold)
         type(active ? "On":"Off",570,42,25,.semibold,violet,2)
         let until=number("focusUntil",0)

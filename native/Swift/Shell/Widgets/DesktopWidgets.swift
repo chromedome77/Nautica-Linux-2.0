@@ -4,7 +4,7 @@ import Glibc
 @discardableResult func drawDesktopWidget(_ widget:Widget,_ box:Box,_ size:DesktopWidgetSize,drag:Bool)->Int {
     let surface=WidgetSurface(widget,box.x,box.y,scale:size.scale,mode:drag ? .drag:.desktop)
     let small=size == .small
-    let world=widget == .clock && size == .medium && ["Glass","Color"].contains(prefs["widgetTheme"])
+    let world=widget == .clock && size == .medium && ["Glass","Color","Ink"].contains(prefs["widgetTheme"])
     if widget == .search && !small && glassSpotlight {
         let field=spotlightStrip(box)
         if overlay != "spotlight" {glassSearchBar(field,widget:box,passive:drag)}
@@ -14,7 +14,7 @@ import Glibc
         surface.draw()
         return surface.radius
     }
-    let radius=small ? 25:22
+    let radius=surface.usesInk || small ? 25:22
     surface.widgetShadow(box,radius)
     if widget == .notes {surface.notePaper(box,radius)}
     else {surface.desktopMaterial(box,radius)}
@@ -29,7 +29,7 @@ import Glibc
         switch widget {
         case .calendar:surface.squareCalendar(box)
         case .clock:surface.desktopClocks(box,world)
-        case .weather:surface.desktopForecast(box,small)
+        case .weather:if surface.usesInk {surface.inkCompactWeather(box,small)} else {surface.desktopForecast(box,small)}
         default:surface.squareSummary(box)
         }
     }
@@ -40,7 +40,7 @@ private extension WidgetSurface {
     func squareCalendar(_ box:Box) {
         let monday=on("monday"),month=WidgetMonth(now:time(nil),delta:0,monday:monday)
         let heading=String(cString:clock_text("%B")).uppercased()
-        let marker=prefs["widgetTheme"]=="Glass" ? 0xffffff:night ? 0xff8179:0xcc3232
+        let marker=usesInk ? 0:prefs["widgetTheme"]=="Glass" ? 0xffffff:night ? 0xff8179:0xcc3232
         gpu.text(heading,box.x+15,box.y+19,11,marker,face:.bold)
         for i in 0..<7 {
             let label=["S","M","T","W","T","F","S"][(i+(monday ? 1:0))%7]
@@ -110,7 +110,7 @@ private extension WidgetSurface {
                 gpu.text(delta+" hrs",cx,box.y+135,10,dim,center:true)
             }
             let face=Box(cx-r,cy-r,2*r,2*r)
-            gpu.rect(face,fg,r,0.12)
+            gpu.rect(face,usesInk ? 0:fg,r,usesInk ? 1:0.12)
             gpu.outline(face,r,fg,0.22)
             func hand(_ turn:Double,_ start:Int,_ end:Int,_ width:Int,_ color:Int) {
                 gpu.rotated(cx,cy,Float(turn*2*Double.pi)){
@@ -121,8 +121,8 @@ private extension WidgetSurface {
                 hand(Double(n)/60,r-(n%5==0 ? 7:4),r-2,n%5==0 ? 2:1,dim)
             }
             let minutes=Double(date.tm_min)/60
-            hand((Double(date.tm_hour%12)+minutes)/12,-3,r*5/10,world ? 2:5,fg)
-            hand(minutes,-4,r*3/4,world ? 2:3,fg)
+            hand((Double(date.tm_hour%12)+minutes)/12,-3,r*5/10,world ? 2:5,usesInk ? WidgetInk.mint:fg)
+            hand(minutes,-4,r*3/4,world ? 2:3,usesInk ? WidgetInk.mint:fg)
             gpu.rect(Box(cx-3,cy-3,6,6),0xff9c43,3)
         }
         if !world {gpu.text(String(cString:clock_text(on("clock_24h") ? "%H:%M":"%-I:%M %p")),box.cx,box.y+139,12,fg,center:true,face:.semibold)}
@@ -130,7 +130,7 @@ private extension WidgetSurface {
 
     func squareSummary(_ box:Box) {
         let x=box.x+16,y=box.y
-        let color=night ? 0xa3cfff:0x096ac9
+        let color=usesInk ? fg:night ? 0xa3cfff:0x096ac9
         func line(_ text:String,_ top:Int,_ pt:Int,_ ink:Int,_ weight:Typeface = .medium) {
             gpu.text(gpu.fitted(text,box.w-32,pt,face:weight),x,y+top,pt,ink,face:weight)
         }
@@ -192,6 +192,13 @@ private extension WidgetSurface {
         case .stage:value=on("stage") ? "On":"Off";detail="\(stack.count) open"
         case .accessibility:title="Accessibility";value="Shortcuts"
         default:break
+        }
+        if usesInk {
+            line(title,63,13,fg)
+            let pt=(16...38).reversed().first{gpu.measure(value,$0)<=box.w-32} ?? 14
+            line(value,99,pt,fg,.regular)
+            line(detail,130,12,dim,.regular)
+            return
         }
         line(title,72,14,fg,.bold)
         line(value,106,gpu.measure(value,22,face:.semibold)>box.w-32 ? 14:22,fg,.semibold)

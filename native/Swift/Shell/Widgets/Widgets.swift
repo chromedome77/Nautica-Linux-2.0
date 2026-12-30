@@ -47,20 +47,21 @@ struct WidgetSurface {
     let widget:Widget
     let layout:WidgetLayout
     enum Mode {case panel,inspector,thumbnail,desktop,drag}
-    let mode:Mode,night:Bool,sample:Bool
+    let mode:Mode,night:Bool,sample:Bool,usesInk:Bool
     var passive:Bool {mode == .thumbnail || mode == .drag}
-    var radius:Int {size(mode == .panel || mode == .inspector ? (widget == .display ? 26:13):34)}
-    var fg:Int {night ? 0xf6f6f8:0x19191c}
-    var dim:Int {night ? 0xd4d4dd:0x46464c}
+    var radius:Int {size(usesInk ? 46:mode == .panel || mode == .inspector ? (widget == .display ? 26:13):34)}
+    var fg:Int {usesInk ? (night ? 0xf3f3f3:0):night ? 0xf6f6f8:0x19191c}
+    var dim:Int {usesInk ? (night ? 0xbec0c5:0x19191a):night ? 0xd4d4dd:0x46464c}
     var b:Box {layout.bounds}
-    var accent:Int {0x087ff6}
+    var accent:Int {usesInk ? fg:0x087ff6}
     init(_ widget:Widget,_ x:Int,_ y:Int,scale:Double=1,mode:Mode = .panel){
         self.widget=widget;self.mode=mode
         let example=mode == .inspector || (mode == .thumbnail && widget.illustrative)
         self.sample=example
         let style=mode == .desktop || mode == .drag ? prefs["widgetTheme"]:nil
         let blueSky=widget == .weather && (style=="Color" || mode == .thumbnail)
-        self.night=mode == .inspector ? previewDark:dark || style=="Glass" || blueSky
+        self.usesInk=mode != .panel && prefs["widgetTheme"]=="Ink"
+        self.night=usesInk ? WidgetInk.isDark(widget):mode == .inspector ? previewDark:dark || style=="Glass" || blueSky
         layout=WidgetLayout(widget,x:x,y:y,scale:scale)
     }
     func size(_ n:Int)->Int {max(1,layout.length(n))}
@@ -88,6 +89,7 @@ struct WidgetSurface {
         type(name,29,y-1,25,.regular,over ? 0xffffff:fg)
     }
     func desktopMaterial(_ box:Box,_ corner:Int) {
+        if usesInk {inkMaterial(box,corner,compact:true);return}
         switch prefs["widgetTheme"] {
         case "Glass":
             gpu.acrylic(box,corner,0x162141,on("contrast") ? 0.94:0.55,blur:22)
@@ -107,6 +109,10 @@ struct WidgetSurface {
         gpu.rect(box.inset(-Int(pad)),0,corner,preview ? 0.13:0.25,-5,V(pad,pad,preview ? 2.6:5.5,preview ? 1.5:3))
     }
     func widgetEdge(_ box:Box,_ corner:Int) {
+        if usesInk {
+            if on("contrast") {gpu.outline(box,corner,0xffffff,0.85)}
+            return
+        }
         if mode == .panel {gpu.outline(box,corner,night ? 0xffffff:0,0.23);return}
         if on("contrast") {gpu.outline(box,corner,night ? 0xffffff:0,0.48);return}
         let glass=(mode == .desktop || mode == .drag) && prefs["widgetTheme"]=="Glass"
@@ -117,7 +123,7 @@ struct WidgetSurface {
         widgetShadow(b,radius)
         if widget == .notes {notePreview();return}
         if !passive && !sample {button(b){}}
-        if mode == .thumbnail {
+        if usesInk {inkMaterial(b,radius)} else if mode == .thumbnail {
             let palette=widgetColors
             gpu.gradient(b,radius,Color(palette.0),Color(palette.1),Color(palette.2))
         } else if mode == .inspector {
@@ -130,6 +136,14 @@ struct WidgetSurface {
             gpu.rect(b,night ? 0x18191d:0xf3f3f6,radius,night ? 0.68:0.65)
         }
         widgetEdge(b,radius)
+        if usesInk {
+            switch widget {
+            case .weather:inkForecast();return
+            case .monitor:inkMonitor();return
+            case .clock:inkClock();return
+            default:break
+            }
+        }
         switch widget {
         case .calendar:monthView()
         case .tasks:reminderList()
@@ -292,6 +306,7 @@ struct WidgetSurface {
 
 private extension WidgetSurface {
     var widgetAccent:Int {
+        if usesInk {return night ? 0x39393d:0}
         switch widget {
         case .notes:return 0xebad16
         case .tasks:return 0x7254e8

@@ -366,7 +366,7 @@ extension WidgetSurface {
         return stickyOrder.last.flatMap{stickies[$0]}?.note.text ?? ""
     }
     func notePaper(_ box:Box,_ corner:Int) {
-        if (mode == .desktop || mode == .drag) && ["Color","Glass"].contains(prefs["widgetTheme"]) {desktopMaterial(box,corner)}
+        if usesInk || (mode == .desktop || mode == .drag) && ["Color","Glass"].contains(prefs["widgetTheme"]) {desktopMaterial(box,corner)}
         else {gpu.rect(box,night ? 0x594923:0xffeb9e,corner)}
     }
     func notePreview() {

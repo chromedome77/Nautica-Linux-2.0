@@ -13,7 +13,7 @@
   <dict><key>key</key><string>systemFont</string><key>title</key><string>Font</string><key>value</key><string>Inter</string><key>options</key><array><string>Inter</string><string>Noto Sans</string><string>Noto Serif</string></array></dict>
   <dict><key>key</key><string>systemFontSize</string><key>title</key><string>Text size</string><key>value</key><integer>13</integer><key>options</key><array><integer>11</integer><integer>12</integer><integer>13</integer><integer>14</integer><integer>15</integer></array></dict>
   <dict><key>key</key><string>systemFontWeight</string><key>title</key><string>Weight</string><key>value</key><string>Regular</string><key>options</key><array><string>Regular</string><string>Medium</string><string>Bold</string></array></dict>
-  <dict><key>key</key><string>widgetTheme</string><key>title</key><string>Widget theme</string><key>value</key><string>Standard</string><key>options</key><array><string>Standard</string><string>Glass</string><string>Color</string></array></dict>
+  <dict><key>key</key><string>widgetTheme</string><key>title</key><string>Widget theme</string><key>value</key><string>Standard</string><key>options</key><array><string>Standard</string><string>Glass</string><string>Color</string><string>Ink</string></array></dict>
   <dict><key>key</key><string>spotlightTheme</string><key>title</key><string>Spotlight theme</string><key>value</key><string>Standard</string><key>options</key><array><string>Standard</string><string>Glass</string></array></dict>
   <dict><key>key</key><string>contrast</string><key>title</key><string>Increase contrast</string><key>value</key><false/></dict>
   <dict><key>key</key><string>reduceTransparency</string><key>title</key><string>Reduce transparency</string><key>value</key><false/></dict>
