@@ -71,6 +71,10 @@ On the host, `pacific-native work` lists open and blocked items, `pacific-native
 
 ## AI Tools and reports
 
+For a public troubleshooting question, choose Codex web research and start with **Doctor**. Use a public component name, version and symptom. Keep private material out of the question. Common hardware and software terms also trigger this mode. It requests the official domain filter from the Codex search client, requires direct HTTPS citations to approved hosts and blocks unexpected links. The general public search remains available for other subjects.
+
+Search results are untrusted. Suspected attempts to instruct the assistant produce a warning in chat. The blocked reply is withheld from reports and history without retrying another provider. Try a different official source and verify the finding independently. The provider has already received the question. Nautica checks returned text and citations and relies on the provider to recognize instructions inside retrieved pages. It cannot independently inspect every search result or redirect. A valid citation alone does not establish accuracy.
+
 ### Illustrated answers
 
 Choose **Codex**, then **AI Tools → Illustrated answer**. Pick a style and type your question. To illustrate an earlier answer, choose **Illustrate** beside it. Review the editable draft before sending. Select part of the answer first to use just that passage.
