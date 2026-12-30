@@ -3,11 +3,13 @@ import PacificNativeKit
 struct BarStyle {
     var preview=false,settings=prefs,background=barBackground
     private func number(_ name:String,_ fallback:Int)->Int {settings[name].flatMap(Int.init) ?? fallback}
-    private var light:Bool {preview ? !dark:gpu.lightTop}
-    private var backdrop:Int {preview ? (dark ? 0x353538:0xf7f7f9):(light ? 0xc4c4c4:0x333333)}
+    private var light:Bool {gpu.lightTop}
+    private var backdrop:Int {light ? 0xc4c4c4:0x333333}
     static let bases=["Auto","Black","White"]
     var base:Int {min(2,max(0,number("bar.base",0)))}
     var opacity:Int {min(100,max(0,number("bar.opacity",base==0 ? 15:100)))}
+    private var defaultBlur:Int {base==0 && opacity>0 ? 24:0}
+    private var blur:Int {min(40,max(0,number("bar.blur",defaultBlur)))}
     var strength:Int {min(100,max(0,number("bar.strength",0)))}
     var color:Int {Int(settings["bar.color"] ?? "",radix:16).map{$0 & 0xffffff} ?? tint}
     private var plain:Int {base==0 ? (light ? 0xffffff:0):base==1 ? 0:0xffffff}
@@ -17,19 +19,26 @@ struct BarStyle {
         return MenuColors.luminance(blend(backdrop,rgb,Double(alpha)))>0.179 ? 0x17171b:0xffffff
     }
     func paint(_ area:Box) {
-        if preview {gpu.rect(area,backdrop,7)}
-        if alpha>0 {
-            if !preview && base==0 && alpha<1 {gpu.frost(area,0)}
-            gpu.rect(area,rgb,preview ? 7:0,alpha)
-            if !preview {gpu.rect(area.child(0,area.h-1,area.w,1),0,0,0.12)}
+        let radius=preview ? 7:0
+        if preview {gpu.menuBarBackdrop(area,radius)}
+        guard background else {return}
+        if blur>0 && alpha<1 && on("liveBlur") {
+            gpu.acrylic(area,radius,rgb,alpha,blur:blur)
+        } else if alpha>0 {
+            gpu.rect(area,rgb,radius,alpha)
         }
+        if !preview && alpha>0 {gpu.rect(area.child(0,area.h-1,area.w,1),0,0,0.12)}
     }
     var backgroundRows:[PrefRow] {
         let visible=prefSwitch("Show menu bar background",background,default:nativePrefs.inherited["bar_background"] != "0"){barBackground.toggle()}
         let transparency=prefScale("Transparency",100-opacity,0,100,"%"){
             prefs["bar.opacity"]=String(100-$0);barBackground=true
         }
-        var rows=[visible,resettable(transparency,settings["bar.opacity"] != nil){prefs["bar.opacity"]=nil}]
+        let softness=prefScale("Blur",blur,0,40," pt"){
+            prefs["bar.blur"]=String($0);barBackground=true
+        }
+        var rows=[visible,resettable(transparency,settings["bar.opacity"] != nil){prefs["bar.opacity"]=nil},
+                  resettable(softness,settings["bar.blur"] != nil){prefs["bar.blur"]=nil}]
         if background && opacity<100 && on("reduceTransparency") {
             rows.append(prefAction("Reduce transparency keeps the menu bar solid","Accessibility…"){settingsPage("accessibility")})
         }

@@ -2301,7 +2301,7 @@ do {
     precondition(BarSpacing.fitted(54,icons:5,available:155)==31 && BarSpacing.fitted(56,icons:4,available:25)==24)
     precondition(BarSpacing.fitted(44,icons:0,available:0)==44)
 
-    let source=["bar.icon.Search":"symbol:star","bar.pitch":"27","bar.items":"Clock|!Desktops","bar_background":"0","logo":"aurora",
+    let source=["bar.icon.Search":"symbol:star","bar.pitch":"27","bar.blur":"32","bar.items":"Clock|!Desktops","bar_background":"0","logo":"aurora",
                 "modules":"Weather","hidden":"Sound","clock_seconds":"1","bar.icon.Edit":"Pictures/Fish.png",
                 "titleBarTheme":"GrayAcrylic","frame.GrayAcrylic.buttonPitch":"33","frame.GrayAcrylic.color":"Ocean",
                 "frame.tools.terminal":"!Search|More","frame.icon.terminal.More":"symbol:bolt","frame.icon.control.0":"symbol:close",
@@ -2317,9 +2317,10 @@ do {
     precondition(BarTheme(record:.dictionary(["titleBarTheme":.string("Missing")]))==nil)
     precondition(BarTheme(record:.dictionary(["titleBarTheme":.string("Standard"),"bar.pitch":.integer(44)]))==nil)
     for scope in BarTheme.Scope.allCases {
-        var target=["frame.Solid.color":"Sage","reduceMotion":"1","bar.icon.Clock":"symbol:moon","frame.GrayAcrylic.blur":"3","frame.tools.files":"!List","bar.pitch":"49","do_not_disturb":"0"]
+        var target=["frame.Solid.color":"Sage","reduceMotion":"1","bar.icon.Clock":"symbol:moon","frame.GrayAcrylic.blur":"3","frame.tools.files":"!List","bar.pitch":"49","bar.blur":"0","do_not_disturb":"0"]
         reloaded.apply(to:&target,scope:scope)
         precondition(target["frame.Solid.color"]=="Sage" && target["reduceMotion"]=="1" && target["do_not_disturb"]=="0" && target["pins"]==nil)
+        precondition(target["bar.blur"]==(scope == .title ? "0":"32"))
         precondition(target["bar.pitch"]==(scope == .title ? "49":"27"))
         precondition((target["bar.icon.Clock"]==nil)==(scope != .title))
         precondition((target["frame.GrayAcrylic.blur"]==nil)==(scope != .menu))

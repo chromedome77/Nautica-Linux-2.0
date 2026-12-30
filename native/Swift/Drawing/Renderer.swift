@@ -795,6 +795,10 @@ final class Renderer {
         let x=min(1,ratio), y=min(1,1/ratio)
         return V((1-x)/2,(1-y)/2,x,y)
     }
+    func menuBarBackdrop(_ box:Box,_ radius:Int) {
+        let uv=V(visibleUV.x,visibleUV.y,visibleUV.z,visibleUV.w*Float(Metric.barHeight)/Float(height))
+        rect(box,0xffffff,radius,1,2,uv)
+    }
     func wallpaperPreview(_ index:Int,_ box:Box,_ radius:Int) {
         guard index>=0 else {return}
         if index==wallpaperID {rect(box,0xffffff,radius,1,2,wallpaperCrop(box.w,box.h))}
