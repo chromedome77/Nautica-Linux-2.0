@@ -43,7 +43,7 @@ func smallButton(_ b:Box,_ label:String,enabled:Bool=true,primary:Bool=false,id:
     if over {gpu.rect(b,ink,6,0.08)}
     if let id {controlButton(b,id,.button,label,enabled:enabled,action)}
     else if enabled {button(b,action)}
-    gpu.text(label,b.cx,b.cy,13,enabled ? (primary ? 0xffffff:ink):muted,center:true,face:.medium)
+    gpu.text(gpu.fitted(label,b.w-6,13,face:.medium),b.cx,b.cy,13,enabled ? (primary ? 0xffffff:ink):muted,center:true,face:.medium)
 }
 func action(_ r:Box,_ title:String,_ invoke:@escaping ()->Void) {
     let over=button(r,invoke)

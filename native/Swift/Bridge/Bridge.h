@@ -37,6 +37,7 @@ typedef struct {
     int width, height, left, top, advance;
     unsigned char *pixels;
 } Glyph;
+int interface_font(int family);
 Glyph glyph(uint32_t scalar, int height, int face_index);
 int emoji_index(const uint32_t *chars, int count);
 Glyph emoji_glyph(int index, int height);

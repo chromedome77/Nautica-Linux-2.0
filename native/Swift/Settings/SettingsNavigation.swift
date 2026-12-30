@@ -10,6 +10,7 @@ enum SettingsNavigation {
         if key=="customize" || general.contains(where:{$0.contains(key)}) {return "general"}
         if key=="appaccess" || compatibility.contains(key) {return "apps"}
         switch key {
+        case "systemfont":return "appearance"
         case "docktheme":return "dock"
         case "logo":return "menubar"
         case "email":return "users"

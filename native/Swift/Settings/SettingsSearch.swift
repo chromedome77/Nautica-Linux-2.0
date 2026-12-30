@@ -39,6 +39,7 @@ struct SettingsSearch {
         return found.sorted{$0.rank<$1.rank}.map(\.match)
     }
 
+    static let fontTopics=["System Font","Font size","Text size","Font weight","Noto Sans","Noto Serif","Inter font","Bold text"]
     private static let topics=[
         "general":"Customize Settings|Show Pages|Hide Pages|Customize Sidebar",
         "wifi":"Wireless networks|SSID|Password|Auto-join",
@@ -48,7 +49,7 @@ struct SettingsSearch {
         "energy":"Battery|Power source|Low Power Mode|Screen lock|Idle timeout|Lock screen background|Lock screen clock size|Lock screen time format",
         "defaults":"Default applications|Default web browser|Default browser|Email|File manager|Finder folders|Text editor|Documents|Images and pictures|Music and audio|Video|PDF|Archives|Open With|File associations|File handlers|File extensions|Add association|Reset All",
         "accessibility":"Reduce transparency|Increase contrast|Reduce motion|Vision|Input",
-        "appearance":"Widget theme|Spotlight theme|Glass widgets|Glass Spotlight|Dark mode|Light mode|Accent color|Dock theme|Title bar theme|Saved bar themes|Window button spacing|Title bar icons|Tool spacing|Window controls|Window button size|Title bar button size|Action button size|Close minimize zoom|Frame color picker|Active window stroke|Foreground window border|Dark to light|Acrylic transparency|Custom color|Neutral frame color|Gray Acrylic|Ocean|Lagoon|Sage|Honey|Rose|Iris|Graphite|Crystal|Solid|Minimal|Classic|Monochrome icons|Icon Studio|Letter icons|Icon manager|Preview looks|Folder tags|Blur|Transparency|Shade",
+        "appearance":fontTopics.joined(separator:"|")+"|Widget theme|Spotlight theme|Glass widgets|Glass Spotlight|Dark mode|Light mode|Accent color|Dock theme|Title bar theme|Saved bar themes|Window button spacing|Title bar icons|Tool spacing|Window controls|Window button size|Title bar button size|Action button size|Close minimize zoom|Frame color picker|Active window stroke|Foreground window border|Dark to light|Acrylic transparency|Custom color|Neutral frame color|Gray Acrylic|Ocean|Lagoon|Sage|Honey|Rose|Iris|Graphite|Crystal|Solid|Minimal|Classic|Monochrome icons|Icon Studio|Letter icons|Icon manager|Preview looks|Folder tags|Blur|Transparency|Shade",
         "controlcenter":"Control Center modules|Show in Menu Bar|Show When Active|Stage Manager|Now Playing|Focus",
         "menubar":"Top bar|Status icons|Icon spacing|Saved themes|Bar themes|Menu spacing|Clock|Control Center|Widgets|Spotlight|Menu bar background|Tint|Black|White|Transparency|Customize items|Virtual desktops|Spaces|Allow in Menu Bar|Menu Bar Stats|Bluetooth batteries",
         "logo":"Menu bar logo|Custom picture|PNG|Silver cube|Sunset cube|Outline cube|Star|Heart|Leaf|Bolt|Pulse|Moving gradient|Animated logos|Aurora|Prism Cube|Solar Bloom",

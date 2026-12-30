@@ -11,6 +11,7 @@ var settingsCatalog:SettingsCatalog {
 }
 var settingsTitle:String {
     if pane=="customize" {return "Customize Settings"}
+    if pane=="systemfont" {return "System Font"}
     if pane=="docktheme" {return "Dock Theme"}
     return panes.first{$0.first==pane}?[1] ?? "Settings"
 }

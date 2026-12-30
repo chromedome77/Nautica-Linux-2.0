@@ -31,6 +31,7 @@ private func drawDocumentScene() {
     hits.removeAll(keepingCapacity:true)
     dropAreas.removeAll(keepingCapacity:true);textAreas.removeAll(keepingCapacity:true)
     paneBoxes.removeAll(keepingCapacity:true)
+    gpu.prepareAtlas()
     gpu.drawWindows()
     drawing=""
     for id in stack {

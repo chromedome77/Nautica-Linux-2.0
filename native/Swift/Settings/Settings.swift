@@ -147,6 +147,7 @@ func preferences(_ b:Box) {
     }
     if pane=="controlcenter" {controlCenterSettings(right);return}
     if pane=="logo" {logoGallery(right);return}
+    if pane=="systemfont" {systemFontPane(right);return}
     if pane=="docktheme" {dockThemePane(right);return}
     if pane=="notifications" {notificationPane(right);return}
     if pane=="customize" {customizeSettings(right);return}

@@ -28,6 +28,11 @@ private func updateResults() {
     resultIndex=0;resultScroll=0
 }
 
+private func showResult(_ match:SettingsSearch.Match) {
+    let fonts=match.row[0]=="appearance" && SettingsSearch.fontTopics.contains(match.detail)
+    settingsPage(fonts ? "systemfont":match.row[0])
+}
+
 func settingsSearchKey(_ key:Int32)->Bool {
     guard page=="settings",focusField=="panes",overlay.isEmpty,pending==nil else {return false}
     switch key {
@@ -35,7 +40,7 @@ func settingsSearchKey(_ key:Int32)->Bool {
     case 0xff0d,0xff52,0xff54,0xff09,0xfe20:
         updateResults()
         guard !paneHits.isEmpty else {return true}
-        if key==0xff0d {settingsPage(paneHits[resultIndex].row[0]);return true}
+        if key==0xff0d {showResult(paneHits[resultIndex]);return true}
         let back=key==0xff52 || key==0xfe20 || (key==0xff09 && shift_pressed() != 0)
         resultIndex=min(paneHits.count-1,max(0,resultIndex+(back ? -1:1)))
         resultHeight=0
@@ -77,7 +82,7 @@ private func searchResults(_ layout:SettingsLayout) {
             let row=grid.cell(i,scroll:resultScroll)
             if row.bottom<=grid.bounds.y || row.y>=grid.bounds.bottom {continue}
             let p=match.row,key=p[0],selected=i==resultIndex
-            let over=button(row){settingsPage(key)}
+            let over=button(row){showResult(match)}
             if selected {gpu.rect(row,tint,8)}
             else if over {gpu.paint(row,colors.fill,8)}
             let parent=SettingsNavigation.parent(key)
@@ -132,7 +137,7 @@ func settingsSidebar(_ frame:Box) {
             else if hover {gpu.paint(row,colors.fill,Metric.settingsRadius)}
             gpu.rect(Box(row.x+8,row.cy-10,20,20),Int(p[2],radix:16) ?? tint,5)
             gpu.icon("pref-"+key,row.x+18,row.cy,14)
-            gpu.text(p[1],row.x+36,row.cy,13,on ? 0xffffff:ink)
+            gpu.text(gpu.fitted(p[1],row.w-40,13),row.x+36,row.cy,13,on ? 0xffffff:ink)
         }
     }
     scrollIndicator(layout.list,sidebarScroll,sidebarLimit,inside:true){sidebarScroll=$0}

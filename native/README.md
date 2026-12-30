@@ -48,6 +48,8 @@ The [read-only scan](host/system/folder_usage.nsys) counts allocated space in Ho
 
 ## Appearance
 
+Choose **Settings → Appearance → System Font** to change the Native interface while you work. Choose Inter, Noto Sans or Noto Serif, a size from 11 to 15 pt and Regular, Medium or Bold. Changes save immediately. **Restore Defaults** returns to Inter 13 pt Regular. This leaves screen scaling, Terminal, fixed-width text and independent apps with their own font controls alone. Install `noto-fonts` for the two optional families.
+
 In **Settings → Displays**, select a screen, then point at a thumbnail to see the workspace size at that scale. Choose **Larger Text** (200%) through **More Space** (100%) or use the Scale menu. Confirm within 15 seconds to keep the change for this session.
 
 **Dock Theme** groups Icons, Background and Texture under the pinned-app preview. Try an icon set and choose Apply to use it across the desktop. Apply keeps the current tab open. Done returns to Settings. Cancel discards only changes since the last Apply. Individual overrides stay in place. Click a preview icon to open its library in Icon Studio. To use a PNG as the Dock background, drop it in Texture.

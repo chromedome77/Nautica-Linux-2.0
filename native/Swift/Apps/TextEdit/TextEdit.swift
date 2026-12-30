@@ -175,7 +175,9 @@ final class Editor {
         }
         return max(0,l-1)
     }
+    private var typography=InterfaceFont()
     func layout() {
+        if typography != gpu.typography {revision = -1;typography=gpu.typography}
         guard revision != buffer.revision || area.w != lastWidth else {return}
         // Preserve completed lines on single edits. Rewrap one previous
         // line because a deletion can pull a word across a soft break.

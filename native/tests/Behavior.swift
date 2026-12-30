@@ -414,6 +414,13 @@ for work in [Box(0,30,720,337),Box(0,30,720,390),Box(12,45,850,495),Box(0,30,128
         precondition(group.row(n-1).bottom==group.row(n).y && group.separator(n).w==group.box.w-26)
     }
 }
+let standard=InterfaceFont(),serif=InterfaceFont(["systemFont":"Noto Serif","systemFontSize":"15","systemFontWeight":"Bold"])
+precondition(InterfaceFont(["systemFont":"other","systemFontSize":"100","systemFontWeight":"999"])==standard)
+precondition(standard.family==0 && standard.points(13,.regular)==13 && standard.resolve(.button) == .button)
+precondition(serif.family==2 && serif.points(13,.regular)==15 && serif.resolve(.regular) == .bold && serif.resolve(.italic) == .boldItalic)
+for face in [Typeface.mono,.monoBold] {precondition(serif.points(14,face)==14 && serif.resolve(face)==face)}
+let sans=InterfaceFont(["systemFont":"Noto Sans","systemFontSize":"11","systemFontWeight":"Medium"])
+precondition(sans.family==1 && sans.points(13,.regular)==11 && sans.resolve(.regular) == .medium && sans.resolve(.bold) == .bold)
 let reportHead=["status",token,"0",""]
 let fixture=[reportHead,["volume","1000","400","550"],["screen","DP-1","Display","27","1","1","normal","0","0"],
              ["mode","1920","1080","60","1"],["mode","1920","1080","75","0"],["mode","1280","720","59.94","0"]]

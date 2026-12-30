@@ -110,12 +110,58 @@ private func frameColors(_ selected:String)->PrefRow {
     }
 }
 
+func systemFontPane(_ b:Box) {
+    settingsScroll(b,452){p in
+        let group=p.child(0,0,p.w,320)
+        card(group,10,tile,colors.s_line.rgb)
+        fontSettings(group)
+        let note="Changes save automatically and apply to the Native interface."
+        gpu.text(gpu.fitted(note,p.w-16,12),p.x+8,p.y+340,12,muted)
+        let scales=SettingsGroup(p,1,pitch:45,offset:365)
+        scales.draw()
+        paneLink("displays","Change the scale of everything")(scales.row(0))
+    }
+}
+private func fontSettings(_ group:Box) {
+    let fields=["systemFont","systemFontSize","systemFontWeight"].compactMap{nativePrefs.book.fields[$0]}
+    let scope=windowScope("settings")
+    let changed=fields.contains{field in prefs[field.key].map{$0 != PreferenceField.text(field.value)} ?? false}
+    let done=group.child(group.w-87,11,74,28)
+    smallButton(done,"Done",primary:true,id:ControlID(scope,"font.done")){
+        if paneHistory.last=="appearance" {stepSettings(0)} else {settingsPage("appearance")}
+    }
+    smallButton(Box(done.x-157,done.y,148,done.h),"Restore Defaults",enabled:changed,id:ControlID(scope,"font.reset")){
+        for field in fields {prefs[field.key]=PreferenceField.text(field.value)}
+    }
+    gpu.text("Live Preview",group.x+15,done.cy,15,ink,face:.semibold)
+    let sample=group.child(13,51,group.w-26,110)
+    card(sample,9,colors.key.rgb,colors.keyline.rgb)
+    gpu.text("Aa",sample.x+53,sample.cy,45,ink,center:true)
+    gpu.rect(sample.child(103,19,1,sample.h-38),colors.s_line.rgb)
+    let x=sample.x+121,width=sample.right-x-12
+    gpu.text("Nautica OS",x,sample.cy-24,18,ink,face:.semibold)
+    gpu.text(gpu.fitted("The quick brown fox jumps over the lazy dog.",width,13),x,sample.cy+3,13,ink)
+    let note=gpu.fontAvailable ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ  0123456789":"Font unavailable. Using Inter."
+    gpu.text(gpu.fitted(note,width,11),x,sample.cy+28,11,ink,alpha:0.85)
+    for (i,field) in fields.enumerated() {
+        let keys=field.choices.map(PreferenceField.text),initial=keys.firstIndex(of:PreferenceField.text(field.value))!
+        let index=keys.firstIndex(of:prefs[field.key] ?? "") ?? initial
+        let labels=field.key=="systemFontSize" ? keys.map{$0+" pt"}:field.names
+        let row=group.child(0,169+i*49,group.w,49)
+        if i>0 {gpu.rect(row.child(13,0,row.w-26,1),colors.s_line.rgb)}
+        segmented(field.title,labels,index,default:initial){prefs[field.key]=keys[$0]}(row)
+    }
+}
+
 func appearanceChoices(_ b:Box) {
     let group=b.child(0,0,b.w,320)
     card(group,10,tile,colors.s_line.rgb)
-    gpu.text("Title bar theme",b.x+15,b.y+23,14,ink,face:.semibold)
     let header=resetSpace(b.child(0,0,b.w,47),compactFrames){chooseTitleTheme(nil)}
     let picker=header.child(header.w-189,10,174,27)
+    let fonts=Box(picker.x-139,picker.y,128,picker.h)
+    smallButton(fonts,"System Font…",id:ControlID(windowScope("settings"),"font.open")){settingsPage("systemfont")}
+    let label=fonts.x-b.x-20
+    gpu.text(gpu.measure("Title bar theme",14,face:.semibold)<=label ? "Title bar theme":"Theme",b.x+15,b.y+23,14,ink,face:.semibold)
     let choices:[TitleBarTheme?]=[nil]+TitleBarTheme.catalog
     let hovered=button(picker){
         titlePopup(picker,choices.map{theme in

@@ -290,6 +290,8 @@ final class Renderer {
     private var crowded=false,frames=0
     private var tx=1, ty=1, row=0
     private(set) var scale=1
+    private(set) var typography=InterfaceFont()
+    private(set) var fontAvailable=true
     private let side=2048
     private var displayUniform:GLint=0
     private var screen: GLint=0
@@ -794,18 +796,24 @@ final class Renderer {
         if index==wallpaperID {rect(box,0xffffff,radius,1,2,wallpaperCrop(box.w,box.h))}
         else {thumbnail(index,box,radius)}
     }
-    func background(_ w:Int,_ h:Int,_ blurred:Bool=false) {
+    func prepareAtlas() {
         let factor=Int(pixel_scale())
         frames+=1
-        if factor != scale || (crowded && frames>20) {
+        let next=InterfaceFont(prefs)
+        if factor != scale || next != typography || (crowded && frames>20) {
+            if next.family != typography.family {fontAvailable=interface_font(next.family) != 0}
+            typography=next
             crowded=false;frames=0;pictures.removeAll(keepingCapacity:true)
-            // All atlas coordinates must belong to the same density.
+            // Advance widths and atlas coordinates belong to one font and density.
             scale=factor
             glyphs.removeAll(keepingCapacity:true)
             images.removeAll(keepingCapacity:true);circleScales.removeAll(keepingCapacity:true)
             ownPictures.removeAll(keepingCapacity:true)
             tx=1;ty=1;row=0
         }
+    }
+    func background(_ w:Int,_ h:Int,_ blurred:Bool=false) {
+        prepareAtlas()
         visibleUV=wallpaperCrop(w,h)
         glass.update(w,h,wallpaperID,visibleUV)
         let chosen=desktopPapers[activeDesktop]
@@ -1085,7 +1093,7 @@ final class Renderer {
         let key=(UInt64(size*32+Int(face.rawValue))<<32)+UInt64(c.value)
         if let cached=glyphs[key] { return cached }
         if glyphs.count>=6000 && c.value != 63 { crowd();return letter("?",size,face) }
-        let g=glyph(c.value,Int32(size),face.rawValue)
+        let g=glyph(c.value,Int32(typography.points(size,face)),typography.resolve(face).rawValue)
         let n=Int(g.width*g.height)
         var uv=V.zero
         if let bitmap=g.pixels, n>0 {
@@ -1115,7 +1123,7 @@ final class Renderer {
     }
     /// The parts of one visible character: a single picture, or a letter with its marks.
     private func parts(_ c:Character,_ size:Int,_ face:Typeface,_ body:(Letter,Bool)->Void) {
-        if TextCluster.isEmoji(c),let whole=picture(c,size) {body(whole,true);return}
+        if TextCluster.isEmoji(c),let whole=picture(c,typography.points(size,face)) {body(whole,true);return}
         for s in c.unicodeScalars where s.value != 0xfe0f && s.value != 0xfe0e && s.value != 0x200d {body(letter(s,size,face),false)}
     }
     private func plain(_ string:String)->Bool {string.utf8.allSatisfy{$0<0x80}}
@@ -1202,10 +1210,10 @@ final class Renderer {
         if center {
             left-=min(measure(string,size,face:font),limit)/2
         }
-        let edge=left+limit
+        let edge=left+limit,baseline=y+typography.points(size,font)*3/8
         func put(_ item:Letter,_ colored:Bool) {
             if item.width>0 {
-                let origin=V(Float(left),Float(y+size*3/8),0,0)
+                let origin=V(Float(left),Float(baseline),0,0)
                 let bitmap=V(Float(item.x),Float(-item.y),Float(item.width),Float(item.height))
                 quad(origin+bitmap/Float(scale),colored ? 0xffffff:color,0,alpha,1,item.tile)
             }

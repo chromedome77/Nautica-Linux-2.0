@@ -4,6 +4,7 @@ import PacificNativeKit
 final class MarkdownReader {
     var reading=true,size=15,offset=0
     private var revision = -1,width=0,points=0,height=0,viewport=0
+    private var typography=InterfaceFont()
     private var blocks=[Markdown.Block]()
     private enum Paint {case normal,link,mono,quote,accent}
     private struct Piece {
@@ -143,7 +144,8 @@ final class MarkdownReader {
     }
     func draw(_ box:Box,_ version:Int,_ source:()->String) {
         let w=min(max(120,box.w-(box.w<520 ? 40:64)),max(780,size*48))
-        if revision != version || width != w || points != size {
+        if revision != version || width != w || points != size || typography != gpu.typography {
+            typography=gpu.typography
             if revision != version {blocks=Markdown.parse(source());revision=version}
             width=w;points=size;layout()
         }

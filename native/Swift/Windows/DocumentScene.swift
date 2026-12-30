@@ -24,7 +24,7 @@ func requestNotes(_ new:Bool)->Bool {
     guard separateNotes else {return false}
     dismissOverlay()
     clearInput()
-    let fields=["dark","contrast","reduceMotion","reduceTransparency","accent","dock_hide","dockEdge","dock_size","keyRate","keyDelay","clickDelay","bar.menus","bar.pitch","bar.padding","naturalScroll","leftHanded"]
+    let fields=["systemFont","systemFontWeight","systemFontSize","dark","contrast","reduceMotion","reduceTransparency","accent","dock_hide","dockEdge","dock_size","keyRate","keyDelay","clickDelay","bar.menus","bar.pitch","bar.padding","naturalScroll","leftHanded"]
     var theme=prefs.filter{fields.contains($0.key)}
     theme["titleBarTheme"]=titleTheme?.id ?? "Standard"
     theme["dark"]=dark ? "1":"0"

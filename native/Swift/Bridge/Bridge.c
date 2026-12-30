@@ -70,6 +70,7 @@ static struct xkb_state *keys;
 static struct xkb_compose_state *accents;
 static EGLDisplay egl;
 static EGLSurface framebuffer;
+static FT_Library ft;
 static FT_Face emoji, others[4];
 static hb_font_t *emoji_shapes;
 static FT_Face mono, mono_bold, regular, italic, medium, semibold, bold, boldItalic, heading;
@@ -439,7 +440,7 @@ int connect_desktop(void) {
     if (!no_exec()) return 0;
     ready_fd=eventfd(0,EFD_CLOEXEC|EFD_NONBLOCK);
     if (ready_fd<0) return 0;
-    FT_Library ft;
+
     const char *font="/usr/share/fonts/inter/Inter.ttc";
     if (FT_Init_FreeType(&ft) || FT_New_Face(ft,font,0,&regular) ||
         FT_New_Face(ft,font,3,&italic) || FT_New_Face(ft,font,15,&boldItalic) ||
@@ -766,8 +767,42 @@ unsigned char *load_png(const char *name, int *w, int *h) {
     png_image_free(&image);
     return data;
 }
+static FT_Face *ui;
+int interface_font(int family) {
+    static FT_Face sets[2][5];
+    static const char *names[]={"NotoSans","NotoSerif"};
+    static const char *styles[]={"Regular","Italic","Medium","Bold","BoldItalic"};
+    ui=NULL;
+    if (family<1 || family>2) return family==0;
+    FT_Face *set=sets[family-1];
+    if (!set[0]) {
+        for (int i=0;i<5;i++) {
+            char path[128];
+            snprintf(path,sizeof path,"/usr/share/fonts/noto/%s-%s.ttf",names[family-1],styles[i]);
+            if (FT_New_Face(ft,path,0,&set[i])) {
+                while (i>0) {FT_Done_Face(set[--i]);set[i]=NULL;}
+                return 0;
+            }
+        }
+    }
+    ui=set;
+    return 1;
+}
+static FT_Face typeface(int index) {
+    switch (index) {
+        case 20:return mono;
+        case 21:return mono_bold;
+        case 3:return ui ? ui[1]:italic;
+        case 15:return ui ? ui[4]:boldItalic;
+        case 10:case 11:return ui ? ui[2]:medium;
+        case 12:return ui ? ui[3]:semibold;
+        case 14:return ui ? ui[3]:bold;
+        case 30:return ui ? ui[3]:heading;
+        default:return ui ? ui[0]:regular;
+    }
+}
 Glyph glyph(uint32_t scalar, int height, int face_index) {
-    FT_Face face=face_index==20 ? mono:face_index==21 ? mono_bold:face_index==3 ? italic : face_index==15 ? boldItalic : (face_index==10 || face_index==11) ? medium : face_index==12 ? semibold : face_index==14 ? bold : face_index==30 ? heading : regular;
+    FT_Face face=typeface(face_index);
     if (!FT_Get_Char_Index(face,scalar)) {
         if (FT_Get_Char_Index(regular,scalar)) face=regular;
         else for (int i=0;i<4;i++) if (others[i] && FT_Get_Char_Index(others[i],scalar)) { face=others[i]; break; }
