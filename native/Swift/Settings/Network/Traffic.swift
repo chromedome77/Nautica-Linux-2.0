@@ -29,7 +29,9 @@ private func send(_ packet:String) {
     requestError=sendRecord("traffic",packet) ? "":"Monitor unavailable"
 }
 func trafficTick() {
-    if page=="settings" && pane=="network" && networkOverview {
+    let overview=page=="settings" && pane=="network" && networkOverview
+    watchThroughput(overview ? primaryLink?["device"] ?? "":"")
+    if overview {
         let packet="dashboard\t"+(primaryLink?["device"] ?? "")
         if sent != packet {resetDashboard();send(packet);sent=packet}
         return

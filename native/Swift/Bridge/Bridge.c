@@ -589,7 +589,7 @@ void present(void) {
     }
 }
 int wait_for_events(void) {
-    static int notes=-1,preferences=-1,bluetooth=-1,traffic=-1,recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, mail=-1, shield=-1, bootusb=-1, storage=-1, usage=-1, system_info=-1, patches=-1, documents=-1, github=-1, insights=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
+    static int notes=-1,preferences=-1,bluetooth=-1,traffic=-1,throughput=-1,recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, mail=-1, shield=-1, bootusb=-1, storage=-1, usage=-1, system_info=-1, patches=-1, documents=-1, github=-1, insights=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
     if (forecast==-2) {
         forecast=inotify_init1(IN_CLOEXEC|IN_NONBLOCK);
         if (forecast>=0) {
@@ -619,6 +619,7 @@ int wait_for_events(void) {
             variants=inotify_add_watch(forecast,"/run/variants",IN_MOVED_TO);
             bluetooth=inotify_add_watch(forecast,"/run/bluetooth",IN_MOVED_TO);
             traffic=inotify_add_watch(forecast,"/run/traffic",IN_MOVED_TO);
+            throughput=inotify_add_watch(forecast,"/run/throughput",IN_MOVED_TO);
             pilot=inotify_add_watch(forecast,"/run/pilot",IN_MOVED_TO);
             shield=inotify_add_watch(forecast,"/run/shield",IN_MOVED_TO);
             mail=inotify_add_watch(forecast,"/run/mail",IN_MOVED_TO);
@@ -722,6 +723,7 @@ int wait_for_events(void) {
                 }
                 else if (event->wd==bluetooth && event->len && !strcmp(event->name,"status")) input(42,0,0);
                 else if (event->wd==traffic && event->len && !strcmp(event->name,"status")) input(41,0,0);
+                else if (event->wd==throughput && event->len && !strcmp(event->name,"status")) input(51,0,0);
                 else if (event->wd==pilot && event->len && !strcmp(event->name,"status")) input(31,0,0);
                 else if (event->wd==extensions && event->len && !strcmp(event->name,"status")) input(25,0,0);
                 else if (event->wd==activity && event->len && !strcmp(event->name,"status")) input(18,0,0);

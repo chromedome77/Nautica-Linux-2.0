@@ -153,8 +153,7 @@ class Controller:
             device,=args
             if not re.fullmatch(r"[a-zA-Z0-9_.-]{0,15}",device) or device in (".",".."):raise ValueError
             if self.dashboard is None or self.dashboard.device!=device:
-                self.dashboard=Dashboard()
-                self.dashboard.device=device
+                self.dashboard=Dashboard(device)
                 self.next=0
             self.visible=True
             self.peers.clear()
@@ -193,7 +192,7 @@ class Controller:
         if clock>=self.next:
             observations,self.status=self.source.sample(now)
             self.history.record(now,observations)
-            if self.dashboard:self.dashboard.update(self.source,observations,clock,self.test)
+            if self.dashboard:self.dashboard.update(self.source,observations,self.test)
             self.next=time.monotonic()+(2 if self.visible else 15)
         if not self.visible:return None
         if self.dashboard:return self.dashboard.report(self.history,now,self.status)

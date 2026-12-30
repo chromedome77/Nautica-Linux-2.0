@@ -76,7 +76,7 @@ def main():
     from host.network.forecast import supervise
     from host.apps import terminal_service
     from host.files import filepanel_service
-    from host.network import traffic_service
+    from host.network import traffic_service,dashboard
     from host.network import firewall_service
     from host.network import network_service
     from host.system import system_service, storage_service, boot_service, folder_usage
@@ -139,6 +139,7 @@ def main():
             ("variants",other),
             ("documents",document_service.Controller(other)),
             ("traffic",traffic_service.Controller()),
+            ("throughput",dashboard.Throughput()),
             ("pilot",pilot),
             ("bootusb",boot_service.Controller()),
             ("storage",storage_service.Controller()),

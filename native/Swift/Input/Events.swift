@@ -179,6 +179,7 @@ private func serviceAnswered(_ type:Int32) {
     case 46:soundChanged()
     case 15:receivePatchReview();receivePatchLog();dirty()
     case 41:receiveTraffic();dirty()
+    case 51:receiveThroughput()
     case 42:receiveBluetooth();dirty()
     case 40:receiveDocument()
     case 39:receiveGitHub();dirty()

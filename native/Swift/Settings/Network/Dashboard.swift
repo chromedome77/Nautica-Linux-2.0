@@ -5,16 +5,24 @@ var primaryLink:NetworkService? {
     let links=network?.services.filter{$0.connected && !$0.tunnel} ?? []
     return links.first{$0["defaultRoute"]=="1"} ?? links.first{!$0["gateway4"].isEmpty || !$0["gateway6"].isEmpty} ?? links.first
 }
-private var rates=[[Int]](),holders=[(String,Int)](),metrics=[Int](),source="Reading local activity…"
+private var throughput=Throughput()
+func watchThroughput(_ device:String) {
+    if let request=throughput.watch(device),!sendRecord("throughput",request) {
+        throughput.reset(failed:true)
+    }
+}
+func receiveThroughput() {
+    if throughput.receive(readRows("/run/throughput/status")) {dirty()}
+}
+private var holders=[(String,Int)](),metrics=[Int](),source="Reading local activity…"
 func resetDashboard(_ text:String="Reading local activity…") {
-    rates=[];holders=[];metrics=[];source=text
+    holders=[];metrics=[];source=text
 }
 func receiveDashboard(_ rows:[[String]]) {
-    guard rows.count>=2,rows[0].count==8,rows[0][1]==(primaryLink?["device"] ?? ""),rows[1].first=="rates" else {return}
+    guard rows.first?.count==8,rows[0][1]==(primaryLink?["device"] ?? "") else {return}
     source=rows[0][2]
     metrics=rows[0].dropFirst(3).compactMap{Int($0)}
-    rates=rows[1].dropFirst().map{$0.split(separator:",").compactMap{Int($0)}}.filter{$0.count==2}
-    holders=rows.dropFirst(2).filter{$0.count==3 && $0[0]=="app"}.map{($0[1],Int($0[2]) ?? 0)}
+    holders=rows.dropFirst().filter{$0.count==3 && $0[0]=="app"}.map{($0[1],Int($0[2]) ?? 0)}
 }
 func networkToolbar(_ b:Box) {
     segmentedControl(b.child(0,0,min(244,b.w-242),28),["Overview","Connections"],networkOverview ? 0:1){
@@ -30,11 +38,47 @@ private func speed(_ bytes:Int)->String {
 }
 private var down:Int {dark ? 0x57acff:0x0873df}
 private var up:Int {dark ? 0x54d9ba:0x00846c}
+private func trace(_ rates:ArraySlice<Throughput.Sample>,_ series:Int,_ peak:Int,_ plot:Box) {
+    guard plot.w>0,plot.h>3,let first=rates.first,let last=rates.last,first.time<last.time else {return}
+    let color=series==0 ? down:up
+    let sx=Double(plot.w)/Double(last.time-first.time),sy=Double(plot.h-3)/Double(peak)
+    func x(_ i:Int)->Double {Double(plot.x)+Double(rates[i].time-first.time)*sx}
+    func y(_ i:Int)->Double {Double(plot.bottom)-Double(rates[i][series])*sy}
+    func slope(_ i:Int)->Double {
+        guard i>=rates.startIndex,i+1<rates.endIndex else {return 0}
+        return (y(i+1)-y(i))/(x(i+1)-x(i))
+    }
+    var start=plot.x,top=plot.bottom
+    for i in rates.startIndex..<(rates.endIndex-1) {
+        let a=x(i),width=x(i+1)-a
+        let curve=RateCurve(y(i),y(i+1),previous:slope(i-1)*width,next:slope(i+1)*width)
+        // Adjacent columns of the same height share a single fill rectangle.
+        let from=Int(a.rounded()),to=Int(x(i+1).rounded())
+        for px in from..<to {
+            let edge=Int(curve.value((Double(px)+0.5-a)/width).rounded())
+            if edge != top {
+                if px>start && top<plot.bottom {gpu.rect(Box(start,top,px-start,plot.bottom-top),color,0,0.10)}
+                start=px;top=edge
+            }
+        }
+        let steps=curve.segments(width)
+        var px=a,py=curve.left
+        for step in 1...steps {
+            let t=Double(step)/Double(steps),xx=a+t*width,yy=curve.value(t)
+            gpu.stroke(px,py,xx,yy,2,color)
+            px=xx;py=yy
+        }
+    }
+    if start<plot.right && top<plot.bottom {gpu.rect(Box(start,top,plot.right-start,plot.bottom-top),color,0,0.10)}
+    gpu.dot(Double(plot.right),y(rates.endIndex-1),3,color)
+}
 private func bandwidth(_ r:Box,_ link:NetworkService?) {
     card(r,12,tile,stroke)
     let device=link?["device"] ?? ""
     gpu.text("Throughput",r.x+15,r.y+21,14,ink,face:.semibold)
-    rightText(device.isEmpty ? "No active interface":device,r.right-15,r.y+21,r.w-140)
+    let rates=throughput.visible
+    rightText(device.isEmpty ? "No active interface":device,r.right-145,r.y+21,r.w-270)
+    segmentedControl(r.child(r.w-133,8,118,26),["15 s","2 min"],throughput.longRange ? 1:0){throughput.longRange=$0==1;dirty()}
     for (i,label) in ["↓  Download","↑  Upload"].enumerated() {
         let x=r.x+15+i*(r.w-32)/3
         gpu.text(label,x,r.y+49,12,i==0 ? down:up,face:.medium)
@@ -45,28 +89,17 @@ private func bandwidth(_ r:Box,_ link:NetworkService?) {
     gpu.text(metrics.first.flatMap{$0<0 ? nil:"\($0) ms"} ?? "–",x,r.y+71,19,ink,face:.semibold)
     let plot=r.child(15,94,r.w-30,r.h-119)
     for i in 0...3 {gpu.rect(plot.child(0,i*plot.h/3,plot.w,1),ink,0,0.10)}
-    let peak=max(1,rates.flatMap{$0}.max() ?? 0)
-    if rates.count>1 {
-        for series in 0...1 {
-            let color=series==0 ? down:up
-            var previous=(0.0,0.0)
-            for (i,pair) in rates.enumerated() {
-                let px=Double(plot.x)+Double(i*plot.w)/Double(rates.count-1)
-                let py=Double(plot.bottom)-Double(plot.h-3)*Double(pair[series])/Double(peak)
-                if i>0 {
-                    for x in Int(previous.0)..<Int(px) {
-                        let t=(Double(x)-previous.0)/(px-previous.0)
-                        let y=Int(previous.1+(py-previous.1)*t)
-                        gpu.rect(Box(x,y,1,plot.bottom-y),color,0,0.10)
-                    }
-                    gpu.stroke(previous.0,previous.1,px,py,2,color)
-                }
-                if i==rates.count-1 {gpu.dot(px,py,3,color)}
-                previous=(px,py)
-            }
-        }
-    } else {gpu.text(device.isEmpty ? "Waiting for a network connection":"Collecting interface samples…",plot.cx,plot.cy,12,muted,center:true)}
-    gpu.text(rates.count<2 ? "Live":"\(2*(rates.count-1)) seconds ago",plot.x,r.bottom-12,11,muted)
+    let peak=rates.reduce(0){max($0,$1.down,$1.up)}
+    var age="Live"
+    if let first=rates.first,let last=rates.last,first.time<last.time {
+        for series in 0...1 {trace(rates,series,max(1,peak),plot)}
+        let span=last.time-first.time
+        age=span<10000 ? ActivityFormat.one(Double(span)/1000)+" s ago":"\(Int((Double(span)/1000).rounded())) seconds ago"
+    } else {
+        let waiting=throughput.unavailable ? "Interface counters unavailable":"Collecting interface samples…"
+        gpu.text(device.isEmpty ? "Waiting for a network connection":waiting,plot.cx,plot.cy,12,muted,center:true)
+    }
+    gpu.text(age,plot.x,r.bottom-12,11,muted)
     rightText(rates.isEmpty ? "":"Peak  "+speed(peak),plot.right,r.bottom-12,170)
 }
 func dashboardPane(_ b:Box) {
