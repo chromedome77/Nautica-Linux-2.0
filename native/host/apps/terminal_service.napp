@@ -37,6 +37,59 @@ START = r'''
 export -n PROMPT_COMMAND
 alias ls='ls --color=auto'
 PROMPT_DIRTRIM=3
+# Only configure the initial interactive Bash. Leave raw input in editors and
+# nested shells alone. Do not load completion scripts from writable directories.
+bind 'set show-all-if-ambiguous on'
+bind 'set completion-query-items 40'
+bind 'set skip-completed-text on'
+bind 'set enable-bracketed-paste on'
+bind '"\C-i": complete'
+bind '"\e[Z": menu-complete-backward'
+bind '"\e[A": history-search-backward'
+bind '"\e[B": history-search-forward'
+bind '"\e[1;5D": backward-word'
+bind '"\e[1;5C": forward-word'
+bind '"\e[3;5~": kill-word'
+
+__nautica_complete() {
+    COMPREPLY=()
+    (( COMP_CWORD == 1 )) || return 0
+    local words word
+    case "$1" in
+        git) words='add bisect branch checkout cherry-pick clone commit config diff fetch grep init log merge pull push rebase remote restore revert show stash status switch tag worktree' ;;
+        dnf|dnf5) words='check check-upgrade clean downgrade group history info install list provides reinstall remove repolist search upgrade' ;;
+        systemctl) words='cat daemon-reload disable enable is-active is-enabled list-unit-files list-units reload restart show start status stop --failed --user' ;;
+        pacific-doctor) words='brief json watches' ;;
+    esac
+    for word in $words; do
+        [[ $word == "$2"* ]] && COMPREPLY+=("$word")
+    done
+    return 0
+}
+complete -o default -F __nautica_complete git dnf dnf5 systemctl pacific-doctor
+
+nautica-help() {
+    printf '\n\033[1;36mNautica Terminal\033[0m   Type a command and press Enter to run it.\n'
+    printf '  \033[36m%-17s\033[0m %s\n' \
+        'pwd'             'Show the current folder' \
+        'ls'              'List files and folders' \
+        'cd ..'           'Go up one folder' \
+        'cd'              'Return home' \
+        'clear'           'Clear the screen'
+    printf '\n'
+    printf '  \033[36m%-17s\033[0m %s\n' \
+        'Tab'             'Complete a name or show choices. Try git sta then Tab.' \
+        'Shift+Tab'       'Cycle back through choices' \
+        'Up / Down'       'Recall commands starting with what you typed' \
+        'Ctrl+R'          'Search command history' \
+        'Ctrl+Left / Right' 'Move one word' \
+        'Ctrl+C'          'Cancel the line or interrupt a running command' \
+        'Ctrl+Shift+V'    'Paste for review. Read the whole command before Enter.' \
+        'F1'              'Show this guide at the Bash prompt'
+}
+bind -x '"\eOP":nautica-help'
+bind -x '"\e[11~":nautica-help'
+printf '\033[36mTab\033[0m completes names   \033[36mF1\033[0m shows help   \033[36mCtrl+C\033[0m cancels\n'
 __nautica_prompt() {
     __nautica_color=$(( $? ? 31 : 36 ))
     __nautica_branch=
