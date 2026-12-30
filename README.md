@@ -1,92 +1,434 @@
-<p align="center">
-  <img src="desktop-apps/PlistExplorer/Icon.svg" alt="" width="68">
-  <img src="desktop-apps/Roller/Icon.svg" alt="" width="68">
-  <img src="desktop-apps/Installer/Icon.svg" alt="" width="68">
-</p>
-
 # Nautica Linux 2.0
 
-Play a word game offline, inspect a property list or unpack a single file from a ZIP. Explore [26 standalone Nautica OS apps](Apps/) and their source code.
+![Nautica OS Native desktop](docs/showcase/nautica.svg)
 
-[Apps](#apps) · [System stacks](#system-stacks) · [Native desktop](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) · [Build Plist Explorer](#build-plist-explorer) · [Run the checks](#verification) · [Credits](NOTICES.md)
+I built **Nautica OS** to bring Finder, a shared menu bar and familiar window controls to Arch Linux. I want to preview a file, drop into a shell to check my work and still have a way back when a display experiment goes wrong.
 
-## Play Letterpress Lane
+[Try it](#try-nautica) · [Field notes](#follow-a-field-notebook) · [Network](#network-and-privacy) · [Themes & icons](#title-bars-and-icons) · [Swift & Codex](#from-swift-source-to-an-app) · [Filesystem](#where-the-files-live) · [Recovery](#getting-back-to-work) · [26 apps](#apps)
 
-Challenge Rowan, the android, to a game of [Letterpress Lane](Letterpress%20Lane/). On Nautica OS, run this from the top of the checkout. The game includes its own dictionary and needs no compilation.
+![Nautica OS with a coastal survey in Editor beside a photograph of Earth from orbit in Preview, with a vertical letter Dock](docs/tour/fieldwork.png)
+
+*Editor shows three kelp sites from a Markdown notebook. Preview keeps the photograph open beside the measurements.*
+
+## Try Nautica
+
+This branch holds the [app collection](Apps/) and [PacificApp examples](sdk/PacificApp/). The experimental Swift desktop, built-in tools and host services live on [native-0.4](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4). [Build Native on Arch](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Native-install.md#source-installation) or, with Native installed on Wayland, try `/usr/bin/pacific-native window` from a host terminal. The desktop still uses Pacific names for packages, commands and file paths.
+
+[Build an app](#build-plist-explorer) · [Run the checks](#verification) · [Credits](NOTICES.md)
+
+**With Pacific installed**, run this from the checkout root to [play a round offline](#play-letterpress-lane) without compiling anything.
 
 ```sh
 pacific open "$PWD/Letterpress Lane/Letterpress Lane.app"
 ```
 
-[See the opening move](#games-and-experiments) · [Read the rules](Letterpress%20Lane/README.md#controls-and-rules)
+## Follow a field notebook
+
+From a local checkout, open the folder containing [Coastal survey.csv](docs/tour/Coastal%20survey.csv) and [Field notes.md](docs/tour/Field%20notes.md) in Finder. Select the CSV and press **Space**. Filter for `Complete`, click **Depth (m)** once and use **Find** to search for `kelp`. Press Return twice.
+
+![Quick Look with 11 completed surveys sorted by depth and the third of three kelp matches selected at Gull Rock](docs/tour/quick-look.png)
+
+*Gull Rock is the deepest of the three matches at 24 m and the coldest at 10.3 °C. Filtering narrows the rows. Find keeps the others visible for comparison.*
+
+I use [Quick Look](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md#quick-look-tables) because I can answer a question without rewriting the table. Saving an edited cell **does** change the original. In Editor, **Read** and **Edit** show the same Markdown, so I can check the table before saving and pick up an unfinished draft after signing in again.
+
+<details>
+<summary><strong>Check the result in Terminal and review the notes in GitHub Manager</strong></summary>
+
+Right-click the folder and choose **Open in Terminal**. These two commands work on the included sample, whose fields contain no embedded commas.
+
+```sh
+grep 'Kelp forest' 'Coastal survey.csv' | sort -t, -k2,2n
+cut -d, -f5 'Coastal survey.csv' | tail -n +2 | sort | uniq -c
+```
+
+![Guest Terminal showing three kelp stations ordered by depth and counts of completed and planned surveys](docs/tour/terminal.png)
+
+*The shell finds 11 complete and 7 planned surveys. Drag a file onto [Terminal](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md#terminal-and-the-gnome-desktop) to insert its escaped path before running a command.*
+
+![GitHub Manager displaying a local patch that adds a return visit to Field notes.md](docs/tour/review.png)
+
+*The return visit is the only addition in this sample Git checkout. I use [GitHub Manager](github-manager/) to read that patch before staging it. A commit includes everything already staged.*
+
+</details>
+
+<details>
+<summary><strong>Find a window, work with pictures and sound, or graph an equation</strong></summary>
+
+**Ctrl+Space** opens Spotlight. I use Files to find a document, Actions to reach a setting and Clipboard to recover something I just copied. Clipboard entries stay out of All. **F3** shows the desktops. **F7** moves focus to the active window’s tools, then **Tab**, **Space** and **Escape** navigate, activate and return.
+
+![Pictures showing the local image library against an Orion nebula wallpaper](docs/tour/pictures.png)
+
+*Pictures puts the library and Set as Wallpaper together. I use Adjust or Crop to open an editable copy in Preview and keep the original.*
+
+**Image Capture** brings in a camera image. **Screenshots** gives me a thumbnail I can drag straight into Preview. I use **Stickies** for short reminders and the **Widget Gallery** for information I want to see behind my windows.
+
+![Compact Player with a waveform, transport controls and a local audio file playing](docs/tour/player.png)
+
+*Hide the queue in Player and narrow the window. I can still see the waveform and scrub through a local recording while I write. [Media pipeline](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/Media.md)*
+
+![Calculator Graph displaying three interlocking colored rings around a sphere with the equations still visible](docs/tour/calculator.png)
+
+*In Calculator, open Graph → 3D, enter [the four equations](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Calculator.md#three-rings-and-a-sphere), then drag to rotate. Hide the red and blue rings to see the sphere. I use Study when I want to change a value and see the steps update.*
+
+</details>
+
+## Network and privacy
+
+When a page stalls, I want to know whether the link is busy, which app has connections open and what the app is allowed to reach. **System Settings → Network → Overview** puts the first two questions on one screen. Choose **15 s** for a burst or **2 min** for a longer view.
+
+![Network Overview with separate blue download and green upload traces, median TCP delay, open connections by app and recent device activity](docs/tour/network.png)
+
+*The blue peaks show downloads, the green line shows uploads and Browser has two open connections. These graphs, network names, addresses and events come from offline test data.*
+
+<details>
+<summary><strong>Wi-Fi, Ethernet, VPN, DNS Shield and router information</strong></summary>
+
+![Wi-Fi Details showing a sample WPA3 connection on channel 36, with TCP/IP, DNS, proxy and hardware panels](docs/tour/wi-fi.png)
+
+*The Wi-Fi link reports 866.7 Mb/s. That is the negotiated link speed. The graph above measures traffic actually passing through the interface.*
+
+- **Wi-Fi** puts Auto-Join next to known networks. Alt-click the menu bar icon to check the band, channel and security before changing anything.
+- **Network → Connections** separates the active connection from its saved NetworkManager profile. In **Details** I can review DHCP or manual addressing, DNS, proxies, MTU and route metric. **OK → Apply** saves changes. Reconnecting may interrupt work.
+- **Add Service** creates an Ethernet profile, bridge, active-backup bond or VLAN. Bridge and bond members are attached on the host.
+
+![VPN and Filters showing Add WireGuard VPN and the manual NextDNS configuration with separate Test and Apply buttons](docs/tour/dns.png)
+
+*I can test a DNS choice before applying it. A saved VPN also has a separate Connect step.*
+
+**VPN & Filters** handles existing profiles and new single-peer IPv4 WireGuard profiles. **DNS Shield** can show network-provided NextDNS, use an automatic Control D filter or test a manually chosen resolver. Availability depends on host services.
+
+The optional [UniFi integration](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/AI.md#router-kit-v1) reads site snapshots and recent WAN samples. I can review the fields locally before choosing whether to use them in chat.
+
+</details>
+
+<details>
+<summary><strong>Traffic Monitor, firewall rules and per-app network access</strong></summary>
+
+![Traffic Monitor in Live mode separating repeated sign-in failures, browser connections and firewall log entries from simulated data](docs/tour/traffic.png)
+
+*Live keeps five minutes in memory. I start with the flagged rows, then switch from Summary to Ports. Sampling can miss short connections. Saving up to 30 days of local history is optional.*
+
+![Firewall showing the public firewalld zone with Runtime selected, an mDNS service and a TCP port](docs/tour/firewall.png)
+
+*The Runtime tab shows what applies now. Saved rules survive a reload. I check the zone and scope first because a port rule can affect several programs.*
+
+Nautica uses the installed **firewalld** or **UFW** backend. [Network and Firewall](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md#network-and-firewall) covers the differences, available logs and sampling limits.
+
+![App Permissions for Blender with Once selected and the network choices Offline, Local only, Internet only and Unrestricted](docs/tour/app-permissions.png)
+
+*I can give one application network access for one launch while keeping file access limited to selected files. Direct GPU is a separate choice.*
+
+Search Settings for **App Permissions**. Choose **Once**, **Until Quit** or **Always**, then review the network, files, graphics and clipboard settings. Quit and reopen the app to use the new grant. [Application isolation](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md#applications-and-exceptions) is experimental. Account shells have broader access.
+
+</details>
+
+<details>
+<summary><strong>Bluetooth, audio and Control Center</strong></summary>
+
+![Bluetooth Settings separating known accessories from nearby devices and showing the connected keyboard battery](docs/tour/bluetooth.png)
+
+*The sample keyboard is already connected. I can see its battery before deciding whether to troubleshoot pairing.*
+
+**Control Center** keeps Wi-Fi, Bluetooth, VPN, sound, display and Focus together. **Sound** lets me choose an output and adjust individual apps. BlueZ manages Bluetooth, and the audio controls use a PulseAudio-compatible server such as PipeWire with pipewire-pulse.
+
+</details>
+
+## Title bars and icons
+
+I keep the Dock on the left so the full screen height is available for text. The five initials in **Dark Pastels** stand for **Finder, Applications, Terminal, Pictures and Calculator**. When two apps share an initial, I can give just one of them a picture.
+
+![Appearance previewing an Acrylic title bar with a Lagoon frame on Finder, a save dialog and Quick Look](docs/tour/appearance.png)
+
+*System Settings → Appearance previews three windows together. I set the window buttons to 18 pt with 30 pt spacing so they’re easy to target.*
+
+Choose **Standard**, **Acrylic**, **Classic**, **Graphite**, **Crystal**, **Solid** or **Minimal**. Each remembers its colors and material settings. Compact themes also let you adjust button and tool spacing. In **Title bar actions → Customize**, reorder or hide tools for an app and change their artwork. **System Font** changes Native text independently of display scale.
+
+<details>
+<summary><strong>Save a theme and choose which menu bar icons appear</strong></summary>
+
+![Bar Themes previewing Sea Glass on the menu bar and a Terminal title bar with Both selected](docs/tour/bar-themes.png)
+
+*Choose Save Current before experimenting. Sea Glass can apply to the menu bar, title bars or both. Previous recalls the last look in this session.*
+
+![Customize Menu Bar dialog with checkboxes for Desktops, VPN, Weather and Screenshot, symbol choices and reorder arrows](docs/tour/menu-bar.png)
+
+*In Settings → Menu Bar → Customize Items, check the icons to show, use the arrows to reorder them and choose artwork for each item. Here VPN and Screenshot are visible.*
+
+Right-click an empty part of the bar for **Customize Menu Bar**. **App Menus** controls menu items. **Colors**, **Icon spacing** and **Menu padding** tune the background and spacing. **Menu Bar Stats** adds processor and memory graphs, network rates and battery information. Hiding an extension’s icon leaves the extension running. [Bar settings](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/TitleBarThemes.md)
+
+</details>
+
+<details>
+<summary><strong>Preview a Dock theme, customize one icon and set a profile picture</strong></summary>
+
+![Dock Theme on the Icons tab with the System set previewed above ten icon set choices and the Apply button](docs/tour/dock.png)
+
+*Go to Desktop & Dock → Dock theme. The preview shows pinned apps with the proposed set. Background and Texture change the shelf independently.*
+
+![Icon Studio with Dark Pastels selected, a circular Calculator replacement and its proposed position in the Dock](docs/tour/icon-studio.png)
+
+*Click a preview icon to open [Icon Studio](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/IconThemes.md). I changed Calculator alone. The Dock at the bottom of the preview shows the replacement before I apply it.*
+
+Choose **This Icon** or **All Apps** for shape, size, background, tint and shadow. **Icon Library** searches by name, color or set. **Preview on Desktop** is temporary. **Revert** discards it and **Apply** saves it. Individual overrides survive a change of icon set.
+
+![Users and Accounts confirming the round crop of Rowan from Letterpress Lane as a sample profile picture](docs/tour/profile.png)
+
+*Users & Accounts → My Account → Choose Picture lets me check the crop. Native keeps a 128 × 128 image for the profile and leaves the original alone.*
+
+</details>
+
+## From Swift source to an app
+
+I want to try a small utility while the problem is still in front of me. If it earns a place in the Dock, I want to keep the source and be able to rebuild it.
+
+**Try the included [Counter](sdk/PacificApp/Examples/Counter/) on a Nautica development system with Pacific Swift.** Run this from the checkout root. Swift Package Manager builds the local dependencies and launches the example.
+
+```sh
+swift run --package-path sdk/PacificApp/Examples/Counter Counter
+```
+
+<details>
+<summary><strong>Test two independent windows</strong></summary>
+
+![Counter with a value of three in the first window and zero in a second window, where Reset and Subtract One are unavailable](docs/tour/counter.png)
+
+*Click Add One three times and press Command-N. The second window starts at zero. Its Reset and Subtract One buttons stay disabled. The [Swift model](sdk/PacificApp/Examples/Counter/Sources/Counter/Counter.swift) defines when each action is available.*
+
+</details>
+
+### Automatic Swift builds and App Cook
+
+1. **Run the source.** With the Pacific Swift file handler installed, double-click a trusted `.swift` file or run `pacific swift Notes.swift`. The launcher builds supported source in the background, opens the program and reuses the cached build until the source changes.
+2. **Check the project.** For a trusted source folder named `MyTool`, `pacific convert MyTool --check` reports what the converter can handle. `pacific convert MyTool` adapts a copy and puts a successful build in `~/Applications`. Projects using unavailable frameworks or custom build phases may need porting. A compiled Mac app alone is insufficient.
+3. **Keep the build.** I use **App Cook**, my automatic app builder, to review the compiler report and the file list. **Convert & Save** builds the app, archives the source separately and checks that both can be restored. I decide whether to install it afterward.
+
+![App Cook reviewing a single Notes.swift source file beside the running Notes program, with a 20-word field note](docs/tour/app-cook.png)
+
+*On the left, one file is ready to package. On the right, I ran that same file with `pacific swift` and typed a note. The Pacific toolchain is installed separately. App Cook is a local utility and its source is outside this collection.*
+
+### Working with Codex in the background
+
+I give Codex a specific job in a project folder and keep using the desktop while it edits, builds and tests. For Counter, I’d ask it to **add a Double button, disable it at zero, test both windows and show the diff before packaging**. That gives me a result I can check in a few clicks.
+
+[Pacific Codex](Pacific%20Codex/) starts new chats read-only. **Edit workspace** allows changes in the selected project. I review extra access requests and inspect the resulting diff. Opening Swift source or pressing **Convert & Save** starts a local build. A Codex job starts with a separate request.
+
+<details>
+<summary><strong>See the workspace controls, viewer requests and app testing</strong></summary>
+
+![Pacific Codex with the project editing checkbox selected and a draft asking for a Double button and independent-window tests](docs/tour/pacific-codex.png)
+
+*The standalone Swift client shows the folder and edit permission beside a draft. This is an offline test conversation. The draft was never sent.*
+
+![Nautica AI on Native with Codex selected, an unsent request for a CSV viewer and controls for Pending Work and AI Tools](docs/tour/nautica-ai.png)
+
+*In Native, the separate Nautica AI window shows which provider will receive a question. Here the draft asks for a read-only survey viewer that handles tied depths.*
+
+- **Finder** can suggest building a Swift viewer for an unfamiliar file type. Its initial draft describes the type. Review or copy the request before sharing anything.
+- **Editor → Code Tools** lets me compare a proposed edit with the original. **Commit Changes** applies it to the open document. **Save** writes it to disk.
+- **AI Tools → Inspect App Build** reads bundle and library information locally. [Test an App](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/AI.md#test-a-visible-window-with-codex) shares successive views of a chosen window area with Codex after approval. Covering windows can appear, too. A marked click needs **Click Once**.
+- **File → [Pending Work](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/AI.md#pending-work)** keeps a local list of unfinished checks and handoffs. Opening it makes no model request.
+
+</details>
+
+## Where the files live
+
+The name `/run/native-data` can be deceptive. Save a movie in Native’s own Videos folder and it is still there after logout. The session and the host see the same file through different paths.
+
+| What I’m looking for | Where I look |
+| --- | --- |
+| The desktop launcher | `/usr/bin/pacific-native` leads to `/usr/lib/pacific-native/start.py`. |
+| The Swift desktop | The package installs `/usr/lib/pacific-native/PacificNative`. The session sees it read-only at `/opt/pacific-native/PacificNative`. |
+| A personal movie | `/run/native-data/Videos/Dive.mp4` inside Native is `~/.local/share/pacific-native/Videos/Dive.mp4` on the host. |
+| Settings and interrupted edits | `Preferences/` holds property lists and `Unsaved/` holds Editor drafts under that same private data folder. |
+| A running player | `/run/player/` carries temporary playback state. The movie stays in its original folder. |
+| A converted app | `~/Applications/MyTool.app/Contents/` contains `Info.plist`, the launcher in `MacOS/` and bundled libraries in `Frameworks/`. |
+
+Finder can also show shared account folders alongside Native files. Shared files keep their original locations and follow the access granted to that folder. I check which copy I’m editing before replacing anything.
+
+<details>
+<summary><strong>Follow an installed file back to its package and source</strong></summary>
+
+On the Arch host, these read-only checks identify the launcher and the package that supplied the video decoder.
+
+```sh
+readlink -f /usr/bin/pacific-native
+pacman -Qo /usr/lib/pacific-native/pacific-video
+```
+
+[Trace the decoder](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/System-files.md) from C++ source to the installed binary. [The package recipe](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/PKGBUILD) shows what lands under `/usr`. My build workspace keeps the following directories separate so a local reinstall can use a verified package and a rebuild can start from its matching source.
+
+```text
+~/Projects/NauticaOS/
+├── Native/          Swift desktop, compositor integration and host services
+├── Desktop/         Pacific tools and the shared release record
+├── Setup/           Installation work
+├── Packages/Apps/   Verified application packages
+└── Sources/         Source snapshots retained for rebuilding
+```
+
+This is a workstation layout. A clone of `main` contains the app projects and SDK examples. It excludes the private archives, account data and machine-specific installation files.
+
+</details>
+
+## Getting back to work
+
+**A display failure can take away the very pointer needed to undo the change.** That is why I want the display to prove it is usable before keeping variable refresh rate (VRR) on.
+
+![Displays on a simulated monitor asking the user to move the pointer and click Accept, with 14 seconds remaining](docs/tour/variable-refresh.png)
+
+*After enabling VRR, move the pointer and click Accept within 15 seconds. Escape, Turn Off or no answer requests Off. This rehearsal uses a simulated display. A disconnected monitor or failed process can prevent restoration.*
+
+**If the desktop won’t stay open**, [Safe Mode with Networking](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md#safe-mode-with-networking) starts automatically after two interrupted sign-ins lasting under 20 seconds each. A clean logout or 20 seconds of continuous operation clears the count. A failure before sign-in does not count.
+
+1. Keep networking and try GPU acceleration first. Request fixed refresh, preferring 60 Hz at the current resolution when available. Skip login apps, extensions and automatic window and draft reopening.
+2. If that fails, try software rendering.
+3. If needed, request Pixman for the outer window server as well.
+
+This gives me a simpler desktop for inspecting the problem. **Safe Mode preserves preferences and the installed build.** Reaching it does not identify a bad setting or prove an older configuration was restored. An optional sign-in shortcut selects Safe Mode manually. Choose **Nautica OS Native** to return.
+
+### Recovery Desk
+
+When the installed session cannot help, the separate [workstation startup menu 1.3](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/boot/startup/workstation.md) offers an independent LTS Recovery Desk and text console. The menu is an optional workstation build. Setup 1.3.0 ships without it.
+
+![Recovery Desk running in memory, with Terminal, Repair Arch, Files and Boot Log available over a lighthouse and harbor illustration](docs/tour/recovery.png)
+
+*The desk starts offline in RAM. Press 7 for a temporary Bash shell with tools such as `lsblk` and `findmnt`. Press A for the separate Repair Arch sign-in.*
+
+On a configured workstation, **Repair Arch** verifies the target and authenticates a local administrator before automatically mounting the matching Arch root read/write at `/mnt`. Changes there persist. Other partitions, including EFI, stay unmounted. Use `findmnt /mnt` to check the mount and `exit` to sync and return to the desk. The standalone preview has no installation binding.
+
+<details>
+<summary><strong>See the startup picker and hardware checks</strong></summary>
+
+![Nautica EFI picker paused on Recovery Desk with the ordinary Arch, hardware, text console and alternate Arch options visible](docs/tour/startup.png)
+
+*When the waves appear, an arrow pauses and moves the selection. Space pauses in place. The normal countdown starts Arch after two seconds, with a short extra wait for a late USB keyboard.*
+
+![Nautica Startup diagnostics passing a 32 MiB memory spot check and a recovery file checksum check](docs/tour/hardware.png)
+
+*Delete opens Hardware tools from the picker. This virtual machine passed a small memory sample and the recovery image’s file checks. These checks cover only the tested memory and files.*
+
+The [startup rehearsal](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/boot/startup/README.md) uses a disposable virtual disk. Keep a working login and independent recovery media. The workstation menu preserves the previous startup choices.
+
+</details>
 
 <a name="app-directory"></a>
 
 ## Apps
 
-**[Open the Apps catalog](Apps/)** for a quick tour and links to every project. The [built-in apps](Apps/README.md#built-in-apps) include Player, Finder and Calculator.
+The [26 standalone apps](Apps/) are a selection. Many more tools live in [Native](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md), including Activity Monitor for finding a busy process, Nautica Care for checking recent faults, System Report for hardware details, Storage for finding large folders and Voice Recorder for capturing a quick note. The [module map](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Modules.md) follows those features into the source.
 
-[Files and utilities](#files-and-utilities) · [Internet and communication](#internet-and-communication) · [Development and system tools](#development-and-system-tools) · [Games and experiments](#games-and-experiments)
-
-![Plist Explorer with an expanded dictionary of sample Finder settings and a Favorites array](docs/showcase/plist-explorer.png)
-
-*Plist Explorer keeps keys, types and values side by side. Expand an array to inspect its children.*
+[Files and utilities](#files-and-utilities) · [Internet and communication](#internet-and-communication) · [Development and system tools](#development-and-system-tools) · [Games and experiments](#games-and-experiments) · [System stacks](#system-stacks) · [Build notes](BUILDING.md)
 
 ### Files and utilities
 
-| App | What you can do |
+![Plist Explorer with sample Finder settings expanded to show item types and a Favorites array](docs/showcase/plist-explorer.png)
+
+*When a setting looks right but behaves strangely, I check its type. Here Favorites is an array, and its children are strings. [Build Plist Explorer](#build-plist-explorer)*
+
+| App | Why I use it |
 | --- | --- |
-| [Plist Explorer](desktop-apps/PlistExplorer/) | Edit typed values and convert between XML and binary property lists. |
-| [Roller](desktop-apps/Roller/) | Test an archive and extract selected entries into a new folder. |
-| [Pacific Installer](desktop-apps/Installer/) | Inspect Debian, RPM or Arch packages before making a Pacific package. |
-| [Archive](utilities/Archive/) | Browse and unpack archives with the standalone Swift utility. |
-| [Legacy App Removal](utilities/Review/) | Review package use and preview a removal plan. |
-| [Passwords and Keys Swift](utilities/Passwords/) | Inspect keyring labels and manage entries created by this app. |
-| [Shoal](shoal/) | Open a terminal and work with a Fish shell. |
+| [Plist Explorer](desktop-apps/PlistExplorer/) | Keep types intact while editing nested values or moving between XML and binary plists. |
+| [Roller](desktop-apps/Roller/) | Test a ZIP and pull out one missing file without unpacking the whole project. |
+| [Pacific Installer](desktop-apps/Installer/) | Check the launcher, contents and dependencies of a Debian, RPM or Arch package before repackaging it. |
+| [Archive](utilities/Archive/) | Browse and unpack a bundle in a small, separate Swift window. |
+| [Legacy App Removal](utilities/Review/) | Compare an old package with running programs and dependencies before considering removal. |
+| [Passwords and Keys Swift](utilities/Passwords/) | Check keyring labels and manage entries the utility created. |
+| [Shoal](shoal/) | Keep a Fish shell available in its own window alongside the built-in Terminal. |
+
+<details>
+<summary><strong>Inspect a ZIP and a package before extracting anything</strong></summary>
+
+![Roller listing five entries inside a Field Notes archive with selection controls](docs/showcase/roller.png)
+
+*In Roller I can choose just `Tide table.csv` and click Extract Selected.*
+
+![Pacific Installer showing a sample Debian package, its launcher and two files](docs/showcase/installer.png)
+
+*Pacific Installer lists what a conversion would carry over. A successful conversion still needs a launch test.*
+
+</details>
 
 ### Internet and communication
 
-| App | What you can do |
+| App | Why I use it |
 | --- | --- |
-| [Pacific Browser](browser/) | Browse with the Swift desktop browser and Chromium engine. |
-| [Tern](Tern/) | Browse with Chromium or open a simplified reading view. |
-| [Tern WebKit](Tern-WebKit/) | Browse JavaScript sites, switch to Reader, search bookmarks and history, or request iPhone Safari by site. |
-| [ChatGPT Swift](chatgpt-swift/) | Open ChatGPT in a dedicated WebKit window. |
-| [Claude Swift](utilities/Claude/) | Use Claude in a separate PacificWeb window. |
+| [Pacific Browser](browser/) | Keep Chromium browsing, bookmarks and the reading list in the Swift desktop interface. |
+| [Tern](Tern/) | Read text and follow links in Reader when full Chromium isolation is unavailable. |
+| [Tern WebKit](Tern-WebKit/) | Try another engine for JavaScript sites and choose a mobile Safari identity per site. |
+| [ChatGPT Swift](chatgpt-swift/) | Keep a ChatGPT session in a dedicated WebKit window beside the document. |
+| [Claude Swift](utilities/Claude/) | Keep Claude in a separate PacificWeb window while comparing answers. |
 | [Citrix Desk](Citrix%20Desk/) | Find remote apps, start email setup or open an ICA file with Citrix Workspace. Swift, Rust and C++. |
-| [Mara](Mara/) | Review local health reports and configure optional notifications. |
+| [Mara](Mara/) | Review local reports about changes, service problems and crashes before enabling notifications. |
+
+<details>
+<summary><strong>Read a sample system report in Mara</strong></summary>
+
+![Mara showing a simulated Chromium crash report and a change in login apps](docs/tour/mara.png)
+
+*The sample report puts a browser crash and a changed login item in separate sections. I can investigate each observation without assuming one caused the other.*
+
+</details>
 
 ### Development and system tools
 
-| App | What you can do |
+| App | Why I use it |
 | --- | --- |
-| [GitHub Manager](github-manager/) | Review diffs, stage files and commit work. |
-| [Pacific Codex](Pacific%20Codex/) | Use a local Codex app server from a Swift window. |
-| [Nautica VM Manager](vm-manager/) | Inspect hardware and manage local virtual machines. |
-| [Package Monitor](package-monitor/) | Check signatures, CVEs and 32-bit components, follow dependencies and ask a local AI. |
-| [Adaptive Engine](adaptive/) | Inspect how the desktop responds to resource pressure. |
-| [PacificBench](benchmark/) | Compare benchmark runs or measure sustained load. |
-| [Tidefetch](Tidefetch/) | Check the desktop, graphics hardware and system summary. |
-| [Open Native](Open%20Native/) | Open the installed Native desktop in a separate window. |
-| [Pacific Film](Pacific%20Film/) | Record a scripted tour on a private test desktop. |
+| [GitHub Manager](github-manager/) | Check a local diff, stage exactly the intended files and inspect history before pushing. |
+| [Pacific Codex](Pacific%20Codex/) | Keep a coding job open in its project folder while I review another change. |
+| [Nautica VM Manager](vm-manager/) | Check a guest’s memory, disks and networking before trying a boot experiment. |
+| [Package Monitor](package-monitor/) | Follow a dependency back to the app that needs it, check signatures and advisories, and review 32-bit support. |
+| [Adaptive Engine](adaptive/) | Inspect how resource pressure changes desktop behavior on this machine. |
+| [PacificBench](benchmark/) | Compare individual workloads with sustained load and check the computed answers. |
+| [Tidefetch](Tidefetch/) | Get an OS and graphics summary for troubleshooting. Review the account and host fields before sharing. |
+| [Open Native](Open%20Native/) | Try an installed Native session in a window while keeping the current desktop open. |
+| [Pacific Film](Pacific%20Film/) | Record a repeatable walkthrough on a private test desktop without exposing personal files. |
+
+<details>
+<summary><strong>Trace a dependency and check a virtual machine before startup</strong></summary>
+
+![Package Monitor explaining why an SVG renderer appears as a new dependency in a sample upgrade](package-monitor/Images/overview.png)
+
+*The sample upgrade adds resvg. Requested by points to fcft, the package that needs it. The local advisor can explain an entry while I review the plan.*
+
+![Nautica VM Manager showing a powered-off Nautica OS guest, virtual hardware and offline networking](vm-manager/Images/Overview.png)
+
+*The guest is off. This is when I check its virtual hardware and decide whether it needs network access.*
+
+</details>
 
 ### Games and experiments
 
-<p align="center">
-  <a href="Letterpress%20Lane/"><img src="Letterpress%20Lane/Letterpress%20Lane.app/Contents/Resources/Rowan.png" width="96" alt="Rowan, the white and teal android with a yellow antenna"></a>
-</p>
-
-[![Letterpress Lane with Rowan the android and RAT down from the first R in RIVER, with a four-point preview and the Play word button](docs/showcase/letterpress-lane.png)](Letterpress%20Lane/)
-
-*On your first turn, click below the first R in RIVER. Press Space to point down, type AT and press Return to play RAT for four points.*
-
-| App | What you can do |
+| App | Why I use it |
 | --- | --- |
-| [Letterpress Lane](Letterpress%20Lane/) | Build words across a board against six levels of computer play. |
-| [Pawprint](Pawprint/) | Place one cat in each row, column and color region. |
-| [Tidepool](tidepool/) | Try physics experiments in a 3D scene. |
+| [Letterpress Lane](Letterpress%20Lane/) | Play a word game offline and choose from six levels of computer play. |
+| [Pawprint](Pawprint/) | Solve a daily logic puzzle using row, column, color and diagonal clues. |
+| [Tidepool](tidepool/) | Compare a predicted trajectory with a physics simulation, then try wind, orbit or thrust. |
+
+## Play Letterpress Lane
+
+[Open the bundled game](#try-nautica) and challenge Rowan, the android. The dictionary is included. [Controls and rules](Letterpress%20Lane/README.md#controls-and-rules)
+
+[![Letterpress Lane showing RAT below the first R in RIVER and a four-point preview](docs/showcase/letterpress-lane.png)](Letterpress%20Lane/)
+
+*Click below the first R in RIVER. Press Space to point down, type AT and press Return to play RAT for four points.*
+
+<details>
+<summary><strong>Find two cats or design a 12 m launch</strong></summary>
+
+![Pawprint's first board with two cats in separate colored regions, two paw prints lit and four cats still to find](Pawprint/Previews/dark.png)
+
+*In Pawprint, rule out every square that touches a cat, including diagonals. Each row, column and region gets one cat.*
+
+![Tidepool at sunset showing a dotted path from the ramp to a target across the water, with a 12 m range and 3 m peak](docs/tour/tidepool.png)
+
+*Type `land 12 m away at sunset` in Tidepool. The design reaches a predicted peak of 3 m. Launch to compare the model with the impact point.*
+
+</details>
 
 ## System stacks
+
+I chose a shared Swift renderer so the built-in apps can use the same menus, type and window controls. The tradeoff is that a slow frame or crash can affect several tools. A [patched labwc compositor](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/native/windowserver) places separate Linux app windows among them. [Why I built the window manager](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4#why-build-another-window-manager)
 
 The [Native desktop](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4#system-stacks) runs on Arch Linux. Its Swift controls use host services and drivers. Some features need optional packages.
 
@@ -117,7 +459,11 @@ For [Roller and Pacific Installer](desktop-apps/), add libarchive and run the bu
 
 ## Verification
 
+The tour uses private desktop sessions with sample documents, test providers and simulated network activity. The recovery screens come from virtual machines. See [image credits and sources](NOTICES.md#desktop-tour).
+
 Run `python3 -IB tests/collection.py` to check the source layout, app metadata and local links. Run `bash tests/offline.sh` for the document helpers, sample packages, game rules, system summary, control tests and WebKit bridge checksums. These checks use local tools and temporary files. They don't change the installed apps.
+
+[Back to the tour](#try-nautica) · [App directory](#apps) · [Credits](NOTICES.md)
 
 ## Related projects
 

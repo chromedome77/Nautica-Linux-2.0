@@ -10,3 +10,11 @@ Nautica OS apps by User 0101 with Codex and Claude. The individual app credits, 
 - Web clients require separately supplied WebKitGTK or Chromium Embedded Framework libraries. Citrix Desk requires the vendor's client. Pacific Codex requires a separate Codex installation. No accounts or vendor runtimes are included.
 
 Original project version numbers describe the source snapshots. The collection adapts build paths for a shared checkout, includes the Pacific Film recorder as source, uses a CSS background in its player and points Open Native at the installed session launcher. The standalone utilities use the separate WebKit project for ChatGPT Swift.
+
+## Desktop tour
+
+The tour uses the [Native branch’s artwork and sample files](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/docs/showcase), including the Nautica banner, the fictional coastal survey and the Calculator, Pictures, Player, Bluetooth and profile demonstrations. The remaining captures show running software with sample data. Some examples use the companion Pacific desktop and standalone Swift tools. Options and window decorations vary by build.
+
+The Earth photograph in Preview is NASA image ISS064-E-29444, supplied with the COSMIC backgrounds. The Pictures view includes NASA and ESA imagery. The [Native artwork credits](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/artwork/README.md) cover the icon sets. Application artwork and dependencies retain their individual credits above.
+
+The network views use the Native test services and [simulated connections](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/tests/network_samples.py). The [Pacific Codex test server](Pacific%20Codex/Tests/fake-codex.py) and [Mara sample report](Mara/Tests/preview.py) supply fictional data. The startup screens show the [workstation rehearsal](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/boot/startup/workstation.md) in a virtual machine. No installation media or account data is included.
