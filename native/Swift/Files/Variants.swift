@@ -375,12 +375,18 @@ func otherWritable(_ place:String)->Bool {
     guard otherShown,otherMode=="write",place != OtherPlace.name,let list=lists[place] else {return false}
     return list.problem.isEmpty
 }
+/// A drop can target a displayed folder before its contents have ever been requested.
+func canCopyIntoAccount(_ place:String)->Bool {
+    guard otherShown,otherMode=="write",OtherPlace.has(place),OtherPlace.accountPath(OtherPlace.inner(place)) else {return false}
+    if lists[place] != nil {return otherWritable(place)}
+    return lists[NativeVolume.parent(place)]?.items.contains{$0.directory && $0.name==NativeVolume.name(place)}==true
+}
 /// Whether these files can go into this folder, on either side.
 func receives(_ place:String,_ paths:[String])->Bool {
     if paths.isEmpty {return false}
     if paths.contains(where:OtherPlace.has) && !paths.allSatisfy(OtherPlace.has) {return false}
     if OtherPlace.has(place) {
-        return otherWritable(place) &&
+        return canCopyIntoAccount(place) &&
             !paths.contains{place==$0 || place.hasPrefix($0+"/")}
     }
     return writableFolder(place)
@@ -453,7 +459,6 @@ func otherMenu(_ key:String,_ place:String)->[MenuItem] {
     if one {rows += [.divider,MenuItem("Get Info","⌘I"){inspect(key)}]}
     if one && canPreview(key) {rows.append(MenuItem("Quick Look","⌘Y"){quickLook(key)})}
     rows += [.divider,MenuItem("Copy","⌘C",enabled:!paths.isEmpty){copyFiles(paths)}]
-    for place in ["Desktop","Documents","Downloads"] {rows.append(MenuItem("Copy to Native "+place,enabled:!paths.isEmpty){carry(paths,to:place)})}
     if one && canRenameAccount(key) {rows.append(MenuItem("Rename","F2"){beginRename(key)})}
     return rows+mailItems(otherPaths(keys))+[.divider,MenuItem(one ? "Copy Name":"Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]
 }

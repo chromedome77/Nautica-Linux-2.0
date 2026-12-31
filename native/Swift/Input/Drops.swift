@@ -56,6 +56,9 @@ func windowDrop(_ id:String,_ drag:FileDrag)->DropArea? {
 func dockDrop(_ drag:FileDrag)->DropArea? {
     guard !drag.fixed,let (box,id)=dockItems.last(where:{$0.0.has(pointerX,pointerY)}) else {return nil}
     let take:()->Void
+    if id=="files",drag.visitor?.offersFile==true {
+        return DropArea(box:box,folder:"",radius:9,window:"dock",tab:nil,app:id)
+    }
     if let v=drag.visitor,id != "preview" {return visitorDrag(v,id).flatMap(dockDrop)}
     switch id {
     case "player" where drag.paths.count==1 && playerAccepts(drag.paths[0]):take={playInPlayer(drag.paths[0])}

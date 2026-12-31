@@ -75,6 +75,16 @@ final class FinderSheet {
         activeFileSheet?.load()
         if name != nil {activeFileSheet?.field="name"}
     }
+    static func chooseFolder(title:String,shared:Bool,done:@escaping (String)->String?) {
+        let locations=["Pacific"]+(shared && otherShown && otherMode=="write" ? [OtherPlace.name]:[])
+        let start=isFinder(page) && writableFolder(folder) && !NativeVolume.inOpt(folder) ? folder:"Desktop"
+        let config=Settings(title:title,mode:.folder,multiple:false,button:"Copy Here",location:start,name:"",
+                            locations:locations,recent:false,favorites:favorites.items,formats:[],format:0,choices:[],dark:dark,accent:"")
+        hits.removeAll(keepingCapacity:true)
+        activeFileSheet=FinderSheet(config,done:{path,_ in done(path)})
+        activeFileSheet?.load()
+        outsideLeft();_=sendSetting("front","native;")
+    }
     private func send(_ answer:Answer) {
         guard !waiting,let data=try? JSONEncoder().encode(answer) else {return}
         waiting=true;command(String(decoding:data,as:UTF8.self));dirty()
@@ -96,6 +106,9 @@ final class FinderSheet {
             showOther(path)
         } else if path=="Pacific" {
             model.show(NativeVolume.roots.filter{$0 != "Trash"}.map{FilePanel.Item($0,folder:true)},destination:false)
+        } else if model.mode == .folder {
+            let rows=volume.list(path).filter{$0.directory && !$0.link}.map{FilePanel.Item(path+"/"+$0.name,folder:true)}
+            model.show(rows,destination:volume.isFolder(path))
         } else if path=="Recents" {
             model.show(recentKeys.filter{$0.hasPrefix("local:") && accepts($0)}.prefix(500).map{
                 FilePanel.Item(String($0.dropFirst(6)),bytes:itemInfo[$0]?.bytes ?? 0)
@@ -120,8 +133,9 @@ final class FinderSheet {
         }
         guard model.location==path else {return}
         let rows=others(otherItems(path))
-        model.show(rows,destination:model.mode == .save && otherWritable(path))
-        note=rows.isEmpty ? otherNote(path):""
+        if model.mode == .folder {model.show(rows.filter(\.folder),destination:otherWritable(path))}
+        else {model.show(rows,destination:model.mode == .save && otherWritable(path))}
+        note=rows.isEmpty && (!pickingFolder || !otherWritable(path)) ? otherNote(path):""
         dirty()
     }
     private func visit(_ path:String) {model.visit(path);load()}
@@ -257,7 +271,9 @@ final class FinderSheet {
             return true
         }
         switch type {
-        case 1:pointerX=Int(a);pointerY=Int(b)
+        case 1:
+            pointerX=Int(a);pointerY=Int(b)
+            if !panelProcess {_=visitMotion()}
         case 2:
             pointerX=Int(a);pointerY=Int(b)
             if let i=hitIndex() {let run=hits[i].action;hits.removeAll(keepingCapacity:true);run()}
@@ -287,6 +303,14 @@ final class FinderSheet {
         if text.value.isEmpty && id=="search" {gpu.text("Search",r.x+left,r.cy,13,muted)}
         drawEntry(text,r.child(left-3,2,r.w-left-4,r.h-4),13,active:active)
     }
+    private var pickingFolder:Bool {!panelProcess && model.mode == .folder}
+    private func placeName(_ path:String)->String {
+        if pickingFolder {
+            if path=="Pacific" {return "Nautica OS"}
+            if path==OtherPlace.name {return "Home"}
+        }
+        return NativeVolume.name(path)
+    }
     private func sidebar(_ b:Box) {
         gpu.paint(b,colors.f_side)
         var y=b.y+3-sideOffset
@@ -300,7 +324,7 @@ final class FinderSheet {
                     button(row){self.visit(path)}
                     let icon=header=="Favorites" ? favoriteIcon(path):path.hasPrefix("External/") ? "disk":"computer"
                     symbol(icon,row.x+16,row.cy,17,tint)
-                    gpu.text(gpu.fitted(NativeVolume.name(path),row.w-36,13),row.x+32,row.cy,13,colors.f_ink.rgb)
+                    gpu.text(gpu.fitted(placeName(path),row.w-36,13),row.x+32,row.cy,13,colors.f_ink.rgb)
                     y+=28
                 }
                 y+=5
@@ -329,7 +353,8 @@ final class FinderSheet {
             if selected || item.folder {symbol(selected ? "check":"forward",r.right-16,r.cy,14,selected ? 0xffffff:muted)}
         }
         if model.visible.isEmpty {
-            gpu.text(waiting ? "Loading…":model.query.isEmpty ? "No items":"No matches",b.cx,b.cy,13,muted,center:true)
+            let empty=pickingFolder ? "No subfolders":"No items"
+            gpu.text(waiting ? "Loading…":model.query.isEmpty ? empty:"No matches",b.cx,b.cy,13,muted,center:true)
         }
         if model.visible.count>lines {
             let h=max(20,b.h*lines/model.visible.count),y=(b.h-h)*offset/(model.visible.count-lines)
@@ -358,8 +383,9 @@ final class FinderSheet {
             if enabled && button(r,{i==2 ? self.up():self.step(i==0 ? -1:1)}) {gpu.rect(r,hover,5)}
             symbol(s,r.cx,r.cy,16,enabled ? ink:blend(muted,panel,0.55))
         }
-        let path=model.location.split(separator:"/").map(String.init)
-        let heading=path.count>1 ? path.suffix(2).joined(separator:"  ›  "):model.location
+        var path=model.location.split(separator:"/").map(String.init)
+        if pickingFolder,!path.isEmpty {path[0]=placeName(path[0])}
+        let heading=path.count>1 ? path.suffix(2).joined(separator:"  ›  "):path.first ?? model.location
         gpu.text(gpu.fittedEnd(heading,layout.search.x-list.x-110,14),list.x+102,b.y+61,14,ink,true)
         entry(layout.search,"search",search)
         if model.mode == .save {
@@ -373,7 +399,11 @@ final class FinderSheet {
         control(layout.cancel,"Cancel"){self.cancel()}
         control(layout.accept,label,fill:colors.accent("blue"),enabled:!waiting && confirm.isEmpty && model.action != nil){self.accept()}
         let r=layout.formats
-        popupControl(r,formats.isEmpty ? (model.mode == .folder ? "Folders":"All Files"):formats[format],-1,format,formats.count>1)
+        if pickingFolder {
+            let target=model.selection.first?.path ?? model.location
+            let label=model.action==nil ? "Choose a folder":"Copy to “"+placeName(target)+"”"
+            gpu.text(gpu.fittedMiddle(label,layout.cancel.x-r.x-16,13),r.x,r.cy,13,muted)
+        } else {popupControl(r,formats.isEmpty ? (model.mode == .folder ? "Folders":"All Files"):formats[format],-1,format,formats.count>1)}
         let choiceBox=r.offset(0,-35).child(0,0,b.w-108,26)
         if !choices.isEmpty {
             let current=choices[option]

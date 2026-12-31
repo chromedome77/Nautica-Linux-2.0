@@ -1717,6 +1717,21 @@ do {
     let fox=Arrival("over 3\ntext/html\nimage/png\ntext/uri-list")!,chrome=Arrival("drop 4\napplication/octet-stream;name=\"red.PNG\"\ntext/plain;charset=utf-8")!
     precondition(fox.number==3 && !fox.dropped && fox.picture && fox.addresses && !fox.text && chrome.dropped && chrome.picture && chrome.text)
     let paper=Arrival("over 5\napplication/octet-stream;name=a.pdf")!;precondition(paper.file && !paper.picture)
+    let saved=[OtherPlace.path("Downloads/Field notes.pdf")]
+    for extra in ["application/x-moz-file","application/vnd.portal.filetransfer"] {
+        let hover=Arrival("over 7\ntext/uri-list\n"+extra)!,drop=Arrival("drop 7\ntext/uri-list\n"+extra)!
+        precondition(hover.offersFile && hover.fileDrop(resolved:saved,name:"",data:nil)==nil)
+        precondition(drop.fileDrop(resolved:saved,name:"",data:nil) == .copy(saved))
+        for bad in ["file:///tmp/a","Desktop/../a","Trash/a","/Desktop/a","Downloads/.hidden",saved[0]] {
+            precondition(drop.fileDrop(resolved:saved+[bad],name:"",data:nil)==nil)
+        }
+        precondition(drop.fileDrop(resolved:[],name:"",data:nil)==nil)
+    }
+    precondition(chrome.fileDrop(resolved:[],name:"../red.PNG",data:png) == .save(name:"red.PNG",bytes:png))
+    let image=Arrival("drop 8\nimage/png\ntext/uri-list")!
+    precondition(image.fileDrop(resolved:saved,name:"converted.png",data:png) == .copy(saved))
+    precondition(image.fileDrop(resolved:[],name:"converted.gif",data:png) == .save(name:"converted.png",bytes:png))
+    precondition(!Arrival("over 9\ntext/plain;charset=utf-8")!.offersFile)
     let name=Arrival.fileName
     precondition(name("\"red.png\"",png)=="red.png" && name("../../.bashrc",png)=="bashrc.png" && name("C:\\a\\b.jpeg",jpg)=="b.jpeg")
     precondition(name("photo.webp",png)=="photo.png" && name("cat.php",jpg)=="cat.php.jpg" && name("",png)=="Picture.png" && name("",[1,2]) == nil)
