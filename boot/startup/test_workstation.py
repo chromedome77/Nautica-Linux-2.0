@@ -33,7 +33,7 @@ def layout(root,parts):
         suffix="-lts" if name=="arch-lts.conf" else ""
         extra="nomodeset systemd.unit=multi-user.target " if name=="arch-safe.conf" else ""
         (conf/name).write_text(f"title {title}\nlinux /vmlinuz-linux{suffix}\ninitrd /initramfs-linux{suffix}.img\n"
-                              f"options root=UUID=EXAMPLE rw {extra}console=ttyS0,115200 quiet panic=1 -- stable\n")
+                              f"options root=UUID=EXAMPLE rw {extra}console=ttyS0,115200 loglevel=7 panic=1 -- stable\n")
     config=root/"loader/loader.conf"
     config.write_text("default arch.conf\ntimeout 8\n")
     # Simulate only the persistent EFI preferences. bootctl still parses the resulting menu.
@@ -79,7 +79,17 @@ def layout(root,parts):
     reject(lambda:apply("remove"))
     assert clash.read_text().endswith("# modified\n")
     clash.write_bytes(w.entries()[clash.name])
+    assert not list(target.glob("arch*.cfg"))
+    for bad in [b"options root=evil\n",b"unknown field\n",b"#"+b"x"*4096,b"#\x00"]:
+        safe.write_bytes(original+bad)
+        reject(lambda:apply("remove"))
+        assert tuple(state)==w.NEW and target.is_dir()
+    changed_options=original.replace(b"nomodeset",b"nomodeset loglevel=3")
+    safe.write_bytes(changed_options)
+    assert b"loglevel=3" in w.arch_configs(root)["arch-safe.conf.cfg"]
     apply("remove")
+    assert safe.read_bytes()==changed_options
+    safe.write_bytes(original)
     assert snapshot()==old and tuple(state)==initial
     for group in w.PREVIOUS:
         for rank,name in enumerate(group):
@@ -135,7 +145,8 @@ def rehearse(src,preview,out):
                 sp.run(["cpio","--quiet","--owner=0:0","-o","-H","newc"],input=b"sys\nvars\ninit\n",cwd=root,stdout=f,check=True)
         sp.run(["mcopy","-s","-i",fat,root/w.FOLDER,root/"loader",*root.glob("vmlinuz-*"),*root.glob("initramfs-*"),"::/"],check=True)
         disk.chmod(0o400)
-        (out/"SHA256SUMS").write_text(f"{w.digest(disk.read_bytes())}  {w.IMAGE}\n")
+        shutil.copyfile(Path(__file__).with_name("preview.py"),out/"preview.py")
+        (out/"SHA256SUMS").write_text("".join(f"{w.digest(p.read_bytes())}  {p.name}\n" for p in (disk,out/"preview.py")))
 
 if __name__=="__main__":
     assert os.geteuid()!=0

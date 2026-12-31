@@ -41,10 +41,14 @@ def command(runtime,disk,work,headless=False,video="VGA"):
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime",type=Path,default=RUNTIME)
+    parser.add_argument("--workstation",action="store_true",help="Enable the diskless Arch probes in a workstation rehearsal")
     args=parser.parse_args()
     folder=Path(__file__).resolve().parent
     disk=checked(folder)
     rt=args.runtime.resolve()
     with tempfile.TemporaryDirectory() as tmp:
         work=Path(tmp)
-        sys.exit(sp.call(command(rt,disk,work),cwd=work,env=dict(os.environ,QEMU_MODULE_DIR=str(rt/"modules"),GSETTINGS_SCHEMA_DIR=str(rt))))
+        cmd=command(rt,disk,work,video="VGA,vgamem_mb=8" if args.workstation else "VGA")
+        if args.workstation:
+            cmd+=["-smbios","type=1,product=Nautica Boot Test"]
+        sys.exit(sp.call(cmd,cwd=work,env=dict(os.environ,QEMU_MODULE_DIR=str(rt/"modules"),GSETTINGS_SCHEMA_DIR=str(rt))))

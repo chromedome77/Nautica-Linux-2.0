@@ -22,7 +22,7 @@ Enter opens Recovery Desk without a code. Recovery Desk provides the boot log, a
 
 ## Alongside Arch
 
-The [workstation menu](workstation.md) starts Arch after a two-second countdown. It allows up to three extra seconds for a late USB keyboard. The first arrow pauses and selects. Press Delete at the wave menu for Hardware tools. Early Space reaches the original systemd-boot menu. The standalone recovery disk starts diagnostics instead.
+The [workstation drive picker 1.4.2](workstation.md) starts Nautica OS on Arch after a two-second countdown. Choose Options for Safe Mode, Linux LTS and the recovery tools. It allows up to three extra seconds for a late USB keyboard. The first arrow pauses and selects. Press Delete at the drive picker for Hardware tools. Early Space reaches the original systemd-boot menu. The standalone recovery disk starts diagnostics instead.
 
 ## Limits and fallback
 
