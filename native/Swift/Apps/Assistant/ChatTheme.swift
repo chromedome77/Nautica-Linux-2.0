@@ -30,12 +30,14 @@ struct ChatTheme {
             tone=nil;mine=bubble;reply=blend(plain.pane.rgb,plain.text.rgb,0.045);code=dark ? 0xc0adff:0x6040a2
         }
     }
-    static var current:ChatTheme {ChatTheme(prefs["aiTheme"] ?? "Harbor",dark:dark)}
-    static var names:[String] {nativePrefs.book.fields["aiTheme"]?.names ?? []}
+    private static var field:PreferenceField? {nativePrefs.book.fields["aiTheme"]}
+    static var names:[String] {field?.names ?? []}
+    static var chosen:String {prefs["aiTheme"] ?? field.map{PreferenceField.text($0.value)} ?? ""}
+    static var current:ChatTheme {ChatTheme(chosen,dark:dark)}
 }
 
 let chatThemes:PrefRow={row in
-    let names=ChatTheme.names,chosen=prefs["aiTheme"] ?? "Harbor",w=(row.w-20)/max(1,names.count)
+    let names=ChatTheme.names,chosen=ChatTheme.chosen,w=(row.w-20)/max(1,names.count)
     for (i,name) in names.enumerated() {
         let cell=Box(row.x+10+w*i+3,row.y+4,w-6,row.h-8),on=name==chosen,theme=ChatTheme(name,dark:dark)
         let page=Palette(dark:dark,tone:theme.tone)

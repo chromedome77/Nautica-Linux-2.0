@@ -67,7 +67,7 @@ func dock() {
             let grip=place(u-divider/2,inset,divider,plate)
             button(grip){
                 let initial=dockSize,depth=edge.distance(pointerX,pointerY,in:full)
-                slide={_ in dockSize=max(32,min(96,initial+edge.distance(pointerX,pointerY,in:full)-depth))}
+                slide={_ in dockSize=max(dockSizes.lowerBound,min(dockSizes.upperBound,initial+edge.distance(pointerX,pointerY,in:full)-depth))}
             }
             gpu.rect(place(u,inset+8,1,max(1,plate-16)),dockInk,0,0.38)
             continue

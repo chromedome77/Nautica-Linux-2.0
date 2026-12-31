@@ -280,6 +280,12 @@ def command(identifier, program, runtime, home, shared=None, boxed=None, space=N
 
 
 class Controller:
+    # What every kind of broad access lets an app use, and all permissions with their values. Nautica AI and the
+    # administrator's dialog read them here.
+    reach={"closed":"your Downloads folder, the network and the graphics card","files":"your personal folders, the network and the graphics card",
+           "account":"your whole Linux account until logout","build":"your whole Linux account, until this app changes"}
+    choices={**access.VALUES,"access":("isolated",*reach),"all":("off",)}
+
     def __init__(self, other=None):
         self.home = Path.home()
         self.other = other      # the service for Hybrid's folders. It knows whether they are shared.
@@ -672,17 +678,15 @@ class Controller:
         """Broad access that Nautica AI proposed needs the administrator's dialog, with the password once per sign-in.
         It runs nothing as administrator: its answer is the approval. The stamp is compared again when it comes."""
         ticket,key,expected,mode=request.split("\t")
-        if not re.fullmatch("[0-9]{1,20}",ticket) or mode not in ("build",*access.BROAD) or key not in PROFILES and key not in self.shared:
+        if not re.fullmatch("[0-9]{1,20}",ticket) or mode not in self.reach or key not in PROFILES and key not in self.shared:
             raise PermissionError
         if self.approval:return "approval\t"+ticket+"\tbusy"
         shared=self.shared.get(key)
         if self.spec(key,shared)[1]!=expected:return "approval\t"+ticket+"\tchanged"
         if os.getenv("PACIFIC_TEST")=="1" or not app_management.ADMIN.is_file():return "approval\t"+ticket+"\tunavailable"
         name=printable((shared or PROFILES[key]).name,60)
-        reach={"closed":"your Downloads folder, the network and the graphics card","files":"your personal folders, the network and the graphics card",
-               "account":"your whole Linux account until logout","build":"your whole Linux account, until this app changes"}[mode]
         # The dialog shows the command, so its words say what is approved. true ignores them.
-        process=subprocess.Popen([str(app_management.ADMIN),"--why",f"Nautica AI asks: let {name} use {reach}.","/usr/bin/true",f"Approve {mode} access for {name}"],
+        process=subprocess.Popen([str(app_management.ADMIN),"--why",f"Nautica AI asks: let {name} use {self.reach[mode]}.","/usr/bin/true",f"Approve {mode} access for {name}"],
                                  stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         self.approval=process,ticket,"\t".join((key,expected,mode))
         return "approvalWaiting\t"+ticket

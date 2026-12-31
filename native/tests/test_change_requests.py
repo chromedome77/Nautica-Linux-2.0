@@ -1,7 +1,6 @@
 """What Nautica AI may ask for, and that asking never changes anything by itself."""
 import json
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -14,7 +13,6 @@ from host.ai import ai_studio, assistant_service as service, change_requests as 
 from host.ai.knowledge import Store
 from host.apps import app_permissions,app_service
 
-ROOT=Path(__file__).resolve().parents[1]
 
 
 def app(key,name,mode="isolated",*more):
@@ -23,6 +21,12 @@ def app(key,name,mode="isolated",*more):
 
 ROWS=["refresh",*app("blender","Blender","isolated","directGPU\tblender"),*app("shared-1","VLC media player","network","busyApp\tshared-1"),
       *app("shared-2","Steam","account"),"steam2\tGone\tmissing\tLinux\t0\t0\t\t"]
+class Apps:
+    """The real vocabulary of the app service, with sample apps."""
+    known=tuple(ROWS)
+    choices,reach=app_service.Controller.choices,app_service.Controller.reach
+SENT=[dict(id="dark",title="Dark appearance",now="1",values=["0","1"]),dict(id="dock_size",title="Dock size",now="52",low=32,high=96),
+      dict(id="accent",title="Accent color",now="teal",values=["teal","rust"])]
 NET='NAUTICA_REQUEST {"app":"Blender","permission":"network","value":"internet","duration":"once"}'
 
 
@@ -31,7 +35,7 @@ class Requests(unittest.TestCase):
         self.home=Path(self.enterContext(tempfile.TemporaryDirectory()))
 
     def ask(self,question,previous="",facts=True):
-        r=c.Requests(question,previous,ROWS,self.home,facts)
+        r=c.Requests(question,previous,Apps,self.home,facts,SENT)
         r.text=r.guide()
         return r
 
@@ -70,7 +74,7 @@ class Requests(unittest.TestCase):
         ask=self.ask("Allow Blender the network and turn on dark mode")
         for line in ('{"app":"Blender","permission":"network","value":"everything"}','{"app":"Blender","permission":"root","value":"on"}',
                      '{"app":"Steam","permission":"network","value":"internet"}','{"setting":"noSelfRepair","value":"1"}','{"setting":"dark","value":"2"}',
-                     '{"setting":"brightness","value":"5"}','{"page":"../x"}','{"command":"rm"}','{"app":["Blender"],"permission":"network","value":"internet"}',
+                     '{"setting":"dock_size","value":"5"}','{"setting":"brightness","value":"50"}','{"page":"../x"}','{"command":"rm"}','{"app":["Blender"],"permission":"network","value":"internet"}',
                      '{"app":"Blender","permission":"network","value":"internet","duration":"forever"}','{"app":"Blender","permission":"network","value":"internet","sudo":"1"}','oops',"["*5000):
             self.assertIsNone(ask.take("x\n"+c.MARK+" "+line)[1],line[:60])
         self.assertIsNone(ask.take(NET+"\n"+NET)[1])
@@ -88,26 +92,29 @@ class Requests(unittest.TestCase):
         def life(field,value):return ask.take(c.MARK+json.dumps(dict(app="Blender",permission=field,value=value,duration="once")).join((" ","")))[1]["life"]
         self.assertEqual([life(*p) for p in (("network","isolated"),("gpu","off"),("all","off"),("access","account"),("pages","on"),("gpu","on"))],["always"]*5+["once"])
 
-    def test_saved_values_and_catalogue(self):
+    def test_values_come_from_the_running_desktop(self):
+        """Whatever the desktop sends is on offer, also a color nobody wrote down here."""
         import plistlib
         folder=self.home/".local/share/pacific-native/Preferences"
         folder.mkdir(parents=True)
-        (folder/"org.pacific.appearance.plist").write_bytes(plistlib.dumps({"dark":True,"accent":"nonsense"}))
-        said=self.ask("Change the look").text
-        self.assertIn("dark: Dark appearance [0 off, 1 on] now 1",said)
-        self.assertRegex(said,r"(?m)^accent: .*slate\]$")
-        self.assertLess(len(said),9000)
+        (folder/"org.pacific.appearance.plist").write_bytes(plistlib.dumps({"widgetTheme":"Ink","systemFont":"nonsense"}))
+        ask=self.ask("Change the look")
+        for line in ("dark: Dark appearance [0 off, 1 on] now 1","accent: Accent color [teal, rust] now teal","dock_size: Dock size [32-96] now 52"):
+            self.assertIn(line,ask.text)
+        self.assertRegex(ask.text,r"(?m)^widgetTheme: .* now Ink$")
+        self.assertRegex(ask.text,r"(?m)^systemFont: .*\]$")
+        self.assertEqual(ask.take(c.MARK+' {"setting":"accent","value":"rust"}')[1]["value"],"rust")
+        self.assertIsNone(ask.take(c.MARK+' {"setting":"accent","value":"blue"}')[1])
+        self.assertLess(len(ask.text),9000)
 
-    def test_permissions_match_their_owner(self):
-        self.assertEqual({k:v for k,v in c.FIELDS.items() if k not in ("access","all")},app_permissions.VALUES)
-        self.assertEqual(set(c.BROAD),{*app_permissions.BROAD,"build"})      # app_service adds the exact build
+    def test_damaged_settings_are_refused(self):
+        for bad in ({},[1],[dict(id="x",title="X")],[SENT[0]|{"id":"a b"}],[SENT[0]|{"title":"a\nb"}],[SENT[1]|{"high":10**9}],[SENT[0]|{"values":["1"]*99}],[SENT[0]]*17):
+            with self.assertRaises(ValueError):c.live(bad)
 
-    def test_desktop_knows_the_same_settings(self):
-        swift=(ROOT/"Swift/Apps/Assistant/ChangeRequest.swift").read_text()
-        self.assertEqual(set(re.findall(r'(?m)^    "(\w+)":LiveSetting',swift)),set(c.LIVE))
-        for name,span in re.findall(r'"(\w+)":LiveSetting.*range:(\d+\.\.\.\d+)',swift):
-            low,high=map(int,span.split("..."))
-            self.assertEqual(c.LIVE[name][1],range(low,high+1))
+    def test_permissions_are_those_of_the_store(self):
+        self.assertEqual({k:Apps.choices[k] for k in app_permissions.VALUES},app_permissions.VALUES)
+        self.assertEqual(set(Apps.reach),{*app_permissions.BROAD,"build"})
+        self.assertIn("network: "+", ".join(app_permissions.VALUES["network"]),self.ask("Allow Blender online").text)
 
 
 class Chat(unittest.TestCase):
@@ -116,12 +123,11 @@ class Chat(unittest.TestCase):
         self.home=Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(Path,"home",return_value=self.home))
         self.store=Store(self.home)
-        class Apps:known=tuple(ROWS)
-        self.ctrl=service.Controller(self.store,ai_studio.Studio(self.store),apps=Apps())
+        self.ctrl=service.Controller(self.store,ai_studio.Studio(self.store),apps=Apps)
 
     def say(self,text,answer,**options):
         opts=dict(mode="quick",charts="off",ref="",report=False,research=False,investigate=False,private=False,vision=False)|options
-        packet=json.dumps(dict(model="codex",task="chat",text=text,id=1,session=5,facts=False,keep=False,options=opts))
+        packet=json.dumps(dict(model="codex",task="chat",text=text,id=1,session=5,facts=False,keep=False,options=opts,live=SENT))
         self.ctrl.last=-1
         with patch.object(service,"program",return_value="/usr/bin/codex"),patch.object(service,"reachable",return_value={"codex"}),patch.object(service,"ask_online",return_value=answer) as sent:
             return json.loads(self.ctrl.handle(packet,lambda:False)),sent.call_args.args[1]
@@ -131,6 +137,21 @@ class Chat(unittest.TestCase):
         self.assertEqual(reply["request"]["id"],"blender")
         self.assertIn("NAUTICA_REQUEST",system)
         self.assertNotIn(c.MARK,reply["text"]+str(self.ctrl.history))
+
+    def test_a_real_address_is_not_called_a_label(self):
+        """The model works with a placeholder and is told so. The person reads the real address."""
+        sent=[]
+        def answer(model,system,prompt,*rest):
+            sent.append((system,prompt))
+            return "Run nmap network-address-1"
+        opts=dict(mode="quick",charts="off",ref="",report=False,research=False,investigate=False,private=False,vision=False)
+        packet=json.dumps(dict(model="codex",task="chat",text="How do I scan 10.0.10.11?",id=1,session=5,facts=False,keep=False,options=opts))
+        with patch.object(service,"program",return_value="/usr/bin/codex"),patch.object(service,"reachable",return_value={"codex"}),patch.object(service,"ask_online",side_effect=answer):
+            reply=json.loads(self.ctrl.handle(packet,lambda:False))
+        system,prompt=sent[0]
+        self.assertNotIn("10.0.10.11",system+prompt)
+        self.assertIn("These names stand for real values: network-address-1.",system)
+        self.assertIn("nmap 10.0.10.11",reply["text"])
 
     def test_public_research_cannot_request(self):
         reply,system=self.say("Allow Blender online once","Fine. https://docs.kernel.org/\n",research=True)

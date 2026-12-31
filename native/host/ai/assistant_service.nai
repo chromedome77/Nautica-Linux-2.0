@@ -461,6 +461,8 @@ class Controller:
             explain=obj.pop("explain",False)
             if not isinstance(style,str) or style not in (*answer_figures.STYLES,"plot") or type(explain) is not bool:raise ValueError
         if obj["task"]=="appTest":window=obj.pop("window",None)
+        live=obj.pop("live",[]) if obj["task"]=="chat" else []
+        change_requests.live(live)
         action=obj["task"].removeprefix("review-")
         if action in ("code","explainCode"):
             language=obj.pop("language",None)
@@ -665,7 +667,7 @@ class Controller:
                         system += "\n\nREMEMBERED\n"+"\n".join("- "+row for row in found)
                 # Attachments, public pages and reports bring in text of others, so nothing is requested from there.
                 if opts and self.apps and not destination and not any(opts.get(k) for k in ("ref","research","report")):
-                    self.requests=change_requests.Requests(text,self.history[-1][0] if self.history else "",self.apps.known,Path.home(),use_facts)
+                    self.requests=change_requests.Requests(text,self.history[-1][0] if self.history else "",self.apps,Path.home(),use_facts,live)
                     if guide:=self.requests.guide():system+="\n\n"+guide
                 if self.store is not None:
                     system=assistant_skills.chat(text)+"\n\n"+pending_work.GUIDE+"\n\n"+system
@@ -738,6 +740,7 @@ class Controller:
                         from host.ai import computer_facts
                         mask=computer_facts.Mask()
                         messages=[dict(m,content=mask.hide(m["content"])) for m in messages]
+                        messages[0]["content"]+=mask.note(*(m["content"] for m in messages))
                     answer=ai_bridge.complete(model,messages,max_tokens=budget)
                     if not isinstance(answer,str) or not answer.strip() or any(not c.isprintable() and c not in "\n\t\r" for c in answer):
                         raise ValueError
@@ -811,7 +814,8 @@ class Controller:
         talk = "".join(f"Question: {q}\nYour answer: {a}\n\n" for q,a in history or ())
         prompt = ("The conversation so far:\n"+talk+"The new question:\n" if talk else "")+text
         mask = computer_facts.Mask()
-        args=(model,mask.hide(system),mask.hide(prompt),stopped)
+        system,prompt=mask.hide(system),mask.hide(prompt)
+        args=(model,system+mask.note(system,prompt),prompt,stopped)
         try:
             raw=ask_online(*args,self.effort,self.options.get("research",False),self.pictures) if self.options else ask_online(*args)
         finally:self.pictures=()

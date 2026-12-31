@@ -62,4 +62,5 @@ with NativeSandbox(Path(sys.argv[2]).resolve(),width=1120,height=800,dark=os.env
             shot(f"{i}-{name}")
     for f in (desk.home/".local/share/pacific-native").rglob("*"):
         if f.is_file() and f.stat().st_size<20000 and b"mpv" in f.read_bytes():print(f.name,f.read_bytes()[:300])
+    print(*[l for l in (desk.home/"asked.txt").read_text().splitlines() if l.startswith(("dark:","accent:","dock_size:","brightness:","stage:","network:","These names"))],sep="\n")
     print(desk.logs(12))

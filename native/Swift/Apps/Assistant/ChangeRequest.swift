@@ -22,7 +22,13 @@ struct ChangePlan {
     var undo:ChangeRequest?
 }
 
-/// A setting that lives outside PreferenceDefaults.plist. The keys are those of LIVE in change_requests.nai.
+/// A setting that lives outside PreferenceDefaults.plist. The question to Nautica AI carries them all, with what they are now.
+struct LiveValue:Encodable {let id,title,now:String;var values:[String]?,low,high:Int?}
+func liveValues()->[LiveValue] {
+    liveSettings.sorted{$0.key<$1.key}.map{key,s in
+        LiveValue(id:key,title:s.title,now:s.read(),values:s.range==nil ? s.names ?? ["0","1"]:nil,low:s.range?.lowerBound,high:s.range?.upperBound)
+    }
+}
 private struct LiveSetting {
     let title:String,read:()->String,write:(String)->Void
     var range:ClosedRange<Int>?=nil,names:[String]?=nil
@@ -31,9 +37,9 @@ private struct LiveSetting {
 }
 private let liveSettings:[String:LiveSetting]=[
     "dark":LiveSetting(title:"Dark appearance",read:{dark ? "1":"0"},write:{dark=$0=="1"}),
-    "accent":LiveSetting(title:"Accent color",read:{prefs["accent"] ?? "blue"},write:{prefs["accent"]=$0},names:accentNames),
-    "brightness":LiveSetting(title:"Display brightness",read:{String(max(15,min(100,number("brightness",100))))},write:{prefs["brightness"]=$0},range:15...100),
-    "dock_size":LiveSetting(title:"Dock size",read:{String(dockSize)},write:{dockSize=Int($0) ?? dockSize},range:32...96),
+    "accent":LiveSetting(title:"Accent color",read:{prefs["accent"].flatMap{accentNames.contains($0) ? $0:nil} ?? accentNames[0]},write:{prefs["accent"]=$0},names:accentNames),
+    "brightness":LiveSetting(title:"Display brightness",read:{String(min(brightnessRange.upperBound,max(brightnessRange.lowerBound,number("brightness",100))))},write:{prefs["brightness"]=$0},range:brightnessRange),
+    "dock_size":LiveSetting(title:"Dock size",read:{String(dockSize)},write:{dockSize=Int($0) ?? dockSize},range:dockSizes),
     "dock_hide":LiveSetting(title:"Hide the Dock automatically",read:{autoHide ? "1":"0"},write:{autoHide=$0=="1"}),
     "dock_magnify":LiveSetting(title:"Dock magnification",read:{magnify ? "1":"0"},write:{magnify=$0=="1"}),
     "stage":LiveSetting(title:"Stage Manager",read:{on("stage") ? "1":"0"},write:{if ($0=="1") != on("stage") {widgetAction(.stage)}}),

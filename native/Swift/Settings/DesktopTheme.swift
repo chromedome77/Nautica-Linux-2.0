@@ -76,7 +76,7 @@ struct DesktopTheme {
         }
         if parts.contains(.dock) {
             restoreDockDesign(values["dockDesign"])
-            if let n=size("dock_size",32...96) {dockSize=n}
+            if let n=size("dock_size",dockSizes) {dockSize=n}
             if let n=size("desktop_icon_size",32...128) {prefs["desktop_icon_size"]=String(n)}
             savedIcons=IconSelection.desktop(values)
             refreshIconStyle()

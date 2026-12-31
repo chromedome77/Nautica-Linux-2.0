@@ -160,4 +160,6 @@ Ask for a setting or an app permission in your own words. The answer ends in a c
 
 The model only proposes. [change_requests](host/ai/change_requests.nai) accepts one line per answer, checks it against the settings and permissions that exist, and requires that your own message asked for a change and named the app. Attachments, web research, reports and system facts can't start a request. [ChangeRequest.swift](Swift/Apps/Assistant/ChangeRequest.swift) writes the card in the desktop's words, and the owner of the setting or permission applies it and reads it back. An app that changed while the card was open keeps its earlier access.
 
+No list is written down twice. Permissions and their values come from the app service, settings from the catalogue, and what the desktop holds itself (accent, Dock, brightness) travels with the question, with its present value. Addresses and account names still leave the computer only as stand-ins. The model is told that they are real values, and the answer shows the real ones.
+
 Volume, Wi-Fi, Bluetooth, displays, accounts and the firewall open their Settings page instead. Test the cards with `python3 -IB tests/change_requests_window.py /path/to/Desktop /path/to/Native evidence '[["Turn on dark mode","dark"]]'`.

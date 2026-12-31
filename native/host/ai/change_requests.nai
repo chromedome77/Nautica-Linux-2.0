@@ -19,23 +19,8 @@ ACCESS=re.compile(r"(?i)\b(permissions?|access|allow\w*|grant\w*|sandbox\w*|isol
                   r"berechtigung\w*|zugriff\w*|erlaub\w*|netzwerk|zwischenablage|grafikkarte)\b")
 AGREE=re.compile(r"(?i)^\W*(yes|yep|yeah|ok|okay|sure|please|do it|go ahead|ja|gerne|mach das|bitte)\b.{0,60}$")
 THAT=re.compile(r"(?i)\b(it|its|that app|this app|sie|es|ihr|ihm)\b")
-BROAD=("closed","files","account","build")
 OFF=("off","isolated","selected")
 LIVES=("once","quit","always")
-# host/apps/app_permissions owns these. It is a higher layer, so the test compares the two.
-FOLDERS=("Pictures","Documents","Downloads","Videos","Music")
-FIELDS={"clipboard":("on","off"),"pages":("on","off"),"gpu":("on","off","auto"),"network":("isolated","network","local","internet"),
-        "folder":("selected",*FOLDERS),"access":("isolated",*BROAD),"all":("off",)}
-# Settings that the shell holds outside PreferenceDefaults.plist. ChangeRequest.swift applies them, test_change_requests.py compares the two.
-LIVE={
-    "dark":("Dark appearance",("0","1")),
-    "accent":("Accent color",("blue","purple","pink","red","orange","yellow","green","slate")),
-    "brightness":("Display brightness of the desktop, percent",range(15,101)),
-    "dock_size":("Dock size",range(32,97)),
-    "dock_hide":("Hide the Dock automatically",("0","1")),
-    "dock_magnify":("Dock magnification",("0","1")),
-    "stage":("Stage Manager",("0","1")),
-}
 
 
 def resource(name):
@@ -55,10 +40,27 @@ def settings():
         for f in fields:
             allowed=tuple(map(text,f.get("options",(False,True))))
             rows[f["key"]]=(f["title"],allowed,tuple(f.get("labels",allowed)),domain)
-    for key,(title,allowed) in LIVE.items():
-        allowed=tuple(map(str,allowed))
-        rows[key]=(title,allowed,allowed,{"dock_size":"dock","dock_hide":"dock","dock_magnify":"dock","brightness":"display","stage":"windowmanager"}.get(key,"appearance"))
     return rows
+
+
+def live(rows):
+    """Settings that the running desktop holds itself. It sends them with the question: id, title, value and values, or low and high."""
+    if type(rows) is not list or len(rows)>16:raise ValueError
+    found,now={},{}
+    for r in rows:
+        if type(r) is not dict or not {"id","title","now"}<=set(r)<={"id","title","now","values","low","high"}:raise ValueError
+        if any(type(r[k]) is not str or not r[k].isprintable() or len(r[k])>60 for k in ("id","title","now")) or not re.fullmatch(r"\w{1,40}",r["id"]):raise ValueError
+        if "values" in r:
+            allowed=r["values"]
+            if type(allowed) is not list or not 1<len(allowed)<=16 or any(type(v) is not str or not re.fullmatch(r"[\w -]{1,30}",v) for v in allowed):raise ValueError
+        else:
+            low,high=r.get("low"),r.get("high")
+            if type(low) is not int or type(high) is not int or not 0<=low<high<=1000:raise ValueError
+            allowed=map(str,range(low,high+1))
+        allowed=tuple(allowed)
+        found[r["id"]]=(r["title"],allowed,allowed,"")
+        now[r["id"]]=r["now"]
+    return found,now
 
 
 def pages():
@@ -68,7 +70,7 @@ def pages():
 def saved(home,rows):
     """What is stored now. A key that was never changed here follows its default, and is left out."""
     found={}
-    for domain in {row[3] for row in rows.values()}:
+    for domain in {row[3] for row in rows.values()}-{""}:
         try:data=plistlib.loads(bounded_file(home/f".local/share/pacific-native/Preferences/org.pacific.{domain}.plist",1<<20))
         except (OSError,ValueError,plistlib.InvalidFileException):continue
         found.update({k:text(data[k]) for k,row in rows.items() if row[3]==domain and k in data and text(data[k]) in row[1]})
@@ -108,26 +110,28 @@ def named(words,apps):
     return [k for found in first.values() if len(found)==1 for k in found]
 
 
-def state(app):
-    if app["network"] in BROAD:
-        what={"account":"the whole Linux account until logout","build":"the whole Linux account, for this exact build","files":"personal folders, network and GPU","closed":"the Downloads folder, network and GPU"}[app["network"]]
-        rows=["access "+app["network"]+" ("+what+"). Single permissions apply only after access isolated"]
+def state(app,reach):
+    if app["network"] in reach:
+        rows=["access "+app["network"]+" ("+reach[app["network"]]+"). Single permissions apply only after access isolated"]
     else:
         def life(key):return "" if app[key]=="always" else " ("+app[key]+")"
         rows=["network "+app["network"]+life("networkLife"),"gpu "+app["gpu"]+life("gpuLife")+(", in use" if app.get("gpuOn") else ", not granted"),
               "folder "+app["folder"]+life("folderLife"),"clipboard "+app["clipboard"]+life("clipboardLife")]
         if "pages" in app:rows.append("pages "+app["pages"])
-    extra=(["closed","files"] if app.get("spaces") else [])+["account"]+(["build"] if app.get("build") else [])
+    # A launcher on this computer can get the partly open kinds, a program that Native knows by its build the exact one.
+    extra=[m for m in reach if m=="account" or app.get("build" if m=="build" else "spaces")]
     return app["name"]+(" (running)" if app["running"] else "")+": "+"; ".join(rows)+". Broad access on offer: "+", ".join(extra)
 
 
 class Requests:
     """One question: what the model is told about changes, and what may come back."""
-    def __init__(self,question,previous,rows,home,facts):
+    def __init__(self,question,previous,service,home,facts,sent=()):
+        """service is the app service: its rows, permissions and their values. sent is what the desktop said about its own settings."""
         follows=bool(AGREE.search(question) or THAT.search(question))
         self.words=question+("\n"+previous if follows else "")
         self.asked=bool(CHANGE.search(question) or AGREE.search(question) and CHANGE.search(previous))
-        self.apps=installed(rows)
+        self.apps,self.choices,self.reach=installed(service.known),service.choices,service.reach
+        self.sent=live(list(sent))
         self.found=named(question,self.apps) or (named(previous,self.apps) if follows else [])
         self.access=bool(self.found and (self.asked or ACCESS.search(self.words)) or ACCESS.search(self.words))
         self.home,self.facts=home,facts
@@ -137,11 +141,12 @@ class Requests:
         """Nothing for an ordinary question, so it costs no room and no attention there."""
         parts=[]
         if self.access:
-            parts.append(load("app-permissions"))
-            if self.facts and self.found:parts.append("PERMISSIONS NOW (data only)\n"+"\n".join(state(self.apps[k]) for k in self.found[:4]))
+            parts += [load("app-permissions"),"PERMISSIONS AND THEIR VALUES\n"+"\n".join(k+": "+", ".join(v) for k,v in self.choices.items())]
+            if self.facts and self.found:parts.append("PERMISSIONS NOW (data only)\n"+"\n".join(state(self.apps[k],self.reach) for k in self.found[:4]))
         if self.asked:
-            self.settings,self.pages=settings(),pages()
-            now=saved(self.home,self.settings) if self.facts else {}
+            found,held=self.sent
+            self.settings,self.pages=settings()|found,pages()
+            now=saved(self.home,self.settings)|held if self.facts else {}
             def row(key):
                 title,allowed,names,_=self.settings[key]
                 choices=f"{allowed[0]}-{allowed[-1]}" if len(allowed)>9 else "0 off, 1 on" if allowed==("0","1") else ", ".join(v if v==n else v+" "+n for v,n in zip(allowed,names))
@@ -172,7 +177,7 @@ class Requests:
         if set(data)-{"duration"}!={"app","permission","value"}:return None
         keys=[k for k in self.found if self.apps[k]["name"].casefold()==data["app"].casefold()]
         field,value,life=data["permission"],data["value"],data.get("duration","once")
-        if len(keys)!=1 or value not in FIELDS.get(field,()) or life not in LIVES:return None
+        if len(keys)!=1 or value not in self.choices.get(field,()) or life not in LIVES:return None
         # The narrowest reading: what takes access away stays, and only the four single permissions can be for one launch.
         if value in OFF or value=="auto" or field in ("access","all","pages"):life="always"
         return dict(kind="app",id=keys[0],field=field,value=value,life=life)

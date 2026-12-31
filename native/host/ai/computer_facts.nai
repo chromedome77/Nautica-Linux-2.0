@@ -344,6 +344,13 @@ class Mask:
         value = re.sub(r"(?<![\w.:])(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F]{0,4}(?::[0-9a-fA-F]{0,4}){2,7})(?![\w:]|\.\d)", address, value)
         return self.words.sub(lambda m: self.lower[m[0].lower()], value)
 
+    def note(self, *sent):
+        """Without this the model tells the person that their real address is only a label: the answer gets the real values back."""
+        text = "\n".join(sent)
+        used = sorted(v for v in {*self.addresses.values(), *self.names.values()} if re.search(rf"(?<![\w-]){re.escape(v)}(?![\w-])", text))
+        return "" if not used else ("\n\nThese names stand for real values: "+", ".join(used)+". The person sees the real address or name in their place, in the question and in your answer. "
+            "Write each exactly as given, also inside commands, and treat it as the real value. Never call it a label, placeholder, alias or hidden, and never ask for the actual one.")
+
     def show(self, value):
         back = {v: k for d in (self.addresses, self.names) for k, v in d.items()}
         return re.sub("|".join(re.escape(v)+r"(?!\d)" for v in sorted(back, key=len, reverse=True)) or r"(?!)", lambda m: back[m[0]], value)

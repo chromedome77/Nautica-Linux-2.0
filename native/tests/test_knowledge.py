@@ -195,6 +195,9 @@ class Page(Case):
             self.assertIn(kept, hidden)
         self.assertEqual(mask.show(hidden), text)
         self.assertEqual(mask.show("Look at network-address-1."), "Look at 192.168.7.20.")
+        self.assertIn("network-address-1", mask.note(hidden))
+        self.assertNotIn("192.168.7.20", mask.note(hidden))
+        self.assertEqual(f.Mask().note("Nothing hidden here"), "")
 
 
 class Answers(Case):

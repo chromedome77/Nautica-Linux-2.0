@@ -52,7 +52,7 @@ private struct AIOptions:Encodable {
 private var makeReport=false,research=false,forceChart=false,partial=false
 var chatWorking:Bool {busy}
 func prepareChat(){if !busy {research=false;chatError="";stopBrowsing()}}
-private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?;var instruction,style,language:String?;var explain,whole:Bool?;var window:Int?}
+private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?;var instruction,style,language:String?;var explain,whole:Bool?;var window:Int?;var live:[LiveValue]?}
 private struct Response:Decodable {
     let id,rate:Int;let text,error,by:String
     let destination:ReportDestination?
@@ -104,6 +104,11 @@ private func send(_ input:String,task:String,testing:Int?=nil,instruction:String
     } else if isChat {
         let charts=forceChart ? "always":prefs["aiCharts"] ?? "auto"
         request.options=AIOptions(mode:prefs["aiMode"] ?? "auto",charts:charts,ref:approvedEvidence?.ref ?? "",report:makeReport,research:research,investigate:on("aiInvestigate"),local:on("aiPrivate"),vision:answererID=="codex" && (approvedEvidence?.images ?? 0)>0)
+    }
+    if task=="chat" {
+        request.live=liveValues()
+        // A very long message leaves no room in the packet. Changes are asked for in a few words.
+        if (try? JSONEncoder().encode(request)).map({$0.count>=4096}) ?? true {request.live=nil}
     }
     guard input.utf8.count+(instruction?.utf8.count ?? 0)<=3500,let data=try? JSONEncoder().encode(request),data.count<4096 else {
         return "Passage too long. Use a shorter selection (up to 3,500 UTF-8 bytes)."
