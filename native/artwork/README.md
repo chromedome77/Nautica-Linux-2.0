@@ -1,6 +1,6 @@
 # Pacific-Native icon sources
 
-This subset of the original SVG artwork by [vinceliuice](https://github.com/vinceliuice) ships with the source so an Arch Linux build can run without installing third-party icon themes. Files are named for the Pacific role. Symlinks have been resolved. `symbols/76` has the information and warning signs of WhiteSur for questions. The `-trash-full` files are the full Trash of the same sets. The build rasterizes the sources and tints monochrome masks white.
+This subset of the original SVG artwork by [vinceliuice](https://github.com/vinceliuice) ships with the source so an Arch Linux build can run without installing third-party icon themes. Files are named for the Pacific role. `tern.svg` is the unmodified WhiteSur `apps/scalable/safari.svg` compass. Symlinks have been resolved. `symbols/76` has the information and warning signs of WhiteSur for questions. The `-trash-full` files are the full Trash of the same sets. The build rasterizes the sources and tints monochrome masks white.
 
 * [WhiteSur](https://github.com/vinceliuice/WhiteSur-icon-theme), Arch package 2026.09.10-1, GPL-3.0-only. Includes the files without a set prefix.
 * [McMojave-circle](https://github.com/vinceliuice/McMojave-circle), Arch package 2025.08.07.r8.a9e4b9b5-1, GPLv3.

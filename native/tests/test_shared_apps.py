@@ -157,6 +157,23 @@ class Service(unittest.TestCase):
 
 @unittest.skipUnless(Path("/usr/share/icons/hicolor").is_dir(),"needs icons")
 class Icons(unittest.TestCase):
+    def test_tern_desktop_icon(self):
+        import hashlib
+        from host.media import app_icons
+        with tempfile.TemporaryDirectory() as tmp:
+            compass = Path(tmp)/"tern.png"
+            stock = b"stock letter"
+            with patch.object(app_icons,"COMPASS",compass), patch.object(app_icons,"TERN_TILE",hashlib.sha256(stock).hexdigest()):
+                for name in ("Tern","Tern WebKit"):
+                    path = Path(tmp)/(name+".app")/"Contents/Resources/AppIcon.png"
+                    self.assertEqual(app_icons.desktop_icon(path,stock),stock)
+                    compass.write_bytes(b"compass")
+                    self.assertEqual(app_icons.desktop_icon(path,stock),b"compass")
+                    self.assertEqual(app_icons.desktop_icon(path,b"custom"),b"custom")
+                    self.assertEqual(app_icons.desktop_icon(path.with_name("Other.png"),stock),stock)
+                    self.assertEqual(app_icons.desktop_icon(Path(tmp)/"Other.app/Contents/Resources/AppIcon.png",stock),stock)
+                    compass.unlink()
+
     def test_an_app_shows_its_own_artwork(self):
         """Not that of the account's icon theme, which may draw every app as the same plain sign."""
         import gi

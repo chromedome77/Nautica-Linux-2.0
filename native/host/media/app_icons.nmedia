@@ -1,6 +1,23 @@
 """Resolve installed artwork for both application listings and running windows."""
 from pathlib import Path
+import hashlib
 import subprocess
+
+# Both Tern editions ship the same letter tile. Keep custom artwork, including
+# replacements at the original path, and leave the trusted app bundle intact.
+TERN_ICONS = {(name,"Contents","Resources","AppIcon.png") for name in ("Tern.app","Tern WebKit.app")}
+TERN_TILE = "0a888db23030eed58ee7460858224b1652e99c74f22cab4b46b8528d48ef8dc4"
+COMPASS = Path(__file__).resolve().parents[2]/"icons/tern.png"
+
+
+def desktop_icon(path, data):
+    if path.parts[-4:] in TERN_ICONS and hashlib.sha256(data).hexdigest() == TERN_TILE:
+        try:
+            return COMPASS.read_bytes()
+        except OSError:
+            pass
+    return data
+
 
 # The launchers of the old desktop only name a white sign of its theme. These say the same in WhiteSur.
 SAME = {"wslg-"+a:b for a,b in {"terminal":"utilities-terminal","documents":"libreoffice-writer","sheets":"libreoffice-calc","music":"multimedia-audio-player",
@@ -45,7 +62,7 @@ def originals(Gtk, Gio, GLib):
                     from host.files import svg_guard
                     loader=GdkPixbuf.PixbufLoader.new_with_type("png")
                     loader.set_size(96,96)
-                    loader.write(svg_guard.icon(path))
+                    loader.write(desktop_icon(path, svg_guard.icon(path)))
                     loader.close()
                     picture=loader.get_pixbuf()
                     if not picture:continue

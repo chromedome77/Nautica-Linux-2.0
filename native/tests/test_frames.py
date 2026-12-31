@@ -144,7 +144,9 @@ class Frames(TestCase):
             self.assertEqual(values["window.label.text.justify"],"left")
             self.assertEqual(values["window.button.width"],"28")
             self.assertEqual(values["window.button.spacing"],"0")
-            self.assertEqual(int(values["border.width"])+int(values["window.button.height"]),31)
+            self.assertEqual(values["border.width"],"1")
+            self.assertEqual(int(values["window.titlebar.padding.width"])+1,6)
+            self.assertEqual(1+2*int(values["window.titlebar.padding.height"])+int(values["window.button.height"]),31)
             for i in range(3):
                 for state in ("idle","marked","restore"):
                     self.assertTrue((themes.parent/"icons"/f"{theme.name}-{i}-{state}.png").is_file())

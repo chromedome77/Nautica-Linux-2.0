@@ -26,7 +26,7 @@ for theme in TitleBarTheme.variants {
                 let name=theme.frame(dark:dark,contrast:contrast,controls:controls)
                 print(name,dark ? 1:0,frame.h,12,hit.w,hit.x,hit.y,m.fallback,m.text,m.tools,
                       contrast ? m.tools:m.fallback,contrast ? m.tools:m.fallback,
-                      DiminutiveTitleBar.rim,m.fill,m.symbol,controls == .color ? 1:0,contrast ? 1:0,Int((theme.controlScale*100).rounded()))
+                      m.fill,m.symbol,controls == .color ? 1:0,contrast ? 1:0,Int((theme.controlScale*100).rounded()))
             }
         }
     }

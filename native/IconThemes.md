@@ -18,6 +18,8 @@ Open **Icon Studio** from Applications, Spotlight or System Settings → Appeara
 
 **Letters** includes Dark Pastels, Light Pastels, Ink, Paper, Color and Graphite. Dark Pastels is the initial app set. Existing personal packs and individual pictures take precedence. Drag a PNG from Finder into the inspector for a single icon, then preview or apply the result. The desktop saves a normalized 192 × 192 image under a generated identifier. The original file can move or be deleted.
 
+Tern and Tern WebKit use the WhiteSur Safari compass on the desktop in place of the original T tile. A custom picture still takes priority. The browser’s own start page and web page icons stay separate.
+
 Apps without assigned artwork use the first letter of their process name, or the displayed name if the process is unknown. The same process keeps its color. When foreground and background are too close, the letter switches to black or white. Ink also adapts to the chosen custom Dock color.
 
 - **Finder** has a **Letter or Symbol** row. Choose a shortcut or click **Custom…** to type or paste one character. Preview it with the current shape and colors, then click **Apply**. Choosing a picture replaces the symbol.

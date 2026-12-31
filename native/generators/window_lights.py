@@ -85,7 +85,7 @@ def draw_light(cr, role, x=0, y=0, *, active=True, hover=False, pressed=False,
 
 
 def compact_light(cr, role, cx, cy, material, *, hover=False, active=True, restore=False, monochrome_hover=False):
-    _, fill, symbol, color, contrast, scale = material
+    fill, symbol, color, contrast, scale = material
     cr.save()
     cr.translate(cx,cy)
     cr.scale(scale/50,scale/50)
@@ -128,9 +128,10 @@ def export_theme(root, row):
     assert diameter == LIGHT and pitch >= diameter
     folder = root/name/"labwc"
     folder.mkdir(parents=True, exist_ok=True)
-    # Leave the full pitch clickable. The border contributes to the height above the content.
-    border = material[0] if material else 1
-    pad = 0 if material else (height - 1 - pitch)//2
+    # labwc paints the entire border in the stroke color. Native's inset is
+    # part of its own content layout. Keep the same bar height and button art.
+    border = 1
+    pad = top if material else (height - border - pitch)//2
     button_height = height - border - 2*pad
     (folder/"themerc").write_text(f"""border.width: {border}
 window.titlebar.padding.width: {inset-border}
@@ -164,7 +165,7 @@ window.inactive.shadow.color: #0000003c
                 image=cairo.ImageSurface(cairo.FORMAT_ARGB32,48,50)
                 cr=cairo.Context(image)
                 cr.scale(2,2)
-                compact_light(cr,role,12,12.5,material,hover=bool(material[3]) and mode!="idle",restore=mode=="restore")
+                compact_light(cr,role,12,12.5,material,hover=bool(material[2]) and mode!="idle",restore=mode=="restore")
                 image.write_to_png(str(icons/f"{name}-{i}-{mode}.png"))
     for part, role in (("close","close"), ("iconify","minimize"), ("max","zoom"), ("max_toggled","zoom")):
         for state in ("active","inactive"):

@@ -66,7 +66,7 @@ for finish in ("graphite","silver","midnight","pearl","weave","violet","copper")
     render(name,svg)
 
 # Finder wears its own face. The sets stay available in Icon Studio.
-for name,asset in (("finder","finder"),("hybrid-imagecapture","imagecapture"),("stickies","stickies"),("imagecapture","imagecapture"),("preview","preview"),("care","care"),("screenshot","screenshot"),("player","player"),("mpv","mpv"),("blender","blender"),("activity","utilities-system-monitor"),("steam","steam"),("citrix","citrix-workspace"),("browser","web-browser"),("windowsapp","windowsapp"),
+for name,asset in (("finder","finder"),("hybrid-imagecapture","imagecapture"),("stickies","stickies"),("imagecapture","imagecapture"),("preview","preview"),("care","care"),("screenshot","screenshot"),("player","player"),("mpv","mpv"),("blender","blender"),("activity","utilities-system-monitor"),("steam","steam"),("citrix","citrix-workspace"),("browser","web-browser"),("tern","tern"),("windowsapp","windowsapp"),
                    *((p.stem,p.stem) for p in sorted(THEME.glob("hybrid-*.svg")))):
     source=THEME/(asset+".svg")
     render(name,source)

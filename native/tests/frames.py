@@ -521,10 +521,13 @@ def run(stack, seat, scenario=None):
         ocean=switch("OceanAcrylicMonochromeDark")
         left,top,right,bottom=ocean.getbbox()
         x,y=(left+right)//2,(top+bottom)//2
-        for point in [(x,top+5*scale),(left+2*scale,y),(right-2*scale,y),(x,bottom-2*scale)]:
-            assert ocean.getpixel(point)==(29,59,96), (point,scale)
         outlined=switch("OceanAcrylicMonochromeDark #1D3B60 stroke #EE1177")
-        assert outlined.getpixel((left+2*scale,y))==(238,17,119)
+        assert outlined.getbbox()==ocean.getbbox()
+        for point in (lambda i:(left+i,y), lambda i:(right-1-i,y), lambda i:(x,bottom-1-i), lambda i:(x,top+i)):
+            for i in range(scale):
+                assert ocean.getpixel(point(i))==(29,59,96), (point(i),scale)
+                assert outlined.getpixel(point(i))==(238,17,119), (point(i),scale)
+            assert outlined.getpixel(point(scale))==ocean.getpixel(point(scale))!=(238,17,119)
         assert outlined.getpixel(((a+100)*scale,(b-10)*scale))==(29,59,96)
         switch("GrayAcrylicMonochromeDarkContrast")
         hand=desk if scale==1 else high
