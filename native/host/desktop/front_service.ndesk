@@ -225,10 +225,11 @@ class Controller:
         # Inter at 9pt maps to the compact kit's 12 logical pixels.
         after = re.sub(rb'(<font place="(?:In)?[Aa]ctiveWindow"><name>Inter</name><size>)\d+</size>',
                        lambda m: m[1]+(b"9" if compact else b"10")+b"</size>",after)
-        # A client in full screen drops its server frame. Ctrl-Super-F remains the way back.
+        # Full screen drops the server frame, and with it every visible way back, the Dock and the hot corners.
+        # So no button does that, in any style: only Ctrl-Super-F. Rules from before 187.1 are put right here.
         zoom = b'<mousebind button="Left" action="Click"><action name="ToggleMaximize"/></mousebind>'
         full = zoom.replace(b"ToggleMaximize",b"ToggleFullscreen")+zoom.replace(b'"Left"',b'"A-Left"')
-        after = after.replace(zoom,full) if compact else after.replace(full,zoom)
+        after = after.replace(full,zoom)
         # Scale in thousandths. Cap the 18.7/22.8 pt disks at 24 pt and Standard at 18 pt.
         limit = 1284 if b"Minimal" in name else 1053 if compact else 1500
         if count != 1 or timing != 1 or (scale and not 400 <= int(scale) <= limit):

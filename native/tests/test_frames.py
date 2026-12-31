@@ -63,7 +63,14 @@ class Frames(TestCase):
                     config=ET.parse(rc)
                     self.assertEqual(config.findtext("theme/cornerRadius"),"17")
                     self.assertEqual([n.text for n in config.findall("theme/font/size")],["9","9"])
-                    self.assertIsNotNone(config.find("mouse/context[@name='Maximize']/mousebind[@button='A-Left']"))
+                    # No button may take the frame away (2026-12-31, a covered desktop had no way back). Old rules are healed.
+                    green=lambda:[(m.get("button"),a.get("name")) for m in ET.parse(rc).findall("mouse/context[@name='Maximize']/mousebind") for a in m]
+                    self.assertEqual(green(),[("Left","ToggleMaximize")])
+                    old=b'<mousebind button="Left" action="Click"><action name="ToggleMaximize"/></mousebind>'
+                    was=rc.read_bytes(); self.assertIn(old,was)
+                    rc.write_bytes(was.replace(old,old.replace(b"ToggleMaximize",b"ToggleFullscreen")+old.replace(b'"Left"',b'"A-Left"')))
+                    send(b"frame PacificNativeGrayAcrylicMonochromeDark 460;")
+                    self.assertEqual(green(),[("Left","ToggleMaximize")])
                     override=rc.with_name("themerc-override")
                     for invalid in (b"#12345",b"#AB1234\n",b"red",b"../path"):
                         send(b"frame PacificNativeGrayAcrylicMonochromeDark "+invalid+b" 460;")

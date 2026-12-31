@@ -82,7 +82,7 @@ See [Title bar themes and the Dock](TitleBarThemes.md) and [Icon Studio](IconThe
 
 ## Window controls in other apps
 
-In a Pacific-Native login, apps that let the desktop draw the frame use Pacific’s title bar. The first control asks the app to close the window, so it can still offer to save. The second minimizes it. In Standard, the third zooms or restores. In compact themes it enters full screen. Alt-click for zoom or restore. Double-clicking the title also toggles zoom. Drag the title to move or tile the window and drag a border or corner to resize it.
+In a Pacific-Native login, apps that let the desktop draw the frame use Pacific’s title bar. The first control asks the app to close the window, so it can still offer to save. The second minimizes it. The third zooms or restores in every style, so the title bar, the border, the Dock and the hot corners always stay in reach. Only ⌃⌘F gives such a window the whole screen, and the same keys bring the frame back. Double-clicking the title also toggles zoom. Drag the title to move or tile the window and drag a border or corner to resize it.
 
 Run `/usr/lib/pacific-native/client_frames.py` once as the desktop user to give GTK 3 and GTK 4 apps with their own title bars the compact Graphite style. The controls share the desktop’s monochrome artwork. The app retains its menus, tabs and window actions. Reopen the app to load the change. Use `/usr/lib/pacific-native/client_frames.py --remove` to restore the previous style. Apps that draw a custom frame can ignore GTK styles.
 
