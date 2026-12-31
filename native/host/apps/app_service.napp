@@ -284,7 +284,7 @@ class Controller:
     # administrator's dialog read them here.
     reach={"closed":"your Downloads folder, the network and the graphics card","files":"your personal folders, the network and the graphics card",
            "account":"your whole Linux account until logout","build":"your whole Linux account, until this app changes"}
-    choices={**access.VALUES,"access":("isolated",*reach),"all":("off",)}
+    choices={**access.VALUES,"access":("isolated",*reach),"all":("off",),**dict.fromkeys(spaces.DEVICES,("on","off"))}
 
     def __init__(self, other=None):
         self.home = Path.home()
@@ -302,7 +302,7 @@ class Controller:
         self.web_request=None
         self.review=app_management.Review()
         self.files={}
-        self.boxes={}  # private compositor -> (launcher, window title), including document launches
+        self.boxes={}  # sandbox -> (launcher, what the window server calls its windows), including document launches
         self.failed=False
         self.started = {}       # when, and what starts it with X11 if it fails at once
         self.next_launch = 0
@@ -366,7 +366,7 @@ class Controller:
         user, runtime = pwd.getpwuid(os.getuid()).pw_name, "/run/user/"+str(os.getuid())
         try:
             env = dict(HOME=str(self.home),USER=user,LOGNAME=user,LANG="C.UTF-8",XDG_RUNTIME_DIR=os.environ["XDG_RUNTIME_DIR"],XDG_SESSION_TYPE="wayland",
-                       WAYLAND_DISPLAY=display(),PULSE_SERVER="unix:"+runtime+"/pulse/native",
+                       WAYLAND_DISPLAY=display(),PIPEWIRE_RUNTIME_DIR=runtime,PULSE_SERVER="unix:"+runtime+"/pulse/native",
                        DBUS_SESSION_BUS_ADDRESS="unix:path="+runtime+"/bus") | shared_apps.surroundings(self.home)
             trusted_ones = {name for key in (*PROFILES,*self.shared) if (name := self.launcher(key)) and self.grants.mode(key,self.spec(key,self.shared.get(key))[1])=="account"}
             self.grants.spaces = spaces.publish(self.spaces.values(),env,self.home,trusted_ones)
@@ -730,7 +730,7 @@ class Controller:
     def busy(self,key):
         return key in self.children or any(owner==key for owner,_ in self.files.values())
 
-    def isolated(self,key,storage,name,argv,mode,runtime,target=None,*,gpu=False,folder="",clipboard=True,pages=False,stopped=None):
+    def isolated(self,key,storage,name,argv,mode,runtime,target=None,*,gpu=False,folder="",clipboard=True,pages=False,window=None,stopped=None):
         # The outer windows all report "labwc". Only distinguish titles when two
         # different launchers need the same one. The permission prompt keeps the actual program name.
         taken={title for owner,title in self.boxes.values() if owner!=key}
@@ -740,11 +740,15 @@ class Controller:
             number+=1
             suffix=f" ({number})"
             label=name[:64-len(suffix)]+suffix
-        args,env=app_sandbox.prepare(self.home,storage,label,argv,mode,runtime,display(),target,gpu=gpu,folder=folder,clipboard=clipboard,pages=pages)
+        args,env=app_sandbox.prepare(self.home,storage,label,argv,mode,runtime,display(),target,gpu=gpu,folder=folder,clipboard=clipboard,pages=pages,window=window)
         if stopped and stopped():raise PermissionError
         child=self.spawn(args,env,runtime)
-        self.boxes[child]=key,app_sandbox.window_title(label)
+        self.boxes[child]=key,window or app_sandbox.window_title(label)
         return child
+
+    def window(self,plan,launcher):
+        """What the window server calls a browser that has windows of its own, or None for an app with a private compositor."""
+        return launcher if plan.browser and launcher and app_sandbox.sealed_windows() else None
 
     def target(self,launcher,target,*,approved=None,interactive=False):
         # Resolve the exact handler once. Never use host gio launch/open to dispatch untrusted desktop files.
@@ -787,7 +791,8 @@ class Controller:
             elif mode in spaces.LEVELS:
                 child=self.spawn(*command(key,args[0],runtime,self.home,item,space=(item.launcher,str(target))),runtime)
             else:
-                child=self.isolated(key,plan.storage,name,args,mode,runtime,target,gpu=plan.gpu,folder=plan.folder,clipboard=plan.clipboard,pages=plan.pages)
+                child=self.isolated(key,plan.storage,name,args,mode,runtime,target,gpu=plan.gpu,folder=plan.folder,clipboard=plan.clipboard,pages=plan.pages,
+                                    window=self.window(plan,item.launcher))
             self.files[child]=key,folder
             if mode not in access.BROAD:self.permissions.launched(key,stamp if isinstance(stamp,str) else stamp[0])
         except BaseException:
@@ -826,7 +831,8 @@ class Controller:
             else:
                 if key=="citrix":argv=(str(runtime/"Citrix Desk.app"),)
                 if key=="mpv":argv=(*argv,"--player-operation-mode=pseudo-gui")
-                child=self.isolated(key,plan.storage,name,argv,mode,runtime,gpu=plan.gpu,folder=plan.folder,clipboard=plan.clipboard,pages=plan.pages,stopped=stopped)
+                child=self.isolated(key,plan.storage,name,argv,mode,runtime,gpu=plan.gpu,folder=plan.folder,clipboard=plan.clipboard,pages=plan.pages,
+                                    window=self.window(plan,self.launcher(key)),stopped=stopped)
             self.children[key] = child,folder
             if not direct:self.permissions.launched(key,stamp)
             again = None if not direct or needs_box(key,shared) else (*command(key,program,runtime,self.home,shared,True,space),runtime)
@@ -862,6 +868,9 @@ class Controller:
             if (key in access.TRUSTED or graphic and set(graphic["kinds"]) & {"Graphics","2DGraphics","3DGraphics","Video","Photography"}):
                 rows.append("graphics\t"+key)
             if app and spaces.usual(app,self.home)!="full":rows.append("space\t"+key)
+            if app and plan.mode in spaces.LEVELS:
+                given=spaces.allowed(app,self.home)
+                rows.append("\t".join(("devices",key,*(str(int(d in given)) for d in spaces.DEVICES))))
         if self.mailer():
             rows.append("mailer\tyes")
         for key,profile in PROFILES.items():
@@ -984,6 +993,12 @@ class Controller:
                     if verb=="gpu":
                         if mode not in ("0","1"):raise PermissionError
                         field,mode,life="gpu","on" if mode=="1" else "off","always"
+                    if field in spaces.DEVICES:
+                        if self.mode(key,current) not in spaces.LEVELS or mode not in ("on","off") or life!="always":raise PermissionError
+                        spaces.allow(self.home,app,field,mode=="on")
+                        self.publish()
+                        audit("exception_enabled" if mode=="on" else "exception_disabled")
+                        return self.status("changed")
                     if self.mode(key,current) in access.BROAD:raise PermissionError
                     if mode not in ("off","isolated","selected"):available(self.home,key,self.shared.get(key))
                     self.permissions.change(self.home,key,current,field,mode,life,self.busy(key),app_sandbox.bundle_of(argv))

@@ -89,6 +89,7 @@ def installed(rows):
         if r[0]=="access" and len(r)==4:app["network"]=r[2]
         elif r[0]=="permission" and len(r)==9:app.update(gpu=r[2],gpuLife=r[3],networkLife=r[4],folder=r[5],folderLife=r[6],clipboard="on" if r[7]=="1" else "off",clipboardLife=r[8])
         elif r[0]=="pages" and len(r)==3:app["pages"]="on" if r[2]=="1" else "off"
+        elif r[0]=="devices" and len(r)==4:app["devices"]=[k+(" on" if v=="1" else " off") for k,v in zip(("camera","microphone"),r[2:])]
         elif r[0]=="busyApp":app["running"]=True
         elif r[0]=="directGPU":app["gpuOn"]=True
         elif r[0]=="space":app["spaces"]=True
@@ -112,7 +113,7 @@ def named(words,apps):
 
 def state(app,reach):
     if app["network"] in reach:
-        rows=["access "+app["network"]+" ("+reach[app["network"]]+"). Single permissions apply only after access isolated"]
+        rows=["access "+app["network"]+" ("+reach[app["network"]]+"). Other single permissions apply only after access isolated",*app.get("devices",())]
     else:
         def life(key):return "" if app[key]=="always" else " ("+app[key]+")"
         rows=["network "+app["network"]+life("networkLife"),"gpu "+app["gpu"]+life("gpuLife")+(", in use" if app.get("gpuOn") else ", not granted"),
@@ -179,7 +180,7 @@ class Requests:
         field,value,life=data["permission"],data["value"],data.get("duration","once")
         if len(keys)!=1 or value not in self.choices.get(field,()) or life not in LIVES:return None
         # The narrowest reading: what takes access away stays, and only the four single permissions can be for one launch.
-        if value in OFF or value=="auto" or field in ("access","all","pages"):life="always"
+        if value in OFF or value=="auto" or field in ("access","all","pages","camera","microphone"):life="always"
         return dict(kind="app",id=keys[0],field=field,value=value,life=life)
 
 

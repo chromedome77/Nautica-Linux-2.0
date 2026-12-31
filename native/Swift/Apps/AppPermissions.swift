@@ -7,6 +7,7 @@ private struct AccessRow {
     let app:App, mode:String, stamp:String, program:String
     let graphics:Bool, trusted:Bool, enabled:Bool, running:Bool
     let choice:String, gpuLife:String, networkLife:String, folder:String, folderLife:String, clipboard:Bool, clipboardLife:String
+    let devices:[String:Bool]?      // the camera and the microphone, for the access levels that can have them
     let pages:Bool?     // nil: not an app folder, so there is nothing to allow
     var broad:Bool {netNames[mode]==nil}
     var files:String {mode=="build" ? "Account":broad ? accessTitle(mode):folder=="selected" ? "Selected":folder}
@@ -18,7 +19,7 @@ private var metrics=[String](),lastPoll=0.0
 var viewingAppPermissions:Bool {pane=="appaccess" && !selection.isEmpty}
 
 func refreshAppPermissions(_ data:[[String]],_ apps:[App],_ states:[String:(mode:String,stamp:String)]) {
-    var info=[String:[String]](),program=[String:String](),pages=[String:Bool]()
+    var info=[String:[String]](),program=[String:String](),pages=[String:Bool](),devices=[String:[String:Bool]]()
     var graphics=Set<String>(),trusted=Set<String>(),enabled=Set<String>(),busy=Set<String>()
     automatic=false
     for row in data where row.count>=2 {
@@ -27,6 +28,7 @@ func refreshAppPermissions(_ data:[[String]],_ apps:[App],_ states:[String:(mode
         case "permission" where row.count==9:info[key]=row
         case "program" where row.count==3:program[key]=row[2]
         case "pages" where row.count==3:pages[key]=row[2]=="1"
+        case "devices" where row.count==4:devices[key]=["camera":row[2]=="1","microphone":row[3]=="1"]
         case "automaticGPU":automatic=key=="1"
         case "graphics":graphics.insert(key)
         case "directGPU":enabled.insert(key)
@@ -40,7 +42,7 @@ func refreshAppPermissions(_ data:[[String]],_ apps:[App],_ states:[String:(mode
         guard let state=states[k],let row=info[k] else {return nil}
         return AccessRow(app:app,mode:state.mode,stamp:state.stamp,program:program[k] ?? k,
             graphics:graphics.contains(k),trusted:trusted.contains(k),enabled:enabled.contains(k),running:busy.contains(k),
-            choice:row[2],gpuLife:row[3],networkLife:row[4],folder:row[5],folderLife:row[6],clipboard:row[7]=="1",clipboardLife:row[8],pages:pages[k])
+            choice:row[2],gpuLife:row[3],networkLife:row[4],folder:row[5],folderLife:row[6],clipboard:row[7]=="1",clipboardLife:row[8],devices:devices[k],pages:pages[k])
     }.sorted{$0.app.name.lowercased()<$1.app.name.lowercased()}
     if !selection.isEmpty {
         if !entries.contains(where:{$0.app.id==selection}) {leaveAppPermissions()}
@@ -95,6 +97,8 @@ private func meaning(_ field:String,_ value:String)->String {
     switch field {
     case "gpu":return value=="auto" ? "Use the trusted graphics apps setting.":"Allow direct access to the graphics driver for drawing and computing."
     case "clipboard":return "Allow clipboard sharing with the desktop when this app has focus."
+    case "camera":return "Allow the app to take pictures and video with every camera on this computer, whenever it runs."
+    case "microphone":return "Allow the app to record the microphone and the sound that other apps play, whenever it runs."
     case "pages":return "For browsers. The app may create sandboxes for its web pages, which lets it use more of the Linux kernel. This holds for the app as it is now. If any of its files change, it goes offline until you allow it again."
     case "network":
         switch value {
@@ -115,6 +119,7 @@ func permissionPlan(_ id:String,_ field:String,_ value:String,_ life:String)->Ch
         case "folder":return (row.folder,row.folderLife)
         case "clipboard":return (row.clipboard ? "on":"off",row.clipboardLife)
         case "pages":return row.pages.map{($0 ? "on":"off","always")}
+        case "camera","microphone":return row.devices?[field].map{($0 ? "on":"off","always")}
         case "all":
             let bare=row.mode=="isolated" && !row.enabled && row.folder=="selected" && !row.clipboard && row.pages != true
             return (bare ? "off":"on","always")
@@ -130,13 +135,13 @@ func permissionPlan(_ id:String,_ field:String,_ value:String,_ life:String)->Ch
         }
     }
     guard let row=current(),let now=read(row) else {return nil}
-    let names=["network":"Network","gpu":"Direct GPU","folder":"Files","clipboard":"Clipboard","pages":"Page sandbox","all":"Revoke all access"]
-    let removing=["isolated","off","selected"].contains(value),grant=removing || value=="auto" || field=="pages" ? "always":life
+    let names=["network":"Network","gpu":"Direct GPU","folder":"Files","clipboard":"Clipboard","pages":"Page sandbox","camera":"Camera","microphone":"Microphone","all":"Revoke all access"]
+    let removing=["isolated","off","selected"].contains(value),grant=removing || value=="auto" || ["pages","camera","microphone"].contains(field) ? "always":life
     func named(_ v:String,_ l:String)->String {label(v)+(l=="always" ? "":" ("+(lifetime[l] ?? l).lowercased()+")")}
     var plan=ChangePlan(title:row.app.name+"  ·  "+(names[field] ?? field),icon:row.app.icon,from:named(now.value,now.life),to:named(value,grant),
         note:removing ? "Saved for future launches. Quit running copies to end their access.":meaning(field,value)+" "+lasting(grant))
     if now.value==value && (now.life==grant || removing) {plan.problem="It is already set this way."}
-    else if row.broad && field != "all" {plan.problem=accessTitle(row.mode)+" access already includes more than this. Choose Isolated for the app first."}
+    else if row.broad && field != "all" && row.devices?[field]==nil {plan.problem=accessTitle(row.mode)+" access already includes more than this. Choose Isolated for the app first."}
     else if row.running && grant != "always" {plan.problem=quitFirst}
     else if field=="gpu" && value=="auto" && !row.trusted {plan.problem="Automatic is only for trusted graphics apps."}
     plan.waits=true
@@ -146,7 +151,7 @@ func permissionPlan(_ id:String,_ field:String,_ value:String,_ life:String)->Ch
     }
     plan.holds={current().flatMap(read)?.value==value}
     // A temporary grant that was replaced has no way back to its own duration.
-    if field != "all" && now.life=="always" && netNames[row.mode] != nil {
+    if field != "all" && now.life=="always" && (netNames[row.mode] != nil || row.devices?[field] != nil) {
         plan.undo=ChangeRequest(kind:"app",id:id,field:field,value:now.value,life:"always")
     }
     return plan
@@ -244,7 +249,7 @@ private func accessDetails(_ b:Box,_ row:AccessRow) {
             if period != "always" {trailing(lifetime[period] ?? "",box.x-12,r.cy,90,12,tint)}
             smallButton(box,value+"  ↓",enabled:!applicationBusy || requestingAppActivity,id:ControlID(ControlScope(drawing,pane),"permissions."+field)){
                 titlePopup(box,choices.map{key,label in
-                    MenuItem(label,checked:key==current){change(row,field,key,field=="pages" ? "always":life)}
+                    MenuItem(label,checked:key==current){change(row,field,key,["pages","camera","microphone"].contains(field) ? "always":life)}
                 })
             }
         }
@@ -267,13 +272,18 @@ private func accessDetails(_ b:Box,_ row:AccessRow) {
         let draw=picker("Page sandbox",pages ? "On":"Off",pages ? "on":"off",[("off","Off"),("on","On")],"pages","always")
         controls.append(draw)
     }
+    for (key,title) in [("camera","Camera"),("microphone","Microphone")] {
+        guard let on=row.devices?[key] else {continue}
+        controls.append(picker(title,on ? "On":"Off",on ? "on":"off",[("off","Off"),("on","On")],key,"always"))
+    }
     controls.append {r in
         gpu.text("Access level",r.x+13,r.cy,13,ink,face:.medium)
         trailing(row.broad ? "GPU and network included":"Private app data",r.right-201,r.cy,r.w-325,12,muted)
         manageAccess(app,Box(r.right-189,r.cy-13,177,26))
     }
     let note:String
-    if row.broad {note="Choose Isolated to control GPU, network and files separately."}
+    if row.devices != nil {note="Quit and reopen the app after a change. Sound plays without the microphone."}
+    else if row.broad {note="Choose Isolated to control GPU, network and files separately."}
     else if row.running {note="Quit and reopen to apply changes. Temporary grants require a closed app."}
     else if row.folder != "selected" {note="Native folder mounted read-only at /shared/"+row.folder+". The app can keep copies."}
     else {note=duration==2 ? "Choose a duration before allowing access. Turning access off is saved.":duration==0 ? "The next launch uses the grant. Later launches use your saved settings.":"The grant ends when the last copy quits. Saved settings then resume."}

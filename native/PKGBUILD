@@ -78,7 +78,7 @@ package() {
     done
     install -Dm644 -t "$dest/labwc" labwc/*
     install -Dm755 windowserver/labwc "$dest/windowserver/labwc"
-    install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/windowserver" windowserver/{README.md,panes.patch,frames.patch,file-drag.patch,file-drag.c,app-clipboard.patch,app-clipboard.c,build.sh}
+    install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname/windowserver" windowserver/{README.md,panes.patch,frames.patch,file-drag.patch,file-drag.c,app-clipboard.patch,app-clipboard.c,sealed.patch,sealed.c,build.sh}
     install -Dm644 desktop-check.md "$dest/desktop-check.md"
     install -Dm644 -t "$dest/labwc-windows" labwc-windows/*
     install -Dm644 -t "$dest/updates" updates/{assessment.json,review.py,pacific-patch-review.service,pacific-patch-review.timer,pacific-heal.service,pacific-heal.timer,install.sh}

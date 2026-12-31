@@ -12,7 +12,7 @@ In its space an app has
   arrives when the person chooses it in the Open panel, in Finder or by drag and drop, through the system's document service.
 * the desktop without the powers of a desktop: it can't take pictures of the screen, type into other apps or read the clipboard history.
 * the session bus for messages, file panels and links, and of the saved passwords only its own (space_keys.napp).
-* the internet, sound and the graphics card.
+* the internet, the graphics card and sound, which it can play and not record. The camera and the microphone each need the person's yes.
 
 app_service.napp decides who gets one, and writes down which apps there are. Nothing in a space can change that list or this program.
 app_sandbox.napp is the stricter mode, and the usual one."""
@@ -39,6 +39,7 @@ from urllib.parse import quote, unquote, urlsplit
 HERE = Path(__file__).resolve().parents[2]
 RUN = (str(HERE/"naut.py"), str(HERE/"host/apps/spaces.napp"))
 LEVELS = ("closed", "files")
+DEVICES = ("camera", "microphone")      # off until the person allows them for the app
 PERSONAL = ("Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos")
 HOST = "pacific-space"
 AGENT = "/run/space/inside.py"
@@ -49,7 +50,7 @@ WORDS = 65536               # bytes that one request may bring to an app that is
 # What a launcher says about its app tells which level suits it.
 TOOLS = frozenset("System Settings DesktopSettings PackageManager TerminalEmulator FileManager FileTools Monitor Security Development IDE Debugger".split())
 APART = frozenset("Network WebBrowser Email InstantMessaging Chat IRCClient Telephony VideoConference News P2P Game".split())
-CALLS = frozenset("WebBrowser InstantMessaging Chat Telephony VideoConference".split())        # these use the camera and security keys
+CALLS = frozenset("WebBrowser InstantMessaging Chat Telephony VideoConference".split())        # these use security keys
 OTHERS = frozenset("steam lutris heroic bottles wine playonlinux protonuprqt gamescope".split())     # start other people's programs, from many places
 AGENTS = frozenset("claude claudedesktop codex chatgpt opencode gemini".split())                    # work in the person's projects
 OWN_WALLS = frozenset(("flatpak", "snap"))
@@ -136,10 +137,26 @@ def choose(home, app, level):
         if found.pop(app["launcher"], None) is None:
             return
     elif level == "isolated" or level in LEVELS and usual(app, home) != "full":
-        found[app["launcher"]] = {"level": level, "command": app["argv"]}
+        kept = allowed(app, home, found) if level in LEVELS else ()
+        found[app["launcher"]] = {"level": level, "command": app["argv"], **dict.fromkeys(kept, True)}
     else:
         raise ValueError
     save(home/".config/pacific-spaces.json", json.dumps(found, indent=1, sort_keys=True))
+
+
+def allow(home, app, device, on):
+    """The camera or the microphone for an app whose level the person chose. It ends with that level, or when the launcher gets another command."""
+    found = choices(home)
+    if device not in DEVICES or chosen(app, home, found) not in LEVELS:
+        raise PermissionError
+    kept = {*allowed(app, home, found), device} if on else {*allowed(app, home, found)}-{device}
+    found[app["launcher"]] = {"level": found[app["launcher"]]["level"], "command": app["argv"], **dict.fromkeys(kept, True)}
+    save(home/".config/pacific-spaces.json", json.dumps(found, indent=1, sort_keys=True))
+
+
+def allowed(app, home, found=None):
+    found = choices(home) if found is None else found
+    return [d for d in DEVICES if chosen(app, home, found) in LEVELS and found[app["launcher"]].get(d) is True]
 
 
 def chosen(app, home, found=None):
@@ -224,7 +241,8 @@ def publish(apps, env, home, account=()):
     """Writes down the apps for “open”. The file service gets launchers that come through here. So a link that an app opens starts no browser
     with all rights, except for those in “account”, which the person trusts."""
     folder, found = private(rooms(home)), choices(home)
-    apps = [{**a, "level": "full" if a["launcher"] in account else chosen(a, home, found) or usual(a, home)} for a in apps]
+    apps = [{**a, "level": "full" if a["launcher"] in account else chosen(a, home, found) or usual(a, home),
+             "allowed": allowed(a, home, found)} for a in apps]
     save(folder/"apps.json", json.dumps({"env": env, "apps": {a["launcher"]: a for a in apps}}))
     place, wanted = private(folder/"launchers")/"applications", set()
     place.mkdir(mode=0o700, exist_ok=True)
@@ -411,10 +429,12 @@ def graphics():
 
 
 def devices(app):
-    """Cameras and security keys for browsers and calls, controllers for games. Never keyboards and mice."""
+    """Cameras if the person allowed them, security keys for browsers and calls, controllers for games. Never keyboards and mice."""
     kinds, found = set(app["kinds"]), []
+    if "camera" in app.get("allowed", ()):
+        found += [*Path("/dev").glob("video*"), *Path("/dev").glob("media*")]
     if kinds & CALLS:
-        found += [*Path("/dev").glob("video*"), *Path("/dev").glob("media*"), *Path("/dev").glob("hidraw*")]
+        found += Path("/dev").glob("hidraw*")
     if "Game" in kinds:
         for node in Path("/dev/input").glob("*"):
             try:
@@ -472,7 +492,7 @@ def walls(app, level, home, room, place, env, filt, info, agent, argv):
     for source, name in (("bus", "bus"), ("wayland", "wayland-0")):
         if (place/source).exists():
             args += ["--ro-bind", str(place/source), f"{runtime}/{name}"]
-    sound = env.get("PULSE_SERVER", "").removeprefix("unix:") or runtime+"/pulse/native"
+    sound = (env.get("PULSE_SERVER", "").removeprefix("unix:") or runtime+"/pulse/native") if "microphone" in app.get("allowed", ()) else str(place/"sound")
     if Path(sound).exists():
         args += ["--ro-bind", sound, runtime+"/pulse/native"]
     if Path(runtime, "doc/by-app").is_dir():
@@ -564,9 +584,43 @@ def bus(app, place, address, number):
     return child, ready, space_keys.serve(place/"bus", place/"proxy", keys)
 
 
-def screen(app, place, display, number):
+def speaker(place, env):
+    """A sound server for one app, which plays and refuses to record: the microphone and also what other apps play. Its rules are all in one
+    file here, as a later one would replace ours. Without PipeWire the app stays silent until the person allows the microphone."""
+    program, socket = "/usr/bin/pipewire-pulse", place/"sound"
+    runtime = Path(env.get("PIPEWIRE_RUNTIME_DIR") or env.get("XDG_RUNTIME_DIR", ""))       # a login of Native has a runtime folder of its own
+    if not all(os.access(p, os.X_OK) for p in (program, "/usr/bin/setpriv")) or not (runtime/"pipewire-0").exists():
+        return None
+    # The two matches together fit every client, whatever it calls itself.
+    save(place/"pipewire-pulse.conf", """
+        context.spa-libs = { audio.convert.* = audioconvert/libspa-audioconvert support.* = support/libspa-support }
+        context.modules = [
+            { name = libpipewire-module-rt args = { nice.level = -11 } flags = [ ifexists nofail ] }
+            { name = libpipewire-module-protocol-native }
+            { name = libpipewire-module-client-node }
+            { name = libpipewire-module-adapter }
+            { name = libpipewire-module-metadata }
+            { name = libpipewire-module-protocol-pulse args = { } }
+        ]
+        pulse.properties = { server.address = [ "unix:%s" ] server.dbus-name = "" pulse.allow-module-loading = false }
+        pulse.rules = [ {
+            matches = [ { application.name = null } { application.name = !null } ]
+            actions = { quirks = [ block-record-stream ] }
+        } ]
+        """ % socket)
+    ours = {"PATH": "/usr/bin", "PIPEWIRE_CONFIG_DIR": str(place), "PULSE_RUNTIME_PATH": str(place)}
+    kept = {k: env[k] for k in ("HOME", "XDG_RUNTIME_DIR", "PIPEWIRE_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS") if k in env}
+    child = subprocess.Popen(["/usr/bin/setpriv", "--pdeathsig", "KILL", "--", program], env={**kept, **ours}, cwd="/", process_group=0,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    limit = time.monotonic()+2
+    while not socket.exists() and child.poll() is None and time.monotonic() < limit:
+        time.sleep(.01)
+    return child
+
+
+def screen(place, display, engine, name, number):
     """A socket whose clients the window server knows as sandboxed. It shows them nothing but windows of their own: no pictures of the
-    screen, no keys for other apps, no clipboard manager. Without that part in the server it is the ordinary socket."""
+    screen, no keys for other apps, no clipboard manager. None without that part in the server."""
     from pywayland.client import Display
     from pywayland.protocol.security_context_v1 import WpSecurityContextManagerV1
     here = Display(display)
@@ -583,8 +637,8 @@ def screen(app, place, display, number):
         listener.listen(32)
         theirs, keep = os.pipe()
         context = registry.bind(found[0], WpSecurityContextManagerV1, 1).create_listener(listener.fileno(), theirs)
-        context.set_sandbox_engine("local.pacific.Native")
-        context.set_app_id(identity(app))
+        context.set_sandbox_engine(engine)
+        context.set_app_id(name)
         context.set_instance_id(number)
         context.commit()
         here.roundtrip()
@@ -718,10 +772,12 @@ def run(app, here, env, home, place, address, argv):
             child, ready, keyring = bus(app, place, address, number)
             children.append(child)
             files += [os.fdopen(ready), keyring]
-            if (keep := screen(app, place, display, number)) is not None:
+            if (keep := screen(place, display, "local.pacific.Native", identity(app), number)) is not None:
                 files.append(os.fdopen(keep, "wb"))
             else:
                 (place/"wayland").symlink_to(display)
+            if "microphone" not in app.get("allowed", ()) and (child := speaker(place, env)):
+                children.append(child)
             filt = calls(nested=not names(app) & {"mpv", "blender"})
             try:
                 command = walls(app, here, home, room, place, env, filt, info, theirs.fileno(), argv)

@@ -1,0 +1,146 @@
+--- a/include/panes.h
++++ b/include/panes.h
+@@ -2,6 +2,7 @@
+ #ifndef LABWC_PANES_H
+ #define LABWC_PANES_H
+ #include <stdbool.h>
++#include <stdint.h>
+ 
+ struct cursor_context;
+ struct view;
+@@ -28,6 +29,27 @@ struct view;
+ struct wlr_output;
+ void app_clipboard_init(struct wlr_output *output);
+ void finder_drag_init(struct wlr_output *output);
++
++/* Apps in walls, see sealed.c */
++struct view;
++struct wlr_surface;
++struct wlr_data_source;
++struct wlr_drag;
++struct wlr_security_context_v1_state;
++void sealed_init(const char *display);
++void sealed_finish(void);
++/* Before the keyboard goes to this surface, or to none */
++void sealed_focus(struct wlr_surface *surface);
++void sealed_set_selection(struct wlr_data_source *source, uint32_t serial);
++/* Before a drag starts */
++void sealed_drag(struct wlr_drag *drag);
++/* Whether what is dragged now may enter this window */
++bool sealed_takes_drag(struct wlr_surface *surface);
++/* A protocol that labwc has for apps in walls */
++bool sealed_allows(const struct wlr_security_context_v1_state *context, const char *protocol);
++/* The name that the window server uses for this app */
++const char *sealed_app_id(struct view *view, const char *app_id);
++
+ void panes_init(void);
+ void panes_finish(void);
+ 
+--- a/src/dnd.c
++++ b/src/dnd.c
+@@ -8,6 +8,7 @@
+ #include "config/rcxml.h"
+ #include "input/cursor.h"
+ #include "labwc.h"  /* for struct seat */
++#include "panes.h"
+ #include "view.h"
+ 
+ /* Internal DnD handlers */
+@@ -19,6 +20,7 @@ handle_drag_request(struct wl_listener *listener, void *data)
+ 
+ 	if (wlr_seat_validate_pointer_grab_serial(
+ 			seat->wlr_seat, event->origin, event->serial)) {
++		sealed_drag(event->drag);
+ 		wlr_seat_start_pointer_drag(seat->wlr_seat, event->drag,
+ 			event->serial);
+ 	} else {
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -252,11 +252,8 @@ handle_request_set_shape(struct wl_listener *listener, void *data)
+ static void
+ handle_request_set_selection(struct wl_listener *listener, void *data)
+ {
+-	struct seat *seat = wl_container_of(
+-		listener, seat, request_set_selection);
+ 	struct wlr_seat_request_set_selection_event *event = data;
+-	wlr_seat_set_selection(seat->wlr_seat, event->source,
+-		event->serial);
++	sealed_set_selection(event->source, event->serial);
+ }
+ 
+ static void
+@@ -580,7 +577,7 @@ cursor_update_common(const struct cursor_context *ctx,
+ 		*notified_ctx = *ctx;
+ 	}
+ 
+-	if (ctx->surface) {
++	if (ctx->surface && sealed_takes_drag(ctx->surface)) {
+ 		/*
+ 		 * Cursor is over an input-enabled client surface.  The
+ 		 * cursor image will be set by request_cursor_notify()
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -18,6 +18,7 @@ labwc_sources = files(
+   'panes.c',
+   'file-drag.c',
+   'app-clipboard.c',
++  'sealed.c',
+   'placement.c',
+   'regions.c',
+   'resistance.c',
+--- a/src/seat.c
++++ b/src/seat.c
+@@ -28,6 +28,7 @@
+ #include "input/key-state.h"
+ #include "labwc.h"
+ #include "output.h"
++#include "panes.h"
+ #include "session-lock.h"
+ #include "view.h"
+ 
+@@ -735,6 +736,7 @@ void
+ seat_finish(void)
+ {
+ 	struct seat *seat = &server.seat;
++	sealed_finish();
+ 	wl_list_remove(&seat->new_input.link);
+ 	wl_list_remove(&seat->focus_change.link);
+ 	wl_list_remove(&seat->new_virtual_pointer.link);
+@@ -853,6 +855,7 @@ seat_focus(struct seat *seat, struct wlr_surface *surface,
+ 		return;
+ 	}
+ 
++	sealed_focus(surface);
+ 	if (!surface) {
+ 		wlr_seat_keyboard_notify_clear_focus(seat->wlr_seat);
+ 		input_method_relay_set_focus(seat->input_method_relay, NULL);
+--- a/src/server.c
++++ b/src/server.c
+@@ -350,7 +350,8 @@ server_global_filter(const struct wl_client *client, const struct wl_global *glo
+ 		 * We are using an allow list for sandboxes to not
+ 		 * accidentally leak a new privileged protocol.
+ 		 */
+-		bool allow = allow_for_sandbox(security_context, iface);
++		bool allow = allow_for_sandbox(security_context, iface)
++			&& sealed_allows(security_context, iface->name);
+ 		/*
+ 		 * TODO: The following call is basically useless right now
+ 		 *       and should be replaced with
+@@ -872,6 +873,7 @@ server_start(void)
+ 		wlr_log_errno(WLR_ERROR, "unable to set WAYLAND_DISPLAY");
+ 	} else {
+ 		wlr_log(WLR_DEBUG, "WAYLAND_DISPLAY=%s", socket);
++		sealed_init(socket);
+ 	}
+ }
+ 
+--- a/src/view.c
++++ b/src/view.c
+@@ -2311,6 +2311,7 @@ view_set_app_id(struct view *view, const char *app_id)
+ 	if (!app_id) {
+ 		app_id = "";
+ 	}
++	app_id = sealed_app_id(view, app_id);
+ 
+ 	if (!strcmp(view->app_id, app_id)) {
+ 		return;

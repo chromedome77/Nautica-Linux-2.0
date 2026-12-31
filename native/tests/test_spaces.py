@@ -7,6 +7,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -192,6 +193,10 @@ class Service(Home):
     def ask(self, packet):
         return [r.split("\t") for r in self.controller.handle(packet.encode(), lambda: False).splitlines()]
 
+    def test_the_sound_service_is_found_from_a_login(self):
+        _, env = spaces.listed("firefox")
+        self.assertEqual((env["XDG_RUNTIME_DIR"], env["PIPEWIRE_RUNTIME_DIR"]), (str(self.home), f"/run/user/{os.getuid()}"))
+
     def modes(self):
         rows = self.ask("list")
         return {r[1]: r[2:] for r in rows if r[0] == "access"}, {r[1] for r in rows if r[0] == "space"}
@@ -231,6 +236,24 @@ class Service(Home):
         self.assertEqual(self.modes()[0][key][0], "closed")
         self.assertEqual(self.change(key, "isolated"), "changed")
         self.assertEqual((self.modes()[0][key][0], spaces.choices(self.home), self.controller.grants.spaces), ("isolated", {}, ()))
+
+    def test_the_camera_and_the_microphone_are_off_until_allowed(self):
+        key, stamp = self.fox.key, self.modes()[0][self.fox.key][1]
+        def devices():
+            return next((r[2:] for r in self.ask("list") if r[:2] == ["devices", key]), None)
+        def permit(field, value, life="always"):
+            return self.ask(f"permit {key}\t{stamp}\t{field}\t{value}\t{life}")[0][0]
+        self.assertEqual((devices(), permit("camera", "on")), (None, "denied"))
+        self.change(key, "closed")
+        self.assertEqual((devices(), spaces.listed("firefox")[0]["allowed"]), (["0", "0"], []))
+        self.assertEqual([permit("camera", "on", "once"), permit("camera", "maybe"), permit("screen", "on"), permit("gpu", "on")], ["denied"]*4)
+        self.assertEqual((permit("microphone", "on"), devices(), spaces.listed("firefox")[0]["allowed"]), ("changed", ["0", "1"], ["microphone"]))
+        self.assertEqual((self.change(key, "files"), permit("camera", "on"), devices()), ("changed", "changed", ["1", "1"]))
+        self.assertEqual((permit("microphone", "off"), devices()), ("changed", ["1", "0"]))
+        self.controller.spaces["firefox"]["argv"].append("--other")     # the launcher starts something else now
+        self.assertEqual(spaces.allowed(self.controller.spaces["firefox"], self.home), [])
+        self.controller.spaces["firefox"]["argv"].pop()
+        self.assertEqual((self.change(key, "isolated"), self.change(key, "files"), devices()), ("changed", "changed", ["0", "0"]))
 
     def test_isolated_browser_never_gets_a_networked_space(self):
         app=self.controller.spaces["firefox"]
@@ -401,6 +424,80 @@ class Walls(Home):
 
     def test_files(self):
         self.assertEqual(self.run_probe("files")[0], [True, True, False, True, False])
+
+    def test_a_camera_needs_a_yes(self):
+        nodes = {"video*": [Path("/dev/null")], "hidraw*": [Path("/dev/zero")]}
+        with patch.object(Path, "glob", lambda self, what: iter(nodes.get(what, ()))):
+            for kinds in (["WebBrowser"], ["AudioVideo"]):
+                for given in ((), ("microphone",), ("camera",)):
+                    found = spaces.devices(app("probe", kinds=kinds, allowed=given))
+                    self.assertEqual(("/dev/null" in found, "/dev/zero" in found), ("camera" in given, "WebBrowser" in kinds))
+
+
+LISTEN = """
+import json, os, subprocess, time
+def run(*words, data=None, **env):
+    try:
+        done = subprocess.run(words, input=data, capture_output=True, timeout=1.5, env={**os.environ, **env})
+        return done.returncode, len(done.stdout), done.stderr.decode()[-80:]
+    except subprocess.TimeoutExpired as late:       # still recording
+        return None, len(late.stdout or b""), ""
+def heard(*words, **env):
+    return run("/usr/bin/parec", "--raw", "--latency-msec=20", *words, **env)[1] > 0
+monitor = subprocess.run(["/usr/bin/pactl", "get-default-sink"], capture_output=True, text=True).stdout.strip()+".monitor"
+found = {"plays": run("/usr/bin/pacat", "--raw", data=bytes(44100))[0] == 0, "microphone": heard(), "others": heard("-d", monitor),
+         "unnamed": heard("-n", ""), "renamed": heard(PULSE_PROP="application.name=pacific client.api=x media.role=phone"),
+         "modules": run("/usr/bin/pactl", "load-module", "module-null-sink")[0] == 0, "direct": os.path.exists(os.environ["XDG_RUNTIME_DIR"]+"/pipewire-0")}
+open(os.path.expanduser("~/Downloads/heard"), "w").write(json.dumps(found))
+"""
+GRAPH = """context.exec = [ { path = "/usr/bin/wireplumber" args = [ "-p" "policy" ] } ]
+context.objects = [ %s ]
+""" % " ".join('{ factory = adapter args = { factory.name = support.null-audio-sink node.name = %s media.class = "%s" audio.position = [ FL FR ] object.linger = true } }' % one
+               for one in (("test.speaker", "Audio/Sink"), ("test.microphone", "Audio/Source/Virtual")))
+
+
+@unittest.skipUnless(all(os.path.exists("/usr/bin/"+p) for p in ("pipewire", "pipewire-pulse", "wireplumber", "parec", "dbus-daemon")), "needs PipeWire")
+class Sound(Walls):
+    """The real sound servers, with a microphone and a speaker that only exist here."""
+    def setUp(self):
+        super().setUp()
+        config = self.home/".config/pipewire/pipewire.conf.d"
+        config.mkdir(parents=True)
+        (config/"test.conf").write_text(GRAPH)
+        self.env["HOME"] = str(self.home)
+        for name, made in (("pipewire", "pipewire-0"), ("pipewire-pulse", "pulse/native")):
+            child = subprocess.Popen(["/usr/bin/"+name], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.addCleanup(child.wait)
+            self.addCleanup(child.terminate)
+            self.wait(lambda: (Path(self.env["XDG_RUNTIME_DIR"])/made).exists())
+        self.env["PULSE_SERVER"] = "unix:"+self.env["XDG_RUNTIME_DIR"]+"/pulse/native"
+        self.wait(lambda: "test.microphone" in subprocess.run(["pactl", "get-default-source"], env=self.env, capture_output=True, text=True).stdout)
+
+    def wait(self, ready):
+        limit = time.monotonic()+8
+        while not ready():
+            self.assertLess(time.monotonic(), limit)
+            time.sleep(.05)
+
+    def listen(self, *given):
+        one = app("probe", ["/usr/bin/python3", "-c", LISTEN], ["WebBrowser"], level="closed", allowed=given)
+        with patch.object(spaces, "screen", return_value=None):
+            self.assertEqual(spaces.start(one, self.env, self.home), 0)
+        return {k for k, v in json.loads((self.home/"Downloads/heard").read_text()).items() if v}
+
+    test_closed = test_files = test_a_camera_needs_a_yes = None
+
+    def test_it_plays_and_never_records_without_a_yes(self):
+        self.assertEqual(self.listen(), {"plays"})
+        self.assertEqual(self.listen("camera"), {"plays"})
+        with tempfile.TemporaryDirectory(dir=self.env["XDG_RUNTIME_DIR"]) as seat:         # a login of Native
+            self.env.update(PIPEWIRE_RUNTIME_DIR=self.env["XDG_RUNTIME_DIR"], XDG_RUNTIME_DIR=seat)
+            self.assertEqual(self.listen(), {"plays"})
+        left = subprocess.run(["pgrep", "-f", "pipewire-pulse"], capture_output=True, text=True).stdout.split()
+        self.assertEqual(len(left), 1, "only the system's own is left")
+
+    def test_the_microphone_works_when_it_is_allowed(self):
+        self.assertEqual(self.listen("microphone"), {"plays", "microphone", "others", "unnamed", "renamed", "modules"})
 
 
 if __name__ == "__main__":
