@@ -834,7 +834,7 @@ def patch_priority(facts, model):
             return "unavailable"
         schema = {"type":"object", "properties":{"priority":{"type":"string","enum":categories}},
                   "required":["priority"], "additionalProperties":False}
-        result = api(dict(model=model, think="low", stream=False, keep_alive="1m", format=schema,
+        result = api(dict(model=model, think="low" if model=="gpt-oss:20b" else False, stream=False, keep_alive="1m", format=schema,
             options={"num_ctx":4096, "num_predict":512, "temperature":0},
             messages=[{"role":"system","content":"Triage these patch counts for defensive review. Prioritize security advisories. Return one review priority. Never authorize changes."},
                       {"role":"user","content":json.dumps(facts, separators=(",",":"))}]))

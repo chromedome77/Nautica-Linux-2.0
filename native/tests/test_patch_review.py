@@ -81,16 +81,40 @@ class PatchReview(unittest.TestCase):
         binary=self.home/".local/bin/pacific-native"
         binary.parent.mkdir()
         binary.symlink_to(target/"start.py")
-        folder=self.home/"Desktop/pacific-native/Packages/from-source"
+        folder=self.home/"Projects/NauticaOS/Packages"
         folder.mkdir(parents=True)
         (folder/"pacific-native-0.3.2-1-x86_64.pkg.tar.zst").touch()
         self.assertEqual(r.native_version(self.home),("0.3.4-1",""))
         new=folder/"pacific-native-0.3.10-1-x86_64.pkg.tar.zst"
         new.write_bytes(b"test")
-        Path(str(new)+".sha256").write_text(hashlib.sha256(b"test").hexdigest()+"  "+new.name)
+        manifest=folder/"SHA256SUMS"
+        row=hashlib.sha256(b"test").hexdigest()+"  "+new.name+"\n"
+        manifest.write_text(row+row)
+        self.assertRaises(ValueError,r.native_version,self.home)
+        manifest.write_text(row)
         self.assertEqual(r.native_version(self.home),("0.3.4-1","0.3.10-1"))
         new.write_bytes(b"invalid")
         self.assertRaises(ValueError,r.native_version,self.home)
+
+    def test_fractional_package_release_and_launcher(self):
+        binary=self.home/".local/bin/pacific-native"
+        binary.parent.mkdir(parents=True)
+        binary.write_text("#!/bin/sh\n")
+        meta=plistlib.dumps(dict(CFBundleIdentifier="org.pacific.desktop",CFBundleShortVersionString="0.5.0",CFBundleVersion="178.1"))
+        folder=self.home/"Projects/NauticaOS/Packages"
+        folder.mkdir(parents=True)
+        archive=folder/"pacific-native-0.5.0-178.2-x86_64.pkg.tar.zst"
+        archive.write_bytes(b"release")
+        (folder/"SHA256SUMS").write_text(hashlib.sha256(b"release").hexdigest()+"  "+archive.name+"\n")
+        read=r.bounded_file
+        def files(path,limit):
+            return meta if path==Path("/usr/bin/pacific-native").resolve().parent/"Info.plist" else read(path,limit)
+        with patch.object(r,"bounded_file",side_effect=files):
+            self.assertEqual(r.native_version(self.home),("0.5.0-178.1","0.5.0-178.2"))
+        archive.unlink()
+        archive.symlink_to(binary)
+        with patch.object(r,"bounded_file",side_effect=files):
+            self.assertEqual(r.native_version(self.home),("0.5.0-178.1",""))
 
     def test_incident_limits_and_symlinks(self):
         log=safety.EventLog(self.home)
@@ -221,6 +245,26 @@ class PatchReview(unittest.TestCase):
         with patch.object(sys,"argv",["review.py","--scheduled"]),patch.object(r,"due",return_value=False) as due:
             r.main(self.home)
             self.assertIsNone(due.call_args.args[1])
+
+    def test_manual_installer_is_self_contained_and_leaves_timer_alone(self):
+        subprocess.run(["/usr/bin/bash",ROOT/"updates/install.sh","--manual"],
+                       env={"HOME":str(self.home),"PATH":"/usr/bin"},check=True)
+        self.assertFalse((self.home/".config/systemd/user/pacific-patch-review.timer").exists())
+        lib=self.home/".local/lib/pacific-patch-review"
+        subprocess.run([sys.executable,"-IB","-c","""
+import sys
+sys.path.insert(0,sys.argv[1])
+import review
+from host.system import governor, process_devices
+from host.ai import assistant_service as assistant
+from unittest.mock import patch
+model="gemma4:26b-a4b-it-qat"
+assert review.LOCAL_MODEL==model
+reply=dict(model=model,done=True,message=dict(role="assistant",content='{"priority":"native"}'))
+with patch.object(assistant,"local_weights",return_value=True),patch.object(assistant,"api",side_effect=[{},reply]) as api:
+    assert review.local_check({"total":3})=="native"
+    assert api.call_args.args[0]["think"] is False
+""",lib],cwd=self.home,check=True)
 
     def test_units_have_no_install_step(self):
         unit=(ROOT/"updates/pacific-patch-review.service").read_text()

@@ -26,7 +26,8 @@ from host.core.safety import bounded_file, no_dumps, output, review_directory
 ERRORS = (ValueError, OSError, subprocess.SubprocessError, UnicodeError, plistlib.InvalidFileException)
 PACKAGE = r"[a-zA-Z0-9@_+][a-zA-Z0-9@+_.-]{0,127}"
 VERSION = r"[A-Za-z0-9+_.:~@-]{1,96}"
-NATIVE = re.compile(r"pacific-native-([0-9]+(?:\.[0-9]+){2}-[0-9]+)-x86_64\.pkg\.tar\.zst")
+BUILD = r"[0-9]{1,10}(?:\.[0-9]{1,10}){2}-[0-9]{1,10}(?:\.[0-9]{1,10})?"
+NATIVE = re.compile(r"pacific-native-("+BUILD+r")-x86_64\.pkg\.tar\.zst")
 EVENTS = ("renderer_failed","session_failed","display_revert_failed","preferences_failed",
           "guest_failed","service_failed","service_timeout")
 LIMIT = 65536
@@ -77,15 +78,15 @@ def advisories(updates):
 def native_version(home, *, with_digest=False):
     # Only advertise a new local build. Its origin must still be checked before installation.
     exe = home/".local/bin/pacific-native"
-    if not exe.is_file():
+    if not exe.is_symlink() or not exe.is_file():
         exe = Path("/usr/bin/pacific-native")
     meta = exe.resolve().parent/"Info.plist"
     info = plistlib.loads(bounded_file(meta,32768))
     installed = str(info.get("CFBundleShortVersionString"))+"-"+str(info.get("CFBundleVersion"))
-    if not re.fullmatch(r"\d+\.\d+\.\d+-\d+",installed) or info.get("CFBundleIdentifier")!="org.pacific.desktop":
+    if not re.fullmatch(BUILD,installed) or info.get("CFBundleIdentifier")!="org.pacific.desktop":
         raise ValueError
     best = installed
-    folder = home/"Desktop/pacific-native/Packages/from-source"
+    folder = home/"Projects/NauticaOS/Packages"
     if not folder.exists():
         return (installed,"","") if with_digest else (installed,"")
     for path in folder.iterdir():
@@ -95,13 +96,14 @@ def native_version(home, *, with_digest=False):
     if best==installed:
         return (installed,"","") if with_digest else (installed,"")
     candidate = folder/f"pacific-native-{best}-x86_64.pkg.tar.zst"
-    manifest = bounded_file(candidate.with_name(candidate.name+".sha256"),512).decode().strip().split()
-    if len(manifest)!=2 or manifest[1]!=candidate.name or not re.fullmatch("[0-9a-f]{64}",manifest[0]):
+    manifest = bounded_file(folder/"SHA256SUMS",2<<20).decode().splitlines()
+    hashes = [row[:64] for row in manifest if row[64:]=="  "+candidate.name]
+    if len(hashes)!=1 or not re.fullmatch("[0-9a-f]{64}",hashes[0]):
         raise ValueError
-    # An adjacent checksum detects accidental corruption. It cannot authorize installation.
-    if hashlib.sha256(bounded_file(candidate,64*1024*1024)).hexdigest()!=manifest[0]:
+    # The shared checksum detects corruption. It cannot authorize installation.
+    if hashlib.sha256(bounded_file(candidate,64*1024*1024)).hexdigest()!=hashes[0]:
         raise ValueError
-    return (installed,best,manifest[0]) if with_digest else (installed,best)
+    return (installed,best,hashes[0]) if with_digest else (installed,best)
 
 
 def incidents(db_path,now):
@@ -133,7 +135,7 @@ def summary(items, candidate, failures, critical, security):
 
 
 REVIEW_MODEL="gpt-6.2-sol"
-LOCAL_MODEL="gpt-oss:20b"
+LOCAL_MODEL="gemma4:26b-a4b-it-qat"
 
 
 LOCAL_LABELS=("security","native","system","uncertain","unavailable","skipped")
@@ -254,7 +256,7 @@ def valid(report, now):
         return False
     if not re.fullmatch("[0-9a-f]{64}",d["fingerprint"]) or d["reference"]!=d["fingerprint"][:10].upper():
         return False
-    if any(v and not re.fullmatch(r"[0-9]{1,10}(?:\.[0-9]{1,10}){2}-[0-9]{1,10}",v)
+    if any(v and not re.fullmatch(BUILD,v)
            for v in (d["installed"],d["candidate"])):
         return False
     if (not re.fullmatch("[0-9a-f]{64}",d["digest"]) if d["candidate"] else d["digest"]!=""):
