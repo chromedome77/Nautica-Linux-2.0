@@ -1,7 +1,14 @@
 // Shared drawing and interaction metrics in logical pixels.
+/// The surfaces of a colored window. Text keeps the ink of the appearance, so every tone has to read well with it.
+public struct Tone: Sendable {
+  public let page, window, surface, key, edge, line, dim: Int
+  public init(_ page: Int, _ window: Int, _ surface: Int, _ key: Int, _ edge: Int, _ line: Int, _ dim: Int) {
+    (self.page, self.window, self.surface, self.key, self.edge, self.line, self.dim) = (page, window, surface, key, edge, line, dim)
+  }
+}
 public struct Palette {
-  public let dark: Bool
-  public init(dark: Bool) { self.dark = dark }
+  public let dark: Bool, tone: Tone?
+  public init(dark: Bool, tone: Tone? = nil) { self.dark = dark; self.tone = tone }
   public func frameTheme(contrast: Bool) -> String {
     dark ? (contrast ? "PacificNativeDarkContrast" : "PacificNativeDark")
          : (contrast ? "PacificNativeLightContrast" : "PacificNativeLight")
@@ -9,29 +16,29 @@ public struct Palette {
   public func secondaryText(contrast: Bool) -> Color {
     contrast ? Color(dark ? 0xd4d4df : 0x44444c) : dim
   }
-  public var window: Color { dark ? Color(0x242428) : Color(0xf4f4f6) }
-  public var bar: Color { dark ? Color(0x2c2c31) : Color(0xf4f4f6) }
-  public var pane: Color { dark ? Color(0x1d1d20) : Color(0xffffff) }
+  public var window: Color { tone.map { Color($0.window) } ?? (dark ? Color(0x242428) : Color(0xf4f4f6)) }
+  public var bar: Color { tone.map { Color($0.window) } ?? (dark ? Color(0x2c2c31) : Color(0xf4f4f6)) }
+  public var pane: Color { tone.map { Color($0.page) } ?? (dark ? Color(0x1d1d20) : Color(0xffffff)) }
   public var side: Color { dark ? Color(0x26262c, 0.6) : Color(0xecedf2, 0.66) }
   public var text: Color { dark ? Color(0xf2f2f5) : Color(0x1e1f24) }
-  public var dim: Color { dark ? Color(0xa3a3ac) : Color(0x6a6b74) }
-  public var line: Color { dark ? Color(0x3c3c42) : Color(0xd9d9de) }
-  public var field: Color { dark ? Color(0x1a1a1d) : Color(0xffffff) }
-  public var key: Color { dark ? Color(0x56565d) : Color(0xffffff) }
-  public var keyline: Color { dark ? Color(0x606067) : Color(0xcdcdd3) }
+  public var dim: Color { tone.map { Color($0.dim) } ?? (dark ? Color(0xa3a3ac) : Color(0x6a6b74)) }
+  public var line: Color { tone.map { Color($0.line) } ?? (dark ? Color(0x3c3c42) : Color(0xd9d9de)) }
+  public var field: Color { tone.map { Color($0.page) } ?? (dark ? Color(0x1a1a1d) : Color(0xffffff)) }
+  public var key: Color { tone.map { Color($0.key) } ?? (dark ? Color(0x56565d) : Color(0xffffff)) }
+  public var keyline: Color { tone.map { Color($0.edge) } ?? (dark ? Color(0x606067) : Color(0xcdcdd3)) }
   public var fill: Color { dark ? Color(0xffffff, 0.11) : Color(0x1e1e2c, 0.09) }
   public var stripe: Color { dark ? Color(0x252529) : Color(0xf5f5f8) }
-  public var card: Color { dark ? Color(0x2d2d32) : Color(0xffffff) }
+  public var card: Color { tone.map { Color($0.surface) } ?? (dark ? Color(0x2d2d32) : Color(0xffffff)) }
   public var menu: Color { dark ? Color(0x24242a, 0.58) : Color(0xf6f6fa, 0.62) }
   public var menuline: Color { dark ? Color(0xffffff, 0.2) : Color(0x000000, 0.16) }
   public var glass: Color { dark ? Color(0x222228, 0.56) : Color(0xf6f6fa, 0.6) }
   public var acrylic: Color { dark ? Color(0x0d0d11, 0.63) : Color(0xfcfcff, 0.51) }
   public var tile: Color { dark ? Color(0xffffff, 0.1) : Color(0xffffff, 0.78) }
-  public var track: Color { dark ? Color(0x55555c) : Color(0xd4d4da) }
+  public var track: Color { tone.map { Color($0.edge) } ?? (dark ? Color(0x55555c) : Color(0xd4d4da)) }
   public var alert: Color { pane }
   public var s_page: Color { dark ? Color(0x232325) : Color(0xededec) }
-  public var s_group: Color { dark ? Color(0x2a2a2c) : Color(0xe9e9e8) }
-  public var s_line: Color { dark ? Color(0x39393b) : Color(0xdededd) }
+  public var s_group: Color { tone.map { Color($0.window) } ?? (dark ? Color(0x2a2a2c) : Color(0xe9e9e8)) }
+  public var s_line: Color { tone.map { Color($0.line) } ?? (dark ? Color(0x39393b) : Color(0xdededd)) }
   public var s_search: Color { dark ? Color(0xffffff, 0.07) : Color(0x000000, 0.06) }
   public var center: Color { dark ? Color(0x18181b, 0.5) : Color(0xe8e8eb, 0.4) }
   public var center_line: Color { dark ? Color(0xffffff, 0.18) : Color(0xffffff, 0.3) }

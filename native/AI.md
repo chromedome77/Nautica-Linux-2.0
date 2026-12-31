@@ -30,7 +30,7 @@ Finder drafts a request containing the file type. Review it before sending. Calc
 
 ## Inspect and test an app
 
-The rounded message headers follow the desktop title bar theme. **You** and **Nautica Assistant** identify the speakers. The model picker and sharing line identify the selected provider.
+Six color themes (System Settings › Nautica AI › Color theme) tint the page, bubbles, buttons, history and approval cards in light and dark. Graphite is the desktop's own gray. **You** and **Nautica Assistant** identify the speakers. The model picker and sharing line identify the selected provider.
 
 ### Check a build locally
 
@@ -153,3 +153,11 @@ The security alerts switch controls a local check about every 12 seconds while N
 Choose **Security audit** in Nautica AI or type `/audit`. Settings → Nautica AI → Security reports has **Run Audit** and the weekly switch. With weekly reporting on, Native checks after login, then checks the due time hourly. One missed report is caught up. Saved weekly reports and a single desktop notice are independent of chat memory and daily briefings. The next weekly report is due seven days after the last successful weekly run. Pausing weekly reports keeps your library intact.
 
 Checks use local package metadata, kernel and firmware state, service status, file modes, app grants and recorded alerts. No live vulnerability feed, probing, repairs or model calls run on a timer. Only statuses, counts and recommendations are saved. Unknown means evidence was unavailable. A difference can be an intentional configuration change. Compare with the last saved report. On-demand previews follow the chat memory and private-mode switches. Use **Save** to export or **Explain…** to draft a question for the selected model. Review the draft and destination before sending.
+
+## Changes that wait for approval
+
+Ask for a setting or an app permission in your own words. The answer ends in a card that shows the present and the new value. **Approve** applies it, **Decline** leaves everything alone, and **Undo** appears when the change can be put back. Wider app access (Downloads, personal files, the whole account) opens Pacific Admin's password window. Nautica AI never sees the password.
+
+The model only proposes. [change_requests](host/ai/change_requests.nai) accepts one line per answer, checks it against the settings and permissions that exist, and requires that your own message asked for a change and named the app. Attachments, web research, reports and system facts can't start a request. [ChangeRequest.swift](Swift/Apps/Assistant/ChangeRequest.swift) writes the card in the desktop's words, and the owner of the setting or permission applies it and reads it back. An app that changed while the card was open keeps its earlier access.
+
+Volume, Wi-Fi, Bluetooth, displays, accounts and the firewall open their Settings page instead. Test the cards with `python3 -IB tests/change_requests_window.py /path/to/Desktop /path/to/Native evidence '[["Turn on dark mode","dark"]]'`.

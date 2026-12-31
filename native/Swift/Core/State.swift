@@ -50,7 +50,7 @@ var pane="general", group="", paneHistory=[String]()
 var dockSize=52, magnify=true, autoHide=false, barBackground=true
 var dockShown=1.0
 var dockBox=Box(0,0,0,0), showDock=true
-var colors:Palette { Palette(dark:dark) }
+var colors:Palette { Palette(dark:dark,tone:chatWindows.contains(drawing) ? ChatTheme.current.tone:nil) }
 var ink:Int { colors.text.rgb }
 var muted:Int { colors.secondaryText(contrast:on("contrast")).rgb }
 var panel:Int { colors.window.rgb }

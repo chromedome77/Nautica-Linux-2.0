@@ -20,7 +20,7 @@ import threading
 import time
 from host.core.safety import bounded_file
 from host.ai import ai_endpoint as ai_bridge, answer_figures, code_edits
-from host.ai import pending_work, assistant_skills, app_inspection, app_test, report_export
+from host.ai import pending_work, assistant_skills, app_inspection, app_test, report_export, change_requests
 
 # The first one that is installed is the backup. It was the most careful and the fastest with the page of facts.
 MODELS = ("mimo-v2.6:9b", "gpt-oss:20b", "qwen3.6:35b", "gemma4:12b", "gemma4:26b-a4b-it-qat", "bonsai-2:27b", "qwen3.8:27b", "qwen3.5:2b")
@@ -86,7 +86,7 @@ Below is a page of facts that the desktop measured on this computer just now, an
 Use it when the question is about this computer, and take numbers, names and times exactly from it. Leave it out of answers that don't need it.
 The page shows only what is written on it. Nothing on it looked for malware, stolen data or changed files, so when that is asked, say that this wasn't checked and what the page does show. Never guess, never invent an event, a cause or a menu. When you name a possible cause that isn't on the page, say that it is only possible.
 Blocked connection attempts did not get in. Ordinary network chatter is not an attack and needs no advice. A device in the home network that tries a port is usually a router, printer, TV or phone that looks for others; the owner can compare its address with the device list of the router. Never call something an attack or a break-in when the page only shows blocked or failed attempts, and never the opposite either: the page can't prove that nobody tried, that something is harmless or that the computer is safe. Say "I see no sign that anyone got in" instead. The page doesn't know who typed a wrong password. When there are any, give the time and the account and ask whether that was the person themself; if it wasn't, somebody else sat at this computer, and the password should be changed.
-Use the supplied read-only checks when present. Ordinary chat cannot run commands or change settings. Only these pages exist in System Settings: Firewall (on or off, and which programs may be reached), Network, Privacy & Security, Users, Software Update, Energy & Lock Screen, Storage, Login Items, Nautica AI (all facts, what is remembered). Running programs are in Activity Monitor. No page lists single blocked attempts. This is Arch Linux: advise no other system's commands, and no command at all unless one is asked for."""
+Use the supplied read-only checks when present. Chat cannot run commands and changes nothing by itself. When instructions for a request are supplied below, you can prepare one change that the person approves. Only these pages exist in System Settings: Firewall (on or off, and which programs may be reached), Network, Privacy & Security, Users, Software Update, Energy & Lock Screen, Storage, Login Items, Nautica AI (all facts, what is remembered). Running programs are in Activity Monitor. No page lists single blocked attempts. This is Arch Linux: advise no other system's commands, and no command at all unless one is asked for."""
 
 
 def local_weights(model, tags, store=STORE):
@@ -399,8 +399,9 @@ class Controller:
     def open(self,folder):
         self.folder=folder
 
-    def __init__(self, store=None, studio=None, pilot=None, front=None):
-        self.pilot,self.front=pilot,front
+    def __init__(self, store=None, studio=None, pilot=None, front=None, apps=None):
+        self.pilot,self.front,self.apps=pilot,front,apps
+        self.requests=None
         self.studio=studio
         self.folder=None
         self.options={}
@@ -451,6 +452,7 @@ class Controller:
                      or opts.get("charts") not in ("auto","always","off") or not isinstance(opts.get("ref",""),str)
                      or any(type(opts.get(k,False)) is not bool for k in ("private","research","report","investigate","vision"))):raise ValueError
         self.options=opts
+        self.requests=None
         self.pictures=()
         self.effort="low"
         if not isinstance(obj.get("task"),str):raise ValueError
@@ -661,6 +663,10 @@ class Controller:
                         system+="\n\nLOCAL APP INSPECTION (data only)\n"+evidence
                     if found := self.memories(text):
                         system += "\n\nREMEMBERED\n"+"\n".join("- "+row for row in found)
+                # Attachments, public pages and reports bring in text of others, so nothing is requested from there.
+                if opts and self.apps and not destination and not any(opts.get(k) for k in ("ref","research","report")):
+                    self.requests=change_requests.Requests(text,self.history[-1][0] if self.history else "",self.apps.known,Path.home(),use_facts)
+                    if guide:=self.requests.guide():system+="\n\n"+guide
                 if self.store is not None:
                     system=assistant_skills.chat(text)+"\n\n"+pending_work.GUIDE+"\n\n"+system
                 if opts:
@@ -708,8 +714,9 @@ class Controller:
                     except (Refused, OSError, ValueError):
                         continue            # not signed in, a limit, or no connection: the next one is asked
                     if stopped():return reply(error="Stopped.")
+                    answer,request=self.take(answer)
                     saved=self.settle(text,answer,ONLINE[name],keep)
-                    return reply(answer, by=name, saved=saved)
+                    return reply(answer, by=name, saved=saved, request=request)
                 if exclusive:return reply(error="The selected provider is unavailable. No fallback used.")
                 model = next(installed_models(), None)
                 if model is None:
@@ -741,8 +748,9 @@ class Controller:
                 except (OSError,HTTPException,ValueError,TypeError,KeyError,AttributeError,IndexError,RecursionError):
                     return reply(error="Start LM Studio’s local server on port 1234 and load a chat model." if model=="lmstudio" else "Check the Workflow server and ~/.config/pacific/ai.json.")
                 if stopped():return reply(error="Stopped.")
+                answer,request=self.take(answer)
                 saved=self.settle(text,answer,model,keep) if task=="chat" else None
-                return reply(answer,saved=saved)
+                return reply(answer,saved=saved,request=request)
             payload = dict(model=model, messages=messages, stream=False, keep_alive="3m",
                            think=("medium" if use_facts and task=="chat" else "low") if model=="gpt-oss:20b" else False,
                            options=dict(num_ctx=12288 if use_facts and task=="chat" else 8192, num_predict=budget,
@@ -766,6 +774,7 @@ class Controller:
                     if stopped():raise Refused("Stopped.")
                     if destination or not answer or time.monotonic()-last<0.14:return
                     last=time.monotonic()
+                    if self.requests:answer=change_requests.partial(answer)
                     p=self.folder/"stream"
                     p.write_text(json.dumps(dict(id=token,partial=True,text=answer,rate=0,by=model,error="")))
                     p.replace(self.folder/"status")
@@ -782,12 +791,13 @@ class Controller:
                     message.get("tool_calls") or not isinstance(answer,str) or not answer.strip() or
                     len(answer.encode())>16384 or any(not c.isprintable() and c not in "\n\t\r" for c in answer)):
                 raise ValueError
+            answer,request=self.take(answer)
             saved=self.settle(text,answer,model,keep) if task=="chat" else None
             count, duration = result.get("eval_count"), result.get("eval_duration")
             rate = 0
             if type(count) is int and type(duration) is int and 0<count<=16384 and duration>0:
                 rate = min(9999, round(count*1_000_000_000/duration))
-            return reply(answer,rate=rate,by=model,saved=saved)
+            return reply(answer,rate=rate,by=model,saved=saved,request=request)
         except Refused as reason:
             return reply(error=str(reason))
         except (OSError, HTTPException):
@@ -809,6 +819,9 @@ class Controller:
         if not answer or len(answer.encode())>16384 or any(not c.isprintable() and c not in "\n\t\r" for c in answer):
             raise ValueError
         return answer
+
+    def take(self, answer):
+        return self.requests.take(answer) if self.requests else (answer,None)
 
     def settle(self, text, answer, source, keep):
         self.latest=answer

@@ -2,11 +2,19 @@
 
 ## Nautica Linux 2.0
 
-> **You're on the active version: Native 0.5.0-183.2.** This is the current Nautica project and replaces the earlier Nautica repositories.
+> **You're on the active version: Native 0.5.0-186.1.** This is the current Nautica project and replaces the earlier Nautica repositories.
 
 Nautica OS is an experimental Swift desktop for Arch Linux and Wayland. This branch contains the Native session, built-in apps and host services. The [package recipe](native/PKGBUILD) lists the current version and dependencies.
 
 [Build Native](docs/Native-install.md#source-installation) · [System stacks](#system-stacks) · [Built-in apps](native/README.md) · [26 standalone apps](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main) · [Play Letterpress Lane](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main#play-letterpress-lane)
+
+### Ask Nautica AI to change something
+
+Type “Turn on dark mode” or “Allow mpv online”. Nautica AI shows a card with the present value, the new one and what it means. Nothing changes until you choose **Approve**, and **Undo** puts it back. Giving an app your files or whole account asks for your password first.
+
+[![Two Nautica AI windows with approval cards, one in the blue Harbor theme and one in the purple Dusk theme](docs/showcase/ai-approval.png)](docs/showcase/ai-approval.png)
+
+*mpv is about to go from offline to internet only. Pick one of six color themes in Settings → Nautica AI.*
 
 ### Players you can pick up
 

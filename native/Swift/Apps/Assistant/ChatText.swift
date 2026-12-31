@@ -7,7 +7,7 @@ func typesetReply(_ view:Editor,_ body:String,_ size:Int) {
     view.buffer=buffer
     view.lettering={i in
         let mark=buffer.styles[i]
-        if mark & ReplyText.code != 0 {return (.mono,size-1,dark ? 0xc0adff:0x6040a2)}
+        if mark & ReplyText.code != 0 {return (.mono,size-1,ChatTheme.current.code)}
         if mark & ReplyText.heading != 0 {return (.semibold,size+3,nil)}
         if mark & ReplyText.bullet != 0 {return (.bold,size+1,tint)}
         return (mark==1 ? .semibold:mark==2 ? .italic:.regular,size,nil)
@@ -21,7 +21,8 @@ final class ChatMessage {
     let updates:Bool
     private var chart:ChatChart?
     let figure:AnswerFigure?,canIllustrate:Bool
-    var extra:Int {figure != nil ? 12:chart?.rows ?? 0}
+    var change:ChangeCard?
+    var extra:Int {change != nil ? ChangeCard.rows:figure != nil ? 12:chart?.rows ?? 0}
     init(_ role:String,_ value:String,points:[InsightPoint]?=nil,figure:AnswerFigure?=nil,facts:Bool=false) {
         self.figure=figure;canIllustrate=role != "You" && !facts && figure==nil
         self.role=role;view=Editor(value)
@@ -52,12 +53,7 @@ final class ChatMessage {
     var speaker:String {role=="You" || role=="On this computer" || role.hasPrefix("What Nautica AI sees") ? role:"Nautica Assistant"}
 
     func header(_ b:Box,latest:Bool) {
-        let theme=frameAppearance.material
-        let fill=titleTheme==nil ? colors.window.rgb:theme.fallback
-        let label=titleTheme==nil ? ink:theme.text
-        let color=role=="You" ? blend(fill,tint,0.10):fill
-        gpu.rect(b,color,9)
-        gpu.outline(b,9,label,on("contrast") ? 0.6:0.1)
+        let mine=role=="You",label=mine ? 0xffffff:ink
         var right=b.right-5
         func tool(_ title:String,enabled:Bool=true,primary:Bool=false,_ run:@escaping (Box)->Void) {
             let w=gpu.measure(title,12,face:.medium)+20
@@ -65,9 +61,10 @@ final class ChatMessage {
             right=box.x-5
             let hover=enabled && button(box){run(box)}
             if primary && enabled {gpu.rect(box,tint,6)}
-            gpu.rect(box,label,6,hover ? 0.17:0.066)
-            gpu.outline(box,6,label,on("contrast") ? 0.5:0.12)
-            gpu.text(title,box.cx,box.cy,12,primary && enabled ? 0xffffff:label,center:true,alpha:enabled ? 1:0.45,face:.medium)
+            if hover {gpu.rect(box,label,6,0.14)}
+            if on("contrast") {gpu.outline(box,6,label,0.5)}
+            // Quiet until pointed at. The message is what matters.
+            gpu.text(title,box.cx,box.cy,12,primary && enabled ? 0xffffff:mine || hover ? label:muted,center:true,alpha:enabled ? 1:0.45,face:.medium)
         }
         if destination != nil {
             if !reportFile.isEmpty {
@@ -89,7 +86,8 @@ final class ChatMessage {
         let available=max(1,right-b.x-15)
         gpu.text(gpu.fitted(speaker,available,13,face:.semibold),b.x+11,b.cy,13,label,face:.semibold)
     }
-    func visual(_ box:Box,large:Bool) {
+    func visual(_ box:Box,large:Bool,latest:Bool) {
+        if let change {change.draw(box,latest:latest);return}
         if let chart {chart.draw(box);return}
         figure?.preview(box,large:large)
     }
@@ -127,13 +125,13 @@ final class ChatText {
         }
     }
     init() {resetDraft("")}
-    private func selectable(_ view:Editor,in box:Box,editable:Bool) {
+    private func selectable(_ view:Editor,in box:Box,editable:Bool,mine:Bool=false) {
         button(box) {
             self.focus(editable ? nil:view)
             view.point(pointerX,pointerY,drag:false)
             slide={x in view.point(x,pointerY,drag:true)}
         }
-        view.drawText(focused:editable && page=="assistant" && selected==nil,ink:ink,selected:0xffffff,mark:Color(tint))
+        view.drawText(focused:editable && page=="assistant" && selected==nil,ink:mine ? 0xffffff:ink,selected:0xffffff,mark:mine ? Color(0,0.4):Color(tint))
     }
     func field(_ box:Box,_ hint:String) {
         let view=input
@@ -169,11 +167,13 @@ final class ChatText {
             if y<=body.y || top-54>=body.bottom {continue}
             gpu.clipped(body){
                 let box=Box(view.area.x-11,top-54,view.area.w+22,y-top+49)
-                gpu.rect(box,message.role=="You" ? tint:ink,13,message.role=="You" ? 0.11:0.035)
+                let theme=ChatTheme.current
+                gpu.rect(box,message.role=="You" ? theme.mine:theme.reply,13)
+                if message.role != "You" || on("contrast") {gpu.outline(box,13,on("contrast") ? ink:stroke,on("contrast") ? 0.6:1)}
                 if message.extra>0 {
                     let visual=Box(view.area.x,top+view.rows.count*height+6,view.area.w,message.extra*height-5)
                     if visual.bottom>body.y && visual.y<body.bottom {
-                        message.visual(visual,large:message===messages.last && page=="assistant" && overlay.isEmpty)
+                        message.visual(visual,large:message===messages.last && page=="assistant" && overlay.isEmpty,latest:message===messages.last)
                     }
                 }
             }
@@ -186,7 +186,7 @@ final class ChatText {
             view.area=Box(view.area.x,start,view.area.w,height*count)
             view.offset=skip;view.reveal=false
             shown.append(view)
-            selectable(view,in:view.area.child(-8,-3,view.area.w+8,view.area.h+6),editable:false)
+            selectable(view,in:view.area.child(-8,-3,view.area.w+8,view.area.h+6),editable:false,mine:message.role=="You")
         }
         if limit>0 {
             let h=max(22,body.h*visible/total)

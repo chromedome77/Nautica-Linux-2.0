@@ -15,6 +15,7 @@
   <dict><key>key</key><string>systemFontWeight</string><key>title</key><string>Weight</string><key>value</key><string>Regular</string><key>options</key><array><string>Regular</string><string>Medium</string><string>Bold</string></array></dict>
   <dict><key>key</key><string>widgetTheme</string><key>title</key><string>Widget theme</string><key>value</key><string>Standard</string><key>options</key><array><string>Standard</string><string>Glass</string><string>Color</string><string>Ink</string></array></dict>
   <dict><key>key</key><string>spotlightTheme</string><key>title</key><string>Spotlight theme</string><key>value</key><string>Standard</string><key>options</key><array><string>Standard</string><string>Glass</string></array></dict>
+  <dict><key>key</key><string>aiTheme</string><key>title</key><string>Nautica AI color theme</string><key>value</key><string>Harbor</string><key>options</key><array><string>Harbor</string><string>Lagoon</string><string>Pine</string><string>Dusk</string><string>Ember</string><string>Graphite</string></array></dict>
   <dict><key>key</key><string>contrast</string><key>title</key><string>Increase contrast</string><key>value</key><false/></dict>
   <dict><key>key</key><string>reduceTransparency</string><key>title</key><string>Reduce transparency</string><key>value</key><false/></dict>
 </array>

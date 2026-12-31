@@ -63,6 +63,7 @@ func knowledgeSections()->[PrefSection] {
              prefSwitch("Remember conversations",aiRemembers){toggle("aiForgets")},
              prefAction("Information available to Nautica AI","Show Facts",enabled:aiFacts){showFacts()}]),
 
+        ("Color theme",[chatThemes]),
         ("Responses",[
             choiceRow("Reasoning","aiMode",160,prefs["aiMode"] ?? "auto",[("auto","Automatic"),("quick","Quick"),("normal","Intelligent"),("deep","Deep analysis")]),
             choiceRow("Charts","aiCharts",160,prefs["aiCharts"] ?? "auto",[("auto","Automatic"),("always","Always request"),("off","Text only")]),

@@ -61,6 +61,7 @@ private struct Response:Decodable {
     let ref,title,illustration,explanation,table:String?,partial,chart:Bool?
     let points:[InsightPoint]?
     let chats:[ChatPreview]?,turns:[Turn]?,more:Bool?,saved:Bool?
+    let request:ChangeRequest?
     let work:[WorkItem]?,total:Int?,page:Int?,start:Int?,completed:Bool?
 }
 private(set) var browsingChats=false
@@ -167,6 +168,7 @@ func receiveAssistant() {
         rate=reply.rate
         let figure=AnswerFigure(reply.illustration,reply.title,reply.explanation,reply.table)
         chat.messages.append(ChatMessage(showingFacts ? "What Nautica AI sees of this computer":modelName(reply.by),reply.text,points:reply.points,figure:figure,facts:showingFacts));chatError=reply.saved==false ? "This exchange wasn’t saved to History.":""
+        if !showingFacts {chat.messages.last?.change=reply.request.map(ChangeCard.init)}
         if page=="assistant" && overlay.isEmpty && !asking && pending==nil {figure?.open()}
         if !showingFacts,let ref=reply.ref {
             chat.messages.last?.ref=ref

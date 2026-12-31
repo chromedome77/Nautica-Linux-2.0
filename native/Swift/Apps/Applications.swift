@@ -30,10 +30,31 @@ private func changeAccess(_ item:App,_ mode:String){
         ask("Trust this build of "+item.name+"?","This app can use your Linux account, files, network, services and programs. Access continues after logout until you revoke it or the app changes. Quit and reopen to apply.",icon:"settings",["Trust This Build","Cancel"],destroys:true){i,_ in if i==0 {apply()}}
         return
     }
+    let (text,saved)=accessMeaning(item.id,mode)
+    ask("Change access for "+item.name+"?",text+(saved ? " Applies to new launches, also after logout.":" Applies to new launches until logout.")+" Quit running copies first.",icon:"settings",[mode=="account" ? "Trust App":"Allow "+accessTitle(mode),"Cancel"],destroys:true){i,_ in if i==0 {apply()}}
+}
+private func accessMeaning(_ id:String,_ mode:String)->(String,Bool) {
     let space=mode=="closed" || mode=="files"
     let text=space ? "Use the app’s real profile, the network, sound, the graphics card and "+(mode=="closed" ? "your Downloads folder":"your personal folders")+". Your other files and the passwords of other apps stay out of reach.":mode=="network" ? "Keep private files separate and allow network access including the local network. Previously opened files may have been copied by the app.":"Trust this app with your Linux account, files, network, services and programs. Only allow apps and updates you trust."
-    let saved=space || (mode=="network" && webBrowsers.contains(item.id))
-    ask("Change access for "+item.name+"?",text+(saved ? " Applies to new launches, also after logout.":" Applies to new launches until logout.")+" Quit running copies first.",icon:"settings",[mode=="account" ? "Trust App":"Allow "+accessTitle(mode),"Cancel"],destroys:true){i,_ in if i==0 {apply()}}
+    return (text,space || (mode=="network" && webBrowsers.contains(id)))
+}
+func accessStamp(_ id:String)->String? {permissions[id]?.stamp}
+/// Broad access that Nautica AI proposes. More than Isolated needs the administrator's dialog, see ask_admin in app_service.napp.
+func accessPlan(_ id:String,_ mode:String)->ChangePlan? {
+    guard let state=permissions[id],let profile=profiles.first(where:{$0.app.id==id}) else {return nil}
+    let spaces=["closed","files"]
+    guard mode=="isolated" || mode=="account" || (mode=="build" && buildAccess.contains(id)) || (spaces.contains(mode) && spaced.contains(id)) else {return nil}
+    var plan=ChangePlan(title:profile.app.name+"  ·  Access level",icon:profile.app.icon,from:accessTitle(state.mode),to:mode=="account" ? "Account until logout":accessTitle(mode))
+    plan.note=mode=="isolated" ? "Offline with private storage. Quit running copies to end their access.":
+        mode=="build" ? "Full use of your Linux account, files and network until you revoke it or the app changes.":accessMeaning(id,mode).0
+    if mode==state.mode {plan.problem="It is already set this way."}
+    plan.secure=mode != "isolated"
+    plan.waits=true
+    plan.apply={requestAppChange("access",id+"\t"+state.stamp+"\t"+mode)}
+    plan.holds={permissions[id]?.mode==mode}
+    // Going back to broad access would need the password again, so only the way down is offered.
+    if plan.secure && state.mode=="isolated" {plan.undo=ChangeRequest(kind:"app",id:id,field:"access",value:"isolated",life:nil)}
+    return plan
 }
 func manageAccess(_ item:App,_ r:Box){
     guard let state=permissions[item.id] else {return}
@@ -83,6 +104,12 @@ func fileOpeners(_ key:String)->[(id:String,name:String,usual:Bool)]? {
     }
     return openers.key==key ? openers.rows:nil
 }
+/// False when another request is under way, so that a card never waits for an answer that isn't its own.
+func requestAppChange(_ verb:String,_ packet:String)->Bool {
+    guard !applicationBusy else {return false}
+    applicationRequest(verb,packet)
+    return applicationBusy
+}
 func applicationRequest(_ verb:String,_ id:String="") {
     // A click never gets lost because a menu is still asking.
     guard !applicationBusy else {
@@ -131,7 +158,7 @@ func mailItems(_ paths:[String])->[MenuItem] {
     }]
 }
 func applicationTick() {
-    defaultAppTick();appPermissionTick()
+    defaultAppTick();appPermissionTick();changeTick()
     if applicationBusy && frame_time()-requestTime>(requestVerb=="applyPackage" ? 250:12) {
         applicationBusy=false;bundleReply=nil
         if requestVerb=="defaults" || requestVerb=="default" {defaultAppFailure()}
@@ -206,6 +233,7 @@ func receiveApplications() {
     applicationBusy=false
     if status=="openers" {openers=(wanted.key,data.compactMap{$0.count==4 && $0[0]=="opener" ? ($0[1],$0[2],$0[3]=="1"):nil})}
     if let next=later {later=nil;applicationRequest(next.verb,next.id)}
+    if changeAnswered(status,data) {return}
     switch status {
     case "review":receivePackage(data)
     case "trashed":leaveReview();message="Moved to Trash. Personal files were kept."

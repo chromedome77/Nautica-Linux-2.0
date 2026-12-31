@@ -26,7 +26,7 @@ from host.apps import shared_apps
 from host.apps import spaces
 from host.files import variants_service
 from host.core.safety import bounded_file, audit, output
-from host.core.text import app_key
+from host.core.text import app_key, printable
 
 
 @dataclass(frozen=True)
@@ -301,6 +301,8 @@ class Controller:
         self.started = {}       # when, and what starts it with X11 if it fails at once
         self.next_launch = 0
         self.mailing = None
+        self.approval = None    # an administrator's dialog that is open: process, ticket, and the access it is about
+        self.known = ()         # the last rows for the desktop, for change_requests.nai
         self.spaces = {}        # every launcher on this computer, for spaces.napp
         self.listed = None      # the launcher folders when that list was made
 
@@ -430,7 +432,7 @@ class Controller:
         return "copied" if verb=="copy" else "removed"
 
     def timeout(self):
-        return 2 if self.children or self.files or self.mailing else 5 if self.seen else None       # 5: new launchers
+        return 0.5 if self.approval else 2 if self.children or self.files or self.mailing else 5 if self.seen else None       # 5: new launchers
 
     def reap(self):
         """Whether the list of open apps has changed."""
@@ -666,6 +668,32 @@ class Controller:
             last = said.read(65536).decode("utf-8","replace").strip().rpartition("\n")[2].removeprefix("mailme: ").removeprefix("emailme: ")
         return "mailed" if done else "unmailed\t"+("".join(c for c in last if c.isprintable())[:300] or "The mail tool failed.")
 
+    def ask_admin(self, request):
+        """Broad access that Nautica AI proposed needs the administrator's dialog, with the password once per sign-in.
+        It runs nothing as administrator: its answer is the approval. The stamp is compared again when it comes."""
+        ticket,key,expected,mode=request.split("\t")
+        if not re.fullmatch("[0-9]{1,20}",ticket) or mode not in ("build",*access.BROAD) or key not in PROFILES and key not in self.shared:
+            raise PermissionError
+        if self.approval:return "approval\t"+ticket+"\tbusy"
+        shared=self.shared.get(key)
+        if self.spec(key,shared)[1]!=expected:return "approval\t"+ticket+"\tchanged"
+        if os.getenv("PACIFIC_TEST")=="1" or not app_management.ADMIN.is_file():return "approval\t"+ticket+"\tunavailable"
+        name=printable((shared or PROFILES[key]).name,60)
+        reach={"closed":"your Downloads folder, the network and the graphics card","files":"your personal folders, the network and the graphics card",
+               "account":"your whole Linux account until logout","build":"your whole Linux account, until this app changes"}[mode]
+        # The dialog shows the command, so its words say what is approved. true ignores them.
+        process=subprocess.Popen([str(app_management.ADMIN),"--why",f"Nautica AI asks: let {name} use {reach}.","/usr/bin/true",f"Approve {mode} access for {name}"],
+                                 stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        self.approval=process,ticket,"\t".join((key,expected,mode))
+        return "approvalWaiting\t"+ticket
+
+    def approved(self, stopped):
+        (process,ticket,request),self.approval=self.approval,None
+        if process.returncode:
+            return self.status("approval\t"+ticket+"\t"+("declined" if process.returncode==126 else "unavailable"))
+        first,_,rows=self.handle(("access "+request).encode(),stopped).partition("\n")
+        return "approval\t"+ticket+"\t"+("allowed" if first=="changed" else "changed")+"\n"+rows
+
     def close(self):
         # Only the private compositors we started. Never signal services by name.
         for child,folder in self.children.values():
@@ -680,6 +708,7 @@ class Controller:
         self.boxes.clear()
         self.grants.allowed.clear()
         self.permissions.temporary.clear()
+        self.approval=None
 
     def spec(self,key,shared=None):
         if shared:
@@ -849,6 +878,7 @@ class Controller:
             row = (key,app.name,"yes","Hybrid Swift" if app.native else "Hybrid",
                    str(int(key in self.children)),str(int(app.tool)),self.own(key),source.words)
             rows.append("\t".join((*row,source.icon_name) if key in self.generic else row))
+        self.known=tuple(rows)
         return "\n".join(rows)+"\n"
 
     def handle(self, packet, stopped):
@@ -859,6 +889,8 @@ class Controller:
             if self.failed:
                 self.failed=False
                 return self.status("isolation")
+            if self.approval and self.approval[0].poll() is not None:
+                return self.approved(stopped)
             if self.mailing and self.mailing.poll() is not None:
                 return self.status(self.mailed())
             # New launchers count once their folder has been quiet for two seconds, so an update of many packages is one look.
@@ -920,6 +952,8 @@ class Controller:
             if verb=="automaticGPU" and key in ("0","1") and not stopped():
                 access.edit(self.home,lambda data:data.update(auto=key=="1"))
                 return self.status("changed")
+            if verb=="approve" and not stopped():
+                return self.status(self.ask_admin(key))
             if verb in ("access","gpu","permit","revoke") and not stopped():
                 if verb=="permit":
                     key,expected,field,mode,life=key.split("\t")

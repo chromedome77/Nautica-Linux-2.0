@@ -84,22 +84,72 @@ private func change(_ row:AccessRow,_ field:String,_ value:String,_ life:String)
     let packet=[row.target,field,value,grant].joined(separator:"\t")
     func apply(){applicationRequest("permit",packet)}
     if removing {apply();return}
-    if row.running && grant != "always" {complain("Quit the app before granting temporary access.");return}
-    let explanation:String
+    if row.running && grant != "always" {complain(quitFirst);return}
+    ask("Change access for "+row.app.name+"?",meaning(field,value)+" "+lasting(grant),icon:row.app.icon,["Allow","Cancel"],cautious:true){i,_ in if i==0 {apply()}}
+}
+private let quitFirst="Quit the app before granting temporary access."
+private func lasting(_ grant:String)->String {
+    grant=="once" ? "For the next launch only.":grant=="quit" ? "For the next run, until all copies quit.":"Saved for future launches. Reopen the app to apply."
+}
+private func meaning(_ field:String,_ value:String)->String {
     switch field {
-    case "gpu":explanation=value=="auto" ? "Use the trusted graphics apps setting.":"Allow direct access to the graphics driver for drawing and computing."
-    case "clipboard":explanation="Allow clipboard sharing with the desktop when this app has focus."
-    case "pages":explanation="For browsers. The app may create sandboxes for its web pages, which lets it use more of the Linux kernel. This holds for the app as it is now. If any of its files change, it goes offline until you allow it again."
+    case "gpu":return value=="auto" ? "Use the trusted graphics apps setting.":"Allow direct access to the graphics driver for drawing and computing."
+    case "clipboard":return "Allow clipboard sharing with the desktop when this app has focus."
+    case "pages":return "For browsers. The app may create sandboxes for its web pages, which lets it use more of the Linux kernel. This holds for the app as it is now. If any of its files change, it goes offline until you allow it again."
     case "network":
         switch value {
-        case "local":explanation="Allow private IPv4 destinations. Use a local address. Public DNS and internet connections stay blocked."
-        case "internet":explanation="Allow public IPv4 destinations and DNS. Private and directly connected networks stay blocked."
-        default:explanation="Allow the internet and local network. The app can send data it has already saved."
+        case "local":return "Allow private IPv4 destinations. Use a local address. Public DNS and internet connections stay blocked."
+        case "internet":return "Allow public IPv4 destinations and DNS. Private and directly connected networks stay blocked."
+        default:return "Allow the internet and local network. The app can send data it has already saved."
         }
-    default:explanation="Allow read-only access to your Native "+value+" folder at /shared/"+value+". The app can keep copies."
+    default:return "Allow read-only access to your Native "+value+" folder at /shared/"+value+". The app can keep copies."
     }
-    let when=grant=="once" ? "For the next launch only.":grant=="quit" ? "For the next run, until all copies quit.":"Saved for future launches. Reopen the app to apply."
-    ask("Change access for "+row.app.name+"?",explanation+" "+when,icon:row.app.icon,["Allow","Cancel"],cautious:true){i,_ in if i==0 {apply()}}
+}
+/// A single permission that Nautica AI proposes, by the same rules as the controls on this page.
+func permissionPlan(_ id:String,_ field:String,_ value:String,_ life:String)->ChangePlan? {
+    func current()->AccessRow? {entries.first{$0.app.id==id}}
+    func read(_ row:AccessRow)->(value:String,life:String)? {
+        switch field {
+        case "network":return (row.mode,row.networkLife)
+        case "gpu":return (row.choice=="auto" && !row.trusted ? "off":row.choice,row.gpuLife)
+        case "folder":return (row.folder,row.folderLife)
+        case "clipboard":return (row.clipboard ? "on":"off",row.clipboardLife)
+        case "pages":return row.pages.map{($0 ? "on":"off","always")}
+        case "all":
+            let bare=row.mode=="isolated" && !row.enabled && row.folder=="selected" && !row.clipboard && row.pages != true
+            return (bare ? "off":"on","always")
+        default:return nil
+        }
+    }
+    func label(_ v:String)->String {
+        switch field {
+        case "network":return netNames[v] ?? accessTitle(v)
+        case "folder":return v=="selected" ? "Selected files":v+", read only"
+        case "all":return v=="off" ? "Offline, private storage":"Current access"
+        default:return v=="auto" ? "Automatic":v=="on" ? "On":"Off"
+        }
+    }
+    guard let row=current(),let now=read(row) else {return nil}
+    let names=["network":"Network","gpu":"Direct GPU","folder":"Files","clipboard":"Clipboard","pages":"Page sandbox","all":"Revoke all access"]
+    let removing=["isolated","off","selected"].contains(value),grant=removing || value=="auto" || field=="pages" ? "always":life
+    func named(_ v:String,_ l:String)->String {label(v)+(l=="always" ? "":" ("+(lifetime[l] ?? l).lowercased()+")")}
+    var plan=ChangePlan(title:row.app.name+"  ·  "+(names[field] ?? field),icon:row.app.icon,from:named(now.value,now.life),to:named(value,grant),
+        note:removing ? "Saved for future launches. Quit running copies to end their access.":meaning(field,value)+" "+lasting(grant))
+    if now.value==value && (now.life==grant || removing) {plan.problem="It is already set this way."}
+    else if row.broad && field != "all" {plan.problem=accessTitle(row.mode)+" access already includes more than this. Choose Isolated for the app first."}
+    else if row.running && grant != "always" {plan.problem=quitFirst}
+    else if field=="gpu" && value=="auto" && !row.trusted {plan.problem="Automatic is only for trusted graphics apps."}
+    plan.waits=true
+    plan.apply={
+        guard let row=current() else {return false}
+        return field=="all" ? requestAppChange("revoke",row.target):requestAppChange("permit",[row.target,field,value,grant].joined(separator:"\t"))
+    }
+    plan.holds={current().flatMap(read)?.value==value}
+    // A temporary grant that was replaced has no way back to its own duration.
+    if field != "all" && now.life=="always" && netNames[row.mode] != nil {
+        plan.undo=ChangeRequest(kind:"app",id:id,field:field,value:now.value,life:"always")
+    }
+    return plan
 }
 private func automaticRow(_ b:Box) {
     card(b,10,tile,colors.s_line.rgb)

@@ -131,7 +131,7 @@ def main():
             ("mail",mail_service.Controller(other,preview)),
             ("applications",apps),
             ("activity",processes.Controller()),
-            ("assistant",assistant_service.Controller(studio.store,studio,pilot,front)),
+            ("assistant",assistant_service.Controller(studio.store,studio,pilot,front,apps)),
             ("insights",studio),
             ("github",github_service.Controller(adviser=assistant_service.github_advice)),
             ("knowledge",knowledge_service.Controller(studio.store,studio.trap)),
