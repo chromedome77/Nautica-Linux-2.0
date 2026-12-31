@@ -2,13 +2,13 @@
 
 ![Nautica OS Native desktop](docs/showcase/nautica.svg)
 
-> **This is the current Nautica project.** Active version: **Native 0.5.0-182.2**, on the [`native-0.4`](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) branch. It replaces the earlier Nautica repositories. The [standalone apps](Apps/) are on this branch.
+> **This is the current Nautica project.** Active version: **Native 0.5.0-183.2**, on the [`native-0.4`](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) branch. It replaces the earlier Nautica repositories. The [standalone apps](Apps/) are on this branch.
 
 **This is my personal desktop, and it’s still in the works. It has a ways to go, but it’s growing on me.**
 
 I built **Nautica OS** to bring Finder, a shared menu bar and familiar window controls to Arch Linux. I want to preview a file, drop into a shell to check my work and still have a way back when a display experiment goes wrong. I design it and test it with Codex and Claude, on one machine so far.
 
-[What stands out](#what-stands-out) · [Try it](#try-nautica) · [Field notes](#follow-a-field-notebook) · [Network](#network-and-privacy) · [Themes & icons](#title-bars-and-icons) · [Swift & Codex](#from-swift-source-to-an-app) · [Filesystem](#where-the-files-live) · [Recovery](#getting-back-to-work) · [28 apps](#apps)
+[What stands out](#what-stands-out) · [Try it](#try-nautica) · [Field notes](#follow-a-field-notebook) · [Network](#network-and-privacy) · [Themes & icons](#title-bars-and-icons) · [Swift & Codex](#from-swift-source-to-an-app) · [Filesystem](#where-the-files-live) · [Recovery](#getting-back-to-work) · [29 apps](#apps)
 
 ![Nautica OS with a coastal survey in Editor beside a photograph of Earth from orbit in Preview, with a vertical letter Dock](docs/tour/fieldwork.png)
 
