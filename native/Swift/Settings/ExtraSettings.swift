@@ -35,6 +35,22 @@ private func styleChoices(_ keys:[String])->[PrefRow] {
         return segmented(field.title,names,names.firstIndex(of:prefs[field.key] ?? "") ?? 0,default:0){prefs[field.key]=names[$0]}
     }
 }
+private let pointerStyles:PrefRow={r in
+    guard let field=nativePrefs.book.fields["pointerStyle"] else {return}
+    let names=field.names,chosen=prefs[field.key]
+    let row=resetSpace(r,chosen != names[0]){prefs[field.key]=names[0]}
+    gpu.text(field.title,row.x+13,row.cy,13,ink)
+    let w=min(96,(row.w-gpu.measure(field.title,13)-47)/names.count)
+    for (i,name) in names.enumerated() {
+        let cell=Box(row.right-14-w*(names.count-i)+3,row.y+4,w-6,row.h-8),on=name==chosen
+        let hover=button(cell){prefs[field.key]=name}
+        // Every style has to stand out from the tile, also black on dark.
+        gpu.rect(cell,0x8fa3b8,7,hover ? 0.75:0.55)
+        if on {gpu.outline(cell,7,tint,1);gpu.outline(cell.inset(1),6,tint,1)}
+        gpu.icon("pointer-"+name,cell.x+17,cell.cy,24)
+        gpu.text(gpu.fitted(name,cell.w-34,12),cell.x+32,cell.cy,12,ink,face:on ? .semibold:.medium)
+    }
+}
 private func extraSections()->[PrefSection] {
     switch pane {
     case "sound":return hostSections()+soundEffectRows()
@@ -65,7 +81,7 @@ private func extraSections()->[PrefSection] {
                 ("",[paneLink("shortcuts"),paneLink("screenshots","⇧⌘5")])]
     case "mouse":
         return [("Buttons",[prefToggle("Swap left and right buttons","leftHanded"),scalar("Double-click interval","clickDelay",460,200,800," ms")]),
-                ("Scrolling",[prefToggle("Natural scrolling","naturalScroll")]),("Pointer",[readout("Tracking and acceleration","System default")])]
+                ("Scrolling",[prefToggle("Natural scrolling","naturalScroll")]),("Pointer",[pointerStyles,readout("Tracking and acceleration","System default")])]
     case "update":
         if reviewingPackage {return packageSections()}
         return patchLogSections()+archSections()+patchSections()+hostSections()+[

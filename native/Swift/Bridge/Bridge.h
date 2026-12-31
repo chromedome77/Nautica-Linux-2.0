@@ -35,6 +35,7 @@ void notify_wakeup(double deadline);
 void wake_at(double deadline);
 void pulse_at(double deadline);
 void pointer_shape(const char *name);
+void pointer_style(const char *name);
 int upload_frame(const char *path, int *w, int *h);
 unsigned char *load_png(const char *name, int *w, int *h);
 typedef struct {

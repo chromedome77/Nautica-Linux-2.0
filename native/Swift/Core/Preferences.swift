@@ -5,6 +5,11 @@ import PacificNativeKit
 
 let volume=NativeVolume("/run/native-data")
 var artKeys=[String]()
+/// Where the person's own pictures are. The others come with the system and can't be removed here.
+var artPlaces=[Int:String]()
+/// Pictures keep their numbers while Native runs, so one that went to the Trash is only left out.
+var removedArt=Set<String>()
+var shownArt:[Int] {artwork.indices.filter{artPlaces[$0].map{!removedArt.contains($0)} ?? true}}
 let accentNames=["blue","purple","pink","red","orange","yellow","green","slate"]
 private let inputRanges=["terminalFont":9...28,"keyRate":5...60,"keyDelay":150...1000,"clickDelay":200...800]
 private let toggles=["dockPreviews","noReopen","logoStill","noSelfRepair","aiNoFacts","aiForgets","aiPrivate","aiInvestigate","aiBriefing","aiNoWeekly","aiMuteSecurity","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","tintedDrag","stage","hidePathBar","hideStatusBar","noTagTint","rightLabel","noPreview","background","itemInfo","captureNoThumb","captureForget"]

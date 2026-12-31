@@ -27,7 +27,7 @@ def client(software,settings,role):
     if node is not None:
         command+=graphics(node)
     command[command.index("--chdir")+1]=MOUNT
-    for part in ("PacificNative","icons"):
+    for part in ("PacificNative","icons","pointers"):
         command+=["--ro-bind",str(binaries/part),MOUNT+"/"+part]
     return command+["--",MOUNT+"/PacificNative",role]
 

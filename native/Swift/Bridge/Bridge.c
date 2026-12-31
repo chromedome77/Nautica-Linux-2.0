@@ -287,6 +287,29 @@ void pointer_shape(const char *name) {
     struct wl_cursor *next=shapes ? wl_cursor_theme_get_cursor(shapes,name):NULL;
     if (next && (next!=arrow || pointer_hidden)) { arrow=next; pointer_hidden=0; show_pointer(); }
 }
+// The styles lie beside the program, so they don't need Pacific Shell. The old theme stays loaded: its buffer can still be on the screen.
+static struct wl_cursor_theme *pointer_load(const char *name) {
+    struct wl_cursor_theme *theme=wl_cursor_theme_load(name,24,shm);
+    if (theme && !wl_cursor_theme_get_cursor(theme,"nwse-resize")) {wl_cursor_theme_destroy(theme);theme=NULL;}
+    return theme;
+}
+void pointer_style(const char *name) {
+    static struct {char name[32];struct wl_cursor_theme *theme;} kept[4];
+    char full[32];
+    snprintf(full,sizeof full,"Nautica-%s",name);
+    for (int i=0;i<4;i++) {
+        if (!kept[i].theme) {
+            if (!(kept[i].theme=pointer_load(full))) return;
+            strcpy(kept[i].name,full);
+        }
+        if (strcmp(kept[i].name,full)) continue;
+        struct wl_cursor *same=wl_cursor_theme_get_cursor(kept[i].theme,arrow ? arrow->name:"left_ptr");
+        shapes=kept[i].theme;
+        arrow=same ? same:wl_cursor_theme_get_cursor(shapes,"left_ptr");
+        if (!pointer_hidden) show_pointer();
+        return;
+    }
+}
 static void entered(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y) {
     entered_with=serial; pointing=p;
     if (pointer_hidden) wl_pointer_set_cursor(pointing,serial,NULL,0,0);
@@ -481,9 +504,10 @@ int connect_desktop(void) {
     wl_registry_add_listener(wl_display_get_registry(display),&globals,NULL);
     if (wl_display_roundtrip(display)<0 || !seat || !wm || !compositor || !shm) return 0;
     xdg_wm_base_add_listener(wm,&wm_events,NULL);
+    setenv("XCURSOR_PATH","pointers:/usr/share/icons",1);
     // Pacific's own pointers, measured from Apple's. Without them, the theme of the system.
-    struct wl_cursor_theme *theme=wl_cursor_theme_load("Pacific",24,shm);
-    if (theme && !wl_cursor_theme_get_cursor(theme,"nwse-resize")) {wl_cursor_theme_destroy(theme);theme=NULL;}
+    struct wl_cursor_theme *theme=pointer_load("Nautica-Classic");
+    if (!theme) theme=pointer_load("Pacific");
     if (!theme) theme=wl_cursor_theme_load(NULL,24,shm);
     shapes=theme;
     if (theme) arrow=wl_cursor_theme_get_cursor(theme,"left_ptr");

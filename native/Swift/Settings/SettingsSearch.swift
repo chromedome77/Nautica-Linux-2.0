@@ -67,7 +67,7 @@ struct SettingsSearch {
         "users":"Profile picture|Account photo|Avatar|Local accounts|Sign in|Add user|Change password|Login shell|Administrators",
         "keyboard":"Key repeat rate|Delay until repeat|Keyboard layout|Input",
         "shortcuts":"Finder shortcuts|Keyboard commands|Search|Switch apps|Show Desktop|Quick Look|New Folder",
-        "mouse":"Natural scrolling|Swap buttons|Pointer|Double-click interval|Tracking",
+        "mouse":"Natural scrolling|Swap buttons|Pointer|Pointer style|Cursor theme|Mouse cursor|Grab hand|Double-click interval|Tracking",
         "docktheme":"Dock icons|Icon set|Dock background|Dock texture|Dock theme",
         "traffic":"IP addresses|Live traffic|Firewall history|Connections|Blocked ports|TCP|UDP|DNS|Security monitoring|Suspicious activity",
         "firewall":"UFW|Network ports|Rules|Incoming connections|Block|Allow|SSH",

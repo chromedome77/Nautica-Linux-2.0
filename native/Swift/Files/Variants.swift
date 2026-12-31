@@ -223,6 +223,14 @@ func trashShared(_ paths:[String]) {
     guard paths.allSatisfy(OtherPlace.has),canTrashShared(paths.map(otherKey)) else {
         complain("Choose writable shared items separately from Native items.");return
     }
+    sendToTrash(paths)
+}
+/// Its folder may never have been listed here. The host checks the owner again in any case.
+func trashPicture(_ index:Int) {
+    guard let path=artPlaces[index] else {complain("This picture comes with the system and can’t be removed.");return}
+    sendToTrash([path])
+}
+private func sendToTrash(_ paths:[String]) {
     var taken=Set<String>()
     let items:[SharedMove]=paths.map{path in
         let slot=NativeVolume.unused(NativeVolume.name(path),directory:!isOtherFile(otherKey(path))){
@@ -287,12 +295,14 @@ private func finishTrash(_ result:(number:Int,count:Int,problem:String)?) {
             let (from,to)=request.restore ? (path,home):(home,path)
             parts.append(.move(from,to))
             didRelocate(from,NativeVolume.parent(to),NativeVolume.name(to))
+            if request.restore {removedArt.remove(home)} else {removedArt.insert(home)}
         }
         if let back=request.undo,result.count==request.items.count {
             fileHistory.turned(back:back,trashed:[])
         } else {
             fileHistory.note(FileStep(request.restore ? "Put Back":"Move to Trash",parts))
         }
+        if let i=pickedPhoto,!shownArt.contains(i) {pickedPhoto=nil}
         selectedItem=""
         hear(request.restore ? .drop:.trash)
         nativePrefs.changed()

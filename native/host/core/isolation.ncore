@@ -169,7 +169,7 @@ def native_command(assets, software, icon_preview=False, assistant=False, *, mod
         args += graphics(render)
     # Keep the launcher, package build directory and audit outside the namespace.
     binaries = HERE if (HERE/"PacificNative").is_file() else HERE.parent/"Packages/native-build"
-    for name in ("PacificNative", "icons"):
+    for name in ("PacificNative", "icons", "pointers"):
         args += ["--ro-bind", str(binaries/name), MOUNT+"/"+name]
     for name in ("labwc", "guest.conf", "Info.plist", "host/core", "naut.py", "broker.py"):
         args += ["--ro-bind", str(HERE/name), MOUNT+"/"+name]

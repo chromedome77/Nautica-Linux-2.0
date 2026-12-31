@@ -335,7 +335,7 @@ private func drawOverlay(_ current:String) {
     case "editorOptions":drawMenu(current,editor.modeItems(),minimum:160);return
     case "Help": rows=["Ask Nautica AI…","Check Desktop…","-","About This Computer","System Settings…"]
     case "desktop":drawMenu(current,desktopMenu(),minimum:206);return
-    case "collections":rows=artwork.reduce(into:["All Collections",solidGroup]){if !$0.contains($1.group){$0.append($1.group)}}
+    case "collections":rows=shownArt.reduce(into:["All Collections",solidGroup]){if !$0.contains(artwork[$1].group){$0.append(artwork[$1].group)}}
     default: rows=[]
     }
     var entries=commandMenu(current,rows)

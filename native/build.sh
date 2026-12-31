@@ -110,9 +110,11 @@ together "$compiler" -O -static-stdlib Pilot.swift -o "$out/pacific-native-pilot
 together pictures
 together frames
 together photo
+rm -rf "$out/pointers"
+together python3 -I generators/pointers.py "$out/pointers"
 together python3 -I generators/sounds.py "$out/sounds"
 finish
-cp artwork/letters/*.png "$out/icons/"
+cp artwork/letters/*.png "$out/pointers/"*.png "$out/icons/"
 cp artwork/letters/*.svg "$out/sources/"
 cp PreferenceDefaults.plist icons/LaunchServices.plist "$out/icons/"
 cp characters.tsv "$out/icons/characters.tsv"

@@ -10,8 +10,9 @@ func pictures(_ b:Box) {
     let gallery=b.child(left,52,b.w-left,b.h-52)
     gpu.paint(gallery,colors.pane,compactFrames ? DiminutiveTitleBar.inner:Metric.windowRadius)
     gpu.outline(gallery,compactFrames ? DiminutiveTitleBar.inner:Metric.windowRadius,ink,0.07)
-    let groups=artwork.reduce(into:[String]()){if !$0.contains($1.group) {$0.append($1.group)}}
-    let items=artwork.indices.filter{album=="" || artwork[$0].group==album}
+    let groups=shownArt.reduce(into:[String]()){if !$0.contains(artwork[$1].group) {$0.append(artwork[$1].group)}}
+    if !album.isEmpty && !groups.contains(album) {album=""}
+    let items=shownArt.filter{album=="" || artwork[$0].group==album}
     for (i,name) in (["Pictures"]+groups).enumerated() {
         let row=layout.row(i)
         let on=i==0 ? album=="":name==album
@@ -62,6 +63,11 @@ func pictures(_ b:Box) {
 let pictureEdits:[(symbol:String,label:String,tool:PhotoTool)]=[
     ("pk-photo-adjust","Adjust a Copy",.edit),("pk-photo-crop","Crop a Copy",.crop),
     ("pk-fine-look-turn","Rotate a Copy Left",.rotate)]
+func pictureShortcut(_ key:Int32,_ shift:Bool)->Bool {
+    if key==122 || key==90 {turnFiles(back:!shift);return true}
+    guard key==0xff08 || key==0xffff,!shift,let i=pickedPhoto else {return false}
+    trashPicture(i);return true
+}
 func pictureTools()->[TitleTool] {
     pictureEdits.map {edit in
         TitleTool(edit.symbol,edit.label,enabled:pickedPhoto != nil){_ in

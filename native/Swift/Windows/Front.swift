@@ -3,7 +3,7 @@ import PacificNativeKit
 /// Other apps have windows of their own around this program. See front_service.py. Without a login session of Native,
 /// the desktop around it arranges them, and the service ignores what is said here.
 private var room=""
-private var sentFrame = ("","")
+private var sentFrame = ("",""),sentPointer=""
 private var summoned=false
 
 /// Send only changes. The window server reloads its config on a frame change.
@@ -12,6 +12,7 @@ func frontTick() {
     let needed=(dockEdge == .bottom ? "":dockEdge == .left ? "L":"R")+String(max(0,full.w-work.w+full.bottom-work.bottom))
     let frame=(frameAppearance.decoration(contrast:on("contrast"),controls:windowControls),prefs["clickDelay"] ?? "460")
     if frame != sentFrame && !pointerDown && sendSetting("front","frame \(frame.0) \(frame.1);") {sentFrame=frame}
+    if let style=prefs["pointerStyle"],style != sentPointer && sendSetting("front","pointer \(style);") {sentPointer=style}
     if needed != room && !pointerDown && sendSetting("front","room \(needed);") {room=needed}
     guard summoned && overlay != "spotlight" && overlay != "apps" && !asking && !capturing else {return}
     summoned=false

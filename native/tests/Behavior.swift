@@ -154,6 +154,8 @@ precondition(display.brightness==Box(50,121,540,44))
 for i in 0...2 {precondition(display.displayMode(i)==Box(95+i*189,193,72,72))}
 let battery=WidgetLayout(.battery,x:154,y:78,scale:2)
 precondition(battery.energy==Box(182,260,52,52))
+for (bytes,text) in [(0,"0 bytes"),(1,"1 byte"),(999,"999 bytes"),(1000,"1 KB"),(12_345,"12 KB"),(999_499,"999 KB"),(999_500,"1 MB"),(10_000_000,"10 MB"),(9_760_000,"9.8 MB"),
+                     (999_960_000,"1 GB"),(3_450_000_000,"3.45 GB"),(5_000_000_000_000,"5 TB"),(Int.max,"9223372.04 TB")] {precondition(FileSize.text(bytes)==text,"\(bytes) \(FileSize.text(bytes))")}
 let weather=WidgetLayout(.weather,x:52,y:114,scale:2)
 precondition(weather.bounds==Box(52,114,620,578))
 for i in 0...4 {precondition(weather.hour(i).cx==110+i*126 && weather.hour(i).cy==352)}

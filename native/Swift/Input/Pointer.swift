@@ -37,9 +37,10 @@ func grips(_ id:String,_ b:Box,_ allowed:WindowEdges = .all) {
 }
 /// What Preview wants the pointer to say when nothing else does.
 var pointerWish=""
-private var shownPointer=""
+private var shownPointer="",shownStyle=""
 /// One place decides the pointer: a resize in progress, then a window border under it, then Preview's wish.
 func settlePointer() {
+    if let style=prefs["pointerStyle"],style != shownStyle {shownStyle=style;pointer_style(style)}
     var name=pointerWish
     if !capturePointer.isEmpty {name=capturePointer}
     else if drag != nil {name="grabbing"}

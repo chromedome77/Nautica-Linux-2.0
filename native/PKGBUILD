@@ -1,6 +1,6 @@
 pkgname=pacific-native
 pkgver=0.5.0
-pkgrel=182.2
+pkgrel=183.2
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
 license=('BSD-3-Clause' 'GPL-2.0-or-later' 'ISC' 'MIT' 'LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')
@@ -91,6 +91,8 @@ package() {
     install -Dm755 "$srcdir/bin/PacificNative" "$dest/PacificNative"
     [[ ! -e "$srcdir/bin/libpacific-photo.so" ]] || install -Dm755 -t "$dest" "$srcdir/bin/libpacific-photo.so"
     install -Dm644 -t "$dest/icons" "$srcdir/bin/icons/"*.png "$srcdir/bin/icons/panes.plist" "$srcdir/bin/icons/PreferenceDefaults.plist" "$srcdir/bin/icons/LaunchServices.plist" "$srcdir/bin/icons/characters.tsv"
+    install -d "$dest/pointers"
+    cp -r --no-preserve=ownership "$srcdir/bin/pointers"/Nautica-* "$dest/pointers/"
     install -Dm644 -t "$dest/sounds" "$srcdir/bin/sounds/"*.wav
     install -Dm644 icons/portal.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/local.pacific.Native.svg"
     install -Dm644 pacific-native-session.desktop "$pkgdir/usr/share/wayland-sessions/pacific-native.desktop"

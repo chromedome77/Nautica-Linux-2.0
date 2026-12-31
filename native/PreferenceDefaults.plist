@@ -35,6 +35,7 @@
   <dict><key>key</key><string>tone</string><key>title</key><string>Adjust colors to the wallpaper</string><key>value</key><false/></dict>
 </array>
 <key>input</key><array>
+  <dict><key>key</key><string>pointerStyle</string><key>title</key><string>Pointer style</string><key>note</key><string>Other apps use it the next time they open</string><key>value</key><string>Classic</string><key>options</key><array><string>Classic</string><string>White</string><string>Graphite</string><string>Blue</string></array></dict>
   <dict><key>key</key><string>naturalScroll</string><key>title</key><string>Natural scrolling</string><key>value</key><false/></dict>
   <dict><key>key</key><string>leftHanded</string><key>title</key><string>Swap left and right buttons</string><key>value</key><false/></dict>
 </array>

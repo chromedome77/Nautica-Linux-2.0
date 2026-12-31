@@ -180,6 +180,29 @@ class Service(TestCase):
         c.handle(b"hide 1,2,30;zoom 4;native;hide 1,;hide ,1;hide 1 2;", lambda: False)
         self.assertEqual(self.said[7:], [b"hide1,2,30", b"zoom4", b"native"])
 
+    def test_the_pointer_of_other_apps(self):
+        home, shared = self.run/"home", self.run/"icons"
+        for style in ("Classic", "White"):
+            (shared/("Nautica-"+style)/"cursors").mkdir(parents=True)
+        home.mkdir()
+        link = home/".icons/Pacific"
+        self.assertTrue(f.pointer("Classic", home, shared))
+        self.assertFalse(f.pointer("Classic", home, shared), "nothing to reload")
+        self.assertTrue(f.pointer("White", home, shared))
+        self.assertEqual(os.readlink(link), str(shared/"Nautica-White"))
+        self.assertFalse(f.pointer("Missing", home, shared))
+        self.assertEqual(os.readlink(link), str(shared/"Nautica-White"))
+        self.assertEqual([p.name for p in link.parent.iterdir()], ["Pacific"])
+        # The person's own theme of that name stays, as a folder and as a link.
+        link.unlink()
+        link.symlink_to("/somewhere/else")
+        self.assertFalse(f.pointer("Classic", home, shared))
+        self.assertEqual(os.readlink(link), "/somewhere/else")
+        link.unlink()
+        link.mkdir()
+        self.assertFalse(f.pointer("Classic", home, shared))
+        self.assertTrue(link.is_dir() and not link.is_symlink())
+
     def test_dock_edges(self):
         session.seat_settings(self.run)
         self.service().handle(b"room L83;room R999;room R0;room T35;room L-1;room LL1;", lambda: False)

@@ -164,6 +164,11 @@ def appearance(home, assets, icon_preview=False, assistant=False, *, models=()):
         import hashlib
         identity=src.name if src.name in BUILTINS else str(src)
         put("art",title,group,hashlib.sha256(os.fsencode(identity)).hexdigest())
+        # Only a picture in the person's own folder has a place, so that it can go to the Trash.
+        if src.is_relative_to(home/"Pictures/Wallpapers"):
+            place=str(src.relative_to(home))
+            if place.isprintable() and len(os.fsencode(place))<1700:
+                rows.append(f"artPlace\t{count}\t{place}")
         if chosen==src: selected=count
         count+=1
         if count==120: break

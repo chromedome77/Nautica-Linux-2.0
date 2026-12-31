@@ -19,6 +19,9 @@ func setup() {
             barOrder=order
         }
         else if row[0]=="art" && row.count==4 { artwork.append((row[1],row[2]));artKeys.append(row[3]) }
+        else if row[0]=="artPlace" && row.count==3 {
+            if let i=Int(row[1]),artwork.indices.contains(i),OtherPlace.accountPath(row[2]) {artPlaces[i]=OtherPlace.path(row[2])}
+        }
         else if row[0]=="desktop" && row.count==2 { desktopFolders.append(row[1]) }
         else if row.count==2 { prefs[row[0]]=row[1] }
     }

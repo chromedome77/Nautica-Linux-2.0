@@ -374,7 +374,8 @@ private var windowMenus:[String:()->[MenuItem]] {[
     "pictureMenu":{
         guard let i=pickedPhoto,artwork.indices.contains(i) else {return []}
         let edits=pictureEdits.map{edit in MenuItem(edit.label){editPictureCopy(i,edit.tool)}}
-        return [MenuItem("Quick Look"){quickLook("photo:\(i)")},MenuItem("Set as Wallpaper"){choosePaper(i)},.divider]+edits+[.divider,MenuItem("Copy Name"){pasteboard=artwork[i].title}]
+        return [MenuItem("Quick Look"){quickLook("photo:\(i)")},MenuItem("Set as Wallpaper"){choosePaper(i)},.divider]+edits+[.divider,MenuItem("Copy Name"){pasteboard=artwork[i].title},
+            .divider,MenuItem("Move to Trash","⌘⌫",enabled:artPlaces[i] != nil){trashPicture(i)}]
     },
     "previewMenu":previewContextMenu
 ]}

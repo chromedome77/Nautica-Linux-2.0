@@ -179,7 +179,7 @@ func fileFacts(_ item:NativeItem)->(size:String,date:String,bytes:Int,time:Int) 
     var local=tm(),stamp=[CChar](repeating:0,count:64)
     localtime_r(&seconds,&local)
     strftime(&stamp,stamp.count,"%b %-d, %Y at %-I:%M %p",&local)
-    let size=item.directory ? "—":item.bytes<1024 ? "\(item.bytes) bytes":"\((item.bytes+512)/1024) KB"
+    let size=item.directory ? "—":FileSize.text(item.bytes)
     return (size,String(cString:stamp),item.bytes,item.modified)
 }
 func refreshNativeFiles() {
@@ -257,13 +257,13 @@ func contents(_ folder:String)->[(String,String)] {
         }
         if folder==utilityFolder,itemInfo["local:"+crashReportFile] != nil {items.append(("local:"+crashReportFile,"file"))}
     case "Computer":items=[("home","folder")]+(otherShown ? [(OtherPlace.name,"about")]:[])
-    case "Wallpapers":items=artwork.indices.map{("photo:"+String($0),"pictures")}
+    case "Wallpapers":items=shownArt.map{("photo:"+String($0),"pictures")}
     default:break
     }
     if folder.hasPrefix("Search ") {
         let term=folder.dropFirst(7).lowercased()
         items=matchingDocuments(term).map{($0,"file")}
-        items+=artwork.indices.filter{artwork[$0].title.lowercased().contains(term)}.map{("photo:"+String($0),"pictures")}
+        items+=shownArt.filter{artwork[$0].title.lowercased().contains(term)}.map{("photo:"+String($0),"pictures")}
     }
     if folder.hasPrefix("Tag ") {
         items=itemTags.filter{$0.value.names.contains(String(folder.dropFirst(4)))}.map{($0.key,canPreview($0.key) ? "file":"folder")}

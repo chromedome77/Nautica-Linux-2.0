@@ -2,11 +2,23 @@
 
 ## Nautica Linux 2.0
 
-> **You're on the active version: Native 0.5.0-182.2.** This is the current Nautica project and replaces the earlier Nautica repositories.
+> **You're on the active version: Native 0.5.0-183.2.** This is the current Nautica project and replaces the earlier Nautica repositories.
 
 Nautica OS is an experimental Swift desktop for Arch Linux and Wayland. This branch contains the Native session, built-in apps and host services. The [package recipe](native/PKGBUILD) lists the current version and dependencies.
 
 [Build Native](docs/Native-install.md#source-installation) · [System stacks](#system-stacks) · [Built-in apps](native/README.md) · [26 standalone apps](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main) · [Play Letterpress Lane](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main#play-letterpress-lane)
+
+### Players you can pick up
+
+[![Disc Deck, a white 3D disc player standing on the desktop. The lid closes, the case turns and its shadow moves](https://raw.githubusercontent.com/chromedome77/Nautica-Linux-2.0/main/docs/tour/player-in-motion.webp)](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main/disc-deck)
+
+*Disc Deck and Cassette are separate apps that stand on this desktop without a window. [See them both](https://github.com/chromedome77/Nautica-Linux-2.0#players-you-can-pick-up)*
+
+### Pick a pointer
+
+Open **Settings → Mouse** and choose Classic, White, Graphite or Blue. The pointer changes at once, and other apps use it the next time they open. Drag something and the hand is a white glove that closes. Every shape is [drawn from its own geometry](native/generators/pointers.py).
+
+Right-click one of your own pictures in **Pictures** and choose **Move to Trash**, or press **⌘⌫**. **⌘Z** brings it back.
 
 ### Keep a playlist in Player
 
@@ -58,18 +70,34 @@ The [offline image decoder](native/host/media/profile_picture.nmedia) checks the
 
 Native supplies the desktop controls and [host services](docs/Modules.md). Linux provides the kernel and drivers. The [package recipe](native/PKGBUILD) separates required libraries from optional services, so individual features depend on what the host has installed.
 
-| Stack | What you can do | Components |
+The stack from top to bottom. Each layer builds on the ones below it.
+
+| | Layer | What it does | Made with |
+| --- | --- | --- | --- |
+| **1** | **Standalone apps** | Open in windows of their own, or stand on the desktop like Disc Deck and Cassette. | Swift, with C++ or Rust where an app needs it |
+| **2** | **Desktop and built-in apps** | Draw the Dock, menu bar, Finder, Settings and Player. | [Swift](native/Swift), one shared renderer |
+| **3** | **Shared rules** | Decide layout, text, math and file rules. Draws nothing, so tests run it directly. | [PacificNativeKit](native/Kit) |
+| **4** | **Host services** | Check each request from the desktop before they touch files, network, sound or devices. | [Python modules in nine layers](docs/Modules.md#the-host-services-nativehost) |
+| **5** | **Windows and graphics** | Place Linux apps between the built-in windows and put the result on screen. | [Patched labwc](native/windowserver), Wayland, EGL and OpenGL ES |
+| **6** | **System services** | Run connections, sound, power and disks. | NetworkManager, PipeWire, BlueZ, systemd and UDisks2 |
+| **7** | **Arch Linux** | Runs the hardware. | Linux kernel and drivers |
+
+### What the host services cover
+
+In the order of their [layers](docs/Modules.md#the-host-services-nativehost), from the desktop down to isolation.
+
+| Service | What you can do | Components |
 | --- | --- | --- |
-| [Network](native/host/network/network_service.nnet) | Manage Wi-Fi, Ethernet, VPN profiles and DNS. Check [link traffic](native/host/network/dashboard.nnet) and [connections by process](native/host/network/traffic_service.nnet). | Linux networking, NetworkManager and D-Bus. Interface details are read-only without NetworkManager. |
-| [Audio](native/host/media/mixer.nmedia) | Pick input and output devices and adjust individual playback streams. | PulseAudio-compatible server, including PipeWire with pipewire-pulse. |
-| [Media](native/host/media/media_service.nmedia) | Play music and video or switch to [3D headphone output](native/host/media/spatial_audio.nmedia). | mpg123 and libsoxr for [fast MP3 playback](native/Media.md), FFmpeg for other formats and fallback, NumPy and libmysofa for spatial audio, wf-recorder for screen capture. |
-| [Graphics and windows](native/windowserver/README.md) | Use built-in Swift windows alongside Linux apps. | Wayland, patched labwc, EGL and OpenGL ES. |
-| [Bluetooth](native/host/system/bluetooth_service.nsys) | Discover, pair and reconnect devices. | BlueZ and the host pairing agent. |
-| [Storage](native/host/system/storage_service.nsys) | Inspect disks, mount removable drives and check drive health. | Linux block devices, util-linux and UDisks2. |
-| [Firewall](native/host/network/firewall_service.nnet) | Inspect rules and review changes before applying them. | UFW or firewalld. Zone controls use firewalld. |
-| [Power](native/host/system/power_service.nsys) | Sleep, restart or shut down the machine and select an energy profile. | systemd-logind and power-profiles-daemon. |
-| [App isolation](native/host/core/isolation.ncore) | Launch isolated apps and choose files through a [file picker](native/host/files/filepanel_service.nfiles). | Bubblewrap, Linux namespaces, seccomp and desktop portals. |
 | [Accessibility](native/README.md#keyboard-and-assistive-technology) | Navigate controls by keyboard and optionally expose them to assistive clients. | Native focus controls and an optional AT-SPI bridge. |
+| [Graphics and windows](native/windowserver/README.md) | Use built-in Swift windows alongside Linux apps. | Wayland, patched labwc, EGL and OpenGL ES. |
+| [Power](native/host/system/power_service.nsys) | Sleep, restart or shut down the machine and select an energy profile. | systemd-logind and power-profiles-daemon. |
+| [Storage](native/host/system/storage_service.nsys) | Inspect disks, mount removable drives and check drive health. | Linux block devices, util-linux and UDisks2. |
+| [Bluetooth](native/host/system/bluetooth_service.nsys) | Discover, pair and reconnect devices. | BlueZ and the host pairing agent. |
+| [Media](native/host/media/media_service.nmedia) | Play music and video or switch to [3D headphone output](native/host/media/spatial_audio.nmedia). | mpg123 and libsoxr for [fast MP3 playback](native/Media.md), FFmpeg for other formats and fallback, NumPy and libmysofa for spatial audio, wf-recorder for screen capture. |
+| [Audio](native/host/media/mixer.nmedia) | Pick input and output devices and adjust individual playback streams. | PulseAudio-compatible server, including PipeWire with pipewire-pulse. |
+| [Firewall](native/host/network/firewall_service.nnet) | Inspect rules and review changes before applying them. | UFW or firewalld. Zone controls use firewalld. |
+| [Network](native/host/network/network_service.nnet) | Manage Wi-Fi, Ethernet, VPN profiles and DNS. Check [link traffic](native/host/network/dashboard.nnet) and [connections by process](native/host/network/traffic_service.nnet). | Linux networking, NetworkManager and D-Bus. Interface details are read-only without NetworkManager. |
+| [App isolation](native/host/core/isolation.ncore) | Launch isolated apps and choose files through a [file picker](native/host/files/filepanel_service.nfiles). | Bubblewrap, Linux namespaces, seccomp and desktop portals. |
 
 ## Try the built-in apps
 

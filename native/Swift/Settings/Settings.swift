@@ -14,7 +14,7 @@ private func wallpaperName(_ id:Int)->String {
 }
 var galleryItems:[Int] {
     let term=focusField=="wallpapers" ? query.lowercased():""
-    var items=artwork.indices.filter { i in
+    var items=shownArt.filter { i in
         (group.isEmpty || group==artwork[i].group) &&
             (term.isEmpty || (artwork[i].title+" "+artwork[i].group).lowercased().contains(term))
     }
