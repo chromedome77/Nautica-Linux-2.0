@@ -9,6 +9,10 @@ import Foundation
     let machine: Machine
     /// Where to begin when nothing is playing.
     private var cue = 0.0
+    /// What the amplifier does to the sound.
+    var sound = Sound() { didSet { deckSound(deck, sound) } }
+    /// The loudness of `count` bands and of both sides, in dB, as heard now. Nil when nothing plays.
+    func scope(_ count: Int) -> (bands: [Float], left: Float, right: Float)? { var b = [Float](repeating: 0, count: count), s: [Float] = [0, 0]; return deckScope(deck, &b, Int32(count), &s) == 0 ? nil : (b, s[0], s[1]) }
     var volume: Float = 0.6 { didSet { volume = min(1, max(0, volume)); deckVolume(deck, volume); Memory.keep("volume", Double(volume)) } }
     init(_ m: Machine) { machine = m; if let v = Memory.number("volume") { volume = Float(min(1, max(0, v))) }; deckVolume(deck, volume) }
     static let kinds: Set<String> = ["mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "aif", "aiff", "wma"]
@@ -26,11 +30,14 @@ import Foundation
     var moving: Bool { machine.moving || playing || wantsPlay || noted }
     func tell(_ s: String) { note = s; noteUntil = ProcessInfo.processInfo.systemUptime + 1.6 }
     func insert(_ urls: [URL]) { let found = Player.music(in: urls); guard !found.isEmpty else { tell("NO MUSIC FOUND"); return }; stop(); cue = 0; tracks = found; index = 0; tell("\(found.count) TRACK" + (found.count == 1 ? "" : "S")); measure() }
+    /// The list changed under the track that is playing. If the track left the list, the next one is ready in its place.
+    func replace(_ list: [URL]) { let now = tracks.indices.contains(index) ? tracks[index].path : ""; if let i = list.firstIndex(where: { $0.path == now }) { tracks = list; index = i } else { deckStop(deck); cue = 0; wantsPlay = false; tracks = list; index = min(index, max(0, list.count - 1)) }; measure() }
     private func measure() { for u in tracks where lengths[u] == nil { Task.detached { let p = Process(), out = Pipe(); p.executableURL = URL(fileURLWithPath: "/usr/bin/ffprobe"); p.arguments = ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", "file:" + u.path]; p.standardOutput = out; p.standardError = FileHandle.nullDevice
         guard (try? p.run()) != nil else { return }; let d = out.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit(); if let s = Double(String(decoding: d, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) { await MainActor.run { self.lengths[u] = s } } } } }
     private func start(_ from: Double = 0) { guard tracks.indices.contains(index) else { return }; cue = 0; deckPlay(deck, tracks[index].path, from) }
     /// Goes to a place without changing whether it plays.
     func go(_ i: Int, _ t: Double) { let ran = playing; deckStop(deck); index = i; cue = t; if ran { start(t) } }
+    var paused: Bool { state == 2 }
     func play() { guard on else { return }; if tracks.isEmpty { tell(machine.keepsPlace ? "NO MUSIC" : "NO DISC"); return }; if playing { deckPause(deck, 1); return }; if state == 2 { deckPause(deck, 0); return }; machine.load(); wantsPlay = true }
     func stop() { wantsPlay = false; cue = machine.keepsPlace ? time : 0; deckStop(deck) }
     func skip(_ by: Int) { guard on, !tracks.isEmpty else { return }; let ran = playing || state == 2
@@ -42,7 +49,7 @@ import Foundation
         case "function": order = Order.allCases[(Order.allCases.firstIndex(of: order)! + 1) % Order.allCases.count]; tell(order.rawValue); default: break } }
     func advance(_ dt: Double) {
         if wantsPlay, machine.loaded { wantsPlay = false; start(cue) }
-        if state == 3 { if order == .one { start() } else { let last = index == tracks.count - 1 && machine.keepsPlace && order == .all && tracks.count > 1; skip(1); if last { tell("SIDE A") }; if !playing { start() } } }
+        if state == 3 { if order == .one { start() } else if machine.stopsAtEnd, index == tracks.count - 1 { deckStop(deck); index = 0; cue = 0; tell("AUTO STOP") } else { let last = index == tracks.count - 1 && machine.keepsPlace && order == .all && tracks.count > 1; skip(1); if last { tell("SIDE A") }; if !playing { start() } } }
         if state >= 4 { let why = state == 4 ? "CAN'T READ" : "NO SOUND"; deckStop(deck); tell(why) }
         machine.advance(dt, self)
     }

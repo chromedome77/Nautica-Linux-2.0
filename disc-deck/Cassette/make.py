@@ -67,4 +67,4 @@ THEMES={"Clear Red":{},
 "Clear Blue":dict(red="#1666d8",deep="#0c3f8c",mark="#1456b8",leader="#123c7c",shell="#eef5ff"),
 "Smoke":dict(shell="#8f949b",inner="#8f949b",frost="#7e838a",red="#e07b1a",deep="#9c4f0b",mark="#26272a",white="#e8e4dc",label="#e9e2d2"),
 "Sea Glass":dict(shell="#a9e2d6",inner="#a9e2d6",frost="#c5efe6",red="#f2efe6",deep="#bdb9ac",white="#2d6f66",mark="#1d7a6d",leader="#1d5a52")}
-d.write(name="Cassette",materials=M,studio=dict(key=[-.42,1,.86],fill=1.02,ground=[.56,.545,.525],shadow=.42,reach=225),eye=dict(home=[24,14,560,63],straight=[380,63],alone=800,middle=Z*K),first="Clear Red",themes=THEMES,reel=dict(full=FULL*K,empty=EMPTY*K,hub=[HX*K,HY*K],roller=[RX*K,RY*K,RR*K],strand=20*K))
+d.write(name="Cassette",kind="tape",materials=M,studio=dict(key=[-.42,1,.86],fill=1.02,ground=[.56,.545,.525],shadow=.42,reach=225),eye=dict(home=[24,14,560,63],straight=[380,63],alone=800,middle=Z*K),first="Clear Red",themes=THEMES,reel=dict(full=FULL*K,empty=EMPTY*K,hub=[HX*K,HY*K],roller=[RX*K,RY*K,RR*K],strand=20*K))

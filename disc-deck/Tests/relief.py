@@ -9,7 +9,7 @@ Label=struct("Label",[(i,"node axis"),(f,"x y z w h size r g b glow"),(i,"weight
 Eye=struct("Eye",[(f,"yaw pitch roll fov distance tx ty tz sx sy"),(i,"flat")]);Studio=struct("Studio",[(f*3,"key"),(f,"fill"),(f*3,"ground"),(f,"shadow reach"),(i,"bare")])
 lin=lambda h:[((v/12.92) if v<=.04045 else ((v+.055)/1.055)**2.4) for v in (int(h[k:k+2],16)/255 for k in (1,3,5))]
 def model(name):
-    with tempfile.TemporaryDirectory() as t: subprocess.run([sys.executable,"-B",HERE/{"Player":"Devices/make-player.py","Cassette":"Cassette/make.py"}[name],t+"/d"],check=True);return plistlib.loads(Path(t+"/d").read_bytes())
+    with tempfile.TemporaryDirectory() as t: subprocess.run([sys.executable,"-B",HERE/{"Stack":"StereoStack/make.py","Sampler":"Devices/sampler.py","Player":"Devices/make-player.py","Cassette":"Cassette/make.py"}[name],t+"/d"],check=True);return plistlib.loads(Path(t+"/d").read_bytes())
 class Device:
     def __init__(self,name,lib=os.environ.get("RELIEF_LIB","relief.so")):
         self.l=l=C.CDLL(lib);l.deviceCreate.restype=C.c_void_p;l.deviceError.restype=l.deviceName.restype=C.c_char_p
@@ -19,9 +19,10 @@ class Device:
         M=(Material*len(names))(*[Material(*lin(v["color"]),*(v[k] for k in ("rough","metal","grain","size","glow","alpha","finish"))) for v in m["materials"].values()])
         T=(Label*len(m["labels"]))(*[Label(t["node"],t["axis"],*t["box"],t["size"],*lin(t["color"]),t["glow"],t["weight"],t["align"],t["text"].encode()) for t in m["labels"]])
         o=m["outlines"];assert l.deviceModel(self.d,S,len(S),M,len(M),T,len(T),(f*len(o))(*o),len(o)),l.deviceError().decode()
-    def draw(self,w,h,eye,angles={},press={},density=1.,bare=0,poses=None):
+    def draw(self,w,h,eye,angles={},press={},density=1.,bare=0,poses=None,lights=None):
+        q=[v for p in (lights or [(0,0)]*63+[(1,0)]) for v in p];self.l.deviceLights(self.d,(f*len(q))(*q),len(q)//2)
         P=(Pose*len(self.m["nodes"]))()
-        for k,n in enumerate(self.m["nodes"]): a=angles.get(n["name"],n.get("range",[0])[0] if n["name"]=="lid" else 0);t=a/n["range"][1] if "travel" in n else 0;P[k]=Pose(n["parent"],*n.get("pivot",[0,0,0]),*n.get("axis",[0,0,0]),a,*[t*v for v in n.get("travel",[0,0,0])[:2]],t*n.get("travel",[0,0,0])[2]-press.get(n["name"],0),*(poses or {}).get(n["name"],{}).get("grow",(1,1,1)))
+        for k,n in enumerate(self.m["nodes"]): a=angles.get(n["name"],n.get("range",[0])[0] if n["name"]=="lid" else 0);t=a/n["range"][1] if "travel" in n and "range" in n else 0;P[k]=Pose(n["parent"],*n.get("pivot",[0,0,0]),*n.get("axis",[0,0,0]),a,*[t*v for v in n.get("travel",[0,0,0])[:2]],t*n.get("travel",[0,0,0])[2]-press.get(n["name"],0),*(poses or {}).get(n["name"],{}).get("grow",(1,1,1)))
         for k,n in enumerate(self.m["nodes"]):
             for q,v in (poses or {}).get(n["name"],{}).items():
                 if q!="grow": setattr(P[k],q,v)

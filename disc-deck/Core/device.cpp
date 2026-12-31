@@ -15,7 +15,7 @@
 #include <string>
 static std::string failure;
 namespace {
-constexpr int MOST = 64, SHADOW = 2048, SAMPLES = 8;
+constexpr int MOST = 64, LIGHTS = 64, SHADOW = 2048, SAMPLES = 8;
 struct Context {
     EGLDisplay d = EGL_NO_DISPLAY; EGLContext c = EGL_NO_CONTEXT;
     bool start(EGLDisplay display) {
@@ -58,9 +58,9 @@ struct Words { Label l{}; std::string text; GLuint tex = 0; Batch at; bool stale
 struct Device {
     Context context; GLuint program, behind = 0, behindTex = 0, depth = 0, depthTex = 0, multi = 0, multiColor = 0, multiDepth = 0, plain = 0, plainTex = 0; int W = 0, H = 0;
     std::vector<Vertex> all; std::vector<Solid> solids; std::vector<Material> materials; std::vector<Words> words; Batch opaque, clear, table; bool sorted = false; struct Part { int first, count, node; V mid; bool plastic; }; std::vector<Part> parts; V low{0}, high{0};
-    std::vector<mat4> nodes{mat4(1)}; mat4 vp{1}; std::vector<unsigned char> pixels; std::string name; int shownW = 1, shownH = 1; bool bare = false;
+    std::vector<mat4> nodes{mat4(1)}; mat4 vp{1}; std::vector<unsigned char> pixels; std::string name; int shownW = 1, shownH = 1; bool bare = false; std::array<vec2, LIGHTS> lights{}; 
     int loc(const char *n) { return glGetUniformLocation(program, n); }
-    Device(const char *folder) : program(compile(folder)) {
+    Device(const char *folder) : program(compile(folder)) { lights[63].x = 1;
         name = (const char *)glGetString(GL_RENDERER); glGenFramebuffers(1, &depth); glGenTextures(1, &depthTex); glBindTexture(GL_TEXTURE_2D, depthTex); glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, SHADOW, SHADOW, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
         for (auto f : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, f, GL_LINEAR); for (auto d : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, d, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
         glBindFramebuffer(GL_FRAMEBUFFER, depth); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depthTex, 0); glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE);
@@ -82,10 +82,10 @@ struct Device {
         if (!sorted) sort(); for (auto &q : words) if (q.stale) q.paint(); size(w, h);
         V target(e.tx, e.ty, e.tz), key = normalize(V(s.key[0], s.key[1], s.key[2])); mat4 turn = rotate(mat4(1), radians(e.yaw), V(0, 1, 0))*rotate(mat4(1), radians(-e.pitch), V(1, 0, 0)); V back = V(turn*vec4(0, 0, 1, 0)), up = V(turn*rotate(mat4(1), radians(e.roll), V(0, 0, 1))*vec4(0, 1, 0, 0)), eye = target+back*e.distance;
         float half = e.distance*tan(radians(e.fov/2)), aspect = float(w)/h, close = std::max(1.f, e.distance-900), reach = e.distance+9000; auto P = e.flat ? ortho(-half*aspect, half*aspect, -half, half, -3000.f, reach) : perspective(radians(e.fov), aspect, close, reach);
-        vp = translate(mat4(1), V(e.sx, e.sy, 0))*P*lookAt(eye, target, up); V mid(0, 60, -97); auto light = ortho(-260.f, 260.f, -260.f, 260.f, 1.f, 1400.f)*lookAt(mid+key*700.f, mid, abs(key.y) > .98f ? V(0, 0, -1) : V(0, 1, 0));
+        vp = translate(mat4(1), V(e.sx, e.sy, 0))*P*lookAt(eye, target, up); V mid(0, high.y > 200 ? high.y/2 : 60, -97); /* tall devices: keep all of it in the light */ auto light = ortho(-260.f, 260.f, -260.f, 260.f, 1.f, 1400.f)*lookAt(mid+key*700.f, mid, abs(key.y) > .98f ? V(0, 0, -1) : V(0, 1, 0));
         glUseProgram(program); auto U3 = [&](const char *k, V v) { glUniform3fv(loc(k), 1, value_ptr(v)); }; auto M4 = [&](const char *k, const mat4 &m) { glUniformMatrix4fv(loc(k), 1, GL_FALSE, value_ptr(m)); };
         std::vector<float> a, b, c; for (auto &m : materials) { a.insert(a.end(), {m.r, m.g, m.b, m.rough}); b.insert(b.end(), {m.metal, m.grain, m.size, float(m.finish)}); c.insert(c.end(), {m.glow, m.alpha, 0, 0}); } int k = int(materials.size()); glUniform4fv(loc("paint"), k, a.data()); glUniform4fv(loc("finish"), k, b.data()); glUniform4fv(loc("extra"), k, c.data());
-        glUniformMatrix4fv(loc("nodes"), int(nodes.size()), GL_FALSE, value_ptr(nodes[0])); U3("eye", eye); U3("view", back); U3("key", key); U3("ground", V(s.ground[0], s.ground[1], s.ground[2])); glUniform1f(loc("fill"), s.fill); glUniform1f(loc("shade"), s.shadow); glUniform1f(loc("halfWide"), 700); glUniform1f(loc("reach"), s.reach > 0 ? s.reach : 258); glUniform1i(loc("bare"), s.bare); bare = s.bare; glUniform1i(loc("flatView"), e.flat); M4("light", light);
+        glUniformMatrix4fv(loc("nodes"), int(nodes.size()), GL_FALSE, value_ptr(nodes[0])); glUniform2fv(loc("lights"), LIGHTS, value_ptr(lights[0])); U3("eye", eye); U3("view", back); U3("key", key); U3("ground", V(s.ground[0], s.ground[1], s.ground[2])); glUniform1f(loc("fill"), s.fill); glUniform1f(loc("shade"), s.shadow); glUniform1f(loc("halfWide"), 700); glUniform1f(loc("reach"), s.reach > 0 ? s.reach : 258); glUniform1i(loc("bare"), s.bare); bare = s.bare; glUniform1i(loc("flatView"), e.flat); M4("light", light);
         glUniform1i(loc("shadowMap"), 0); glUniform1i(loc("ink"), 1); glUniform1i(loc("behind"), 2); glUniform2f(loc("screen"), W, H); { mat3 t = transpose(mat3(turn)); glUniformMatrix3fv(loc("toEye"), 1, GL_FALSE, value_ptr(t)); } { V a(1e9f), b(-1e9f); for (int i = 0; i < 8; i++) { V q = V(nodes[0]*vec4(i&1 ? high.x : low.x, i&2 ? high.y : low.y, i&4 ? high.z : low.z, 1)); a = min(a, q); b = max(b, q); } glUniform4f(loc("foot"), (a.x+b.x)/2, (a.z+b.z)/2, std::max(1.f, (b.x-a.x)/2-6), std::max(1.f, (b.z-a.z)/2-5.4f)); glUniform1f(loc("lift"), std::max(a.y, 0.f)); } glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDepthMask(GL_TRUE);
         glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, 0); glBindFramebuffer(GL_FRAMEBUFFER, depth); glViewport(0, 0, SHADOW, SHADOW); glClear(GL_DEPTH_BUFFER_BIT); M4("vp", light); glUniform1i(loc("mode"), 0); glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.5, 2); opaque.draw(); glUniform1i(loc("mode"), 3); clear.draw(); glDisable(GL_POLYGON_OFFSET_FILL);
         glBindTexture(GL_TEXTURE_2D, depthTex); glBindFramebuffer(GL_FRAMEBUFFER, multi); glViewport(0, 0, W, H); auto bg = [](float v) { return std::pow(v*.9f, 1/2.2f); }; if (s.bare) glClearColor(0, 0, 0, 0); else glClearColor(bg(s.ground[0]), bg(s.ground[1]), bg(s.ground[2]), 1); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT); glEnable(GL_MULTISAMPLE); M4("vp", vp);
@@ -110,6 +110,7 @@ int deviceModel(Device *d, const Solid *s, int n, const Material *m, int k, cons
             for (auto c : {vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 0), vec2(1, 1), vec2(0, 1)}) q.put(V((c.x-.5f)*w.l.w, (c.y-.5f)*w.l.h, .06f), V(0, 0, 1), vec2(c.x, 1-c.y)); w.at.load(q.v); d->words.push_back(std::move(w)); }
         d->all = std::move(mesh.v); d->solids.assign(s, s+n); d->materials.assign(m, m+k); d->sorted = false; return 1; }); }
 void deviceMaterials(Device *d, const Material *m, int k) { if (d && k == int(d->materials.size())) { d->materials.assign(m, m+k); d->sorted = false; } }
+void deviceLights(Device *d, const float *p, int n) { if (!d) return; d->lights.fill(vec2(0)); d->lights[63].x = 1; for (int i = 0; i < std::min(n, LIGHTS); i++) d->lights[i] = {p[2*i], p[2*i+1]}; }
 int deviceText(Device *d, int i, const char *t) { if (!d || i < 0 || i >= int(d->words.size()) || !t) return 0; auto &w = d->words[i]; if (w.text != t) { w.text = t; w.stale = true; } return 1; }
 int deviceDraw(Device *d, const Pose *p, int n, Eye e, Studio s, pk_context *ctx, int x, int y, int w, int h, float density) {
     return guarded(d, [&] { if (w < 2 || h < 2 || w > 8192 || h > 8192 || n > MOST || d->all.empty()) return 0; density = std::clamp(density, .25f, 3.f); d->shownW = w; d->shownH = h; d->render(p, n, e, s, std::min(int(w*density), 8192), std::min(int(h*density), 8192));

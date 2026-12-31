@@ -16,7 +16,32 @@ import Foundation
     func advance(_ dt: Double, _ p: Player)
     func pose(_ n: Model.Node, _ q: inout Pose, _ p: Player)
     func words(_ p: Player) -> [String: String]
+    // The rest has an answer below for devices that don't need it.
+    /// Name and key of `act` in the Controls menu.
+    var command: (title: String, key: String) { get }
+    /// Whether the last track ends the music instead of beginning again.
+    var stopsAtEnd: Bool { get }
+    /// Turns a knob, by a share of its whole way. False when the part can't be turned; `by` 0 only asks. `wheel`: one step, there is no letting go.
+    func turn(_ part: String, by: Double, wheel: Bool, _ p: Player) -> Bool
+    /// A key that goes in was clicked, or is still held down after `dt` more seconds.
+    func key(_ part: String, _ p: Player)
+    func hold(_ part: String, _ dt: Double, _ p: Player)
+    /// A letter typed; false when it means nothing here.
+    func typed(_ c: String, _ p: Player) -> Bool
+    /// Pairs for `deviceLights`.
+    func lights(_ p: Player) -> [Float]
 }
+extension Machine {
+    var command: (title: String, key: String) { ("Open or Close Lid", "l") }
+    var stopsAtEnd: Bool { false }
+    func turn(_ part: String, by: Double, wheel: Bool, _ p: Player) -> Bool { false }
+    func key(_ part: String, _ p: Player) { p.press(part) }
+    func hold(_ part: String, _ dt: Double, _ p: Player) {}
+    func typed(_ c: String, _ p: Player) -> Bool { false }
+    func lights(_ p: Player) -> [Float] { [] }
+}
+/// The machine for a device file.
+@MainActor func machine(for m: Model?) -> Machine { switch m?.kind { case "tape": Tape(m!.reel); case "stack": Stack(m!); default: Lid() } }
 func smooth(_ q: Double, _ a: Double = 0, _ b: Double = 1) -> Double { let t = min(1, max(0, (q - a) / (b - a))); return t * t * (3 - 2 * t) }
 
 /// Disc Deck. The lid stands up, the disc slides forward and sinks into the case, folds back, rises under the glass, and the lid closes.
@@ -46,13 +71,16 @@ func smooth(_ q: Double, _ a: Double = 0, _ b: Double = 1) -> Double { let t = m
     func words(_ p: Player) -> [String: String] { ["line": p.line, "bar": p.bar] }
 }
 
+extension Reels { init(_ r: [String: Any]) { func f(_ k: String, _ i: Int = 0) -> Float { let v = Model.floats(r[k]); return v.indices.contains(i) ? v[i] : Model.float(r[k]) }
+    self.init(full: f("full"), empty: f("empty"), hubX: f("hub"), hubY: f("hub", 1), rollerX: f("roller"), rollerY: f("roller", 1), rollerR: f("roller", 2), strand: f("strand")) } }
+
 /// Cassette. The first half of the tracks is side A, the rest side B. What has been played is wound on the other reel, so turning it over in the middle lands in the middle of the other side.
 @MainActor final class Tape: Machine {
     private let reels: Reels
     /// `left`: how much of the tape is on the reel that is on the left of side A. `turn` is the body's angle, 180 with side B in front.
     private var left = 1.0, turn = 0.0, lone = 0, hand: Double?, spins = [0.0, 0.0], rollers = 0.0, rate = 0.0, winding = false, over = 0.0
-    init(_ r: [String: Any]) { func f(_ k: String, _ i: Int = 0) -> Float { let v = Model.floats(r[k]); return v.indices.contains(i) ? v[i] : Model.float(r[k]) }
-        reels = Reels(full: f("full"), empty: f("empty"), hubX: f("hub"), hubY: f("hub", 1), rollerX: f("roller"), rollerY: f("roller", 1), rollerR: f("roller", 2), strand: f("strand")) }
+    let command = (title: "Turn Over", key: "f")
+    init(_ r: [String: Any]) { reels = Reels(r) }
     let keepsPlace = true, loaded = true, special = "Turn Over", help = "Click a reel to play and pause, or drag it to wind the tape.\nClick the label to turn the cassette over, or press F. Side A holds the first half of your music, side B the rest.\n↑ and ↓ change the volume."
     var moving: Bool { abs(rate) > 0.01 || winding || turn != over || hand != nil }
     func load() {}

@@ -9,6 +9,7 @@ typedef struct Device Device;
 /// 4 any outline with holes: `a` is where it starts in the outlines: loops, then for each loop the number of corners and x,y,radius of each. The first loop is the outside; w,h only have to hold it.
 typedef struct { int node, kind, material, axis; float x, y, z, w, h, d, r, bevel, a, b, c, e, f; } Solid;
 /// finish: 0 plain, 1 moulded, 2 turned metal, 3 knurled, 4 brushed, 5 wood, 6 disc, 7 perforated, 8 clear plastic: bends what is behind it at its edges, blurs it when rough, 9 wound tape. `size` is the pitch of the finish.
+/// 10 a light display: `metal` columns, 40 rows of lamps, `size` and `grain` their pitch across and up, lit by lights 0 to 47. 11 a lamp, `size` is its light, 48 to 61.
 typedef struct { float r, g, b, rough, metal, grain, size, glow, alpha; int finish; } Material;
 /// Lettering on a rectangle facing `axis`. `size` is the height of the letters in units; weight 400 or 700; align -1, 0, 1.
 typedef struct { int node, axis; float x, y, z, w, h, size, r, g, b, glow; int weight, align; const char *text; } Label;
@@ -23,6 +24,8 @@ const char *deviceError(void);
 const char *deviceName(Device *);
 /// Replaces the model. Returns 0 when a number can't be used.
 int deviceModel(Device *, const Solid *, int, const Material *, int, const Label *, int, const float *outlines, int);
+/// Pairs: how far a column is lit, in rows, and the row of the lamp that stays behind; a lamp takes its brightness, 0 to 1, from the first. 62 turns the display's colour over, 63 is the power for all glowing letters and lamps. Lights not given are off, 62 and 63 are 0 and 1.
+void deviceLights(Device *, const float *pairs, int count);
 int deviceText(Device *, int label, const char *text);
 void deviceMaterials(Device *, const Material *, int);
 /// Draws into the window's context, or only renders when `context` is null.

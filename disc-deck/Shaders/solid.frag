@@ -2,7 +2,7 @@
 in vec3 world,N,local; in vec2 st; flat in int material; layout(location=0,index=0) out vec4 color; layout(location=0,index=1) out vec4 cover; // cover: how much of what is behind goes away
 in vec3 own; uniform sampler2D behind; uniform vec2 screen; uniform mat3 toEye; uniform vec4 foot; uniform float lift,reach;
 uniform vec4 paint[64],finish[64],extra[64]; // rgb+rough, metal+grain+size+kind, glow+alpha
-uniform vec3 eye,key,view; uniform float fill,shade; uniform int flatView,mode; uniform mat4 light; uniform sampler2DShadow shadowMap; uniform sampler2D ink; uniform vec4 inkColor; uniform vec3 ground; uniform float halfWide; uniform int bare;
+uniform vec2 lights[64]; uniform vec3 eye,key,view; uniform float fill,shade; uniform int flatView,mode; uniform mat4 light; uniform sampler2DShadow shadowMap; uniform sampler2D ink; uniform vec4 inkColor; uniform vec3 ground; uniform float halfWide; uniform int bare;
 in vec2 sheet;
 float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+1.),f.x),f.y),f.z)*2.-1.;}
@@ -16,12 +16,18 @@ void main(){
  vec3 L=normalize(key),v=flatView!=0?view:normalize(eye-world),n=normalize(N);
  if(mode==3){if(finish[material].w<7.5)discard;float e=smoothstep(.02,.25,1.-max(max(abs(own.x),abs(own.y)),abs(own.z)));if(hash(vec3(gl_FragCoord.xy,3.))>.10+.4*e)discard;return;} // plastic holds back a little light, more at its edges
  if(mode==1){ // the table: only what falls on it
-  float s=1.-seen(world,vec3(0,1,0)),away=length(world.xz-vec2(0,-97.))/halfWide;vec3 c=ground*(1.05-.13*away)*(1.-shade*s);
+  float s=1.-seen(world,vec3(0,1,0)),away=min(length(world.xz-vec2(0,-97.))/halfWide,1.154);vec3 c=ground*(1.05-.13*away)*(1.-shade*s);
   vec2 q=abs(world.xz-foot.xy)-foot.zw;float d=length(max(q,0.))+min(max(q.x,q.y),0.);float touch=1.-.62*exp(-max(d,0.)/7.-lift/9.);
   if(bare!=0){color=vec4(0,0,0,(1.-(1.-shade*1.25*s)*touch)*smoothstep(reach,reach*.66,length(world.xz-vec2(0,-97.))));return;} // no table, only its shadow over whatever is behind
   c*=touch;color=vec4(pow(c,vec3(1./2.2)),1);return;}
- if(mode==2){float a=texture(ink,sheet).a;if(a<.004)discard;vec3 c=inkColor.rgb;if(inkColor.a<=0.)c*=.35+.65*(fill*.55+max(dot(n,L),0.)*seen(world,n)*.6);color=vec4(pow(c*(1.+inkColor.a),vec3(1./2.2)),a);return;}
+ if(mode==2){float a=texture(ink,sheet).a;if(a<.004)discard;vec3 c=inkColor.rgb;if(inkColor.a<=0.)c*=.35+.65*(fill*.55+max(dot(n,L),0.)*seen(world,n)*.6);else c*=mix(.22,1.+inkColor.a,lights[63].x);color=vec4(pow(c,vec3(1./2.2)),a);return;}
  vec4 P=paint[material],F=finish[material],X=extra[material];vec3 base=P.rgb;float rough=P.a,metal=F.x,g=F.y,size=max(F.z,.01);int kind=int(F.w);float hole=1.;
+ float lamp=lights[63].x;vec3 glow=P.rgb;
+ if(kind==10){vec2 n=vec2(metal,40.),q=vec2(st.x/size,st.y/g)+n*.5,i=floor(q),f=q-i,w=max(fwidth(q),1e-4);vec2 l=lights[int(clamp(i.x,0.,47.))]; // columns of lamps; edges are smoothed by hand, there is no geometry
+  float in1=step(0.,i.x)*step(i.x,n.x-1.)*step(0.,i.y)*step(i.y,n.y-1.),bar=smoothstep(.16-w.x,.16+w.x,f.x)*smoothstep(.84+w.x,.84-w.x,f.x)*mix(smoothstep(.12-w.y,.12+w.y,f.y)*smoothstep(.80+w.y,.80-w.y,f.y),.68,smoothstep(.5,1.,w.y))*in1;
+  float on=clamp(l.x-i.y,0.,1.),stay=l.y>.5&&i.y==floor(l.y)?.75:0.;vec2 d=abs(vec2(fract(q.x/2.+.5)-.5,fract(q.y/5.+.5)-.5)*vec2(2.*size,5.*g));float dot1=smoothstep(.42,.2,max(d.x,d.y))*.16;
+  lamp*=bar*max(on*(.42+.58*exp(-i.y/11.)+.5*smoothstep(1.6,.4,l.x-i.y)),stay)+bar*.012+dot1;glow=mix(glow,glow.bgr,lights[62].x);base=vec3(.012,.011,.009);metal=1.;g=0.;rough=.9;}
+ if(kind==11){lamp=lights[int(size)].x;base*=.3;}
  float px=length(fwidth(st)); // fine patterns fade before they get smaller than a pixel
  if(kind==1){vec3 q=local/size;n=normalize(n+g*vec3(noise(q),noise(q+31.),noise(q+67.))*smoothstep(1.5,.3,px/size));}
  if(kind==2||kind==6)rough+=g*.35*noise(vec3(length(st)/size,3,7))*smoothstep(1.5,.3,px/size);
@@ -47,5 +53,5 @@ void main(){
 color=vec4(b.rgb*mix(vec3(1.),base,.35)*w*(1.-a)+c,b.a*w*(1.-a)+a);cover=vec4(w*(1.-a)+a);return;}
  vec3 sky=room(n,1.)*.62;vec3 kd=base*(1.-metal);
  vec3 c=kd*(sky*(.55+.45*lit)+nl*lit*.62)+Fr*D*G*nl*lit*1.1+env*(f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.))*(metal>.5?(.6+.4*lit):(.35+.65*lit));
- c*=mix(.03,1.,hole);c+=P.rgb*X.x;float alpha=X.y;if(alpha<1.)alpha=clamp(alpha+pow(1.-nv,4.)*.55+dot(env,vec3(.02)),0.,1.);
+ c*=mix(.03,1.,hole);c+=glow*X.x*lamp;float alpha=X.y;if(alpha<1.)alpha=clamp(alpha+pow(1.-nv,4.)*.55+dot(env,vec3(.02)),0.,1.);
  color=vec4(pow(max(c,0.),vec3(1./2.2)),alpha);if(mode==4){color.rgb*=alpha;cover=vec4(alpha);}}

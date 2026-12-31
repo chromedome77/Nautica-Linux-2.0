@@ -8,7 +8,7 @@
 
 I built **Nautica OS** to bring Finder, a shared menu bar and familiar window controls to Arch Linux. I want to preview a file, drop into a shell to check my work and still have a way back when a display experiment goes wrong. I design it and test it with Codex and Claude, on one machine so far.
 
-[What stands out](#what-stands-out) · [Try it](#try-nautica) · [Field notes](#follow-a-field-notebook) · [Network](#network-and-privacy) · [Themes & icons](#title-bars-and-icons) · [Swift & Codex](#from-swift-source-to-an-app) · [Filesystem](#where-the-files-live) · [Recovery](#getting-back-to-work) · [29 apps](#apps)
+[What stands out](#what-stands-out) · [Try it](#try-nautica) · [Field notes](#follow-a-field-notebook) · [Network](#network-and-privacy) · [Themes & icons](#title-bars-and-icons) · [Swift & Codex](#from-swift-source-to-an-app) · [Filesystem](#where-the-files-live) · [Recovery](#getting-back-to-work) · [30 apps](#apps)
 
 ![Nautica OS with a coastal survey in Editor beside a photograph of Earth from orbit in Preview, with a vertical letter Dock](docs/tour/fieldwork.png)
 
@@ -26,11 +26,15 @@ I built **Nautica OS** to bring Finder, a shared menu bar and familiar window co
 
 *[Cassette](disc-deck/Cassette/) really winds. The reels turn at tape speed, so the full one turns slower. Click the label to turn it over, and side B is on the back.*
 
+![Four stereo stacks in cream, silver, black and walnut with glowing spectrum displays](disc-deck/StereoStack/Themes.png)
+
+*[Stereo Stack](disc-deck/StereoStack/) is a whole hi-fi. The spectrum and the needles follow the sound, the knobs change it, and the tuner looks through the folders of your music.*
+
 | Disc Deck in Ivory, Cream, Graphite and Navy | Cassette in Clear Red, Clear Blue, Smoke and Sea Glass |
 | --- | --- |
 | ![Four disc players with open lids, each in a different color and turned a little differently](disc-deck/Themes.png) | ![Four clear cassettes with red, blue, orange and green reels](disc-deck/Cassette/Themes.png) |
 
-Both play the music in `~/Music`. They are 3D models built from the same parts and drawn by the same code. [Build them](disc-deck/README.md#build)
+All three play the music in `~/Music`. They are 3D models built from the same parts and drawn by the same code. [Build them](disc-deck/README.md#build)
 
 ### Windows in three dimensions
 
@@ -459,6 +463,7 @@ The [29 standalone apps](Apps/) are a selection. Many more tools live in [Native
 | [Tidepool](tidepool/) | Compare a predicted trajectory with a physics simulation, then try wind, orbit or thrust. |
 | [Disc Deck](disc-deck/) | Play a music folder on a 3D disc player that stands on the desktop. |
 | [Cassette](disc-deck/Cassette/) | Play the same folder from a clear 3D cassette. The tape winds from reel to reel, and side B is on the back. |
+| [Stereo Stack](disc-deck/StereoStack/) | Play your folders like radio stations on a 3D hi-fi with working tone controls, a live spectrum and a mixtape. |
 
 ## Play Letterpress Lane
 

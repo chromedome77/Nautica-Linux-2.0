@@ -38,14 +38,14 @@ let appName = identity("CFBundleName")
     let device = deviceCreate(resources.appendingPathComponent("Shaders").path), player: Player; let model: Model?; var fault = ""
     var home: Eye { model?.home ?? eye }
     override init(frame: NSRect) { do { model = try Model(resources.appendingPathComponent("Device.plist")) } catch { model = nil; fault = "The device file can't be read. \(error.localizedDescription)" }
-        player = Player(model?.reel.map { Tape($0) } ?? Lid()); super.init(frame: frame); eye = home }
+        tall = model?.tall ?? 0.921; floatSize = Stage.size(Memory.number("size") ?? model?.width ?? 760, tall); player = Player(machine(for: model)); super.init(frame: frame); eye = home }
     required init?(coder: NSCoder) { nil }
     var eye = Eye(), light: (turn: Float, height: Float) = (-26, 46), theme = Memory.text("theme") ?? ""
     var pressed: [String: Double] = [:], held: String?, drag: ((CGPoint, CGPoint) -> Void)?, last = CGPoint.zero, down = CGPoint.zero, moved = false, grabbed = ""
     var turning: (from: Eye, to: Eye, at: Double, time: Double, then: () -> Void)?, bubble: Bubble?, front = Memory.number("front") != 0, place0 = CGPoint(x: Memory.number("x") ?? -1, y: Memory.number("y") ?? -1)
     var timer: DispatchSourceTimer?, before = 0.0, actions: [() -> Void] = [], fixed = 0, buttons: [NSButton] = [], primary = Primary(title: "Open Music…"), themes = NSPopUpButton(frame: .zero, pullsDown: false)
     /// Without a window around it: no table, no buttons, the desktop shows through.
-    var bare = Memory.number("bare") != 0, surround: (Bool) -> Void = { _ in }, floatSize = Stage.size(Memory.number("size") ?? 760)
+    var bare = Memory.number("bare") != 0, surround: (Bool) -> Void = { _ in }, floatSize: NSSize; let tall: Double
     var strip: CGFloat { bare ? 0 : 52 }
     var canvas: CGRect { CGRect(x: 0, y: 0, width: bounds.width, height: max(2, bounds.height - strip)) }
     func begin() {
@@ -61,7 +61,7 @@ let appName = identity("CFBundleName")
     func place() { guard buttons.count == 5 else { return }; for v in [primary, themes] + buttons { v.isHidden = bare }; if bare { return }; let y = bounds.height - strip + 12; primary.frame = NSRect(x: 16, y: y, width: 118, height: 28); var x: CGFloat = 150; for (i, w) in [48, 48, 92, 98, 108].enumerated() { buttons[i].frame = NSRect(x: x, y: y, width: CGFloat(w), height: 28); x += CGFloat(w) + (i == 1 ? 16 : 6) }; themes.frame = NSRect(x: max(x + 10, bounds.width - 146), y: y, width: 130, height: 28) }
     // Runs only while something moves; a device at rest costs nothing.
     func wake() { needsDisplay = true; guard timer == nil else { return }; before = ProcessInfo.processInfo.systemUptime; let t = DispatchSource.makeTimerSource(queue: .main); t.schedule(deadline: .now(), repeating: .milliseconds(16), leeway: .milliseconds(1))
-        t.setEventHandler { [weak self] in guard let self else { return }; let now = ProcessInfo.processInfo.systemUptime, dt = min(0.1, now - self.before); self.before = now; self.player.advance(dt); self.swing(dt); self.buttons[2].title = self.player.machine.special
+        t.setEventHandler { [weak self] in guard let self else { return }; let now = ProcessInfo.processInfo.systemUptime, dt = min(0.1, now - self.before); self.before = now; self.player.advance(dt); self.swing(dt); if let h = self.held { self.player.machine.hold(h, dt, self.player) }; self.buttons[2].title = self.player.machine.special
             for (k, v) in self.pressed { let to = self.held == k ? 1.0 : 0; let n = v + (to - v) * min(1, dt * 22); self.pressed[k] = n < 0.01 && to == 0 ? nil : n }
             self.needsDisplay = true; if !self.player.moving && self.turning == nil && self.pressed.isEmpty && self.held == nil { self.timer?.cancel(); self.timer = nil } }
         timer = t; t.resume() }
@@ -70,8 +70,8 @@ let appName = identity("CFBundleName")
         guard let c = NSGraphicsContext.current?.cgContext else { return }; if !bare || !fault.isEmpty { NSColor.windowBackgroundColor.setFill(); bounds.fill() }; let v = canvas
         guard fault.isEmpty, let device, let model else { NSAttributedString(string: fault, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor]).draw(in: v.insetBy(dx: 40, dy: 60)); return }
         for (k, t) in player.machine.words(player) { if let i = model.labels[k] { deviceText(device, i, t) } }
-        var s = model.studio; s.bare = bare ? 1 : 0; let a = light.turn * .pi / 180, b = light.height * .pi / 180; s.key = (sin(a) * cos(b), sin(b), cos(a) * cos(b)); let p = poses()
-        var e = eye; if bare { e.distance = model.alone; e.sy -= 0.06 } else if v.width / v.height < 1.25 { e.distance *= Float(1.25 * v.height / v.width) }
+        let lit = player.machine.lights(player); if !lit.isEmpty { deviceLights(device, lit, Int32(lit.count / 2)) }; var s = model.studio; s.bare = bare ? 1 : 0; let a = light.turn * .pi / 180, b = light.height * .pi / 180; s.key = (sin(a) * cos(b), sin(b), cos(a) * cos(b)); let p = poses()
+        var e = eye; if bare { e.distance = model.alone; e.sy += model.rise } else if v.width / v.height < 1.25 { e.distance *= Float(1.25 * v.height / v.width) }
         if deviceDraw(device, p, Int32(p.count), e, s, c._handle, 0, 0, Int32(v.width), Int32(v.height), v.width > 1500 ? 1.25 : 2) == 0 { fault = String(cString: deviceError()); needsDisplay = true } else if bare { floatShape(window?._handle, device) }
     }
     // MARK: pointer
@@ -82,7 +82,7 @@ let appName = identity("CFBundleName")
         else if e.modifierFlags.contains(.shift), bare, front { grabbed = ""; drag = { [unowned self] _, b in carry(b) } }
         else if e.modifierFlags.contains(.shift), bare { grabbed = ""; drag = nil; floatCarry(window?._handle); return }
         else if e.modifierFlags.contains(.shift) { grabbed = ""; drag = { [unowned self] a, b in pan(b.x - a.x, b.y - a.y) } }
-        else if grabbed == "volume" { drag = { [unowned self] a, b in turn(Float((b.x - a.x) - (b.y - a.y)) / 220) } }
+        else if twist(grabbed, 0) { drag = { [unowned self] a, b in _ = twist(grabbed, Double((b.x - a.x) - (b.y - a.y)) / 220) } }
         else if player.machine.pull(grabbed, by: 0, ended: false, player) { drag = { [unowned self] a, b in _ = player.machine.pull(grabbed, by: Double(b.x - a.x) / 420, ended: false, player) } }
         else if let n = model?.nodes.first(where: { $0.name == grabbed }), n.press > 0 { held = grabbed; pressed[grabbed] = pressed[grabbed] ?? 0.02; drag = nil }
         else { drag = { [unowned self] a, b in if eye.flat == 1 { if bare { return }; pan(b.x - a.x, b.y - a.y) } else { eye.yaw -= Float(b.x - a.x) * 0.4; eye.pitch = min(89, max(1, eye.pitch + Float(b.y - a.y) * 0.35)) } } }
@@ -92,16 +92,18 @@ let appName = identity("CFBundleName")
     func carry(_ p: CGPoint) { shift(p.x - down.x, p.y - down.y) }
     func shift(_ dx: CGFloat, _ dy: CGFloat) { var x = Int32(dx), y = Int32(dy); floatMove(window?._handle, &x, &y); Memory.keep("x", Int(x)); Memory.keep("y", Int(y)); place0 = CGPoint(x: Int(x), y: Int(y)) }
     func keepFront(_ on: Bool) { front = on; Memory.keep("front", on ? 1 : 0); if bare { surround(true) } }
+    /// Turns the knob that is called `part`, if it is one.
+    func twist(_ part: String, _ by: Double, wheel: Bool = false) -> Bool { if part == "volume" { if by != 0 { turn(Float(by)) }; return true }; return player.machine.turn(part, by: by, wheel: wheel, player) }
     func turn(_ by: Float) { player.volume += by; player.tell("VOLUME \(Int((player.volume * 100).rounded()))") }
     /// By itself the device gets larger with its window; in a window the eye comes closer.
-    func grow(_ by: Double) { if bare { let most = min(1500, Double(NSScreen.main?.frame.height ?? 1000) / 0.921), w = min(most, max(300, Double(floatSize.width) * by)); let old = floatSize; Memory.keep("size", w); floatSize = Stage.size(w); window?.setContentSize(floatSize); if front { shift((old.width - floatSize.width) / 2, (old.height - floatSize.height) / 2) } } else { eye.distance = min(2400, max(220, eye.distance / Float(by))) } }
-    static func size(_ w: Double) -> NSSize { NSSize(width: w.rounded(), height: (w * 0.921).rounded()) }
+    func grow(_ by: Double) { if bare { let most = min(1500, Double(NSScreen.main?.frame.height ?? 1000) / tall), w = min(most, max(300, Double(floatSize.width) * by)); let old = floatSize; Memory.keep("size", w); floatSize = Stage.size(w, tall); window?.setContentSize(floatSize); if front { shift((old.width - floatSize.width) / 2, (old.height - floatSize.height) / 2) } } else { eye.distance = min(2400, max(220, eye.distance / Float(by))) } }
+    static func size(_ w: Double, _ tall: Double) -> NSSize { NSSize(width: w.rounded(), height: (w * tall).rounded()) }
     func pan(_ dx: CGFloat, _ dy: CGFloat) { eye.sx += Float(2 * dx / canvas.width); eye.sy -= Float(2 * dy / canvas.height) }
     override func mouseDragged(with e: NSEvent) { let p = convert(e.locationInWindow, from: nil); if hypot(p.x - down.x, p.y - down.y) > 3 { moved = true }; if moved { drag?(last, p); last = p; wake() } }
-    override func mouseUp(with e: NSEvent) { let p = convert(e.locationInWindow, from: nil); if let h = held { if part(p) == h { player.press(h) }; held = nil } else { _ = player.machine.pull(grabbed, by: 0, ended: true, player); if !moved, !grabbed.isEmpty { player.machine.tap(grabbed, player) } }; grabbed = ""; drag = nil; wake() }
+    override func mouseUp(with e: NSEvent) { let p = convert(e.locationInWindow, from: nil); if let h = held { if part(p) == h { player.machine.key(h, player) }; held = nil } else { _ = player.machine.pull(grabbed, by: 0, ended: true, player); if !moved, !grabbed.isEmpty { player.machine.tap(grabbed, player) } }; grabbed = ""; drag = nil; wake() }
     /// The kit gives plain views no scrollWheel; this is its hook, in steps of a wheel.
-    func scrolled(_ p: CGPoint, _ dy: CGFloat) { let d = Float(dy); if part(p) == "volume" { turn(d * 0.03) } else { grow(exp(Double(d) * 0.09)) }; wake() }
-    override func keyDown(with e: NSEvent) { switch e.keyCode { /* X11's numbers: Return, ←, →, ↓, ↑ */ case 0xff0d: open(); case 0xff51: player.skip(-1); case 0xff53: player.skip(1); case 0xff54: turn(-0.05); case 0xff52: turn(0.05); default: switch e.charactersIgnoringModifiers?.lowercased() { case " ": player.play(); case "l", "f": player.machine.act(player); case "+", "=": grow(1.15); case "-": grow(1 / 1.15); case "2": view(true); case "3": view(false); case "0": eye = home; default: super.keyDown(with: e); return } }; wake() }
+    func scrolled(_ p: CGPoint, _ dy: CGFloat) { let d = Float(dy); if !twist(part(p), Double(d) * 0.03, wheel: true) { grow(exp(Double(d) * 0.09)) }; wake() }
+    override func keyDown(with e: NSEvent) { switch e.keyCode { /* X11's numbers: Return, ←, →, ↓, ↑ */ case 0xff0d: open(); case 0xff51: player.skip(-1); case 0xff53: player.skip(1); case 0xff54: turn(-0.05); case 0xff52: turn(0.05); default: let shift = e.modifierFlags.contains(.shift); switch (e.charactersIgnoringModifiers?.lowercased()).map({ shift && $0 != "+" ? $0.uppercased() : $0 }) { case " ": player.play(); case "l", "f", "L", "F": player.machine.act(player); case "+", "=": grow(1.15); case "-": grow(1 / 1.15); case "2": view(true); case "3": view(false); case "0": eye = home; case let c?: guard player.machine.typed(c, player) else { super.keyDown(with: e); return }; default: super.keyDown(with: e); return } }; wake() }
     override func draggingEntered(_ s: any NSDraggingInfo) -> NSDragOperation { .copy }
     override func performDragOperation(_ s: any NSDraggingInfo) -> Bool { let u = (s.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: nil) ?? []).compactMap { $0 as? URL }; guard !u.isEmpty else { return false }; player.insert(u); wake(); return true }
     /// The device turns to face you, then says what it can do.
@@ -136,7 +138,7 @@ let appName = identity("CFBundleName")
         func item(_ m: NSMenu, _ t: String, _ k: String = "", _ act: @escaping () -> Void) { let i = m.addItem(withTitle: t, action: Selector(Stage.invoke), keyEquivalent: k); i.target = self; i.tag = actions.count; actions.append(act) }
         let app = menu(appName); item(app, "About " + appName) { self.about() }; item(app, "Quit " + appName, "q") { NSApp.terminate(nil) }
         let file = menu("File"); item(file, "Open Music…", "o") { self.open() }; item(file, "Close Window", "w") { self.window?.close() }
-        let c = menu("Controls"); item(c, "Play or Pause") { self.player.play() }; item(c, "Stop", ".") { self.player.stop() }; item(c, "Next Track") { self.player.skip(1) }; item(c, "Previous Track") { self.player.skip(-1) }; item(c, player.machine is Tape ? "Turn Over" : "Open or Close Lid", player.machine is Tape ? "f" : "l") { self.player.machine.act(self.player) }
+        let c = menu("Controls"); item(c, "Play or Pause") { self.player.play() }; item(c, "Stop", ".") { self.player.stop() }; item(c, "Next Track") { self.player.skip(1) }; item(c, "Previous Track") { self.player.skip(-1) }; item(c, player.machine.command.title, player.machine.command.key) { self.player.machine.act(self.player) }
         let v = menu("View"); item(v, "3D", "3") { self.view(false) }; item(v, "2D", "2") { self.view(true) }; item(v, "Show or Hide Window", "b") { self.float(!self.bare) }; item(v, "Keep in Front") { self.keepFront(!self.front) }; item(v, "Reset View", "0") { self.eye = self.home; self.light = (-26, 46) }
         let t = menu("Theme"); for n in model?.themes ?? [] { item(t, n) { self.choose(n) } }
         item(menu("Help"), "How to Use", "?") { self.help() }; NSApp.mainMenu = bar; fixed = actions.count

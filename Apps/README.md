@@ -28,7 +28,7 @@ Choose an app to open its source. For a quick start, [play Letterpress Lane](../
   <a href="../Letterpress%20Lane/"><img src="../Letterpress%20Lane/Letterpress%20Lane.app/Contents/Resources/Rowan.png" width="96" alt="Rowan, the white and teal android with a yellow antenna"></a>
 </p>
 
-[Cassette](../disc-deck/Cassette/) · [Disc Deck](../disc-deck/) · [Letterpress Lane](../Letterpress%20Lane/) · [Pawprint](../Pawprint/) · [Tidepool](../tidepool/)
+[Cassette](../disc-deck/Cassette/) · [Disc Deck](../disc-deck/) · [Letterpress Lane](../Letterpress%20Lane/) · [Pawprint](../Pawprint/) · [Stereo Stack](../disc-deck/StereoStack/) · [Tidepool](../tidepool/)
 
 ## Built-in apps
 

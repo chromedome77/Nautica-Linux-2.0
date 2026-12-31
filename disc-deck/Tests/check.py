@@ -64,6 +64,48 @@ class Folding(unittest.TestCase):
             self.assertGreater(np.sqrt(((c[:,None]-l[None])**2).sum(2)).min(),4,f"lid, at {q:.2f}");self.assertGreater(c[:,1].min(),8,"floor")
             z=c[(c[:,1]>82)&(c[:,1]<96),0]
             if len(z): self.assertGreater(min(-27.7-z.max(),z.min()+164.7),4,f"rim, at {q:.2f}")
+class Panel(unittest.TestCase):
+    @classmethod
+    def setUpClass(c): c.d=relief.Device("Stack");c.E=dict(yaw=0,pitch=0,roll=0,fov=24,distance=860,tx=0,ty=166,tz=-97,sx=0,sy=0,flat=1)
+    def test_every_control_can_be_hit(self):
+        self.d.draw(560,907,self.E);k=907/(2*860*math.tan(math.radians(12)));seen={self.d.pick(280+q["box"][0]*k,453.5-(q["box"][1]-166)*k) for q in self.d.m["solids"] if q["part"]!="body"}|{self.d.pick(280,453.5-((1008-590)*.33-166)*k)}; # the door below its window, and the middle of each solid
+        moves={n["name"] for n in self.d.m["nodes"]}-{"body","needleleft","needleright","pointer","left","right","packleft","packright"}
+        self.assertLessEqual(moves|{"cassette"},seen)
+    def test_each_light_is_its_own(self):
+        "A column lights its own stripe of the display and nothing else; without power it is dark."
+        off=[(0,0)]*63+[(1,0)];a=self.d.draw(560,907,self.E,lights=off).astype(int)
+        for c in (0,17,35):
+            on=list(off);on[c]=(40,0);k=abs(self.d.draw(560,907,self.E,lights=on).astype(int)-a)[...,:3].max(-1)>40;y,x=np.nonzero(k);s=560/(2*860*math.tan(math.radians(12))*560/907);want=280+(83+(c+.5)*280/36-222.5)*.33*s
+            self.assertAlmostEqual((x.min()+x.max())/2,want,delta=1.5);self.assertLess(x.max()-x.min(),280/36*.33*s);on[63]=(0,0);self.assertLess(abs(self.d.draw(560,907,self.E,lights=on).astype(int)-self.d.draw(560,907,self.E,lights=off[:63]+[(0,0)]).astype(int)).max(),3)
+    def test_shadow_ends_inside_its_own_window(self):
+        "Also turned, and dark without music."
+        e=self.d.m["eye"]
+        for yaw in (0,24,-40,65,90,140): k=self.d.draw(700,910,dict(yaw=yaw,pitch=14,roll=0,fov=24,distance=e["alone"],tx=0,ty=166,tz=-97,sx=0,sy=e["rise"],flat=0),bare=1)[...,3];self.assertLess(max(k[:,0].max(),k[:,-1].max(),k[0].max(),k[-1].max()),8,yaw)
+        a=self.d.draw(560,907,self.E);self.assertLess(a[200:400,120:440,0].max()-a[200:400,120:440,2].max(),60,"no lamp glows on its own")
+    def test_door_takes_the_cassette_through_the_opening(self):
+        "Side view in pixels of the picture: height above the hinge, distance before the plate, whose opening ends 119 above it."
+        T=197*.0866;box=np.array([(z,y) for y in np.linspace(-17.3,113.5,80) for z in np.linspace(-40,-40+T+2,20)])
+        for q in np.linspace(0,13,60):
+            a=math.radians(q);z,y=box[:,0]*math.cos(a)+box[:,1]*math.sin(a),box[:,1]*math.cos(a)-box[:,0]*math.sin(a);inside=(z>-8)&(z<0);self.assertLess(y[inside].max(initial=0),118.5,f"{q:.1f} degrees");self.assertGreater(z.min(),-57,"back of the bay");self.assertGreater(y.min(),-20.5,"floor of the bay")
+class Sampler(unittest.TestCase):
+    def test_every_ready_made_control_builds(self):
+        d=relief.Device("Sampler");a=d.draw(700,500,dict(yaw=20,pitch=20,roll=0,fov=24,distance=600,tx=0,ty=60,tz=-97,sx=0,sy=0,flat=0));self.assertGreater(a[...,:3].std(),20);self.assertEqual({v["kind"] for v in d.m["controls"].values()},{"knob","switch","meter","pointer"})
+class Amplifier(unittest.TestCase):
+    Sound=relief.struct("Sound",[(C.c_float,"balance bass treble loud low high"),(C.c_int,"tape")])
+    def run_tone(self,hz,amp=.1,n=48000,**q):
+        l=C.CDLL(str(OUT/"relief.so"));l.toneCreate.restype=C.c_void_p;t=C.c_void_p(l.toneCreate());x=np.repeat((amp*np.sin(2*np.pi*hz*np.arange(n)/48000)).astype(np.float32),2);y=x.copy()
+        for i in range(0,n,1024): l.toneRun(t,self.Sound(**q),y[2*i:].ctypes.data_as(C.POINTER(C.c_float)),min(1024,n-i))
+        l.toneFree(t);return x,y
+    def gain(self,hz,c=0,**q): x,y=self.run_tone(hz,**q);k=slice(len(x)//2+c,None,2);return 20*math.log10(max(1e-9,np.sqrt((y[k]**2).mean())/np.sqrt((x[k]**2).mean())))
+    def test_flat_changes_no_sample(self): x,y=self.run_tone(440);self.assertTrue((x==y).all())
+    def test_knobs_and_filters_do_what_they_say(self):
+        for hz,want,d,q in ((30,12,1,dict(bass=12)),(30,-12,1,dict(bass=-12)),(2000,0,.6,dict(bass=12)),(16000,12,1.2,dict(treble=12)),(500,0,.6,dict(treble=12)),(30,-3,.3,dict(low=30)),(1000,0,.2,dict(low=30)),(8000,-3,.3,dict(high=8000)),(1000,0,.2,dict(high=8000)),(15000,-4.7,.4,dict(tape=1)),(100,0,.3,dict(tape=1))): self.assertAlmostEqual(self.gain(hz,**q),want,delta=d,msg=f"{hz} Hz {q}")
+        self.assertLess(self.gain(1000,0,balance=1),-60);self.assertAlmostEqual(self.gain(1000,1,balance=1),0,delta=.01)
+    def test_boosted_peaks_stay_in_range(self): self.assertLessEqual(abs(self.run_tone(60,.98,bass=12,loud=9)[1]).max(),1)
+    def test_spectrum_shows_the_right_band_and_level(self):
+        l=C.CDLL(str(OUT/"relief.so"));o=(C.c_float*36)()
+        for hz in (100,440,1000,6000,12000):
+            for amp,dB in ((1,0),(.1,-20)): x=(amp*np.sin(2*np.pi*hz*np.arange(4096)/48000)).astype(np.float32);l.toneBands(x.ctypes.data_as(C.POINTER(C.c_float)),4096,C.c_float(50),C.c_float(16000),o,36);k=int(np.argmax(o));self.assertLess(abs(k+.5-36*math.log(hz/50)/math.log(320)),1.6,hz);self.assertAlmostEqual(10*math.log10(sum(10**(v/10) for v in o)),dB,delta=1)
 class Sound(unittest.TestCase):
     def test_play_pause_seek_end_and_failure(self):
         l=C.CDLL(str(OUT/"relief.so"));l.deckCreate.restype=C.c_void_p;l.deckTime.restype=C.c_double;d=C.c_void_p(l.deckCreate());l.deckVolume(d,C.c_float(0))
@@ -73,6 +115,6 @@ class Sound(unittest.TestCase):
             self.assertEqual(l.deckState(d),state)
         with tempfile.TemporaryDirectory() as t:
             f=t+"/tone.wav";subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=duration=6",f],check=True)
-            l.deckPlay(d,f.encode(),C.c_double(0));time.sleep(1);self.assertGreater(l.deckTime(d),.4);l.deckPause(d,1);time.sleep(.2);a=l.deckTime(d);time.sleep(.4);self.assertEqual(a,l.deckTime(d));l.deckPause(d,0);time.sleep(.6);self.assertGreater(l.deckTime(d),a)
+            l.deckPlay(d,f.encode(),C.c_double(0));time.sleep(1);self.assertGreater(l.deckTime(d),.4);b=(C.c_float*36)();v=(C.c_float*2)();self.assertEqual(l.deckScope(d,b,36,v),1);self.assertLess(abs(int(np.argmax(b))-13),2,"440 Hz is seen while it is heard");self.assertAlmostEqual(v[0],-24.1,delta=1,msg="ffmpeg's sine is -21 dB, each side of it 3 less");l.deckPause(d,1);self.assertEqual(l.deckScope(d,b,36,v),0);time.sleep(.2);a=l.deckTime(d);time.sleep(.4);self.assertEqual(a,l.deckTime(d));l.deckPause(d,0);time.sleep(.6);self.assertGreater(l.deckTime(d),a)
             l.deckPlay(d,f.encode(),C.c_double(5.2));until(3);l.deckPlay(d,(t+"/none.mp3").encode(),C.c_double(0));until(4);l.deckStop(d);self.assertEqual(l.deckState(d),0);l.deckFree(d)
 unittest.main()
