@@ -233,12 +233,15 @@ func terminalPasteFiles(_ paths:[String])->Bool {
     let root=codex ? String(validatingCString:terminal_files()):nil
     return terminalFilePaths(paths,imageRoot:root).map(terminalPaste) == true
 }
-private func pasteText(preferImage:Bool) {
+private enum PasteMode {case standard, preferImage, imageOnly}
+private func pasteText(_ mode:PasteMode) {
     clearSelection()
     let paths=fileClip.paths
-    if !paths.isEmpty {
+    if mode == .imageOnly && !(paths.isEmpty ? canPastePicture:paths.count==1 && NativeVolume.image(paths[0])) {
+        complain("Copy a picture first, or use Ctrl+V to paste text.")
+    } else if !paths.isEmpty {
         if !terminalPasteFiles(paths) {complain("Terminal couldn’t paste these files.")}
-    } else if canPastePicture && (preferImage || pasteboard.isEmpty) {
+    } else if canPastePicture && (mode != .standard || pasteboard.isEmpty) {
         let opened=activeShell(page),program=codex
         loadClipboardMedia {path in
             guard running,activeShell(page) === opened,program==codex,overlay.isEmpty,pending==nil else {return}
@@ -294,7 +297,7 @@ private func dictateCodex(){
     }
 }
 func terminalMenu()->[MenuItem] {
-    [MenuItem("Copy","⌘C",enabled:activeShell(page)?.selection != nil,action:copySelection),MenuItem("Paste","⌘V",enabled:running && (!fileClip.paths.isEmpty || canPastePicture || !pasteboard.isEmpty)){pasteText(preferImage:false)},
+    [MenuItem("Copy","⌘C",enabled:activeShell(page)?.selection != nil,action:copySelection),MenuItem("Paste","⌘V",enabled:running && (!fileClip.paths.isEmpty || canPastePicture || !pasteboard.isEmpty)){pasteText(.standard)},
      MenuItem("Dictate Prompt…","⇧⌘D",action:dictateCodex),
      MenuItem("Select All","⌘A",action:selectAll),.divider,MenuItem("Clear to Start","⌘K",enabled:running,action:clearScreen),.divider,symbolsItem]
 }
@@ -342,25 +345,32 @@ func terminalReply(_ number:Int,_ status:Int) {
 }
 func terminalKey(_ key:Int32,_ scalar:Int32) {
     guard running,use(page) else {return}
+    let modifiers=terminal_modifiers()
+    // Alt+V arrives as ordinary typing. Control chords reach here through terminalShortcut.
+    // Codex has no display connection in this PTY. Its Alt variants request only an image.
+    if (key==118 || key==86),modifiers&6 != 0,codex {
+        stop_key_repeat()
+        pasteText(modifiers&2 != 0 ? .imageOnly:.preferImage)
+        dirty()
+        return
+    }
     if shift_pressed() != 0 && (key==0xff55 || key==0xff56) {
         scrollTerminal((key==0xff55 ? 1 : -1)*((activeShell(page)?.rows ?? 24)-1))
         return
     }
-    guard terminal_key(UInt32(bitPattern:key),UInt32(bitPattern:scalar),terminal_modifiers()) != 0 else {return}
+    guard terminal_key(UInt32(bitPattern:key),UInt32(bitPattern:scalar),modifiers) != 0 else {return}
     clearSelection()
     dirty()
 }
 func terminalShortcut(_ key:Int32,_ scalar:Int32)->Bool {
     let modifiers=terminal_modifiers()
     let command=modifiers&8 != 0
-    // Bash uses ^V to quote the next character. Codex tries a display clipboard unavailable in this PTY.
-    if key==118 && modifiers==4 && codex {pasteText(preferImage:true);dirty();return true}
     if modifiers==4 && key==99,let range=activeShell(page)?.selection,range.count>1 {
         copySelection();clearSelection();dirty();return true
     }
     if command || modifiers&1 != 0 {
         if key==99 {copySelection();return true}
-        if key==118 {pasteText(preferImage:false);dirty();return true}
+        if key==118 {pasteText(.standard);dirty();return true}
     }
     if command {
         switch key {
