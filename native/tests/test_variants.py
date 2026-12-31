@@ -133,6 +133,64 @@ class Variants(TestCase):
         self.assertNotIn("made",self.copied("copy","last","Projects/Archive","","Projects"))
         self.assertEqual((self.home/"Projects/today.txt").read_text(),"modified")
 
+    def test_shared_trash_batch_and_restore(self):
+        self.ask("mode","write","home")
+        trash=self.own/"Trash"
+        trash.mkdir()
+        pairs=[]
+        for i in range(15):
+            name=f"Report {i}.csv"
+            (self.home/"Downloads"/name).write_text(str(i))
+            pairs+=["Downloads/"+name,name]
+        def act(direction):return self.ask("trash",direction,*pairs)["trash"][0][1:]
+        self.assertEqual(act("out"),["15",""])
+        self.assertFalse(list((self.home/"Downloads").iterdir()))
+        self.assertEqual(len(list(trash.iterdir())),15)
+        conflict=self.home/pairs[-2]
+        conflict.write_text("replacement")
+        self.assertEqual(act("back")[0],"0")
+        self.assertEqual(conflict.read_text(),"replacement")
+        self.assertEqual(len(list(trash.iterdir())),15)
+        conflict.unlink()
+        self.assertEqual(act("back"),["15",""])
+        real=v.rename
+        def interrupted(fd,old,new,target):
+            if old=="Report 8.csv" and os.path.samestat(os.fstat(target),trash.stat()):raise OSError(5,"test")
+            return real(fd,old,new,target)
+        with mock.patch.object(v,"rename",side_effect=interrupted):
+            self.assertEqual(act("out")[0],"0")
+        for i,file in enumerate(pairs[::2]):self.assertEqual((self.home/file).read_text(),str(i))
+        self.assertFalse(list(trash.iterdir()))
+
+    def test_shared_trash_refusals(self):
+        trash=self.own/"Trash"
+        trash.mkdir()
+        def refused(*pairs):
+            result=self.ask("trash","out",*pairs)["trash"][0]
+            self.assertEqual(result[1],"0")
+            self.assertTrue(result[2])
+        for mode in ("off","read","write"):
+            self.ask("mode",mode,"home" if mode!="write" else "")
+            refused("Documents/Letter.txt","Letter.txt")
+        self.ask("mode","write","home")
+        (self.home/"Downloads/alias").symlink_to(self.home/"Documents/Letter.txt")
+        for path in ("Documents","Downloads/alias","Documents/../Documents/Letter.txt","/Documents/Letter.txt",".ssh/id","Applications/Test"):
+            refused(path,"new")
+        for slot in ("..","../bad","x/y","","bad\x00"):refused("Documents/Letter.txt",slot)
+        (trash/"Letter.txt").write_text("taken")
+        refused("Documents/Letter.txt","Letter.txt")
+        self.assertEqual((trash/"Letter.txt").read_text(),"taken")
+        self.assertEqual((self.home/"Documents/Letter.txt").read_text(),"Dear all")
+        folder=self.home/"Downloads/Reports"
+        folder.mkdir()
+        (folder/".hidden").touch()
+        refused("Downloads/Reports","Reports")
+        (folder/".hidden").unlink()
+        (folder/"Table.csv").write_text("test")
+        for verb in ("out","back"):
+            self.assertEqual(self.ask("trash",verb,"Downloads/Reports","Reports")["trash"][0][1:],["1",""])
+        self.assertEqual((folder/"Table.csv").read_text(),"test")
+
     def test_account_scope_stops_at_links_and_read_only(self):
         folder=self.home/"Projects"
         (folder/"Alias").symlink_to(self.home/".ssh")

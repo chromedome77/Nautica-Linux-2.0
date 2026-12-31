@@ -333,7 +333,12 @@ func fileAction(_ label:String,_ key:String) {
     // Several that are chosen together are all meant.
     if label=="Rename" && canRenameAccount(key) {beginRename(key);return}
     if label=="Copy" {copyFiles(copyPaths(targets(key)));return}
-    let paths=filePaths(targets(key))
+    let keys=targets(key)
+    if label=="Move to Trash" && keys.contains(where:isOther) {
+        guard canTrashShared(keys) else {complain("Choose writable shared items separately from Native items.");return}
+        trashShared(otherPaths(keys));return
+    }
+    let paths=filePaths(keys)
     guard !paths.isEmpty else {
         if !targets(key).isEmpty {complain("This item belongs to the system or to Hybrid. It can’t be changed here.")}
         return

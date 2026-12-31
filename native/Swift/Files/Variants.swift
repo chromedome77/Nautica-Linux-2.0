@@ -19,7 +19,7 @@ let otherApplications=OtherPlace.name+"/Applications"
 let lookFolder="/run/variants/look/"
 var otherMode:String {prefs["otherFiles"] ?? "write"}
 var otherShown:Bool {report.there && otherMode != "off"}
-var otherBusy:Bool {carrying != nil}
+var otherBusy:Bool {carrying != nil || trashRequest != nil}
 func isOtherFile(_ key:String)->Bool {key.hasPrefix("other:")}
 func isOther(_ key:String)->Bool {isOtherFile(key) || OtherPlace.has(key)}
 
@@ -31,7 +31,7 @@ private func send() {
     guard let next=outbox.first,waiting==0 || frame_time()-waiting>4 else {return}
     if sendSetting("variants",next) {sent=outbox.removeFirst();waiting=frame_time()}
     else {
-        outbox=[];asked=[];opening=[:];carrying=nil
+        outbox=[];asked=[];opening=[:];carrying=nil;trashRequest=nil
         if saving != nil {finishSaving("The file couldn’t be saved.");return}
         complain("The folders of Pacific-Hybrid are unavailable.")
     }
@@ -72,6 +72,7 @@ func receiveVariants() {
             outbox.append("discard\t"+String(result.number))
         }
         let part=sent.split(separator:"\t",omittingEmptySubsequences:false).map(String.init)
+        if part[0]=="trash" {finishTrash(next.trash?.number != before.trash?.number ? next.trash:nil)}
         if part[0]=="list",part.count==2 {receiveList(part[1],next.folder)}
         if part[0]=="look",part.count==2,let look=next.look,look.number != before.look?.number {receiveLook(part[1],look)}
         if ["save","create"].contains(part[0]),let saved=next.saved,saved.number != before.saved?.number {finishSaving(saved.problem)}
@@ -118,7 +119,7 @@ private func receiveList(_ inner:String,_ place:VariantReport.Folder?) {
     if chosenLater.folder==path {
         let keys=Set(chosenLater.names.compactMap{name in lists[path]?.items.first{$0.name==name}.map{otherKey(path,$0)}})
         chosenLater=("",[])
-        if isFinder(page) && (folder==path || (folder=="home" && path==OtherPlace.name)) {
+        if isFinder(page) && (folder==path || OtherPlace.path(folder)==path || (folder=="home" && path==OtherPlace.name)) {
             shownKeys=finderItems().map{$0.0};choose(keys.intersection(shownKeys))
         }
     }
@@ -211,6 +212,102 @@ func createAccountFolder(_ place:String) {
         ask("mkdir\t"+path);return nil
     }
 }
+private typealias SharedMove=(home:String,slot:String)
+private var trashRequest:(items:[SharedMove],restore:Bool,undo:Bool?)?
+
+func canTrashShared(_ keys:[String])->Bool {
+    !keys.isEmpty && keys.allSatisfy{canRenameAccount($0)}
+}
+
+func trashShared(_ paths:[String]) {
+    guard paths.allSatisfy(OtherPlace.has),canTrashShared(paths.map(otherKey)) else {
+        complain("Choose writable shared items separately from Native items.");return
+    }
+    var taken=Set<String>()
+    let items:[SharedMove]=paths.map{path in
+        let slot=NativeVolume.unused(NativeVolume.name(path),directory:!isOtherFile(otherKey(path))){
+            taken.contains($0) || volume.exists("Trash/"+$0)
+        }
+        taken.insert(slot)
+        return (path,slot)
+    }
+    requestTrash(items,restore:false)
+}
+func restoreShared(_ paths:[String]) {
+    let items:[SharedMove]=paths.compactMap{path in
+        let slot=NativeVolume.name(path)
+        guard NativeVolume.parent(path)=="Trash",let home=trashOrigins[slot],OtherPlace.has(home) else {return nil}
+        return (home,slot)
+    }
+    guard items.count==paths.count else {complain("Put back shared and Native items separately.");return}
+    requestTrash(items,restore:true)
+}
+func turnShared(_ moves:[(from:String,to:String?)],back:Bool) {
+    let restore=inTrash(moves[0].from)
+    let items:[SharedMove]=moves.compactMap{move in
+        guard let to=move.to else {return nil}
+        let (home,trash)=restore ? (to,move.from):(move.from,to)
+        guard OtherPlace.has(home),NativeVolume.parent(trash)=="Trash" else {return nil}
+        return (home,NativeVolume.name(trash))
+    }
+    guard items.count==moves.count else {beep();return}
+    requestTrash(items,restore:restore,undo:back)
+}
+private func requestTrash(_ items:[SharedMove],restore:Bool,undo:Bool?=nil) {
+    guard !items.isEmpty,!working else {return}
+    guard otherMode=="write",otherShown else {complain("This folder is read only.");return}
+    guard !editing(items.map{"Trash/"+$0.slot}) else {return}
+    var packet=restore ? "trash\tback":"trash\tout"
+    for item in items {
+        let source="other:"+item.home
+        guard !editors.values.contains(where:{$0.source==source || $0.source.hasPrefix(source+"/")}) else {
+            complain("Close the open document before moving it.");return
+        }
+        let path=OtherPlace.inner(item.home)
+        guard OtherPlace.accountPath(path),path.contains("/"),NativeVolume.valid(item.slot) else {
+            complain("This item can’t be moved.");return
+        }
+        packet+="\t"+path+"\t"+item.slot
+    }
+    guard packet.utf8.count<4096,items.count<=128 else {complain("Choose fewer items to move at once.");return}
+    trashRequest=(items,restore,undo)
+    ask(packet)
+}
+private func finishTrash(_ result:(number:Int,count:Int,problem:String)?) {
+    guard let request=trashRequest else {return}
+    trashRequest=nil
+    guard let result,(0...request.items.count).contains(result.count) else {
+        complain("The shared folder didn’t confirm the move. Check the Trash.");return
+    }
+    let items=request.items.prefix(result.count)
+    if !items.isEmpty {
+        var parts=[FilePart]()
+        for (home,slot) in items {
+            let path="Trash/"+slot
+            let (from,to)=request.restore ? (path,home):(home,path)
+            parts.append(.move(from,to))
+            didRelocate(from,NativeVolume.parent(to),NativeVolume.name(to))
+        }
+        if let back=request.undo,result.count==request.items.count {
+            fileHistory.turned(back:back,trashed:[])
+        } else {
+            fileHistory.note(FileStep(request.restore ? "Put Back":"Move to Trash",parts))
+        }
+        selectedItem=""
+        hear(request.restore ? .drop:.trash)
+        nativePrefs.changed()
+        refreshNativeFiles()
+        for parent in Set(items.map{NativeVolume.parent($0.home)}) {
+            let inner=OtherPlace.inner(parent)
+            if request.restore && (folder==parent || OtherPlace.path(folder)==parent) {
+                chosenLater=(parent,items.filter{NativeVolume.parent($0.home)==parent}.map{NativeVolume.name($0.home)})
+            }
+            if asked.insert(inner).inserted {ask("list\t"+inner)}
+        }
+    }
+    if !result.problem.isEmpty {complain(result.problem)}
+}
+
 func canRenameAccount(_ key:String)->Bool {
     let path=isOtherFile(key) ? String(key.dropFirst(6)):key
     return isOther(key) && otherWritable(NativeVolume.parent(path)) && sharedPermissions(key)?.mine==true
@@ -458,6 +555,9 @@ func otherMenu(_ key:String,_ place:String)->[MenuItem] {
     }
     if one {rows += [.divider,MenuItem("Get Info","⌘I"){inspect(key)}]}
     if one && canPreview(key) {rows.append(MenuItem("Quick Look","⌘Y"){quickLook(key)})}
+    if keys.allSatisfy(isOther) && !paths.isEmpty {
+        rows += [.divider,MenuItem("Move to Trash","⌘⌫",enabled:canTrashShared(keys)){fileAction("Move to Trash",key)}]
+    }
     rows += [.divider,MenuItem("Copy","⌘C",enabled:!paths.isEmpty){copyFiles(paths)}]
     if one && canRenameAccount(key) {rows.append(MenuItem("Rename","F2"){beginRename(key)})}
     return rows+mailItems(otherPaths(keys))+[.divider,MenuItem(one ? "Copy Name":"Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]
@@ -469,5 +569,5 @@ func sharingSections()->[PrefSection] {
     return [("Pacific-Hybrid",[segmented("Folder access",words,OtherPlace.modes.firstIndex(of:otherMode) ?? 2){shareOther(OtherPlace.modes[$0])},open]),
             ("Shared Folders",[readout("Finder","Visible folders in your home directory"),
                                readout("Hidden files and links","Excluded"),
-                               readout("Read & Write","Create, copy, rename and edit documents")])]
+                               readout("Read & Write","Create, edit, copy, rename and move to Trash")])]
 }

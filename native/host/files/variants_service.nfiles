@@ -18,6 +18,7 @@ Requests, with tabs between the words:
                                                     bytes, a new line, the old text and the new one. Requests are too short for it.
     create FILE                                     new document from the same handover, never replaces
     mkdir FOLDER                                    new folder
+    trash out|back PATH SLOT…                      move shared items into Native Trash or put them back
     rename PATH NAME                                change a name in place, never replaces
     copy more|last TARGET SOURCE NAME…              copy between two shared folders
     permit FILE BITS                                who may read and change an item of the person, as a decimal number like the
@@ -102,10 +103,10 @@ def plain(info):
     return stat.S_ISREG(info.st_mode) and info.st_nlink == 1
 
 
-def rename(folder, old, new):
+def rename(folder, old, new, target=None):
     """Gives a finished copy its name. It fails when the name is in use, also when that happened just now."""
     call = ctypes.CDLL(None, use_errno=True).renameat2
-    if call(folder, os.fsencode(old), folder, os.fsencode(new), 1) != 0:        # RENAME_NOREPLACE
+    if call(folder, os.fsencode(old), folder if target is None else target, os.fsencode(new), 1) != 0:        # RENAME_NOREPLACE
         code = ctypes.get_errno()
         raise OSError(code, os.strerror(code))
 
@@ -536,6 +537,7 @@ class Controller:
         self.finder = self.other
         self.edited = None
         self.edits = 0
+        self.trash_result = None
         self.own = Place(home/".local/share/pacific-native", OWN, (0o600, 0o700), LEVELS)
         self.mode, self.answered = "off", 0
         self.folder = self.looked = self.saved = self.permitted = None
@@ -589,7 +591,7 @@ class Controller:
             action = {"mode": self.allow, "list": self.show, "look": self.look, "thumb": self.thumb,
                       "background": lambda n,v,p: self.portrait(n,v,p,background=True),
                       "portrait": self.portrait, "discard": self.discard, "save": self.save, "permit": self.permit, "take": self.take, "give": self.give,
-                      "mkdir": self.mkdir, "rename": self.rename, "copy": self.copy_shared,
+                      "trash": self.trash, "mkdir": self.mkdir, "rename": self.rename, "copy": self.copy_shared,
                       "create": lambda path: self.save(path, create=True), "stop": self.stop}[command]
             action(*words)
         except (KeyError, TypeError, ValueError):
@@ -782,6 +784,76 @@ class Controller:
     def rename(self, path, name):
         self.edit(path, name)
 
+    def trash(self, direction, *pairs):
+        """One bounded selection, using only same-filesystem, non-replacing renames."""
+        self.edits += 1
+        problem, moved, opened = "", [], {}
+        try:
+            self.shared()
+            if (self.mode!="write" or not self.finder.home_folders or direction not in ("out","back")
+                    or not pairs or len(pairs)%2 or len(pairs)>256):
+                raise Problem(REFUSED)
+            trash=os.open(self.own.root,FOLDER)
+            try:
+                opened[""]=os.open("Trash",FOLDER,dir_fd=trash)
+            finally:
+                os.close(trash)
+            volume=os.fstat(opened[""]).st_dev
+            remaining=ITEMS
+            def inspect(fd,name,level):
+                nonlocal remaining
+                remaining-=1
+                if remaining<0 or level>LEVELS:raise Problem("Choose a smaller folder.")
+                info=os.stat(name,dir_fd=fd,follow_symlinks=False)
+                if not valid(name) or info.st_uid!=os.getuid() or info.st_dev!=volume:
+                    raise Problem(REFUSED)
+                if stat.S_ISDIR(info.st_mode):
+                    child=os.open(name,FOLDER,dir_fd=fd)
+                    try:
+                        with os.scandir(child) as rows:
+                            for row in rows:inspect(child,row.name,level+1)
+                    finally:
+                        os.close(child)
+                elif not plain(info):raise Problem(REFUSED)
+                return info
+            staged=[]
+            paths=set(pairs[::2])
+            if len(paths)!=len(pairs)//2 or len(set(pairs[1::2]))!=len(paths):raise Problem(REFUSED)
+            for path,slot in zip(pairs[::2],pairs[1::2]):
+                parent,_,name=path.rpartition("/")
+                if (not parent or not valid(name) or not valid(slot) or path.startswith("/")
+                        or any(path.startswith(p+"/") for p in paths)):
+                    raise Problem(REFUSED)
+                if parent not in opened:opened[parent]=self.finder.open(parent)
+                a,b=(opened[parent],name),(opened[""],slot)
+                if direction=="back":a,b=b,a
+                info=inspect(*a,1)
+                try:os.stat(b[1],dir_fd=b[0],follow_symlinks=False)
+                except FileNotFoundError:pass
+                else:raise Problem("Another item already has that name. Nothing was replaced.")
+                staged.append((a,b,info))
+            for a,b,info in staged:
+                if not os.path.samestat(info,os.stat(a[1],dir_fd=a[0],follow_symlinks=False)):
+                    raise Problem(CHANGED)
+                rename(a[0],a[1],b[1],b[0])
+                moved.append((a,b))
+                if not os.path.samestat(info,os.stat(b[1],dir_fd=b[0],follow_symlinks=False)):
+                    raise Problem(CHANGED)
+            for fd in opened.values():os.fsync(fd)
+        except (Problem,OSError) as error:
+            problem=reason(error)
+            # Preserve a concurrent replacement and tell Finder exactly which moves remain.
+            while moved:
+                a,b=moved[-1]
+                try:rename(b[0],b[1],a[1],a[0])
+                except OSError:
+                    problem="Some items moved. Review the Trash and the original folder."
+                    break
+                moved.pop()
+        finally:
+            for fd in opened.values():os.close(fd)
+        self.trash_result=(self.edits,len(moved),problem)
+
     def edit(self, path, new):
         self.edits += 1
         problem = ""
@@ -867,6 +939,7 @@ class Controller:
         rows = [("state", self.answered, self.mode, int(self.there))]
         if self.finder.home_folders and self.there and not any(c in str(self.finder.root) for c in "\t\r\n"):
             rows.append(("home", self.finder.root))
+        if self.trash_result:rows.append(("trash",*self.trash_result))
         if self.edited:
             rows.append(("edited", *self.edited))
         if self.folder:

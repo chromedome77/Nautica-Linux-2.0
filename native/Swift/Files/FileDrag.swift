@@ -50,6 +50,9 @@ func dropTarget()->DropArea? {
             return (v.offersFile || v.text) && writableFolder(place) && !NativeVolume.inOpt(place)
         }
         if !drag.text.isEmpty {return writableFolder(place)}
+        if place=="Trash",drag.paths.contains(where:OtherPlace.has) {
+            return drag.paths.allSatisfy(OtherPlace.has) && canTrashShared(drag.paths.map(otherKey))
+        }
         if drag.crosses(place) {return receives(place,drag.paths) && !drag.paths.allSatisfy{NativeVolume.parent($0)==OtherPlace.path(place)}}
         if place=="Trash" {return drag.paths.contains{!inTrash($0)}}
         guard writableFolder(place),!drag.paths.contains(where:{place==$0 || place.hasPrefix($0+"/")}) else {return false}

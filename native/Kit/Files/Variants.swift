@@ -46,6 +46,7 @@ public struct VariantReport {
     public private(set) var answered = -1,mode="off",there=false
     public private(set) var home="",edited:(number:Int,problem:String)?
     public private(set) var folder:Folder?,look:Look?,job:Job?,made=[String](),changed=[String]()
+    public private(set) var trash:(number:Int,count:Int,problem:String)?
     public private(set) var portrait:(number:UInt64,problem:String)?
     public private(set) var saved:(number:Int,problem:String)?,permitted:(number:Int,problem:String)?
     public init() {}
@@ -54,6 +55,7 @@ public struct VariantReport {
         answered=n;mode=state[2];there=state[3]=="1"
         for row in rows.dropFirst() {
             if row.count==2,row[0]=="home",row[1].hasPrefix("/") {home=row[1]}
+            if row.count==4,row[0]=="trash",let n=Int(row[1]),let count=Int(row[2]) {trash=(n,count,row[3])}
             if row.count==3,row[0]=="edited",let n=Int(row[1]) {edited=(n,row[2])}
             if row.count==5,row[0]=="folder",let others=Int(row[3]),let reach=UInt32(row[4]) {folder=Folder(path:row[1],problem:row[2],others:others,reach:reach)}
             // The file is in a folder of its own and has a number for a name, never a path.

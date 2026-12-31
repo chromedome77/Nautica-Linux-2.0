@@ -85,7 +85,7 @@ private func relocate(_ path:String,_ folder:String,_ name:String)->Bool {
     didRelocate(path,folder,name)
     return true
 }
-private func didRelocate(_ path:String,_ folder:String,_ name:String) {
+func didRelocate(_ path:String,_ folder:String,_ name:String) {
     let next=folder+"/"+name
     FolderTags.move(&itemTags,from:path,to:next)
     FolderTags.move(&folderSymbols,from:path,to:next)
@@ -130,6 +130,7 @@ func leaveMissingFolder() {
     tabs.visit(up);scroll=0
 }
 func trashFiles(_ paths:[String]) {
+    if paths.contains(where:OtherPlace.has) {trashShared(paths);return}
     let paths=paths.filter{!inTrash($0) && $0.contains("/")}
     guard !paths.isEmpty,!working,!editing(paths) else {return}
     var parts=[FilePart](),failed=""
@@ -141,6 +142,7 @@ func trashFiles(_ paths:[String]) {
     if !failed.isEmpty {complain("“"+NativeVolume.name(failed)+"” can’t be moved to the Trash.")}
 }
 func putBack(_ paths:[String]) {
+    if paths.contains(where:{OtherPlace.has(trashOrigins[NativeVolume.name($0)] ?? "")}) {restoreShared(paths);return}
     guard !working else {return}
     var parts=[FilePart](),back=[String](),problem=""
     for path in paths where inTrash(path) {
@@ -399,6 +401,7 @@ private extension String {
 func turnFiles(back:Bool) {
     let moves=fileHistory.moves(back:back)
     guard !moves.isEmpty else {beep();return}
+    if moves.contains(where:{OtherPlace.has($0.from) || OtherPlace.has($0.to ?? "")}) {turnShared(moves,back:back);return}
     guard !working,!editing(moves.map{$0.from}) else {return}
     var taken=[(from:String,to:String)](),trashed=[String?](),problem=""
     for move in moves {
@@ -453,7 +456,7 @@ func fileShortcut(_ key:Int32,_ shift:Bool)->Bool {
     case 122,90:turnFiles(back:!shift)
     case 100:duplicateFiles(paths)
     case 0xff08,0xffff:
-        if shift {emptyTrash()} else if paths.contains(where:inTrash) {eraseFiles(paths)} else {trashFiles(paths)}
+        if shift {emptyTrash()} else if paths.contains(where:inTrash) {eraseFiles(paths)} else {fileAction("Move to Trash",chosenItem)}
     default:return false
     }
     return true
