@@ -72,6 +72,7 @@ private func wheelTurned(_ a:Int32) {
     if overlay.isEmpty && page=="aifigure" {currentFigure?.scroll(lines);return}
     if overlay.isEmpty && page=="aibrief" {insightScroll(lines);return}
     if overlay=="writing" || (overlay.isEmpty && page=="assistant") {scrollAssistant(lines);return}
+    if inWindowStack && !alerting && pending==nil {windowStack.step(a>0 ? 1:-1);return}
     if showingOverview {return}
     if calculatorScroll(a>0 ? 1:-1) {return}
     if overlay=="clipboard" {scrollClipboard(a>0 ? 1:-1);return}

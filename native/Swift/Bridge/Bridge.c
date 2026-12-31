@@ -313,6 +313,13 @@ static void axis(void *d, struct wl_pointer *p, uint32_t t, uint32_t direction, 
 static const struct wl_pointer_listener pointer_events={
     .enter=entered,.leave=out,.motion=motion,.button=button,.axis=axis
 };
+// Keep physical codes for release, even when the layout or modifiers change.
+static uint32_t arrows[4];
+unsigned arrow_chord(void) {
+    unsigned mask=0;
+    for (int i=0;i<4;i++) if (arrows[i]) mask|=1u<<i;
+    return mask;
+}
 static void keymap(void *d, struct wl_keyboard *kb, uint32_t fmt, int fd, uint32_t size) {
     char *data=mmap(NULL,size,PROT_READ,MAP_PRIVATE,fd,0);
     close(fd);
@@ -320,6 +327,7 @@ static void keymap(void *d, struct wl_keyboard *kb, uint32_t fmt, int fd, uint32
     struct xkb_keymap *map=xkb_keymap_new_from_string(context,data,XKB_KEYMAP_FORMAT_TEXT_V1,0);
     munmap(data,size);
     if (map) {
+        memset(arrows,0,sizeof arrows);
         xkb_state_unref(keys);
         keys=xkb_state_new(map);
         xkb_keymap_unref(map);
@@ -352,12 +360,13 @@ void pulse_at(double deadline) {
 void notify_wakeup(double deadline) {notification_deadline=deadline;}
 static void key_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *a) { keyboard_here=s==surface; dirty(); }
 static void key_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) {
-    keyboard_here=0; dirty(); held_key=0;
+    keyboard_here=0; dirty(); held_key=0; memset(arrows,0,sizeof arrows);
     if (accents) xkb_compose_state_reset(accents);
     input(27,1,0);
 }
 static void key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uint32_t code, uint32_t state) {
     if (state!=WL_KEYBOARD_KEY_STATE_PRESSED) {
+        for (int i=0;i<4;i++) if (arrows[i]==code+8) arrows[i]=0;
         if (code+8==held_key) held_key=0;
         return;
     }
@@ -367,6 +376,7 @@ static void key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uin
     if (profile) event_time=milliseconds();
     int command_key=xkb_state_mod_name_is_active(keys,XKB_MOD_NAME_LOGO,XKB_STATE_MODS_EFFECTIVE);
     xkb_keysym_t symbol=xkb_state_key_get_one_sym(keys,code+8);
+    if (symbol>=XKB_KEY_Left && symbol<=XKB_KEY_Down) arrows[symbol-XKB_KEY_Left]=code+8;
     if (ctrl||command_key) {
         symbol=xkb_keysym_to_lower(symbol);
         if (accents) xkb_compose_state_reset(accents);
@@ -414,7 +424,7 @@ static void capabilities(void *d, struct wl_seat *s, uint32_t flags) {
     } else if (pointer) { wl_pointer_release(pointer); pointer=NULL; }
     if (flags & WL_SEAT_CAPABILITY_KEYBOARD) {
         if (!keyboard) wl_keyboard_add_listener(keyboard=wl_seat_get_keyboard(s),&keyboard_events,NULL);
-    } else if (keyboard) { held_key=0; wl_keyboard_release(keyboard); keyboard=NULL; }
+    } else if (keyboard) { held_key=0; memset(arrows,0,sizeof arrows); wl_keyboard_release(keyboard); keyboard=NULL; }
 }
 static void seat_name(void *d,struct wl_seat *s,const char *name) {}
 static const struct wl_seat_listener seat_events={capabilities,seat_name};

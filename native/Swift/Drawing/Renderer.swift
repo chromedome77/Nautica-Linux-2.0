@@ -20,6 +20,7 @@ layout(location=2) in vec4 coords;
 layout(location=3) in vec4 style;
 layout(location=4) in vec4 clip;
 uniform vec2 screen;
+uniform vec4 plane, tilt;
 out vec4 ink;
 out vec2 uv;
 out vec2 local;
@@ -34,8 +35,14 @@ void main() {
     if (!icon && style.y!=-2. && style.y!=12. && style.y!=14. && style.y!=19. && (style.y<15. || style.y>17.) && style.w!=0.) {
         pos=bounds.xy+0.5*bounds.zw+mat2(style.z,style.w,-style.w,style.z)*((p-0.5)*bounds.zw);
     }
-    vec2 xy=pos/screen;
-    gl_Position=vec4(xy*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
+    float depth=1.;
+    vec2 xy=pos;
+    if (plane.z>0.) {
+        vec2 v=pos-plane.xy;
+        depth=1.+v.x*plane.w+v.y*tilt.z;
+        xy=plane.xy*depth+vec2(v.x*plane.z,v.x*tilt.x+v.y*tilt.y);
+    }
+    gl_Position=vec4(xy/screen*vec2(2.,-2.)+vec2(-depth,depth),0.,depth);
     uv=coords.xy+p*coords.zw;
     ink=color;
     stops=style.zw;
@@ -307,7 +314,8 @@ final class Renderer {
     private(set) var fontAvailable=true
     private let side=2048
     private var displayUniform:GLint=0
-    private var screen: GLint=0
+    private var screen: GLint=0,planeUniform:GLint=0,tiltUniform:GLint=0
+    private var planeChanges=[(Int,V,V)]()
     private var aspect: Float=16/9
     private var visibleUV=V(0,0,1,1)
     private var dimensions=[Int:(Int,Int)]()
@@ -356,6 +364,8 @@ final class Renderer {
         glGenTextures(1,&quickTexture)
         glass.prepare(program)
         screen=glGetUniformLocation(program,"screen")
+        planeUniform=glGetUniformLocation(program,"plane")
+        tiltUniform=glGetUniformLocation(program,"tilt")
         displayUniform=glGetUniformLocation(program,"displayTint")
         var buffer: GLuint=0
         glGenBuffers(1,&buffer)
@@ -1294,7 +1304,17 @@ final class Renderer {
             glDrawArraysInstanced(GLenum(GL_TRIANGLE_STRIP),0,4,GLsizei(end-first))
             first=end
         }
-        for i in stream.indices where stream[i].params.y>=19 {
+        var plane=0
+        for i in stream.indices {
+            if plane<planeChanges.count && i==planeChanges[plane].0 {
+                submit(i)
+                let p=planeChanges[plane].1
+                glUniform4f(planeUniform,p.x,p.y,p.z,p.w)
+                let q=planeChanges[plane].2
+                glUniform4f(tiltUniform,q.x,q.y,q.z,0)
+                plane+=1
+            }
+            guard stream[i].params.y>=19 else {continue}
             submit(i)
             let q=stream[i]
             var style=q.params
@@ -1312,6 +1332,10 @@ final class Renderer {
             stream[i]=Quad(rect:q.rect,tint:q.tint,uv:uv ?? .zero,params:style,clip:q.clip)
         }
         submit(stream.count)
+        if !planeChanges.isEmpty {
+            glUniform4f(planeUniform,0,0,0,0)
+            planeChanges.removeAll(keepingCapacity:true)
+        }
         stream.removeAll(keepingCapacity:true)
         readCapture()
         present()
@@ -1411,26 +1435,51 @@ extension Renderer {
         let now=frame_time(),animate = on("windowTransitions") && !on("reduceMotion") && !on("lowPower")
         let ids=overviewWindows()+overviewOutside(),base=desktopWork.inset(34)
         let area=overlay=="overview" ? desktopStrip.windowArea(base):base
-        let boxes=ids.map{windowBox($0) ?? outsideBox($0)},layout=OverviewLayout(boxes,in:area)
+        let boxes=ids.map{windowBox($0) ?? outsideBox($0)}
+        windowStack.layout(ids,boxes,desktopWork,now,animate)
+        let depth=inWindowStack
+        if depth {
+            rect(full,0x060e21,0,on("reduceTransparency") ? 1:0.49)
+            overviewPlaces=Array(zip(ids,boxes))
+        } else {
+            overviewPlaces=overviewGrid(ids,OverviewLayout(boxes,in:area).places,area)
+        }
         let first=shownPlaces==nil
         if first {overviewBegan=now;overviewFrom=[:];departing.removeAll()}
         let px=pointerX,py=pointerY,oldPage=page
         // Nothing inside a small window reacts to the pointer.
         pointerX = -10000;pointerY = -10000
         var shown=[String:V]()
-        for (i,id) in ids.enumerated() {
-            let b=boxes[i],start=stream.count,to=layout.places[i].vector
+        let order=depth ? windowStack.planes.map{($0.id,$0.box)}:overviewPlaces
+        for (index,item) in order.enumerated() {
+            let id=item.0,b=windowBox(id) ?? outsideBox(id),plane=depth ? windowStack.planes[index]:nil
+            let to=item.1.vector
+            if let plane {
+                planeChanges.append((stream.count,plane.projection,plane.tilt))
+                shadow(plane.box,9)
+                if plane.distance<0.5 {
+                    rect(plane.box.inset(-4),0x3196ff,12)
+                    rect(plane.box.inset(-2),0xc6e3ff,10)
+                }
+            }
+            let start=stream.count
             drawing=id;maxScroll=0
             if isOutsideTile(id) {drawOutside(id,b)} else {drawWindow(id)}
             let begin=overviewFrom[id] ?? (stack.contains(id) || isOutsideTile(id) ? b.vector:dockTarget(appID(id),b))
             overviewFrom[id]=begin
             let original=Array(stream[start...])
-            let v=WindowMotion(begin,to,at:overviewBegan,duration:animate ? 0.26:0,fadeFrom:stack.contains(id) || isOutsideTile(id) ? 1:0).sample(now)
+            let v=WindowMotion(begin,to,at:overviewBegan,duration:animate && !depth ? 0.26:0,fadeFrom:stack.contains(id) || isOutsideTile(id) ? 1:0).sample(now)
             transform(start..<stream.count,b,v.bounds,v.alpha)
+            if let plane {
+                let shade=min(0.56,plane.distance*0.19)
+                if shade>0 {rect(plane.box,0x040b1c,8,shade)}
+                outline(plane.box,8,0xffffff,0.42)
+            }
             shown[id]=v.bounds
             if !v.done {dirty()}
             if !isOutsideTile(id) {layers[id]=WindowLayer(box:b,zoomed:isTiled(id),items:original,dockID:appID(id),motion:nil)}
         }
+        if depth {planeChanges.append((stream.count,.zero,.zero))}
         drawing="";pointerX=px;pointerY=py;page=oldPage;maxScroll=0
         textAreas.removeAll(keepingCapacity:true);pictureAreas.removeAll(keepingCapacity:true)
         fileAreas.removeAll(keepingCapacity:true);desktopAreas.removeAll(keepingCapacity:true);dropAreas.removeAll(keepingCapacity:true)
@@ -1438,7 +1487,6 @@ extension Renderer {
             for id in previous.keys where shown[id]==nil {layers[id]=nil;overviewFrom[id]=nil}
         }
         shownPlaces=shown
-        overviewPlaces=zip(ids,layout.places).map{($0,$1)}
         previousStack=stack;previousStash=stashed
     }
     func drawWindows() {

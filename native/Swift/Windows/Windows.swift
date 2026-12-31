@@ -96,6 +96,7 @@ func managedFrame(_ id:String,_ b:Box,_ radius:Int,title:Int,tiled:Bool=false,ed
     button(b.child(0,0,b.w,compactFrames ? DiminutiveTitleBar.height:title)) {
         if !tiled && doublePress?() != true {drag=(id,pointerX-b.x,pointerY-b.y)}
     }
+    if !tiled {hits[hits.count-1].pointer="grab"}
     content(active)
     if active && stroke && !overlayLayers.contains("quick") {activeWindowStroke(b,radius)}
     if !tiled && !edges.isEmpty {grips(id,b,edges)}

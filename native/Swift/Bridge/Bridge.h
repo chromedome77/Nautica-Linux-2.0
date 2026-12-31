@@ -47,6 +47,7 @@ int emoji_index(const uint32_t *chars, int count);
 Glyph emoji_glyph(int index, int height);
 
 int shift_pressed(void);
+unsigned arrow_chord(void);
 void stop_key_repeat(void);
 
 void input_settings(int rate,int delay,int left,int natural);

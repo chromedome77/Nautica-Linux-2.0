@@ -8,12 +8,14 @@ struct Hit {
     var control:ControlNode?
     var semantic:(()->Void)?
     var pivot:(Int,Int,Float)?
+    var plane:Int?
     /// A window border: the edges that a drag from here moves.
     var edges=WindowEdges()
     /// The shape the pointer takes over this area.
     var pointer=""
     func contains(_ x:Int,_ y:Int)->Bool {
         if control?.enabled==false || control?.role == .label {return false}
+        if let plane {return windowStack.planes.indices.contains(plane) && windowStack.planes[plane].contains(x,y)}
         guard let (cx,cy,angle)=pivot else {return box.has(x,y)}
         let dx=Float(x-cx),dy=Float(y-cy)
         return box.has(cx+Int((dx*cosf(angle)+dy*sinf(angle)).rounded()),
@@ -40,6 +42,10 @@ private var shownPointer=""
 func settlePointer() {
     var name=pointerWish
     if !capturePointer.isEmpty {name=capturePointer}
+    else if drag != nil {name="grabbing"}
+    else if showingOverview && !alerting && pending==nil {
+        name=windowStack.held || gridHeld ? "grabbing":hitIndex().map{hits[$0].pointer} ?? ""
+    }
     else if let r=resizing {name=r.edges.pointer}
     else if drag==nil && slide==nil,let i=hitIndex(),!hits[i].edges.isEmpty {name=hits[i].edges.pointer}
     else if !dividing.isEmpty {name=dividing}
