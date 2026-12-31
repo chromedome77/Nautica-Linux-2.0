@@ -39,6 +39,7 @@ def check(d):
     d.app("player")
     time.sleep(1.5)
     d("key",keys="space")
+    time.sleep(.75);d("key",keys="v")
     shot("video",1.6)
     sound()
     d("key",keys="space")

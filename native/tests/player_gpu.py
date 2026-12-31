@@ -32,6 +32,7 @@ with NativeSandbox(Path(sys.argv[2]),software=False,width=1120,height=800,scale=
         d.app("player");time.sleep(.72)
         shot("open")
         t=time.monotonic(); d("key",keys="space")
+        time.sleep(.45);d("key",keys="v")
         frames=set();last=None
         while time.monotonic()-t<2.4:
             row=read()

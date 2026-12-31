@@ -1,9 +1,12 @@
 import PacificNativeKit
 
 private enum ColorTarget:String {
-    case frame="Frame Color",stroke="Active Window Stroke",bar="Menu Bar Tint",wallpaper="Wallpaper Color"
+    case frame="Frame Color",stroke="Active Window Stroke",bar="Menu Bar Tint",wallpaper="Wallpaper Color",player="Player Color"
 }
-private var target=ColorTarget.frame
+private var target=ColorTarget.frame,playerWell=0
+func choosePlayerColor(_ index:Int,_ color:Int) {
+    target = .player;playerWell=index;pick(color);popup("frameColor")
+}
 func chooseStrokeColor(_ color:Int) {target = .stroke;pick(color);popup("frameColor")}
 func chooseBarTint(_ color:Int) {target = .bar;pick(color);popup("frameColor")}
 func chooseWallpaperColor(_ color:Int) {target = .wallpaper;pick(color);popup("frameColor")}
@@ -36,6 +39,7 @@ func frameColorWell(_ cell:Box,_ custom:Bool) {
 private func applyColor() {
     guard hex.count==6,let value=Int(hex,radix:16) else {return}
     switch target {
+    case .player:setPlayerColor(playerWell,value)
     case .stroke:selectStrokeColor(value)
     case .wallpaper:
         choosePaper(SolidWallpaper(rgb:value).id)
@@ -77,7 +81,7 @@ func frameColorKey(_ key:Int32,_ code:Int32,_ command:Bool) {
 }
 
 func frameColorPicker() {
-    let parent=windowBox("settings") ?? full
+    let parent=windowBox(target == .player ? "player":"settings") ?? full
     let b=DesktopLayout.constrained(Box(parent.cx-191,parent.cy-178,382,356),to:full)
     button(full){overlay=""}
     gpu.rect(full,0,0,0.20)
@@ -91,7 +95,9 @@ func frameColorPicker() {
         gpu.outline(sample,9,rgb)
         gpu.outline(sample.inset(1),8,rgb)
     } else {gpu.outline(sample,9,ink,0.16)}
-    if target == .wallpaper {
+    if target == .player {
+        gpu.text("#"+hex,sample.cx,sample.cy,14,fg,center:true,face:.mono)
+    } else if target == .wallpaper {
         gpu.text("Desktop \(activeDesktop)",sample.cx,sample.cy,13,fg,center:true,face:.semibold)
     } else {
         for n in 0..<3 {gpu.rect(sample.child(13+n*16,17,10,10),fg,5,0.82)}

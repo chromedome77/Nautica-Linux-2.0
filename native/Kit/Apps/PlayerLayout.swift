@@ -22,7 +22,7 @@ public struct PlayerLayout {
 
 /// A manual playlist choice belongs to its playback mode. Reversals start at the current position.
 public struct PlayerTransition {
-    public var video=false
+    public var video=false,editing=false
     private var audioList=true,videoList=false
     public var list:Bool {
         get {video ? videoList:audioList}
@@ -43,7 +43,7 @@ public struct PlayerTransition {
     /// Only floating windows expand. Keep a neutral frame so repeated switches cannot drift.
     public mutating func frame(_ box:Box,in work:Box,opening:Bool,at now:Double,still:Bool)->Box {
         let progress=sample(now,still).bounds
-        let minimum=min(DesktopLayout.least("player").1+Int((77*progress.y).rounded()),work.h)
+        let minimum=min(DesktopLayout.least("player").1+Int(((editing ? 172:77)*progress.y).rounded()),work.h)
         // With the queue closed, music folds right to the transport. Movies retain the picture height.
         let lift=Int((176*progress.x).rounded())
         let drop=Int((233*progress.y+77*progress.x*(1-progress.y)).rounded())

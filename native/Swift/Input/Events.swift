@@ -117,6 +117,8 @@ private func commandPressed(_ a:Int32,_ b:Int32) {
     if frontID=="files" && overlay.isEmpty && finderCommand(a) {return}
     if page=="widgets",a==102,overlay.isEmpty {allWidgets();focusField="widgets";query="";scroll=0;return}
     if page=="networkanalysis",a==102,overlay.isEmpty {findConnection();return}
+    if page=="player",a==118,overlay.isEmpty {pastePlayerLink();return}
+    if page=="player",a==102,overlay.isEmpty {searchMusic();return}
     if page=="settings",a==102,overlay.isEmpty {findSettings();return}
     if compactFrames,a==102,overlay.isEmpty,let field=titleSearchField(page) {
         focusField=field;query="";dirty();return

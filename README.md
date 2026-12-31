@@ -6,6 +6,24 @@ Nautica OS is an experimental Swift desktop for Arch Linux and Wayland. This bra
 
 [Build Native](docs/Native-install.md#source-installation) · [System stacks](#system-stacks) · [Built-in apps](native/README.md) · [26 standalone apps](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main) · [Play Letterpress Lane](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main#play-letterpress-lane)
 
+### Keep a playlist in Player
+
+Open **Player** from Spotlight. Press **⌘F** to search YouTube Music in your browser. Copy a song’s share link, switch back to Player and press **⌘V** to give it a name. Drag a track to change the order. Player remembers your list when you sign in again.
+
+[![Player with four local tracks and a saved YouTube Music link between them](docs/showcase/player-playlist.png)](docs/showcase/player-playlist.png)
+
+*Select Winter Light to open YouTube Music. Automatic playback moves to the next local file.*
+
+**V** reveals or hides a local video or embedded cover. Press **M** for stereo balance and three bands of EQ, or **T** to try six palettes and edit the colors. The [Player guide](native/Media.md) covers controls, storage and tests.
+
+[![Mixer showing separate channel meters and a small treble boost](docs/showcase/player-mixer.png)](docs/showcase/player-mixer.png)
+
+*Click a value to enter an exact level. Reset EQ returns the three bands to zero and centers the balance.*
+
+[![Player in Ember with a dotted visualizer and four editable colors](docs/showcase/player-themes.png)](docs/showcase/player-themes.png)
+
+*Choose Ember and Dots for an amber to pink display.*
+
 ### Native 0.5.0-164.2
 
 Open **Settings → Displays** to try five scales from Larger Text to More Space. To change only the text, go to **Appearance → System Font**. The preview updates as you choose a family, size and weight.
@@ -20,7 +38,7 @@ The [creator session](docs/Creator-session.md) describes the GPU governor and ex
 
 ### Native system and media overhaul
 
-Open **Player**, choose a local file and press **Space** to pause or resume. Drag the timeline while paused to preview a new position. Native starts MP3 playback with a dedicated decoder and displays the first video frame while hardware decoding starts. On compatible NVIDIA systems, eligible high-resolution video then stays on the GPU through preview rendering.
+Open **Player**, choose a local file and press **Space** to pause or resume. Press **V** on a local video, then drag the timeline while paused to preview a new position. Native starts MP3 playback with a dedicated decoder and can display a video frame while hardware decoding starts. On compatible NVIDIA systems, eligible high-resolution video then stays on the GPU through preview rendering.
 
 The [system services](docs/Modules.md) separate file access, decoding and display. See [where a system file lands](docs/System-files.md) for the build, installation and session paths, and [Player measurements](native/Media.md) for timing and fallback tests. The filesystem migration remains planned.
 

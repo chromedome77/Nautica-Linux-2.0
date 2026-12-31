@@ -1,3 +1,28 @@
+# Music, links and pictures
+
+Start in **Player → Playlist**. Use **⌘F** for YouTube Music search. Results and playback use the official site in your browser. Paste a copied song link with **⌘V** to give it a title. Player keeps the canonical song URL and your title locally. It discards sharing parameters. Only a deliberate action opens a link. Online playback, controls and video visibility belong to YouTube Music. The [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies) rule out a hidden embedded player.
+
+**V** shows or hides a local video or an embedded album picture. Player keeps a video’s existing decoder and clock running while hidden so it can show the current frame immediately, including when paused. Hidden video still costs decoding time. A separate on-demand FFmpeg process gets a verified descriptor for the current track and reads one attached picture. It cannot access the network. Stop or changing tracks clears the temporary frame.
+
+**M** opens the stereo mixer. Its 200 Hz and 4 kHz crossovers split the output of stereo or headphone rendering into three bands, each adjustable from −12 to +12 dB. Flat settings preserve the original integer volume calculation. Reduce Master if a boost makes the peaks reach the red zone. The mixer affects only Player’s local audio.
+
+**T** opens Themes. Choose a palette or edit the two background and two visualizer colors using the desktop color picker. The separate Player preference domain stores settings and the playlist. Sharing can hide tracks without losing their positions. A stale session cannot overwrite another session’s playlist.
+
+## Focused checks
+
+From the Native source directory, with the Swift toolchain and an extracted package, run the following. The Player tests use synthetic noise and test patterns. They do not download media.
+
+```sh
+lib=/usr/lib/pacific-native
+tmp=$(mktemp -d)
+swiftc -static-stdlib -I "$lib/Kit" Swift/Apps/PlayerLibrary.swift tests/PlayerQueueTests.swift "$lib/Kit/libPacificNativeKit.a" -o "$tmp/test"
+"$tmp/test" "$tmp"
+python3 -IB tests/pcm.py "$lib/libpacific-pcm.so"
+python3 -IB tests/player_controls.py "$lib"
+python3 -IB tests/player_modes.py /path/to/Desktop "$lib" "$tmp/modes" 1
+python3 -IB tests/player_library.py /path/to/Desktop "$lib" "$tmp/controls" 2
+```
+
 # Player latency
 
 Select a file in Music or Videos, press Space to pause, then seek with the arrow keys or release the scrubber. Player sends the new position on release. While dragging, a short delay coalesces changes. A paused video seek still displays a frame.

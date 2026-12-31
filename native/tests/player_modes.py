@@ -32,7 +32,9 @@ def check(d):
     def check_audio(im):
         region=im.crop((580,238,882,322))
         assert sum(1 for r,g,b in region.get_flattened_data() if b>210 and r>55 and g>100 and b-r>64)>500
-    d.app("player");time.sleep(.64)
+    # Let the private session finish starting before the Spotlight shortcut.
+    time.sleep(1.2)
+    d.app("player");time.sleep(.8)
     if shared:
         d.app("finder")
         time.sleep(.5)
@@ -59,6 +61,9 @@ def check(d):
         for x in [471,649,649]:d("click",x=x,y=378)
     d("click",x=735,y=485)
     shot("transition",.05)
+    hiddenMovie=shot("hidden-movie",.65)
+    assert not any(r>235 and g<40 and b<40 for r,g,b in hiddenMovie.crop((240,245,880,316)).get_flattened_data())
+    d("key",keys="v")
     check_video(shot("movie",1.2))
     d("key",keys="space")
     before=shot("paused")

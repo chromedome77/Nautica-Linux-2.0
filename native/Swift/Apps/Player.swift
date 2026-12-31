@@ -3,17 +3,44 @@ import FoundationEssentials
 import Glibc
 
 private var playlist=[String](),song="",playback="stopped",levels=[Int]()
-private var manualOrder=false,surround=false
-private var durationMS=0,positionMS=0,videoFrame=0,loadedFrame=0,loudness=80
+private let library=PlayerLibrary("/run/native-data")
+private var surround=false,showMovies=false,showArt=false,hasVideo=false
+private var artStatus="",peaks=[0,0],panelIndex=0,controlsChanged=false
+private var loudness:Int {
+    get {library.settings.volume}
+    set {library.settings.volume=newValue;saveSettings()}
+}
+private var visual:Int {
+    get {library.settings.visual}
+    set {library.settings.visual=newValue;saveSettings()}
+}
+private func saveSettings() {
+    controlsChanged=slide != nil
+    if !controlsChanged {
+        do {try library.save()} catch {complain("Player couldn’t save these settings. They’ll last for this session.")}
+    }
+}
+private func editQueue(_ edit:(inout PlayerQueue)->Void)->Bool {
+    let previous=library.queue
+    edit(&library.queue)
+    do {try library.save(playlist:true);return true}
+    catch {
+        library.queue=previous
+        complain("Couldn’t save the playlist. Check free space or reopen your session if another session changed it.")
+        return false
+    }
+}
+private var mixCommand:String {"mix\t"+library.settings.mix.map(String.init).joined(separator:"\t")}
+private var durationMS=0,positionMS=0,videoFrame=0,loadedFrame=0
 private var presentation=PlayerTransition()
-private var shuffle=false,loopMode=0,visual=0,mutedPlayer=false
+private var shuffle=false,loopMode=0,mutedPlayer=false
 private var seekTo:Int?,seekAfter=0.0
-private let displays=["Levels","Wave","Off"]
+private let displays=["Levels","Wave","Dots","Off"]
 var playerActive:Bool {playing}
 var widgetTrack:String {playing ? shortTrack(song):"Nothing playing"}
 private var playing:Bool {playback=="playing" || playback=="paused"}
 private var currentTrack:Int {playlist.firstIndex(of:song) ?? 0}
-private func shortTrack(_ path:String)->String {String(path.split(separator:"/").last ?? "")}
+private func shortTrack(_ path:String)->String {library.queue.links[path] ?? String(path.split(separator:"/").last ?? "")}
 func refreshPlayer(rescan:Bool=false) {
     if rescan {refreshSharedMedia()}
     var available=[String]()
@@ -22,10 +49,7 @@ func refreshPlayer(rescan:Bool=false) {
         available+=sharedTracks(folder)
     }
     if !otherShown && OtherPlace.has(song) {stopPlayer()}
-    // The two shared folders can arrive in either order.
-    if !manualOrder || playlist.isEmpty {manualOrder=false;playlist=available;return}
-    let known=Set(playlist),live=Set(available)
-    playlist=playlist.filter{live.contains($0)}+available.filter{!known.contains($0)}
+    playlist=library.queue.visible(available)
 }
 private func control(_ text:String) {
     if !sendRecord("player",text) {playback="error"}
@@ -33,11 +57,19 @@ private func control(_ text:String) {
 private func playTrack(_ item:String) {if let n=playlist.firstIndex(of:item) {play(n)}}
 private func play(_ index:Int) {
     guard playlist.indices.contains(index) else {return}
-    song=playlist[index];playback="waiting";positionMS=0;durationMS=0;videoFrame=0;loadedFrame=0;seekTo=nil;levels=[]
+    let item=playlist[index]
+    if library.queue.links[item] != nil {
+        guard let url=YouTubeMusic.track(item) else {return}
+        stopPlayer();song=item
+        applicationRequest("link",url)
+        return
+    }
+    showArt=false;artStatus="";hasVideo=false;peaks=[0,0]
+    song=item;playback="waiting";positionMS=0;durationMS=0;videoFrame=0;loadedFrame=0;seekTo=nil;levels=[]
     gpu.dropVideo()
     let kind=String(song.split(separator:".").last ?? "").lowercased()
     let route=["mp4","m4v","mov","mkv","webm"].contains(kind) && player_surface_open() != 0 ? "playVideo":"play"
-    control("volume\t"+String(mutedPlayer ? 0:loudness)+"\u{1e}"+route+"\t"+song)
+    control(mixCommand+"\u{1e}volume\t"+String(mutedPlayer ? 0:loudness)+"\u{1e}"+route+"\t"+song)
 }
 func playerAccepts(_ path:String)->Bool {
     let shared=OtherPlace.has(path)
@@ -47,19 +79,22 @@ func playerAccepts(_ path:String)->Bool {
 }
 func playInPlayer(_ key:String) {
     openPage("player")
+    if library.queue.removed.contains(key),editQueue({$0.removed.remove(key)}) {refreshPlayer()}
     if let i=playlist.firstIndex(of:key) {play(i)} else {complain("Player couldn’t read this item.")}
 }
 func stopPlayer() {
-    presentation.video=false;playback="stopped"
+    presentation.video=false;playback="stopped";showMovies=false;hasVideo=false;showArt=false;artStatus="";peaks=[0,0]
     control("stop");song="";seekTo=nil;durationMS=0;positionMS=0;videoFrame=0;loadedFrame=0;levels=[];gpu.dropVideo()
 }
 private func advanceTrack(_ delta:Int,automatic:Bool=false) {
     guard !playlist.isEmpty else {return}
     let i=currentTrack
     if automatic && loopMode==2 {play(i);return}
-    if shuffle && playlist.count>1 {play((i+Int.random(in:1..<playlist.count))%playlist.count);return}
-    if playlist.indices.contains(i+delta) {play(i+delta)}
-    else if !automatic || loopMode==1 {play(delta>0 ? 0:playlist.count-1)}
+    // A local song ending must never launch a browser.
+    let candidates=playlist.indices.filter{!automatic || library.queue.links[playlist[$0]]==nil}
+    if shuffle,let next=candidates.filter({$0 != i}).randomElement() {play(next);return}
+    if let next=delta>0 ? candidates.first(where:{$0>i}):candidates.last(where:{$0<i}) {play(next)}
+    else if !automatic || loopMode==1,let first=delta>0 ? candidates.first:candidates.last {play(first)}
 }
 private func togglePlay() {
     if playing {control(playback=="playing" ? "pause":"resume")} else {play(currentTrack)}
@@ -71,16 +106,35 @@ private func seek(_ ms:Int) {
     else {seekAfter=frame_time()+0.08;pulse_at(seekAfter)}
 }
 func playerLift() {
+    if controlsChanged && slide==nil {saveSettings()}
     guard let target=seekTo else {return}
     seekTo=nil
     guard playing else {return}
-    loadedFrame=0
+    if hasVideo {loadedFrame=0}
     positionMS=target
-    control("seek\t"+String(target))
+    control("seek\t"+String(target)+(showArt && loadedFrame==0 ? "\u{1e}cover":""))
+}
+private var pictureAction:String {
+    hasVideo ? (showMovies ? "Hide Video":"Show Video"):(showArt ? "Hide Cover":"Show Cover")
+}
+private func togglePicture() {
+    guard playing else {return}
+    if hasVideo {showMovies.toggle();presentation.video=showMovies}
+    else {
+        showArt.toggle();artStatus=""
+        if showArt && loadedFrame==0 {artStatus="Looking for cover art…";control("cover")}
+        presentation.video=showArt && loadedFrame>0
+    }
+    dirty()
 }
 func playerKey(_ key:Int32)->Bool {
     switch key {
     case 32:togglePlay()
+    case 118:togglePicture()
+    case 109:openPanel(1)
+    case 116:openPanel(2)
+    case 121:searchMusic()
+    case 0xff1b where panelIndex != 0:openPanel(0)
     case 0xff51:seek((seekTo ?? positionMS)-10000)
     case 0xff53:seek((seekTo ?? positionMS)+10000)
     case 0xff52,0xff54:loudness=max(0,min(100,loudness+(key==0xff52 ? 5:-5)));mutedPlayer=false;control("volume\t"+String(loudness))
@@ -90,37 +144,88 @@ func playerKey(_ key:Int32)->Bool {
 }
 func receivePlayer() {
     let row=readRows("/run/player/status").first ?? []
+    if row.first=="noMixer" {complain("The Player mixer is unavailable in this installation.");return}
     if row.first=="stereoOnly" {
         surround=false
         complain("3D Surround needs NumPy and the libmysofa headphone profile. Stereo is still available.")
         return
     }
+    if (song.isEmpty || library.queue.links[song] != nil) && ["playing","paused","ended"].contains(row.first ?? "") {return}
     playback=row.first ?? "failed"
     if playing && row.count>=4 {
         positionMS=Int(row[1]) ?? 0;durationMS=Int(row[2]) ?? 0;videoFrame=Int(row[3]) ?? 0
         // A seek and a paused first frame can both publish a zero frame number.
         if row.last=="surface" {
-            presentation.video=true
+            hasVideo=true
             if videoFrame != loadedFrame,let ticket=UInt32(exactly:videoFrame),gpu.surface(ticket) {loadedFrame=videoFrame}
             videoFrame=loadedFrame
         }
-        else if row.last=="video" || videoFrame>0 {presentation.video=true}
-        else if row.last=="audio" || row.count>4 {presentation.video=false}
+        else {hasVideo=row.last=="video" || videoFrame>0}
+        if showArt && !hasVideo && loadedFrame==0 {
+            if row.contains("cover"),loadPicture("/run/player/cover") {loadedFrame=1;artStatus=""}
+            if row.contains("noArt") {artStatus="No embedded cover art";showArt=false}
+        }
+        presentation.video=hasVideo ? showMovies:showArt && loadedFrame>0
+        if let lr=row.first(where:{$0.hasPrefix("LR")}) {
+            let values=lr.dropFirst(2).split(separator:",").compactMap{Int($0)}
+            if values.count==2 {peaks=values.map{min(100,max(0,$0))}}
+        }
         levels=row.dropFirst(4).compactMap{Int($0)}
         return
     }
-    gpu.dropVideo();videoFrame=0;loadedFrame=0;levels=[]
+    gpu.dropVideo();videoFrame=0;loadedFrame=0;levels=[];hasVideo=false;showArt=false;artStatus="";peaks=[0,0]
     if playback=="ended",(stack+stashed).contains("player") {
         advanceTrack(1,automatic:true)
         if playback=="waiting" {return}
     }
-    else if playback=="imported",row.count==2 {refreshPlayer();song=row[1];positionMS=0;durationMS=0}
+    else if playback=="imported",row.count==2 {
+        if library.queue.removed.contains(row[1]) {_=editQueue{$0.removed.remove(row[1])}}
+        refreshPlayer();song=row[1];positionMS=0;durationMS=0
+    }
     else if playback=="missingDownloader" {complain("Import requires the optional Arch package yt-dlp. Open the link in your browser to watch online.")}
     presentation.video=false
 }
 private func mediaTime(_ ms:Int)->String {
     let t=ms/1000
     return String(t/60)+":"+(t%60<10 ? "0":"")+String(t%60)
+}
+func searchMusic() {
+    showPrompt("Search YouTube Music","Results open in your browser. Copy a song’s link and press ⌘V in Player to save it.","Search","",over:"player",label:"Song, artist or album"){text in
+        guard let url=YouTubeMusic.search(text) else {return "Enter a shorter song, artist or album name."}
+        applicationRequest("link",url)
+        return nil
+    }
+}
+private func labelSong(_ url:String) {
+    let old=library.queue.links[url]
+    showPrompt(old==nil ? "Add to Playlist":"Rename Link","YouTube Music opens in your browser. Player keeps the title and link on this device.",old==nil ? "Add":"Save",old ?? "",over:"player",label:"Song title"){text in
+        let name=text.split(whereSeparator:\.isWhitespace).joined(separator:" ")
+        guard !name.isEmpty,name.utf8.count<=220 else {return "Enter a short title."}
+        guard editQueue({q in
+            if old==nil {q.arrange(playlist);q.order.append(url)}
+            q.links[url]=name
+        }) else {return nil}
+        refreshPlayer();openPanel(0)
+        scroll=playlist.firstIndex(of:url) ?? 0
+        return nil
+    }
+}
+func pastePlayerLink() {
+    guard let url=YouTubeMusic.track(pasteboard) else {addLink();return}
+    if library.queue.links[url] != nil {
+        openPanel(0);scroll=playlist.firstIndex(of:url) ?? 0
+        complain("This song is already in the playlist.")
+    } else {labelSong(url)}
+}
+private func addLink() {
+    showPrompt("Add YouTube Music Link","Paste a YouTube Music or YouTube song link. You can name it on the next screen.","Next","",over:"player",label:"HTTPS link"){text in
+        guard let url=YouTubeMusic.track(text) else {return "Paste a link to one song or video."}
+        guard library.queue.links[url]==nil else {return "This song is already in the playlist."}
+        labelSong(url);return nil
+    }
+}
+private func openPanel(_ index:Int) {
+    panelIndex=index;presentation.list=true;scroll=0;dirty()
 }
 private func importMedia(_ kind:String) {
     let web=kind=="web"
@@ -139,17 +244,22 @@ private func outputOptions()->[MenuItem] {
         return MenuItem(title,checked:surround==enabled) {
             guard surround != enabled else {return}
             surround=enabled
-            loadedFrame=0
+            if hasVideo {loadedFrame=0}
             control("output\t"+(enabled ? "surround":"stereo"))
         }
     }
 }
 private func playerOptions(_ r:Box) {
     titlePopup(r,[
+        MenuItem("Search YouTube Music…","⌘F",action:searchMusic),MenuItem("Add YouTube Music Link…",action:addLink),.divider,
+        MenuItem(pictureAction,"V",enabled:playing,action:togglePicture),MenuItem("Mixer","M"){openPanel(1)},MenuItem("Themes","T"){openPanel(2)},.divider,
         MenuItem("Open Link in Browser…"){importMedia("web")},
         MenuItem("Import Audio…"){importMedia("audio")},MenuItem("Import Video…"){importMedia("video")},.divider,
         MenuItem("Open Music Folder"){navigate("Music")},MenuItem("Open Videos Folder"){navigate("Videos")},
-        MenuItem("Refresh Library"){refreshPlayer(rescan:true)},.divider,
+        MenuItem("Refresh Library"){refreshPlayer(rescan:true)},
+        MenuItem("Restore Removed Tracks",enabled:!library.queue.removed.isEmpty){
+            if editQueue({$0.removed.removeAll()}) {refreshPlayer(rescan:true)}
+        },.divider,
         MenuItem("Audio Output",children:outputOptions()),
         MenuItem("Shuffle",checked:shuffle){shuffle.toggle()},
         MenuItem("Repeat",children:["Off","All","One"].enumerated().map{i,title in MenuItem(title,checked:loopMode==i){loopMode=i}}),
@@ -189,18 +299,145 @@ func playerHeader()->WindowHeader {
         TitleTool("pk-player-previous","Previous",enabled:!playlist.isEmpty){_ in advanceTrack(-1)},
         TitleTool(playback=="playing" ? "pk-player-pause":"pk-play-solid","Play or pause",enabled:!playlist.isEmpty){_ in togglePlay()},
         TitleTool("pk-player-next","Next",enabled:!playlist.isEmpty){_ in advanceTrack(1)},
+        TitleTool("pk-search","Search YouTube Music"){_ in searchMusic()},
+        TitleTool("pk-player-video",pictureAction,enabled:playing,selected:presentation.video){_ in togglePicture()},
         TitleTool("pk-player-more","More"){playerOptions($0)}])
 }
 private var movingTrack:String?
 private func moveTrack(_ item:String,by delta:Int) {
     guard let i=playlist.firstIndex(of:item),delta != 0,playlist.indices.contains(i+delta) else {return}
-    manualOrder=true
-    playlist.remove(at:i);playlist.insert(item,at:i+delta)
+    var next=playlist
+    next.remove(at:i);next.insert(item,at:i+delta)
+    if editQueue({$0.arrange(next)}) {playlist=next}
 }
+private var playerAccent:Int {
+    let c=library.settings.palette[2]
+    let light=MenuColors.luminance(c)>0.25
+    return blend(c,dark ? 0xffffff:0x000000,dark ? (light ? 0.18:0.56):(light ? 0.47:0.16))
+}
+private func playerPill(_ box:Box,_ label:String,active:Bool=false,icon:String?=nil,_ action:@escaping ()->Void) {
+    let over=windowTool(box,"player."+label,label,checked:active,pressable:true,action)
+    let color=active ? (dark ? 0x86c5ff:0x0053ad):ink
+    gpu.rect(box,active ? colors.accent("blue"):ink,7,active ? 0.17:over ? 0.12:0.055)
+    if let icon {symbol(icon,box.x+14,box.cy,14,color)}
+    gpu.text(label,box.cx+(icon==nil ? 0:9),box.cy,12,color,center:true,face:active ? .semibold:.medium)
+}
+private func playerPane(_ b:Box,_ count:String) {
+    gpu.paint(b,colors.pane,library.settings.rounded ? 10:2)
+    gpu.rect(b,library.settings.palette[0],library.settings.rounded ? 10:2,dark ? 0.13:0.045)
+    var x=b.x+6
+    for (i,label) in [count,"Mixer","Themes"].enumerated() {
+        let w=max(56,gpu.measure(label,12,face:.semibold)+(b.w<550 ? 12:20))
+        playerPill(Box(x,b.y+4,w,24),label,active:i==panelIndex){openPanel(i)}
+        x+=w+4
+    }
+    if panelIndex==0 {
+        playerPill(b.child(b.w-233,4,134,24),"YouTube Music",icon:"search",searchMusic)
+        playerPill(b.child(b.w-94,4,88,24),"Add Link",icon:"plus",addLink)
+        return
+    }
+    maxScroll=0
+    let height=min(b.h-34,192)
+    let area=b.child(12,33+max(0,(b.h-34-height)/2),b.w-24,height)
+    if panelIndex==1 {
+        playerPill(b.child(b.w-171,4,86,24),mutedPlayer ? "Unmute":"Mute",active:mutedPlayer,toggleMute)
+        playerPill(b.child(b.w-80,4,74,24),"Reset EQ"){
+            library.settings.mix=[0,0,0,0];control(mixCommand);saveSettings()
+        }
+        if height>=99 {playerMixer(area)}
+    } else {
+        if let saved=library.settings.custom {
+            playerPill(b.child(b.w-277,4,77,24),"Custom",active:saved==library.settings.palette){library.settings.palette=saved;saveSettings()}
+        }
+        playerPill(b.child(b.w-195,4,109,24),library.settings.rounded ? "Rounded":"Square"){
+            library.settings.rounded.toggle();saveSettings()
+        }
+        playerPill(b.child(b.w-81,4,75,24),"Reset"){
+            library.settings.palette=PlayerSettings.themes[0].1;library.settings.rounded=true;visual=0
+        }
+        if height>=99 {playerThemes(area)}
+    }
+    if height<99 {gpu.text("Make the window taller to see all controls.",b.cx,b.y+50,12,muted,center:true)}
+}
+private func toggleMute() {
+    mutedPlayer.toggle();control("volume\t"+String(mutedPlayer ? 0:loudness))
+}
+private func playerMixer(_ b:Box) {
+    let col=(b.w-28)/2,dy=b.h/3
+    func strip(_ index:Int,_ title:String,_ value:Int,_ limit:Int,_ reading:String,_ change:@escaping (Int)->Void) {
+        let x=index<3 ? b.x:b.right-col,y=b.y+dy/2+(index%3)*dy
+        let line=Box(x+66,y-2,col-118,4)
+        gpu.text(title,x,y,12,ink,face:.medium)
+        if index>0 {gpu.rect(Box(line.cx,y-7,1,14),muted,0,0.55)}
+        playerTrack(line,value,limit,playerAccent,true,change)
+        let field=Box(x+col-44,y-12,44,24)
+        let over=windowTool(field,"player.value.\(index)",title+", "+reading){
+            let offset=index==0 ? 0:limit/2
+            showPrompt(title,"Enter a value from "+String(-offset)+" to "+String(limit-offset)+".","Apply",String(value-offset),over:"player",label:title){s in
+                guard let n=Int(s),(-offset...limit-offset).contains(n) else {return "Choose a value in range."}
+                change(n+offset);return nil
+            }
+        }
+        gpu.rect(field,ink,5,over ? 0.12:0.045)
+        gpu.text(reading,field.cx,y,11,ink,center:true,face:.medium)
+    }
+    strip(0,"Master",loudness,100,"\(loudness)%"){loudness=$0;mutedPlayer=false;control("volume\t"+String(loudness))}
+    let pan=library.settings.mix[0]
+    func mix(_ i:Int,_ n:Int) {
+        library.settings.mix[i]=n;control(mixCommand);saveSettings()
+    }
+    strip(1,"Balance",pan+100,200,pan==0 ? "C":(pan<0 ? "L":"R")+String(abs(pan))){mix(0,$0-100)}
+    for (i,name) in ["Bass","Mid","Treble"].enumerated() {
+        let db=library.settings.mix[i+1]
+        strip(i+3,name,db+12,24,(db>0 ? "+":"")+String(db)+" dB"){mix(i+1,$0-12)}
+    }
+    for i in 0...1 {
+        let y=b.y+dy*2+dy/2-6+i*12
+        gpu.text(i==0 ? "L":"R",b.x,y,10,muted,true)
+        let count=max(1,(col-18)/6)
+        for j in 0..<count {
+            let lit=playback=="playing" && !mutedPlayer && j*100<peaks[i]*count
+            let c=j*100>=count*93 ? 0xf35a51:j*100>=count*76 ? 0xeab443:0x2dbd85
+            gpu.rect(Box(b.x+17+j*6,y-3,5,6),lit ? c:muted,1,lit ? 1:0.18)
+        }
+    }
+}
+private func playerThemes(_ b:Box) {
+    let themes=PlayerSettings.themes,dy=b.h/3,w=(b.w+6)/themes.count
+    let palette=library.settings.palette
+    for (i,theme) in themes.enumerated() {
+        let box=b.child(i*w,dy/2-13,w-6,26)
+        let active=palette==theme.1
+        let over=windowTool(box,"player.theme.\(i)",theme.0,checked:active,pressable:true){
+            library.settings.palette=theme.1;saveSettings()
+        }
+        gpu.gradient(box,6,Color(theme.1[0]),Color(blend(theme.1[0],theme.1[1],0.5)),Color(theme.1[1]))
+        let fg=MenuColors.luminance(theme.1[0])>0.179 ? 0x101010:0xffffff
+        gpu.text(theme.0,box.cx,box.cy,12,fg,center:true,face:.medium)
+        if over || active {gpu.outline(box.inset(-2),8,active ? colors.accent("blue"):muted)}
+    }
+    let step=b.w/4
+    for (i,label) in ["Backdrop","Gradient","Meter start","Meter end"].enumerated() {
+        let box=b.child(i*step,dy+dy/2-13,step-5,26)
+        if windowTool(box,"player.color.\(i)",label,{choosePlayerColor(i,palette[i])}) {gpu.rect(box,ink,6,0.08)}
+        let well=box.child(6,4,18,18)
+        gpu.rect(well,palette[i],5);gpu.outline(well,5,ink,0.22)
+        gpu.text(label,well.right+7,box.cy,12,ink)
+    }
+    gpu.text("Visualizer",b.x+4,b.y+2*dy+dy/2,12,muted)
+    let size=(b.w-86)/displays.count
+    for (i,name) in displays.enumerated() {
+        playerPill(b.child(86+size*i,2*dy+dy/2-12,size-5,24),name,active:visual==i){visual=i}
+    }
+}
+func setPlayerColor(_ i:Int,_ color:Int) {
+    library.settings.palette[i]=color;library.settings.custom=library.settings.palette;saveSettings()
+}
+
 private func playerList(_ b:Box) {
-    gpu.paint(b,colors.pane,9)
-    gpu.text("Playlist",b.x+12,b.y+16,13,ink,true)
-    trailing(String(playlist.count),b.right-14,b.y+16,62,12)
+    let countLabel="Playlist  "+String(playlist.count)
+    playerPane(b,countLabel)
+    if panelIndex != 0 {return}
     let count=max(1,(b.h-32)/30)
     maxScroll=max(0,playlist.count-count)
     let start=min(scroll,maxScroll)
@@ -216,34 +453,54 @@ private func playerList(_ b:Box) {
         }
         if movingTrack != nil && over {gpu.rect(Box(row.x,pointerY<row.cy ? row.y:row.bottom-2,row.w,2),tint,1)}
         if active || over {gpu.rect(row,active ? tint:ink,6,active ? 0.17:0.05)}
+        let online=library.queue.links[item] != nil
         let movie=NativeVolume.videoTypes.contains(ending(item))
-        gpu.icon(active && playing ? "control-wave":movie ? "pk-player-video":"pk-music",row.x+16,row.cy,15,active ? tint:muted)
-        gpu.text(gpu.fitted(shortTrack(item),row.w-64,13),row.x+31,row.cy,13,ink,active)
+        gpu.icon(active && playing ? "control-wave":(online || movie) ? "pk-player-video":"pk-music",row.x+16,row.cy,15,active ? tint:muted)
+        gpu.text(gpu.fitted(shortTrack(item),row.w-(online ? 182:64),13),row.x+31,row.cy,13,ink,active)
+        if online {gpu.text("YouTube Music ↗",row.right-144,row.cy,12,muted)}
         let more=row.child(row.w-33,0,28,29)
         symbol("player-more",more.cx,more.cy,18,muted)
-        button(more){
-            titlePopup(more,[MenuItem("Play"){playTrack(item)},MenuItem("Move Up",enabled:i>0){moveTrack(item,by:-1)},
+        windowTool(more,"player.row.\(i)","Options for "+shortTrack(item)){
+            var actions=[MenuItem(online ? "Open in YouTube Music":"Play"){playTrack(item)}]
+            if online {actions+=[MenuItem("Rename Link…"){labelSong(item)},MenuItem("Copy Link"){pasteboard=item}]}
+            actions += [MenuItem("Move Up",enabled:i>0){moveTrack(item,by:-1)},
                 MenuItem("Move Down",enabled:i+1<playlist.count){moveTrack(item,by:1)},
-                MenuItem("Remove from Playlist"){if let idx=playlist.firstIndex(of:item) {if song==item {stopPlayer()};playlist.remove(at:idx)}}])
+                MenuItem("Remove from Playlist"){
+                    if editQueue({$0.remove(item)}) {if song==item {stopPlayer()};playlist.removeAll{$0==item}}
+                }]
+            titlePopup(more,actions)
         }
     }
-    if playlist.isEmpty {gpu.text("No media yet",b.cx,b.cy,13,muted,center:true)}
+    if playlist.isEmpty && b.h>=60 {
+        gpu.text("Add a YouTube Music link or put files in Music or Videos",b.cx,b.cy+14,13,muted,center:true)
+    }
     scrollIndicator(b,start,maxScroll,inside:true){scroll=$0}
 }
 
+private func loadPicture(_ path:String)->Bool {
+    guard let data=try? Data(contentsOf:URL(filePath:path),options:.alwaysMapped),data.count==960*540*3 else {return false}
+    data.withUnsafeBytes{buffer in if let address=buffer.baseAddress {gpu.video(address)}}
+    return true
+}
 private func playerViewport(_ layout:PlayerLayout) {
     let r=layout.stage
     let movie=Float(layout.video),audio=1-movie
-    gpu.rect(r,0x07080b,11)
+    let palette=library.settings.palette,corner=library.settings.rounded ? 11:2
+    gpu.rect(r,0x07080b,corner)
     if audio>0 {
-        gpu.gradient(r,11,Color(0x214369),Color(0x262651),Color(0x131a30))
-        gpu.rect(r,0x07080b,11,movie)
+        gpu.gradient(r,corner,Color(palette[0]),Color(blend(palette[0],palette[1],0.48)),Color(palette[1]))
+        let fg=MenuColors.luminance(blend(palette[0],palette[1],0.27))>0.179 ? 0x080c15:0xffffff
+        gpu.rect(r,0x07080b,corner,movie)
         let title=song.isEmpty ? "Player":shortTrack(song)
-        let detail=["waiting":"Opening…","playing":"Playing","paused":"Paused","ended":"Finished","imported":"Imported",
-                    "importing":"Importing…","failed":"Can’t play or import this item.","error":"Player is unavailable."][playback] ?? (playlist.isEmpty ? "Add files to Music or Videos":"Select a track or press Play")
+        let detail:String
+        if library.queue.links[song] != nil {detail="YouTube Music · Opens in browser"}
+        else if !artStatus.isEmpty {detail=artStatus}
+        else if hasVideo {detail=playback=="paused" ? "Paused · Press V to show video":"Video hidden · Press V to show"}
+        else {detail=["waiting":"Opening…","playing":"Playing","paused":"Paused","ended":"Finished","imported":"Imported",
+                    "importing":"Importing…","failed":"Can’t play or import this item.","error":"Player is unavailable."][playback] ?? (playlist.isEmpty ? "Add files to Music or Videos":"Select a track or press Play")}
         let width=min(332,r.w*42/100),cx=r.right-width/2-18
         let textWidth=r.w-width-52
-        if levels.isEmpty || visual==2 {
+        if levels.isEmpty || visual==3 {
             gpu.icon("player",r.right-40,r.cy,42,0xffffff,audio*0.85)
         } else {
             let w=max(3,min(13,width/levels.count)),height=min(max(22,r.h-28),136)
@@ -251,18 +508,17 @@ private func playerViewport(_ layout:PlayerLayout) {
                 let x=cx-levels.count*w/2+i*w
                 let h=max(4,Int(Double(height)*sqrt(Double(min(100,max(0,level)))/100)*Double(audio)))
                 let y=visual==1 ? r.cy-h/2:r.cy+height/2-h
-                let color=blend(0x62e5fa,0xad91ff,Double(i)/Double(levels.count))
-                gpu.rect(Box(x,y,max(2,w-2),h),color,min(4,h/2),audio)
+                let color=blend(palette[2],palette[3],Double(i)/Double(max(1,levels.count-1)))
+                if visual==2 {
+                    for offset in stride(from:0,to:h,by:7) {gpu.rect(Box(x,r.cy+height/2-offset-4,max(2,w-2),4),color,1,audio)}
+                } else {gpu.rect(Box(x,y,max(2,w-2),h),color,corner==2 ? 0:min(4,h/2),audio)}
             }
         }
-        gpu.text(gpu.fitted(title,textWidth,16,face:.semibold),r.x+17,r.cy-10,16,0xffffff,true,alpha:audio)
-        gpu.text(gpu.fitted(detail,textWidth,12),r.x+17,r.cy+12,12,0xbacde7,alpha:audio)
+        gpu.text(gpu.fitted(title,textWidth,16,face:.semibold),r.x+17,r.cy-10,16,fg,true,alpha:audio)
+        gpu.text(gpu.fitted(detail,textWidth,12),r.x+17,r.cy+12,12,fg,alpha:audio*0.82)
     }
     guard movie>0 && presentation.video else {return}
-    if videoFrame>0,videoFrame != loadedFrame,let data=try? Data(contentsOf:URL(filePath:"/run/player/video"+String(videoFrame%3)),options:.alwaysMapped),data.count==960*540*3 {
-        data.withUnsafeBytes{buffer in if let address=buffer.baseAddress {gpu.video(address)}}
-        loadedFrame=videoFrame
-    }
+    if videoFrame>0,videoFrame != loadedFrame,loadPicture("/run/player/video"+String(videoFrame%3)) {loadedFrame=videoFrame}
     let w=min(r.w,r.h*16/9),h=w*9/16
     if loadedFrame>0 {
         let screen=Box(r.cx-w/2,r.cy-h/2,w,h)
@@ -282,7 +538,7 @@ private func playerTrack(_ bar:Box,_ value:Int,_ limit:Int,_ color:Int,_ enabled
     if enabled {
         let radius=hover ? 7:5
         gpu.rect(Box(bar.x+amount-radius,bar.cy-radius,2*radius,2*radius),color,radius)
-        slider(hit){change(max(0,min(bar.w,$0-8))*limit/bar.w)}
+        slider(hit){change((max(0,min(bar.w,$0-8))*limit+bar.w/2)/bar.w)}
     }
 }
 
@@ -302,7 +558,7 @@ private func transport(_ body:Box,_ layout:PlayerLayout) {
     let pos=seekTo ?? positionMS,bar=layout.seek
     gpu.text(mediaTime(pos),bar.x-46,bar.cy,12,muted)
     trailing(mediaTime(durationMS),bar.right+46,bar.cy,46,12,muted)
-    playerTrack(bar,pos,durationMS,tint,playing && durationMS>0,seek)
+    playerTrack(bar,pos,durationMS,playerAccent,playing && durationMS>0,seek)
 
     let playBox=layout.play,enabled = !playlist.isEmpty && playback != "importing"
     func side(_ dx:Int)->Box {Box(playBox.cx+dx-17,playBox.cy-17,34,34)}
@@ -331,21 +587,19 @@ private func transport(_ body:Box,_ layout:PlayerLayout) {
     let stop=Box(body.x,y-16,32,32),canStop = !song.isEmpty || playback=="importing"
     if windowTool(stop,"player.stop","Stop",enabled:canStop,pressable:true,stopPlayer) {gpu.rect(stop,ink,18,0.08)}
     gpu.rect(stop.inset(11),ink,3,canStop ? 1:0.36)
-    playerButton(stop.offset(33,0),"Mute",mutedPlayer || loudness==0 ? "speaker-off":"speaker-3",18,ink,selected:mutedPlayer){
-        mutedPlayer.toggle();control("volume\t"+String(mutedPlayer ? 0:loudness))
-    }
+    playerButton(stop.offset(33,0),"Mute",mutedPlayer || loudness==0 ? "speaker-off":"speaker-3",18,ink,selected:mutedPlayer,toggleMute)
     if body.w>=454 {
-        playerTrack(Box(body.x+75,y-2,min(70,body.w/2-194),4),mutedPlayer ? 0:loudness,100,tint,true){
+        playerTrack(Box(body.x+75,y-2,min(70,body.w/2-194),4),mutedPlayer ? 0:loudness,100,playerAccent,true){
             loudness=$0;mutedPlayer=false;control("volume\t"+String(loudness))
         }
     }
     let more=Box(body.right-32,y-16,32,32),queue=more.offset(-34,0)
     let extra=queue.offset(-34,0)
     if audio && body.w>=574 {
-        if windowTool(extra,"player.visual","Visualizer, "+displays[visual],{visual=(visual+1)%3}) {
+        if windowTool(extra,"player.visual","Visualizer, "+displays[visual],{visual=(visual+1)%displays.count}) {
             gpu.rect(extra,ink,16,0.08)
         }
-        gpu.icon("control-wave",extra.cx,y,18,visual==2 ? muted:ink)
+        gpu.icon("control-wave",extra.cx,y,18,visual==3 ? muted:ink)
     } else if video && body.w>=454 {
         let full=isFull("player")
         playerButton(extra,full ? "Exit Full Screen":"Full Screen",full ? "player-shrink":"player-expand",17,ink){toggleFull("player")}
@@ -366,12 +620,16 @@ private func transport(_ body:Box,_ layout:PlayerLayout) {
 
 private var instantPlayer:Bool {on("reduceMotion") || on("lowPower")}
 func playerFrame(_ box:Box,in work:Box,opening:Bool)->Box {
-    presentation.frame(box,in:work,opening:opening,at:frame_time(),still:instantPlayer)
+    presentation.editing=panelIndex != 0
+    return presentation.frame(box,in:work,opening:opening,at:frame_time(),still:instantPlayer)
 }
 
 func playerWindow(_ b:Box) {
-    let title=presentation.video && !song.isEmpty ? shortTrack(song):"Player"
-    gpu.text(gpu.fitted(title,b.w-168,15,face:.semibold),b.cx,b.y+24,15,ink,true,center:true)
+    if !compactFrames {
+        let title=presentation.video && !song.isEmpty ? shortTrack(song):"Player"
+        gpu.text(gpu.fitted(title,b.w-252,15,face:.semibold),b.cx,b.y+24,15,ink,true,center:true)
+        if playing {playerPill(b.child(b.w-114,11,100,26),pictureAction,active:presentation.video,togglePicture)}
+    }
     let body=b.child(10,53,b.w-20,b.h-63),now=frame_time()
     let (layout,moving)=presentation.layout(body,at:now,still:instantPlayer)
     if moving {pulse_at(now+0.016)}

@@ -24,3 +24,32 @@ for volume in (0,1,19,33,50,80,99,100):
         except ValueError:pass
         else:raise AssertionError("partial s16 sample")
 print("Player PCM and levels match source-only output at full and partial sizes.")
+
+import math
+mix=m.mix_kernel(Path(sys.argv[1]).resolve().parent)
+assert mix is not None
+with patch.object(m,"mix_kernel",return_value=mix):
+    flat=m.Mixer((0,0,0,0))
+    for vol in (0,40,80,100):
+        for block in blocks:
+            if len(block)%4==0:assert flat.render(block,vol)==m.samples(block,vol)
+    for pan,expected in ((-100,[32700,0]),(100,[0,-32700])):
+        mixer=m.Mixer((pan,0,0,0))
+        data=mixer.render(array.array("h",[32700,-32700]*480).tobytes(),100)[0]
+        assert array.array("h",data).tolist()==expected*480
+        assert mixer.peaks==tuple(abs(x)//327 for x in expected)
+    for hz,band in [(50,1),(1000,2),(12000,3)]:
+        wave=array.array("h",[int(2000*math.sin(i*2*math.pi*hz/48000)) for i in range(4800) for _ in (0,1)])
+        for db in (-9,9):
+            controls=[0]*4
+            controls[band]=db
+            mixer=m.Mixer(controls)
+            pcm=wave.tobytes()
+            result=mixer.render(pcm,100)[0]
+            split=m.Mixer(controls)
+            assert result==b"".join(split.render(pcm[i:i+1920],100)[0] for i in range(0,len(pcm),1920))
+            peak=max(array.array("h",result)[400:])
+            assert peak<1300 if db<0 else peak>4000,(hz,db,peak)
+    boosted=m.Mixer((0,12,12,12))
+    assert array.array("h",boosted.render(blocks[-1],100)[0])[:2].tolist()==[-32768,32767]
+print("Player flat equivalence, balance, band response, peak meters, block continuity and saturation passed.")

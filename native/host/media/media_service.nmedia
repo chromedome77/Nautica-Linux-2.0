@@ -112,6 +112,31 @@ def pcm_kernel(root=BIN):
     return fn
 
 
+@cache
+def mix_kernel(root=BIN):
+    try:
+        fn=C.CDLL(str(root/"libpacific-pcm.so")).player_mix
+    except (OSError,AttributeError):return None
+    fn.argtypes=[C.c_char_p,C.c_void_p,C.c_size_t,C.c_int,C.c_void_p,C.c_void_p,C.c_void_p]
+    fn.restype=None
+    return fn
+
+
+class Mixer:
+    def __init__(self,controls):
+        self.history=(C.c_double*4)()
+        self.controls=controls
+        self.peaks=(0,0)
+
+    def render(self,data,volume):
+        if len(data)%4:raise ValueError
+        meters=(C.c_ubyte*50)()
+        output=C.create_string_buffer(len(data))
+        mix_kernel()(data,output,len(data)//4,volume,(C.c_int*4)(*self.controls),self.history,meters)
+        self.peaks=tuple(meters[:2])
+        return output.raw,(meters[2:2+len(data)//2] if volume else [0]*48)
+
+
 def samples(data,volume):
     if not volume:return bytes(len(data)),[0]*48
     if len(data)%2:raise ValueError
@@ -162,7 +187,7 @@ def video_filter(info):
 
 
 class Playback:
-    def __init__(self,home,name,volume,offset=0,paused=False,sharing=None,spatial=None,previous=None,display=None,folder=None):
+    def __init__(self,home,name,volume,offset=0,paused=False,sharing=None,spatial=None,previous=None,display=None,folder=None,mix=None):
         self.name=name
         self.cancel=threading.Event()
         self.clock=threading.Condition()
@@ -174,6 +199,8 @@ class Playback:
         self.image=None
         self.failed=False
         self.volume=volume
+        self.mixer=Mixer(mix) if mix is not None else None
+        self.art=None
         self.start=None
         self.pause=None
         self.spatial=spatial
@@ -239,6 +266,37 @@ class Playback:
         stop(proc)
         proc.stdout.close()
         self.children.remove(proc)
+
+    def artwork(self,sharing):
+        if self.art is not None or "video" in self.streams or not self.folder:return
+        fd=track(Path.home(),self.name,sharing)
+        try:
+            info=os.fstat(fd)
+            if self.identity!=(info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns):raise ValueError
+            args=["-map","0:v:disp:attached_pic","-frames:v","1","-an","-vf",
+                  "scale=960:540:force_original_aspect_ratio=decrease,pad=960:540:(ow-iw)/2:(oh-ih)/2",
+                  "-pix_fmt","rgb24","-f","rawvideo"]
+            # Cover pictures live at time zero, even after a seek.
+            with open(f"/proc/self/fd/{fd}","rb") as file:
+                proc=subprocess.Popen(decoder()+["-nostdin","-threads","2","-filter_threads","1","-i","fd:","-sn","-dn",*args,"pipe:1"],
+                    stdin=file,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env={"PATH":"/usr/bin"})
+        finally:os.close(fd)
+        self.children.append(proc)
+        self.art="pending"
+        def extract():
+            state="noArt"
+            try:
+                data=proc.communicate(timeout=6)[0]
+                if not proc.returncode and len(data)==SIZE and not self.cancel.is_set():
+                    (self.folder/"cover").write_bytes(data)
+                    state="cover"
+            except (OSError,subprocess.SubprocessError):stop(proc)
+            if not self.cancel.is_set():
+                self.art=state
+                os.eventfd_write(self.ready,1)
+        thread=threading.Thread(target=extract,daemon=True)
+        self.workers.append(thread)
+        thread.start()
 
     def video(self,fd,skip=0):
         return self.decode(fd,["-map","0:V:0","-an","-vf",video_filter(self.video_info),"-pix_fmt","rgb24","-f","rawvideo"],skip)
@@ -322,7 +380,7 @@ class Playback:
                 else:
                     renderer=self.spatial
                     if renderer:block=renderer.render(block,self.channels)
-                    pcm,self.levels=samples(block,self.volume)
+                    pcm,self.levels=(self.mixer.render if self.mixer else samples)(block,self.volume)
                     if sink:
                         sink.stdin.write(pcm)
                         sink.stdin.flush()
@@ -363,6 +421,7 @@ class Controller:
         self.sharing=sharing
         self.playing=None
         self.volume=80
+        self.mix=None
         self.surround=False
         self.folder=None
         self.surfaces=None
@@ -395,7 +454,7 @@ class Controller:
             self.playing=None
         self.published=0
         if self.folder:
-            for slot in ("video0","video1","video2","frame"):(self.folder/slot).unlink(missing_ok=True)
+            for slot in ("video0","video1","video2","frame","cover"):(self.folder/slot).unlink(missing_ok=True)
         if self.incoming:
             self.incoming.close()
             self.incoming=None
@@ -424,7 +483,17 @@ class Controller:
         if p and p.name.startswith(SHARED) and cmd not in ("play","playVideo"):
             self.sharing.shared()
             if cmd=="timeout" and p.pause and (self.published or "video" not in p.streams):return None
-        if cmd=="output":
+        if cmd=="mix":
+            controls=tuple(map(int,arg.split("\t")))
+            if len(controls)!=4 or abs(controls[0])>100 or any(abs(x)>12 for x in controls[1:]):raise ValueError
+            if not mix_kernel():return "noMixer\n"
+            self.mix=controls
+            if not p:return None
+            if p.mixer:p.mixer.controls=controls
+            else:p.mixer=Mixer(controls)
+        elif cmd=="cover" and p:
+            p.artwork(self.sharing)
+        elif cmd=="output":
             if arg not in ("stereo","surround"):raise ValueError
             spatial=headphones() if arg=="surround" else None
             if arg=="surround" and spatial is None:return "stereoOnly\n"
@@ -441,7 +510,7 @@ class Controller:
         elif cmd in ("play","playVideo"):
             self.close()
             display=self.surfaces.connect() if cmd=="playVideo" and self.surfaces else None
-            self.playing=p=Playback(Path.home(),arg,self.volume,sharing=self.sharing,display=display,folder=self.folder,spatial=headphones() if self.surround else None)
+            self.playing=p=Playback(Path.home(),arg,self.volume,sharing=self.sharing,display=display,folder=self.folder,mix=self.mix,spatial=headphones() if self.surround else None)
         elif not p:return None
         elif cmd=="seek" and p.duration>0:
             offset=max(0,int(arg))/1000
@@ -451,7 +520,7 @@ class Controller:
 
     def restart(self,p,offset,spatial):
         self.close()
-        self.playing=Playback(Path.home(),p.name,self.volume,offset,bool(p.pause),self.sharing,spatial,p,p.display,self.folder)
+        self.playing=Playback(Path.home(),p.name,self.volume,offset,bool(p.pause),self.sharing,spatial,p,p.display,self.folder,self.mix)
         return self.status(self.playing)
 
     def status(self,p):
@@ -465,5 +534,10 @@ class Controller:
                 kind="surface"
                 self.published=frame
             else:self.published=frame
+        extra=[]
+        if isinstance(p.mixer,Mixer):
+            left,right=p.mixer.peaks
+            extra.append(f"LR{left},{right}")
+        if p.art in ("cover","noArt"):extra.append(p.art)
         state="paused" if p.pause else "playing"
-        return "\t".join(map(str,[state,int((p.offset+p.elapsed())*1000),int(p.duration*1000),self.published,*p.levels,kind]))+"\n"
+        return "\t".join(map(str,[state,int((p.offset+p.elapsed())*1000),int(p.duration*1000),self.published,*p.levels,*extra,kind]))+"\n"
