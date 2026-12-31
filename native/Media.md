@@ -25,7 +25,7 @@ python3 -IB tests/player_library.py /path/to/Desktop "$lib" "$tmp/controls" 2
 
 # Player latency
 
-Select a file in Music or Videos, press Space to pause, then seek with the arrow keys or release the scrubber. Player sends the new position on release. While dragging, a short delay coalesces changes. A paused video seek still displays a frame.
+Select a file in Music or Videos, press Space to pause, then seek with the arrow keys or release the scrubber. Click or drag the timeline in Player or the Now Playing widget. Both show the selected time while you drag. For music, release to seek once, even while paused or with Player minimized. For video, pausing a drag briefly also requests a preview frame.
 
 ## Work per request
 

@@ -21,8 +21,7 @@ import Glibc
     surface.widgetEdge(box,radius)
     if !drag {
         button(box){widgetPress(widget,from:box,desktop:true){
-            if widget == .weather {cityIndex=0;openPage("weather")}
-            else {openWidget(widget,box.x)}
+            openWidgetDetail(widget,box.x,compact:small)
         }}
     }
     gpu.clipped(box){

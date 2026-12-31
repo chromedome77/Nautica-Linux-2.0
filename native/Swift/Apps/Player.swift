@@ -36,9 +36,10 @@ private var presentation=PlayerTransition()
 private var shuffle=false,loopMode=0,mutedPlayer=false
 private var seekTo:Int?,seekAfter=0.0
 private let displays=["Levels","Wave","Dots","Off"]
-var playerActive:Bool {playing}
-var widgetTrack:String {playing ? shortTrack(song):"Nothing playing"}
+var playerActive:Bool {playing || playback=="waiting"}
+var widgetTrack:String {playerActive ? shortTrack(song):"Nothing playing"}
 private var playing:Bool {playback=="playing" || playback=="paused"}
+private var showsPause:Bool {playerActive && playback != "paused"}
 private var currentTrack:Int {playlist.firstIndex(of:song) ?? 0}
 private func shortTrack(_ path:String)->String {library.queue.links[path] ?? String(path.split(separator:"/").last ?? "")}
 func refreshPlayer(rescan:Bool=false) {
@@ -97,13 +98,13 @@ private func advanceTrack(_ delta:Int,automatic:Bool=false) {
     else if !automatic || loopMode==1,let first=delta>0 ? candidates.first:candidates.last {play(first)}
 }
 private func togglePlay() {
-    if playing {control(playback=="playing" ? "pause":"resume")} else {play(currentTrack)}
+    if playerActive {control(showsPause ? "pause":"resume")} else {play(currentTrack)}
 }
 private func seek(_ ms:Int) {
     guard playing,durationMS>0 else {return}
     seekTo=max(0,min(durationMS-1,ms))
     if slide == nil {playerLift()}
-    else {seekAfter=frame_time()+0.08;pulse_at(seekAfter)}
+    else if hasVideo {seekAfter=frame_time()+0.08;pulse_at(seekAfter)}
 }
 func playerLift() {
     if controlsChanged && slide==nil {saveSettings()}
@@ -275,7 +276,7 @@ func controlCenterPlayer(_ r:Box) {
     gpu.rect(badge,presentation.video ? 0x6855d9:0xf23659,5)
     symbol(presentation.video ? "player-video":"music",badge.cx,badge.cy,15,0xffffff)
     let left=cover.right+10
-    if playing {
+    if playerActive {
         gpu.text(gpu.fitted(shortTrack(song),title.right-left-4,13,face:.semibold),left,r.cy-8,13,ink,face:.semibold)
         gpu.text(mediaTime(positionMS)+" / "+mediaTime(durationMS),left,r.cy+9,11,ink,limit:title.right-left-4,alpha:0.75)
     } else {
@@ -287,8 +288,8 @@ func controlCenterPlayer(_ r:Box) {
         if enabled && button(hit,run) {gpu.rect(hit,ink,8,0.09)}
         gpu.icon("pk-"+icon,hit.cx,hit.cy,18,ink,enabled ? 1:0.34)
     }
-    if playing {transport(0,"player-previous"){advanceTrack(-1)}}
-    transport(1,playback=="playing" ? "player-pause":"play-solid"){
+    if playerActive {transport(0,"player-previous"){advanceTrack(-1)}}
+    transport(1,showsPause ? "player-pause":"play-solid"){
         if playlist.isEmpty {refreshPlayer()}
         if playlist.isEmpty {openPage("player")} else {togglePlay()}
     }
@@ -297,7 +298,7 @@ func controlCenterPlayer(_ r:Box) {
 func playerHeader()->WindowHeader {
     WindowHeader(title:song.isEmpty ? "Player":shortTrack(song),tools:[
         TitleTool("pk-player-previous","Previous",enabled:!playlist.isEmpty){_ in advanceTrack(-1)},
-        TitleTool(playback=="playing" ? "pk-player-pause":"pk-play-solid","Play or pause",enabled:!playlist.isEmpty){_ in togglePlay()},
+        TitleTool(showsPause ? "pk-player-pause":"pk-play-solid","Play or pause",enabled:!playlist.isEmpty){_ in togglePlay()},
         TitleTool("pk-player-next","Next",enabled:!playlist.isEmpty){_ in advanceTrack(1)},
         TitleTool("pk-search","Search YouTube Music"){_ in searchMusic()},
         TitleTool("pk-player-video",pictureAction,enabled:playing,selected:presentation.video){_ in togglePicture()},
@@ -554,7 +555,7 @@ private func playerButton(_ box:Box,_ label:String,_ icon:String,_ size:Int,_ co
 }
 
 private func transport(_ body:Box,_ layout:PlayerLayout) {
-    if seekTo != nil,frame_time()>=seekAfter {playerLift()}
+    if hasVideo,seekTo != nil,frame_time()>=seekAfter {playerLift()}
     let pos=seekTo ?? positionMS,bar=layout.seek
     gpu.text(mediaTime(pos),bar.x-46,bar.cy,12,muted)
     trailing(mediaTime(durationMS),bar.right+46,bar.cy,46,12,muted)
@@ -567,7 +568,7 @@ private func transport(_ body:Box,_ layout:PlayerLayout) {
         playerButton(side(-89),"Shuffle","player-shuffle",18,muted,selected:shuffle){shuffle.toggle()}
     }
     playerButton(side(-layout.spacing),"Previous","player-previous",21,ink,enabled:enabled){advanceTrack(-1)}
-    let paused=playback != "playing"
+    let paused = !showsPause
     let over=windowTool(playBox,"player.play",paused ? "Play":"Pause",enabled:enabled,pressable:true,togglePlay)
     let face=over && pointerDown ? playBox.inset(2):playBox
     gpu.rect(face,colors.accent("blue"),face.w/2,enabled ? 1:0.44)
@@ -642,8 +643,8 @@ func playerWindow(_ b:Box) {
 
 extension WidgetSurface {
     func nowPlaying() {
-        let active=sample || playing
-        let duration=sample ? 216000:durationMS,position=sample ? 84000:positionMS
+        let active=sample || playerActive
+        let duration=sample ? 216000:durationMS,position=sample ? 84000:(seekTo ?? positionMS)
         let color=night ? 0xff78aa:0xd53569
         type("Now Playing",28,42,28,.bold)
         let tile=layout.rect(28,90,116,116)
@@ -652,12 +653,16 @@ extension WidgetSurface {
         let title=sample ? "Coastal Walk":widgetTrack
         lineText(title,172,110,395,29,.semibold)
         if active {
-            meter(172,151,400,8,Double(position)/Double(max(1,duration)),color)
+            if sample || passive {
+                meter(172,151,400,8,Double(position)/Double(max(1,duration)),color)
+            } else {
+                playerTrack(layout.rect(172,151,400,8),position,duration,color,playing && duration>0,seek)
+            }
             type(mediaTime(position),172,191,22,.medium,dim)
             type(mediaTime(duration),572,191,22,.medium,dim,2)
             for i in 0..<3 {
                 let box=layout.rect(148+i*106,214,94,82)
-                let name=i==0 ? "player-previous":i==2 ? "player-next":sample || playback=="playing" ? "player-pause":"play-solid"
+                let name=i==0 ? "player-previous":i==2 ? "player-next":sample || showsPause ? "player-pause":"play-solid"
                 if !sample && control(box,{if i==1 {togglePlay()} else {advanceTrack(i-1)}}) {gpu.rect(box,fg,size(18),0.1)}
                 symbol(name,box.cx,box.cy,size(i==1 ? 48:38),color)
             }

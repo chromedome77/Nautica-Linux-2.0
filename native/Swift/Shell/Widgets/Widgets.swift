@@ -18,6 +18,20 @@ func showGallery(_ widget:Widget?=nil) {
     openPage("widgets")
     if let widget {inspectWidget(widget)} else if inspectingWidget {allWidgets()}
 }
+// A full card already shows these controls. Only the compact summaries need the panel.
+func openWidgetDetail(_ widget:Widget,_ x:Int,compact:Bool=false) {
+    if widget == .weather {cityIndex=0;openPage("weather");return}
+    if compact {openWidget(widget,x);return}
+    switch widget {
+    case .display:settingsPage("displays")
+    case .battery:settingsPage("energy")
+    case .accessibility:settingsPage("accessibility")
+    case .focus:settingsPage("notifications")
+    case .stage:settingsPage("dock")
+    case .bluetooth,.vpn:widgetAction(widget)
+    default:openWidget(widget,x)
+    }
+}
 func openWidget(_ widget:Widget,_ x:Int) {
     switch widget {
     case .search:popup("spotlight")
@@ -122,7 +136,9 @@ struct WidgetSurface {
     func draw() {
         widgetShadow(b,radius)
         if widget == .notes {notePreview();return}
-        if !passive && !sample {button(b){}}
+        if mode == .desktop && widget == .weather {
+            button(b){widgetPress(widget,from:b,desktop:true){openWidgetDetail(widget,b.x)}}
+        } else if !passive && !sample {button(b){}}
         if usesInk {inkMaterial(b,radius)} else if mode == .thumbnail {
             let palette=widgetColors
             gpu.gradient(b,radius,Color(palette.0),Color(palette.1),Color(palette.2))

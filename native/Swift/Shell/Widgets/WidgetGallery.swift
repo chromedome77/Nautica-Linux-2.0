@@ -116,7 +116,7 @@ func widgetInspector(_ b:Box) {
         }
         preview.draw()
         if layout.overflowX==0 && layout.overflowY==0 {
-            button(frame){widgetPress(galleryWidget,from:frame){openWidget(galleryWidget,width-326)}}
+            button(frame){widgetPress(galleryWidget,from:frame){openWidgetDetail(galleryWidget,width-326)}}
         }
         if let chip=layout.chip {
             gpu.rect(chip,0xa0abc2,preview.size(8))

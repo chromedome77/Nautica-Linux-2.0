@@ -75,7 +75,7 @@ func drawDesktopWidgets() {
         let small=entry.size == .small
         let strip=w == .search && !small && glassSpotlight ? spotlightStrip(b):nil
         let grab=strip.map{Box(b.x,$0.y-34,b.w,34)} ?? b.child(0,0,b.w,small ? 33:Int((39*entry.size.scale).rounded()))
-        let over=button(grab){widgetPress(w,from:b,desktop:true){openWidget(w,b.x)}}
+        let over=button(grab){widgetPress(w,from:b,desktop:true){openWidgetDetail(w,b.x,compact:small)}}
         if (over || strip?.has(pointerX,pointerY)==true) && overlay.isEmpty && !placingWidget {
             let pitch=small ? 21:28
             let sizes=grab.child(b.w-41-pitch*3,grab.h/2-13,pitch*3+2,26)
