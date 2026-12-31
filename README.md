@@ -208,6 +208,8 @@ I build windows and controls in Swift. I use C++ where an existing library or me
 
 Finder and Spotlight already share a [C++ filename matcher](native/Swift/Bridge/FileNames.cpp). Swift handles Unicode comparisons and displays the results. [See the search timings for 12,000 files](#finder-and-spotlight-file-search). Pacific Browser also uses C++ to connect its Swift tabs to Chromium.
 
+Editor opens `.txt` files in JetBrains Mono so space-padded columns line up. Use **Mono** to switch to proportional text for reading prose. This switch leaves the document unchanged.
+
 For local HTML, [Editor’s Web View](native/Swift/Apps/TextEdit/WebView.swift) uses an [offline preview](native/host/files/document_decode.nfiles) with page scripts and network access disabled. Live pages open in a separate browser.
 
 The Native session draws built-in tools with [PacificNativeKit](native/Kit/). Swift supplies the window geometry to the compositor. A host broker checks requests that need access outside the desktop. Standalone Swift applications such as Roller and Pacific Installer use PacificApp. One AT-SPI test exercises both toolkits.

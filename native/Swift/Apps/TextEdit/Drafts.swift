@@ -132,7 +132,7 @@ private func restoredEditor(_ item:TextDraft,_ slot:Int)->Editor {
     e.mode=item.html ? .html:.text
     if item.rich {e.changeMode(.rich)}
     e.markdown?.reading=false
-    e.highlighting=e.code || NativeVolume.document(item.title) && !item.title.lowercased().hasSuffix(".txt")
+    e.configureDocumentText()
     e.restoreSaved(item.saved,count:item.saved.count)
     e.buffer.move(item.caret ?? e.buffer.chars.count)
     e.reveal=true

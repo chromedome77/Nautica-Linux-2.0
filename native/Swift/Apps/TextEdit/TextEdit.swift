@@ -96,7 +96,7 @@ func editDocument(_ key:String="",in location:String="Documents") {
         document.mode=htmlName(document.title) ? .html:.text
         // A formatted document of Editor itself opens as one. Any other HTML shows its source.
         if document.mode == .html,!body.isEmpty,let doc=RichText.decode(body),doc.styles.contains(where:{$0 != 0}),RichText.encode(doc)==body {rich=true}
-        document.highlighting=document.code || NativeVolume.document(document.title) && !document.title.lowercased().hasSuffix(".txt")
+        document.configureDocumentText()
         if key.hasPrefix("local:") && !key.hasPrefix("local:Trash/") && !NativeVolume.previewOnly(key) {
             document.path=String(key.dropFirst(6))
             document.location=NativeVolume.parent(document.path)
@@ -136,12 +136,19 @@ final class Editor {
     var sourceLanguage:String?,starts=[0],lineRevision = -1
     var source="",path="",location="Documents",saved:String
     var markdown:MarkdownReader?
+    private var plainFile=false
     var title="Untitled" {
         didSet {
+            plainFile=title.lowercased().hasSuffix(".txt")
             configureSource()
             if !Markdown.matches(title) {markdown=nil}
             else if markdown==nil {markdown=MarkdownReader();findBar?.dismiss()}
         }
+    }
+    // Apply file defaults only on open or recovery. Saving must preserve a manual Mono choice.
+    func configureDocumentText() {
+        if plainFile {monoModes.insert(.text)}
+        highlighting=code || NativeVolume.document(title) && !plainFile
     }
     var reading:Bool {mode == .text && markdown?.reading==true}
     func showReader(_ read:Bool) {
@@ -159,7 +166,7 @@ final class Editor {
     var reveal=true,lastDown=0.0
     var admits:((String)->Bool)?
     var lettering:((Int)->(face:Typeface,points:Int,color:Int?))?
-    var rowHeight:Int {size+4}
+    var rowHeight:Int {size+(plainFile && mode == .text ? 6:4)}
     var visible:Int {max(1,area.h/rowHeight)}
     var checkedRevision=0,changed=false
     var modified:Bool {
