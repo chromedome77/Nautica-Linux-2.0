@@ -2,6 +2,8 @@
 
 ![Nautica OS Native desktop](docs/showcase/nautica.svg)
 
+> **This is the current Nautica project.** Active version: **Native 0.5.0-182.2**, on the [`native-0.4`](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) branch. It replaces the earlier Nautica repositories. The [standalone apps](Apps/) are on this branch.
+
 **This is my personal desktop, and it’s still in the works. It has a ways to go, but it’s growing on me.**
 
 I built **Nautica OS** to bring Finder, a shared menu bar and familiar window controls to Arch Linux. I want to preview a file, drop into a shell to check my work and still have a way back when a display experiment goes wrong. I design it and test it with Codex and Claude, on one machine so far.

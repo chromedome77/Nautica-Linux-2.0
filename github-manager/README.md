@@ -1,6 +1,6 @@
 # GitHub Manager for Nautica OS
 
-Native includes a separate Swift view in the Native repository under [`native/Swift/Apps/GitHub.swift`](https://github.com/chromedome77/nautica-linux-native/blob/native-0.4/native/Swift/Apps/GitHub.swift). It asks for one repository at a time, starts read-only and uses a host service for scoped Git operations. The standalone Swift version below is for Hybrid and has normal account access.
+Native includes a separate Swift view in the Native repository under [`native/Swift/Apps/GitHub.swift`](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/Swift/Apps/GitHub.swift). It asks for one repository at a time, starts read-only and uses a host service for scoped Git operations. The standalone Swift version below is for Hybrid and has normal account access.
 
 Build with the current SDK as described below. Open **GitHub Manager** in Applications. This Swift AppKit application needs Git for local work and the GitHub CLI for online views. For an existing account run `gh auth login` in Terminal. The manager uses that sign-in.
 
