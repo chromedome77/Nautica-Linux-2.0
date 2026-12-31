@@ -7,7 +7,7 @@ let volume=NativeVolume("/run/native-data")
 var artKeys=[String]()
 let accentNames=["blue","purple","pink","red","orange","yellow","green","slate"]
 private let inputRanges=["terminalFont":9...28,"keyRate":5...60,"keyDelay":150...1000,"clickDelay":200...800]
-private let toggles=["dockPreviews","noReopen","logoStill","noSelfRepair","aiNoFacts","aiForgets","aiPrivate","aiInvestigate","aiBriefing","aiNoWeekly","aiMuteSecurity","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","stage","hidePathBar","hideStatusBar","noTagTint","rightLabel","noPreview","background","itemInfo","captureNoThumb","captureForget"]
+private let toggles=["dockPreviews","noReopen","logoStill","noSelfRepair","aiNoFacts","aiForgets","aiPrivate","aiInvestigate","aiBriefing","aiNoWeekly","aiMuteSecurity","hideRecents","quickText","leftHanded","naturalScroll","contrast","reduceTransparency","noIndicators","monday","dayFirst","captureNotice","notification_text","notification_buttons","date_notifications","clock_24h","clock_day","clock_date","clock_ampm","clock_seconds","desktop_icons","desktop_folders_first","do_not_disturb","night","tone","lowPower","reduceMotion","tintedDrag","stage","hidePathBar","hideStatusBar","noTagTint","rightLabel","noPreview","background","itemInfo","captureNoThumb","captureForget"]
 
 // Save explicit changes only. An inherited value stays linked to Hybrid until
 // this user changes that setting inside Nautica OS Native.
@@ -30,7 +30,7 @@ final class Preferences {
         if key.hasPrefix("bar.") {return "org.pacific.menubar"}
         switch key {
         case "titleBarTheme","windowControls","iconTheme","dark","accent","paper","desktopPapers","contrast","reduceTransparency":name="appearance"
-        case "stage","reduceMotion","desktopCount":name="windowmanager"
+        case "stage","reduceMotion","tintedDrag","desktopCount":name="windowmanager"
         case _ where HotCorners.keys.contains(key):name="windowmanager"
         case "clock_day","clock_date","clock_24h","clock_ampm","clock_seconds","bar_background","hidden","modules","dayFirst":name="menubar"
         case "pins","dock_size","dock_hide","dock_magnify","stack","dockEdge","dockFolders","dockDesign","dockPreviews","noIndicators":name="dock"
@@ -278,14 +278,19 @@ final class Preferences {
         return result
     }
     // Explicit library edits finish on the preferences queue before the sheet confirms them.
-    func barLibrary(_ edit:((inout PacificPreferences.Values)throws->Void)?=nil)throws->[String:BarTheme] {
+    func themeLibrary<T>(_ domain:String,decode:(PropertyValue)->T?,_ edit:((inout PacificPreferences.Values)throws->Void)?=nil)throws->[String:T] {
         try queue.sync {
             guard let database else {throw PreferenceError.unavailable}
-            let domain="org.pacific.bar-themes"
             if let edit {try database.update(domain,edit)}
             else {try database.reload(domain)}
-            return try database.values(domain).compactMapValues{BarTheme(record:$0)}
+            return try database.values(domain).compactMapValues(decode)
         }
+    }
+    func barLibrary(_ edit:((inout PacificPreferences.Values)throws->Void)?=nil)throws->[String:BarTheme] {
+        try themeLibrary("org.pacific.bar-themes",decode:BarTheme.init(record:),edit)
+    }
+    func desktopLibrary(_ edit:((inout PacificPreferences.Values)throws->Void)?=nil)throws->[String:DesktopTheme] {
+        try themeLibrary("org.pacific.desktop-themes",decode:DesktopTheme.init(record:),edit)
     }
     private var inspected="",inspecting=false,saved:PacificPreferences.Values?
     func readSaved(_ name:String) {

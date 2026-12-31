@@ -5,7 +5,7 @@ from pacificpilot.native import NativeSandbox
 out=Path(sys.argv[3]);out.mkdir(exist_ok=True)
 items="Wi-Fi|Bluetooth|Focus|Stage Manager|Display|Sound|Now Playing|Accessibility Shortcuts|Battery|Fast User Switching|Clock|Spotlight|VPN|Weather|Calendar|Reminders|System Monitor|Storage|Notes".split("|")
 layout="|".join(f"{name},{75+168*(i%7)},{70+168*(i//7)},S" for i,name in enumerate(items))
-for mode in ("Color","Glass"):
+for mode in ("Color","Glass","Ink"):
     prefs=dict(desktopWidgets=layout,dock_hide=1,reduceMotion=1,logoStill=1,aiNoWeekly=1,desktop_icons=0,widgetTheme=mode,spotlightTheme="Glass",reduceTransparency=int(mode=="Glass"))
     with NativeSandbox(Path(sys.argv[2]),1280,700,dark=mode=="Glass",settings=prefs) as d:
         time.sleep(.8)

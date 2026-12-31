@@ -85,10 +85,10 @@ extension WidgetSurface {
     private func tool(_ x:Int,_ y:Int,_ icon:String,_ action:@escaping ()->Void) {
         let r=layout.rect(x-27,y-27,54,54)
         if !sample && control(r,action) {gpu.rect(r,accent,size(18),0.14)}
-        symbol(icon,r.cx,r.cy,size(32),night ? 0x80bcff:0x0767c6)
+        symbol(icon,r.cx,r.cy,size(32),usesInk ? fg:night ? 0x80bcff:0x0767c6)
     }
     func monthView() {
-        let red=night ? 0xff766d:0xd73938
+        let red=usesInk ? fg:night ? 0xff766d:0xd73938
         let month=WidgetMonth(now:time(nil),delta:sample ? 0:monthShift,monday:on("monday"))
         var first=month.first,buf=[CChar](repeating:0,count:64)
         strftime(&buf,64,"%B %Y",&first)
@@ -110,7 +110,7 @@ extension WidgetSurface {
             type(String(n),x,y,24,.medium,n==month.today || hover ? 0xffffff:weekend ? dim:fg,1)
             if dates.contains(n) {gpu.rect(layout.rect(x+22,y-4,8,8),red,size(4))}
         }
-        type("Today",28,100,23,.semibold,night ? 0x80bcff:0x0767c6)
+        type("Today",28,100,23,.semibold,usesInk ? fg:night ? 0x80bcff:0x0767c6)
         tool(472,100,"back"){monthShift=max(-120,monthShift-1)}
         tool(552,100,"forward"){monthShift=min(120,monthShift+1)}
         rule(419)
@@ -128,7 +128,7 @@ extension WidgetSurface {
 
     func reminderList() {
         let list=sample ? exampleTasks.enumerated().compactMap{AgendaItem($0.element,day:cachedDay,done:$0.offset==1)}:items
-        let color=night ? 0xb39aff:0x6745c6
+        let color=usesInk ? fg:night ? 0xb39aff:0x6745c6
         type("Reminders",28,43,30,.bold,color)
         type("\(list.filter{!$0.done}.count) open",570,43,24,.semibold,dim,2)
         if list.isEmpty {type("No reminders yet",300,189,28,.medium,dim,1)}
@@ -143,7 +143,7 @@ extension WidgetSurface {
             lineText(t.title,83,y,315,25,.medium,t.done ? dim:fg)
             let due=t.day==cachedDay ? t.minutes==nil ? "Today":t.timeText:dateTitle(t.day)
             let overdue = !sample && (t.day<cachedDay || t.day==cachedDay && (t.minutes ?? 1440)<minute)
-            type(due,512,y,21,.medium,overdue && !t.done ? 0xe44e44:dim,2)
+            type(due,512,y,21,.medium,overdue && !t.done ? (usesInk ? 0x520000:0xe44e44):dim,2)
             if !sample {
                 control(layout.rect(13,y-26,64,52)){completion(i)}
                 control(layout.rect(80,y-26,433,52)){editReminder(day:t.day,index:i)}
@@ -162,7 +162,7 @@ extension WidgetSurface {
         rule(313)
         let add=layout.rect(12,317,350,58)
         if !sample && control(add,{editReminder(day:cachedDay)}) {gpu.rect(add,accent,size(15),0.10)}
-        type("+  New Reminder",28,346,25,.semibold,night ? 0x80bcff:0x0767c6)
+        type("+  New Reminder",28,346,25,.semibold,usesInk ? fg:night ? 0x80bcff:0x0767c6)
         if list.count>4 {
             type("\(start/4+1) / \((list.count+3)/4)",440,346,22,.medium,dim,2)
             tool(482,346,"back"){offset=start>=4 ? start-4:(list.count-1)/4*4}

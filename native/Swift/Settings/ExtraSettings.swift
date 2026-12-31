@@ -41,7 +41,8 @@ private func extraSections()->[PrefSection] {
     case "accessibility":
         return [("Vision",[prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast"),
                             paneLink("displays","Size and brightness")]),
-                ("Motion",[prefToggle("Reduce motion","reduceMotion")]),
+                ("Motion",[prefToggle("Reduce motion","reduceMotion"),
+                           prefToggle("Use a tinted preview when moving windows","tintedDrag")]),
                 ("Input",[paneLink("keyboard","Key repeat and delay"),paneLink("mouse","Buttons and scrolling")])]
     case "appearance":
         let themes=styleChoices(["widgetTheme","spotlightTheme"])

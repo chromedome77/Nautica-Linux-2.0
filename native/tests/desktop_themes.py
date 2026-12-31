@@ -42,6 +42,17 @@ for scale in (1,2):
         pane("appearance")
         desk("scroll",x=816,y=554,clicks=16)
         shot("appearance")
+        press("Widget theme Ink")
+        wait(lambda:values("appearance")["widgetTheme"]=="Ink")
+        assert values("appearance")["spotlightTheme"]=="Standard"
+        key("super+w");time.sleep(.55)
+        tiled=shot("ink")
+        # The square calendar has an orange inset even in dark mode.
+        tile=tiled.crop(tuple(i*scale for i in (40,50,194,204)))
+        assert sum(n for n,color in tile.getcolors(tile.width*tile.height)
+                   if color==(255,84,45))>8000*scale*scale
+        pane("appearance")
+        desk("scroll",x=816,y=554,clicks=16)
         press("Widget theme Color")
         wait(lambda:values("appearance")["widgetTheme"]=="Color")
         assert values("appearance")["spotlightTheme"]=="Standard"

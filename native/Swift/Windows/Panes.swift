@@ -6,6 +6,16 @@ import PacificNativeKit
 private var raises=0,raised=1,said=""
 var paneIDs=PaneIdentifiers()
 var paneBoxes=[Pane]()
+private var dragPanes=[Pane]()
+
+// Position-only frames must keep the outer seat's clipping and input in sync.
+func sendMovingPane() {
+    guard let id=tintedWindow,let box=frames[id] else {return}
+    let number=paneIDs.number(id)
+    guard let index=dragPanes.firstIndex(where:{$0.id==number}) else {return}
+    dragPanes[index]=Pane(id:number,box:box,radius:8)
+    publishPanes(dragPanes)
+}
 
 /// The last `count` windows were asked for, so they come in front of the windows of other apps too.
 func raisePanes(_ count:Int=1) {
@@ -32,9 +42,13 @@ func sendPanes(since start:Int) {
         }
         if barDrop>0 {paneBoxes.append(Pane(id:0,box:Box(0,0,width,Metric.barHeight),radius:0))}
     }
+    dragPanes=tintedWindow==nil ? []:paneBoxes
+    publishPanes(paneBoxes)
+    paneBoxes.removeAll(keepingCapacity:true)
+}
+private func publishPanes(_ boxes:[Pane]) {
     // A click beside an open menu or a question belongs to Native, wherever it is.
     let grab=(activeFileSheet != nil || !overlay.isEmpty || layered || alerting || pending != nil) && overlay != "notifications"
-    let text=Pane.layout(paneBoxes,screen:full,grab:grab,desktop:showingDesktop,serial:raises,raised:raised)
-    paneBoxes.removeAll(keepingCapacity:true)
+    let text=Pane.layout(boxes,screen:full,grab:grab,desktop:showingDesktop,serial:raises,raised:raised)
     if text != said && sendSetting("front",text+";") {said=text}
 }

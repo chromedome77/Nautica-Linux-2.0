@@ -45,6 +45,10 @@ int main(void) {
     cur=sessions[0]=calloc(1,sizeof(Session));
     cur->master=cur->request=-1;cur->rows=4;cur->cols=12;
     screen_for(cur);
+    feed("\033[18;36mTab\033[0m \033[36mC\033[0m");
+    assert(terminal_cell(0,0).font==8 && terminal_cell(0,4).font==0);
+    assert(terminal_cell(0,0).foreground==terminal_cell(0,4).foreground);
+    feed("\033[2J\033[H");
     feed("\033[19;34m📁\033[0m ~ \033[19;36m>\033[0m >");
     assert(terminal_cell(0,0).font==9 && terminal_cell(0,0).width==2);
     assert(terminal_cell(0,2).font==0 && terminal_cell(0,3).chars[0]=='~');

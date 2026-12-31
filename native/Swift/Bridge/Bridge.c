@@ -42,6 +42,7 @@
 extern void input(int type, int a, int b);
 static struct wl_display *display;
 static struct wl_compositor *compositor;
+static struct wl_subcompositor *subcompositor;
 static struct xdg_wm_base *wm;
 static struct zxdg_importer_v1 *importer1;
 static struct zxdg_importer_v2 *importer2;
@@ -191,6 +192,7 @@ static void registry_add(void *d, struct wl_registry *registry, uint32_t name,
     #define BIND(t,object,v) if (!strcmp(type,t##_interface.name)) \
         object=wl_registry_bind(registry,name,&t##_interface,version<v?version:v)
     BIND(wl_compositor,compositor,6);
+    BIND(wl_subcompositor,subcompositor,1);
     if (profile && !strcmp(type,wp_presentation_interface.name)) {
         feedback=wl_registry_bind(registry,name,&wp_presentation_interface,1);
         wp_presentation_add_listener(feedback,&clock_events,NULL);
@@ -560,7 +562,100 @@ int scene_begin(void) {
 void scene_target(int x,int y,int w,int h) {
     if (targets && w>0 && h>0) wl_region_add(targets,x,y,w,h);
 }
-void present(void) {
+// One synchronized, input-transparent surface per drag. Position-only commits
+// leave the parent's EGL buffer intact. Dimensions are in surface coordinates.
+static struct wl_surface *preview;
+static struct wl_subsurface *preview_role;
+static struct wl_buffer *preview_buffer;
+static int preview_moved,preview_hiding;
+
+// Color the preview once per drag. The compositor receives premultiplied pixels.
+static uint32_t preview_fill(int rgb,int alpha,int white) {
+    uint32_t result=(uint32_t)alpha<<24;
+    for (int shift=0;shift<=16;shift+=8) {
+        int c=(rgb>>shift)&255;
+        c=(c*(100-white)+255*white)/100;
+        result|=(uint32_t)(c*alpha/255)<<shift;
+    }
+    return result;
+}
+int preview_start(int x,int y,int w,int h,int solid,int accent) {
+    if (!subcompositor || preview || w<32 || h<32 || w>8192 || h>8192 || w*h>16*1024*1024) return 0;
+    int bytes=w*h*4;
+    int fd=memfd_create("window-preview",MFD_CLOEXEC);
+    if (fd<0) return 0;
+    if (ftruncate(fd,bytes)) { close(fd); return 0; }
+    uint32_t *pixels=mmap(NULL,bytes,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
+    if (pixels==MAP_FAILED) { close(fd); return 0; }
+    // Premultiplied ARGB. A dark outer keyline and light inner edge stay
+    // visible over both light documents and dark wallpaper.
+    static const int inset[]={7,5,4,3,2,1,1,0};
+    uint32_t header=solid ? 0xff739bba:0x98477090,body=solid ? 0xffb4cce0:0x50223b4d;
+    uint32_t rim=0xff315880,inner=0xffbddfff;
+    if (accent>=0) {
+        header=preview_fill(accent,solid ? 255:152,35);
+        body=preview_fill(accent,solid ? 255:80,62);
+        rim=0xff000000u|((accent&0xfefefe)>>1);
+        inner=preview_fill(accent,255,77);
+    }
+    for (int j=0;j<h;j++) {
+        int edge=MIN(j,h-1-j),left=edge<8 ? inset[edge]:0;
+        uint32_t fill=j<30 ? header:body;
+        uint32_t *row=pixels+j*w;
+        for (int i=left;i<w-left;i++) row[i]=fill;
+        if (!edge) {
+            for (int i=left;i<w-left;i++) row[i]=rim;
+        } else {
+            row[left]=row[w-1-left]=rim;
+            if (edge==1) {
+                for (int i=left+1;i<w-left-1;i++) row[i]=inner;
+            } else row[left+1]=row[w-2-left]=inner;
+        }
+    }
+    munmap(pixels,bytes);
+    struct wl_shm_pool *pool=wl_shm_create_pool(shm,fd,bytes);
+    close(fd);
+    if (!pool) return 0;
+    preview_buffer=wl_shm_pool_create_buffer(pool,0,w,h,w*4,WL_SHM_FORMAT_ARGB8888);
+    wl_shm_pool_destroy(pool);
+    if (!preview_buffer) return 0;
+    preview=wl_compositor_create_surface(compositor);
+    struct wl_region *empty=wl_compositor_create_region(compositor);
+    if (preview && empty) preview_role=wl_subcompositor_get_subsurface(subcompositor,preview,surface);
+    if (!preview_role) {
+        if (empty) wl_region_destroy(empty);
+        if (preview) wl_surface_destroy(preview);
+        preview=NULL;
+        wl_buffer_destroy(preview_buffer);
+        preview_buffer=NULL;
+        return 0;
+    }
+    wl_surface_set_input_region(preview,empty);
+    wl_region_destroy(empty);
+    wl_subsurface_set_position(preview_role,x,y);
+    wl_surface_attach(preview,preview_buffer,0,0);
+    wl_surface_damage(preview,0,0,w,h);
+    wl_surface_commit(preview);
+    return 1;
+}
+
+void preview_position(int x,int y) {
+    if (!preview_role || preview_hiding) return;
+    wl_subsurface_set_position(preview_role,x,y);
+    preview_moved=1;
+}
+
+void preview_end(void) {
+    if (!preview || preview_hiding) return;
+    // Unmap on the same parent commit that restores the detailed window.
+    wl_surface_attach(preview,NULL,0,0);
+    wl_surface_commit(preview);
+    preview_hiding=1;
+    preview_moved=0;
+    dirty();
+}
+
+static void submit_frame(int move_only) {
     if (targets) {
         wl_surface_set_input_region(surface,targets);
         wl_region_destroy(targets);
@@ -574,8 +669,17 @@ void present(void) {
     }
     wl_callback_add_listener(wl_surface_frame(surface),&frame_events,tag);
     painting=1;
-    if (!eglSwapBuffers(egl,framebuffer)) { leave(); return; }
+    preview_moved=0;
+    if (move_only) wl_surface_commit(surface);
+    else if (!eglSwapBuffers(egl,framebuffer)) { leave(); return; }
+    if (preview_hiding) {
+        wl_subsurface_destroy(preview_role);
+        wl_surface_destroy(preview);
+        wl_buffer_destroy(preview_buffer);
+        preview_role=NULL; preview=NULL; preview_buffer=NULL; preview_hiding=0;
+    }
     if (profile) {
+        if (move_only) fprintf(stderr,"probe preview %lu\n",(unsigned long)tag);
         static int first=1;
         if (first) fprintf(stderr,"first frame %.3f\n",milliseconds());
         else if (event_time) fprintf(stderr,"input to submit %.3f\n",milliseconds()-event_time);
@@ -588,6 +692,9 @@ void present(void) {
         first=0; event_time=0;
     }
 }
+void present(void) { submit_frame(0); }
+void preview_present(void) { probe_flush(); submit_frame(1); }
+
 int wait_for_events(void) {
     static int notes=-1,preferences=-1,bluetooth=-1,traffic=-1,throughput=-1,recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, mail=-1, shield=-1, bootusb=-1, storage=-1, usage=-1, system_info=-1, patches=-1, documents=-1, github=-1, insights=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
     if (forecast==-2) {
@@ -636,11 +743,16 @@ int wait_for_events(void) {
         int minute=time(NULL)/(seconds?1:60);
         if (minute!=last_minute) { dirty(); last_minute=minute; }
         if (monitoring) heartbeat(milliseconds());
-        if (changed && !painting) { changed=0; if(profile)build_start=milliseconds(); return 1; }
+        if ((changed || preview_moved) && !painting) {
+            int event=changed ? 1:2;
+            changed=0;
+            if (profile) build_start=milliseconds();
+            return event;
+        }
         while (wl_display_prepare_read(display)) {
             if (wl_display_dispatch_pending(display)<0) return 0;
         }
-        if (closing || (changed && !painting)) { wl_display_cancel_read(display); continue; }
+        if (closing || ((changed || preview_moved) && !painting)) { wl_display_cancel_read(display); continue; }
         int write_pending=wl_display_flush(display)<0 && errno==EAGAIN;
         struct pollfd fds[6+2*TERMINALS]={{wl_display_get_fd(display),POLLIN|(write_pending?POLLOUT:0),0},{0,POLLIN,0},{ready_fd,POLLIN,0},{forecast,POLLIN,0}};
         int timeout=seconds?1000:1000*(60-time(NULL)%60);
@@ -803,9 +915,36 @@ static FT_Face typeface(int index) {
         default:return ui ? ui[0]:regular;
     }
 }
+// Match Terminal.swift's cell and Renderer.swift's baseline. The atlas copies
+// this scratch bitmap on a cache miss, just as it copies FreeType's bitmap.
+static Glyph braille(uint32_t dots, int size, bool heavy) {
+    static unsigned char pixels[160*256];
+    static const unsigned char bits[4][2]={{1,8},{2,16},{4,32},{64,128}};
+    int advance=MAX(5,(size*6+5)/10), pitch=size+3;
+    if (!dots) return (Glyph){.advance=advance};
+    int w=advance*scale, h=pitch*scale;
+    float dx=w/2.f, dy=h/4.f;
+    float radius=fminf(dx,dy)*(heavy ? .38f:.32f);
+    for (int y=0;y<h;y++) {
+        int row=4*y/h;
+        float ty=y+.5f-(row+.5f)*dy;
+        for (int x=0;x<w;x++) {
+            int col=2*x/w;
+            float tx=x+.5f-(col+.5f)*dx;
+            float coverage=radius+.5f-sqrtf(tx*tx+ty*ty);
+            pixels[y*w+x]=(dots & bits[row][col]) ? (unsigned char)(255*CLAMP(coverage,0,1)+.5f):0;
+        }
+    }
+    return (Glyph){w,h,0,(pitch/2+size*3/8)*scale,advance,pixels};
+}
 Glyph glyph(uint32_t scalar, int height, int face_index) {
     FT_Face face=typeface(face_index);
     if (!FT_Get_Char_Index(face,scalar)) {
+        // Only substitute missing monospaced patterns. Bound the scratch
+        // bitmap before multiplying by the compositor's scale factor.
+        if ((face_index==20 || face_index==21) && scalar>=0x2800 && scalar<=0x28ff &&
+            height>=9 && height<=28 && scale<=8)
+            return braille(scalar-0x2800,height,face_index==21);
         if (FT_Get_Char_Index(regular,scalar)) face=regular;
         else for (int i=0;i<4;i++) if (others[i] && FT_Get_Char_Index(others[i],scalar)) { face=others[i]; break; }
     }

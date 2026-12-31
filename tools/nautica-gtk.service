@@ -1,0 +1,12 @@
+[Unit]
+Description=Nautica window controls for GTK 3 and 4
+
+[Service]
+ExecStart=/usr/bin/python3 -IB /usr/lib/pacific-native/nautica_gtk.py --follow
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

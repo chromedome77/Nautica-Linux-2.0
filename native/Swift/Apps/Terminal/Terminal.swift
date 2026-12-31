@@ -254,6 +254,11 @@ private func selectAll() {
     activeShell(page)?.anchor=0;activeShell(page)?.end=shell.columns*shell.rows-1
 }
 private func clearScreen() {clearSelection();use(page);terminal_clear()}
+private var terminalAccent:Int {blend(dark ? 0xffffff:0x000000,tint,0.58)}
+func applyTerminalSize(_ size:Int) {
+    guard size != terminalFont else {return}
+    fontSize(size)
+}
 private func fontSize(_ size:Int) {
     prefs["terminalFont"]=String(min(28,max(9,size)))
     // As on a Mac the window grows with its characters, and keeps the number of them.
@@ -397,6 +402,7 @@ private func drawGrid(_ id:String,_ body:Box) {
         terminalPoint(pointerX,pointerY)
     }
     let grid=shell.grid,cursor=Int(terminal_cursor()),range=shell.selection
+    let highlight=terminalAccent
     let inFront=page==id && outsideFront==nil && overlay.isEmpty && pending==nil && !asking
     for r in 0..<lines {
         let top=grid.y+r*ch
@@ -415,9 +421,10 @@ private func drawGrid(_ id:String,_ body:Box) {
             if i==cursor {
                 if !inFront {gpu.outline(Box(x,top,w,ch),0,0x8a8a92)}
                 else if terminal_busy() != 0 {gpu.rect(Box(x,top,w,ch),0x8a8a92)}
-                else {gpu.rect(Box(x,top+1,max(2,cw/5),ch-2),dark ? 0x8ecaff:0x0966ce,1)}
+                else {gpu.rect(Box(x,top+1,max(2,cw/5),ch-2),highlight,1)}
             }
-            let fg=Int(cell.foreground)
+            // SGR 18 marks the built-in guide. Keep ordinary ANSI palettes intact.
+            let fg=cell.font==8 ? highlight:Int(cell.foreground)
             if let icon=promptSymbol(cell) {
                 symbol(icon,x+w/2,top+ch/2,min(ch,cw*2),fg)
             } else if cell.chars.0>32 {

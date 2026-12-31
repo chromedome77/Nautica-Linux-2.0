@@ -133,6 +133,47 @@ class Terminal(unittest.TestCase):
             child.kill()
             child.wait()
 
+    def test_completion_guide_history_and_paste(self):
+        (self.home/"Two words").touch()
+        (self.home/".bashrc").write_text("touch unexpected")
+        child,fd=spawn_pty(self.home)
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        self.addCleanup(os.close,fd)
+        def send(keys,mark,after=None):
+            if keys:os.write(fd,keys)
+            data=b""
+            limit=time.monotonic()+3
+            while mark not in (data.partition(after)[2] if after else data) and time.monotonic()<limit and select.select([fd],[],[],1)[0]:
+                data+=os.read(fd,8192)
+            self.assertIn(mark,data.partition(after)[2] if after else data)
+            return data
+        prompt=b">\033[0m "
+        self.assertIn(b"completes names",send(b"",prompt))
+        # Readline records the completed buffer without executing it.
+        send(b"bind -x '\"\\C-g\":echo \"$READLINE_LINE\" > captured; READLINE_LINE=; echo captured-ok'\n",prompt)
+        def buffer(keys,value):
+            send(keys+b"\x07",b"captured-ok")
+            self.assertEqual((self.home/"captured").read_text(),value+"\n")
+        buffer(b"nautica-he\t","nautica-help ")
+        buffer(b"git stat\t","git status ")
+        buffer(b"pacman -Qk\t","pacman -Qkk ")
+        buffer(b"pacific-native ter\t","pacific-native terminal ")
+        buffer(b"git sta\033[Z","git status ")
+        buffer(b"echo two\033[1;5Done ","echo one two")
+        buffer(b"ls Tw\t",r"ls Two\ words ")
+        buffer(b"git add Tw\t",r"git add Two\ words ")
+        self.assertIn(b"stash",send(b"git st\t",b"status"))
+        send(b"\x07",b"captured-ok")
+        send(b"echo kept\033OP",b"Show this guide")
+        self.assertIn(b"kept\r\n",send(b"\n",prompt,b"133;C;").split(b"133;C;")[-1])
+        send(b"true\n",prompt)
+        buffer(b"echo k\033[A","echo kept")
+        send(b"\033[200~touch unexpected\n\033[201~",b"unexpected")
+        send(b"\x07",b"captured-ok")
+        self.assertEqual((self.home/"captured").read_text(),"touch unexpected\n\n")
+        self.assertFalse((self.home/"unexpected").exists())
+
     def test_every_window_gets_a_shell(self):
         session=Sessions()
         made=[]

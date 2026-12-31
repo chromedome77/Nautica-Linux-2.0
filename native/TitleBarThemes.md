@@ -1,8 +1,30 @@
-# Menu bar, title bars and Dock
+# Desktop and bar themes
+
+## Desktop Themes
+
+Open **System Settings → Appearance → Themes…**. Choose **Save Current…** or press **S**. Name the look and press Return. Change settings as usual and save another look to build a library. **Replace** updates all five groups after confirmation. **Delete** removes the selected entry and preserves the current appearance.
+
+Select a name with the arrow keys, choose the groups you want and press **Return**. Use the switches or keys **1–5**. **Escape** cancels. **Tab** switches between the desktop library and the existing bar library. Choose **Previous** to reapply the look from before the most recent change in this session.
+
+| Key | Group | Stored choices |
+| --- | --- | --- |
+| 1 | Colors and fonts | Light or dark mode, accent, interface font, size and weight |
+| 2 | Menu and title bars | Bar colors, materials, logo, icons, active title style, controls and spacing |
+| 3 | Dock and icons | Dock design and size, desktop icon size and Icon Studio selection |
+| 4 | Widgets, Spotlight and Terminal | Widget style including Ink, Spotlight style and Terminal font size |
+| 5 | Current wallpaper | The current desktop’s gallery key or solid color |
+
+The accent also colors the Terminal guide and cursor and the optional drag preview. Slate gives the preview a neutral gray. Theme selection leaves the drag setting, accessibility options, startup apps, clock preferences, security, pins, widget positions and other desktops alone. A wallpaper missing from the gallery is skipped. A theme refers to local artwork by key and does not copy image files. Set a different style for just the bars with **Bar Themes**.
+
+### Extending the library
+
+[DesktopTheme](Swift/Settings/DesktopTheme.swift) keeps versioned records in the local `org.pacific.desktop-themes` preference domain. [Preferences](Swift/Core/Preferences.swift) serializes edits on the same queue used by the existing bar library. Updates compare the selected record with the stored value. Unknown record versions or unexpected keys are ignored. The renderer captures only listed visual values. Register new visual settings in the capture and application paths, validate through the preference catalog or a bounded component decoder and add a regression case. Keep shell input, paths, commands and private state out of the format.
+
+Run `python3 -IB native/tests/theme_profiles.py /` on a GPU host with the updated Nautica OS installation. This uses a private compositor, validates the socket owner before virtual input and creates a disposable home. It checks saved and partial themes, switching back, missing or invalid records, Ink and protected preferences.
 
 ## Bar Themes
 
-Open **System Settings → Menu Bar → Bar Themes** or **Appearance → Bar Themes**. Click **Save Current** to name a snapshot of both bars. Choose a saved theme, Previous, or one of the three built-in looks. The preview combines your current settings with the parts you selected. Choose **Menu Bar**, **Title Bars** or **Both**, then **Apply**. The initial selection follows the pane you opened. Escape leaves the desktop alone. **Previous** holds the last look in this session.
+Open **System Settings → Menu Bar → Themes…** or **Appearance → Themes… → Bar Themes**. Click **Save Current** to name a snapshot of both bars. Choose a saved theme, Previous, or one of the three built-in looks. The preview combines your current settings with the parts you selected. Choose **Menu Bar**, **Title Bars** or **Both**, then **Apply**. The initial selection follows the pane you opened. Escape leaves the desktop alone. **Previous** holds the last look in this session.
 
 To edit a saved theme, apply it and make your changes. Select it again and use **Replace** to update the selected parts, or **Save Current** for a new copy. Deleting a saved theme leaves the desktop as it is. A theme includes the logo, bar colors, icon choices, spacing, order, visibility, modules, clock format, active window style and title bar actions. Changing themes leaves the Dock, wallpaper, light or dark mode, accessibility and Focus alone.
 
@@ -25,6 +47,29 @@ The middle of **Dark to light** keeps the selected color. Drag left toward black
 Under **Title bar actions**, drag to reorder, click to hide or show, or restore the original order for the selected app. Secondary actions move into More as the window narrows. Search opens inside supported title bars. Use **Hide controls when viewing images** to reveal the controls at the top of a photo in Preview or Quick Look. Quick Look sends photo edits to Preview for review before saving.
 
 The Swift renderer samples the desktop behind the frame. In compact themes the Finder and System Settings sidebars blur the windows behind them. The Acrylic transparency and Blur sliders control the effect. File lists and settings pages stay opaque, and the sidebar keeps a tint for legibility. Zero transparency, Reduce transparency and Increase contrast give solid sidebars. External windows with server decorations use the theme’s opaque palette and active border color. Applications with their own integrated title bars and attached sheets retain their controls. In a windowed test session the host controls windows outside the session.
+
+### GTK 3 and GTK 4 on Nautica OS
+
+The optional [Nautica GTK service](../tools/nautica_gtk.py) matches GTK header bars to the login's colors, artwork, spacing and active border. Acrylic uses its opaque palette. Each application keeps its own controls, menus, tabs, actions and minimum sizes. **Quit and reopen apps** after changing the theme, starting the service or stopping it. New windows in an existing process can keep the old style.
+
+The package leaves the service off. It requires Python 3, PyGObject and GLib. To try it for one session, run `/usr/lib/pacific-native/nautica_gtk.py --follow` as the desktop user and press Ctrl+C to stop. Use one helper at a time. Remove the optional fixed Graphite style with `/usr/lib/pacific-native/client_frames.py --remove` first if enabled.
+
+To follow the installed Native login automatically, run these commands as the desktop user.
+
+```sh
+systemctl --user enable --now /usr/lib/pacific-native/nautica-gtk.service
+systemctl --user is-active nautica-gtk.service
+```
+
+The service watches the Native seat and theme files without polling. During a Native login it prepends one import to each of `~/.config/gtk-3.0/gtk.css` and `~/.config/gtk-4.0/gtk.css`. Personal rules follow the import. All GTK apps sharing that configuration can see it, including those in a simultaneous session. The service leaves private guest profiles, linked configurations, edited generated files, `settings.ini` and global GNOME preferences alone. A windowed Native instance cannot activate the theme. Apps with custom frames or private configurations may look different.
+
+Logout or stopping the service removes the generated files and imports. Disable automatic startup with the following command. After an interrupted shutdown, run `/usr/lib/pacific-native/nautica_gtk.py --remove` with the service stopped.
+
+```sh
+systemctl --user disable --now nautica-gtk.service
+```
+
+Run `python3 -IB native/tests/test_nautica_gtk.py -v` from the repository root. The installed checks use disposable profiles, a synthetic login and a headless compositor. For an interaction check, switch focus between GTK 3 and GTK 4 windows. Test F10 and Escape, minimize, reactivate, maximize, restore and a close-only dialog. Stop the service, relaunch the apps and confirm their original appearance.
 
 ## Dock
 
