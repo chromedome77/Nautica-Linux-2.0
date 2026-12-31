@@ -220,6 +220,11 @@ class TestAssistant(unittest.TestCase):
             self.assertEqual(list(a.installed_models(root)),["qwen3.5:2b"])
             tags=dict(models=[dict(name="qwen3.5:2b",digest=runner)])
             self.assertTrue(a.local_weights("qwen3.5:2b",tags,root))
+            gemma=root/"manifests-v2/ollama.com/library/gemma4/26b-a4b-it-qat"
+            gemma.parent.mkdir()
+            gemma.symlink_to("../../../../blobs/sha256-"+runner)
+            self.assertCountEqual(a.installed_models(root),["qwen3.5:2b","gemma4:26b-a4b-it-qat"])
+            self.assertFalse(a.local_weights("gemma4:26b-a4b-it-qat",tags,root))
             (blobs/("sha256-"+runner)).write_bytes(b"invalid")
             self.assertEqual(list(a.installed_models(root)),[])
             path.unlink()

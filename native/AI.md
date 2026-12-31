@@ -14,7 +14,7 @@ The first download, if needed, is about 152 MB. It includes the [English base mo
 In Native, open Settings → Nautica AI → Set Up AI. Choose where your requests go. Follow the three steps for that service. **Test Connection** sends a fixed “Ready” request. **Use This AI** applies the choice. Cancel keeps your previous choice. You can leave AI disconnected.
 
 * **Claude** and **Codex** use the account already signed in through the respective terminal app. To sign in, open Terminal on the host and run `claude` or `codex`. Online requests may count toward usage limits. In Nautica AI chat, if the chosen service fails, the other signed-in service can receive the conversation before a local fallback.
-* **Ollama** runs a verified model on this machine. The wizard can copy a download command. Run it on the host with Ollama running. Large models require substantial memory and disk space.
+* **Ollama** runs a verified model on this machine. The wizard can copy a download command. Run it on the host with Ollama running. Large models require substantial memory and disk space. The picker distinguishes Gemma 4 12B from Gemma 4 26B QAT (`gemma4:26b-a4b-it-qat`) by their exact installed tags.
 * **LM Studio** needs a loaded chat model. Start the Developer server on port 1234. Pacific uses the first available non-embedding model on the local server.
 * **Other workflow** uses a compatible chat completions server. For an existing tool with a different interface, run an adapter that accepts the same JSON. In your host account create `~/.config/pacific/ai.json`, for example
 

@@ -3,7 +3,7 @@ import FoundationEssentials
 import Glibc
 
 /// The local models, and the two services that answer online. Those need their own program and a sign-in, which Pacific never touches.
-let models=[("none","Choose AI…"),("mimo-v2.6:9b","MiMo 9B"),("gpt-oss:20b","GPT-OSS 20B"),("qwen3.6:35b","Qwen 3.6 35B"),("gemma4:12b","Gemma 4 12B"),("bonsai-2:27b","Bonsai 2 27B"),("qwen3.8:27b","Qwen 3.8 27B"),("qwen3.5:2b","Qwen 3.5 2B"),
+let models=[("none","Choose AI…"),("mimo-v2.6:9b","MiMo 9B"),("gpt-oss:20b","GPT-OSS 20B"),("qwen3.6:35b","Qwen 3.6 35B"),("gemma4:12b","Gemma 4 12B"),("gemma4:26b-a4b-it-qat","Gemma 4 26B QAT"),("bonsai-2:27b","Bonsai 2 27B"),("qwen3.8:27b","Qwen 3.8 27B"),("qwen3.5:2b","Qwen 3.5 2B"),
                     ("lmstudio","LM Studio"),("workflow","Workflow"),("claude","Claude"),("codex","Codex")]
 private func isOnline(_ i:Int)->Bool {i>=models.count-3}
 let answererIDs=models.map{$0.0}
