@@ -16,6 +16,11 @@ import Foundation
     func advance(_ dt: Double, _ p: Player)
     func pose(_ n: Model.Node, _ q: inout Pose, _ p: Player)
     func words(_ p: Player) -> [String: String]
+    /// What it plays: "tape" or "disc".
+    var medium: String { get }
+    /// Opens to take something in; `open` when there is nothing in the way. `load` closes it again.
+    func receive()
+    var open: Bool { get }
     // The rest has an answer below for devices that don't need it.
     /// Name and key of `act` in the Controls menu.
     var command: (title: String, key: String) { get }
@@ -36,6 +41,9 @@ import Foundation
 extension Machine {
     var command: (title: String, key: String) { ("Open or Close Lid", "l") }
     var stopsAtEnd: Bool { false }
+    var medium: String { "tape" }
+    func receive() {}
+    var open: Bool { true }
     func turn(_ part: String, by: Double, wheel: Bool, _ p: Player) -> Bool { false }
     func key(_ part: String, _ p: Player) { p.press(part) }
     func hold(_ part: String, _ dt: Double, _ p: Player) {}
@@ -57,6 +65,9 @@ func smooth(_ q: Double, _ a: Double = 0, _ b: Double = 1) -> Double { let t = m
     var moving: Bool { opening != lid || speed > 0.5 }
     var special: String { lid == 0 ? "Open Lid" : "Close Lid" }
     func load() { lid = 0 }
+    let medium = "disc"
+    func receive() { lid = 1 }
+    var open: Bool { opening == 1 }
     func act(_ p: Player) { if lid == 0 { p.stop(); lid = 1 } else { lid = 0 } }
     func tap(_ part: String, _ p: Player) { if ["lid", "disc", "carrier"].contains(part) { act(p) } else { p.press(part) } }
     func pull(_ part: String, by: Double, ended: Bool, _ p: Player) -> Bool { false }

@@ -6,7 +6,11 @@ A disc player you can pick up. It is a real 3D model: turn it, move the light, p
 
 It stands on the desktop by itself, with only its shadow. Clicks beside it reach what is behind it. Right-click it: it turns to face you and a card opens beside it. The card shows the player in each theme, and has the size, the light and your music. Changes take effect at once. **Keep in Front** decides whether it stays over other windows. **Show in a Window** puts it into an ordinary window.
 
-Drop music or a folder on the window, or choose **Open Music…**. Without that it starts with what is in `~/Music`.
+**Open Music…** pulls out a drawer with your music as discs: one for each folder in `~/Music` and one for each loose track, with its cover if it has one. Click a disc or drag it onto the player. The lid opens, the disc flies in and plays. Music and folders that you drop on the player or into the drawer stay there until you take them out with ×. Your files are never moved or copied.
+
+![The drawer beside the Stereo Stack, with a cassette being dragged from it to the deck](Drawer.png)
+
+*The same drawer in Stereo Stack, where your music lies as cassettes. Sample titles.*
 
 | To | Do this |
 | --- | --- |
@@ -26,7 +30,7 @@ Drop music or a folder on the window, or choose **Open Music…**. Without that 
 
 Needs Pacific Swift, libepoxy, cairo, GTK 3, gtk-layer-shell, libpulse, ffmpeg, librsvg and the pinned GLM 1.0.1 (see `../tidepool/dependencies.sh`). `./build OUT GLM` writes `Disc Deck.app`, `Cassette.app` and `Stereo Stack.app`. A new folder with a `make.py`, an `Info.plist` and an `Icon.svg` becomes an app by itself. `python3 Tests/check.py OUT` tests it. The sound test plays silently and needs a running sound server and `XDG_RUNTIME_DIR`.
 
-`Devices/make-player.py` and `Cassette/make.py` hold every measurement and material, built from the shapes in `Devices/parts.py`. `Core/device.cpp` draws any device described that way, so a new device needs a new list and no new drawing code. `Machine.swift` and `Stack.swift` hold what differs in behaviour. `Controls.swift` runs the ready-made controls, `Rack.swift` moves sections, `Tray.swift` is the card of options. `Core/deck.cpp` plays, `Player.swift` keeps the tracks, `App.swift` is the window.
+`Devices/make-player.py` and `Cassette/make.py` hold every measurement and material, built from the shapes in `Devices/parts.py`. `Core/device.cpp` draws any device described that way, so a new device needs a new list and no new drawing code. `Machine.swift` and `Stack.swift` hold what differs in behaviour. `Controls.swift` runs the ready-made controls, `Rack.swift` moves sections, `Tray.swift` is the card of options, `Drawer.swift` the drawer, `Shelf.swift` finds the music for it and `Devices/media.py` holds its cassette and disc. `Core/deck.cpp` plays, `Player.swift` keeps the tracks, `App.swift` is the window.
 
 The other devices made from the same parts are [Cassette](Cassette/) and [Stereo Stack](StereoStack/).
 

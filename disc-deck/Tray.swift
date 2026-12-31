@@ -1,21 +1,17 @@
 import AppKit
 /// What a device offers, on a card beside it: each theme as a small picture of the device itself, its arrangements, size, light and music. Everything takes effect at once, and the device stays free to be touched.
-@MainActor final class Tray: NSView {
-    static let width: CGFloat = 248
+@MainActor final class Tray: Panel {
     enum Look { case theme(Int, String), sections([[Int]], [Double]), glyph(String), text(String), primary(String), check(String), size, light, close, caption(String) }
     struct Item { let look: Look, r: NSRect, on: Bool, act: () -> Void }
-    private unowned let stage: Stage; private var items: [Item] = [], down: Int?
+    private var items: [Item] = [], down: Int?
     private var over: Int? { didSet { if over != oldValue { needsDisplay = true } } }
     private(set) var focus: Int?
-    init(_ s: Stage) { stage = s; super.init(frame: NSRect(x: 0, y: 0, width: Tray.width, height: 100)); build() }
+    init(_ s: Stage) { super.init(s, wide: 248); build() }
     required init?(coder: NSCoder) { nil }
-    override var isFlipped: Bool { true }
-    private(set) var tall: CGFloat = 0
-    /// Lays everything out for the present state. Cheap, so it is done after every action.
-    func build() { var o: [Item] = [], y: CGFloat = 12; let x: CGFloat = 16, w = Tray.width - 32, s = stage, p = s.player
+    override func build() { var o: [Item] = [], y: CGFloat = 12; let x: CGFloat = 16, w = wide - 32, s = stage, p = s.player
         func add(_ l: Look, _ r: NSRect, _ on: Bool = false, _ act: @escaping () -> Void = {}) { o.append(Item(look: l, r: r, on: on, act: act)) }
         func row(_ n: Int, _ h: CGFloat, gap: CGFloat = 8) -> [NSRect] { let c = (w - gap * CGFloat(n - 1)) / CGFloat(n); defer { y += h }; return (0..<n).map { NSRect(x: x + CGFloat($0) * (c + gap), y: y, width: c, height: h) } }
-        add(.caption(appName), NSRect(x: x, y: y, width: 160, height: 20)); add(.close, NSRect(x: Tray.width - 34, y: y, width: 20, height: 20)) { s.closeTray() }; y += 30
+        add(.caption(appName), NSRect(x: x, y: y, width: 160, height: 20)); add(.close, NSRect(x: wide - 34, y: y, width: 20, height: 20)) { s.closeTray() }; y += 30
         let themes = s.model?.themes ?? []; for (i, r) in row(max(1, themes.count), s.thumb.height + 18).enumerated() where i < themes.count { add(.theme(i, themes[i]), r, themes[i] == s.theme) { s.choose(themes[i]) } }; y += 12
         if let k = p.machine.rack { add(.caption("Drag a section to move it"), NSRect(x: x, y: y, width: w, height: 18)); y += 22; for (c, r) in zip(k.choices, row(3, 46)) { add(.sections(c, k.units.map(\.height)), r, c == k.columns) { k.arrange(c); s.reframe() } }; y += 12 }
         for (g, r) in zip(["previous", p.playing ? "pause" : "play", "next"], row(3, 32)) { add(.glyph(g), r) { switch g { case "previous": p.skip(-1); case "next": p.skip(1); default: p.play() } } }; y += 8
@@ -52,10 +48,9 @@ import AppKit
     override func mouseDown(with e: NSEvent) { focus = nil; down = at(e); if let d = down { slide(d, convert(e.locationInWindow, from: nil)) }; needsDisplay = true }
     override func mouseDragged(with e: NSEvent) { if let d = down { slide(d, convert(e.locationInWindow, from: nil)) } }
     override func mouseUp(with e: NSEvent) { let d = down; down = nil; needsDisplay = true; if let d, d == at(e) { fire(d) } }
-    override func rightMouseDown(with e: NSEvent) { stage.closeTray() }
     private func fire(_ i: Int) { items[i].act(); stage.wake(); if stage.tray === self { build() } }
     /// From the keyboard: Tab goes round, Return or Space presses, the arrows move size and light.
-    func step(_ d: Int) { let u = usable; focus = u[((focus.flatMap { u.firstIndex(of: $0) } ?? (d > 0 ? -1 : 0)) + d + u.count) % u.count]; needsDisplay = true }
-    func press() -> Bool { guard let f = focus, items.indices.contains(f) else { return false }; fire(f); return true }
-    func nudge(_ dx: Double, _ dy: Double) -> Bool { guard let f = focus else { return false }; switch items[f].look { case .size: stage.scaleShare += (dx + dy) * 0.05; case .light: stage.light = (min(90, max(-90, stage.light.turn + Float(dx) * 6)), min(88, max(12, stage.light.height + Float(dy) * 5))); default: return false }; needsDisplay = true; stage.wake(); return true }
+    override func step(_ d: Int) { let u = usable; focus = u[((focus.flatMap { u.firstIndex(of: $0) } ?? (d > 0 ? -1 : 0)) + d + u.count) % u.count]; needsDisplay = true }
+    override func press() -> Bool { guard let f = focus, items.indices.contains(f) else { return false }; fire(f); return true }
+    override func nudge(_ dx: Double, _ dy: Double) -> Bool { guard let f = focus else { return false }; switch items[f].look { case .size: stage.scaleShare += (dx + dy) * 0.05; case .light: stage.light = (min(90, max(-90, stage.light.turn + Float(dx) * 6)), min(88, max(12, stage.light.height + Float(dy) * 5))); default: return false }; needsDisplay = true; stage.wake(); return true }
 }

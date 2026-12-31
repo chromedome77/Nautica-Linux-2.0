@@ -19,6 +19,8 @@ A clear cassette that plays your music. It is a 3D model with working parts. The
 
 A right-click turns it to face you and opens a card with its options. It starts with what is in `~/Music`.
 
+**Open Music…** pulls out a drawer with your music as cassettes. Click one or drag it over, and it plays. What you drop on the player goes into the drawer too. [More about the drawer](../#disc-deck)
+
 ![Clear Red, Clear Blue, Smoke and Sea Glass](Themes.png)
 
 *Clear Red, Clear Blue, Smoke and Sea Glass. Both pictures are drawn by the app's own 3D code.*

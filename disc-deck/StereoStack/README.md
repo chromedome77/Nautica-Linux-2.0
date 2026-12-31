@@ -5,7 +5,8 @@
 A spectrum display, a cassette deck, a tuner and an amplifier, stacked on your desktop. Everything on the front works, and it has real sides, a top and a back.
 
 - **The display and the needles show what you hear.** 36 bands from 50 Hz to 16 kHz, with the highest lamp staying for a moment. The needles have weight.
-- **The dial tunes your own music.** Each folder in `~/Music` is a station. Without folders, each track is one. Nothing comes from the internet.
+- **The dial tunes your own music.** Each folder in `~/Music` is a station, and so is what you dropped. Without folders, each track is one. Nothing comes from the internet.
+- **Open Music…** pulls out a drawer with your music as cassettes. Click one or drag it over, and it plays. What you drop on the player goes into the drawer too. [More about the drawer](../#disc-deck).
 - **RECORD makes a mixtape.** It puts the track that is playing on your list, which becomes the first station. Press it again to take the track off. No audio is copied or recorded.
 
 ![The spectrum display stands on the left. The cassette deck and the tuner stand on the amplifier beside it](Sections.png)

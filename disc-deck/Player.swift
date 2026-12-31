@@ -6,7 +6,7 @@ import Foundation
     private let deck = deckCreate()!
     private(set) var tracks: [URL] = [], lengths: [URL: Double] = [:], index = 0, note = "", noteUntil = 0.0
     var order = Order.all, show = Show.track, on = true, wantsPlay = false
-    let machine: Machine
+    let machine: Machine, shelf = Shelf()
     /// Where to begin when nothing is playing.
     private var cue = 0.0
     /// What the amplifier does to the sound.
@@ -15,8 +15,8 @@ import Foundation
     func scope(_ count: Int) -> (bands: [Float], left: Float, right: Float)? { var b = [Float](repeating: 0, count: count), s: [Float] = [0, 0]; return deckScope(deck, &b, Int32(count), &s) == 0 ? nil : (b, s[0], s[1]) }
     var volume: Float = 0.6 { didSet { volume = min(1, max(0, volume)); deckVolume(deck, volume); Memory.keep("volume", Double(volume)) } }
     init(_ m: Machine) { machine = m; if let v = Memory.number("volume") { volume = Float(min(1, max(0, v))) }; deckVolume(deck, volume) }
-    static let kinds: Set<String> = ["mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "aif", "aiff", "wma"]
-    static func music(in urls: [URL]) -> [URL] {
+    nonisolated static let kinds: Set<String> = ["mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "aif", "aiff", "wma"]
+    nonisolated static func music(in urls: [URL]) -> [URL] {
         urls.flatMap { u -> [URL] in var folder: ObjCBool = false; guard FileManager.default.fileExists(atPath: u.path, isDirectory: &folder) else { return [] }
             return (folder.boolValue ? (try? FileManager.default.contentsOfDirectory(at: u, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [] : [u]).filter { kinds.contains($0.pathExtension.lowercased()) } }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
@@ -29,7 +29,8 @@ import Foundation
     var noted: Bool { noteUntil > ProcessInfo.processInfo.systemUptime }
     var moving: Bool { machine.moving || playing || wantsPlay || noted }
     func tell(_ s: String) { note = s; noteUntil = ProcessInfo.processInfo.systemUptime + 1.6 }
-    func insert(_ urls: [URL]) { let found = Player.music(in: urls); guard !found.isEmpty else { tell("NO MUSIC FOUND"); return }; stop(); cue = 0; tracks = found; index = 0; tell("\(found.count) TRACK" + (found.count == 1 ? "" : "S")); measure() }
+    /// Takes a list as it is and stands at one of its tracks.
+    func load(_ found: [URL], at i: Int = 0) { guard !found.isEmpty else { tell("NO MUSIC FOUND"); return }; stop(); cue = 0; tracks = found; index = min(max(0, i), found.count - 1); tell("\(found.count) TRACK" + (found.count == 1 ? "" : "S")); measure() }
     /// The list changed under the track that is playing. If the track left the list, the next one is ready in its place.
     func replace(_ list: [URL]) { let now = tracks.indices.contains(index) ? tracks[index].path : ""; if let i = list.firstIndex(where: { $0.path == now }) { tracks = list; index = i } else { deckStop(deck); cue = 0; wantsPlay = false; tracks = list; index = min(index, max(0, list.count - 1)) }; measure() }
     private func measure() { for u in tracks where lengths[u] == nil { Task.detached { let p = Process(), out = Pipe(); p.executableURL = URL(fileURLWithPath: "/usr/bin/ffprobe"); p.arguments = ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", "file:" + u.path]; p.standardOutput = out; p.standardError = FileHandle.nullDevice

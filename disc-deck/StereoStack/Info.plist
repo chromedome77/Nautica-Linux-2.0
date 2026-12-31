@@ -7,7 +7,7 @@
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleExecutable</key><string>Stereo Stack</string>
 <key>CFBundleDeveloperName</key><string>User 0101 + Claude</string>
-<key>CFBundleShortVersionString</key><string>1.0.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.1.0</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 </dict></plist>

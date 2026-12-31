@@ -100,6 +100,12 @@ class Sections(unittest.TestCase):
                 if yaw: deep=max(deep,m)
                 else: wide=max(wide,m)
         self.assertGreater(wide,140);self.assertLess(wide,151.6);self.assertGreater(deep,95);self.assertLess(deep,118)
+class Drawer(unittest.TestCase):
+    def test_shelf_knows_and_keeps_the_music(self):
+        with tempfile.TemporaryDirectory(prefix="shelf-test") as t: subprocess.run(["swiftc","-parse-as-library",str(ROOT/"Shelf.swift"),str(ROOT/"Tests/shelf.swift"),"-o",t+"/shelf"],check=True,capture_output=True); r=subprocess.run([t+"/shelf"],env=os.environ|{"HOME":t,"CFFIXED_USER_HOME":t},capture_output=True,text=True,timeout=30); self.assertEqual(r.returncode,0,r.stdout[-900:]+r.stderr[-300:])
+    def test_every_app_brings_both_kinds(self):
+        for a in ("Disc Deck","Cassette","Stereo Stack"):
+            for k in ("tape","disc"): m=__import__("plistlib").loads((OUT/f"{a}.app/Contents/Resources/{k}.plist").read_bytes());self.assertEqual(len(m["themes"]),6);self.assertTrue(all(0<=v<=1 for r in m["face"].values() for v in r))
 class Sampler(unittest.TestCase):
     def test_every_ready_made_control_builds(self):
         d=relief.Device("Sampler");a=d.draw(700,500,dict(yaw=20,pitch=20,roll=0,fov=24,distance=600,tx=0,ty=60,tz=-97,sx=0,sy=0,flat=0));self.assertGreater(a[...,:3].std(),20);self.assertEqual({v["kind"] for v in d.m["controls"].values()},{"knob","switch","meter","pointer"})

@@ -2,8 +2,8 @@ import Foundation
 /// Stereo Stack: the music lies on one long tape, the dial of the tuner spreads it out. With folders in ~/Music each one is a station, otherwise each track.
 @MainActor final class Stack: Machine {
     private let controls: Controls, winder: Winder, lamps: [String: Int]; private var bars = Columns(36), door = 0.0, opening = 0.0, sides: (Double, Double) = (-90, -90), over = 0.0
-    private var folders: [[URL]] = [], began = false, hand: Double?, held = 0.0, dial: Double?, tape = Mixtape(), mixed = false // mixed: the first folder is the mixtape
-    init(_ m: Model) { controls = Controls(m.controls); winder = Winder(m.reel); rack = Rack(m.units); lamps = m.lamps; look() }
+    private var folders: [[URL]] = [], stamp = -1, hand: Double?, held = 0.0, dial: Double?, tape = Mixtape(), mixed = false // mixed: the first folder is the mixtape
+    init(_ m: Model) { controls = Controls(m.controls); winder = Winder(m.reel); rack = Rack(m.units); lamps = m.lamps }
     let rack: Rack?
     let keepsPlace = true, stopsAtEnd = true, command = (title: "Open or Close Door", key: "l")
     let help = "Right-click and the sections lift apart. Drag one to another place, beside the others or in another order.\nDrag a knob or scroll on it. Click a switch.\nVOLUME, BALANCE, BASS and TREBLE do what they say, LOUDNESS helps quiet music. IR takes away rumble, 8K and 12K take away hiss. TAPE SELECT: Normal is plain, CrO2 softer, Metal warmer. HUE changes the colour of the display.\nTUNING looks for another folder of your Music, or another track if there are no folders.\nREW and FF change the track; hold them to wind. RECORD puts the track on your mixtape, the first station of the dial, or takes it off again. STOP, once it has stopped, opens the door.\nKeys: B, T and N turn bass, treble and balance down, with Shift up. [ and ] tune, L opens the door, O is loudness, H hue, M tape, R record."
@@ -11,15 +11,15 @@ import Foundation
     var moving: Bool { rack?.moving == true || opening != door || winder.moving || controls.moving || bars.moving || hand != nil || dial != nil || over > 0 }
     var special: String { door == 0 ? "Open Door" : "Close Door" }
     func load() { door = 0 }
+    func receive() { door = 1 }
+    var open: Bool { opening == 1 }
     func act(_ p: Player) { if door == 0 { p.stop(); door = 1 } else { door = 0 } }
     // MARK: stations
-    private func look() { let music = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music"), inside = (try? FileManager.default.contentsOfDirectory(at: music, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
-        let deep = inside.filter { $0.hasDirectoryPath || (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        let t = tape.tracks; mixed = !t.isEmpty; folders = ([t, Player.music(in: [music])] + deep.prefix(60).map { Player.music(in: [$0]) }).filter { !$0.isEmpty } }
+    private func look(_ s: Shelf) { guard s.version != stamp else { return }; stamp = s.version; mixed = !tape.tracks.isEmpty; folders = Array(s.lists.prefix(60)) }
     private func station(_ p: Player) -> (at: Int, of: Int, folder: Bool) { if folders.count > 1, let i = folders.firstIndex(of: p.tracks) { return (i, folders.count, true) }; return (p.index, max(1, p.tracks.count), false) }
     private func share(_ s: (at: Int, of: Int, folder: Bool)) -> Double { s.of < 2 ? 0.44 : (Double(s.at) + 0.5) / Double(s.of) }
     private func tune(_ i: Int, _ p: Player) { let s = station(p), i = min(s.of - 1, max(0, i)); guard i != s.at, !p.tracks.isEmpty else { return }; if !s.folder { p.go(i, 0); return }
-        let ran = p.playing; let list = folders[i]; p.insert(list); p.tell(i == 0 && mixed ? "MIXTAPE" : list[0].deletingLastPathComponent().lastPathComponent.uppercased()); if ran { p.play() } }
+        let ran = p.playing; let list = folders[i]; p.load(list); p.tell(i == 0 && mixed ? "MIXTAPE" : list[0].deletingLastPathComponent().lastPathComponent.uppercased()); if ran { p.play() } }
     // MARK: the tape
     private func long(_ i: Int, _ p: Player) -> Double { max(1, p.lengths[p.tracks[i]] ?? 240) }
     private func total(_ p: Player) -> Double { p.tracks.indices.reduce(0) { $0 + long($1, p) } }
@@ -38,7 +38,7 @@ import Foundation
     func key(_ part: String, _ p: Player) { if hand != nil { land(p); return }; held = 0; guard p.on || part == "standby" else { return }
         switch part { case "play": if !p.playing { p.play() }; case "pause": if p.playing || p.paused { p.play() }; case "stop": if p.playing || p.paused || p.wantsPlay { p.stop() } else { act(p) }
         case "record": guard p.tracks.indices.contains(p.index) else { p.tell("NO MUSIC"); return }; let u = p.tracks[p.index], plays = mixed && folders.first == p.tracks, on = tape.toggle(u), t = tape.tracks; if mixed { folders.removeFirst() }; mixed = !t.isEmpty; if mixed { folders.insert(t, at: 0) }
-            if plays { if t.isEmpty { p.stop(); if let f = folders.first { p.insert(f) } } else { p.replace(t) } }; p.tell(!tape.saved ? "CAN'T SAVE MIXTAPE" : on ? "ON THE MIXTAPE" : "OFF THE MIXTAPE")
+            if plays { if t.isEmpty { p.stop(); if let f = folders.first { p.load(f) } } else { p.replace(t) } }; p.shelf.scan(); p.tell(!tape.saved ? "CAN'T SAVE MIXTAPE" : on ? "ON THE MIXTAPE" : "OFF THE MIXTAPE")
         default: p.press(part) } }
     private func land(_ p: Player) { if let q = hand { go(q, p) }; hand = nil; held = 0 }
     func typed(_ c: String, _ p: Player) -> Bool { let up = c != c.lowercased(), step = up ? 0.05 : -0.05
@@ -46,7 +46,7 @@ import Foundation
         case "o": flip("loudness", p); case "h": flip("hue", p); case "m": flip("tape", p); case "r": key("record", p); default: return false }; return true }
     // MARK: time
     func advance(_ dt: Double, _ p: Player) {
-        if !began { began = true; if p.tracks.isEmpty, let f = folders.first { p.insert(f) } }
+        look(p.shelf)
         let step = dt / 0.5; opening = opening < door ? min(door, opening + step) : max(door, opening - step)
         if hand != nil { idle += dt; if held != seen { seen = held; idle = 0 }; if idle > 0.15 { land(p) } } else { idle = 0 } // let go beside the key
         rack?.advance(dt); winder.advance(dt, to: 1 - (hand ?? place(p)), running: p.playing)

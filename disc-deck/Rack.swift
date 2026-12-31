@@ -66,5 +66,7 @@ import Foundation
     private var layer: [Int: Int] = [:]
     private var lifted: Set<Int> { Set(layer.keys) }
     private(set) var jumps = 0
+    /// Where the middle of a section is in the arrangement, as shares of its width and height from the top left.
+    func share(_ name: String) -> (x: Double, y: Double)? { guard let u = index(name), let p = goals(columns)[u] else { return nil }; let e = extent; return (0.5 + p.x / e.w, 1 - (p.y + units[u].height / 2) / e.h) }
     func pose(_ n: Model.Node, _ q: inout Pose) -> Bool { guard let u = index(n.name) else { return false }; q.mx = Float(at[u].x); q.my = Float(at[u].y - units[u].bottom); q.mz = Float(at[u].z); return true }
 }
