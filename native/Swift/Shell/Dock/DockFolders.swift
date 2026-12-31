@@ -189,14 +189,14 @@ func folderStack() {
     offset=min(offset,limit)
     var ink=ink,muted=muted
     if !fan {
-        let look=menuMaterial(b,12)
+        let surface=MenuSurface.window,look=menuMaterial(b,12,surface:surface)
         ink=look.text;muted=look.secondary
         button(b){}
         for n in 0..<10 {
             let half=10-n
             let line=dockEdge == .bottom ? Box(layout.tipX-half,b.bottom+n,2*half,1):
                 Box(dockEdge == .left ? b.x-1-n:b.right+n,layout.tipY-half,1,2*half)
-            if menuFollowsFrame {gpu.menuSurface(line,0,look)} else {gpu.paint(line,colors.menu)}
+            gpu.menuSurface(line,0,surface,look)
         }
         let title=NativeVolume.name(stackPath)
         if grid {

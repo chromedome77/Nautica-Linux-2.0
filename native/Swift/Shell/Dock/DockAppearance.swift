@@ -15,6 +15,16 @@ enum DockLook:String,CaseIterable,Codable {
 }
 struct DockDesign:Codable,Equatable {
     var look=DockLook.match,opacity=76,radius=40,border=true,rgb=0xcccccc,texture=""
+    var frostedTint:Color {
+        look == .custom ? Color(rgb,Float(opacity)/100):dark ? Color(0x191923,0.42):Color(0xf7f7ff,0.34)
+    }
+    var menuSurface:MenuSurface {
+        switch look {
+        case .match:return .window
+        case .standard,.custom:return .frost(frostedTint)
+        default:return look.theme.map{.acrylic($0.material(dark:dark))} ?? .plain
+        }
+    }
     var iconSurface:Int? {
         if look == .custom {return rgb}
         return look.theme?.id=="Graphite" ? 0x292e34:nil
@@ -42,7 +52,7 @@ func dockPlate(_ b:Box,_ radius:Int,_ design:DockDesign=dockDesign) {
     guard let theme=design.look.theme else {
         for n in 0..<8 {gpu.rect(b.inset(-n).offset(0,3),0,radius+n,0.022)}
         gpu.frost(b,radius)
-        gpu.rect(b,dark ? 0x191923:0xf7f7ff,radius,dark ? 0.42:0.34)
+        gpu.paint(b,design.frostedTint,radius)
         gpu.outline(b,radius,0xffffff,0.26);return
     }
     let custom=design.look == .custom
@@ -51,7 +61,7 @@ func dockPlate(_ b:Box,_ radius:Int,_ design:DockDesign=dockDesign) {
     if custom {
         let opaque=on("contrast") || on("reduceTransparency") || gpu.wallpaperID<0
         if !opaque {gpu.frost(b,r)}
-        gpu.rect(b,design.rgb,r,opaque ? 1:Float(design.opacity)/100)
+        gpu.paint(b,opaque ? Color(design.rgb):design.frostedTint,r)
         if !opaque,!design.texture.isEmpty,let uv=gpu.artwork(design.texture,.dock) {
             let alpha=Float(design.opacity)/100
             if b.h>b.w {

@@ -60,18 +60,40 @@ public struct MenuColors {
     }
     /// A menu in the color of the window theme. Its transparency gives way only as far as the text needs on any wallpaper.
     public init(on material:TitleBarTheme.Material, accent:Int, contrast:Bool) {
-        let surface=material.tint.rgb,ink=material.text
-        var part=max(0.68,Double(material.tint.opacity))
-        while part<1,min(Self.ratio(ink,Self.mix(0,surface,part)),Self.ratio(ink,Self.mix(0xffffff,surface,part)))<4.5 {part=min(1,part+0.02)}
-        background=Color(surface,Float(part))
-        useWallpaper=part<1 && !contrast
+        self.init(on:material.tint,ink:material.text,accent:accent,contrast:contrast)
+    }
+    public init(on tint:Color,ink:Int?=nil,accent:Int,contrast:Bool) {
+        let surface=tint.rgb,ink=ink ?? (Self.luminance(tint.rgb)>0.179 ? 0:0xffffff)
         text=ink
         secondary=Self.mix(ink,surface,contrast ? 0.08:0.20)
         disabled=Self.mix(ink,surface,contrast ? 0.25:0.45)
-        let blue=accent==0x0a7aff ? 0x0868db:accent
-        // An accent that disappears in the surface gives way to the text color.
-        highlight=Self.ratio(blue,surface)<1.5 ? ink:blue
-        selected=highlight==ink && ink != blue ? surface:Self.luminance(highlight)>0.183 ? 0x000000:0xffffff
+        // Bound the brightest backdrop for light labels and the darkest for dark labels.
+        let light=Self.luminance(ink)>0.5
+        var part=Double(tint.opacity)
+        var edge=Self.mix(light ? 0xffffff:0,surface,part)
+        while part<1 && (Self.ratio(ink,edge)<4.6 || Self.ratio(secondary,edge)<3) {
+            part=min(1,part+0.02)
+            edge=Self.mix(light ? 0xffffff:0,surface,part)
+        }
+        background=Color(surface,Float(part))
+        useWallpaper=part<1 && !contrast
+        // Slate and other middle tones can disappear in the blurred wallpaper.
+        let base=accent==0x0a7aff ? 0x0868db:accent
+        let bound=Self.luminance(edge)+0.05
+        var mark=base
+        for step in 1...10 {
+            let value=Self.luminance(mark)+0.05
+            if light ? value>=1.5*bound:bound>=1.5*value {break}
+            mark=Self.mix(base,ink,Double(step)/10)
+        }
+        highlight=mark
+        selected=Self.luminance(mark)>0.183 ? 0x000000:0xffffff
+    }
+
+    public var backdropLimit:Float {
+        let light=Self.luminance(text)>0.5
+        let edge=Self.mix(light ? 0xffffff:0,background.rgb,Double(background.opacity))
+        return Float(Self.luminance(edge))*(light ? 1:-1)
     }
     public static func mix(_ from:Int,_ to:Int,_ part:Double)->Int {
         [16,8,0].reduce(0) {sum,at in

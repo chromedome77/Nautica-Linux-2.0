@@ -31,7 +31,7 @@ void main() {
     vec2 p=vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vec2 pos=bounds.xy+p*bounds.zw;
     bool icon=style.y==9. || (style.y<=-6. && coords.z>0.);
-    if (!icon && style.y!=-2. && style.y!=12. && style.y!=19. && (style.y<15. || style.y>17.) && style.w!=0.) {
+    if (!icon && style.y!=-2. && style.y!=12. && style.y!=14. && style.y!=19. && (style.y<15. || style.y>17.) && style.w!=0.) {
         pos=bounds.xy+0.5*bounds.zw+mat2(style.z,style.w,-style.w,style.z)*((p-0.5)*bounds.zw);
     }
     vec2 xy=pos/screen;
@@ -160,7 +160,20 @@ void main() {
         result=vec4(0.,0.,0.,ink.a*exp((spec.w==-3. ? -0.043 : spec.w==-4. ? -0.0078125 : -0.004)*d*d));
         return;
     }
-    if (spec.w==14.) c.rgb=mix(texture(acrylic,uv).rgb,ink.rgb,stops.x);
+    if (spec.w==14.) {
+        vec3 paper=stops.x<0. ? texture(glass,uv).rgb:texture(acrylic,uv).rgb;
+        c.rgb=mix(paper,ink.rgb,abs(stops.x));
+        // Constrain only the wallpaper that would obscure the labels. Work in
+        // linear light so a blue backdrop keeps its hue as it darkens.
+        if(stops.y!=0.) {
+            vec3 rgb=mix(pow((c.rgb+.055)/1.055,vec3(2.4)),c.rgb/12.92,lessThanEqual(c.rgb,vec3(.04045)));
+            float l=dot(rgb,vec3(.2126,.7152,.0722));
+            if((stops.y>0. && l>stops.y) || (stops.y<0. && l< -stops.y)) {
+                rgb=stops.y>0. ? rgb*(stops.y/l):mix(rgb,vec3(1.),(-stops.y-l)/(1.-l));
+                c.rgb=mix(1.055*pow(rgb,vec3(1./2.4))-.055,12.92*rgb,lessThanEqual(rgb,vec3(.0031308)));
+            }
+        }
+    }
     if (spec.w==19.) {
         // Filter at the blur scale. The captured pixels already include display tint.
         vec2 d=exp2(stops.y)/vec2(textureSize(scene,0));
@@ -872,11 +885,23 @@ final class Renderer {
             outline(b.inset(1),radius-1,0xffffff,contrast ? 1:dark ? 0.15:0.55)
         }
     }
-    /// The surface of a menu in the color, shade and transparency of the window theme.
-    func menuSurface(_ b:Box,_ radius:Int,_ look:MenuColors) {
-        let (bg,ready)=frameBackground(frameAppearance.material.tinted(look.background))
-        stream.append(Quad(rect:b.vector,tint:tone(bg.rgb),uv:b.vector/V(Float(width),Float(height),Float(width),Float(height)),
-                           params:V(Float(radius),ready ? 14:0,bg.opacity,0),clip:clip.vector))
+    func menuSurface(_ b:Box,_ radius:Int,_ surface:MenuSurface,_ look:MenuColors) {
+        let opacity:Float
+        switch surface {
+        case .plain:paint(b,colors.menu,radius);return
+        case .acrylic(let material):
+            let (bg,ready)=frameBackground(material)
+            guard ready else {paint(b,bg,radius);return}
+            opacity=bg.opacity
+        case .frost(let color):
+            guard color.opacity<1,wallpaperID>=0,!on("contrast"),!on("reduceTransparency") else {
+                rect(b,color.rgb,radius);return
+            }
+            opacity = -color.opacity
+        }
+        let limit=abs(opacity)<look.background.opacity ? look.backdropLimit:0
+        stream.append(Quad(rect:b.vector,tint:tone(look.background.rgb),uv:b.vector/V(Float(width),Float(height),Float(width),Float(height)),
+                           params:V(Float(radius),14,opacity,limit),clip:clip.vector))
     }
     func frameMark(_ name:String,_ target:Box,_ alpha:Float,scale:Float=frameAppearance.buttonScale) {
         guard let uv=tile(name) else {return}
