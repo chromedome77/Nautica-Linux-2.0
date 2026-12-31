@@ -24,7 +24,7 @@ struct Deck {
         posix_spawn_file_actions_t a; posix_spawn_file_actions_init(&a); posix_spawn_file_actions_adddup2(&a, p[1], 1); posix_spawn_file_actions_addopen(&a, 0, "/dev/null", O_RDONLY, 0); posix_spawn_file_actions_addopen(&a, 2, "/dev/null", O_WRONLY, 0);
         std::string at = std::to_string(from), in = "file:"+path; const char *argv[] = {"ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe", "-ss", at.c_str(), "-i", in.c_str(), "-vn", "-f", "s16le", "-ar", "48000", "-ac", "2", "pipe:1", nullptr};
         pid_t child = 0; int bad = posix_spawn(&child, "/usr/bin/ffmpeg", &a, nullptr, const_cast<char **>(argv), environ); posix_spawn_file_actions_destroy(&a); close(p[1]); if (bad) { close(p[0]); state = 4; return; }
-        pa_sample_spec spec{PA_SAMPLE_S16LE, 48000, 2}; pa_buffer_attr room{uint32_t(-1), 48000*4/12, uint32_t(-1), uint32_t(-1), uint32_t(-1)}; int e = 0; auto out = pa_simple_new(nullptr, "Disc Deck", PA_STREAM_PLAYBACK, nullptr, "Music", &spec, nullptr, &room, &e);
+        pa_sample_spec spec{PA_SAMPLE_S16LE, 48000, 2}; pa_buffer_attr room{uint32_t(-1), 48000*4/12, uint32_t(-1), uint32_t(-1), uint32_t(-1)}; int e = 0; auto out = pa_simple_new(nullptr, program_invocation_short_name, PA_STREAM_PLAYBACK, nullptr, "Music", &spec, nullptr, &room, &e);
         long frames = 0; bool ended = false; float gain = volume; int16_t b[2048]; size_t have = 0; if (!out) state = 5;
         while (out && !quit) {
             if (hold) { pa_simple_flush(out, &e); level = 0; std::unique_lock g(lock); wake.wait(g, [&] { return quit || !hold; }); continue; }

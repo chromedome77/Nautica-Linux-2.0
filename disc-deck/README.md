@@ -24,8 +24,10 @@ Drop music or a folder on the window, or choose **Open Music…**. Without that 
 
 ## Build
 
-Needs Pacific Swift, libepoxy, cairo, GTK 3, gtk-layer-shell, libpulse, ffmpeg, librsvg and the pinned GLM 1.0.1 (see `../tidepool/dependencies.sh`). `./build OUT GLM` writes `OUT/Disc Deck.app`. `python3 Tests/check.py OUT` tests it. The sound test plays silently and needs a running sound server and `XDG_RUNTIME_DIR`.
+Needs Pacific Swift, libepoxy, cairo, GTK 3, gtk-layer-shell, libpulse, ffmpeg, librsvg and the pinned GLM 1.0.1 (see `../tidepool/dependencies.sh`). `./build OUT GLM` writes `OUT/Disc Deck.app` and `OUT/Cassette.app`. `python3 Tests/check.py OUT` tests it. The sound test plays silently and needs a running sound server and `XDG_RUNTIME_DIR`.
 
-`Devices/make-player.py` holds every measurement and material. `Core/device.cpp` draws any device described that way, so a new device needs a new list and no new drawing code. `Core/deck.cpp` plays, `Player.swift` decides what the keys do, `App.swift` is the window.
+`Devices/make-player.py` and `Cassette/make.py` hold every measurement and material, built from the shapes in `Devices/parts.py`. `Core/device.cpp` draws any device described that way, so a new device needs a new list and no new drawing code. `Machine.swift` holds what differs in behaviour, the lid of one and the reels of the other. `Core/deck.cpp` plays, `Player.swift` keeps the tracks, `App.swift` is the window.
+
+The second device made from the same parts is [Cassette](Cassette/).
 
 By User 0101 + Claude. The shape follows a real tabletop player, without any connection to its maker. GLM is by G-Truc Creation, see `GLM-LICENSE.txt` in the app.

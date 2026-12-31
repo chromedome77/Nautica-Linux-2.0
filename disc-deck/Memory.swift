@@ -2,7 +2,7 @@ import Foundation
 import Dispatch
 /// What the app remembers. UserDefaults here writes nothing unless told to and depends on the bundle, so this is a property list of its own.
 @MainActor enum Memory {
-    static let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences/local.app.DiscDeck.plist")
+    static let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences/\(identity("CFBundleIdentifier")).plist")
     private static var kept: [String: Any] = (try? Data(contentsOf: file)).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] } ?? [:], waiting = false
     static func number(_ k: String) -> Double? { (kept[k] as? NSNumber)?.doubleValue ?? kept[k] as? Double }
     static func text(_ k: String) -> String? { kept[k] as? String }

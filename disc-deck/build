@@ -1,11 +1,13 @@
 #!/bin/bash
-# build OUT GLM: makes OUT/Disc Deck.app. GLM is the unpacked glm-1.0.1 folder (kept offline, see tidepool/dependencies.sh).
+# build OUT GLM: makes OUT/Disc Deck.app and OUT/Cassette.app from one program. GLM is the unpacked glm-1.0.1 folder (kept offline, see tidepool/dependencies.sh).
 set -euo pipefail
-cd "$(dirname "$0")"; out=$(realpath -m "$1"); glm=$(realpath "$2"); app="$out/Disc Deck.app/Contents"; mkdir -p "$app"/{Linux,MacOS,Resources/Shaders}
-python3 -I Devices/make-player.py "$app/Resources/Player.plist"; cp Shaders/* "$app/Resources/Shaders/"; cp Info.plist "$app/"; cp "$glm/copying.txt" "$app/Resources/GLM-LICENSE.txt"; rsvg-convert -w 512 Icon.svg -o "$app/Resources/AppIcon.png"
-printf '#!/bin/sh\nhere=$(cd -P -- "${0%%/*}/../Linux" && pwd) && exec "$here/Disc Deck" "$@"\n' > "$app/MacOS/Disc Deck"; chmod 755 "$app/MacOS/Disc Deck"
+cd "$(dirname "$0")"; out=$(realpath -m "$1"); glm=$(realpath "$2"); mkdir -p "$out"
 flags=(-std=c++20 -O2 -fPIC -Wall -Wextra -Wno-misleading-indentation -isystem "$glm" $(pkg-config --cflags epoxy cairo libpulse-simple gtk+-3.0 gtk-layer-shell-0))
-for f in device deck float; do g++ "${flags[@]}" -c Core/$f.cpp -o "$out/$f.o"; done
-g++ -shared "$out/device.o" "$out/deck.o" -o "$out/relief.so" $(pkg-config --libs epoxy cairo libpulse-simple) -pthread
-printf '"%s"\n' -parse-as-library -O -import-objc-header Core/bridge.h "$out/device.o" "$out/deck.o" "$out/float.o" -lgtk-layer-shell -lstdc++ -lepoxy -lcairo -lgtk-3 -lgdk-3 -lgobject-2.0 -lglib-2.0 -lpulse-simple -lpulse -o "$app/Linux/Disc Deck" > "$out/app.rsp"
-swiftc App.swift Bubble.swift Memory.swift Model.swift Player.swift "@$out/app.rsp"
+for f in device reels deck float; do g++ "${flags[@]}" -c Core/$f.cpp -o "$out/$f.o"; done
+g++ -shared "$out"/{device,reels,deck}.o -o "$out/relief.so" $(pkg-config --libs epoxy cairo libpulse-simple) -pthread
+printf '"%s"\n' -parse-as-library -O -import-objc-header Core/bridge.h "$out"/{device,reels,deck,float}.o -lgtk-layer-shell -lstdc++ -lepoxy -lcairo -lgtk-3 -lgdk-3 -lgobject-2.0 -lglib-2.0 -lpulse-simple -lpulse -o "$out/program" > "$out/app.rsp"
+swiftc App.swift Bubble.swift Machine.swift Memory.swift Model.swift Player.swift "@$out/app.rsp"
+app() { local name=$1 from=$2 list=$3 app="$out/$1.app/Contents"; mkdir -p "$app"/{Linux,MacOS,Resources/Shaders}
+  python3 -B "$list" "$app/Resources/Device.plist"; cp Shaders/* "$app/Resources/Shaders/"; cp "$from/Info.plist" "$app/"; cp "$glm/copying.txt" "$app/Resources/GLM-LICENSE.txt"; rsvg-convert -w 512 "$from/Icon.svg" -o "$app/Resources/AppIcon.png"
+  cp "$out/program" "$app/Linux/$name"; printf '#!/bin/sh\nhere=$(cd -P -- "${0%%/*}/../Linux" && pwd) && exec "$here/%s" "$@"\n' "$name" > "$app/MacOS/$name"; chmod 755 "$app/MacOS/$name"; }
+app "Disc Deck" . Devices/make-player.py; app Cassette Cassette Cassette/make.py

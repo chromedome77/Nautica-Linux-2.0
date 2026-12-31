@@ -3,7 +3,7 @@
 Nautica OS apps by User 0101 with Codex and Claude. The individual app credits, original author notices and per-file terms apply. This collection adds no blanket license. The clients for external services are independent projects. Service names and marks belong to their respective owners.
 
 - [Disk Map](disk-map/) by User 0101 + Codex uses PacificApp, libc and serde_json. See the [pinned Rust dependencies](disk-map/Cargo.lock).
-- [Disc Deck](disc-deck/) by User 0101 + Claude uses GLM by G-Truc Creation. The 3D model is our own work. Its shape follows a real tabletop disc player. It carries no maker’s name, logo or pictures, and has no connection to the maker.
+- [Disc Deck](disc-deck/) by User 0101 + Claude uses GLM by G-Truc Creation. The 3D model is our own work. Its shape follows a real tabletop disc player. It carries no maker’s name, logo or pictures, and has no connection to the maker. The same goes for [Cassette](disc-deck/Cassette/), which follows a real clear cassette.
 - [Package Monitor](package-monitor/) uses Arch Linux package metadata, the Arch tracker and CISA KEV. It links to libalpm, libxml2 and SQLite.
 - [VM Manager credits](vm-manager/Credits) include the virt-manager project. See [GPL version 2](vm-manager/COPYING) and the individual notices.
 - [Tidepool credits](tidepool/Assets/Credits.txt) identify original artwork, Poly Haven assets, PhysX, GLM and the Earth map by Strebe. The map and its projection retain [CC BY-SA 3.0](tidepool/CC-BY-SA-3.0.txt).

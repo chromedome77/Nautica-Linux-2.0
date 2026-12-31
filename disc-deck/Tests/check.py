@@ -31,10 +31,30 @@ class Picture(unittest.TestCase):
         for got,want in ((b[0],x.min()/s),(b[1],y.min()/s),(b[0]+b[2],x.max()/s),(b[1]+b[3],y.max()/s)): self.assertAlmostEqual(got,want,delta=5)
     def test_refuses_nonsense(self):
         l=self.d.l;bad=(relief.Solid*1)(relief.Solid(0,99,0,0));self.assertEqual(l.deviceModel(self.d.d,bad,1,None,0,None,0),0);self.d.__init__("Player")
+class Clear(unittest.TestCase):
+    @classmethod
+    def setUpClass(c): c.d=relief.Device("Cassette")
+    EYE=EYE|dict(pitch=14,distance=800,ty=63)
+    def test_see_through_but_solid_for_the_pointer(self):
+        "By itself, the desktop shows through the plastic, and a click there still reaches the cassette, not what is behind."
+        d=self.d;a=d.draw(760,700,self.EYE|dict(yaw=0),bare=1,poses=relief.wound(d,1.));l=d.l;l.deviceSolid.argtypes=[C.c_void_p,C.c_int,C.c_int];b=(C.c_float*4)();l.deviceBounds(d.d,b)
+        x,y=int(b[0]+b[2]*.58),int(b[1]+b[3]*.68);k=a.shape[0]/700;self.assertLess(a[int(y*k),int(x*k),3],200);inside=[(int(b[0]+b[2]*u),int(b[1]+b[3]*v)) for u in np.linspace(.06,.94,30) for v in np.linspace(.08,.92,20)]
+        self.assertGreater(np.mean([l.deviceSolid(d.d,*q) for q in inside]),.97);self.assertGreater(np.mean([a[int(q[1]*k),int(q[0]*k),3]<150 for q in inside]),.12);self.assertEqual(l.deviceSolid(d.d,4,4),0)
+    def test_parts_behind_the_plastic_are_hit(self):
+        d=self.d;e=dict(yaw=0,pitch=0,roll=0,fov=24,distance=380,tx=0,ty=63,tz=-97.5,sx=0,sy=0,flat=1)
+        for turn in (0,180): d.draw(900,700,e,poses=relief.wound(d,.5,0,turn));self.assertLessEqual({"reel","label"},{d.pick(x,y) for x in range(4,900,16) for y in range(4,700,16)})
+class Winding(unittest.TestCase):
+    def test_tape_keeps_its_length_and_touches_nothing(self):
+        r=relief.model("Cassette")["reel"];l=C.CDLL(str(OUT/"relief.so"));d=type("D",(),dict(l=l,m=dict(reel=r)));R=relief.Reels(r["full"],r["empty"],*r["hub"],*r["roller"],r["strand"]);K=1.9
+        for q in np.linspace(0,1,101):
+            relief.wound(d,q);a,b=l.reelRadius(R,C.c_float(q)),l.reelRadius(R,C.c_float(1-q));self.assertAlmostEqual(a*a+b*b,r["full"]**2+r["empty"]**2,delta=1)
+            self.assertGreater(2*r["hub"][0]-a-b,.5*K,"the packs");self.assertGreater(49*K-r["hub"][0]-a,.2*K,"the wall");self.assertGreater(math.hypot(r["roller"][0]-r["hub"][0],r["roller"][1]-r["hub"][1])-a-r["roller"][2],1*K,"the roller")
+            for side,rad in ((-1,a),(1,b)): # the free tape ends on the pack, at a right angle to its radius
+                s=l.reelStrand(R,rad,side);t=math.radians(s.angle);n=s.stretch*r["strand"];x=side*r["roller"][0]+s.x-math.sin(t)*n;y=r["roller"][1]+s.y+math.cos(t)*n;dx,dy=x-side*r["hub"][0],y-r["hub"][1];self.assertAlmostEqual(math.hypot(dx,dy),rad,delta=.05);self.assertAlmostEqual((-math.sin(t)*dx+math.cos(t)*dy)/rad,0,delta=.01);self.assertGreater(side*dx,0,"the outer side")
 class Folding(unittest.TestCase):
     def test_nothing_touches(self):
         "Side view in mm, with the schedule of Player.Fold. Before the disc sank into the case first, it cut through lid and rim."
-        n={v["name"]:v for v in relief.plistlib.loads((relief.HERE/"Devices/Player.plist").read_bytes())["nodes"]};T,rest=n["carrier"]["travel"],n["carrier"]["rest"]
+        n={v["name"]:v for v in relief.model("Player")["nodes"]};T,rest=n["carrier"]["travel"],n["carrier"]["rest"]
         def ease(q,a,b): t=min(1,max(0,(q-a)/(b-a)));return t*t*(3-2*t)
         def turn(p,z,y,deg): a=math.radians(deg);u,v=p[:,0]-z,p[:,1]-y;return np.c_[z+u*math.cos(a)+v*math.sin(a),y+v*math.cos(a)-u*math.sin(a)]
         line=lambda z,a,b,k=70:np.c_[np.full(k,float(z)),np.linspace(a,b,k)]

@@ -356,7 +356,7 @@ The [startup rehearsal](https://github.com/chromedome77/Nautica-Linux-2.0/blob/n
 
 ## Apps
 
-The [28 standalone apps](Apps/) are a selection. Many more tools live in [Native](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md), including Activity Monitor for finding a busy process, Nautica Care for checking recent faults, System Report for hardware details, Storage for finding large folders and Voice Recorder for capturing a quick note. The [module map](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Modules.md) follows those features into the source.
+The [29 standalone apps](Apps/) are a selection. Many more tools live in [Native](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md), including Activity Monitor for finding a busy process, Nautica Care for checking recent faults, System Report for hardware details, Storage for finding large folders and Voice Recorder for capturing a quick note. The [module map](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Modules.md) follows those features into the source.
 
 [Files and utilities](#files-and-utilities) · [Internet and communication](#internet-and-communication) · [Development and system tools](#development-and-system-tools) · [Games and experiments](#games-and-experiments) · [System stacks](#system-stacks) · [Build notes](BUILDING.md)
 
@@ -446,6 +446,7 @@ The [28 standalone apps](Apps/) are a selection. Many more tools live in [Native
 | [Pawprint](Pawprint/) | Solve a daily logic puzzle using row, column, color and diagonal clues. |
 | [Tidepool](tidepool/) | Compare a predicted trajectory with a physics simulation, then try wind, orbit or thrust. |
 | [Disc Deck](disc-deck/) | Play a music folder on a 3D disc player that stands on the desktop. |
+| [Cassette](disc-deck/Cassette/) | Play the same folder from a clear 3D cassette. The tape winds from reel to reel, and side B is on the back. |
 
 ## Play Letterpress Lane
 

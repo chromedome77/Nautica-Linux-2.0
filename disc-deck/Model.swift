@@ -2,17 +2,21 @@ import Foundation
 /// A device read from its property list: geometry stays, a theme only replaces colours of its materials.
 struct Model {
     struct Node { var name: String, parent: Int32, pivot, axis, range, travel: [Float], press, rest: Float }
-    let nodes: [Node], parts: [String], themes: [String], labels: [String: Int32], studio: Studio, target: [Float]
-    private let raw: [String: Any], names: [String]
+    let nodes: [Node], parts: [String], themes: [String], labels: [String: Int32], studio: Studio, home: Eye, straight: Eye, alone: Float
+    /// `reel` is there when the device is a cassette.
+    let reel: [String: Any]?
+    private let raw: [String: Any], names: [String], outlines: [Float]
     init(_ url: URL) throws {
         guard let r = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any], let n = r["nodes"] as? [[String: Any]], let s = r["solids"] as? [[String: Any]], let l = r["labels"] as? [[String: Any]], let m = r["materials"] as? [String: Any], let light = r["studio"] as? [String: Any], let eye = r["eye"] as? [String: Any], !n.isEmpty, n.count <= 64 else { throw CocoaError(.fileReadCorruptFile) }
         raw = r; names = m.keys.sorted()
         nodes = n.map { d in func f(_ k: String, _ z: [Float]) -> [Float] { let v = Model.floats(d[k]); return v.count == z.count ? v : z }
             return Node(name: d["name"] as? String ?? "", parent: Int32(d["parent"] as? Int ?? -1), pivot: f("pivot", [0, 0, 0]), axis: f("axis", [0, 0, 0]), range: f("range", [0, 0]), travel: f("travel", [0, 0, 0]), press: Model.float(d["press"]), rest: Model.float(d["rest"])) }
-        parts = s.map { $0["part"] as? String ?? "" }; themes = (r["themes"] as? [String: Any] ?? [:]).keys.sorted { a, b in a == "Ivory" || b != "Ivory" && a < b }
+        parts = s.map { $0["part"] as? String ?? "" }; themes = (r["themes"] as? [String: Any] ?? [:]).keys.sorted { [first = r["first"] as? String] a, b in a == first || b != first && a < b }
         labels = Dictionary(l.enumerated().compactMap { i, d in (d["id"] as? String).flatMap { $0.isEmpty ? nil : ($0, Int32(i)) } }, uniquingKeysWith: { a, _ in a })
-        let k = Model.floats(light["key"]), g = Model.floats(light["ground"]); target = Model.floats(eye["target"]); guard k.count == 3, g.count == 3, target.count == 3 else { throw CocoaError(.fileReadCorruptFile) }
-        studio = Studio(key: (k[0], k[1], k[2]), fill: Model.float(light["fill"]), ground: (g[0], g[1], g[2]), shadow: Model.float(light["shadow"]), bare: 0)
+        let k = Model.floats(light["key"]), g = Model.floats(light["ground"]), h = Model.floats(eye["home"]), f = Model.floats(eye["straight"]), z = Model.float(eye["middle"]); guard k.count == 3, g.count == 3, h.count == 4, f.count == 2 else { throw CocoaError(.fileReadCorruptFile) }
+        studio = Studio(key: (k[0], k[1], k[2]), fill: Model.float(light["fill"]), ground: (g[0], g[1], g[2]), shadow: Model.float(light["shadow"]), reach: Model.float(light["reach"]), bare: 0)
+        home = Eye(yaw: h[0], pitch: h[1], roll: 0, fov: 24, distance: h[2], tx: 0, ty: h[3], tz: z, sx: 0, sy: 0, flat: 0); straight = Eye(yaw: 0, pitch: 0, roll: 0, fov: 24, distance: f[0], tx: 0, ty: f[1], tz: z, sx: 0, sy: 0, flat: 1)
+        alone = Model.float(eye["alone"]); reel = r["reel"] as? [String: Any]; outlines = Model.floats(r["outlines"])
     }
     static func float(_ v: Any?) -> Float { (v as? NSNumber)?.floatValue ?? 0 }
     static func floats(_ v: Any?) -> [Float] { (v as? [Any] ?? []).map { float($0) } }
@@ -28,6 +32,6 @@ struct Model {
         let words = (raw["labels"] as! [[String: Any]]).compactMap { d -> Label? in let b = Model.floats(d["box"]); guard b.count == 5 else { return nil }
             let c = Model.linear((d["themed"] as? Bool == true ? colours["ink"] : nil) ?? d["color"] as? String ?? "#000000"); let p = strdup(texts[d["id"] as? String ?? ""] ?? d["text"] as? String ?? ""); kept.append(p)
             return Label(node: Int32(Model.float(d["node"])), axis: Int32(Model.float(d["axis"])), x: b[0], y: b[1], z: b[2], w: b[3], h: b[4], size: Model.float(d["size"]), r: c[0], g: c[1], b: c[2], glow: Model.float(d["glow"]), weight: Int32(Model.float(d["weight"])), align: Int32(Model.float(d["align"])), text: UnsafePointer(p)) }
-        return deviceModel(device, solids, Int32(solids.count), paint, Int32(paint.count), words, Int32(words.count)) == 1
+        return deviceModel(device, solids, Int32(solids.count), paint, Int32(paint.count), words, Int32(words.count), outlines, Int32(outlines.count)) == 1
     }
 }

@@ -4,24 +4,25 @@ extern "C" {
 #endif
 struct pk_context;
 typedef struct Device Device;
-/// A solid in the space of its node. x,y,z is the middle of its back face, w,h its size across, d its depth along `axis` (0 front +z, 1 up +y, 2 right +x).
-/// kind 0 plate, 1 plate with a hole (a,b middle, c,e size, f corner), 2 turned body (r corner of the rim, a inner radius), 3 bent sheet (a sag, along h).
+/// A solid in the space of its node. x,y,z is the middle of its back face, w,h its size across, d its depth along `axis` (0 front +z, 1 up +y, 2 right +x, 3 back -z).
+/// kind 0 plate, 1 plate with a hole (a,b middle, c,e size, f corner), 2 turned body (r corner of the rim, a inner radius), 3 bent sheet (a sag, along h),
+/// 4 any outline with holes: `a` is where it starts in the outlines: loops, then for each loop the number of corners and x,y,radius of each. The first loop is the outside; w,h only have to hold it.
 typedef struct { int node, kind, material, axis; float x, y, z, w, h, d, r, bevel, a, b, c, e, f; } Solid;
-/// finish: 0 plain, 1 moulded, 2 turned metal, 3 knurled, 4 brushed, 5 wood, 6 disc, 7 perforated. `size` is the pitch of the finish.
+/// finish: 0 plain, 1 moulded, 2 turned metal, 3 knurled, 4 brushed, 5 wood, 6 disc, 7 perforated, 8 clear plastic: bends what is behind it at its edges, blurs it when rough, 9 wound tape. `size` is the pitch of the finish.
 typedef struct { float r, g, b, rough, metal, grain, size, glow, alpha; int finish; } Material;
 /// Lettering on a rectangle facing `axis`. `size` is the height of the letters in units; weight 400 or 700; align -1, 0, 1.
 typedef struct { int node, axis; float x, y, z, w, h, size, r, g, b, glow; int weight, align; const char *text; } Label;
-/// How a node stands now: turned by `angle` degrees about ax,ay,az through px,py,pz, then moved. Parents come before their children.
-typedef struct { int parent; float px, py, pz, ax, ay, az, angle, mx, my, mz; } Pose;
+/// How a node stands now: turned by `angle` degrees about ax,ay,az through px,py,pz, then moved. gx,gy,gz stretch it first, from the same point; 0 means 1. Parents come before their children.
+typedef struct { int parent; float px, py, pz, ax, ay, az, angle, mx, my, mz, gx, gy, gz; } Pose;
 /// flat 1 is the straight view of the same model. fov in degrees, distance and target in units.
 typedef struct { float yaw, pitch, roll, fov, distance, tx, ty, tz, sx, sy; int flat; } Eye;
-/// bare 1 leaves out the table: only the device and its shadow, see-through everywhere else.
-typedef struct { float key[3], fill, ground[3], shadow; int bare; } Studio;
+/// `reach`: how far from the middle the shadow is drawn. bare 1 leaves out the table: only the device and its shadow, see-through everywhere else.
+typedef struct { float key[3], fill, ground[3], shadow, reach; int bare; } Studio;
 Device *deviceCreate(const char *shaders);
 const char *deviceError(void);
 const char *deviceName(Device *);
 /// Replaces the model. Returns 0 when a number can't be used.
-int deviceModel(Device *, const Solid *, int, const Material *, int, const Label *, int);
+int deviceModel(Device *, const Solid *, int, const Material *, int, const Label *, int, const float *outlines, int);
 int deviceText(Device *, int label, const char *text);
 void deviceMaterials(Device *, const Material *, int);
 /// Draws into the window's context, or only renders when `context` is null.
