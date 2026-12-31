@@ -41,10 +41,14 @@ func startMarquee(finder:Bool) {
 }
 func dropTarget()->DropArea? {
     guard let drag=fileDrag,full.has(pointerX,pointerY) else {return nil}
+    if drag.visitor != nil && !acceptsArrival {return nil}
     let x=pointerX,y=pointerY,copy=pressedSelection.option
     func allowed(_ place:String)->Bool {
         if drag.fixed {return false}
-        if let v=drag.visitor {return (v.file || v.text || v.addresses) && writableFolder(place)}
+        if let v=drag.visitor {
+            if OtherPlace.has(place) {return v.addresses && !v.file && canCopyIntoAccount(place)}
+            return (v.offersFile || v.text) && writableFolder(place) && !NativeVolume.inOpt(place)
+        }
         if !drag.text.isEmpty {return writableFolder(place)}
         if drag.crosses(place) {return receives(place,drag.paths) && !drag.paths.allSatisfy{NativeVolume.parent($0)==OtherPlace.path(place)}}
         if place=="Trash" {return drag.paths.contains{!inTrash($0)}}
@@ -52,15 +56,21 @@ func dropTarget()->DropArea? {
         return copy || drag.paths.contains{NativeVolume.parent($0) != place}
     }
     func area(_ window:String,_ items:[(Box,String,String)])->DropArea? {
-        let found=dropAreas.last{$0.window==window && $0.box.has(x,y)} ??
+        dropAreas.last{$0.window==window && $0.box.has(x,y)} ??
             items.last{$0.2==window && $0.0.has(x,y)}.flatMap{item in folderOf(item.1).map{DropArea(box:item.0,folder:$0,radius:7,window:window,tab:nil)}}
-        return found.flatMap{allowed($0.folder) ? $0:nil}
     }
-    if showDock && dockBox.has(x,y) {return (drag.visitor==nil ? folderPinDrop(drag.paths):nil) ?? area("dock",[]) ?? dockDrop(drag)}
+    if showDock && dockBox.has(x,y) {
+        if drag.visitor==nil,let pin=folderPinDrop(drag.paths) {return pin}
+        if let target=area("dock",[]),allowed(target.folder) {return target}
+        return dockDrop(drag)
+    }
     if let id=shownStack.reversed().first(where:{windowBox($0)?.has(x,y)==true}) {
         guard isFinder(id) else {return windowDrop(id,drag)}
         return asFinder(id) {
-        let found=area(id,fileAreas)
+        let candidate=area(id,fileAreas)
+        let found=candidate.flatMap{allowed($0.folder) ? $0:nil}
+        // Never redirect an outside file to the enclosing folder when the highlighted item refuses it.
+        if drag.visitor != nil && candidate != nil {return found}
         if let row=sidebarDrop(drag.paths,into:found != nil) {return row}
         if let found=found {return found}
         // Over an item that takes nothing, the whole folder is meant.
@@ -68,7 +78,11 @@ func dropTarget()->DropArea? {
         }
     }
     if y<Metric.barHeight {return nil}
-    return area("",desktopAreas.map{($0.0,$0.1,"")}) ?? (allowed("Desktop") ? DropArea(box:Box(0,0,0,0),folder:"Desktop",radius:0,window:"",tab:nil):nil)
+    if let target=area("",desktopAreas.map{($0.0,$0.1,"")}) {
+        if allowed(target.folder) {return target}
+        if drag.visitor != nil {return nil}
+    }
+    return allowed("Desktop") ? DropArea(box:Box(0,0,0,0),folder:"Desktop",radius:0,window:"",tab:nil):nil
 }
 /// Gives true while the pointer belongs to a drag or to the box.
 func fileMotion(_ x:Int,_ y:Int)->Bool {
@@ -132,7 +146,15 @@ func drawFileDrag() {
         }
         if springs && place.box.w>0 {dirty()}
     } else {fileDrag?.rest=""}
-    if drag.visitor != nil {return}
+    if let visitor=drag.visitor {
+        if visitor.offersFile,target?.window=="",target?.box.w==0 {
+            let text="Drop here to copy, or on Finder to choose a folder"
+            let w=gpu.measure(text,13)+24
+            let hint=Box(min(width-w-8,max(8,pointerX-w/2)),pointerY<75 ? pointerY+34:pointerY-40,w,28)
+            card(hint,7,tile,stroke);gpu.text(text,hint.cx,hint.cy,13,ink,center:true)
+        }
+        return
+    }
     let count=drag.paths.count,x=pointerX,y=pointerY
     for (n,path) in drag.paths.filter({"local:"+$0 != drag.lead && "group:"+$0 != drag.lead && otherKey($0) != drag.lead}).prefix(2).enumerated().reversed() {
         fileIcon(fileKey(path),x+7+n*6,y+7+n*6,44)

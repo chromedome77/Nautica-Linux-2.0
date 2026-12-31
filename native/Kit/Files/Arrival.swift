@@ -15,6 +15,26 @@ public struct Arrival:Equatable {
     public var text:Bool {types.contains("text/plain;charset=utf-8") || types.contains("UTF8_STRING")}
     /// Files from a file manager, or an address.
     public var addresses:Bool {types.contains("text/uri-list")}
+    /// At hover time a URI list might still be just a web link.
+    public var offersFile:Bool {file || addresses}
+    public enum FileDrop:Equatable {
+        case copy([String])
+        case save(name:String,bytes:[UInt8])
+    }
+    /// After release, pass only the relative paths resolved by the file broker. Never open a URI as a path.
+    public func fileDrop(resolved:[String],name:String,data:[UInt8]?)->FileDrop? {
+        guard dropped else {return nil}
+        if addresses && !resolved.isEmpty {
+            guard resolved.count<=500,Set(resolved).count==resolved.count,resolved.allSatisfy({path in
+                let parts=path.split(separator:"/",omittingEmptySubsequences:false).map(String.init)
+                return parts.count>1 && parts.allSatisfy(NativeVolume.valid) &&
+                    (OtherPlace.has(path) ? OtherPlace.accountPath(OtherPlace.inner(path)):NativeVolume.roots.contains(parts[0]) && parts[0] != "Trash")
+            }) else {return nil}
+            return .copy(resolved)
+        }
+        guard file,let data,!data.isEmpty,data.count<=64<<20,let safe=Self.fileName(name,data) else {return nil}
+        return .save(name:safe,bytes:data)
+    }
     private static let kinds:[(String,[UInt8])]=[("png",[0x89,0x50,0x4e,0x47]),("jpg",[0xff,0xd8,0xff]),("jpeg",[0xff,0xd8,0xff]),("gif",Array("GIF8".utf8)),
                                                  ("webp",Array("RIFF".utf8)),("avif",[])]
     /// The name for a new file. It comes from a web page: a path, a dot in front or an ending that hides the kind don't get through.

@@ -7,7 +7,7 @@ import Dispatch
 // its contents, Arrival in the Kit says what they are, and Drops.swift which apps take them. A picture becomes a new file.
 
 private let gate="/run/pacific/visit"
-private struct Landing {let number:Int,until:Double,x:Int,y:Int,place:DropArea?}
+private struct Landing {let offer:Arrival,until:Double,x:Int,y:Int,place:DropArea?}
 private var landings=[Landing](),lastDrop=0,last=(-1,-1)       // where the drag was last: the pointer leaves the window (-1,-1) before the drop is told
 
 private func bytes(_ path:String,_ most:Int)->[UInt8]? {
@@ -33,17 +33,18 @@ func visitMotion()->Bool {
         return false
     }
     dirty()
-    if pointerX>=0 {last=(pointerX,pointerY)}
     if fileDrag?.visitor?.number != now.number {
+        last=(-1,-1)
         fileDrag=FileDrag(paths:[],lead:"",x:pointerX,y:pointerY,active:true,visitor:Arrival("over \(now.number)\n"+now.types.joined(separator:"\n")))
     }
+    if pointerX>=0 {last=(pointerX,pointerY)}
     guard now.dropped else {return true}
     unlink(gate)
     if now.number != lastDrop {
         lastDrop=now.number
         let away=(pointerX,pointerY)
         (pointerX,pointerY)=last
-        landings.append(Landing(number:now.number,until:frame_time()+25,x:pointerX,y:pointerY,place:dropTarget()))
+        landings.append(Landing(offer:now,until:frame_time()+25,x:pointerX,y:pointerY,place:dropTarget()))
         (pointerX,pointerY)=away
         look()
     }
@@ -57,7 +58,7 @@ func arrivalTick() {
     let waiting=landings
     landings=[]
     for l in waiting {
-        let place=gate+"-\(l.number)"
+        let place=gate+"-\(l.offer.number)"
         if access(place,F_OK)==0 {
             let parts=["name","files","uris","text"].map{words(place+"/"+$0)},data=l.place==nil ? nil:bytes(place+"/data",64<<20)
             for name in ["name","files","uris","text","data"] {unlink(place+"/"+name)}
@@ -69,26 +70,55 @@ func arrivalTick() {
     if !landings.isEmpty {look()}
 }
 private func keep(_ data:[UInt8],_ name:String,in folder:String)->String? {
-    guard let name=Arrival.fileName(name,data) else {return nil}
     let path=folder+"/"+volume.unused(name,in:folder)
     guard data.count<volume.free,volume.saveNew(data,at:path) else {return nil}
     newFile(path,"Drop");hear(.drop)
     return path
 }
+private extension Arrival.FileDrop {
+    func deliver(to folder:String)->String? {
+        guard fileJob==nil,!otherBusy else {return "Wait for the current copy to finish."}
+        switch self {
+        case .copy(let paths):
+            guard receives(folder,paths),OtherPlace.has(folder) || volume.isFolder(folder) else {return "Choose a writable folder."}
+            transfer(paths,to:folder,move:false)
+        case .save(let name,let data):
+            guard writableFolder(folder),keep(data,name,in:folder) != nil else {return "The file couldn’t be saved in this folder."}
+        }
+        return nil
+    }
+    func chooseFolder() {
+        let what:String,shared:Bool
+        switch self {
+        case .copy(let paths):
+            what=paths.count==1 ? "“"+NativeVolume.name(paths[0])+"”":"\(paths.count) Items";shared=true
+        case .save(let name,_):what="“"+name+"”";shared=false
+        }
+        FinderSheet.chooseFolder(title:"Choose a Folder for "+what,shared:shared,done:deliver)
+    }
+}
+var acceptsArrival:Bool {
+    activeFileSheet==nil && pending==nil && !asking && overlay.isEmpty && !capturing && !leavingNow
+}
 private func settle(_ area:DropArea,_ at:Landing,_ name:String,_ files:[String],_ uris:String,_ text:String,_ data:[UInt8]?) {
+    guard acceptsArrival else {return}
     let link=Arrival.address(uris) ?? Arrival.address(text),said=text.isEmpty ? link?.url ?? "":text
     dirty()
     guard area.take != nil else {
-        if let data=data,keep(data,name,in:area.folder) != nil {return}
-        if !files.isEmpty {transfer(files,to:area.folder,move:false)}
-        else if !said.isEmpty {saveClipping(said,in:area.folder,name:said.split(whereSeparator:\.isWhitespace).map(String.init)==[link?.url] ? link?.host:nil);hear(.drop)}
-        else {complain("What was dropped can’t be kept here.")}
+        if let drop=at.offer.fileDrop(resolved:files,name:name,data:data) {
+            if area.app=="files" {drop.chooseFolder()}
+            else if let problem=drop.deliver(to:area.folder) {complain(problem)}
+        } else if area.app=="files" || at.offer.file || !files.isEmpty || uris.split(whereSeparator:\.isNewline).contains(where:{$0.lowercased().hasPrefix("file:")}) {
+            complain("Can’t copy this file. Drag a completed download from a shared folder.")
+        } else if !said.isEmpty,writableFolder(area.folder) {
+            saveClipping(said,in:area.folder,name:said.split(whereSeparator:\.isWhitespace).map(String.init)==[link?.url] ? link?.host:nil);hear(.drop)
+        } else {complain("What was dropped can’t be kept here.")}
         return
     }
     // The app gets what it would get from a drag within Native, at the place of the drop.
     var drag=FileDrag(paths:[],lead:"",x:at.x,y:at.y)
     if let data=data,[area.window,area.app].contains("preview") {
-        guard let path=keep(data,name,in:"Downloads") else {complain("The picture couldn’t be saved.");return}
+        guard let safe=Arrival.fileName(name,data),let path=keep(data,safe,in:"Downloads") else {complain("The picture couldn’t be saved.");return}
         drag=FileDrag(paths:[path],lead:"local:"+path,x:at.x,y:at.y)
     } else if !said.isEmpty {drag.text=said}
     else {drag=FileDrag(paths:files,lead:"",x:at.x,y:at.y)}

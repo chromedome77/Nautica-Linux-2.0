@@ -105,7 +105,8 @@ func dock() {
             gpu.rect(place(u-(front ? 5:2),inset+2,front ? 10:4,Metric.dockMarker),front ? (dark ? 0x85c9ff:0x0561d7):dockInk,2,0.92)
         }
         if isOver && near && movedIcon==nil && !hopping {
-            let label=gpu.fittedMiddle(name,240,13),w=gpu.measure(label,13)+24
+            let hintName=id=="files" && fileDrag?.visitor?.offersFile==true ? "Choose Folder…":name
+            let label=gpu.fittedMiddle(hintName,240,13),w=gpu.measure(label,13)+24
             let hint=place(u-(vertical ? 13:w/2),base+dim+12,vertical ? 27:w,vertical ? w:27)
             let box=Box(min(width-w-2,max(2,hint.x)),max(Metric.barHeight,hint.y),w,27)
             card(box,7,tile,stroke)

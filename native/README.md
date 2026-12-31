@@ -4,6 +4,18 @@ This is an opt-in Arch Linux session. [Icon Studio](IconThemes.md) is available 
 
 For a clean Arch Linux installation use the [preparation and login guide](../docs/Native-install.md). The session starts its own Labwc compositor. There is no need to edit a personal Labwc configuration or uninstall another desktop.
 
+## Copy a browser download
+
+Open Downloads in Chromium or Firefox and drag the completed file by its icon. Drop on empty desktop space for a copy, or on a folder to put the copy there. Drop on **Finder** in the Dock to choose a folder. Select a folder or open it, then click **Copy Here** or press Return. Escape cancels. The original stays in Downloads.
+
+A browser can also supply an image directly. A web link alone does not download the linked file. Download it in the browser first. Finder uses the existing file sharing permissions for saved downloads. The picker offers **Home** for those copies when read and write access is enabled. Images supplied as bytes go to Nautica OS folders.
+
+### PacificNativeKit file drop API
+
+Use [Arrival](Kit/Files/Arrival.swift) with the [Wayland bridge](windowserver/README.md#finder-drag-and-drop). During hover, `offersFile` means a file representation may be available. After release, [Finder](Swift/Files/Arrivals.swift) passes the matching offer and the file broker’s resolved names to `fileDrop(resolved:name:data:)`. It returns `.copy` for accessible files, `.save` for a named byte stream or image up to 64 MiB, or `nil` for an unavailable file. Only the file service resolves URLs. The consumer checks the destination again when the user confirms.
+
+Run `python3 -IB native/tests/browser_drops.py /path/to/Desktop /usr/lib/pacific-native /path/to/evidence` to exercise both browsers in disposable sessions with a local sample download.
+
 ## What runs
 
 The native process is compiled Swift with a statically linked Swift standard library. Swift owns the views, input handling, glyph cache, texture atlas, shaders and instanced draw submission. A C bridge binds Wayland, EGL, FreeType, libpng, libjpeg-turbo, xkbcommon seccomp and libvterm. A Wayland frame callback coalesces changes. The event loop waits for input, resize, a broker reply or a minute change. The GPU path uses OpenGL ES 3 for Swift drawing and Vulkan in Labwc. The software option uses the same Swift renderer through Mesa and Pixman.
