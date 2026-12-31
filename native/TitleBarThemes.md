@@ -75,6 +75,8 @@ Run `python3 -IB native/tests/test_nautica_gtk.py -v` from the repository root. 
 
 **Desktop & Dock** controls position, size, magnification, hiding, indicators and window previews. With magnification enabled, the icon under the pointer grows most. Neighboring icons gradually grow and shrink as you move along the Dock. The divider stays the same width. Reduce Motion and Low Power turn magnification off. With previews enabled, hover over a running app with several windows and click a thumbnail or use arrows and Return. Use **Dock theme** in either pane to match the windows or choose a separate look. Drop a PNG onto the image well, then use the texture, choose one of its colors or request an AI suggestion. AI uses sampled colors and the configured model. Review the preview and click Apply. **Icon Studio** edits app and file icons separately.
 
+Right-click an app, a folder or the Dock divider to see the Dock theme on the menu and its submenus. Custom menus use the Dock tint and opacity, leaving image textures on the Dock itself. Finder menus use the window theme. Choose **Match Windows** to give both the same style. On a transparent background, menus adjust the wallpaper brightness where needed to keep text and keyboard shortcuts readable.
+
 Drag a Finder folder to the section with Downloads and Trash. Right-click the folder to set its view, display and sorting. Automatic chooses a fan for a small set with room and a grid otherwise. Scroll for more entries. Removing a folder from the Dock leaves the files alone. Date Added starts with filesystem change time for local files and modification time for shared files. The desktop keeps the ordering timestamp while an item stays in the folder during that session.
 
 ## Adding a preset

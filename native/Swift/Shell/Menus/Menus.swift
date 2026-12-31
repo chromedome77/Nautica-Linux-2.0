@@ -58,35 +58,48 @@ func windowBox(_ id:String)->Box? {
     if isFull(id) {return showingOverview ? full:id==fullPage ? full.offset(0,barDrop):nil}
     return tiledFrame(id) ?? frames[id]
 }
-/// The Standard look without a color of its own keeps the plain menus.
-var menuFollowsFrame:Bool {titleTheme != nil || frameAppearance.standardTint}
-func menuMaterial(_ b:Box,_ radius:Int,child:Bool=false,paper:Int?=nil)->MenuColors {
+enum MenuSurface {
+    case plain, acrylic(TitleBarTheme.Material), frost(Color)
+    var colors:MenuColors? {
+        switch self {
+        case .plain:return nil
+        case .acrylic(let m):return MenuColors(on:m,accent:tint,contrast:on("contrast"))
+        case .frost(let color):return MenuColors(on:color,accent:tint,contrast:on("contrast"))
+        }
+    }
+    static var window:Self {
+        titleTheme != nil || frameAppearance.standardTint ? .acrylic(frameAppearance.material):.plain
+    }
+}
+func menuMaterial(_ b:Box,_ radius:Int,child:Bool=false,paper:Int?=nil,surface:MenuSurface = .window)->MenuColors {
+    let contrast=on("contrast")
+    gpu.rect(Box(b.x-32,b.y-30,b.w+64,b.h+64),0,radius,dark ? 0.26:0.14,-3)
+    if paper==nil,let look=surface.colors {
+        gpu.menuSurface(b,radius,surface,look)
+        gpu.outline(b,radius,look.text,contrast ? 0.64:0.22)
+        return look
+    }
     let covered=child || shownStack.contains { id in
         guard let box=windowBox(id)?.intersection(b) else {return false}
         return box.w>0 && box.h>0
     } || (dockBox.intersection(b).w>0 && dockBox.intersection(b).h>0)
-    let palette=MenuColors(dark:dark,accent:tint,overWindow:covered,opaque:on("reduceTransparency"),contrast:on("contrast"))
-    gpu.rect(Box(b.x-32,b.y-30,b.w+64,b.h+64),0,radius,dark ? 0.26:0.14,-3)
+    let palette=MenuColors(dark:dark,accent:tint,overWindow:covered,opaque:on("reduceTransparency"),contrast:contrast)
     if let paper {
         let surface=blend(dark ? 0x101217:0xffffff,paper,dark ? 0.10:0.33)
-        gpu.acrylic(b,radius,surface,on("contrast") ? 0.90:0.82)
-        gpu.outline(b,radius,palette.text,on("contrast") ? 0.64:0.20)
+        gpu.acrylic(b,radius,surface,contrast ? 0.90:0.82)
+        gpu.outline(b,radius,palette.text,contrast ? 0.64:0.20)
         return palette
-    }
-    if menuFollowsFrame {
-        let look=MenuColors(on:frameAppearance.material,accent:tint,contrast:on("contrast"))
-        gpu.menuSurface(b,radius,look)
-        gpu.outline(b,radius,look.text,on("contrast") ? 0.64:0.22)
-        return look
     }
     if palette.useWallpaper {gpu.frost(b,radius)}
     gpu.paint(b,palette.background,radius)
-    gpu.outline(b,radius,colors.menuline.rgb,on("contrast") ? 0.52:colors.menuline.opacity)
+    gpu.outline(b,radius,colors.menuline.rgb,contrast ? 0.52:colors.menuline.opacity)
     return palette
 }
 func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175,paper:Int?=nil) {
     if currentMenu != name {resetMenu();currentMenu=name}
     rootItems=entries
+    let dock=name=="dockItem" || name=="dockBar"
+    let surface:MenuSurface=dock ? dockDesign.menuSurface:.window
     let screen=Box(4,Metric.barHeight,width-8,max(1,height-Metric.barHeight-4))
     func panel(_ items:[MenuItem],at y:Int,parent:Box?=nil) {
         let nested=parent != nil
@@ -99,7 +112,7 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175,paper:Int?=nil)
         let heights=items.map{$0.height}
         // A menu of the Dock stands above its icon, in the middle of it, and stays there while the icons get smaller again.
         var x=menuX,y=y
-        if !nested && ["dockItem","dockBar"].contains(name) {
+        if !nested && dock {
             let icon=name=="dockItem" ? dockItems.first{$0.1==dockTarget}?.0:nil
             let depth=Metric.dockFloor+dockHeight
             if dockEdge == .bottom {
@@ -121,7 +134,7 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175,paper:Int?=nil)
                 menuScroll=min(plan.overflow,max(menuScroll,0));plan=layout()
             }
         }
-        let b=plan.frame, palette=menuMaterial(b,paper==nil ? 6:11,child:nested,paper:paper)
+        let b=plan.frame, palette=menuMaterial(b,paper==nil ? 6:11,child:nested,paper:paper,surface:surface)
         if !nested && !usingKeys,let hover=plan.rows.firstIndex(where:{$0.has(pointerX,pointerY)}) {
             activeRow=hover;childRow = -1
         }

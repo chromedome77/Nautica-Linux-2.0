@@ -768,6 +768,17 @@ for dark in [false,true] {
         precondition(!MenuColors(dark:dark,accent:0,overWindow:false,opaque:true,contrast:false).useWallpaper)
     }
 }
+for rgb in [0xd8dbde,0x35393e,0x7596bd,0x9777a6,0x537c70,0xff0000,0x00ff00,0x0000ff,0x777777] {
+    let look=MenuColors(on:Color(rgb,0.4),accent:0x8c8c8c,contrast:false)
+    let edge=Double(abs(look.backdropLimit))
+    func contrast(_ ink:Int)->Double {
+        let value=MenuColors.luminance(ink)
+        return (max(value,edge)+0.05)/(min(value,edge)+0.05)
+    }
+    precondition((look.backdropLimit>0)==(look.text==0xffffff))
+    precondition(contrast(look.text)>=4.5 && contrast(look.highlight)>=1.5)
+    precondition(MenuColors.ratio(look.selected,look.highlight)>=4.5)
+}
 for theme in TitleBarTheme.variants+["#FF0000","#0A7AFF","#777777","#FFFFFF","#000000"].map({TitleBarTheme.resolve("GrayAcrylic",acrylicColor:$0)!}) {
     for dark in [false,true] {
         for (shade,acrylic) in [("0","18"),("60","100"),("-60","50")] {
