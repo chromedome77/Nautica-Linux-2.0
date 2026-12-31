@@ -1,0 +1,41 @@
+#version 330 core
+in vec3 world,N,local; in vec2 st; flat in int material; out vec4 color;
+uniform vec4 paint[64],finish[64],extra[64]; // rgb+rough, metal+grain+size+kind, glow+alpha
+uniform vec3 eye,key,view; uniform float fill,shade; uniform int flatView,mode; uniform mat4 light; uniform sampler2DShadow shadowMap; uniform sampler2D ink; uniform vec4 inkColor; uniform vec3 ground; uniform float halfWide; uniform int bare;
+in vec2 sheet;
+float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+1.),f.x),f.y),f.z)*2.-1.;}
+// The room the materials reflect: a large soft box above on the left, a strip on the right, a pale wall and a darker floor.
+vec3 room(vec3 d,float r){float s=.06+r*.7;float up=smoothstep(-s-.15,s+.25,d.y);vec3 c=mix(ground*.55,vec3(.80,.81,.83),up);
+ float box=smoothstep(.55-s,.9+s*.2,dot(d,normalize(key)));float strip=smoothstep(.9-s,1.,dot(d,normalize(vec3(.95,.25,.35))));
+ return (c+vec3(1.5)*box/(1.+3.*r)+vec3(.6)*strip/(1.+3.*r))*fill;}
+float seen(vec3 p,vec3 n){vec4 q=light*vec4(p+n*.6,1);vec3 s=q.xyz*.5+.5;if(any(greaterThan(abs(s-.5),vec3(.499))))return 1.;float a=6.2831853*hash(vec3(gl_FragCoord.xy,1)),t=0.;
+ for(int i=0;i<40;i++){float r=sqrt((float(i)+.5)/40.),b=a+float(i)*2.3999632;t+=texture(shadowMap,vec3(s.xy+vec2(cos(b),sin(b))*r*.024,s.z-.0016));}return t/40.;}
+void main(){
+ vec3 L=normalize(key),v=flatView!=0?view:normalize(eye-world),n=normalize(N);
+ if(mode==1){ // the table: only what falls on it
+  float s=1.-seen(world,vec3(0,1,0)),away=length(world.xz-vec2(0,-97.))/halfWide;vec3 c=ground*(1.05-.13*away)*(1.-shade*s);
+  vec2 q=abs(world.xz-vec2(0,-97.4))-vec2(94.,92.);float d=length(max(q,0.))+min(max(q.x,q.y),0.);float touch=1.-.62*exp(-max(d,0.)/7.);
+  if(bare!=0){color=vec4(0,0,0,(1.-(1.-shade*1.25*s)*touch)*smoothstep(258.,170.,length(world.xz-vec2(0,-97.))));return;} // no table, only its shadow over whatever is behind
+  c*=touch;color=vec4(pow(c,vec3(1./2.2)),1);return;}
+ if(mode==2){float a=texture(ink,sheet).a;if(a<.004)discard;vec3 c=inkColor.rgb;if(inkColor.a<=0.)c*=.35+.65*(fill*.55+max(dot(n,L),0.)*seen(world,n)*.6);color=vec4(pow(c*(1.+inkColor.a),vec3(1./2.2)),a);return;}
+ vec4 P=paint[material],F=finish[material],X=extra[material];vec3 base=P.rgb;float rough=P.a,metal=F.x,g=F.y,size=max(F.z,.01);int kind=int(F.w);float hole=1.;
+ float px=length(fwidth(st)); // fine patterns fade before they get smaller than a pixel
+ if(kind==1){vec3 q=local/size;n=normalize(n+g*vec3(noise(q),noise(q+31.),noise(q+67.))*smoothstep(1.5,.3,px/size));}
+ if(kind==2||kind==6)rough+=g*.35*noise(vec3(length(st)/size,3,7))*smoothstep(1.5,.3,px/size);
+ if(kind==3){float a=atan(st.y,st.x)*size,w=smoothstep(1.4,.4,fwidth(a));base*=1.-g*.55*(.5+.5*cos(a*6.2831853))*w;n=normalize(n+g*.6*sin(a*6.2831853)*w*vec3(-sin(a/size),cos(a/size),0));}
+ if(kind==4)rough+=g*noise(vec3(local.x/(size*30.),local.yz/size));
+ if(kind==5){float w=noise(vec3(local.x*.9,local.y*.05,local.z*.9)/size)+.5*noise(vec3(local.x*3.1,local.y*.16,local.z*3.1)/size);base*=exp(g*w);}
+ if(kind==7){vec2 q=mod(st+size*.5,size)-size*.5;float aa=fwidth(st.x);hole=smoothstep(size*.27-aa,size*.27+aa,length(q));}
+ float lit=seen(world,n),nl=max(dot(n,L),0.),nv=max(abs(dot(n,v)),.02);vec3 h=normalize(L+v),f0=mix(vec3(.04),base,metal);float a=max(rough*rough,.01),nh=max(dot(n,h),0.);
+ float D=a*a/(3.14159*pow(nh*nh*(a*a-1.)+1.,2.)),G=.5/mix(2.*nl*nv,nl+nv,a);vec3 Fr=f0+(1.-f0)*pow(1.-max(dot(h,v),0.),5.);
+ vec3 r=reflect(-v,n),env=vec3(0);
+ if(kind==2||kind==6){ // grooves around the middle spread the reflection across them, which makes the bright wedges of turned metal
+  vec2 dx=dFdx(st),dy=dFdy(st);float det=dx.x*dy.y-dx.y*dy.x;det=abs(det)<1e-9?1e-9:det;vec3 U=(dFdx(world)*dy.y-dFdy(world)*dx.y)/det,W=(dFdy(world)*dx.x-dFdx(world)*dy.x)/det;
+  vec2 o=normalize(st+1e-5);vec3 across=normalize(U*o.x+W*o.y);for(int i=-4;i<=4;i++){vec3 m=normalize(n+across*float(i)*.16);env+=room(reflect(-v,m),rough)*exp(-float(i*i)*.09);}env/=5.6;float w=atan(dot(across,vec3(0,1,0)),dot(across,cross(vec3(0,1,0),n)+1e-4))-dot(v,cross(vec3(0,1,0),n))*1.2;env*=.72+.75*pow(abs(cos(w-1.35)),14.)+.3*pow(abs(cos(w-.35)),6.)-.22*pow(abs(cos(w-2.3)),5.);
+  if(kind==6){float c=dot(normalize(v+L),across)*9.;env*=1.+g*.35*(cos(c*6.28+vec3(0,2.1,4.2)));}
+ }else env=room(r,rough);
+ vec3 sky=room(n,1.)*.62;vec3 kd=base*(1.-metal);
+ vec3 c=kd*(sky*(.55+.45*lit)+nl*lit*.62)+Fr*D*G*nl*lit*1.1+env*(f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.))*(metal>.5?(.6+.4*lit):(.35+.65*lit));
+ c*=mix(.03,1.,hole);c+=P.rgb*X.x;float alpha=X.y;if(alpha<1.)alpha=clamp(alpha+pow(1.-nv,4.)*.55+dot(env,vec3(.02)),0.,1.);
+ color=vec4(pow(max(c,0.),vec3(1./2.2)),alpha);}

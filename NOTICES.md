@@ -3,6 +3,7 @@
 Nautica OS apps by User 0101 with Codex and Claude. The individual app credits, original author notices and per-file terms apply. This collection adds no blanket license. The clients for external services are independent projects. Service names and marks belong to their respective owners.
 
 - [Disk Map](disk-map/) by User 0101 + Codex uses PacificApp, libc and serde_json. See the [pinned Rust dependencies](disk-map/Cargo.lock).
+- [Disc Deck](disc-deck/) by User 0101 + Claude uses GLM by G-Truc Creation. The 3D model is our own work. Its shape follows a real tabletop disc player. It carries no maker’s name, logo or pictures, and has no connection to the maker.
 - [Package Monitor](package-monitor/) uses Arch Linux package metadata, the Arch tracker and CISA KEV. It links to libalpm, libxml2 and SQLite.
 - [VM Manager credits](vm-manager/Credits) include the virt-manager project. See [GPL version 2](vm-manager/COPYING) and the individual notices.
 - [Tidepool credits](tidepool/Assets/Credits.txt) identify original artwork, Poly Haven assets, PhysX, GLM and the Earth map by Strebe. The map and its projection retain [CC BY-SA 3.0](tidepool/CC-BY-SA-3.0.txt).
@@ -19,3 +20,5 @@ The tour uses the [Native branch’s artwork and sample files](https://github.co
 The Earth photograph in Preview is NASA image ISS064-E-29444, supplied with the COSMIC backgrounds. The Pictures view includes NASA and ESA imagery. The [Native artwork credits](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/artwork/README.md) cover the icon sets. Application artwork and dependencies retain their individual credits above.
 
 The network views use the Native test services and [simulated connections](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/tests/network_samples.py). The [Pacific Codex test server](Pacific%20Codex/Tests/fake-codex.py) and [Mara sample report](Mara/Tests/preview.py) supply fictional data. The startup screens show the [workstation rehearsal](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/boot/startup/workstation.md) in a virtual machine. No installation media or account data is included.
+
+The [tour site](tour/) and its films were recorded on a private test desktop with an invented account, sample network data and silent stand-in tracks.

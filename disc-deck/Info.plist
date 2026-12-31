@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Disc Deck</string>
+<key>CFBundleDisplayName</key><string>Disc Deck</string>
+<key>CFBundleIdentifier</key><string>local.app.DiscDeck</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundleExecutable</key><string>Disc Deck</string>
+<key>CFBundleDeveloperName</key><string>User 0101 + Claude</string>
+<key>CFBundleShortVersionString</key><string>1.0.0</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+</dict></plist>

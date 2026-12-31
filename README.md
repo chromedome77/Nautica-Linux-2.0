@@ -2,13 +2,53 @@
 
 ![Nautica OS Native desktop](docs/showcase/nautica.svg)
 
-I built **Nautica OS** to bring Finder, a shared menu bar and familiar window controls to Arch Linux. I want to preview a file, drop into a shell to check my work and still have a way back when a display experiment goes wrong.
+**This is my personal desktop, and it’s still in the works. It has a ways to go, but it’s growing on me.**
 
-[Try it](#try-nautica) · [Field notes](#follow-a-field-notebook) · [Network](#network-and-privacy) · [Themes & icons](#title-bars-and-icons) · [Swift & Codex](#from-swift-source-to-an-app) · [Filesystem](#where-the-files-live) · [Recovery](#getting-back-to-work) · [27 apps](#apps)
+I built **Nautica OS** to bring Finder, a shared menu bar and familiar window controls to Arch Linux. I want to preview a file, drop into a shell to check my work and still have a way back when a display experiment goes wrong. I design it and test it with Codex and Claude, on one machine so far.
+
+[What stands out](#what-stands-out) · [Try it](#try-nautica) · [Field notes](#follow-a-field-notebook) · [Network](#network-and-privacy) · [Themes & icons](#title-bars-and-icons) · [Swift & Codex](#from-swift-source-to-an-app) · [Filesystem](#where-the-files-live) · [Recovery](#getting-back-to-work) · [28 apps](#apps)
 
 ![Nautica OS with a coastal survey in Editor beside a photograph of Earth from orbit in Preview, with a vertical letter Dock](docs/tour/fieldwork.png)
 
 *Editor shows three kelp sites from a Markdown notebook. Preview keeps the photograph open beside the measurements.*
+
+## What stands out
+
+### An app that is an object
+
+![Disc Deck, a white 3D disc player standing on the desktop. The lid closes, the case turns, its shadow moves, and a bubble with options opens beside it](docs/tour/player-in-motion.webp)
+
+*[Disc Deck](disc-deck/) has no window. Drag to turn it, Option-drag to move the light, right-click and it faces you with its options in a bubble. Clicks beside it reach whatever is behind.*
+
+### Windows in three dimensions
+
+![The F3 overview changing from a flat grid into a 3D stack of Finder, Calculator and Editor windows that is browsed and rotated](docs/tour/windows-in-motion.webp)
+
+*Press **F3**, then **S**. Browse with the arrows, press **R** to rotate or **M** to move, and Return to open a window. This is in [Native](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) since 0.5.0-182.1.*
+
+### How it compares
+
+[GNOME](https://www.gnome.org/) and [KDE Plasma](https://kde.org/plasma-desktop/) are far more complete, better tested and safer for daily work. Many of these ideas also exist somewhere on Linux as an extension or a separate tool. What I like here is having them built as one thing that I can take apart.
+
+| Stack | What I can do here | What I’m used to elsewhere |
+| --- | --- | --- |
+| **3D objects** | Keep a device on the desktop, turn it, light it and play music with it. | Apps live in flat windows. |
+| **Windows** | Lay every window out in a grid or a 3D stack, across up to eight desktops. | A flat overview. 3D effects come as add-ons or compositor effects. |
+| **Shell and apps** | Use one Swift renderer for the Dock, menu bar, Finder, Editor, Calculator and Settings. Linux app windows sit between them. | The shell, file manager and settings are separate programs that share a toolkit. |
+| **Network** | See traffic by app and address next to Wi-Fi, VPN, DNS and firewall rules in Settings. | Connection settings in one place, traffic and firewall in separate tools. |
+| **App access** | Allow network or files **Once**, **Until Quit** or **Always**. [Isolation](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md#applications-and-exceptions) is experimental. | Flatpak apps run in a sandbox. Apps from the distribution usually get my whole account. |
+| **Files** | Press Space on a CSV, then sort, filter and search it without opening an app. | A preview, or a spreadsheet. |
+| **Sound and video** | Set a level for each app and try 3D headphone sound in [Player](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/Media.md). | Per-app levels are common. Spatial sound usually takes extra setup. |
+| **Looks** | Change title bars, frame colors, button sizes, menu bar and single Dock icons, with a preview first. | Themes and extensions, often from several authors. |
+| **Making apps** | Double-click a trusted `.swift` file and it builds and runs. | Set up a project first, or write a script. |
+| **AI at work** | Let an agent try a change on a private test desktop and see what it does. | The agent works in a terminal or an editor. |
+| **Getting back** | Fall into [Safe Mode](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md#safe-mode-with-networking) after two interrupted sign-ins. | Switch to a console and repair it by hand. |
+
+**What it still lacks:** testing on other computers and graphics cards, a finished installer for the current version, proper screen reader checks, consistent menus for Linux apps, and years of other people finding my mistakes. A crash in the shared renderer can affect several tools at once. Disc Deck stays on one monitor while it is kept in front.
+
+### Take the tour
+
+[The tour](tour/) is a small website with five films from my test desktop and a player you can turn with the mouse. GitHub shows only its source, so download or clone this repository and open `tour/index.html`. It works offline.
 
 ## Try Nautica
 
@@ -316,7 +356,7 @@ The [startup rehearsal](https://github.com/chromedome77/Nautica-Linux-2.0/blob/n
 
 ## Apps
 
-The [27 standalone apps](Apps/) are a selection. Many more tools live in [Native](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md), including Activity Monitor for finding a busy process, Nautica Care for checking recent faults, System Report for hardware details, Storage for finding large folders and Voice Recorder for capturing a quick note. The [module map](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Modules.md) follows those features into the source.
+The [28 standalone apps](Apps/) are a selection. Many more tools live in [Native](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md), including Activity Monitor for finding a busy process, Nautica Care for checking recent faults, System Report for hardware details, Storage for finding large folders and Voice Recorder for capturing a quick note. The [module map](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Modules.md) follows those features into the source.
 
 [Files and utilities](#files-and-utilities) · [Internet and communication](#internet-and-communication) · [Development and system tools](#development-and-system-tools) · [Games and experiments](#games-and-experiments) · [System stacks](#system-stacks) · [Build notes](BUILDING.md)
 
@@ -405,6 +445,7 @@ The [27 standalone apps](Apps/) are a selection. Many more tools live in [Native
 | [Letterpress Lane](Letterpress%20Lane/) | Play a word game offline and choose from six levels of computer play. |
 | [Pawprint](Pawprint/) | Solve a daily logic puzzle using row, column, color and diagonal clues. |
 | [Tidepool](tidepool/) | Compare a predicted trajectory with a physics simulation, then try wind, orbit or thrust. |
+| [Disc Deck](disc-deck/) | Play a music folder on a 3D disc player that stands on the desktop. |
 
 ## Play Letterpress Lane
 

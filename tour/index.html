@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nautica OS, tested in front of you</title>
+<meta name="description" content="Filmed on the Nautica OS test desktop: a 3D disc player, network monitoring, settings and windows in three dimensions.">
+<style>
+:root{color-scheme:light;--ground:#d9e0e4;--sheet:#eef2f4;--ink:#13202a;--soft:#465862;--line:#b4c0c7;--blue:#0a6cf0;--shell:#23262b;--shell2:#33373e;--glow:#ffc845;--pad:clamp(20px,5vw,72px)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.55 Inter,"Helvetica Neue",Arial,sans-serif}
+h1,h2{font-family:"Inter Display",Inter,"Helvetica Neue",Arial,sans-serif;text-wrap:balance;margin:0;letter-spacing:-.025em}
+p{margin:0;text-wrap:pretty}
+a{color:inherit;text-underline-offset:3px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.wrap{max-width:1320px;margin:0 auto;padding:0 var(--pad)}
+nav{display:flex;flex-wrap:wrap;gap:8px 26px;align-items:baseline;padding-block:20px;font-size:15px}
+nav b{margin-right:auto;font-size:17px}
+nav a{text-decoration:none;padding:6px 0}nav a:hover{text-decoration:underline}
+
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:center;gap:12px;padding-block:8px 40px}
+h1{font-size:clamp(38px,5.2vw,72px);line-height:1.02;font-weight:700}
+.hero p{margin-top:22px;max-width:36ch;font-size:19px;color:var(--soft)}
+.go{display:inline-block;margin-top:28px;background:var(--blue);color:#fff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:9px}
+.go:hover{background:#0558c9}
+.turn{position:relative;touch-action:pan-y;cursor:grab;user-select:none;border-radius:16px}
+.turn:active{cursor:grabbing}
+.turn img{display:block;width:100%;aspect-ratio:900/760;pointer-events:none}
+.paint{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.paint button{display:flex;align-items:center;gap:9px;min-height:40px;padding:6px 14px 6px 9px;border:1px solid transparent;border-radius:20px;background:none;font-size:15px}
+.paint button:hover{background:var(--sheet)}
+.paint button[aria-pressed=true]{background:var(--sheet);border-color:var(--ink)}
+.paint i{width:20px;height:20px;border-radius:50%;border:1px solid #0004}
+.hero .hint{text-align:center;font-size:15px;max-width:none;margin-top:10px}
+
+.test{background:#101b24;color:#e8eef1;padding-block:72px 80px}
+.test h2,.found h2{font-size:clamp(28px,3.4vw,46px);line-height:1.08;font-weight:700}
+.lead{margin-top:14px;max-width:62ch;color:#aebdc6}
+.scenes{display:flex;gap:6px;margin:34px 0 14px;overflow-x:auto;padding:4px}
+.scenes button{flex:none;min-height:42px;padding:8px 16px;border:0;border-radius:9px;background:none;color:#c3cfd6;font-size:15px;font-weight:500}
+.scenes button:hover{background:#1c2b37}
+.scenes button[aria-selected=true]{background:#e8eef1;color:#101b24}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:30px;align-items:start}
+.window{border-radius:12px;overflow:hidden;background:var(--shell);box-shadow:0 0 0 1px #55606a,0 26px 60px #0009}
+.bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:36px;padding:0 13px;font-size:13px;font-weight:600;color:#b9bec5}
+.bar span:first-child{display:flex;gap:8px}.bar i{width:12px;height:12px;border-radius:50%;background:#686d75}
+video{display:block;width:100%;aspect-ratio:1440/900;background:#000}
+.deck{display:flex;align-items:center;gap:14px;padding:10px 13px}
+.deck button{min-width:84px;min-height:38px;border:0;border-radius:8px;background:var(--blue);color:#fff;font-weight:600;font-size:15px}
+.deck input{flex:1;min-width:0;accent-color:var(--glow);height:24px}
+.deck output{font-size:13px;font-variant-numeric:tabular-nums;color:#c4c9cf;min-width:86px;text-align:right}
+.side h3{margin:0;font-size:21px;line-height:1.25;letter-spacing:-.01em}
+.side p{margin-top:10px;color:#aebdc6;font-size:16px}
+.side ol{list-style:none;margin:20px 0 0;padding:0}
+.side li button{width:100%;text-align:left;padding:9px 12px;border:0;border-radius:8px;background:none;color:#c3cfd6;font-size:15px;line-height:1.4}
+.side li button:hover{background:#1c2b37}
+.side li button[aria-current=step]{background:#24323d;color:var(--glow)}
+.note{margin-top:16px!important;padding-top:14px;border-top:1px solid #31414d;font-size:14px!important}
+
+.found{padding-block:80px 64px}.found+.found{padding-top:0}
+@media(min-width:621px){.third td{width:36%}.third td:first-child{width:22%}.third td:nth-child(2){width:42%}}
+.found>p{margin-top:14px;max-width:62ch;color:var(--soft)}
+table{width:100%;border-collapse:collapse;margin-top:34px}
+th{text-align:left;font-size:15px;padding:0 24px 10px 0;border-bottom:2px solid var(--ink)}
+td{vertical-align:top;padding:18px 24px 18px 0;border-bottom:1px solid var(--line);width:50%}
+tr td:first-child{font-weight:600}
+footer{padding-block:28px 56px;font-size:15px;color:var(--soft)}
+footer p{max-width:76ch}footer p+p{margin-top:10px}
+
+@media(max-width:980px){.stage{grid-template-columns:minmax(0,1fr)}.hero{grid-template-columns:minmax(0,1fr)}.hero p{max-width:52ch}}
+@media(max-width:620px){table,tbody,tr,td{display:block;width:auto}thead{position:absolute;clip-path:inset(50%)}tr{padding:16px 0;border-bottom:1px solid var(--line)}td{border:0;padding:0}td+td{margin-top:6px}.third td:nth-child(3){color:var(--soft);font-size:15px}.deck output{display:none}nav b{width:100%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="wrap">
+<nav aria-label="Page"><b>Nautica OS</b><a href="#test">Test Desktop</a><a href="#different">What’s different</a><a href="#found">What testing found</a><a href="https://github.com/chromedome77/Nautica-Linux-2.0">Source on GitHub</a></nav>
+<div class="hero">
+ <div><h1>Pick it up. Turn it around.</h1>
+ <p>Disc Deck is an app without a window. It stands on the Nautica desktop as a 3D object, plays your music and casts a shadow on whatever is behind it.</p>
+ <p>This is my personal Linux desktop, still in the works. It has a ways to go, but it’s growing on me.</p>
+ <a class="go" href="#test">Watch it being tested</a></div>
+ <div>
+  <div class="turn" id="turn" tabindex="0" role="slider" aria-label="Turn the disc player" aria-valuemin="0" aria-valuemax="350" aria-valuenow="0"><img id="view" src="spin/Ivory-00.webp" alt="A white disc player with a metal volume knob, an amber display, an orange standby key and an upright disc under an open lid" draggable="false"></div>
+  <div class="paint" id="paint" role="group" aria-label="Theme"></div>
+  <p class="hint">Drag to turn it, or use ← and →</p>
+ </div>
+</div>
+</header>
+
+<main>
+<section class="test" id="test"><div class="wrap">
+ <h2>The Test Desktop</h2>
+ <p class="lead">A second, private Nautica desktop where AI agents try changes before they reach the real one. In these films the pointer is Claude at work.</p>
+ <div class="scenes" id="scenes" role="tablist" aria-label="Scenes"></div>
+ <div class="stage">
+  <div class="window"><div class="bar"><span aria-hidden="true"><i></i><i></i><i></i></span><span>Test Desktop — Nautica OS</span><span></span></div>
+   <video id="film" muted playsinline preload="metadata"></video>
+   <div class="deck"><button id="play">Play</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position"><output id="time"></output></div></div>
+  <div class="side"><h3 id="title"></h3><p id="about"></p><ol id="steps"></ol><p class="note" id="note"></p></div>
+ </div>
+</div></section>
+
+<section class="found wrap" id="different">
+ <h2>What’s different here</h2>
+ <p>GNOME and Plasma are far more complete, and safer choices for daily work. Many of these ideas exist somewhere on Linux. Here they are built as one thing.</p>
+ <table class="third"><thead><tr><th>Part</th><th>What it does here</th><th>What runs underneath</th></tr></thead><tbody>
+ <tr><td>Objects instead of windows</td><td>An app can be a thing on the desktop. Turn it, move its light, click past it.</td><td>C++ and OpenGL, a Swift window, a Wayland layer</td></tr>
+ <tr><td>Windows in 3D</td><td>F3 shows every window. S turns them into a stack to browse, rotate and move.</td><td>Swift renderer, patched labwc, OpenGL ES</td></tr>
+ <tr><td>One desktop, one renderer</td><td>Finder, Editor, Calculator, Settings, Dock and menu bar share the same controls. Linux app windows sit between them.</td><td>Swift, EGL, Wayland</td></tr>
+ <tr><td>Network you can read</td><td>Traffic by app and address, Wi-Fi, VPN, DNS and firewall, all in Settings.</td><td>NetworkManager, firewalld or UFW</td></tr>
+ <tr><td>Access for one launch</td><td>Give an app network or files once, until it quits, or always. Experimental.</td><td>Bubblewrap, namespaces, seccomp, portals</td></tr>
+ <tr><td>Answers without opening an app</td><td>Press Space on a CSV to sort, filter and search it.</td><td>Quick Look in Finder</td></tr>
+ <tr><td>Sound</td><td>A level for each app, and optional 3D sound for headphones in Player.</td><td>PipeWire or PulseAudio, libmysofa</td></tr>
+ <tr><td>Source is an app</td><td>Double-click a trusted Swift file and it builds and runs.</td><td>Pacific Swift, installed separately</td></tr>
+ <tr><td>A way back</td><td>After two interrupted sign-ins, Safe Mode starts by itself.</td><td>A supervised session with software rendering as the last resort</td></tr>
+ </tbody></table>
+</section>
+
+<section class="found wrap" id="found">
+ <h2>What testing found</h2>
+ <p>These faults showed up while Disc Deck was being built and tried out. All are fixed in the version you see here.</p>
+ <table><thead><tr><th>What went wrong</th><th>What happens now</th></tr></thead><tbody>
+ <tr><td>The app crashed the moment its options should have opened.</td><td>The bubble opens. The cause was in the window kit, so its source is corrected too. That fix is not released yet; the app carries its own guard until then.</td></tr>
+ <tr><td>The bubble took more than two seconds to appear.</td><td>It was there at the first check, 0.6 seconds after the click. The outline is now calculated from the 3D model instead of searched for.</td></tr>
+ <tr><td>After a help window closed, the player never came back.</td><td>It steps aside for its own windows and returns to the front.</td></tr>
+ <tr><td>The disc cut 8 mm into the rim while folding down.</td><td>It sinks first, then tilts. The gap stays at 4.8 mm or more, and a test checks it.</td></tr>
+ <tr><td>Scrolling did nothing, and the chosen size was forgotten.</td><td>Scrolling resizes the player around its middle, and it keeps its size and place.</td></tr>
+ </tbody></table>
+</section>
+</main>
+
+<footer><div class="wrap">
+ <p>Filmed on 31 December 2026 with Nautica OS Native 0.5.0-181.1 and Disc Deck 1.0.0 (2). The windows scene shows 182.1. Long pauses are cut.</p>
+ <p>Network names, addresses and events are sample data. The music tracks are silent stand-ins. No real account, file or network appears.</p>
+ <p>User 0101 + Claude</p>
+</div></footer>
+
+<script src="scenes.js"></script>
+<script>
+const $=i=>document.getElementById(i),calm=matchMedia("(prefers-reduced-motion:reduce)").matches,clock=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0")
+// the player: 36 pictures per theme, 10 degrees apart
+const paints={Ivory:"#efede8",Cream:"#e9dcc0",Graphite:"#3a3d42",Navy:"#4a506b"},ready={};let theme="Ivory",at=0,dragging=null,touched=false
+const picture=(t,k)=>`spin/${t}-${String(k).padStart(2,"0")}.webp`
+const load=t=>ready[t]??=Array.from({length:36},(_,k)=>{const i=new Image;i.src=picture(t,k);return i})
+function show(){const k=((Math.round(at)%36)+36)%36;$("view").src=picture(theme,k);$("turn").setAttribute("aria-valuenow",k*10);$("turn").setAttribute("aria-valuetext",k*10+" degrees")}
+for(const [t,c] of Object.entries(paints)){const b=document.createElement("button");b.innerHTML=`<i style="background:${c}"></i>${t}`;b.setAttribute("aria-pressed",t===theme);b.onpointerenter=()=>load(t)
+ b.onclick=()=>{theme=t;load(t);for(const o of $("paint").children)o.setAttribute("aria-pressed",o===b);show()};$("paint").append(b)}
+const turn=$("turn")
+turn.onpointerdown=e=>{touched=true;dragging=[e.clientX,at];turn.setPointerCapture(e.pointerId)}
+turn.onpointermove=e=>{if(dragging){at=dragging[1]-(e.clientX-dragging[0])/16;show()}}
+turn.onpointerup=turn.onpointercancel=()=>dragging=null
+turn.onkeydown=e=>{const d={ArrowLeft:1,ArrowRight:-1}[e.key];if(d){e.preventDefault();touched=true;at+=d;show()}}
+// one slow look around, once, until somebody takes hold of it
+addEventListener("load",async()=>{await Promise.allSettled(load("Ivory").map(i=>i.decode()));if(calm)return;const t0=performance.now();(function go(t){if(touched)return;const q=Math.min(1,(t-t0)/3600);at=-36*q*q*(3-2*q);show();if(q<1)requestAnimationFrame(go);else at=0})(t0)})
+
+// the films
+const names={together:"All together",player:"Disc player",network:"Network",settings:"Settings",windows:"3D windows"},notes={network:"Sample data. The addresses are reserved for examples and belong to nobody.",windows:"Filmed with Native 0.5.0-182.1.",player:"The tracks are silent stand-ins.",together:"Traffic Monitor shows sample data."}
+const film=$("film");let now,wanted=false
+function open(id,play){now=SCENES.find(s=>s.id===id);film.poster=`stills/${id}.jpg`;film.src=`clips/${id}.mp4`;$("title").textContent=now.title;$("about").textContent=now.about;$("note").textContent=notes[id]||"";$("note").hidden=!notes[id];$("steps").replaceChildren(...now.marks.filter(m=>m.say).map(m=>{const l=document.createElement("li"),b=document.createElement("button");b.textContent=m.say;b.dataset.t=m.t;b.onclick=()=>{film.currentTime=m.t;start()};l.append(b);return l}))
+ for(const b of $("scenes").children){const on=b.dataset.id===id;b.setAttribute("aria-selected",on);b.tabIndex=on?0:-1}tick();if(play)start()}
+function start(){wanted=true;film.play().catch(()=>{})}
+function tick(){const t=film.currentTime||0;$("seek").value=1000*t/now.length;$("time").textContent=clock(t)+" / "+clock(now.length);let last;for(const b of $("steps").querySelectorAll("button")){b.removeAttribute("aria-current");if(+b.dataset.t<=t+.05)last=b}last?.setAttribute("aria-current","step")}
+for(const s of SCENES){const b=document.createElement("button");b.textContent=names[s.id];b.dataset.id=s.id;b.setAttribute("role","tab");b.onclick=()=>open(s.id,true);$("scenes").append(b)}
+$("scenes").onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(!d)return;const a=[...$("scenes").children],b=a[(a.findIndex(x=>x.dataset.id===now.id)+d+a.length)%a.length];b.focus();b.click()}
+film.ontimeupdate=tick;film.onplay=film.onpause=()=>$("play").textContent=film.paused?"Play":"Pause"
+film.onended=()=>{const n=SCENES[SCENES.indexOf(now)+1];if(n)open(n.id,true);else{wanted=false;film.pause();$("play").textContent="Play"}}
+$("play").onclick=()=>film.paused?start():(wanted=false,film.pause())
+film.onclick=()=>$("play").click()
+$("seek").oninput=e=>{film.currentTime=now.length*e.target.value/1000}
+let seen=false;new IntersectionObserver(([e])=>{if(!e.isIntersecting)film.pause();else if(wanted||(!seen&&!calm)){seen=true;start()}},{threshold:.5}).observe(film)
+open("together")
+</script>
+</body>
+</html>

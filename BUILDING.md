@@ -9,6 +9,7 @@ Letterpress Lane, Pawprint, Tidefetch, Open Native and Pacific Film use PacificK
 ## Swift apps
 
 - [Disk Map](disk-map/) builds the Swift window and Rust CLI together. Run `disk-map/build "$(mktemp -d)"` with the locked crates available offline.
+- [Disc Deck](disc-deck/) needs libepoxy, cairo, GTK 3, gtk-layer-shell, PulseAudio client headers, librsvg and the pinned GLM that [Tidepool](tidepool/) also uses. Run `disc-deck/build OUT GLM`, then `python3 disc-deck/Tests/check.py OUT`.
 - [Package Monitor](package-monitor/) uses Swift, Rust, SQLite and C++ with libalpm and libxml2. Its build script uses locked offline dependencies.
 
 - [Plist Explorer, Roller and Pacific Installer](desktop-apps/) use [PacificApp](sdk/PacificApp/) and C++ helpers. Check individual developer packages in the project notes.

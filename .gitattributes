@@ -1,5 +1,7 @@
 *.patch -whitespace -text
 *.png binary
 *.jpg binary
+*.webp binary
+*.mp4 binary
 *.mesh binary
 *.rgba binary
