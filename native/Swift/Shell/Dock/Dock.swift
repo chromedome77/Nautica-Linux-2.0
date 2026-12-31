@@ -14,7 +14,36 @@ func cataloguedPin(_ id:String)->Bool {
     return parts.count==3 && key(parts[1]) && (1...2).contains(parts[2].count) && parts[2].allSatisfy{$0.isASCII && $0.isNumber}
 }
 
+/// Beside a full-screen window of another app: the running apps alone, along the whole edge, so that the corners stay Native's too.
+private func slimDock(_ front:OutsideWindow) {
+    let edge=dockEdge,vertical=edge != .bottom,top=vertical ? Metric.barHeight:0,deep=Metric.dockSlim
+    var seen=Set<String>()
+    let running=((stack+stashed).map(appID)+lingering+runningOutside).filter{seen.insert($0).inserted}
+    let ids=pins.filter(seen.contains)+running.filter{!pins.contains($0)}
+    let span=edge.axis(width,height)-top,step=min(deep+8,max(8,span/max(1,ids.count))),size=min(deep-8,step-2)
+    dockHeight=deep-Metric.dockFloor;dockShown=1;showDock=true;zoom=DockZoom()
+    dockBox=edge.box(top,0,span,deep,in:full)
+    dockPlate(dockBox,0)
+    gpu.iconSurface=dockDesign.iconSurface
+    defer {gpu.iconSurface=nil}
+    var u=top+(span-step*ids.count)/2
+    for id in ids {
+        let target=app(id),hit=edge.box(u,0,step,deep,in:full)
+        dockItems.append((hit,id))
+        let over=button(hit){bringForward(target)}
+        if id==front.owner {gpu.rect(hit.inset(2),dockInk,6,0.16)}
+        gpu.icon(target.icon,hit.cx,hit.cy,size)
+        if over && overlay.isEmpty {
+            let label=gpu.fittedMiddle(target.name,240,13),w=gpu.measure(label,13)+24
+            let hint=edge.box(u+step/2-(vertical ? 13:w/2),deep+6,vertical ? 27:w,vertical ? w:27,in:full)
+            let b=Box(min(width-w-2,max(2,hint.x)),hint.y,w,27)
+            card(b,7,tile,stroke);gpu.text(label,b.cx,b.cy,13,ink,center:true)
+        }
+        u+=step
+    }
+}
 func dock() {
+    if let front=outsideFull {slimDock(front);return}
     let acrylic=dockLook != .standard,divider=Metric.dockDivider
     let gap=Metric.dockGap,pad=Metric.dockPad,floor=Metric.dockFloor
     let pins=dockPins(pins.filter{id in !opensOutside(id) || apps.contains{$0.id==id}})

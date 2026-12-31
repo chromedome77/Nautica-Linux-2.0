@@ -1,9 +1,7 @@
 diff --git a/include/panes.h b/include/panes.h
-new file mode 100644
-index 0000000..f6194cf
---- /dev/null
+--- a/include/panes.h
 +++ b/include/panes.h
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,68 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#ifndef LABWC_PANES_H
 +#define LABWC_PANES_H
@@ -24,6 +22,9 @@ index 0000000..f6194cf
 + * From the back to the front. A window may have several boxes. ID 0 stands for
 + * what lies above all windows. When COUNTER changes, the last COUNT windows
 + * come to the front of all. Flag 1 grabs clicks. Flag 2 shows the desktop on all outputs.
++ * FLAGS also says what a full-screen window of another program leaves free on
++ * this output: bits 16-23 the menu bar, bits 8-15 the slim Dock, and bits 2-3
++ * its edge (0 bottom, 1 left, 2 right). All in Native's own points.
 + *
 + * The line "list" asks where all windows are. The answer is the new file
 + * $PACIFIC_PANES-list, from the front to the back:
@@ -40,8 +41,12 @@ index 0000000..f6194cf
 +/* Views that are destroyed or unmapped must not be used any longer */
 +void panes_view_gone(struct view *view);
 +
-+/* A fullscreen window in front covers the Dock and the menu bar */
++/* A fullscreen window in front covers the Dock and the menu bar if Native keeps no room for them */
 +void panes_update_top(void);
++
++/* Takes the menu bar and the slim Dock off the box of a fullscreen view, so there is always a way out */
++struct wlr_box;
++void panes_inset_fullscreen(struct view *view, struct wlr_box *box);
 +
 +/* The view that belongs to the topmost window, or NULL without panes */
 +struct view *panes_topmost_view(void);
@@ -66,7 +71,6 @@ index 0000000..f6194cf
 +
 +#endif
 diff --git a/src/desktop.c b/src/desktop.c
-index 57ef9e3..48d8e46 100644
 --- a/src/desktop.c
 +++ b/src/desktop.c
 @@ -15,6 +15,7 @@
@@ -77,7 +81,7 @@ index 57ef9e3..48d8e46 100644
  #include "show-desktop.h"
  #include "ssd.h"
  #include "view.h"
-@@ -167,6 +168,7 @@ desktop_focus_view_internal(struct view *view, bool raise, bool allow_delay)
+@@ -167,6 +168,7 @@
  	 */
  	struct view *dialog = view_get_modal_dialog(view);
  	set_or_offer_focus(dialog ? dialog : view);
@@ -85,7 +89,7 @@ index 57ef9e3..48d8e46 100644
  
  	show_desktop_reset();
  }
-@@ -199,7 +201,10 @@ desktop_focus_view_or_surface(struct seat *seat, struct view *view,
+@@ -199,7 +201,10 @@
  static struct view *
  desktop_topmost_focusable_view(void)
  {
@@ -97,7 +101,7 @@ index 57ef9e3..48d8e46 100644
  	for_each_view(view, &server.views,
  			LAB_VIEW_CRITERIA_CURRENT_WORKSPACE) {
  		if (!view->minimized) {
-@@ -285,6 +290,7 @@ desktop_update_top_layer_visibility(void)
+@@ -285,6 +290,7 @@
  		}
  		outputs_covered |= view->outputs;
  	}
@@ -105,7 +109,7 @@ index 57ef9e3..48d8e46 100644
  }
  
  /*
-@@ -346,6 +352,8 @@ get_cursor_context(void)
+@@ -346,6 +352,8 @@
  	}
  	ret.node = node;
  	ret.surface = lab_wlr_surface_from_node(node);
@@ -115,7 +119,6 @@ index 57ef9e3..48d8e46 100644
  	avoid_edge_rounding_issues(&ret);
  
 diff --git a/src/input/cursor.c b/src/input/cursor.c
-index 5a169bd..8cfc85b 100644
 --- a/src/input/cursor.c
 +++ b/src/input/cursor.c
 @@ -32,6 +32,7 @@
@@ -126,7 +129,7 @@ index 5a169bd..8cfc85b 100644
  #include "resistance.h"
  #include "resize-outlines.h"
  #include "ssd.h"
-@@ -585,8 +586,12 @@ cursor_update_common(const struct cursor_context *ctx,
+@@ -585,8 +586,12 @@
  		 * cursor image will be set by request_cursor_notify()
  		 * in response to the enter event.
  		 */
@@ -139,7 +142,7 @@ index 5a169bd..8cfc85b 100644
  		seat->server_cursor = LAB_CURSOR_CLIENT;
  	} else {
  		/*
-@@ -595,6 +600,7 @@ cursor_update_common(const struct cursor_context *ctx,
+@@ -595,6 +600,7 @@
  		 * set the cursor image ourselves when not currently in
  		 * a drag operation.
  		 */
@@ -148,10 +151,9 @@ index 5a169bd..8cfc85b 100644
  		if (!seat->drag.active) {
  			enum lab_cursors cursor = cursor_get_from_ssd(ctx->type);
 diff --git a/src/meson.build b/src/meson.build
-index 05163cf..53f10e2 100644
 --- a/src/meson.build
 +++ b/src/meson.build
-@@ -15,6 +15,7 @@ labwc_sources = files(
+@@ -15,6 +15,7 @@
    'output-state.c',
    'output-virtual.c',
    'overlay.c',
@@ -160,7 +162,6 @@ index 05163cf..53f10e2 100644
    'regions.c',
    'resistance.c',
 diff --git a/src/output.c b/src/output.c
-index 1308f56..5c2a19e 100644
 --- a/src/output.c
 +++ b/src/output.c
 @@ -8,6 +8,7 @@
@@ -171,7 +172,7 @@ index 1308f56..5c2a19e 100644
  #include <assert.h>
  #include <drm_fourcc.h>
  #include <glib.h>
-@@ -274,6 +275,7 @@ handle_output_frame(struct wl_listener *listener, void *data)
+@@ -274,6 +275,7 @@
  
  	pending->tearing_page_flip = output_get_tearing_allowance(output);
  
@@ -180,11 +181,9 @@ index 1308f56..5c2a19e 100644
  
  	struct timespec now = { 0 };
 diff --git a/src/panes.c b/src/panes.c
-new file mode 100644
-index 0000000..27f86eb
---- /dev/null
+--- a/src/panes.c
 +++ b/src/panes.c
-@@ -0,0 +1,757 @@
+@@ -0,0 +1,784 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +#define _POSIX_C_SOURCE 200809L
 +#include "panes.h"
@@ -576,7 +575,11 @@ index 0000000..27f86eb
 +		view->current.width, view->current.height);
 +	wlr_scene_node_set_enabled(&self.grab->node, l->flags & 1);
 +
++	bool moved = (self.now.width ? self.now.flags & ~3 : 0) != (l->flags & ~3);
 +	self.now = *l;
++	if (moved) {
++		desktop_arrange_all_views();
++	}
 +	panes_update_top();
 +	cursor_update_focus();
 +	keep_drawing_soon();
@@ -659,10 +662,10 @@ index 0000000..27f86eb
 +	char *rest = NULL;
 +	char *part = strtok_r(line, "|", &rest);
 +	int end = 0;
-+	if (!part || sscanf(part, "%5d %5d %1d %9d %3d%n", &l->width, &l->height,
++	if (!part || sscanf(part, "%5d %5d %8d %9d %3d%n", &l->width, &l->height,
 +			&l->flags, &l->counter, &l->count, &end) != 5
 +			|| part[end] || l->width <= 0 || l->height <= 0
-+			|| l->flags < 0 || l->flags > 3 || l->count < 0) {
++			|| l->flags < 0 || l->flags > 0xffffff || l->count < 0) {
 +		return false;
 +	}
 +	while ((part = strtok_r(NULL, "|", &rest))) {
@@ -806,6 +809,7 @@ index 0000000..27f86eb
 +	}
 +	struct view *front = panes_topmost_view();
 +	bool covered = front && front != self.view && front->fullscreen
++		&& !(self.now.flags >> 8)
 +		&& server.active_view != self.view;
 +	wlr_scene_node_set_enabled(&self.top_tree->node, !covered);
 +	/* Only Show Desktop covers every output. The full Swift surface is
@@ -814,6 +818,28 @@ index 0000000..27f86eb
 +	bool desktop = (self.now.flags & 2) && server.active_view == self.view
 +		&& covers_all(&self.now);
 +	wlr_scene_node_set_enabled(&server.workspace_tree->node, !desktop);
++}
++
++void
++panes_inset_fullscreen(struct view *view, struct wlr_box *box)
++{
++	int flags = self.now.flags;
++	if (!self.view || view == self.view || self.now.width <= 0
++			|| self.now.height <= 0 || view->output != self.view->output) {
++		return;
++	}
++	int bar = (flags >> 16 & 255) * box->height / self.now.height;
++	int slim = flags >> 8 & 255;
++	int edge = flags >> 2 & 3;
++	slim = edge ? slim * box->width / self.now.width
++		: slim * box->height / self.now.height;
++	if (bar + slim >= box->height || slim >= box->width) {
++		return;
++	}
++	box->y += bar;
++	box->height -= bar + (edge ? 0 : slim);
++	box->x += edge == 1 ? slim : 0;
++	box->width -= edge ? slim : 0;
 +}
 +
 +struct view *
@@ -943,7 +969,6 @@ index 0000000..27f86eb
 +	}
 +}
 diff --git a/src/server.c b/src/server.c
-index e1a91ec..3ae4e0f 100644
 --- a/src/server.c
 +++ b/src/server.c
 @@ -67,6 +67,7 @@
@@ -954,7 +979,7 @@ index e1a91ec..3ae4e0f 100644
  #include "output-virtual.h"
  #include "regions.h"
  #include "resize-indicator.h"
-@@ -682,6 +683,7 @@ server_init(void)
+@@ -682,6 +683,7 @@
  		server.wl_display, 1, server.renderer);
  
  	server.workspace_tree = lab_wlr_scene_tree_create(&server.scene->tree);
@@ -962,7 +987,7 @@ index e1a91ec..3ae4e0f 100644
  	server.xdg_popup_tree = lab_wlr_scene_tree_create(&server.scene->tree);
  #if HAVE_XWAYLAND
  	// Creating/setting this is harmless when xwayland support is built-in
-@@ -887,6 +889,7 @@ server_finish(void)
+@@ -887,6 +889,7 @@
  	wl_event_source_remove(server.sigterm_source);
  	wl_event_source_remove(server.sigchld_source);
  
@@ -971,7 +996,6 @@ index e1a91ec..3ae4e0f 100644
  
  	nag_finish();
 diff --git a/src/view-impl-common.c b/src/view-impl-common.c
-index 092ca55..7f4f0e3 100644
 --- a/src/view-impl-common.c
 +++ b/src/view-impl-common.c
 @@ -3,6 +3,7 @@
@@ -982,7 +1006,7 @@ index 092ca55..7f4f0e3 100644
  #include "view.h"
  #include "window-rules.h"
  
-@@ -45,6 +46,7 @@ void
+@@ -45,6 +46,7 @@
  view_impl_unmap(struct view *view)
  {
  	view_update_visibility(view);
@@ -991,7 +1015,6 @@ index 092ca55..7f4f0e3 100644
  	/*
  	 * When exiting an xwayland application with multiple views
 diff --git a/src/view.c b/src/view.c
-index 21005f2..3d5ab6d 100644
 --- a/src/view.c
 +++ b/src/view.c
 @@ -22,6 +22,7 @@
@@ -1002,7 +1025,15 @@ index 21005f2..3d5ab6d 100644
  #include "placement.h"
  #include "regions.h"
  #include "resize-indicator.h"
-@@ -2198,7 +2199,7 @@ view_move_to_front(struct view *view)
+@@ -1253,6 +1254,7 @@
+ 	struct wlr_box box = { 0 };
+ 	wlr_output_layout_get_box(server.output_layout,
+ 		view->output->wlr_output, &box);
++	panes_inset_fullscreen(view, &box);
+ 	view_move_resize(view, box);
+ }
+ 
+@@ -2198,7 +2200,7 @@
  	 * raise it in front of its sub-view).
  	 */
  	struct view *front = wl_container_of(server.views.next, front, link);
@@ -1010,4 +1041,23 @@ index 21005f2..3d5ab6d 100644
 +	if (!panes_active() && (view == front || view == view_get_root(front))) {
  		return;
  	}
+ 
+diff --git a/src/xdg.c b/src/xdg.c
+--- a/src/xdg.c
++++ b/src/xdg.c
+@@ -21,6 +21,7 @@
+ #include "menu/menu.h"
+ #include "node.h"
+ #include "output.h"
++#include "panes.h"
+ #include "snap-constraints.h"
+ #include "view.h"
+ #include "view-impl-common.h"
+@@ -177,6 +178,7 @@
+ 	struct wlr_box output_box = {0};
+ 	wlr_output_layout_get_box(server.output_layout,
+ 		view->output->wlr_output, &output_box);
++	panes_inset_fullscreen(view, &output_box);
+ 	box_center(view->current.width, view->current.height, &output_box,
+ 		&output_box, &view->current.x, &view->current.y);
  

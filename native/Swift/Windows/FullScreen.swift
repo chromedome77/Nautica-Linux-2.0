@@ -24,6 +24,13 @@ func fullScreenItem()->MenuItem {
         if let front=outside {tellOutside("full",[front.number])} else {toggleFull(page)}
     }
 }
+/// The window of another app that has the screen. It leaves the menu bar and a slim Dock free, see windowserver/include/panes.h.
+var outsideFull:OutsideWindow? {
+    if showingOverview || showingDesktop {return nil}
+    if let front=outsideFront {return front.fullscreen ? front:nil}
+    guard page.isEmpty,let last=outsideWindows.last(where:{!$0.minimized && parkedOutside($0.number)==nil}) else {return nil}
+    return last.fullscreen ? last:nil
+}
 /// The bar as it is now, or nil while it is out of sight.
 func stepBar()->Bool {
     guard fullPage != nil else {barShown=1;return true}

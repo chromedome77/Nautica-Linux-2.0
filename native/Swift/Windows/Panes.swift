@@ -40,6 +40,12 @@ func sendPanes(since start:Int) {
             paneBoxes.insert(contentsOf:stack.filter{!isFull($0) && $0 != front}.compactMap{id in
                 windowBox(id).map{Pane(id:paneIDs.number(id),box:$0,radius:Metric.windowRadius)}},at:0)
         }
+        // A hot corner under another app's window would never hear of the pointer.
+        // Always sent, so that a change of focus alone is no new layout.
+        let r=HotCorners.reach
+        for i in HotCorners.keys.indices where cornerAction(i) != .none {
+            paneBoxes.append(Pane(id:0,box:Box(i%2==0 ? 0:width-r,i<2 ? 0:height-r,r,r),radius:0))
+        }
         if barDrop>0 {paneBoxes.append(Pane(id:0,box:Box(0,0,width,Metric.barHeight),radius:0))}
     }
     dragPanes=tintedWindow==nil ? []:paneBoxes
@@ -49,6 +55,7 @@ func sendPanes(since start:Int) {
 private func publishPanes(_ boxes:[Pane]) {
     // A click beside an open menu or a question belongs to Native, wherever it is.
     let grab=(activeFileSheet != nil || !overlay.isEmpty || layered || alerting || pending != nil) && overlay != "notifications"
-    let text=Pane.layout(boxes,screen:full,grab:grab,desktop:showingDesktop,serial:raises,raised:raised)
+    let text=Pane.layout(boxes,screen:full,grab:grab,desktop:showingDesktop,
+                         keeping:Pane.keeping(bar:Metric.barHeight,slim:Metric.dockSlim,edge:dockEdge),serial:raises,raised:raised)
     if text != said && sendSetting("front",text+";") {said=text}
 }

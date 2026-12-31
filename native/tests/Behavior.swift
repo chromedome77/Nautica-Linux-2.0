@@ -2115,6 +2115,9 @@ do {
     let cover=[Pane(id:0,box:screen,radius:0)]
     precondition(Pane.layout(cover,screen:screen,grab:false,desktop:true,serial:1,raised:1)=="panes 1440 900 2 1 1|0,0,0,1440,900,0")
     precondition(Pane.layout(cover,screen:screen,grab:true,desktop:true,serial:1,raised:1).hasPrefix("panes 1440 900 3 "))
+    let kept=Pane.keeping(bar:30,slim:26,edge:.right)
+    precondition(kept==30<<16|26<<8|2<<2 && Pane.keeping(bar:999,slim:999,edge:.bottom)==0xffff00)
+    precondition(Pane.layout(cover,screen:screen,grab:true,keeping:kept,serial:1,raised:1).hasPrefix("panes 1440 900 \(kept+1) "))
     let narrow=Pane(id:9,box:Box(-3,40,6,40),radius:0)
     precondition(packet([narrow,menu])=="panes 99999 99999 1 123 1|9,0,40,3,40,0|0,4,5,90,16,6")
     let many=(1...92).map{Pane(id:$0,box:menu.box,radius:6)}

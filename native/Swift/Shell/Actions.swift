@@ -37,8 +37,10 @@ func dockWindows()->[MenuItem] {
 func dockEntries()->[MenuItem] {
     if let path=dockFolderPath(dockTarget) {return dockFolderMenu(path)}
     let options=["Remove from Dock","Keep in Dock"],last=["Open","Show All Windows","Hide","Close Window","Quit"]
-    let rows=dockMenu(),windows=dockWindows()
+    let outside=outsideWindows.last{$0.owner==dockTarget}
+    let rows=dockMenu().filter{outside==nil || $0 != "Close Window"},windows=dockWindows()
     var entries=windows
+    if let outside {entries += windowItems(outside)+[.divider]}
     if dockTarget=="files" {
         entries += [MenuItem("Change Finder Icon…"){openIcons(for:.finder);openIconLibrary()},.divider]
     }
@@ -50,13 +52,14 @@ func dockEntries()->[MenuItem] {
     let kept=commandMenu("dockItem",rows.filter(options.contains))
     if !kept.isEmpty {entries.append(MenuItem("Options",children:kept));divide()}
     // An app with windows is open already.
-    entries += commandMenu("dockItem",last.filter{rows.contains($0) && ($0 != "Open" || windows.isEmpty)})
+    entries += commandMenu("dockItem",last.filter{rows.contains($0) && ($0 != "Open" || windows.isEmpty && outside==nil)})
     while entries.last?.title=="-" {entries.removeLast()}
     return entries
 }
 /// The menu of the Dock itself, beside its icons.
 func dockBarMenu()->[MenuItem] {
-    [MenuItem(autoHide ? "Turn Hiding Off":"Turn Hiding On"){autoHide.toggle();dirty()},
+    if let full=outsideFull {return windowItems(full)+[.divider,MenuItem("Dock Settings…"){settingsPage("dock")}]}
+    return [MenuItem(autoHide ? "Turn Hiding Off":"Turn Hiding On"){autoHide.toggle();dirty()},
      MenuItem(magnify ? "Turn Magnification Off":"Turn Magnification On"){magnify.toggle();dirty()},.divider,
      MenuItem("Position on Screen",children:DockEdge.allCases.map{edge in MenuItem(edge.rawValue,checked:edge==dockEdge){dockEdge=edge}}),
      MenuItem("Dock Settings…"){settingsPage("dock")}]

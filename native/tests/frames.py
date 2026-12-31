@@ -76,6 +76,8 @@ def run(stack, seat, scenario=None):
             file=data/"Preferences/org.pacific.stickies.plist"
             file.write_bytes(plistlib.dumps(dict(version=1,values=note)))
             file.chmod(0o600)
+        if scenario in ("covering","covering-left"):
+            stage+="dockEdge\t"+("Left" if scenario=="covering-left" else "Bottom")+"\n"
         if sidebars:
             stage+=f"frame.GrayAcrylic.acrylic\t{100 if scenario=='acrylic' else 0}\n"
         (data/"Preferences.txt").write_text(f"titleBarTheme\t{theme}\n{stage}reduceMotion\t{int(scenario!='mixed')}\n")
@@ -108,6 +110,10 @@ def run(stack, seat, scenario=None):
             desk("type",text=app)
             desk("wait",seconds=1,quiet=.32)
             key("Return")
+
+        def place(title):
+            line=next(l for l in front_service.where(seat).splitlines() if l.startswith("window ") and l.endswith("\t"+title))
+            return tuple(map(int,line.split("\t")[0].split()[1:5]))
 
         def client():
             return next(w for w in desk("windows")["windows"] if w["title"]=="Survey")
@@ -173,6 +179,53 @@ def run(stack, seat, scenario=None):
             assert (seat/"typed").read_text()=="1770\n365\n"
             key("super+w")
             check(["pane 1"])
+            return
+        if scenario in ("covering","covering-left"):
+            # A window with the whole screen leaves the menu bar, both lower corners and a slim Dock (2026-12-31, a covered desktop).
+            side=scenario=="covering-left"
+            start("foot","-o","csd.preferred=server","-T","Survey","-w","440x200","sleep","90")
+            desk("wait",window="Survey",seconds=6)
+            check(["Survey","pane 1"])
+            normal=place("Survey")
+            def full(on):
+                until=time.monotonic()+4
+                while client().get("fullscreen",False)!=on:
+                    assert time.monotonic()<until,(scenario,"full",on)
+                    time.sleep(.05)
+                desk("wait",seconds=2,quiet=.4)
+            key("ctrl+super+f");full(True)
+            free=(26,30,1254,770) if side else (0,30,1280,744)
+            assert place("Survey")==free,(place("Survey"),free)
+            covered=snap(scenario+"-full")
+            assert np.asarray(covered.crop((0,0,1280,30))).std()>1, "no menu bar"
+            # The system menu opens over it, and leaves it as it was.
+            desk("click",x=22,y=14)
+            assert np.abs(np.asarray(snap(scenario+"-system")).astype(int)-np.asarray(covered)).max()>40
+            key("Escape");full(True)
+            # Lower left shows all windows, lower right the desktop, on either Dock side.
+            for x,name in ((0,"overview"),(1279,"desktop")):
+                desk("move",x=640,y=400);desk("wait",seconds=1,quiet=.3)
+                before=np.asarray(snap(scenario+"-before-"+name).crop((100,100,1180,700))).astype(int)
+                desk("move",x=x,y=799);desk("wait",seconds=2,quiet=.5)
+                shown=np.asarray(snap(scenario+"-"+name).crop((100,100,1180,700))).astype(int)
+                assert (np.abs(shown-before).max(axis=2)>20).mean()>.2,(scenario,name)
+                desk("move",x=640,y=400);desk("wait",seconds=1,quiet=.3)
+                key("Escape" if name=="overview" else "F11");desk("wait",seconds=1,quiet=.3)
+                if not client().get("active"):desk("window",window="Survey")
+                full(True)
+            # An app's icon there has the window's menu too. Left without a choice, the window keeps the keyboard.
+            desk("click",x=13 if side else 657,y=432 if side else 787,button="right")
+            desk("wait",seconds=2,quiet=.4)
+            snap(scenario+"-icon")
+            key("Escape");full(True)
+            assert client().get("active")
+            # The strip's own menu is that of the window. Its first row leaves full screen.
+            desk("click",x=13 if side else 60,y=700 if side else 787,button="right")
+            desk("wait",seconds=2,quiet=.4)
+            snap(scenario+"-menu")
+            key("Down");key("Return");full(False)
+            assert place("Survey")==normal,(place("Survey"),normal)
+            snap(scenario+"-after")
             return
         if scenario=="bounds":
             start("foot","-o","csd.preferred=server","-T","Survey","-w","440x200","sleep","90")
@@ -549,10 +602,15 @@ def run(stack, seat, scenario=None):
         hand("move",x=a,y=b)
         rgb=np.asarray(snap(f"accent-hover-{scale}"))
         assert ((rgb==(255,96,89)).all(axis=2)).any()
+        # Green enlarges and keeps the frame since 187.1. Only the keys give full screen.
         hand("click",x=a+56,y=b)
+        state(maximized=True,fullscreen=False)
+        hand("key",keys="alt+F10")
+        state(maximized=False,fullscreen=False)
+        hand("key",keys="ctrl+super+f")
         state(fullscreen=True)
         hand("key",keys="ctrl+super+f")
-        state(fullscreen=False)
+        state(maximized=False,fullscreen=False)
         hand("move",x=20,y=40)
         switch("Light")
     compact(1)
@@ -754,6 +812,8 @@ with (output/"frames.log").open("w") as log:
         scenarios=("focus","stage","mixed","desktops","floating") if "--stacking" in sys.argv else ()
         if "--integration" in sys.argv:
             scenarios+=("modal","limits","bounds","input")
+        if "--covering" in sys.argv:
+            scenarios+=("covering","covering-left")
         if "--monitors" in sys.argv:
             scenarios+=("monitors",)
         if "--sidebars" in sys.argv:

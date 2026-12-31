@@ -48,16 +48,21 @@ func outsideMenu(_ menu:String)->[MenuItem]? {
         return [MenuItem("Hide "+name,"⌘H"){hideApp(front.owner)},MenuItem("Hide Others","⌥⌘H"){hideOthers();show(front.number)},
                 MenuItem("Show All",enabled:somethingHidden,action:showAllApps),.divider,MenuItem("Quit "+name,"⌘Q"){quitApp(front.owner)}]
     case "Window":
-        let rows:[MenuItem]=[MenuItem("Minimize","⌘M"){tellOutside("hide",[front.number])},MenuItem("Zoom"){tellOutside("zoom",[front.number])},fullScreenItem(),
-                             MenuItem("Close Window","⌘W"){tellOutside("close",[front.number])},.divider,MenuItem("Show All Windows","F3"){showOverview("overview")},.divider]
+        let rows=windowItems(front)+[.divider,MenuItem("Show All Windows","F3"){showOverview("overview")},.divider]
         return rows+mine.map{w in MenuItem(gpu.fitted(w.title.isEmpty ? w.name:w.title,240,13),checked:w.number==front.number){show(w.number)}}
     default:return nil
     }
 }
+/// What can be done with one window, in the menu bar and in the Dock.
+func windowItems(_ w:OutsideWindow)->[MenuItem] {
+    [MenuItem(w.fullscreen ? "Exit Full Screen":"Enter Full Screen","⌃⌘F"){tellOutside("full",[w.number])},
+     MenuItem("Minimize","⌘M"){tellOutside("hide",[w.number])},MenuItem("Zoom",enabled:!w.fullscreen){tellOutside("zoom",[w.number])},
+     MenuItem("Close Window","⌘W"){tellOutside("close",[w.number])}]
+}
 /// A menu of the app in front was left without a choice: the app gets the keyboard back.
 func outsideFrontTick() {
     guard let front=outsideFront,overlay.isEmpty,!alerting,pending==nil,returning else {
-        if outsideFront != nil && ["front","Window","system","Help","controls","date","widget","desktops"].contains(overlay) {returning=true}
+        if outsideFront != nil && ["front","Window","system","Help","controls","date","widget","desktops","dockItem","dockBar"].contains(overlay) {returning=true}
         return
     }
     returning=false

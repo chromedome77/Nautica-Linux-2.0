@@ -19,10 +19,14 @@ public struct Pane {
     public let id:Int,box:Box,radius:Int
     public init(id:Int,box:Box,radius:Int) {self.id=id;self.box=box;self.radius=radius}
 
+    /// What a full-screen window of another app leaves free, as in windowserver/include/panes.h.
+    public static func keeping(bar:Int,slim:Int,edge:DockEdge)->Int {
+        (edge == .bottom ? 0:edge == .left ? 1:2)<<2 | min(255,max(0,slim))<<8 | min(255,max(0,bar))<<16
+    }
     /// Reserve the overlay and front windows first. Send complete windows in paint order.
     /// A bounding rectangle around unrelated controls would intercept clicks in the gaps.
-    public static func layout(_ panes:[Pane],screen:Box,grab:Bool,desktop:Bool=false,serial:Int,raised:Int)->String {
-        let flags=(grab ? 1:0) | (desktop ? 2:0)
+    public static func layout(_ panes:[Pane],screen:Box,grab:Bool,desktop:Bool=false,keeping:Int=0,serial:Int,raised:Int)->String {
+        let flags=(grab ? 1:0) | (desktop ? 2:0) | keeping
         let head="panes \(screen.w) \(screen.h) \(flags) \(serial) \(min(80,raised))"
         var bytes=head.utf8.count,boxes=0,windows=0,parts=[String]()
         var end=panes.count

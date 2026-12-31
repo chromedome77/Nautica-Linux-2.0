@@ -27,6 +27,12 @@ Run `python3 -IB native/tests/frames.py /path/to/extracted-package /path/to/evid
 
 Use `--integration` for modal children, layout limits and editing shortcuts, or `--monitors` for a 1× and 2× pair of virtual displays. Add `--gpu` to exercise Vulkan on a private seat with a render node.
 
+## Full screen of other programs
+
+A full-screen window of another program ends below the menu bar and beside a slim Dock, on the output where Native is. So the system menu, both lower hot corners and the window's own menu stay in reach. Swift owns the sizes: `Pane.keeping` puts them into the flags of every layout, `panes_inset_fullscreen` in `panes.c` takes them off the box. `outsideFull` in `FullScreen.swift` decides when the Dock is slim. Another output has no menu bar, so a window there still covers all of it. The stock labwc fallback covers everything too.
+
+Run `python3 -IB native/tests/frames.py /path/to/extracted-package /path/to/evidence --covering` for both Dock directions.
+
 ## Shared title bars
 
 `labwc/rc.xml` requests server decorations when the client leaves the choice open. Keep the Native surface undecorated. Respect client preferences so custom tabs and toolbars remain usable. Preserve explicit rules for the compatibility containers.

@@ -117,6 +117,8 @@ public enum Metric {
   public static let dockGap = 2
   public static let dockPad = 3
   public static let dockFloor = 6
+  /// The Dock beside a full-screen window of another app: one strip along its edge.
+  public static let dockSlim = 26
   public static let dockDivider = 12
   public static let dockMarker = 3
   public static func dockDepth(_ size:Int)->Int {size+2*dockPad+dockMarker}
