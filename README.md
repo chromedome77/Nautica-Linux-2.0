@@ -16,11 +16,21 @@ I built **Nautica OS** to bring Finder, a shared menu bar and familiar window co
 
 ## What stands out
 
-### An app that is an object
+### Players you can pick up
 
 ![Disc Deck, a white 3D disc player standing on the desktop. The lid closes, the case turns, its shadow moves, and a bubble with options opens beside it](docs/tour/player-in-motion.webp)
 
 *[Disc Deck](disc-deck/) has no window. Drag to turn it, Option-drag to move the light, right-click and it faces you with its options in a bubble. Clicks beside it reach whatever is behind.*
+
+![A clear cassette winding its tape from one reel to the other, turning over to side B and winding back](disc-deck/Cassette/InMotion.webp)
+
+*[Cassette](disc-deck/Cassette/) really winds. The reels turn at tape speed, so the full one turns slower. Click the label to turn it over, and side B is on the back.*
+
+| Disc Deck in Ivory, Cream, Graphite and Navy | Cassette in Clear Red, Clear Blue, Smoke and Sea Glass |
+| --- | --- |
+| ![Four disc players with open lids, each in a different color and turned a little differently](disc-deck/Themes.png) | ![Four clear cassettes with red, blue, orange and green reels](disc-deck/Cassette/Themes.png) |
+
+Both play the music in `~/Music`. They are 3D models built from the same parts and drawn by the same code. [Build them](disc-deck/README.md#build)
 
 ### Windows in three dimensions
 
@@ -475,18 +485,33 @@ The [29 standalone apps](Apps/) are a selection. Many more tools live in [Native
 
 I chose a shared Swift renderer so the built-in apps can use the same menus, type and window controls. The tradeoff is that a slow frame or crash can affect several tools. A [patched labwc compositor](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/native/windowserver) places separate Linux app windows among them. [Why I built the window manager](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4#why-build-another-window-manager)
 
-The [Native desktop](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4#system-stacks) runs on Arch Linux. Its Swift controls use host services and drivers. Some features need optional packages.
+The stack from top to bottom. Each layer builds on the ones below it.
 
-| Stack | What Nautica provides | What runs underneath |
+| | Layer | What it does | Made with |
+| --- | --- | --- | --- |
+| **1** | **Standalone apps** | Open in windows of their own, or stand on the desktop like Disc Deck and Cassette. | Swift, with C++ or Rust where an app needs it |
+| **2** | **Desktop and built-in apps** | Draw the Dock, menu bar, Finder, Settings and Player. | [Swift](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/Swift), one shared renderer |
+| **3** | **Shared rules** | Decide layout, text, math and file rules. Draws nothing, so tests run it directly. | [PacificNativeKit](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/Kit) |
+| **4** | **Host services** | Check each request from the desktop before they touch files, network, sound or devices. | [Python modules in nine layers](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Modules.md#the-host-services-nativehost) |
+| **5** | **Windows and graphics** | Place Linux apps between the built-in windows and put the result on screen. | [Patched labwc](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/windowserver), Wayland, EGL and OpenGL ES |
+| **6** | **System services** | Run connections, sound, power and disks. | NetworkManager, PipeWire, BlueZ, systemd and UDisks2 |
+| **7** | **Arch Linux** | Runs the hardware. | Linux kernel and drivers |
+
+### What the host services cover
+
+In the order of their layers, from the desktop down to isolation. Some features need optional packages.
+
+| Service | What Nautica provides | What runs underneath |
 | --- | --- | --- |
-| Network | Wi-Fi, Ethernet, VPN profiles and traffic by process | Linux networking and NetworkManager |
-| Audio | Input and output selection, volume and per-app mixing | A PulseAudio-compatible server, including PipeWire with pipewire-pulse |
-| Video and media | Player, recording and optional 3D headphone sound | FFmpeg, wf-recorder and libmysofa |
-| Graphics and windows | Swift desktop, Dock and window placement | Wayland, patched labwc, EGL and OpenGL ES |
-| Bluetooth | Discovery, pairing and connections | BlueZ and the host pairing agent |
-| Storage | Disk inventory, removable drives and health reports | Linux block devices, util-linux and UDisks2 |
-| Firewall | Rule review and zone controls | UFW or firewalld |
+| Windows and graphics | Swift desktop, Dock and window placement | Wayland, patched labwc, EGL and OpenGL ES |
 | Power | Sleep, shutdown and performance profiles | systemd-logind and power-profiles-daemon |
+| Storage | Disk inventory, removable drives and health reports | Linux block devices, util-linux and UDisks2 |
+| Bluetooth | Discovery, pairing and connections | BlueZ and the host pairing agent |
+| Video and media | Player, recording and optional 3D headphone sound | FFmpeg, wf-recorder and libmysofa |
+| Audio | Input and output selection, volume and per-app mixing | A PulseAudio-compatible server, including PipeWire with pipewire-pulse |
+| Firewall | Rule review and zone controls | UFW or firewalld |
+| Network | Wi-Fi, Ethernet, VPN profiles and traffic by process | Linux networking and NetworkManager |
+| App isolation | Separate spaces for apps, with network and file access you allow | Bubblewrap, Linux namespaces and seccomp |
 
 [Explore the implementation and optional packages](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4#system-stacks)
 
