@@ -15,7 +15,7 @@ The Swift login screen starts the session through greetd. Native draws into its 
 | Desktop, services, patch of the window server | this repository, branch `native-0.4` |
 | Shared Swift controls, geometry and models | `native/Kit` |
 | Login screen, earlier desktop (Hybrid), test tools, list of changes | [Desktop (private)](https://github.com/chromedome77/nautica-linux) |
-| Parts that replace NetworkManager and BlueZ | [Native bridges branch](https://github.com/chromedome77/nautica-linux-native/tree/bridges) |
+| Parts that replace NetworkManager and BlueZ | [Native bridges branch (private)](https://github.com/chromedome77/nautica-linux-native/tree/bridges) |
 | FreeBSD | [Desktop FreeBSD branch (private)](https://github.com/chromedome77/nautica-linux/tree/pacific-freebsd) |
 
 ## 2. Proposed FreeBSD port
@@ -53,6 +53,6 @@ The original roadmap aimed to share one desktop across Linux and FreeBSD. These 
 
 The proposed sequence puts `pacificd` before network and Bluetooth services, application isolation before menu integration, and GPU recording before the shared graphics SDK.
 
-See [A pure system](Purity.md) and [Portability](https://github.com/chromedome77/nautica-linux-native/blob/bridges/docs/Portability.md) for the design rationale.
+See [A pure system](Purity.md) and [Portability (private)](https://github.com/chromedome77/nautica-linux-native/blob/bridges/docs/Portability.md) for the design rationale.
 
 The design calls for isolating external apps, asking for approval before system changes, keeping a recovery path and marking unavailable checks as unknown. Implementations use established cryptographic libraries.
