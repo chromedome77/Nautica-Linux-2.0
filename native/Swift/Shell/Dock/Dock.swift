@@ -6,10 +6,18 @@ private var fittedSize:Int?,zoom=DockZoom(),lastFrame=0.0
 var desktopWork:Box {DesktopLayout.workArea(full,dock:min(fittedSize ?? dockSize,dockSize),hidden:autoHide,edge:dockEdge)}
 var folderStrip=Box(0,0,0,0)
 
+func cataloguedPin(_ id:String)->Bool {
+    func key(_ part:Substring)->Bool {part.utf8.count==16 && part.allSatisfy{$0.isHexDigit && !$0.isUppercase}}
+    if isShared(id) {return key(id.dropFirst(7))}
+    guard isWindowsApp(id) else {return false}
+    let parts=id.split(separator:"-",omittingEmptySubsequences:false)
+    return parts.count==3 && key(parts[1]) && (1...2).contains(parts[2].count) && parts[2].allSatisfy{$0.isASCII && $0.isNumber}
+}
+
 func dock() {
     let acrylic=dockLook != .standard,divider=Metric.dockDivider
     let gap=Metric.dockGap,pad=Metric.dockPad,floor=Metric.dockFloor
-    let pins=dockPins(pins.filter{id in !isException(id) || apps.contains{$0.id==id}})
+    let pins=dockPins(pins.filter{id in !opensOutside(id) || apps.contains{$0.id==id}})
     var seen=Set(pins)
     let activeIDs=(stack+stashed).map(appID)+lingering+runningOutside
     let running=activeIDs.filter{seen.insert($0).inserted && $0 != movedIcon}

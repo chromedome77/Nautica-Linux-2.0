@@ -217,8 +217,12 @@ final class Preferences {
         }
         if let row=saved["hidden"] {hidden=Set(row.split(separator:",").map(String.init)).intersection(barOrder)}
         if let row=saved["pins"] {
-            var allowed=Set(apps.map{$0.id}+["launcher"])
-            let sequence=row.split(separator:",").map(String.init).filter{allowed.remove($0) != nil}
+            // Host catalogues arrive after restore. Keep their stable IDs in place while unavailable.
+            let allowed=Set(apps.map(\.id)+["launcher"]).union(exceptionIDs)
+            var seen=Set<String>()
+            let sequence=row.split(separator:",").map(String.init).filter {
+                (allowed.contains($0) || cataloguedPin($0)) && seen.insert($0).inserted
+            }
             if sequence.contains("files") && sequence.contains("launcher") {pins=sequence}
         }
     }
