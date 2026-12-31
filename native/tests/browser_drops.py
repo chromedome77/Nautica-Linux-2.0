@@ -1,7 +1,7 @@
-"""python3 -IB tests/browser_drops.py Desktop extracted/usr/lib/pacific-native evidence"""
+"""python3 -IB tests/browser_drops.py Desktop extracted/usr/lib/pacific-native evidence [screenshot|chromium|firefox]"""
 from contextlib import ExitStack
 from pathlib import Path
-import json, os, subprocess as sp, sys, tempfile, time
+import hashlib, json, os, subprocess as sp, sys, tempfile, time
 
 sys.path[:0]=[sys.argv[1],sys.argv[2]]
 from pacificpilot.sandbox import Hands
@@ -26,6 +26,73 @@ def close(process):
         except sp.TimeoutExpired:process.kill();process.wait()
 
 
+def screenshot_drop(desk,env,home,data,seat,launch):
+    from io import BytesIO
+    from PIL import Image
+    page=home/"drop.html"
+    page.write_text("""<!doctype html><title>Drop test</title><body style="background:#bce4ff">
+        <script>
+        document.ondragover=e=>{e.preventDefault();document.title='Drop test over'}
+        document.ondrop=async e=>{
+            e.preventDefault()
+            const bytes=await e.dataTransfer.files[0].arrayBuffer()
+            const digest=await crypto.subtle.digest("SHA-256",bytes)
+            document.title='Drop test '+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
+        }
+        </script>""")
+    def crop(x,y):
+        frame=sp.check_output(["grim","-g",f"{x},{y} 60x46","-"],env=env,timeout=5)
+        return Image.open(BytesIO(frame)).convert("RGB")
+    def corner():return len(crop(1300,800).getcolors(3000))>1
+    def key(k):desk("key",keys=k)
+    def shot():
+        folder=data/"Screenshots"
+        before=set(folder.glob("*.png"))
+        key("super+shift+3")
+        wait(lambda:set(folder.glob("*.png"))-before and corner())
+        path,=set(folder.glob("*.png"))-before
+        return path
+    def carry(*points,cancel=False):
+        desk("move",x=1328,y=824,seconds=.25)
+        desk("drag",x=1328,y=824,to_x=1300,to_y=801,seconds=.5,drop=False)
+        try:
+            for x,y in points:
+                desk("move",x=x,y=y,seconds=.35)
+                wait(lambda:dict((rgb,n) for n,rgb in crop(x,y).getcolors(3000)).get((52,52,57),0)>100,2)
+                assert not corner()
+            assert 'Drop test over' in front_service.where(seat)
+            if cancel:key("Escape")
+        finally:desk("release")
+
+    desk("click",x=600,y=420)
+    launch("chromium","--user-data-dir="+str(home/".profile-test"),"--ozone-platform=wayland","--no-first-run",
+           "--disable-background-networking","--disable-sync","--no-default-browser-check","--start-maximized","--app="+page.as_uri())
+    wait(lambda:"Drop test" in front_service.where(seat),12)
+    desk("wait",seconds=2,quiet=.55)
+    key("super+space")
+    time.sleep(.5)
+    desk("type",text="Terminal")
+    time.sleep(.5)
+    key("Return")
+    time.sleep(1.2)
+    desk("type",text="cp -- ")
+    first=shot()
+    carry((1220,722),(1130,620),(650,400))
+    desk("type",text="done.png")
+    key("Return")
+    wait(lambda:(home/"done.png").exists())
+    assert first.read_bytes()==(home/"done.png").read_bytes()
+    second=shot()
+    carry((1220,722),cancel=True)
+    wait(corner)
+    carry((1220,722),(1180,370))
+    digest=hashlib.sha256(second.read_bytes()).hexdigest()
+    wait(lambda:digest in front_service.where(seat))
+    time.sleep(.35)
+    assert not corner(),"Accepted browser drop restored the thumbnail"
+    print("Screenshot followed pointer across Chromium, copied intact to Terminal and Chromium, and stayed dismissed.")
+
+
 def check(stack,seat,browser):
     firefox=browser=="firefox"
     width,height=(1280,800) if firefox else (1440,900)
@@ -36,7 +103,8 @@ def check(stack,seat,browser):
     data.mkdir(parents=True,mode=0o700)
     folder=data/"Desktop/Incoming"
     folder.mkdir(parents=True)
-    (data/"Preferences.txt").write_text(f"reduceMotion\t1\ndark\t{int(not firefox)}\naiNoWeekly\t1\n")
+    extra="captureFolder\tScreenshots\ndesktop_icons\t0\n" if browser=="screenshot" else ""
+    (data/"Preferences.txt").write_text(extra+f"reduceMotion\t1\ndark\t{int(not firefox)}\naiNoWeekly\t1\n")
     log=stack.enter_context((out/(browser+".log")).open("wb"))
     env=dict(HOME=str(home),PATH="/usr/bin",LANG="C.UTF-8",XDG_RUNTIME_DIR=str(seat),
              XDG_CONFIG_HOME=str(home/".config"),XDG_DATA_HOME=str(home/".local/share"),XDG_DATA_DIRS=session.FRAME_DATA,
@@ -58,6 +126,8 @@ def check(stack,seat,browser):
     shell=launch(sys.executable,"-IB",session.HERE/"start.py","window","--software")
     desk("wait",window="Pacific-Native",seconds=15)
     desk("wait",seconds=1)
+
+    if browser=="screenshot":return screenshot_drop(desk,env,home,data,seat,launch)
 
     def snap(name):
         sp.run(["grim",out/(browser+"-"+name+".png")],env=env,check=True,timeout=5)
@@ -146,6 +216,7 @@ def check(stack,seat,browser):
         snap("final")
 
 
-for browser in ("chromium","firefox"):
+for browser in (sys.argv[4:] or ("chromium","firefox")):
+    assert browser in ("chromium","firefox","screenshot")
     with ExitStack() as stack:
         check(stack,Path(stack.enter_context(tempfile.TemporaryDirectory())),browser)

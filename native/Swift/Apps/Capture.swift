@@ -1,4 +1,5 @@
 import Dispatch
+import FoundationEssentials
 import PacificNativeKit
 import Glibc
 
@@ -531,7 +532,24 @@ private func drawThumb() {
         thumb!.since = .nan;thumb!.leaving=nil
         fileDrag=FileDrag(paths:[path],lead:"local:"+path,x:pointerX,y:pointerY,thumbnail:serial)
     }
+    hits[hits.count-1].pointer="grab"
     thumbArea=b
+}
+
+/// Give the outer compositor the actual picture once, before the pointer can enter another client.
+/// At most 40 × 24 RGB pixels, so the preview and filename fit in one atomic pipe write.
+func screenshotDragIcon(_ serial:Int)->String? {
+    guard let t=thumb,serial==thumbSerial else {return nil}
+    let fit=min(40.0/Double(t.w),24.0/Double(t.h),1)
+    let w=max(1,Int(Double(t.w)*fit)),h=max(1,Int(Double(t.h)*fit))
+    var rgb=Data(capacity:w*h*3)
+    for y in 0..<h {
+        for x in 0..<w {
+            let i=4*(((2*y+1)*t.h/(2*h))*t.w+(2*x+1)*t.w/(2*w))
+            rgb.append(contentsOf:t.pixels[i..<i+3])
+        }
+    }
+    return ":\(w):\(h):"+rgb.base64EncodedString()
 }
 func finishThumbnail(_ serial:Int,_ path:String,open:Bool)->Bool {
     guard serial==thumbSerial,thumb != nil else {return false}

@@ -29,6 +29,7 @@ def check(desk):
         return path
 
     thumb=dict(x=1090,y=760)
+    time.sleep(1)  # Let the desktop finish launching before invoking Spotlight.
     desk.app("terminal")
     desk("type",text="cp -- ")
     first=shot()

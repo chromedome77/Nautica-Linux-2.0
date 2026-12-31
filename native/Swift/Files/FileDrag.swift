@@ -6,7 +6,7 @@ import Glibc
 struct FileDrag {
     let paths:[String],lead:String,x:Int,y:Int
     var active=false,rest="",since=0.0
-    var thumbnail:Int?
+    var thumbnail:Int?,systemIcon=false
     /// A place that only exists in Finder, such as Applications. It goes into the sidebar and nowhere else.
     var fixed=false
     /// Chosen text instead of files, its styles, and the window and range it comes from.
@@ -94,7 +94,10 @@ func fileMotion(_ x:Int,_ y:Int)->Bool {
         if !drag.active && max(abs(x-drag.x),abs(y-drag.y))>4 {
             fileDrag?.active=true;collapseTo="";lastClick=0
             if !drag.fixed && !drag.paths.isEmpty && !drag.paths.contains(where:inTrash) {
-                _=sendSetting("pacific","\(pointer_press_time())\t"+drag.paths.joined(separator:"\t"))
+                let press=String(pointer_press_time()),paths="\t"+drag.paths.joined(separator:"\t")
+                if let serial=drag.thumbnail,let icon=screenshotDragIcon(serial),sendSetting("pacific",press+icon+paths) {
+                    fileDrag?.systemIcon=true
+                } else {_=sendSetting("pacific",press+paths)}
             }
         }
         if fileDrag?.active==true {dirty();return true}
@@ -158,6 +161,8 @@ func drawFileDrag() {
         }
         return
     }
+    // A second image here would also put a Native input pane directly over the browser.
+    if drag.systemIcon {return}
     let count=drag.paths.count,x=pointerX,y=pointerY
     for (n,path) in drag.paths.filter({"local:"+$0 != drag.lead && "group:"+$0 != drag.lead && otherKey($0) != drag.lead}).prefix(2).enumerated().reversed() {
         fileIcon(fileKey(path),x+7+n*6,y+7+n*6,44)

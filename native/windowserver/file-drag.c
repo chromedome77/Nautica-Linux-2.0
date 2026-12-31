@@ -9,6 +9,8 @@
 #include <glib.h>
 #include <linux/input-event-codes.h>
 #include <poll.h>
+#include <stdio.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -32,6 +34,7 @@
 
 struct transfer {
 	struct wl_data_source *source;
+	struct wl_surface *icon;
 	bool dropped;
 	char names[];
 };
@@ -44,6 +47,8 @@ struct visit {
 static struct {
 	struct wl_display *display;
 	struct wl_surface *surface;
+	struct wl_compositor *compositor;
+	struct wl_shm *shm;
 	struct wl_data_device_manager *manager;
 	struct wl_seat *seat;
 	struct wl_data_device *device;
@@ -124,10 +129,12 @@ lift(struct transfer *drag, bool here)
 {
 	if (hand.active != drag) return;
 	hand.active = NULL;
+	if (drag->icon) wl_surface_destroy(drag->icon);
 	uint32_t now = g_get_monotonic_time() / 1000;
 	if (!here) {
-		/* A release outside has no local destination, including the desktop. */
-		wlr_seat_pointer_notify_motion(server.seat.wlr_seat, now, -1, -1);
+		/* DesktopDrag distinguishes an accepted external drop from cancellation. */
+		int outside = drag->dropped ? -2 : -1;
+		wlr_seat_pointer_notify_motion(server.seat.wlr_seat, now, outside, outside);
 	}
 	cursor_emulate_button(&server.seat, hand.button, WL_POINTER_BUTTON_STATE_RELEASED, now);
 	hand.button = 0;
@@ -409,6 +416,12 @@ static const struct wl_pointer_listener pointer = {
 static void
 found(void *d, struct wl_registry *registry, uint32_t id, const char *name, uint32_t v)
 {
+	if (!strcmp(name, "wl_compositor") && !hand.compositor) {
+		hand.compositor = wl_registry_bind(registry, id, &wl_compositor_interface, 1);
+	}
+	if (!strcmp(name, "wl_shm") && !hand.shm) {
+		hand.shm = wl_registry_bind(registry, id, &wl_shm_interface, 1);
+	}
 	if (!strcmp(name, "wl_seat") && !hand.seat) {
 		hand.seat = wl_registry_bind(registry, id, &wl_seat_interface, 1);
 		wl_pointer_add_listener(wl_seat_get_pointer(hand.seat), &pointer, NULL);
@@ -424,6 +437,46 @@ found(void *d, struct wl_registry *registry, uint32_t id, const char *name, uint
 static void removed(void *d, struct wl_registry *registry, uint32_t id) {}
 static const struct wl_registry_listener globals = { found, removed };
 
+/* Optional :width:height:base64-RGB before the first tab. The icon belongs to
+ * the parent drag, never to the set of surfaces eligible to receive it. */
+static struct wl_buffer *
+screenshot_icon(char *header, int *width, int *height)
+{
+	int w, h, offset = 0;
+	if (!hand.compositor || !hand.shm || sscanf(header, ":%2d:%2d:%n", &w, &h, &offset) != 2
+			|| !offset || w < 1 || w > 40 || h < 1 || h > 24) return NULL;
+	gsize count;
+	g_autofree guchar *rgb = g_base64_decode(header + offset, &count);
+	if (count != (gsize)w * h * 3) return NULL;
+
+	/* Two contrasting edges keep the picture visible on dark and light pages. */
+	*width = w + 4;
+	*height = h + 4;
+	uint32_t pixels[44 * 28];
+	for (int y = 0; y < *height; y++) {
+		for (int x = 0; x < *width; x++) {
+			int edge = MIN(MIN(x, *width - 1 - x), MIN(y, *height - 1 - y));
+			uint32_t color = edge ? 0xffffffff : 0xff343439;
+			if (edge >= 2) {
+				const guchar *p = rgb + ((y - 2) * w + x - 2) * 3;
+				color = 0xff000000 | (p[0] << 16) | (p[1] << 8) | p[2];
+			}
+			pixels[y * *width + x] = color;
+		}
+	}
+	int fd = memfd_create("screenshot-drag", MFD_CLOEXEC);
+	if (fd < 0) return NULL;
+	int size = *width * *height * 4;
+	struct wl_buffer *buffer = NULL;
+	if (write(fd, pixels, size) == size) {
+		struct wl_shm_pool *pool = wl_shm_create_pool(hand.shm, fd, size);
+		buffer = wl_shm_pool_create_buffer(pool, 0, *width, *height, *width * 4, WL_SHM_FORMAT_ARGB8888);
+		wl_shm_pool_destroy(pool);
+	}
+	close(fd);
+	return buffer;
+}
+
 static int
 request(int fd, uint32_t mask, void *d)
 {
@@ -433,9 +486,15 @@ request(int fd, uint32_t mask, void *d)
 	line[n] = 0;
 	char *names;
 	unsigned long press = strtoul(line, &names, 10);
-	if (press != hand.press || *names != '\t' || !names[1] || strchr(line, '\n')) return 0;
-	struct transfer *drag = g_malloc(sizeof *drag + strlen(names));
-	strcpy(drag->names, names + 1);
+	if (press != hand.press || strchr(line, '\n')) return 0;
+	char *tab = strchr(names, '\t');
+	if (!tab || !tab[1] || (tab != names && *names != ':')) return 0;
+	*tab = 0;
+	int w = 0, h = 0;
+	struct wl_buffer *buffer = tab == names ? NULL : screenshot_icon(names, &w, &h);
+	struct transfer *drag = g_malloc(sizeof *drag + strlen(tab + 1) + 1);
+	strcpy(drag->names, tab + 1);
+	drag->icon = buffer ? wl_compositor_create_surface(hand.compositor) : NULL;
 	drag->dropped = false;
 	hand.active = drag;
 	drag->source = wl_data_device_manager_create_data_source(hand.manager);
@@ -443,7 +502,13 @@ request(int fd, uint32_t mask, void *d)
 	wl_data_source_offer(drag->source, URIS);
 	wl_data_source_offer(drag->source, PORTAL);
 	wl_data_source_set_actions(drag->source, COPY);
-	wl_data_device_start_drag(hand.device, drag->source, hand.surface, NULL, hand.serial);
+	wl_data_device_start_drag(hand.device, drag->source, hand.surface, drag->icon, hand.serial);
+	if (buffer) {
+		wl_surface_attach(drag->icon, buffer, 8, 8);
+		wl_surface_damage(drag->icon, 0, 0, w, h);
+		wl_surface_commit(drag->icon);
+		wl_buffer_destroy(buffer);
+	}
 	wl_display_flush(hand.display);
 	return 0;
 }

@@ -21,7 +21,13 @@ func desktopDragMotion()->Bool {
 }
 func desktopDrop(_ x:Int,_ y:Int) {
     guard let current=session else {fileLift();return}
-    if !full.has(x,y) {_=cancelDesktopDrag();return}
+    if !full.has(x,y) {
+        // file-drag.c reports an external drop at (-2,-2), cancellation at (-1,-1).
+        if x == -2 && y == -2,let drag=fileDrag,let serial=drag.thumbnail {
+            _=finishThumbnail(serial,drag.paths[0],open:false)
+        }
+        _=cancelDesktopDrag();return
+    }
     if x != pointerX || y != pointerY {pointerX=x;pointerY=y;_=desktopDragMotion()}
     let moved=session?.gesture.moving==true
     session=nil
