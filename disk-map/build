@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+out=$(realpath -m "${1:?usage: ./build OUTPUT}")
+cd "$(dirname "$0")"
+mkdir -p "$out"
+export PATH="$HOME/.cargo/bin:$PATH" CARGO_TARGET_DIR="$out/target"
+config=()
+if [[ -f ../Dependencies.tar.zst ]]; then
+    (cd .. && sha256sum -c Dependencies.sha256)
+    tar -xf ../Dependencies.tar.zst -C "$out"
+    config=(--config 'source.crates-io.replace-with="local"' --config "source.local.directory='$out/vendor'")
+fi
+cargo "${config[@]}" build --release --offline --locked
+python3 -IB Tests/scan.py "$out/target/release/diskmap"
+app=$(../sdk/PacificApp/bundle App --out "$out")
+mkdir -p "$app/Contents/Helpers" "$app/Contents/Resources"
+install -m755 "$out/target/release/diskmap" "$app/Contents/Helpers/"
+rsvg-convert Icon.svg -o "$app/Contents/Resources/Disk.png"
+python3 -IB - "$app/Contents/Info.plist" <<'PY'
+import plistlib,sys
+from pathlib import Path
+p=Path(sys.argv[1])
+d=plistlib.loads(p.read_bytes())
+d.update(CFBundleIconFile="Disk.png",CFBundleDisplayName=d["CFBundleName"])
+p.write_bytes(plistlib.dumps(d))
+PY
+cmp Info.plist "$app/Contents/Info.plist"
+pacific build "$app" --json

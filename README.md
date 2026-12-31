@@ -4,7 +4,7 @@
 
 I built **Nautica OS** to bring Finder, a shared menu bar and familiar window controls to Arch Linux. I want to preview a file, drop into a shell to check my work and still have a way back when a display experiment goes wrong.
 
-[Try it](#try-nautica) · [Field notes](#follow-a-field-notebook) · [Network](#network-and-privacy) · [Themes & icons](#title-bars-and-icons) · [Swift & Codex](#from-swift-source-to-an-app) · [Filesystem](#where-the-files-live) · [Recovery](#getting-back-to-work) · [26 apps](#apps)
+[Try it](#try-nautica) · [Field notes](#follow-a-field-notebook) · [Network](#network-and-privacy) · [Themes & icons](#title-bars-and-icons) · [Swift & Codex](#from-swift-source-to-an-app) · [Filesystem](#where-the-files-live) · [Recovery](#getting-back-to-work) · [27 apps](#apps)
 
 ![Nautica OS with a coastal survey in Editor beside a photograph of Earth from orbit in Preview, with a vertical letter Dock](docs/tour/fieldwork.png)
 
@@ -316,7 +316,7 @@ The [startup rehearsal](https://github.com/chromedome77/Nautica-Linux-2.0/blob/n
 
 ## Apps
 
-The [26 standalone apps](Apps/) are a selection. Many more tools live in [Native](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md), including Activity Monitor for finding a busy process, Nautica Care for checking recent faults, System Report for hardware details, Storage for finding large folders and Voice Recorder for capturing a quick note. The [module map](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Modules.md) follows those features into the source.
+The [27 standalone apps](Apps/) are a selection. Many more tools live in [Native](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md), including Activity Monitor for finding a busy process, Nautica Care for checking recent faults, System Report for hardware details, Storage for finding large folders and Voice Recorder for capturing a quick note. The [module map](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Modules.md) follows those features into the source.
 
 [Files and utilities](#files-and-utilities) · [Internet and communication](#internet-and-communication) · [Development and system tools](#development-and-system-tools) · [Games and experiments](#games-and-experiments) · [System stacks](#system-stacks) · [Build notes](BUILDING.md)
 
@@ -332,6 +332,7 @@ The [26 standalone apps](Apps/) are a selection. Many more tools live in [Native
 | [Roller](desktop-apps/Roller/) | Test a ZIP and pull out one missing file without unpacking the whole project. |
 | [Pacific Installer](desktop-apps/Installer/) | Check the launcher, contents and dependencies of a Debian, RPM or Arch package before repackaging it. |
 | [Archive](utilities/Archive/) | Browse and unpack a bundle in a small, separate Swift window. |
+| [Disk Map](disk-map/) | Measure folders, separate active Nautica sources and find older disk images in a window or Terminal. |
 | [Legacy App Removal](utilities/Review/) | Compare an old package with running programs and dependencies before considering removal. |
 | [Passwords and Keys Swift](utilities/Passwords/) | Check keyring labels and manage entries the utility created. |
 | [Shoal](shoal/) | Keep a Fish shell available in its own window alongside the built-in Terminal. |

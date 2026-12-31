@@ -8,7 +8,7 @@ Choose an app to open its source. For a quick start, [play Letterpress Lane](../
 
 ## Files and utilities
 
-[Archive](../utilities/Archive/) · [Legacy App Removal](../utilities/Review/) · [Pacific Installer](../desktop-apps/Installer/) · [Passwords and Keys Swift](../utilities/Passwords/) · [Plist Explorer](../desktop-apps/PlistExplorer/) · [Roller](../desktop-apps/Roller/) · [Shoal](../shoal/)
+[Archive](../utilities/Archive/) · [Disk Map](../disk-map/) · [Legacy App Removal](../utilities/Review/) · [Pacific Installer](../desktop-apps/Installer/) · [Passwords and Keys Swift](../utilities/Passwords/) · [Plist Explorer](../desktop-apps/PlistExplorer/) · [Roller](../desktop-apps/Roller/) · [Shoal](../shoal/)
 
 [![Roller showing the contents of Field Notes.zip with individual file selection controls](../docs/showcase/roller.png)](../desktop-apps/Roller/)
 
