@@ -8,6 +8,12 @@ Start in **Player → Playlist**. Use **⌘F** for YouTube Music search. Results
 
 **T** opens Themes. Choose a palette or edit the two background and two visualizer colors using the desktop color picker. The separate Player preference domain stores settings and the playlist. Sharing can hide tracks without losing their positions. A stale session cannot overwrite another session’s playlist.
 
+**Audio Output** offers plain Stereo or 3D Surround for headphones in one of seven rooms. Player remembers the choice. The [renderer](host/media/spatial_audio.nmedia) places five virtual speakers at 0°, ±30° and ±115°. Stereo is spread over all five: part of what both channels share goes to the centre, what differs goes to the rear pair, delayed and diffused. 5.1 files keep their own channels and the bass channel is limited to 120 Hz.
+
+[rooms.tsv](rooms.tsv) is the one list of rooms, read by the menu and the renderer. Add a line to add a room. Wall reflections come from the room's size, the reverb from its decay times. Everything is linear, so it becomes one set of impulse responses per room and playback adds no delay.
+
+The dummy-head measurements are used relative to their average over all directions. Used raw, as before 189.1, they contain the ear canal resonance, which the listener's own ears add again, and have no bass. With both channels alike that made 2–4 kHz about 16 dB louder than 125 Hz to 1 kHz. A filter now gives the middle and the sides of every room the balance of plain stereo, and `tests/test_media.py` holds it within 4 dB from 125 Hz to 12 kHz.
+
 ## Focused checks
 
 From the Native source directory, with the Swift toolchain and an extracted package, run the following. The Player tests use synthetic noise and test patterns. They do not download media.

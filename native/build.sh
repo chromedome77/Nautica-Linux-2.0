@@ -117,4 +117,4 @@ finish
 cp artwork/letters/*.png "$out/pointers/"*.png "$out/icons/"
 cp artwork/letters/*.svg "$out/sources/"
 cp PreferenceDefaults.plist icons/LaunchServices.plist "$out/icons/"
-cp characters.tsv "$out/icons/characters.tsv"
+cp characters.tsv rooms.tsv "$out/icons/"

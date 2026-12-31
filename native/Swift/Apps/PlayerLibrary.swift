@@ -63,7 +63,7 @@ struct PlayerSettings:Codable {
         ("Slate",[0x343944,0x111319,0xf1f4f8,0x9aa8b7]),
         ("Daylight",[0xf4f8ff,0xcbdff7,0x1165a2,0x6640ab])]
     var palette=themes[0].1,visual=0,rounded=true
-    var mix=[0,0,0,0],volume=80,custom:[Int]?
+    var mix=[0,0,0,0],volume=80,custom:[Int]?,room:String?   // nil is plain stereo
     var valid:Bool {
         [palette,custom ?? palette].allSatisfy{$0.count==4 && $0.allSatisfy{(0...0xffffff).contains($0)}} && (0...3).contains(visual)
         && mix.count==4 && (-100...100).contains(mix[0]) && mix.dropFirst().allSatisfy{(-12...12).contains($0)} && (0...100).contains(volume)

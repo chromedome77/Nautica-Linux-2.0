@@ -23,11 +23,12 @@ import FoundationEssentials
         db.settings.palette[0]=0x812235
         db.settings.mix=[-34,6,1,-2]
         db.settings.visual=2
+        db.settings.room="hall"
         try db.save()
         let restored=PlayerLibrary(root)
         precondition(restored.queue.visible(["new","local"])==["local",url])
         precondition(restored.queue.visible(["local","shared","new","later"])==["shared","local",url,"later"])
-        precondition(restored.settings.palette[0]==0x812235 && restored.settings.mix==[-34,6,1,-2] && restored.settings.visual==2)
+        precondition(restored.settings.palette[0]==0x812235 && restored.settings.mix==[-34,6,1,-2] && restored.settings.visual==2 && restored.settings.room=="hall")
         do {try concurrent.save(playlist:true);fatalError("stale write")} catch PreferenceError.conflict {}
         restored.queue.remove(url)
         try restored.save(playlist:true)

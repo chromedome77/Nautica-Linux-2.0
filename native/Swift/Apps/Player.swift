@@ -4,7 +4,10 @@ import Glibc
 
 private var playlist=[String](),song="",playback="stopped",levels=[Int]()
 private let library=PlayerLibrary("/run/native-data")
-private var surround=false,showMovies=false,showArt=false,hasVideo=false
+private let rooms=readRows("icons/rooms.tsv").filter{$0.count>2 && !$0[0].hasPrefix("#")}.map{(key:$0[0],title:$0[1])}
+private var room:(key:String,title:String)? {rooms.first{$0.key==library.settings.room}}
+private var outputCommand:String {"output\t"+(room?.key ?? "stereo")}
+private var showMovies=false,showArt=false,hasVideo=false
 private var artStatus="",peaks=[0,0],panelIndex=0,controlsChanged=false
 private var loudness:Int {
     get {library.settings.volume}
@@ -70,7 +73,7 @@ private func play(_ index:Int) {
     gpu.dropVideo()
     let kind=String(song.split(separator:".").last ?? "").lowercased()
     let route=["mp4","m4v","mov","mkv","webm"].contains(kind) && player_surface_open() != 0 ? "playVideo":"play"
-    control(mixCommand+"\u{1e}volume\t"+String(mutedPlayer ? 0:loudness)+"\u{1e}"+route+"\t"+song)
+    control(mixCommand+"\u{1e}"+outputCommand+"\u{1e}volume\t"+String(mutedPlayer ? 0:loudness)+"\u{1e}"+route+"\t"+song)
 }
 func playerAccepts(_ path:String)->Bool {
     let shared=OtherPlace.has(path)
@@ -147,7 +150,7 @@ func receivePlayer() {
     let row=readRows("/run/player/status").first ?? []
     if row.first=="noMixer" {complain("The Player mixer is unavailable in this installation.");return}
     if row.first=="stereoOnly" {
-        surround=false
+        library.settings.room=nil
         complain("3D Surround needs NumPy and the libmysofa headphone profile. Stereo is still available.")
         return
     }
@@ -240,15 +243,15 @@ private func importMedia(_ kind:String) {
     }
 }
 private func outputOptions()->[MenuItem] {
-    ["Stereo","3D Surround (Headphones)"].enumerated().map { i,title in
-        let enabled=i==1
-        return MenuItem(title,checked:surround==enabled) {
-            guard surround != enabled else {return}
-            surround=enabled
+    func choice(_ title:String,_ key:String?)->MenuItem {
+        MenuItem(title,checked:room?.key==key) {
+            guard room?.key != key else {return}
+            library.settings.room=key;saveSettings()
             if hasVideo {loadedFrame=0}
-            control("output\t"+(enabled ? "surround":"stereo"))
+            control(outputCommand)
         }
     }
+    return [choice("Stereo",nil),.divider,MenuItem("3D Surround for Headphones",enabled:false)]+rooms.map{choice($0.title,$0.key)}
 }
 private func playerOptions(_ r:Box) {
     titlePopup(r,[
@@ -608,7 +611,7 @@ private func transport(_ body:Box,_ layout:PlayerLayout) {
     if body.w>=574 || (audio && body.w>=496) {
         let wide=body.w>=574
         let pick=Box((wide ? extra:queue).x-(wide ? 81:74),y-15,wide ? 76:72,30)
-        let label=surround ? "3D Surround":"Stereo"
+        let surround=room != nil,label=room.map{"3D Surround, "+$0.title} ?? "Stereo"
         let over=windowTool(pick,"player.output","Audio Output, "+label){titlePopup(pick,outputOptions())}
         let color=surround ? (dark ? 0x71baff:0x0055b5):ink
         gpu.rect(pick.inset(2),color,8,over ? 0.14:surround ? 0.10:0.055)

@@ -39,8 +39,10 @@ with tempfile.TemporaryDirectory() as temp,patch.dict(os.environ,HOME=temp,PACIF
             assert player.handle(b"volume\t100\x1eplay\tMusic/Test.wav").startswith("playing")
             np.testing.assert_array_equal(first(),stereo)
             session=player.playing
-            assert player.handle(b"output\tsurround").startswith("playing")
+            assert player.handle(b"output\tliving").startswith("playing")
             assert session is player.playing and session.spatial
+            assert player.handle(b"output\tcathedral").startswith("playing")
+            assert session is player.playing and session.spatial.room=="cathedral"
             frames.clear()
             assert first()[:,1].any()
             assert player.handle(b"output\tstereo").startswith("playing")
@@ -50,7 +52,7 @@ with tempfile.TemporaryDirectory() as temp,patch.dict(os.environ,HOME=temp,PACIF
             np.testing.assert_array_equal(first(),stereo)
             player.handle(b"stop")
             assert all(p.poll() is not None for p in session.children)
-            assert player.handle(b"output\tsurround") is None
+            assert player.handle(b"output\tliving") is None
             fixture(6,5)
             frames.clear()
             assert player.handle(b"play\tMusic/Test.wav").startswith("playing")

@@ -70,7 +70,7 @@ for letters in [LetterSet.deep,.pastel] {
 }
 for name in IconRole.library where LetterSet.downloads[name]==nil {check(library+"/icons/"+name+".png")}
 for name in IconRole.extensionShapes.flatMap({s in ExtensionReport.Face.colors.map{s.name+"-"+$0}})+ExtensionReport.Face.signs.values.filter({!$0.isEmpty}) {check(library+"/icons/"+name+".png")}
-for part in ["Kit/libPacificNativeKit.a","Kit/PacificNativeKit.swiftmodule","icons/panes.plist","icons/characters.tsv","icons/pk-reset.png",
+for part in ["Kit/libPacificNativeKit.a","Kit/PacificNativeKit.swiftmodule","icons/panes.plist","icons/characters.tsv","icons/rooms.tsv","icons/pk-reset.png",
              "icons/pref-logo.png","icons/pref-menubar.png","icons/logo-cube-large.png","icons/logo-outline-large.png",
              "icons/logo-solar.png","icons/logo-solar-large.png",
              "labwc/rc.xml","labwc/autostart","labwc/environment","labwc/menu.xml","labwc/shutdown",

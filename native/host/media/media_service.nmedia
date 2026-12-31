@@ -7,6 +7,7 @@ import math
 import threading
 import time
 import os
+import re
 from pathlib import Path
 import select
 import stat
@@ -94,10 +95,17 @@ def probe(fd,video=None):
     return streams,duration,channels
 
 
-def headphones():
+def blend(old,new):
+    old,new=(array.array("h",x) for x in (old,new))
+    n=len(new)
+    return array.array("h",(int(a+(b-a)*(i//2*2+2)/n) for i,(a,b) in enumerate(zip(old,new)))).tobytes()
+
+
+def headphones(room,channels=2):
+    if room is None:return None
     try:
         from host.media.spatial_audio import Headphones
-        return Headphones()
+        return Headphones(room,channels)
     except (ImportError,AttributeError,OSError,ValueError):
         return None
 
@@ -236,7 +244,9 @@ class Playback:
                 self.offset=min(offset,max(0,self.duration-.05))
             if name.startswith(SHARED):sharing.shared()
             self.ready=os.eventfd(0,os.EFD_CLOEXEC|os.EFD_NONBLOCK)
-            if spatial and self.original_channels>2:self.channels=6
+            if spatial and self.original_channels>2:
+                self.channels=6
+                spatial.start(6)
             if source and (self.channels!=2 or "audio" not in self.streams):
                 self.discard(source)
                 source=None
@@ -350,6 +360,7 @@ class Playback:
 
     def pump(self,source,video,sink):
         pos=0.
+        active=None if video else self.spatial
         try:
             while not self.cancel.is_set():
                 # Publish the CPU poster immediately. Keep decoding while the device warms up.
@@ -379,7 +390,12 @@ class Playback:
                     pos+=1/RATE
                 else:
                     renderer=self.spatial
+                    plain=block
                     if renderer:block=renderer.render(block,self.channels)
+                    if renderer is not active:
+                        # Another room or plain stereo. Cross from one to the other instead of clicking.
+                        block=blend(active.render(plain,self.channels) if active else plain,block)
+                        active=renderer
                     pcm,self.levels=(self.mixer.render if self.mixer else samples)(block,self.volume)
                     if sink:
                         sink.stdin.write(pcm)
@@ -422,7 +438,8 @@ class Controller:
         self.playing=None
         self.volume=80
         self.mix=None
-        self.surround=False
+        self.room=None
+        self.notice=None
         self.folder=None
         self.surfaces=None
         self.published=0
@@ -478,6 +495,9 @@ class Controller:
             self.close()
             self.incoming=Download(arg)
             return "importing\n"
+        if cmd=="timeout" and self.notice:
+            notice,self.notice=self.notice,None
+            return notice
         if cmd=="timeout" and self.incoming:
             return self.incoming.poll(self)
         if p and p.name.startswith(SHARED) and cmd not in ("play","playVideo"):
@@ -494,12 +514,17 @@ class Controller:
         elif cmd=="cover" and p:
             p.artwork(self.sharing)
         elif cmd=="output":
-            if arg not in ("stereo","surround"):raise ValueError
-            spatial=headphones() if arg=="surround" else None
-            if arg=="surround" and spatial is None:return "stereoOnly\n"
-            self.surround=bool(spatial)
+            if arg!="stereo" and not re.fullmatch("[a-z]{1,20}",arg):raise ValueError
+            room=None if arg=="stereo" else arg
+            if room==self.room:return self.status(p) if p else None
+            spatial=headphones(room,p.channels if p else 2) if room else None
+            if room and spatial is None:
+                # A play command in the same packet would cover this answer. Repeat it afterwards.
+                if not p:self.notice="stereoOnly\n"
+                return "stereoOnly\n"
+            self.room=room
             if not p:return None
-            if p.original_channels>2 and bool(p.spatial)!=self.surround:
+            if p.original_channels>2 and bool(p.spatial)!=bool(room):
                 # Only multichannel media needs a different decoder channel layout.
                 return self.restart(p,p.offset+p.elapsed(),spatial)
             p.spatial=spatial
@@ -510,11 +535,11 @@ class Controller:
         elif cmd in ("play","playVideo"):
             self.close()
             display=self.surfaces.connect() if cmd=="playVideo" and self.surfaces else None
-            self.playing=p=Playback(Path.home(),arg,self.volume,sharing=self.sharing,display=display,folder=self.folder,mix=self.mix,spatial=headphones() if self.surround else None)
+            self.playing=p=Playback(Path.home(),arg,self.volume,sharing=self.sharing,display=display,folder=self.folder,mix=self.mix,spatial=headphones(self.room))
         elif not p:return None
         elif cmd=="seek" and p.duration>0:
             offset=max(0,int(arg))/1000
-            return self.restart(p,offset,headphones() if self.surround else None)
+            return self.restart(p,offset,headphones(self.room))
         elif cmd in ("pause","resume"):p.set_paused(cmd=="pause")
         return self.status(p)
 

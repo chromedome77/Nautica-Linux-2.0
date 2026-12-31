@@ -109,7 +109,7 @@ In the order of their [layers](docs/Modules.md#the-host-services-nativehost), fr
 
 ## Try the built-in apps
 
-- **Player** — Open a song in Music, click **Playlist** to hide the queue and drag the window narrower. Choose **Stereo → 3D Surround (Headphones)** to try the headphone renderer.
+- **Player** — Open a song in Music, click **Playlist** to hide the queue and drag the window narrower. Put on headphones, click **Stereo** and choose a room such as **Concert Hall** for 3D surround.
 - **Calculator** — [Plot three rings and a sphere](docs/Calculator.md#three-rings-and-a-sphere). Rotate the plot and hide two rings to follow the remaining curve.
 - **Finder** — Select the [sample survey](docs/showcase/coastal-survey.csv) and press **Space**. Sort by **Depth (m)**, filter for `Pacific` and press **⌘F** to find `kelp`. [Quick Look controls and limits](native/README.md#quick-look-tables)
 - **Pictures** — Select an image and click **Set as Wallpaper**.

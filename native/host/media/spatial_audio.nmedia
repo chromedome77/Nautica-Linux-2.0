@@ -1,20 +1,59 @@
-"""Headphone output from 48 kHz stereo or 5.1 PCM. No access to the original media or the output device."""
+"""Headphone output from 48 kHz stereo or 5.1 PCM. No access to the original media or the output device.
+
+Everything is linear, so upmix, five virtual speakers, wall reflections and reverb collapse into one matrix of
+impulse responses that is built once per room. Playing is only a convolution, without added delay."""
 import ctypes as C
 from functools import cache
 import math
+from pathlib import Path
 import numpy as np
 
-NATIVE_RATE=44100
-BLOCK=960
-FFT=2048
+RATE=48000
+BLOCK=480
+FFT=2*BLOCK
+SIZE=2048                      # one direction filter
+HEAD=.0875
+SOUND=343.
+SPEAKERS=[30,-30,0,115,-115]   # ITU-R BS.775: L R C Ls Rs. SOFA angles turn left.
+HERE=Path(__file__).resolve().parents[2]
+F=np.fft.rfftfreq(SIZE,1/RATE)
+
+
+def firm(f):
+    """Rooms add nothing below 90 Hz, so that bass stays even instead of booming at some notes."""
+    return 1/np.sqrt(1+(90/np.maximum(f,1))**6)
 
 
 @cache
-def speakers():
-    # SOFA coordinates are front, left, up. FFmpeg 5.1 order without the non-directional LFE.
+def rooms():
+    path=next(p for p in (HERE/"icons/rooms.tsv",HERE/"rooms.tsv") if p.is_file())
+    rows=[line.split("\t") for line in path.read_text().splitlines() if line and line[0]!="#"]
+    return {key:(title,*map(float,values)) for key,title,*values in rows}
+
+
+def minimum_phase(magnitude):
+    n=2*(len(magnitude)-1)
+    cepstrum=np.fft.irfft(np.log(np.maximum(magnitude,1e-5)),n)
+    cepstrum[1:n//2]*=2
+    cepstrum[n//2+1:]=0
+    return np.exp(np.fft.rfft(cepstrum))
+
+
+def smooth(power,freqs,octaves):
+    """Mean power in a window of constant musical width."""
+    total=np.concatenate(([0],np.cumsum(power,dtype=float)))
+    step=freqs[1]
+    low=np.clip(np.floor(freqs*2**(-octaves/2)/step).astype(int),0,len(freqs)-1)
+    high=np.clip(np.ceil(freqs*2**(octaves/2)/step).astype(int)+1,1,len(freqs))
+    return np.maximum(total[high]-total[low],1e-20)/(high-low)
+
+
+@cache
+def directions():
+    """KEMAR magnitudes relative to their average over the sphere. The raw set holds the ear canal resonance
+    near 3 kHz, which the listener's own ears add again, and has no bass: together that is the tin."""
     sofa=C.CDLL("libmysofa.so.1")
-    integer=C.POINTER(C.c_int)
-    real=C.POINTER(C.c_float)
+    integer,real=C.POINTER(C.c_int),C.POINTER(C.c_float)
     sofa.mysofa_open.argtypes=[C.c_char_p,C.c_float,integer,integer]
     sofa.mysofa_open.restype=C.c_void_p
     sofa.mysofa_getfilter_float.argtypes=[C.c_void_p,*([C.c_float]*3),*([real]*4)]
@@ -22,54 +61,236 @@ def speakers():
     sofa.mysofa_close.argtypes=[C.c_void_p]
     sofa.mysofa_close.restype=None
     length,error=C.c_int(),C.c_int()
-    profile=sofa.mysofa_open(b"/usr/share/libmysofa/MIT_KEMAR_normal_pinna.sofa",NATIVE_RATE,C.byref(length),C.byref(error))
+    profile=sofa.mysofa_open(b"/usr/share/libmysofa/MIT_KEMAR_normal_pinna.sofa",RATE,C.byref(length),C.byref(error))
     if not profile:raise OSError("No headphone profile")
     try:
-        if not 0<length.value<=588:raise ValueError
-        kernels=np.zeros((5,2,588),dtype=np.float32)
-        for pair,(az,el) in zip(kernels,[(35,0),(-35,0),(0,0),(125,15),(-125,15)]):
-            a,e=math.radians(az),math.radians(el)
-            impulse=np.empty((2,length.value),dtype=np.float32)
-            delays=C.c_float(),C.c_float()
-            sofa.mysofa_getfilter_float(profile,math.cos(a)*math.cos(e),math.sin(a)*math.cos(e),math.sin(e),
-                *(ear.ctypes.data_as(real) for ear in impulse),*(C.byref(d) for d in delays))
-            for ear,ir,delay in zip(pair,impulse,delays):
-                start=round(delay.value*NATIVE_RATE)
-                if not 0<=start<=588-length.value:raise ValueError
-                ear[start:start+length.value]=ir
-        if not np.isfinite(kernels).all() or not kernels.any():raise ValueError
-        # Resample just the selected filters, not the entire measurement set.
-        # 588 samples at 44.1 kHz span exactly 640 at 48 kHz. Preserve DC gain.
-        bins=np.fft.rfft(kernels)
-        bins[:,:,-1]*=.5
-        return np.fft.rfft(np.fft.irfft(bins,n=640),n=FFT)
+        if not 0<length.value<=SIZE:raise ValueError
+        table={}
+        for el in range(-30,91,15):
+            for az in range(-180,180,15):
+                a,e=math.radians(az),math.radians(el)
+                pair=np.zeros((2,length.value),dtype=np.float32)
+                delays=C.c_float(),C.c_float()
+                sofa.mysofa_getfilter_float(profile,math.cos(a)*math.cos(e),math.sin(a)*math.cos(e),math.sin(e),
+                    *(ear.ctypes.data_as(real) for ear in pair),*(C.byref(d) for d in delays))
+                table[az,el]=smooth(abs(np.fft.rfft(pair[0],SIZE))**2,F,1/6)
+        if not all(np.isfinite(p).all() and p.any() for p in table.values()):raise ValueError
+        weights=np.array([math.cos(math.radians(el))+.02 for _,el in table])
+        average=np.tensordot(weights,np.stack(list(table.values())),1)/weights.sum()
+        # The head casts no shadow at long wavelengths. Blend to unity where the measurement has only noise.
+        blend=np.clip(np.log2(np.maximum(F,1)/160)/1.5,0,1)
+        return {k:np.exp(.5*blend*np.log(np.clip(p/average,1e-4,30))) for k,p in table.items()}
     finally:sofa.mysofa_close(profile)
 
 
+@cache
+def ear(az,el,right):
+    """Spectrum at one ear without distance. The right ear mirrors the left, so the centre stays exactly central."""
+    if right:az=-az
+    az=(az+180)%360-180
+    el=max(-30,min(90,el))
+    x,y=(az+180)/15,(el+30)/15
+    i,j=int(x),min(int(y),7)
+    x,y=x-i,y-j
+    table=directions()
+    magnitude=sum(w*table[((i+a)%24)*15-180,(j+b)*15-30] for a,b,w in
+        [(0,0,(1-x)*(1-y)),(1,0,x*(1-y)),(0,1,(1-x)*y),(1,1,x*y)] if w)
+    # Woodworth's path around a sphere, on top of a constant that keeps the nearer ear causal.
+    side=math.asin(max(-1,min(1,math.sin(math.radians(az))*math.cos(math.radians(el)))))
+    delay=HEAD/SOUND*(1.6-(side+math.sin(side)))
+    return minimum_phase(magnitude)*np.exp(-2j*np.pi*F*delay)
+
+
+def place(kernel,spectrum,start,gain):
+    """Add one arrival at a sample position between samples."""
+    whole=int(start)
+    pulse=np.fft.irfft(spectrum*np.exp(-2j*np.pi*F*(start-whole)/RATE),SIZE)*gain
+    end=min(kernel.shape[-1],whole+SIZE)
+    if end>whole:kernel[whole:end]+=pulse[:end-whole]
+
+
+def decay(f,low,middle,high):
+    return np.exp(np.interp(np.log(np.maximum(f,20)),np.log([125,1000,8000]),np.log([low,middle,high])))
+
+
+def reflections(kernels,room):
+    """Mirror images of a rectangular room. Every bounce loses treble as the reverberation does."""
+    _,w,d,h,low,middle,high,_,level=room
+    if not level:return
+    listener=np.array([w*.5,d*.42,min(1.2,h/2)])
+    radius=min(w*.36,d*.36,6)
+    loss=(.72+.2*min(1,middle))*np.exp(-F/(26000*high))
+    size=np.array([w,d,h])
+    for kernel,az in zip(kernels,SPEAKERS):
+        a=math.radians(az)
+        source=listener+[-radius*math.sin(a),radius*math.cos(a),0]
+        for order in np.ndindex(5,5,3):
+            n=np.array(order)-[2,2,1]
+            bounces=abs(n).sum()
+            if not 0<bounces<=3:continue
+            image=np.where(n%2,(n+1)*size-source,n*size+source)-listener
+            distance=np.linalg.norm(image)
+            time=(distance-radius)/SOUND
+            if not .0008<time<.09:continue
+            angle=round(math.degrees(math.atan2(-image[0],image[1]))/3)*3
+            tilt=round(math.degrees(math.asin(image[2]/distance))/5)*5
+            for side in (0,1):
+                place(kernel[side],ear(angle,tilt,side)*firm(F)*loss**bounces,time*RATE,level*radius/distance)
+
+
+def reverberation(room,length,direct):
+    """Two sends (left and right speakers) into two ears: noise that fades at its own pace at each pitch."""
+    title,w,d,h,low,middle,high,level,_=room
+    rng=np.random.default_rng(266)   # the same room every time
+    begin=int(RATE*min(.035,.004+(w*d*h)**(1/3)*.0011))
+    n=length-begin
+    size=2**math.ceil(math.log2(n+1))
+    f=np.fft.rfftfreq(size,1/RATE)
+    t=np.arange(n)/RATE
+    rise=1-np.exp(-t/.012)
+    edges=[0,177,354,707,1414,2828,5657,11314,24001]
+    white=np.fft.rfft(rng.standard_normal((2,2,n)),size)
+    out=np.zeros((2,2,n))
+    for a,b in zip(edges,edges[1:]):
+        pitch=max(a,88)*1.4
+        band=np.fft.irfft(white*((f>=a)&(f<b)),size)[...,:n]
+        # A diffuse field starts equally loud at every pitch and then darkens by itself.
+        out+=band*10**(-3*t/float(decay(pitch,low,middle,high)))
+    out*=rise
+    # Long waves reach both ears alike. Without this the bass of a reverb sits inside the head.
+    spectrum=np.fft.rfft(out,size)
+    alike=np.clip(np.sinc(2*f*HEAD*2/SOUND),0,1)
+    spectrum[:,1]=alike*spectrum[:,0]+np.sqrt(1-alike**2)*spectrum[:,1]
+    out=np.fft.irfft(spectrum*firm(f),size)[...,:n]
+    out*=math.sqrt(direct/(out**2).sum(-1).mean())*10**(level/20)
+    return np.concatenate((np.zeros((2,2,begin)),out),-1)
+
+
+def diffuser(seed):
+    """12 ms behind the front and smeared over another 15, so that the rear pair never combs with it."""
+    rng=np.random.default_rng(seed)
+    n=int(.015*RATE)
+    noise=np.fft.rfft(rng.standard_normal(n)*np.exp(-np.arange(n)/(.004*RATE)),SIZE)
+    flat=noise/np.sqrt(smooth(abs(noise)**2,F,1/3))
+    return flat/np.sqrt(1+(F/9000)**4)*np.exp(-2j*np.pi*F*.012)
+
+
+def tone(kernels,target,strength=1):
+    """One filter for the group gives it the balance of the plain signal. Differences inside the group stay."""
+    size=2**math.ceil(math.log2(kernels.shape[-1]))
+    f=np.fft.rfftfreq(size,1/RATE)
+    spectrum=np.fft.rfft(kernels,size)
+    power=(abs(spectrum)**2).mean((0,1))
+    want=np.sqrt(target/np.maximum(np.interp(F,f,smooth(power,f,1/2)),1e-9))**strength
+    want=np.clip(want,.2,4)
+    want[F<20]=want[np.searchsorted(F,20)]
+    fix=np.fft.irfft(minimum_phase(want),SIZE)[:SIZE//2]
+    full=2**math.ceil(math.log2(kernels.shape[-1]+len(fix)))
+    return np.fft.irfft(np.fft.rfft(kernels,full)*np.fft.rfft(fix,full),full)[...,:kernels.shape[-1]]
+
+
+@cache
+def matrix(name,channels):
+    """Impulse response spectra [input, ear, part, frequency] for one room."""
+    room=rooms()[name]
+    longest=max(room[4:7])
+    speakers=np.zeros((5,2,max(4*BLOCK+SIZE,int(RATE*(.1+longest*.9)) if longest else 0)))
+    for kernel,az in zip(speakers,SPEAKERS):
+        for side in (0,1):place(kernel[side],ear(az,0,side),0,1)
+    direct=(speakers[:3]**2).sum(-1).mean()
+    if longest:
+        reflections(speakers,room)
+        late=reverberation(room,speakers.shape[-1],direct)
+        speakers+=np.stack((late[0],late[1],(late[0]+late[1])*math.sqrt(.5),late[0],late[1]))
+    if channels==2:
+        # What both channels share moves partly into the centre, what differs fills the rear pair.
+        size=2**math.ceil(math.log2(speakers.shape[-1]+SIZE))
+        rear=np.stack([np.fft.irfft(np.fft.rfft(speakers[3+i],size)*np.fft.rfft(np.fft.irfft(diffuser(5+i),SIZE),size),size)
+                       for i in (0,1)])[...,:speakers.shape[-1]]
+        front=np.array([[.82,-.18,.36],[-.18,.82,.36]])
+        back=np.array([[.62,-.38],[-.38,.62]])
+        kernels=np.tensordot(front,speakers[:3],1)+np.tensordot(back,rear,1)
+        # Voices sit in the middle, where two crossing paths to each ear cancel in places. Correct the middle and the
+        # difference each on its own. Per ear, plain stereo has unit power for both.
+        middle=tone(kernels[:1]+kernels[1:],1)
+        sides=tone(kernels[:1]-kernels[1:],1)
+        kernels=np.concatenate((middle+sides,middle-sides))/2
+    else:
+        # Voices are in the centre channel. The rear keeps half of its colour, which tells it from the front.
+        kernels=np.concatenate((tone(speakers[:2],.5),tone(speakers[2:3],.5),tone(speakers[3:],.5,.6)))
+        # The bass channel has no direction. Keep the speakers' delay, stop above 120 Hz.
+        bass=np.zeros((1,2,kernels.shape[-1]))
+        for side in (0,1):place(bass[0,side],minimum_phase(1/np.sqrt(1+(F/120)**8)),0,1.4)
+        kernels=np.concatenate((kernels[:3],bass,kernels[3:]))
+    parts=math.ceil(kernels.shape[-1]/BLOCK)
+    padded=np.zeros((*kernels.shape[:2],parts*BLOCK))
+    padded[...,:kernels.shape[-1]]=kernels
+    if longest:padded[...,-2*BLOCK:]*=np.linspace(1,0,2*BLOCK)
+    if not np.isfinite(padded).all():raise ValueError
+    return np.fft.rfft(padded.reshape(*kernels.shape[:2],parts,BLOCK),FFT).astype(np.complex64)
+
+
 class Headphones:
-    def __init__(self):
-        self.filters=speakers()
+    def __init__(self,room="direct",channels=2):
+        if room not in rooms():raise ValueError
+        self.room=room
+        self.gain=1.
+        self.start(channels)
+
+    def start(self,channels):
+        self.filters=matrix(self.room,channels)
+        _,_,parts,bins=self.filters.shape
+        self.history=np.zeros((channels,2*parts,bins),dtype=np.complex64)   # written twice, so the newest parts are one slice
+        self.input=np.zeros((channels,FFT),dtype=np.float32)
         self.tail=np.zeros((2,BLOCK),dtype=np.float32)
-        self.delay=np.zeros(480,dtype=np.float32)
+        self.at=0
+        self.slot=0
+        self.waiting=self.later()
+
+    def later(self):
+        """What all earlier blocks still add to this one."""
+        parts=self.filters.shape[2]
+        total=np.zeros((2,FFT//2+1),dtype=np.complex64)
+        for channel in range(len(self.filters)):
+            past=self.history[channel,self.slot:self.slot+parts-1]
+            for side in (0,1):total[side]+=np.einsum("pf,pf->f",past,self.filters[channel,side,1:])
+        return total
 
     def render(self,pcm,channels):
         if channels not in (2,6):raise ValueError
-        source=np.frombuffer(pcm,dtype="<i2").reshape(-1,channels).T.astype(np.float32)
-        n=source.shape[1]
-        if not 0<n<=BLOCK:raise ValueError
-        if channels==2:
-            # Only the stereo difference feeds the rear pair, 10 ms behind the fronts.
-            left,right=source
-            side=np.concatenate((self.delay,(left-right)*.16))
-            self.delay=side[n:].copy()
-            source=np.stack((left,right,np.zeros_like(left),side[:n],-side[:n]))
-            bass=0
+        source=np.frombuffer(pcm,dtype="<i2").reshape(-1,channels).T
+        if not 0<source.shape[1]<=2*BLOCK:raise ValueError
+        if len(self.filters)!=channels:self.start(channels)
+        out=np.empty((2,source.shape[1]),dtype=np.float32)
+        done=0
+        while done<source.shape[1]:
+            # A short block is answered at once and completed by the next one.
+            n=min(BLOCK-self.at,source.shape[1]-done)
+            self.input[:,self.at:self.at+n]=source[:,done:done+n]
+            now=np.fft.rfft(self.input).astype(np.complex64)
+            mixed=np.fft.irfft(self.waiting+np.einsum("cf,cef->ef",now,self.filters[:,:,0]),FFT)
+            out[:,done:done+n]=mixed[:,self.at:self.at+n]+self.tail[:,self.at:self.at+n]
+            self.at+=n
+            done+=n
+            if self.at==BLOCK:
+                self.tail=mixed[:,BLOCK:]
+                parts=self.filters.shape[2]
+                self.slot=(self.slot or parts)-1
+                self.history[:,self.slot]=self.history[:,self.slot+parts]=now
+                self.input[:]=0
+                self.at=0
+                self.waiting=self.later()
+        return self.limit(out*.8).T.astype("<i2").tobytes()
+
+    def limit(self,out):
+        """Turn loud passages down within a millisecond and back up over half a second instead of clipping."""
+        peak=float(abs(out).max())
+        want=min(1.,32000/peak if peak else 1.)
+        n=out.shape[1]
+        if want<self.gain:gain=np.maximum(np.linspace(self.gain,want,min(49,n+1))[1:],want)
         else:
-            bass=source[3]*.5
-            source=source[[0,1,2,4,5]]
-        spectrum=np.fft.rfft(source,n=FFT)
-        mixed=np.fft.irfft((spectrum[:,None]*self.filters).sum(axis=0),n=FFT)
-        mixed[:,:BLOCK]+=self.tail
-        self.tail[:]=mixed[:,n:n+BLOCK]
-        out=(mixed[:,:n]+bass)*(.72 if channels==2 else .45)
-        return np.clip(out.T,-32768,32767).astype("<i2").tobytes()
+            want=min(want,self.gain+(1-self.gain)*n/(RATE*.5))
+            gain=np.linspace(self.gain,want,n+1)[1:]
+        if len(gain)<n:gain=np.concatenate((gain,np.full(n-len(gain),want)))
+        self.gain=want
+        return np.clip(out*gain,-32768,32767)
