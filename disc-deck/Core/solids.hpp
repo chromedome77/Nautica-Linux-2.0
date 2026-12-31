@@ -9,7 +9,7 @@ using namespace glm; using V = vec3;
 struct Vertex { V p, n; vec2 uv; float node, material, solid; };
 struct Mesh {
     std::vector<Vertex> v; Solid s{}; int id = 0;
-    V turn(V q) const { return s.axis == 1 ? V(q.x, q.z, -q.y) : s.axis == 2 ? V(q.z, q.y, -q.x) : s.axis == 3 ? V(-q.x, q.y, -q.z) : q; }
+    V turn(V q) const { return s.axis == 1 ? V(q.x, q.z, -q.y) : s.axis == 2 ? V(q.z, q.y, -q.x) : s.axis == 3 ? V(-q.x, q.y, -q.z) : s.axis == 4 ? V(-q.z, q.y, q.x) : q; }
     void put(V p, V n, vec2 uv) { v.push_back({turn(p)+V(s.x, s.y, s.z), turn(n), uv, float(s.node), float(s.material), float(id)}); }
     void quad(V a, V b, V c, V d, V na, V nb, V nc, V nd) { auto t = [&](V p, V n) { put(p, n, vec2(p)); }; t(a, na); t(b, nb); t(c, nc); t(a, na); t(c, nc); t(d, nd); }
     // Rounded rectangle, counterclockwise. The same number of points for every size, so that two outlines can be joined.

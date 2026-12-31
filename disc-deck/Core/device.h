@@ -4,7 +4,7 @@ extern "C" {
 #endif
 struct pk_context;
 typedef struct Device Device;
-/// A solid in the space of its node. x,y,z is the middle of its back face, w,h its size across, d its depth along `axis` (0 front +z, 1 up +y, 2 right +x, 3 back -z).
+/// A solid in the space of its node. x,y,z is the middle of its back face, w,h its size across, d its depth along `axis` (0 front +z, 1 up +y, 2 right +x, 3 back -z, 4 left -x).
 /// kind 0 plate, 1 plate with a hole (a,b middle, c,e size, f corner), 2 turned body (r corner of the rim, a inner radius), 3 bent sheet (a sag, along h),
 /// 4 any outline with holes: `a` is where it starts in the outlines: loops, then for each loop the number of corners and x,y,radius of each. The first loop is the outside; w,h only have to hold it.
 typedef struct { int node, kind, material, axis; float x, y, z, w, h, d, r, bevel, a, b, c, e, f; } Solid;

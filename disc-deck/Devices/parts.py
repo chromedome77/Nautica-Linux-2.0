@@ -2,7 +2,7 @@
 Axes: x right, y up, z towards the viewer. `scale` turns the device's own millimetres into scene units; a device about 200 units wide fits light, shadow and camera."""
 import math,plistlib,sys
 from pathlib import Path
-PLATE,FRAME,TURNED,BENT,SHEET=range(5); front,up,right,back=range(4)
+PLATE,FRAME,TURNED,BENT,SHEET=range(5); front,up,right,back,left=range(5)
 def m(hexa,rough=.5,metal=0,grain=0,size=1,finish=0,glow=0,alpha=1): return dict(color=hexa,rough=rough,metal=metal,grain=grain,size=size,finish=finish,glow=glow,alpha=alpha)
 def clear(hexa="#ffffff",rough=.06,milk=.05,edge=.45): return m(hexa,rough,0,edge,1,8,0,milk) # plastic: `edge` is how much light its edges gather, rough above .2 is frosted
 def circle(x,y,r): return [(x-r,y-r,r),(x+r,y-r,r),(x+r,y+r,r),(x-r,y+r,r)]

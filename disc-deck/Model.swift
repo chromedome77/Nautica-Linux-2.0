@@ -1,5 +1,5 @@
 import Foundation
-/// A device read from its property list: geometry stays, a theme only replaces colours of its materials.
+/// A device read from its property list: geometry stays, a theme replaces colours of its materials, or, given as a dictionary, any of their values.
 struct Model {
     struct Node { var name: String, parent: Int32, pivot, axis, range, travel: [Float], press, rest: Float }
     let nodes: [Node], parts: [String], themes: [String], labels: [String: Int32], studio: Studio, home: Eye, straight: Eye, alone: Float
@@ -22,15 +22,15 @@ struct Model {
     static func floats(_ v: Any?) -> [Float] { (v as? [Any] ?? []).map { float($0) } }
     static func linear(_ hex: String) -> [Float] { let n = Int(hex.dropFirst(), radix: 16) ?? 0; return [16, 8, 0].map { let c = Float(n >> $0 & 255) / 255; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) } }
     func load(_ device: OpaquePointer, theme: String, texts: [String: String]) -> Bool {
-        let colours = (raw["themes"] as? [String: Any])?[theme] as? [String: String] ?? [:], m = raw["materials"] as! [String: Any]
-        let paint = names.map { n -> Material in let d = m[n] as? [String: Any] ?? [:], c = Model.linear(colours[n] ?? d["color"] as? String ?? "#ff00ff"); func f(_ k: String) -> Float { Model.float(d[k]) }
+        let colours = (raw["themes"] as? [String: Any])?[theme] as? [String: Any] ?? [:], m = raw["materials"] as! [String: Any]
+        let paint = names.map { n -> Material in let d = (m[n] as? [String: Any] ?? [:]).merging(colours[n] as? [String: Any] ?? [:]) { $1 }, c = Model.linear(colours[n] as? String ?? d["color"] as? String ?? "#ff00ff"); func f(_ k: String) -> Float { Model.float(d[k]) }
             return Material(r: c[0], g: c[1], b: c[2], rough: f("rough"), metal: f("metal"), grain: f("grain"), size: f("size"), glow: f("glow"), alpha: f("alpha"), finish: Int32(f("finish"))) }
         let solids = (raw["solids"] as! [[String: Any]]).compactMap { d -> Solid? in let b = Model.floats(d["box"]), h = Model.floats(d["hole"]); guard b.count == 8, h.count == 5, let q = names.firstIndex(of: d["material"] as? String ?? "") else { return nil }
             return Solid(node: Int32(Model.float(d["node"])), kind: Int32(Model.float(d["kind"])), material: Int32(q), axis: Int32(Model.float(d["axis"])), x: b[0], y: b[1], z: b[2], w: b[3], h: b[4], d: b[5], r: b[6], bevel: b[7], a: h[0], b: h[1], c: h[2], e: h[3], f: h[4]) }
         guard solids.count == parts.count else { return false }
         var kept: [UnsafeMutablePointer<CChar>?] = []; defer { kept.forEach { free($0) } }
         let words = (raw["labels"] as! [[String: Any]]).compactMap { d -> Label? in let b = Model.floats(d["box"]); guard b.count == 5 else { return nil }
-            let c = Model.linear((d["themed"] as? Bool == true ? colours["ink"] : nil) ?? d["color"] as? String ?? "#000000"); let p = strdup(texts[d["id"] as? String ?? ""] ?? d["text"] as? String ?? ""); kept.append(p)
+            let c = Model.linear((d["themed"] as? Bool == true ? colours["ink"] as? String : nil) ?? d["color"] as? String ?? "#000000"); let p = strdup(texts[d["id"] as? String ?? ""] ?? d["text"] as? String ?? ""); kept.append(p)
             return Label(node: Int32(Model.float(d["node"])), axis: Int32(Model.float(d["axis"])), x: b[0], y: b[1], z: b[2], w: b[3], h: b[4], size: Model.float(d["size"]), r: c[0], g: c[1], b: c[2], glow: Model.float(d["glow"]), weight: Int32(Model.float(d["weight"])), align: Int32(Model.float(d["align"])), text: UnsafePointer(p)) }
         return deviceModel(device, solids, Int32(solids.count), paint, Int32(paint.count), words, Int32(words.count), outlines, Int32(outlines.count)) == 1
     }
