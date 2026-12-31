@@ -1,5 +1,16 @@
 # Connect Nautica AI
 
+## Dictate a Codex prompt
+
+In Nautica AI, select Codex and focus the draft. In Terminal, open a Codex chat first. In either window, choose **Edit → Dictate Prompt…** or press **⇧⌘D**. Choose **Start**, speak in English and press Return to finish. Esc cancels. Dictation ends after 30 seconds. Selecting another window during capture discards the recording.
+
+Review the transcript and choose **Insert**. You can edit the prompt again before sending it yourself. Terminal checks the original tab and foreground program. It will offer to open Codex if the current tab is a shell. Dictation never submits a command, switches your AI provider or uses your clipboard.
+
+The first download, if needed, is about 152 MB. It includes the [English base model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-base.en.bin) and the Arch Linux whisper-cpp and ggml CPU packages. [The engine](host/media/voice_engine.nmedia) pins all three SHA-256 hashes, uses the CPU backend and keeps the files in the Dictation-1.9.5-2 folder under NauticaOS/Sources for offline use. Setup tests the model without opening an input. Microphone permission applies only to the requested utterance. The selected microphone is checked separately from system audio. The recording stays in memory, and local transcription works independently of Codex conversation mode. Normal AI sharing settings apply when you send the text.
+
+
+## Connect a provider
+
 In Native, open Settings → Nautica AI → Set Up AI. Choose where your requests go. Follow the three steps for that service. **Test Connection** sends a fixed “Ready” request. **Use This AI** applies the choice. Cancel keeps your previous choice. You can leave AI disconnected.
 
 * **Claude** and **Codex** use the account already signed in through the respective terminal app. To sign in, open Terminal on the host and run `claude` or `codex`. Online requests may count toward usage limits. In Nautica AI chat, if the chosen service fails, the other signed-in service can receive the conversation before a local fallback.

@@ -21,6 +21,7 @@ func receiveAudio() {
     guard let row=rows.first,row.count>=10,let ms=Int(row[4]),let id=Int(row[5]) else {
         state="offline";note="The audio service stopped.";dirty();return
     }
+    if rows.count>2 {receiveVoice(rows[2])}
     state=row[0]
     peak=row.count>10 ? min(100,max(0,Int(row[10]) ?? 0)):0
     if state != "meter",testingInput != nil {

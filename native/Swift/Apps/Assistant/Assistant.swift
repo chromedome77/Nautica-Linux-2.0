@@ -446,6 +446,7 @@ func assistantMenu()->[MenuItem] {
         MenuItem("Cut","⌘X",enabled:edit && !b.selection.isEmpty){assistantShortcut(120)},
         MenuItem("Copy","⌘C",enabled:!b.selection.isEmpty || !edit || (!browsingChats && chat.reply != nil)){assistantShortcut(99)},
         MenuItem("Paste","⌘V",enabled:canPasteAttachment || !pasteboard.isEmpty){assistantShortcut(118)},
+        MenuItem("Dictate Prompt…","⇧⌘D",enabled:!browsingChats && !busy){assistantShortcut(100)},
         MenuItem("Select All","⌘A",enabled:!b.chars.isEmpty){assistantShortcut(97)}]
     if !browsingChats {items += [.divider,MenuItem("Copy Chat",enabled:!chat.messages.isEmpty && !busy){copyChat()},MenuItem("Chat History","⌘F",enabled:!busy){browse()}]}
     return items+[.divider,clipboardItem,symbolsItem]
@@ -457,6 +458,13 @@ func assistantMenu()->[MenuItem] {
     }
     let view=chat.active
     switch key {
+    case 100:
+        guard !browsingChats,!busy,!workPanel.open else{return true}
+        let target=conversation
+        dictate {text in
+            guard target==conversation,!busy,!browsingChats,!workPanel.open else{return false}
+            chat.focus();chat.draft.insert(text);chat.draft.reveal=true;return true
+        }
     case 110:newConversation()
     case 102:if browsingChats {chat.search.edit("Select All")} else {browse()}
     case 97:view.edit("Select All")

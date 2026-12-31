@@ -281,8 +281,21 @@ func terminalContextMenu()->[MenuItem] {
     guard let link=contextLink,link.id==page else {return terminalMenu()}
     return [MenuItem("Open Link…"){offerLink(link.target)},MenuItem("Copy Link"){pasteboard=link.target},.divider]+terminalMenu()
 }
+private func dictateCodex(){
+    guard let shell=activeShell(page),running,codex else {
+        ask("Start Codex first","Open Codex in Terminal, then choose Edit → Dictate Prompt or press ⇧⌘D. Dictation never types into a shell.",["Open Codex","Cancel"]){n,_ in
+            if n==0 {newTerminal("codex")}
+        }
+        return
+    }
+    dictate {text in
+        guard activeShell(page) === shell,running,codex else{return false}
+        return terminalPaste(text)
+    }
+}
 func terminalMenu()->[MenuItem] {
     [MenuItem("Copy","⌘C",enabled:activeShell(page)?.selection != nil,action:copySelection),MenuItem("Paste","⌘V",enabled:running && (!fileClip.paths.isEmpty || canPastePicture || !pasteboard.isEmpty)){pasteText(preferImage:false)},
+     MenuItem("Dictate Prompt…","⇧⌘D",action:dictateCodex),
      MenuItem("Select All","⌘A",action:selectAll),.divider,MenuItem("Clear to Start","⌘K",enabled:running,action:clearScreen),.divider,symbolsItem]
 }
 func shellMenu()->[MenuItem] {
@@ -352,6 +365,7 @@ func terminalShortcut(_ key:Int32,_ scalar:Int32)->Bool {
     if command {
         switch key {
         case 97:selectAll()
+        case 100:dictateCodex()
         case 107:clearScreen()
         case 110:newTerminal()
         case 116:newTerminal(tab:true)

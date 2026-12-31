@@ -23,8 +23,10 @@ def endpoint(source,env):
     raise ValueError("unavailable input")
 
 
-def stream(source,title,*,env=HOST,pipe=subprocess.PIPE):
-    command=["/usr/bin/pacat","--client-name="+title,"--stream-name="+title,*PCM]
+def stream(source,title,*,env=HOST,pipe=subprocess.PIPE,speech=False):
+    if speech and source!="mic":raise ValueError
+    pcm=["--format=s16le","--channels=1","--rate=16000","--raw"] if speech else PCM
+    command=["/usr/bin/pacat","--client-name="+title,"--stream-name="+title,*pcm]
     if source=="sound":
         return subprocess.Popen([*command,"--playback","--latency-msec=20"],env=env,stdin=pipe,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     device=endpoint(source,env)

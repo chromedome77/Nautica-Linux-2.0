@@ -13,6 +13,7 @@ import time
 from host.media import audio_clip as clip
 from host.media import audio_devices as devices
 from host.core.isolation import stop
+from host.media.dictation import Voice
 
 
 def peaks(data):
@@ -55,6 +56,7 @@ class Controller:
         self.board=board
         self.home=home or Path.home()
         self.simulation=os.getenv("PACIFIC_TEST")=="1" if simulation is None else simulation
+        self.voice=Voice(self.home,self.simulation)
         self.settings=self.home/".config/pacific-native/recording"
         self.allowed=set()
         try:
@@ -87,7 +89,7 @@ class Controller:
         self.allowed=allowed
 
     def timeout(self):
-        return None if self.state=="idle" else 0.09
+        return None if self.state=="idle" and not self.voice.active else 0.09
 
     def replace(self,data,edited=True):
         self.clip=data
@@ -195,10 +197,11 @@ class Controller:
             self.halt()
 
     def close(self):
+        self.voice.end()
         self.halt()
 
     def finish(self):
-        self.halt()
+        self.close()
         if self.monitor:self.monitor.finish()
 
     def transfer(self,coro):
@@ -211,12 +214,14 @@ class Controller:
     def command(self,words):
         self.note=""
         match words:
+            case ["voice",serial,verb]:self.voice.request(serial,verb,self.state=="idle")
             case ["status"]:pass
             case ["permission",source,value]:self.permission(source,value)
             case ["stop"]:self.halt()
             case ["end-meter"]:
                 if self.state=="meter":self.halt()
             case _ if self.state!="idle":return
+            case _ if self.voice.active:self.note="Finish dictation first."
             case ["allow-meter"]:self.meter()
             case [verb,source] if verb in ("allow-record","record"):
                 if verb=="allow-record":self.permission(source,"on")
@@ -252,7 +257,9 @@ class Controller:
             else:
                 for command in packet.decode("ascii").rstrip(";").split(";"):
                     if not stopped():self.command(command.split())
-        except (ValueError,OSError,subprocess.SubprocessError,RuntimeError,asyncio.CancelledError):
+            if self.voice.active:self.voice.tick()
+        except (ValueError,OSError,subprocess.SubprocessError,RuntimeError,asyncio.CancelledError,EOFError):
+            if self.voice.serial:self.voice.end("error","Microphone unavailable. Check the input in Sound.")
             if self.state=="meter":self.halt()
             self.note="Audio unavailable. Check the device or clip and try again."
         live=self.state=="recording"
@@ -268,4 +275,4 @@ class Controller:
             bars=peaks(samples)
         else:
             bars=self.bars
-        return "\t".join(map(str,fields))+"\n"+"\t".join(map(str,bars))+"\n"
+        return "\t".join(map(str,fields))+"\n"+"\t".join(map(str,bars))+"\n"+self.voice.status()+"\n"
