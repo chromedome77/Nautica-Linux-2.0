@@ -17,7 +17,10 @@ func runTool(_ name:String,_ r:Box) {
     case "Search":findInFinder()
     case "Quick Look":if canPreview(selectedItem) {quickLook(selectedItem)}
     case "Share":if !selectedItem.isEmpty {popup("share",r.x,r.bottom)}
-    case "Edit Tags":if isOther(selectedItem) {complain("Tags belong to files in Nautica OS Native. Copy the file first.")} else if !selectedItem.isEmpty {popup("tags",r.x,r.bottom)}
+    case "Edit Tags":
+        guard !selectedItem.isEmpty else {return}
+        guard fileSelection.allSatisfy(canTag) else {complain("Choose Native items or shared folders to edit tags.");return}
+        popup("tags",r.x,r.bottom)
     case "Preview":showPreview.toggle()
     case "AirDrop":openWidget(.airdrop,r.x)
     case "Space","Flexible Space":break

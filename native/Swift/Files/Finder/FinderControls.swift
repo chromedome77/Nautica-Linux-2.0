@@ -198,8 +198,9 @@ func fileInfo() {
     gpu.text(gpu.fitted(summary,b.w-86,12),b.x+70,b.y+81,12,muted)
     let tags=b.child(14,105,b.w-28,28)
     card(tags,6,panel,stroke)
-    gpu.text(gpu.fitted(itemTags[key]?.names.joined(separator:", ") ?? (isOther(key) ? "No Tags":"Add Tags…"),tags.w-20,12),tags.x+10,tags.cy,12,muted)
-    if !isOther(key) {button(tags){selectedItem=key;popup("tags",tags.x,tags.bottom)}}
+    let editable=canTag(key)
+    gpu.text(gpu.fitted(itemTags[key]?.names.joined(separator:", ") ?? (editable ? "Add Tags…":"No Tags"),tags.w-20,12),tags.x+10,tags.cy,12,muted)
+    if editable {button(tags){selectedItem=key;popup("tags",tags.x,tags.bottom)}}
     var y=b.y+145
     let titles=["General","More Info","Name & Extension","Comments","Preview","Sharing & Permissions","Open with"]
     for i in (hasOpeners ? [0,1,2,3,6,4,5]:[0,1,2,3,4,5]) {

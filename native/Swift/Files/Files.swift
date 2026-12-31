@@ -266,7 +266,8 @@ func contents(_ folder:String)->[(String,String)] {
         items+=shownArt.filter{artwork[$0].title.lowercased().contains(term)}.map{("photo:"+String($0),"pictures")}
     }
     if folder.hasPrefix("Tag ") {
-        items=itemTags.filter{$0.value.names.contains(String(folder.dropFirst(4)))}.map{($0.key,canPreview($0.key) ? "file":"folder")}
+        let color=String(folder.dropFirst(4))
+        items=itemTags.filter{$0.value.names.contains(color) && canTag($0.key)}.map{($0.key,canPreview($0.key) ? "file":"folder")}
     }
     return items
 }
@@ -327,7 +328,6 @@ func openFiles(_ keys:[String]) {
 }
 func fileAction(_ label:String,_ key:String) {
     if label=="Get Info" {inspect(key);return}
-    if label=="Edit Tags…" || label=="Customize Folder…" {popup("tags",menuX,menuY);return}
     if label=="Open" {openFiles(targets(key));return}
     if label=="Quick Look" {quickLook(key);return}
     // Several that are chosen together are all meant.

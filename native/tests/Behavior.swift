@@ -325,6 +325,15 @@ precondition(tags==FolderTags("Red"))
 var codes=["group:Desktop/A":"leaf","local:Desktop/A/Note.txt":"Blue","group:Desktop/AA":"star"]
 FolderTags.move(&codes,from:"Desktop/A",to:"Documents/B")
 precondition(codes==["group:Documents/B":"leaf","local:Documents/B/Note.txt":"Blue","group:Desktop/AA":"star"])
+let sharedFolder=OtherPlace.path("Projects/Field Notes")
+var marks=[sharedFolder:"Red",sharedFolder+"/Logs":"star",sharedFolder+" 2":"Blue","group:Documents/Field Notes":"leaf"]
+let originalMarks=marks
+FolderTags.move(&marks,from:sharedFolder,to:sharedFolder+" A")
+precondition(marks[sharedFolder]==nil && marks[sharedFolder+" A/Logs"]=="star" && marks[sharedFolder+" 2"]=="Blue")
+FolderTags.move(&marks,from:sharedFolder+" A",to:"Trash/Field Notes 2")
+precondition(marks["group:Trash/Field Notes 2"]=="Red" && marks["group:Trash/Field Notes 2/Logs"]=="star")
+FolderTags.move(&marks,from:"Trash/Field Notes 2",to:sharedFolder)
+precondition(marks==originalMarks)
 var openers=["other:Pacific-Hybrid/Projects/Cook/Entry.swift":"local.pacific.Swift.desktop",
              "other:Pacific-Hybrid/Projects/Cooker/Entry.swift":"builtin"]
 FolderTags.move(&openers,from:"Pacific-Hybrid/Projects/Cook",to:"Pacific-Hybrid/Projects/App Cook")

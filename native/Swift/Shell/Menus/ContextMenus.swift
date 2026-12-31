@@ -121,7 +121,7 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
     rows+=mailItems(filePaths([key])+otherPaths([key]))
     rows += [.divider,MenuItem("Copy Name"){pasteboard=itemTitle(key)}]
     if local {rows.append(MenuItem("Copy as Pathname"){pasteboard=path})}
-    rows += [.divider,.tags,operation(directory ? "Customize Folder…":"Edit Tags…")]
+    rows += tagMenu(several)
     if navigable {
         rows.append(.divider)
         rows.append(sidebarItem(path))
@@ -139,7 +139,7 @@ private func severalMenu(_ key:String,_ keys:[String])->[MenuItem] {
     }
     var rows:[MenuItem]=[MenuItem("Open \(keys.count) Items","⌘O"){openFiles(keys)},.divider,operation("Move to Trash","⌘⌫"),.divider,operation("Duplicate","⌘D")]
     for place in ["Desktop","Documents"] where !paths.allSatisfy({NativeVolume.parent($0)==place}) {rows.append(operation("Move to "+place))}
-    rows += [.divider,operation("Cut","⌘X"),MenuItem("Copy","⌘C",enabled:!copyPaths(keys).isEmpty){copyFiles(copyPaths(keys))},MenuItem("Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]+mailItems(paths+otherPaths(keys))+[.divider,.tags]
+    rows += [.divider,operation("Cut","⌘X"),MenuItem("Copy","⌘C",enabled:!copyPaths(keys).isEmpty){copyFiles(copyPaths(keys))},MenuItem("Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]+mailItems(paths+otherPaths(keys))+tagMenu(keys)
     return rows
 }
 func contextClick(_ x:Int,_ y:Int) {

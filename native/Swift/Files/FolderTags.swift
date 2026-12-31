@@ -10,10 +10,25 @@ func isFolderItem(_ key:String)->Bool {
 }
 func folderKey(_ path:String)->String {path.contains("/") && !OtherPlace.has(path) ? "group:"+path:path}
 
-func setTag(_ key:String,_ color:String) {
-    guard !key.isEmpty else {return}
+func canTag(_ key:String)->Bool {
+    if !isOther(key) {return !key.isEmpty}
+    // Finder owns the color even when the shared folder is read-only.
+    return otherShown && OtherPlace.has(key) && OtherPlace.accountPath(OtherPlace.inner(key))
+}
+func tagMenu(_ keys:[String])->[MenuItem] {
+    guard let key=keys.first,keys.allSatisfy(canTag) else {return []}
+    var rows:[MenuItem]=[.divider,.tags]
+    if keys.count==1 {
+        rows.append(MenuItem(isFolderItem(key) ? "Customize Folder…":"Edit Tags…"){
+            selectedItem=key;popup("tags",menuX,menuY)
+        })
+    }
+    return rows
+}
+func setTag(_ keys:[String],_ color:String) {
+    guard keys.allSatisfy(canTag) else {return}
     // All that are chosen get the tag, or lose it when every one has it.
-    let keys=targets(key),remove=keys.allSatisfy{itemTags[$0]?.names.contains(color)==true}
+    let remove=keys.allSatisfy{itemTags[$0]?.names.contains(color)==true}
     for key in keys {
         var value=itemTags[key] ?? FolderTags()
         if value.names.contains(color)==remove {value.toggle(color)}
@@ -53,14 +68,15 @@ func tagDots(_ key:String,right:Int,y:Int) {
     }
 }
 func tagPalette(_ key:String,_ b:Box,quick:Bool) {
+    let keys=targets(key)
     let pitch=quick ? 22:b.w/7
     for (i,color) in tagColors.enumerated() {
         let hit=b.child((b.w-pitch*7)/2+pitch*i,0,pitch,b.h)
-        let active=itemTags[key]?.names.contains(color.0)==true
+        let active=keys.allSatisfy{itemTags[$0]?.names.contains(color.0)==true}
         let size=quick ? 14:22
         let circle=Box(hit.cx-size/2,hit.cy-size/2,size,size)
         let over=button(hit) {
-            setTag(key,color.0)
+            setTag(keys,color.0)
             if quick {overlay=""}
         }
         if over || active {gpu.outline(circle.inset(-3),size/2+3,color.1,active ? 1:0.65)}

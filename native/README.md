@@ -375,7 +375,9 @@ Use Ctrl+Space to find **Network**, **Wi-Fi**, **VPN & Filters** or **Firewall**
 
 ### Folder colors and symbols
 
-Right-click a folder to toggle one of seven tags or choose **Customize Folder…** for a live preview and 16 symbols. The last tag applied controls the color. Removing that tag restores the previous color. Turn off **Tint folders based on tags** to keep the labels and use the default folder color. This preference and per-item tags and symbols live in Native preferences. They do not edit host file attributes.
+Right-click a Native folder or a shared folder such as one in **Projects**. Click one of seven colors or choose **Customize Folder…** for a live preview and 16 symbols. The last tag applied controls the color. Removing that tag restores the previous color. Turn off **Tint folders based on tags** to keep the labels and use the default folder color.
+
+Finder stores tags and symbols in Native preferences, so they also work with **Read Only** sharing. Turning sharing off hides shared folders from Tags. Finder tracks renames, moves to Trash and Put Back. Renaming a folder outside Finder can leave its tags at the old path.
 
 ### Calculator graph history
 

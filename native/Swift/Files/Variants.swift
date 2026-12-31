@@ -81,7 +81,7 @@ func receiveVariants() {
             else {
                 let old=OtherPlace.path(part[1]),parent=NativeVolume.parent(old)
                 if part[0]=="rename",part.count==3 {
-                    FolderTags.move(&documentOpeners,from:old,to:parent+"/"+part[2])
+                    didRelocate(old,parent,part[2])
                     nativePrefs.changed()
                 }
                 refreshAccount(parent,part.count==3 ? part[2]:NativeVolume.name(part[1]))
@@ -570,7 +570,9 @@ func otherMenu(_ key:String,_ place:String)->[MenuItem] {
     }
     rows += [.divider,MenuItem("Copy","⌘C",enabled:!paths.isEmpty){copyFiles(paths)}]
     if one && canRenameAccount(key) {rows.append(MenuItem("Rename","F2"){beginRename(key)})}
-    return rows+mailItems(otherPaths(keys))+[.divider,MenuItem(one ? "Copy Name":"Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]
+    rows += mailItems(otherPaths(keys))+[.divider,MenuItem(one ? "Copy Name":"Copy Names"){pasteboard=keys.map(itemTitle).joined(separator:"\n")}]
+    if isOther(key) {rows += tagMenu(keys)}
+    return rows
 }
 func sharingSections()->[PrefSection] {
     let words=["Off","Read Only","Read & Write"]

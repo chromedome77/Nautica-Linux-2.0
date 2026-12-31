@@ -16,11 +16,15 @@ public struct FolderTags:Equatable {
         if let i=names.firstIndex(of:name) {names.remove(at:i)} else {names.append(name)}
     }
     public static func move<T>(_ values:inout [String:T],from:String,to:String) {
+        // Shared directories use bare paths. Trash uses Native keys, including for descendants.
+        let shared=OtherPlace.has(to)
         for key in Array(values.keys) {
-            guard key.hasPrefix("local:") || key.hasPrefix("group:") || key.hasPrefix("other:") else {continue}
-            let path=String(key.dropFirst(6))
+            let bare=OtherPlace.has(key),folder=bare || key.hasPrefix("group:")
+            guard folder || key.hasPrefix("local:") || key.hasPrefix("other:") else {continue}
+            let path=bare ? key:String(key.dropFirst(6))
             if path==from || path.hasPrefix(from+"/") {
-                let next=String(key.prefix(6))+to+String(path.dropFirst(from.count))
+                let prefix=folder ? (shared ? "":"group:"):(shared ? "other:":"local:")
+                let next=prefix+to+String(path.dropFirst(from.count))
                 values[next]=values.removeValue(forKey:key)
             }
         }
