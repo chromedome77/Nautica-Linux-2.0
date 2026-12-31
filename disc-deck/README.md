@@ -4,7 +4,7 @@
 
 A disc player you can pick up. It is a real 3D model: turn it, move the light, press its keys, and it plays your music.
 
-It stands on the desktop by itself, with only its shadow. Clicks beside it reach what is behind it. Right-click it: it turns to face you and shows what it can do in a bubble, such as themes, size and music. **Keep in Front** decides whether it stays over other windows. **Show Window** puts it into an ordinary window.
+It stands on the desktop by itself, with only its shadow. Clicks beside it reach what is behind it. Right-click it: it turns to face you and a card opens beside it. The card shows the player in each theme, and has the size, the light and your music. Changes take effect at once. **Keep in Front** decides whether it stays over other windows. **Show in a Window** puts it into an ordinary window.
 
 Drop music or a folder on the window, or choose **Open Music…**. Without that it starts with what is in `~/Music`.
 
@@ -18,7 +18,7 @@ Drop music or a folder on the window, or choose **Open Music…**. Without that 
 
 **2D** is the straight view of the same model. **Theme** changes its colours: Ivory, Graphite, Navy and Cream. FUNCTION switches between repeat all, repeat one and shuffle. DISPLAY switches between track, time, time left and title.
 
-![The player closing its lid, turning, moving its shadow and opening its bubble of options](../docs/tour/player-in-motion.webp)
+![The player closing its lid, turning, moving its shadow and showing its options](../docs/tour/player-in-motion.webp)
 
 *Filmed on a test desktop. Limits: while it is kept in front it stays on one monitor, and more than one monitor is untested.*
 
@@ -26,7 +26,7 @@ Drop music or a folder on the window, or choose **Open Music…**. Without that 
 
 Needs Pacific Swift, libepoxy, cairo, GTK 3, gtk-layer-shell, libpulse, ffmpeg, librsvg and the pinned GLM 1.0.1 (see `../tidepool/dependencies.sh`). `./build OUT GLM` writes `Disc Deck.app`, `Cassette.app` and `Stereo Stack.app`. A new folder with a `make.py`, an `Info.plist` and an `Icon.svg` becomes an app by itself. `python3 Tests/check.py OUT` tests it. The sound test plays silently and needs a running sound server and `XDG_RUNTIME_DIR`.
 
-`Devices/make-player.py` and `Cassette/make.py` hold every measurement and material, built from the shapes in `Devices/parts.py`. `Core/device.cpp` draws any device described that way, so a new device needs a new list and no new drawing code. `Machine.swift` and `Stack.swift` hold what differs in behaviour. `Controls.swift` runs the ready-made controls. `Core/deck.cpp` plays, `Player.swift` keeps the tracks, `App.swift` is the window.
+`Devices/make-player.py` and `Cassette/make.py` hold every measurement and material, built from the shapes in `Devices/parts.py`. `Core/device.cpp` draws any device described that way, so a new device needs a new list and no new drawing code. `Machine.swift` and `Stack.swift` hold what differs in behaviour. `Controls.swift` runs the ready-made controls, `Rack.swift` moves sections, `Tray.swift` is the card of options. `Core/deck.cpp` plays, `Player.swift` keeps the tracks, `App.swift` is the window.
 
 The other devices made from the same parts are [Cassette](Cassette/) and [Stereo Stack](StereoStack/).
 
@@ -46,7 +46,10 @@ The other devices made from the same parts are [Cassette](Cassette/) and [Stereo
 | Spectrum display | `p.spectrum(83,158,363,291)` | `Columns`, fed by `player.scope(36)` |
 | Lamp | `p.lamp("signal",33,71)` | `lights`, by its name |
 | Cassette, any size | `p.cassette(124,483,321)` | `Winder` turns the reels and winds the tape |
-| Plate, cabinet, window, screw, jack, vent | `p.plate(…)`, `p.cabinet(…)`, … | |
+| Plate, cabinet, window, screw, jack | `p.plate(…)`, `p.cabinet(…)`, … | |
+| Any side of the device | `q=p.face(right,451)`, then the same parts on `q` | |
+| Sheet metal cover with slots, socket, loudspeaker terminal | `q.cover(…,q.slots(…))`, `q.socket(…)`, `q.post(…)` | |
+| Section that can be taken off | `p.unit("deck",459,684)`, before its parts | `Rack` moves and snaps it, `rack = Rack(m.units)` |
 
 Bass, treble, balance, loudness, filters and tape sound are in `Core/tone.cpp`; a device only sets `player.sound`. While working on a shape, `RELIEF_CORE=1 ./build OUT GLM` builds just the 3D core and `Tests/relief.py` draws the device without a window.
 

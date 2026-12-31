@@ -28,6 +28,8 @@ import Foundation
     func hold(_ part: String, _ dt: Double, _ p: Player)
     /// A letter typed; false when it means nothing here.
     func typed(_ c: String, _ p: Player) -> Bool
+    /// The sections, if the device can be taken apart.
+    var rack: Rack? { get }
     /// Pairs for `deviceLights`.
     func lights(_ p: Player) -> [Float]
 }
@@ -38,6 +40,7 @@ extension Machine {
     func key(_ part: String, _ p: Player) { p.press(part) }
     func hold(_ part: String, _ dt: Double, _ p: Player) {}
     func typed(_ c: String, _ p: Player) -> Bool { false }
+    var rack: Rack? { nil }
     func lights(_ p: Player) -> [Float] { [] }
 }
 /// The machine for a device file.

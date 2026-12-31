@@ -39,6 +39,9 @@ void deviceSize(Device *, int *w, int *h);
 /// The smallest box (x, y, width, height) around the device in the last picture, without its shadow. 0 if there is none.
 int deviceBounds(Device *, float box[4]);
 int deviceSolid(Device *, int x, int y);
+/// Keeps the last picture under a number, 0 to 15, and draws a kept one: small views that don't change.
+void deviceKeep(Device *, int slot);
+void deviceShow(Device *, int slot, struct pk_context *context, float x, float y, float w, float h);
 void deviceFree(Device *);
 #ifdef __cplusplus
 }

@@ -15,19 +15,22 @@ MATERIALS=dict(plate=m("#eadcc7",.5,grain=.014,size=.5,finish=1),case=m("#dccfba
  tape=m("#4d3a2d",.34,.25,.9,.5,9),shell=m("#2a2620",.34,.75),smoke=m("#2a2823",.12,.6,alpha=.3),hub=m("#d8d1c2",.42),paper=m("#a39a87",.6,grain=.01,size=.5,finish=1),steel=m("#a8a296",.25,1,.3,.4,2),display=m("#f0952f",.5,36,1,1,10,1.05),pilot=m("#2b2824",.3))
 INK="#2e2a24"
 class Panel:
-    def __init__(p,d,x=0,bottom=0,z=0): p.d,p.x,p.bottom,p.z,p.controls,p.materials,p.lamps=d,x,bottom,z,{},{},{}; p.axis,p.level=front,0
+    def __init__(p,d,x=0,bottom=0,z=0): p.d,p.x,p.bottom,p.z,p.controls,p.materials,p.lamps=d,x,bottom,z,{},{},{}; p.axis,p.level=front,0; p.base,p.units="body",[]
+    def unit(p,name,y0,y1): p.base=name; p.d.node(name,parent=0); p.units.append(dict(name=name,bottom=(p.bottom-y1)*p.d.k,height=(y1-y0)*p.d.k)) # what follows belongs to a section that can be taken off: `Rack` in Controls.swift. y0 to y1 with its feet
+    def own(p,node): return p.base if node=="body" else node
+    def node(p,name,**q): p.d.node(name,**({"parent":p.base}|q))
     def face(p,axis,level): q=copy.copy(p); q.axis,q.level=axis,level; return q # level: where that side lies; x of the picture for left and right, y for the top, distance behind the plate for the back
     def at(p,x,y): return {front:(x-p.x,p.bottom-y),right:(x,p.bottom-y),left:(-x,p.bottom-y),up:(x-p.x,y),back:(p.x-x,p.bottom-y)}[p.axis] # in the plane of the side, as seen from outside
     def out(p,a,b,z): l=p.level; return {front:(a,b,p.z+z),right:(l-p.x+z,b,p.z-a),left:(l-p.x-z,b,p.z+a),up:(a,p.bottom-l+z,p.z-b),back:(-a,b,p.z-l-z)}[p.axis] # from there into the room
     def pt(p,x,y,z=0): return [*p.at(x,y),p.z+z]
     # --- plain shapes
-    def slab(p,mat,x0,y0,x1,y1,z,depth,r=0,bevel=0,node="body",part=""): p.d.s(node,PLATE,mat,p.axis,*p.out(*p.at((x0+x1)/2,(y0+y1)/2),z),abs(x1-x0),abs(y1-y0),depth,r,bevel,part=part)
+    def slab(p,mat,x0,y0,x1,y1,z,depth,r=0,bevel=0,node="body",part=""): p.d.s(p.own(node),PLATE,mat,p.axis,*p.out(*p.at((x0+x1)/2,(y0+y1)/2),z),abs(x1-x0),abs(y1-y0),depth,r,bevel,part=part)
     def frame(p,mat,x0,y0,x1,y1,z,depth,wall,r=0,bevel=0,node="body",part=""): # wall: one width, or left, top, right, bottom
-        l,t,g,b=(wall,)*4 if isinstance(wall,(int,float)) else wall; p.d.s(node,FRAME,mat,p.axis,*p.out(*p.at((x0+x1)/2,(y0+y1)/2),z),x1-x0,y1-y0,depth,r,bevel,(l-g)/2,(b-t)/2,x1-x0-l-g,y1-y0-t-b,max(.01,r-min(l,t,g,b)),part=part)
-    def disc(p,mat,x,y,r,z,depth,inner=0,bevel=0,node="body",part=""): p.d.s(node,TURNED,mat,p.axis,*p.out(*p.at(x,y),z),2*r,2*r,depth,0,bevel,inner,part=part)
+        l,t,g,b=(wall,)*4 if isinstance(wall,(int,float)) else wall; p.d.s(p.own(node),FRAME,mat,p.axis,*p.out(*p.at((x0+x1)/2,(y0+y1)/2),z),x1-x0,y1-y0,depth,r,bevel,(l-g)/2,(b-t)/2,x1-x0-l-g,y1-y0-t-b,max(.01,r-min(l,t,g,b)),part=part)
+    def disc(p,mat,x,y,r,z,depth,inner=0,bevel=0,node="body",part=""): p.d.s(p.own(node),TURNED,mat,p.axis,*p.out(*p.at(x,y),z),2*r,2*r,depth,0,bevel,inner,part=part)
     def cut(p,mat,z,depth,outline,*holes,bevel=0,node="body",part=""): # outlines as (x,y,radius) in the picture
-        f=lambda l:[(*p.at(x,y),r) for x,y,r in l]; X,Y,Z=p.out(0,0,z); p.d.sheet(node,mat,Z,depth,f(outline),*map(f,holes),bevel=bevel,x=X,y=Y,axis=p.axis,part=part)
-    def text(p,s,x,y,cap,w=0,z=0,**q): X,Y,Z=p.out(*p.at(x,y),z); p.d.t(s,X,Y,cap,w or max(12,len(s)*cap*1.15),z=Z,axis=p.axis,**({"color":INK}|q)) # cap: height of a capital
+        f=lambda l:[(*p.at(x,y),r) for x,y,r in l]; X,Y,Z=p.out(0,0,z); p.d.sheet(p.own(node),mat,Z,depth,f(outline),*map(f,holes),bevel=bevel,x=X,y=Y,axis=p.axis,part=part)
+    def text(p,s,x,y,cap,w=0,z=0,**q): q["node"]=p.own(q.get("node","body")); X,Y,Z=p.out(*p.at(x,y),z); q.setdefault("themed",q["node"]==p.base and not q.get("glow")); p.d.t(s,X,Y,cap,w or max(12,len(s)*cap*1.15),z=Z,axis=p.axis,**({"color":INK}|q)) # cap: height of a capital
     # --- panel furniture
     def screw(p,x,y,r=5.5,z=0): p.disc("slot",x,y,r+.7,z,.3); p.disc("screw",x,y,r,z+.2,2,0,1); p.cut("slot",z+2.0,.3,[(x+r*.46*math.cos(math.radians(60*k+15)),y+r*.46*math.sin(math.radians(60*k+15)),0) for k in range(6)])
     def plate(p,x0,y0,x1,y1,*openings,depth=8,screws=(),mat="plate"): p.cut(mat,-depth,depth,[(x0,y0,2),(x1,y0,2),(x1,y1,2),(x0,y1,2)],*[box((a+c)/2,(b+e)/2,c-a,e-b,2) for a,b,c,e in openings],bevel=.9); [p.screw(*s) for s in screws]
@@ -41,23 +44,23 @@ class Panel:
     def foot(p,x,y,r=15,h=8): p.disc("black",x,y,r,0,h,0,1.5)
     def jack(p,x,y,r=8.5): p.disc("black",x,y,r,0,.8); p.disc("steel",x,y,r*.86,.4,2.2,r*.62,.8); p.disc("black",x,y,r*.62,.4,.5)
     def lamp(p,name,x,y,r=3.4,color="#e0301a",z=0): # lit from Swift by its name
-        n=p.lamps.setdefault(name,48+len(p.lamps)); assert n<62; q="lamp "+name; p.materials[q]=m(color,.3,size=n,finish=11,glow=1.25); p.disc("slot",x,y,r+1.1,z,.4); p.disc(q,x,y,r,z+.2,1.8,0,1.4,part="body")
+        n=p.lamps.setdefault(name,48+len(p.lamps)); assert n<62; q="lamp "+name; p.materials[q]=m(color,.3,size=n,finish=11,glow=1.25); p.disc("slot",x,y,r+1.1,z,.4); p.disc(q,x,y,r,z+.2,1.8,0,1.4,part="")
     # --- things to turn, slide and press
     def knob(p,name,x,y,r,value=.5,depth=22,ticks=0,reach=140): # pointer straight up at the middle
         p.disc("black",x,y,r+1,0,1); p.disc("side",x,y,r,1,depth-2,0,1.6,name,name); p.disc("face",x,y,r*.88,depth-1.2,1.6,0,.9,name,name); p.slab("mark",x-r*.035-.3,y-r*.8,x+r*.035+.3,y-r*.42,depth+.35,.3,.3,0,name,name)
         for k in range(ticks): a=math.radians(90+reach-2*reach*k/(ticks-1)); p.disc("mark",x+(r+6)*math.cos(a),y-(r+6)*math.sin(a),.9,0,.3)
-        p.d.node(name,pivot=p.pt(x,y),axis=[0,0,1],range=[reach,-reach]); p.controls[name]=dict(kind="knob",value=value)
+        p.node(name,pivot=p.pt(x,y),axis=[0,0,1],range=[reach,-reach]); p.controls[name]=dict(kind="knob",value=value)
     def switch(p,name,x,y,w,h,positions=2,thumb=.46,value=0,across=False): # slides from the top down, or from the left to the right
         p.slab("black",x-w/2,y-h/2,x+w/2,y+h/2,-.2,.8,1); s=(w if across else h); t=s*thumb; go=s-t-1.6; a=(x-w/2+.8,y-h/2+1,x-w/2+.8+t,y+h/2-1) if across else (x-w/2+1,y-h/2+.8,x+w/2-1,y-h/2+.8+t)
         p.slab("thumb",*a,.4,5,1,1.2,name,name); p.slab("black",x-w/2,y-h/2,x+w/2,y+h/2,-.3,.2,1,0,"body",name)
-        p.d.node(name,travel=[go if across else 0,0 if across else -go,0]); p.controls[name]=dict(kind="switch",positions=positions,value=value)
+        p.node(name,travel=[go if across else 0,0 if across else -go,0]); p.controls[name]=dict(kind="switch",positions=positions,value=value)
     SYMBOLS=dict(record=lambda x,y,s:[circle(x,y,s*.9)],play=lambda x,y,s:[[(x-s*.8,y-s,0),(x+s,y,0),(x-s*.8,y+s,0)]],stop=lambda x,y,s:[box(x,y,1.8*s,1.8*s)],pause=lambda x,y,s:[box(x-s*.5,y,s*.55,2*s),box(x+s*.5,y,s*.55,2*s)],
         previous=lambda x,y,s:[[(x+d*s,y-s*.85,0),(x+(d-1.5)*s,y,0),(x+d*s,y+s*.85,0)] for d in(0,1.5)],next=lambda x,y,s:[[(x-d*s,y-s*.85,0),(x-(d-1.5)*s,y,0),(x-d*s,y+s*.85,0)] for d in(0,1.5)])
     def key(p,name,x0,y0,x1,y1,symbol="",depth=20,press=8,size=4.6): # name one of play, stop, previous, next, standby and it works by itself
         w=y1-y0; p.slab("key",x0,y0,x1,y1,-6,depth+6,1.4,1.3,name,name); p.slab("key",x0+.4,y1-w*.17,x1-.4,y1-.4,depth,1.6,1,.8,name,name)
         for o in (p.SYMBOLS[symbol]((x0+x1)/2,y0+w*.45,size) if symbol else ()): p.cut("red" if symbol=="record" else "symbol",depth,.4,o,node=name,part=name)
-        p.d.node(name,press=press)
-    def button(p,name,x,y,r,depth=9,press=4): p.disc("black",x,y,r,0,1.4,0,.5); p.disc("plate",x,y,r*.86,.5,depth,0,1.6,name,name); p.d.node(name,press=press)
+        p.node(name,press=press)
+    def button(p,name,x,y,r,depth=9,press=4): p.disc("black",x,y,r,0,1.4,0,.5); p.disc("plate",x,y,r*.86,.5,depth,0,1.6,name,name); p.node(name,press=press)
     # --- things to read
     def window(p,x0,y0,x1,y1,wall=4.5,deep=26,glass=2,part="",node="body"): # frame, dark box behind it and a pane. Leave an opening of the same size in the plate
         p.frame("bezel",x0,y0,x1,y1,-deep,deep+3,wall,3.5,1.4); p.slab("well",x0+wall*.6,y0+wall*.6,x1-wall*.6,y1-wall*.6,-deep-1,1.5); p.slab("glass",x0+wall-.2,y0+wall-.2,x1-wall+.2,y1-wall+.2,glass-1.2,.8,1,part=part)
@@ -72,9 +75,9 @@ class Panel:
             line(q(s,r),q(s,r+7),1,"hot" if h else "scale"); p.text(t,*q(s,r+12.5),cap,16,z=z,color="#ff6a50" if h else "#efe0c4",glow=.35)
             for k in range(1,5 if e>s else 1): line(q(s+(e-s)*k/5,r),q(s+(e-s)*k/5,r+4.5),.7,"hot" if s>=hot else "scale")
         if label: p.text(label,cx,y+21,cap*1.2,40,z=z,color="#efe0c4",glow=.35)
-        p.slab("needle",cx-.55,cy-r-3,cx+.55,cy,z+5,.6,.3,0,name); p.d.node(name,pivot=p.pt(cx,cy),axis=[0,0,1],range=[swing,-swing]); p.controls[name]=dict(kind="meter",value=0,marks=[[s,float(t.replace("−","-"))] for s,t,_ in marks])
+        p.slab("needle",cx-.55,cy-r-3,cx+.55,cy,z+5,.6,.3,0,name); p.node(name,pivot=p.pt(cx,cy),axis=[0,0,1],range=[swing,-swing]); p.controls[name]=dict(kind="meter",value=0,marks=[[s,float(t.replace("−","-"))] for s,t,_ in marks])
     def pointer(p,name,x0,x1,y0,y1,z=-14,mat="amber"): # a line that wanders along a dial
-        p.slab(mat,x0-.7,y0,x0+.7,y1,z,.7,.3,0,name); p.d.node(name,travel=[x1-x0,0,0]); p.controls[name]=dict(kind="pointer",value=0)
+        p.slab(mat,x0-.7,y0,x0+.7,y1,z,.7,.3,0,name); p.node(name,travel=[x1-x0,0,0]); p.controls[name]=dict(kind="pointer",value=0)
     def cassette(p,x0,y0,x1,z=-40,node="body",part="cassette"): # any size; nodes left, right, packleft, packright; returns what Winder needs
         cx=(x0+x1)/2; w=x1-x0; u=w/197; y1=y0+w*.664; T=w*.0866; hub,gap,full,empty=y0+46.5*u,46*u,46*u,23.5*u; hubs=[cx-gap,cx+gap]; o=[(x0,y0,6*u),(x1,y0,6*u),(x1,y1,5*u),(x0,y1,5*u)]; hole=lambda x,r:circle(x,hub,r*u); win=box(cx,hub+u,w*.905,45*u,4*u)
         P=dict(node=node,part=part); p.cut("lining",z,1.6*u,o,hole(hubs[0],11.6),hole(hubs[1],11.6),bevel=.3*u,**P); p.cut("shell",z+T-1.6*u,1.6*u,o,win,box(cx,hub-33*u,w*.905,22*u,2*u),bevel=.7*u,**P); p.frame("shell",x0,y0,x1,y1,z+u,T-2*u,1.8*u,5*u,node=node,part=part)

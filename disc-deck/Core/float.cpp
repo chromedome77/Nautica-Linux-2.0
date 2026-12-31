@@ -10,11 +10,8 @@ void floatFrame(int on) {
     gtk_style_context_remove_provider_for_screen(screen, GTK_STYLE_PROVIDER(none)); if (!on) gtk_style_context_add_provider_for_screen(screen, GTK_STYLE_PROVIDER(none), GTK_STYLE_PROVIDER_PRIORITY_USER+40);
 }
 static GdkRectangle screenOf(GtkWidget *w) { auto d = gtk_widget_get_display(w); auto s = gtk_widget_get_window(w); auto m = s ? gdk_display_get_monitor_at_window(d, s) : nullptr; if (!m) m = gdk_display_get_monitor(d, 0); GdkRectangle r{0, 0, 1440, 900}; if (m) gdk_monitor_get_geometry(m, &r); return r; }
-/// A bubble over a front window is told no final place, and the kit up to pacific-swift of 2026-12-31 reads it all the same (popover_moved). Its beak then keeps the side that was asked for.
-static gboolean placeless(GSignalInvocationHint *hint, guint n, const GValue *v, gpointer) { if (n > 2 && !g_value_get_pointer(v+2)) g_signal_handlers_block_matched(g_value_get_object(v), G_SIGNAL_MATCH_ID, hint->signal_id, 0, nullptr, nullptr, nullptr); return TRUE; }
 void floatFront(pk_window *window, int x, int y, int w, int h) {
     auto g = window ? static_cast<GtkWidget *>(pk_window_native(window)) : nullptr; if (!g || !gtk_layer_is_supported()) return;
-    static gulong guard = g_signal_add_emission_hook(g_signal_lookup("moved-to-rect", GDK_TYPE_WINDOW), 0, placeless, nullptr, nullptr); (void)guard;
     auto s = screenOf(g); auto t = GTK_WINDOW(g); if (x == -1 && y == -1) x = (s.width-w)/2, y = (s.height-h)/2;
     gtk_widget_hide(g); gtk_widget_unrealize(g); gtk_layer_init_for_window(t); gtk_layer_set_namespace(t, g_get_prgname()); gtk_layer_set_layer(t, GTK_LAYER_SHELL_LAYER_OVERLAY); gtk_layer_set_keyboard_mode(t, GTK_LAYER_SHELL_KEYBOARD_MODE_ON_DEMAND); gtk_layer_set_exclusive_zone(t, -1);
     gtk_layer_set_anchor(t, GTK_LAYER_SHELL_EDGE_LEFT, TRUE); gtk_layer_set_anchor(t, GTK_LAYER_SHELL_EDGE_TOP, TRUE); gtk_layer_set_margin(t, GTK_LAYER_SHELL_EDGE_LEFT, std::clamp(x, -w/2, std::max(0, s.width-w/2))); gtk_layer_set_margin(t, GTK_LAYER_SHELL_EDGE_TOP, std::clamp(y, -h/2, std::max(0, s.height-h/2)));
@@ -28,10 +25,12 @@ void floatMove(pk_window *window, int *x, int *y) {
     gtk_layer_set_margin(t, GTK_LAYER_SHELL_EDGE_LEFT, *x); gtk_layer_set_margin(t, GTK_LAYER_SHELL_EDGE_TOP, *y);
 }
 void floatCarry(pk_window *w) { if (w) pk_window_drag(w); }
-void floatShape(pk_window *window, Device *d) {
+void floatScreen(pk_window *window, int *w, int *h) { auto g = window ? static_cast<GtkWidget *>(pk_window_native(window)) : nullptr; *w = 1440; *h = 900; if (g) { auto s = screenOf(g); *w = s.width; *h = s.height; } }
+void floatShape(pk_window *window, Device *d, int ox, int oy, const float *also) {
     auto w = window ? static_cast<GtkWidget *>(pk_window_native(window)) : nullptr; if (!w || !d) return;
-    int dx = 0, dy = 0, W, H; deviceSize(d, &W, &H); if (auto in = gtk_bin_get_child(GTK_BIN(w))) gtk_widget_translate_coordinates(in, w, 0, 0, &dx, &dy);
-    auto r = cairo_region_create(); constexpr int S = 4; // rows of 4: a rough outline is enough, and quick
+    auto r = cairo_region_create(); int dx = 0, dy = 0, W, H; deviceSize(d, &W, &H); if (auto in = gtk_bin_get_child(GTK_BIN(w))) gtk_widget_translate_coordinates(in, w, 0, 0, &dx, &dy);
+    if (also) { cairo_rectangle_int_t q{dx+int(also[0]), dy+int(also[1]), int(also[2]), int(also[3])}; cairo_region_union_rectangle(r, &q); } dx += ox; dy += oy;
+    constexpr int S = 4; // rows of 4: a rough outline is enough, and quick
     for (int y = 0; y < H; y += S) for (int x = 0; x < W;) { if (!deviceSolid(d, x+S/2, y+S/2)) { x += S; continue; } int from = x; while (x < W && deviceSolid(d, x+S/2, y+S/2)) x += S; cairo_rectangle_int_t q{dx+from, dy+y, x-from, S}; cairo_region_union_rectangle(r, &q); }
     auto last = static_cast<cairo_region_t *>(g_object_get_data(G_OBJECT(w), "device-outline"));
     if (last && cairo_region_equal(last, r)) { cairo_region_destroy(r); return; }

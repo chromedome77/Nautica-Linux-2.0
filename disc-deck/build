@@ -10,5 +10,5 @@ printf '"%s"\n' -parse-as-library -O -import-objc-header Core/bridge.h "$out"/{d
 swiftc *.swift "@$out/app.rsp"
 app() { local name=$1 from=$2 list=$3 app="$out/$1.app/Contents"; mkdir -p "$app"/{Linux,MacOS,Resources/Shaders}
   python3 -B "$list" "$app/Resources/Device.plist"; cp Shaders/* "$app/Resources/Shaders/"; cp "$from/Info.plist" "$app/"; cp "$glm/copying.txt" "$app/Resources/GLM-LICENSE.txt"; rsvg-convert -w 512 "$from/Icon.svg" -o "$app/Resources/AppIcon.png"
-  cp "$out/program" "$app/Linux/$name"; printf '#!/bin/sh\nhere=$(cd -P -- "${0%%/*}/../Linux" && pwd) && exec "$here/%s" "$@"\n' "$name" > "$app/MacOS/$name"; chmod 755 "$app/MacOS/$name"; }
+  cp -f "$out/program" "$app/Linux/$name"; printf '#!/bin/sh\nhere=$(cd -P -- "${0%%/*}/../Linux" && pwd) && exec "$here/%s" "$@"\n' "$name" > "$app/MacOS/$name"; chmod 755 "$app/MacOS/$name"; }
 app "Disc Deck" . Devices/make-player.py; for m in */make.py; do f=${m%/*}; app "$(sed -n 's:.*<key>CFBundleName</key><string>\(.*\)</string>.*:\1:p' "$f/Info.plist")" "$f" "$m"; done

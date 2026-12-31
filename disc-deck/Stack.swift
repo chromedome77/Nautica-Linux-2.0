@@ -3,11 +3,12 @@ import Foundation
 @MainActor final class Stack: Machine {
     private let controls: Controls, winder: Winder, lamps: [String: Int]; private var bars = Columns(36), door = 0.0, opening = 0.0, sides: (Double, Double) = (-90, -90), over = 0.0
     private var folders: [[URL]] = [], began = false, hand: Double?, held = 0.0, dial: Double?, tape = Mixtape(), mixed = false // mixed: the first folder is the mixtape
-    init(_ m: Model) { controls = Controls(m.controls); winder = Winder(m.reel); lamps = m.lamps; look() }
+    init(_ m: Model) { controls = Controls(m.controls); winder = Winder(m.reel); rack = Rack(m.units); lamps = m.lamps; look() }
+    let rack: Rack?
     let keepsPlace = true, stopsAtEnd = true, command = (title: "Open or Close Door", key: "l")
-    let help = "Drag a knob or scroll on it. Click a switch.\nVOLUME, BALANCE, BASS and TREBLE do what they say, LOUDNESS helps quiet music. IR takes away rumble, 8K and 12K take away hiss. TAPE SELECT: Normal is plain, CrO2 softer, Metal warmer. HUE changes the colour of the display.\nTUNING looks for another folder of your Music, or another track if there are no folders.\nREW and FF change the track; hold them to wind. RECORD puts the track on your mixtape, the first station of the dial, or takes it off again. STOP, once it has stopped, opens the door.\nKeys: B, T and N turn bass, treble and balance down, with Shift up. [ and ] tune, L opens the door, O is loudness, H hue, M tape, R record."
+    let help = "Right-click and the sections lift apart. Drag one to another place, beside the others or in another order.\nDrag a knob or scroll on it. Click a switch.\nVOLUME, BALANCE, BASS and TREBLE do what they say, LOUDNESS helps quiet music. IR takes away rumble, 8K and 12K take away hiss. TAPE SELECT: Normal is plain, CrO2 softer, Metal warmer. HUE changes the colour of the display.\nTUNING looks for another folder of your Music, or another track if there are no folders.\nREW and FF change the track; hold them to wind. RECORD puts the track on your mixtape, the first station of the dial, or takes it off again. STOP, once it has stopped, opens the door.\nKeys: B, T and N turn bass, treble and balance down, with Shift up. [ and ] tune, L opens the door, O is loudness, H hue, M tape, R record."
     var loaded: Bool { opening == 0 }
-    var moving: Bool { opening != door || winder.moving || controls.moving || bars.moving || hand != nil || dial != nil || over > 0 }
+    var moving: Bool { rack?.moving == true || opening != door || winder.moving || controls.moving || bars.moving || hand != nil || dial != nil || over > 0 }
     var special: String { door == 0 ? "Open Door" : "Close Door" }
     func load() { door = 0 }
     func act(_ p: Player) { if door == 0 { p.stop(); door = 1 } else { door = 0 } }
@@ -48,7 +49,7 @@ import Foundation
         if !began { began = true; if p.tracks.isEmpty, let f = folders.first { p.insert(f) } }
         let step = dt / 0.5; opening = opening < door ? min(door, opening + step) : max(door, opening - step)
         if hand != nil { idle += dt; if held != seen { seen = held; idle = 0 }; if idle > 0.15 { land(p) } } else { idle = 0 } // let go beside the key
-        winder.advance(dt, to: 1 - (hand ?? place(p)), running: p.playing)
+        rack?.advance(dt); winder.advance(dt, to: 1 - (hand ?? place(p)), running: p.playing)
         controls.set("pointer", dial ?? share(station(p))); let heard = p.on ? p.scope(36) : nil
         bars.advance(dt, heard?.bands.map { Stack.rows($0 + 24) }); sides = heard.map { (Double($0.left) + 14, Double($0.right) + 14) } ?? (-90, -90); controls.measure("needleleft", sides.0); controls.measure("needleright", sides.1); over = max(sides.0, sides.1) > 3 ? 0.6 : max(0, over - dt)
         controls.advance(dt); var s = Sound(); s.balance = Float(controls["balance"] * 2 - 1); s.bass = Float((controls["bass"] * 2 - 1) * 12); s.treble = Float((controls["treble"] * 2 - 1) * 12); s.loud = controls.on("loudness") ? 9 * (1 - p.volume) : 0
@@ -57,7 +58,7 @@ import Foundation
     private var idle = 0.0, seen = 0.0
     /// The printed scale of the display: −24, −18, −6, 0 and +6 dB, each 10 rows apart.
     static func rows(_ dB: Float) -> Float { let m: [Float] = [-24, -18, -6, 0, 6]; if dB <= m[0] { return 0 }; for i in 1..<5 where dB < m[i] { return Float(i - 1) * 10 + 10 * (dB - m[i - 1]) / (m[i] - m[i - 1]) }; return 40 }
-    func pose(_ n: Model.Node, _ q: inout Pose, _ p: Player) { let down: Bool; switch n.name { case "volume": q.angle = n.range[0] + (n.range[1] - n.range[0]) * p.volume; return; case "tuning": q.angle = n.range[0] + (n.range[1] - n.range[0]) * Float(dial ?? controls["pointer"]); return; case "door": q.angle = n.range[1] * Float(smooth(opening)); return
+    func pose(_ n: Model.Node, _ q: inout Pose, _ p: Player) { if rack?.pose(n, &q) == true { return }; let down: Bool; switch n.name { case "volume": q.angle = n.range[0] + (n.range[1] - n.range[0]) * p.volume; return; case "tuning": q.angle = n.range[0] + (n.range[1] - n.range[0]) * Float(dial ?? controls["pointer"]); return; case "door": q.angle = n.range[1] * Float(smooth(opening)); return
         case "play": down = p.playing || p.paused || p.wantsPlay; case "pause": down = p.paused; case "record": down = p.tracks.indices.contains(p.index) && tape.has(p.tracks[p.index]); case "standby": down = p.on; default: _ = controls.pose(n, &q) || winder.pose(n, &q); return }
         if down { q.mz = min(q.mz, -n.press * 0.6) } }
     func lights(_ p: Player) -> [Float] { var o = [Float](repeating: 0, count: 128); for i in 0..<36 { o[2 * i] = bars.lit[i]; o[2 * i + 1] = bars.stay[i] }; guard p.on else { return o }

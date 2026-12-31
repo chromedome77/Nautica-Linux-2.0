@@ -20,7 +20,7 @@ I built **Nautica OS** to bring Finder, a shared menu bar and familiar window co
 
 ![Disc Deck, a white 3D disc player standing on the desktop. The lid closes, the case turns, its shadow moves, and a bubble with options opens beside it](docs/tour/player-in-motion.webp)
 
-*[Disc Deck](disc-deck/) has no window. Drag to turn it, Option-drag to move the light, right-click and it faces you with its options in a bubble. Clicks beside it reach whatever is behind.*
+*[Disc Deck](disc-deck/) has no window. Drag to turn it, Option-drag to move the light, right-click and it faces you with a card of options beside it. Clicks beside it reach whatever is behind.*
 
 ![A clear cassette winding its tape from one reel to the other, turning over to side B and winding back](disc-deck/Cassette/InMotion.webp)
 
@@ -28,7 +28,7 @@ I built **Nautica OS** to bring Finder, a shared menu bar and familiar window co
 
 ![Four stereo stacks in cream, silver, black and walnut with glowing spectrum displays](disc-deck/StereoStack/Themes.png)
 
-*[Stereo Stack](disc-deck/StereoStack/) is a whole hi-fi. The spectrum and the needles follow the sound, the knobs change it, and the tuner looks through the folders of your music.*
+*[Stereo Stack](disc-deck/StereoStack/) is a whole hi-fi. The spectrum and the needles follow the sound, the knobs change it, and the tuner looks through the folders of your music. Its four sections come apart and snap together again.*
 
 | Disc Deck in Ivory, Cream, Graphite and Navy | Cassette in Clear Red, Clear Blue, Smoke and Sea Glass |
 | --- | --- |
@@ -372,7 +372,7 @@ The [startup rehearsal](https://github.com/chromedome77/Nautica-Linux-2.0/blob/n
 
 ## Apps
 
-The [29 standalone apps](Apps/) are a selection. Many more tools live in [Native](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md), including Activity Monitor for finding a busy process, Nautica Care for checking recent faults, System Report for hardware details, Storage for finding large folders and Voice Recorder for capturing a quick note. The [module map](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Modules.md) follows those features into the source.
+The [30 standalone apps](Apps/) are a selection. Many more tools live in [Native](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md), including Activity Monitor for finding a busy process, Nautica Care for checking recent faults, System Report for hardware details, Storage for finding large folders and Voice Recorder for capturing a quick note. The [module map](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Modules.md) follows those features into the source.
 
 [Files and utilities](#files-and-utilities) · [Internet and communication](#internet-and-communication) · [Development and system tools](#development-and-system-tools) · [Games and experiments](#games-and-experiments) · [System stacks](#system-stacks) · [Build notes](BUILDING.md)
 

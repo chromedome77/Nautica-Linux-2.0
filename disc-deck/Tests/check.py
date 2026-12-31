@@ -3,6 +3,7 @@ import ctypes as C,math,os,subprocess,sys,tempfile,time,unittest
 from pathlib import Path
 OUT=Path(sys.argv.pop(1)).resolve();os.environ["RELIEF_LIB"]=str(OUT/"relief.so");sys.path.insert(0,str(Path(__file__).parent))
 import numpy as np,relief
+ROOT=Path(__file__).resolve().parent.parent
 EYE=dict(yaw=24,pitch=21,roll=0,fov=24,distance=760,tx=0,ty=82,tz=-97,sx=0,sy=0,flat=0)
 class Picture(unittest.TestCase):
     @classmethod
@@ -26,7 +27,7 @@ class Picture(unittest.TestCase):
         dark=(k>25)&(k<170)&(a[...,:3].max(-1)==0);self.assertGreater(dark.sum(),2000);y,x=np.argwhere(dark)[dark.sum()//2];self.assertEqual(l.deviceSolid(self.d.d,int(x),int(y)),0)
         self.assertTrue((k[:,0]<6).all() and (k[:,-1]<6).all() and (k[0]<6).all() and (k[-1]<6).all(),"nothing is cut off at the edge of the window")
     def test_bounds_hold_the_device(self):
-        "The bubble points at this box, so it has to fit the picture closely."
+        "The card stands beside this box, so it has to fit the picture closely."
         k=self.d.draw(760,700,EYE|dict(yaw=0,pitch=14,distance=1010),bare=1)[...,3]==255;b=(C.c_float*4)();self.assertEqual(self.d.l.deviceBounds(self.d.d,b),1);y,x=np.nonzero(k);s=k.shape[1]/760
         for got,want in ((b[0],x.min()/s),(b[1],y.min()/s),(b[0]+b[2],x.max()/s),(b[1]+b[3],y.max()/s)): self.assertAlmostEqual(got,want,delta=5)
     def test_refuses_nonsense(self):
@@ -87,6 +88,18 @@ class Panel(unittest.TestCase):
         T=197*.0866;box=np.array([(z,y) for y in np.linspace(-17.3,113.5,80) for z in np.linspace(-40,-40+T+2,20)])
         for q in np.linspace(0,13,60):
             a=math.radians(q);z,y=box[:,0]*math.cos(a)+box[:,1]*math.sin(a),box[:,1]*math.cos(a)-box[:,0]*math.sin(a);inside=(z>-8)&(z<0);self.assertLess(y[inside].max(initial=0),118.5,f"{q:.1f} degrees");self.assertGreater(z.min(),-57,"back of the bay");self.assertGreater(y.min(),-20.5,"floor of the bay")
+class Sections(unittest.TestCase):
+    def test_never_through_each_other_and_always_home(self):
+        with tempfile.TemporaryDirectory() as t: subprocess.run(["swiftc","-O","-parse-as-library",str(ROOT/"Rack.swift"),str(ROOT/"Tests/rack.swift"),"-o",t+"/rack"],check=True,capture_output=True); r=subprocess.run([t+"/rack"],capture_output=True,text=True,timeout=100); self.assertEqual(r.returncode,0,r.stdout[-600:])
+    def test_contact_boxes_hold_the_real_parts(self): # Rack.width and Rack.depth, as seen in outline from the front and the side
+        d=relief.Device("Stack");names=[n["name"] for n in d.m["nodes"]];wide=deep=0
+        for u in d.m["units"]:
+            away={v["name"]:dict(mx=5000) for v in d.m["units"] if v is not u}
+            for yaw in (0,90):
+                k=d.draw(900,900,dict(yaw=yaw,pitch=0,roll=0,fov=4,distance=6000,tx=0,ty=u["bottom"]+u["height"]/2,tz=-97,sx=0,sy=0,flat=1),bare=1,poses=away)[...,3]==255;x=np.nonzero(k)[1];m=(x.max()-x.min()+1)/k.shape[1]*2*6000*math.tan(math.radians(2))
+                if yaw: deep=max(deep,m)
+                else: wide=max(wide,m)
+        self.assertGreater(wide,140);self.assertLess(wide,151.6);self.assertGreater(deep,95);self.assertLess(deep,118)
 class Sampler(unittest.TestCase):
     def test_every_ready_made_control_builds(self):
         d=relief.Device("Sampler");a=d.draw(700,500,dict(yaw=20,pitch=20,roll=0,fov=24,distance=600,tx=0,ty=60,tz=-97,sx=0,sy=0,flat=0));self.assertGreater(a[...,:3].std(),20);self.assertEqual({v["kind"] for v in d.m["controls"].values()},{"knob","switch","meter","pointer"})

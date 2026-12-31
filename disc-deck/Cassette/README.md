@@ -17,7 +17,7 @@ A clear cassette that plays your music. It is a 3D model with working parts. The
 | Turn, move, resize | Drag the plastic, Shift-drag, scroll or + and − |
 | Move the light | Option-drag |
 
-A right-click turns it to face you and shows its options in a bubble. It starts with what is in `~/Music`.
+A right-click turns it to face you and opens a card with its options. It starts with what is in `~/Music`.
 
 ![Clear Red, Clear Blue, Smoke and Sea Glass](Themes.png)
 

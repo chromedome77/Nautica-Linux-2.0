@@ -2,11 +2,15 @@
 
 ![Four stereo stacks in Champagne, Silver, Midnight and Walnut, playing](Themes.png)
 
-A spectrum display, a cassette deck, a tuner and an amplifier, stacked on your desktop. Everything on the front works.
+A spectrum display, a cassette deck, a tuner and an amplifier, stacked on your desktop. Everything on the front works, and it has real sides, a top and a back.
 
 - **The display and the needles show what you hear.** 36 bands from 50 Hz to 16 kHz, with the highest lamp staying for a moment. The needles have weight.
 - **The dial tunes your own music.** Each folder in `~/Music` is a station. Without folders, each track is one. Nothing comes from the internet.
 - **RECORD makes a mixtape.** It puts the track that is playing on your list, which becomes the first station. Press it again to take the track off. No audio is copied or recorded.
+
+![The spectrum display stands on the left. The cassette deck and the tuner stand on the amplifier beside it](Sections.png)
+
+- **It comes apart.** Right-click and the four sections lift off each other. Drag one on top of another or beside it, and it snaps into place. They are solid and never pass through each other. The card beside it also has three ready arrangements.
 
 | Control | What it does |
 | --- | --- |
@@ -20,7 +24,7 @@ A spectrum display, a cassette deck, a tuner and an amplifier, stacked on your d
 | STOP | Stops. Once stopped, it opens the cassette door |
 | POWER | Switches the lights and the music off |
 
-Keys: Space plays, ← and → change the track, ↑ and ↓ the volume. B, T and N turn bass, treble and balance down, with Shift up. [ and ] tune, O is loudness, H hue, M tape, R record, L the door. Right-click for themes, size and the rest. The jacks are only for looks.
+Keys: Space plays, ← and → change the track, ↑ and ↓ the volume. B, T and N turn bass, treble and balance down, with Shift up. [ and ] tune, O is loudness, H hue, M tape, R record, L the door. Right-click for themes, size and the rest, or press ⌘I. The jacks are only for looks.
 
 *The picture is drawn by the app's own 3D code. On the test computer it uses about a third of one processor core while playing, and none when stopped.*
 
