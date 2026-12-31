@@ -49,7 +49,7 @@ func receiveFront() {
     case "desktop":if pending==nil && !alerting {showDesktop()};return
     case "overview":
         guard !alerting && pending==nil && !leavingNow else {return}
-        if overlay != "overview" {showOverview("overview")};return
+        if overlay != "overview" {showOverview("overview",fromClient:true)};return
     default:break
     }
     guard row[0]=="spotlight" else {return}

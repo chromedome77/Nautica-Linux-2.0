@@ -50,10 +50,16 @@ func showDesktop(widgets:Bool=false) {
     }
     dirty()
 }
-func showOverview(_ kind:String) {
+// The compositor hands focus to Native for F3. Its focus event may arrive before the key.
+private var fromOtherClient=false
+private var overviewSource:String {
+    if let w=outsideFront {return "tile-\(w.number)"}
+    return fromOtherClient ? overviewOutside().last ?? page:page
+}
+func showOverview(_ kind:String,fromClient:Bool=false) {
     if overlay==kind {overlay="";dirty();return}
     if !overlay.isEmpty && !showingOverview {clearInput()}
-    overviewIndex = -1;overlay=kind;dirty()
+    overviewIndex = -1;overlay=kind;fromOtherClient=fromClient;dirty()
 }
 /// Minimized windows stay in the Dock, but those of one app are shown with it.
 func overviewWindows()->[String] {
@@ -127,7 +133,7 @@ private func toggleStack() {
         overviewIndex=overviewPlaces.firstIndex{$0.0==id} ?? -1
         windowStack=WindowStack()
     } else {
-        let active=outsideFront.map{"tile-\($0.number)"} ?? page
+        let active=overviewSource
         let i=overviewPlaces.indices.contains(overviewIndex) ? overviewIndex:overviewPlaces.firstIndex{$0.0==active} ?? overviewPlaces.count-1
         windowStack.focus(overviewPlaces[i].0)
         overviewIndex = -1
@@ -207,7 +213,7 @@ private func moveSelection(_ key:Int32)->Bool {
     if inWindowStack {
         windowStack.adjust(modifiers==2 ? .rotate:.move,Float(dx*step),Float(dy*step))
     } else if !overviewPlaces.isEmpty {
-        let active=outsideFront.map{"tile-\($0.number)"} ?? page
+        let active=overviewSource
         let i=overviewPlaces.indices.contains(overviewIndex) ? overviewIndex:
             overviewPlaces.lastIndex{$0.1.has(pointerX,pointerY)} ?? overviewPlaces.firstIndex{$0.0==active} ?? overviewPlaces.count-1
         let (id,b)=overviewPlaces[i]
