@@ -26,7 +26,7 @@ private var values:[(String,String)] {
     get {answers[hostSection]?.values ?? []}
     set {answers[hostSection,default:HostAnswer()].values=newValue}
 }
-private var soundPending=false
+private var soundPending=false,testingOutput=false
 func soundChanged() {
     if hostWanted=="sound" {soundPending=true;dirty()}
 }
@@ -64,6 +64,7 @@ private func requestDevices(_ item:Device?=nil,_ action:String="") {
     let packet=item.map{[hostToken,section,$0.id,action]} ?? ["refresh",section]
     inFlight=sendRecord("hardware",packet.joined(separator:"\t"))
     hostSection=section;hostTime=frame_time()
+    testingOutput=action=="test"
     asked=item.flatMap{d in Int(action).map{(d.identity,$0)}}
     // The sliders stay where they are while the host answers.
     if section=="sound" && inFlight && !devices.isEmpty {return}
@@ -126,7 +127,8 @@ func receiveHardware(){
             wanted=[:]
             if devices.isEmpty && h[3].hasPrefix("Couldn’t apply") {soundPending=true}
         }
-        checkInputMeter(soundDevice("source")?.identity)
+        let mic=soundDevice("source")
+        checkInputMeter(mic?.muted==true || mic?.level==0 ? nil:mic?.identity)
         pushLevel()
     }
     if hostSection=="icons" {
@@ -137,6 +139,46 @@ func receiveHardware(){
 }
 
 // MARK: Volume
+
+private var soundBlue:Int {dark ? 0x70b6ff:0x075cbd}
+
+private func soundRow(_ d:Device)->PrefRow {
+    {r in
+        let output=d.kind=="sink",blue=0x0969da
+        let disc=Box(r.x+13,r.cy-11,22,22),b=Box(r.right-95,r.cy-13,82,26)
+        let icon=output ? "speaker-3":"microphone"
+        gpu.rect(disc,d.active ? blue:colors.track.rgb,11)
+        symbol(icon,disc.cx,disc.cy,14,d.active ? 0xffffff:muted)
+        let start=disc.right+10
+        let badge=d.active ? (b.x-start>244 ? 82:28):0
+        let name=gpu.fittedMiddle(d.title,b.x-start-badge-12,13)
+        gpu.text(name,start,r.cy,13,d.active ? ink:muted)
+        let scope=windowScope(drawing)
+        if !d.active {
+            let over=controlButton(r,ControlID(scope,"use."+d.identity),.button,"Use "+d.title,enabled:!inFlight){selectAudio(d)}
+            keyFace(b,!inFlight,false)
+            if over {gpu.rect(b,ink,6,0.08)}
+            gpu.text("Use",b.cx,b.cy,13,inFlight ? muted:ink,center:true,face:.medium)
+            return
+        }
+        symbol("check-heavy",b.x-badge+6,r.cy,13,soundBlue)
+        if badge>28 {gpu.text("Selected",b.x-badge+18,r.cy,13,soundBlue,face:.medium)}
+        let playing=output && inFlight && testingOutput
+        let unavailable=d.muted ? "Muted":d.level==0 ? "0%":nil
+        let (label,enabled)=output ? (playing ? "Playing…":unavailable ?? "Test",!inFlight && unavailable==nil):inputTest(unavailable)
+        let over=controlButton(b,ControlID(scope,"test."+d.kind),.button,label+" · "+d.title,enabled:enabled){
+            if output {requestDevices(d,"test")} else {testInput(d.identity)}
+        }
+        if enabled || playing {
+            gpu.rect(b,blue,6,output ? 1:0.15)
+            if !output {gpu.outline(b,6,soundBlue,0.65)}
+            if over {gpu.rect(b,ink,6,0.08)}
+        } else {keyFace(b,false,false)}
+        let fg=enabled || playing ? (output ? 0xffffff:soundBlue):muted
+        gpu.text(label,b.cx,b.cy,13,fg,center:true,face:.medium)
+    }
+}
+
 
 /// The device in use, once the host has listed it.
 func soundDevice(_ kind:String="sink")->Device? {hostSection=="sound" ? devices.first{$0.kind==kind && $0.active}:nil}
@@ -278,13 +320,13 @@ func hostSections()->[PrefSection] {
     } else if pane=="sound" {
         for (kind,title) in [("sink","Output"),("source","Input")] {
             let available=devices.filter{$0.kind==kind}
-            var rows=available.map{d in prefAction(d.title,d.active ? "Selected":"Use",enabled:!d.active){selectAudio(d)}}
+            var rows=available.map(soundRow)
             if let d=available.first(where:{$0.active}) {
                 if d.level>=0 {
                     rows.append(prefScale(title+" volume",shownLevel(d),0,100,"%"){chooseLevel(d,$0)})
                 }
                 rows.append(prefSwitch("Mute",d.muted){requestDevices(d,"mute")})
-                if kind=="source" {rows.append(inputMeter(d.identity))}
+                if kind=="source" {rows.append(inputMeter)}
             }
             groups.append((title,rows.isEmpty ? [readout("No device available","")]:rows))
         }

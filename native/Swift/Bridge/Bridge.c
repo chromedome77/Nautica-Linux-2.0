@@ -709,6 +709,9 @@ int wait_for_events(void) {
             patches=inotify_add_watch(forecast,"/run/patch-review",IN_MOVED_TO|IN_DELETE);
             applications=inotify_add_watch(forecast,"/run/applications",IN_MOVED_TO);
             recorder=inotify_add_watch(forecast,"/run/recorder",IN_MOVED_TO);
+            // setupAudio can receive its first atomic reply before this watch exists.
+            if (recorder>=0 && access("/run/recorder/status",F_OK)==0) input(36,0,0);
+            if (recorder>=0 && access("/run/recorder/listeners",F_OK)==0) input(37,0,0);
             player=inotify_add_watch(forecast,"/run/player",IN_MOVED_TO);
             camera=inotify_add_watch(forecast,"/run/camera",IN_MOVED_TO);
             preview=inotify_add_watch(forecast,"/run/preview",IN_MOVED_TO);

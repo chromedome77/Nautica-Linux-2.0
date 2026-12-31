@@ -1,6 +1,6 @@
 """Small, per-pane host adapters. No commands, bus paths or device names from the UI."""
 from dataclasses import dataclass
-from host.media import mixer
+from host.media import mixer, sound_service
 from host.core.settings_channel import framed
 from host.core import safety
 from host.core import access
@@ -61,6 +61,13 @@ def apply(device, action):
     elif device.kind in mixer.KINDS:
         if action == "select" and device.kind!="sink-input":
             run("pactl","set-default-"+device.kind,device.key)
+        elif action=="test" and device.kind=="sink" and device.active and not device.muted and device.volume!=0:
+            # Explicit tests follow the verified endpoint, independent of alert and feedback preferences.
+            subprocess.run(["/usr/bin/paplay","--client-name=Sound Settings","--stream-name=Output test",
+                            "--device="+device.key,"--property=node.dont-fallback=true","--property=node.dont-reconnect=true",
+                            "--property=media.role=event","--volume=45875",str(sound_service.folder()/"done.wav")],
+                           env=mixer.environment(),timeout=4,check=True,stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         elif action == "mute":
             run("pactl","set-"+device.kind+"-mute",device.key,"0" if device.muted else "1")
         elif action.isdecimal() and 0 <= int(action) <= 100:
@@ -175,7 +182,11 @@ class Controller:
                 if item not in current:
                     if pane=="sound":items=current
                     raise ValueError
-                apply(item,fields[3])
+                try:
+                    apply(item,fields[3])
+                except (OSError,subprocess.SubprocessError):
+                    if pane!="sound" or fields[3]!="test":raise
+                    message="Couldn’t play the test sound. Check the output."
             items = devices(pane)
             rows = [("value",k,v) for k,v in facts(pane)]
         except (ValueError,TypeError,IndexError,KeyError,AttributeError):

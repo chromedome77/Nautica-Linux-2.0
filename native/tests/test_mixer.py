@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -68,6 +69,38 @@ class Mixer(unittest.TestCase):
             self.assertIn("changed",reply)
             write.assert_not_called()
             self.assertIn("status",c.handle(b"leave\x1erefresh\tsound\x1e"))
+
+    def test_output_test_requires_current_audible_sink(self):
+        sink=hw.Device("sink","usb","Headset",True,65)
+        with patch.dict(os.environ,PACIFIC_TEST="0"),patch.object(subprocess,"run") as play:
+            for item in [hw.Device("source","mic","Mic",True,60),hw.Device("sink-input","2","App",True,70),
+                         hw.Device("sink","hdmi","Display",False,40),hw.Device("sink","usb","Headset",True,65,True),
+                         hw.Device("sink","usb","Headset",True,0)]:
+                with self.assertRaises(ValueError):hw.apply(item,"test")
+            c=hw.Controller()
+            with patch.object(hw,"devices",return_value=[sink]):
+                c.handle(b"refresh\tsound")
+                with patch.object(hw,"devices",return_value=[]):
+                    self.assertIn("changed",c.handle(f"{c.token}\tsound\t0\ttest".encode()))
+                play.assert_not_called()
+                c.handle(b"refresh\tsound")
+                play.side_effect=subprocess.TimeoutExpired("paplay",4)
+                reply=c.handle(f"{c.token}\tsound\t0\ttest".encode())
+                self.assertIn("Couldn’t play",reply)
+                self.assertEqual(c.items,[sink])
+                cmd=play.call_args.args[0]
+                self.assertEqual(cmd[0],"/usr/bin/paplay")
+                self.assertIn("--device=usb",cmd)
+                self.assertIn("--property=node.dont-fallback=true",cmd)
+                self.assertEqual(play.call_args.kwargs["env"]["PULSE_SERVER"],mixer.HOST["PULSE_SERVER"])
+
+    def test_meter_failure_does_not_grant_permission(self):
+        with tempfile.TemporaryDirectory() as tmp,patch.object(recorder_service.devices,"stream",side_effect=PermissionError):
+            c=recorder_service.Controller(None,Path(tmp),False)
+            reply=c.handle(b"allow-meter",lambda:False)
+            self.assertIn("unavailable",reply)
+            self.assertEqual((c.state,c.peak),("idle",0))
+            self.assertFalse(c.allowed or c.settings.exists())
 
     def test_meter_is_transient_and_cannot_replace_a_clip(self):
         with tempfile.TemporaryDirectory() as tmp:

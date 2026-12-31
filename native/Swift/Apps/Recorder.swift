@@ -53,25 +53,32 @@ func checkInputMeter(_ identity:String?) {
         audio("end-meter")
     }
 }
-func inputMeter(_ identity:String)->PrefRow {
-    {r in
-        let running=state=="meter"
-        gpu.text("Input level",r.x+13,r.cy,13,ink)
-        let pitch=max(3,min(10,(r.w-215)/16))
-        let x=r.right-111-16*pitch
-        for i in 0..<16 {
-            let lit=running && i*100<peak*16
-            gpu.rect(Box(x+i*pitch,r.cy-6,pitch-2,12),lit ? (i>=14 ? 0xff9328:tint):colors.track.rgb,2)
-        }
-        smallButton(Box(r.right-96,r.cy-13,83,26),running ? "Stop":"Test…",enabled:running || idle,primary:!running && idle){
-            if running {checkInputMeter(nil);return}
-            let message="Sound Settings will use the selected microphone for up to 15 seconds. No audio is saved. This does not grant Voice Recorder access."
-            ask("Test the selected microphone?",message,over:"settings",["Allow Once","Cancel"]){i,_ in
-                guard i==0,idle,page=="settings",pane=="sound",soundDevice("source")?.identity==identity else {return}
-                testingInput=identity
-                audio("allow-meter")
-            }
-        }
+func inputTest(_ unavailable:String?)->(String,Bool) {
+    if state=="meter" {return ("Stop",true)}
+    if state=="offline" {return ("Retry",true)}
+    if !idle {return ("In use",false)}
+    if testingInput != nil {return ("Starting…",false)}
+    return (unavailable ?? "Test…",unavailable==nil)
+}
+func testInput(_ identity:String) {
+    if state=="meter" {checkInputMeter(nil);return}
+    if state=="offline" {setupAudio();return}
+    let message="Sound Settings will use the selected microphone for up to 15 seconds. No audio is saved. This does not grant Voice Recorder access."
+    ask("Test the selected microphone?",message,over:"settings",["Allow Once","Cancel"]){i,_ in
+        guard i==0,idle,page=="settings",pane=="sound",let mic=soundDevice("source"),
+              mic.identity==identity,!mic.muted,mic.level != 0 else {return}
+        testingInput=identity
+        audio("allow-meter")
+    }
+}
+func inputMeter(_ r:Box) {
+    let running=state=="meter"
+    let label=running ? "Speak now":state=="offline" ? "Unavailable":"Input level"
+    gpu.text(label,r.x+13,r.cy,13,ink)
+    let w=min(220,r.w-140),x=r.right-23-w
+    for i in 0..<16 {
+        let lit=running && i*100<peak*16
+        gpu.rect(Box(x+i*w/16,r.cy-6,(i+1)*w/16-i*w/16-2,12),lit ? (i>=14 ? 0xff9328:colors.accent("blue")):colors.track.rgb,2)
     }
 }
 func audioActivity(_ r:Box,_ now:[String],_ count:Int) {
