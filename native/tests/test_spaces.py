@@ -63,7 +63,7 @@ class Levels(Home):
         self.assertIsNone(spaces.chosen(one, self.home))
         spaces.choose(self.home, one, "files")
         self.assertEqual(spaces.chosen(one, self.home), "files")
-        self.assertEqual((self.home/".config/pacific-spaces.json").stat().st_mode & 0o777, 0o600)
+        self.assertEqual((self.home/".config/pacific-spaces.plist").stat().st_mode & 0o777, 0o600)
         self.assertIsNone(spaces.chosen({**one, "argv": ["/usr/bin/other"]}, self.home), "another program behind the same launcher")
         spaces.choose(self.home, one, None)
         self.assertIsNone(spaces.chosen(one, self.home))
@@ -71,7 +71,7 @@ class Levels(Home):
             self.assertRaises(ValueError, spaces.choose, self.home, one, level)
         self.assertRaises(ValueError, spaces.choose, self.home, app("foot", kinds=["TerminalEmulator"]), "closed")
         for text in ('{"firefox":"files","x":1}', '{"firefox":{"level":"full","command":["/usr/bin/true"]}}', '[]', ''):
-            (self.home/".config/pacific-spaces.json").write_text(text)
+            (self.home/".config/pacific-spaces.plist").write_text(text)
             self.assertIsNone(spaces.chosen(one, self.home), text)
 
 

@@ -121,10 +121,13 @@ def inside(path, folder):
 
 # ------------------------------------------------------------------ what the person chose
 
+CHOICES = ".config/pacific-spaces.plist"
+
+
 def choices(home):
-    from host.core.safety import bounded_file
+    from host.core.safety import load_store
     try:
-        found = json.loads(bounded_file(home/".config/pacific-spaces.json", 262144))
+        found = load_store(home/CHOICES, 262144)
         return {k: v for k, v in found.items() if isinstance(v, dict) and v.get("level") in (*LEVELS,"isolated") and isinstance(v.get("command"), list)}
     except (OSError, ValueError, AttributeError):
         return {}
@@ -141,7 +144,8 @@ def choose(home, app, level):
         found[app["launcher"]] = {"level": level, "command": app["argv"], **dict.fromkeys(kept, True)}
     else:
         raise ValueError
-    save(home/".config/pacific-spaces.json", json.dumps(found, indent=1, sort_keys=True))
+    from host.core.safety import save_store
+    save_store(home/CHOICES, found, 262144)
 
 
 def allow(home, app, device, on):
@@ -151,7 +155,8 @@ def allow(home, app, device, on):
         raise PermissionError
     kept = {*allowed(app, home, found), device} if on else {*allowed(app, home, found)}-{device}
     found[app["launcher"]] = {"level": found[app["launcher"]]["level"], "command": app["argv"], **dict.fromkeys(kept, True)}
-    save(home/".config/pacific-spaces.json", json.dumps(found, indent=1, sort_keys=True))
+    from host.core.safety import save_store
+    save_store(home/CHOICES, found, 262144)
 
 
 def allowed(app, home, found=None):

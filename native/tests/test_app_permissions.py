@@ -1,4 +1,5 @@
 import os
+import plistlib
 from pathlib import Path
 import socket
 import subprocess
@@ -35,10 +36,30 @@ class Scoped(unittest.TestCase):
         self.store.change(self.home,"art",self.stamp,"network","local","always",False)
         self.assertEqual(self.decide()[1],"local")
         self.assertEqual(self.decide("b"*64)[1],"isolated")
+        ask=lambda stamp,argv:self.store.resolve("art",stamp,"isolated",False,False,app_permissions.snapshot(self.home),app_permissions.program(argv))[1]
+        put=lambda stamp,field,value:self.store.change(self.home,"art",stamp,field,value,"always",False,None,app_permissions.program(["/app"]))
+        put("a"*64,"network","internet")
+        self.assertEqual((ask("b"*64,["/app"]),ask("b"*64,["/other"])),("internet","isolated"))
+        put("b"*64,"clipboard","off")
+        self.assertEqual(ask("c"*64,["/app"]),"internet")
+        put("c"*64,"network","isolated")
+        self.assertEqual(ask("d"*64,["/app"]),"isolated")
         f=self.home/app_permissions.FILE
         self.assertEqual(f.stat().st_mode&0o777,0o600)
         f.write_text("oops")
         self.assertEqual(self.decide()[:3],(False,"isolated",""))
+
+    def test_json_moves_into_a_property_list(self):
+        new=self.home/app_permissions.FILE
+        old=new.with_suffix(".json")
+        old.parent.mkdir(parents=True,mode=0o700)
+        old.write_text('{"auto":true,"apps":{"art":{"stamp":"'+self.stamp+'","network":"internet"}}}')
+        self.assertEqual(self.decide()[1],"internet")
+        self.store.change(self.home,"art",self.stamp,"clipboard","off","always",False)
+        self.assertEqual(plistlib.loads(new.read_bytes())["apps"]["art"]["network"],"internet")
+        self.assertFalse(old.exists())
+        new.unlink()
+        self.assertEqual(app_permissions.read(self.home)["apps"],{})
 
     def test_no_links_and_changed_folder_blocked(self):
         pics=self.home/".local/share/pacific-native/Pictures"

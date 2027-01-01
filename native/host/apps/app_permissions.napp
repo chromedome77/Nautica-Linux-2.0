@@ -8,13 +8,13 @@ from pathlib import Path
 
 from host.apps import direct_gpu, spaces
 from host.apps.app_network import FILTERED
-from host.core.safety import bounded_file, state_directory
+from host.core.safety import load_store, save_store, state_directory
 
 FOLDERS=("Pictures","Documents","Downloads","Videos","Music")
 VALUES={"clipboard":("on","off"),"pages":("on","off"),"gpu":("on","off","auto"),"network":("isolated","network",*FILTERED),"folder":("selected",*FOLDERS)}
 BROAD=("account",*spaces.LEVELS)
 TRUSTED=("blender","mpv","hybrid-photos","hybrid-imagecapture","hybrid-player")
-FILE=".local/state/pacific-native/app-permissions.json"
+FILE=".local/state/pacific-native/app-permissions.plist"
 LIMIT=512*1024
 
 
@@ -29,7 +29,7 @@ def shared_folder(home,name):
 
 def read(home):
     try:
-        data=json.loads(bounded_file(home/FILE,LIMIT))
+        data=load_store(home/FILE,LIMIT)
         if (type(data) is dict and type(data.get("apps")) is dict and type(data.get("auto")) is bool
                 and all(type(row) is dict for row in data["apps"].values())):
             return data
@@ -45,9 +45,7 @@ def edit(home,modify):
         fcntl.flock(fd,fcntl.LOCK_EX)
         data=read(home)
         modify(data)
-        encoded=json.dumps(data,sort_keys=True)
-        if len(encoded)>LIMIT:raise ValueError
-        spaces.save(home/FILE,encoded)
+        save_store(home/FILE,data,LIMIT)
     finally:os.close(fd)
 
 
@@ -102,11 +100,22 @@ def trusted_build(home,key,stamp,argv,saved):
     except OSError:return None
 
 
+def program(argv):
+    """What a launcher starts, apart from the version of it."""
+    return hashlib.sha256(json.dumps(list(argv)).encode()).hexdigest()
+
+
+def network(row,stamp,identity):
+    """The lasting choice. An update of the same program keeps it. A launcher that starts something else doesn't get it."""
+    same=row.get("stamp")==stamp or identity is not None and row.get("program",identity)==identity
+    return row["network"] if same and row["network"] in VALUES["network"] else "isolated"
+
+
 class Permissions:
     def __init__(self):
         self.temporary={}
 
-    def resolve(self,key,stamp,defaults,automatic,busy,saved):
+    def resolve(self,key,stamp,defaults,automatic,busy,saved,identity=None):
         data,enabled=saved
         if data is None:return (False,"isolated","","off","always","always","always",False,"always")
         row=data["apps"].get(key,{})
@@ -115,7 +124,7 @@ class Permissions:
         # Revocations survive an update. A different binary cannot inherit a grant.
         gpu="off" if row.get("gpu")=="off" else "on" if enabled.get(key)==stamp else "auto"
         mode=defaults
-        if "network" in row:mode=row["network"] if same and row["network"] in VALUES["network"] else "isolated"
+        if "network" in row:mode=network(row,stamp,identity)
         folder=row.get("folder") if same and row.get("folder") in FOLDERS else "selected"
         values=dict(gpu=gpu,network=mode,folder=folder,clipboard="off" if row.get("clipboard")=="off" else "on")
         life=dict.fromkeys(values,"always")
@@ -137,7 +146,7 @@ class Permissions:
         try:return True if bundle and row.get("stamp")==stamp and digest(bundle)==known else None
         except OSError:return None
 
-    def change(self,home,key,stamp,field,value,duration,busy,bundle=None):
+    def change(self,home,key,stamp,field,value,duration,busy,bundle=None,identity=None):
         if field not in VALUES or value not in VALUES[field] or duration not in ("once","quit","always"):
             raise PermissionError
         if field=="folder" and value!="selected":shared_folder(home,value)
@@ -152,7 +161,8 @@ class Permissions:
             row=data["apps"].get(key,{})
             if row.get("stamp")!=stamp:
                 row={**{k:"off" for k in ("gpu","clipboard") if row.get(k)=="off"},
-                     **({"network":"isolated"} if "network" in row else {}),"stamp":stamp}
+                     **({"network":network(row,stamp,identity)} if "network" in row else {}),"stamp":stamp}
+            if identity:row["program"]=identity
             row.pop("build",None)
             if field=="pages":
                 row.pop(field,None)

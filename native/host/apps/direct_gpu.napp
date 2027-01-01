@@ -1,18 +1,19 @@
 """Per-installation permission for an outside app to render inside its private home."""
 import fcntl
-import json
 import os
 from pathlib import Path
 import re
 
 from host.core.isolation import graphics
-from host.core.safety import bounded_file, state_directory
-from host.apps.spaces import save
+from host.core.safety import load_store, save_store, state_directory
+
+FILE = ".local/state/pacific-native/direct-gpu.plist"
+LIMIT = 512*1024
 
 
 def grants(home):
     try:
-        saved = json.loads(bounded_file(home/".local/state/pacific-native/direct-gpu.json", 512*1024))
+        saved = load_store(home/FILE, LIMIT)
         if isinstance(saved, dict):
             return {k:v for k,v in saved.items() if isinstance(v,str) and re.fullmatch("[0-9a-f]{64}",v)}
     except (OSError, ValueError):
@@ -29,7 +30,7 @@ def change(home, key, stamp, enabled):
             saved[key] = stamp
         else:
             saved.pop(key, None)
-        save(home/".local/state/pacific-native/direct-gpu.json", json.dumps(saved, sort_keys=True))
+        save_store(home/FILE, saved, LIMIT)
     finally:
         os.close(fd)
 

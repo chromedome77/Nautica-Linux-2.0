@@ -149,7 +149,7 @@ class GPU(unittest.TestCase):
         changed=shared_apps.Shared("studio","Studio",("/usr/bin/false",),str(self.home))
         self.service.shared[self.key]=changed
         self.assertNotIn("directGPU\t"+self.key,self.service.status("refresh"))
-        saved=self.home/".local/state/pacific-native/direct-gpu.json"
+        saved=self.home/".local/state/pacific-native/direct-gpu.plist"
         self.assertEqual(saved.stat().st_mode & 0o777,0o600)
         saved.write_text("bad")
         self.assertFalse(direct_gpu.grants(self.home))

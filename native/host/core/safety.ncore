@@ -1,8 +1,11 @@
 """Resource bounds shared by Native launchers and host-side adapters."""
 import ctypes
+import json
 import os
 from pathlib import Path
+import plistlib
 import resource
+import secrets
 import selectors
 import stat
 import subprocess
@@ -30,6 +33,36 @@ def bounded_file(path, limit):
         return data
     finally:
         os.close(fd)
+
+
+def load_store(path, limit):
+    """A property list of ours. Until it is first written, the JSON file that it replaces counts."""
+    try:
+        data = bounded_file(path, limit)
+    except FileNotFoundError:
+        return json.loads(bounded_file(path.with_suffix(".json"), limit))
+    try:
+        return plistlib.loads(data)
+    except Exception as error:      # expat's and plistlib's own kinds
+        raise ValueError("Invalid property list") from error
+
+
+def save_store(path, data, limit):
+    """Written whole or not at all. The old JSON is put aside, so that a deleted list can't bring back old grants."""
+    encoded = plistlib.dumps(data, sort_keys=True)
+    if len(encoded) > limit:
+        raise ValueError
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    part = path.with_name("."+path.name+secrets.token_hex(4))
+    try:
+        with open(part, "xb", opener=lambda p, f: os.open(p, f, 0o600)) as out:
+            out.write(encoded)
+        part.replace(path)
+    finally:
+        part.unlink(missing_ok=True)
+    old = path.with_suffix(".json")
+    if old.exists():
+        old.replace(path.with_suffix(".json.old"))
 
 
 def output(args, *, timeout, env=None, limit=1024*1024, check=True):
