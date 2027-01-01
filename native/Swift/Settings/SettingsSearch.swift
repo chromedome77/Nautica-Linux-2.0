@@ -69,7 +69,7 @@ struct SettingsSearch {
         "shortcuts":"Finder shortcuts|Keyboard commands|Search|Switch apps|Show Desktop|Quick Look|New Folder",
         "mouse":"Natural scrolling|Swap buttons|Pointer|Pointer style|Cursor theme|Mouse cursor|Grab hand|Double-click interval|Tracking",
         "docktheme":"Dock icons|Icon set|Dock background|Dock texture|Dock theme",
-        "traffic":"IP addresses|Live traffic|Firewall history|Connections|Blocked ports|TCP|UDP|DNS|Security monitoring|Suspicious activity",
+        "traffic":"IP addresses|Auto Resolve|Host names|Live traffic|Firewall history|Connections|Blocked ports|TCP|UDP|DNS|Security monitoring|Suspicious activity",
         "firewall":"UFW|Network ports|Rules|Incoming connections|Block|Allow|SSH",
         "about":"System Report|Hardware|Processor|Model|LumenOS|Memory|Graphics|Kernel|Nautica OS",
         "update":"Packages|Pacman repositories|Paused updates|Uninstall package|Version|Updates|Patch review|Desktop check|AI assistant|Claude|Codex|Allow desktop control|Access",

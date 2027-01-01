@@ -147,6 +147,87 @@ class Retention(unittest.TestCase):
             self.assertEqual(sum(b[0] for b in bins),sum(r[6] for r in rows))
             self.assertEqual(sum(b[2] for b in bins),42)
 
+    def test_names_are_opt_in_per_page_and_never_written_to_history(self):
+        c=Controller(self.folder,Samples())
+        self.addCleanup(c.close)
+        c.test=True
+        view=b"ports\t0\t0\t\t0\t3\t2"
+        def fields(report,tag):return [line.split("\t") for line in report.splitlines() if line.startswith(tag+"\t")]
+        with patch("host.network.traffic_service.lookup",side_effect=AssertionError):
+            self.assertFalse(fields(c.run(view),"name"))
+            c.run(b"record")
+            for page in (0,1,2):
+                reply=c.run(b"both\twlan0\t"+view.replace(b"\t0\t3\t",f"\t{page}\t3\t".encode())+b"\tnames")
+                self.assertTrue(reply.startswith("dashboard"))
+                seen={r[2] for r in fields(reply,"peer")}
+                names=fields(reply,"name")
+                self.assertEqual([r[1] for r in names],list(dict.fromkeys(r[2] for r in fields(reply,"peer"))))
+                self.assertTrue(seen)
+            self.assertNotIn(b".example",(self.folder/"history.sqlite").read_bytes())
+            self.assertFalse(fields(c.run(view),"name"))
+            self.assertFalse(c.names.cache)
+            self.assertTrue(c.handle(view+b"\tother",None).startswith("error"))
+            c.run(view+b"\tnames")
+            c.run(b"analysis\twlan0")
+            self.assertFalse(c.names.cache or c.peers)
+            c.run(view+b"\tnames")
+            c.run(b"leave")
+            self.assertFalse(c.names.cache or c.report)
+
+    def test_slow_lookup_does_not_delay_sampling_or_follow_a_hidden_page(self):
+        from threading import Event
+        c=Controller(self.folder,Samples())
+        self.addCleanup(c.close)
+        c.test=False
+        started,release=Event(),Event()
+        def slow(ip):
+            started.set()
+            self.assertTrue(release.wait(3))
+            return "late.example"
+        view=b"summary\t0\t0\t\t0\t10\t0"
+        with patch("host.network.traffic_service.lookup",side_effect=slow) as lookup:
+            try:
+                self.assertIn("peer\t",c.run(view))
+                lookup.assert_not_called()
+                c.run(view+b"\tnames")
+                self.assertTrue(started.wait(1))
+                self.assertEqual(len(c.names.jobs),3)
+                jobs=list(c.names.jobs.values())
+                self.assertLessEqual(c.timeout(),.2)
+                c.next=0
+                with patch.object(c.source,"sample",wraps=c.source.sample) as sample:
+                    self.assertNotIn("name\t",c.run(b"timeout"))
+                    sample.assert_called_once()
+                c.run(view)
+                self.assertFalse(c.names.jobs)
+            finally:release.set()
+            for job in jobs:
+                if not job.cancelled():job.result(timeout=1)
+            self.assertNotIn("late.example",c.run(b"timeout"))
+            self.assertFalse(c.names.cache)
+            self.assertLessEqual(lookup.call_count,3)
+
+    def test_one_lookup_per_peer_and_cached_failure(self):
+        c=Controller(self.folder,Samples())
+        self.addCleanup(c.close)
+        c.test=False
+        view=b"ports\t4\t0\t192.0.2.3\t0\t10\t0"
+        with patch("host.network.traffic_service.lookup",return_value="No name available") as lookup:
+            report=c.run(view+b"\tnames")
+            self.assertEqual(report.count("peer\t"),2)
+            for job in c.names.jobs.values():job.result(timeout=1)
+            with patch.object(c.history,"report",side_effect=AssertionError):
+                self.assertIn("name\t192.0.2.3\tNo name available",c.run(b"timeout"))
+            self.assertIn("No name available",c.run(view+b"\tnames"))
+            lookup.assert_called_once_with("192.0.2.3")
+            c.run(view)
+            c.run(b"resolve\t192.0.2.3")
+            for job in c.names.jobs.values():job.result(timeout=1)
+            self.assertIn("No name available",c.run(b"timeout"))
+            c.names.cache.clear()
+            self.assertIsNone(c.run(b"timeout"))
+            self.assertEqual(lookup.call_count,2)
+
     def test_lifecycle(self):
         def new():
             c=Controller(self.folder,Samples())

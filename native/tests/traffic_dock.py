@@ -26,23 +26,44 @@ def exercise(d):
     def prefs():
         return plistlib.loads((d.home/".local/share/pacific-native/Preferences/org.pacific.appearance.plist").read_bytes())["values"]
     db=d.home/".local/state/pacific-native/traffic/history.sqlite"
+    state("pane","general")
     route("traffic")
-    initial=shot("live")
+    def target(label):
+        path=d.home/".local/share/pacific-native/.test-controls"
+        until=time.monotonic()+5
+        while True:
+            for node in json.loads(path.read_bytes())["nodes"]:
+                if node["label"]==label:return node["bounds"]
+            assert time.monotonic()<until,label
+            time.sleep(.08)
+    def press(label):
+        b=target(label)
+        click(b["x"]+b["w"]//2,b["y"]+b["h"]//2)
+    shot("live")
     assert not db.exists()
-    click(490,420);shot("details")
-    click(953,692);resolved=shot("resolved")
-    assert initial.crop((430,678,978,714)).tobytes()!=resolved.crop((430,678,978,714)).tobytes()
-    click(648,352);shot("flagged")
-    click(595,352);click(515,352);d("type",text="Browser");grouped=shot("process")
-    click(952,352);ports=shot("ports")
+    press("Browser · 192.0.2.3 · Connected")
+    details=shot("details")
+    button=target("Resolve IP")
+    press("Resolve IP");resolved=shot("resolved")
+    y=button["y"]
+    assert details.crop((425,y,890,y+26)).tobytes()!=resolved.crop((425,y,890,y+26)).tobytes()
+    press("Flagged");shot("flagged")
+    press("All")
+    row=target("Ports")
+    def search(text):
+        click(row["x"]-170,row["y"]+12);d("type",text=text)
+    search("Browser");grouped=shot("process")
+    click(row["x"]+15,row["y"]+12);ports=shot("ports")
     assert grouped.crop((420,440,980,480)).tobytes()!=ports.crop((420,440,980,480)).tobytes()
-    click(883,352);key("Escape")
-    click(515,352);d("type",text="443");shot("filter");key("Escape")
-    click(911,138);shot("recording")
+    key("Escape");press("Summary")
+    search("443");shot("filter");key("Escape")
+    press("Save up to 30 Days");shot("recording")
     assert db.exists() and db.stat().st_mode&0o777==0o600
-    click(940,180);click(939,222);shot("month")
-    click(906,143);shot("stop")
-    click(946,690);shot("erased")
+    press("30 days");press("Bytes");shot("month")
+    press("Stop & Clear…");shot("stop")
+    press("Cancel")
+    assert db.exists()
+    press("Stop & Clear…");press("Erase");shot("erased")
     assert not db.exists()
     route("docktheme")
     shot("theme")
@@ -56,7 +77,7 @@ def exercise(d):
     click(569,181);shot("faces");state("app","iconpreview")
     print("Traffic inspection, recording, history, erasure, Dock Theme, override and Finder handoff passed.")
 
-with NativeSandbox(Path(sys.argv[2]),width=1120,height=800,dark=True,settings={"titleBarTheme":"GrayAcrylic","icon.finder":"folder-metal-graphite","reduceMotion":1}) as desk:
+with NativeSandbox(Path(sys.argv[2]),width=1120,height=800,dark=True,extra={"PACIFIC_TEST_CONTROLS":"1"},settings={"loginApps":"settings","titleBarTheme":"GrayAcrylic","icon.finder":"folder-metal-graphite","reduceMotion":1}) as desk:
     try:exercise(desk)
     finally:
         logs=desk.logs()

@@ -124,6 +124,49 @@ def ipkey(ip):
         return bytes([value.version])+value.packed
     except ValueError:return b""
 
+class PeerNames:
+    """Only the controller schedules work. Workers never see the database or publish replies."""
+    def __init__(self):
+        self.pool=None
+        self.jobs={}
+        self.cache={}
+
+    def clear(self):
+        for job in self.jobs.values():job.cancel()
+        self.jobs.clear()
+        self.cache.clear()
+
+    def close(self):
+        self.clear()
+        if self.pool:
+            self.pool.shutdown(wait=False,cancel_futures=True)
+            self.pool=None
+
+    def page(self,peers,clock,sample):
+        for ip,job in list(self.jobs.items()):
+            if job.done():
+                del self.jobs[ip]
+                if ip in peers:
+                    value=job.result()
+                    self.cache[ip]=(clock+(60 if value=="No name available" else 300),value)
+            elif ip not in peers and job.cancel():
+                del self.jobs[ip]
+        self.cache={ip:item for ip,item in self.cache.items() if item[0]>clock}
+        for ip in peers:
+            if ip in self.cache or ip in self.jobs:continue
+            if sample:
+                value={"192.0.2.3":"sample.example","2001:db8::42":"dns.example",
+                       "198.51.100.7":"login.example"}.get(ip,"No name available")
+                self.cache[ip]=(clock+300,value)
+            elif len(self.jobs)<3:
+                if not self.pool:
+                    from concurrent.futures import ThreadPoolExecutor
+                    self.pool=ThreadPoolExecutor(max_workers=3,thread_name_prefix="traffic-dns")
+                self.jobs[ip]=self.pool.submit(lookup,ip)
+        if len(self.cache)>256:
+            self.cache={ip:item for ip,item in self.cache.items() if ip in peers}
+        return {ip:self.cache[ip][1] for ip in peers if ip in self.cache}
+
 class Controller:
     realtime=True
     def __init__(self,folder=None,source=None):
@@ -137,13 +180,38 @@ class Controller:
         self.query=(0,0,"",0,6)
         self.next=self.reported=0
         self.status=""
-        self.peers=set()
-        self.name=""
+        self.peers={}
+        self.names=PeerNames()
+        self.auto=False
+        self.single=""
+        self.report=""
+        self.resolved={}
+    def forget(self):
+        self.names.clear()
+        self.auto=False
+        self.single=self.report=""
+        self.peers.clear()
+        self.resolved.clear()
+    def named_report(self,clock,changed_only=False):
+        if self.auto and self.peers:
+            result=self.names.page(self.peers,clock,self.test)
+        elif self.single in self.peers:
+            # A manual lookup is a single request, even if this row stays open for hours.
+            result=self.resolved if self.single in self.resolved else self.names.page([self.single],clock,self.test)
+        else:
+            self.names.clear()
+            result={}
+        if changed_only and result==self.resolved:return None
+        self.resolved=result
+        return self.report+"".join(f"name\t{ip}\t{host}\n" for ip,host in result.items())
     def timeout(self):
         if self.history is None:return 0.1 if (self.folder/"history.sqlite").exists() and not self.next else None
+        if self.names.jobs:return min(0.2,max(0.05,self.next-time.monotonic()))
         if self.visible or self.history.lock is not None:return max(0.05,self.next-time.monotonic())
         return None
     def close(self):
+        self.forget()
+        self.names.close()
         if self.history:self.history.close()
         if isinstance(self.source,Sources):self.source=Sources()
         self.history=None
@@ -171,13 +239,17 @@ class Controller:
             if not combined:device,=args
             if not re.fullmatch(r"[a-zA-Z0-9_.-]{0,15}",device) or device in (".",".."):raise ValueError
         if op in ("view","summary","ports"):
+            auto=len(args)==7 and args[-1]=="names" and op!="view"
+            if auto:args.pop()
             interval,group,needle,page,size,order=args if len(args)==6 else (*args,0)
             interval,group,page,size,order=map(int,(interval,group,page,size,order))
             if not (0<=interval<len(RANGES) and 0<=group<len(FILTERS) and 0<=page<=1000000 and 1<=size<=50 and -6<=order<=6
                 and re.fullmatch(r"[A-Za-z0-9:. _+-]{0,64}",needle) and (not needle.isdecimal() or len(needle)<=5)):raise ValueError
             if (interval,group,needle)!=self.query[:3]:page=0
             self.query=(interval,group,needle,page,size,op,order)
-            self.name=""
+            if not auto and self.auto:self.names.clear()
+            self.auto=auto
+            self.single=""
             if not self.visible:self.next=0
             self.visible=True
             if not combined:self.dashboard=None
@@ -188,7 +260,7 @@ class Controller:
                 self.dashboard=Dashboard(device)
                 self.next=0
             self.visible=True
-            self.peers.clear()
+            if not combined:self.forget()
         elif op=="check":
             device,token=args
             if not (self.dashboard and self.detailed and device and self.dashboard.device==device and re.fullmatch(r"[0-9]{1,18}",token)):
@@ -200,7 +272,7 @@ class Controller:
         elif op=="leave":
             self.dashboard=None
             self.visible=False
-            self.name="";self.peers.clear()
+            self.forget()
             if self.history.lock is None:self.close()
             return "hidden\n"
         elif op=="record" and self.visible and self.history.lock is None:
@@ -214,10 +286,16 @@ class Controller:
             self.history.close()
             self.history=History()
             self.next=0
-            self.name=""
+            self.names.clear()
+            self.single=""
         elif op=="resolve" and self.visible and len(args)==1 and args[0] in self.peers:
-            self.name=args[0]+"  ·  "+("sample.example" if self.test else lookup(args[0]))
+            if not self.auto:self.names.clear()
+            self.single=args[0]
+            self.resolved={}
+            return self.named_report(clock)
         elif op not in ("timeout","view","summary","ports"):raise ValueError
+        if op=="timeout" and clock<self.next and self.names.jobs:
+            return self.named_report(clock,changed_only=True)
         if clock>=self.next:
             observations,self.status=self.source.sample(now)
             self.history.record(now,observations)
@@ -227,11 +305,14 @@ class Controller:
         live=self.dashboard.report(self.history,now,self.status,self.detailed) if self.dashboard else ""
         if live and not self.combined:return live
         # A long historical aggregate can span millions of socket-minutes. Keep the live capture cadence independent.
-        if op=="timeout" and self.query[0]>=3 and clock-self.reported<30:return live or None
+        if op=="timeout" and self.query[0]>=3 and clock-self.reported<30:
+            return live+(self.named_report(clock,changed_only=True) or "") or None
         self.reported=clock
         chart,rows,page=self.history.report(now,*self.query,owners=getattr(self.source,"owners",None))
-        self.peers={r[1] for r in rows}
-        lines=[("state",int(self.history.lock is not None),self.status,rows[0][-1] if rows else 0,page,self.name,time.strftime("%H:%M:%S")),
+        self.peers=dict.fromkeys(r[1] for r in rows)
+        if self.single not in self.peers:self.single=""
+        lines=[("state",int(self.history.lock is not None),self.status,rows[0][-1] if rows else 0,page,"names" if self.auto else "",time.strftime("%H:%M:%S")),
                ("chart",*(",".join(map(str,b)) for b in chart))]
         lines.extend(("peer",time.strftime("%b %d %H:%M",time.localtime(r[0])),*r[1:-1]) for r in rows)
-        return live+"".join("\t".join(map(str,line))+"\n" for line in lines)
+        self.report="".join("\t".join(map(str,line))+"\n" for line in lines)
+        return live+self.named_report(clock)
