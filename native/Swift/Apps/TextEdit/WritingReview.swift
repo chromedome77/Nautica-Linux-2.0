@@ -112,7 +112,7 @@ final class WritingReview {
             guard editor !== owner else {return}
         }
         if design {
-            editor.changeMode(.html)
+            editor.changeMode(.html,replacingPage:true)
             guard editor.mode == .html else {error="Couldn’t switch to HTML.";return}
         }
         let destination=editor.buffer

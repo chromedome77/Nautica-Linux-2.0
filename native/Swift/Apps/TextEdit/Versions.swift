@@ -28,7 +28,7 @@ extension Editor {
             text=backup.text;caret=backup.caret ?? 0
         } else {text=saved;caret=buffer.caret}
         guard text != serialized else {complain("This version is already open.");return}
-        let prior=mode == .rich ? RichText.decode(text):TextBuffer(text)
+        let prior=mode == .rich ? EditorPage.decode(text):TextBuffer(text)
         guard let prior else {complain("Switch to HTML to restore this version.");return}
         let selection=buffer.selection
         buffer.select(0..<buffer.chars.count)

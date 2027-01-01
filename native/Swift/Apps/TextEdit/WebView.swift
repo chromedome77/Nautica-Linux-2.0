@@ -12,7 +12,8 @@ extension Editor {
             gpu.text(label,cell.cx,cell.cy,12,ink,center:true,face:active ? .semibold:.regular)
             if !active {button(cell){
                 self.findBar?.dismiss();trackingText=false;self.buffer.breakGroup()
-                self.webView=i==0 ? WebView(self.buffer):nil
+                if i==0 {self.webView=WebView(self.buffer)}
+                else {self.webView=nil;self.completePage()}
                 dirty()
             }}
         }

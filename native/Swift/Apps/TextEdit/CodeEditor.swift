@@ -48,8 +48,9 @@ extension Editor {
         symbol("down",menu.right-12,b.cy,11,muted)
         let tools=b.child(b.w-127,5,115,26)
         var x=menu.right+6
+        let end=selectionTools(from:x,before:tools)
         func action(_ name:String,_ label:String,_ w:Int,_ run:@escaping ()->Void) {
-            guard x+w<tools.x-8 else {return}
+            guard x+w<end-8 else {return}
             let r=Box(x,b.y+6,w,24)
             if windowTool(r,"code."+name,name,run) {gpu.rect(r,ink,5,0.07)}
             gpu.text(label,r.cx,r.cy,12,ink,center:true,face:.medium)
@@ -59,7 +60,7 @@ extension Editor {
         action("Indent","⇥",31){self.lines(.indent)}
         if SourceCode.comment(language) != nil {action("Toggle Line Comment","Comment",76){self.comment()}}
         action("Go to Line","Go to Line",79){self.goToLine()}
-        if x+90<tools.x {
+        if x+90<end {
             gpu.rect(Box(x+3,b.cy-8,1,16),stroke);x+=8
             action("Smaller","−",24){self.edit("Smaller")}
             action("Actual Size",String(size),26){self.edit("Actual Size")}

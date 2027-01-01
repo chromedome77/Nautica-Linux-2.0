@@ -130,7 +130,11 @@ final class Editor {
     var rendered:TextBuffer?,sourceBuffer:TextBuffer?,renderRevision = -1,htmlRevision = -1
     var serialized:String {
         if mode != .rich {return buffer.text}
-        if let source=sourceBuffer,renderRevision==buffer.revision {return source.text}
+        if let source=sourceBuffer {
+            let html=source.text
+            if renderRevision==buffer.revision {return html}
+            if let page=EditorPage(html) {return page.encode(buffer)}
+        }
         return RichText.encode(buffer)
     }
     var hasDraftBackup=false
@@ -259,12 +263,12 @@ final class Editor {
         switch label {
         case "Undo":buffer.undo()
         case "Redo":buffer.redo()
-        case "Select All":buffer.select(0..<buffer.chars.count)
+        case "Select All":buffer.select(0..<buffer.chars.count);reveal=false;dirty();return
         case "Cut","Copy":
             if !buffer.selection.isEmpty {
                 let marks=mode == .rich ? Array(buffer.styles[buffer.selection]):[]
                 Pasteboard.general.writeObjects([PasteboardItem(text:buffer.selected,styles:marks)])
-                if label=="Cut" {buffer.delete()}
+                if label=="Cut" {buffer.delete()} else {return}
             }
         case "Paste","Paste and Match Style":
             let text=pasteboard,board=Pasteboard.general

@@ -13,7 +13,7 @@ struct DraftRow {
     init(_ draft:TextDraft,at time:Int) {
         title=draft.title;source=draft.source;updated=time
         kind=draft.rich ? "Rich":draft.html ? "HTML":Markdown.matches(title) ? "Markdown":SourceCode.language(source) ?? SourceCode.language(title) ?? "Text"
-        let body=draft.rich ? RichText.decode(draft.text)?.text ?? draft.text:draft.text
+        let body=draft.rich ? EditorPage.decode(draft.text)?.text ?? draft.text:draft.text
         preview=body.prefix(120).split(whereSeparator:\.isWhitespace).joined(separator:" ")
     }
 }
@@ -135,6 +135,7 @@ private func restoredEditor(_ item:TextDraft,_ slot:Int)->Editor {
     e.configureDocumentText()
     e.restoreSaved(item.saved,count:item.saved.count)
     e.buffer.move(item.caret ?? e.buffer.chars.count)
+    if item.html && !item.rich {e.completePage()}
     e.reveal=true
     e.hasDraftBackup=true
     e.draft.restored(slot,e)

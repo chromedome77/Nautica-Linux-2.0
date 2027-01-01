@@ -6,20 +6,24 @@ func htmlName(_ path:String)->Bool {
     return name.hasSuffix(".html") || name.hasSuffix(".htm")
 }
 extension Editor {
-    func changeMode(_ next:EditorMode) {
+    func changeMode(_ next:EditorMode,replacingPage:Bool=false) {
         guard mode != next else {return}
         if next == .html {
-            if sourceBuffer==nil || renderRevision != buffer.revision {
-                let markup=RichText.encode(buffer)
+            if replacingPage {
+                sourceBuffer=TextBuffer()
+            } else if renderRevision != buffer.revision || sourceBuffer.map({EditorPage.isDocument($0.text)}) != true {
+                let page=sourceBuffer.flatMap{EditorPage($0.text)} ?? EditorPage(title:title,mono:monoModes.contains(mode))
+                let markup=page.encode(buffer)
                 guard markup.utf8.count<=NativeVolume.limit else {complain("HTML source exceeds 256 KiB.");return}
                 sourceBuffer=TextBuffer(markup)
+                sourceBuffer?.move(page.header.count)
             }
             guard let source=sourceBuffer else {return}
             rendered=buffer;renderRevision=buffer.revision;htmlRevision=source.revision
             buffer=source
         } else if mode == .html {
             if rendered==nil || htmlRevision != buffer.revision {
-                guard let doc=RichText.decode(buffer.text) else {
+                guard let doc=EditorPage.decode(buffer.text) else {
                     complain("Unsupported markup. Edit the HTML source to continue.");return
                 }
                 rendered=doc
@@ -54,7 +58,11 @@ extension Editor {
     private static let marks:[(name:String,key:String,tag:String,mask:UInt8)]=[
         ("Bold","⌘B","strong",1),("Italic","⌘I","em",2),("Underline","⌘U","u",4),("Strikethrough","","s",8)]
     private func wrap(_ tag:String) {
-        if !buffer.wrapHTML(tag) {complain("The markup would exceed 256 KiB.")}
+        let selection=buffer.selection
+        if selection==0..<buffer.chars.count,let page=EditorPage(buffer.text) {
+            buffer.select(page.header.count..<(buffer.chars.count-EditorPage.footer.count))
+        }
+        if !buffer.wrapHTML(tag) {buffer.select(selection);complain("The markup would exceed 256 KiB.")}
         reveal=true;dirty()
     }
     func lines(_ operation:TextBuffer.LineFormat) {
@@ -114,6 +122,27 @@ extension Editor {
         if mode == .text && markdown==nil {entries.append(MenuItem("Code Mode"){self.codeMode(true)})}
         return (markdown != nil && mode == .text ? readerItems()+[.divider]:[])+entries+[.divider]+modeItems()
     }
+    /// Document tools leave Find first. The keyboard and Edit menu still follow field focus.
+    func selectionTools(from left:Int,before tools:Box)->Int {
+        let room=tools.x-left
+        guard room>=74 else {return tools.x}
+        let both=room>=132
+        let x=tools.x-(both ? 132:74)
+        func command(_ r:Box,_ label:String,_ enabled:Bool) {
+            let over=windowTool(r,"document."+label,label,enabled:enabled){
+                self.findBar?.documentFocus()
+                self.edit(label)
+            }
+            if over {gpu.rect(r,ink,6,0.08)}
+            gpu.controlLabel(label,r,12,enabled ? ink:muted)
+        }
+        command(Box(x,tools.y,68,26),"Select All",!buffer.chars.isEmpty)
+        if both {
+            gpu.rect(Box(x+71,tools.cy-7,1,14),stroke)
+            command(Box(x+75,tools.y,49,26),"Copy",!buffer.selection.isEmpty)
+        }
+        return x
+    }
     func drawFormatBar(_ b:Box) {
         gpu.paint(b,colors.bar)
         gpu.rect(b.child(0,b.h-1,b.w,1),stroke)
@@ -121,7 +150,7 @@ extension Editor {
         if let language {codeBar(b,language);return}
         let md=markdown != nil && mode == .text
         let labels=md ? ["Read","Edit"]:EditorMode.allCases.map(\.rawValue)
-        let step=md ? 62:53
+        let step=md ? 62:(b.w<481 ? 44:53)
         let segment=b.child(12,5,labels.count*step+3,26)
         gpu.rect(segment,ink,7,0.075)
         for (i,label) in labels.enumerated() {
@@ -161,29 +190,33 @@ extension Editor {
         }
         if mode == .text {
             menu("Aa  ",46)
-            tool("⇤",28){self.lines(.outdent)}
-            tool("⇥",28){self.lines(.indent)}
+            if b.w>=510 {
+                tool("⇤",28){self.lines(.outdent)}
+                tool("⇥",28){self.lines(.indent)}
+            }
             tool("Mono",51,monoModes.contains(mode)){self.mono()}
         } else {
             let active:UInt8=mode == .rich ? buffer.activeMarks:0
-            if mode != .html || b.w>=580 {
+            if mode != .html || b.w>=585 {
                 for (i,item) in Self.marks.enumerated() {
                     tool(["B","I","U","S"][i],26,active & item.mask != 0,[Typeface.bold,.italic,.medium,.medium][i]){self.format(item.mask)}
                 }
             }
             if mode == .rich {
-                tool("Clear",49){self.format(0)}
+                if b.w>=510 {tool("Clear",49){self.format(0)}}
                 menu("Lists  ",55)
-            } else if b.w>=470 {menu("Tags  ",55)}
+            } else if b.right-194-x>=55+86+74 {menu("Tags  ",55)}
         }
         let html=mode == .html
         if html {webToggle(b)}
         let right=b.right-(html ? 194:12)
-        let wide=right-x>=(html ? 104:142)
-        let toolWidth=wide ? (html ? 99:135):31
+        let wideWidth=html ? 86:135
+        let wide=right-x>=wideWidth+74
+        let toolWidth=wide ? wideWidth:31
         let tools=Box(right-toolWidth,b.y+5,toolWidth,26)
-        if mode != .rich && tools.x-x>=60 {tool("Syntax",56,highlighting){self.syntax()}}
-        if tools.x-x>=85 {
+        let end=selectionTools(from:x,before:tools)
+        if mode != .rich && (end-x>=136 || (56..<80).contains(end-x)) {tool("Syntax",56,highlighting){self.syntax()}}
+        if end-x>=80 {
             x+=6
             gpu.rect(Box(x-3,b.cy-8,1,16),stroke)
             tool("−",24){self.edit("Smaller")}
