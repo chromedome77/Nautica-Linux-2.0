@@ -183,7 +183,7 @@ diff --git a/src/output.c b/src/output.c
 diff --git a/src/panes.c b/src/panes.c
 --- a/src/panes.c
 +++ b/src/panes.c
-@@ -0,0 +1,784 @@
+@@ -0,0 +1,786 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +#define _POSIX_C_SOURCE 200809L
 +#include "panes.h"
@@ -774,6 +774,8 @@ diff --git a/src/panes.c b/src/panes.c
 +			struct layout l;
 +			if (!self.skipping && !strcmp(self.line, "list")) {
 +				write_list();
++			} else if (!self.skipping && !strcmp(self.line, "cursor")) {
++				cursor_reload(&server.seat);
 +			} else if (!self.skipping && parse(self.line, &l)) {
 +				/* One that was not shown yet may have raised something */
 +				if (self.waiting && self.next.counter != self.counter

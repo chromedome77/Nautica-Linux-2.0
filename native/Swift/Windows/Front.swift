@@ -5,15 +5,25 @@ import PacificNativeKit
 private var room=""
 private var sentFrame = ("",""),sentPointer=""
 private var summoned=false
+private var waitingForRelease=false
+
+func frontReleased() {
+    if waitingForRelease {dirty()}
+}
 
 /// Send only changes. The window server reloads its config on a frame change.
 func frontTick() {
     let work=desktopWork
     let needed=(dockEdge == .bottom ? "":dockEdge == .left ? "L":"R")+String(max(0,full.w-work.w+full.bottom-work.bottom))
     let frame=(frameAppearance.decoration(contrast:on("contrast"),controls:windowControls),prefs["clickDelay"] ?? "460")
-    if frame != sentFrame && !pointerDown && sendSetting("front","frame \(frame.0) \(frame.1);") {sentFrame=frame}
-    if let style=prefs["pointerStyle"],style != sentPointer && sendSetting("front","pointer \(style);") {sentPointer=style}
-    if needed != room && !pointerDown && sendSetting("front","room \(needed);") {room=needed}
+    // Native previews changes locally. Publish the final choices after the click or drag.
+    let style=prefs["pointerStyle"] ?? "Classic"
+    waitingForRelease=pointerDown && (frame != sentFrame || style != sentPointer || needed != room)
+    if !pointerDown {
+        if style != sentPointer && sendSetting("front","pointer \(style);") {sentPointer=style}
+        if frame != sentFrame && sendSetting("front","frame \(frame.0) \(frame.1);") {sentFrame=frame}
+        if needed != room && sendSetting("front","room \(needed);") {room=needed}
+    }
     guard summoned && overlay != "spotlight" && overlay != "apps" && !asking && !capturing else {return}
     summoned=false
     // Left without a choice: the app that had the keyboard before comes back.

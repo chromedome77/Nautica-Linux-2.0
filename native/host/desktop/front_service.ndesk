@@ -82,6 +82,7 @@ class Controller:
         self.count = 0
         self.recorder = Recorder()
         self.pending = None
+        self.refresh_cursor = False
         self.retry = .05
 
     def locked(self):
@@ -149,8 +150,9 @@ class Controller:
             fd = os.open(self.layers, os.O_WRONLY|os.O_NONBLOCK|os.O_NOFOLLOW|os.O_CLOEXEC)
             try:
                 if stat.S_ISFIFO(os.fstat(fd).st_mode):
-                    # The channel limits each layout to less than PIPE_BUF.
-                    os.write(fd, places[len(b"panes "):]+b"\n")
+                    # A layout (at most 3900 bytes) and the refresh fit in one atomic write.
+                    update = places[len(b"panes "):]+b"\n" if places else b""
+                    os.write(fd, (b"cursor\n" if self.refresh_cursor else b"")+update)
             finally:
                 os.close(fd)
         except OSError as error:
@@ -159,15 +161,17 @@ class Controller:
                 self.pending = places
                 return
         self.pending = None
+        self.refresh_cursor = False
 
     def close(self):
         """Also called after a request that makes no sense. The key must go on working."""
 
         self.pending = None
+        self.refresh_cursor = False
         self.recorder.stop()
 
     def timeout(self):
-        if self.pending:
+        if self.pending or self.refresh_cursor:
             return self.retry
         return 0.5 if self.recorder.process else None
 
@@ -258,31 +262,24 @@ class Controller:
         finally:
             os.close(fd)
 
-    def reload(self):
-        """The window server reads its pointers again together with its settings."""
-        try:
-            pid = int(os.environ["LABWC_PID"])
-            fd = os.pidfd_open(pid)
-        except (KeyError, ValueError, OSError):
-            return
-        try:
-            if Path(f"/proc/{pid}/exe").resolve() in (HERE/"windowserver/labwc", Path("/usr/bin/labwc")):
-                signal.pidfd_send_signal(fd, signal.SIGHUP)
-        except OSError:
-            pass
-        finally:
-            os.close(fd)
-
     def handle(self, packet, stopped):
         if stopped():
             return None
         requests = packet.split(b";")
         # Swift sends only changes. Keep the newest complete layout until the server takes it.
-        places = next((r for r in reversed(requests) if PANES.fullmatch(r)), self.pending)
-        if places and self.rules.is_file():
-            self.arrange(places)
-        elif self.pending:
+        places = next((r for r in reversed(requests) if len(r)<=3900 and PANES.fullmatch(r)), self.pending)
+        commands = [r for r in requests if not r.startswith(b"panes")][:8]
+        if self.rules.is_file():
+            # Never reload the entire input configuration for a cursor change.
+            if os.getenv("PACIFIC_NATIVE_SEAT") == "1":
+                style = next((m[1] for r in reversed(commands) if (m := re.fullmatch(rb"pointer ([A-Z][a-z]{1,15})", r))), None)
+                if style and pointer(style.decode()):
+                    self.refresh_cursor = True
+            if places or self.refresh_cursor:
+                self.arrange(places)
+        else:
             self.pending = None
+            self.refresh_cursor = False
         def state(value):
             return f"record\t{value}\t{time.monotonic_ns()}\n"
         for word in requests:
@@ -297,14 +294,11 @@ class Controller:
         if not self.rules.is_file():
             return None
         frame = None
-        for request in [r for r in requests if not r.startswith(b"panes")][:8]:
+        for request in commands:
             if request == b"back":
                 self.tell(b"back")
             elif match := re.fullmatch(rb"frame ("+THEME+rb")(?: (#[A-F0-9]{6}))?(?: stroke (#[A-F0-9]{6}))?(?: buttons ([1-9][0-9]{2,3}))?(?: pitch ([2-4][0-9]))? ([2-7][0-9]{2}|800)", request):
                 frame = match.groups()
-            elif match := re.fullmatch(rb"pointer ([A-Z][a-z]{1,15})", request):
-                if pointer(match[1].decode()):
-                    self.reload()
             elif match := re.fullmatch(rb"room ([LR]?)(\d{1,3})", request):
                 self.tell(b"room%s%d" % (match[1], min(MOST, int(match[2]))))
             elif re.fullmatch(rb"(show|close|hide|zoom|full) \d{1,6}(,\d{1,6}){0,99}|overview|native|done|shoot|seen", request):

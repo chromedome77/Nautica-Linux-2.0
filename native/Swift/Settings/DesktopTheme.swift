@@ -5,9 +5,9 @@ import PacificNativeKit
 struct DesktopTheme {
     enum Part:String,CaseIterable {
         case style="Colors and fonts",bars="Menu and title bars",dock="Dock and icons"
-        case apps="Widgets, Spotlight and Terminal",wallpaper="Current wallpaper"
+        case apps="Widgets, Spotlight and Terminal",wallpaper="Current wallpaper",cursor="Cursor"
     }
-    static let fields=["systemFont","systemFontSize","systemFontWeight","widgetTheme","spotlightTheme"]
+    static let fields=["systemFont","systemFontSize","systemFontWeight","widgetTheme","spotlightTheme","pointerStyle"]
     static let layout:Set<String>=["hidden","modules","clock_day","clock_date","clock_24h","clock_ampm","clock_seconds","dayFirst","logoStill","bar.stats"]
     let values:[String:String]
     init(_ source:[String:String]) {
@@ -32,6 +32,7 @@ struct DesktopTheme {
         }
         guard ["0","1"].contains(source["dark"] ?? ""),source["accent"] != nil,
               source["dockDesign"] != nil,source["terminalFont"] != nil else {return nil}
+        if let cursor=source["pointerStyle"],nativePrefs.book.fields["pointerStyle"]?.parse(cursor)==nil {return nil}
         self.init(source)
         guard values==source else {return nil}
     }
@@ -85,6 +86,7 @@ struct DesktopTheme {
             field("widgetTheme");field("spotlightTheme")
             if let n=size("terminalFont",9...28) {applyTerminalSize(n)}
         }
+        if parts.contains(.cursor) {field("pointerStyle")}
         if parts.contains(.wallpaper),let key=values["paper"],
            let index=SolidWallpaper(key:key)?.id ?? artKeys.firstIndex(of:key) {choosePaper(index)}
         gpu.forgetOwnPictures()

@@ -46,7 +46,9 @@ def check(desk):
         time.sleep(.05)
     key("super+f");type_in("frame color")
     assert shot("results").getpixel((330,198))[2]>210
-    key("Return");shot("appearance");click(895,527);shot("picker")
+    key("Return");shot("appearance")
+    desk("scroll",x=790,y=615,clicks=27)
+    click(895,527);shot("picker")
     click(516,350)
     click(471,487)
     assert shot("desaturated").getpixel((630,300))==(181,181,181)

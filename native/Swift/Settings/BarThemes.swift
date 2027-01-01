@@ -63,12 +63,13 @@ private func applySelected() {
     overlay="";dirty()
 }
 func barThemesRow(_ initial:BarTheme.Scope,primary:Bool=true)->PrefRow {
-    prefAction("Desktop and bar themes","Themes…",primary:primary){
-        do {saved=try nativePrefs.barLibrary()}
-        catch {complain("Couldn’t read your bar themes.");return}
-        scope=initial;selected=0;first=0;popup("barThemes")
-        if initial == .title {openDesktopThemes()} else {showDesktopThemes=false}
-    }
+    prefAction("Desktop and bar themes","Themes…",primary:primary){openBarThemes(initial)}
+}
+func openBarThemes(_ initial:BarTheme.Scope) {
+    do {saved=try nativePrefs.barLibrary()}
+    catch {complain("Couldn’t read your bar themes.");return}
+    scope=initial;selected=0;first=0;popup("barThemes")
+    if initial == .title {openDesktopThemes()} else {showDesktopThemes=false}
 }
 private func selectTheme(_ index:Int) {
     selected=max(0,min(allNames.count-1,index))

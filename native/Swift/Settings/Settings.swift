@@ -8,7 +8,7 @@ private let swatches:[(name:String,rgb:Int)]=[
     ("Mint",0xbadfce),("Sage",0x89ab94),("Forest",0x255248),("Lagoon",0x188a94),("Indigo",0x514e94),("Lavender",0xb7a6db),
     ("Ivory",0xf6ecd7),("Sand",0xd9bb91),("Ochre",0xd39743),("Clay",0xb96349),("Rose",0xda8a91),("Plum",0x683d5e)
 ]
-private func wallpaperName(_ id:Int)->String {
+func wallpaperName(_ id:Int)->String {
     guard let color=SolidWallpaper(id:id) else {return artwork[id].title}
     return swatches.first{$0.rgb==color.rgb}?.name ?? "Custom Color"
 }

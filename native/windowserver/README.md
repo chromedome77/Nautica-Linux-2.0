@@ -33,6 +33,12 @@ A full-screen window of another program ends below the menu bar and beside a sli
 
 Run `python3 -IB native/tests/frames.py /path/to/extracted-package /path/to/evidence --covering` for both Dock directions.
 
+## Live cursor changes
+
+Native previews the choice immediately and sends the final style after release. The seat service switches its managed Pacific link and writes a single `cursor` line to the panes pipe. The server reloads just the pointer artwork. Re-entering a focused surface while a button is held can lose the release and subsequent clicks. The server therefore also defers any cursor reload that collides with a new press until the last button is up. The stock fallback has no panes pipe and reads the link at its next reload.
+
+Run `python3 -IB native/tests/frames.py /path/to/extracted-package /path/to/evidence --pointer` for held clicks, a late refresh, style menus and interaction with a second app.
+
 ## Shared title bars
 
 `labwc/rc.xml` requests server decorations when the client leaves the choice open. Keep the Native surface undecorated. Respect client preferences so custom tabs and toolbars remain usable. Preserve explicit rules for the compatibility containers.

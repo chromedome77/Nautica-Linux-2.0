@@ -42,6 +42,8 @@ def run(stack, seat, scenario=None):
                DBUS_SESSION_BUS_ADDRESS=f"unix:path={seat}/no-session",DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={seat}/no-system")
     if "--gpu" in sys.argv:
         env.update(WLR_RENDERER="vulkan",WLR_RENDER_DRM_DEVICE=str(next(Path("/dev/dri").glob("renderD*"))))
+    if scenario=="pointer":
+        env.update(XCURSOR_THEME="Pacific",XCURSOR_SIZE="24")
     if scenario=="monitors":
         env["WLR_HEADLESS_OUTPUTS"]="2"
     server_path=session.window_server(seat,seat)
@@ -129,6 +131,66 @@ def run(stack, seat, scenario=None):
         desk("wait",seconds=3)
         desk("click",x=600,y=400)
         blank=snap(scenario+"-desktop")
+        if scenario=="pointer":
+            # A window-mode test never goes through the login server's cursor refresh.
+            launch("Pointer style")
+            snap("mouse")
+            link=seat/".icons/Pacific"
+            def expect(style):
+                until=time.monotonic()+4
+                while link.resolve()!=session.HERE/"pointers"/("Nautica-"+style):
+                    assert shell.poll() is None and time.monotonic()<until,(style,link.resolve())
+                    time.sleep(.04)
+            expect("Classic")
+            for x,old,new in [(783,"Classic","White"),(879,"White","Graphite"),(975,"Graphite","Blue"),(687,"Blue","Classic")]:
+                desk("drag",x=x,y=406,to_x=x,to_y=406,seconds=.32,drop=False)
+                try:
+                    assert link.resolve().name=="Nautica-"+old
+                    if new=="Graphite":
+                        # A pending update from a previous gesture can meet the next press.
+                        with front.layers.open("wb") as pipe:
+                            pipe.write(b"cursor\n")
+                        time.sleep(.12)
+                finally:
+                    desk("release")
+                expect(new)
+                print("Cursor",new,file=log,flush=True)
+            desk("click",x=340,y=403)
+            desk("wait",seconds=2,quiet=.35)
+            snap("styles")
+            desk("click",x=950,y=183)
+            desk("wait",seconds=1,quiet=.2)
+            snap("style-menu")
+            desk("click",x=951,y=282)
+            expect("Blue")
+            # The last entry in the Title bars menu is Minimal.
+            desk("click",x=950,y=283)
+            desk("drag",x=950,y=448,to_x=950,to_y=448,seconds=.25,drop=False)
+            try:
+                assert "Minimal" not in front.rules.read_text()
+            finally:
+                desk("release")
+            for _ in range(80):
+                if "Minimal" in front.rules.read_text():break
+                time.sleep(.05)
+            assert "Minimal" in front.rules.read_text()
+            desk("click",x=950,y=183)
+            key("Down");key("Return")
+            expect("Classic")
+            start("foot","-o","csd.preferred=server","-T","Survey","-w","360x180","sleep","60")
+            desk("wait",window="Survey",seconds=6)
+            check(["Survey","pane 1"])
+            x,y,_,_=place("Survey")
+            desk("drag",x=x+136,y=y+14,to_x=411,to_y=263,seconds=.35)
+            a,b,_,_=place("Survey")
+            assert abs(a+136-411)<12 and abs(b+14-263)<12,(a,b)
+            desk("click",x=950,y=183)
+            check(["pane 1","Survey"])
+            key("Up");key("Return")
+            expect("Blue")
+            key("super+w")
+            check(["Survey"])
+            return
         if sidebars:
             # Empty left margins on this 1280×800 seat. Settings overlaps Finder.
             for app,x,top,bottom in (("Finder",201,205,652),("System Settings",94,283,722)):
@@ -816,6 +878,8 @@ with (output/"frames.log").open("w") as log:
             scenarios+=("covering","covering-left")
         if "--monitors" in sys.argv:
             scenarios+=("monitors",)
+        if "--pointer" in sys.argv:
+            scenarios+=("pointer",)
         if "--sidebars" in sys.argv:
             scenarios+=("opaque","acrylic")
         for scenario in scenarios or (None,):

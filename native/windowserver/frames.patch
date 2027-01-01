@@ -144,6 +144,26 @@
  		last_button = button;
  		last_view = ctx->view;
  		last_type = ctx->type;
+@@ -1289,3 +1296,6 @@
++/* A reload forces a client leave/enter. Never split an implicit grab. */
++static bool reload_after_release;
++
+ bool
+ cursor_finish_button_release(struct seat *seat, uint32_t button)
+ {
+@@ -1300,1 +1310,4 @@
+-	lab_set_remove(&seat->bound_buttons, button);
++	lab_set_remove(&seat->bound_buttons, button);
++	if (reload_after_release && !seat->wlr_seat->pointer_state.button_count) {
++		cursor_reload(seat);
++	}
+@@ -1642,2 +1655,6 @@
+ cursor_reload(struct seat *seat)
+ {
++	reload_after_release = seat->wlr_seat->pointer_state.button_count > 0;
++	if (reload_after_release) {
++		return;
++	}
 --- a/include/common/font.h
 +++ b/include/common/font.h
 @@ -15,2 +15,3 @@

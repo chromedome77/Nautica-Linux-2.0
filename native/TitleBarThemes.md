@@ -2,9 +2,9 @@
 
 ## Desktop Themes
 
-Open **System Settings → Appearance → Themes…**. Choose **Save Current…** or press **S**. Name the look and press Return. Change settings as usual and save another look to build a library. **Replace** updates all five groups after confirmation. **Delete** removes the selected entry and preserves the current appearance.
+Open **System Settings → Appearance → Themes…**. Choose **Save Current…** or press **S**. Name the look and press Return. Change settings as usual and save another look to build a library. **Replace** updates all six groups after confirmation. **Delete** removes the selected entry and preserves the current appearance.
 
-Select a name with the arrow keys, choose the groups you want and press **Return**. Use the switches or keys **1–5**. **Escape** cancels. **Tab** switches between the desktop library and the existing bar library. Choose **Previous** to reapply the look from before the most recent change in this session.
+Select a name with the arrow keys, choose the groups you want and press **Return**. Use the switches or keys **1–6**. **Escape** cancels. **Tab** switches between the desktop library and the existing bar library. Choose **Previous** to reapply the look from before the most recent change in this session.
 
 | Key | Group | Stored choices |
 | --- | --- | --- |
@@ -13,6 +13,7 @@ Select a name with the arrow keys, choose the groups you want and press **Return
 | 3 | Dock and icons | Dock design and size, desktop icon size and Icon Studio selection |
 | 4 | Widgets, Spotlight and Terminal | Widget style including Ink, Spotlight style and Terminal font size |
 | 5 | Current wallpaper | The current desktop’s gallery key or solid color |
+| 6 | Cursor | Pointer style only. Older themes leave it unchanged. |
 
 The accent also colors the Terminal guide and cursor and the optional drag preview. Slate gives the preview a neutral gray. Theme selection leaves the drag setting, accessibility options, startup apps, clock preferences, security, pins, widget positions and other desktops alone. A wallpaper missing from the gallery is skipped. A theme refers to local artwork by key and does not copy image files. Set a different style for just the bars with **Bar Themes**.
 

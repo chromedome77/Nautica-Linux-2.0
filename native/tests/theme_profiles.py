@@ -46,12 +46,17 @@ def exercise(data,key,point,move):
     assert list(record)==["My Desktop"]
     fields=record["My Desktop"]["appearance"]
     assert fields["accent"]=="purple" and fields["widgetTheme"]=="Ink"
+    assert fields["pointerStyle"]=="White"
     assert not set(fields)&{"loginApps","tintedDrag","reduceMotion","aiModel","contrast","clock_day"}
     key(1)
-    fields.update(accent="green",terminalFont="21",widgetTheme="Glass",systemFont="Noto Serif",
+    fields.update(pointerStyle="Blue",accent="green",terminalFont="21",widgetTheme="Glass",systemFont="Noto Serif",
                   dock_size="60",paper="#517284")
     record["Invalid"]=copy.deepcopy(record["My Desktop"])
     record["Invalid"]["appearance"]["loginApps"]="terminal"
+    record["Bad cursor"]=copy.deepcopy(record["My Desktop"])
+    record["Bad cursor"]["appearance"]["pointerStyle"]="Unknown"
+    record["Old"]=copy.deepcopy(record["My Desktop"])
+    del record["Old"]["appearance"]["pointerStyle"]
     record["Future"]=copy.deepcopy(record["My Desktop"])
     record["Future"]["version"]=2
     path=data/"Preferences/org.pacific.desktop-themes.plist"
@@ -61,10 +66,12 @@ def exercise(data,key,point,move):
     key(15)  # visit Bar Themes and return
     key(15)
     key(108)  # Down selects first valid theme
+    key(7)    # 6 excludes the cursor
     key(5)    # 4 excludes Widgets, Spotlight and Terminal
     key(28)
     time.sleep(.55)
     assert read("appearance")["accent"]=="green"
+    assert read("input")["pointerStyle"]=="White"
     assert read("input")["terminalFont"]==16 and read("appearance")["widgetTheme"]=="Ink"
     assert int(read("dock")["dock_size"])==60
     assert read("appearance")["paper"]=="#517284"
@@ -78,12 +85,21 @@ def exercise(data,key,point,move):
     key(108)
     key(28)
     time.sleep(.55)
+    assert read("input")["pointerStyle"]=="Blue"
     assert read("input")["terminalFont"]==21
     assert read("appearance")["widgetTheme"]=="Glass"
     assert read("appearance")["systemFont"]=="Noto Serif"
     assert read("windowmanager")["tintedDrag"] is True
     assert read("services")["loginApps"]==["settings"]
+    open_library()
+    key(108);key(28)  # Previous also restores the cursor
+    time.sleep(.5)
+    assert read("input")["pointerStyle"]=="White"
+    open_library()
+    key(108);key(108);key(108);key(28)  # Old theme, without a pointerStyle
+    time.sleep(.5)
+    assert read("appearance")["accent"]=="green" and read("input")["pointerStyle"]=="White"
     print("Saved theme, partial application, previous look, full application and protected settings passed.")
 
 
-trial("blue",exercise=exercise,extra_settings="accent\tpurple\nwidgetTheme\tInk\nterminalFont\t16\n")
+trial("blue",exercise=exercise,extra_settings="pointerStyle\tWhite\naccent\tpurple\nwidgetTheme\tInk\nterminalFont\t16\n")

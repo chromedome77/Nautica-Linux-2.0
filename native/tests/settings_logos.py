@@ -1,6 +1,6 @@
 """python3 -IB native/tests/settings_logos.py /path/to/Desktop Native/native evidence"""
 from pathlib import Path
-import plistlib
+import json,plistlib
 import re
 import shutil
 import sys
@@ -32,11 +32,19 @@ def check(desk,dark):
         with Image.open(path) as image:
             return image.crop((14,4,40,26)).tobytes(), image.crop((398,167,424,191)).tobytes()
 
+    def open_gallery():
+        desk("wait",seconds=3,quiet=.4)
+        click(94,363) if dark else click(216,423)
+        shot("appearance")
+        desk("scroll",x=600,y=470,clicks=16)
+        desk("wait",seconds=2,quiet=.25)
+        nodes=json.loads((prefs.parent/".test-controls").read_bytes())["nodes"]
+        b=next(n for n in nodes if n["label"]=="Logo Gallery…")["bounds"]
+        click(b["x"]+b["w"]//2,b["y"]+b["h"]//2)
+
     if dark:
         # Compact title bar, 800 logical points wide at double density.
-        click(94,363)
-        shot("appearance")
-        click(350,368)
+        open_gallery()
         shot("gallery")
         click(515,308)
         expect("logo","cube")
@@ -52,9 +60,7 @@ def check(desk,dark):
         print("Double density, narrow Acrylic window, both entry points and independent reset passed.")
         return
 
-    click(216,423)
-    shot("appearance")
-    click(490,440)
+    open_gallery()
     original=shot("gallery")
     desk("move",x=848,y=296)
     hovering=shot("hover")
@@ -179,7 +185,7 @@ for dark in (False,True):
     settings={"loginApps":"settings","dock_hide":1,"logo":"sunset","logoStill":1,
               "hidden":"Bluetooth,Screenshot","titleBarTheme":"GrayAcrylic" if dark else "Standard"}
     with NativeSandbox(Path(sys.argv[2]).resolve(),width=1600 if dark else 1120,height=1400 if dark else 800,
-                       dark=dark,scale=2 if dark else 1,settings=settings) as desk:
+                       dark=dark,scale=2 if dark else 1,settings=settings,extra={"PACIFIC_TEST_CONTROLS":"1"}) as desk:
         try:
             check(desk,dark)
         except Exception:

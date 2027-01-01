@@ -43,12 +43,13 @@ private let pointerStyles:PrefRow={r in
     let w=min(96,(row.w-gpu.measure(field.title,13)-47)/names.count)
     for (i,name) in names.enumerated() {
         let cell=Box(row.right-14-w*(names.count-i)+3,row.y+4,w-6,row.h-8),on=name==chosen
-        let hover=button(cell){prefs[field.key]=name}
+        let hover=windowTool(cell,"pointer."+name,field.title+" "+name,checked:on){prefs[field.key]=name}
         // Every style has to stand out from the tile, also black on dark.
         gpu.rect(cell,0x8fa3b8,7,hover ? 0.75:0.55)
         if on {gpu.outline(cell,7,tint,1);gpu.outline(cell.inset(1),6,tint,1)}
         gpu.icon("pointer-"+name,cell.x+17,cell.cy,24)
-        gpu.text(gpu.fitted(name,cell.w-34,12),cell.x+32,cell.cy,12,ink,face:on ? .semibold:.medium)
+        let face:Typeface=on ? .semibold:.medium
+        gpu.controlLabel(gpu.fitted(name,cell.w-34,12,face:face),cell,12,ink,x:cell.x+32,face:face)
     }
 }
 private func extraSections()->[PrefSection] {
@@ -61,9 +62,15 @@ private func extraSections()->[PrefSection] {
                            prefToggle("Use a tinted preview when moving windows","tintedDrag")]),
                 ("Input",[paneLink("keyboard","Key repeat and delay"),paneLink("mouse","Buttons and scrolling")])]
     case "appearance":
-        let themes=styleChoices(["widgetTheme","spotlightTheme"])
-        return [("",themeOptions()),("Widgets & Spotlight",themes),("Icons & Colors",[prefAction("App and folder icons","Icon Studio…"){openPage("iconpreview")},dockAppearanceRow(),accentRow,prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast")]),
-                ("Finder",[prefSwitch("Color folders using tags",!on("noTagTint"),default:true){toggle("noTagTint")},paneLink("wallpaper")])]
+        return [("Styles",appearanceStyles()),
+                ("Background",[wallpaperRow,segmented("Mode",["Light","Dark"],dark ? 1:0,default:nativePrefs.inherited["dark"]=="0" ? 0:1){dark=$0==1},accentRow]),
+                ("Customize",[prefAction("Interface text","System Font…"){settingsPage("systemfont")},
+                    prefAction("App and folder icons","Icon Studio…"){openPage("iconpreview")},
+                    prefAction("Dock background and texture","Dock Theme…"){settingsPage("docktheme")},
+                    prefAction("Menu bar logo","Logo Gallery…",openLogoGallery)]),
+                ("Window details",themeOptions()),
+                ("Visibility",[prefToggle("Reduce transparency","reduceTransparency"),prefToggle("Increase contrast","contrast"),
+                    prefSwitch("Color folders using tags",!on("noTagTint"),default:true){toggle("noTagTint")}])]
     case "screenshots":return screenshotSections()
     case "games":
         return [("Graphics",[readout("Graphics processor",String(cString:graphics_card())),readout("Renderer","OpenGL ES · EGL")])]+hostSections()
@@ -143,25 +150,35 @@ private func extraSections()->[PrefSection] {
 }
 func extraPane(_ b:Box) {
     let sections=extraSections().filter{!$0.1.isEmpty}
-    let offset=pane=="appearance" ? 334:pane=="menubar" ? 108:pane=="energy" ? 162:0
+    let offset=pane=="menubar" ? 108:pane=="energy" ? 162:0
     let footer=pane=="screenshots" ? "⌘ is the Windows key. Hold Ctrl while capturing to copy instead of saving.":""
     let compact=pane=="defaults"
     let (pitch,headingHeight,gap)=compact ? (34,26,10):pane=="screenshots" ? (41,30,13):(45,32,14)
     let area=compact ? b.child(0,40,b.w,b.h-40):b
-    let h=sections.reduce(offset+(footer.isEmpty ? 0:29)){$0+($1.0.isEmpty ? 0:headingHeight)+$1.1.count*pitch+gap}
+    let appearance=pane=="appearance"
+    let preview=appearance ? 216+gap:0
+    func rowPitch(_ name:String)->Int {appearance && (name=="Styles" || name=="Background") ? 50:pitch}
+    let h=sections.reduce(offset+preview+(footer.isEmpty ? 0:29)){$0+($1.0.isEmpty ? 0:headingHeight)+$1.1.count*rowPitch($1.0)+gap}
     if compact {
         defaultAppTools(b,h-gap,pitch,area.h)
         scroll=min(scroll,(max(0,h-area.h)+23)/24)
     }
     settingsScroll(area,h){p in
-        if pane=="appearance" {appearanceChoices(p)}
-        else if pane=="menubar" {menuBarPreview(p)}
+        if pane=="menubar" {menuBarPreview(p)}
         else if pane=="energy" {lockGallery(p)}
         var y=offset
         for (heading,rows) in sections {
             if pane=="menubar" && heading=="Menu Bar Appearance" {barColorOffset=min(maxScroll,y/24)}
             if !heading.isEmpty {gpu.text(gpu.fitted(heading,p.w-12,14,face:.semibold),p.x+4,p.y+y+12,14,ink,face:.semibold);y+=headingHeight}
-            let group=SettingsGroup(p,rows.count,pitch:pitch,offset:y)
+            if appearance && heading=="Styles" {
+                smallButton(p.child(p.w-100,y-headingHeight,100,26),"Themes…",primary:frameAppearance.overrides(contrast:on("contrast"),reduceTransparency:on("reduceTransparency")).isEmpty,id:ControlID(windowScope(drawing),"themes")){openBarThemes(.title)}
+            }
+            if appearance && heading=="Window details" {
+                let scene=p.child(0,y,p.w,216)
+                if scene.intersection(area).h>0 {gpu.clipped(scene){themePreview(scene)}}
+                y+=preview
+            }
+            let group=SettingsGroup(p,rows.count,pitch:rowPitch(heading),offset:y)
             group.draw()
             for (i,draw) in rows.enumerated(){
                 let r=group.row(i)

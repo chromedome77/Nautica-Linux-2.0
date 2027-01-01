@@ -24,14 +24,20 @@ func openDesktopThemes() {
 func scrollDesktopThemes(_ by:Int) {
     first=max(0,min(names.count-capacity,first+by));dirty()
 }
+private var available:Set<Part> {
+    let name=names[selected]
+    let choice=name=="Previous" ? previous:library[name]
+    return choice != nil && choice?.values["pointerStyle"]==nil ? Set(Part.allCases).subtracting([.cursor]):Set(Part.allCases)
+}
 private func togglePart(_ index:Int) {
     guard Part.allCases.indices.contains(index) else {return}
     let part=Part.allCases[index]
+    guard available.contains(part) else {return}
     if !parts.insert(part).inserted {parts.remove(part)}
     dirty()
 }
 private func applyProfile() {
-    guard selected>0,names.indices.contains(selected),!parts.isEmpty else {return}
+    guard selected>0,names.indices.contains(selected),!parts.isDisjoint(with:available) else {return}
     let name=names[selected]
     guard let choice=name=="Previous" ? previous:library[name] else {return}
     previous=DesktopTheme.current()
@@ -44,7 +50,7 @@ func desktopThemeKey(_ key:Int32) {
     case 0xff09,0xfe20:showDesktopThemes=false
     case 0xff52:select(selected-1)
     case 0xff54:select(selected+1)
-    case 49...53:togglePart(Int(key)-49)
+    case 49...54:togglePart(Int(key)-49)
     case 0xff0d:applyProfile()
     case 115,83:saveProfile()
     default:return
@@ -53,7 +59,7 @@ func desktopThemeKey(_ key:Int32) {
 }
 private func saveProfile() {
     let theme=DesktopTheme.current()
-    showPrompt("Save Desktop Theme","Save all five groups. Choose which ones to apply later.","Save","My Desktop"){entry in
+    showPrompt("Save Desktop Theme","Save all styles. Choose which ones to apply later.","Save","My Desktop"){entry in
         let name=entry.split(whereSeparator:{$0.isWhitespace}).joined(separator:" ")
         guard !name.isEmpty,name.count<=40 else {return "Use a name of 1 to 40 characters."}
         guard DesktopTheme(record:theme.record) != nil else {return "This appearance cannot be saved."}
@@ -72,7 +78,7 @@ private func editProfile(_ name:String,remove:Bool) {
     guard let before=library[name] else {return}
     let next=DesktopTheme.current()
     let action=remove ? "Delete":"Replace"
-    ask(action+" “"+name+"”?",remove ? "Your current appearance will stay the same.":"Replace all five groups with your current appearance?",[action,"Cancel"],destroys:true){index,_ in
+    ask(action+" “"+name+"”?",remove ? "Your current appearance will stay the same.":"Replace all styles with your current appearance?",[action,"Cancel"],destroys:true){index,_ in
         if index==0 {
             do {
                 library=try nativePrefs.desktopLibrary{values in
@@ -112,17 +118,22 @@ func drawDesktopThemes(_ b:Box) {
     let widgets=fields["widgetTheme"] ?? "Standard"
     gpu.text(selected==0 ? "Save your current appearance":"Choose what to apply",panel.x+4,panel.y+18,16,ink,face:.bold)
     gpu.text(style+"   ·   "+widgets+" widgets",panel.x+4,panel.y+43,13,muted,limit:panel.w-8)
-    let step=min(43,(panel.h-98)/5)
+    let step=min(43,(panel.h-98)/Part.allCases.count)
     for (i,part) in Part.allCases.enumerated() {
         let r=panel.child(0,60+i*step,panel.w,step-2)
         gpu.rect(r,ink,7,0.05)
-        option(r,String(i+1)+"    "+part.rawValue,parts.contains(part)){togglePart(i)}
+        if part == .cursor && fields["pointerStyle"]==nil {
+            gpu.controlLabel("6    Cursor · Keep current",r,13,muted,x:r.x+13,face:.regular)
+            continue
+        }
+        let label=part == .cursor ? "Cursor · "+(fields["pointerStyle"] ?? ""):part.rawValue
+        option(r,String(i+1)+"    "+label,parts.contains(part)){togglePart(i)}
     }
-    gpu.text("↑ ↓  Select     1–5  Toggle     S  Save     Tab  Bar themes",panel.x+4,panel.bottom-16,12,muted,limit:panel.w-8)
+    gpu.text("↑ ↓  Select     1–6  Toggle     S  Save     Tab  Bar themes",panel.x+4,panel.bottom-16,12,muted,limit:panel.w-8)
     if library[name] != nil {
         smallButton(b.child(18,h-48,86,28),"Replace…"){editProfile(name,remove:false)}
         smallButton(b.child(112,h-48,84,28),"Delete…"){editProfile(name,remove:true)}
     }
     smallButton(b.child(w-207,h-48,88,28),"Cancel"){overlay=""}
-    smallButton(b.child(w-110,h-48,91,28),"Apply",enabled:selected>0 && !parts.isEmpty,primary:true,applyProfile)
+    smallButton(b.child(w-110,h-48,91,28),"Apply",enabled:selected>0 && !parts.isDisjoint(with:available),primary:true,applyProfile)
 }

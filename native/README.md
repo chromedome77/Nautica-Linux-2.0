@@ -78,7 +78,11 @@ The [read-only scan](host/system/folder_usage.nsys) counts allocated space in Ho
 
 ## Appearance
 
-Use **System Settings → Appearance → Themes…** to save named desktop looks. Apply any combination of the five groups. **Previous** restores the last look in this session. See [Desktop and bar themes](TitleBarThemes.md) for keyboard controls and the storage format.
+In **System Settings → Appearance → Styles**, open Cursor, Icons, Title bars, Dock, Widgets or Spotlight to change that part immediately. The checkmark shows the current choice. Use the arrow keys and Return to select a style, or Escape to leave it unchanged. **Mouse → Pointer style** shares the same four cursor choices. Other apps that cache cursor artwork may need reopening.
+
+**Background** shows the current wallpaper, mode and accent. Scroll down for the customization tools, window preview and detailed controls.
+
+Use **Appearance → Themes…** to save named desktop looks. Apply any combination of the six groups. **Previous** restores the last look in this session. See [Desktop and bar themes](TitleBarThemes.md) for keyboard controls and the storage format.
 
 Choose **Settings → Appearance → System Font** to change the Native interface while you work. Choose Inter, Noto Sans or Noto Serif, a size from 11 to 15 pt and Regular, Medium or Bold. Changes save immediately. **Restore Defaults** returns to Inter 13 pt Regular. This leaves screen scaling, Terminal, fixed-width text and independent apps with their own font controls alone. Install `noto-fonts` for the two optional families.
 

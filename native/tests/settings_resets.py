@@ -1,4 +1,4 @@
-"""python3 -IB native/tests/settings_resets.py /path/to/Desktop [evidence]"""
+"""python3 -IB native/tests/settings_resets.py /path/to/Desktop [evidence [native]]"""
 from pathlib import Path
 import plistlib
 import subprocess
@@ -27,6 +27,12 @@ def check(desk,dark):
     def click(x,y):
         desk("click",x=x,y=y)
     click(216,414)
+    shot("appearance")
+    click(835 if dark else 890,578)
+    wait_for(lambda d:d.get("dark")==(not dark))
+    click(890 if dark else 835,578)
+    wait_for(lambda d:d.get("dark") is dark)
+    desk("scroll",x=790,y=615,clicks=27)
     idle=shot("before")
     desk("move",x=938,y=527)
     badge=shot("hover")
@@ -47,11 +53,6 @@ def check(desk,dark):
     wait_for(lambda d:d.get(frame+"color")=="Gray")
     click(584,527)
     wait_for(lambda d:frame+"color" not in d)
-    click(775 if dark else 865,418)
-    wait_for(lambda d:d.get("dark")==(not dark))
-    assert frame+"color" not in values()
-    click(865 if dark else 775,418)
-    wait_for(lambda d:d.get("dark") is dark)
     assert values()[frame+"shade"]=="15" and frame+"color" not in values()
     size=frame+"buttonSize"
     for x,expected in [(625,"10"),(923,"24")]:
@@ -105,7 +106,8 @@ def check(desk,dark):
     wait_for(lambda d:d["night"] is False,"display")
     click(696,477)
     click(216,414)
-    click(938,149)
+    click(883,282)
+    desk("key",keys="Down");desk("key",keys="Return")
     wait_for(lambda d:d["titleBarTheme"]=="Standard")
     assert values()[frame+"shade"]=="15"
     click(226,398)
@@ -113,7 +115,7 @@ def check(desk,dark):
     click(943,201)
     wait_for(lambda d:d["reduceTransparency"] is False)
     assert values()["contrast"] is True
-    click(891,483)
+    click(891,518)
     shot("keyboard")
     click(943,201)
     wait_for(lambda d:"keyRate" not in d,"input")
@@ -132,5 +134,5 @@ if __name__=="__main__":
               "notification_size":"large","notification_seconds":10,
               "reduceTransparency":1,"contrast":1,"reduceMotion":1}
     for dark in (True,False):
-        with NativeSandbox(Path(__file__).resolve().parents[1],width=1120,height=800,dark=dark,settings=settings) as desk:
+        with NativeSandbox(Path(sys.argv[3]) if len(sys.argv)>3 else Path(__file__).resolve().parents[1],width=1120,height=800,dark=dark,settings=settings) as desk:
             check(desk,dark)

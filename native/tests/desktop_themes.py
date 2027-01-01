@@ -40,9 +40,8 @@ for scale in (1,2):
         time.sleep(1.2)
         before=shot("standard")
         pane("appearance")
-        desk("scroll",x=816,y=554,clicks=16)
         shot("appearance")
-        press("Widget theme Ink")
+        press("Widgets Standard");key("Up");key("Return")
         wait(lambda:values("appearance")["widgetTheme"]=="Ink")
         assert values("appearance")["spotlightTheme"]=="Standard"
         key("super+w");time.sleep(.55)
@@ -52,11 +51,11 @@ for scale in (1,2):
         assert sum(n for n,color in tile.getcolors(tile.width*tile.height)
                    if color==(255,84,45))>8000*scale*scale
         pane("appearance")
-        desk("scroll",x=816,y=554,clicks=16)
-        press("Widget theme Color")
+        press("Widgets Ink");key("Up");key("Up");key("Return")
         wait(lambda:values("appearance")["widgetTheme"]=="Color")
         assert values("appearance")["spotlightTheme"]=="Standard"
-        press("Widget theme Glass");press("Spotlight theme Glass")
+        press("Widgets Color");key("Down");key("Down");key("Return")
+        press("Spotlight Standard");key("Up");key("Return")
         wait(lambda:all(values("appearance")[key]=="Glass" for key in ("widgetTheme","spotlightTheme")))
         shot("chosen")
         key("super+w");time.sleep(.55)

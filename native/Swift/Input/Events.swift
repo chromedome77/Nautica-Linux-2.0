@@ -141,6 +141,7 @@ private func pointerReleased(_ x:Int,_ y:Int) {
     calculatorLift()
     captureRelease(x,y)
     pointerDown=false
+    frontReleased()
     liftTerminal(x,y)
     desktopDrop(x,y)
     finishFinderDrag(x,y)

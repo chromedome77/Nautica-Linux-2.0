@@ -62,10 +62,11 @@ func drawMark(_ mark:String,_ x:Int,_ y:Int,_ color:Int,size:Int=20,elapsed:Doub
 private var galleryEntry:(Int,Int)?
 func logoGalleryButton(_ row:Box,primary:Bool=true) {
     drawMark(logo,row.x+27,row.cy,ink)
-    smallButton(Box(row.x+48,row.cy-13,124,27),"Logo Gallery…",primary:primary){
-        galleryEntry=(pointerX,pointerY)
-        settingsPage("logo")
-    }
+    smallButton(Box(row.x+48,row.cy-13,124,27),"Logo Gallery…",primary:primary,openLogoGallery)
+}
+func openLogoGallery() {
+    galleryEntry=(pointerX,pointerY)
+    settingsPage("logo")
 }
 
 func logoGallery(_ b:Box) {

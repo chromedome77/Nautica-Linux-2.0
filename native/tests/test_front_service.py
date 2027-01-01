@@ -180,6 +180,30 @@ class Service(TestCase):
         c.handle(b"hide 1,2,30;zoom 4;native;hide 1,;hide ,1;hide 1 2;", lambda: False)
         self.assertEqual(self.said[7:], [b"hide1,2,30", b"zoom4", b"native"])
 
+    def test_cursor_refresh_is_seat_only_and_waits_with_the_latest_layout(self):
+        session.seat_settings(self.run)
+        c = self.service()
+        os.mkfifo(c.layers)
+        with mock.patch.object(f,"pointer") as choose, mock.patch.object(f.os,"pidfd_open") as signal:
+            os.environ.pop("PACIFIC_NATIVE_SEAT",None)
+            c.handle(b"pointer Blue;",lambda:False)
+            choose.assert_not_called()
+            os.environ["PACIFIC_NATIVE_SEAT"]="1"
+            c.handle(b"pointer White;pointer Blue;pointer ../other;",lambda:False)
+            choose.assert_called_once_with("Blue")
+            self.assertIsNotNone(c.timeout())
+            c.handle(b"panes 1280 800 0 1 1;",lambda:False)
+            fd=os.open(c.layers,os.O_RDWR|os.O_NONBLOCK)
+            self.addCleanup(os.close,fd)
+            c.handle(b"panes 1280 900 0 1 1;",lambda:False)
+            self.assertEqual(os.read(fd,4096),b"cursor\n1280 900 0 1 1\n")
+            self.assertIsNone(c.timeout())
+            choose.return_value=False
+            c.handle(b"pointer Blue;",lambda:False)
+            with self.assertRaises(BlockingIOError):
+                os.read(fd,4096)
+            signal.assert_not_called()
+
     def test_the_pointer_of_other_apps(self):
         home, shared = self.run/"home", self.run/"icons"
         for style in ("Classic", "White"):

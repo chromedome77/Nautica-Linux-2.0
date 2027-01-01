@@ -85,7 +85,7 @@ func themeOptions()->[PrefRow] {
         for name in ["controls","buttonSize","buttonPitch","toolPitch","color","shade","acrylic","transparency","blur","stroke","strokeEnabled"] {prefs[setting(name)]=nil}
         chooseTitleTheme(titleTheme?.id)
     })
-    return [barThemesRow(.title,primary:notice==nil)]+rows
+    return rows
 }
 
 private func frameColors(_ selected:String)->PrefRow {
@@ -155,33 +155,7 @@ private func fontSettings(_ group:Box) {
     }
 }
 
-func appearanceChoices(_ b:Box) {
-    let group=b.child(0,0,b.w,320)
-    card(group,10,tile,colors.s_line.rgb)
-    let header=resetSpace(b.child(0,0,b.w,47),compactFrames){chooseTitleTheme(nil)}
-    let picker=header.child(header.w-189,10,174,27)
-    let fonts=Box(picker.x-139,picker.y,128,picker.h)
-    smallButton(fonts,"System Font…",id:ControlID(windowScope("settings"),"font.open")){settingsPage("systemfont")}
-    let label=fonts.x-b.x-20
-    gpu.text(gpu.measure("Title bar theme",14,face:.semibold)<=label ? "Title bar theme":"Theme",b.x+15,b.y+23,14,ink,face:.semibold)
-    let choices:[TitleBarTheme?]=[nil]+TitleBarTheme.catalog
-    let hovered=button(picker){
-        titlePopup(picker,choices.map{theme in
-            MenuItem(theme?.name ?? "Standard",checked:theme?.id==titleTheme?.id){chooseTitleTheme(theme?.id)}
-        })
-    }
-    card(picker,7,colors.key.rgb,hovered ? tint:colors.keyline.rgb)
-    gpu.text(titleTheme?.name ?? "Standard",picker.x+11,picker.cy,13,ink,face:.medium)
-    gpu.rect(picker.child(picker.w-22,4,18,19),0x0867d9,5)
-    symbol("down",picker.right-13,picker.cy,11,0xffffff)
-    let scene=b.child(12,47,b.w-24,216)
-    gpu.clipped(scene){themePreview(scene)}
-    let footer=b.child(0,267,b.w,51)
-    logoGalleryButton(footer,primary:false)
-    segmented("Mode",["Light","Dark"],dark ? 1:0,default:nativePrefs.inherited["dark"]=="0" ? 0:1){dark=$0==1}(footer.child(footer.w-298,0,298,footer.h))
-}
-
-private func themePreview(_ scene:Box) {
+func themePreview(_ scene:Box) {
     gpu.rect(scene,dark ? 0x254361:0x93c2d6,10)
     let paper=desktopPapers[parkedDesktop("settings") ?? activeDesktop]
     gpu.wallpaperPreview(paper,scene,10)
