@@ -271,20 +271,24 @@ func contents(_ folder:String)->[(String,String)] {
     }
     return items
 }
+func finderContents(_ place:String)->[(String,String)] {
+    let items=contents(place)
+    return fileSort=="Kind" ? sortedByKind(items,title:itemTitle,isFolder:isFolderItem):items
+}
 func finderItems()->[(String,String)] {
     let searching=focusField=="files" && !query.isEmpty
     let shared=OtherPlace.has(folder)
-    var items=contents(searching && !shared ? "Search "+query:folder)
+    var items=finderContents(searching && !shared ? "Search "+query:folder)
     if searching && shared {
         let term=query.lowercased()
         items=items.filter{itemTitle($0.0).lowercased().contains(term)}
     }
     if fileSort=="Size" {items.sort{(itemInfo[$0.0]?.bytes ?? 0)>(itemInfo[$1.0]?.bytes ?? 0)}}
     if fileSort=="Date Modified" {items.sort{(itemInfo[$0.0]?.time ?? 0)>(itemInfo[$1.0]?.time ?? 0)}}
-    if fileSort=="Kind" || fileSort=="Application" {items.sort{fileKind($0)<fileKind($1)}}
+    if fileSort=="Application" {items.sort{fileKind($0)<fileKind($1)}}
     if fileSort=="Date Last Opened" {items.sort{(lastOpened[$0.0] ?? 0)>(lastOpened[$1.0] ?? 0)}}
     if fileSort=="Tags" {items.sort{(itemTags[$0.0]?.tint ?? "")<(itemTags[$1.0]?.tint ?? "")}}
-    if fileGroup=="Kind" || fileGroup=="Application" {items.sort{fileKind($0)<fileKind($1)}}
+    if (fileGroup=="Kind" && fileSort != "Kind") || fileGroup=="Application" {items.sort{fileKind($0)<fileKind($1)}}
     if fileGroup=="Tags" {items.sort{(itemTags[$0.0]?.tint ?? "")<(itemTags[$1.0]?.tint ?? "")}}
     if fileSort=="Name" && folder != "Recents" {items=sortedByTitle(items,itemTitle)}
     return items

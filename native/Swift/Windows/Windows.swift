@@ -239,7 +239,7 @@ func finder(_ r:Box) {
                 nested.append(item)
                 if expandedFolders.contains(item.0) && depth<10 {
                     let dir=item.0.hasPrefix("group:") ? String(item.0.dropFirst(6)):item.0
-                    append(contents(dir),depth+1)
+                    append(finderContents(dir),depth+1)
                 }
             }
         }

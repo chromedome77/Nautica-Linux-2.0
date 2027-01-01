@@ -41,3 +41,13 @@ func sortedByTitle(_ items:[(String,String)],_ title:(String)->String)->[(String
     let names=items.map{title($0.0).lowercased()}
     return items.indices.sorted{names[$0]<names[$1]}.map{items[$0]}
 }
+
+func sortedByKind(_ items:[(String,String)],title:(String)->String,isFolder:(String)->Bool)->[(String,String)] {
+    let keys=items.map { item -> (Int,Substring,String) in
+        let name=title(item.0).lowercased()
+        if isFolder(item.0) {return (0,"",name)}
+        guard let dot=name.lastIndex(of:"."),dot != name.startIndex else {return (1,"",name)}
+        return (1,name[name.index(after:dot)...],name)
+    }
+    return items.indices.sorted{keys[$0]<keys[$1]}.map{items[$0]}
+}

@@ -105,7 +105,7 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
     finderSpot={i in Box(first.x-2,first.y-4+(i-offset)*29,last-first.x+2,29)}
     if columns {
         let parent=NativeVolume.parent(folder)
-        let ancestors=folder=="home" ? [("Applications","apps"),("home","home")]:folder==OtherPlace.name ? contents("Computer"):contents(parent.isEmpty ? "home":parent)
+        let ancestors=folder=="home" ? [("Applications","apps"),("home","home")]:folder==OtherPlace.name ? finderContents("Computer"):finderContents(parent.isEmpty ? "home":parent)
         columnItems(layout.parents,ancestors,highlight:folderKey(folder),place:parent.isEmpty ? "home":parent)
         gpu.rect(Box(layout.parents.right-1,body.y,1,body.h),stroke)
         gpu.rect(Box(layout.detail.x,body.y,1,body.h),stroke)
@@ -113,7 +113,7 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
         let right=layout.detail
         if let entry=selection,fileKind(entry)=="Folder" {
             let destination=entry.0.hasPrefix("group:") ? String(entry.0.dropFirst(6)):entry.0
-            columnItems(right,contents(destination),place:destination)
+            columnItems(right,finderContents(destination),place:destination)
         } else {
             preview(selection,right.child(10,8,right.w-20,right.h-78),
                     right.child(0,right.h-61,right.w,17),right.child(0,right.h-38,right.w,15))

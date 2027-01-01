@@ -19,6 +19,13 @@ struct FileNamesTest {
         precondition(ordered.map{$0.0}==keys.sorted{names[Int($0)!].lowercased()<names[Int($1)!].lowercased()})
         precondition(reads==2*names.count)
         precondition(FileNameIndex([],title:title).matches("abc").isEmpty)
-        print("File searches, Unicode boundaries, result limits and stable Finder order passed.")
+        let mixed=["Alpine.png","Zephyr.JPG","Cove.jpg","Sub.dir","Dune.PNG","Bright.md",
+                   "Notes.2027.csv","Sample",".profile","End.","COVE.JPG","Archive.tar.gz"]
+        var titles=0
+        let byKind=sortedByKind(mixed.map{($0,"file")},title:{titles+=1;return $0},isFolder:{$0=="Sub.dir"})
+        precondition(byKind.map{$0.0}==["Sub.dir",".profile","End.","Sample","Notes.2027.csv","Archive.tar.gz",
+                                         "Cove.jpg","COVE.JPG","Zephyr.JPG","Bright.md","Alpine.png","Dune.PNG"])
+        precondition(titles==mixed.count)
+        print("File searches, Unicode boundaries, result limits and stable Finder name and extension order passed.")
     }
 }
