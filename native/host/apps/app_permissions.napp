@@ -11,11 +11,14 @@ from host.apps.app_network import FILTERED
 from host.core.safety import load_store, save_store, state_directory
 
 FOLDERS=("Pictures","Documents","Downloads","Videos","Music")
-VALUES={"clipboard":("on","off"),"pages":("on","off"),"gpu":("on","off","auto"),"network":("isolated","network",*FILTERED),"folder":("selected",*FOLDERS)}
+VALUES={"clipboard":("on","off"),"pages":("on","off"),"gpu":("on","off","auto"),"network":("isolated","network",*FILTERED),"folder":("selected","saves",*FOLDERS)}
 BROAD=("account",*spaces.LEVELS)
 TRUSTED=("blender","mpv","hybrid-photos","hybrid-imagecapture","hybrid-player")
 FILE=".local/state/pacific-native/app-permissions.plist"
 LIMIT=512*1024
+
+
+OWNER="user.pacific.app"
 
 
 def shared_folder(home,name):
@@ -25,6 +28,24 @@ def shared_folder(home,name):
     st=path.lstat()
     if st.st_uid!=os.getuid():raise PermissionError
     return (str(path),st.st_dev,st.st_ino)
+
+
+def own_folder(home,key,title):
+    """An app's own folder in Downloads, the only one it may write to. It is marked as the app's, so that a folder
+    with the same name that somebody else made is never used, and nothing in it is ever replaced or removed here."""
+    downloads=Path(shared_folder(home,"Downloads")[0])
+    title="".join(c for c in title if c.isalnum() or c in " -_").strip()[:60] or "App"
+    for n in range(1,100):
+        path=downloads/(title if n==1 else f"{title} {n}")
+        try:
+            path.mkdir(mode=0o700)
+            os.setxattr(path,OWNER,key.encode(),follow_symlinks=False)
+        except FileExistsError:pass
+        st=path.lstat()
+        try:mine=os.getxattr(path,OWNER,follow_symlinks=False)==key.encode()
+        except OSError:mine=False
+        if mine and stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid():return (str(path),st.st_dev,st.st_ino)
+    raise PermissionError
 
 
 def read(home):
@@ -126,6 +147,8 @@ class Permissions:
         mode=defaults
         if "network" in row:mode=network(row,stamp,identity)
         folder=row.get("folder") if same and row.get("folder") in FOLDERS else "selected"
+        # Its own folder holds only what it saved itself, so the choice stays for a new version as the network's does.
+        if row.get("folder")=="saves" and (same or identity and row.get("program")==identity):folder="saves"
         values=dict(gpu=gpu,network=mode,folder=folder,clipboard="on" if same and row.get("clipboard")=="on" else "off")
         life=dict.fromkeys(values,"always")
         for field,(identity,value,duration,active) in self.temporary.get(key,{}).items():
@@ -136,20 +159,20 @@ class Permissions:
         return (on,values["network"],"" if values["folder"]=="selected" else values["folder"],gpu,
                 life["gpu"],life["network"],life["folder"],values["clipboard"]=="on",life["clipboard"])
 
-    def pages(self,key,stamp,bundle,saved):
+    def pages(self,key,stamp,bundle,saved,identity=None):
         """May this browser engine sandbox its own pages? True, False, or None for a bundle that changed since it was allowed.
 
         The stamp only knows the main program, and its libraries can be hard links whose ctime moves by itself. So the grant holds a digest of all contents."""
         row=(saved[0] or {}).get("apps",{}).get(key,{})
         known=row.get("pages") if isinstance(row,dict) else None
         if not known:return False
-        try:return True if bundle and row.get("stamp")==stamp and digest(bundle)==known else None
+        try:return True if bundle and (row.get("stamp")==stamp or identity is not None and row.get("program",identity)==identity) and digest(bundle)==known else None
         except OSError:return None
 
     def change(self,home,key,stamp,field,value,duration,busy,bundle=None,identity=None):
         if field not in VALUES or value not in VALUES[field] or duration not in ("once","quit","always"):
             raise PermissionError
-        if field=="folder" and value!="selected":shared_folder(home,value)
+        if field=="folder" and value!="selected":shared_folder(home,"Downloads" if value=="saves" else value)
         if field=="pages":
             if duration!="always" or value=="on" and not bundle:raise PermissionError
             content=digest(bundle) if value=="on" else None
@@ -161,7 +184,8 @@ class Permissions:
             row=data["apps"].get(key,{})
             if row.get("stamp")!=stamp:
                 row={**{k:"off" for k in ("gpu","clipboard") if row.get(k)=="off"},
-                     **({"network":network(row,stamp,identity)} if "network" in row else {}),"stamp":stamp}
+                     **({"network":network(row,stamp,identity)} if "network" in row else {}),
+                     **({"folder":"saves"} if row.get("folder")=="saves" and identity and row.get("program")==identity else {}),"stamp":stamp}
             if identity:row["program"]=identity
             row.pop("build",None)
             if field=="pages":

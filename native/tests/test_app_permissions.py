@@ -83,6 +83,34 @@ class Scoped(unittest.TestCase):
         new.unlink()
         self.assertEqual(app_permissions.read(self.home)["apps"],{})
 
+    def test_own_folder_in_downloads(self):
+        downloads=self.home/".local/share/pacific-native/Downloads"
+        downloads.mkdir(parents=True,mode=0o700)
+        (downloads/"mine.txt").write_text("mine")
+        (downloads/"Tern").mkdir()                          # the person's own, never given to the app
+        store=self.home/"store";store.mkdir()
+        plan=dict(args=["/bin/sh","-c","cd ~/Downloads; ls -A; echo new>got.txt; echo $PACIFIC_SAVES; ls /shared 2>&1"],store=str(store),bundle="",network=False,
+                  saves=app_permissions.own_folder(self.home,"art","Tern"))
+        self.assertEqual(Path(plan["saves"][0]).name,"Tern 2")
+        self.assertEqual(app_permissions.own_folder(self.home,"art","Tern"),plan["saves"])
+        self.assertEqual(Path(app_permissions.own_folder(self.home,"other","Tern")[0]).name,"Tern 3")
+        self.assertEqual(Path(app_permissions.own_folder(self.home,"x","../..")[0]).name,"App")
+        with tempfile.TemporaryDirectory() as tmp,socket.socket(socket.AF_UNIX) as s:
+            s.bind(tmp+"/w")
+            for name in ("passwd","group","hosts","gtk.ini","defaults"):(Path(tmp)/name).write_text("")
+            out=subprocess.run(app_sandbox.command(Path(tmp),plan,"w",""),capture_output=True,text=True,close_fds=False)
+            self.assertNotIn("mine.txt",out.stdout)
+            self.assertIn("Downloads/Tern 2",out.stdout,out.stderr)
+            self.assertEqual((downloads/"Tern 2/got.txt").read_text(),"new\n")
+            (store/"Downloads").rmdir();(store/"Downloads").symlink_to("/usr")
+            self.assertRaises(PermissionError,app_sandbox.command,Path(tmp),plan,"w","")
+        put=lambda stamp,value:self.store.change(self.home,"art",stamp,"folder",value,"always",False,None,app_permissions.program(["/app"]))
+        ask=lambda stamp,argv:self.store.resolve("art",stamp,"isolated",False,False,app_permissions.snapshot(self.home),app_permissions.program(argv))[2]
+        put("a"*64,"saves")
+        self.assertEqual((ask("b"*64,["/app"]),ask("b"*64,["/other"])),("saves",""))
+        put("a"*64,"Pictures") if (downloads.parent/"Pictures").mkdir() is None else None
+        self.assertEqual((ask("a"*64,["/app"]),ask("b"*64,["/app"])),("Pictures",""))
+
     def test_no_links_and_changed_folder_blocked(self):
         pics=self.home/".local/share/pacific-native/Pictures"
         pics.parent.mkdir(parents=True)
@@ -113,6 +141,8 @@ class Scoped(unittest.TestCase):
         self.store.change(self.home,"web",self.stamp,"network","network","always",False)
         self.assertIs(ask(),True)
         self.assertIsNone(ask("b"*64))
+        same=app_permissions.program(["/app"])        # the contents decide, not the time stamp of a file
+        self.assertIs(self.store.pages("web","b"*64,str(app),app_permissions.snapshot(self.home),same),True)
         os.link(engine,self.home/"shared.so")       # another converted app shares the library: only its ctime moves
         self.assertIs(ask(),True)
         old=engine.stat()

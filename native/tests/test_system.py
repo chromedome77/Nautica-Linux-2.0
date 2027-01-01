@@ -30,7 +30,7 @@ class Displays(unittest.TestCase):
         self.packet=(self.service.token+"\tpreview\t0\tmode\t1").encode()
 
     def test_lan_default_and_live_revocation(self):
-        from host.apps.app_network import sharing_fd
+        from host.network.lan_sharing import sharing_fd
         with tempfile.TemporaryDirectory() as temp,patch.dict(os.environ,HOME=temp):
             self.assertEqual(self.service.handle(b"lan"),"lan\t0\n")
             fd=sharing_fd(Path(temp))

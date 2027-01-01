@@ -406,7 +406,7 @@ class Controller:
         gpu,mode,folder,choice,gl,nl,fl,clipboard,cl=self.permissions.resolve(key,stamp,mode,self.automatic(key),self.busy(key),state,access.program(argv))
         if session=="network" and nl=="always" and mode=="network":nl="session"
         # An engine that was swapped keeps neither its page sandbox nor the network.
-        pages=self.permissions.pages(key,stamp,app_sandbox.bundle_of(argv),state)
+        pages=self.permissions.pages(key,stamp,app_sandbox.bundle_of(argv),state,access.program(argv))
         if pages is None:mode="isolated"
         args,title=browser or (argv,None)
         storage=key+"-chromium" if title and args[0] in app_sandbox.CHROMIUM else key

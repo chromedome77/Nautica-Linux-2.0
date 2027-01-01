@@ -2,7 +2,7 @@ import PacificNativeKit
 
 private let netNames=["isolated":"Offline","local":"Local only","internet":"Internet only","network":"Unrestricted"]
 private let lifetime=["once":"Once","quit":"Until quit","session":"Until logout","always":"Always"]
-private let folderChoices=["selected","Pictures","Documents","Downloads","Videos","Music"]
+private let folderChoices=["selected","saves","Pictures","Documents","Downloads","Videos","Music"]
 private struct AccessRow {
     let app:App, mode:String, stamp:String, program:String
     let graphics:Bool, trusted:Bool, enabled:Bool, running:Bool
@@ -10,7 +10,7 @@ private struct AccessRow {
     let devices:[String:Bool]?      // the camera and the microphone, for the access levels that can have them
     let pages:Bool?     // nil: not an app folder, so there is nothing to allow
     var broad:Bool {netNames[mode]==nil}
-    var files:String {mode=="build" ? "Account":broad ? accessTitle(mode):folder=="selected" ? "Selected":folder}
+    var files:String {mode=="build" ? "Account":broad ? accessTitle(mode):folder=="selected" ? "Selected":folder=="saves" ? "Own folder":folder}
     var target:String {app.id+"\t"+stamp}
 }
 private var entries=[AccessRow](),automatic=false
@@ -106,6 +106,7 @@ private func meaning(_ field:String,_ value:String)->String {
         case "internet":return "Allow public IPv4 destinations and DNS. Private and directly connected networks stay blocked."
         default:return "Allow the internet and local network. The app can send data it has already saved."
         }
+    case "folder" where value=="saves":return "Let the app save into its own new folder inside your Downloads. It can’t see or change anything else there."
     default:return "Allow read-only access to your Native "+value+" folder at /shared/"+value+". The app can keep copies."
     }
 }
@@ -129,7 +130,7 @@ func permissionPlan(_ id:String,_ field:String,_ value:String,_ life:String)->Ch
     func label(_ v:String)->String {
         switch field {
         case "network":return netNames[v] ?? accessTitle(v)
-        case "folder":return v=="selected" ? "Selected files":v+", read only"
+        case "folder":return v=="selected" ? "Selected files":v=="saves" ? "Own folder in Downloads":v+", read only"
         case "all":return v=="off" ? "Offline, private storage":"Current access"
         default:return v=="auto" ? "Automatic":v=="on" ? "On":"Off"
         }
@@ -271,8 +272,8 @@ private func accessDetails(_ b:Box,_ row:AccessRow) {
         controls.append(accessSwitch("Direct GPU","gpu",row.enabled,row.gpuLife,automatic:row.trusted ? row.choice=="auto":nil))
         let networks=["isolated","local","internet","network"].map{($0,netNames[$0]!)}
         controls.append(picker("Network",netNames[row.mode] ?? "Offline",row.mode,networks,"network",row.networkLife))
-        let folders=folderChoices.map{($0,$0=="selected" ? "Selected files":$0+" · Read only")}
-        controls.append(picker("Files",row.folder=="selected" ? "Selected files":row.folder+" · Read only",row.folder,folders,"folder",row.folderLife))
+        let folders=folderChoices.map{($0,$0=="selected" ? "Selected files":$0=="saves" ? "Own folder in Downloads":$0+" · Read only")}
+        controls.append(picker("Files",row.folder=="selected" ? "Selected files":row.folder=="saves" ? "Own folder in Downloads":row.folder+" · Read only",row.folder,folders,"folder",row.folderLife))
         controls.append(accessSwitch("Clipboard","clipboard",row.clipboard,row.clipboardLife))
         if let pages=row.pages {controls.append(accessSwitch("Page sandbox","pages",pages))}
     }
@@ -288,6 +289,7 @@ private func accessDetails(_ b:Box,_ row:AccessRow) {
     if row.devices != nil {note="Quit and reopen the app after a change. Sound plays without the microphone."}
     else if row.broad {note="Choose Isolated to control GPU, network and files separately."}
     else if row.running {note="Quit and reopen to apply changes. Temporary grants require a closed app."}
+    else if row.folder=="saves" {note="What this app downloads goes to a folder with its name inside Downloads. It can’t see your other files."}
     else if row.folder != "selected" {note="Native folder mounted read-only at /shared/"+row.folder+". The app can keep copies."}
     else {note=duration==2 ? "Choose a duration before allowing access. Turning access off is saved.":duration==0 ? "The next launch uses the grant. Later launches use your saved settings.":"The grant ends when the last copy quits. Saved settings then resume."}
     let pitch=41,first=controls.count*pitch,second=first+70

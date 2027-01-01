@@ -318,7 +318,7 @@ class Controller:
                 self.expire=0
             return None
         if packet in (b"lan",b"lan-on",b"lan-off") and not self.previous:
-            from host.apps.app_network import sharing
+            from host.network.lan_sharing import sharing
             try:return "lan\t"+str(int(sharing(Path.home(),packet)))+"\n"
             except OSError:return "lan\terror\n"
         if packet==b"paired" and not self.previous:

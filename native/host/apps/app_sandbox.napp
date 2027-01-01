@@ -6,6 +6,7 @@ from xml.etree import ElementTree as ET
 HERE=Path(__file__).resolve().parents[2]
 from host.core.safety import state_directory
 from host.apps import direct_gpu, app_network
+from host.network import lan_sharing
 
 PACIFIC_BROWSER=("/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser")
 CHROMIUM=("/usr/bin/chromium","/usr/lib/chromium/chromium")
@@ -119,8 +120,9 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False,fold
         plan["sharing"]=str(home)
     if pages and bundle:plan["pages"]=True
     if folder:
-        from host.apps.app_permissions import shared_folder
-        plan["folder"]=shared_folder(home,folder)
+        from host.apps.app_permissions import own_folder,shared_folder
+        if folder=="saves":plan["saves"]=own_folder(home,key,name)
+        else:plan["folder"]=shared_folder(home,folder)
     root=Path(runtime)
     if target is not None:
         if isinstance(target,Path):
@@ -207,18 +209,26 @@ def command(root,plan,wayland,x11,identity=None):
                         args+=["--ro-bind",str(real),str(lib)]
     if plan["bundle"]:args+=["--ro-bind",plan["bundle"],"/application"]
     if "sharing" in plan:
-        fd=app_network.sharing_fd(Path(plan["sharing"]))
+        fd=lan_sharing.sharing_fd(Path(plan["sharing"]))
         os.set_inheritable(fd,True)
         args+=["--ro-bind-fd",str(fd),"/run/app/lan-sharing"]
-    if "folder" in plan:
-        name,dev,ino=plan["folder"]
+    for kind in ("folder","saves"):
+        if kind not in plan:continue
+        name,dev,ino=plan[kind]
         fd=os.open(name,os.O_NOFOLLOW|os.O_PATH|os.O_DIRECTORY)
         info=os.fstat(fd)
         if (info.st_dev,info.st_ino)!=(dev,ino):
             os.close(fd)
             raise PermissionError
         os.set_inheritable(fd,True)
-        args+=["--ro-bind-fd",str(fd),"/shared/"+Path(name).name]
+        if kind=="folder":args+=["--ro-bind-fd",str(fd),"/shared/"+Path(name).name]
+        else:
+            # The app's home is its own, so it could have put a link there.
+            if plan["store"] and (Path(plan["store"])/"Downloads").is_symlink():
+                os.close(fd)
+                raise PermissionError
+            args+=["--bind-fd",str(fd),"/home/app/Downloads"]
+            env["PACIFIC_SAVES"]="Downloads/"+Path(name).name
     if "selection" in plan:
         name,dev,ino=plan["selection"]
         fd=os.open(name,os.O_NOFOLLOW|os.O_PATH)
