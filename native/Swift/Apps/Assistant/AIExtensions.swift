@@ -147,7 +147,7 @@ func drawRouter(){
     }
     entry(94,"Console address",false,"Private LAN address")
     if router.picking {
-        smallButton(gatewayButton,"Select gateway…",enabled:enabled,id:ControlID(windowScope(drawing),"unifi.gateway")){chooseGateway()}
+        smallButton(gatewayButton,"Select gateway",menu:.down,enabled:enabled){chooseGateway()}
         if router.host==UniFiGateways.manual {gpu.text("Type a private address",gatewayButton.x,b.y+80,11,muted)}
     }
     entry(157,"API key",true,router.configured ? "Saved in keyring · Type to replace":router.cloud ? "Site Manager key":"Network › Integrations › API key")

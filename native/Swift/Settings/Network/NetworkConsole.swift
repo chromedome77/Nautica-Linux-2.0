@@ -33,8 +33,8 @@ func consolePane(_ b:Box,_ term:String) {
     segmentedControl(b.child(w-417,41,243,29),["All","Alerts","Sockets"],category){category=$0;scroll=0;dirty()}
     smallButton(b.child(w-164,41,70,29),"Copy",enabled:count>0){copyEvents(stream.filtered)}
     let export=b.child(w-86,41,86,29)
-    if count==0 {smallButton(export,"Export…",enabled:false){}}
-    else {networkAction(export,"Export…"){exportNetwork(export,events:stream.filtered)}}
+    if count==0 {smallButton(export,"Export",menu:.down,enabled:false){}}
+    else {smallButton(export,"Export",menu:.down,primary:true,id:ControlID(windowScope(drawing),"network.export")){exportNetwork(export,events:stream.filtered)}}
     let area=b.child(0,83,w,b.h-134)
     card(area,11,tile,stroke)
     let size=max(1,(area.h-34)/30),limit=max(0,count-size)
@@ -71,7 +71,7 @@ func consolePane(_ b:Box,_ term:String) {
         gpu.text(event.stamp,columns[0].x+5,line.cy,11,muted)
         let tag=Box(columns[1].x+2,line.cy-10,69,20)
         gpu.rect(tag,color,5,0.11)
-        gpu.text(event.kind.rawValue,tag.cx,tag.cy,11,color,center:true,face:.semibold)
+        gpu.controlLabel(event.kind.rawValue,tag,11,color,face:.semibold)
         if let s=event.socket {
             let fields=[s.process,s.pid,s.transport,s.local,s.host,s.remote,s.delay.isEmpty ? "":s.delay+" ms",
                         event.incoming.map{capacity($0)} ?? "",event.outgoing.map{capacity($0)} ?? ""]

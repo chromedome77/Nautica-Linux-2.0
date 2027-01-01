@@ -65,6 +65,13 @@ struct NetworkExport {
         td:nth-child(n+9),th:nth-child(n+9){text-align:right}td:nth-child(3){font-weight:600}td[colspan]{white-space:normal;overflow-wrap:anywhere}
         span{color:var(--blue);background:var(--tint);border-radius:6px;padding:3px 7px;font-size:12px;font-weight:600}
         tr:nth-child(even){background:var(--bg)}tbody tr:hover{background:var(--tint)}footer{margin:16px 0}
+        @media screen and (max-width:1050px){
+        article{max-height:none;overflow:visible;border:0;background:none}table,tbody{display:block}thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+        tbody tr:not([hidden]){display:flex;align-items:baseline;gap:5px 12px;flex-wrap:wrap;background:var(--panel);padding:13px 16px;border-bottom:1px solid var(--line)}
+        td,td:first-child,td:last-child{padding:0;border:none;white-space:normal;overflow-wrap:anywhere}td:nth-child(4):before{content:"PID "}
+        td:nth-child(6):before{content:"Local "}td:nth-child(7){flex-basis:100%}td:nth-child(8):before{content:"Port "}
+        td:nth-child(9):after{content:" ms"}td:nth-child(10):before{content:"↓ "}td:nth-child(11):before{content:"↑ "}
+        td:nth-child(n+10):after{content:" B"}}
         @media print{@page{size:landscape}body{padding:0}body,th,article,section{background:white;color:black;box-shadow:none}article{max-height:none;overflow:visible;border:0}th,td,span{font-size:9pt;white-space:normal;overflow-wrap:anywhere;padding:5px 3px;color:black!important}th{position:static}tr{break-inside:avoid}input{display:none}}
         </style></head><body><header><strong><svg width="34" height="24" viewBox="0 0 34 24" aria-hidden="true"><path d="M2 14h7l4-10 6 16 4-10 3 4h6" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>Nautica OS</strong>Exported \#(esc(captured))</header>
         <h1>Network Analysis</h1><section><div>\#(events==nil ? "Sockets":"Events")<b>\#(count)</b></div>

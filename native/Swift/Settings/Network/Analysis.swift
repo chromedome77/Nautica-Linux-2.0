@@ -82,7 +82,7 @@ func analysisWindow(_ b:Box) {
     if paused {networkAction(body.child(w-330,0,90,28),"Resume"){resumeAnalysis();scroll=0;selected=""}}
     else {smallButton(body.child(w-330,0,90,28),"Pause",enabled:scan != nil){if let now=stream.latest {inspectSample(now.time)}}}
     let export=body.child(w-232,0,82,28)
-    smallButton(export,"Export…",enabled:scan != nil){
+    smallButton(export,"Export",menu:.down,enabled:scan != nil,primary:!paused,id:ControlID(windowScope(drawing),"network.export")){
         let list=heldScan==nil ? networkSockets:heldList
         exportNetwork(export,sockets:list.matches,stamp:scan?.stamp ?? "")
     }
@@ -181,5 +181,5 @@ func exportNetwork(_ box:Box,events:[NetworkStream.Event]?=nil,sockets:[LiveConn
         document.restoreSaved("",count:0)
         document.configureDocumentText()
         _=showEditor(document)
-    }])
+    }],trailing:true)
 }
