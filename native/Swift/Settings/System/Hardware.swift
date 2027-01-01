@@ -127,8 +127,6 @@ func receiveHardware(){
             wanted=[:]
             if devices.isEmpty && h[3].hasPrefix("Couldn’t apply") {soundPending=true}
         }
-        let mic=soundDevice("source")
-        checkInputMeter(mic?.muted==true || mic?.level==0 ? nil:mic?.identity)
         pushLevel()
     }
     if hostSection=="icons" {
@@ -150,8 +148,9 @@ private func soundRow(_ d:Device)->PrefRow {
         gpu.rect(disc,d.active ? blue:colors.track.rgb,11)
         symbol(icon,disc.cx,disc.cy,14,d.active ? 0xffffff:muted)
         let start=disc.right+10
-        let badge=d.active ? (b.x-start>244 ? 82:28):0
-        let name=gpu.fittedMiddle(d.title,b.x-start-badge-12,13)
+        let end=d.active && !output ? b.right:b.x       // only an output has a Test button
+        let badge=d.active ? (end-start>244 ? 82:28):0
+        let name=gpu.fittedMiddle(d.title,end-start-badge-12,13)
         gpu.text(name,start,r.cy,13,d.active ? ink:muted)
         let scope=windowScope(drawing)
         if !d.active {
@@ -161,20 +160,20 @@ private func soundRow(_ d:Device)->PrefRow {
             gpu.text("Use",b.cx,b.cy,13,inFlight ? muted:ink,center:true,face:.medium)
             return
         }
-        symbol("check-heavy",b.x-badge+6,r.cy,13,soundBlue)
-        if badge>28 {gpu.text("Selected",b.x-badge+18,r.cy,13,soundBlue,face:.medium)}
-        let playing=output && inFlight && testingOutput
+        symbol("check-heavy",end-badge+6,r.cy,13,soundBlue)
+        if badge>28 {gpu.text("Selected",end-badge+18,r.cy,13,soundBlue,face:.medium)}
+        if !output {return}
+        let playing=inFlight && testingOutput
         let unavailable=d.muted ? "Muted":d.level==0 ? "0%":nil
-        let (label,enabled)=output ? (playing ? "Playing…":unavailable ?? "Test",!inFlight && unavailable==nil):inputTest(unavailable)
+        let label=playing ? "Playing…":unavailable ?? "Test",enabled = !inFlight && unavailable==nil
         let over=controlButton(b,ControlID(scope,"test."+d.kind),.button,label+" · "+d.title,enabled:enabled){
-            if output {requestDevices(d,"test")} else {testInput(d.identity)}
+            requestDevices(d,"test")
         }
         if enabled || playing {
-            gpu.rect(b,blue,6,output ? 1:0.15)
-            if !output {gpu.outline(b,6,soundBlue,0.65)}
+            gpu.rect(b,blue,6)
             if over {gpu.rect(b,ink,6,0.08)}
         } else {keyFace(b,false,false)}
-        let fg=enabled || playing ? (output ? 0xffffff:soundBlue):muted
+        let fg=enabled || playing ? 0xffffff:muted
         gpu.text(label,b.cx,b.cy,13,fg,center:true,face:.medium)
     }
 }
@@ -217,7 +216,7 @@ func volumeLift() {
 func muteOutput() {if let d=soundDevice() {requestDevices(d,"mute")}}
 func selectAudio(_ d:Device) {
     if !d.active {
-        if d.kind=="source" {checkInputMeter(nil)}
+        if d.kind=="source" {endInputMeter()}
         wanted=[:];requestDevices(d,"select")
     }
 }
@@ -326,7 +325,7 @@ func hostSections()->[PrefSection] {
                     rows.append(prefScale(title+" volume",shownLevel(d),0,100,"%"){chooseLevel(d,$0)})
                 }
                 rows.append(prefSwitch("Mute",d.muted){requestDevices(d,"mute")})
-                if kind=="source" {rows.append(inputMeter)}
+                if kind=="source" {rows.append(inputMeter(d.muted || d.level==0 ? nil:d.identity,settled:!inFlight))}
             }
             groups.append((title,rows.isEmpty ? [readout("No device available","")]:rows))
         }

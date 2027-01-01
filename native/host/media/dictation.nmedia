@@ -85,7 +85,7 @@ class Voice:
         elif verb=="setup" and self.state=="missing":self.launch(True)
         elif verb=="start" and self.state=="ready":
             if not idle:
-                self.end("error","Stop Voice Recorder or the Sound test first.")
+                self.end("error","Stop Voice Recorder first.")
                 return
             if self.simulation:
                 with wave.open(str(self.home/"DictationTest.wav"),"rb") as w:

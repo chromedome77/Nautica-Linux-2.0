@@ -119,8 +119,22 @@ class Mixer(unittest.TestCase):
             self.assertEqual((c.state,c.peak),("idle",0))
             c.handle(b"allow-meter;end-meter",lambda:False)
             self.assertEqual(c.state,"idle")
+            # Renewing keeps the one stream. Dictation and the recorder take over from the level.
+            c.handle(b"allow-meter",lambda:False)
+            c.peak=7;c.until=0
+            c.handle(b"allow-meter",lambda:False)
+            self.assertEqual((c.state,c.peak),("meter",7))
+            self.assertLess(c.until-time.monotonic(),3.1)
+            c.tick()
+            self.assertEqual(c.state,"meter")
+            with patch.object(c.voice,"request") as voice:
+                c.handle(b"voice 1 start",lambda:False)
+                voice.assert_called_once_with("1","start",True)
+            self.assertEqual(c.state,"idle")
+            with patch.object(type(c.voice),"active",True):c.command(["allow-meter"])
+            self.assertEqual((c.state,c.note),("idle",""))
             self.assertEqual(original,(c.clip,c.revision,c.undo,c.edited))
-            c.handle(b"allow-record mic;allow-meter;end-meter",lambda:False)
+            c.handle(b"allow-meter;allow-record mic;allow-meter;end-meter",lambda:False)
             self.assertEqual(c.state,"recording")
             c.finish()
 

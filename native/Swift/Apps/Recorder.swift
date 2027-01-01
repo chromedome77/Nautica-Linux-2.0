@@ -4,7 +4,7 @@ import PacificNativeKit
 private var input="mic",state="offline",allowed=Set<String>(),note="",simulation=false
 private var duration=0,revision = -1,startMS=0,endMS=0,unsaved=false,undoable=false
 private var levels=[Int](),observed=[String](),monitorAvailable=false
-private var testingInput:String?,peak=0
+private var testingInput:String?,peak=0,meterAsked=0.0,meterFront=false,meterFault=false
 private var recordingAudio:Bool {state=="recording"}
 private var idle:Bool {state=="idle"}
 private var hasClip:Bool {idle && duration>0}
@@ -24,10 +24,7 @@ func receiveAudio() {
     if rows.count>2 {receiveVoice(rows[2])}
     state=row[0]
     peak=row.count>10 ? min(100,max(0,Int(row[10]) ?? 0)):0
-    if state != "meter",testingInput != nil {
-        testingInput=nil
-        if !row[8].isEmpty {complain(row[8])}
-    }
+    if idle,testingInput != nil,!row[8].isEmpty {testingInput=nil;meterFault=true}
     if recordingAudio {input=row[1]}
     allowed=Set(["mic","system"].enumerated().compactMap{row[$0.offset+2]=="1" ? $0.element:nil})
     duration=ms
@@ -48,38 +45,33 @@ var audioListeners:[String] {
     let own=state=="meter" ? "Sound Settings  ·  Microphone":"Voice Recorder  ·  "+(input=="mic" ? "Microphone":"System audio")
     return (recordingAudio || state=="meter") && !observed.contains(own) ? [own]+observed:observed
 }
-func checkInputMeter(_ identity:String?) {
-    if let current=testingInput,current != identity {
-        testingInput=nil
-        audio("end-meter")
-    }
+/// The level of the chosen microphone moves by itself while the Sound page is in front, as on a Mac.
+/// Drawing the row renews a short lease, so a hidden, locked or stuck desktop closes the microphone.
+func allowInputMeter(_ front:Bool) {
+    meterFront=front
+    if !front {endInputMeter()}
 }
-func inputTest(_ unavailable:String?)->(String,Bool) {
-    if state=="meter" {return ("Stop",true)}
-    if state=="offline" {return ("Retry",true)}
-    if !idle {return ("In use",false)}
-    if testingInput != nil {return ("Starting…",false)}
-    return (unavailable ?? "Test…",unavailable==nil)
+func endInputMeter() {
+    meterFault=false
+    guard testingInput != nil else {return}
+    testingInput=nil;meterAsked=0
+    audio("end-meter")
 }
-func testInput(_ identity:String) {
-    if state=="meter" {checkInputMeter(nil);return}
-    if state=="offline" {setupAudio();return}
-    let message="Sound Settings will use the selected microphone for up to 15 seconds. No audio is saved. This does not grant Voice Recorder access."
-    ask("Test the selected microphone?",message,over:"settings",["Allow Once","Cancel"]){i,_ in
-        guard i==0,idle,page=="settings",pane=="sound",let mic=soundDevice("source"),
-              mic.identity==identity,!mic.muted,mic.level != 0 else {return}
-        testingInput=identity
-        audio("allow-meter")
-    }
-}
-func inputMeter(_ r:Box) {
-    let running=state=="meter"
-    let label=running ? "Speak now":state=="offline" ? "Unavailable":"Input level"
-    gpu.text(label,r.x+13,r.cy,13,ink)
-    let w=min(220,r.w-140),x=r.right-23-w
-    for i in 0..<16 {
-        let lit=running && i*100<peak*16
-        gpu.rect(Box(x+i*w/16,r.cy-6,(i+1)*w/16-i*w/16-2,12),lit ? (i>=14 ? 0xff9328:colors.accent("blue")):colors.track.rgb,2)
+/// Returning to Sound renews the identities, so a start waits for a settled list.
+func inputMeter(_ identity:String?,settled:Bool)->PrefRow {
+    {r in
+        if let current=testingInput,current != identity {endInputMeter()}
+        if let identity,meterFront,!meterFault,settled || testingInput != nil,["idle","meter","offline"].contains(state),frame_time()-meterAsked>=1 {
+            testingInput=identity;meterAsked=frame_time()
+            audio("allow-meter")
+        }
+        let running=state=="meter" && identity != nil
+        gpu.text(state=="offline" || meterFault ? "Input level unavailable":"Input level",r.x+13,r.cy,13,ink)
+        let w=min(220,r.w-140),x=r.right-23-w
+        for i in 0..<16 {
+            let lit=running && i*100<peak*16
+            gpu.rect(Box(x+i*w/16,r.cy-6,(i+1)*w/16-i*w/16-2,12),lit ? (i>=14 ? 0xff9328:colors.accent("blue")):colors.track.rgb,2)
+        }
     }
 }
 func audioActivity(_ r:Box,_ now:[String],_ count:Int) {
