@@ -20,6 +20,7 @@ void preview_present(void);
 void move_panel(void);
 void panel_state(int minimize);
 void dirty(void);
+void prioritize_redraw(void);
 void pixels_ready(void);
 void leave(void);
 void command(const char *s);

@@ -35,6 +35,7 @@ func choosePaper(_ index:Int) {
 }
 var paneForward=[String]()
 func settingsPage(_ name:String) {
+    if page=="settings" && pane != name && pointerDown {prioritize_redraw()}
     if pane != name && name=="docktheme" {beginDockTheme()}
     if pane != name {leaveAppPermissions();resetReview();paneHistory.append(pane);if paneHistory.count>64 {paneHistory.removeFirst()};paneForward=[]}
     if name=="wallpaper" {forgetDesktop("settings")}

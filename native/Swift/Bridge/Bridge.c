@@ -76,7 +76,8 @@ static FT_Face emoji, others[4];
 static hb_font_t *emoji_shapes;
 static FT_Face mono, mono_bold, regular, italic, medium, semibold, bold, boldItalic, heading;
 static int seconds;
-static int width=1280, height=720, changed=1, configured, closing, painting;
+static int width=1280, height=720, changed=1, configured, closing, pending_frames;
+static bool priority_frame;
 static int pos_x, pos_y, last_minute=-1;
 
 static int profile;
@@ -127,6 +128,10 @@ void probe_flush(void) {
 
 void leave(void) { closing=1; }
 void dirty(void) { changed=1; }
+void prioritize_redraw(void) {
+    priority_frame=true;
+    dirty();
+}
 static int ready_fd=-1;
 void pixels_ready(void) {
     while (eventfd_write(ready_fd,1)<0 && errno==EINTR) {}
@@ -582,7 +587,8 @@ int connect_desktop(void) {
 }
 static void done(void *d, struct wl_callback *callback, uint32_t when) {
     if (d) fprintf(stderr,"probe ready %lu %.6f\n",(unsigned long)d,milliseconds());
-    wl_callback_destroy(callback); painting=0;
+    wl_callback_destroy(callback);
+    --pending_frames;
 }
 static const struct wl_callback_listener frame_events={done};
 static struct wl_region *targets;
@@ -702,7 +708,7 @@ static void submit_frame(int move_only) {
         wp_presentation_feedback_add_listener(f,&timestamps,tag);
     }
     wl_callback_add_listener(wl_surface_frame(surface),&frame_events,tag);
-    painting=1;
+    ++pending_frames;
     preview_moved=0;
     if (move_only) wl_surface_commit(surface);
     else if (!eglSwapBuffers(egl,framebuffer)) { leave(); return; }
@@ -728,6 +734,11 @@ static void submit_frame(int move_only) {
 }
 void present(void) { submit_frame(0); }
 void preview_present(void) { probe_flush(); submit_frame(1); }
+
+// A selection can supersede a hover before its callback. Never queue a third frame.
+static bool frame_due(void) {
+    return (changed || preview_moved) && (pending_frames==0 || (priority_frame && pending_frames==1));
+}
 
 int wait_for_events(void) {
     static int notes=-1,preferences=-1,bluetooth=-1,traffic=-1,throughput=-1,recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, mail=-1, shield=-1, bootusb=-1, storage=-1, usage=-1, system_info=-1, patches=-1, documents=-1, github=-1, insights=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
@@ -780,8 +791,10 @@ int wait_for_events(void) {
         int minute=time(NULL)/(seconds?1:60);
         if (minute!=last_minute) { dirty(); last_minute=minute; }
         if (monitoring) heartbeat(milliseconds());
-        if ((changed || preview_moved) && !painting) {
+        if (frame_due()) {
             int event=changed ? 1:2;
+            if (profile && priority_frame) fprintf(stderr,"probe priority %d\n",pending_frames);
+            priority_frame=false;
             changed=0;
             if (profile) build_start=milliseconds();
             return event;
@@ -789,7 +802,7 @@ int wait_for_events(void) {
         while (wl_display_prepare_read(display)) {
             if (wl_display_dispatch_pending(display)<0) return 0;
         }
-        if (closing || ((changed || preview_moved) && !painting)) { wl_display_cancel_read(display); continue; }
+        if (closing || frame_due()) { wl_display_cancel_read(display); continue; }
         int write_pending=wl_display_flush(display)<0 && errno==EAGAIN;
         struct pollfd fds[6+2*TERMINALS]={{wl_display_get_fd(display),POLLIN|(write_pending?POLLOUT:0),0},{0,POLLIN,0},{ready_fd,POLLIN,0},{forecast,POLLIN,0}};
         int timeout=seconds?1000:1000*(60-time(NULL)%60);
