@@ -77,6 +77,8 @@ with NativeSandbox(Path(sys.argv[2]),width=1120*scale,height=800*scale,scale=sca
         reopened=shot("search-again")
         assert not ImageChops.difference(reopened,search).crop((390,418,590,451)).getbbox()
         key("Escape")
+        dismissed=shot("dismissed")
+        assert ImageChops.difference(reopened,dismissed).crop((390,418,590,451)).getbbox()
         click(841,426)
         d("type",text="https://youtu.be/abc12345_X-")
         key("Return")
