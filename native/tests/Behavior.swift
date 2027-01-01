@@ -2196,8 +2196,11 @@ do {
                 FrameAppearance(theme:theme,dark:dark,settings:Dictionary(uniqueKeysWithValues:values.map{(prefix+$0.key,$0.value)}))
             }
             let initial=style([:])
-            precondition(initial.strokeEnabled && initial.strokeColor==0xffffff && initial.shade==0)
-            precondition(initial.decoration(contrast:false,controls:.color).hasSuffix(" stroke #FFFFFF"))
+            precondition(initial.strokeEnabled==dark && initial.strokeColor==0xffffff && initial.shade==0)
+            precondition(initial.decoration(contrast:false,controls:.color).hasSuffix(" stroke #FFFFFF")==dark)
+            precondition(style(["strokeEnabled":"1"]).strokeEnabled)
+            precondition(!style(["strokeEnabled":"0","stroke":"#123456"]).strokeEnabled)
+            precondition(FrameAppearance(theme:theme,dark:dark,settings:["contrast":"1"]).strokeEnabled)
             let limits=10...(theme==nil ? 18:24)
             let normal=theme==nil ? 12:theme?.id=="Minimal" ? 19:23
             precondition(initial.buttonRange==limits && initial.buttonSize==normal && initial.buttonScale==1)

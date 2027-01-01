@@ -884,7 +884,7 @@ final class Renderer {
         if !on("contrast") {
             clipped(b.child(0,0,b.w,barHeight)){paint(b,radius,dark ? 0.18:0.22)}
         }
-        for i in 0...1 {paint(b.inset(i),-max(1,radius-i),1)}
+        if dark || on("contrast") {for i in 0...1 {paint(b.inset(i),-max(1,radius-i),1)}}
     }
     func titleMaterial(_ b:Box,_ radius:Int,_ theme:TitleBarTheme,panel:Bool=false,dock:DockLook?=nil,rim:Color?=nil) {
         let contrast=on("contrast")
@@ -898,7 +898,7 @@ final class Renderer {
         var fill=tone(bg.rgb)
         fill.w=rim?.opacity ?? 1
         stream.append(Quad(rect:b.vector,tint:fill,uv:v,params:V(Float(radius),kind,bg.opacity,foreground),clip:clip.vector))
-        if radius>0 && (theme.rimmed || contrast) {
+        if radius>0 && (theme.rimmed && (dark || panel) || contrast) {
             outline(b,radius,0,contrast ? 1:0.24)
             outline(b.inset(1),radius-1,0xffffff,contrast ? 1:dark ? 0.15:0.55)
         }

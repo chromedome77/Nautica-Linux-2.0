@@ -32,7 +32,7 @@ extension DiminutiveTitleBar {
         let radius=tiled ? 0:corner,blue=colors.accent("blue"),contrast=on("contrast")
         gpu.frost(b,radius)
         gpu.rect(b,colors.bar.rgb,radius,contrast ? 1:0.76)
-        if !tiled {
+        if !tiled && (dark || contrast) {
             gpu.outline(b,radius,0,contrast ? 0.65:0.24)
             gpu.outline(b.inset(1),radius-1,0xffffff,dark ? 0.15:0.55)
         }

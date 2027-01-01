@@ -48,7 +48,7 @@ public struct FrameAppearance {
         let ink=MenuColors.luminance(solid)>0.179 ? 0:0xffffff
         material = .init(tint:Color(rgb,Float(100-transparency)/100),fallback:solid,
                          text:level==0 ? base.text:ink,tools:level==0 ? base.tools:ink,fill:base.fill,symbol:base.symbol)
-        strokeEnabled=saved("strokeEnabled") != "0"
+        strokeEnabled=saved("strokeEnabled").map{$0=="1"} ?? (dark || saved("stroke") != nil || settings["contrast"]=="1")
         if let color=saved("stroke"),color.first=="#",color.utf8.count==7,color.dropFirst().allSatisfy(\.isHexDigit),
            let value=Int(color.dropFirst(),radix:16) {strokeColor=value} else {strokeColor=0xffffff}
     }

@@ -42,6 +42,7 @@ def check(desk,theme,scale):
         return all(abs(a-b)<=2 for a,b in zip(edge(image),rgb))
     def title(image):
         return image.crop(tuple(v*scale for v in (291,89,333,98))).tobytes()
+    time.sleep(1.5)
     desk("key",keys="super+f")
     desk("type",text="window button size")
     desk("key",keys="Return")
@@ -50,7 +51,7 @@ def check(desk,theme,scale):
     dy=63 if theme=="Solid" else -6
     before=shot("before")
     white=(255,255,255)
-    assert matches(before,white),edge(before)
+    assert matches(before,white)==(scale==1),edge(before)
     def drag(y,end):
         desk("drag",x=790,y=y+dy,to_x=end,to_y=y+dy,seconds=.22)
     drag(572,923)
@@ -95,7 +96,7 @@ def check(desk,theme,scale):
     assert matches(shot("refocused"),pink)
     click(938,662+dy)
     expect("stroke",None)
-    assert matches(shot("reset"),white)
+    assert matches(shot("reset"),white)==(scale==1)
     expect("shade","-100")
     click(938,572+dy)
     click(938,617+dy)

@@ -79,7 +79,7 @@ func drawWindow(_ id:String) {
                 if id != "preview" && (!isFull(id) || barDrop>0) {lights(id,b)}
                 if editors[id]?.modified==true {gpu.rect(b.child(15,14,4,4),0x6c1617,2)}
             }
-            if !tiled && id != "preview" {
+            if !tiled && id != "preview" && (dark || on("contrast")) {
                 gpu.outline(b,radius,0xffffff,dark ? 0.13:0.5)
                 gpu.outline(b.inset(-1),radius+1,colors.ring.rgb,colors.ring.opacity)
             }

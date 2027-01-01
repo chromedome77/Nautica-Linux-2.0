@@ -12,13 +12,13 @@ func selectFrameColor(_ color:String?) {
 }
 func selectStrokeColor(_ color:Int) {
     prefs[setting("stroke")]=color==0xffffff ? nil:FrameAppearance.hex(color)
-    prefs[setting("strokeEnabled")]=nil
+    prefs[setting("strokeEnabled")]=color==0xffffff ? "1":nil
 }
 
 private func strokeRow(_ style:FrameAppearance)->PrefRow {
     let row:PrefRow={r in
         option(r,"Active window stroke",style.strokeEnabled){
-            prefs[setting("strokeEnabled")]=style.strokeEnabled ? "0":nil
+            prefs[setting("strokeEnabled")]=style.strokeEnabled ? "0":style.strokeColor==0xffffff ? "1":nil
         }
         let well=Box(r.right-160,r.cy-13,101,26)
         let hover=button(well){chooseStrokeColor(style.strokeColor)}
@@ -28,7 +28,9 @@ private func strokeRow(_ style:FrameAppearance)->PrefRow {
         gpu.outline(sample,5,ink,0.22)
         gpu.text(FrameAppearance.hex(style.strokeColor),well.x+29,well.cy,12,ink,face:.mono)
     }
-    return resettable(row,!style.strokeEnabled || style.strokeColor != 0xffffff){selectStrokeColor(0xffffff)}
+    return resettable(row,prefs[setting("strokeEnabled")] != nil || prefs[setting("stroke")] != nil){
+        prefs[setting("stroke")]=nil; prefs[setting("strokeEnabled")]=nil
+    }
 }
 
 // The slider still moves while these settings keep the frame solid, so say so next to it.
