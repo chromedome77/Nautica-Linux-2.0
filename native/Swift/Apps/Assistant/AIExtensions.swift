@@ -39,7 +39,7 @@ func insight(_ request:InsightRequest,_ done:@escaping (Insight)->Void) {
     callback=done;started=frame_time();dirty()
 }
 func insightTick() {
-    if overlay != "routerSetup" {router.password=""}
+    if !overlayLayers.contains("routerSetup") {router.password=""}
     if callback != nil {
         if frame_time()-started>110 {callback=nil;complain("Extension timed out. Check its status before retrying.")}
         else {pulse_at(frame_time()+1)}
@@ -66,6 +66,12 @@ private struct RouterForm {
     var provider="unifi",host="",password="",pin="",note=""
     var configured=false,secret=false,verified=false
     var cloud:Bool {provider=="isp"}
+    var picking:Bool {!cloud && !configured}
+    var valid:Bool {cloud || configured || (!host.isEmpty && host != UniFiGateways.manual)}
+    mutating func address(_ value:String) {
+        if value != host {password="";pin="";verified=false;note="";host=value}
+        secret=false
+    }
 }
 private var router=RouterForm()
 func setupRouter(_ provider:String="unifi"){
@@ -94,13 +100,25 @@ private func requestRouter(_ action:String){
         }
     }
 }
+private var gatewayButton:Box {
+    let w=min(508,width-28)
+    return Box((width+w)/2-178,(height-398)/2+94,154,32)
+}
+private func chooseGateway() {
+    guard router.picking,!insightBusy else {return}
+    let options=UniFiGateways.choices(network?.services ?? [],preferred:primaryLink?.id)
+    titlePopup(gatewayButton,options.map{host,hint in
+        MenuItem(host,hint,checked:router.host==host){router.address(host);dirty()}
+    },trailing:true)
+}
 func routerKey(_ k:Int32,_ code:Int32,_ cmd:Bool){
     defer{dirty()}
     if k==0xff1b {router=RouterForm();overlay="";return}
     guard !insightBusy else {return}
     if k==0xff09 {if !router.cloud && !router.configured {router.secret.toggle()};return}
     if !router.secret && (router.cloud || router.configured) {return}
-    var s=router.secret ? router.password:router.host
+    if !router.secret && k==0xff54 {chooseGateway();return}
+    var s=router.secret ? router.password:router.host==UniFiGateways.manual ? "":router.host
     if k==0xff08 || k==0xffff {if cmd {s=""} else if !s.isEmpty {s.removeLast()}}
     else {
         let added=cmd && k==118 ? pasteboard:(!cmd && code>32 && code<127 ? Unicode.Scalar(Int(code)).map(String.init) ?? "":"")
@@ -108,7 +126,7 @@ func routerKey(_ k:Int32,_ code:Int32,_ cmd:Bool){
         s+=added
     }
     router.note=""
-    if router.secret {router.password=s} else {router.host=s;router.pin="";router.verified=false}
+    if router.secret {router.password=s} else {router.address(s)}
 }
 func drawRouter(){
     let w=min(508,width-28),b=Box((width-w)/2,(height-398)/2,w,398)
@@ -120,7 +138,7 @@ func drawRouter(){
     gpu.text(router.cloud ? "Optional cloud access · Internet performance":"Local console · Read-only access",x+52,b.y+48,12,muted)
     func entry(_ top:Int,_ name:String,_ hidden:Bool,_ hint:String) {
         let active=router.secret==hidden,canEdit=enabled && (hidden || (!router.cloud && !router.configured))
-        let box=b.child(24,top,room,32)
+        let box=b.child(24,top,room-(!hidden && router.picking ? 162:0),32)
         gpu.text(name,x,box.y-14,12,ink,true)
         card(box,7,colors.field.rgb,active && canEdit ? tint:stroke)
         let shown=hidden ? String(repeating:"•",count:router.password.count):router.host
@@ -128,9 +146,13 @@ func drawRouter(){
         if canEdit {button(box){router.secret=hidden}}
     }
     entry(94,"Console address",false,"Private LAN address")
+    if router.picking {
+        smallButton(gatewayButton,"Select gateway…",enabled:enabled,id:ControlID(windowScope(drawing),"unifi.gateway")){chooseGateway()}
+        if router.host==UniFiGateways.manual {gpu.text("Type a private address",gatewayButton.x,b.y+80,11,muted)}
+    }
     entry(157,"API key",true,router.configured ? "Saved in keyring · Type to replace":router.cloud ? "Site Manager key":"Network › Integrations › API key")
     if !router.cloud {
-        smallButton(b.child(24,203,148,26),"Read certificate",enabled:enabled && !router.host.isEmpty && !router.configured){requestRouter("fingerprint")}
+        smallButton(b.child(24,203,148,26),"Read certificate",enabled:enabled && router.valid && !router.configured){requestRouter("fingerprint")}
         gpu.text("SHA-256 · Compare with your console",x+160,b.y+216,12,muted)
         if !router.pin.isEmpty {
             for n in 0..<2 {gpu.text(String(router.pin.dropFirst(n*32).prefix(32)),x,b.y+245+n*16,12,ink)}
@@ -142,7 +164,7 @@ func drawRouter(){
     }
     let detail=insightBusy ? "Checking extension…":router.note.isEmpty ? "The key stays out of chat, reports and the activity database.":router.note
     for (i,s) in wrapped(detail,room,13).prefix(3).enumerated(){gpu.text(s,x,b.y+290+i*16,13,ink)}
-    let ready=enabled && !router.host.isEmpty && (router.configured || !router.password.isEmpty) && (router.pin.isEmpty || router.verified)
+    let ready=enabled && router.valid && (router.configured || !router.password.isEmpty) && (router.pin.isEmpty || router.verified)
     if router.configured {
         smallButton(b.child(24,345,94,29),"Remove…",enabled:enabled){
             let service=router.provider

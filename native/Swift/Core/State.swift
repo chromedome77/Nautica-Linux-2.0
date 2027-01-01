@@ -28,7 +28,7 @@ var overlay:String {
         if old==newValue {return}
         if old=="overview" {clearOverviewPress()}
         switch (old,newValue) {
-        case ("quick","info"),("quick","titleActions"),("info","tags"):overlayLayers.append(newValue)
+        case ("quick","info"),("quick","titleActions"),("info","tags"),("routerSetup","titleActions"):overlayLayers.append(newValue)
         default:overlayLayers=newValue.isEmpty ? []:[newValue]
         }
     }

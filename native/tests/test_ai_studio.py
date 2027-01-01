@@ -44,7 +44,7 @@ class Studio(unittest.TestCase):
 
     def test_endpoint_policy(self):
         with patch.object(kit,"connect") as conn:
-            for value in ("127.0.0.1","https://admin@example.invalid","::1","169.254.169.254","https://10.0.0.1/private","8.8.8.8","10.0.0.1:8080"):
+            for value in ("0.0.0.0","127.0.0.1","https://admin@example.invalid","::1","169.254.169.254","https://10.0.0.1/private","8.8.8.8","10.0.0.1:8080"):
                 self.assertIn("error",self.go("save",provider="unifi",host=value,key="fixture-only"))
             self.assertIn("error",self.go("test",provider="isp",host="10.0.0.1",key="fixture-only"))
             conn.assert_not_called()
