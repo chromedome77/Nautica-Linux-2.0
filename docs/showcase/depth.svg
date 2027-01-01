@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1080 180" width="1080" height="180" role="img" aria-labelledby="title">
+  <title id="title">Depth. A sounding line reaches through layers of water beneath a low sun.</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#ff8b61"/><stop offset="1" stop-color="#ffdaa0"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#41c6bf"/><stop offset="1" stop-color="#137296"/>
+    </linearGradient>
+    <pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="6" r="1" fill="#fff5cf" opacity=".29"/>
+    </pattern>
+    <path id="depth" d="M-8 20C82 20 175 88 274 88S379 57 472 72C589 91 611 153 757 153S950 46 1094 54"/>
+    <g id="contours" fill="none">
+      <use xlink:href="#depth" y="-6"/><use xlink:href="#depth" y="-12"/><use xlink:href="#depth" y="-18"/>
+      <use xlink:href="#depth" y="-24"/><use xlink:href="#depth" y="-30"/>
+    </g>
+    <clipPath id="below"><path d="M0 57H1080V180H0Z"/></clipPath>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1080V60H0Z"/>
+  <circle cx="757" cy="57" r="46" fill="#fff2c5"/>
+  <path fill="#fa7756" d="M0 44L140 14 226 36 315 31 381 46 504 28 609 57H0ZM819 57L913 43 969 20 1080 37V58Z"/>
+  <path fill="#113d59" d="M0 8L96 27 163 48 239 38 300 53 391 57H0ZM881 57L1019 29 1080 23V58Z"/>
+  <g clip-path="url(#below)">
+    <path d="M0 57H1080V180H0Z" fill="url(#water)"/>
+    <path d="M0 57C120 53 193 95 314 87S448 64 546 80 705 140 796 112 961 53 1080 61V180H0Z" fill="#065a80"/>
+    <path d="M-8 20C82 20 175 88 274 88S379 57 472 72C589 91 611 153 757 153S950 46 1094 54V185H-8Z" fill="#082841"/>
+    <path d="M0 57H1080V180H0Z" fill="url(#dots)"/>
+    <use xlink:href="#contours" y="37" stroke="#23889a" stroke-width="1.2"/>
+    <use xlink:href="#contours" stroke="#96ebd8" stroke-width="1.1" opacity=".64"/>
+    <use xlink:href="#depth" fill="none" stroke="#71dace" stroke-width="2.6"/>
+  </g>
+  <g fill="none" stroke="#fff0c7">
+    <path d="M0 57H1080M715 63H799M729 69H785M738 75H776M747 81H767M757 57V153" stroke-width="1.8"/>
+    <circle cx="757" cy="57" r="67" stroke-dasharray="1.4 4.45" stroke-width="3"/>
+    <circle cx="757" cy="57" r="96" stroke-opacity=".66"/>
+    <circle cx="757" cy="57" r="124" stroke-opacity=".45"/>
+    <path d="M258 91C258 116 292 128 352 122S436 95 491 110 618 171 684 171" stroke-dasharray="3 5"/>
+  </g>
+  <g fill="#ff8857" stroke="#0a304d" stroke-width="3">
+    <circle cx="258" cy="88" r="7"/><circle cx="439" cy="106" r="6"/><circle cx="757" cy="153" r="9" stroke="#fff0c7"/>
+  </g>
+</svg>

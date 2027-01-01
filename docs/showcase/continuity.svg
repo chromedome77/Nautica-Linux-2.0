@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1080 180" width="1080" height="180" role="img" aria-labelledby="title">
+  <title id="title">Continuity. A single unbroken line runs across overlapping sheets and out to sea.</title>
+  <defs>
+    <linearGradient id="paper" x2=".9" y2=".45">
+      <stop stop-color="#f7eacb"/><stop offset=".54" stop-color="#fff4dc"/><stop offset="1" stop-color="#f9dba9"/>
+    </linearGradient>
+    <linearGradient id="sun" x2=".1" y2="1">
+      <stop stop-color="#ffb45d"/><stop offset="1" stop-color="#f4674c"/>
+    </linearGradient>
+    <pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="6" r="1" fill="#705141" opacity=".21"/>
+    </pattern>
+    <pattern id="lines" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(26)">
+      <path d="M1 0V5" stroke="#fff4d5" stroke-width="1.7"/>
+    </pattern>
+    <g id="page" transform="skewY(-11)">
+      <rect x="0" y="39" width="169" height="133" rx="8"/>
+      <g fill="none" stroke="#fff6df" stroke-width="1.2">
+        <path d="M0 60H169"/>
+        <path stroke-width="3.5" stroke-linecap="round" d="M12 50h.1M19 50h.1M26 50h.1"/>
+      </g>
+    </g>
+    <path id="curl" d="M-10 110C119 110 99 27 232 27S397 153 546 153 698 25 866 25 1000 80 1100 80"/>
+    <g id="water" fill="none">
+      <use xlink:href="#curl"/><use xlink:href="#curl" y="6"/><use xlink:href="#curl" y="12"/>
+      <use xlink:href="#curl" y="18"/><use xlink:href="#curl" y="24"/><use xlink:href="#curl" y="30"/>
+    </g>
+  </defs>
+  <path d="M0 0H1080V180H0Z" fill="url(#paper)"/>
+  <path d="M0 0H1080V180H0Z" fill="url(#dots)"/>
+  <circle cx="233" cy="90" r="55" fill="url(#sun)"/>
+  <path d="M1080 136C996 136 969 73 895 73S746 200 576 197H1080Z" fill="#48bebd"/>
+  <path d="M673 181C839 172 905 107 982 107S1028 124 1080 124V184Z" fill="#12798f"/>
+  <g stroke="#0e5773" stroke-width="1.4" opacity=".48">
+    <use xlink:href="#water" y="-8"/><use xlink:href="#water" y="28"/>
+  </g>
+  <path d="M0 169C110 169 132 103 225 103S347 180 517 180H0Z" fill="#139797"/>
+  <path d="M0 169C110 169 132 103 225 103S347 180 517 180H0Z" fill="url(#lines)" opacity=".58"/>
+  <use xlink:href="#page" x="365" y="1" fill="#6bcfc3"/>
+  <use xlink:href="#page" x="434" y="1" fill="#1394a0"/>
+  <use xlink:href="#page" x="503" y="1" fill="#0e5c7e"/>
+  <use xlink:href="#page" x="572" y="1" fill="#0a304d"/>
+  <g stroke-width="4" fill="none" stroke="#0a304d">
+    <path d="M0 90H365M741 90H1080"/>
+    <path d="M365 90H741" stroke="#ffeed0"/>
+  </g>
+  <g fill="#ff875b" stroke="#fff1d5" stroke-width="2.6">
+    <circle cx="399" cy="90" r="6"/><circle cx="468" cy="90" r="6"/><circle cx="537" cy="90" r="6"/>
+    <circle cx="653" cy="90" r="10"/><circle cx="894" cy="90" r="8" stroke="#0a304d"/>
+  </g>
+  <circle cx="653" cy="90" r="23" fill="none" stroke="#ffeed0" stroke-width="1.8" stroke-dasharray="1 3.02"/>
+</svg>

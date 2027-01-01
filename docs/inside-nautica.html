@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Inside Nautica · January 2027</title>
+<style>
+:root {
+  --paper: #fcfaf4;
+  --ink: #0c2c45;
+  --quiet: #465e69;
+  --blue: #125e91;
+  --sea: #066d70;
+  --hair: #c3ced0;
+  --accent: #b64727;
+  --serif: Fraunces, "Iowan Old Style", Georgia, "DejaVu Serif", serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0b2132;
+    --ink: #fbf2dc;
+    --quiet: #bfd3df;
+    --blue: #9bd3ff;
+    --sea: #80e3d3;
+    --hair: #3f596b;
+    --accent: #ffad80;
+  }
+}
+* { box-sizing: border-box }
+html { scroll-padding-top: 1rem }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1.56 Inter, system-ui, sans-serif;
+  margin: 0 auto;
+  max-width: 68rem;
+  padding: clamp(1rem, 4vw, 3rem) clamp(.8rem, 5vw, 4rem);
+  overflow-wrap: anywhere;
+}
+a { color: var(--blue); text-underline-offset: .2em; text-decoration-thickness: 1px }
+a:hover { text-decoration-thickness: 2px }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px }
+header { border-top: .3rem solid var(--ink) }
+.mast, nav, footer { display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; align-items: center }
+.mast, .folio, th[scope=col], .cue {
+  font: 650 .77rem/1.45 Inter, system-ui, sans-serif;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.mast { justify-content: space-between; border-bottom: 1px solid var(--hair); padding-block: .8rem }
+.mast span { color: var(--sea) }
+h1, h2, h3 { font-family: var(--serif); letter-spacing: -.032em; font-weight: 560; line-height: 1.08; text-wrap: balance }
+h1 { font-size: clamp(2rem, 9vw, 6.3rem); margin: .35em 0 .12em }
+.dek { margin: 0; font: 400 clamp(1.08rem, 2.5vw, 1.6rem)/1.4 var(--serif); max-width: 39em; color: var(--quiet); text-wrap: pretty }
+nav { font-size: .88rem; font-weight: 570; margin-top: 1.5rem }
+nav span { color: var(--accent); margin-right: .4em; font-variant-numeric: tabular-nums }
+section { border-top: 1px solid var(--ink); margin-top: clamp(1.75rem, 5vw, 3.75rem); padding-top: 1rem }
+main section:first-child { margin-top: 1.6rem }
+.folio { color: var(--accent); margin-bottom: .45rem }
+h2 { font-size: clamp(1.6rem, 4.5vw, 3.1rem); margin: 0 0 .5em }
+h3 { font-size: 1.55rem; margin: 0 0 .45em }
+img { display: block; width: 100%; height: auto }
+section > p { max-width: 70ch; font-size: clamp(1rem, 2vw, 1.15rem); margin: 1.15em 0; text-wrap: pretty }
+table { width: 100%; border-collapse: collapse; font-size: .96rem; line-height: 1.48; table-layout: fixed }
+td, th { padding: .82rem 1.4rem .82rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--hair) }
+td:last-child, th:last-child { padding-right: 0 }
+th[scope=col] { color: var(--sea); border-bottom: 2px solid var(--sea); padding-top: .45rem }
+th:first-child { width: 21% }
+th[scope=row] { font-weight: 660 }
+td:last-child { color: var(--quiet) }
+.cue { display: none }
+details { border-block: 1px solid var(--hair); padding-block: 1rem }
+summary { color: var(--blue); font-weight: 630; cursor: pointer }
+details p { color: var(--quiet); max-width: 65ch }
+ol { padding-left: 1.8rem; max-width: 38rem }
+li { margin: .25rem 0; padding-left: .4rem; break-inside: avoid }
+li::marker { color: var(--accent); font-variant-numeric: tabular-nums }
+li span { float: right; color: var(--sea); font-weight: 650; font-variant-numeric: tabular-nums; margin-left: .8em }
+li p { margin: .2rem 0 1.1rem; font-size: .95rem }
+figure { margin: 0; break-inside: avoid }
+figure img { aspect-ratio: 8 / 5; object-fit: cover }
+figcaption { margin-top: 1rem; font-size: .94rem }
+.players { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1.6rem }
+footer { justify-content: space-between; margin-top: 3rem; padding-top: 1.2rem; border-top: 2px solid var(--ink); color: var(--quiet); font-size: .85rem }
+@media (max-width: 43rem) {
+  nav { gap: .65rem 1rem }
+  .mast { font-size: .69rem; column-gap: .6rem }
+  table, tbody, tr, th, td { display: block; width: 100%; border: 0; padding: 0 }
+  thead { clip-path: inset(50%); position: absolute; width: 1px; height: 1px; overflow: hidden }
+  th:first-child { width: 100% }
+  th[scope=row] { font: 600 1.25rem/1.2 var(--serif); margin-bottom: .8rem }
+  tr { padding-block: 1rem; border-top: 1px solid var(--hair); break-inside: avoid }
+  td + td { margin-top: .7rem }
+  .cue { display: block; color: var(--sea); margin-bottom: .15rem; font-size: .71rem }
+  .players { grid-template-columns: 1fr }
+  figure img { aspect-ratio: auto }
+}
+@media print {
+  :root { --paper: white; --ink: #0c2c45; --quiet: #344f60; --hair: #bbcacc; --sea: #065c62; --blue: #125e91; --accent: #a03820 }
+  body { padding: 0; font-size: 10pt }
+  section { margin-top: 12pt; break-before: page }
+  section:first-of-type { break-before: auto }
+  nav, footer a:last-child { display: none }
+  h1 { font-size: 44pt }
+  h2 { font-size: 24pt }
+  table { font-size: 10pt }
+  tr { break-inside: avoid }
+}
+</style>
+</head>
+<body id="top">
+<header>
+  <div class="mast"><span>Nautica OS &nbsp; / &nbsp; Field notes</span><time datetime="2027-01">January 2027</time></div>
+  <h1>Inside Nautica</h1>
+  <p class="dek">Nine projects on one Linux desktop, from the sound of a single app to the kernel that boots the machine. And three ways to play the same album.</p>
+  <nav aria-label="In this edition">
+    <a href="#sound"><span>01</span>Sound &amp; activity</a>
+    <a href="#recovery"><span>02</span>Recovery</a>
+    <a href="#system"><span>03</span>Under the desktop</a>
+    <a href="#players"><span>04</span>3D players</a>
+  </nav>
+</header>
+<main>
+<section id="sound">
+<div class="folio">01 &nbsp; / &nbsp; Sound &amp; activity</div>
+<h2>Where’s that sound coming from?</h2>
+<img src="showcase/signal.svg" alt="A sound wave passes through an amber lens and branches into three paths." width="1080" height="180">
+<p>A video starts playing in the browser halfway through an album. In <strong>Settings → Sound</strong>, I can mute the browser and let the song play on. Next I’d like to hear the video in my headphones while the music stays on the speakers.</p>
+<table>
+<thead><tr><th scope="col">Project</th><th scope="col">What works today</th><th scope="col">What I’d like next</th></tr></thead>
+<tbody>
+<tr>
+  <th scope="row">Audio routing</th>
+  <td><span class="cue" aria-hidden="true">What works today</span>Each playback stream has its own volume and mute controls.</td>
+  <td><span class="cue" aria-hidden="true">What I’d like next</span>Pick an output for each app and remember it.</td>
+</tr>
+<tr>
+  <th scope="row">System-wide inspection</th>
+  <td><span class="cue" aria-hidden="true">What works today</span>Activity Monitor groups processes by app and shows open files, resource use and history.</td>
+  <td><span class="cue" aria-hidden="true">What I’d like next</span>Trace detached helpers back to the app that started them.</td>
+</tr>
+<tr>
+  <th scope="row">Service manager</th>
+  <td><span class="cue" aria-hidden="true">What works today</span>Nautica AI can tell me which user and system services failed and what they do.</td>
+  <td><span class="cue" aria-hidden="true">What I’d like next</span>Browse dependencies and manage which services start at login or boot.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="recovery">
+<div class="folio">02 &nbsp; / &nbsp; Recovery</div>
+<h2>What survives a crash?</h2>
+<img src="showcase/continuity.svg" alt="One line crosses four overlapping window panes and continues over the waves." width="1080" height="180">
+<p>I gave Activity Monitor its own process and deliberately stopped the desktop shell. In <a href="https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Creator-session.md">one test on a virtual display</a>, the shell came back in <strong>327 milliseconds</strong>. Activity Monitor stayed open the whole time.</p>
+<table>
+<thead><tr><th scope="col">Project</th><th scope="col">What works today</th><th scope="col">What I’d like next</th></tr></thead>
+<tbody>
+<tr>
+  <th scope="row">Independent apps</th>
+  <td><span class="cue" aria-hidden="true">What works today</span>The shell can restart. Most built-in apps still share its process.</td>
+  <td><span class="cue" aria-hidden="true">What I’d like next</span>Let a single app fail and reopen while the others keep running.</td>
+</tr>
+<tr>
+  <th scope="row">Finder history</th>
+  <td><span class="cue" aria-hidden="true">What works today</span>Finder can undo file operations. Editor recovers drafts and Preview keeps the original photo.</td>
+  <td><span class="cue" aria-hidden="true">What I’d like next</span>Browse earlier versions of a file and restore one as a copy.</td>
+</tr>
+<tr>
+  <th scope="row">OS updates</th>
+  <td><span class="cue" aria-hidden="true">What works today</span><a href="https://github.com/chromedome77/Nautica-Linux-2.0#getting-back-to-work">Safe Mode</a> helps after repeated login failures. In a virtual machine, Recovery Desk restored three damaged files.</td>
+  <td><span class="cue" aria-hidden="true">What I’d like next</span>Undo a whole upgrade while keeping documents edited since then.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="system">
+<div class="folio">03 &nbsp; / &nbsp; Under the desktop</div>
+<h2>How deep does Nautica go?</h2>
+<img src="showcase/depth.svg" alt="A sounding line descends from a low sun through layers of blue water." width="1080" height="180">
+<p>I wanted to see how much I could change behind the Network panel without moving a single control. The same Swift interface talks to NetworkManager on my desktop and to a service I wrote in Rust in the lab.</p>
+<table>
+<thead><tr><th scope="col">Project</th><th scope="col">What I’ve tested</th><th scope="col">What remains</th></tr></thead>
+<tbody>
+<tr>
+  <th scope="row"><a href="https://github.com/chromedome77/Nautica-Linux-2.0/tree/main/nautica-network">Rust networking</a></th>
+  <td><span class="cue" aria-hidden="true">What I’ve tested</span>The prototype connects a virtual adapter and restores its address if a change fails.</td>
+  <td><span class="cue" aria-hidden="true">What remains</span>Wi-Fi, automatic addressing, DNS, VPNs and recovery after a reboot.</td>
+</tr>
+<tr>
+  <th scope="row">Compositor</th>
+  <td><span class="cue" aria-hidden="true">What I’ve tested</span>A <a href="https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/native/windowserver">custom build of Labwc</a> places Linux windows among Nautica’s own.</td>
+  <td><span class="cue" aria-hidden="true">What remains</span>Handle drawing and input directly, with a display that can survive a shell crash.</td>
+</tr>
+<tr>
+  <th scope="row">Workstation kernel</th>
+  <td><span class="cue" aria-hidden="true">What I’ve tested</span>A <a href="https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/boot/hardware">custom Linux kernel</a> and an independent LTS kernel both booted in virtual machines.</td>
+  <td><span class="cue" aria-hidden="true">What remains</span>Verify a cold boot, graphics, audio and sleep on physical hardware.</td>
+</tr>
+</tbody>
+</table>
+<p>I’d start with sound, services and inspection. Then I’d work on file history, independent apps and reversible updates. I want a reliable way back before I change what runs the network, draws the windows or boots the machine.</p>
+<details>
+<summary>How far along are the nine projects?</summary>
+<p>These are rough estimates of progress toward each goal, in the order I’d tackle the work. A successful lab test counts toward the estimate. It says little about readiness for daily use.</p>
+<ol>
+  <li><span>60%</span><strong>Per-app audio routing</strong><p>Sound follows device changes and shows a live input meter. I’ve tested switching outputs with virtual devices. I still need to check physical headphones, HDMI and Bluetooth reconnection.</p></li>
+  <li><span>25%</span><strong>Native service manager</strong><p>Diagnostics can flag a failed service. I’d like to see its recent logs, what depends on it and what a restart would interrupt before I choose an action.</p></li>
+  <li><span>80%</span><strong>System-wide inspection</strong><p>I can follow CPU, memory, disk, energy, network and GPU activity, inspect open files and export an HTML report. Sampling a stuck process and tracing every connection back to its owner are still open.</p></li>
+  <li><span>20%</span><strong>Finder version history</strong><p>Editor can recover the copy it kept before an AI edit, even after a save. A timeline in Finder would make earlier versions available across apps.</p></li>
+  <li><span>40%</span><strong>Independent built-in apps</strong><p>The window server and background services can outlive the Swift shell. The separate Activity Monitor is an opt-in experiment. Finder, Editor and Settings still share the shell.</p></li>
+  <li><span>45%</span><strong>Reversible OS updates</strong><p>I keep previous packages and source archives. A virtual machine recovered from an interrupted repair. I still need to prove that a full system rollback preserves later edits and that the recovery menu responds to physical input.</p></li>
+  <li><span>35%</span><strong>Rust networking</strong><p>The Rust daemon has a command-line client that understands a subset of nmcli. Profiles last for one lab session. Persistent settings, automatic network configuration and a safe return to NetworkManager need testing.</p></li>
+  <li><span>55%</span><strong>Nautica compositor</strong><p>The desktop already coordinates focus, title bars, dragging and clipboard access. An experiment linked the Swift shell and Labwc into one program. That still uses Labwc, and a shell crash could take down the display.</p></li>
+  <li><span>60%</span><strong>Workstation kernel</strong><p>The trial includes hardware drivers and builds the NVIDIA modules. The virtual tests covered UEFI boot, USB input and storage. Loading the graphics driver and resuming from sleep on the workstation are separate tests.</p></li>
+</ol>
+</details>
+</section>
+<section id="players">
+<div class="folio">04 &nbsp; / &nbsp; The playful side</div>
+<h2>Players you can pick up</h2>
+<p>I wanted a little playfulness in Nautica. With these 3D players, the same folder of music becomes a disc I can drop into a player, a station I can tune in on the radio or a cassette I can turn over. <strong>My favorite progress bar is the tape itself.</strong></p>
+<div class="players">
+<figure>
+  <img src="tour/player-in-motion.webp" alt="A white disc player turning on the desktop as the lid closes." width="960" height="600">
+  <figcaption><h3><a href="https://github.com/chromedome77/Nautica-Linux-2.0/tree/main/disc-deck">Disc Deck</a></h3>Drop a disc onto the player. The lid closes and the album begins. Drag the case to turn it, or move the light and watch the shadow follow.</figcaption>
+</figure>
+<figure>
+  <img src="../disc-deck/Cassette/InMotion.webp" alt="A clear cassette winding tape between two reels and turning over." width="720" height="500">
+  <figcaption><h3><a href="https://github.com/chromedome77/Nautica-Linux-2.0/tree/main/disc-deck/Cassette">Cassette</a></h3>Watch the fuller reel turn more slowly as it takes up tape. Drag a reel to wind back, or click the label to flip to side B.</figcaption>
+</figure>
+<figure>
+  <img src="../disc-deck/StereoStack/Sections.png" alt="The spectrum display beside the tuner, tape deck and amplifier." width="1200" height="720">
+  <figcaption><h3><a href="https://github.com/chromedome77/Nautica-Linux-2.0/tree/main/disc-deck/StereoStack">Stereo Stack</a></h3>Tune through your folders like radio stations. The needles follow the music. Pull the four sections apart and arrange them on your desk.</figcaption>
+</figure>
+</div>
+</section>
+</main>
+<footer>
+  <span>Nautica OS · Native 0.5.0-217.1 · Highly experimental</span>
+  <a href="https://github.com/chromedome77/Nautica-Linux-2.0#inside-nautica">Project on GitHub</a>
+  <a href="#top">Back to top ↑</a>
+</footer>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1080 180" width="1080" height="180" role="img" aria-labelledby="title">
+  <title id="title">Signal. A line of sound crosses a sunlit lens and separates into three paths.</title>
+  <defs>
+    <linearGradient id="sea" x2="1" y2=".2">
+      <stop stop-color="#09243f"/><stop offset=".59" stop-color="#06395c"/><stop offset="1" stop-color="#092840"/>
+    </linearGradient>
+    <linearGradient id="lens" x2=".2" y2="1">
+      <stop stop-color="#fff1be"/><stop offset=".48" stop-color="#ffbb71"/><stop offset="1" stop-color="#fa6c59"/>
+    </linearGradient>
+    <pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="6" r="1" fill="#a6dce8" opacity=".32"/>
+    </pattern>
+    <clipPath id="disc"><circle cx="350" cy="90" r="72"/></clipPath>
+    <path id="wave" d="M-25 90 C32 90 70 89 98 60 S157 39 194 90 S254 132 282 90 S326 3 364 90 S435 158 480 90 S586 56 653 90 S784 130 859 90 S980 36 1110 90"/>
+    <g id="flock" fill="none" stroke-width="1.25">
+      <use xlink:href="#wave" transform="translate(0 9) scale(1 .90)"/>
+      <use xlink:href="#wave" transform="translate(0 18) scale(1 .8)"/>
+      <use xlink:href="#wave" transform="translate(0 27) scale(1 .70)"/>
+      <use xlink:href="#wave" transform="translate(0 36) scale(1 .60)"/>
+      <use xlink:href="#wave" transform="translate(0 45) scale(1 .50)"/>
+      <use xlink:href="#wave" transform="translate(0 54) scale(1 .40)"/>
+      <use xlink:href="#wave" transform="translate(0 63) scale(1 .30)"/>
+      <use xlink:href="#wave" transform="translate(0 72) scale(1 .20)"/>
+    </g>
+    <g id="sound" fill="none">
+      <use xlink:href="#flock" opacity=".78"/>
+      <use xlink:href="#flock" transform="translate(0 180) scale(1 -1)" opacity=".48"/>
+      <use xlink:href="#wave" stroke-width="2.4"/>
+    </g>
+  </defs>
+  <path fill="url(#sea)" d="M0 0H1080V180H0Z"/>
+  <path fill="url(#dots)" d="M0 0H1080V180H0Z"/>
+  <g fill="none" stroke="#88e5da">
+    <circle cx="350" cy="90" r="83" opacity=".74" stroke-dasharray="1 5.52" stroke-width="5"/>
+    <circle cx="350" cy="90" r="103" opacity=".3"/>
+    <circle cx="350" cy="90" r="146" opacity=".22"/>
+    <path d="M350 0V180M0 90H1080" opacity=".56"/>
+    <path d="M536 90H613C706 90 671 32 785 32H1080M613 90C706 90 671 148 785 148H1080" stroke="#fff0ce" stroke-width="1.75"/>
+  </g>
+  <circle cx="350" cy="90" r="72" fill="url(#lens)"/>
+  <use xlink:href="#sound" stroke="#66e5d9"/>
+  <use xlink:href="#sound" stroke="#0e304b" clip-path="url(#disc)"/>
+  <g stroke="#092e49" stroke-width="3" fill="#ff9761">
+    <circle cx="613" cy="90" r="6"/><circle cx="822" cy="32" r="8"/><circle cx="968" cy="148" r="8"/>
+    <circle cx="900" cy="90" r="8" fill="#fff0ce"/>
+  </g>
+</svg>

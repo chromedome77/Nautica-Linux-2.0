@@ -8,15 +8,61 @@ I’ve always wanted a Linux desktop with the look and feel of macOS. After buil
 
 That’s how **Nautica OS** started. It’s my personal desktop, and I design and test it with Codex and Claude on one machine. One of my latest experiments is [Nautica Network](nautica-network/), a Rust service I can control from the same Swift Settings window.
 
-[What stands out](#what-stands-out) · [Try it](#try-nautica) · [Field notes](#follow-a-field-notebook) · [Network](#network-and-privacy) · [Themes & icons](#title-bars-and-icons) · [Swift & Codex](#from-swift-source-to-an-app) · [Filesystem](#where-the-files-live) · [Recovery](#getting-back-to-work) · [30 apps](#apps)
+[Inside Nautica](#inside-nautica) · [3D players](#players-you-can-pick-up) · [What stands out](#what-stands-out) · [Try it](#try-nautica) · [Field notes](#follow-a-field-notebook) · [Network](#network-and-privacy) · [Themes & icons](#title-bars-and-icons) · [Swift & Codex](#from-swift-source-to-an-app) · [Filesystem](#where-the-files-live) · [Recovery](#getting-back-to-work) · [30 apps](#apps)
 
 ![Nautica OS with a coastal survey in Editor beside a photograph of Earth from orbit in Preview, with a vertical letter Dock](docs/tour/fieldwork.png)
 
 *Editor shows three kelp sites from a Markdown notebook. Preview keeps the photograph open beside the measurements.*
 
+## Inside Nautica
+
+These nine projects range from controls I use every day to a kernel I’ve only booted in a virtual machine.
+
+*January 2027 · [Native 0.5.0-217.1](https://github.com/chromedome77/Nautica-Linux-2.0/tree/aa6bf82cd62501f001dce9025d0220727649daca) · Open the [HTML edition](docs/inside-nautica.html) from a local copy.*
+
+### Where’s that sound coming from?
+
+![A sound wave passes through an amber lens and branches into three paths.](docs/showcase/signal.svg)
+
+A video starts playing in the browser halfway through an album. In **Settings → Sound**, I can mute the browser and let the song play on. Next I’d like to hear the video in my headphones while the music stays on the speakers.
+
+| What works today | What I’d like next |
+| --- | --- |
+| **Audio routing**<br>Each playback stream has its own volume and mute controls. | Pick an output for each app and remember it. |
+| **System-wide inspection**<br>Activity Monitor groups processes by app and shows open files, resource use and history. | Trace detached helpers back to the app that started them. |
+| **Service manager**<br>Nautica AI can tell me which user and system services failed and what they do. | Browse dependencies and manage which services start at login or boot. |
+
+### What survives a crash?
+
+![One line crosses four overlapping window panes and continues over the waves.](docs/showcase/continuity.svg)
+
+I gave Activity Monitor its own process and deliberately stopped the desktop shell. In [one test on a virtual display](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Creator-session.md), the shell came back in **327 milliseconds**. Activity Monitor stayed open the whole time.
+
+| What works today | What I’d like next |
+| --- | --- |
+| **Independent apps**<br>The shell can restart. Most built-in apps still share its process. | Let a single app fail and reopen while the others keep running. |
+| **Finder history**<br>Finder can undo file operations. Editor recovers drafts and Preview keeps the original photo. | Browse earlier versions of a file and restore one as a copy. |
+| **OS updates**<br>[Safe Mode](#getting-back-to-work) helps after repeated login failures. In a virtual machine, Recovery Desk restored three damaged files. | Undo a whole upgrade while keeping documents edited since then. |
+
+### How deep does Nautica go?
+
+![A sounding line descends from a low sun through layers of blue water.](docs/showcase/depth.svg)
+
+I wanted to see how much I could change behind the Network panel without moving a single control. The same Swift interface talks to NetworkManager on my desktop and to a service I wrote in Rust in the lab.
+
+| What I’ve tested | What remains |
+| --- | --- |
+| **[Rust networking](nautica-network/)**<br>The prototype connects a virtual adapter and restores its address if a change fails. | Wi-Fi, automatic addressing, DNS, VPNs and recovery after a reboot. |
+| **Compositor**<br>A [custom build of Labwc](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/native/windowserver) places Linux windows among Nautica’s own. | Handle drawing and input directly, with a display that can survive a shell crash. |
+| **Workstation kernel**<br>A [custom Linux kernel](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/boot/hardware) and an independent LTS kernel both booted in virtual machines. | Verify a cold boot, graphics, audio and sleep on physical hardware. |
+
+I’d start with sound, services and inspection. Then I’d work on file history, independent apps and reversible updates. I want a reliable way back before I change what runs the network, draws the windows or boots the machine.
+
 ## What stands out
 
 ### Players you can pick up
+
+I wanted a little playfulness in Nautica. With these 3D players, the same folder of music becomes a disc I can drop into a player, a station I can tune in on the radio or a cassette I can turn over. **My favorite progress bar is the tape itself.**
 
 ![Disc Deck, a white 3D disc player standing on the desktop. The lid closes, the case turns, its shadow moves, and a bubble with options opens beside it](docs/tour/player-in-motion.webp)
 
