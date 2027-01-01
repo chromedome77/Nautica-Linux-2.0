@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-case "$1" in /tmp/pacific-pilot-*/home) ;; *) exit 1;; esac
+[[ $(realpath -- "$1") =~ ^/tmp/pacific-(native-)?pilot-[a-zA-Z0-9_-]+/home$ ]]
 cd "$1"
 mkdir -p ICAClient/linuxx64/util .local/bin Downloads
 cat > ICAClient/linuxx64/util/storebrowse <<'STUB'
@@ -19,6 +19,6 @@ esac ;;
 esac
 STUB
 printf '#!/bin/sh\necho "$1" > "$HOME/file-opened"\n' > ICAClient/linuxx64/wfica
-printf '#!/bin/sh\ntouch "$HOME/workspace-started"\n' > .local/bin/citrix-workspace
+printf '#!/bin/sh\n[ "$#" = 0 ] || exit 1\ntouch "$HOME/workspace-started"\n' > .local/bin/citrix-workspace
 chmod +x ICAClient/linuxx64/util/storebrowse ICAClient/linuxx64/wfica .local/bin/citrix-workspace
 touch "Downloads/Sample Session.ica"

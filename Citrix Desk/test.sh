@@ -1,7 +1,5 @@
-#!/bin/sh
+#!/bin/bash
 set -eu
-cd "$(dirname "$0")"
-mkdir -p .build
-swiftc Client.swift Tests/ClientTests.swift -o .build/ClientTests
-timeout 30s .build/ClientTests
-swiftc Client.swift Model.swift Desk.swift -o .build/CitrixDesk
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+"$(dirname "$0")/build.sh" "$work"

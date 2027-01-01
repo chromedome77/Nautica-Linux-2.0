@@ -415,7 +415,7 @@ The [30 standalone apps](Apps/) are a selection. Many more tools live in [Native
 | [Tern WebKit](Tern-WebKit/) | Try another engine for JavaScript sites and choose a mobile Safari identity per site. |
 | [ChatGPT Swift](chatgpt-swift/) | Keep a ChatGPT session in a dedicated WebKit window beside the document. |
 | [Claude Swift](utilities/Claude/) | Keep Claude in a separate PacificWeb window while comparing answers. |
-| [Citrix Desk](Citrix%20Desk/) | Launch a remote workspace using a separately installed client. |
+| [Citrix Desk](Citrix%20Desk/) | Find remote apps, start email setup or open an ICA file with Citrix Workspace. Swift, Rust and C++. |
 | [Mara](Mara/) | Review local reports about changes, service problems and crashes before enabling notifications. |
 
 <details>

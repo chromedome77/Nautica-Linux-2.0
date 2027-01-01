@@ -15,9 +15,16 @@ final class Desk: ObservableObject {
 
     let client: Client
     let gateway: String?
+    var emailSelected: Bool { Catalog.workEmail(input) }
+    var primaryTitle: String {
+        if emailSelected { return "Use work email" }
+        if savedSelected { return "Sign in with Firefox" }
+        return parentSelected ? "Use saved gateway" : "Connect"
+    }
     var savedSelected: Bool { gateway != nil && Catalog.origin(input) == gateway }
     var parentSelected: Bool { Catalog.isParentSite(input, gateway: gateway) }
     var setupHint: String {
+        if emailSelected { return "Enter this email again in Citrix Workspace to find your organization." }
         if savedSelected { return "Sign in at your saved Citrix gateway, then choose an app or desktop in Firefox." }
         if parentSelected { return "This is the main website. Use your saved gateway for Citrix sign-in." }
         return "Enter your workspace address to access your company’s apps and desktops."
@@ -30,13 +37,14 @@ final class Desk: ObservableObject {
 
     func submit() {
         guard !waiting else { return }
+        if emailSelected { handOff(); return }
         if parentSelected { input = gateway ?? ""; return }
         if savedSelected { signIn(); return }
         connect()
     }
 
     func signIn() {
-        guard let gateway else { return }
+        guard !waiting, let gateway else { return }
         do {
             try client.openPortal(gateway)
             message("Continue in Firefox. If a file downloads, choose Open ICA File below.")
@@ -74,7 +82,7 @@ final class Desk: ObservableObject {
         busy = ""
     }
 
-    func run(_ request: Request, _ label: String, done: @escaping (String) throws -> Void) {
+    func run<T: Sendable>(_ request: Request, _ label: String, decode: @escaping (String) throws -> T, done: @escaping (T) -> Void) {
         guard !waiting else { return }
         message()
         busy = label
@@ -82,7 +90,7 @@ final class Desk: ObservableObject {
         let current = sequence
         let client = self.client
         let worker = Task.detached {
-            try client.query(request, cancelled: { Task.isCancelled })
+            try decode(client.query(request))
         }
         work = Task {
             do {
@@ -91,7 +99,7 @@ final class Desk: ObservableObject {
                 }, onCancel: { worker.cancel() })
                 guard current == self.sequence else { return }
                 self.busy = ""
-                try done(result)
+                done(result)
             } catch {
                 guard current == self.sequence else { return }
                 self.busy = ""
@@ -110,8 +118,8 @@ final class Desk: ObservableObject {
         guard !waiting else { return }
         if case .apps(let store) = screen { browse(store); return }
         if case .confirm = screen { return }
-        run(.stores, "Checking workspaces…") { output in
-            self.stores = Catalog.stores(output)
+        run(.stores, "Checking workspaces…", decode: Catalog.stores) { stores in
+            self.stores = stores
             if self.stores.isEmpty {
                 self.screen = .setup
                 if !initial { self.message("No saved workspaces yet. Add one below.") }
@@ -126,11 +134,11 @@ final class Desk: ObservableObject {
         do {
             let address = try Catalog.address(input)
             if stores.contains(address) { browse(address); return }
-            run(.add(address), "Adding workspace…") { output in
-                let added = Catalog.stores(output)
+            run(.add(address), "Adding workspace…", decode: Catalog.stores) { added in
                 guard !added.isEmpty else { self.reload(); return }
                 self.input = ""
-                for url in added where !self.stores.contains(url) { self.stores.append(url) }
+                var known = Set(self.stores)
+                self.stores += added.filter { known.insert($0).inserted }
                 self.navigate(.stores)
                 if added.count == 1 { self.browse(added[0]) }
             }
@@ -145,14 +153,14 @@ final class Desk: ObservableObject {
             search = ""
         }
         screen = .apps(url)
-        run(.browse(url), "Finish signing in through Citrix…") { output in
-            self.items = try Catalog.resources(output)
+        run(.browse(url), "Finish signing in through Citrix…", decode: Catalog.resources) { items in
+            self.items = items
         }
     }
 
     func launch(_ item: Resource) {
         guard case .apps(let url) = screen else { return }
-        run(.launch(item.id, url), "Opening in Citrix…") { _ in
+        run(.launch(item.id, url), "Opening in Citrix…", decode: { _ in () }) {
             self.message("Launch request sent to Citrix.")
         }
     }
@@ -160,16 +168,17 @@ final class Desk: ObservableObject {
     func website() {
         do {
             let url = try Catalog.address(input)
-            if let destination = URL(string: url) {
-                NSWorkspace.shared.open(destination)
+            if let destination = URL(string: url), NSWorkspace.shared.open(destination) {
                 message("Use Open ICA File for a download from your portal.")
-            }
+            } else { message("Couldn’t open your browser.", error: true) }
         } catch { message("Enter your organization’s HTTPS portal address.", error: true) }
     }
 
     func handOff(_ file: URL? = nil) {
+        guard !waiting else { return }
         do {
             let task = try file.map { try client.ica($0) } ?? client.workspace()
+            sequence += 1
             let current = sequence
             task.terminationHandler = { [weak self] process in
                 guard process.terminationStatus != 0 else { return }
@@ -188,12 +197,14 @@ final class Desk: ObservableObject {
 
     func chooseFile() {
         guard !waiting else { return }
+        if case .confirm = screen { return }
         let panel = NSOpenPanel()
         panel.title = "Open a Citrix ICA file"
         panel.allowedFileTypes = ["ica", "ICA"]
-        panel.directoryURL = URL(fileURLWithPath: client.home + "/Downloads", isDirectory: true)
+        panel.directoryURL = client.downloads
         panel.prompt = "Open"
         if panel.runModal() == .OK, let url = panel.url { handOff(url) }
+        else { message("No file selected. You can also drop an ICA file here.") }
     }
 
     func drop(_ urls: [URL]) -> Bool {
@@ -203,7 +214,9 @@ final class Desk: ObservableObject {
         }
         if case .confirm = screen { return false }
         previous = screen
-        navigate(.confirm(url))
+        cancel()
+        message()
+        screen = .confirm(url)
         return true
     }
 }
