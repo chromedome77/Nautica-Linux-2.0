@@ -1,0 +1,5 @@
+.engine/
+.build/
+Stage/
+Core/target/
+__pycache__/

@@ -7,7 +7,7 @@ from pacificpilot.sandbox import Sandbox
 root=Path(__file__).resolve().parents[1]; kind=sys.argv[1]; out=root/".build/shots"
 web=kind=="webkit"; ident="local.app.TernWebKit" if web else "local.app.Tern"
 over=["bwrap","--dev-bind","/","/","--overlay-src",root/".engine/root/usr","--overlay-src","/usr","--ro-overlay","/usr","--"] if web and not Path("/usr/lib/libwebkit2gtk-4.1.so.0").exists() else []
-app=root/"Stage/Tern WebKit.app/Contents/Linux/Tern WebKit" if web else Path.home()/"Applications/Tern.app/Contents/Linux/Tern"
+app=root/"Stage/Tern.app/Contents/Linux/Tern" if web else Path.home()/"Applications/Tern.app/Contents/Linux/Tern"
 def check(name,ok): print(("ok   " if ok else "FAIL ")+name,flush=True)
 with Sandbox(width=1280,height=880,software=False,dark=False) as d:
     p=subprocess.Popen([*over,app,*(["http://example.org/"] if web else [])],env=dict(d.env,PACIFICWEB_QUIET="1"),stdout=d.log,stderr=d.log)

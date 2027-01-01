@@ -2,7 +2,7 @@ import Foundation
 import Glibc
 
 enum Core {
-    enum Command: UInt32 { case typed, link, state, add, background, select, close, reopen, readerTyped }
+    enum Command: UInt32 { case typed, link, state, add, background, select, close, reopen, readerTyped, engine, move }
     typealias Call = @convention(c) (UInt32, UInt64, UnsafePointer<CChar>, Int, UnsafeMutablePointer<UInt8>, Int) -> Int
     static let call: Call? = {
         guard let exe = try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe") else { return nil }
@@ -29,6 +29,7 @@ enum Core {
             restored = try values.decodeIfPresent(URL.self)
         }
     }
+    @discardableResult static func search(_ template: String) -> Bool { send(.engine, text: template) != nil }
     static func tabs(_ op: Command, id: UInt64 = 0, last: String = "") -> Reply? {
         guard let data = send(op, id: id, text: last.utf8.count <= 8192 ? last : "") else { return nil }
         return try? JSONDecoder().decode(Reply.self, from: data)

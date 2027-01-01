@@ -1,0 +1,25 @@
+#!/usr/bin/bash
+# Only a version and architecture leave this temporary Wine installation.
+set -euo pipefail
+umask 077
+export PATH=/usr/bin
+[[ $# == 0 ]] || exit 2
+work=$(mktemp -d /tmp/tern-wine.XXXXXXXX)
+cd "$work"
+run() {
+    env -i HOME="$work" PATH=/usr/bin LANG=C XDG_RUNTIME_DIR="$work" USER=tern \
+        WINEPREFIX="$work/prefix" WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' \
+        timeout -k 2 25 "$@"
+}
+cleanup() {
+    run wineserver -k || :
+    cd /
+    rm -rf -- "$work"
+}
+trap cleanup EXIT
+run winecfg -v win11 >/dev/null
+result=$(run wine cmd /d /c 'ver & echo %PROCESSOR_ARCHITECTURE%' | tr -d '\r')
+[[ $result =~ Windows[[:space:]]10\.0\.([0-9]+)[[:space:]]+AMD64$ ]] || exit 1
+build=${BASH_REMATCH[1]}
+(( build >= 22000 )) || exit 1
+printf '10.0.%s AMD64\n' "$build"

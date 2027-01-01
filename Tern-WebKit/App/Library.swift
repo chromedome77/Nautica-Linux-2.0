@@ -14,7 +14,8 @@ struct SavedPage: Codable {
 }
 
 enum CollectionView: String {
-    case bookmarks = "Bookmarks", history = "History"
+    case bookmarks = "Bookmarks", history = "History", downloads = "Downloads", settings = "Settings"
+    var searchable: Bool { self == .bookmarks || self == .history }
 }
 
 struct Library: Codable {
@@ -52,11 +53,15 @@ struct Library: Codable {
         guard lock >= 0 else { throw CocoaError(.fileWriteNoPermission) }
         defer { close(lock) }
         guard flock(lock, LOCK_EX) == 0 else { throw CocoaError(.fileLocking) }
-        let file = folder.appendingPathComponent("library.json")
-        var value = fm.fileExists(atPath: file.path) ? try JSONDecoder().decode(Library.self, from: Data(contentsOf: file)) : Library()
+        // Tern 1 kept library.json. It is read once and stays untouched.
+        let file = folder.appendingPathComponent("Library.plist"), before = folder.appendingPathComponent("library.json")
+        var value = fm.fileExists(atPath: file.path) ? try PropertyListDecoder().decode(Library.self, from: Data(contentsOf: file))
+            : fm.fileExists(atPath: before.path) ? try JSONDecoder().decode(Library.self, from: Data(contentsOf: before)) : Library()
         if let change {
             change(&value)
-            try JSONEncoder().encode(value).write(to: file, options: .atomic)
+            let e = PropertyListEncoder(); e.outputFormat = .xml
+            try e.encode(value).write(to: file, options: .atomic)
+            chmod(file.path, 0o600)
         }
         return value
     }

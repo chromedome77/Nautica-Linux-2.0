@@ -4,7 +4,7 @@
 //  - Swift's initialiser hasn't stored the page yet while pw_page_new runs, so nothing may call back from inside it: the
 //    first load waits for the main loop.
 //  - The app may free a page from inside a callback. Page is counted, and `on` is emptied when the app lets go.
-// strict (Tern): HTTPS only, no files in or out, new windows only as tabs after a click.
+// strict (Tern): HTTPS only, and new windows only after a click. tern.cc holds what only Tern uses.
 #include "pacificweb.h"
 #include <gdk/gdkkeysyms.h>
 #include <gtk/gtk.h>
@@ -17,6 +17,8 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <algorithm>
+#include <unistd.h>
 #define API extern "C" __attribute__((visibility("default")))
 
 #ifdef STRICT
@@ -41,7 +43,7 @@ struct Page : std::enable_shared_from_this<Page> {
 	void *owner = nullptr;
 	WebKitWebView *view = nullptr;
 	WebKitUserContentManager *manager = nullptr;
-	std::set<std::string> open_names;
+	std::vector<std::string> scripts;
 	std::string hovered, failed, wanted, searched;
 	int identity = 0, found = 0, current = 0;
 	bool insecure = false, change_waits = false, taken = false;
@@ -83,32 +85,38 @@ static bool known(const char *address) {
 }
 
 // ---- the engine
-static void download(WebKitWebContext *, WebKitDownload *d, void *) {
-	if (strict)
-		webkit_download_cancel(d);
-}
+static void download(WebKitWebContext *, WebKitDownload *d, void *);
+static std::set<pw_page *> pages;
+static void apply_settings(WebKitSettings *);
+static void apply_context(WebKitWebContext *);
+static void dress(Page *);
+static void block(const char *);
+static void fail(Page *, const char *, int, const char *);
+static void refuse(Page *, const char *);
+static WebKitMemoryPressureSettings *strength();
 static pw_space *space(const char *folder) {
 	WebKitWebContext *context;
+	static WebKitMemoryPressureSettings *memory = strength();
 	if (folder) {
 		g_autofree char *data = g_build_filename(folder, "webkit", nullptr), *cache = g_build_filename(folder, "webkit-cache", nullptr), *jar = g_build_filename(data, "cookies.sqlite", nullptr);
 		g_mkdir_with_parents(data, 0700);
 		g_mkdir_with_parents(cache, 0700);
 		g_autoptr(WebKitWebsiteDataManager) manager = webkit_website_data_manager_new("base-data-directory", data, "base-cache-directory", cache, nullptr);
-		context = webkit_web_context_new_with_website_data_manager(manager);
+		context = WEBKIT_WEB_CONTEXT(memory ? g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "website-data-manager", manager, "memory-pressure-settings", memory, nullptr) : g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "website-data-manager", manager, nullptr));
+		webkit_web_context_set_cache_model(context, WEBKIT_CACHE_MODEL_WEB_BROWSER);
 		webkit_cookie_manager_set_persistent_storage(webkit_web_context_get_cookie_manager(context), jar, WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
 		webkit_web_context_set_favicon_database_directory(context, nullptr);
 	} else
 		context = webkit_web_context_new_ephemeral();
-	webkit_website_data_manager_set_itp_enabled(webkit_web_context_get_website_data_manager(context), TRUE);
 	webkit_website_data_manager_set_tls_errors_policy(webkit_web_context_get_website_data_manager(context), WEBKIT_TLS_ERRORS_POLICY_FAIL);
 	webkit_web_context_set_sandbox_enabled(context, TRUE); // off by default in GTK 3, and only possible before the first page
-	webkit_web_context_set_spell_checking_enabled(context, TRUE);
 	if (!languages.empty()) {
 		std::vector<const char *> list;
 		for (auto &l : languages) list.push_back(l.c_str());
 		list.push_back(nullptr);
 		webkit_web_context_set_preferred_languages(context, list.data());
 	}
+	apply_context(context);
 	g_signal_connect(context, "download-started", G_CALLBACK(download), nullptr);
 	return new pw_space{context};
 }
@@ -117,6 +125,12 @@ API bool pw_start(const pw_options *o) {
 		return true;
 	if (!gtk_init_check(nullptr, nullptr))
 		return false;
+	static bool marked = [] { // a chosen menu row carries a filled circle, as everywhere in our apps
+		GtkCssProvider *css = gtk_css_provider_new();
+		gtk_css_provider_load_from_data(css, "menuitem check, menuitem check:checked { -gtk-icon-source: none; background: currentColor; border: none; box-shadow: none; border-radius: 99px; min-width: 9px; min-height: 9px; margin: 0 3px; }", -1, nullptr);
+		gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_USER);
+		g_object_unref(css); return true; }();
+	(void)marked;
 	own_agent = o && o->agent ? o->agent : "";
 	if (o && o->languages) {
 		g_auto(GStrv) parts = g_strsplit(o->languages, ",", -1);
@@ -126,7 +140,6 @@ API bool pw_start(const pw_options *o) {
 	usual = space(o ? o->folder : nullptr);
 	return true;
 }
-static std::set<pw_page *> pages;
 API void pw_page_free(pw_page *);
 API void pw_stop(void) {
 	while (!pages.empty()) pw_page_free(*pages.begin());
@@ -166,7 +179,7 @@ API void pw_space_clear(pw_space *p, uint32_t what, const char *site, void (*don
 	}, job);
 }
 API void pw_identity(int32_t n, const char *agent, const char *script) { identities[n] = {s(agent), s(script)}; }
-API void pw_block(const char *hosts) { if (hosts) g_warning("PacificWeb on WebKit can't block hosts yet"); }
+API void pw_block(const char *hosts) { block(hosts); }
 
 // ---- what a page tells
 static void changed(Page *p) { // several properties change together, and Swift reads them all each time
@@ -233,8 +246,7 @@ static void hover(Page *p, WebKitHitTestResult *hit, guint) {
 static gboolean decide(Page *p, WebKitPolicyDecision *d, WebKitPolicyDecisionType type) {
 	if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
 		if (webkit_response_policy_decision_is_mime_type_supported(WEBKIT_RESPONSE_POLICY_DECISION(d))) return FALSE;
-		if (strict) { webkit_policy_decision_ignore(d); if (webkit_response_policy_decision_is_main_frame_main_resource(WEBKIT_RESPONSE_POLICY_DECISION(d))) refuse(p, "Downloads are disabled in Tern."); }
-		else webkit_policy_decision_download(d);
+		webkit_policy_decision_download(d);
 		return TRUE;
 	}
 	auto *action = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(d));
@@ -265,11 +277,7 @@ static GtkWidget *create(Page *p, WebKitNavigationAction *action) {
 	std::string to = s(webkit_uri_request_get_uri(webkit_navigation_action_get_request(action)));
 	bool gesture = webkit_navigation_action_is_user_gesture(action);
 	if (!gesture) { if (p->on.popup) p->on.popup(p->owner, strict ? "" : to.c_str()); return nullptr; }
-	if (strict) {
-		if (!pw_can_navigate(to.c_str())) { if (p->on.popup) p->on.popup(p->owner, ""); }
-		else if (p->on.open) later([w = p->weak_from_this(), to] { if (auto p = w.lock()) p->on.open(p->owner, to.c_str(), PW_TAB); });
-		return nullptr;
-	}
+	if (strict && !pw_can_navigate(to.c_str()) && !to.empty() && to != "about:blank") { if (p->on.popup) p->on.popup(p->owner, ""); return nullptr; }
 	if (!p->on.opened) return nullptr;
 	auto child = make(webkit_web_view_get_context(p->view), p->view, nullptr);
 	p->on.opened(p->owner, child->self, PW_TAB, 0, 0);
@@ -296,6 +304,19 @@ static gboolean menu(Page *p, WebKitContextMenu *m, GdkEvent *event, WebKitHitTe
 	if (event) gdk_event_get_coords(event, &out.x, &out.y);
 	out.address = webkit_web_view_get_uri(p->view);
 	out.text = out.frame = out.misspelled = "";
+	// The page answers later, when GTK no longer knows about the click, and Wayland opens a menu only for a click.
+	// So the click is handed out once more, and caught before the page sees it.
+	if (event && event->type == GDK_BUTTON_PRESS && event->button.window) {
+		struct Again { Page *p; pw_menu *m; } again{p, &out};
+		gulong h = g_signal_connect(p->view, "button-press-event", G_CALLBACK(+[](GtkWidget *, GdkEvent *, Again *a) -> gboolean { if (auto *m = std::exchange(a->m, nullptr)) a->p->on.menu(a->p->owner, m); return TRUE; }), &again);
+		auto *view = g_object_ref(p->view);
+		GdkEvent *copy = gdk_event_copy(event);
+		gtk_main_do_event(copy);
+		gdk_event_free(copy);
+		if (g_signal_handler_is_connected(view, h)) g_signal_handler_disconnect(view, h);
+		g_object_unref(view);
+		if (!again.m) return TRUE;
+	}
 	p->on.menu(p->owner, &out);
 	return TRUE;
 }
@@ -313,13 +334,18 @@ static gboolean dialog(Page *p, WebKitScriptDialog *d) {
 	             site_of(webkit_web_view_get_uri(p->view)).c_str(), s(webkit_script_dialog_get_message(d)), kind == WEBKIT_SCRIPT_DIALOG_PROMPT ? s(webkit_script_dialog_prompt_get_default_text(d)) : "", a);
 	return TRUE;
 }
+// Inside the app's walls the kit's dialog can't reach Finder; then Tern asks in its own window.
+typedef void (*Asker)(int kind, const char *title, const char *name, const char *types, pw_answer *);
+static Asker asker;
+static void ask_files(Page *p, int kind, const char *title, const char *name, const char *types, pw_answer *a) {
+	if (asker) asker(kind, title, name, types, a); else p->on.files(p->owner, kind, title, name, types, a);
+}
 static gboolean files(Page *p, WebKitFileChooserRequest *r) {
-	if (strict) { webkit_file_chooser_request_cancel(r); refuse(p, "File uploads are disabled in Tern."); return TRUE; }
 	if (!p->on.files) return FALSE;
 	std::string types;
 	if (auto *list = webkit_file_chooser_request_get_mime_types(r)) for (; *list; list++) types += std::string(types.empty() ? "" : "\n") + *list;
 	g_object_ref(r);
-	p->on.files(p->owner, webkit_file_chooser_request_get_select_multiple(r) ? PW_OPEN_FILES : PW_OPEN_FILE, "", "", types.c_str(), new pw_answer{[r](bool yes, const char *paths, const char *) {
+	ask_files(p, webkit_file_chooser_request_get_select_multiple(r) ? PW_OPEN_FILES : PW_OPEN_FILE, "", "", types.c_str(), new pw_answer{[r](bool yes, const char *paths, const char *) {
 		g_auto(GStrv) list = g_strsplit(s(paths), "\n", -1);
 		if (yes && *s(paths)) webkit_file_chooser_request_select_files(r, list); else webkit_file_chooser_request_cancel(r);
 		g_object_unref(r);
@@ -376,25 +402,21 @@ static gboolean key(Page *p, GdkEventKey *e) {
 
 // ---- pages
 static void agent(Page *p, int n) {
+	bool changed = p->identity != n;
 	p->identity = n;
 	auto i = identities.find(n);
 	std::string a = i != identities.end() && !i->second.agent.empty() ? i->second.agent : own_agent;
-	webkit_settings_set_user_agent(webkit_web_view_get_settings(p->view), a.empty() ? nullptr : a.c_str()); // nullptr: WebKit's own, a Safari on Linux
+	webkit_settings_set_user_agent(webkit_web_view_get_settings(p->view), a.empty() ? nullptr : a.c_str());
+	if (changed) dress(p);
 }
 static P make(WebKitWebContext *context, WebKitWebView *related, const pw_page_options *o) {
 	auto p = std::make_shared<Page>();
 	p->manager = webkit_user_content_manager_new();
-	auto script = [&](const std::string &code, bool start, bool all) {
-		auto *x = webkit_user_script_new(code.c_str(), all ? WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES : WEBKIT_USER_CONTENT_INJECT_TOP_FRAME, start ? WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START : WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
-		webkit_user_content_manager_add_script(p->manager, x);
-		webkit_user_script_unref(x);
-	};
-	int identity = o ? o->identity : 0;
-	if (auto i = identities.find(identity); i != identities.end() && !i->second.script.empty()) script(i->second.script, true, true);
-	for (int64_t i = 0; o && i < o->script_count; i++) if (strlen(o->scripts[i]) > 2) script(o->scripts[i] + 2, o->scripts[i][0] == 'S', o->scripts[i][1] == 'A');
-	g_autoptr(WebKitSettings) settings = webkit_settings_new_with_settings("enable-developer-extras", gboolean(!strict), "enable-back-forward-navigation-gestures", TRUE, "enable-smooth-scrolling", TRUE,
-		"enable-javascript", TRUE, "javascript-can-open-windows-automatically", FALSE, "enable-media-stream", gboolean(!strict), "enable-webrtc", gboolean(!strict), "allow-file-access-from-file-urls", FALSE, nullptr);
-	if (g_getenv("LIBGL_ALWAYS_SOFTWARE") || strstr(s(g_getenv("PACIFICWEB_SWITCHES")), "disable-gpu")) webkit_settings_set_hardware_acceleration_policy(settings, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
+	p->identity = o ? o->identity : 0;
+	for (int64_t i = 0; o && i < o->script_count; i++) if (strlen(o->scripts[i]) > 2) p->scripts.emplace_back(o->scripts[i]);
+	g_autoptr(WebKitSettings) settings = webkit_settings_new_with_settings("enable-back-forward-navigation-gestures", TRUE, "enable-smooth-scrolling", TRUE,
+		"enable-javascript", TRUE, "javascript-can-open-windows-automatically", FALSE, "allow-file-access-from-file-urls", FALSE, nullptr);
+	apply_settings(settings);
 	p->view = WEBKIT_WEB_VIEW(related ? g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", related, "user-content-manager", p->manager, "settings", settings, nullptr)
 	                                  : g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, "user-content-manager", p->manager, "settings", settings, nullptr));
 	g_object_ref_sink(p->view);
@@ -409,10 +431,10 @@ static P make(WebKitWebContext *context, WebKitWebView *related, const pw_page_o
 	hear(v, "enter-fullscreen", q, fill); hear(v, "leave-fullscreen", q, unfill); hear(v, "key-press-event", q, key);
 	auto *find = webkit_web_view_get_find_controller(v);
 	hear(find, "counted-matches", q, counted); hear(find, "failed-to-find-text", q, nothing);
-	if (strict) { gtk_drag_dest_unset(GTK_WIDGET(v)); }
 	p->self = new pw_page{p};
 	pages.insert(p->self);
-	agent(q, identity);
+	dress(q);
+	agent(q, p->identity);
 	if (o && o->zoom > 0) webkit_web_view_set_zoom_level(v, o->zoom);
 	gtk_widget_show(GTK_WIDGET(v));
 	return p;
@@ -581,10 +603,10 @@ API void pw_page_pdf(pw_page *h, const char *path, void (*done)(void *, bool), v
 	g_signal_connect(print, "finished", G_CALLBACK(+[](GObject *o, Job *j) { if (j->done) j->done(j->data, !j->bad); delete j; g_object_unref(o); }), job);
 	webkit_print_operation_print(print);
 }
-API void pw_page_save(pw_page *h, const char *address) { if (strict) refuse(h->page.get(), "Downloads are disabled in Tern."); else webkit_web_view_download_uri(h->page->view, s(address)); }
+API void pw_page_save(pw_page *h, const char *address) { webkit_web_view_download_uri(h->page->view, s(address)); }
 API void pw_page_spelling(pw_page *, const char *, bool) {} // WebKitGTK only corrects through its own menu
-API void pw_page_inspect(pw_page *h, double, double) { if (!strict) webkit_web_inspector_show(webkit_web_view_get_inspector(h->page->view)); }
-API void pw_download_do(uint32_t, const char *) {}
+#include "tern.cc"
+API void pw_page_inspect(pw_page *h, double, double) { if (yes("inspector", false)) webkit_web_inspector_show(webkit_web_view_get_inspector(h->page->view)); }
 API void pw_answer_give(pw_answer *a, bool yes, const char *text, const char *more) { if (a) { auto give = std::move(a->give); delete a; give(yes, text, more); } }
 API void pw_free(void *p) { free(p); }
 

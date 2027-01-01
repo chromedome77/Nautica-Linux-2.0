@@ -3,8 +3,21 @@ use std::{cell::RefCell, collections::VecDeque};
 use unicode_general_category::{get_general_category, GeneralCategory};
 use url::Url;
 
+thread_local! {static ENGINE:RefCell<Option<String>>=const {RefCell::new(None)};}
+
+/// "https://host/path?q=%s". Anything else is refused and the one before stays.
+fn engine(template: &str) -> Option<()> {
+    if template.matches("%s").count()!=1 || Url::parse(&template.replace("%s","a")).ok()?.scheme()!="https" {return None}
+    ENGINE.set(Some(template.into()));
+    Some(())
+}
 fn search(words: &str, reader: bool) -> Option<String> {
     if words.is_empty() { return None; }
+    if !reader && let Some(template)=ENGINE.with_borrow(Clone::clone) {
+        let mut q=Url::parse("https://a/").ok()?;
+        q.query_pairs_mut().append_pair("q",words);
+        return Some(template.replace("%s",&q.query()?[2..].replace('+',"%20")))
+    }
     let mut url = Url::parse(if reader { "https://html.duckduckgo.com/html/" } else { "https://www.google.com/search" }).ok()?;
     url.query_pairs_mut().append_pair("q", words);
     Some(url.as_str().replace('+', "%20"))
@@ -72,6 +85,14 @@ impl Session {
                 self.ids.remove(at);
                 if at<self.active || self.active==self.ids.len() {self.active-=1}
             }
+            10 => { // to the place in last
+                let (from,to)=(self.ids.iter().position(|x| *x==id)?,last.parse::<usize>().ok()?);
+                if to>=self.ids.len() {return None}
+                let shown=self.ids[self.active];
+                let tab=self.ids.remove(from);
+                self.ids.insert(to,tab);
+                self.active=self.ids.iter().position(|x| *x==shown)?;
+            }
             _ => return None,
         }
         serde_json::to_vec(&(self,restored)).ok()
@@ -89,6 +110,7 @@ pub unsafe extern "C" fn tern_core_v1(op:u32,id:u64,src:*const u8,len:usize,dst:
     let Ok(text)=std::str::from_utf8(unsafe {std::slice::from_raw_parts(src,len)}) else {return 0};
     let result=match op {
         0 | 1 | 8 => resolve(text,op!=1,op==8).map(String::into_bytes),
+        9 => engine(text).map(|()| b"ok".to_vec()),
         _ => SESSION.with_borrow_mut(|s| s.change(op,id,text)),
     };
     let Some(bytes)=result else {return 0};
@@ -130,6 +152,21 @@ mod tests {
         s.change(7,0,"").unwrap();
         assert_eq!(s.ids[s.active],4);
         assert!(s.change(7,0,"").is_none());
+    }
+    #[test]
+    fn search_engine_and_moving_tabs() {
+        for bad in ["http://a.b/?q=%s","https://a.b/","https://a.b/%s/%s","javascript:%s"] {assert!(engine(bad).is_none(),"{bad}");}
+        engine("https://duckduckgo.com/?q=%s").unwrap();
+        assert_eq!(address("C++ & tea",true).as_deref(),Some("https://duckduckgo.com/?q=C%2B%2B%20%26%20tea"));
+        assert_eq!(resolve("tea",true,true).as_deref(),Some("https://html.duckduckgo.com/html/?q=tea"));
+        ENGINE.set(None);
+        let mut s=Session::new();
+        s.change(3,0,"").unwrap(); s.change(3,0,"").unwrap();
+        s.change(10,3,"0").unwrap();
+        assert_eq!((s.ids.clone(),s.active),(vec![3,1,2],0));
+        s.change(10,1,"2").unwrap();
+        assert_eq!((s.ids.clone(),s.active),(vec![3,2,1],0));
+        assert!(s.change(10,1,"3").is_none() && s.change(10,9,"0").is_none());
     }
     #[test]
     fn memory_is_bounded() {

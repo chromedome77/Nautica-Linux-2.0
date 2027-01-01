@@ -1,0 +1,2 @@
+html[data-tern-dark]{filter:invert(.92) hue-rotate(180deg)!important;background:#fff!important}
+html[data-tern-dark] :is(img,video,canvas,picture,iframe,svg image,[style*="background-image"]){filter:invert(1) hue-rotate(180deg)!important}

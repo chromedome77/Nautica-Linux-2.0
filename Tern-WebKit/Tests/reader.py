@@ -5,8 +5,8 @@ sys.path.insert(0,"/usr/lib/pacific-shell")
 from pacificpilot.sandbox import Sandbox
 
 root=Path(__file__).resolve().parents[1]
-app=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else root/"Stage/Tern WebKit.app"
-exe=app/"Contents/Linux/Tern WebKit"
+app=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else root/"Stage/Tern.app"
+exe=app/"Contents/Linux/Tern"
 os.environ["PACIFIC_PILOT_VIEW"]="0"
 
 for blocked in (False,True):

@@ -12,11 +12,11 @@ out.mkdir(parents=True,exist_ok=True)
 with Sandbox(width=1280,height=880,software=True,dark=False) as d:
     for pages in (False,True):
         with tempfile.TemporaryDirectory(prefix="tern-native-") as tmp:
-            home=Path(tmp); path=home/"Applications/Tern WebKit.app"; path.parent.mkdir()
-            subprocess.run(["cp","-a","--reflink=auto",root/"Stage/Tern WebKit.app",path],check=True)
+            home=Path(tmp); path=home/"Applications/Tern.app"; path.parent.mkdir()
+            subprocess.run(["cp","-a","--reflink=auto",root/"Stage/Tern.app",path],check=True)
             run=home/"run"; run.mkdir(mode=0o700)
             os.environ["XDG_RUNTIME_DIR"]=d.env["XDG_RUNTIME_DIR"]
-            cmd,env=app_sandbox.prepare(home,"tern","Tern WebKit",["/usr/bin/pacific","open",str(path)],"network",run,str(Path(d.env["XDG_RUNTIME_DIR"])/d.env["WAYLAND_DISPLAY"]),"http://en.wikipedia.org/wiki/Web_browser",pages=pages)
+            cmd,env=app_sandbox.prepare(home,"tern","Tern",["/usr/bin/pacific","open",str(path)],"network",run,str(Path(d.env["XDG_RUNTIME_DIR"])/d.env["WAYLAND_DISPLAY"]),"http://en.wikipedia.org/wiki/Web_browser",pages=pages)
             p=subprocess.Popen(cmd,env=env,cwd=run,stdout=d.log,stderr=d.log)
             try:
                 time.sleep(12); assert p.poll() is None,d.logs(30)

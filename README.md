@@ -414,7 +414,7 @@ The [30 standalone apps](Apps/) are a selection. Many more tools live in [Native
 | --- | --- |
 | [Pacific Browser](browser/) | Keep Chromium browsing, bookmarks and the reading list in the Swift desktop interface. |
 | [Tern](Tern/) | Read text and follow links in Reader when full Chromium isolation is unavailable. |
-| [Tern WebKit](Tern-WebKit/) | Try another engine for JavaScript sites and choose a mobile Safari identity per site. |
+| [Tern WebKit](Tern-WebKit/) | Open private tabs, request a Windows 11 or iPhone layout and save extensions with their developer FAQ. |
 | [ChatGPT Swift](chatgpt-swift/) | Keep a ChatGPT session in a dedicated WebKit window beside the document. |
 | [Claude Swift](utilities/Claude/) | Keep Claude in a separate PacificWeb window while comparing answers. |
 | [Citrix Desk](Citrix%20Desk/) | Find remote apps, start email setup or open an ICA file with Citrix Workspace. Swift, Rust and C++. |

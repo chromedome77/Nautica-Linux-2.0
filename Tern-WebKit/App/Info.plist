@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Tern WebKit</string>
-<key>CFBundleDisplayName</key><string>Tern WebKit</string>
+<key>CFBundleName</key><string>Tern</string>
+<key>CFBundleDisplayName</key><string>Tern</string>
 <key>CFBundleIdentifier</key><string>local.app.TernWebKit</string>
-<key>CFBundleShortVersionString</key><string>1.1.0</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>2.1.0</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>CFBundleVersion</key><string>5</string>
 <key>CFBundleDeveloperName</key><string>User 0101 + Codex / Claude</string>
 <key>CFBundleIconFile</key><string>AppIcon.png</string>
 <key>NSHumanReadableCopyright</key><string>User 0101 + Codex / Claude</string>

@@ -9,7 +9,7 @@ over=[] if Path("/usr/lib/libwebkit2gtk-4.1.so.0").exists() else ["bwrap","--dev
 soft="--gpu" not in sys.argv
 urls=[("example.com","Example Domain"),("en.wikipedia.org/wiki/Web_browser","Web browser"),("archlinux.org","Arch Linux"),("github.com","GitHub"),("www.youtube.com","YouTube"),("expired.badssl.com","expired.badssl.com")]
 with Sandbox(width=1280,height=880,software=soft,dark=False) as d:
-    p=subprocess.Popen([*over,root/"Stage/Tern WebKit.app/Contents/Linux/Tern WebKit"],env=dict(d.env,PACIFICWEB_QUIET="1"),stdout=d.log,stderr=d.log)
+    p=subprocess.Popen([*over,root/"Stage/Tern.app/Contents/Linux/Tern"],env=dict(d.env,PACIFICWEB_QUIET="1"),stdout=d.log,stderr=d.log)
     title=lambda:next((w["title"] for w in d("windows")["windows"] if w["app"]=="local.app.TernWebKit"),None)
     def expect(word,most=20):
         t=time.monotonic()
@@ -28,7 +28,7 @@ with Sandbox(width=1280,height=880,software=soft,dark=False) as d:
         kids=[]
         for c in psutil.Process(p.pid).children(recursive=True):
             try:
-                if "WebKit" in c.name() and c.name()!="Tern WebKit":
+                if "WebKit" in c.name() and c.name()!="Tern":
                     st=dict(l.split(":",1) for l in Path(f"/proc/{c.pid}/status").read_text().splitlines())
                     kids.append((c.name(),len(st["NSpid"].split()),st["Seccomp"].strip(),st["NoNewPrivs"].strip(),c.memory_full_info().pss>>20))
             except (psutil.Error,OSError): pass

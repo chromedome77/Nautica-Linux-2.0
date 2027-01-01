@@ -18,7 +18,9 @@ Choose an app to open its source. For a quick start, [play Letterpress Lane](../
 
 ## Internet and communication
 
-[ChatGPT Swift](../chatgpt-swift/) · [Citrix Desk](../Citrix%20Desk/) · [Claude Swift](../utilities/Claude/) · [Mara](../Mara/) · [Pacific Browser](../browser/) · [Tern](../Tern/) · [Tern WebKit](../Tern-WebKit/)
+[ChatGPT Swift](../chatgpt-swift/) · [Citrix Desk](../Citrix%20Desk/) · [Claude Swift](../utilities/Claude/) · [Mara](../Mara/) · [Pacific Browser](../browser/) · [Tern WebKit](../Tern-WebKit/) · [Earlier Chromium version](../Tern/)
+
+[Tern 2.1](../Tern-WebKit/) adds private startup, a Windows 11 option for individual tabs and a [developer FAQ with extension examples](../Tern-WebKit/Resources/Extensions/Developer%20FAQ.md).
 
 ## Development and system tools
 

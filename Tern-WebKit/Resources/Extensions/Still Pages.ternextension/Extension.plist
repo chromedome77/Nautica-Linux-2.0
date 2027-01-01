@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Version</key>
+	<string>1.0</string>
+	<key>Developer</key>
+	<string>User 0101 + Claude</string>
+	<key>Name</key>
+	<string>Still Pages</string>
+	<key>Identifier</key>
+	<string>tern.still-pages</string>
+	<key>Summary</key>
+	<string>Stops animations and smooth scrolling on websites.</string>
+	<key>Sites</key>
+	<array>
+		<string>*</string>
+	</array>
+	<key>Style</key>
+	<string>Style.css</string>
+	<key>RunAt</key>
+	<string>start</string>
+</dict>
+</plist>
