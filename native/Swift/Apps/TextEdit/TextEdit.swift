@@ -94,7 +94,7 @@ func editDocument(_ key:String="",in location:String="Documents") {
         document.title=itemTitle(key)
         if isOtherFile(key) {document.location=NativeVolume.parent(String(key.dropFirst(6)))}
         document.mode=htmlName(document.title) ? .html:.text
-        // A formatted document of Editor itself opens as one. Any other HTML shows its source.
+        // Preserve editable rich text. Other HTML files start in the offline renderer.
         if document.mode == .html,!body.isEmpty,let doc=RichText.decode(body),doc.styles.contains(where:{$0 != 0}),RichText.encode(doc)==body {rich=true}
         document.configureDocumentText()
         if key.hasPrefix("local:") && !key.hasPrefix("local:Trash/") && !NativeVolume.previewOnly(key) {
@@ -106,6 +106,7 @@ func editDocument(_ key:String="",in location:String="Documents") {
         document.drawer.visible=editors.isEmpty && !draftRows.isEmpty
     }
     if rich {document.changeMode(.rich)}
+    else if document.mode == .html {document.webView=WebView(document.buffer)}
     _=showEditor(document)
 }
 func showEditor(_ document:Editor)->String {

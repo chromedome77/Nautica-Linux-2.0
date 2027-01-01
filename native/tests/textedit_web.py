@@ -45,8 +45,7 @@ def check(desk):
         key("Return")
     desk.app("finder");key("super+shift+o");key("super+r");time.sleep(.7);key("super+w")
     open_file("LagoonProof")
-    shot("code")
-    click(727,226);web("web")
+    web("web")
     desk("drag",x=280,y=304,to_x=373,to_y=304)
     selection=web("drag")
     assert selection.getpixel((282,288))[0]<200 and selection.getpixel((396,288))==blue
@@ -85,8 +84,8 @@ def check(desk):
     key("Escape");key("End")
     scrolled=web("bottom")
     assert scrolled.getpixel((282,304))==blue
-    open_file("SunriseProof");shot("second-code")
-    click(846,266);time.sleep(1.5)
+    open_file("SunriseProof")
+    time.sleep(1.5)
     both=shot("second-web")
     assert both.getpixel((540,410))==(255,192,128) and both.getpixel((268,505))==blue
     key("ctrl+w")
