@@ -41,7 +41,7 @@ final class Preferences {
         case "clock_day","clock_date","clock_24h","clock_ampm","clock_seconds","bar_background","hidden","modules","dayFirst":name="menubar"
         case "pins","dock_size","dock_hide","dock_magnify","stack","dockEdge","dockFolders","dockDesign","dockPreviews","noIndicators":name="dock"
         case "night","tone","warmth","brightness":name="display"
-        case "terminalFont","keyDelay","keyRate","clickDelay","leftHanded","naturalScroll":name="input"
+        case "terminalProfiles","terminalFont","keyDelay","keyRate","clickDelay","leftHanded","naturalScroll":name="input"
         case "lowPower","lockAfter","lockLook":name="power"
         case "notification_size","notification_seconds","notification_corner","notification_text","notification_buttons","date_notifications","do_not_disturb","focusUntil":name="notifications"
         case "quickText":name="launcher"
@@ -133,6 +133,8 @@ final class Preferences {
         for (key,value) in saved where key.hasPrefix("bar.") && key.utf8.count<128 && value.utf8.count<=4096 {prefs[key]=value}
         if let until=Int(saved["focusUntil"] ?? ""),(0...4102444800).contains(until) {prefs["focusUntil"]=String(until)}
         for (key,value) in saved where key.hasPrefix("placement.") && key.utf8.count<128 && value.utf8.count<96 {prefs[key]=value}
+        terminalProfiles=TerminalProfiles(saved["terminalProfiles"])
+        prefs["terminalProfiles"]=saved["terminalProfiles"]
         desktopWidgets=DesktopWidgets(saved["desktopWidgets"] ?? "")
         desktopPapers=DesktopWallpapers(keys:artKeys,count:Int(saved["desktopCount"] ?? "") ?? 2,inherited:number("active",2),saved:saved)
         chooseTitleTheme(saved["titleBarTheme"])
@@ -234,6 +236,7 @@ final class Preferences {
         if !favoriteIcons.isEmpty {result["icon.favorites"]=favoriteIcons.sorted().joined(separator:",")}
         for key in toggles+["camera_size","camera_formats","camera_destination","desktop_icon_size","desktop_sort","accent"] {result[key]=prefs[key] ?? ""}
         for key in Array(inputRanges.keys)+["captureDelay","captureFolder","captureMode","lockAfter","lockLook","logo","aiModel","aiMode","aiCharts","otherFiles","openOutside","hiddenPanes","folderManager","calculator"]+activityChoices+characterChoices {result[key]=prefs[key]}
+        result["terminalProfiles"]=prefs["terminalProfiles"]
         result["lastReview"]=prefs["lastReview"]
         result["lastPatch"]=prefs["lastPatch"]
         result["reopen"]=prefs["reopen"]

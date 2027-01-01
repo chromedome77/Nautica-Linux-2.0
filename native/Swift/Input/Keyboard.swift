@@ -119,6 +119,7 @@ private func pageKey(_ a:Int32,_ b:Int32)->Bool {
 }
 /// What lies over the windows takes the key first.
 private func overlayKey(_ a:Int32,_ b:Int32)->Bool {
+    if overlay=="terminalProfiles" {terminalProfilesKey(a,b,false);return true}
     if overlay=="frameColor" {frameColorKey(a,b,false);return true}
     if overlay=="routerSetup" {routerKey(a,b,false);return true}
     if overlay=="aiSetup" {if a==0xff1b {cancelAISetup()};return true}

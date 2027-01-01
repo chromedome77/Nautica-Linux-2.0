@@ -120,6 +120,14 @@ int main(void) {
     assert(sendmsg(pair[1],&msg,0)==sizeof packet-1);
     reply(0);
     assert(started==1 && terminal_running() && !strcmp(terminal_files(),"/tmp/Test Files"));
+    assert(!terminal_click_label(2,5));
+    feed("\033[?1000h\033[?1006h");
+    assert(terminal_click_label(2,5));
+    const char *click="\033[<0;6;3M\033[<0;6;3m";
+    assert(cur->pending==strlen(click) && !memcmp(cur->queue,click,cur->pending));
+    cur->pending=0;
+    feed("\033[?1000l\033[?1006l");
+    assert(!terminal_click_label(2,5));
     terminal_size(24,109);
     struct winsize size;
     assert(!ioctl(slave,TIOCGWINSZ,&size) && size.ws_row==24 && size.ws_col==109);
@@ -156,9 +164,15 @@ int main(void) {
     screen_for(cur);
     feed("other");
     assert(terminal_cell(0,0).chars[0]=='o' && !terminal_running() && terminal_history()==0);
-    terminal_light(1);
+    terminal_theme(1,-1,-1,-1);
     assert(terminal_cell(0,20).background==0xffffff && terminal_cell(0,0).foreground==0x1d1d22);
-    terminal_light(0);
+    terminal_theme(0,0x10241f,0xe0f6e9,0x71e0ac);
+    feed("\033[34m+\033[m");
+    assert(terminal_cell(0,20).background==0x10241f && terminal_cell(0,0).foreground==0xe0f6e9);
+    assert(terminal_cell(0,5).foreground==0x71e0ac);
+    assert(terminal_select(0) && terminal_paper()==0x14171d);
+    assert(terminal_select(3) && terminal_paper()==0x10241f);
+    terminal_theme(0,-1,-1,-1);
     terminal_close();
     assert(!terminal_select(3) && terminal_select(0) && cur==first && terminal_history()==2000);
     // The shell ends: its last lines stay to be read.

@@ -16,7 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import naut
 from host.core.isolation import guest_command
-from host.apps.terminal_service import Sessions, account_env, folder_of, spawn_pty
+from host.apps.terminal_service import Sessions, account_env, folder_of, profile_folder, spawn_pty
 from host.apps import toolchain
 from host.apps import gnome_desktop
 
@@ -196,6 +196,48 @@ class Terminal(unittest.TestCase):
             made[4].poll=lambda:0
             self.assertEqual(ask(),pty)
         self.assertEqual((len(made),len(session.shells)),(17,16))
+
+    def test_profile_starts_sh_in_a_literal_folder(self):
+        path=self.home/"Work with spaces; literal"
+        path.mkdir()
+        self.assertEqual(profile_folder(self.home,str(path)),path)
+        native=self.home/".local/share/pacific-native/Pictures"
+        native.mkdir(parents=True)
+        self.assertEqual(profile_folder(self.home,"/run/native-data/Pictures"),native)
+        child,fd=spawn_pty(self.home,profile_folder(self.home,"~/"+path.name),"sh")
+        try:
+            os.write(fd,b'printf "SHELL=%s FOLDER=%s\\n" "$0" "$PWD"; exit\n')
+            output=b""
+            until=time.monotonic()+5
+            while time.monotonic()<until and select.select([fd],[],[],1)[0]:
+                try:chunk=os.read(fd,4096)
+                except OSError:break
+                if not chunk:break
+                output+=chunk
+            self.assertEqual(child.wait(timeout=2),0)
+            self.assertIn(b"SHELL=sh FOLDER="+os.fsencode(path),output)
+            self.assertNotIn(b"nautica-help",output)
+        finally:
+            os.close(fd)
+            if child.poll() is None:child.kill();child.wait()
+
+    def test_profile_rejects_commands_and_invalid_folders(self):
+        (self.home/"outside").symlink_to("/etc")
+        (self.home/"file").touch()
+        for value in ("~/outside","/etc","~/missing","~/file","relative","~/..","~\nls"):
+            with self.assertRaises((ValueError,OSError)):profile_folder(self.home,value)
+        with patch.dict(os.environ,HOME=str(self.home)),patch("host.apps.terminal_service.subprocess.Popen") as launch:
+            for packet in (b"profile\nbash -c pwd\n~",b"profile\n/usr/bin/sh\n~",b"profile\nbash"):
+                left,right=socket.socketpair(type=socket.SOCK_SEQPACKET)
+                with left,right,self.assertRaises(PermissionError):
+                    left.send(packet)
+                    Sessions().handle(right)
+            left,right=socket.socketpair(type=socket.SOCK_SEQPACKET)
+            with left,right:
+                left.send(b"profile\nbash\n~/outside")
+                Sessions().handle(right)
+                self.assertEqual(left.recv(80),b"folder")
+            launch.assert_not_called()
 
     def test_a_folder_from_finder(self):
         root = self.home/".local/share/pacific-native"

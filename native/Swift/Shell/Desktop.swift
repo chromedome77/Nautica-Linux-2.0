@@ -242,6 +242,7 @@ private func drawOverlay(_ current:String) {
     case "barContext":drawMenu(current,barContextMenu());return
     case "barEditor":barEditor();return
     case "document":documentViewer();return
+    case "terminalProfiles":drawTerminalProfiles();return
     case "frameColor":frameColorPicker();return
     case "titleEditor":titleEditor();return
     case "defaultChoice":defaultAppMenu();return
@@ -394,7 +395,8 @@ func activateMenu(_ menu:String,_ label:String) {
         // The page that has to do with the app in front.
         switch appID(page) {
         case "","files":settingsPage("dock")
-        case "textedit","stickies","terminal":settingsPage("keyboard")
+        case "terminal":openTerminalProfiles()
+        case "textedit","stickies":settingsPage("keyboard")
         case "recorder":settingsPage("privacy")
         case "player":settingsPage("sound")
         case "pictures":settingsPage("wallpaper")

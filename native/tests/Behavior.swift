@@ -1651,6 +1651,20 @@ do {
 }
 print("Repeated rich paste, file names and private PNG staging passed.")
 
+do {
+    var profiles=TerminalProfiles(),work=TerminalProfile("Work")
+    precondition(profiles.standard.shell == .bash && profiles.standard.theme==nil)
+    for (_,palette) in TerminalTheme.presets {precondition(palette?.legible != false)}
+    work.shell = .sh;work.folder="~/Project One";work.theme=TerminalTheme(0x141925,0xffffff,0x88bbff)
+    profiles.list.append(work);profiles.preferred=work.id
+    precondition(TerminalProfiles(profiles.saved)==profiles && profiles.standard==work)
+    profiles.list[1].name="default"
+    precondition(profiles.saved==nil)
+    work.folder="~/../outside"
+    precondition(work.issue != nil)
+    work.folder="~";work.theme=TerminalTheme(0,0,0)
+    precondition(work.issue != nil && TerminalProfiles("broken").list.count==1)
+}
 let terminalPath="/home/test/Projects/view.png"
 let labeled=Array("Output [View a screenshot]("+terminalPath+") end")
 precondition(TerminalLink.visible(labeled,at:15)==terminalPath)

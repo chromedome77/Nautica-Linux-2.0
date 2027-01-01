@@ -1,5 +1,5 @@
 // Linux PTY and libvterm ABI. Only the trusted Swift UI receives a master.
-// The host never interprets a path or a command supplied by the desktop.
+// The host validates the requested folder and selects a fixed interactive shell.
 #include "Bridge.h"
 #include <vterm.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <termios.h>
 
 extern void input(int type, int a, int b);
 enum { FRAME_LIMIT=256*1024, HISTORY=2000, DESTINATIONS=256, MAX_URI=2048 };
@@ -28,9 +29,10 @@ typedef struct {
 // One window: its shell, its screen and what has scrolled away. The window number is the place in the list.
 typedef struct {
     int request, master, rows, cols;
+    int light,custom,paper,ink,accent,alternate_shell;
     VTerm *term;
     VTermScreen *screen;
-    int visible, alternate, offset, head, count, busy;
+    int visible, alternate, mouse, offset, head, count, busy;
     Links *links;
     struct { int cols, wraps; VTermScreenCell *cells; uint32_t *links; } lines[HISTORY];
     char files[4096];
@@ -42,10 +44,11 @@ typedef struct {
 } Session;
 static Session *sessions[TERMINALS];
 static Session *cur;            // the one that the calls below are about
-static int desktop=-1, light;
+static int desktop=-1;
 
-static int ink(void) {return light ? 0x1d1d22:0xe1e6ef;}
-int terminal_paper(void) {return light ? 0xffffff:0x14171d;}
+static int ink(Session *t) {return t->custom ? t->ink:t->light ? 0x1d1d22:0xe1e6ef;}
+static int paper(Session *t) {return t->custom ? t->paper:t->light ? 0xffffff:0x14171d;}
+int terminal_paper(void) {return cur ? paper(cur):0x14171d;}
 static void link_fragment(Session *t,VTermStringFragment frag) {
     if (!t->links) t->links=calloc(1,sizeof(Links));
     Links *l=t->links;
@@ -153,6 +156,7 @@ static int property(VTermProp prop, VTermValue *value, void *user) {
     Session *t=user;
     if (prop==VTERM_PROP_TITLE) piece(t->title,sizeof t->title,value->string);
     if (prop==VTERM_PROP_CURSORVISIBLE) t->visible=value->boolean;
+    if (prop==VTERM_PROP_MOUSE) t->mouse=value->number;
     if (prop==VTERM_PROP_ALTSCREEN) {t->alternate=value->boolean;t->offset=0;}
     return 1;
 }
@@ -174,7 +178,7 @@ static int query(int code,VTermStringFragment frag,void *user) {
     }
     if (!frag.initial || !frag.final || frag.len!=1 || *frag.str!='?') return 0;
     if (code!=10 && code!=11) return 0;
-    int c=code==10 ? ink():terminal_paper();
+    int c=code==10 ? ink(t):paper(t);
     char reply[48];
     snprintf(reply,sizeof reply,"\033]%d;rgb:%02x%02x/%02x%02x/%02x%02x\033\\",code,c>>16,c>>16,c>>8&255,c>>8&255,c&255,c&255);
     output(reply,strlen(reply),t);
@@ -187,9 +191,29 @@ int terminal_select(int id) {
     cur=id>=0 && id<TERMINALS ? sessions[id]:NULL;
     return cur!=NULL;
 }
-void terminal_light(int on) {light=on;}
+void terminal_theme(int light,int bg,int fg,int accent) {
+    if (!cur) return;
+    cur->light=light;cur->custom=bg>=0;
+    cur->paper=bg;cur->ink=fg;cur->accent=accent;
+}
 int terminal_running(void) {return cur && cur->master>=0;}
-int terminal_busy(void) {return terminal_running() && cur->busy;}
+// Some interactive readers own the document address and only send a styled label.
+int terminal_click_label(int row,int col) {
+    if (!terminal_running() || !cur->mouse || cur->offset || row<0 || col<0 ||
+        row>=cur->rows || col>=cur->cols || cur->pending+128>sizeof cur->queue) return 0;
+    vterm_mouse_move(cur->term,row,col,VTERM_MOD_NONE);
+    vterm_mouse_button(cur->term,1,true,VTERM_MOD_NONE);
+    vterm_mouse_button(cur->term,1,false,VTERM_MOD_NONE);
+    return 1;
+}
+int terminal_busy(void) {
+    if (!terminal_running()) return 0;
+    if (cur->alternate_shell) {
+        pid_t fg=tcgetpgrp(cur->master);
+        return fg>0 && fg!=tcgetsid(cur->master);
+    }
+    return cur->busy;
+}
 const char *terminal_title(void) {return cur ? cur->title:"";}
 const char *terminal_files(void) {return cur ? cur->files:"";}
 const char *terminal_program(void) {return cur ? cur->program:"";}
@@ -235,15 +259,16 @@ static void screen_for(Session *t) {
 }
 // A new window with a shell of its own. Returns its number, or -1. It is the selected one then.
 // folder: where the shell begins, seen from Native's folder. Empty: the home folder.
-int terminal_open(int r,int c,const char *folder) {
+int terminal_open(int r,int c,const char *folder,const char *shell) {
     char what[4096];
-    int length=snprintf(what,sizeof what,*folder ? "shell\n%s":"shell",folder);
+    int length=*shell ? snprintf(what,sizeof what,"profile\n%s\n%s",shell,folder):snprintf(what,sizeof what,*folder ? "shell\n%s":"shell",folder);
     if (length<0 || length>=(int)sizeof what) return -1;
     for (int i=0;i<TERMINALS;i++) {
         if (sessions[i]) continue;
         Session *t=calloc(1,sizeof *t);
         if (!t) return -1;
         t->master=-1;t->rows=r;t->cols=c;
+        t->alternate_shell=*shell && strcmp(shell,"bash");
         t->request=ask(what);
         if (t->request<0) {free(t);return -1;}
         screen_for(t);
@@ -341,7 +366,7 @@ static void reply(int id) {
         return;
     }
     if (fd>=0) close(fd);
-    input(20,id,0);
+    input(20,id,!strcmp(data,"folder") ? 4:0);
 }
 static void say(Session *t,const char *text) {
     vterm_input_write(t->term,text,strlen(text));
@@ -415,13 +440,14 @@ int terminal_cursor(void) {
     return pos.row*cur->cols+pos.col;
 }
 static int rgb(VTermColor c) {
-    if (VTERM_COLOR_IS_DEFAULT_FG(&c)) return ink();
+    if (VTERM_COLOR_IS_DEFAULT_FG(&c)) return ink(cur);
     if (VTERM_COLOR_IS_DEFAULT_BG(&c)) return terminal_paper();
     if (VTERM_COLOR_IS_INDEXED(&c) && c.indexed.idx<16) {
         static const int palette[2][16]={
             {0x272c36,0xff807e,0x88d9a5,0xeac17e,0x82bbff,0xbca6ec,0x63dbc6,0xd5dce7,0x8a95a8,0xffa29b,0xa6edbf,0xffdb97,0xa0d0ff,0xd5c1ff,0x91ecdf,0xffffff},
             {0x1d1d22,0xbd343e,0x237442,0x916000,0x125db6,0x7651ac,0x00766e,0xc9c9cf,0x676e7c,0xd03842,0x22804a,0xa36800,0x126adc,0x8c45b3,0x087785,0xffffff}};
-        return palette[light][c.indexed.idx];
+        if (cur->custom && (c.indexed.idx==4 || c.indexed.idx==12)) return cur->accent;
+        return palette[cur->light][c.indexed.idx];
     }
     vterm_screen_convert_color_to_rgb(cur->screen,&c);
     return c.rgb.red<<16 | c.rgb.green<<8 | c.rgb.blue;

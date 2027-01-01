@@ -103,6 +103,7 @@ private func wheelTurned(_ a:Int32) {
 }
 /// A key together with ⌘.
 private func commandPressed(_ a:Int32,_ b:Int32) {
+    if overlay=="terminalProfiles" {terminalProfilesKey(a,b,true);return}
     if overlay=="frameColor" {frameColorKey(a,b,true);return}
     if overlay=="routerSetup" {routerKey(a,b,true);return}
     if overlay=="writing" {suggestion?.key(a,b,command:true);return}
@@ -162,7 +163,7 @@ private func pointerReleased(_ x:Int,_ y:Int) {
 private func secondaryPressed(_ x:Int,_ y:Int) {
     if let i=hitIndex(),!hits[i].window.isEmpty,questions[hits[i].window] != nil {return}
     guard !alerting && pending==nil && overlay != "firewallSheet" && overlay != "networkSheet" && overlay != "displayPreview" else {return}
-    if overlay=="writing" || overlay=="aiSetup" || overlay=="routerSetup" || overlay=="frameColor" {return}
+    if overlay=="writing" || overlay=="aiSetup" || overlay=="routerSetup" || overlay=="frameColor" || overlay=="terminalProfiles" {return}
     if showingOverview {overlay="";dirty();return}
     if noticeContext(x,y) {dirty();return}
     if thumbContext(x,y) {dirty();return}

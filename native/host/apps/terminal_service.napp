@@ -12,12 +12,17 @@ import time
 import sys
 
 HERE = Path(__file__).resolve().parents[2]
+# Only fixed interactive entry points. No shell arguments, scripts or environment from profiles.
+INTERACTIVE = {"bash":["--noprofile","--norc","-i"], "sh":["-i"], "zsh":["-f","-i"],
+               "fish":["--no-config","-i"], "dash":["-i"]}
+
 if __name__=="__main__":
     import fcntl
     if sys.argv[1:] != ["--child"]:
         sys.exit(2)
     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
-    os.execve(os.environ["SHELL"], ["bash", "--noprofile", "--norc", "-i"], os.environ)
+    name=Path(os.environ["SHELL"]).name
+    os.execve(os.environ["SHELL"], [name,*INTERACTIVE[name]], os.environ)
 
 from host.core.registry import trusted
 from host.files import variants_service
@@ -126,13 +131,37 @@ def folder_of(home, words):
     return folder
 
 
-def spawn_pty(home, folder=None):
+def profile_folder(home, text):
+    if len(text.encode())>2048 or any(ord(c)<32 or ord(c)==127 for c in text) or ".." in Path(text).parts:
+        raise ValueError
+    if text in ("", "~"):
+        return home
+    if text=="/run/native-data" or text.startswith("/run/native-data/"):
+        return folder_of(home, text[len("/run/native-data/"):].encode())
+    path=home/text[2:] if text.startswith("~/") else Path(text)
+    if not path.is_absolute():
+        raise ValueError
+    folder=path.resolve(strict=True)
+    if not folder.is_relative_to(home.resolve()) or not folder.is_dir() or not os.access(folder,os.X_OK):
+        raise ValueError
+    return folder
+
+
+def spawn_pty(home, folder=None, shell="bash"):
+    if shell not in INTERACTIVE:
+        raise PermissionError
     if not prefix(home).exists():
         build(home)
     master, slave = os.openpty()
     try:
         termios.tcsetwinsize(slave, (24, 80))
         env = account_env(home)
+        if shell!="bash":
+            for key in ("PS0","PS1","PROMPT_COMMAND"):
+                del env[key]
+            env["SHELL"]="/usr/bin/"+shell
+            if shell=="sh":
+                env.update(PS1=r"\[\e]133;A\a\e]2;\W\a\]\w $ ",PS0="\033]133;C;sh\007")
         # Claim the slave after setsid so job control and ^C work. Avoid
         # preexec_fn in the multithreaded desktop supervisor.
         child = subprocess.Popen(["/usr/bin/python3", "-I", str(HERE/"host/apps/terminal_service.napp"), "--child"],
@@ -169,7 +198,7 @@ class Sessions:
     def handle(self, client):
         client.settimeout(1)
         op, folder, words = client.recv(4096).partition(b"\n")
-        if folder and (op != b"shell" or not words):
+        if folder and (op not in (b"shell", b"profile") or not words):
             raise PermissionError
         if os.geteuid()==0:
             raise PermissionError
@@ -187,12 +216,23 @@ class Sessions:
                                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                             stderr=subprocess.DEVNULL, start_new_session=True)
             client.send(b"started")
-        elif op == b"shell":
+        elif op in (b"shell", b"profile"):
             self.shells = [shell for shell in self.shells if shell.poll() is None]
             if len(self.shells) >= SHELLS:
                 client.send(b"full")
                 return
-            shell, master = self.shell(Path.home(),words)
+            if op==b"profile":
+                name,separator,path=words.partition(b"\n")
+                if not separator or name.decode() not in INTERACTIVE:
+                    raise PermissionError
+                try:
+                    start=profile_folder(Path.home(),path.decode())
+                except (ValueError,OSError,RuntimeError):
+                    client.send(b"folder")
+                    return
+                shell,master=spawn_pty(Path.home(),start,name.decode())
+            else:
+                shell, master = self.shell(Path.home(),words)
             self.shells.append(shell)
             try:
                 # A pasted image needs a literal path in the PTY's namespace.

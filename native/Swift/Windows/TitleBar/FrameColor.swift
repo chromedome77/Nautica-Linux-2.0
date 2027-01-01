@@ -1,11 +1,14 @@
 import PacificNativeKit
 
 private enum ColorTarget:String {
-    case frame="Frame Color",stroke="Active Window Stroke",bar="Menu Bar Tint",wallpaper="Wallpaper Color",player="Player Color"
+    case terminal="Terminal Color",frame="Frame Color",stroke="Active Window Stroke",bar="Menu Bar Tint",wallpaper="Wallpaper Color",player="Player Color"
 }
-private var target=ColorTarget.frame,playerWell=0
+private var target=ColorTarget.frame,colorWell=0
+func chooseTerminalColor(_ index:Int,_ color:Int) {
+    target = .terminal;colorWell=index;pick(color);popup("frameColor")
+}
 func choosePlayerColor(_ index:Int,_ color:Int) {
-    target = .player;playerWell=index;pick(color);popup("frameColor")
+    target = .player;colorWell=index;pick(color);popup("frameColor")
 }
 func chooseStrokeColor(_ color:Int) {target = .stroke;pick(color);popup("frameColor")}
 func chooseBarTint(_ color:Int) {target = .bar;pick(color);popup("frameColor")}
@@ -39,7 +42,8 @@ func frameColorWell(_ cell:Box,_ custom:Bool) {
 private func applyColor() {
     guard hex.count==6,let value=Int(hex,radix:16) else {return}
     switch target {
-    case .player:setPlayerColor(playerWell,value)
+    case .terminal:setTerminalColor(colorWell,value)
+    case .player:setPlayerColor(colorWell,value)
     case .stroke:selectStrokeColor(value)
     case .wallpaper:
         choosePaper(SolidWallpaper(rgb:value).id)
@@ -51,12 +55,12 @@ private func applyColor() {
         guard let theme=TitleBarTheme.resolve("GrayAcrylic",acrylicColor:"#"+hex),let color=theme.customTint else {return}
         selectFrameColor(color)
     }
-    overlay=""
+    overlay=target == .terminal ? "terminalProfiles":""
 }
 
 func frameColorKey(_ key:Int32,_ code:Int32,_ command:Bool) {
     defer {dirty()}
-    if key==0xff1b {overlay="";return}
+    if key==0xff1b {overlay=target == .terminal ? "terminalProfiles":"";return}
     if key==0xff0d {applyColor();return}
     if command && key==97 {selected=true;return}
     if command && key==99 {pasteboard="#"+hex;return}
@@ -81,9 +85,9 @@ func frameColorKey(_ key:Int32,_ code:Int32,_ command:Bool) {
 }
 
 func frameColorPicker() {
-    let parent=windowBox(target == .player ? "player":"settings") ?? full
+    let parent=windowBox(target == .terminal ? page:target == .player ? "player":"settings") ?? full
     let b=DesktopLayout.constrained(Box(parent.cx-191,parent.cy-178,382,356),to:full)
-    button(full){overlay=""}
+    button(full){overlay=target == .terminal ? "terminalProfiles":""}
     gpu.rect(full,0,0,0.20)
     sheet(b);button(b){}
     gpu.text(target.rawValue,b.x+20,b.y+24,16,ink,face:.bold)
@@ -95,7 +99,7 @@ func frameColorPicker() {
         gpu.outline(sample,9,rgb)
         gpu.outline(sample.inset(1),8,rgb)
     } else {gpu.outline(sample,9,ink,0.16)}
-    if target == .player {
+    if target == .player || target == .terminal {
         gpu.text("#"+hex,sample.cx,sample.cy,14,fg,center:true,face:.mono)
     } else if target == .wallpaper {
         gpu.text("Desktop \(activeDesktop)",sample.cx,sample.cy,13,fg,center:true,face:.semibold)
@@ -140,6 +144,6 @@ func frameColorPicker() {
     gpu.text(hex,field.x+23,field.cy,13,ink,face:.mono)
     button(field){selected=true}
     if hex.count != 6 {gpu.text("Enter six hex digits",field.right+10,field.cy,12,muted)}
-    smallButton(b.child(b.w-188,312,79,27),"Cancel"){overlay=""}
+    smallButton(b.child(b.w-188,312,79,27),"Cancel"){overlay=target == .terminal ? "terminalProfiles":""}
     smallButton(b.child(b.w-99,312,79,27),"Apply",enabled:hex.count==6,primary:true,applyColor)
 }

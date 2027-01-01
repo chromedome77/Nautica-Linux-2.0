@@ -61,11 +61,12 @@ typedef struct {
 } TerminalCell;
 // Every call is about the window chosen with terminal_select, or the one that was opened last.
 enum { TERMINALS=16 };
-int terminal_open(int rows,int cols,const char *folder);
+int terminal_open(int rows,int cols,const char *folder,const char *shell);
 int terminal_select(int window);
 int terminal_gnome(void);
-void terminal_light(int on);
+void terminal_theme(int light,int paper,int ink,int accent);
 int terminal_busy(void);
+int terminal_click_label(int row,int col);
 int terminal_continuation(int row);
 const char *terminal_link(int row,int col);
 const char *terminal_title(void);

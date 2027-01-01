@@ -5,7 +5,8 @@ import PacificNativeKit
 // The bridge owns each PTY, screen and scrollback by slot. A window owns only a group of slots.
 private enum Phase { case starting, running, finished }
 private final class Shell {
-    init(command:String) {self.command=command}
+    var profile:TerminalProfile
+    init(command:String,profile:TerminalProfile) {self.command=command;self.profile=profile}
     var phase=Phase.starting,command=""
     var grid=Box(0,0,0,0),columns=80,rows=24
     var anchor:Int?,end:Int?
@@ -17,7 +18,8 @@ private final class Shell {
 private var sessions=[Int32:Shell](),groups=[String:TerminalTabs](),nextWindowID=0
 private func activeShell(_ id:String)->Shell? {groups[id].flatMap{sessions[$0.active]}}
 var terminalSelecting=false
-private var pressedLink:(id:String,cell:Int,target:String)?
+private enum TerminalHit:Equatable {case address(String),label(String)}
+private var pressedLink:(id:String,cell:Int,target:TerminalHit)?
 private let usualFont=13
 private var terminalFont:Int {Int(prefs["terminalFont"] ?? "") ?? usualFont}
 private var advance:Int {max(5,(terminalFont*6+5)/10)}
@@ -29,8 +31,7 @@ func isTerminal(_ id:String)->Bool {groups[id] != nil}
 var frontTerminal:String? {stack.last(where:isTerminal) ?? stashed.last(where:isTerminal)}
 /// The calls to Terminal.c that follow are about this window.
 @discardableResult private func use(_ id:String)->Bool {
-    terminal_light(dark ? 0:1)
-    return terminal_select(groups[id]?.active ?? -1) != 0
+    terminal_select(groups[id]?.active ?? -1) != 0
 }
 private func clearSelection() {activeShell(page)?.anchor=nil;activeShell(page)?.end=nil;terminalSelecting=false}
 private func frame(_ columns:Int,_ rows:Int)->(w:Int,h:Int) {
@@ -51,10 +52,29 @@ private func showTerminal(_ slot:Int32,at point:(Int,Int)?=nil) {
     customSize[id]=box
     openPage(id)
 }
-func newTerminal(_ command:String="",at folder:String="",tab:Bool=false) {
-    let slot=terminal_open(24,80,folder)
+var terminalProfiles=TerminalProfiles()
+var currentTerminalProfile:TerminalProfile {activeShell(page)?.profile ?? terminalProfiles.standard}
+func refreshTerminalThemes() {
+    for (slot,shell) in sessions {
+        if let profile=terminalProfiles.list.first(where:{$0.id==shell.profile.id}) {
+            shell.profile.theme=profile.theme;shell.profile.name=profile.name
+        }
+        if terminal_select(slot) != 0 {setPalette(shell.profile.theme)}
+    }
+    use(page)
+}
+private func setPalette(_ theme:TerminalTheme?) {
+    terminal_theme((theme?.light ?? !dark) ? 1:0,Int32(theme?.paper ?? -1),Int32(theme?.ink ?? -1),Int32(theme?.accent ?? -1))
+}
+func newTerminal(_ command:String="",at folder:String?=nil,tab:Bool=false,profile:TerminalProfile?=nil) {
+    var chosen=profile ?? terminalProfiles.standard
+    // A Finder launch owns its directory. Built-in commands expect the managed Bash environment.
+    let standard=folder != nil || !command.isEmpty
+    if standard {chosen.shell = .bash;chosen.folder=folder ?? ""}
+    let slot=terminal_open(24,80,chosen.folder,standard ? "":chosen.shell.rawValue)
     guard slot>=0 else {complain(sessions.count>=Int(TERMINALS) ? "Close a Terminal tab before opening another.":"Terminal service unavailable.");return}
-    sessions[slot]=Shell(command:command)
+    sessions[slot]=Shell(command:command,profile:chosen)
+    setPalette(chosen.theme)
     if tab && isTerminal(page) {
         groups[page]?.add(slot)
         tabChanged()
@@ -69,7 +89,7 @@ func terminalTitle(_ id:String)->String {
     guard let shell=activeShell(id),use(id) else {return "Terminal"}
     let title=String(cString:terminal_title()),program=String(cString:terminal_program())
     let folder=title.isEmpty || title=="~" ? user:title
-    return folder+" — "+(program.isEmpty ? "bash":program)+" — \(shell.columns)×\(shell.rows)"
+    return folder+" — "+(program.isEmpty ? shell.profile.shell.rawValue:program)+" — \(shell.columns)×\(shell.rows)"
 }
 private func busy(_ slot:Int32)->Bool {terminal_select(slot) != 0 && terminal_busy() != 0}
 private func dropShell(_ slot:Int32) {
@@ -150,10 +170,21 @@ private func destination(_ id:String,_ shell:Shell,_ cell:Int)->String? {
     return TerminalLink.visible(line,at:index)
 }
 
+private func hit(_ id:String,_ shell:Shell,_ cell:Int)->TerminalHit? {
+    if let url=destination(id,shell,cell) {return .address(url)}
+    let row=Int32(cell/shell.columns),col=Int32(cell%shell.columns)
+    guard terminal_link(row,col)==nil,terminal_cell(row,col).underline != 0 else {return nil}
+    var start=col,end=col
+    while start>0 && terminal_cell(row,start-1).underline != 0 {start-=1}
+    while end+1<shell.columns && terminal_cell(row,end+1).underline != 0 {end+=1}
+    let label=(start...end).map{characters(terminal_cell(row,$0))}.joined()
+    return label.isEmpty ? nil:.label(label)
+}
+
 func terminalLinkHovered()->Bool {
     guard let s=activeShell(page),s.grid.has(pointerX,pointerY),overlay.isEmpty,!asking,
           !terminalSelecting,use(page) else {return false}
-    return destination(page,s,(pointerY-s.grid.y)/pitch*s.columns+(pointerX-s.grid.x)/advance) != nil
+    return hit(page,s,(pointerY-s.grid.y)/pitch*s.columns+(pointerX-s.grid.x)/advance) != nil
 }
 
 func liftTerminal(_ x:Int,_ y:Int) {
@@ -162,9 +193,17 @@ func liftTerminal(_ x:Int,_ y:Int) {
     guard terminalSelecting,let link=pressedLink,link.id==page,let shell=activeShell(page),
           shell.grid.has(x,y),link.cell==(y-shell.grid.y)/pitch*shell.columns+(x-shell.grid.x)/advance,
           shell.anchor==link.cell,shell.end==link.cell,overlay.isEmpty,!asking,
-          destination(page,shell,link.cell)==link.target else {return}
+          hit(page,shell,link.cell)==link.target else {return}
     clearSelection()
-    offerLink(link.target)
+    switch link.target {
+    case .address(let url):offerLink(url)
+    case .label:
+        if terminal_click_label(Int32(link.cell/shell.columns),Int32(link.cell%shell.columns))==0 {
+            ask("No address attached","The program printed an underlined label without a destination. Click a visible file path or look for the preview in Pictures.",over:page,["Open Pictures","Cancel"]){n,_ in
+                if n==0 {navigate("Pictures")}
+            }
+        }
+    }
 }
 
 func offerLink(_ target:String) {
@@ -185,7 +224,7 @@ func terminalPoint(_ x:Int,_ y:Int) {
     if shell.anchor==nil {
         activeShell(page)?.anchor=cell
         pressedLink=nil
-        if shell.grid.has(x,y),shift_pressed()==0,let target=destination(page,shell,cell) {
+        if shell.grid.has(x,y),shift_pressed()==0,let target=hit(page,shell,cell) {
             pressedLink=(page,cell,target)
         }
     } else if cell != shell.anchor {pressedLink=nil}
@@ -303,7 +342,10 @@ func terminalMenu()->[MenuItem] {
 }
 func shellMenu()->[MenuItem] {
     let several=(groups[page]?.slots.count ?? 0)>1
-    return [MenuItem("New Tab","⌘T"){newTerminal(tab:true)},MenuItem("New Window","⌘N"){newTerminal()},MenuItem("New Window with Claude"){newTerminal("claude")},MenuItem("New Window with Codex"){newTerminal("codex")},.divider,
+    let choices=terminalProfiles.list.count<2 ? []:terminalProfiles.list.map{profile in
+        MenuItem("New Tab · "+profile.name){newTerminal(tab:true,profile:profile)}
+    }
+    return [MenuItem("New Tab","⌘T"){newTerminal(tab:true)},MenuItem("New Window","⌘N"){newTerminal()}]+choices+[MenuItem("New Window with Claude"){newTerminal("claude")},MenuItem("New Window with Codex"){newTerminal("codex")},.divider,
      MenuItem("Isolated Bash"){select(App("shell","Isolated Bash","terminal"))},MenuItem("Linux Desktop"){openGnome()},.divider,
      MenuItem("Previous Tab","⌘[",enabled:several){cycleTab(-1)},MenuItem("Next Tab","⌘]",enabled:several){cycleTab(1)},
      MenuItem("Move Tab to New Window",enabled:several){detachTab(page)},.divider,
@@ -311,7 +353,7 @@ func shellMenu()->[MenuItem] {
      MenuItem("Close Window","⇧⌘W"){closePage(page)}]
 }
 func terminalViewMenu()->[MenuItem] {
-    [MenuItem("Default Font Size","⌘0"){fontSize(usualFont)},MenuItem("Bigger","⌘+"){fontSize(terminalFont+1)},MenuItem("Smaller","⌘−"){fontSize(terminalFont-1)},.divider,
+    [MenuItem("Themes & Profiles…","⌘,",action:openTerminalProfiles),.divider,MenuItem("Default Font Size","⌘0"){fontSize(usualFont)},MenuItem("Bigger","⌘+"){fontSize(terminalFont+1)},MenuItem("Smaller","⌘−"){fontSize(terminalFont-1)},.divider,
      MenuItem("Scroll to Top","⌘↖"){scrollTerminal(Int(use(page) ? terminal_history():0))},MenuItem("Scroll to Bottom","⌘↘"){scrollTerminal(-1_000_000)},.divider,fullScreenItem()]
 }
 func scrollTerminal(_ delta:Int) {
@@ -338,6 +380,9 @@ func terminalReply(_ number:Int,_ status:Int) {
             terminal_key(0xff0d,0,0)
         }
     case 3:shell.phase = .finished
+    case 4:
+        shell.phase = .finished
+        terminal_say("Starting folder unavailable. Choose a folder in your home in Themes & Profiles, then open a new tab.\r\n")
     default:
         shell.phase = .finished
         terminal_say("The shell could not be started. Run “pacific-native tools” to refresh the CLI runtime.\r\n")
@@ -426,7 +471,7 @@ private func drawGrid(_ id:String,_ body:Box) {
         terminalPoint(pointerX,pointerY)
     }
     let grid=shell.grid,cursor=Int(terminal_cursor()),range=shell.selection
-    let highlight=terminalAccent
+    let highlight=shell.profile.theme?.accent ?? terminalAccent
     let inFront=page==id && outsideFront==nil && overlay.isEmpty && pending==nil && !asking
     for r in 0..<lines {
         let top=grid.y+r*ch
@@ -440,7 +485,7 @@ private func drawGrid(_ id:String,_ body:Box) {
             let i=r*cols+c
             let cell=terminal_cell(Int32(r),Int32(c))
             let x=grid.x+c*cw,w=max(1,Int(cell.width))*cw
-            let bg=range?.contains(i)==true ? (dark ? 0x3f638b:0xb3d7ff):Int(cell.background)
+            let bg=range?.contains(i)==true ? (shell.profile.theme.map{blend($0.paper,$0.accent,0.32)} ?? (dark ? 0x3f638b:0xb3d7ff)):Int(cell.background)
             if bg != paper {gpu.rect(Box(x,top,w,ch),bg)}
             if i==cursor {
                 if !inFront {gpu.outline(Box(x,top,w,ch),0,0x8a8a92)}
@@ -468,6 +513,7 @@ private func drawGrid(_ id:String,_ body:Box) {
 func terminalWindow(_ id:String,_ b:Box) {
     let radius=isTiled(id) ? 0:Metric.windowRadius
     guard use(id) else {return}
+    setPalette(activeShell(id)?.profile.theme)
     gpu.rect(b,Int(terminal_paper()),radius)
     let bar=b.child(0,0,b.w,Metric.titleHeight)
     gpu.clipped(bar){gpu.paint(b,colors.bar,radius)}
@@ -532,7 +578,9 @@ private func terminalTabs(_ id:String,_ bar:Box) {
         let title=String(cString:terminal_title()),program=String(cString:terminal_program())
         let name=title.isEmpty || title=="~" ? (program.isEmpty ? "Terminal":program):title
         let index=(group.slots.firstIndex(of:slot) ?? 0)+1
-        let label="\(index)  "+name+(sessions[slot]?.phase == .finished ? " · Done":"")
+        let profile=sessions[slot]?.profile.name ?? "Default"
+        let caption=profile=="Default" ? name:name=="Terminal" ? profile:profile+" · "+name
+        let label="\(index)  "+caption+(sessions[slot]?.phase == .finished ? " · Done":"")
         let face:Typeface=selected ? .semibold:.regular
         gpu.text(gpu.fittedMiddle(label,r.w-52,12,face:face),r.cx,r.cy,12,selected ? ink:muted,center:true,face:face)
         if group.slots.count>1 {

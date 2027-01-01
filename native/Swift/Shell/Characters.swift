@@ -82,6 +82,7 @@ private func addQuery(_ text:String) {
     defer {typedText=held;dirty()}
     if overlay=="quick",let quickTable {return quickTable.key(118,0,command:true)}
     if overlay=="writing" {suggestion?.key(118,0,command:true);return true}
+    if overlay=="terminalProfiles" {terminalProfilesKey(118,0,true);return true}
     if overlay=="frameColor" {frameColorKey(118,0,true);return true}
     if overlay=="routerSetup" {routerKey(118,0,true);return true}
     if overlay=="networkSheet" {networkKey(118,0,true);return true}
