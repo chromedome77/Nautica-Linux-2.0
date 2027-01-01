@@ -42,10 +42,11 @@ public struct ReplyText {
 /// The local facts sheet ends with a six-column time series. Partial or unfamiliar rows stay visible as prose.
 public struct DailyReadings {
     public let body:String,days:[String],values:[[Double?]]
-    public static let metrics=["Blocked attempts","Harmless packets blocked","Wrong passwords","Administrator uses","Program crashes","Peak CPU temperature (°C)"]
+    public static let metrics=["Directed packets blocked","Other packets blocked","Authentication failures","Administrator uses","Program crashes","Peak CPU temperature (°C)"]
     public init?(_ text:String) {
         let lines=text.split(separator:"\n",omittingEmptySubsequences:false)
-        guard let header=lines.firstIndex(of:"- day: connection attempts blocked / harmless packets blocked / wrong passwords / administrator uses / program crashes / hottest processor"),
+        guard let header=lines.firstIndex(where:{$0=="- day: directed packets blocked / other packets blocked / authentication failures / administrator uses / program crashes / hottest processor" ||
+              $0=="- day: connection attempts blocked / harmless packets blocked / wrong passwords / administrator uses / program crashes / hottest processor"}),
               header>0,lines[header-1]=="## Day by day",(2...10).contains(lines.count-header-1) else {return nil}
         var names=[String](),table=[[Double?]]()
         for line in lines.dropFirst(header+1) {

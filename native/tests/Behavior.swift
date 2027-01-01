@@ -446,6 +446,16 @@ for work in [Box(0,30,720,337),Box(0,30,720,390),Box(12,45,850,495),Box(0,30,128
         precondition(group.row(n-1).bottom==group.row(n).y && group.separator(n).w==group.box.w-26)
     }
 }
+for scale in [1,2] {
+    for height in [19,24,25,26,27] {
+        let box=Box(7,31,90,height)
+        for (top,bottom) in [(-9,0),(-10,3),(-12,2),(-5,0)] {
+            let y=InterfaceFont.controlBaseline(box,scale:scale,top:top*scale,bottom:bottom*scale)
+            let above=y+top*scale-box.y*scale,below=box.bottom*scale-y-bottom*scale
+            precondition(above>=0 && abs(above-below)<=1)
+        }
+    }
+}
 let standard=InterfaceFont(),serif=InterfaceFont(["systemFont":"Noto Serif","systemFontSize":"15","systemFontWeight":"Bold"])
 precondition(InterfaceFont(["systemFont":"other","systemFontSize":"100","systemFontWeight":"999"])==standard)
 precondition(standard.family==0 && standard.points(13,.regular)==13 && standard.resolve(.button) == .button)
@@ -2253,7 +2263,7 @@ do {
     precondition(page.styles[0]==ReplyText.heading && page.styles[7]==ReplyText.bullet && page.styles[10]==1)
     precondition(page.styles.contains(2) && page.styles.last==ReplyText.code)
     precondition(ReplyText("unfinished **mark and `code").buffer.text=="unfinished **mark and `code")
-    let header="## Day by day\n- day: connection attempts blocked / harmless packets blocked / wrong passwords / administrator uses / program crashes / hottest processor"
+    let header="## Day by day\n- day: directed packets blocked / other packets blocked / authentication failures / administrator uses / program crashes / hottest processor"
     let days=header+"\n- Mon 01 Jan: 1 / 200 / 0 / 1 / 9 / not measured\n- Tue 02 Jan: 0 / 90 / 0 / 0 / 0 / 45 °C"
     let parsed=DailyReadings(days)!
     precondition(parsed.days==["Mon 01 Jan","Tue 02 Jan"] && parsed.body=="## Day by day")

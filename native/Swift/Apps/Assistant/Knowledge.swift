@@ -68,6 +68,12 @@ func knowledgeSections()->[PrefSection] {
             choiceRow("Reasoning","aiMode",160,prefs["aiMode"] ?? "auto",[("auto","Automatic"),("quick","Quick"),("normal","Intelligent"),("deep","Deep analysis")]),
             choiceRow("Charts","aiCharts",160,prefs["aiCharts"] ?? "auto",[("auto","Automatic"),("always","Always request"),("off","Text only")]),
             prefSwitch("Private mode · local models, no history",on("aiPrivate"),default:false){toggle("aiPrivate");newConversation();approvedEvidence=nil},
+            prefSwitch("Check firewall questions online with Codex",on("aiNetworkResearch"),key:"aiNetworkResearch",default:false){
+                if on("aiNetworkResearch") {toggle("aiNetworkResearch");return}
+                ask("Check public sources automatically?",networkResearchNotice,icon:"assistant",["Enable","Cancel"]){n,_ in
+                    if n==0 {prefs["aiNetworkResearch"]="1"}
+                }
+            },
             prefSwitch("Investigate competing explanations",on("aiInvestigate"),default:false){toggle("aiInvestigate")},
             prefSwitch("Daily report after 8 AM · requires facts",on("aiBriefing")) {
                 var q=InsightRequest("schedule");q.enabled = !on("aiBriefing")
@@ -130,14 +136,14 @@ func captionButton(_ b:Box,_ tool:TitleTool,_ alpha:Float) {
     let over=button(b.inset(-5)){tool.run(b)}
     gpu.rect(b,over ? 0x242424:0,b.h/2,alpha)
     if dark {gpu.outline(b,b.h/2,0xffffff,0.24*alpha)}
-    gpu.text(tool.caption,b.cx,b.cy,11,0xffffff,center:true,alpha:alpha,face:.semibold)
+    gpu.controlLabel(tool.caption,b,11,0xffffff,alpha:alpha,face:.semibold)
 }
 func drawPaneAI(_ hit:Box,_ over:Bool,_ alpha:Float) {
     let radius=compactFrames ? 11:14
     let circle=Box(hit.cx-radius,hit.cy-radius,2*radius,2*radius)
     let hover=over && page=="settings" && outsideFront==nil && !asking && overlay.isEmpty
     gpu.rect(circle,hover ? 0x005bbf:0x0867d9,radius,alpha)
-    gpu.text("AI",circle.cx,circle.cy,compactFrames ? 11:12,0xffffff,center:true,alpha:alpha,face:.bold)
+    gpu.controlLabel("AI",circle,compactFrames ? 11:12,0xffffff,alpha:alpha,face:.bold)
     if hover && !pointerDown {
         let text="Ask Nautica AI",w=gpu.measure(text,12,face:.medium)+18
         settingsBadge(text,compactFrames ? Box(circle.right-w,hit.bottom+6,w,25):Box(circle.x-w-8,circle.cy-12,w,25))

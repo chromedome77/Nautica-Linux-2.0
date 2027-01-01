@@ -26,7 +26,7 @@ final class ChatChart {
             let over=button(part){self.mode=i;dirty()}
             if i==mode {gpu.rect(part,tint,6)}
             else if over {gpu.rect(part,ink,6,0.075)}
-            gpu.text(name,part.cx,part.cy,12,i==mode ? 0xffffff:ink,center:true,face:.medium)
+            gpu.controlLabel(name,part,12,i==mode ? 0xffffff:ink)
         }
         let field=b.child(0,0,b.w-switcher.w-8,27)
         let menu=daily && mode != 2
@@ -39,10 +39,11 @@ final class ChatChart {
             }
             if over {gpu.rect(field,tint,6,0.09)}
         }
-        gpu.text(gpu.fitted(title,field.w-12,13,face:.semibold),field.x+3,field.cy,13,ink,true)
-        if menu {gpu.text("⌄",min(field.right-6,field.x+gpu.measure(title,13,true)+16),field.cy-2,15,tint,true,center:true)}
+        let name=gpu.fitted(title,field.w-(menu ? 22:6),13,face:.semibold)
+        gpu.controlLabel(name,field,13,ink,x:field.x+3,face:.semibold)
+        if menu {symbol("down",field.x+gpu.measure(name,13,face:.semibold)+14,field.cy,14,tint)}
         if mode==2 {
-            let names=daily ? ["Day","Attempts","Packets","Wrong PW","Admin","Crashes","CPU °C"]:["Label","Value"]
+            let names=daily ? ["Day","Directed","Other","Auth fails","Admin","Crashes","CPU °C"]:["Label","Value"]
             let first=daily ? min(96,b.w/5):b.w*2/3
             let cell=(b.w-first)/(names.count-1),size=daily && cell<68 ? 10:12
             for i in -1..<labels.count {

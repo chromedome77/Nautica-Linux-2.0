@@ -14,6 +14,10 @@ public struct InterfaceFont:Equatable {
         default:weight = .regular
         }
     }
+    /// Glyph offsets and the result are device pixels. Snap once, after centering the ink.
+    public static func controlBaseline(_ box:Box,scale:Int,top:Int,bottom:Int)->Int {
+        box.y*scale+(box.h*scale-(bottom-top))/2-top
+    }
     public func points(_ base:Int,_ face:Typeface)->Int {
         if face == .mono || face == .monoBold {return base}
         return max(1,base+size-13)

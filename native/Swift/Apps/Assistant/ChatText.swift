@@ -15,7 +15,7 @@ func typesetReply(_ view:Editor,_ body:String,_ size:Int) {
 }
 
 final class ChatMessage {
-    var ref="",reportFile=""
+    var ref="",reportFile="",review:String?
     var destination:ReportDestination?
     let role:String,view:Editor
     let updates:Bool
@@ -55,8 +55,8 @@ final class ChatMessage {
     func header(_ b:Box,latest:Bool) {
         let mine=role=="You",label=mine ? 0xffffff:ink
         var right=b.right-5
-        func tool(_ title:String,enabled:Bool=true,primary:Bool=false,_ run:@escaping (Box)->Void) {
-            let w=gpu.measure(title,12,face:.medium)+20
+        func tool(_ title:String,menu:Bool=false,enabled:Bool=true,primary:Bool=false,_ run:@escaping (Box)->Void) {
+            let gap=menu ? 16:0,w=gpu.measure(title,12,face:.medium)+20+gap
             let box=Box(right-w,b.cy-12,w,24)
             right=box.x-5
             let hover=enabled && button(box){run(box)}
@@ -64,7 +64,10 @@ final class ChatMessage {
             if hover {gpu.rect(box,label,6,0.14)}
             if on("contrast") {gpu.outline(box,6,label,0.5)}
             // Quiet until pointed at. The message is what matters.
-            gpu.text(title,box.cx,box.cy,12,primary && enabled ? 0xffffff:mine || hover ? label:muted,center:true,alpha:enabled ? 1:0.45,face:.medium)
+            let color=primary && enabled ? 0xffffff:mine || hover ? label:muted
+            let alpha:Float=enabled ? 1:0.45
+            gpu.controlLabel(title,box.child(0,0,box.w-gap,box.h),12,color,alpha:alpha)
+            if menu {gpu.icon("pk-down",box.right-16,box.cy,14,color,alpha)}
         }
         if destination != nil {
             if !reportFile.isEmpty {
@@ -81,7 +84,10 @@ final class ChatMessage {
             if updates {tool("Software Update…"){_ in settingsPage("update")}}
             else if role=="You" {tool("Edit"){_ in editQuestion(self.text)}}
             else if !ref.isEmpty {tool("Preview"){_ in inspectRef(self.ref)}}
-            if canIllustrate {tool("Illustrate ↓",enabled:!chatWorking){titlePopup($0,figureItems(self))}}
+            if latest,review != nil,answererID=="codex",aiFacts,!on("aiPrivate") {
+                tool("Check online…",enabled:!chatWorking){_ in checkNetworkSources(self)}
+            }
+            if canIllustrate {tool("Illustrate",menu:true,enabled:!chatWorking){titlePopup($0,figureItems(self))}}
         }
         let available=max(1,right-b.x-15)
         gpu.text(gpu.fitted(speaker,available,13,face:.semibold),b.x+11,b.cy,13,label,face:.semibold)

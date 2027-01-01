@@ -47,7 +47,8 @@ private struct AIOptions:Encodable {
     let mode,charts,ref:String
     let report,research,investigate:Bool
     let local,vision:Bool
-    enum CodingKeys:String,CodingKey {case mode,charts,ref,report,research,investigate,vision,local="private"}
+    let network:String?
+    enum CodingKeys:String,CodingKey {case mode,charts,ref,report,research,investigate,vision,network,local="private"}
 }
 private var makeReport=false,research=false,forceChart=false,partial=false
 var chatWorking:Bool {busy}
@@ -62,6 +63,7 @@ private struct Response:Decodable {
     let points:[InsightPoint]?
     let chats:[ChatPreview]?,turns:[Turn]?,more:Bool?,saved:Bool?
     let request:ChangeRequest?
+    let review:String?
     let work:[WorkItem]?,total:Int?,page:Int?,start:Int?,completed:Bool?
 }
 private(set) var browsingChats=false
@@ -78,14 +80,14 @@ func modelItems()->[MenuItem] {
     }
     return choices+[.divider,MenuItem("Set Up AI…"){connectAI()}]
 }
-func sendWriting(_ text:String,task:String,instruction:String?,language:String?=nil,whole:Bool?=nil)->String {
+func sendWriting(_ text:String,task:String,instruction:String?,language:String?=nil,whole:Bool?=nil,refresh:Bool=false)->String {
     send(text,task:(answererOnline ? "review-":"")+task,instruction:instruction,language:language,whole:whole)
 }
 func closeWriting() {
     if busy && writingRequest {stopAnswer()}
     suggestion=nil;overlay="";dirty()
 }
-private func send(_ input:String,task:String,testing:Int?=nil,instruction:String?=nil,style:FigureStyle?=nil,explain:Bool?=nil,language:String?=nil,whole:Bool?=nil)->String {
+private func send(_ input:String,task:String,testing:Int?=nil,instruction:String?=nil,style:FigureStyle?=nil,explain:Bool?=nil,language:String?=nil,whole:Bool?=nil,refresh:Bool=false)->String {
     guard !busy else {return "Wait for the current reply."}
     guard (instruction ?? input).contains(where:{!$0.isWhitespace}) else {return "Enter some text first."}
     generation+=1
@@ -99,7 +101,9 @@ private func send(_ input:String,task:String,testing:Int?=nil,instruction:String
     request.instruction=instruction;request.style=style?.rawValue;request.explain=explain
     if isChat {
         let charts=forceChart ? "always":prefs["aiCharts"] ?? "auto"
-        request.options=AIOptions(mode:prefs["aiMode"] ?? "auto",charts:charts,ref:approvedEvidence?.ref ?? "",report:makeReport,research:research,investigate:on("aiInvestigate"),local:on("aiPrivate"),vision:answererID=="codex" && (approvedEvidence?.images ?? 0)>0)
+        let check=answererID=="codex" && !on("aiPrivate") && !research && approvedEvidence==nil && aiFacts
+        let network:String?=check ? (refresh ? "refresh":on("aiNetworkResearch") ? "auto":nil):nil
+        request.options=AIOptions(mode:prefs["aiMode"] ?? "auto",charts:charts,ref:approvedEvidence?.ref ?? "",report:makeReport,research:research,investigate:on("aiInvestigate"),local:on("aiPrivate"),vision:answererID=="codex" && (approvedEvidence?.images ?? 0)>0,network:network)
     }
     if task=="chat" {
         request.live=liveValues()
@@ -173,6 +177,7 @@ func receiveAssistant() {
         if page=="assistant" && overlay.isEmpty && !asking && pending==nil {figure?.open()}
         if !showingFacts,let ref=reply.ref {
             chat.messages.last?.ref=ref
+            chat.messages.last?.review=reply.review
             if let destination=reply.destination,let message=chat.messages.last {
                 message.destination=destination
                 saveChatReport(message)
@@ -183,7 +188,7 @@ func receiveAssistant() {
         answeredBy=showingFacts ? "":reply.by
         if aiRemembers && !showingFacts {_=sendSetting("knowledge","show;")}
         // The facts are read from their beginning, an answer from its end.
-        chat.fromStart=showingFacts;chat.offset=0
+        chat.fromStart=showingFacts || reply.review != nil;chat.offset=0
         if !showingFacts && reply.illustration==nil {resuming=false}
         showingFacts=false
     }
@@ -374,6 +379,19 @@ enum CleanupScope:String {
     func open() {
         guard self == .caches || (!working && !editing(["Trash"])) else {return}
         newTerminal("/usr/lib/pacific-native/native-cleanup "+rawValue)
+    }
+}
+let networkResearchNotice="Web search gets only a general topic. Codex reviews the results with your usual chat context separately. With history on, sources go to Library."
+func checkNetworkSources(_ message:ChatMessage) {
+    guard let topic=message.review,!busy else {return}
+    guard draft.isEmpty,approvedEvidence==nil,!research,!forceChart,!makeReport else {complain("Finish the draft or clear the selected tools first.");return}
+    let automatic=on("aiNetworkResearch")
+    ask("Research "+topic+"?",networkResearchNotice,icon:"assistant",["Check Online","Cancel"],tick:automatic ? nil:"Always check firewall topics"){n,always in
+        guard n==0,chat.messages.last===message,!busy,draft.isEmpty,answererID=="codex",aiFacts,!on("aiPrivate"),approvedEvidence==nil,!research else {return}
+        if always {prefs["aiNetworkResearch"]="1"}
+        let question="Check public sources about "+topic+". Is this firewall activity normal?"
+        chatError=send(question,task:"chat",refresh:true)
+        if chatError.isEmpty {chat.messages.append(ChatMessage("You",question));chat.focus();chat.offset=0}
     }
 }
 private func submitChat() {
@@ -616,11 +634,11 @@ func assistantWindow(_ b:Box) {
     reportDrawer(b)
     chat.field(Box(b.x+17,b.y+height-109,b.w-34,58),"Message Nautica AI")
     let pick=Box(b.x+18,b.y+height-40,min(145,b.w-386),27)
-    smallButton(pick,models[model].1+"   ↓",enabled:!busy){popup("assistantModel",pick.x,pick.y-(modelItems().reduce(0){$0+$1.height}+10))}
+    smallButton(pick,models[model].1,menu:.down,enabled:!busy){popup("assistantModel",pick.x,pick.y-(modelItems().reduce(0){$0+$1.height}+10))}
     let available=b.right-300-pick.right
     if available>=50 {smallButton(Box(pick.right+5,pick.y,min(104,available-10),27),available>=107 ? "Pending Work":"Work",enabled:!busy){pendingWork()}}
     let tools=Box(b.right-296,pick.y,96,27)
-    smallButton(tools,"AI Tools  ↑",enabled:!busy){
+    smallButton(tools,"AI Tools",menu:.up,enabled:!busy){
         titleMenuItems=aiTools();popup("titleActions",tools.x,max(28,tools.y-titleMenuItems.reduce(10){$0+$1.height}))
     }
     smallButton(Box(b.right-192,pick.y,94,27),"Attach…",enabled:!busy && !insightBusy){chooseAttachment()}

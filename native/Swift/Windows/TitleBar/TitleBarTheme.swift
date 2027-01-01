@@ -162,7 +162,7 @@ struct WindowHeader {
             let over=windowTool(hit,"action."+action.0,action.0,action.1)
             gpu.rect(pill,theme.primary,10)
             if over {gpu.rect(pill,0,10,0.1)}
-            gpu.text(gpu.fitted(action.0,pill.w-12,11,face:.semibold),pill.cx,pill.cy,11,0xffffff,center:true,face:.semibold)
+            gpu.controlLabel(gpu.fitted(action.0,pill.w-12,11,face:.semibold),pill,11,0xffffff,face:.semibold)
         }
     }
 }

@@ -1276,10 +1276,28 @@ final class Renderer {
         if center {
             left-=min(measure(string,size,face:font),limit)/2
         }
-        let edge=left+limit,baseline=y+typography.points(size,font)*3/8
+        drawText(string,left,Float(y+typography.points(size,font)*3/8),size,color,font,alpha,left+limit)
+    }
+    /// Use the painted face, never the expanded input target. Fit the label before measuring.
+    func controlLabel(_ string:String,_ box:Box,_ size:Int,_ color:Int,x:Int?=nil,alpha:Float=1,face:Typeface = .medium) {
+        var top=Int.max,bottom=Int.min,width=0
+        func include(_ item:Letter,_ colored:Bool) {
+            width+=item.advance-(size>=40 ? 1:0)
+            guard item.width>0 else {return}
+            top=min(top,-item.y)
+            bottom=max(bottom,item.height-item.y)
+        }
+        if plain(string) {for s in string.unicodeScalars {include(letter(s,size,face),false)}}
+        else {for c in string {parts(c,size,face,include)}}
+        guard top<bottom else {return}
+        let base=InterfaceFont.controlBaseline(box,scale:scale,top:top,bottom:bottom)
+        drawText(string,x ?? box.cx-width/2,Float(base)/Float(scale),size,color,face,alpha,box.right)
+    }
+    private func drawText(_ string:String,_ start:Int,_ baseline:Float,_ size:Int,_ color:Int,_ font:Typeface,_ alpha:Float,_ edge:Int) {
+        var left=start
         func put(_ item:Letter,_ colored:Bool) {
             if item.width>0 {
-                let origin=V(Float(left),Float(baseline),0,0)
+                let origin=V(Float(left),baseline,0,0)
                 let bitmap=V(Float(item.x),Float(-item.y),Float(item.width),Float(item.height))
                 quad(origin+bitmap/Float(scale),colored ? 0xffffff:color,0,alpha,1,item.tile)
             }

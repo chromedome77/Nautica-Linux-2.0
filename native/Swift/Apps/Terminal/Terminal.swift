@@ -592,7 +592,7 @@ private func terminalTabs(_ id:String,_ bar:Box) {
     }
     if items.count<group.slots.count {
         let menu=Box(bar.right-63,bar.y+1,30,bar.h-2)
-        gpu.text("⌄",menu.cx,menu.cy-2,16,ink,center:true)
+        symbol("down",menu.cx,menu.cy,14,ink)
         button(menu){
             let tabs=group.slots.enumerated().map { i,slot in
                 let name=terminal_select(slot) != 0 ? String(cString:terminal_title()):""

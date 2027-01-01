@@ -10,7 +10,7 @@ func zonePane(_ info:FirewallReport,_ b:Box,_ busy:Bool,_ status:String,_ editab
         scroll=0;request(["zone",info.token,zone,saved ? "permanent":"runtime"].joined(separator:"\t"))
     }
     let zone=top.child(12,43,160,27)
-    smallButton(zone,gpu.fitted(info.zone,120,13)+"   ▾",enabled:!busy) {
+    smallButton(zone,gpu.fitted(info.zone,120,13),menu:.down,enabled:!busy) {
         titlePopup(zone,info.zones.map{name in MenuItem(name,checked:name==info.zone){load(name,info.permanent)}})
     }
     for (i,label) in ["Runtime","Saved"].enumerated() {

@@ -36,14 +36,19 @@ func symbol(_ name:String,_ x:Int,_ y:Int,_ size:Int=16,_ color:Int?=nil) {
     gpu.icon("pk-"+name,x,y,size,color ?? muted)
 }
 func trim(_ text:String,_ n:Int)->String { text.count<=n ? text : String(text.prefix(max(0,n-1)))+"…" }
-func smallButton(_ b:Box,_ label:String,enabled:Bool=true,primary:Bool=false,id:ControlID?=nil,_ action:@escaping ()->Void) {
+enum MenuChevron:String {case down,up}
+func smallButton(_ b:Box,_ label:String,menu:MenuChevron?=nil,enabled:Bool=true,primary:Bool=false,id:ControlID?=nil,_ action:@escaping ()->Void) {
     let over=enabled && b.intersection(gpu.clip).has(pointerX,pointerY)
     if primary && enabled {gpu.rect(b,tint,6)}
     else {card(b,6,colors.key.rgb,colors.keyline.rgb)}
     if over {gpu.rect(b,ink,6,0.08)}
     if let id {controlButton(b,id,.button,label,enabled:enabled,action)}
     else if enabled {button(b,action)}
-    gpu.text(gpu.fitted(label,b.w-6,13,face:.medium),b.cx,b.cy,13,enabled ? (primary ? 0xffffff:ink):muted,center:true,face:.medium)
+    let color=enabled ? (primary ? 0xffffff:ink):muted
+    let gap=menu==nil ? 0:16
+    let text=gpu.fitted(label,max(1,b.w-6-gap),13,face:.medium)
+    gpu.controlLabel(text,b.child(0,0,b.w-gap,b.h),13,color)
+    if let menu {symbol(menu.rawValue,b.cx+gpu.measure(text,13,face:.medium)/2+2,b.cy,14,color)}
 }
 /// Back and forward through the pages of a list: solid circles, one look everywhere.
 func pageButtons(_ r:Box,back:Bool,forward:Bool,_ turn:@escaping (Int)->Void) {
@@ -59,10 +64,10 @@ func action(_ r:Box,_ title:String,_ invoke:@escaping ()->Void) {
     let over=button(r,invoke)
     card(r,Metric.buttonRadius,colors.key.rgb,colors.keyline.rgb)
     if over {gpu.rect(r,ink,Metric.buttonRadius,0.04)}
-    gpu.text(title,r.cx,r.cy,13,ink,center:true,limit:r.w-10,face:.medium)
+    gpu.controlLabel(gpu.fitted(title,r.w-10,13,face:.medium),r,13,ink)
 }
 func option(_ r:Box,_ title:String,_ state:Bool,control:(id:ControlID,label:String)?=nil,_ change:@escaping ()->Void) {
-    gpu.text(title,r.x+13,r.cy,13,ink)
+    gpu.controlLabel(title,r,13,ink,x:r.x+13,face:.regular)
     let (w,h)=drawing=="settings" ? (32,18):(Metric.switchWidth,Metric.switchHeight)
     let track=r.child(r.w-13-w,(r.h-h)/2,w,h)
     gpu.rect(track,state ? tint:colors.track.rgb,(h+1)/2)
