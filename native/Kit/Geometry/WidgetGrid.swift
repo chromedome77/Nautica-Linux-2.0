@@ -12,7 +12,7 @@ public struct WidgetGrid {
         if query.isEmpty {return catalog}
         let words=query.lowercased().filter{$0 != "-"}.split(whereSeparator:{$0.isWhitespace})
         return catalog.filter { w in
-            let terms:[Widget:String]=[.monitor:"cpu gpu memory activity",.tasks:"tasks todo checklist",.calendar:"agenda dates events",.notes:"stickies",.media:"music player",.sound:"volume audio",.storage:"disk space",.wifi:"network"]
+            let terms:[Widget:String]=[.monitor:"cpu gpu memory activity spectrum",.tasks:"tasks todo checklist",.calendar:"agenda dates events",.notes:"stickies",.media:"music player",.sound:"volume audio",.storage:"disk space",.wifi:"network"]
             let name=(w.rawValue+" "+w.group.rawValue+" "+(terms[w] ?? "")).lowercased().filter{$0 != "-"}
             return words.allSatisfy{name.contains($0)}
         }

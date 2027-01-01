@@ -80,6 +80,8 @@ func widgetInspector(_ b:Box) {
     }
     if prefs["widgetTheme"]=="Ink" {
         gpu.text("Ink",b.right-154,options.cy,13,ink,center:true,face:.medium)
+    } else if galleryWidget == .monitor {
+        gpu.text("Spectrum",b.right-154,options.cy,12,ink,center:true,face:.medium)
     } else {action(Box(b.right-184,options.y,60,25),previewDark ? "Dark":"Light"){previewDark.toggle()}}
     let pinned=desktopWidgets.contains(galleryWidget)
     smallButton(Box(b.right-117,options.y,104,25),pinned ? "Remove":"Add Widget",primary:!pinned){toggleWidget(galleryWidget)}

@@ -16,6 +16,11 @@ import Glibc
     }
     let radius=surface.usesInk || small ? 25:22
     surface.widgetShadow(box,radius)
+    if widget == .monitor && !surface.usesInk {
+        surface.spectrumMonitor(box,compact:true)
+        if !drag {button(box){widgetPress(widget,from:box,desktop:true){openWidget(widget,box.x)}}}
+        return radius
+    }
     if widget == .notes {surface.notePaper(box,radius)}
     else {surface.desktopMaterial(box,radius)}
     surface.widgetEdge(box,radius)

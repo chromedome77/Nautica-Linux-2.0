@@ -75,7 +75,7 @@ struct WidgetSurface {
         let style=mode == .desktop || mode == .drag ? prefs["widgetTheme"]:nil
         let blueSky=widget == .weather && (style=="Color" || mode == .thumbnail)
         self.usesInk=mode != .panel && prefs["widgetTheme"]=="Ink"
-        self.night=usesInk ? WidgetInk.isDark(widget):mode == .inspector ? previewDark:dark || style=="Glass" || blueSky
+        self.night=usesInk ? WidgetInk.isDark(widget):widget == .monitor || (mode == .inspector ? previewDark:dark || style=="Glass" || blueSky)
         layout=WidgetLayout(widget,x:x,y:y,scale:scale)
     }
     func size(_ n:Int)->Int {max(1,layout.length(n))}
@@ -139,6 +139,7 @@ struct WidgetSurface {
         if mode == .desktop && widget == .weather {
             button(b){widgetPress(widget,from:b,desktop:true){openWidgetDetail(widget,b.x)}}
         } else if !passive && !sample {button(b){}}
+        if widget == .monitor && !usesInk {spectrumMonitor(b);return}
         if usesInk {inkMaterial(b,radius)} else if mode == .thumbnail {
             let palette=widgetColors
             gpu.gradient(b,radius,Color(palette.0),Color(palette.1),Color(palette.2))
@@ -163,7 +164,6 @@ struct WidgetSurface {
         switch widget {
         case .calendar:monthView()
         case .tasks:reminderList()
-        case .monitor:systemMonitor()
         case .storage:diskSpace()
         case .media:nowPlaying()
         case .wifi,.vpn,.bluetooth:connection()

@@ -849,6 +849,21 @@ func graphicsSample(_ used:String,_ total:String,_ level:String)->ActivitySample
     let card=["gpu","Card","20",used,total,"43","45","65","700","0","0","0"]
     return ActivitySample(activityHead+[card,["vram",level]])!
 }
+do {
+    let empty=MonitorReadings([])
+    precondition(empty.temperature==nil && empty.tiles.allSatisfy{$0.value=="—" && $0.levels.isEmpty})
+    var start=activityHead;start[0][2]="0"
+    let data=MonitorReadings([ActivitySample(start)!,graphicsSample("900","1000","1"),monitor])
+    precondition(data.temperature=="41°C" && data.tiles.map(\.value)==["15%","2 KB","—","15 B/s"])
+    precondition(data.tiles[0].levels==[nil,0.15,0.15] && data.tiles[1].levels.last! == 0.625)
+    precondition(data.tiles[2].levels==[nil,0.2,nil] && data.tiles[3].levels==[nil,1,1])
+    for scale in [0.75,1,1.25,2] {
+        let frame=WidgetLayout(.monitor,x:13,y:8,scale:scale)
+        let cards=(0..<4).map{frame.monitorTile($0)}
+        precondition(cards[0].right<cards[1].x && cards[0].bottom<cards[2].y && cards[3].bottom<frame.monitorLink.y)
+        for b in cards+[frame.monitorLink] {precondition(frame.bounds.intersection(b)==b)}
+    }
+}
 precondition(monitor.freeVRAM==nil && monitor.vramPressure==nil)
 precondition(graphicsSample("900","1000","1").freeVRAM==100)
 precondition(graphicsSample("1000","1000","2").vramPressure==2)
@@ -2414,7 +2429,7 @@ do {
 
 do {
     let widgets=Widget.allCases.filter{$0.works}
-    precondition(WidgetGrid.matches("agenda")==[.calendar] && WidgetGrid.matches("cpu")==[.monitor])
+    precondition(WidgetGrid.matches("agenda")==[.calendar] && WidgetGrid.matches("cpu")==[.monitor] && WidgetGrid.matches("spectrum")==[.monitor])
     precondition(WidgetGrid.matches("tasks")==[.tasks] && WidgetGrid.matches("music")==[.media])
     precondition(WidgetGrid.matches(" WIFI ") == [.wifi])
     precondition(WidgetGrid.matches("fast USER") == [.users])
