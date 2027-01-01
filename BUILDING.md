@@ -6,6 +6,10 @@ Start on a Nautica OS development system. Use the installed Pacific SDK and the 
 
 Letterpress Lane, Pawprint, Tidefetch, Open Native and Pacific Film use PacificKit. From the repository root, `pacific build "Letterpress Lane/Letterpress Lane.app" --json` validates one of these source bundles. Run it with `pacific open "$PWD/Letterpress Lane/Letterpress Lane.app"`. Open Native requires the system Native launcher. Pacific Film uses Pacific Pilot, Wayland protocols and FFmpeg development files. Build its recorder with `bash "Pacific Film/build.sh"` before opening it. Use a private test session for recordings.
 
+## Network experiment
+
+**Highly Experimental** · [Nautica Network](nautica-network/README.md#try-it) builds a Rust daemon and a local nmcli. The demo needs iproute2 and unprivileged user and network namespaces. Keep the binaries inside the build directory.
+
 ## Swift apps
 
 - [Disk Map](disk-map/) builds the Swift window and Rust CLI together. Run `disk-map/build "$(mktemp -d)"` with the locked crates available offline.

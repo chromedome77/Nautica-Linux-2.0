@@ -2,11 +2,11 @@
 
 ![Nautica OS Native desktop](docs/showcase/nautica.svg)
 
-> **This is the current Nautica project.** Active version: **Native 0.5.0-201.1**, on the [`native-0.4`](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) branch. It replaces the earlier Nautica repositories. The [standalone apps](Apps/) are on this branch.
+> **Highly Experimental** · [Native desktop](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) for Arch Linux and Wayland · [Standalone apps](Apps/)
 
-**This is my personal desktop, and it’s still in the works. It has a ways to go, but it’s growing on me.**
+I’ve always wanted a Linux desktop with the look and feel of macOS. After building a few Swift apps that worked well, I started wondering what it would take to build the desktop around them. I wanted Finder, a shared menu bar and familiar window controls, with a Linux shell always within reach.
 
-I built **Nautica OS** to bring Finder, a shared menu bar and familiar window controls to Arch Linux. I want to preview a file, drop into a shell to check my work and still have a way back when a display experiment goes wrong. I design it and test it with Codex and Claude, on one machine so far.
+That’s how **Nautica OS** started. It’s my personal desktop, and I design and test it with Codex and Claude on one machine. One of my latest experiments is [Nautica Network](nautica-network/), a Rust service I can control from the same Swift Settings window.
 
 [What stands out](#what-stands-out) · [Try it](#try-nautica) · [Field notes](#follow-a-field-notebook) · [Network](#network-and-privacy) · [Themes & icons](#title-bars-and-icons) · [Swift & Codex](#from-swift-source-to-an-app) · [Filesystem](#where-the-files-live) · [Recovery](#getting-back-to-work) · [30 apps](#apps)
 
@@ -136,6 +136,8 @@ When a page stalls, I want to know whether the link is busy, which app has conne
 ![Network Overview with separate blue download and green upload traces, median TCP delay, open connections by app and recent device activity](docs/tour/network.png)
 
 *The blue peaks show downloads, the green line shows uploads and Browser has two open connections. These graphs, network names, addresses and events come from offline test data.*
+
+**Highly Experimental · [Nautica Network](nautica-network/README.md#try-it)** — The Rust preview has its own `nmcli`. Try the terminal demo to connect and disconnect a virtual Ethernet adapter. NetworkManager stays in charge of the host, even when the lab tests recovery from a route conflict.
 
 <details>
 <summary><strong>Wi-Fi, Ethernet, VPN, DNS Shield and router information</strong></summary>

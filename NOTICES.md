@@ -2,6 +2,7 @@
 
 Nautica OS apps by User 0101 with Codex and Claude. The individual app credits, original author notices and per-file terms apply. This collection adds no blanket license. The clients for external services are independent projects. Service names and marks belong to their respective owners.
 
+- [Nautica Network](nautica-network/) by User 0101 + Codex uses the Rust [libc crate](nautica-network/Cargo.lock) under MIT or Apache-2.0. The lab calls the system’s iproute2. NetworkManager supplies the reference CLI for the optional comparison test. The screenshots show a virtual Ethernet adapter in a Pacific Pilot session with sample traffic.
 - [Disk Map](disk-map/) by User 0101 + Codex uses PacificApp, libc and serde_json. See the [pinned Rust dependencies](disk-map/Cargo.lock).
 - [Disc Deck](disc-deck/) by User 0101 + Claude uses GLM by G-Truc Creation. The 3D model is our own work. Its shape follows a real tabletop disc player. It carries no maker’s name, logo or pictures, and has no connection to the maker. The same goes for [Cassette](disc-deck/Cassette/), which follows a real clear cassette, and for [Stereo Stack](disc-deck/StereoStack/), which follows a picture of a vintage stereo.
 - [Package Monitor](package-monitor/) uses Arch Linux package metadata, the Arch tracker and CISA KEV. It links to libalpm, libxml2 and SQLite.
