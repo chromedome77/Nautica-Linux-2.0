@@ -16,6 +16,31 @@ RESERVED=("0.0.0.0/8","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","192.0.0.0/
           "192.0.2.0/24","192.88.99.0/24","198.18.0.0/15","198.51.100.0/24","203.0.113.0/24","224.0.0.0/3")
 
 
+def sharing_fd(home):
+    # The app sees only this bit, read-only. Keep its inode stable across changes.
+    import stat
+    from host.core.safety import state_directory
+    parent=state_directory(home)
+    try:
+        fd=os.open("lan-sharing",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600,dir_fd=parent)
+    finally:os.close(parent)
+    info=os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077 or info.st_nlink!=1 or info.st_size>1:
+        os.close(fd)
+        raise PermissionError
+    return fd
+
+
+def sharing(home,packet):
+    fd=sharing_fd(home)
+    try:
+        if packet in (b"lan-on",b"lan-off"):
+            if os.pwrite(fd,b"1" if packet==b"lan-on" else b"0",0)!=1:raise OSError
+            os.fsync(fd)
+        return os.pread(fd,2,0)==b"1"
+    finally:os.close(fd)
+
+
 def rules(mode,linked,host):
     def networks(values):
         return ", ".join(map(str,collapse_addresses(IPv4Network(cidr) for cidr in values)))

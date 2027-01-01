@@ -29,6 +29,26 @@ class Displays(unittest.TestCase):
         self.service.handle(b"refresh")
         self.packet=(self.service.token+"\tpreview\t0\tmode\t1").encode()
 
+    def test_lan_default_and_live_revocation(self):
+        from host.apps.app_network import sharing_fd
+        with tempfile.TemporaryDirectory() as temp,patch.dict(os.environ,HOME=temp):
+            self.assertEqual(self.service.handle(b"lan"),"lan\t0\n")
+            fd=sharing_fd(Path(temp))
+            try:
+                self.assertEqual(os.fstat(fd).st_mode&0o777,0o600)
+                self.assertEqual(self.service.handle(b"lan-on"),"lan\t1\n")
+                self.assertEqual(os.pread(fd,2,0),b"1")
+                self.assertEqual(system.Controller().handle(b"lan"),"lan\t1\n")
+                self.assertEqual(self.service.handle(b"lan-off"),"lan\t0\n")
+                self.assertEqual(os.pread(fd,2,0),b"0")
+                os.pwrite(fd,b"10",0)
+                self.assertEqual(self.service.handle(b"lan"),"lan\terror\n")
+            finally:os.close(fd)
+            f=Path(temp)/".local/state/pacific-native/lan-sharing"
+            f.unlink()
+            f.symlink_to("/dev/null")
+            self.assertEqual(self.service.handle(b"lan-on"),"lan\terror\n")
+
     def test_safe_output_keeps_resolution_and_blocks_reenable(self):
         modes=((1920,1080,300,True),(1280,720,60,False),(1920,1080,59.94,False))
         on=system.replace(self.screen,modes=modes,adaptive=True)

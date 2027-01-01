@@ -83,7 +83,7 @@ class Launch:
     gpu_life: str = "always"
     network_life: str = "always"
     folder_life: str = "always"
-    clipboard: bool = True
+    clipboard: bool = False
     clipboard_life: str = "always"
     pages: bool = False
     pinned: bool = False
@@ -730,7 +730,7 @@ class Controller:
     def busy(self,key):
         return key in self.children or any(owner==key for owner,_ in self.files.values())
 
-    def isolated(self,key,storage,name,argv,mode,runtime,target=None,*,gpu=False,folder="",clipboard=True,pages=False,window=None,stopped=None):
+    def isolated(self,key,storage,name,argv,mode,runtime,target=None,*,gpu=False,folder="",clipboard=False,pages=False,window=None,stopped=None):
         # The outer windows all report "labwc". Only distinguish titles when two
         # different launchers need the same one. The permission prompt keeps the actual program name.
         taken={title for owner,title in self.boxes.values() if owner!=key}

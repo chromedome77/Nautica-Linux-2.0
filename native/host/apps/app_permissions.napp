@@ -126,7 +126,7 @@ class Permissions:
         mode=defaults
         if "network" in row:mode=network(row,stamp,identity)
         folder=row.get("folder") if same and row.get("folder") in FOLDERS else "selected"
-        values=dict(gpu=gpu,network=mode,folder=folder,clipboard="off" if row.get("clipboard")=="off" else "on")
+        values=dict(gpu=gpu,network=mode,folder=folder,clipboard="on" if same and row.get("clipboard")=="on" else "off")
         life=dict.fromkeys(values,"always")
         for field,(identity,value,duration,active) in self.temporary.get(key,{}).items():
             if identity==stamp and (not active or busy):
@@ -167,7 +167,7 @@ class Permissions:
             if field=="pages":
                 row.pop(field,None)
                 if content:row[field]=content
-            elif value in ("auto","selected","on"):row.pop(field,None)
+            elif field!="clipboard" and value in ("auto","selected","on"):row.pop(field,None)
             else:row[field]=value
             data["apps"][key]=row
         if field=="gpu":direct_gpu.change(home,key,stamp,value=="on")

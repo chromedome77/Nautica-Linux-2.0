@@ -1,6 +1,6 @@
 pkgname=pacific-native
 pkgver=0.5.0
-pkgrel=204.1
+pkgrel=205.1
 pkgdesc='Pacific-Native Swift session and isolated Compatibility Portal'
 arch=('x86_64')
 license=('BSD-3-Clause' 'GPL-2.0-or-later' 'ISC' 'MIT' 'LicenseRef-Private' 'GPL-2.0-only' 'GPL-3.0-only' 'GPL-3.0-or-later')

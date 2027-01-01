@@ -50,7 +50,7 @@ func systemNavigation(){
     storageNavigation()
     let settings=page=="settings" && systemPages.contains(pane) ? "settings:"+pane:page=="about" ? page:""
     let visible=shownStack.contains("report") && !showingOverview
-    let section=visible && settings.isEmpty ? "report:"+category:settings
+    let section=visible && settings.isEmpty ? "report:"+category:page=="settings" && pane=="sharing" ? "lan":settings
     if systemBusy && now-requestedSystem>12 {
         systemBusy=false;systemNotice="The system service didn’t respond."
         livePage=nil;revision="";formatted=nil
@@ -60,7 +60,8 @@ func systemNavigation(){
     if live {pulse_at(now>=refreshAt ? now+0.5:refreshAt)}
     guard !systemBusy,machine?.preview != true,section != lastSection || live && now>=refreshAt else {return}
     lastSection=section
-    if !settings.isEmpty {requestSystem()}
+    if section=="lan" {requestSharing("lan")}
+    else if !settings.isEmpty {requestSystem()}
     else if visible {refreshReport(automatic:true)}
 }
 private func refreshReport(automatic:Bool=false) {
@@ -78,6 +79,25 @@ func requestSystem(_ fields:[String]=[],report:String=""){
     requestedSystem=frame_time()
     systemNotice=systemBusy ? "":"System information is unavailable."
 }
+private var sharingEnabled:Bool?
+private func requestSharing(_ packet:String) {
+    if systemBusy {return}
+    requestedPage=""
+    sharingEnabled=nil
+    systemBusy=sendSetting("system",packet)
+    requestedSystem=frame_time()
+}
+func lanSection()->PrefSection {
+    let row:PrefRow
+    if let enabled=sharingEnabled {
+        row=prefSwitch("LAN network sharing",enabled,key:"lanSharing",default:false){
+            requestSharing(enabled ? "lan-off":"lan-on")
+        }
+    } else {
+        row=prefAction("LAN network sharing",systemBusy ? "Checking…":"Retry",enabled:!systemBusy){requestSharing("lan")}
+    }
+    return ("Nautica Link",[row,readout("Text transfers","Manual only"),paneLink("appaccess","Requires Network access")])
+}
 private var linkedDevices=[(String,String)]()
 func pairedSection()->PrefSection {
     let status=linkedDevices.map{readout($0.0,$0.1)}
@@ -94,6 +114,10 @@ func receiveSystem(){
     systemBusy=false
     let rows=readRows("/run/system/status")
     let reply=rows.first ?? []
+    if reply.first=="lan" {
+        sharingEnabled=reply==["lan","1"] ? true:reply==["lan","0"] ? false:nil
+        return
+    }
     if reply.first=="paired" {
         linkedDevices=rows.dropFirst().filter{$0.count==2}.map{($0[0],$0[1])}
         return

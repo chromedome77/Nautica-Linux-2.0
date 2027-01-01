@@ -48,7 +48,7 @@ if let type = board.availableType(from: [cells, .html, .string]) {
 
 ## Interoperation
 
-**Isolated and Network apps** can read and replace the general clipboard while their window has keyboard focus. This includes plain text, HTML and PNG images. A focused app can read a copy without waiting for Paste and can retain what it reads. Marked passwords, file lists, file grants, custom data and primary selection stay separate. Ordinary text may still contain secrets. Account access remains a separate full-trust choice.
+**Isolated and Network apps** start with a private clipboard. In App Permissions, enable **Clipboard** for one launch, until quit or for the current build. Quit running copies to apply a change. With permission, these apps can read and replace the general clipboard while their window has keyboard focus. This includes plain text, HTML and PNG images. A focused app can read a copy without waiting for Paste and can retain what it reads. Marked passwords, file lists, file grants, custom data and primary selection stay separate. Ordinary text may still contain secrets. Account access remains a separate full-trust choice.
 
 | Kit type | Wayland |
 | --- | --- |

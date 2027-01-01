@@ -431,9 +431,13 @@ An orange dot opens Control Center while Voice Recorder or an observed PipeWire 
 
 **Windows Apps** separates playback, microphone and system audio for each Windows installation. Input grants apply on the next launch. The bridge checks for revoked access while running. A new private PipeWire graph has no host sound socket or devices. Only allowed PCM channels are connected while in use. PipeWire, PipeWire Pulse and WirePlumber are needed for this feature. A playback monitor in that graph hears only the installation’s own output. Test desktops use generated samples and silent playback.
 
+### LAN network sharing
+
+System Settings → General → Sharing controls manual text transfers in Nautica Link. It starts off. Switching it on starts no service and grants no app network or clipboard access. The app needs its own Network permission. It reads the setting through a read-only mount, including when you turn sharing off during a transfer. This switch does not change the firewall, KDE Connect, shared folders or other apps.
+
 ### The clipboard
 
-**Isolated and Network apps** can read and replace the general clipboard while their window has keyboard focus. This includes plain text, HTML and PNG images. A focused app can read a copy without waiting for Paste and can retain what it reads. Marked passwords, file lists, file grants, custom data and primary selection of other apps stay separate, and nothing can be dragged into its window. Ordinary text may still contain secrets. Account access remains a separate full-trust choice.
+**Isolated and Network apps** start with a private clipboard. In App Permissions, enable **Clipboard** for one launch, until quit or for the current build. Quit running copies to apply a change. With permission, these apps can read and replace the general clipboard while their window has keyboard focus. This includes plain text, HTML and PNG images. A focused app can read a copy without waiting for Paste and can retain what it reads. Marked passwords, file lists, file grants, custom data and primary selection of other apps stay separate, and nothing can be dragged into its window. Ordinary text may still contain secrets. Account access remains a separate full-trust choice.
 
 The [Pacific pasteboard](Pasteboard.md) shares one copy across Native views and Wayland apps. The receiving app chooses the representation. Editor in Rich mode and Stickies preserve bold, italic, underline and strikeout. **Paste and Match Style** (⇧⌘V) uses the destination style. Finder can paste a PNG or a file list, while text fields take the plain text or file names.
 

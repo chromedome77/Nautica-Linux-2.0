@@ -110,11 +110,13 @@ def window_title(name):
     # labwc expands %o to the output name. Keep its title identical to the Dock lookup key.
     return "Nautica · "+name[:64].replace("%o","% o")
 
-def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False,folder="",clipboard=True,pages=False,window=None):
+def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False,folder="",clipboard=False,pages=False,window=None):
     if mode not in ("isolated","network",*app_network.FILTERED):raise PermissionError
     args,bundle=application(home,argv,runtime)
     plan=dict(args=args,bundle=bundle,network=mode!="isolated",gpu=gpu)
     if mode in app_network.FILTERED:plan["scope"]=mode
+    if mode=="network" and args[0] in ("/application/Contents/Linux/Nautica Link","/application/Contents/MacOS/Nautica Link"):
+        plan["sharing"]=str(home)
     if pages and bundle:plan["pages"]=True
     if folder:
         from host.apps.app_permissions import shared_folder
@@ -204,6 +206,10 @@ def command(root,plan,wayland,x11,identity=None):
                     if real.is_relative_to("/opt/"+folder.split("/")[0]) and real.is_file() and real.stat().st_uid==0 and not real.stat().st_mode&0o022:
                         args+=["--ro-bind",str(real),str(lib)]
     if plan["bundle"]:args+=["--ro-bind",plan["bundle"],"/application"]
+    if "sharing" in plan:
+        fd=app_network.sharing_fd(Path(plan["sharing"]))
+        os.set_inheritable(fd,True)
+        args+=["--ro-bind-fd",str(fd),"/run/app/lan-sharing"]
     if "folder" in plan:
         name,dev,ino=plan["folder"]
         fd=os.open(name,os.O_NOFOLLOW|os.O_PATH|os.O_DIRECTORY)

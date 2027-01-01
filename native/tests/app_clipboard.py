@@ -88,7 +88,7 @@ service.finish()
         wait(lambda:read(host)==text)
     def launch(name,argv,target=None):
         folder=t/name;folder.mkdir(mode=0o700)
-        args,env=app_sandbox.prepare(home,name,name,argv,"isolated",folder,str(outer/"wayland-0"),target)
+        args,env=app_sandbox.prepare(home,name,name,argv,"isolated",folder,str(outer/"wayland-0"),target,clipboard=True)
         seat=run.enter_context(window(args,env,folder))
         time.sleep(3)
         return seat

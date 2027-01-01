@@ -47,7 +47,7 @@ class Exceptions(unittest.TestCase):
             self.assertEqual(self.ask("open mpv")[0],"started")
             command,env,runtime=spawn.call_args.args
             self.assertEqual(command[0],str(service.HERE/"windowserver/labwc"))
-            self.assertEqual(env["PACIFIC_APP_CLIPBOARD"],"1")
+            self.assertNotIn("PACIFIC_APP_CLIPBOARD",env)
             self.assertNotIn("DBUS_SESSION_BUS_ADDRESS",env)
             self.assertFalse(json.loads((runtime/"plan.json").read_text())["network"])
             self.ask("timeout")
@@ -317,7 +317,7 @@ class Exceptions(unittest.TestCase):
             self.assertTrue(called.startswith("Nautica · "))
         command,outer,folder,plan,called=launch(PACIFIC_SEALED="wayland-1")
         self.assertEqual(command[-1],str(service.HERE/"host/apps/app_sandbox.napp"))
-        self.assertEqual((called,plan["window"]),("chromium",["chromium","clipboard-"+folder.name]))
+        self.assertEqual((called,plan["window"]),("chromium",["chromium",folder.name]))
         self.assertNotIn("PACIFIC_APP_CLIPBOARD",outer)
         with socket.socket(socket.AF_UNIX) as sock:
             sock.bind(str(folder/"wayland"))
@@ -328,9 +328,9 @@ class Exceptions(unittest.TestCase):
         self.assertIn("close,minimize,maximize:",(folder/"defaults").read_text())
         # Any other program keeps the private compositor.
         self.assertNotIn("window",launch("/usr/bin/true",PACIFIC_SEALED="wayland-1")[3])
-        plan=json.loads(Path(sandbox.prepare(self.root,"x","X",("/usr/bin/chromium",),"network",self.root,"wayland-1",clipboard=False,window="chromium")
+        plan=json.loads(Path(sandbox.prepare(self.root,"x","X",("/usr/bin/chromium",),"network",self.root,"wayland-1",clipboard=True,window="chromium")
                              and self.root/"plan.json").read_text())
-        self.assertEqual(plan["window"],["chromium",self.root.name])
+        self.assertEqual(plan["window"],["chromium","clipboard-"+self.root.name])
 
     def test_trust_build_survives_login_and_rechecks_links_updates_and_revocation(self):
         c=self.controller
@@ -412,7 +412,7 @@ class Exceptions(unittest.TestCase):
             c.target("image/svg+xml",path)
             command,env,folder=spawn.call_args.args
             self.assertEqual(command[0],str(service.HERE/"windowserver/labwc"))
-            self.assertEqual(env["PACIFIC_APP_CLIPBOARD"],"1")
+            self.assertNotIn("PACIFIC_APP_CLIPBOARD",env)
             plan=json.loads((folder/"plan.json").read_text())
             self.assertEqual(plan["args"],["/usr/bin/true","/selected/Drawing.png"])
             self.assertTrue(Path(plan["selection"][0]).read_bytes().startswith(b"\x89PNG"))

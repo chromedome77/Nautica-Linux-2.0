@@ -23,6 +23,28 @@ class Scoped(unittest.TestCase):
     def decide(self,stamp=None):
         return self.store.resolve("art",stamp or self.stamp,"network",True,False,app_permissions.snapshot(self.home))
 
+    def test_clipboard_requires_a_grant_for_this_build(self):
+        def change(value="on",life="always"):
+            self.store.change(self.home,"art",self.stamp,"clipboard",value,life,False)
+        self.assertFalse(self.decide()[7])
+        self.store.change(self.home,"art",self.stamp,"network","network","always",False)
+        self.assertFalse(self.decide()[7])
+        for life in ("once","quit"):
+            change(life=life)
+            self.assertEqual(self.decide()[7:],(True,life))
+            self.store.launched("art",self.stamp)
+            self.assertEqual(self.store.resolve("art",self.stamp,"network",True,True,app_permissions.snapshot(self.home))[7],life=="quit")
+            self.assertFalse(self.decide()[7])
+        change()
+        self.store=app_permissions.Permissions()
+        self.assertEqual(self.decide()[7:],(True,"always"))
+        self.assertFalse(self.decide("b"*64)[7])
+        change("off")
+        self.assertFalse(self.decide()[7])
+        change()
+        self.store.revoke(self.home,"art",self.stamp)
+        self.assertFalse(self.decide()[7])
+
     def test_off_overrides_automatic_and_survives_reinstall(self):
         app_permissions.edit(self.home,lambda data:data.update(auto=True))
         self.assertTrue(self.decide()[0])

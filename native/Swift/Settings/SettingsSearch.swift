@@ -80,6 +80,6 @@ struct SettingsSearch {
         "extensions":"Modules|Widgets|Control Center|PAX|Add-ons|Helpers|Permissions|Temperature",
         "datetime":"Clock|Time zone|Time format",
         "language":"First day of the week|Temperature|Locale|Menu bar date",
-        "sharing":"KDE Connect|Phone|Paired devices|Pacific-Hybrid|Files and folders|Finder|Network share|Read|Write|Variants"
+        "sharing":"LAN sharing|LAN network sharing|Nautica Link|SSH tunnel|KDE Connect|Phone|Paired devices|Pacific-Hybrid|Files and folders|Finder|Network share|Read|Write|Variants"
     ]
 }

@@ -96,7 +96,7 @@ private func lasting(_ grant:String)->String {
 private func meaning(_ field:String,_ value:String)->String {
     switch field {
     case "gpu":return value=="auto" ? "Use the trusted graphics apps setting.":"Allow direct access to the graphics driver for drawing and computing."
-    case "clipboard":return "Allow clipboard sharing with the desktop when this app has focus."
+    case "clipboard":return "While focused, this app can read or replace copied text and images before you paste."
     case "camera":return "Allow the app to take pictures and video with every camera on this computer, whenever it runs."
     case "microphone":return "Allow the app to record the microphone and the sound that other apps play, whenever it runs."
     case "pages":return "For browsers. The app may create sandboxes for its web pages, which lets it use more of the Linux kernel. This holds for the app as it is now. If any of its files change, it goes offline until you allow it again."

@@ -317,6 +317,10 @@ class Controller:
                 self.report.release()
                 self.expire=0
             return None
+        if packet in (b"lan",b"lan-on",b"lan-off") and not self.previous:
+            from host.apps.app_network import sharing
+            try:return "lan\t"+str(int(sharing(Path.home(),packet)))+"\n"
+            except OSError:return "lan\terror\n"
         if packet==b"paired" and not self.previous:
             return "paired\n"+"".join(clean(name)+"\t"+clean(value)+"\n" for name,value in paired_devices())
         if packet.startswith(b"report\t") and not (self.previous and self.timeout()==0):
