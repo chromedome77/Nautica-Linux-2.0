@@ -95,11 +95,11 @@ func menuMaterial(_ b:Box,_ radius:Int,child:Bool=false,paper:Int?=nil,surface:M
     gpu.outline(b,radius,colors.menuline.rgb,contrast ? 0.52:colors.menuline.opacity)
     return palette
 }
-func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175,paper:Int?=nil) {
+func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175,paper:Int?=nil,surface requested:MenuSurface = .window) {
     if currentMenu != name {resetMenu();currentMenu=name}
     rootItems=entries
     let dock=name=="dockItem" || name=="dockBar"
-    let surface:MenuSurface=dock ? dockDesign.menuSurface:.window
+    let surface=dock ? dockDesign.menuSurface:requested
     let screen=Box(4,Metric.barHeight,width-8,max(1,height-Metric.barHeight-4))
     func panel(_ items:[MenuItem],at y:Int,parent:Box?=nil) {
         let nested=parent != nil

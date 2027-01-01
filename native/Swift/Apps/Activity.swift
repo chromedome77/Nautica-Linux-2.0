@@ -336,7 +336,7 @@ func activityWindow(_ b:Box) {
     gpu.paint(strip,colors.fill,6)
     for t in ActivityTab.allCases {
         let c=strip.child(t.rawValue*w,0,w,26)
-        if t==tab {card(c,6,colors.key.rgb,colors.keyline.rgb)}
+        if t==tab {card(c.inset(2),4,colors.key.rgb,colors.keyline.rgb)}
         gpu.text(t.title,c.cx,c.cy,12,ink,center:true,face:t==tab ? .medium:.regular)
         button(c){if tab != t {tab=t}}
     }
@@ -568,13 +568,14 @@ private func barMenu(_ name:String)->[MenuItem]? {
 }
 func activityOverlay(_ name:String)->Bool {
     if page=="activity",let rows=barMenu(name) {drawMenu(name,rows,minimum:210);return true}
+    let surface=MenuSurface.frost(colors.s_group)
     switch name {
-    case "activityMore":drawMenu(name,moreItems(),minimum:210)
-    case "activityItem":drawMenu(name,processItems(),minimum:200)
-    case "activityColumns":drawMenu(name,columnItems())
+    case "activityMore":drawMenu(name,moreItems(),minimum:210,surface:surface)
+    case "activityItem":drawMenu(name,processItems(),minimum:200,surface:surface)
+    case "activityColumns":drawMenu(name,columnItems(),surface:surface)
     case "activityGraph":
         let t=tab,data=showsData(t)
-        drawMenu(name,[MenuItem(t == .disk ? "IO":"Packets",checked:!data){keep("activity_graphs",t.key,0)},MenuItem("Data",checked:data){keep("activity_graphs",t.key,1)}],minimum:110)
+        drawMenu(name,[MenuItem(t == .disk ? "IO":"Packets",checked:!data){keep("activity_graphs",t.key,0)},MenuItem("Data",checked:data){keep("activity_graphs",t.key,1)}],minimum:110,surface:surface)
     case "activityInspect":inspector()
     case "activityCores":corePanel()
     case "activityPressure":pressurePanel()
