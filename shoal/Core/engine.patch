@@ -92,7 +92,7 @@
              'P' => opts.enable_private_mode = true,
              'v' => {
 -                printf!("%s\n", localized_version_string(PACKAGE_NAME));
-+                printf!("Shoal 1.0.0 (1) / %s\n", localized_version_string(PACKAGE_NAME));
++                printf!("Shoal 1.1.0 (2) / %s\n", localized_version_string(PACKAGE_NAME));
                  return ControlFlow::Break(0);
              }
 @@ -310,5 +310,5 @@

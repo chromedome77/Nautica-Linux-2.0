@@ -14,6 +14,7 @@ cd fish-4.10.0
 patch --fuzz=0 -p1 < "$here/engine.patch"
 cat "$here/vendored.toml" >> .cargo/config.toml
 cat "$here/shell.fish" >> share/config.fish
+unset CARGO_TARGET_DIR
 export CARGO_HOME="$out/empty-cargo" CARGO_NET_OFFLINE=true CARGO_PROFILE_RELEASE_LTO=false
 export PATH="$HOME/.cargo/bin:/usr/bin"
 cargo build --release --frozen --no-default-features --features localize-messages --bin fish

@@ -113,7 +113,7 @@ struct Board: WindowCommands {
 }
 
 @main struct Shoal: PacificApplication {
-    static let identity=AppIdentity("Shoal",identifier:"org.nautica.Shoal",developer:"User 0101 + Codex",version:"1.0.0",build:1)
+    static let identity=AppIdentity("Shoal",identifier:"org.nautica.Shoal",developer:"User 0101 + Codex",version:"1.1.0",build:2)
     static let windowSize=CGSize(width:860,height:570)
     static let minimumSize=CGSize(width:790,height:530)
     static let credits=identity.developer+"\nShell based on fish 4.10.0 by the fish contributors"

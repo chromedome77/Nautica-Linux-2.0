@@ -1,0 +1,9 @@
+[package]
+name = "shoal-store"
+edition = "2024"
+version = "1.1.0"
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+[profile.release]
+strip = true

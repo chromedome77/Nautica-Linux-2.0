@@ -4,11 +4,13 @@ from pathlib import Path
 import subprocess as sp
 import sys
 import time
-sys.path.insert(0,"/usr/lib/pacific-shell")
+import os
+kit=os.environ.get("PACIFIC_KIT","/usr/lib/pacific-shell")
+sys.path.insert(0,kit)
 from pacificpilot.sandbox import Sandbox
 
 app=Path(sys.argv[1]).resolve()/"Contents"
-desk=Sandbox("/usr/lib/pacific-shell",width=1240,height=880,dark="--dark" in sys.argv,software=True,samples=False)
+desk=Sandbox(kit,width=1240,height=880,dark="--dark" in sys.argv,software=True,samples=False)
 def widgets():return desk("tree")["widgets"]
 def find(role,name):
     until=time.monotonic()+5

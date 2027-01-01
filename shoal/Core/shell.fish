@@ -1,11 +1,11 @@
 
 # Shoal's startup is embedded, so even a diskless VM gets the same language.
-set -g shoal_version 1.0.0
+set -g shoal_version 1.1.0
 set -g __shoal_store (path dirname (status fish-path))/shoal-store
 set -g __shoal_config "$__fish_config_dir/shortcuts.json"
 
 function shoal-help --description 'Show the Shoal quick reference'
-    printf '%s\n' 'Shoal 1.0.0   /   Quick reference' \
+    printf '%s\n' 'Shoal 1.1.0   /   Quick reference' \
         '  let colors = red blue           block-local list, read with $colors[1]' \
         '  go My Projects                  open a folder with spaces' \
         '  go @work/src                    use a saved folder' \

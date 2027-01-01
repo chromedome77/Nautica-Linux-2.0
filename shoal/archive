@@ -7,8 +7,21 @@ trap 'rm -rf "$src"' EXIT
 mkdir -p "$src"/{sdk,tools,shoal,inputs}
 cp -r shoal/{App,Core,Tests,README.md,archive,build,bundle} "$src/shoal/"
 cp -r sdk/PacificApp "$src/sdk/"
-cp tools/app-vault "$src/tools/"
+vault=${NAUTICA_APP_VAULT:-"$HOME/Projects/NauticaOS/Desktop/tools/app-vault"}
+cp "$vault" "$src/tools/"
+mkdir "$src/crates"
+python3 -IB - "$src" <<'PYTHON'
+import hashlib, os, shutil, sys, tomllib
+from pathlib import Path
+out=Path(sys.argv[1])/"crates"
+cache=Path(os.environ.get("CARGO_HOME",Path.home()/".cargo"))/"registry/cache"
+for dep in tomllib.loads(Path("shoal/Core/Cargo.lock").read_text())["package"]:
+    if "checksum" not in dep:continue
+    file,=cache.glob("*/"+dep["name"]+"-"+dep["version"]+".crate")
+    if hashlib.sha256(file.read_bytes()).hexdigest()!=dep["checksum"]:raise SystemExit("Invalid dependency")
+    shutil.copyfile(file,out/file.name)
+PYTHON
 inputs=${SHOAL_SOURCES:-"$HOME/Projects/NauticaOS/Sources/Shoal-1.0.0"}
 cp "$inputs"/{fish-4.10.0.tar.xz,cargo-sources.tar.zst} "$src/inputs/"
 (cd "$src/inputs" && sha256sum -c ../shoal/Core/SHA256SUMS)
-tools/app-vault save "$app" --source "$src"
+"$vault" save "$app" --source "$src"

@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory() as tmp:
         return p.stdout.strip()
     def shell(text,ok=True):return run("shoal","-c",text,ok=ok)
     def store(*args,ok=True):return run("shoal-store",*args,ok=ok)
-    assert run("shoal","--version").startswith("Shoal 1.0.0")
+    assert run("shoal","--version").startswith("Shoal 1.1.0")
     assert 'let colors' in run("shoal","--help")
     assert shell("let v = sun; begin; let v = rain snow; echo $v[2]; end; echo $v")=="snow\nsun"
     shell("let bad syntax",False)
@@ -43,6 +43,11 @@ with tempfile.TemporaryDirectory() as tmp:
     conf=root/".config/shoal/shortcuts.json"
     assert conf.stat().st_mode&0o777==0o600
     store("inject","LD_PRELOAD","ls",ok=False)
+    store("save","alias","secrets","","printf API_KEY=sample",ok=False)
+    assert store("location","docs")==tmp+"/New Folder"
+    conf.chmod(0o644)
+    store("list",ok=False)
+    conf.chmod(0o600)
     # Terminal interaction exercises history, Tab, right-arrow, signal handling and private mode.
     (root/".bash_history").write_text("echo previous-bash-line\n")
     (root/"sunrise").mkdir()

@@ -26,6 +26,8 @@ Choose an app to open its source. For a quick start, [play Letterpress Lane](../
 
 Manage a guest in [VM Manager from Nautica Terminal](../vm-manager/README.md#from-nautica-terminal) or its Swift window. Both show the same power state.
 
+[Shoal](../shoal/README.md) uses the same Rust shortcuts in the Swift window and interactive shell.
+
 ## Games and experiments
 
 <p align="center">
