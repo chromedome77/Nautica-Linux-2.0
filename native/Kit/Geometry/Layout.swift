@@ -80,7 +80,9 @@ public enum DesktopLayout {
         case "textedit": size=(640,480)
         case "stickies": size=(240,200)
         case "math": size=(378,388)
+        case "math.history": size=(378+calculatorHistory,388)
         case "math.science": size=(738,388)
+        case "math.science.history": size=(738+calculatorHistory,388)
         case "math.graph": size=(1020,660)
         case "about": size=(Metric.aboutWidth,Metric.aboutHeight)
         case "pictures": size=(1080,700)
@@ -91,6 +93,8 @@ public enum DesktopLayout {
         let w=min(work.w,size.0), h=min(work.h,size.1)
         return work.child((work.w-w)/2,(work.h-h)/2,w,h)
     }
+    /// The history beside the keys of Calculator.
+    public static let calculatorHistory=232
     public static func titleLight(_ window:Box,_ index:Int) -> Box {
         window.child(Metric.titleInset+index*Metric.titlePitch,10,Metric.titleLight,Metric.titleLight)
     }

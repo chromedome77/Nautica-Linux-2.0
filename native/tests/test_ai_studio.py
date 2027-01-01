@@ -188,25 +188,6 @@ class Studio(unittest.TestCase):
         for value in ("NaN","-2","inf","1e82","word"):
             self.assertFalse(s.points("CHART | One | 4\nCHART | Two | "+value))
 
-    def test_calculator_examples_are_public_only(self):
-        ctl=a.Controller(self.store,self.studio)
-        ctl.history.append(("unrelated chat","other answer"))
-        def search(model="codex",keep=False,facts=False,**options):
-            ctl.last=-1
-            packet=dict(task="examples",id=12,session=7,model=model,text="sine wave",facts=facts,keep=keep,
-                        options={"mode":"quick","charts":"off","research":True,**options})
-            return json.loads(ctl.handle(json.dumps(packet),lambda:False))
-        with patch.object(a,"ask_online",return_value="[]") as online:
-            for invalid in (dict(model="claude"),dict(private=True),dict(facts=True),dict(ref="data"),dict(keep=True),dict(research=False)):
-                self.assertTrue(search(**invalid)["error"])
-            online.assert_not_called()
-            response=search()
-            self.assertEqual(response["text"],"[]")
-            self.assertNotIn("ref",response)
-            self.assertEqual(online.call_args.args[2],"sine wave")
-            self.assertIs(online.call_args.args[5],True)
-            self.assertEqual(list(ctl.history),[("unrelated chat","other answer")])
-
     def test_public_diagnostics_filter_search_and_withhold_alerts(self):
         service=a.Controller(self.store,self.studio)
         def query(response,question="Doctor check Intel graphics"):

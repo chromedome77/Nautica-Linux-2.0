@@ -89,19 +89,15 @@ private func send(_ input:String,task:String,testing:Int?=nil,instruction:String
     guard !busy else {return "Wait for the current reply."}
     guard (instruction ?? input).contains(where:{!$0.isWhitespace}) else {return "Enter some text first."}
     generation+=1
-    let examples=task=="examples"
-    let choice=examples ? (installedModels.first{models[$0].0=="codex"} ?? 0):testing ?? (task=="facts" ? (installedModels.first ?? 1):model)
-    if examples && choice==0 {return "Codex is needed to search for examples."}
+    let choice=testing ?? (task=="facts" ? (installedModels.first ?? 1):model)
     guard choice != 0 else {connectAI();return "Select an AI provider in Settings › Nautica AI."}
     let isChat=task=="chat" || task=="resume"
     if on("aiPrivate") && isOnline(choice) && task != "facts" {return "Private mode requires a local model."}
-    var request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:task != "appTest" && task != "image" && !examples && aiRemembers && !on("aiPrivate") && (isChat || testing==nil))
+    var request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:task != "appTest" && task != "image" && aiRemembers && !on("aiPrivate") && (isChat || testing==nil))
     request.window=appTest?.id
     request.language=language;request.whole=whole
     request.instruction=instruction;request.style=style?.rawValue;request.explain=explain
-    if examples {
-        request.options=AIOptions(mode:"quick",charts:"off",ref:"",report:false,research:true,investigate:false,local:false,vision:false)
-    } else if isChat {
+    if isChat {
         let charts=forceChart ? "always":prefs["aiCharts"] ?? "auto"
         request.options=AIOptions(mode:prefs["aiMode"] ?? "auto",charts:charts,ref:approvedEvidence?.ref ?? "",report:makeReport,research:research,investigate:on("aiInvestigate"),local:on("aiPrivate"),vision:answererID=="codex" && (approvedEvidence?.images ?? 0)>0)
     }
@@ -117,7 +113,7 @@ private func send(_ input:String,task:String,testing:Int?=nil,instruction:String
     busy=true;writingRequest = !isChat && task != "image" && task != "appTest";sentAt=frame_time()
     return ""
 }
-/// A question of another app to the chosen model. The answer comes once: the text, or an error.
+/// A question of another part of the desktop to the chosen model. The answer comes once: the text, or an error.
 private var taker:((String,String)->Void)?
 func askModel(_ text:String,task:String,_ done:@escaping (String,String)->Void)->String {
     let problem=send(text,task:task)

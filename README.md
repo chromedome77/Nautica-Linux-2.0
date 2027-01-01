@@ -142,7 +142,7 @@ I like having one menu bar, a Dock, Finder and a consistent set of controls acro
 | [Patched labwc](native/windowserver/README.md) on Wayland | A Linux window can sit between two windows from the same Swift surface. | Maintaining compositor patches takes work. Apps with their own title bars can still look different. |
 | Spotlight and a shared menu bar | Applications, Files, Actions and Clipboard are a shortcut away. | File results cover the desktop’s indexed items. Linux app menus and shortcuts vary. |
 | Linux apps start isolated | Separate app data, recognized browsers online by default, other apps offline, explicit file selection | Software rendering costs CPU. Browsers can be set to Isolated. The modes Downloads and My Files keep an app’s real profile and hardware acceleration behind weaker walls. Account mode, Terminal and the separate GNOME session have broader access. |
-| Built-in Study, Preview and Settings | A question can redraw a plot. An album photo can open in Preview as an editable copy. | Local math recognition covers selected forms. More open-ended questions can require an AI provider. Photo edits use extra storage. |
+| Built-in Calculator, Preview and Settings | A graph redraws while you type. An album photo can open in Preview as an editable copy. | They cover everyday use, not symbolic algebra or layered photo editing. Photo edits use extra storage. |
 | A personal Arch setup | I can test small changes to the whole experience quickly. | Packaging, graphics drivers, assistive technology and third-party app compatibility need more testing. |
 
 ### What I’m still testing
@@ -154,7 +154,7 @@ I like having one menu bar, a Dock, Finder and a consistent set of controls acro
 
 ## Measured response
 
-I ran three fresh Native 0.4.0-63 sessions on a 1280 × 840 headless Wayland output at 60 Hz and 1× scaling, using software rendering. Each run switched between two Settings rows ten times and between two Study lessons ten times. The test read back the selected row after each click. No screen recorder was running.
+I ran three fresh Native 0.4.0-63 sessions on a 1280 × 840 headless Wayland output at 60 Hz and 1× scaling, using software rendering. Each run switched between two Settings rows ten times and between two lessons of Calculator’s former Study view ten times. The test read back the selected row after each click. No screen recorder was running.
 
 | From pointer press to frame submission | Clicks | Median | 95th percentile | Slowest |
 | --- | ---: | ---: | ---: | ---: |
@@ -232,7 +232,7 @@ Native runs Swift desktop tools in an isolated workspace. The host broker handle
 
 Editor keeps formatting tools and editing state per tab. Registered Swift viewers get first choice unless you explicitly select another app. If a Linux viewer is needed, Finder can draft a request for a Swift alternative. Review the request before sending. [Connect Nautica AI](native/AI.md) to Claude, Codex, Ollama, LM Studio or your own compatible endpoint.
 
-Open [Calculator’s study guide](docs/Calculator.md) for the tape, practice problems, plots and math tutor.
+Open the [Calculator guide](docs/Calculator.md) for its keys, history and graphs.
 
 ## Screenshots and recording
 

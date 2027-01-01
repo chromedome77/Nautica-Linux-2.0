@@ -382,17 +382,13 @@ Right-click a Native folder or a shared folder such as one in **Projects**. Clic
 
 Finder stores tags and symbols in Native preferences, so they also work with **Read Only** sharing. Turning sharing off hides shared folders from Tags. Finder tracks renames, moves to Trash and Put Back. Renaming a folder outside Finder can leave its tags at the old path.
 
-### Calculator graph history
+### Calculator
 
-In **Graph** (⌘3), type an equation or ask for a change. The Formula Tape shows the newest version first. Changed numbers appear in red and new symbols and functions in blue. Follow a family inside one rounded block. Click an earlier version to plot it again, or use Undo Change to go back. Grouping uses the parsed expression and graph type. It cannot establish algebraic equivalence.
-
-**AI Chat** keeps the related questions, replies and graphs together. **PDF Note** holds the editable note and export controls. Calculator keeps up to 60 history entries per mode for this session. It saves the current graph and PDF note separately.
-
-**Web examples** in Graph, Tape and Study uses Codex public search after you enable it for the session. Each successful math question can send the question and applicable graph formulas. Searches exclude the PDF note, prior chat and computer facts. A source opens for review before navigation. Select **Web on** to turn it off. Private mode disables public search.
+Calculator has Basic, Scientific and Graph views and a history that stays after closing. See the [Calculator guide](../docs/Calculator.md).
 
 ### Finder Open and Save
 
-Editor opens and saves documents with the Finder sheet. Calculator uses it to choose a location for a PDF. Double-click a folder to enter it. ⌘F searches the current list, ⌘[ and ⌘] move through the history, and Space previews a supported file. In a panel that allows multiple items, use ⌘ to toggle a file, Shift for a range, and ⌘A for all eligible items. Ctrl works in place of ⌘.
+Editor opens and saves documents with the Finder sheet. Double-click a folder to enter it. ⌘F searches the current list, ⌘[ and ⌘] move through the history, and Space previews a supported file. In a panel that allows multiple items, use ⌘ to toggle a file, Shift for a range, and ⌘A for all eligible items. Ctrl works in place of ⌘.
 
 At Native login, [the host service](host/files/filepanel_service.nfiles) provides OpenFile, SaveFile and SaveFiles to the XDG FileChooser portal. Apps launched from Native can use the standard portal, and Pacific's AppKit clients use the same backend for NSOpenPanel and NSSavePanel. Each request gets its own isolated Swift sheet. The sheet receives a list of visible names. The host checks the selection again before returning file URLs. A nested Native window leaves its host's portal in place. An already running desktop portal keeps its choice of provider until a fresh session. When Native starts the portal, it starts a missing GTK backend for services such as appearance settings. Only that helper receives the seat display directly. The user manager’s environment and the file chooser permissions stay unchanged.
 
@@ -400,7 +396,7 @@ At Native login, [the host service](host/files/filepanel_service.nfiles) provide
 * Website filters disable unrelated files. Space previews text and pictures, plus the first page of PDFs when Poppler is installed. The PDF decoder runs separately with no home, display or network access.
 * Open requests return read-only selections. Cancel returns no paths. Save asks before replacing an existing file. The XDG document portal enforces grants for participating sandboxed apps. An account app retains its own filesystem permissions. The picker does not sandbox it.
 * Drag visible files into a Wayland app or copy them and paste into a site that accepts files. The [window server](windowserver/README.md) handles drag cancellation. The [transfer service](host/files/file_transfer.nfiles) checks the source again on delivery and issues read-only, single-use portal keys. A key left unused expires after a minute.
-* [PacificNativeKit.FilePanel](Kit/Files/FilePanel.swift) holds navigation, search, selection, and the proposed action. [FinderSheet](Swift/Files/FileChooser.swift) draws it in either the shell or a standalone Wayland dialog. [Editor](Swift/Apps/TextEdit/TextEdit.swift) and [Calculator](Swift/Apps/Calculator/Calculator.swift) show how built-in views supply a filter and handle a result.
+* [PacificNativeKit.FilePanel](Kit/Files/FilePanel.swift) holds navigation, search, selection, and the proposed action. [FinderSheet](Swift/Files/FileChooser.swift) draws it in either the shell or a standalone Wayland dialog. [Editor](Swift/Apps/TextEdit/TextEdit.swift) shows how a built-in view supplies a filter and handles a result.
 
 The optional check runs as your own user. From the Native repository root, install it with `install -Dm755 tools/pacific-check-browser ~/.local/bin/pacific-check-browser`. Run `pacific-check-browser firefox --current` in Nautica Terminal to open a disposable test window on the current desktop. It uses the installed Native launch service code with a fresh home and a temporary HTTPS association. It checks the sandbox plan and the Example Domain title from https://example.org/ on the test window’s private display, then closes it. Add `--offline` to check a local HTML file without network access. Omit `--current` to use a hidden display, or replace `firefox` with `chromium`. The command requires Pacific Shell for Pilot and the selected browser. It checks new-launch defaults independently of a running session’s settings.
 

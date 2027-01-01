@@ -37,14 +37,6 @@ def trial():
             result=dict(first_frame_ms=round(stamp("first frame")-stamp("launch"),3),
                 renderer=re.search(r"^Swift shell · (.*)$",logs(),re.M)[1])
             result["settings"]=switches(439,[434,459])
-            desk("key",keys="super+space")
-            time.sleep(.35)
-            desk("type",text="Calculator")
-            desk("key",keys="Return")
-            time.sleep(.65)
-            desk("key",keys="super+5")
-            time.sleep(.6)
-            result["study"]=switches(235,[292,518])
             assert "Traceback" not in logs() and "Pacific-Native is running." in desk.logs()
             return result
 
@@ -55,4 +47,4 @@ def summary(data):
 runs=[trial() for _ in range(3)]
 print(json.dumps(dict(binary_sha256=hashlib.sha256((build/"PacificNative").read_bytes()).hexdigest(),
     output="1280×840 60 Hz headless, 1×, software",unit="ms",runs=runs,
-    summary={k:summary([n for r in runs for n in r[k]]) for k in ("settings","study")}),indent=2))
+    summary={k:summary([n for r in runs for n in r[k]]) for k in ("settings",)}),indent=2))

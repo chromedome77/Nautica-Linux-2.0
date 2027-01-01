@@ -111,50 +111,17 @@ class TestAssistant(unittest.TestCase):
             self.assertTrue(result["error"])
             api.assert_called_once_with()
 
-    def test_graph_is_a_question_of_its_own(self):
+    def test_dock_design_is_a_question_of_its_own(self):
         """It neither sees nor joins the conversation, and x**2 stays what it is."""
         ctrl=a.Controller();ctrl.history.append(("secret question","secret answer"))
         answer='{"formulas":["y = x**2 + 2**x"],"note":"A parabola"}'
         with patch.object(a,"api",side_effect=[{"models":[]},self.reply(answer)]) as api,patch.object(a,"local_weights",return_value=True):
-            result=json.loads(ctrl.handle(self.request(task="graph",text="a parabola"),lambda:False))
+            result=json.loads(ctrl.handle(self.request(task="dock",text="2**x"),lambda:False))
         self.assertEqual((result["text"],result["error"]),(answer,""))
         self.assertNotIn("secret",json.dumps(api.call_args_list[1].args));self.assertEqual(len(ctrl.history),1)
         with patch.object(a,"program",return_value="/usr/bin/claude"),patch.object(a,"reachable",return_value={"claude"}),patch.object(a,"ask_online",return_value=answer) as online:
-            result=json.loads(a.Controller().handle(self.request(model="claude",task="graph",text="a parabola"),lambda:False))
+            result=json.loads(a.Controller().handle(self.request(model="claude",task="dock",text="2**x"),lambda:False))
         self.assertEqual((result["text"],result["by"]),(answer,"claude"));self.assertNotIn("secret",str(online.call_args))
-
-    def test_math_scope_and_private_context(self):
-        for task in ("graph","tutor","study"):
-            ctrl=a.Controller()
-            ctrl.history.append(("prior chat","prior answer"))
-            response='{"status":"clarify","note":"What is the initial velocity?"}'
-            with patch.object(a,"api",side_effect=[{"models":[]},self.reply(response)]) as call,patch.object(a,"local_weights",return_value=True):
-                result=json.loads(ctrl.handle(self.request(task=task,text="Find the range"),lambda:False))
-            self.assertEqual(result["text"],response)
-            payload=call.call_args.args[0]
-            fields=payload["format"]["properties"]
-            self.assertEqual(set(fields["status"]["enum"]),{"unrelated","clarify","math"})
-            self.assertEqual("formulas" in fields,task!="tutor")
-            self.assertEqual("inputs" in fields,task=="study")
-            if task=="study":
-                self.assertEqual(set(fields["lesson"]["enum"]),set(a.STUDY_INPUTS)|{"answer","current","graph"})
-                for name in a.STUDY_INPUTS:
-                    self.assertIn(name+":",payload["messages"][0]["content"])
-            self.assertEqual(len(payload["messages"]),2)
-            self.assertIn("physics",payload["messages"][0]["content"])
-            self.assertNotIn("text to edit",str(payload))
-            self.assertEqual(list(ctrl.history),[("prior chat","prior answer")])
-
-    def test_study_online_changes_topic(self):
-        text="Projectile motion, speed 20\nRequest: Find the roots of x squared minus four."
-        response='{"status":"math","lesson":"quadratic","inputs":["1","0","-4"],"note":"The roots are -2 and 2."}'
-        with patch.object(a,"ask_online",return_value=response) as online:
-            result=json.loads(a.Controller().handle(self.request(task="study",text=text,model="codex"),lambda:False))
-        self.assertEqual(result["text"],response)
-        _,system,request,_=online.call_args.args
-        self.assertIn("quadratic",system)
-        self.assertNotIn("text to edit",system)
-        self.assertEqual(request,text)
 
     def test_the_end_of_a_session_is_quiet(self):
         """settings_channel calls finish() of every service that has one, without arguments."""

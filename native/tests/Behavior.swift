@@ -2000,97 +2000,22 @@ do {
 }
 do {
     var calc=Calculator()
-    for key in ["2","+","3","="] {calc.press(key)}
-    precondition(calc.history.first?.number=="5")
-    try calc.appendExpression("sin(90) + 999")
-    precondition(calc.history.last?.result=="1,000" && calc.history.last?.number=="1000")
-    for invalid in ["x+1","sqrt(-1)","1/0","a"] {precondition((try? calc.appendExpression(invalid))==nil)}
-    precondition(calc.history.count==2)
-    for i in 0...200 {calc.record("step",String(i),number:Double(i))}
-    precondition(calc.history.count==200 && calc.history.first?.result=="1")
+    func press(_ keys:String...) {keys.forEach{calc.press($0)}}
+    press("2","+","3","=")
+    precondition(calc.history.map(\.sum)==["2+3"] && calc.history[0].number=="5")
+    press("=");precondition(calc.history.last?.sum=="5+3")
+    press("×");calc.recall("5");press("=");precondition(calc.display=="40")
+    calc.recall("7");precondition(calc.display=="7")
+    press("1","÷","0","=");precondition(calc.history.last?.number==nil)
+    press("√(");calc.recall("-4");precondition(calc.display=="√(−4")
+    let saved=try JSONEncoder().encode(calc.history)
+    var other=Calculator();other.restore(try JSONDecoder().decode([Calculator.Line].self,from:saved))
+    precondition(other.history==calc.history && other.display=="0")
+    for _ in 0...200 {press("AC","1","+","1","=")}
+    precondition(calc.history.count==200)
     calc.forget();precondition(calc.history.isEmpty)
-    var tutor=MathTutor()
-    func prompt(_ text:String)->String {
-        tutor.receive(tutor.local(text,graph:false,degrees:true)!)
-    }
-    precondition(prompt("Could you tell me a joke?").contains("math"))
-    precondition(prompt("Help?")==MathTutor.clarify)
-    precondition(prompt("write a song").contains("pause"))
-    precondition(prompt("What is the weather?").isEmpty && tutor.paused)
-    precondition(prompt("tell me a story").isEmpty && tutor.paused)
-    precondition(tutor.receive(.init(.clarify,"Try a graph")).isEmpty)
-    precondition(prompt("What is 3 * 7?").hasSuffix("21") && !tutor.paused)
-    precondition(tutor.local("y=x^2",graph:true,degrees:true)?.formulas==["y=x^2"])
-    precondition(tutor.local("What is the probability of rain given this weather model?",graph:false,degrees:false)==nil)
-    precondition(tutor.local("Find the Lagrangian for a pendulum",graph:false,degrees:false)==nil)
-    typealias R=MathTutor.Reply
-    precondition(R.read("invalid")==nil && R.read("{}")==nil && R.read("{\"status\":\"math\"}")==nil)
-    let stray=R.read(#"{"status":"unrelated","note":"ignored","formulas":["y=1"]}"#)!
-    precondition(tutor.receive(stray).contains("focused"))
-    precondition(!tutor.receive(stray).isEmpty && tutor.receive(stray).isEmpty)
-    let math=R.read(#"{"status":"math","note":"Speed is distance divided by time."}"#)!
-    precondition(tutor.receive(math).hasPrefix("Speed") && !tutor.paused)
-    precondition(tutor.receive(.init(.clarify,"Which axis?"))=="Which axis?")
-    func question(_ text:String,_ lesson:MathLesson,_ fields:[String]) {
-        guard let reply=tutor.studyQuestion(text),case .worksheet(let item,let values)=try! reply.study() else {fatalError(text)}
-        precondition(lesson==item && values==fields,text)
-    }
-    question("Solve 3x + 4 = 19",.line,["3","4","19"])
-    question("2(x-1)=x+7",.line,["1","-2","7"])
-    question("x² − 5x + 6 = 0",.quadratic,["1","-5","6"])
-    question("roots of (x-3)^2",.quadratic,["1","-6","9"])
-    question("What is the derivative of x^2 at x = 3?",.tangent,["x^2","3"])
-    question("integrate x^3 from 0 to 4",.integral,["x^3","0,4","80"])
-    for q in ["solve x^3=x","solve 1/x=1","explain this","Why does a ball follow a parabola?"] {
-        precondition(tutor.studyQuestion(q)==nil,q)
-    }
-    guard case .graph(let lines,_,_)=try tutor.studyQuestion("graph y=sin(x)")?.study(),lines==["y=sin(x)"],
-          case .graph(_,let plots,let view)=try R.read(#"{"status":"math","lesson":"graph","formulas":["y=x^2","y=4"],"x":[-5,7]}"#)?.study(),
-          plots.count==2,view.x==1,view.reach==6,
-          case .answer=try math.study(),case .current=try stray.study(),
-          case .current=try R(.math,"Explanation",lesson:"current").study(),
-          case .current=try R(.clarify,"Which angle?",lesson:"flight").study() else {fatalError("Study response routing")}
-    let launch=R.read(#"{"status":"math","lesson":"flight","inputs":["10","45","10"],"note":"Range is 10 m."}"#)!
-    guard case .worksheet(.flight,let fields)=try launch.study() else {fatalError("Expected projectile motion")}
-    let path=try MathLesson.flight.evaluate(fields)
-    precondition(abs(path.highlights[0].0-5)<1e-8 && abs(path.highlights[0].1-2.5)<1e-8)
-    for bad in [R(.math,"?",lesson:"other",inputs:[]),R(.math,"?",lesson:"line",inputs:["1"]),
-                R(.math,"?",lesson:"flight",inputs:["1","95","9.81"]),R(.math,"?",lesson:"line",inputs:["1","2","3\n"]),
-                R(.math,"?",formulas:["y=x","bad"]),R(.math,"?",formulas:["a=1"]),R(.math,"?",formulas:["y=x","z=x+y"]),
-                R.read(#"{"status":"math","formulas":["y=x"],"x":[2,1]}"#)!] {
-        precondition((try? bad.study())==nil)
-    }
-    func run(_ item:MathLesson,_ fields:[String]?=nil)->MathLesson.Work {
-        try! item.evaluate(fields ?? item.lesson.inputs.map{$0.example})
-    }
-    for item in MathLesson.allCases {
-        let w=run(item)
-        precondition(!w.result.isEmpty && !w.steps.isEmpty && !w.curves.isEmpty)
-        precondition((try? item.evaluate([]))==nil)
-    }
-    precondition(run(.scores,["1,2,3","3"]).value==1)
-    precondition(run(.scores,["1,1,1","2"]).value==nil)
-    precondition(run(.paired).steps[2].contains("0.042194"))
-    precondition(run(.paired,["0,0,0","1,2,3"]).steps[2].contains("0.0741799"))
-    precondition(abs(run(.pearson,["1,2,3","5,4,3"]).value!+1)<1e-12)
-    precondition(run(.line).value==3 && run(.system).result=="(3, 1)")
-    precondition((try? run(.line).check("9/3"))==true && (try? run(.line).check("4"))==false)
-    precondition((try? run(.line).check("x+3"))==nil)
-    precondition(abs(run(.tangent,["ln(x)","1"]).value!-1)<1e-6)
-    precondition(run(.matrix,["0,-1","1,0","2,3"]).result=="(-3, 2)")
-    precondition(run(.quadratic).result=="-1,  3" && run(.quadratic,["1","0","1"]).result.contains("1i"))
-    precondition(abs(run(.newton).next!-18.0/11)<1e-7)
-    precondition(abs(run(.tangent,["x^2","3"]).value!-6)<1e-6)
-    precondition(run(.integral,["x^2","2,0","8"]).value == -2.6875)
-    precondition(abs(run(.flight,["10","45","10"]).value!-10)<1e-8)
-    let invalid:[(MathLesson,[String])]=[
-        (.scores,["1,2","0"]),(.paired,["1,2","3"]),(.paired,["1,2","2,3"]),(.pearson,["1,1","2,3"]),
-        (.line,["0","1","2"]),(.system,["1,2,3","2,4,6"]),(.matrix,["nan,2","3,4","1,1"]),
-        (.tangent,["abs(x)","0"]),(.newton,["x^2","0"]),(.integral,["1/x","-1,1","8"]),
-        (.integral,["x","0,1","201"]),(.flight,["1","40","0"])]
-    for (item,fields) in invalid {precondition((try? item.evaluate(fields))==nil,item.rawValue)}
+    print("Calculator history, recall and restore passed.")
 }
-print("Calculator tape, math tutoring, statistics, linear and nonlinear algebra, calculus and physics passed.")
 
 do {
     precondition(HotCorners.at(-1,-1,900,720,HotCorners.reach)==nil)
@@ -2249,35 +2174,6 @@ do {
         }
     }
 }
-do {
-    let sine="z=sin(sqrt(x^2+y^2))",cap="z=min(0.1284, sin(sqrt(x^2+y^2)))"
-    var tape=MathTape()
-    tape.record("Flatten the peak","Capped",before:[sine],after:[cap])
-    precondition(tape.entries.count==2 && tape.entries[0].family==tape.entries[1].family)
-    let line=tape.entries[1].formulas[0]
-    func marked(_ change:FormulaChange,_ mark:FormulaChange.Mark)->String {
-        String(zip(change.text,change.marks).compactMap{$1==mark ? $0:nil})
-    }
-    precondition(marked(line,.value)=="0.1284" && marked(line,.notation)=="min(,)")
-    precondition(marked(FormulaChange("y=5.3e-2x",from:"y=3x"),.value)=="5.3e-2")
-    precondition(marked(FormulaChange("y = 3 x",from:"y=3x"),.value).isEmpty)
-    precondition(marked(FormulaChange("y=cos(x)",from:"y=sin(x)"),.notation)=="cos")
-    precondition(Plot.family(["y=x*x"])==Plot.family(["f(x)=4x^2+3x-6"]))
-    precondition(Plot.family(["y=x"]) != Plot.family(["y=x^2"]))
-    precondition(Plot.family(["y=sin(2x)"])==Plot.family(["y=cos(x)"]))
-    precondition(Plot.family(["y=exp(x)"]) != Plot.family(["y=ln(x)"]))
-    precondition(Plot.family(["y=sin(x)"]) != Plot.family([sine]))
-    tape.record("Switch","",before:[cap],after:["y=x^2"])
-    precondition(tape.entries[1].family != tape.entries[2].family)
-    tape.record("Move","",before:["y=x","y=2x"],after:["y=2x","y=3x"])
-    precondition(marked(tape.entries.last!.formulas[0],.value)=="" && marked(tape.entries.last!.formulas[1],.value)=="3")
-    let sources=MathTutor.Source.read(#"[{"title":"Quadratic","url":"https://example.org/curve","example":"y=x^2"},{"title":"Bad","url":"file:///bad","example":"2"},{"title":"Wrong","url":"https://x@example.invalid/","example":"3"}]"#)
-    precondition(sources.count==1)
-    for _ in 0..<64 {tape.record("Another","Step")}
-    tape.searched(1,sources:sources,status:"stale")
-    precondition(tape.entries.count==60 && tape.entries.last!.sources.isEmpty)
-}
-print("Formula factors, notation, graph families, history bounds and source links passed.")
 
 do {
     let page=ReplyText("## Review\n- **Strong** and *gentle* with `code`\n```swift\nlet n = **2**\n```").buffer
