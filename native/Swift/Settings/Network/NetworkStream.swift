@@ -16,6 +16,9 @@ struct NetworkStream {
     }
     struct Event {
         let stamp:String,kind:Kind,title:String,detail:String
+        var socket:Socket?=nil
+        var incoming:Int? {kind == .traffic ? socket?.received:nil}
+        var outgoing:Int? {kind == .traffic ? socket?.sent:nil}
         var text:String {"\(stamp)  \(kind.rawValue)  \(title)  ·  \(detail)"}
     }
     struct Scan {
@@ -32,26 +35,50 @@ struct NetworkStream {
     }
     private(set) var scans=[Scan](),events=[Event](),filtered=[Event]()
     private var previous=[String:Socket](),comparable=false,lastStatus="",lastLink="",lastPeak=0
-    private var term="",category=0
+    private var term="",category=0,order=0
     private(set) var frozen:[Event]?
     var latest:Scan? {scans.last}
     static func nearest(_ time:Int,in scans:[Scan])->Scan? {
         guard let scan=scans.min(by:{abs($0.time-time)<abs($1.time-time)}),abs(scan.time-time)<=3000 else {return nil}
         return scan
     }
-    mutating func filter(_ text:String,_ kind:Int) {
+    mutating func filter(_ text:String,_ kind:Int,_ sort:Int=0) {
         let needle=text.lowercased()
-        if needle==term && category==kind {return}
-        term=needle;category=kind;refresh()
+        if needle==term && category==kind && order==sort {return}
+        term=needle;category=kind;order=sort;refresh()
     }
     private mutating func refresh() {
         let words=term.split(separator:" ").map(String.init)
         filtered=(frozen ?? events).filter{event in
             if category==1 && !event.kind.alert {return false}
-            if category==2 && ![.open,.present,.closed].contains(event.kind) {return false}
+            if category==2 && event.socket==nil {return false}
             if words.isEmpty {return true}
             let text=event.text.lowercased()
             return words.allSatisfy{text.contains($0)}
+        }
+        let column=abs(order),ascending=order>0
+        if column==1 && ascending {filtered.reverse()}
+        if column<2 {return}
+        func field(_ e:Event)->String {
+            let s=e.socket
+            switch column {
+            case 2:return e.kind.rawValue
+            case 3:return s?.process ?? e.title
+            case 4:return s?.pid ?? ""
+            case 5:return s?.transport ?? ""
+            case 6:return s?.local ?? ""
+            case 7:return s?.host ?? ""
+            case 8:return s?.remote ?? ""
+            case 9:return s?.delay ?? ""
+            case 10:return e.incoming.map(String.init) ?? ""
+            default:return e.outgoing.map(String.init) ?? ""
+            }
+        }
+        filtered.sort{a,b in
+            let x=field(a),y=field(b)
+            if x.isEmpty || y.isEmpty {return !x.isEmpty}
+            if let l=Double(x),let r=Double(y),![3,7].contains(column) {return ascending ? l<r:l>r}
+            return ascending ? x<y:x>y
         }
     }
     mutating func pause(_ stop:Bool) {frozen=stop ? events:nil;refresh()}
@@ -73,8 +100,8 @@ struct NetworkStream {
         let interval=continuity && time-(latest?.time ?? 0)==span ? span:0
         var slowCount=0
         var next=[String:Socket](),apps=[String:App](),opened=Set<String>(),batch=[Event]()
-        func emit(_ kind:Kind,_ title:String,_ detail:String) {
-            if batch.count<360 {batch.append(Event(stamp:stamp,kind:kind,title:title,detail:detail))}
+        func emit(_ kind:Kind,_ title:String,_ detail:String,_ socket:Socket?=nil) {
+            if batch.count<360 {batch.append(Event(stamp:stamp,kind:kind,title:title,detail:detail,socket:socket))}
         }
         let ports=["443":"HTTPS","80":"HTTP","22":"SSH","53":"DNS","853":"Encrypted DNS","67":"DHCP","68":"DHCP","993":"IMAP","123":"NTP"]
         func describe(_ x:Socket)->String {
@@ -92,15 +119,15 @@ struct NetworkStream {
             guard batch.count<360 else {continue}
             let service=ports[item.remote].map{"  ·  "+$0+" port"} ?? ""
             let label=item.process+"  →  "+item.endpoint+service
-            if old==nil {emit(continuity ? .open:.present,label,describe(item))}
-            if slow && (Double(old?.delay ?? "") ?? 0)<150 {emit(.warning,label,describe(item))}
+            if old==nil {emit(continuity ? .open:.present,label,describe(item),item)}
+            if slow && (Double(old?.delay ?? "") ?? 0)<150 {emit(.warning,label,describe(item),item)}
             if interval>0 && item.tcp && (item.received>0 || item.sent>0) {
-                emit(.traffic,label,describe(item)+"  ·  ↓ "+ActivityFormat.data(Double(item.received))+"   ↑ "+ActivityFormat.data(Double(item.sent)))
+                emit(.traffic,label,describe(item)+"  ·  ↓ "+ActivityFormat.data(Double(item.received))+"   ↑ "+ActivityFormat.data(Double(item.sent)),item)
             }
         }
         if continuity {
             for (key,item) in previous where next[key]==nil && batch.count<400 {
-                batch.append(Event(stamp:stamp,kind:.closed,title:item.process+"  →  "+item.endpoint,detail:describe(item)))
+                batch.append(Event(stamp:stamp,kind:.closed,title:item.process+"  →  "+item.endpoint,detail:describe(item),socket:item))
             }
         }
         comparable=complete;previous=next

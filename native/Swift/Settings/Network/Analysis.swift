@@ -1,3 +1,4 @@
+import Glibc
 import PacificNativeKit
 
 private var mode=0,filter=0,grouping=0,order=0,selected="",slow=false
@@ -61,15 +62,6 @@ private func countStrip(_ b:Box,_ totals:[Int]?) {
         gpu.text(totals.map{String($0[i])} ?? "–",x+14,b.y+41,20,i==0 ? networkBlue:ink,face:.semibold)
     }
 }
-func exportNetwork(_ title:String,_ lines:[String]) {
-    guard !lines.isEmpty else {return}
-    guard editors.count<16 else {complain("Close an Editor window before exporting.");return}
-    let document=Editor(lines.joined(separator:"\n")+"\n")
-    document.title=title+".txt"
-    document.restoreSaved("",count:0)
-    document.configureDocumentText()
-    _=showEditor(document)
-}
 func networkPages(_ b:Box,_ hint:String,_ scope:String,_ count:Int,_ start:Int,_ end:Int,_ limit:Int,_ size:Int) {
     gpu.text(gpu.fitted(hint,b.w-196,12),b.x+2,b.bottom-31,12,ink)
     gpu.text(gpu.fitted(scope,b.w-196,11),b.x+2,b.bottom-11,11,muted)
@@ -89,10 +81,10 @@ func analysisWindow(_ b:Box) {
     if w>784 {gpu.text(caption,body.x+352,body.y+14,12,paused ? networkOrange:muted,limit:w-690)}
     if paused {networkAction(body.child(w-330,0,90,28),"Resume"){resumeAnalysis();scroll=0;selected=""}}
     else {smallButton(body.child(w-330,0,90,28),"Pause",enabled:scan != nil){if let now=stream.latest {inspectSample(now.time)}}}
-    smallButton(body.child(w-232,0,82,28),"Export…",enabled:scan != nil){
+    let export=body.child(w-232,0,82,28)
+    smallButton(export,"Export…",enabled:scan != nil){
         let list=heldScan==nil ? networkSockets:heldList
-        let lines=list.matches.map{$0.key+"   RTT "+($0.delay.isEmpty ? "–":$0.delay+" ms")+($0.tcp ? "   ↓ "+capacity($0.received)+"   ↑ "+capacity($0.sent):"")}
-        exportNetwork("Network Connections",["Connected sockets  ·  "+(scan?.stamp ?? "")+"  ·  TCP bytes since last scan"]+lines)
+        exportNetwork(export,sockets:list.matches,stamp:scan?.stamp ?? "")
     }
     let totals=paused ? scan?.totals:socketTotals
     countStrip(body.child(0,39,w,60),totals)
@@ -121,9 +113,9 @@ func analysisWindow(_ b:Box) {
     let limit=max(0,count-size)
     if page=="networkanalysis" {maxScroll=limit;scroll=min(limit,max(0,scroll))}
     let start=min(limit,max(0,scroll)),end=min(count,start+size)
-    let columns=grouped ? [0,27,38,46,54,69,84,100]:[0,17,24,31,39,63,71,80,90,100]
+    let columns=grouped ? [0,27,38,46,54,69,84,100]:[0,16,24,30,40,61,68,78,89,100]
     let titles=grouped ? [grouping==1 ? "Application":"Remote IP","Sockets","TCP","UDP",grouping==1 ? "Remote IPs":"App labels","↓ TCP/s","↑ TCP/s"]:
-        ["Application","PID","Type","Local","Remote IP","Port","RTT","↓ TCP","↑ TCP"]
+        ["Application","PID","Type","Local port","Remote IP","Port","RTT","Incoming","Outgoing"]
     func row(_ values:[String],_ y:Int,header:Bool=false,new:Bool=false) {
         for (i,value) in values.enumerated() {
             let x=columns[i]*w/100,width=columns[i+1]*w/100-x,column=i+1
@@ -176,4 +168,18 @@ func analysisWindow(_ b:Box) {
     let scope=total>list.all.count ? "First \(list.all.count) of \(total) sockets":paused ? caption:"Non-loopback connections  ·  Refreshes about every 2 s"
     networkPages(body,hint,slow ? "RTT ≥ 150 ms  ·  Click here to show all connections":scope,count,start,end,limit,size)
     if slow {button(body.child(0,body.h-21,w-200,21)){slow=false;dirty()}}
+}
+
+func exportNetwork(_ box:Box,events:[NetworkStream.Event]?=nil,sockets:[LiveConnections.Socket]=[],stamp:String="") {
+    let report=NetworkExport(events:events,sockets:sockets,stamp:stamp),now=time(nil)
+    titlePopup(box,[MenuItem("Save HTML Report…"){
+        saveDocumentReport("Network Analysis",now,html:true){report.html($0)}
+    },MenuItem("Open as Text"){
+        guard editors.count<16 else {complain("Close an Editor window before exporting.");return}
+        let document=Editor(report.text)
+        document.title=report.title+".txt"
+        document.restoreSaved("",count:0)
+        document.configureDocumentText()
+        _=showEditor(document)
+    }])
 }

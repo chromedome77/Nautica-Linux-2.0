@@ -512,16 +512,19 @@ private let reportLock=DispatchSemaphore(value:1)
 private var canSaveReport:Bool {shown != nil && !savingReport && volume.available}
 private func saveReport(html:Bool) {
     guard canSaveReport,let sample=shown else {beep();return}
-    let stamp=clock(sample.time,"%Y-%m-%d %H.%M.%S"),captured=clock(sample.time,"%Y-%m-%d %H:%M:%S %Z")
     let selected=tab,list=columns(tab),visible=rows
+    saveDocumentReport("Activity",sample.time,html:html){captured in
+        if html {return ActivityReport.html(sample,tab:selected,captured:captured)}
+        return "Activity Monitor, "+captured+"\nCPU: "+Format.percent(sample.system)+" system, "+Format.percent(sample.user)+" user\nMemory used: "+Format.memory(sample.memory[2])+" of "+Format.memory(sample.memory[0])+"\n\n"+report(list,visible)+"\n"
+    }
+}
+func saveDocumentReport(_ title:String,_ time:Int,html:Bool,_ render:@escaping (String)->String) {
+    guard volume.available && !savingReport else {complain(savingReport ? "A report is still being saved.":"Documents is unavailable.");return}
+    let stamp=clock(time,"%Y-%m-%d %H.%M.%S"),captured=clock(time,"%Y-%m-%d %H:%M:%S %Z")
     savingReport=true
     DispatchQueue.global(qos:.userInitiated).async {
-        let name=volume.unused("Activity "+stamp+(html ? ".html":".txt"),in:"Documents")
-        let text:String
-        if html {text=ActivityReport.html(sample,tab:selected,captured:captured)}
-        else {
-            text="Activity Monitor, "+captured+"\nCPU: "+Format.percent(sample.system)+" system, "+Format.percent(sample.user)+" user\nMemory used: "+Format.memory(sample.memory[2])+" of "+Format.memory(sample.memory[0])+"\n\n"+report(list,visible)+"\n"
-        }
+        let name=volume.unused(title+" "+stamp+(html ? ".html":".txt"),in:"Documents")
+        let text=render(captured)
         // A full sample can exceed the editor's document size limit. Never replace an existing report.
         let ok=volume.saveNew(Array(text.utf8),at:"Documents/"+name)
         reportLock.wait();savedReport=ok ? name:"";reportLock.signal()
