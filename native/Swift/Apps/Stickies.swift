@@ -91,7 +91,7 @@ final class Sticky {
         if note.collapsed {b.h=compactFrames ? 36:StickyNote.strip}
         b=DesktopLayout.constrained(b,to:work)
         frames[id]=b
-        let color=note.color,corner=compactFrames ? DiminutiveTitleBar.corner:0
+        let color=note.color,corner=compactFrames ? DiminutiveTitleBar.corner:StickyNote.corner
         let opacity:Float=note.translucent ? (on("contrast") ? 0.71:0.57):1
         managedFrame(id,b,corner,title:StickyNote.strip,edges:note.collapsed ? [.left,.right]:.all,doublePress:{ [self] in
             let now=frame_time()
@@ -120,33 +120,29 @@ final class Sticky {
                 let rim=light ? Color(blend(0x101016,color.strip,0.19),0.95):Color(color.strip,0.55)
                 windowHeader(id).draw(b,theme,id:id,active:active,rim:rim)
             } else {
-                gpu.clipped(b) {
-                    gpu.rect(strip,color.strip,0,on("reduceTransparency") ? 1:opacity)
-                    if note.collapsed {gpu.text(gpu.fitted(note.title,b.w-70,9),b.cx,strip.cy,9,0,center:true,alpha:0.8)}
-                    if active || note.text.isEmpty {controls(b,color)}
+                gpu.clipped(strip) {
+                    let tint=blend(color.paper,color.strip,0.64)
+                    gpu.rect(b,tint,corner,on("reduceTransparency") ? 1:opacity)
+                    let mark=blend(tint,0,0.73)
+                    if note.collapsed {
+                        let title=note.title.isEmpty ? "New Note":note.title
+                        gpu.text(title,strip.x+29,strip.cy,12,mark,limit:strip.w-60,face:.medium)
+                    }
+                    if active || note.text.isEmpty || strip.has(pointerX,pointerY) {controls(strip,mark)}
                 }
-                gpu.outline(b.inset(-1),1,0,0.13)
+                if on("contrast") {gpu.outline(b,corner,0,0.65)}
             }
         }
     }
-    private func controls(_ b:Box,_ color:StickyColor) {
-        func outline(_ r:Box) {
-            gpu.rect(r,color.line)
-            gpu.rect(r.inset(1),color.paper)
+    private func controls(_ bar:Box,_ ink:Int) {
+        func tool(_ x:Int,_ icon:String,_ label:String,_ run:@escaping ()->Void) {
+            let hit=bar.child(x,0,20,bar.h)
+            if windowTool(hit,"sticky."+icon,label,run) {gpu.rect(hit.inset(2),0,5,0.1)}
+            symbol(icon,hit.cx,hit.cy,13,ink)
         }
-        outline(b.child(11,2,8,8))
-        for row in 0..<8 {
-            let r=b.child(b.w-24-row,2+row,row+1,1)
-            gpu.rect(r,color.line)
-            if row>1 && row<7 {gpu.rect(r.child(1,0,row-1,1),color.paper)}
-        }
-        let shade=b.child(b.w-19-3,2,8,8).offset(8,0)
-        outline(shade)
-        gpu.rect(shade.child(1,2,6,1),color.line)
-        let id=self.id
-        button(b.child(7,0,16,11)){closePage(id)}
-        button(b.child(b.w-33,0,15,11)) { [self] in fit() }
-        button(shade.inset(-2)) { [self] in collapse() }
+        tool(4,"close","Close Note"){[self] in closePage(id)}
+        if !note.collapsed {tool(bar.w-44,"fine-look-full",smaller==nil ? "Fit to Content":"Restore Size"){[self] in fit()}}
+        tool(bar.w-24,note.collapsed ? "down":"up",note.collapsed ? "Expand Note":"Collapse Note"){[self] in collapse()}
     }
 }
 

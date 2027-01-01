@@ -4,14 +4,13 @@ public enum StickyColor:String,CaseIterable,Sendable {
     public var title:String {rawValue.prefix(1).uppercased()+rawValue.dropFirst()}
     public var paper:Int {[0xfef49c,0xadf4ff,0xb2ffa1,0xffc7c7,0xb6caff,0xeeeeee][place]}
     public var strip:Int {[0xfeeb3d,0x81e9fb,0x86f26f,0xffa5a5,0x95b0fb,0xd9d9d9][place]}
-    public var line:Int {[0xdcc80a,0x4fc3d9,0x58c640,0xe07a7a,0x6c8ae0,0xababab][place]}
     private var place:Int {Self.allCases.firstIndex(of:self)!}
 }
 
 /// One saved note. Styles hold a byte for each character: bold 1, italic 2, underline 4, strikethrough 8.
 public struct StickyNote:Equatable {
     public static let domain="org.pacific.stickies"
-    public static let strip=11, least=(110,60), maximum=100, capacity=160_000
+    public static let strip=22, corner=8, least=(110,60), maximum=100, capacity=160_000
     public static let sizes=[9,10,11,12,13,14,16,18,20,24,28,32,36]
     public let id:String
     public var text="",styles=[UInt8](),size=12,color=StickyColor.yellow
