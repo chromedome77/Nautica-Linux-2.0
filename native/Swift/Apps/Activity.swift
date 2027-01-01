@@ -125,7 +125,7 @@ func receiveActivity() {
         summaryAt=frame_time()
         if recentTotals.last?.time==next.time {recentTotals.removeLast()}
         recentTotals.append(next)
-        if recentTotals.count>32 {recentTotals.removeFirst()}
+        if recentTotals.count>MonitorReadings.historyCount {recentTotals.removeFirst()}
     }
     if summary || !active {return}
     fault=false

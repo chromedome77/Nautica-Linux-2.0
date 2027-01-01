@@ -94,14 +94,23 @@ func drawDesktopWidgets() {
                         desktopWidgets.place(w,dest.x,dest.y,size:size);nativePrefs.changed()
                     } else {complain("Move the widget to make room for that size.")}
                 }
+                if w == .monitor && hover {
+                    let name=MonitorView(size).rawValue
+                    let width=gpu.measure(name,12,face:.semibold)+20
+                    let tip=Box(box.cx-width/2,grab.y+(grab.y>=desktopWork.y+32 ? -30:21),width,24)
+                    gpu.rect(tip,0x18273b,8)
+                    gpu.hairline(tip,8,0xc5dcff,0.55)
+                    gpu.text(name,tip.cx,tip.cy,12,0xffffff,center:true,face:.semibold)
+                }
                 let dot=Box(box.cx-3,box.y+7,6,6),strength:Float=selected ? 1:hover ? 0.75:0.4
                 if edged {gpu.rect(dot.inset(-1),0,4,strength*0.7)}
                 gpu.rect(dot,edged ? 0xffffff:surface.fg,3,strength)
             }
-            let r=grab.child(b.w-34,grab.h/2-13,26,26)
-            gpu.rect(r,tile,13)
+            let close=grab.child(b.w-34,grab.h/2-13,26,26)
+            let r=w == .monitor && small ? close.inset(3).offset(0,-4):close
+            gpu.rect(r,tile,r.w/2)
             gpu.text("×",r.cx,r.cy,18,ink,true,center:true)
-            button(r){desktopWidgets.remove(w);nativePrefs.changed()}
+            button(close){desktopWidgets.remove(w);nativePrefs.changed()}
         }
     }
 }

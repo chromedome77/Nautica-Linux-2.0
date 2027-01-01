@@ -1,5 +1,6 @@
 /// Gaps keep their place in the history. Missing counters must not look like zero load.
 public struct MonitorReadings {
+    public static let historyCount=32
     public struct Tile {
         public let name,value:String,levels:[Double?]
         init(_ name:String,_ value:String,_ history:[Double],limit:Double=100) {
@@ -39,5 +40,17 @@ public struct MonitorReadings {
 
 extension WidgetLayout {
     public func monitorTile(_ index:Int)->Box {rect(26+281*(index%2),80+144*(index/2),267,130)}
+    public func monitorRow(_ index:Int)->Box {rect(24,78+72*index,552,64)}
     public var monitorLink:Box {rect(14,380,572,64)}
+}
+
+public enum MonitorView:String {
+    case compact="Compact",quad="Quad",stacked="Stacked"
+    public init(_ size:DesktopWidgetSize) {
+        switch size {
+        case .small:self = .compact
+        case .medium:self = .quad
+        case .large:self = .stacked
+        }
+    }
 }

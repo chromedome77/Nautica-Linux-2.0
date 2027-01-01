@@ -881,6 +881,13 @@ func graphicsSample(_ used:String,_ total:String,_ level:String)->ActivitySample
     return ActivitySample(activityHead+[card,["vram",level]])!
 }
 do {
+    precondition(DesktopWidgetSize.allCases.map(MonitorView.init)==[.compact,.quad,.stacked])
+    var desktop=DesktopWidgets("System Monitor,70,60|Notes,400,70,S")
+    for size in DesktopWidgetSize.allCases {
+        desktop.place(.monitor,70,60,size:size)
+        let restored=DesktopWidgets(desktop.saved)
+        precondition(restored.size(of:.monitor)==size && restored.size(of:.notes) == .small)
+    }
     let empty=MonitorReadings([])
     precondition(empty.temperature==nil && empty.tiles.allSatisfy{$0.value=="—" && $0.levels.isEmpty})
     var start=activityHead;start[0][2]="0"
@@ -892,7 +899,9 @@ do {
         let frame=WidgetLayout(.monitor,x:13,y:8,scale:scale)
         let cards=(0..<4).map{frame.monitorTile($0)}
         precondition(cards[0].right<cards[1].x && cards[0].bottom<cards[2].y && cards[3].bottom<frame.monitorLink.y)
-        for b in cards+[frame.monitorLink] {precondition(frame.bounds.intersection(b)==b)}
+        let rows=(0..<4).map{frame.monitorRow($0)}
+        precondition(zip(rows,rows.dropFirst()).allSatisfy{$0.bottom<$1.y} && rows[3].bottom<frame.monitorLink.y)
+        for b in cards+rows+[frame.monitorLink] {precondition(frame.bounds.intersection(b)==b)}
     }
 }
 precondition(monitor.freeVRAM==nil && monitor.vramPressure==nil)

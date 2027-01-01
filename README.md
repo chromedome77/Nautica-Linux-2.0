@@ -2,7 +2,7 @@
 
 ## Nautica Linux 2.0
 
-> **You're on the active version: Native 0.5.0-204.1.** This is the current Nautica project and replaces the earlier Nautica repositories.
+> **You're on the active version: Native 0.5.0-206.1.** This is the current Nautica project and replaces the earlier Nautica repositories.
 
 Nautica OS is an experimental Swift desktop for Arch Linux and Wayland. This branch contains the Native session, built-in apps and host services. The [package recipe](native/PKGBUILD) lists the current version and dependencies.
 

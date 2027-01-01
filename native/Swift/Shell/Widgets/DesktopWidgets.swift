@@ -10,17 +10,21 @@ import Glibc
         if overlay != "spotlight" {glassSearchBar(field,widget:box,passive:drag)}
         return field.h/2
     }
+    if widget == .monitor && !(surface.usesInk && size == .medium) {
+        let corner=small ? 25:surface.radius
+        surface.widgetShadow(box,corner)
+        if !drag {
+            button(box){widgetPress(widget,from:box,desktop:true){openWidget(widget,box.x)}}
+        }
+        surface.spectrumMonitor(box,view:MonitorView(size))
+        return corner
+    }
     guard small || world || (widget == .weather && size == .medium) else {
         surface.draw()
         return surface.radius
     }
     let radius=surface.usesInk || small ? 25:22
     surface.widgetShadow(box,radius)
-    if widget == .monitor && !surface.usesInk {
-        surface.spectrumMonitor(box,compact:true)
-        if !drag {button(box){widgetPress(widget,from:box,desktop:true){openWidget(widget,box.x)}}}
-        return radius
-    }
     if widget == .notes {surface.notePaper(box,radius)}
     else {surface.desktopMaterial(box,radius)}
     surface.widgetEdge(box,radius)
@@ -170,15 +174,9 @@ private extension WidgetSurface {
             }
             return
         }
-        gpu.icon(widget == .monitor ? "pk-pax-chart":widget.symbol,x+16,y+31,32,fg)
+        gpu.icon(widget.symbol,x+16,y+31,32,fg)
         var title=widget.rawValue,value="",detail=""
         switch widget {
-        case .monitor:
-            title="System Monitor"
-            if let sample=recentActivity.last,sample.interval>0 {
-                value=ActivityFormat.percent(100-sample.idle,0)+" CPU"
-                detail=ActivityFormat.memory(sample.memory[2])+" RAM"
-            } else {value="Measuring…"}
         case .storage:
             if let disk=widgetDisk {value=ActivityFormat.data(Double(disk.available));detail="Available"}
             else {value="Unavailable"}
