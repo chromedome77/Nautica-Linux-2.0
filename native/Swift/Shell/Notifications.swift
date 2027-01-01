@@ -113,6 +113,7 @@ private func openNotice(_ n:Notice) {
     if n.route=="agenda" {openReminder(n.body)}
     else if n.route=="aiCritical" {openInsight("critical")}
     else if n.route=="aiLibrary" {openInsight("library")}
+    else if n.route.hasPrefix("report:") {revealInFinder(fileKey("Documents/"+n.route.dropFirst(7)),in:"Documents")}
     else if n.route.hasPrefix("build:") {draftViewer(String(n.route.dropFirst(6)))}
     else if n.route.hasPrefix("ask:") {askAI(String(n.route.dropFirst(4)))}
     else if n.route.hasPrefix("settings:") {settingsPage(String(n.route.dropFirst(9)))}

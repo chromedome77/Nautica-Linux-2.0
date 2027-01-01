@@ -1,5 +1,6 @@
 import PacificNativeKit
 import Glibc
+import Dispatch
 
 /// Activity Monitor. The host's service reads the kernel; this view keeps the samples, so that it can go back in time.
 private typealias Format=ActivityFormat
@@ -77,6 +78,7 @@ private var recentTotals=[ActivitySample](),nextSummary=0.0,summaryAt=0.0
 private var needsSummary:Bool {on("bar.stats") || desktopShows(.monitor)}
 var recentActivity:[ActivitySample] {frame_time()-summaryAt>16 ? []:recentTotals}
 func activityTick() {
+    if savingReport {finishReport()}
     // Open files cost time, so they are only read while somebody looks at them.
     let looking=overlay=="activityInspect" ? inspected:nil
     let visible=stack.contains("activity") && !paused
@@ -505,13 +507,34 @@ private func copyRows() {
 private func report(_ list:[ActivityColumn],_ rows:[ActivityRow])->String {
     ([list.map{$0.title}]+rows.map{r in list.map{$0.text(r.process)}}).map{$0.joined(separator:"\t")}.joined(separator:"\n")
 }
-private func saveReport() {
-    guard let s=shown else {return}
-    let name="Activity "+clock(s.time,"%Y-%m-%d %H.%M.%S")+".txt"
-    let text="Activity Monitor, "+clock(s.time,"%Y-%m-%d %H:%M:%S")+"\nCPU: "+Format.percent(s.system)+" system, "+Format.percent(s.user)+" user\nMemory used: "+Format.memory(s.memory[2])+" of "+Format.memory(s.memory[0])+"\n\n"+report(columns(tab),rows)+"\n"
-    if volume.save(text,at:"Documents/"+name) {
-        refreshNativeFiles();postNotice("Activity Monitor","Saved “"+name+"” in Documents.","activity")
-    } else {complain("Couldn’t save the report.")}
+private var savingReport=false,savedReport:String?
+private let reportLock=DispatchSemaphore(value:1)
+private var canSaveReport:Bool {shown != nil && !savingReport && volume.available}
+private func saveReport(html:Bool) {
+    guard canSaveReport,let sample=shown else {beep();return}
+    let stamp=clock(sample.time,"%Y-%m-%d %H.%M.%S"),captured=clock(sample.time,"%Y-%m-%d %H:%M:%S %Z")
+    let selected=tab,list=columns(tab),visible=rows
+    savingReport=true
+    DispatchQueue.global(qos:.userInitiated).async {
+        let name=volume.unused("Activity "+stamp+(html ? ".html":".txt"),in:"Documents")
+        let text:String
+        if html {text=ActivityReport.html(sample,tab:selected,captured:captured)}
+        else {
+            text="Activity Monitor, "+captured+"\nCPU: "+Format.percent(sample.system)+" system, "+Format.percent(sample.user)+" user\nMemory used: "+Format.memory(sample.memory[2])+" of "+Format.memory(sample.memory[0])+"\n\n"+report(list,visible)+"\n"
+        }
+        // A full sample can exceed the editor's document size limit. Never replace an existing report.
+        let ok=volume.saveNew(Array(text.utf8),at:"Documents/"+name)
+        reportLock.wait();savedReport=ok ? name:"";reportLock.signal()
+        pixels_ready()
+    }
+}
+private func finishReport() {
+    reportLock.wait();let result=savedReport;savedReport=nil;reportLock.signal()
+    guard let name=result else {return}
+    savingReport=false
+    guard !name.isEmpty else {complain("Couldn’t save the report in Documents.");return}
+    refreshNativeFiles()
+    postNotice("Report saved in Documents",name,"report:"+name)
 }
 
 // MARK: Menus
@@ -546,7 +569,9 @@ private func moreItems()->[MenuItem] {
             MenuItem(paused ? "Resume Updates":"Pause Updates"){paused.toggle()},.divider,
             MenuItem("CPU History"){coresOfCard=false;popup("activityCores")},MenuItem("GPU History",enabled:live?.card.isEmpty==false){coresOfCard=true;popup("activityCores")},
             panelItem("Memory Pressure","activityPressure"),MenuItem("Drive Health"){showDrives()},MenuItem("Crash Reports"){showCrashReports()},.divider,
-            MenuItem("Save Report"){saveReport()},MenuItem("Clear History"){samples=Array(samples.suffix(1));points=Array(points.suffix(1));past=nil;updateList()}]
+            MenuItem(savingReport ? "Saving Report…":"Save HTML Report","⌘S",enabled:canSaveReport){saveReport(html:true)},
+            MenuItem("Save Text Report",enabled:canSaveReport){saveReport(html:false)},.divider,
+            MenuItem("Clear History"){samples=Array(samples.suffix(1));points=Array(points.suffix(1));past=nil;updateList()}]
 }
 private func showDrives() {
     if frame_time()-askedDrives>60 {askedDrives=frame_time();_=sendSetting("activity","drives;")}
@@ -810,6 +835,7 @@ func activityShortcut(_ key:Int32,_ shift:Bool)->Bool {
     case 97:chosen=Set(rows.map{$0.process.pid})
     case 99:copyRows()
     case 105:inspectChosen()
+    case 115:saveReport(html:true)
     case 0xff08:request("quit")
     default:return false
     }

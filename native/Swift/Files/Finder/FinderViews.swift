@@ -70,8 +70,11 @@ private func columnItems(_ rect:Box,_ entries:[(String,String)],highlight:String
 private var revealKey=""
 func revealApplication(_ id:String) {
     guard apps.contains(where:{$0.id==id}) else {return}
-    frontChosen();navigate(applicationFolder(id))
-    selectedItem="app:"+id;lastClick=0;collapseTo=""
+    revealInFinder("app:"+id,in:applicationFolder(id))
+}
+func revealInFinder(_ key:String,in folder:String) {
+    frontChosen();navigate(folder)
+    selectedItem=key;lastClick=0;collapseTo=""
     revealKey=selectedItem
 }
 // Sorting, expanded folders and the window's current grid all affect the destination row.
