@@ -2,7 +2,8 @@ import PacificNativeKit
 
 private var rangeIndex=0,category=0,offset=0,numberOfRows=6,total=0,metric=0,layout=0
 private var status="Reading sources…",stamp="",resolution="",sent="",selected="",requestError=""
-private var recording=false,confirming=false
+private var recording=false,confirming=false,monitorOffset=0,monitorFilter=""
+private var watching:String?
 private var records=[[String]](),bins=[[Int]]()
 private func selection(_ row:[String])->String {row[2...6].joined(separator:" ")+" "+row[11]}
 private func service(_ row:[String])->String {
@@ -32,38 +33,37 @@ private func send(_ packet:String) {
 }
 func trafficTick() {
     let overview=stack.contains("settings") && pane=="network" && networkOverview
-    let analysis=analysisVisible,history=page=="settings" && pane=="traffic"
+    let analysis=analysisVisible,history=stack.contains("settings") && pane=="traffic"
     if !analysis && !stashed.contains("networkanalysis") {forgetAnalysisSelection()}
-    watchThroughput(overview || analysis ? primaryLink?["device"] ?? "":"")
-    if overview || (analysis && !history) {
-        // Keep scans for spikes already visible when Expand is clicked.
-        let packet="analysis\t"+(primaryLink?["device"] ?? "")
-        if sent != packet {resetDashboard();send(packet);sent=packet}
-        return
-    }
-    if sent.hasPrefix("analysis\t") || sent.hasPrefix("dashboard\t") {resetDashboard()}
-    if !history {
-        if !sent.isEmpty {send("leave");sent="";records=[];bins=[];selected="";resolution="";confirming=false}
+    let device=overview || analysis ? primaryLink?["device"] ?? "":nil
+    watchThroughput(device ?? "")
+    if device != watching {resetDashboard();watching=device}
+    if history {return} // trafficPanel requests both views in one sample when Analysis is open.
+    monitorFilter=""
+    if let device {
+        let packet="analysis\t"+device
+        if sent != packet {send(packet);sent=packet}
+    } else if !sent.isEmpty {
+        send("leave");sent="";records=[];bins=[];selected="";resolution="";confirming=false
     }
 }
 func receiveTraffic() {
     let rows=readRows("/run/traffic/status")
-    guard let first=rows.first,first.first != "hidden" else {return}
-    let dashboard=sent.hasPrefix("dashboard\t") || sent.hasPrefix("analysis\t")
-    if first.first=="dashboard" {if dashboard {receiveDashboard(rows)};return}
-    if dashboard {
-        if first.first=="error" {resetDashboard(first.count>1 ? first[1]:"Unavailable")}
-        return
-    }
-    guard first.count==7,first.first=="state",rows.count>=2 else {
+    guard let head=rows.first?.first,head != "hidden" else {return}
+    if head=="dashboard",watching != nil {receiveDashboard(rows)}
+    if head=="error",watching != nil {resetDashboard(rows[0].count>1 ? rows[0][1]:"Unavailable")}
+    guard pane=="traffic",stack.contains("settings") else {return}
+    let history=rows.drop(while:{$0.first != "state" && $0.first != "error"})
+    guard let first=history.first else {return}
+    guard first.count==7,first.first=="state",history.count>=2 else {
         requestError=first.count>1 ? first[1]:"Traffic data unavailable"
         records=[];bins=[];return
     }
     requestError=""
     recording=first[1]=="1";status=first[2];total=Int(first[3]) ?? 0;offset=Int(first[4]) ?? 0
     resolution=first[5];stamp=first[6]
-    bins=rows[1].dropFirst().map{$0.split(separator:",").compactMap{Int($0)}}.filter{$0.count==3}
-    records=rows.dropFirst(2).filter{$0.count==12 && $0[0]=="peer"}
+    bins=history[history.startIndex+1].dropFirst().map{$0.split(separator:",").compactMap{Int($0)}}.filter{$0.count==3}
+    records=history.dropFirst(2).filter{$0.count==12 && $0[0]=="peer"}
 }
 private func chart(_ b:Box) {
     card(b,10,tile,stroke)
@@ -204,18 +204,22 @@ private func footer(_ b:Box) {
     pageButtons(Box(b.right-57,bottom-12,56,24),back:offset>0,forward:(offset+1)*numberOfRows<total){offset+=$0;setView(false)}
 }
 func trafficPanel(_ b:Box) {
-    guard drawing==page else {return}
     let w=b.w
     // In a narrow window the filters get a row of their own.
     let narrow=w<680,drop=narrow ? 36:0
     let h=max(400+drop,b.h)
-    maxScroll=max(0,(h-b.h+23)/24)
-    let root=b.offset(0,-min(h-b.h,scroll*24))
+    if drawing==page {
+        maxScroll=max(0,(h-b.h+23)/24)
+        monitorOffset=scroll
+        monitorFilter=focusField=="traffic" ? query:""
+    }
+    let root=b.offset(0,-min(h-b.h,monitorOffset*24))
     numberOfRows=min(50,max(1,(h-352-drop)/30))
-    let text=focusField=="traffic" ? addressSearch(query):""
+    let text=addressSearch(monitorFilter)
     let allowed=text.utf8.allSatisfy{(48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [32,43,45,46,58,95].contains($0)}
     let needle=allowed && text.utf8.count<=64 && (text.count<=5 || !text.allSatisfy{$0.isNumber}) ? text:"invalid"
-    let packet=(layout==0 ? "summary":"ports")+"\t\(rangeIndex)\t\(category)\t\(needle)\t\(offset)\t\(numberOfRows)\t\(order)"
+    let prefix=analysisVisible ? "both\t"+(primaryLink?["device"] ?? "")+"\t":""
+    let packet=prefix+(layout==0 ? "summary":"ports")+"\t\(rangeIndex)\t\(category)\t\(needle)\t\(offset)\t\(numberOfRows)\t\(order)"
     if sent != packet {send(packet);sent=packet;resolution="";selected=""}
     gpu.clipped(b) {
         gpu.rect(root.child(1,11,9,9),recording ? 0xff9500:0x31be72,5)

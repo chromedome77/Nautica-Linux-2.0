@@ -133,6 +133,7 @@ class Controller:
         self.history=None
         self.visible=False
         self.dashboard=None
+        self.combined=False
         self.query=(0,0,"",0,6)
         self.next=self.reported=0
         self.status=""
@@ -162,10 +163,27 @@ class Controller:
             self.history=History(self.folder if path.exists() else None)
         now=int(time.time())
         clock=time.monotonic()
-        if op in ("dashboard","analysis"):
-            device,=args
+        combined=op=="both"
+        if combined:
+            device,op,*args=args
+            if op not in ("summary","ports"):raise ValueError
+        if combined or op in ("dashboard","analysis"):
+            if not combined:device,=args
             if not re.fullmatch(r"[a-zA-Z0-9_.-]{0,15}",device) or device in (".",".."):raise ValueError
-            self.detailed=op=="analysis"
+        if op in ("view","summary","ports"):
+            interval,group,needle,page,size,order=args if len(args)==6 else (*args,0)
+            interval,group,page,size,order=map(int,(interval,group,page,size,order))
+            if not (0<=interval<len(RANGES) and 0<=group<len(FILTERS) and 0<=page<=1000000 and 1<=size<=50 and -6<=order<=6
+                and re.fullmatch(r"[A-Za-z0-9:. _+-]{0,64}",needle) and (not needle.isdecimal() or len(needle)<=5)):raise ValueError
+            if (interval,group,needle)!=self.query[:3]:page=0
+            self.query=(interval,group,needle,page,size,op,order)
+            self.name=""
+            if not self.visible:self.next=0
+            self.visible=True
+            if not combined:self.dashboard=None
+        if combined or op in ("dashboard","analysis"):
+            self.combined=combined
+            self.detailed=combined or op=="analysis"
             if self.dashboard is None or self.dashboard.device!=device:
                 self.dashboard=Dashboard(device)
                 self.next=0
@@ -179,17 +197,6 @@ class Controller:
             self.dashboard.check=("check",token,*results)
             now=int(time.time())
             clock=time.monotonic()
-        elif op in ("view","summary","ports"):
-            self.dashboard=None
-            interval,group,needle,page,size,order=args if len(args)==6 else (*args,0)
-            interval,group,page,size,order=map(int,(interval,group,page,size,order))
-            if not (0<=interval<len(RANGES) and 0<=group<len(FILTERS) and 0<=page<=1000000 and 1<=size<=50 and -6<=order<=6
-                and re.fullmatch(r"[A-Za-z0-9:. _+-]{0,64}",needle) and (not needle.isdecimal() or len(needle)<=5)):raise ValueError
-            if (interval,group,needle)!=self.query[:3]:page=0
-            self.query=(interval,group,needle,page,size,op,order)
-            self.name=""
-            if not self.visible:self.next=0
-            self.visible=True
         elif op=="leave":
             self.dashboard=None
             self.visible=False
@@ -210,20 +217,21 @@ class Controller:
             self.name=""
         elif op=="resolve" and self.visible and len(args)==1 and args[0] in self.peers:
             self.name=args[0]+"  ·  "+("sample.example" if self.test else lookup(args[0]))
-        elif op!="timeout":raise ValueError
+        elif op not in ("timeout","view","summary","ports"):raise ValueError
         if clock>=self.next:
             observations,self.status=self.source.sample(now)
             self.history.record(now,observations)
             if self.dashboard:self.dashboard.update(self.source,observations,self.test)
             self.next=time.monotonic()+(2 if self.visible else 15)
         if not self.visible:return None
-        if self.dashboard:return self.dashboard.report(self.history,now,self.status,self.detailed)
+        live=self.dashboard.report(self.history,now,self.status,self.detailed) if self.dashboard else ""
+        if live and not self.combined:return live
         # A long historical aggregate can span millions of socket-minutes. Keep the live capture cadence independent.
-        if op=="timeout" and self.query[0]>=3 and clock-self.reported<30:return None
+        if op=="timeout" and self.query[0]>=3 and clock-self.reported<30:return live or None
         self.reported=clock
         chart,rows,page=self.history.report(now,*self.query,owners=getattr(self.source,"owners",None))
         self.peers={r[1] for r in rows}
         lines=[("state",int(self.history.lock is not None),self.status,rows[0][-1] if rows else 0,page,self.name,time.strftime("%H:%M:%S")),
                ("chart",*(",".join(map(str,b)) for b in chart))]
         lines.extend(("peer",time.strftime("%b %d %H:%M",time.localtime(r[0])),*r[1:-1]) for r in rows)
-        return "".join("\t".join(map(str,line))+"\n" for line in lines)
+        return live+"".join("\t".join(map(str,line))+"\n" for line in lines)

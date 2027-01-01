@@ -175,6 +175,26 @@ class Retention(unittest.TestCase):
         for packet in [b"record",b"resolve\texample.org",b"view\t0\t7\t\t0\t5",b"view\t0\t1\t;\t1\t5"]:
             self.assertTrue(c.handle(packet,None).startswith("error"))
 
+    def test_analysis_and_monitor_share_a_single_live_sample(self):
+        c=Controller(self.folder,Samples())
+        self.addCleanup(c.close)
+        c.test=True
+        self.assertTrue(c.handle(b"analysis\twlan0",None).startswith("dashboard"))
+        active=c.dashboard
+        with patch.object(c.source,"sample",wraps=c.source.sample) as sample:
+            c.next=0
+            reply=c.handle(b"both\twlan0\tsummary\t0\t0\t\t0\t6\t0",None)
+            for field in ("dashboard","scan","flow","state","chart","peer"):
+                self.assertIn(field,[line.split("\t")[0] for line in reply.splitlines()])
+            self.assertIs(c.dashboard,active)
+            sample.assert_called_once()
+        self.assertIn("state\t",c.handle(b"both\twlan0\tports\t4\t0\t\t0\t6\t0",None))
+        self.assertTrue(c.handle(b"timeout",None).startswith("dashboard"))
+        self.assertNotIn("state\t",c.handle(b"analysis\twlan0",None))
+        self.assertTrue(c.handle(b"summary\t0\t0\t\t0\t6\t0",None).startswith("state"))
+        self.assertIsNone(c.dashboard)
+        self.assertFalse((self.folder/"history.sqlite").exists())
+
     def test_combined_capture_and_refresh(self):
         c=Controller(self.folder,Samples())
         self.addCleanup(c.close)
