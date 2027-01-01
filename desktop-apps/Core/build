@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/../.build/target}"
+cargo build --release --locked --offline --bin "$1"
+install -m755 "$CARGO_TARGET_DIR/release/$1" "$2"

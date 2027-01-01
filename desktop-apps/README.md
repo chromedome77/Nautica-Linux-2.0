@@ -1,8 +1,8 @@
 # Desktop apps
 
-Roller and Pacific Installer use [PacificApp](../sdk/PacificApp/README.md) for their Swift windows and separate C++ workers for archive and package operations. They leave file associations, package databases, services and application grants unchanged.
+Roller and Pacific Installer use [PacificApp](../sdk/PacificApp/README.md) for their Swift windows and separate Rust workers for archive and package operations. They leave file associations, package databases, services and application grants unchanged.
 
-Version 1.2.1 build 4 embeds the updated Swift runtime. Roller explains its Test command and Installer explains Open Package through accessible hints. Both captures show the same controls in version 1.2.0 build 3 with sample files in isolated Native windows. [See the failure tests](#application-runtime-and-failure-tests).
+Version 1.3.0 build 5 uses a shared Rust archive reader and writer with libarchive. The workers stage output privately and refuse to overwrite an existing destination. Roller explains its Test command and Installer explains Open Package through accessible hints. Both captures show the same controls in version 1.2.0 build 3 with sample files in isolated Native windows. [See the failure tests](#application-runtime-and-failure-tests).
 
 ## Roller
 
@@ -39,7 +39,7 @@ The last command shows the manifest and asks before installation. The GUI sends 
 
 ### Build and verification
 
-Run python3 build.py with Pacific Swift, g++, the libarchive and OpenSSL development libraries, nlohmann-json and librsvg installed. Install the tested bundles with pacific install. Each command above uses its bundle's Contents/Helpers/worker executable, linked into the user's local bin directory as roller or ppm.
+Run `python3 -IB build.py Roller Installer` with Pacific Swift, Rust 2024, Cargo with the locked crates available offline, libarchive development files, coreutils and librsvg installed. Install the tested bundles with pacific install. Each command above uses its bundle's Contents/Helpers/worker executable, linked into the user's local bin directory as roller or ppm.
 
     python3 -IB Tests/check.py
     mkdir -p .build/evidence

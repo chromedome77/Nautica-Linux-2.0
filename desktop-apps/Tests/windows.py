@@ -1,6 +1,6 @@
 from pathlib import Path
 import sys,os,time,subprocess,zipfile
-sys.path.insert(0,"/usr/lib/pacific-shell")
+sys.path.insert(0,os.environ.get("PACIFIC_KIT","/usr/lib/pacific-shell"))
 from pacificpilot.sandbox import Sandbox
 os.environ["PACIFIC_PILOT_VIEW"]="0"
 apps,fixtures=map(lambda f:Path(f).resolve(),sys.argv[1:3])

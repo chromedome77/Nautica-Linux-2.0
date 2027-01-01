@@ -31,8 +31,11 @@ let package = Package(name: "{name}",
         fields.update(info)
         plist.write_bytes(plistlib.dumps(fields))
         (data/"Helpers").mkdir(exist_ok=True)
-        libs=["-lplist-2.0",*sp.check_output(["pkg-config","--cflags","--libs","libxml-2.0"],text=True).split()] if key=="PlistExplorer" else ["-larchive"]
-        run("g++","-O2","-std=c++20","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3","-Wl,-z,relro,-z,now","Core/"+key.lower()+".cpp",*libs,"-lcrypto","-o",data/"Helpers/worker")
+        if key=="PlistExplorer":
+            libs=["-lplist-2.0",*sp.check_output(["pkg-config","--cflags","--libs","libxml-2.0"],text=True).split()]
+            run("g++","-O2","-std=c++20","-Wall","-Wextra","-Werror","-fstack-protector-strong","-D_FORTIFY_SOURCE=3","-Wl,-z,relro,-z,now","Core/plistexplorer.cpp",*libs,"-lcrypto","-o",data/"Helpers/worker")
+        else:
+            run("Core/build",key.lower(),data/"Helpers/worker")
         run("rsvg-convert",folder/"Icon.svg","-o",data/"Resources/AppIcon.png")
         if key=="PlistExplorer":shutil.copyfile(folder/"Icon.svg",data/"Resources/AppIcon.svg")
         target=out/app.name

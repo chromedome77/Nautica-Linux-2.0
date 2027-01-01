@@ -21,8 +21,12 @@ for key in PlistExplorer Roller Installer;do
   dest="$temp/$app.app/Contents"
   mkdir -p "$dest/Helpers"
   cp "desktop-apps/$key/Info.plist" "$dest"
-  g++ -O1 -std=c++20 -Wall -Wextra -Werror desktop-apps/Core/"${key,,}".cpp $libs -lcrypto -o "$dest/Helpers/worker"
-  if [[ $key == PlistExplorer ]];then python3 -IB desktop-apps/Tests/explorer.py "$temp";fi
+  if [[ $key == PlistExplorer ]];then
+    g++ -O1 -std=c++20 -Wall -Wextra -Werror desktop-apps/Core/plistexplorer.cpp $libs -lcrypto -o "$dest/Helpers/worker"
+    python3 -IB desktop-apps/Tests/explorer.py "$temp"
+  else
+    CARGO_TARGET_DIR="$temp/target" desktop-apps/Core/build "${key,,}" "$dest/Helpers/worker"
+  fi
 done
 python3 -IB desktop-apps/Tests/check.py "$temp"
 echo "All checks passed"

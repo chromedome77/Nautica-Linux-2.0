@@ -14,6 +14,8 @@ Choose an app to open its source. For a quick start, [play Letterpress Lane](../
 
 *In Roller, select one file and click **Extract Selected** to unpack just that file.*
 
+[Roller and Pacific Installer](../desktop-apps/README.md) share a Rust archive reader for file extraction and package review.
+
 ## Internet and communication
 
 [ChatGPT Swift](../chatgpt-swift/) · [Citrix Desk](../Citrix%20Desk/) · [Claude Swift](../utilities/Claude/) · [Mara](../Mara/) · [Pacific Browser](../browser/) · [Tern](../Tern/) · [Tern WebKit](../Tern-WebKit/)
