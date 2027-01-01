@@ -86,7 +86,7 @@ TerminalCell terminal_cell(int row, int col);
 int terminal_paper(void);
 struct pollfd;
 // Both take 1+2*TERMINALS entries.
-void terminal_watch(struct pollfd *fds);
+int terminal_watch(struct pollfd *fds,int timeout);
 void terminal_dispatch(struct pollfd *fds);
 
 int publish_controls(const void *bytes, long size, uint64_t frame);

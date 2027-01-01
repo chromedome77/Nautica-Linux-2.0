@@ -826,7 +826,7 @@ int wait_for_events(void) {
             int delay=(int)((pulse_deadline-frame_time())*1000.0+0.999);
             if (delay<timeout) timeout=delay>0 ? delay:0;
         }
-        terminal_watch(fds+4);
+        timeout=terminal_watch(fds+4,timeout);
         struct pollfd *requests=fds+5+2*TERMINALS;
         *requests=(struct pollfd){.fd=action_fd,.events=POLLIN};
         int result=poll(fds,6+2*TERMINALS,timeout);

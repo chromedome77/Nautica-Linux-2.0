@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include "../Swift/Bridge/Terminal.c"
 static int started;
+static double now;
+double frame_time(void) {return now;}
 void dirty(void) {}
 void input(int type,int desktop,int status) {
     assert(type==20 && !desktop && (status==1 || status==3));
@@ -40,7 +42,46 @@ static void check_links(void) {
     assert(!terminal_link(0,0));
     terminal_close();
 }
+static void check_frames(void) {
+    Session *t=cur=sessions[0]=calloc(1,sizeof(Session));
+    cur->master=cur->request=-1;cur->rows=3;cur->cols=20;
+    screen_for(t);
+    struct pollfd fds[1+2*TERMINALS];
+    const char *start="\033[?2026h\033[3;1H\033[2K";
+    const char *end="B\033[?2026l";
+    // A background redraw may happen at every possible byte boundary.
+    feed("\033[3;1HA");
+    for (const char *c=start;*c;c++) {
+        receive(t,c,1);
+        assert(terminal_cell(2,0).chars[0]=='A');
+    }
+    assert(terminal_watch(fds,5000)==1000 && terminal_watch(fds,5)==5);
+    for (const char *c=end;*c;c++) {
+        assert(terminal_cell(2,0).chars[0]=='A');
+        receive(t,c,1);
+    }
+    assert(terminal_cell(2,0).chars[0]=='B');
+    const char *batch="\033[?2026h\rC\033[?2026l\033[?2026h\rD";
+    receive(t,batch,strlen(batch));
+    assert(terminal_cell(2,0).chars[0]=='C');
+    now+=1;
+    assert(!terminal_watch(fds,5000) && terminal_cell(2,0).chars[0]=='D');
+    receive(t,"\rE",2);
+    assert(terminal_cell(2,0).chars[0]=='E');
+    receive(t,batch,strlen(batch));
+    terminal_size(3,22);
+    assert(!t->held && !t->deadline);
+    // Oversized or unfinished updates must not wedge the terminal or lose bytes.
+    receive(t,start,strlen(start));
+    char block[16384];
+    memset(block,'\r',sizeof block);
+    for (int i=0;i<FRAME_LIMIT/(int)sizeof block;i++) receive(t,block,sizeof block);
+    receive(t,"F",1);
+    assert(!t->deadline && !t->held && terminal_cell(2,0).chars[0]=='F');
+    terminal_close();
+}
 int main(void) {
+    check_frames();
     check_links();
     cur=sessions[0]=calloc(1,sizeof(Session));
     cur->master=cur->request=-1;cur->rows=4;cur->cols=12;
@@ -121,12 +162,17 @@ int main(void) {
     terminal_close();
     assert(!terminal_select(3) && terminal_select(0) && cur==first && terminal_history()==2000);
     // The shell ends: its last lines stay to be read.
+    terminal_scroll(-HISTORY);
+    const char *last="\033[?2026h\033[H!";
+    receive(cur,last,strlen(last));
+    assert(cur->held);
     close(slave);
     struct pollfd fds[1+2*TERMINALS];
-    terminal_watch(fds);
+    terminal_watch(fds,1000);
     fds[2].revents=POLLHUP;
     terminal_dispatch(fds);
     assert(started==3 && !terminal_running() && terminal_history()>=1999);
+    assert(!cur->held && !cur->deadline && terminal_cell(0,0).chars[0]=='!');
     terminal_size(29,114);
     terminal_close();
     assert(!terminal_running() && terminal_history()==0);

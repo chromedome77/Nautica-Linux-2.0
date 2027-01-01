@@ -15,7 +15,7 @@
 #include <unistd.h>
 
 extern void input(int type, int a, int b);
-enum { HISTORY=2000, DESTINATIONS=256, MAX_URI=2048 };
+enum { FRAME_LIMIT=256*1024, HISTORY=2000, DESTINATIONS=256, MAX_URI=2048 };
 // libvterm keeps glyphs but drops OSC 8 metadata. Track it only in sessions that
 // actually receive links. An evicted id must never point at the next URL in its slot.
 typedef struct {
@@ -36,6 +36,9 @@ typedef struct {
     char files[4096];
     char queue[131072], title[256], program[64], mark[80];
     size_t pending;
+    char *frame;
+    size_t held, prefix;
+    double deadline;
 } Session;
 static Session *sessions[TERMINALS];
 static Session *cur;            // the one that the calls below are about
@@ -201,6 +204,7 @@ void terminal_close(void) {
         free(cur->links->grid[0]);free(cur->links->grid[1]);free(cur->links);
     }
     for (int i=0;i<TERMINALS;i++) if (sessions[i]==cur) sessions[i]=NULL;
+    free(cur->frame);
     free(cur);
     cur=NULL;
 }
@@ -248,9 +252,61 @@ int terminal_open(int r,int c,const char *folder) {
     }
     return -1;
 }
+// A renderer may inspect every terminal on any desktop redraw. Keeping an
+// incomplete synchronized update out of libvterm also keeps its cursor and
+// links in step with the last visible frame.
+static void finish_frame(Session *t) {
+    t->deadline=0;
+    if (!t->held) return;
+    vterm_input_write(t->term,t->frame,t->held);
+    t->held=0;
+    vterm_screen_flush_damage(t->screen);
+    dirty();
+}
+static void receive(Session *t,const char *bytes,size_t n) {
+    // libvterm consumes DEC mode 2026 without calling its CSI fallback.
+    // Match across PTY reads and pass the original bytes through exactly once.
+    static const char mode[]="\033[?2026";
+    size_t ready=0;
+    double deadline=t->deadline;
+    for (size_t i=0;i<n;i++) {
+        if (!t->prefix) {
+            const char *escape=memchr(bytes+i,'\033',n-i);
+            if (!escape) break;
+            i=escape-bytes;
+        }
+        if (t->prefix==sizeof mode-1) {
+            t->prefix=0;
+            if (bytes[i]=='h' && !deadline) {
+                ready=i+1;
+                deadline=frame_time()+1;
+            } else if (bytes[i]=='l') deadline=0;
+        }
+        if (bytes[i]==mode[t->prefix]) t->prefix++;
+        else t->prefix=bytes[i]=='\033';
+    }
+    if (!deadline) ready=n;
+    if (ready) {
+        finish_frame(t);
+        vterm_input_write(t->term,bytes,ready);
+        dirty();
+    }
+    t->deadline=deadline;
+    if (n==ready) return;
+    if (!t->frame) t->frame=malloc(FRAME_LIMIT);
+    if (!t->frame || n-ready>FRAME_LIMIT-t->held) {
+        finish_frame(t);
+        vterm_input_write(t->term,bytes+ready,n-ready);
+        dirty();
+        return;
+    }
+    memcpy(t->frame+t->held,bytes+ready,n-ready);
+    t->held+=n-ready;
+}
 void terminal_size(int r,int c) {
     if (!cur || r<2 || r>200 || c<4 || c>480) return;
     if (r==cur->rows && c==cur->cols) return;
+    finish_frame(cur);
     if (cur->links) {
         // Resizing can reflow rows. Never keep hit regions at stale coordinates.
         for (int i=0;i<2;i++) {free(cur->links->grid[i]);cur->links->grid[i]=NULL;}
@@ -292,13 +348,19 @@ static void say(Session *t,const char *text) {
     vterm_screen_flush_damage(t->screen);
 }
 void terminal_say(const char *text) {if (cur) say(cur,text);}
-void terminal_watch(struct pollfd *fds) {
+int terminal_watch(struct pollfd *fds,int timeout) {
     fds[0]=(struct pollfd){.fd=desktop,.events=POLLIN};
     for (int i=0;i<TERMINALS;i++) {
         Session *t=sessions[i];
+        if (t && t->deadline) {
+            double left=t->deadline-frame_time();
+            if (left<=0) {finish_frame(t);timeout=0;}
+            else if (left*1000<timeout) timeout=(int)(left*1000+0.999);
+        }
         fds[1+2*i]=(struct pollfd){.fd=t ? t->request:-1,.events=POLLIN};
         fds[2+2*i]=(struct pollfd){.fd=t ? t->master:-1,.events=POLLIN|(t && t->pending ? POLLOUT:0)};
     }
+    return timeout;
 }
 static void serve(int id,struct pollfd *fds) {
     Session *t=sessions[id];
@@ -313,8 +375,9 @@ static void serve(int id,struct pollfd *fds) {
         char bytes[16384];
         for (int i=0;i<4;i++) {
             ssize_t n=read(t->master,bytes,sizeof bytes);
-            if (n>0) {vterm_input_write(t->term,bytes,n);dirty();continue;}
+            if (n>0) {receive(t,bytes,n);continue;}
             if (n<0 && (errno==EAGAIN || errno==EINTR)) break;
+            finish_frame(t);
             close(t->master);t->master=-1;t->busy=0;t->pending=0;
             say(t,"\r\n[Process completed]\r\n");
             input(20,id,3);
