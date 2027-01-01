@@ -1,5 +1,0 @@
-#!/bin/sh
-set -eu
-r=$(dirname "$0")/runtime
-export QEMU_MODULE_DIR="$r/modules" GSETTINGS_SCHEMA_DIR="$r"
-exec "$r/bin/ld-linux-x86-64.so.2" --inhibit-cache --library-path "$r/lib" "$r/bin/qemu-system-x86_64" -L "$r/firmware" "$@"

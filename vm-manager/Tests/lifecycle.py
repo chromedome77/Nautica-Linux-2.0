@@ -26,6 +26,10 @@ with tempfile.TemporaryDirectory(prefix="v-",dir="/tmp") as tmp, ExitStack() as 
         result=json.loads(proc.stdout)
         assert (proc.returncode==0)==(not error),result
         return result
+    cli=home/"nautica-vm"
+    cli.symlink_to(tools/"machines")
+    def shell(*args):
+        return sp.check_output([cli,*args],env=env,text=True,timeout=45)
     def machine(report,key):
         return next(m for m in report["machines"] if m["id"]==key)
     def virsh(*args):
@@ -66,11 +70,23 @@ with tempfile.TemporaryDirectory(prefix="v-",dir="/tmp") as tmp, ExitStack() as 
             if not Path("/proc",str(pid)).exists():return
             time.sleep(.1)
         raise AssertionError("Session did not stop")
-    report=call("list")
+    # A daemon inheriting Swift Foundation's child socket delays completion until it exits.
+    r,w=os.pipe()
+    try:
+        first=sp.run([tools/"machines","list"],env=env,pass_fds=(w,),capture_output=True,timeout=10,check=True)
+        os.close(w)
+        os.set_blocking(r,False)
+        assert os.read(r,1)==b""
+        report=json.loads(first.stdout)
+    finally:
+        os.close(r)
     assert report["kvm"] and report["qemu"]=="11.2.0" and report["session"]=="12.10.0",report
     print(report["gpu"],flush=True)
     key=report["machines"][0]["id"]
-    assert "verified" in call("check",key)["note"]
+    assert "verified" in shell("check","primary")
+    assert "Nautica OS LTS" in shell("list")
+    assert json.loads(shell("--json","status","backup"))["machines"]==report["machines"][1:]
+    call("start","unknown",error=True)
     assert machine(call("cpus",key),key)["cpus"]==8
     if not report["ready"]:
         call("arc",key)
@@ -78,7 +94,7 @@ with tempfile.TemporaryDirectory(prefix="v-",dir="/tmp") as tmp, ExitStack() as 
     assert guest["state"]=="Running" and not guest["attached"]
     call("headless",key,error=True)
     call("ram",key,error=True)
-    assert machine(call("pause",key),key)["state"]=="Paused"
+    assert "Paused" in shell("pause","primary")
     restart()
     report=call("list")
     assert machine(report,key)["state"]=="Paused" and report["note"],report

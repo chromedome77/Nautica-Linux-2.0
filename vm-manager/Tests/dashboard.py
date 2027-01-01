@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import time
 
-root=Path(__file__).resolve().parents[2]
+root=Path(os.environ.get("PACIFIC_KIT",Path(__file__).resolve().parents[2]))
 sys.path.insert(0,str(root))
 os.environ["PACIFIC_PILOT_VIEW"]="0"
 from pacificpilot.sandbox import Sandbox

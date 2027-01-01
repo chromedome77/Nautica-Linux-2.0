@@ -1,7 +1,0 @@
-#!/bin/sh
-set -eu
-cd "$(dirname "$0")"
-# The distribution binaries expect their CPU maps, drivers and virtlogd under /usr.
-# A private read-only overlay keeps the host packages and services independent.
-exec /usr/bin/bwrap --bind / / --dev-bind /dev /dev --overlay-src /usr --overlay-src "$PWD/usr" --ro-overlay /usr \
-    --setenv PATH /usr/bin --setenv LD_LIBRARY_PATH /usr/lib /usr/bin/virtqemud -t 45

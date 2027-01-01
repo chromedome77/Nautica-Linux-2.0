@@ -1,6 +1,6 @@
 # Nautica VM Manager
 
-**1.2.0 · Build 3** &nbsp; / &nbsp; Swift for Nautica OS &nbsp; / &nbsp; QEMU + KVM
+**1.3.0 · Build 4** &nbsp; / &nbsp; Swift + Rust for Nautica OS &nbsp; / &nbsp; QEMU + KVM
 
 Choose a machine, check its boot files and adjust its hardware from one window. The dashboard shares its chip illustration and colors with Firmware Lab in the full desktop sources.
 
@@ -9,6 +9,22 @@ Choose a machine, check its boot files and adjust its hardware from one window. 
 ![Light dashboard showing KVM availability, the two Nautica machines and hardware settings](Images/Overview.png)
 
 *The selected guest, power controls and KVM status stay above the library.*
+
+## From Nautica Terminal
+
+Use the same VM library and per-user libvirt session from a terminal, even with the window closed. To install the command once, link the installed worker into your personal bin folder.
+
+~~~sh
+mkdir -p "$HOME/.local/bin"
+ln -s "$HOME/Applications/Nautica VM Manager.app/Contents/Helpers/machines" "$HOME/.local/bin/nautica-vm"
+nautica-vm list
+nautica-vm check primary
+nautica-vm status backup
+~~~
+
+Use **primary** for Nautica OS, **backup** for LTS or a full UUID from **list** for a disk. Run **start** for a window or **headless** for a guest without a display. **pause**, **resume** and **shutdown** each take the same VM argument. Shutdown sends a request. Check **status** until the guest reports Off. **--json** before a command returns the window’s report. Use **--help** for import and hardware controls.
+
+When Nautica Terminal omits display settings, the worker accepts one private Nautica seat for the signed-in account. It refuses an ambiguous choice. A brief collision with a refresh waits up to two seconds for the shared lock. Reconnect reads the guest state again. If the connection drops during an operation, check status before repeating it. The command cannot grant KVM access or recover a crashed guest.
 
 ## Navigation
 
@@ -76,13 +92,13 @@ The kernel’s last power-down message can precede device release. If libvirt st
 
 ## How it works
 
-The Swift window adapts the machine list, selection, run, pause, resume and shutdown workflows in virt-manager 5.1.0, especially virtManager/manager.py and vmmenu.py. The C++ worker uses the libvirt C API. See [Credits](Credits) for attribution. The app uses QEMU’s existing GTK guest display on Wayland. It manages its own unprivileged libvirt session. It does not adopt system domains or require a system daemon. Remote connections, live migration, snapshots, SPICE and Windows TPM provisioning are outside this version.
+The Swift window adapts the machine list, selection, run, pause, resume and shutdown workflows in virt-manager 5.1.0, especially virtManager/manager.py and vmmenu.py. The Rust worker uses the libvirt C API. See [Credits](Credits) for attribution. The app uses QEMU’s existing GTK guest display on Wayland. It manages its own unprivileged libvirt session. It does not adopt system domains or require a system daemon. Remote connections, live migration, snapshots, SPICE and Windows TPM provisioning are outside this version.
 
 The session service uses the packaged distribution binaries in a private read-only overlay on /usr. The overlay supplies the distribution CPU maps and helper paths. It is not a security boundary for untrusted images. No service is installed. Every refresh opens a fresh connection and starts the service if absent. Active transient domains are rediscovered by UUID. The service exits after 45 idle seconds without a client or guest. Definitions, independent disks, EFI variables and logs live in `~/.local/share/nautica-vm`. Missing EFI variables are initialized from the packaged template. Damaged disks and existing firmware state are left for review. The app does not restart a guest after a crash.
 
 ## Reproduce
 
-Use the Arch packages pinned by the build script from a verified package cache, a local QEMU 11.2.0 runtime with its loader, libraries, GTK module and OVMF, the Pacific SDK, librsvg, C++20, nlohmann-json, OpenSSL and bubblewrap. The two upstream Python packages are the reference for the port. The installed app runs Swift and the C++ libvirt client. Keep build caches and generated bundles out of Git.
+Use the Arch packages pinned by the build script from a verified package cache, a local QEMU 11.2.0 runtime with its loader, libraries, GTK module and OVMF, the Pacific SDK, librsvg, Rust 2024, Cargo with the locked crates available offline, coreutils and bubblewrap. The two upstream Python packages are the reference for the port. The installed app runs Swift and the Rust libvirt client. Keep build caches and generated bundles out of Git.
 
 ```sh
 vm-manager/build "$cache" "$runtime" "$stage"
@@ -90,9 +106,7 @@ swiftc vm-manager/Layout.swift vm-manager/Tests/layout.swift -o "$stage/layout"
 "$stage/layout"
 python3 -IB vm-manager/Tests/register.py
 python3 -IB vm-manager/Tests/dashboard.py "$stage/Nautica VM Manager.app" "$stage/screenshots"
-g++ -std=c++20 -Wall -Wextra -Werror vm-manager/Tests/arc.cpp -o "$stage/arc"
-"$stage/arc" "$(mktemp -d)"
 python3 -IB vm-manager/Tests/lifecycle.py "$stage/Nautica VM Manager.app/Contents/Helpers" "$trial"
 ```
 
-Run the dashboard test from a full Desktop checkout with Pacific Pilot and a fresh screenshot directory. It uses temporary desktops for both appearances and checks keyboard selection, pointer input and cancellation. The lifecycle test uses a private temporary home and service. It checks daemon loss with a paused guest, reconnect, duplicate start rejection, shutdown, disk conversion and an actual EFI boot of an imported copy. The Arc test uses a synthetic PCI tree. Neither test requires a real passthrough device.
+Set PACIFIC_KIT to a full Desktop checkout for the dashboard test with Pacific Pilot and a fresh screenshot directory. It uses temporary desktops for both appearances and checks keyboard selection, pointer input and cancellation. The lifecycle test uses a private temporary home and service. It checks daemon loss with a paused guest, reconnect, duplicate start rejection, shutdown, disk conversion and an actual EFI boot of an imported copy. The build checks seat selection and tests Arc with a synthetic PCI tree. Neither test requires a real passthrough device.

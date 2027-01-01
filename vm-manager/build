@@ -24,19 +24,14 @@ app=$(../sdk/PacificApp/bundle . --out "$out")
 helpers="$app/Contents/Helpers"
 resources="$app/Contents/Resources"
 mkdir -p "$resources"
-core/build "$temp/usr" "$helpers"
+CARGO_TARGET_DIR="$temp/target" core/build "$temp/usr" "$helpers"
 cp -a "$runtime" "$helpers/runtime"
+rm -f "$helpers/runtime/launch.sh"
 "$helpers/qemu-system-x86_64" --version | awk 'NR==1{print $4}' > "$helpers/qemu.version"
 grep -qx '11.2.0' "$helpers/qemu.version"
 cp Credits /usr/share/licenses/spdx/{GPL-2.0-or-later,LGPL-2.1-or-later}.txt "$resources/"
 rsvg-convert -o "$resources/VM.png" Icon.svg
-# Render the lab's actual board illustration offline, keeping a single source for both views.
-python3 -IB - <<'ART' | rsvg-convert -w 880 -h 400 -o "$resources/Chip@2x.png"
-from pathlib import Path
-panel=Path("../firmware-lab/panel.html").read_text()
-svg=panel[panel.index("<svg "):panel.index("</svg>")+6]
-print(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ',1).replace('<use href=', '<use xlink:href='))
-ART
+rsvg-convert -w 880 -h 400 -o "$resources/Chip@2x.png" Chip.svg
 python3 -IB - "$app/Contents/Info.plist" <<'PY'
 import plistlib,sys
 from pathlib import Path

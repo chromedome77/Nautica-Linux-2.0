@@ -47,7 +47,7 @@ struct Library: WindowCommands {
     }
 }
 @main struct Manager: PacificWindowApplication {
-    static let identity=AppIdentity("Nautica VM Manager",identifier:"local.app.NauticaVMManager",developer:"User 0101 + Codex",version:"1.2.0",build:3)
+    static let identity=AppIdentity("Nautica VM Manager",identifier:"local.app.NauticaVMManager",developer:"User 0101 + Codex",version:"1.3.0",build:4)
     static var credits:String {"User 0101 + Codex\nBased on virt-manager by Red Hat, Daniel P. Berrangé and contributors\nPowered by libvirt and QEMU / KVM"}
     static let allowsNewWindows=false,quitsOnLastClose=true
     static let minimumSize=CGSize(width:760,height:516)
