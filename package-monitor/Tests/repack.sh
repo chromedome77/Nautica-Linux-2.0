@@ -28,6 +28,14 @@ pkg="$HOME/.local/state/nautica-package-monitor/repacked/example-repack-proof-1-
 "$tool" verify "$pkg"
 refuse(){ if "$tool" "$@" > /dev/null 2>&1;then echo "Unexpected success";exit 1;fi; }
 refuse sign "$pkg"
+refuse init
+ln -s "$pkg" alias.pkg.tar.zst
+cp "$pkg.sig" alias.pkg.tar.zst.sig
+refuse verify alias.pkg.tar.zst
+cp "$pkg" linked.pkg.tar.zst
+ln -s "$pkg.sig" linked.pkg.tar.zst.sig
+refuse verify linked.pkg.tar.zst
+refuse sign linked.pkg.tar.zst
 cp "$pkg" changed.pkg.tar.zst
 cp "$pkg.sig" changed.pkg.tar.zst.sig
 echo x >> changed.pkg.tar.zst

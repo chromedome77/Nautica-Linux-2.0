@@ -10,7 +10,7 @@ export CARGO_TARGET_DIR="$out/target"
 app=$(../sdk/PacificApp/bundle App --out "$out")
 mkdir -p "$app/Contents/Helpers" "$app/Contents/Resources"
 cp "$out/target/release/package-review" "$out/target/release/package-maintain" "$app/Contents/Helpers/"
-cp repack "$app/Contents/Helpers/"
+cp "$out/target/release/repack" "$app/Contents/Helpers/"
 rsvg-convert Icon.svg -o "$app/Contents/Resources/Monitor.png"
 python3 -IB - "$app/Contents/Info.plist" <<'PY'
 import plistlib,sys

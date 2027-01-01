@@ -28,6 +28,8 @@ Manage a guest in [VM Manager from Nautica Terminal](../vm-manager/README.md#fro
 
 [Shoal](../shoal/README.md) uses the same Rust shortcuts in the Swift window and interactive shell.
 
+[Package Monitor](../package-monitor/README.md#signing-a-reviewed-repack) can sign a reviewed local build and verify it with `nautica-repack`.
+
 ## Games and experiments
 
 <p align="center">

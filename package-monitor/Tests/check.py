@@ -4,14 +4,14 @@ from pathlib import Path
 app=Path(sys.argv[1]).resolve()/"Contents"
 meta=plistlib.loads((app/"Info.plist").read_bytes())
 assert meta["CFBundleDeveloperName"]=="User 0101 + Codex"
-assert (meta["CFBundleShortVersionString"],meta["CFBundleVersion"])==("1.3.0","4")
+assert (meta["CFBundleShortVersionString"],meta["CFBundleVersion"])==("1.4.0","5")
 exe=app/"MacOS"/meta["CFBundleExecutable"]
 assert plistlib.loads(subprocess.check_output([exe,"--pacific-app-info"])).items()<=meta.items()
 with tempfile.TemporaryDirectory() as home:
     cmd=[app/"Helpers/package-review"]
     env=dict(os.environ,HOME=home)
     raw=json.loads(subprocess.check_output(cmd+["--show"],env=env))
-    for program in [app/"Linux"/meta["CFBundleExecutable"],cmd[0],app/"Helpers/package-maintain"]:
+    for program in [app/"Linux"/meta["CFBundleExecutable"],cmd[0],app/"Helpers/package-maintain",app/"Helpers/repack"]:
         with program.open("rb") as f:assert f.read(5)==b"\x7fELF\x02"
     assert raw["processes"]["names"]==[]
     proc=json.loads(subprocess.check_output(cmd+["--processes"],env=env))

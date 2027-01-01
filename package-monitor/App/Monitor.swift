@@ -91,7 +91,7 @@ struct ReviewModel:WindowCommands {
     }
 }
 @main struct Monitor:PacificWindowApplication {
-    static let identity=AppIdentity("Package Monitor",identifier:"local.nautica.PackageMonitor",developer:"User 0101 + Codex",version:"1.3.0",build:4)
+    static let identity=AppIdentity("Package Monitor",identifier:"local.nautica.PackageMonitor",developer:"User 0101 + Codex",version:"1.4.0",build:5)
     static let credits="User 0101 + Codex\nArch Linux, CISA KEV, pacman, GnuPG and SQLite"
     static let allowsNewWindows=false,quitsOnLastClose=true
     static let minimumSize=CGSize(width:770,height:500)
