@@ -15,7 +15,7 @@
 #include <string>
 static std::string failure;
 namespace {
-constexpr int MOST = 64, LIGHTS = 64, SHADOW = 2048, SAMPLES = 8;
+constexpr int MOST = 64, LIGHTS = 64;
 struct Context {
     EGLDisplay d = EGL_NO_DISPLAY; EGLContext c = EGL_NO_CONTEXT;
     bool start(EGLDisplay display) {
@@ -56,25 +56,33 @@ struct Words { Label l{}; std::string text; GLuint tex = 0; Batch at; bool stale
         cairo_destroy(c); cairo_surface_destroy(s); stale = false; } };
 }
 struct Device {
+    bool software;
+    int shadowSize, samples;
+    mat4 shadowLight{1};
+    std::vector<mat4> shadowNodes;
     Context context; GLuint program, behind = 0, behindTex = 0, depth = 0, depthTex = 0, multi = 0, multiColor = 0, multiDepth = 0, plain = 0, plainTex = 0; int W = 0, H = 0;
     std::vector<Vertex> all; std::vector<Solid> solids; std::vector<Material> materials; std::vector<Words> words; Batch opaque, clear, table; bool sorted = false; struct Part { int first, count, node; V mid; bool plastic; }; std::vector<Part> parts; std::array<V, MOST> low{}, high{}; std::array<cairo_surface_t *, 16> kept{};
     std::vector<mat4> nodes{mat4(1)}; mat4 vp{1}; std::vector<unsigned char> pixels; std::string name; int shownW = 1, shownH = 1; bool bare = false; std::array<vec2, LIGHTS> lights{}; 
     int loc(const char *n) { return glGetUniformLocation(program, n); }
     Device(const char *folder) : program(compile(folder)) { lights[63].x = 1;
-        name = (const char *)glGetString(GL_RENDERER); glGenFramebuffers(1, &depth); glGenTextures(1, &depthTex); glBindTexture(GL_TEXTURE_2D, depthTex); glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, SHADOW, SHADOW, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+        name = (const char *)glGetString(GL_RENDERER);
+        software = name.starts_with("llvmpipe") || name.starts_with("softpipe") || name.starts_with("Software Rasterizer");
+        shadowSize = software ? 768 : 2048;
+        samples = software ? 0 : 8;
+        glGenFramebuffers(1, &depth); glGenTextures(1, &depthTex); glBindTexture(GL_TEXTURE_2D, depthTex); glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, shadowSize, shadowSize, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
         for (auto f : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, f, GL_LINEAR); for (auto d : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, d, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
         glBindFramebuffer(GL_FRAMEBUFFER, depth); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depthTex, 0); glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE);
         std::vector<Vertex> t; for (auto q : {vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1)}) t.push_back({V(q.x*4000, 0, q.y*4000), V(0, 1, 0), q, 0, 0, -1}); table.load(t);
     }
     // Clear solids keep a range of their own, because they are drawn from the farthest to the nearest.
-    void sort() { std::vector<Vertex> a, b; parts.clear(); int last = -1; low.fill(V(1e9f)); high.fill(V(-1e9f));
+    void sort() { shadowNodes.clear(); std::vector<Vertex> a, b; parts.clear(); int last = -1; low.fill(V(1e9f)); high.fill(V(-1e9f));
         for (auto &v : all) { { int n = int(v.node); low[n] = min(low[n], v.p); high[n] = max(high[n], v.p); } auto &m = materials[int(v.material)]; if (m.alpha >= 1) { a.push_back(v); continue; } if (int(v.solid) != last) { last = int(v.solid); parts.push_back({int(b.size()), 0, int(v.node), V(0), m.finish == 8}); } auto &p = parts.back(); p.mid = (p.mid*float(p.count)+v.p)/float(p.count+1); p.count++; b.push_back(v); }
         opaque.load(a); clear.load(b); sorted = true; }
     void look() { glBindFramebuffer(GL_READ_FRAMEBUFFER, multi); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, behind); glBlitFramebuffer(0, 0, W, H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_NEAREST); glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, behindTex); glGenerateMipmap(GL_TEXTURE_2D); glActiveTexture(GL_TEXTURE0); glBindFramebuffer(GL_FRAMEBUFFER, multi); }
     void size(int w, int h) {
         if (w == W && h == H) return; W = w; H = h; if (!multi) { glGenFramebuffers(1, &multi); glGenRenderbuffers(1, &multiColor); glGenRenderbuffers(1, &multiDepth); glGenFramebuffers(1, &plain); glGenTextures(1, &plainTex); glGenFramebuffers(1, &behind); glGenTextures(1, &behindTex); }
-        glBindFramebuffer(GL_FRAMEBUFFER, multi); glBindRenderbuffer(GL_RENDERBUFFER, multiColor); glRenderbufferStorageMultisample(GL_RENDERBUFFER, SAMPLES, GL_RGBA8, w, h); glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, multiColor);
-        glBindRenderbuffer(GL_RENDERBUFFER, multiDepth); glRenderbufferStorageMultisample(GL_RENDERBUFFER, SAMPLES, GL_DEPTH_COMPONENT24, w, h); glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, multiDepth); if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) throw std::runtime_error("The picture can't be this large");
+        glBindFramebuffer(GL_FRAMEBUFFER, multi); glBindRenderbuffer(GL_RENDERBUFFER, multiColor); glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, w, h); glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, multiColor);
+        glBindRenderbuffer(GL_RENDERBUFFER, multiDepth); glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, w, h); glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, multiDepth); if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) throw std::runtime_error("The picture can't be this large");
         glBindFramebuffer(GL_FRAMEBUFFER, plain); glBindTexture(GL_TEXTURE_2D, plainTex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, plainTex, 0);
         glBindFramebuffer(GL_FRAMEBUFFER, behind); glBindTexture(GL_TEXTURE_2D, behindTex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR); for (auto d : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, d, GL_CLAMP_TO_EDGE); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, behindTex, 0); }
     void render(const Pose *p, int n, const Eye &e, const Studio &s, int w, int h) {
@@ -90,8 +98,12 @@ struct Device {
         glUseProgram(program); auto U3 = [&](const char *k, V v) { glUniform3fv(loc(k), 1, value_ptr(v)); }; auto M4 = [&](const char *k, const mat4 &m) { glUniformMatrix4fv(loc(k), 1, GL_FALSE, value_ptr(m)); };
         std::vector<float> a, b, c; for (auto &m : materials) { a.insert(a.end(), {m.r, m.g, m.b, m.rough}); b.insert(b.end(), {m.metal, m.grain, m.size, float(m.finish)}); c.insert(c.end(), {m.glow, m.alpha, 0, 0}); } int k = int(materials.size()); glUniform4fv(loc("paint"), k, a.data()); glUniform4fv(loc("finish"), k, b.data()); glUniform4fv(loc("extra"), k, c.data());
         glUniformMatrix4fv(loc("nodes"), int(nodes.size()), GL_FALSE, value_ptr(nodes[0])); glUniform2fv(loc("lights"), LIGHTS, value_ptr(lights[0])); U3("eye", eye); U3("view", back); U3("key", key); U3("ground", V(s.ground[0], s.ground[1], s.ground[2])); glUniform1f(loc("fill"), s.fill); glUniform1f(loc("shade"), s.shadow); glUniform1f(loc("halfWide"), 700); glUniform1f(loc("reach"), (s.reach > 0 ? s.reach : 258)+(feet.size() > 1 ? std::max(0.f, wide-160)/2 : 0)); glUniform2f(loc("spot"), feet.size() > 1 ? (all0.x+all1.x)/2 : 0, -97); glUniform1f(loc("soft"), .024f*260/span); glUniform1i(loc("bare"), s.bare); bare = s.bare; glUniform1i(loc("flatView"), e.flat); M4("light", light);
-        glUniform1i(loc("shadowMap"), 0); glUniform1i(loc("ink"), 1); glUniform1i(loc("behind"), 2); glUniform2f(loc("screen"), W, H); { mat3 t = transpose(mat3(turn)); glUniformMatrix3fv(loc("toEye"), 1, GL_FALSE, value_ptr(t)); } glUniform1i(loc("standing"), int(feet.size())); if (!feet.empty()) { glUniform4fv(loc("foot"), int(feet.size()), value_ptr(feet[0])); glUniform1fv(loc("lift"), int(lifts.size()), lifts.data()); } glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDepthMask(GL_TRUE);
-        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, 0); glBindFramebuffer(GL_FRAMEBUFFER, depth); glViewport(0, 0, SHADOW, SHADOW); glClear(GL_DEPTH_BUFFER_BIT); M4("vp", light); glUniform1i(loc("mode"), 0); glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.5, 2); opaque.draw(); glUniform1i(loc("mode"), 3); clear.draw(); glDisable(GL_POLYGON_OFFSET_FILL);
+        glUniform1i(loc("shadowSamples"), software ? 6 : 40); glUniform1i(loc("shadowMap"), 0); glUniform1i(loc("ink"), 1); glUniform1i(loc("behind"), 2); glUniform2f(loc("screen"), W, H); { mat3 t = transpose(mat3(turn)); glUniformMatrix3fv(loc("toEye"), 1, GL_FALSE, value_ptr(t)); } glUniform1i(loc("standing"), int(feet.size())); if (!feet.empty()) { glUniform4fv(loc("foot"), int(feet.size()), value_ptr(feet[0])); glUniform1fv(loc("lift"), int(lifts.size()), lifts.data()); } glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDepthMask(GL_TRUE);
+        // Camera movement and changing displays leave the light-space depth map intact.
+        if (shadowNodes != nodes || shadowLight != light) {
+            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, 0); glBindFramebuffer(GL_FRAMEBUFFER, depth); glViewport(0, 0, shadowSize, shadowSize); glClear(GL_DEPTH_BUFFER_BIT); M4("vp", light); glUniform1i(loc("mode"), 5); glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.5, 2); opaque.draw(); glUniform1i(loc("mode"), 3); clear.draw(); glDisable(GL_POLYGON_OFFSET_FILL);
+            shadowNodes = nodes; shadowLight = light;
+        }
         glBindTexture(GL_TEXTURE_2D, depthTex); glBindFramebuffer(GL_FRAMEBUFFER, multi); glViewport(0, 0, W, H); auto bg = [](float v) { return std::pow(v*.9f, 1/2.2f); }; if (s.bare) glClearColor(0, 0, 0, 0); else glClearColor(bg(s.ground[0]), bg(s.ground[1]), bg(s.ground[2]), 1); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT); glEnable(GL_MULTISAMPLE); M4("vp", vp);
         glUniform1i(loc("mode"), 1); if (!e.flat || e.pitch > 1) table.draw(); glUniform1i(loc("mode"), 0); opaque.draw();
         glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE); glUniform1i(loc("mode"), 2); glActiveTexture(GL_TEXTURE1);
@@ -106,9 +118,10 @@ template <class F> static int guarded(Device *d, F f) { if (!d) return 0; try { 
 Device *deviceCreate(const char *folder) { try { return new Device(folder); } catch (std::exception &e) { failure = e.what(); return nullptr; } }
 const char *deviceError(void) { return failure.c_str(); }
 const char *deviceName(Device *d) { return d->name.c_str(); }
+int deviceSoftware(Device *d) { return d->software; }
 int deviceModel(Device *d, const Solid *s, int n, const Material *m, int k, const Label *l, int t, const float *o, int oc) {
     return guarded(d, [&] { if (n < 1 || n > 4096 || k < 1 || k > MOST || t < 0 || t > 512) throw std::runtime_error("A device needs 1 to 4096 solids and 1 to 64 materials");
-        Mesh mesh; for (int i = 0; i < n; i++) { auto &q = s[i]; if (!(q.w > 0 && q.h > 0 && q.d > 0 && std::isfinite(q.x+q.y+q.z+q.w+q.h+q.d+q.r+q.bevel+q.a+q.b+q.c+q.e+q.f)) || q.node < 0 || q.node >= MOST || q.material < 0 || q.material >= k || q.kind < 0 || q.kind > 4 || q.axis < 0 || q.axis > 4) throw std::runtime_error("Solid "+std::to_string(i)+" has a value that can't be used"); if (q.kind == 4) { int at = int(q.a); auto need = [&](int k) { if (at < 0 || at+k > oc) throw std::runtime_error("Solid "+std::to_string(i)+" has an outline that ends too early"); }; need(1); int loops = int(o[at++]); if (loops < 1 || loops > 64) throw std::runtime_error("Solid "+std::to_string(i)+" has no outline"); for (int j = 0; j < loops; j++) { need(1); int c = int(o[at++]); if (c < 3 || c > 512) throw std::runtime_error("Solid "+std::to_string(i)+" has an outline without corners"); need(3*c); at += 3*c; } } mesh.add(q, i, o); }
+        Mesh mesh; mesh.software = d->software; for (int i = 0; i < n; i++) { auto &q = s[i]; if (!(q.w > 0 && q.h > 0 && q.d > 0 && std::isfinite(q.x+q.y+q.z+q.w+q.h+q.d+q.r+q.bevel+q.a+q.b+q.c+q.e+q.f)) || q.node < 0 || q.node >= MOST || q.material < 0 || q.material >= k || q.kind < 0 || q.kind > 4 || q.axis < 0 || q.axis > 4) throw std::runtime_error("Solid "+std::to_string(i)+" has a value that can't be used"); if (q.kind == 4) { int at = int(q.a); auto need = [&](int k) { if (at < 0 || at+k > oc) throw std::runtime_error("Solid "+std::to_string(i)+" has an outline that ends too early"); }; need(1); int loops = int(o[at++]); if (loops < 1 || loops > 64) throw std::runtime_error("Solid "+std::to_string(i)+" has no outline"); for (int j = 0; j < loops; j++) { need(1); int c = int(o[at++]); if (c < 3 || c > 512) throw std::runtime_error("Solid "+std::to_string(i)+" has an outline without corners"); need(3*c); at += 3*c; } } mesh.add(q, i, o); }
         for (auto &w : d->words) { glDeleteTextures(1, &w.tex); glDeleteBuffers(1, &w.at.buffer); glDeleteVertexArrays(1, &w.at.vao); } d->words.clear();
         for (int i = 0; i < t; i++) { Words w; w.l = l[i]; w.text = l[i].text ? l[i].text : ""; w.l.text = nullptr; if (!(w.l.w > 0 && w.l.h > 0) || w.l.node < 0 || w.l.node >= MOST) throw std::runtime_error("Label "+std::to_string(i)+" has no size"); Mesh q; q.s = Solid{}; q.s.node = w.l.node; q.s.axis = w.l.axis; q.s.x = w.l.x; q.s.y = w.l.y; q.s.z = w.l.z;
             for (auto c : {vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 0), vec2(1, 1), vec2(0, 1)}) q.put(V((c.x-.5f)*w.l.w, (c.y-.5f)*w.l.h, .06f), V(0, 0, 1), vec2(c.x, 1-c.y)); w.at.load(q.v); d->words.push_back(std::move(w)); }

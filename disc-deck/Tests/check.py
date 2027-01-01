@@ -72,6 +72,15 @@ class Panel(unittest.TestCase):
         self.d.draw(560,907,self.E);k=907/(2*860*math.tan(math.radians(12)));seen={self.d.pick(280+q["box"][0]*k,453.5-(q["box"][1]-166)*k) for q in self.d.m["solids"] if q["part"]!="body"}|{self.d.pick(280,453.5-((1008-590)*.33-166)*k)}; # the door below its window, and the middle of each solid
         moves={n["name"] for n in self.d.m["nodes"]}-{"body","needleleft","needleright","pointer","left","right","packleft","packright"}
         self.assertLessEqual(moves|{"cassette"},seen)
+    def test_rotation_then_movement(self):
+        e=self.E|dict(yaw=28,pitch=18,flat=0,distance=1090)
+        a=self.d.draw(560,620,e)
+        self.d.draw(640,620,e|dict(yaw=-30))
+        np.testing.assert_allclose(a,self.d.draw(560,620,e),atol=1,rtol=0)
+        moved={"door":12}
+        b=self.d.draw(560,620,e,angles=moved)
+        self.assertGreater(np.count_nonzero(a!=b),500)
+        np.testing.assert_allclose(b,relief.Device("Stack").draw(560,620,e,angles=moved),atol=1,rtol=0)
     def test_each_light_is_its_own(self):
         "A column lights its own stripe of the display and nothing else; without power it is dark."
         off=[(0,0)]*63+[(1,0)];a=self.d.draw(560,907,self.E,lights=off).astype(int)

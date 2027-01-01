@@ -2,7 +2,7 @@
 in vec3 world,N,local; in vec2 st; flat in int material; layout(location=0,index=0) out vec4 color; layout(location=0,index=1) out vec4 cover; // cover: how much of what is behind goes away
 in vec3 own; uniform sampler2D behind; uniform vec2 screen; uniform mat3 toEye; uniform vec4 foot[8]; uniform float lift[8],reach,soft; uniform vec2 spot; uniform int standing;
 uniform vec4 paint[64],finish[64],extra[64]; // rgb+rough, metal+grain+size+kind, glow+alpha
-uniform vec2 lights[64]; uniform vec3 eye,key,view; uniform float fill,shade; uniform int flatView,mode; uniform mat4 light; uniform sampler2DShadow shadowMap; uniform sampler2D ink; uniform vec4 inkColor; uniform vec3 ground; uniform float halfWide; uniform int bare;
+uniform vec2 lights[64]; uniform vec3 eye,key,view; uniform float fill,shade; uniform int flatView,mode,shadowSamples; uniform mat4 light; uniform sampler2DShadow shadowMap; uniform sampler2D ink; uniform vec4 inkColor; uniform vec3 ground; uniform float halfWide; uniform int bare;
 in vec2 sheet;
 float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+1.),f.x),f.y),f.z)*2.-1.;}
@@ -11,8 +11,9 @@ vec3 room(vec3 d,float r){float s=.06+r*.7;float up=smoothstep(-s-.15,s+.25,d.y)
  float box=smoothstep(.55-s,.9+s*.2,dot(d,normalize(key)));float strip=smoothstep(.9-s,1.,dot(d,normalize(vec3(.95,.25,.35))));
  return (c+vec3(1.5)*box/(1.+3.*r)+vec3(.6)*strip/(1.+3.*r))*fill;}
 float seen(vec3 p,vec3 n){vec4 q=light*vec4(p+n*.6,1);vec3 s=q.xyz*.5+.5;if(any(greaterThan(abs(s-.5),vec3(.499))))return 1.;float a=6.2831853*hash(vec3(gl_FragCoord.xy,1)),t=0.;
- for(int i=0;i<40;i++){float r=sqrt((float(i)+.5)/40.),b=a+float(i)*2.3999632;t+=texture(shadowMap,vec3(s.xy+vec2(cos(b),sin(b))*r*soft,s.z-.0016));}return t/40.;}
+ for(int i=0;i<shadowSamples;i++){float r=sqrt((float(i)+.5)/float(shadowSamples)),b=a+float(i)*2.3999632;t+=texture(shadowMap,vec3(s.xy+vec2(cos(b),sin(b))*r*soft,s.z-.0016));}return t/float(shadowSamples);}
 void main(){
+ if(mode==5)return; // opaque depth only
  vec3 L=normalize(key),v=flatView!=0?view:normalize(eye-world),n=normalize(N);
  if(mode==3){if(finish[material].w<7.5)discard;float e=smoothstep(.02,.25,1.-max(max(abs(own.x),abs(own.y)),abs(own.z)));if(hash(vec3(gl_FragCoord.xy,3.))>.10+.4*e)discard;return;} // plastic holds back a little light, more at its edges
  if(mode==1){ // the table: only what falls on it

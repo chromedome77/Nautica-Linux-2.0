@@ -22,6 +22,7 @@ typedef struct { float key[3], fill, ground[3], shadow, reach; int bare; } Studi
 Device *deviceCreate(const char *shaders);
 const char *deviceError(void);
 const char *deviceName(Device *);
+int deviceSoftware(Device *);
 /// Replaces the model. Returns 0 when a number can't be used.
 int deviceModel(Device *, const Solid *, int, const Material *, int, const Label *, int, const float *outlines, int);
 /// Pairs: how far a column is lit, in rows, and the row of the lamp that stays behind; a lamp takes its brightness, 0 to 1, from the first. 62 turns the display's colour over, 63 is the power for all glowing letters and lamps. Lights not given are off, 62 and 63 are 0 and 1.

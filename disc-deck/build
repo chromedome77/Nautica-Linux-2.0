@@ -8,7 +8,10 @@ g++ -shared "$out"/{device,reels,tone,deck}.o -o "$out/relief.so" $(pkg-config -
 [ -z "${RELIEF_CORE:-}" ] || exit 0
 printf '"%s"\n' -parse-as-library -O -import-objc-header Core/bridge.h "$out"/{device,reels,tone,deck,float}.o -lgtk-layer-shell -lstdc++ -lepoxy -lcairo -lgtk-3 -lgdk-3 -lgobject-2.0 -lglib-2.0 -lpulse-simple -lpulse -o "$out/program" > "$out/app.rsp"
 swiftc *.swift "@$out/app.rsp"
-app() { local name=$1 from=$2 list=$3 app="$out/$1.app/Contents"; mkdir -p "$app"/{Linux,MacOS,Resources/Shaders}
+target=${3:-}
+app() { [[ -z $target || $1 == "$target" ]] || return 0; local name=$1 from=$2 list=$3 app="$out/$1.app/Contents"; mkdir -p "$app"/{Linux,MacOS,Resources/Shaders}
   python3 -B "$list" "$app/Resources/Device.plist"; for k in tape disc; do python3 -B Devices/media.py $k "$app/Resources/$k.plist"; done; cp Shaders/* "$app/Resources/Shaders/"; cp "$from/Info.plist" "$app/"; cp "$glm/copying.txt" "$app/Resources/GLM-LICENSE.txt"; rsvg-convert -w 512 "$from/Icon.svg" -o "$app/Resources/AppIcon.png"
   cp -f "$out/program" "$app/Linux/$name"; printf '#!/bin/sh\nhere=$(cd -P -- "${0%%/*}/../Linux" && pwd) && exec "$here/%s" "$@"\n' "$name" > "$app/MacOS/$name"; chmod 755 "$app/MacOS/$name"; }
 app "Disc Deck" . Devices/make-player.py; for m in */make.py; do f=${m%/*}; app "$(sed -n 's:.*<key>CFBundleName</key><string>\(.*\)</string>.*:\1:p' "$f/Info.plist")" "$f" "$m"; done
+
+if [[ $target && ! -x "$out/$target.app/Contents/Linux/$target" ]]; then echo "Unknown device" >&2; exit 1; fi

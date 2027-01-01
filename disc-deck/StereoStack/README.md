@@ -13,6 +13,8 @@ A spectrum display, a cassette deck, a tuner and an amplifier, stacked on your d
 
 - **It comes apart.** Right-click and the four sections lift off each other. Drag one on top of another or beside it, and it snaps into place. They are solid and never pass through each other. The card beside it also has three ready arrangements.
 
+For a standalone build, run `./build OUT GLM "Stereo Stack"` from the parent folder. On software OpenGL, the renderer uses fewer segments for small parts and a lighter shadow filter. Turning the camera reuses the existing shadows until a part or the light moves. No graphics permission change is required.
+
 | Control | What it does |
 | --- | --- |
 | BASS, TREBLE, BALANCE, VOLUME | Drag or scroll. The first three stop briefly in the middle |
