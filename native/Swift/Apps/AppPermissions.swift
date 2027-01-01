@@ -259,7 +259,7 @@ private func accessDetails(_ b:Box,_ row:AccessRow) {
             let w=177,box=Box(r.right-w-12,r.cy-13,w,26)
             gpu.text(title,r.x+13,r.cy,13,ink,face:.medium)
             if period != "always" {trailing(lifetime[period] ?? "",box.x-12,r.cy,90,12,tint)}
-            smallButton(box,value+"  ↓",enabled:available,id:ControlID(ControlScope(drawing,pane),"permissions."+field)){
+            smallButton(box,value+"…",enabled:available,id:ControlID(ControlScope(drawing,pane),"permissions."+field)){
                 titlePopup(box,choices.map{key,label in
                     MenuItem(label,checked:key==current){change(row,field,key,life)}
                 })

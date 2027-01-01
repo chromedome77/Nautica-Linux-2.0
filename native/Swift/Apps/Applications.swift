@@ -59,7 +59,7 @@ func accessPlan(_ id:String,_ mode:String)->ChangePlan? {
 func manageAccess(_ item:App,_ r:Box){
     guard let state=permissions[item.id] else {return}
     let choices=["isolated","network"]+(spaced.contains(item.id) ? ["closed","files"]:[])+["account"]+(buildAccess.contains(item.id) ? ["build"]:[])
-    smallButton(r,accessTitle(state.mode)+"  ↓",enabled:!applicationBusy){
+    smallButton(r,accessTitle(state.mode)+"…",enabled:!applicationBusy){
         titlePopup(r,choices.map{key in MenuItem(key=="account" ? "Account Until Logout":accessTitle(key),checked:state.mode==key){changeAccess(item,key)}})
     }
 }
