@@ -61,7 +61,7 @@ func drawWindow(_ id:String) {
     let tiled=isTiled(id)
     let b=tiled ? (windowBox(id) ?? desktopWork):regularFrame(id)
     let radius=tiled ? 0 : compactFrames ? DiminutiveTitleBar.corner:id=="about" ? 20:id=="math" ? Metric.calcRadius:id=="preview" ? PreviewLayout.corner:Metric.windowRadius
-    let title=isEditor(id) || isTerminal(id) ? Metric.titleHeight:id=="preview" ? PreviewLayout.bar:Metric.titleUnified
+    let title=id=="preview" ? PreviewLayout.bar:DesktopLayout.headerHeight(appID(id))
     let resize=id != "about" && (id != "math" || calculatorGraph)
     managedFrame(id,b,radius,title:title,tiled:tiled,edges:resize ? .all:[],stroke:id != "preview" && !isFull(id)) {active in
         if let theme=titleTheme,id != "preview" {
@@ -75,7 +75,7 @@ func drawWindow(_ id:String) {
         } else {
             gpu.clipped(b) {
                 drawClient(id,b,radius)
-                if id != "preview" && !isFull(id) {gpu.standardMaterial(b,radius)}
+                if id != "preview" && !isFull(id) {gpu.standardMaterial(b,radius,height:title)}
                 if id != "preview" && (!isFull(id) || barDrop>0) {lights(id,b)}
                 if editors[id]?.modified==true {gpu.rect(b.child(15,14,4,4),0x6c1617,2)}
             }

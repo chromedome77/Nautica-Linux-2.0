@@ -95,6 +95,16 @@ public enum DesktopLayout {
     }
     /// The history beside the keys of Calculator.
     public static let calculatorHistory=232
+    public static func headerHeight(_ app:String)->Int {
+        switch app {
+        case "textedit","terminal","player":return Metric.titleHeight
+        case "files":return 56
+        case "weather","math":return 40
+        case "about","assistant","aibrief","aifigure","github","networkanalysis":return 44
+        case "care","recorder":return 50
+        default:return Metric.titleUnified
+        }
+    }
     public static func titleLight(_ window:Box,_ index:Int) -> Box {
         window.child(Metric.titleInset+index*Metric.titlePitch,10,Metric.titleLight,Metric.titleLight)
     }
@@ -102,6 +112,7 @@ public enum DesktopLayout {
         light.inset((light.w-Metric.titlePitch)/2)
     }
     public static func light(_ window:Box,_ id:String,_ index:Int) -> Box {
+        if id=="player" {return window.child(Metric.titleInset+index*Metric.titlePitch,(Metric.titleHeight-Metric.titleLight)/2,Metric.titleLight,Metric.titleLight)}
         if id=="textedit" || id=="terminal" {return titleLight(window,index)}
         if id=="math" {return window.child(12+index*19,15,11,11)}
         return window.child((id=="about" ? 16:20)+index*Metric.titlePitch,id=="about" ? 15:20,

@@ -44,7 +44,7 @@ func leaveTitleControls() {focusedControl=nil}
 func titleKey(_ key:Int32)->Bool {
     guard compactFrames,!page.isEmpty,overlay.isEmpty,!asking,pending==nil else {return false}
     let actions=windowControlsFor(page,option:terminal_modifiers()&2 != 0)
-    if key==0xff1b,focusedControl==nil,isFull(page),focusField != "panes" {
+    if key==0xff1b,focusedControl==nil,isFull(page),focusField != "panes",focusField != "playerSearch" {
         runFrameAction(.exit,page);return true
     }
     if key==0xffc3 {leaveControls();focusedControl=focusedControl==nil ? 0:nil;dirty();return true} // F6

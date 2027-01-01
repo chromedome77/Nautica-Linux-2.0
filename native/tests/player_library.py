@@ -59,7 +59,7 @@ with NativeSandbox(Path(sys.argv[2]),width=1120*scale,height=800*scale,scale=sca
         shot("custom")
         assert saved("controls")["custom"][0]==0x193652
         key("Escape")
-        key("v")
+        click(839,202)
         picture=shot("cover",.8)
         key("v")
         hidden=shot("hidden",.8)
@@ -68,7 +68,14 @@ with NativeSandbox(Path(sys.argv[2]),width=1120*scale,height=800*scale,scale=sca
         assert red(picture)>8000 and red(hidden)<250
         key("super+f")
         search=shot("search")
-        assert ImageChops.difference(search,hidden).crop((430,355,770,415)).getbbox()
+        assert ImageChops.difference(search,hidden).crop((240,415,877,456)).getbbox()
+        d("type",text="misty waves")
+        typed=shot("query")
+        assert ImageChops.difference(typed,search).crop((385,420,570,451)).getbbox()
+        key("Escape")
+        click(721,426)
+        reopened=shot("search-again")
+        assert not ImageChops.difference(reopened,search).crop((390,418,590,451)).getbbox()
         key("Escape")
         click(841,426)
         d("type",text="https://youtu.be/abc12345_X-")
@@ -80,6 +87,10 @@ with NativeSandbox(Path(sys.argv[2]),width=1120*scale,height=800*scale,scale=sca
         song="https://music.youtube.com/watch?v=abc12345_X-"
         queue=saved("playlist")
         assert queue["links"]=={song:"Winter Light"} and queue["order"][-1]==song
+        d("click",x=377,y=516,button="right")
+        menu=shot("track-menu")
+        assert ImageChops.difference(menu,Image.open(out/"saved.png").convert("RGB")).crop((390,530,510,615)).getbbox()
+        key("Escape")
         d("drag",x=377,y=516,to_x=377,to_y=455,seconds=.35)
         shot("reordered")
         assert saved("playlist")["order"][0]==song
@@ -88,7 +99,7 @@ with NativeSandbox(Path(sys.argv[2]),width=1120*scale,height=800*scale,scale=sca
         d.app("player")
         shot("reopened",.85)
         assert saved("playlist")["order"][0]==song and saved("controls")["visual"]==2
-        print("Player mixer, themes, custom colors, artwork, search sheet, saved link and reordering passed.")
+        print("Player mixer, themes, custom colors, artwork, inline search, context menu, saved link and reordering passed.")
     finally:
         log=d.logs()
         print(log[-500:])

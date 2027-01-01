@@ -90,6 +90,7 @@ private func addQuery(_ text:String) {
     if inputSheet != nil {questionKey(118,0,command:true);return true}
     guard pending==nil,!asking else {return false}
     if overlay.isEmpty {
+        if page=="player",playerSearchKey(118,0,command:true) {return true}
         if isTerminal(page) {return terminalPaste(text)}
         if page=="assistant" {assistantShortcut(118);return true}
         if isEditor(page) {

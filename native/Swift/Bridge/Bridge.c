@@ -741,7 +741,7 @@ static bool frame_due(void) {
 }
 
 int wait_for_events(void) {
-    static int notes=-1,preferences=-1,bluetooth=-1,traffic=-1,throughput=-1,recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, mail=-1, shield=-1, bootusb=-1, storage=-1, usage=-1, system_info=-1, patches=-1, documents=-1, github=-1, insights=-1, assistant=-1, applications=-1, activity=-1, player=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
+    static int notes=-1,preferences=-1,bluetooth=-1,traffic=-1,throughput=-1,recorder=-1,forecast=-2, firewall=-1, network=-1, hardware=-1, mail=-1, shield=-1, bootusb=-1, storage=-1, usage=-1, system_info=-1, patches=-1, documents=-1, github=-1, insights=-1, assistant=-1, applications=-1, activity=-1, player=-1, music=-1, camera=-1, preview=-1, knowledge=-1, windows=-1, extensions=-1, front=-1, clipboard=-1, variants=-1, pilot=-1;
     if (forecast==-2) {
         forecast=inotify_init1(IN_CLOEXEC|IN_NONBLOCK);
         if (forecast>=0) {
@@ -758,6 +758,7 @@ int wait_for_events(void) {
             if (recorder>=0 && access("/run/recorder/status",F_OK)==0) input(36,0,0);
             if (recorder>=0 && access("/run/recorder/listeners",F_OK)==0) input(37,0,0);
             player=inotify_add_watch(forecast,"/run/player",IN_MOVED_TO);
+            music=inotify_add_watch(forecast,"/run/music",IN_MOVED_TO);
             camera=inotify_add_watch(forecast,"/run/camera",IN_MOVED_TO);
             preview=inotify_add_watch(forecast,"/run/preview",IN_MOVED_TO);
             extensions=inotify_add_watch(forecast,"/run/extensions",IN_MOVED_TO);
@@ -864,6 +865,7 @@ int wait_for_events(void) {
                 else if (event->wd==applications && event->len && !strcmp(event->name,"status")) input(17,0,0);
                 else if (event->wd==recorder && event->len && !strcmp(event->name,"status")) input(36,0,0);
                 else if (event->wd==recorder && event->len && !strcmp(event->name,"listeners")) input(37,0,0);
+                else if (event->wd==music && event->len && !strcmp(event->name,"status")) input(52,0,0);
                 else if (event->wd==player && event->len && !strcmp(event->name,"status")) input(19,0,0);
                 else if (event->wd==camera) {
                     if (event->len && (!strcmp(event->name,"status") || !strcmp(event->name,"folders"))) input(21,0,0);

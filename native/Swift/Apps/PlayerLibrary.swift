@@ -6,14 +6,7 @@ enum YouTubeMusic {
     static func search(_ text:String)->String? {
         let query=text.split(whereSeparator:\.isWhitespace).joined(separator:" ")
         guard !query.isEmpty,query.utf8.count<=512 else {return nil}
-        var result=home+"search?q="
-        for byte in query.utf8 {
-            switch byte {
-            case 48...57,65...90,97...122,45,46,95,126:result.unicodeScalars.append(Unicode.Scalar(byte))
-            default:result+="%"+String(String(256+Int(byte),radix:16,uppercase:true).suffix(2))
-            }
-        }
-        return result
+        return query
     }
     static func track(_ text:String)->String? {
         guard text.utf8.count<=2048,!text.contains(where:\.isWhitespace),

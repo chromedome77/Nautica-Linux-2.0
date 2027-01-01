@@ -3,7 +3,7 @@ import FoundationEssentials
 
 @main struct PlayerLibraryTests {
     static func main() throws {
-        precondition(YouTubeMusic.search("  North & 雪? ")=="https://music.youtube.com/search?q=North%20%26%20%E9%9B%AA%3F")
+        precondition(YouTubeMusic.search("  North & 雪? ")=="North & 雪?")
         precondition(YouTubeMusic.search("   ")==nil)
         let url="https://music.youtube.com/watch?v=abc12345_X-"
         for link in ["https://youtu.be/abc12345_X-?si=tracking","https://www.youtube.com/watch?v=abc12345_X-&list=test",url] {

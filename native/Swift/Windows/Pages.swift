@@ -78,7 +78,7 @@ func closePage(_ id:String,_ minimize:Bool=false) {
         openPage(id);return
     }
     if !minimize && id=="recorder" {closeRecorder()}
-    if !minimize && id=="player" {stopPlayer()}
+    if !minimize && id=="player" {closeMusicSearch();stopPlayer()}
     if !minimize && id=="github" {closeGitHub()}
     if !minimize && id=="assistant" {closeAssistant()}
     if !minimize && id=="iconpreview" {endIconPreview()}

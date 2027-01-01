@@ -238,9 +238,49 @@ do {
     let audio=box
     precondition(audio==initial)
     func controls(_ frame:Box)->PlayerLayout {
-        player.layout(frame.child(10,53,frame.w-20,frame.h-63),at:1,still:true).layout
+        player.layout(PlayerLayout.body(frame),at:1,still:true).layout
     }
     let expanded=controls(audio)
+    for width in [536,680,1200] {
+        let frame=Box(31,82,width,460),bar=frame.child(0,0,width,Metric.titleHeight)
+        let picture=PlayerLayout.pictureButton(frame),body=PlayerLayout.body(frame)
+        precondition(picture.cy==bar.cy && picture.intersection(bar)==picture && picture.right==body.right)
+        precondition(picture.y-bar.y==bar.bottom-picture.bottom && body.y-bar.bottom==10)
+        for i in 0..<3 {
+            let light=DesktopLayout.light(frame,"player",i)
+            precondition(light.cy==bar.cy && DesktopLayout.lightTarget(light).intersection(bar)==DesktopLayout.lightTarget(light))
+        }
+    }
+    for (app,height) in [("files",56),("settings",52),("player",34),("terminal",34),("assistant",44),("recorder",50)] {
+        let header=audio.child(0,0,audio.w,DesktopLayout.headerHeight(app))
+        precondition(header.h==height)
+        let target=DesktopLayout.lightTarget(DesktopLayout.light(audio,app,0))
+        precondition(target.intersection(header)==target)
+    }
+    player.search=true
+    let open=update(),found=controls(open)
+    precondition(open.h==audio.h+PlayerLayout.searchHeight && found.play==expanded.play && found.list.h==expanded.list.h)
+    precondition(found.search.y>found.play.bottom && found.search.bottom+6==found.list.y)
+    player.results=true
+    let result=controls(update())
+    precondition(result.search.h==found.search.h+PlayerLayout.resultHeight && result.list.h>=62 && result.play==found.play)
+    player.results=false;player.search=false
+    precondition(update()==audio)
+    var inline=PlayerTransition()
+    let body=PlayerLayout.body(audio)
+    _=inline.layout(body,at:0,still:false)
+    inline.search=true
+    _=inline.layout(body,at:1,still:false)
+    let part=inline.layout(body,at:1.06,still:false)
+    precondition(part.moving && part.layout.search.h>0 && part.layout.search.h<found.search.h)
+    inline.search=false
+    precondition(inline.layout(body,at:1.06,still:false).layout.search==part.layout.search)
+    precondition(inline.layout(body,at:2,still:false).layout.list==expanded.list)
+    inline.video=true;inline.search=true
+    let videoSearch=inline.layout(body,at:3,still:true).layout
+    precondition(videoSearch.search.h==found.search.h && videoSearch.list.h>0)
+    inline.search=false
+    precondition(!inline.list)
     player.list=false
     let compact=update()
     precondition(compact.y==audio.y && compact.h==227 && compact.bottom<audio.bottom)

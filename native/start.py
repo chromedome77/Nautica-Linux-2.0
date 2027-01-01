@@ -87,7 +87,7 @@ def main():
     from host.ai import assistant_service, knowledge_service, pilot_service
     from host.apps import app_service, windows_service
     from host.system import power_service, processes
-    from host.media import media_service, camera_service, photo_service, sound_service
+    from host.media import media_service, music_search, camera_service, photo_service, sound_service
     from host.desktop import lock_service, front_service, clipboard_service, accessibility
     from host.extensions import pax_service
     from host.ai.knowledge import Store
@@ -119,6 +119,7 @@ def main():
         services.enter_context(pax_service.channel(command))
         for name,controller in (
             ("player",media_service.Controller(other)),
+            ("music",music_search.Controller()),
             ("sound",sound_service.Controller()),
             ("lock",lock_service.Controller()),
             ("ending",power_service.Controller()),

@@ -174,6 +174,7 @@ func contextClick(_ x:Int,_ y:Int) {
         else if isSticky(id) {show("sticky")}
         else if id=="imagecapture" && cameraContext(x,y) {show("cameraItem")}
         else if id=="activity",let menu=activityContext(x,y) {show(menu)}
+        else if id=="player" {playerContext(x,y)}
         else if let menu=windowContext(id,x,y) {show(menu)}
         else {overlay="";dirty()}
         return

@@ -76,12 +76,8 @@ func clientWindow(_ id:String,_ b:Box)->Box {
     let body=DiminutiveTitleBar.content(b,tiled:isTiled(id))
     let header:Int
     switch appID(id) {
-    case "files":header=56
-    case "settings","pictures":header=52
-    case "about","assistant","aibrief","aifigure","github","networkanalysis":header=44
-    case "textedit","terminal":header=Metric.titleHeight
-    case "care","recorder","player":header=50
-    case "weather":header=40
+    case "files","settings","pictures","about","assistant","aibrief","aifigure","github","networkanalysis",
+         "textedit","terminal","care","recorder","weather":header=DesktopLayout.headerHeight(appID(id))
     default:header=0
     }
     let side=sideHidden(id) ? (isFinder(id) ? finderWidth:DesktopLayout.sidebar(id)):0

@@ -1,0 +1,122 @@
+"""Public YouTube metadata and still previews, separate from the playback thread."""
+import http.client
+import json
+import os
+import re
+from urllib.parse import urlencode
+from host.core.settings_channel import framed
+
+
+def fetch(host,path,limit):
+    if os.environ.get("PACIFIC_TEST")=="1":raise OSError
+    connection=http.client.HTTPSConnection(host,timeout=5)
+    try:
+        connection.request("GET",path,headers={"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/132.0.0.0 Safari/537.36","Accept-Language":"en-US"})
+        response=connection.getresponse()
+        if response.status!=200:raise OSError
+        data=response.read(limit+1)
+        if len(data)>limit:raise ValueError
+        return data
+    finally:connection.close()
+
+
+def initial(path,name):
+    page=fetch("www.youtube.com",path,4<<20).decode()
+    marker=re.search(r"var "+name+r"\s*=\s*",page)
+    if not marker:raise ValueError
+    return json.JSONDecoder().raw_decode(page,marker.end())[0]
+
+
+def clean(value,size=210):
+    text=" ".join(str(value or "").split())
+    return "".join(c for c in text if c.isprintable()).encode()[:size].decode(errors="ignore")
+
+
+def label(row,key):
+    data=row.get(key,{})
+    return clean(data.get("simpleText") or "".join(x.get("text","") for x in data.get("runs",[])))
+
+
+def results(data):
+    if isinstance(data,list):
+        for item in data:yield from results(item)
+    elif isinstance(data,dict):
+        if "videoRenderer" in data:yield data["videoRenderer"]
+        else:
+            for item in data.values():yield from results(item)
+
+
+def search(query):
+    data=initial("/results?"+urlencode({"search_query":query}),"ytInitialData")
+    found={}
+    for row in results(data["contents"]):
+        key=row.get("videoId","")
+        if not re.fullmatch("[a-zA-Z0-9_-]{11}",key) or key in found:continue
+        title=label(row,"title")
+        if not title:continue
+        found[key]=(title,label(row,"ownerText") or label(row,"longBylineText"),label(row,"lengthText"),
+                    label(row,"shortViewCountText"),label(row,"publishedTimeText"))
+        if len(found)==12:break
+    return found
+
+
+def formats(data):
+    def number(f,k):
+        n=f.get(k)
+        return int(n) if str(n).isdigit() and len(str(n))<=10 else 0
+    def codec(f):
+        match=re.search('codecs="([a-z0-9]+)',f.get("mimeType",""))
+        token=match[1] if match else ""
+        return {"mp4a":"AAC","avc1":"H.264","av01":"AV1","vp09":"VP9","opus":"Opus"}.get(token,token.upper())
+    streams=data.get("streamingData",{})
+    items=streams.get("adaptiveFormats",[])+streams.get("formats",[])
+    audio=max((f for f in items if f.get("mimeType","").startswith("audio/")),key=lambda f:number(f,"bitrate"),default={})
+    video=max(items,key=lambda f:(number(f,"height"),number(f,"fps")),default={})
+    rate=number(audio,"audioSampleRate")
+    bits=number(audio,"bitrate")
+    height=number(video,"height")
+    fps=number(video,"fps")
+    def line(*parts):return clean(" · ".join(p for p in parts if p))
+    return (line(codec(audio),bits and f"{round(bits/1000)} kb/s",rate and f"{rate/1000:g} kHz"),
+            line(f"{height}p",fps and f"{fps} fps",codec(video)) if height else "")
+
+
+class Controller:
+    def open(self,folder):
+        self.folder=folder
+        self.clear()
+
+    def clear(self):
+        self.items={}
+        for path in self.folder.glob("*.jpg"):path.unlink(missing_ok=True)
+
+    @framed
+    def handle(self,packet,stopped):
+        token,action,arg=packet.decode().split("\t",2)
+        if not re.fullmatch("[0-9]{1,18}",token):raise ValueError
+        if action=="clear":
+            self.clear()
+            return None
+        try:
+            if action=="search" and 0<len(arg.encode())<=512 and arg.isprintable():
+                self.clear()
+                self.items=search(arg)
+                return token+"\tlist\n"+"".join("\t".join((key,*row))+"\n" for key,row in self.items.items())
+            if action=="preview" and arg in self.items:
+                audio=video=photo=""
+                try:
+                    data=initial("/watch?v="+arg,"ytInitialPlayerResponse")
+                    if data.get("videoDetails",{}).get("videoId")==arg:audio,video=formats(data)
+                except (OSError,http.client.HTTPException,ValueError,RecursionError):pass
+                if stopped():return None
+                try:
+                    path=self.folder/(arg+".jpg")
+                    if not path.exists():
+                        image=fetch("i.ytimg.com","/vi/"+arg+"/mqdefault.jpg",256<<10)
+                        if not image.startswith(b"\xff\xd8\xff"):raise ValueError
+                        path.write_bytes(image)
+                    photo=arg
+                except (OSError,http.client.HTTPException,ValueError):pass
+                return "\t".join((token,"detail",arg,audio,video,photo))+"\n"
+        except (OSError,http.client.HTTPException,ValueError,KeyError,AttributeError,TypeError,RecursionError):pass
+        return token+"\tfailed\n"

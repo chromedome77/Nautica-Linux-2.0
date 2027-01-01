@@ -105,7 +105,7 @@ private func pageKey(_ a:Int32,_ b:Int32)->Bool {
         return true
     }
     if overlay.isEmpty && pending==nil && isTerminal(page) && focusField != "terminalFind" {terminalKey(a,b);return true}
-    if overlay.isEmpty && pending==nil && page=="player" && playerKey(a) {return true}
+    if overlay.isEmpty && pending==nil && page=="player" && playerKey(a,b) {return true}
     if overlay.isEmpty && pending==nil && page=="github" {gitKey(a);return true}
     if overlay.isEmpty && pending==nil && page=="aifigure" {currentFigure?.key(a);return true}
     if overlay.isEmpty && pending==nil && page=="aibrief" {reportKey(a);return true}

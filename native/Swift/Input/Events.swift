@@ -115,6 +115,7 @@ private func commandPressed(_ a:Int32,_ b:Int32) {
     guard pending==nil else { return }
     if renameKey(a,b,true) {return}
     if overlay=="spotlight" && (48...52).contains(a) {spotlightScope(Int(a-48));return}
+    if page=="player",overlay.isEmpty,playerSearchKey(a,b,command:true) {return}
     if appShortcut(a) {return}
     if frontID=="files" && overlay.isEmpty && finderCommand(a) {return}
     if page=="widgets",a==102,overlay.isEmpty {allWidgets();focusField="widgets";query="";scroll=0;return}
@@ -200,6 +201,7 @@ private func serviceAnswered(_ type:Int32) {
     case 36:receiveAudio()
     case 37:receiveListeners()
     case 19:receivePlayer();dirty()
+    case 52:receiveMusic();dirty()
     case 21:receiveCamera();dirty()
     case 22:receivePreview();dirty()
     case 25:receiveExtensions()

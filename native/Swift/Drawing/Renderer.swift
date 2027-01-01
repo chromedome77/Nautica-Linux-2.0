@@ -871,7 +871,7 @@ final class Renderer {
             Float(frameAppearance.blur),frameAppearance.saturation)
         return (palette.background(contrast:contrast,reduceTransparency:reduce,backdrop:ready),ready)
     }
-    func standardMaterial(_ b:Box,_ radius:Int) {
+    func standardMaterial(_ b:Box,_ radius:Int,height barHeight:Int=DiminutiveTitleBar.height) {
         guard frameAppearance.standardTint else {return}
         let (bg,ready)=frameBackground(frameAppearance.material)
         // The integrated toolbar has already drawn its controls. Tint it lightly and keep the full material at the edge.
@@ -882,7 +882,7 @@ final class Renderer {
             stream.append(Quad(rect:rect.vector,tint:color,uv:v,params:V(Float(corner),ready ? 14:0,bg.opacity,0),clip:clip.vector))
         }
         if !on("contrast") {
-            clipped(b.child(0,0,b.w,Metric.titleHeight)){paint(b,radius,dark ? 0.18:0.22)}
+            clipped(b.child(0,0,b.w,barHeight)){paint(b,radius,dark ? 0.18:0.22)}
         }
         for i in 0...1 {paint(b.inset(i),-max(1,radius-i),1)}
     }
