@@ -154,7 +154,7 @@ func searchBox(_ b:Box,_ field:String,_ hint:String="Search") {
     if typing {gpu.outline(b.inset(-1),7,tint,0.35)}
     textAreas.append((b.intersection(gpu.clip),drawing,field))
     symbol("search",b.x+17,b.cy,16,settings && active ? tint:muted)
-    let populated=(active || (settings && focusField==field)) && !query.isEmpty
+    let populated=(active || ((settings || field=="networkanalysis") && focusField==field)) && !query.isEmpty
     if settings && !active && !populated {
         let key=b.child(b.w-36,5,30,19)
         gpu.paint(key,colors.fill,5)

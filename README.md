@@ -2,11 +2,23 @@
 
 ## Nautica Linux 2.0
 
-> **You're on the active version: Native 0.5.0-207.1.** This is the current Nautica project and replaces the earlier Nautica repositories.
+> **You're on the active version: Native 0.5.0-208.3.** This is the current Nautica project and replaces the earlier Nautica repositories.
 
 Nautica OS is an experimental Swift desktop for Arch Linux and Wayland. This branch contains the Native session, built-in apps and host services. The [package recipe](native/PKGBUILD) lists the current version and dependencies.
 
 [Build Native](docs/Native-install.md#source-installation) · [System stacks](#system-stacks) · [Built-in apps](native/README.md) · [26 standalone apps](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main) · [Play Letterpress Lane](https://github.com/chromedome77/Nautica-Linux-2.0/tree/main#play-letterpress-lane)
+
+### Investigate a traffic spike
+
+Open **System Settings → Network → Expand**. Pick a point on the graph to see which apps were transferring data near that time. Select an app on the left to inspect its connections.
+
+[![Network settings with link quality and TCP rates beside a live throughput graph and a socket table](docs/showcase/network-health.png)](docs/showcase/network-health.png)
+
+*With Network Analysis open, the overview shows connection health and recent activity. Both views here use offline sample data.*
+
+[![Live Console filtered to TCP with color-coded blocked connections, journal events and browser transfers](docs/showcase/network-console.png)](docs/showcase/network-console.png)
+
+*Use ⌘F to match an app, port or address. Scroll back to pause the list or export the matching rows to Editor.*
 
 ### Ask Nautica AI to change something
 

@@ -30,6 +30,7 @@ func receiveFirewall() {
     if overlay=="firewallSheet" || overlay=="firewallPresets" {overlay=""}
 }
 
+var networkFirewall:String {status}
 private func badge(_ x:Int,_ y:Int,_ size:Int) {
     gpu.rect(Box(x-size/2,y-size/2,size,size),0xff9500,size/4)
     gpu.icon("pref-firewall",x,y,size*3/4)

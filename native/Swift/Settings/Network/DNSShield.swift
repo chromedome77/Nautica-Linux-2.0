@@ -6,6 +6,7 @@ private var hasDraft:Bool {!draftID.isEmpty}
 private var loading:Bool {!pendingDNS.isEmpty}
 private let providers=["off":"Network DNS","auto":"Control D · Free","next":"NextDNS","control":"Control D"]
 
+var networkDNS:String {networkNext ? "NextDNS · Network":providers[previous] ?? (loading ? "Checking…":"Unavailable")}
 func dnsNavigation(_ visible:Bool) {
     if loading && frame_time()-started>300 {pendingDNS="";result="error";notice="Refresh to check DNS settings."}
     if !visible {token="";provider="";profile="";draftID="";return}

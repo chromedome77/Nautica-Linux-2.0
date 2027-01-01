@@ -29,7 +29,7 @@ func drawWithNavigation(_ id:String) {
     let front=id==page
     if front || showingOverview && !isFinder(id) {
         drawWindow(id)
-        if front,overlay.isEmpty,!showingOverview,["files","settings","pictures","report","activity","widgets"].contains(appID(id)) || isTerminal(id) {
+        if front,overlay.isEmpty,!showingOverview,["files","settings","pictures","report","activity","widgets","networkanalysis"].contains(appID(id)) || isTerminal(id) {
             var saved=Navigation()
             if saved.field != titleSearchField(id) {saved.field="";saved.term="";saved.results=false}
             positions[id]=saved

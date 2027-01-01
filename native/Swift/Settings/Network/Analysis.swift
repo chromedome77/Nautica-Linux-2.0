@@ -1,15 +1,56 @@
 import PacificNativeKit
 
-private var mode=0,filter=0,grouping=0,selected=""
+private var mode=0,filter=0,grouping=0,order=0,selected="",slow=false
+private var frozenScans=[NetworkStream.Scan](),heldList=LiveConnections(),missing=false
+private(set) var heldScan:NetworkStream.Scan?,heldTime:Int?
+var consoleVisible:Bool {mode==2}
+var heldGraph:Throughput?
+var sampleHint:String {
+    if missing {return "No socket scan near this point"}
+    if let scan=heldScan {return "Socket scan at "+scan.stamp}
+    return "Select a point to inspect nearby sockets"
+}
+private func resumeAnalysis() {
+    heldScan=nil;heldTime=nil;heldGraph=nil;frozenScans=[];heldList=LiveConnections();missing=false
+}
+func forgetAnalysisSelection() {
+    if heldScan != nil || missing {resumeAnalysis()}
+    if stream.frozen != nil {stream.pause(false)}
+}
+func resetAnalysis(keepingEvents:Bool) {
+    if keepingEvents {stream.breakContinuity()}
+    else {stream=NetworkStream()}
+    resumeAnalysis()
+    clearCheck()
+}
+func inspectSample(_ time:Int) {
+    let scans=heldGraph==nil ? stream.scans:frozenScans
+    guard let scan=NetworkStream.nearest(time,in:scans) else {missing=true;dirty();return}
+    if heldGraph==nil {heldGraph=throughput;frozenScans=scans}
+    heldScan=scan;heldTime=time;missing=false
+    heldList.receive(scan.sockets,[])
+    selected="";scroll=0;dirty()
+}
+private func changeMode(_ tab:Int) {
+    if mode==2 || tab==2 {clearInput();resumeAnalysis();stream.pause(false);resetConsoleFilter()}
+    mode=tab;scroll=0;selected="";dirty()
+}
 func openAnalysis(_ tab:Int) {
-    mode=tab;filter=0;grouping=0;selected="";resultFocus=false
     openPage("networkanalysis")
+    clearInput()
+    filter=0;grouping=0;order=0;slow=false
+    changeMode(tab)
 }
-
+func showAppConnections(_ name:String) {
+    openAnalysis(1)
+    focusField="networkanalysis";query=name
+}
+func showSlowConnections() {
+    openAnalysis(1);resumeAnalysis();slow=true;order = -7
+}
 func findConnection() {
-    mode=1;focusField="networkanalysis";resultFocus=false;scroll=0;dirty()
+    focusField="networkanalysis";resultFocus=false;scroll=0;dirty()
 }
-
 private func countStrip(_ b:Box,_ totals:[Int]?) {
     card(b,11,tile,stroke)
     let names=["Open sockets","TCP","UDP","Remote IPs","Known apps","Unattributed"]
@@ -17,51 +58,86 @@ private func countStrip(_ b:Box,_ totals:[Int]?) {
         let x=b.x+i*b.w/6
         if i>0 {gpu.rect(Box(x,b.y+12,1,b.h-24),stroke)}
         gpu.text(name,x+14,b.y+17,12,muted,limit:b.w/6-18)
-        gpu.text(totals.map{String($0[i])} ?? "–",x+14,b.y+41,20,i==0 ? tint:ink,face:.semibold)
+        gpu.text(totals.map{String($0[i])} ?? "–",x+14,b.y+41,20,i==0 ? networkBlue:ink,face:.semibold)
     }
 }
-
+func exportNetwork(_ title:String,_ lines:[String]) {
+    guard !lines.isEmpty else {return}
+    guard editors.count<16 else {complain("Close an Editor window before exporting.");return}
+    let document=Editor(lines.joined(separator:"\n")+"\n")
+    document.title=title+".txt"
+    document.restoreSaved("",count:0)
+    document.configureDocumentText()
+    _=showEditor(document)
+}
+func networkPages(_ b:Box,_ hint:String,_ scope:String,_ count:Int,_ start:Int,_ end:Int,_ limit:Int,_ size:Int) {
+    gpu.text(gpu.fitted(hint,b.w-196,12),b.x+2,b.bottom-31,12,ink)
+    gpu.text(gpu.fitted(scope,b.w-196,11),b.x+2,b.bottom-11,11,muted)
+    rightText(count==0 ? "0 rows":"\(start+1)–\(end) of \(count)",b.right-88,b.bottom-20,104)
+    pageButtons(b.child(b.w-60,b.h-33,58,26),back:start>0,forward:end<count){scroll=$0<0 ? max(0,start-size):min(limit,end)}
+}
 func analysisWindow(_ b:Box) {
     if !compactFrames {gpu.text("Network Analysis",b.cx,b.y+22,14,ink,center:true,face:.semibold)}
     let body=b.child(16,48,b.w-32,b.h-60),w=body.w
-    segmentedControl(body.child(0,0,244,28),["Throughput","Connections"],mode){
-        mode=$0;scroll=0;selected="";dirty()
+    segmentedControl(body.child(0,0,338,28),["Throughput","Connections","Live Console"],mode){changeMode($0)}
+    let text=focusField=="networkanalysis" ? query:""
+    smallButton(body.child(w-142,0,142,28),"Traffic Monitor…",id:ControlID(windowScope(drawing),"monitor")){settingsPage("traffic")}
+    if mode==2 {consolePane(body,text);return}
+    let scan=heldScan ?? stream.latest
+    let paused=heldScan != nil
+    let caption=paused ? "Paused  ·  "+(scan?.stamp ?? ""):"Device-wide  ·  Connected TCP and UDP"
+    if w>784 {gpu.text(caption,body.x+352,body.y+14,12,paused ? networkOrange:muted,limit:w-690)}
+    if paused {networkAction(body.child(w-330,0,90,28),"Resume"){resumeAnalysis();scroll=0;selected=""}}
+    else {smallButton(body.child(w-330,0,90,28),"Pause",enabled:scan != nil){if let now=stream.latest {inspectSample(now.time)}}}
+    smallButton(body.child(w-232,0,82,28),"Export…",enabled:scan != nil){
+        let list=heldScan==nil ? networkSockets:heldList
+        let lines=list.matches.map{$0.key+"   RTT "+($0.delay.isEmpty ? "–":$0.delay+" ms")+($0.tcp ? "   ↓ "+capacity($0.received)+"   ↑ "+capacity($0.sent):"")}
+        exportNetwork("Network Connections",["Connected sockets  ·  "+(scan?.stamp ?? "")+"  ·  TCP bytes since last scan"]+lines)
     }
-    smallButton(body.child(w-148,0,148,28),"Traffic Monitor…",primary:true,id:ControlID(windowScope(drawing),"monitor")){settingsPage("traffic")}
-    let totals=socketTotals
-    gpu.text("Device-wide  ·  Connected TCP and UDP",body.x+260,body.y+14,12,muted,limit:w-420)
+    let totals=paused ? scan?.totals:socketTotals
     countStrip(body.child(0,39,w,60),totals)
     var y=110
     if mode==0 {
-        let h=body.h<485 ? max(185,body.h-110):body.h/2-26
+        let h=max(150,min(body.h-268,body.h/2-26))
         bandwidth(body.child(0,y,w,h),primaryLink)
         y+=h+11
     }
-    if body.h-y<145 {return}
+    if body.h-y<135 {return}
     let filters=body.child(0,y,w,28)
     searchBox(filters.child(0,0,w-433,28),"networkanalysis","App, PID, address or port")
     segmentedControl(filters.child(w-423,0,158,28),["All","TCP","UDP"],filter){
-        filter=$0;scroll=0;selected="";dirty()
+        filter=$0;scroll=0;selected="";slow=false;dirty()
     }
     segmentedControl(filters.child(w-255,0,255,28),["Sockets","By app","By IP"],grouping){
-        grouping=$0;scroll=0;selected="";dirty()
+        grouping=$0;scroll=0;selected="";order=0;dirty()
     }
-    let text=page=="networkanalysis" && focusField==page ? query:""
-    networkSockets.show(addressSearch(text),filter,grouping)
+    if paused {heldList.show(addressSearch(text),filter,grouping,order,slow)}
+    else {networkSockets.show(addressSearch(text),filter,grouping,order,slow)}
+    let list=paused ? heldList:networkSockets
     let table=body.child(0,y+38,w,body.h-y-89)
     card(table,10,tile,stroke)
     let size=max(1,(table.h-32)/26),grouped=grouping != 0
-    let count=grouped ? networkSockets.groups.count:networkSockets.matches.count
+    let count=grouped ? list.groups.count:list.matches.count
     let limit=max(0,count-size)
     if page=="networkanalysis" {maxScroll=limit;scroll=min(limit,max(0,scroll))}
-    let start=page=="networkanalysis" ? scroll:0,end=min(count,start+size)
-    let columns=grouped ? [0,39,55,68,81,100]:[0,17,24,31,39,63,71,80,90,100]
-    let titles=grouped ? [grouping==1 ? "Application":"Remote IP","Sockets","TCP","UDP",grouping==1 ? "Remote IPs":"App labels"]:
+    let start=min(limit,max(0,scroll)),end=min(count,start+size)
+    let columns=grouped ? [0,27,38,46,54,69,84,100]:[0,17,24,31,39,63,71,80,90,100]
+    let titles=grouped ? [grouping==1 ? "Application":"Remote IP","Sockets","TCP","UDP",grouping==1 ? "Remote IPs":"App labels","↓ TCP/s","↑ TCP/s"]:
         ["Application","PID","Type","Local","Remote IP","Port","RTT","↓ TCP","↑ TCP"]
-    func row(_ values:[String],_ y:Int,header:Bool=false) {
+    func row(_ values:[String],_ y:Int,header:Bool=false,new:Bool=false) {
         for (i,value) in values.enumerated() {
-            let x=columns[i]*w/100,space=columns[i+1]*w/100-x-12
-            gpu.text(gpu.fitted(value,space,12),table.x+x+10,y,12,header ? muted:ink,face:header ? .medium:.regular)
+            let x=columns[i]*w/100,width=columns[i+1]*w/100-x,column=i+1
+            let sorted=header && abs(order)==column
+            let label=value+(sorted ? (order<0 ? " ↓":" ↑"):"")
+            if header {
+                let area=table.child(x,0,width,28)
+                if button(area,{
+                    let first=(column==1 || !grouped && [3,5].contains(column)) ? column:-column
+                    order=order==first ? -first:order == -first ? 0:first;scroll=0;dirty()
+                }) {gpu.rect(area,networkBlue,5,0.08)}
+            }
+            let color=header ? (sorted ? networkBlue:muted):new && i==0 ? networkGreen:ink
+            gpu.text(gpu.fitted(label,width-10,12),table.x+x+7,y,12,color,face:header ? .medium:.regular)
         }
     }
     row(titles,table.y+15,header:true)
@@ -69,33 +145,35 @@ func analysisWindow(_ b:Box) {
     for i in start..<end {
         let line=table.child(4,30+(i-start)*26,w-8,26)
         if grouped {
-            let item=networkSockets.groups[i]
+            let item=list.groups[i]
             let over=button(line){
-                grouping=0;focusField="networkanalysis";resultFocus=false;query=item.name;selected="";scroll=0
+                grouping=0;order=0;focusField="networkanalysis";resultFocus=false;query=item.name;selected="";scroll=0
             }
-            if over {gpu.rect(line,tint,5,0.15)}
-            row([grouping==2 ? namedAddress(item.name):item.name,String(item.count),String(item.tcp),String(item.count-item.tcp),String(item.peers.count)],line.cy)
+            if over {gpu.rect(line,networkBlue,5,0.15)}
+            let rx=item.tcp>0 ? scan?.rate(item.received).map(networkSpeed):nil
+            let tx=item.tcp>0 ? scan?.rate(item.sent).map(networkSpeed):nil
+            row([grouping==2 ? namedAddress(item.name):item.name,String(item.count),String(item.tcp),String(item.count-item.tcp),String(item.peers.count),rx ?? "–",tx ?? "–"],line.cy)
         } else {
-            let item=networkSockets.matches[i]
+            let item=list.matches[i]
             let over=button(line){selected=selected==item.key ? "":item.key}
-            if selected==item.key || over {gpu.rect(line,tint,5,selected==item.key ? 0.23:0.1)}
+            let new=scan?.opened.contains(item.key)==true
+            if selected==item.key || over {gpu.rect(line,networkBlue,5,selected==item.key ? 0.23:0.1)}
+            else if new {gpu.rect(line,networkGreen,5,0.09)}
             row([item.process,item.pid.isEmpty ? "–":item.pid,item.transport,item.local,namedAddress(item.host),item.remote,
-                 item.delay.isEmpty ? "–":item.delay+" ms",item.tcp ? capacity(item.received):"–",item.tcp ? capacity(item.sent):"–"],line.cy)
+                 item.delay.isEmpty ? "–":item.delay+" ms",item.tcp ? capacity(item.received):"–",item.tcp ? capacity(item.sent):"–"],line.cy,new:new)
         }
     }
     if count==0 {
-        let empty=totals==nil ? socketStatus:networkSockets.all.isEmpty ? "No open connections":"No matching connections"
+        let empty=totals==nil ? socketStatus:list.all.isEmpty ? "No open connections":"No matching connections"
         gpu.text(gpu.fitted(empty,w-28,13),table.cx,table.cy+14,13,muted,center:true)
     }
     let total=totals?.first ?? 0
     var hint=grouped ? "Select a group to see its sockets.":"TCP bytes since the last scan. Select a socket for its full address."
     if !grouped,!selected.isEmpty {
-        if let item=networkSockets.matches.first(where:{$0.key==selected}) {hint=item.key}
+        if let item=list.matches.first(where:{$0.key==selected}) {hint=item.key}
         else {selected=""}
     }
-    let scope=total>networkSockets.all.count ? "First \(networkSockets.all.count) of \(total) sockets":"Non-loopback connections  ·  Refreshes about every 2 s"
-    gpu.text(gpu.fitted(hint,w-196,12),body.x+2,body.bottom-31,12,ink)
-    gpu.text(scope,body.x+2,body.bottom-11,11,muted,limit:w-196)
-    rightText(count==0 ? "0 rows":"\(start+1)–\(end) of \(count)",body.right-88,body.bottom-20,104)
-    pageButtons(body.child(w-60,body.h-33,58,26),back:start>0,forward:end<count){scroll=$0<0 ? max(0,start-size):min(limit,end)}
+    let scope=total>list.all.count ? "First \(list.all.count) of \(total) sockets":paused ? caption:"Non-loopback connections  ·  Refreshes about every 2 s"
+    networkPages(body,hint,slow ? "RTT ≥ 150 ms  ·  Click here to show all connections":scope,count,start,end,limit,size)
+    if slow {button(body.child(0,body.h-21,w-200,21)){slow=false;dirty()}}
 }

@@ -31,11 +31,13 @@ private func send(_ packet:String) {
     requestError=sendRecord("traffic",packet) ? "":"Monitor unavailable"
 }
 func trafficTick() {
-    let overview=page=="settings" && pane=="network" && networkOverview
-    let analysis=stack.contains("networkanalysis"),history=page=="settings" && pane=="traffic"
+    let overview=stack.contains("settings") && pane=="network" && networkOverview
+    let analysis=analysisVisible,history=page=="settings" && pane=="traffic"
+    if !analysis && !stashed.contains("networkanalysis") {forgetAnalysisSelection()}
     watchThroughput(overview || analysis ? primaryLink?["device"] ?? "":"")
     if overview || (analysis && !history) {
-        let packet=(analysis ? "analysis\t":"dashboard\t")+(primaryLink?["device"] ?? "")
+        // Keep scans for spikes already visible when Expand is clicked.
+        let packet="analysis\t"+(primaryLink?["device"] ?? "")
         if sent != packet {resetDashboard();send(packet);sent=packet}
         return
     }

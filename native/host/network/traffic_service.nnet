@@ -4,7 +4,7 @@ import fcntl,os,re,sqlite3,time
 from host.network.traffic_sources import Sources,Samples,lookup
 from host.core.settings_channel import framed
 from host.core.diagnostics import TRAFFIC_LIMIT
-from host.network.dashboard import Dashboard
+from host.network.dashboard import Dashboard,link_check
 
 DAY=86400
 RANGES=(300,3600,DAY,7*DAY,30*DAY)
@@ -171,6 +171,14 @@ class Controller:
                 self.next=0
             self.visible=True
             self.peers.clear()
+        elif op=="check":
+            device,token=args
+            if not (self.dashboard and self.detailed and device and self.dashboard.device==device and re.fullmatch(r"[0-9]{1,18}",token)):
+                raise ValueError
+            results=("2.1 ms","0.3 ms","0%","15.0 ms") if self.test else link_check(device)
+            self.dashboard.check=("check",token,*results)
+            now=int(time.time())
+            clock=time.monotonic()
         elif op in ("view","summary","ports"):
             self.dashboard=None
             interval,group,needle,page,size,order=args if len(args)==6 else (*args,0)

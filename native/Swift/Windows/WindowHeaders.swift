@@ -63,7 +63,7 @@ func windowHeader(_ id:String)->WindowHeader {
 
 func titleSearchField(_ id:String)->String? {
     switch appID(id) {
-    case "files","activity","widgets":return appID(id)
+    case "files","activity","widgets","networkanalysis":return appID(id)
     case "terminal":return "terminalFind"
     case "settings":return "panes"
     default:return nil

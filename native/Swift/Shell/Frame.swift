@@ -69,7 +69,7 @@ private func drawDesktop() {
     else {
         drawing=""
         button(full) { focus(""); clearInput(); startMarquee(finder:false) }
-        systemNavigation();hardwareNavigation();mailNavigation();dnsNavigation((stack.contains("settings") || stashed.contains("settings")) && pane=="vpn")
+        systemNavigation();hardwareNavigation();mailNavigation();dnsNavigation((stack.contains("settings") || stashed.contains("settings")) && (pane=="vpn" || (pane=="network" && networkOverview && analysisVisible)))
         if !showingOverview && (fullPage==nil || placingWidget) {desktopIcons();drawDesktopWidgets();widgetPlacementBar()}
         maxScroll=0
         if showingOverview {gpu.drawOverview()} else {gpu.drawWindows()}

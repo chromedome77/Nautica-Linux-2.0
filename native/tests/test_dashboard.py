@@ -97,3 +97,37 @@ class NetworkOverview(unittest.TestCase):
             self.assertIsNone(c.dashboard)
             self.assertIsNone(c.history)
             self.assertFalse(folder.exists())
+
+    def test_analysis_events_and_opt_in_link_check(self):
+        with tempfile.TemporaryDirectory() as temp,patch("host.network.traffic_service.link_check") as check:
+            c=Controller(Path(temp)/"traffic",Samples())
+            c.test=False
+            self.addCleanup(c.close)
+            self.assertTrue(c.handle(b"check\teth0\t1",None).startswith("error"))
+            self.assertNotIn("event\t",c.handle(b"dashboard\teth0",None))
+            live=c.handle(b"analysis\teth0",None)
+            self.assertIn("scan\t",live)
+            self.assertEqual(live.count("event\t"),5)
+            for request in (b"check\twlan0\t1",b"check\teth0\tinvalid"):
+                self.assertTrue(c.handle(request,None).startswith("error"))
+            check.assert_not_called()
+            check.return_value=("2 ms","1 ms","0%","8 ms")
+            self.assertIn("check\t1\t2 ms\t1 ms\t0%\t8 ms",c.handle(b"check\teth0\t1",None))
+            check.assert_called_once_with("eth0")
+            self.assertNotIn("check\t",c.handle(b"analysis\twlan0",None))
+            self.assertFalse((Path(temp)/"traffic").exists())
+
+    def test_link_check_only_uses_the_interface_gateway_and_handles_failure(self):
+        from host.network.dashboard import link_check
+        route=b'[{"dev":"eth0","gateway":"192.0.2.1"}]'
+        reply=b"4 packets transmitted, 3 received, 25% packet loss\nrtt min/avg/max/mdev = 1.01/3.45/6.0/0.61 ms"
+        with patch("host.core.safety.output",side_effect=[route,reply,b"resolved"]) as run:
+            result=link_check("eth0")
+            self.assertEqual(result[:3],("3.5 ms","0.6 ms","25%"))
+            self.assertTrue(result[3].endswith(" ms"))
+            self.assertEqual(run.call_args_list[0].args[0],["/usr/bin/ip","-j","-4","route","show","default"])
+            self.assertEqual(run.call_args_list[1].args[0][-1],"192.0.2.1")
+            self.assertEqual(run.call_args_list[2].args[0][-1],"example.org")
+        with patch("host.core.safety.output",side_effect=[route,b"[]",OSError()]) as run:
+            self.assertEqual(link_check("wlan0"),("","","",""))
+            self.assertFalse(any("ping" in c.args[0][0] for c in run.call_args_list))
