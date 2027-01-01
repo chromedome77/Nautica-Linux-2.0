@@ -40,17 +40,18 @@ private extension WidgetSurface {
         let monday=on("monday"),month=WidgetMonth(now:time(nil),delta:0,monday:monday)
         let heading=String(cString:clock_text("%B")).uppercased()
         let marker=usesInk ? 0:prefs["widgetTheme"]=="Glass" ? 0xffffff:night ? 0xff8179:0xcc3232
-        gpu.text(heading,box.x+15,box.y+19,11,marker,face:.bold)
+        gpu.text(heading,box.x+15,box.y+21,11,marker,face:.bold)
         for i in 0..<7 {
             let label=["S","M","T","W","T","F","S"][(i+(monday ? 1:0))%7]
-            gpu.text(label,box.cx+(i-3)*20,box.y+39,10,dim,center:true,face:.bold)
+            gpu.text(label,box.cx+(i-3)*20,box.y+38,10,dim,center:true,face:.bold)
         }
-        let pitch=month.offset+month.days>35 ? 17:20
+        // The last row stays clear of the frame's rounded corners, with six rows too.
+        let rows=(month.offset+month.days+6)/7,first=54,pitch=min(20,(box.h-20-first)/(rows-1)),dot=min(18,pitch)
         for n in 1...month.days {
-            let k=month.offset+n-1,x=box.cx+(k%7-3)*20,y=box.y+57+k/7*pitch
+            let k=month.offset+n-1,x=box.cx+(k%7-3)*20,y=box.y+first+k/7*pitch
             let hover=control(Box(x-10,y-pitch/2,20,pitch)){editReminder(day:month.key(n))}
             let today=n==month.today
-            if today || hover {gpu.rect(Box(x-9,y-9,18,18),today ? marker:tint,9)}
+            if today || hover {gpu.rect(Box(x-dot/2,y-dot/2,dot,dot),today ? marker:tint,dot/2)}
             let color=today && marker==0xffffff ? 0x19203a:today || hover ? 0xffffff:fg
             gpu.text(String(n),x,y,11,color,center:true,face:.medium)
         }
