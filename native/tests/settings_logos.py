@@ -115,7 +115,9 @@ def check(desk,dark):
         icons=Path(sys.argv[2]).parent/"Packages/native-build/icons"
     shutil.copyfile(icons/"cube-sunset.png",pictures/"Logo.png")
     (pictures/"Test.png").write_bytes(b"bad png")
-    click(877,685)
+    desk.app("finder")
+    time.sleep(1.2)
+    click(218,416)  # Pictures in the Finder sidebar
     desk("key",keys="super+r")
     shot("pictures")
     desk("click",x=393,y=228,button="right")
@@ -124,7 +126,7 @@ def check(desk,dark):
     shot("imported")
     artwork=values()["logo"]
     assert re.fullmatch("icon-[0-9a-f]{16}",artwork)
-    assert (prefs.parent/(".art-"+artwork)).stat().st_size==192*192*4
+    assert (prefs.parent/"Library/Application Support/org.pacific.desktop/Logos"/(artwork+".rgba")).stat().st_size==192*192*4
     desk("click",x=489,y=228,button="right")
     click(583,487)
     custom=shot("unreadable")[0]

@@ -81,16 +81,20 @@ private struct LockThumbnail {
 private var lockThumbnail=volume.lockPicture().map(LockThumbnail.init)
 private var pendingLockImage:(id:UInt64,until:Double)?
 private func chooseLockImage() {
-    FinderSheet.present(in:"Pictures",title:"Choose a Lock Screen Picture",format:"PNG or JPEG",accepts:NativeVolume.image){path,_ in
-        guard NativeVolume.image(path),!OtherPlace.has(path) || otherShown,path.utf8.count<=3900,
-              path.split(separator:"/",omittingEmptySubsequences:false).allSatisfy({NativeVolume.valid(String($0))}) else {
-            return "Choose a PNG or JPEG from an available folder."
-        }
-        let id=UInt64.random(in:1...UInt64.max)
-        pendingLockImage=(id,frame_time()+10)
-        requestPortrait(id,path,background:true)
-        return nil
+    FinderSheet.present(title:"Choose a Lock Screen Picture",format:"PNG or JPEG",pictures:.background,accepts:NativeVolume.image){path,_ in
+        importLockImage(path)
     }
+}
+func importLockImage(_ path:String)->String? {
+    guard pendingLockImage==nil else {return "Another picture is still being prepared."}
+    guard NativeVolume.image(path),!OtherPlace.has(path) || otherShown,path.utf8.count<=3900,
+          path.split(separator:"/",omittingEmptySubsequences:false).allSatisfy({NativeVolume.valid(String($0))}) else {
+        return "Choose a PNG or JPEG from an available folder."
+    }
+    let id=UInt64.random(in:1...UInt64.max)
+    pendingLockImage=(id,frame_time()+10)
+    requestPortrait(id,path,background:true)
+    return nil
 }
 private func selectLockBackground(_ value:Int) {
     var look=lockLook()
@@ -121,8 +125,12 @@ func receiveLockImage(_ id:UInt64,_ problem:String) {
 }
 func lockGallery(_ p:Box) {
     let look=lockLook(),scope=windowScope("settings"),ready=pendingLockImage==nil
+    pictureDropZone=ready ? p.child(0,0,p.w,155).intersection(gpu.clip):nil
     let choose=Box(p.right-128,p.y+2,126,27)
     gpu.text("Background",p.x+4,p.y+16,14,ink,face:.semibold)
+    if choose.x-p.x>(lockThumbnail==nil ? 258:349) {
+        gpu.text("Drop a picture here",p.x+105,p.y+16,12,muted)
+    }
     smallButton(choose,ready ? (lockThumbnail==nil ? "Choose Image…":"Replace Image…"):"Preparing…",enabled:ready,primary:true,id:ControlID(scope,"chooseLockImage"),chooseLockImage)
     if lockThumbnail != nil {
         smallButton(choose.offset(-91,0).child(0,0,82,27),"Remove…",enabled:ready,id:ControlID(scope,"removeLockImage")){

@@ -123,6 +123,21 @@ class Lock(unittest.TestCase):
         with mock.patch.object(l,"write_setting",side_effect=OSError):
             self.assertEqual(l.look(),[])
 
+    def test_library_picture_and_unsafe_parent(self):
+        with mock.patch.dict(os.environ,{"HOME":str(self.run)}):
+            root=self.run/".local/share/pacific-native"
+            saved=root/"Library/Application Support/org.pacific.desktop/Lock Screen/Background.rgba"
+            saved.parent.mkdir(parents=True)
+            saved.write_bytes(bytes((240*135+1920*1080)*4))
+            saved.chmod(0o600)
+            l.apply_look(b"321")
+            self.assertTrue((l.folder()/"background.png").exists())
+            (root/"Library").rename(root/"moved")
+            (root/"Library").symlink_to(root/"moved")
+            l.apply_look(b"321")
+            self.assertFalse((l.folder()/"background.png").exists())
+            self.assertEqual((l.folder()/"appearance").read_bytes(),b"021")
+
     def test_private_picture_and_fallback(self):
         from PIL import Image
         control=l.Controller()

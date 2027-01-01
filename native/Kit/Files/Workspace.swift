@@ -253,6 +253,10 @@ public final class NativeVolume {
         let fd=dir.isEmpty && (name=="Preferences.txt" || name.hasPrefix(".art-")) ? openat(root,".",Self.flags):directory(dir)
         guard fd>=0 else {return false}
         defer {close(fd)}
+        let replace=previous != nil || (dir.isEmpty && name==Self.profileName)
+        return writeFile(bytes,in:fd,name:name,replace:replace,previous:previous,table:table)
+    }
+    func writeFile(_ bytes:[UInt8],in fd:Int32,name:String,replace:Bool,previous:String?=nil,table:Bool=false)->Bool {
         guard lockfForDirectory(fd) else {return false}
         if let expected=previous,read(fd,name)?.utf8.elementsEqual(expected.utf8) != true {return false}
         // A new file takes the place of the old one. It keeps the permissions, and one that is read only stays as it is.
@@ -277,7 +281,6 @@ public final class NativeVolume {
             return true
         }
         guard complete && fsync(file)==0 else {return false}
-        let replace=previous != nil || (dir.isEmpty && (name==Self.profileName || name==Self.lockName))
         let ok=tmp.withCString { a in name.withCString { b in renameNoReplace(fd,a,fd,b,replace ? 0:1)==0 } }
         if ok {_=fsync(fd)}
         return ok

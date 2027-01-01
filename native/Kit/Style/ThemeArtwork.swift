@@ -82,6 +82,7 @@ extension NativeVolume {
     }
     public func artwork(_ kind:ArtworkKind,_ id:String)->[UInt8]? {
         guard kind.accepts(id) else {return nil}
+        if kind == .icon,let pixels=libraryPixels(.logos,id+".rgba",kind.width*kind.height*4) {return pixels}
         return Self.pixels(root,".art-"+id,kind.width*kind.height*4)
     }
     static func pixels(_ dir:Int32,_ name:String,_ count:Int,privateFile:Bool=false,prefix:Int?=nil)->[UInt8]? {
@@ -119,18 +120,77 @@ extension NativeVolume {
 }
 
 extension NativeVolume {
-    static let lockName=".art-lock"
+    private enum Shelf:String {case logos="Logos",lock="Lock Screen"}
+    // Private support files never become Finder roots. Resolve each directory beneath the Native volume.
+    private func shelf(_ kind:Shelf,create:Bool=false)->Int32 {
+        var fd=dup(root)
+        guard fd>=0 else {return -1}
+        for name in ["Library","Application Support","org.pacific.desktop",kind.rawValue] {
+            if create && mkdirat(fd,name,0o700) != 0 && errno != EEXIST {close(fd);return -1}
+            let child=openat(fd,name,Self.flags)
+            close(fd)
+            guard child>=0 else {return -1}
+            var st=stat()
+            guard fstat(child,&st)==0,st.st_uid==geteuid(),st.st_mode & 0o022==0 else {close(child);return -1}
+            fd=child
+        }
+        return fd
+    }
+    private func libraryPixels(_ kind:Shelf,_ name:String,_ count:Int,prefix:Int?=nil)->[UInt8]? {
+        let fd=shelf(kind)
+        guard fd>=0 else {return nil}
+        defer {close(fd)}
+        return Self.pixels(fd,name,count,privateFile:true,prefix:prefix)
+    }
+    public func storeLogo(_ bytes:[UInt8])->String? {
+        guard bytes.count==ArtworkKind.icon.width*ArtworkKind.icon.height*4 else {return nil}
+        let fd=shelf(.logos,create:true)
+        guard fd>=0 else {return nil}
+        defer {close(fd)}
+        let id="icon-"+String(UInt64.random(in:(1<<60)...UInt64.max),radix:16)
+        return writeFile(bytes,in:fd,name:id+".rgba",replace:false) ? id:nil
+    }
+    public func savedLogos()->[String] {
+        let fd=shelf(.logos)
+        guard fd>=0 else {return []}
+        guard let dir=fdopendir(fd) else {close(fd);return []}
+        defer {closedir(dir)}
+        var items=[(String,Int)]()
+        while items.count<512,let row=readdir(dir) {
+            let name=withUnsafePointer(to:&row.pointee.d_name){$0.withMemoryRebound(to:CChar.self,capacity:256){String(validatingCString:$0)}}
+            guard let name,name.hasSuffix(".rgba") else {continue}
+            let id=String(name.dropLast(5))
+            var st=stat()
+            guard ArtworkKind.icon.accepts(id),fstatat(fd,name,&st,AT_SYMLINK_NOFOLLOW)==0,st.st_mode & S_IFMT==S_IFREG,
+                  st.st_uid==geteuid(),st.st_mode & 0o177==0,st.st_nlink==1,st.st_size==192*192*4 else {continue}
+            items.append((id,st.st_mtim.tv_sec))
+        }
+        return items.sorted{$0.1==$1.1 ? $0.0<$1.0:$0.1>$1.1}.map{$0.0}
+    }
+
+    private static let lockName="Background.rgba",legacyLock=".art-lock"
     private static let thumbnailBytes=240*135*4,lockBytes=(240*135+1920*1080)*4
     public func lockPicture()->[UInt8]? {
-        Self.pixels(root,Self.lockName,Self.lockBytes,privateFile:true,prefix:Self.thumbnailBytes)
+        if let bytes=libraryPixels(.lock,Self.lockName,Self.lockBytes,prefix:Self.thumbnailBytes) {return bytes}
+        return Self.pixels(root,Self.legacyLock,Self.lockBytes,privateFile:true,prefix:Self.thumbnailBytes)
     }
     public func importLockPicture(at path:String)->Bool {
         guard let bytes=Self.pixels(AT_FDCWD,path,Self.lockBytes) else {return false}
-        return write(bytes,"",Self.lockName,nil)
+        let fd=shelf(.lock,create:true)
+        guard fd>=0 else {return false}
+        defer {close(fd)}
+        return writeFile(bytes,in:fd,name:Self.lockName,replace:true)
     }
     public func removeLockPicture()->Bool {
-        guard unlinkat(root,Self.lockName,0)==0 else {return errno==ENOENT}
+        let fd=shelf(.lock)
+        guard fd>=0 || errno==ENOENT else {return false}
+        defer {if fd>=0 {close(fd)}}
+        guard unlinkat(root,Self.legacyLock,0)==0 || errno==ENOENT else {return false}
         _=fsync(root)
+        if fd>=0 {
+            guard unlinkat(fd,Self.lockName,0)==0 || errno==ENOENT else {return false}
+            _=fsync(fd)
+        }
         return true
     }
 }

@@ -1,7 +1,7 @@
 import PacificNativeKit
 import Glibc
 
-func importBarPicture(_ path:String)->String? {
+func importBarPicture(_ path:String,logo:Bool=false)->String? {
     guard canBeLogo(path),!OtherPlace.has(path) else {return nil}
     let fd=volume.openImage(path)
     guard fd>=0 else {return nil}
@@ -10,7 +10,8 @@ func importBarPicture(_ path:String)->String? {
     guard let data=load_png("/proc/self/fd/"+String(fd),&w,&h) else {return nil}
     defer {free(data)}
     guard (1...4096).contains(w),(1...4096).contains(h) else {return nil}
-    return volume.storeArtwork(.icon,reduced(data,Int(w),Int(h),ArtworkKind.icon.width))
+    let pixels=reduced(data,Int(w),Int(h),ArtworkKind.icon.width)
+    return logo ? volume.storeLogo(pixels):volume.storeArtwork(.icon,pixels)
 }
 
 private let glyphs=[

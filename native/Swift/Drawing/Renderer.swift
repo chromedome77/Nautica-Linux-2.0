@@ -673,16 +673,17 @@ final class Renderer {
     private var localAtlas:GLuint=0,localSlot=0,localCache=[Int:(V,Float)](),slots=[Int]()
     private var visibleThumbnails=Set<Int>()
     private let localDecoder=ImageDecoder(thumbnail:true)
-    func localThumbnail(_ index:Int,_ path:String,_ x:Int,_ y:Int,_ size:Int)->Bool {
+    func localThumbnail(_ index:Int,_ path:String,_ x:Int,_ y:Int,_ size:Int,maxHeight:Int?=nil)->Bool {
         if visibleThumbnails.count<36 {visibleThumbnails.insert(index)}
         guard visibleThumbnails.contains(index) else {return false}
         guard let (uv,aspect)=localCache[index] else {
             if !unavailable.contains(index) {localDecoder.request(index,path:path)}
             return false
         }
-        let w=max(4,Int(Float(size)*min(1,aspect))),h=max(4,Int(Float(size)*min(1,1/aspect)))
+        let height=Float(maxHeight ?? size)
+        let w=max(4,Int(min(Float(size),height*aspect))),h=max(4,Int(min(height,Float(size)/aspect)))
         let box=Box(x-w/2,y-h/2,w,h)
-        let border=max(1,size/24)
+        let border=maxHeight==nil ? max(1,size/24):1
         rect(box.offset(0,2).inset(-1),0,3,0.18)
         rect(box,0xffffff,1)
         rect(box.inset(min(border,min(w,h)/4)),0xffffff,0,1,6,uv)

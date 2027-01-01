@@ -148,10 +148,13 @@ private func soundRow(_ d:Device)->PrefRow {
         gpu.rect(disc,d.active ? blue:colors.track.rgb,11)
         symbol(icon,disc.cx,disc.cy,14,d.active ? 0xffffff:muted)
         let start=disc.right+10
-        let end=d.active && !output ? b.right:b.x       // only an output has a Test button
-        let badge=d.active ? (end-start>244 ? 82:28):0
-        let name=gpu.fittedMiddle(d.title,end-start-badge-12,13)
+        let status=d.active ? "Active":"Inactive"
+        let badge=Box(b.x-12-68,r.cy-10,68,20)
+        let name=gpu.fittedMiddle(d.title,badge.x-start-12,13)
         gpu.text(name,start,r.cy,13,d.active ? ink:muted)
+        gpu.rect(badge,d.active ? soundBlue:ink,10,d.active ? 0.15:0.08)
+        gpu.text(status,badge.cx,badge.cy,12,d.active ? soundBlue:ink,center:true,face:.medium)
+        controlLabel("status."+d.identity,d.title+" · "+status,badge)
         let scope=windowScope(drawing)
         if !d.active {
             let over=controlButton(r,ControlID(scope,"use."+d.identity),.button,"Use "+d.title,enabled:!inFlight){selectAudio(d)}
@@ -160,8 +163,6 @@ private func soundRow(_ d:Device)->PrefRow {
             gpu.text("Use",b.cx,b.cy,13,inFlight ? muted:ink,center:true,face:.medium)
             return
         }
-        symbol("check-heavy",end-badge+6,r.cy,13,soundBlue)
-        if badge>28 {gpu.text("Selected",end-badge+18,r.cy,13,soundBlue,face:.medium)}
         if !output {return}
         let playing=inFlight && testingOutput
         let unavailable=d.muted ? "Muted":d.level==0 ? "0%":nil

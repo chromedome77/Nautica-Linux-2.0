@@ -25,6 +25,9 @@ private struct Answer:Encodable {
 }
 
 final class FinderSheet {
+    enum Pictures {case background,logo}
+    private var pictures:Pictures?,savedMarks=[String:String]()
+    private var columns=1
     private var includeBinary=false
     private var model:FilePanel
     private let title:String,actionName:String,locations:[String],places:[String],formats:[String],owner:String
@@ -60,18 +63,22 @@ final class FinderSheet {
         activeFileSheet?.receive(data)
     }
     static func present(in path:String="Documents",name:String?=nil,title:String?=nil,format:String,
-                        ending:String="",includeBinary:Bool=false,accountSave:Bool=false,accepts:@escaping (String)->Bool,done:@escaping (String,String?)->String?) {
+                        ending:String="",includeBinary:Bool=false,accountSave:Bool=false,pictures:Pictures?=nil,accepts:@escaping (String)->Bool,done:@escaping (String,String?)->String?) {
         overlay="";pointerDown=false;hits.removeAll(keepingCapacity:true)
-        let shared=otherShown && (name==nil || (accountSave && otherMode=="write"))
+        let shared=pictures != .logo && otherShown && (name==nil || (accountSave && otherMode=="write"))
         let start=OtherPlace.has(path) && !shared ? "Documents":path
         var sidebar=favorites.items
+        if pictures != nil {
+            sidebar=["Screenshots","Pictures"]+sidebar.filter{!["Recents","Screenshots","Pictures"].contains($0)}
+        }
         if shared,let projects=projectsFolder,!sidebar.contains(projects) {sidebar.append(projects)}
         let config=Settings(title:title ?? (name==nil ? "Open":"Save As"),mode:name==nil ? .open:.save,multiple:false,
-                            button:name==nil ? "Open":"Save",location:start,name:name ?? "",locations:["Pacific"]+(shared ? [OtherPlace.name]:[]),
+                            button:name==nil ? "Open":"Save",location:pictures == nil ? start:"Gallery",name:name ?? "",locations:["Pacific"]+(shared ? [OtherPlace.name]:[]),
                             recent:!on("hideRecents"),favorites:sidebar,formats:[format],format:0,
                             choices:[],dark:dark,accent:"")
         activeFileSheet=FinderSheet(config,ending:ending,accepts:accepts,done:done)
         activeFileSheet?.includeBinary=includeBinary
+        activeFileSheet?.pictures=pictures
         activeFileSheet?.load()
         if name != nil {activeFileSheet?.field="name"}
     }
@@ -102,7 +109,9 @@ final class FinderSheet {
         defer {dirty()}
         if panelProcess {send(Answer(visit:model.location,format:format));return}
         let path=model.location
-        if OtherPlace.has(path) {
+        if pictures != nil && path=="Gallery" {
+            loadGallery()
+        } else if OtherPlace.has(path) {
             showOther(path)
         } else if path=="Pacific" {
             model.show(NativeVolume.roots.filter{$0 != "Trash"}.map{FilePanel.Item($0,folder:true)},destination:false)
@@ -116,7 +125,9 @@ final class FinderSheet {
         } else {
             let rows=volume.list(path).map{FilePanel.Item(path+"/"+$0.name,folder:$0.directory,
                     enabled:!$0.link && ($0.directory || (accepts($0.name) && (model.mode == .save || $0.shown || includeBinary))),bytes:$0.bytes)}
-            model.show(model.mode == .open ? (rows+others(homeItems(path))).sorted{$0.name.lowercased()<$1.name.lowercased()}:rows)
+            let shared=locations.contains(OtherPlace.name) ? others(homeItems(path)):[]
+            let contents=model.mode == .open ? (rows+shared).sorted{$0.name.lowercased()<$1.name.lowercased()}:rows
+            model.show(pictures==nil ? contents:contents.filter(\.enabled))
         }
     }
     private func others(_ items:[(String,String)])->[FilePanel.Item] {
@@ -129,10 +140,10 @@ final class FinderSheet {
         guard !panelProcess,locations.contains(OtherPlace.name) else {return}
         if model.mode == .open,OtherPlace.path(model.location)==path {
             let own=model.items.filter{!OtherPlace.has($0.path)}
-            model.show((own+others(homeItems(model.location))).sorted{$0.name.lowercased()<$1.name.lowercased()});dirty();return
+            model.show((own+others(homeItems(model.location)).filter{pictures==nil || $0.enabled}).sorted{$0.name.lowercased()<$1.name.lowercased()});dirty();return
         }
         guard model.location==path else {return}
-        let rows=others(otherItems(path))
+        let rows=others(otherItems(path)).filter{pictures==nil || $0.enabled}
         if model.mode == .folder {model.show(rows.filter(\.folder),destination:otherWritable(path))}
         else {model.show(rows,destination:model.mode == .save && otherWritable(path))}
         note=rows.isEmpty && (!pickingFolder || !otherWritable(path)) ? otherNote(path):""
@@ -142,7 +153,7 @@ final class FinderSheet {
     private func step(_ delta:Int) {model.step(delta);load()}
     private func up() {
         let parent=NativeVolume.parent(model.location)
-        if !locations.contains(model.location) && model.location != "Recents" {visit(parent.isEmpty ? "Pacific":parent)}
+        if !locations.contains(model.location) && model.location != "Recents" && model.location != "Gallery" {visit(parent.isEmpty ? "Pacific":parent)}
     }
     private func cancel() {
         hits.removeAll(keepingCapacity:true)
@@ -179,7 +190,7 @@ final class FinderSheet {
     }
     private func finish(_ path:String,_ old:String?=nil) {
         activeFileSheet=nil;hits.removeAll(keepingCapacity:true)
-        if let problem=done?(path,old) {note=problem;activeFileSheet=self}
+        if let problem=done?(savedMarks[path] ?? path,old) {note=problem;activeFileSheet=self}
         dirty()
     }
     private func dismissLook() {looking=false;note=""}
@@ -187,6 +198,7 @@ final class FinderSheet {
         guard let i=model.items.firstIndex(where:{$0.path==model.lead && !$0.folder}) else {return}
         looking=true;line=0;image="";preview=[];note=""
         if panelProcess {send(Answer(look:i))}
+        else if pictures != nil && (savedMarks[model.lead] != nil || !OtherPlace.has(model.lead)) {note="Preview unavailable"}
         else if OtherPlace.has(model.lead) {
             note="Loading…"
             fetchOther("other:"+model.lead,open:false)
@@ -211,10 +223,9 @@ final class FinderSheet {
     }
     private func move(_ delta:Int) {
         let rows=model.visible
-        var i=rows.firstIndex{$0.path==model.lead} ?? (delta>0 ? -1:rows.count)
-        i+=delta
+        var i=rows.firstIndex{$0.path==model.lead}.map{$0+delta} ?? (delta>0 ? 0:rows.count-1)
         while rows.indices.contains(i) && !rows[i].enabled {i+=delta}
-        if rows.indices.contains(i) {select(rows[i],keyboard:true);offset=max(0,min(i,max(offset,i-lines+1)))}
+        if rows.indices.contains(i) {select(rows[i],keyboard:true);let row=i/columns;offset=max(0,min(row,max(offset,row-lines+1)))}
     }
     private var onIndex:Int? {choices.isEmpty ? nil:OnOffControl.onIndex(choices[option].values)}
     private var options:[String] {menu == -1 ? formats:menu.map{choices[$0].values} ?? []}
@@ -255,7 +266,8 @@ final class FinderSheet {
             if field=="search" {field="";move(1)} else {accept()}
             return
         }
-        if k==0xff54 || k==0xff52 {move(k==0xff54 ? 1:-1);return}
+        if k==0xff54 || k==0xff52 {move(k==0xff54 ? columns:-columns);return}
+        if pictures != nil && field.isEmpty && (k==0xff51 || k==0xff53) {move(k==0xff53 ? 1:-1);return}
         if field=="name" {
             _=filename.press(k,code,command:cmd,shift:shift_pressed() != 0,clipboard:&pasteboard)
             model.unselect();model.name=filename.value;return
@@ -295,7 +307,7 @@ final class FinderSheet {
             if looking {line=min(previewLimit,max(0,line+delta*3))}
             else if menu != nil {menuIndex=min(options.count-1,max(0,menuIndex+delta))}
             else if box.side.has(pointerX,pointerY) {sideOffset=min(sideLimit,max(0,sideOffset+delta*42))}
-            else {offset=min(max(0,model.visible.count-lines),max(0,offset+delta*3))}
+            else {offset=min(max(0,rowCount-lines),max(0,offset+delta*(pictures==nil ? 3:1)))}
         case 4,5:hits.removeAll(keepingCapacity:true);key(a,b,type==5)
         default:break
         }
@@ -328,14 +340,15 @@ final class FinderSheet {
         gpu.paint(b,colors.f_side)
         var y=b.y+3-sideOffset
         gpu.clipped(b) {
-            for (header,paths) in [("Favorites",places),("Locations",locations)] {
+            let first=pictures == nil ? places:["Gallery"]+places
+            for (header,paths) in [("Favorites",first),("Locations",locations)] {
                 gpu.text(header,b.x+16,y+16,11,colors.f_head.rgb,true)
                 y+=28
                 for path in paths {
                     let row=Box(b.x+9,y,b.w-18,27)
                     if model.location==path {gpu.paint(row,colors.f_on,6)}
                     button(row){self.visit(path)}
-                    let icon=header=="Favorites" ? favoriteIcon(path):path.hasPrefix("External/") ? "disk":"computer"
+                    let icon=path=="Gallery" ? "gallery":header=="Favorites" ? favoriteIcon(path):path.hasPrefix("External/") ? "disk":"computer"
                     symbol(icon,row.x+16,row.cy,17,tint)
                     gpu.text(gpu.fitted(placeName(path),row.w-36,13),row.x+32,row.cy,13,colors.f_ink.rgb)
                     y+=28
@@ -392,7 +405,7 @@ final class FinderSheet {
         sidebar(layout.side)
         for (i,s) in ["back","forward","up"].enumerated() {
             let r=Box(list.x+8+i*29,b.y+47,29,28)
-            let enabled=i==0 ? !model.history.backward.isEmpty:i==1 ? !model.history.forward.isEmpty:!locations.contains(model.location) && model.location != "Recents"
+            let enabled=i==0 ? !model.history.backward.isEmpty:i==1 ? !model.history.forward.isEmpty:!locations.contains(model.location) && model.location != "Recents" && model.location != "Gallery"
             if enabled && button(r,{i==2 ? self.up():self.step(i==0 ? -1:1)}) {gpu.rect(r,hover,5)}
             symbol(s,r.cx,r.cy,16,enabled ? ink:blend(muted,panel,0.55))
         }
@@ -405,17 +418,21 @@ final class FinderSheet {
             gpu.text("Save As",list.x+18,layout.filename.cy,13,ink)
             entry(layout.filename,"name",filename)
         }
-        rows(list)
+        if pictures != nil {pictureGrid(list)} else {rows(list)}
         gpu.rect(Box(b.x,list.bottom,b.w,1),stroke)
         let count=model.selected.count
         let label=actionName=="Open" && count>1 ? "Open \(count) "+(model.mode == .folder ? "Folders":"Files"):actionName
         control(layout.cancel,"Cancel"){self.cancel()}
-        control(layout.accept,label,fill:colors.accent("blue"),enabled:!waiting && confirm.isEmpty && model.action != nil){self.accept()}
+        let usePicture=pictures != nil && model.selection.first?.folder != true
+        control(layout.accept,usePicture ? (pictures == .logo ? "Use Logo":"Use Picture"):label,fill:colors.accent("blue"),enabled:!waiting && confirm.isEmpty && model.action != nil){self.accept()}
         let r=layout.formats
         if pickingFolder {
             let target=model.selection.first?.path ?? model.location
             let label=model.action==nil ? "Choose a folder":"Copy to “"+placeName(target)+"”"
             gpu.text(gpu.fittedMiddle(label,layout.cancel.x-r.x-16,13),r.x,r.cy,13,muted)
+        } else if pictures != nil {
+            let text=model.selection.first?.name ?? formats[0]
+            gpu.text(gpu.fittedMiddle(text,layout.cancel.x-r.x-16,13),r.x,r.cy,13,muted)
         } else {popupControl(r,formats.isEmpty ? (model.mode == .folder ? "Folders":"All Files"):formats[format],-1,format,formats.count>1)}
         let choiceBox=r.offset(0,-35).child(0,0,b.w-108,26)
         if !choices.isEmpty {
@@ -453,7 +470,9 @@ final class FinderSheet {
             titleShadow(p,DiminutiveTitleBar.corner)
             let body=DiminutiveTitleBar.draw(p,NativeVolume.name(model.lead),close:dismissLook,background:colors.pane)
             let inside=body.inset(10)
-            if !image.isEmpty {_=gpu.photo(image,filling:body,corner:DiminutiveTitleBar.inner)}
+            if let mark=savedMarks[model.lead] {drawBarIcon(mark,inside,ink,size:min(192,inside.h))}
+            else if pictures != nil,let id=localPhotos["local:"+model.lead] {gpu.fullPreview(id,inside,path:model.lead,corner:6)}
+            else if !image.isEmpty {_=gpu.photo(image,filling:body,corner:DiminutiveTitleBar.inner)}
             else if !preview.isEmpty {
                 let limit=max(1,inside.h/18);previewLimit=max(0,preview.count-limit)
                 for (i,text) in preview.dropFirst(line).prefix(limit).enumerated() {
@@ -468,6 +487,64 @@ final class FinderSheet {
             gpu.text("The existing file will be replaced.",p.cx,p.y+59,13,ink,center:true)
             control(p.child(138,92,98,28),"Cancel"){self.keepOriginal()}
             control(p.child(246,92,98,28),"Replace",fill:colors.accent("red")){self.accept(true)}
+        }
+    }
+}
+
+private extension FinderSheet {
+    var rowCount:Int {(model.visible.count+columns-1)/columns}
+
+    func loadGallery() {
+        savedMarks.removeAll()
+        var items=[FilePanel.Item]()
+        if pictures == .logo {
+            for (i,id) in volume.savedLogos().enumerated() {
+                let path="Logos/Saved Logo "+String(i+1)
+                savedMarks[path]=id
+                items.append(.init(path))
+            }
+        }
+        let photos=localPhotos.keys.filter {key in
+            key.hasPrefix("local:") && accepts(key) && (key.hasPrefix("local:Pictures/") || key.hasPrefix("local:Screenshots/") ||
+                key.hasPrefix("local:Desktop/Screenshot ") || key.hasPrefix("local:Documents/Screenshot "))
+        }.sorted {a,b in
+            let l=itemInfo[a]?.time ?? 0,r=itemInfo[b]?.time ?? 0
+            return l==r ? a<b:l>r
+        }
+        items+=photos.map{FilePanel.Item(String($0.dropFirst(6)))}
+        model.show(items,destination:false)
+    }
+
+    func pictureGrid(_ b:Box) {
+        gpu.rect(b,dark ? 0x1e1e1e:0xffffff)
+        let grid=Flow(b.inset(10),minimum:128,rowHeight:108,gap:8,spacing:7)
+        columns=grid.columns
+        lines=max(1,(grid.bounds.h+grid.spacing)/grid.pitch)
+        offset=min(offset,max(0,rowCount-lines))
+        button(b){self.model.unselect();self.field=""}
+        if model.visible.isEmpty {
+            gpu.text(model.query.isEmpty ? "No pictures here":"No matches",b.cx,b.cy-10,14,ink,center:true,face:.medium)
+            gpu.text(model.query.isEmpty ? "Choose a folder in the sidebar.":"Try a different name.",b.cx,b.cy+12,12,muted,center:true)
+            return
+        }
+        for i in offset*columns..<min(model.visible.count,(offset+lines)*columns) {
+            let item=model.visible[i],r=grid.cell(i-offset*columns),selected=model.selected.contains(item.path)
+            let hover=button(r){self.select(item)}
+            gpu.rect(r,selected ? tint:ink,9,selected ? 0.18:hover ? 0.09:0.04)
+            if selected {gpu.outline(r,9,tint);gpu.outline(r.inset(1),8,tint)}
+            let image=r.child(6,5,r.w-12,78)
+            if item.folder {itemIcon("group:"+item.path,"folder",image.cx,image.cy,56)}
+            else if let id=savedMarks[item.path] {drawBarIcon(id,image,ink,size:68)}
+            else if OtherPlace.has(item.path) {
+                if !sharedThumbnail("other:"+item.path,image) {gpu.icon("pictures",image.cx,image.cy,42)}
+            } else if let index=localPhotos["local:"+item.path] {
+                if !gpu.localThumbnail(index,item.path,image.cx,image.cy,image.w,maxHeight:image.h) {gpu.icon("pictures",image.cx,image.cy,42)}
+            } else {gpu.icon("pictures",image.cx,image.cy,42)}
+            gpu.text(gpu.fittedMiddle(item.name,r.w-12,12),r.cx,r.bottom-14,12,ink,center:true)
+        }
+        if rowCount>lines {
+            let h=max(20,b.h*lines/rowCount),y=(b.h-h)*offset/(rowCount-lines)
+            gpu.rect(Box(b.right-5,b.y+y,4,h),muted,2,0.5)
         }
     }
 }

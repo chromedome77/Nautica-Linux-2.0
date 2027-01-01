@@ -1,8 +1,8 @@
-"""The input level in Sound moves without a question and closes the microphone on leaving.
+"""Sound badges follow the default devices. The input meter closes on leaving.
 python3 -IB native/tests/sound_input.py Desktop Project /private/evidence
 Project has native/ and its build in Packages/native-build. The microphone is simulated."""
 from pathlib import Path
-import shutil,sys,tempfile,time
+import json,shutil,sys,tempfile,time
 import numpy as np
 from PIL import Image
 sys.path.insert(0,sys.argv[1])
@@ -20,7 +20,8 @@ with tempfile.TemporaryDirectory(dir=out) as tmp:
     with (copy/"native/host/system/hardware_service.nsys").open("a") as f:f.write("""
 assert os.getenv("PACIFIC_TEST")=="1"
 from dataclasses import replace
-rows=[Device("sink","out","Headset",True,70),Device("source","mic","Headset Microphone",True,55),Device("source","line","Line In",False,40)]
+rows=[Device("sink","out","Headset",True,70),Device("sink","hdmi","Display Audio",False,60,True),
+      Device("source","mic","Headset Microphone",True,55),Device("source","line","Line In",False,40)]
 def devices(pane):return rows if pane=="sound" else []
 def apply(device,action):
     global rows
@@ -40,7 +41,16 @@ def traced_meter(c):
     meter(c)
 Controller.halt,Controller.meter=traced_halt,traced_meter
 """)
-    with NativeSandbox(copy,width=1280,height=860,settings=dict(reduceMotion=1,aiNoWeekly=1,loginApps="settings",stage=0)) as d:
+    with NativeSandbox(copy,width=1280,height=860,settings=dict(reduceMotion=1,aiNoWeekly=1,loginApps="settings",stage=0),
+                       extra={"PACIFIC_TEST_CONTROLS":"1","PACIFIC_TEST_ATSPI":"actions"}) as d:
+        def badges(active,inactive):
+            expected={active+" · Active",inactive+" · Inactive","Headset Microphone · Active","Line In · Inactive"}
+            for _ in range(50):
+                nodes=json.loads((d.home/".local/share/pacific-native/.test-controls").read_text())["nodes"]
+                if {n["label"] for n in nodes if n["id"]["key"].startswith("status.")}==expected:
+                    return next(n["bounds"] for n in nodes if n["label"]=="Use "+inactive)
+                time.sleep(.05)
+            raise AssertionError([n["label"] for n in nodes])
         def trace():
             p=d.home/"meter"
             return p.read_text().split() if p.exists() else []
@@ -60,6 +70,10 @@ Controller.halt,Controller.meter=traced_halt,traced_meter
         assert any((abs(f-one)>40).any() for f in frames),"the level stands still"
         time.sleep(4)                                   # longer than one lease
         assert trace()==["open"],("the stream was interrupted",trace())
+        for active,inactive in [("Headset","Display Audio"),("Display Audio","Headset")]:
+            b=badges(active,inactive)
+            d("click",x=b["x"]+b["w"]-54,y=b["y"]+b["h"]//2)
+        badges("Headset","Display Audio")
         d("key",keys="super+f");d("key",keys="super+a");d("type",text="displays");d("key",keys="Return")
         expect(2,"closed",1.5)
         look("left")

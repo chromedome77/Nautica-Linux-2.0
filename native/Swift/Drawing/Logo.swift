@@ -110,18 +110,31 @@ func logoGallery(_ b:Box) {
             trailing(animationPause ?? "Once on hover or selection",motion.right-91,motion.cy,motion.w-215,12)
         }
         let row=group.row(1)
+        pictureDropZone=b.intersection(gpu.clip)
         let own=drawPictureLogo(logo,row.x+25,row.cy)
         let x=row.x+(own ? 46:14)
         let title=own ? "Custom picture selected":(logo.hasPrefix(logoPrefix) || ArtworkKind.icon.accepts(logo)) ? "Picture unavailable. Using the Nautica N.":"Use your own picture"
         gpu.text(title,x,row.cy-9,13,ink,face:.medium)
-        gpu.text("Right-click a PNG in Finder and choose “Use as Logo”.",x,row.cy+9,12,muted,limit:row.right-x-151)
-        smallButton(Box(row.right-137,row.cy-13,124,27),"Show Pictures",primary:true){navigate("Pictures")}
+        gpu.text("Drop a PNG here or choose one from the gallery.",x,row.cy+9,12,muted,limit:row.right-x-151)
+        smallButton(Box(row.right-137,row.cy-13,124,27),"Choose Image…",primary:true,id:ControlID(windowScope("settings"),"chooseLogo")){
+            FinderSheet.present(title:"Choose a Menu Bar Logo",format:"PNG",includeBinary:true,pictures:.logo,accepts:canBeLogo){path,_ in
+                if ArtworkKind.icon.accepts(path) {
+                    guard volume.artwork(.icon,path) != nil else {return "This logo is unavailable."}
+                    prefs["logo"]=path;nativePrefs.changed();return nil
+                }
+                return importLogo(path)
+            }
+        }
     }
 }
 func canBeLogo(_ path:String)->Bool {path.lowercased().hasSuffix(".png") && NativeVolume.image(path)}
 func useAsLogo(_ path:String) {
-    guard let image=importBarPicture(path) else {complain("Couldn’t save this logo. Use a local PNG up to 4096 × 4096.");return}
-    prefs["logo"]=image;dirty()
+    if let problem=importLogo(path) {complain(problem)}
+}
+func importLogo(_ path:String)->String? {
+    guard let image=importBarPicture(path,logo:true) else {return "Couldn’t save this logo. Use a local PNG up to 4096 × 4096."}
+    prefs["logo"]=image;nativePrefs.changed();dirty()
+    return nil
 }
 
 /// A picture made smaller to at most `side` points, in the middle of a square. Empty parts stay empty.

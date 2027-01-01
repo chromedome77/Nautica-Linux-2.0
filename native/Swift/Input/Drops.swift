@@ -17,6 +17,22 @@ private func words(_ drag:FileDrag)->String? {
     return parts.isEmpty ? nil:parts.joined(separator:"\n")
 }
 
+var pictureDropZone:Box?
+private func settingsPictureDrop(_ drag:FileDrag)->DropArea? {
+    guard let box=pictureDropZone,box.has(pointerX,pointerY),activeFileSheet==nil,!asking,
+          drag.paths.count==1,let path=drag.paths.first,!inTrash(path),!drag.fixed else {return nil}
+    let apply:(String)->String?
+    switch pane {
+    case "energy" where NativeVolume.image(path):apply=importLockImage
+    case "logo" where canBeLogo(path) && !OtherPlace.has(path):apply=importLogo
+    default:return nil
+    }
+    return DropArea(box:box,folder:"",radius:10,window:"settings",tab:nil){
+        focus("settings")
+        if let problem=apply(path) {complain(problem)}
+    }
+}
+
 /// What a window of an app does with it.
 func windowDrop(_ id:String,_ drag:FileDrag)->DropArea? {
     guard !drag.fixed,let frame=windowBox(id) else {return nil}
@@ -25,7 +41,7 @@ func windowDrop(_ id:String,_ drag:FileDrag)->DropArea? {
     switch appID(id) {
     case "player" where drag.paths.count==1 && playerAccepts(drag.paths[0]):return whole{playInPlayer(drag.paths[0])}
     case "iconpreview":return iconArtworkDrop(drag)
-    case "settings":return dockArtworkDrop(drag)
+    case "settings":return settingsPictureDrop(drag) ?? dockArtworkDrop(drag)
     case "textedit" where drag.text.isEmpty:
         let files=texts(drag)
         return files.isEmpty ? nil:whole{for file in files {editDocument(file)}}
