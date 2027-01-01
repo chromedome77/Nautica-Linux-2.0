@@ -13,7 +13,9 @@ patch -p1 --quiet < "$here/panes.patch"
 patch -p1 --quiet < "$here/frames.patch"
 patch -p1 --quiet < "$here/file-drag.patch"
 patch -p1 --quiet < "$here/app-clipboard.patch"
+patch -p1 --quiet < "$here/sealed.patch"
 cp "$here/app-clipboard.c" src/
+cp "$here/sealed.c" src/
 cp "$here/file-drag.c" src/
 export PATH=/usr/bin; unset LD_LIBRARY_PATH
 arch-meson . build -Dxwayland=enabled -Dman-pages=disabled -Dwerror=false >/dev/null

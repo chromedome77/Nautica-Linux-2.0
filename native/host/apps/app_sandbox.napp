@@ -1,7 +1,7 @@
-"""One private compositor and one mount namespace per external launch."""
+"""One mount namespace per external launch, and a private compositor for all but browsers."""
 from pathlib import Path
 from contextlib import contextmanager
-import fcntl,hashlib,json,os,re,shlex,stat,sys
+import fcntl,hashlib,json,os,re,shlex,signal,stat,sys
 from xml.etree import ElementTree as ET
 HERE=Path(__file__).resolve().parents[2]
 from host.core.safety import state_directory
@@ -11,6 +11,13 @@ PACIFIC_BROWSER=("/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBro
 CHROMIUM=("/usr/bin/chromium","/usr/lib/chromium/chromium")
 FIREFOX=("/usr/bin/firefox","/usr/lib/firefox/firefox")
 BROWSERS=PACIFIC_BROWSER+CHROMIUM+FIREFOX
+
+SEALED="local.pacific.Sealed"   # windowserver/sealed.c knows the connection by this name
+
+def sealed_windows():
+    """Whether this window server keeps the clipboard and the names of other apps from a browser that has windows of its own.
+    The computer's own labwc, an older copy that still runs, and other desktops don't say so."""
+    return bool(os.getenv("PACIFIC_SEALED")) and os.getenv("PACIFIC_SEALED")==Path(os.getenv("WAYLAND_DISPLAY","")).name
 
 def selection_path(program,path):
     # Pacific Browser admits only visible documents in its Home. Each page
@@ -103,7 +110,7 @@ def window_title(name):
     # labwc expands %o to the output name. Keep its title identical to the Dock lookup key.
     return "Nautica · "+name[:64].replace("%o","% o")
 
-def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False,folder="",clipboard=True,pages=False):
+def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False,folder="",clipboard=True,pages=False,window=None):
     if mode not in ("isolated","network",*app_network.FILTERED):raise PermissionError
     args,bundle=application(home,argv,runtime)
     plan=dict(args=args,bundle=bundle,network=mode!="isolated",gpu=gpu)
@@ -128,10 +135,16 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False,fold
         (root/filename).write_text(data)
     # GTK apps with a toolbar of their own keep it, without window buttons.
     (root/"gtk.ini").write_text("[Settings]\ngtk-decoration-layout=:\n")
+    # A window on the desktop has them where all others do. Browsers ask GSettings, which comes before GTK's file.
+    (root/"defaults").write_text("[org/gnome/desktop/wm/preferences]\nbutton-layout='close,minimize,maximize:'\n")
+    if window:plan["window"]=window,("clipboard-" if clipboard else "")+root.name
     (root/"plan.json").write_text(json.dumps(plan))
+    supervisor=["/usr/bin/python3","-IB",str(HERE/"naut.py"),str(HERE/"host/apps/app_sandbox.napp")]
     env=dict(PATH="/usr/bin",LANG="C.UTF-8",HOME=str(root),XDG_RUNTIME_DIR=str(root),
-             XDG_DATA_DIRS=str(HERE/"share")+":/usr/share",WAYLAND_DISPLAY=display,WLR_BACKENDS="wayland",
-             WLR_WL_OUTPUTS="1")
+             XDG_DATA_DIRS=str(HERE/"share")+":/usr/share",WAYLAND_DISPLAY=display)
+    # A browser has several windows, menus and dialogs. They belong on the desktop, which knows it as sandboxed.
+    if window:return supervisor,env
+    env.update(WLR_BACKENDS="wayland",WLR_WL_OUTPUTS="1")
     # Let the parent Wayland seat display the client's cursor. A forced software
     # cursor is part of the nested window pixels and survives pointer leave.
     if clipboard:env["PACIFIC_APP_CLIPBOARD"]="1"
@@ -145,7 +158,7 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False,fold
     config.write(root/"rc.xml")
     # No launcher-controlled data is ever a session command.
     return [str(HERE/"windowserver/labwc"),"-C",str(root),"-s","/usr/bin/swaybg -c '#e5e8ee'","-t",window_title(name),
-            "-S",shlex.join(["/usr/bin/python3","-IB",str(HERE/"naut.py"),str(HERE/"host/apps/app_sandbox.napp")])],env
+            "-S",shlex.join(supervisor)],env
 
 def command(root,plan,wayland,x11,identity=None):
     given=Path(wayland)
@@ -213,6 +226,9 @@ def command(root,plan,wayland,x11,identity=None):
         socket="/tmp/.X11-unix/X"+x11[1:]
         if Path(socket).is_socket():
             args+=["--ro-bind",socket,socket];env["DISPLAY"]="unix:"+socket
+    if plan.get("window"):
+        env["GSETTINGS_BACKEND"]="keyfile"
+        args+=["--ro-bind",str(root/"defaults"),"/etc/glib-2.0/settings/defaults"]
     for name in ("passwd","group","hosts"):args+=["--ro-bind",str(root/name),"/etc/"+name]
     for version in ("3.0","4.0"):args+=["--ro-bind",str(root/"gtk.ini"),f"/etc/gtk-{version}/settings.ini"]
     for name in ("fonts","ld.so.cache","localtime",*(("resolv.conf","ssl","ca-certificates","nsswitch.conf","gai.conf","services") if plan["network"] else ())):
@@ -250,6 +266,26 @@ def browser_profile(plan):
         yield plan
     finally:os.close(fd)
 
+def programs(pid):
+    """What dbus-run-session has started inside, below this process."""
+    parents,names={},{}
+    for p in Path("/proc").glob("[0-9]*"):
+        try:name,_,rest=(p/"stat").read_text().partition("(")[2].rpartition(")")
+        except OSError:continue
+        parents.setdefault(int(rest.split()[1]),[]).append(int(p.name))
+        names[int(p.name)]=name
+    below=[pid]
+    for p in below:below.extend(parents.get(p,()))
+    return [c for p in below if names.get(p)=="dbus-run-session"[:15] for c in parents.get(p,()) if names[c]!="dbus-daemon"]
+
+def quit_with(pid):
+    """Nothing asks a window to close when this app has to end. So the browser itself is told, and saves its state."""
+    def end(*_):
+        for p in programs(pid) or [pid]:
+            try:os.kill(p,signal.SIGTERM)
+            except ProcessLookupError:pass
+    signal.signal(signal.SIGTERM,end)
+
 if __name__=="__main__":
     root=Path(os.environ["XDG_RUNTIME_DIR"])
     plan=json.loads((root/"plan.json").read_text())
@@ -257,10 +293,18 @@ if __name__=="__main__":
     if plan.get("scope"):
         if len(sys.argv)==1:app_network.start(root,plan["scope"])
         identity=app_network.install(root)
+    display,x11=os.environ["WAYLAND_DISPLAY"],os.getenv("DISPLAY","")
+    if plan.get("window"):
+        from host.apps.spaces import screen
+        # The server listens until this ends. Never fall back to the ordinary display.
+        listening=screen(root,display,SEALED,*plan["window"])
+        if listening is None:raise PermissionError
+        display,x11="wayland",""
     with browser_profile(plan) as launch:
-        argv=command(root,launch,os.environ["WAYLAND_DISPLAY"],os.getenv("DISPLAY",""),identity)
+        argv=command(root,launch,display,x11,identity)
         pid=os.fork()
         if not pid:os.execve(argv[0],argv,{"PATH":"/usr/bin"})
+        if plan.get("window"):quit_with(pid)
         _,status=os.waitpid(pid,0)
     if status==0:
         try:(root/"success").touch()

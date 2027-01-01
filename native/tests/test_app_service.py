@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import socket
 import sys
 import tempfile
 import unittest
@@ -296,6 +297,40 @@ class Exceptions(unittest.TestCase):
                 self.assertEqual("--disable-gpu" in cmd,program in ("/usr/bin/chromium","/usr/bin/code-oss","/usr/bin/claude-desktop"))
                 self.assertEqual("--wait" in cmd,program=="/usr/bin/code-oss")
                 self.assertEqual("PACIFICWEB_SWITCHES" in cmd,"pacific-browser" in program)
+
+    def test_a_browser_has_its_own_windows_only_with_a_server_that_seals_them(self):
+        c=self.controller
+        sandbox=service.app_sandbox
+        item=dict(id="chromium",name="Chromium",argv=["/usr/bin/chromium"],folder=str(self.root))
+        def launch(argv="/usr/bin/chromium",**env):
+            item["argv"]=[argv];c.next_launch=0
+            with patch.object(c,"catalogue",return_value=item),patch.object(c,"spawn",side_effect=lambda *a:Mock()) as spawn,patch.object(service,"stop"), \
+                    patch.dict(os.environ,WAYLAND_DISPLAY="wayland-1",**env):
+                c.target("x-scheme-handler/https","https://example.invalid/")
+            command,outer,folder=spawn.call_args.args
+            return command,outer,folder,json.loads((folder/"plan.json").read_text()),list(c.boxes.values())[-1][1]
+        # An unpatched or an older server, or one of another seat: the private compositor.
+        for env in ({},{"PACIFIC_SEALED":""},{"PACIFIC_SEALED":"wayland-0"}):
+            command,outer,_,plan,called=launch(**env)
+            self.assertEqual(command[0],str(service.HERE/"windowserver/labwc"))
+            self.assertNotIn("window",plan)
+            self.assertTrue(called.startswith("Nautica · "))
+        command,outer,folder,plan,called=launch(PACIFIC_SEALED="wayland-1")
+        self.assertEqual(command[-1],str(service.HERE/"host/apps/app_sandbox.napp"))
+        self.assertEqual((called,plan["window"]),("chromium",["chromium","clipboard-"+folder.name]))
+        self.assertNotIn("PACIFIC_APP_CLIPBOARD",outer)
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.bind(str(folder/"wayland"))
+            inner=sandbox.command(folder,plan,"wayland","")
+        self.assertIn(str(folder/"wayland"),inner)
+        self.assertNotIn("DISPLAY",inner)
+        for word in ("--dev-bind","--dev-bind-try","/dev/dri","PULSE_SERVER"):self.assertNotIn(word,inner)
+        self.assertIn("close,minimize,maximize:",(folder/"defaults").read_text())
+        # Any other program keeps the private compositor.
+        self.assertNotIn("window",launch("/usr/bin/true",PACIFIC_SEALED="wayland-1")[3])
+        plan=json.loads(Path(sandbox.prepare(self.root,"x","X",("/usr/bin/chromium",),"network",self.root,"wayland-1",clipboard=False,window="chromium")
+                             and self.root/"plan.json").read_text())
+        self.assertEqual(plan["window"],["chromium",self.root.name])
 
     def test_trust_build_survives_login_and_rechecks_links_updates_and_revocation(self):
         c=self.controller

@@ -35,7 +35,7 @@ private func changeAccess(_ item:App,_ mode:String){
 }
 private func accessMeaning(_ id:String,_ mode:String)->(String,Bool) {
     let space=mode=="closed" || mode=="files"
-    let text=space ? "Use the app’s real profile, the network, sound, the graphics card and "+(mode=="closed" ? "your Downloads folder":"your personal folders")+". Your other files and the passwords of other apps stay out of reach.":mode=="network" ? "Keep private files separate and allow network access including the local network. Previously opened files may have been copied by the app.":"Trust this app with your Linux account, files, network, services and programs. Only allow apps and updates you trust."
+    let text=space ? "Use the app’s real profile, the network, sound, the graphics card and "+(mode=="closed" ? "your Downloads folder":"your personal folders")+". Your other files and the passwords of other apps stay out of reach. The camera and the microphone stay off until you allow them in App Permissions.":mode=="network" ? "Keep private files separate and allow network access including the local network. Previously opened files may have been copied by the app.":"Trust this app with your Linux account, files, network, services and programs. Only allow apps and updates you trust."
     return (text,space || (mode=="network" && webBrowsers.contains(id)))
 }
 func accessStamp(_ id:String)->String? {permissions[id]?.stamp}
@@ -317,6 +317,7 @@ func exceptionSections()->[PrefSection] {
             readout("My Files","Real profile · network on · personal folders"),
             readout("Account","Full access as you"),
             readout("Web browsers","Network by default · local files open offline"),
+            readout("Camera and microphone","Off · allow them for Downloads or My Files"),
             readout("At logout","Temporary Network and Account grants end"),
             readout("Clipboard","Manage sharing in App Permissions"),
             readout("After a change","Quit and reopen the app")]),

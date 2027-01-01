@@ -50,6 +50,14 @@ class Requests(unittest.TestCase):
         self.assertIn("whole Linux account until logout",self.ask("Which access does Steam have?").text)
         self.assertNotIn("PERMISSIONS NOW",self.ask("Allow Blender online",facts=False).text)
 
+    def test_camera_and_microphone_of_an_app_with_its_own_space(self):
+        rows=["refresh",*app("fox","Firefox","closed","space\tfox","devices\tfox\t0\t1")]
+        with patch.object(Apps,"known",tuple(rows)):
+            asked=self.ask("Let Firefox use the camera")
+            self.assertIn("; camera off; microphone on",asked.text)
+            request=asked.take('NAUTICA_REQUEST {"app":"Firefox","permission":"camera","value":"on","duration":"once"}')[1]
+        self.assertEqual(request,dict(kind="app",id="fox",field="camera",value="on",life="always"))
+
     def test_app_request(self):
         for question in ("Allow Blender to use the internet once","Erlaube Blender das Internet"):
             shown,request=self.ask(question).take("Blender can then load add-ons.\n\n"+NET)
