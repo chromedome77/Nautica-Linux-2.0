@@ -81,7 +81,7 @@ func dnsGroup()->ListGroup {
         group.add {r in
             gpu.text("Provider",r.x+13,r.cy,14,ink)
             let hit=r.child(r.w-196,9,183,27)
-            smallButton(hit,name+"  ↓",enabled:!loading) {
+            smallButton(hit,name,menu:.down,enabled:!loading) {
                 titlePopup(hit,["next","control"].map{id in MenuItem(providers[id]!,checked:provider==id){select(id)}})
             }
         }

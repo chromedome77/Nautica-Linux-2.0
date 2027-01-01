@@ -127,7 +127,7 @@ func reportKey(_ key:Int32) {
 private func listBody(_ b:Box,_ r:Insight,_ rows:[InsightItem]){
     let top=b.y+23,foot=b.bottom-24
     let filters=b.child(14,8,133,29)
-    smallButton(filters,(insightFilters.first{$0.0==filter}?.1 ?? "Activity")+"  ↓"){
+    smallButton(filters,(insightFilters.first{$0.0==filter}?.1 ?? "Activity"),menu:.down){
         titlePopup(filters,insightFilters.map{key,name in MenuItem(name,checked:key==filter){openInsight(key)}})
     }
     smallButton(b.child(157,8,82,29),"Search…"){
@@ -238,7 +238,7 @@ func reportWindow(_ b:Box) {
     }
     if pictures>0 {
         let more=Box(box.x+15,bar-14,85,28)
-        smallButton(more,"More  ↑"){
+        smallButton(more,"More",menu:.up){
             let save=reportFormats.map{kind in MenuItem("Save as "+kind.uppercased()+"…"){saveReport(r,kind,choose:true)}}
             titlePopup(more,[MenuItem("Copy Text"){pasteboard=text},
                              MenuItem("Larger Text",enabled:zoom<19){zoom+=1;bodyWidth=0},
@@ -259,7 +259,7 @@ func reportWindow(_ b:Box) {
         approvedEvidence=r;openPage("assistant");prepareChat()
     }
     let pick=Box(box.right-266,bar-14,79,28)
-    smallButton(pick,format.uppercased()+"  ↓"){
+    smallButton(pick,format.uppercased(),menu:.down){
         titlePopup(pick,reportFormats.map{kind in MenuItem(kind.uppercased(),checked:kind==format){format=kind}}+[.divider,MenuItem("Save As…"){saveReport(r,format,choose:true)}])
     }
     smallButton(Box(box.right-178,bar-14,77,28),"Close"){closePage("aibrief")}

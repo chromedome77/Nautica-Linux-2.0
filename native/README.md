@@ -46,6 +46,8 @@ Open Applications from the Dock. Ctrl+Space opens Search, and the command key al
 
 **Spotlight** opens with Command+Space or Ctrl+Space. Click a category or press Command+1 for Applications, Command+2 for Files, Command+3 for Actions or Command+4 for Clipboard. Use Left and Right to change category and Up and Down to choose a result. Return on a clipboard entry copies it again. Backspace on an empty category returns to All. Files searches the local index, and clipboard history stays out of All.
 
+[Widget layout](WidgetLayout.md) covers label centering, menu artwork and alignment checks for Native controls.
+
 **Keyboard controls** — Tab and Shift-Tab move focus in questions, name prompts, visible Settings links and supported switches such as Increase Contrast. Space presses the focused button or flips a switch. In a field it types a space. Return keeps the dialog’s original default, including the safe choice in cautious questions. Escape cancels a question or leaves switch navigation.
 
 The [control order](Kit/Controls/ControlOrder.swift) uses the clipped hits of one window and section. Use stable keys within each section and a new generation for each dialog. Resolve IDs in the current frame. Keep text in the editor. To exercise the keyboard, focus metadata, field privacy and file effects at both scales, run `python3 -IB native/tests/control_navigation.py /path/to/Desktop` from a built source checkout. Only an explicitly instrumented private test window writes the read-only snapshot for this check. There is no remote action endpoint.

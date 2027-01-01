@@ -149,7 +149,7 @@ private func alertButton(_ r:Box,_ id:ControlID,_ name:String,main:Bool=false,re
     if main {gpu.rect(r,titleTheme?.primary ?? tint,6);if over {gpu.rect(r,0xffffff,6,0.08)}}
     else {gpu.rect(r,ink,6,over ? 0.17:0.13)}
     controlButton(r,id,.button,name,action)
-    gpu.text(name,r.cx,r.cy,13,main ? 0xffffff:red ? (dark ? 0xfc6e67:0xc72b26):ink,center:true,face:.medium)
+    gpu.controlLabel(name,r,13,main ? 0xffffff:red ? (dark ? 0xfc6e67:0xc72b26):ink)
 }
 private func formBox(_ form:NameSheet,_ scope:ControlScope,_ home:Box?) {
     let l=QuestionLayout(form:form.title,detail:form.detail,label:form.label,action:form.action,extra:form.extra?.name,over:home,in:full,top:Metric.barHeight,measure:measured)

@@ -148,6 +148,20 @@ The security alerts switch controls a local check about every 12 seconds while N
 
 **LAN honeypot** is opt-in for one hour on a trusted private IPv4 LAN. It listens on TCP 49273 without changing the firewall or reading data. Three completed connections from the same eligible peer in one minute trigger immediate resets for that peer on the decoy for 15 minutes. This does not identify a person. Review the source before extending a block to other services. Block 15 min requires Pacific Admin and nftables, drops new incoming TCP from that peer to the selected local address, and exempts ports 22, 3389 and 5900 and existing connections. It cannot block the gateway or local address. The timed set entries expire automatically. A blocked firewall port can prevent contacts. Stop the decoy before changing networks. The reader never requests passwords or sends traffic back to test a peer.
 
+## Review firewall and sign-in activity
+
+Ask “Do these blocked connections line up with failed sign-ins?” with **Use facts about this computer** on. The Assistant compares the latest 24 hourly buckets with the previous six periods. The current hour is partial. Missing logs, retries and duplicate authentication records affect the counts. A port number suggests a service but cannot identify it. A remembered device name might refer to an old address.
+
+**Show Facts** and **System health** show the local evidence. The daily briefing also includes recent links between events. A source trying ten or more targets in one hour, or three or more addresses trying the same target, gets a closer look. These are review thresholds. They cannot establish intent. The Assistant looks for matching source addresses, likely services, new listeners, failures across accounts, lockouts, and remote acceptance within ten minutes of a failure. It labels weaker links like administrator activity within five minutes of a remote sign-in or a crash soon after a package change. Watch records are samples. Only the latest 4,096 relevant events enter this comparison.
+
+Sign-in details distinguish console, loopback, remote source, administrator check and unknown origin. A local program can run inside a remote session. Only a recorded address identifies a network peer. Unknown usernames are withheld because people sometimes enter a password in that field. The Assistant neither captures nor recovers password values.
+
+### Check public sources
+
+Network reviews include dated offline references. With Codex, choose **Check online…** on the latest review to refresh the evidence. To make future checks automatic, use the checkbox or **System Settings → Nautica AI → Responses → Check firewall questions online with Codex**. Live research starts off. An eligible chat may use one extra Codex request on a cache miss. Only a fixed, general subject goes to web research. The separate answer uses the usual masked chat context with web search disabled. Private mode, other providers, attachments and questions without computer facts never trigger this extra search. No network probes or firewall changes are performed.
+
+With **Remember conversations** on, **Library** records the public findings with their source and date when the chat is saved. Later reviews can reuse the same topic for seven days. Check online forces a fresh look. Deleting the originating chat also deletes its research report. Turning off history prevents new saves and reuse of those reports. A failed lookup can fall back to offline references. Unsafe results or unapproved citations block the response.
+
 ## Security reports
 
 Choose **Security audit** in Nautica AI or type `/audit`. Settings → Nautica AI → Security reports has **Run Audit** and the weekly switch. With weekly reporting on, Native checks after login, then checks the due time hourly. One missed report is caught up. Saved weekly reports and a single desktop notice are independent of chat memory and daily briefings. The next weekly report is due seven days after the last successful weekly run. Pausing weekly reports keeps your library intact.

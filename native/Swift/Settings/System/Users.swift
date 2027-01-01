@@ -55,7 +55,7 @@ func userSections(_ status:String,_ busy:Bool,_ token:String,_ refresh:@escaping
     let tools:PrefRow={r in
         let w=admin ? 207:103
         let note=status.isEmpty ? (admin ? "Local accounts":"Only administrators can add users."):status
-        gpu.text(gpu.fitted(note,r.w-w-18,13),r.x+13,r.cy,13,status.isEmpty ? ink:muted)
+        gpu.controlLabel(gpu.fitted(note,r.w-w-18,13),r,13,status.isEmpty ? ink:muted,x:r.x+13,face:.regular)
         smallButton(r.child(r.w-w,9,84,27),"Refresh",enabled:!busy,refresh)
         if admin {smallButton(r.child(r.w-115,9,102,27),"Add User…",enabled:!busy,primary:!viewingMyAccount,add)}
     }
@@ -107,7 +107,7 @@ func userSections(_ status:String,_ busy:Bool,_ token:String,_ refresh:@escaping
         detail.append({r in
             gpu.text("Login shell",r.x+13,r.cy,14,ink)
             let hit=r.child(r.w-218,9,204,27)
-            smallButton(hit,gpu.fitted(person.shell,160,13)+"  ↓",enabled:!busy && !loginShells.isEmpty){
+            smallButton(hit,gpu.fitted(person.shell,160,13),menu:.down,enabled:!busy && !loginShells.isEmpty){
                 titlePopup(hit,loginShells.map{path in
                     MenuItem(path,checked:path==person.shell){
                         if path==person.shell {return}
@@ -133,7 +133,7 @@ func userSections(_ status:String,_ busy:Bool,_ token:String,_ refresh:@escaping
             gpu.text("Keep home folder and files",r.x+13,r.cy,13,muted)
             let hit=r.child(r.w-137,9,124,27)
             gpu.rect(hit,busy ? muted:0xd62d29,6)
-            gpu.text("Remove User…",hit.cx,hit.cy,13,0xffffff,center:true)
+            gpu.controlLabel("Remove User…",hit,13,0xffffff,face:.regular)
             if !busy {button(hit){
                 ask("Remove "+person.name+"?","This permanently removes the account. Its home folder remains on disk. Sign the user out first.",["Remove User","Cancel"],destroys:true){answer,_ in
                     if answer==0 {perform("remove")}

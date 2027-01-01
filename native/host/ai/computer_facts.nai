@@ -14,6 +14,7 @@ import socket
 import subprocess
 import time
 from host.core import safety
+from host.ai import event_links, network_review
 from host.ai.knowledge import DAY, NAME, ports, unusual
 
 ENV = {"PATH": "/usr/bin", "LANG": "C.UTF-8"}
@@ -169,18 +170,13 @@ def posture():
 
 
 def doors():
-    outside = sorted({(p.upper(), n) for p, n, out in ports() if out})
-    inside = sorted({n for p, n, out in ports() if not out and p == "tcp"})
-    # High numbers are given out by chance and change all the time. A list of them only looks alarming.
-    named = [n for n in inside if n < 32768]
+    sockets = ports()
+    outside = sorted({(p.upper(), n) for p, n, out in sockets if out})
+    inside = sorted({n for p, n, out in sockets if not out and p == "tcp" and n<32768})
     waiting = ", ".join(port_name(p, n) for p, n in outside[:16]) or "none"
-    try:
-        closed = "on; connections from outside: blocked" in firewall() and rules() == "firewall rules: no exceptions"
-    except (OSError, ValueError):
-        closed = False
-    return ("ports that other devices can reach right now: "+(f"NONE, the firewall blocks all of them. Without the firewall it would be: {waiting}" if closed
-                                                                     else f"{waiting}, unless the firewall blocks them"),
-            f"programs that only talk to each other inside this computer, which no other device can reach: {', '.join(port_name('TCP', n) for n in named[:12]) or 'none'}")
+    if len(outside)>16:waiting+=f" and {len(outside)-16} more"
+    return ("non-loopback listeners now, actual reachability depends on firewall and interface: "+waiting,
+            "loopback TCP listeners now (selected): "+(", ".join(str(n) for n in inside[:12]) or "none"))
 
 
 def network():
@@ -194,25 +190,69 @@ def network():
     return f"network: {kind}, own address {own}, router {gate}"
 
 
-def attempts(store, now, hours=24):
-    since, found = now-hours*3600, store.attempts(now-hours*3600)
+def attempts(store, now):
+    """Compare disjoint periods for the same source. Repeated SYNs cannot be deduplicated here."""
+    from collections import Counter
+    end = now//3600
+    sources = {}
+    other = 0
     with store.open() as db:
-        rows = db.execute("SELECT source,reach,protocol,port,sum(count) FROM blocked WHERE hour>=? GROUP BY 1,2,3,4", (since//3600,)).fetchall()
-    calm = sum(r[4] for r in rows if not unusual(r[1], r[2], r[3]))
-    lines = [f"last {hours} hours: {many(calm, 'packet')} of ordinary network chatter blocked (announcements to all devices and late answers, harmless)"]
-    if not found:
-        lines.append(f"last {hours} hours: no real connection attempt from another device or from the internet")
-    for source, (kind, count, doors_, first, last) in sorted(found.items(), key=lambda x: -x[1][1])[:8]:
-        names = ", ".join(port_name(p, n) for p, n in sorted(doors_)[:6])+(f" and {len(doors_)-6} more ports" if len(doors_) > 6 else "")
-        lines.append(f"last {hours} hours: BLOCKED {many(count, 'connection attempt')} from {source} ({'a device in the home network' if kind == 'network' else 'the internet'}) to {names}, "
-                     f"between {when(first, now)} and {when(last+3600, now)}; why is unknown")
+        for hour, source, kind, protocol, port, count in db.execute(
+                "SELECT hour,source,reach,protocol,port,count FROM blocked WHERE hour BETWEEN ? AND ?", (end-167,end)):
+            period = (end-hour)//24
+            if not unusual(kind,protocol,port):
+                if period==0:other+=count
+                continue
+            if (source,kind) not in sources:sources[source,kind]=(Counter(),Counter(),Counter())
+            totals, recent, prior = sources[source,kind]
+            totals[hour]+=count
+            (recent if period==0 else prior)[protocol,port]+=count
+        failure_hours={t for t, in db.execute("""SELECT DISTINCT time/3600 FROM entries WHERE time BETWEEN ? AND ?
+            AND kind IN ('sign-in-failed','admin-failed','account-locked') AND source='system log'""",((end-167)*3600,now))}
+        # Compare within each hour so a busy week does not look like a sudden burst.
+        groups=[]
+        for key,minimum in (("source",10),("protocol,port",3)):
+            distinct="protocol||'/'||port" if key=="source" else "source"
+            top=db.execute(f"""SELECT hour,{key},count(DISTINCT {distinct}) n FROM blocked
+                WHERE hour BETWEEN ? AND ? AND port>0 AND reach!='announcement'
+                GROUP BY hour,{key} HAVING n>=? ORDER BY n DESC,hour DESC LIMIT 2""",(end-23,end,minimum))
+            for hour,*target,n in top:
+                label=(f"{target[0]} targeted {n} different protocol/port pairs" if key=="source"
+                       else f"{n} distinct source addresses targeted {target[0]} {target[1]}")
+                groups.append(f"Blocked in hour starting {when(hour*3600,now)}. {label}. Intent unknown.")
+    lines = [f"UFW blocked packets in 168 hourly buckets including the current partial hour. Missing hours unknown. TCP SYN retries can count more than once. Latest 24 buckets also had {many(other,'other packet')} (announcements or unclassified)."]
+    lines.extend(groups)
+    if not sources:lines.append("No directed blocks recorded in these buckets. Collection may be incomplete.")
+    def rank(item):
+        hours, recent, prior = item[1]
+        return -recent.total(),-hours.total(),item[0]
+    for (source,kind),(hours,recent,prior) in sorted(sources.items(),key=rank)[:8]:
+        days = Counter()
+        for hour,n in hours.items():days[(end-hour)//24]+=n
+        days.pop(0,None)
+        baseline = (f"{prior.total()/6:.1f} per 24 buckets, range {min(days.values())}–{max(days.values())}" if len(days)==6
+                    else f"hits in {len(days)} of 6 periods, baseline uncertain")
+        if len(days)==6 and recent.total()>max(days.values()):baseline+=", above every prior period"
+        peak = max(hours,key=hours.get)
+        targets = recent+prior
+        def target(key):
+            return f"{port_name(*key)} {recent[key]}/{prior[key]}"
+        labels=", ".join(target(key) for key in sorted(targets,key=lambda k:(-recent[k],-prior[k],k))[:5])
+        changed=recent.keys()-prior.keys()
+        coincidence=len(failure_hours & hours.keys())
+        context=(f" Same hour as authentication failures or locks in {coincidence} of {len(failure_hours)} affected hours. Timing alone." if coincidence else "")
+        lines.append(f"{source} ({'non-public address' if kind=='network' else 'public address'}) BLOCKED {many(hours.total(),'packet')} over 7 periods. "
+                     f"Latest 24 buckets {recent.total()} vs {prior.total()} in preceding 144 ({baseline}). "
+                     f"{len(hours)} active hours, peak {hours[peak]} in hour starting {when(peak*3600,now)}, last hour with hits {when(max(hours)*3600,now)}. "
+                     f"{many(len(targets),'target')}, {len(changed)} unseen in prior 144. Top targets (latest/prior) {labels}.{context}")
+    if len(sources)>8:lines.append(f"{len(sources)-8} additional sources omitted.")
     return lines
 
 
 def entries(store, now, kinds, days, most):
     with store.open() as db:
-        return db.execute(f"SELECT time,title,body FROM entries WHERE kind IN ({','.join('?'*len(kinds))}) AND time>=? ORDER BY time DESC LIMIT ?",
-                          (*kinds, now-days*DAY, most)).fetchall()
+        return db.execute(f"SELECT time,title,body FROM entries WHERE kind IN ({','.join('?'*len(kinds))}) AND time BETWEEN ? AND ? ORDER BY time DESC LIMIT ?",
+                          (*kinds, now-days*DAY, now, most)).fetchall()
 
 
 def grouped(rows, now, most=8):
@@ -239,7 +279,7 @@ def days(store, now, count=10):
             if day in table:
                 table[day][{"admin": 3, "crash": 4}.get(kind, 2)] += 1
         warm = dict(db.execute("SELECT (hour*3600+?)/?,max(most) FROM measures WHERE name='processor °C' GROUP BY 1", (zone, DAY)))
-    return ["day: connection attempts blocked / harmless packets blocked / wrong passwords / administrator uses / program crashes / hottest processor"] + [
+    return ["day: directed packets blocked / other packets blocked / authentication failures / administrator uses / program crashes / hottest processor"] + [
         time.strftime("%a %d %b", time.gmtime(day*DAY))+": "+" / ".join(map(str, row))+f" / {f'{warm[day]:.0f} °C' if day in warm else 'not measured'}" for day, row in table.items()]
 
 
@@ -293,15 +333,15 @@ def sheet(store, home=None, now=None):
         return f"disk: {info.f_bavail*info.f_frsize/1e9:.0f} GB free of {info.f_blocks*info.f_frsize/1e9:.0f} GB"
 
     def sign_ins():
-        rows = grouped(entries(store, now, failed, 14, 200), now)
-        yield "wrong passwords, last 14 days: "+("; ".join(rows)+". Who typed them is unknown: ask the owner whether it was them" if rows else "none")
-        yield "signed in, last 7 days: "+("; ".join(grouped(entries(store, now, ("sign-in",), 7, 200), now, 5)) or "nobody")
-        yield "administrator rights, last 7 days: "+("; ".join(grouped(entries(store, now, ("admin",), 7, 400), now, 5)) or "not used")
+        yield from event_links.authentication(entries(store, now, failed, 14, 200))
+        yield "signed in, last 7 days: "+("; ".join(grouped(entries(store, now, ("sign-in",), 7, 200), now, 5)) or "none recorded")
+        yield "administrator rights, last 7 days: "+("; ".join(grouped(entries(store, now, ("admin",), 7, 400), now, 5)) or "none recorded")
     latest = max((row[0] for row in entries(store, now, ("update",), 60, 1)), default=0)
     parts = [("This computer", lines(lambda: system(now), network)),
              ("Protection", lines(firewall, rules, doors, posture)),
-             ("Connection attempts from outside", lines(lambda: attempts(store, now), lambda: attempts(store, now, 7*24)[1:])),
+             ("Events worth comparing", lines(lambda: event_links.overlaps(store,now))),
              ("Signing in", lines(sign_ins)),
+             ("Firewall history", lines(lambda: attempts(store, now))),
              ("Updates", lines(lambda: updates(home, now, latest), lambda: ["installed: "+f"{title} {when(at, now)}: {body[:300]}" for at, title, body in entries(store, now, ("update",), 30, 3)])),
              ("Health", lines(values, disk, graphics, programs, services,
                               lambda: "programs that crashed, last 7 days: "+("; ".join(grouped(entries(store, now, ("crash",), 7, 2000), now)) or "none"))),
@@ -342,7 +382,9 @@ class Mask:
                 return match[0]
             return self.addresses.setdefault(str(ip), f"{'internet' if ip.is_global else 'network'}-address-{len(self.addresses)+1}")
         value = re.sub(r"(?<![\w.:])(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F]{0,4}(?::[0-9a-fA-F]{0,4}){2,7})(?![\w:]|\.\d)", address, value)
-        return self.words.sub(lambda m: self.lower[m[0].lower()], value)
+        # A short account name can coincide with a public registry suffix. Still mask URL paths.
+        public=[m.span() for m in network_review.PUBLIC_HOST.finditer(value)]
+        return self.words.sub(lambda m:m[0] if any(a<=m.start() and m.end()<=b for a,b in public) else self.lower[m[0].lower()],value)
 
     def note(self, *sent):
         """Without this the model tells the person that their real address is only a label: the answer gets the real values back."""

@@ -48,7 +48,7 @@ FAILED = re.compile(r"pam_unix\(([a-z0-9-]{1,24}):auth\): authentication failure
 LOCKED = re.compile(r"pam_faillock\(([a-z0-9-]{1,24}):auth\): Consecutive login failures for user (\S+) account temporarily locked")
 OPENED = re.compile(r"pam_unix\(([a-z0-9-]{1,24}):session\): session opened for user ([^\s(]+)")
 SCREEN = re.compile(r"password check failed for user \((\S+)\)")
-SSH = re.compile(r"Failed (?:password|publickey) for (?:invalid user )?(\S+) from ([0-9a-fA-F.:]{2,45}) port \d+")
+SSH = re.compile(r"^Failed (password|publickey|keyboard-interactive(?:/pam)?|none) for (?:invalid user )?(\S+) from ([0-9a-fA-F:.]{2,45}) port \d+")
 SIGN_IN = ("greetd", "login", "sshd", "gdm-password", "gdm-autologin", "sddm", "lightdm")
 HELPER = "Asked by the screen lock or another program"
 ADMIN = ("sudo", "su", "su-l", "polkit-1", "pkexec")
@@ -106,11 +106,14 @@ def sign_in(message):
     if match := FAILED.search(message):
         service, tty, host, name = match.groups()
         kind = "admin-failed" if service in ADMIN else "sign-in-failed"
-        place = " from "+host if re.fullmatch("[0-9a-fA-F.:]{2,45}", host) else " at this computer's keyboard ("+tty.removeprefix("/dev/")+")" if re.fullmatch(r"/dev/tty\d{1,2}", tty) else ""
+        if host:
+            try:place=" from "+str(ipaddress.ip_address(host)) if re.fullmatch("[0-9a-fA-F.:]{2,45}",host) else " from unverified host"
+            except ValueError:place=" from unverified host"
+        else:place=" at this computer's keyboard ("+tty.removeprefix("/dev/")+")" if re.fullmatch(r"/dev/tty\d{1,2}", tty) else ""
         return kind, "Wrong password for "+account(name), "Service "+service+place
     if match := SSH.search(message):
         try:
-            return "sign-in-failed", "Wrong password for "+account(match[1]), "Service sshd from "+str(ipaddress.ip_address(match[2]))
+            return "sign-in-failed", "Failed "+match[1]+" for "+account(match[2]), "Service sshd from "+str(ipaddress.ip_address(match[3]))
         except ValueError:
             return None
     if match := SCREEN.search(message):
@@ -243,7 +246,7 @@ class Store:
             if found := packet(row["MESSAGE"]):
                 key = (at//3600, *found)
                 counts[key] = counts.get(key, 0)+1
-        words = "--grep=^(pam_unix|pam_faillock|password check failed|Failed (password|publickey))"
+        words = "--grep=^(pam_unix|pam_faillock|password check failed|Failed (password|publickey|keyboard-interactive|none))"
         for row, at in journal([words, "--case-sensitive=yes"], first, marks.get("cursor.accounts", "")):
             cursors["cursor.accounts"] = row["__CURSOR"]
             # The kernel adds these two fields. A program of an ordinary account can't pretend to be one of the services.
@@ -258,8 +261,8 @@ class Store:
             if NAME.fullmatch(program) and re.fullmatch("SIG[A-Z0-9]{2,10}", signal):
                 entries.append((at, "crash", program+" crashed", signal, "system log"))
         # The password helper writes about the same wrong password as the service that asked for it.
-        told = {(title, at//10+n) for at, kind, title, body, _ in entries if kind.endswith("-failed") and body != HELPER for n in (-1, 0, 1)}
-        entries = [e for e in entries if e[3] != HELPER or (e[2], e[0]//10) not in told]
+        told = {(title.partition(" for ")[2], at//10+n) for at, kind, title, body, _ in entries if kind.endswith("-failed") and body != HELPER for n in (-1, 0, 1)}
+        entries = [e for e in entries if e[3] != HELPER or (e[2].partition(" for ")[2], e[0]//10) not in told]
         entries += self.updates(marks, cursors, first)
         try:
             entries += self.doors(marks, cursors, now)
@@ -322,13 +325,17 @@ class Store:
         db.execute("INSERT OR REPLACE INTO meta VALUES('tidied',?)", (str(now),))
 
     # -- what people and models write ------------------------------------------------------------
-    def remember(self, kind, title, body, source, now=None, thread=None):
+    def remember(self, kind, title, body, source, now=None, thread=None, report=None):
         """A note or an answer. Something that looks like a password isn't written down."""
         if kind not in ("note", "talk") or SECRET.search(title) or SECRET.search(body):
             return False
+        if report and (kind!="talk" or SECRET.search(report[0]+report[1])):return False
         with self.change() as db:
-            return db.execute("INSERT OR IGNORE INTO entries(time,kind,title,body,source,thread) VALUES(?,?,?,?,?,?)",
-                              (int(now or time.time()), kind, title[:3500], body[:16384], source[:40], thread or None)).rowcount==1
+            insert="INSERT OR IGNORE INTO entries(time,kind,title,body,source,thread) VALUES(?,?,?,?,?,?)"
+            at=int(now or time.time())
+            saved=db.execute(insert,(at,kind,title[:3500],body[:16384],source[:40],thread or None)).rowcount==1
+            if saved and report:db.execute(insert,(at,"report",*report,thread or None))
+            return saved
 
     def chats(self, term="", page=0):
         # Entries saved before v2 have no grouping information. Give each its own stable negative ID.

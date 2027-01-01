@@ -14,7 +14,7 @@ func segmentedControl(_ b:Box,_ names:[String],_ active:Int,enabled:Bool=true,ke
         let target=Box(cell.x-1,b.y,cell.w+2,b.h)
         let over=windowTool(target,"segment."+(key.isEmpty ? names.joined(separator:"|"):key)+"."+name,label.isEmpty ? name:label+" "+name,enabled:enabled,checked:on){if !on || reselect {change(i)}}
         if over && !on && enabled {gpu.rect(cell,ink,Segments.inner,0.06)}
-        gpu.text(gpu.fitted(name,cell.w-6,12,face:.medium),cell.cx,cell.cy,12,on ? (selectionColor==nil ? ink:0xffffff):muted,center:true,alpha:enabled ? 1:0.5,face:.medium)
+        gpu.controlLabel(gpu.fitted(name,cell.w-6,12,face:.medium),cell,12,on ? (selectionColor==nil ? ink:0xffffff):muted,alpha:enabled ? 1:0.5)
     }
 }
 func segmentLabel(_ name:String)->Int {gpu.measure(name,12,face:.medium)}

@@ -54,7 +54,7 @@ extension DiminutiveTitleBar {
             let over=windowTool(hit,"action."+action.label,action.label,action.run)
             gpu.rect(pill,blue,10,over || active ? 1:0.65)
             if over {gpu.rect(pill,0,10,0.1)}
-            gpu.text(gpu.fitted(action.label,pill.w-12,11,face:.semibold),pill.cx,pill.cy,11,0xffffff,center:true,face:.semibold)
+            gpu.controlLabel(gpu.fitted(action.label,pill.w-12,11,face:.semibold),pill,11,0xffffff,face:.semibold)
         }
         if let background {gpu.paint(bar.content,background,tiled ? 0:inner)}
         return bar.content

@@ -170,7 +170,7 @@ private func dockBackground(_ r:Box) {
     let first=resetSpace(group.row(0),draft.look != original.look){draft.look=original.look}
     gpu.text("Appearance",first.x+13,first.cy,13,ink)
     let picker=first.child(first.w-194,9,180,27)
-    action(picker,draft.look.rawValue+"   ▾"){
+    smallButton(picker,draft.look.rawValue,menu:.down){
         titlePopup(picker,DockLook.allCases.map{value in MenuItem(value.rawValue,checked:value==draft.look){draft.look=value}})
     }
     let opacity=resetSpace(group.row(1),draft.opacity != original.opacity){draft.opacity=original.opacity}

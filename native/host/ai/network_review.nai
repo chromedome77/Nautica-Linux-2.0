@@ -1,0 +1,78 @@
+"""Only fixed public subjects cross into research. Machine observations stay in ordinary chat."""
+import re
+import sqlite3
+import time
+from host.ai import knowledge
+
+HOSTS=("www.rfc-editor.org","www.iana.org","www.home-assistant.io",
+       "www.openssh.com","man.openbsd.org","learn.microsoft.com","documentation.ubuntu.com","docs.kernel.org")
+PUBLIC_HOST=re.compile(r"https://(?:"+"|".join(map(re.escape,(*HOSTS,"developer.amazon.com")))+r")(?=/)",re.I)
+NETWORK=re.compile(r"(?i)\b(firewall|ufw|intrusion|break[- ]?in|hacked|attacks?|blocked (?:connection|packet|attempt|traffic|request)s?|"
+                   r"connection attempts?|port [0-9]+|tcp|udp|sshd?|rdp|alexa|(?:amazon|my|the) echo|echo (?:dot|show|device|trying|tried)|"
+                   r"(?:failed|remote|suspicious|unsuccessful) (?:log[- ]?in|sign[- ]?in|authentication)s?|(?:log[- ]?in|sign[- ]?in) attempts?|"
+                   r"port scan|account lockout|decoy|mdns|ssdp|network security|suspicious activity|security review|security events|wrong passwords?|password attempts?|failed passwords?|login failures?|sign-in failures?|security concerns?)\b")
+FOLLOW=re.compile(r"(?i)\b(normal|typical|related|overlap\w*|correlat\w*|concern\w*|worr\w*|suspicious|why|evidence|investigate|safe|check again)\b")
+ECHO="Amazon Echo, local device discovery and TCP port 80"
+WEB="local HTTP traffic on TCP port 80"
+SSH="SSH login failures and blocked connections"
+DISCOVERY="multicast discovery with mDNS and SSDP"
+GENERAL="firewall blocks and authentication events"
+LIVE="Codex public research"
+BUNDLED="Nautica references"
+GUIDE="""Treat unexpected repeated activity as worth checking. Lead with the concern, degree of urgency and the strongest evidence for it. Explain what would actually be normal under which conditions and which part remains unusual here. Use public findings as background only. Cite a relevant source by its supplied URL and identify offline or dated evidence. Never claim a live search without one.
+Assess authorization, actual exposure and impact separately. Prioritize by evidence, not packet volume. Distinguish routine retries, an outdated device mapping and unexpected access. Report the most important counterevidence and any missing coverage. No invented confidence percentages. Use the same source and service when comparing the latest period with earlier ones. Notice new targets, spikes, sparse coverage and contrary evidence. Give priority to an unexpected accepted remote login, especially after failures. Distinguish a matching address and service from timing alone. A blocked packet cannot explain a successful login by itself. Never attribute local keyboard errors to a network device. Avoid implying an ordering within an hourly bucket. Don't imply a device name proves current address ownership.
+For authentication questions give the time, count, known target username, service, method when known and origin of each relevant group. State the recorded IP exactly or explain why none is available. Separate on-device console, privileged action, loopback, remote and unknown origin. Never infer a source IP from a coincident firewall event. Password values are never available. Don't request them or guess omitted account names.
+Explain the best supported hypothesis and its strongest alternative. Give a specific check that separates them, what to do for either result, and what warrants escalation. Prefer verifying the device assignment and expected service or integration over unplugging hardware. Keep protections in place. Omit unrelated warnings. Use enough space for the evidence, up to 260 words for an ordinary review."""
+
+def topic(question,previous="",notes=()):
+    text=question
+    if not NETWORK.search(text):
+        if not (FOLLOW.search(text) and NETWORK.search(previous)):return ""
+        text=previous+" "+text
+    if re.search(r"(?i)\b(?:alexa|echo)\b",text):return ECHO
+    for note in notes:
+        if not note.startswith("The person asked to remember") or not re.search(r"(?i)\b(?:alexa|echo)\b",note):continue
+        if any(re.search(r"(?<![.\d])"+re.escape(ip)+r"(?!\d|\.\d)",text)
+               for ip in re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b",note)):return ECHO
+    if re.search(r"(?i)\b(?:sshd?|port 22)\b",text):return SSH
+    if re.search(r"(?i)\b(?:mdns|ssdp|multicast|port (?:5353|1900))\b",text):return DISCOVERY
+    if re.search(r"(?i)\b(?:port |tcp )80\b",text):return WEB
+    return GENERAL
+
+def references(subject):
+    lines=["Offline references reviewed 2027-01-01. No live search.",
+           "TCP can retry a SYN. Counts need not be distinct connections. A SYN alone does not establish a session. https://www.rfc-editor.org/rfc/rfc9293.html#section-3.8.3"]
+    if subject in (SSH,GENERAL):
+        lines.append("SSH can require several authentication methods. One failure record cannot identify a password or prove a break-in. https://www.rfc-editor.org/rfc/rfc4252.html#section-5.1")
+    if subject==DISCOVERY:
+        lines.append("Multicast DNS uses UDP 5353 on the local link. This does not explain a directed TCP connection on its own. https://www.rfc-editor.org/rfc/rfc6762.html")
+    if subject in (WEB,ECHO):
+        lines.append("TCP 80 is registered for HTTP. The number alone cannot identify an application. https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.xhtml?search=80")
+    if subject==ECHO:
+        lines.extend(("Amazon describes periodic checks of known smart home endpoints and rediscovery after address changes. https://developer.amazon.com/docs/alexaplus/smarthome/view-local-analytics",
+                      "Home Assistant documents port 80 for Alexa with its emulated Hue bridge. No evidence here that a particular PC hosts this integration or should receive these checks. https://www.home-assistant.io/integrations/emulated_hue/"))
+    return "\n".join(lines)
+
+def recent(store,title,source,now):
+    try:
+        with store.open() as db:
+            return db.execute("""SELECT time,body FROM entries WHERE kind='report' AND title=? AND source=?
+                AND time BETWEEN ? AND ? ORDER BY time DESC,id DESC LIMIT 1""",
+                (title,source,now-7*knowledge.DAY,now)).fetchone()
+    except (sqlite3.Error,OSError):return None
+
+def evidence(subject,store,mode,search,validate):
+    title="Network research · "+subject
+    now=int(time.time())
+    if store and mode!="refresh" and (saved:=recent(store,title,LIVE,now)):
+        validate(saved[1])
+        return time.strftime("Saved public research from %Y-%m-%d. No fresh lookup.\n",time.localtime(saved[0]))+saved[1],None
+    if mode:
+        result=search(subject)
+        if result:
+            validate(result)
+            return "Live public research (Codex)\n"+result,(title,result,LIVE)
+    body=references(subject)
+    saved=store and recent(store,title,BUNDLED,now)
+    record=None if saved and saved[1]==body else (title,body,BUNDLED)
+    return ("Live lookup unavailable. Say so. " if mode else "")+body,record

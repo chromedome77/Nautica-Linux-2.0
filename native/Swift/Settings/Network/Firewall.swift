@@ -74,7 +74,7 @@ func firewallPane(_ b:Box) {
     gpu.clipped(b) {
         let monitor=pane.child(0,-44,b.w,36)
         card(monitor,9,tile,stroke)
-        gpu.text("Traffic Monitor",monitor.x+14,monitor.cy,13,ink,face:.medium)
+        gpu.controlLabel("Traffic Monitor",monitor,13,ink,x:monitor.x+14)
         smallButton(monitor.child(monitor.w-139,5,129,26),"Live & History…"){settingsPage("traffic")}
         if let info=info,zoned {
             zonePane(info,pane,busy,status,editable,request:requestFirewall,port:{startException(nil)},confirm:confirmFirewall)
@@ -83,21 +83,22 @@ func firewallPane(_ b:Box) {
         let summary=pane.child(0,0,b.w,76)
         card(summary,10,tile,stroke)
         badge(summary.x+35,summary.cy,42)
-        gpu.text("Firewall",summary.x+70,summary.y+24,15,ink,true)
+        let upper=summary.child(0,11,b.w,26),lower=summary.child(0,39,b.w,26)
+        gpu.controlLabel("Firewall",upper,15,ink,x:summary.x+70,face:.semibold)
         let detail=info.map(serviceDescription) ?? "Checking host settings…"
-        gpu.text(gpu.fitted(detail,summary.w-188,12),summary.x+70,summary.y+50,12,muted)
-        let track=summary.child(summary.w-46,17,32,18)
+        gpu.controlLabel(gpu.fitted(detail,summary.w-188,12),lower,12,muted,x:summary.x+70,face:.regular)
+        let track=upper.child(summary.w-46,4,32,18)
         if editable {
             gpu.rect(track,current ? tint:colors.track.rgb,9)
             gpu.rect(track.child(current ? 15:1,1,16,16),0xffffff,8)
-            button(track.inset(-8)){reviewToggle(current)}
+            button(track.inset(-6)){reviewToggle(current)}
         }
         let right=summary.right-(editable ? 60:16)
         let dot=current && !busy && fault.isEmpty ? 0x30b75a:muted
         let sx=right-gpu.measure(status,13,face:.medium)
-        if !busy && (info?.state=="on" || info?.state=="off") {gpu.rect(Box(sx-15,summary.y+22,8,8),dot,4)}
-        gpu.text(status,sx,summary.y+26,13,muted,face:.medium)
-        smallButton(summary.child(summary.w-108,41,94,25),"Check Again",enabled:!busy){requestFirewall()}
+        if !busy && (info?.state=="on" || info?.state=="off") {gpu.rect(Box(sx-15,upper.cy-4,8,8),dot,4)}
+        gpu.controlLabel(status,upper,13,muted,x:sx)
+        smallButton(lower.child(summary.w-108,0,94,lower.h),"Check Again",enabled:!busy){requestFirewall()}
         let notice = !fault.isEmpty ? fault:busy ? "Reading the host configuration. Changes require administrator approval.":
             info?.note.isEmpty==false ? info!.note:other ? "Read only. Check for an unavailable or conflicting firewall service.":
             info?.complete==false ? "Rule data is incomplete. Changes are disabled.":
@@ -116,17 +117,13 @@ func firewallPane(_ b:Box) {
             let choices=[("Block","DROP","deny"),("Reject","REJECT","reject"),("Allow","ACCEPT","allow")]
             let word=choices.first{$0.1==now}?.0 ?? "Unknown",pop=row.child(row.w-114,10,100,26)
             if !editable {gpu.text(word,row.right-15-gpu.measure(word,13),row.cy,13,muted);continue}
-            smallButton(pop,""){titlePopup(pop,choices.map{c in MenuItem(c.0,checked:c.1==now){if c.1 != now {reviewPolicy(i,c.0,c.2)}}})}
-            gpu.text(word,pop.x+12,pop.cy,13,ink,face:.medium)
-            symbol("down",pop.right-15,pop.cy,12)
+            smallButton(pop,word,menu:.down){titlePopup(pop,choices.map{c in MenuItem(c.0,checked:c.1==now){if c.1 != now {reviewPolicy(i,c.0,c.2)}}})}
         }
         var y=defaults.bottom+32
         gpu.text("Firewall Rules",b.x+3,y,14,ink,true)
         let add=Box(b.right-98,y-13,98,26),ready=Box(add.x-106,y-13,98,26)
         smallButton(add,"Add Rule…",enabled:editable,primary:true){startException(nil)}
-        smallButton(ready,"",enabled:editable){popup("firewallPresets",ready.right,ready.bottom+3)}
-        gpu.text("Services",ready.x+13,ready.cy,13,editable ? ink:muted,face:.medium)
-        symbol("down",ready.right-15,ready.cy,12)
+        smallButton(ready,"Services",menu:.down,enabled:editable){popup("firewallPresets",ready.right,ready.bottom+3)}
         y+=22
         let rules=Box(b.x,y,b.w,max(1,rows.count)*52)
         card(rules,9,tile,stroke)
