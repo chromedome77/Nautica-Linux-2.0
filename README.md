@@ -2,7 +2,7 @@
 
 ![Nautica OS Native desktop](docs/showcase/nautica.svg)
 
-> **This is the current Nautica project.** Active version: **Native 0.5.0-183.2**, on the [`native-0.4`](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) branch. It replaces the earlier Nautica repositories. The [standalone apps](Apps/) are on this branch.
+> **This is the current Nautica project.** Active version: **Native 0.5.0-190.1**, on the [`native-0.4`](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) branch. It replaces the earlier Nautica repositories. The [standalone apps](Apps/) are on this branch.
 
 **This is my personal desktop, and it’s still in the works. It has a ways to go, but it’s growing on me.**
 
