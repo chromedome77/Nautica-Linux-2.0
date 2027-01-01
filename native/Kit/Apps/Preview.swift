@@ -175,7 +175,7 @@ public struct PhotoHistory {
 
 /// What the host says about the open photo.
 public struct PreviewState {
-    public var answered=0,phase="empty",generation=0,listing=0,busy=false
+    public var answered=0,phase="empty",generation=0,listing=0,busy=false,copying=false
     public var name="",width=3.0,height=2.0,raw=false,inplace=false,edited=false
     public var saved=PhotoRecipe(),loose:PhotoRecipe?
     public var frame="",serial = -1,sharp=false,bars=[[Int]]()
@@ -197,6 +197,7 @@ public struct PreviewState {
                 let bar=r[1].split(separator:",").compactMap{Int($0)}
                 if bar.count==128 {bars.append(bar.map{min(1000,max(0,$0))})}
             case ("offer",3):offerSerial=Int(r[1]) ?? -1;offer=PhotoRecipe(r[2])
+            case ("copying",2):copying=r[1]=="1"
             case ("note",2):note=r[1]
             case ("trouble",3):trouble=(r[1],r[2])
             default:break
@@ -221,9 +222,10 @@ public struct PreviewLayout {
         gap=viewing ? 0:14;self.viewing=viewing
     }
     /// The panel is as large as the photo, but leaves some of the screen free.
-    public static func viewer(_ w:Double,_ h:Double,screen:(Int,Int),density:Int)->(Int,Int) {
-        let rims=Double(2*rim),top=Double(bar+rim)
-        let by=min(1/Double(density),(Double(screen.0)*0.8-rims)/w,(Double(screen.1-30)*0.84-top)/h)
+    public static func viewer(_ w:Double,_ h:Double,screen:(Int,Int),density:Int,borderless:Bool=false)->(Int,Int) {
+        let rims=borderless ? 0:Double(2*rim),top=borderless ? 0:Double(bar+rim)
+        let natural=borderless ? max(1/Double(density),Double(least.0)/w,Double(least.1)/h):1/Double(density)
+        let by=min(natural,(Double(screen.0)*0.8-rims)/w,(Double(screen.1-30)*0.84-top)/h)
         return (max(least.0,Int((w*by+rims).rounded())),max(least.1,Int((h*by+top).rounded())))
     }
     /// The controls come beside the photo, which keeps its height.
@@ -231,7 +233,12 @@ public struct PreviewLayout {
         (max(leastEditing.0,min(viewer.0+side,screen.0*92/100)),max(leastEditing.1,min(viewer.1,(screen.1-30)*9/10)))
     }
     /// A viewer that somebody makes larger or smaller keeps the shape of its photo.
-    public static func shaped(_ b:Box,_ w:Double,_ h:Double)->Box {
+    public static func shaped(_ b:Box,_ w:Double,_ h:Double,borderless:Bool=false)->Box {
+        if borderless {
+            // Only the floating controls need a minimum. Keep a tall image within the available height.
+            let fit=min(Double(b.w)/w,Double(b.h)/h)
+            return b.child(0,0,min(b.w,max(200,Int((w*fit).rounded()))),min(b.h,max(80,Int((h*fit).rounded()))))
+        }
         let by=max(Double(least.0-2*rim)/w,min(Double(b.w-2*rim)/w,Double(b.h-bar-rim)/h))
         return Box(b.x,b.y,Int((w*by).rounded())+2*rim,max(least.1,Int((h*by).rounded())+bar+rim))
     }

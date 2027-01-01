@@ -1,5 +1,8 @@
 """Preview's host side. Drawn photos in temporary homes only."""
+import asyncio
+import io
 import json
+import threading
 import os
 from pathlib import Path
 import struct
@@ -105,6 +108,34 @@ class Preview(unittest.TestCase):
         self.until(lambda s: s["frame"][0][1] == "15")
         self.assertLessEqual(len(list((self.run/"frames"/name.split("/")[0]).iterdir())), 3)
         self.assertEqual(self.photo.read_bytes(), self.before)
+
+    def test_copy_develops_current_edits_without_saving(self):
+        class Board:
+            count = 7
+            loop = asyncio.new_event_loop()
+            async def copy_picture(self, data, version):
+                self.copied = data, version
+        board = self.preview.board = Board()
+        worker = threading.Thread(target=board.loop.run_forever)
+        worker.start()
+        self.addCleanup(board.loop.close)
+        self.addCleanup(worker.join)
+        self.addCleanup(board.loop.call_soon_threadsafe, board.loop.stop)
+        generation = int(self.start()["state"][0][2])
+        recipe = service.pack(self.recipe)
+        self.ask("aside", recipe)
+        self.assertEqual(self.ask("copy", generation-1, recipe)["copying"], [["0"]])
+        self.ask("copy", generation, recipe)
+        found = self.until(lambda s: s["copying"] == [["0"]])
+        self.assertEqual(found["trouble"], [[""]])
+        data, version = board.copied
+        self.assertEqual(version, 7)
+        with Image.open(io.BytesIO(data)) as image:
+            self.assertEqual((image.format,image.size),("PNG",(100,320)))
+            self.assertFalse(image.getexif())
+        self.assertEqual(self.photo.read_bytes(), self.before)
+        self.assertEqual(service.Keep(self.photo).unsaved(), self.recipe)
+        self.assertEqual(list(self.day.iterdir()), [self.photo])
 
     def test_save_keeps_the_original_and_revert_brings_it_back(self):
         self.start()

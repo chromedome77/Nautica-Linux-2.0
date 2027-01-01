@@ -7,7 +7,7 @@ private var state=PreviewState(),recipe=PhotoRecipe(),steps=PhotoHistory()
 private var outbox=[String](),waiting=0.0,running=false,answered = -1
 enum PhotoTool {case edit,crop,rotate}
 private var nextTool:(name:String,tool:PhotoTool,after:Int)?
-private var editing=false,flight:(from:Box,to:Box,since:Double)?,turnSaves=0.0
+private var fittedBorderless=false,editing=false,flight:(from:Box,to:Box,since:Double)?,turnSaves=0.0
 private var tab="adjust",panelOffset=0,sideLimit=0
 private var serial=0,shownFrame="",asked=PhotoRecipe()
 private var ratio:Double?,shapeName="free",straightening=false,picking=false,comparing=false,saving:Int?
@@ -126,20 +126,22 @@ func receivePreview() {
 private func fitWindow() {
     guard state.phase=="ready",let frame=windowBox("preview"),!isTiled("preview") else {return}
     let work=desktopWork,part=PreviewLayout.part(size,recipe,cropping:false)
-    var fit=PreviewLayout.viewer(part.0,part.1,screen:(width,height),density:gpu.scale)
+    fittedBorderless=frameless
+    var fit=PreviewLayout.viewer(part.0,part.1,screen:(width,height),density:gpu.scale,borderless:frameless)
     let room=Box(0,0,work.w,work.h)
     if editing {fit=PreviewLayout.editor(fit,screen:(width,height))}
     var b=Box(0,0,min(fit.0,room.w),min(fit.1,room.h))
-    if !editing {b=PreviewLayout.shaped(b,part.0,part.1)}
+    if !editing {b=PreviewLayout.shaped(b,part.0,part.1,borderless:frameless)}
     let goal=DesktopLayout.constrained(Box(frame.cx-b.w/2,frame.cy-b.h/2,b.w,b.h),to:work)
     placed.insert("preview")
-    if goal==frame {return}
+    if goal==frame {flight=nil;return}
     flight=(frame,goal,frame_time())
     if on("reduceMotion") {flight!.since -= 1}
     dirty()
 }
 /// From one size to the next in a fifth of a second.
 func previewFlight() {
+    if ready && fittedBorderless != frameless && !isTiled("preview") {fitWindow()}
     guard let f=flight else {return}
     let t=min(1,max(0,(frame_time()-f.since)/0.2)),e=1-(1-t)*(1-t)*(1-t)
     func mid(_ a:Int,_ b:Int)->Int {a+Int((Double(b-a)*e).rounded())}
@@ -151,7 +153,7 @@ func previewFlight() {
 func previewShaped(_ b:Box)->Box {
     guard !editing,ready else {return b}
     let part=PreviewLayout.part(size,recipe,cropping:false)
-    return PreviewLayout.shaped(b,part.0,part.1)
+    return PreviewLayout.shaped(b,part.0,part.1,borderless:frameless)
 }
 private func edit() {
     guard ready,saving==nil else {return}
@@ -327,6 +329,11 @@ func previewWindow(_ b:Box) {
     gpu.clipped(l.canvas) {
         if editing || (state.phase != "empty" && shownFrame.isEmpty && heldCanvas==nil) {gpu.rect(l.canvas.child(0,0,l.canvas.w+(editing ? 20:0),l.canvas.h),ink,isTiled("preview") ? 0:PreviewLayout.inner,0.06)}
         canvas(l)
+        if state.copying {
+            let tag=Box(l.canvas.cx-48,l.canvas.bottom-42,96,26)
+            gpu.rect(tag,0x202125,13,0.85)
+            gpu.text("Copying…",tag.cx,tag.cy,12,0xffffff,center:true)
+        }
         if !editing,let p=problem {
             // The footer that tells of a problem belongs to the controls, so the viewer says it over the photo.
             let lines=wrapped(p.text,240,11),h=58+14*lines.count,c=l.canvas
@@ -672,6 +679,14 @@ func previewScroll(_ direction:Int)->Bool {
 
 // MARK: Menus and keys
 
+private var mayCopy:Bool {ready && !state.busy && saving==nil && !state.copying}
+private var copyItem:MenuItem {
+    MenuItem("Copy","⌘C",enabled:mayCopy) {
+        guard mayCopy else {return}
+        problem=nil
+        ask("copy\t\(state.generation)\t"+wanted.text)
+    }
+}
 private func moreItems()->[MenuItem] {
     let free=ready && saving==nil
     return [MenuItem("Save as New JPEG",enabled:free){save("jpeg")},MenuItem("Save as New PNG",enabled:free){save("png")},
@@ -685,7 +700,7 @@ private func menuRows(_ name:String)->[MenuItem]? {
     case "previewShape":return PhotoRecipe.shapes.map{shape in MenuItem(shape.1,checked:shapeName==shape.0){setShape(shape.0)}}
     case "previewMore":return moreItems()
     case "previewShare":
-        return [MenuItem("Email…",enabled:free){shareFile("preview:"+String(state.generation),state.name,edited:edited)},.divider,MenuItem("Copy Name"){pasteboard=state.name},.divider,MenuItem("Save as New JPEG",enabled:free){save("jpeg")},MenuItem("Save as New PNG",enabled:free){save("png")}]
+        return [MenuItem("Email…",enabled:free){shareFile("preview:"+String(state.generation),state.name,edited:edited)},.divider,copyItem,.divider,MenuItem("Save as New JPEG",enabled:free){save("jpeg")},MenuItem("Save as New PNG",enabled:free){save("png")}]
     case "File":
         return [MenuItem("Open…","⌘O",enabled:saving==nil,action:choosePhoto),.divider,
                 MenuItem("Save","⌘S",enabled:canSave){save()},MenuItem("Save as New JPEG","⇧⌘S",enabled:free){save("jpeg")},
@@ -695,7 +710,7 @@ private func menuRows(_ name:String)->[MenuItem]? {
     case "Edit":
         return [MenuItem("Undo","⌘Z",enabled:ready && (steps.now>0 || recipe != steps.current)){go(-1)},
                 MenuItem("Redo","⇧⌘Z",enabled:ready && steps.redo){go(1)},.divider,
-                MenuItem("Copy Name",enabled:ready){pasteboard=state.name},.divider,
+                copyItem,.divider,
                 MenuItem("Reset All Changes",enabled:ready && recipe != PhotoRecipe(),action:reset)]
     case "View":
         return [MenuItem("Zoom In","⌘+",enabled:view){zoomTo(zoomed*1.25)},MenuItem("Zoom Out","⌘-",enabled:view){zoomTo(zoomed*0.8)},
@@ -710,9 +725,9 @@ private func menuRows(_ name:String)->[MenuItem]? {
     }
 }
 func previewContextMenu()->[MenuItem] {
-    var rows=[MenuItem(editing ? "Done Editing":"Edit","⌘E",enabled:ready && saving==nil,action:edit),.divider]
+    var rows=[copyItem,.divider,MenuItem(editing ? "Done Editing":"Edit","⌘E",enabled:ready && saving==nil,action:edit),.divider]
     rows+=menuRows("View") ?? []
-    return rows+[.divider,MenuItem("Copy Name",enabled:ready){pasteboard=state.name}]
+    return rows
 }
 func previewOverlay(_ name:String)->Bool {
     if name=="previewOpen" {chooser();return true}
@@ -723,6 +738,7 @@ func previewOverlay(_ name:String)->Bool {
 func previewShortcut(_ key:Int32,_ shift:Bool)->Bool {
     guard overlay.isEmpty else {return false}
     switch key {
+    case 99 where !shift:if copyItem.enabled {copyItem.action()} else {beep()}
     case 111:if saving==nil {choosePhoto()}
     case 115:save()
     case 83:save("jpeg")

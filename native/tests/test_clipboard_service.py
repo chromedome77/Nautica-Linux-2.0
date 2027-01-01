@@ -305,6 +305,19 @@ class Clipboard(TestCase):
         self.desk.copy({c.TEXT:b"new"})
         self.assertEqual(self.status(c.STRING), {c.STRING:b"new"})
 
+    def test_preview_copy_preserves_a_newer_selection(self):
+        def put(data, version):
+            asyncio.run_coroutine_threadsafe(self.service.copy_picture(data,version),self.desk.loop).result(2)
+        version=self.service.count
+        put(PNG,version)
+        self.status("public.png")
+        self.assertEqual(self.puts(1),{c.PNG:PNG})
+        self.assertEqual(self.read("public.png"),PNG)
+        put(PNG+b"late",version)
+        with self.assertRaises(ValueError):
+            put(b"bad",self.service.count)
+        self.assertEqual(self.puts(1),{c.PNG:PNG})
+
     def test_picture_is_a_file_only_when_pasted(self):
         for png in (PNG, PNG+b"2"):
             self.desk.copy({c.PNG:png})

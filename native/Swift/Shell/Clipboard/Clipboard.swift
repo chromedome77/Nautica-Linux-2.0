@@ -109,6 +109,7 @@ private func publish()->Bool {
 }
 
 func clipboardTick() {
+    finishPictureCopy()
     if let first=reads.first,first.until>0,frame_time()>=first.until {finishRead(nil)}
     guard published != board.changeCount else {return}
     cancelReads()

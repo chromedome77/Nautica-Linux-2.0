@@ -1223,8 +1223,8 @@ unsigned char *picture(int index, int *w, int *h, int thumbnail, int fd) {
     return (unsigned char*)tile;
 }
 
-// The framebuffer comes from the Native EGL surface. Never sample another client.
-int write_capture(const char *folder,const char *filename,const unsigned char *data,int w,int h) {
+// Captures start at the bottom row. Decoded images start at the top.
+int write_png(const char *folder,const char *filename,const unsigned char *data,int w,int h,int bottom_up) {
     if (strchr(folder,'/') || folder[0]=='.' || strchr(filename,'/') || filename[0]=='.') return 0;
     int root=open("/run/native-data",O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
     if (root<0) return 0;
@@ -1240,7 +1240,8 @@ int write_capture(const char *folder,const char *filename,const unsigned char *d
     if (out) {
         png_image image={.version=PNG_IMAGE_VERSION,.format=PNG_FORMAT_RGBA,.width=w,.height=h};
         image.flags=PNG_IMAGE_FLAG_FAST;
-        saved=png_image_write_to_stdio(&image,out,0,data,-4*w,NULL);
+        saved=png_image_write_to_stdio(&image,out,0,data,bottom_up ? -4*w:4*w,NULL);
+        if (saved && !bottom_up && ftell(out)>64*1024*1024) saved=0;
         png_image_free(&image);
         if (fclose(out)) saved=0;
     } else close(fd);

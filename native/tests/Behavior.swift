@@ -1014,6 +1014,19 @@ for (w,h) in [(6000.0,4000.0),(4000,6000),(90,60),(9000,300)] {
     var none=(0.0,0.0);let at=PreviewLayout(glass:Box(0,0,v.0,v.1),viewing:true).place((w,h),PhotoRecipe(),cropping:false,zoom:1,shift:&none)
     precondition(at.x > -1 && at.y > -1)
 }
+for density in [1,2] {
+    for (w,h) in [(379.0,487.0),(1600,900),(600,1400),(520,520)] {
+        let v=PreviewLayout.viewer(w,h,screen:(1200,800),density:density,borderless:true)
+        for bounds in [Box(7,9,v.0,v.1),Box(7,9,920,656),Box(7,9,512,580)] {
+            let frame=PreviewLayout.shaped(bounds,w,h,borderless:true)
+            precondition(frame.intersection(bounds)==frame && frame.x==7 && frame.y==9)
+            precondition(abs(Double(frame.w)*h-Double(frame.h)*w)<=max(w,h)/2)
+            precondition(PreviewLayout(glass:frame,viewing:true,borderless:true).canvas==frame)
+        }
+    }
+}
+precondition(PreviewLayout.viewer(379,487,screen:(1200,800),density:1,borderless:true)==(379,487))
+precondition(PreviewLayout.viewer(379,487,screen:(1200,800),density:1)==(389,523))
 for w in stride(from:PreviewLayout.leastEditing.0,through:2560,by:9) {
     let l=PreviewLayout(Box(10,40,w,PreviewLayout.leastEditing.1+w/3)),area=Box(0,0,w-100,400)
     precondition(l.save.right==l.window.right-14 && l.page.bottom<=l.note.y && l.canvas.right==l.panel.x)

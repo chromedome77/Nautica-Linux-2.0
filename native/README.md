@@ -48,6 +48,8 @@ The [control order](Kit/Controls/ControlOrder.swift) uses the clipped hits of on
 
 **Finder copies** stay hidden while data is written and checked. Finder stops if it detects a changed source or destination, a short read or a failed write. A batch keeps earlier completed items. Replace checks the selected destination again and tries to restore it if the new item cannot take its name. If another file claimed the name, find the original in Trash. If the disk cannot confirm a final rename, keep the source. These checks do not freeze files other programs are editing.
 
+In **Quick Look** or **Preview**, right-click a picture and choose **Copy**, or press ⌘C. The clipboard gets the full image as a PNG up to 64 MiB. Preview includes the current edits. Zoom and on-screen controls stay out of the copy. For the filename alone, use **Copy Name** in Finder. In borderless mode, move the pointer to the top to reveal the controls.
+
 **Preview** opens with a blank canvas when launched from Applications. Choose **Open…**, press ⌘O, or drop an image onto the window. Cancelling the chooser leaves the canvas or current photo in place.
 
 **Pictures** has three editing icons. Select a picture, then choose Adjust, Crop or Rotate Left. Each opens an editable copy in Preview under Pictures, keeping the wallpaper source intact. Right-click a picture to see the names. Rotate starts an undoable edit. Choose Save in Preview to keep changes.

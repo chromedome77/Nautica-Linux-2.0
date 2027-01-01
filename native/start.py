@@ -96,10 +96,10 @@ def main():
     from host.network import github_service
     other = shared_folders()
     studio=ai_studio.Studio(Store(),sharing=other)
-    preview=photo_service.Controller()
     apps=app_service.Controller(other)
     studio.auditor.grant_counts=apps.grants.audit_counts
     board = clipboard_service.Controller(other)
+    preview=photo_service.Controller(board)
     pilot,front=pilot_service.Controller(),front_service.Controller()
     from contextlib import ExitStack
     with ExitStack() as services:

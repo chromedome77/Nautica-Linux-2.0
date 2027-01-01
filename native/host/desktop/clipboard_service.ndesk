@@ -349,6 +349,13 @@ class Controller:
     def audio_type(self):
         return next((self.types[k] for k in audio_clip.FORMATS if k in self.types),None)
 
+    async def copy_picture(self, data, version):
+        if not self.connected or len(data)>PICTURE or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError
+        if self.count==version:
+            self.reset()
+            self.restore({PNG:data})
+
     async def copy_audio(self, data):
         if not self.connected:
             raise OSError

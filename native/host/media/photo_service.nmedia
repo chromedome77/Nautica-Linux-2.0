@@ -4,6 +4,7 @@ The pixels are made by photo_engine.nmedia, sealed off with one photo and one fo
 numbers of the last list, never with a path. Photos come from the account's Pictures folder. The original of a photo that
 Save replaces is kept first, in the same place as Pacific Shell does, so both know each other's edits.
 """
+import asyncio
 from datetime import datetime
 import hashlib
 import json
@@ -310,7 +311,8 @@ def reason(problem):
 
 class Controller:
     """Requests are answered at once by a number in the status. Pictures and saves follow from a thread of their own."""
-    def __init__(self):
+    def __init__(self, board=None):
+        self.board = board
         self.lock = threading.RLock()
         self.wake = threading.Condition(self.lock)
         self.folder = None
@@ -324,6 +326,7 @@ class Controller:
         self.note = self.trouble = ""
         self.wish, self.jobs, self.busy = None, [], False
         self.edited = False
+        self.copying = False
 
     def open(self, folder):
         self.folder = folder
@@ -340,7 +343,7 @@ class Controller:
         try:
             command, *values = packet.decode("ascii").split("\t")
             action = {"open": self.pick, "file": self.drop, "close": self.leave, "browse": self.browse, "thumbs": self.look, "show": self.show,
-                      "auto": self.auto, "balance": self.balance, "save": self.save, "aside": self.aside, "revert": self.revert}[command]
+                      "auto": self.auto, "balance": self.balance, "copy": self.copy, "save": self.save, "aside": self.aside, "revert": self.revert}[command]
             with self.lock:
                 action(*values)
         except (KeyError, TypeError, ValueError, IndexError, UnicodeError):
@@ -365,7 +368,7 @@ class Controller:
         rows += [("bars", ",".join(map(str, bar))) for bar in self.bars]
         if self.offer:
             rows.append(("offer", *self.offer))
-        rows += [("note", self.note), ("trouble", self.trouble)]
+        rows += [("copying", int(self.copying)), ("note", self.note), ("trouble", self.trouble)]
         self.write("status", rows)
 
     def write(self, name, rows):
@@ -484,6 +487,7 @@ class Controller:
         self.wish = None
         self.photo = self.about = self.frame = self.offer = None
         self.busy, self.note, self.trouble = False, "", ""
+        self.copying = False
         self.bars = ()
         self.wake.notify_all()
 
@@ -504,6 +508,13 @@ class Controller:
     def auto(self, serial, recipe): self.job("auto", int(serial), unpack(recipe))
 
     def balance(self, serial, x, y, recipe): self.job("balance", int(serial), unpack(recipe), min(1., max(0., int(x)/1e6)), min(1., max(0., int(y)/1e6)))
+
+    def copy(self, generation, recipe):
+        self.ready()
+        if self.board is None or int(generation) != self.generation or self.busy or self.copying:
+            raise ValueError
+        self.job("copy", self.board.count, unpack(recipe))
+        self.copying, self.trouble = True, ""
 
     def save(self, kind, recipe):
         self.ready()
@@ -635,6 +646,32 @@ class Controller:
             with self.lock:
                 if generation == self.generation:
                     self.offer = serial, pack(clean(found)) if found else ""
+                    self.publish()
+            return
+        if kind == "copy":
+            version, recipe = values
+            result = frames/"result"
+            trouble = ""
+            try:
+                engine.ask(300, do="write", recipe=recipe, kind="clipboard")
+                with open(os.open(result, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as stream:
+                    if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                        raise ValueError
+                    data = stream.read((64<<20)+1)
+                future = asyncio.run_coroutine_threadsafe(self.board.copy_picture(data, version), self.board.loop)
+                try:
+                    future.result(6)
+                finally:
+                    future.cancel()
+            except (OSError, ValueError, RuntimeError):
+                trouble = "Couldn’t copy the picture\tCheck that the clipboard is available and the PNG is at most 64 MB."
+            finally:
+                result.unlink(missing_ok=True)
+            with self.lock:
+                if generation == self.generation:
+                    self.copying = False
+                    if trouble:
+                        self.trouble = trouble
                     self.publish()
             return
         made, problem, recipe = None, None, None

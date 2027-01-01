@@ -747,8 +747,10 @@ def write(path, kind, source, recipe):
         return tiff(path,pixels,alpha,icc,source.exif)
     pixels, alpha = finished(source,recipe)
     image = Image.fromarray(pixels)
-    form = {"jpeg":"JPEG","png":"PNG"}.get(kind,kind)
+    form = {"jpeg":"JPEG","png":"PNG","clipboard":"PNG"}.get(kind,kind)
     more = {k:v for k, v in (("icc_profile",icc),("exif",source.exif)) if v and form != "BMP"}
+    if kind == "clipboard":
+        more.pop("exif", None)
     if "dpi" in source.kept:
         more["dpi"] = source.kept["dpi"]
     if alpha is not None:

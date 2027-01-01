@@ -143,6 +143,7 @@ private func severalMenu(_ key:String,_ keys:[String])->[MenuItem] {
     return rows
 }
 func contextClick(_ x:Int,_ y:Int) {
+    if overlay=="quick" {quickContext(x,y);return}
     if y<Metric.barHeight {showBarContext(x,y);return}
     guard overlay.isEmpty || overlay==currentMenuName else {return}
     pointerX=x;pointerY=y;endRename()

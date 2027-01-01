@@ -53,7 +53,7 @@ unsigned arrow_chord(void);
 void stop_key_repeat(void);
 
 void input_settings(int rate,int delay,int left,int natural);
-int write_capture(const char *folder, const char *filename, const unsigned char *data, int w, int h);
+int write_png(const char *folder, const char *filename, const unsigned char *data, int w, int h, int bottom_up);
 
 typedef struct {
     uint32_t chars[6];

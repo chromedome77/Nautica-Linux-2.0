@@ -22,7 +22,10 @@ extension DiminutiveTitleBar {
             let content=Self.content(b,tiled:tiled)
             if !overlayContent {gpu.paint(content,background ?? colors.pane,tiled ? 0:inner)}
             let owner=zoom==nil ? nil:drawing
-            WindowHeader(title:name,tools:tools.reversed(),action:action).draw(b,theme,id:owner,close:close,tiled:tiled,active:active)
+            // A revealed title floats over the picture. Only a permanent frame owns the side and bottom rims.
+            gpu.clipped(overlayContent ? b.child(0,0,b.w,height):b) {
+                WindowHeader(title:name,tools:tools.reversed(),action:action).draw(b,theme,id:owner,close:close,tiled:tiled,active:active)
+            }
             return content
         }
         let bar=Self(b,zoom:zoom != nil,tools:tools.count,actionWidth:action.map{gpu.measure($0.label,11,face:.semibold)})

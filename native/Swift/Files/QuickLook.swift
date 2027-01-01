@@ -117,19 +117,43 @@ func quickGrab(_ b:Box) {
         }
     }
 }
+private var quickImage:Int? {imageID(quickKey) ?? localPhotos[quickKey]}
+private var copyPictureItem:MenuItem {
+    let index=quickImage
+    return MenuItem("Copy","⌘C",enabled:!copyingPicture && index.map(gpu.previewReady)==true) {
+        guard !copyingPicture,let index,index==quickImage,gpu.previewReady(index) else {return}
+        copyPicture(index,path:photoPath(quickKey))
+    }
+}
+func quickCopy() -> Bool {
+    guard quickImage != nil else {return false}
+    let copy=copyPictureItem
+    if copy.enabled {copy.action()} else {beep()}
+    return true
+}
+func quickContext(_ x:Int,_ y:Int) {
+    guard let index=quickImage,pictureFrame(index).has(x,y) else {return}
+    titlePopup(Box(x,y,1,1),[copyPictureItem,.divider,MenuItem("Get Info","⌘I"){inspect(quickKey)}])
+}
+private func pictureFrame(_ image:Int)->Box {
+    let bounds=Box(0,0,min(width-62,920),min(height-78,656))
+    guard borderless,let aspect=gpu.previewAspect(image) else {return quickFrame(bounds.w,bounds.h)}
+    let fitted=PreviewLayout.shaped(bounds,aspect,1,borderless:true)
+    return quickFrame(fitted.w,fitted.h)
+}
 func quickView() {
-    let image=imageID(quickKey) ?? localPhotos[quickKey]
+    let image=quickImage
     // Shared items can arrive after the panel opens. Finder draws the updated rows before this overlay.
     if picturesChanged {
         picturesChanged=false
         quickPictures=image==nil ? nil:QuickPictures(quickKey)
     }
-    let b=image==nil ? quickFrame(min(width-40,quickTable==nil ? 680:1040),min(height-68,quickTable?.height ?? 510)):quickFrame(min(width-62,920),min(height-78,656))
+    let b=image.map(pictureFrame) ?? quickFrame(min(width-40,quickTable==nil ? 680:1040),min(height-68,quickTable?.height ?? 510))
     let label=quickTable?.selected != nil ? "Edit Cell":image==nil ? (NativeVolume.previewOnly(quickKey) ? "Edit a Copy":"Open in Editor"):opensInPreview ? "Edit Image":localPhotos[quickKey] != nil ? "Edit a Copy":"Open in Pictures"
     titleShadow(b,DiminutiveTitleBar.corner)
     if let image,borderless {
         gpu.paint(b,colors.pane,DiminutiveTitleBar.corner)
-        gpu.fullPreview(image,b,path:photoPath(quickKey),corner:DiminutiveTitleBar.corner)
+        gpu.fullPreview(image,b,path:photoPath(quickKey),corner:DiminutiveTitleBar.corner,sized:true)
         quickPictures?.draw(b)
         if !showViewerControls(b) {return}
     }
@@ -144,15 +168,13 @@ func quickView() {
         if image != nil {tools.append(TitleTool("pk-screen","Borderless",selected:borderless){_ in toggleBorderless()})}
         tools.append(TitleTool("pk-fine-look-share","Share"){r in titlePopup(r,[
             MenuItem("Email…"){shareFile(quickKey,itemTitle(quickKey))},.divider,
-            MenuItem("Copy Name"){pasteboard=itemTitle(quickKey)},
+            image != nil ? copyPictureItem:MenuItem("Copy Name"){pasteboard=itemTitle(quickKey)},
             MenuItem("Copy Path",enabled:quickKey.hasPrefix("local:")){pasteboard=photoPath(quickKey)}])})
         tools.append(TitleTool("pk-ring-info","Get Info"){_ in inspect(quickKey)})
     }
-    if let theme=titleTheme,borderless,image != nil {
-        WindowHeader(title:itemTitle(quickKey),tools:tools.reversed(),action:(label,openPreviewItem)).draw(b,theme,id:nil,close:{overlay=""})
-        return
-    }
-    let body=DiminutiveTitleBar.draw(b,itemTitle(quickKey),close:{overlay=""},tools:tools,action:(label,openPreviewItem),background:colors.pane)
+    let floating=borderless && image != nil
+    let body=DiminutiveTitleBar.draw(b,itemTitle(quickKey),close:{overlay=""},tools:tools,action:(label,openPreviewItem),background:colors.pane,overlayContent:floating)
+    if floating {return}
     if let image {
         let area=body.child(0,0,body.w,body.h-(quickPictures==nil ? 0:44))
         gpu.fullPreview(image,area,path:photoPath(quickKey),corner:DiminutiveTitleBar.inner)

@@ -255,7 +255,7 @@ private func store(_ window:String,_ folder:String,_ rounded:Bool,_ size:Box,_ p
         var name="",ok=false
         for n in 1...20 where !ok {
             name=captureName(stamp,n)
-            ok=write_capture(folder,name,pixels,Int32(w),Int32(h)) != 0
+            ok=write_png(folder,name,pixels,Int32(w),Int32(h),1) != 0
         }
         let small=ok ? captureThumbnail(bytes,w,h,tw,th):[]
         captureLock.wait();taken=Taken(ok:ok,name:name,folder:folder,thumb:small,w:tw,h:th);captureLock.signal()

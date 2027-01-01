@@ -332,6 +332,11 @@ final class Renderer {
     private let previewDecoder=ImageDecoder(thumbnail:false)
     private(set) var wallpaperID = -1
     private(set) var lightTop = false
+    func previewReady(_ index:Int)->Bool {displayed?.source == .file(index)}
+    func previewAspect(_ index:Int)->Double? {
+        if let (w,h)=dimensions[index] {return Double(w)/Double(h)}
+        return localCache[index].map{Double($0.1)}
+    }
     func resolution(_ index:Int)->String {
         guard let (w,h)=dimensions[index] else { return "" }
         return "\(w) × \(h)"
@@ -556,13 +561,15 @@ final class Renderer {
     func photo(_ path:String,_ b:Box,_ radius:Int,_ alpha:Float) {
         if let slot=photoSlots[path] {rect(b,0xffffff,radius,alpha,7,slot.uv)}
     }
-    private func fitImage(_ b:Box,_ aspect:Float)->Box {
+    private func fitImage(_ b:Box,_ aspect:Float,sized:Bool=false)->Box {
+        // A panel sized to the picture already rounded its short edge. Don't truncate it a second time.
+        if sized && abs(Float(b.w)-Float(b.h)*aspect)<=max(1,aspect)*0.501 {return b}
         let w=max(1,min(b.w,Int(Float(b.h)*aspect))),h=max(1,min(b.h,Int(Float(b.w)/aspect)))
         return Box(b.cx-w/2,b.cy-h/2,w,h)
     }
-    private func showImage(_ b:Box,_ corner:Int,holding:Bool=false) {
+    private func showImage(_ b:Box,_ corner:Int,holding:Bool=false,sized:Bool=false) {
         guard let image=displayed else {return}
-        rect(fitImage(b,Float(image.w)/Float(image.h)),0xffffff,corner,1,5,V(0,0,1,1))
+        rect(fitImage(b,Float(image.w)/Float(image.h),sized:sized),0xffffff,corner,1,5,V(0,0,1,1))
         if holding {opening(b)}
     }
     func opening(_ b:Box) {
@@ -700,12 +707,12 @@ final class Renderer {
         localCache[item.index]=(V(Float(x)+0.5,Float(y)+0.5,w-1,h-1)/1024,w/h)
         glActiveTexture(GLenum(GL_TEXTURE0))
     }
-    func fullPreview(_ index:Int,_ b:Box,path:String="",corner:Int=14) {
+    func fullPreview(_ index:Int,_ b:Box,path:String="",corner:Int=14,sized:Bool=false) {
         let viewer=drawing.isEmpty ? "quick":drawing,source=Source.file(index)
         wanted=(source,path,viewer)
-        if displayed?.source==source {showImage(b,corner)}
+        if displayed?.source==source {showImage(b,corner,sized:sized)}
         else if failedFile?.index==index && failedFile?.viewer==viewer {text("This image is unavailable.",b.cx,b.cy,13,muted,center:true)}
-        else if let (uv,aspect)=localCache[index] {rect(fitImage(b,aspect),0xffffff,corner,1,6,uv)}
+        else if let (uv,aspect)=localCache[index] {rect(fitImage(b,aspect,sized:sized),0xffffff,corner,1,6,uv)}
         else if index<120 && loaded.contains(index) {thumbnail(index,fitImage(b,236.0/133),corner)}
         else if viewer==previousViewer,case .file=displayed?.source {showImage(b,corner,holding:true)}
         else {text("Opening…",b.cx,b.cy,12,muted,center:true)}
