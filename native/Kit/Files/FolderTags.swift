@@ -3,6 +3,8 @@
 public struct FolderTags:Equatable {
     public static let colors=[("Red",0xff453a),("Orange",0xff9f0a),("Yellow",0xffd60a),("Green",0x30d158),("Blue",0x0a84ff),("Purple",0xbf5af2),("Gray",0x8e8e93)]
     public static let symbols=["heart","star","briefcase","leaf","bolt","camera","music","gamepad","code","cloud","lock","shared","recent","videos","home","airdrop"]
+    /// Lucide drawings that a color can carry, as pk-tag-NAME.
+    public static let icons=["archive","book-open","bookmark","briefcase","calendar","camera","circle-check","clock","code","dollar-sign","flag","graduation-cap","heart","house","lightbulb","palette","plane","shopping-cart","star","user","users"]
     public private(set) var names=[String]()
     public init(_ saved:String="") {
         for value in saved.split(separator:"|").map(String.init) where Self.colors.contains(where:{$0.0==value}) {

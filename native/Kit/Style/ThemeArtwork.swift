@@ -24,7 +24,7 @@ public enum LetterSet:String,CaseIterable,Sendable {
         .imagecaptureApp:10,.playerApp:6,.calculatorApp:11,.disksApp:7,.keychainApp:9,.consoleApp:8,.recorder:11,.screenshot:4]
 
     public func mark(_ role:IconRole,symbol:String?=nil)->LetterMark {
-        let text=symbol ?? (role == .textedit && self != .deep && self != .pastel ? "Te":String(role.title.prefix(1)).uppercased())
+        let text=symbol ?? (role == .textedit && self != .deep && self != .pastel ? "Te":role == .textedit ? "T":String(role.title.prefix(1)).uppercased())
         return mark(text,Self.swatches[role] ?? 7,download:role == .downloads)
     }
     public func processMark(_ process:String,name:String)->LetterMark {
@@ -51,12 +51,17 @@ public enum LetterSet:String,CaseIterable,Sendable {
 public struct LetterMark:Equatable,Sendable {
     public let text:String,fg:Int,bg:Int?,download:Bool
     public func colors(_ style:IconStyle,dark:Bool,accent:Int,surface:Int?=nil)->(fg:Int,bg:Int?) {
-        let plate=IconStyle.rgb(style.background,accent:accent) ?? bg
-        let foreground=IconStyle.rgb(style.tint,accent:accent) ?? (bg==nil && dark ? 0xf1f2f4:fg)
-        let back=MenuColors.luminance(plate ?? surface ?? (dark ? 0x242428:0xf4f4f6))
-        let front=MenuColors.luminance(foreground)
-        let legible=(max(front,back)+0.05)/(min(front,back)+0.05)>=4.5
-        return (legible ? foreground:(back>0.179 ? 0:0xffffff),plate)
+        let chosen=IconStyle.rgb(style.background,accent:accent),color=IconStyle.rgb(style.tint,accent:accent)
+        func legible(_ a:Int,_ b:Int)->Bool {
+            let x=MenuColors.luminance(a),y=MenuColors.luminance(b)
+            return (max(x,y)+0.05)/(min(x,y)+0.05)>=4.5
+        }
+        // A tint that can't be read on the tile colors the tile, so that the choice always shows.
+        let own=bg==nil && dark ? 0xf1f2f4:fg
+        let plate=chosen ?? (color != nil && bg != nil && !legible(color!,bg!) ? color:bg)
+        let back=plate ?? surface ?? (dark ? 0x242428:0xf4f4f6)
+        let foreground=color ?? own
+        return (legible(foreground,back) ? foreground:(MenuColors.luminance(back)>0.179 ? 0:0xffffff),plate)
     }
 }
 

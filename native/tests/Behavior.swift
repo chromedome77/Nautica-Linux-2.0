@@ -344,6 +344,21 @@ precondition(FirewallForm.ports(" 22,  80 - 443,  65535 ")=="22,80:443,65535")
 for bad in ["0","1,,2","21–0","4:3","65536","*:2","１２","1-2-3","4,","  ","1,2,3,4,5,6,7,8,9,10,11,12,13,14:15,16"] {
     precondition(FirewallForm.ports(bad)==nil)
 }
+for (text,value,bits) in [("203.0.113.5","203.0.113.5",0),("203.0.113.77/24","203.0.113.0/24",8),("10.1.2.3/32","10.1.2.3",0),("10.9.9.9/9","10.0.0.0/9",23),("2001:DB8:0::1/64","2001:db8::/64",64),("fe80::1","fe80::1",0)] {
+    let one=FirewallAddress.read(text);precondition(one?.value==value && one?.bits==bits,text)
+}
+for bad in ["","1.2.3","1.2.3.4/0","1.2.3.4/33","1.2.3.4/","1.2.3.4/+8","01.2.3.4","256.1.1.1","::ffff:1.2.3.4","::1/129","a b","1.2.3.4;id","/24"] {precondition(FirewallAddress.read(bad)==nil,bad)}
+precondition(FirewallAddress.list("1.1.1.1, 1.1.1.1,10.0.0.0/8")?.map{$0.value}==["1.1.1.1","10.0.0.0/8"] && FirewallAddress.list("1.1.1.1,")==nil)
+precondition(FirewallAddress.size(8)=="256 addresses" && FirewallAddress.size(16)=="65,536 addresses" && FirewallAddress.size(0)=="one address")
+var wall=FirewallDraft(who:2);wall.action=1
+precondition(wall.problem(networks:"",ipv6:true) != nil);wall.address="203.0.113.9/24"
+precondition(wall.problem(networks:"",ipv6:true)==nil && wall.fields==["rule","deny","in","203.0.113.0/24","first","Block 203.0.113.0/24","any"])
+precondition(wall.sentence=="Block incoming connections from 203.0.113.0/24 on every port.")
+wall.way=1;wall.ports="53, 8000-8010";wall.kind=2;wall.first=false
+precondition(wall.fields==["rule","deny","out","203.0.113.0/24","last","Block 203.0.113.0/24","tcp:53,8000:8010","udp:53,8000:8010"])
+wall.action=3;precondition(wall.problem(networks:"",ipv6:true) != nil);wall.way=0;precondition(wall.problem(networks:"",ipv6:true)==nil)
+wall.address="2001:db8::1";precondition(wall.problem(networks:"",ipv6:false) != nil && FirewallForm.validName(wall.title))
+precondition(FirewallDraft(who:1).problem(networks:"",ipv6:true) != nil && !FirewallDraft(who:0).before)
 let token="123456789012345678901234"
 precondition(FirewallReport([["status",token,"unknown","yes","DROP","yes","1","1","","","unknown"]])?.editable==false)
 let networkHeader=["status",token,"on","1",""]
@@ -387,8 +402,8 @@ for size in [(720,480),(800,450),(1024,600),(1280,720),(1920,1080)] {
     precondition(layout.bounds.intersection(screen)==layout.bounds && layout.body.right==layout.bounds.right-20)
     precondition(layout.body.x==layout.sidebar.right+20 && layout.footer.bottom==layout.bounds.bottom)
     for custom in [true,false] {
-        let form=FirewallForm.bounds(in:screen,custom:custom)
-        precondition(form.intersection(screen)==form && form.w==540 && form.h==(custom ? 385:335))
+        let form=FirewallForm.bounds(in:screen,rule:custom)
+        precondition(form.intersection(screen)==form && form.w==540 && form.h==(custom ? 438:250))
     }
 }
 print("Passed folder tint, nested moves, firewall forms, NetworkManager drafts and sheet bounds.")
@@ -534,6 +549,22 @@ precondition(symlink("../Desktop/New.txt",root+"/Downloads/link.png")==0)
 precondition(storage.openImage("Downloads/link.png")==(-1))
 print("Passed fan, grid, notifications, plist formats, preference domains, merge, events and file safety checks.")
 
+var every=IconSelection()
+every.finishes[.finder]=IconFinish(IconStyle(shape:.square,size:80,tint:"red"))
+every.restyle([],everyApp:true){$0.light.shape = .circle}
+precondition(every.base.light.shape == .circle && every.finish(.finder).light==IconStyle(shape:.circle,size:80,tint:"red") && every.finish(.folder)==IconFinish())
+every.restyle([.folder,.terminal]){$0.light.tint="teal"}
+precondition(every.finish(.folder).light.tint=="teal" && every.finish(.terminal).light==IconStyle(shape:.circle,tint:"teal") && every.base.light.tint=="none" && every.finish(.pictures).light.tint=="none")
+every.restyle([.terminal]){$0.light.tint="none"}
+precondition(every.finishes[.terminal]==nil && Set(FolderTags.icons).count==FolderTags.icons.count)
+do {
+    let tile=LetterSet.deep.mark(.finder),shown=tile.colors(IconStyle(shape:.original,tint:"teal"),dark:true,accent:0xffffff)
+    precondition(shown.bg==IconStyle.rgb("teal",accent:0) && shown.bg != tile.bg && shown.fg != shown.bg)
+    var plain=IconSelection();plain.letters = .deep
+    precondition(plain.face(.finder,system:.whiteSur).mark==nil)
+    plain.base.light.shape = .square
+    precondition(plain.face(.finder,system:.whiteSur).mark != nil)
+}
 let maliciousIcons=IconSelection(["iconTheme":"../../etc","icon.finder":"https://example.org","icon.portal":"Tela-circle","icon.terminal":"../finder",
     "icon.folder":"pk-lock","icon.stickies":"Tela-circle","icon.all.style":"circle,900,white,none,none","icon.style.finder":"circle,90,#ffffff,none,none",
     "icon.style.trash":"circle,90,white,none","icon.style.math":"rounded,90,white,none,none|","icon.style.portal":"circle,90,white,none,none"])

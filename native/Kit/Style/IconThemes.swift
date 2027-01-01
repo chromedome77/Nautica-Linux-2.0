@@ -313,6 +313,15 @@ public struct IconSelection:Equatable,Sendable {
     public func finish(_ role:IconRole)->IconFinish {
         finishes[role] ?? (IconRole.files.contains(role) ? IconFinish():base)
     }
+    /// Changes the style of some icons, or of all. Each keeps what the change doesn't touch.
+    public mutating func restyle(_ roles:[IconRole],everyApp:Bool=false,_ change:(inout IconFinish)->Void) {
+        if everyApp {change(&base)}
+        for role in everyApp ? finishes.keys.filter({!IconRole.files.contains($0)}):roles {
+            var now=finish(role)
+            change(&now)
+            finishes[role]=now==(IconRole.files.contains(role) ? IconFinish():base) ? nil:now
+        }
+    }
     public var finderSymbol:String? {
         guard let value=overrides[.finder],value.hasPrefix("mark:") else {return nil}
         return String(value.dropFirst(5))
@@ -323,13 +332,13 @@ public struct IconSelection:Equatable,Sendable {
             return IconFace(asset:name,finish:finish,mark:(letters ?? .paper).mark(.finder,symbol:String(name.dropFirst(name.hasPrefix("stamp:") ? 6:5))))
         }
         if let (set,source)=IconRole.letterSource(name) {
-            if let art=set.asset(source),[finish.light,finish.dark].compactMap({$0}).allSatisfy({$0.tint=="none" && $0.background=="none"}) {
+            if let art=set.asset(source),[finish.light,finish.dark].compactMap({$0}).allSatisfy({$0.tint=="none" && $0.background=="none" && $0.shape == .original}) {
                 return IconFace(asset:art,finish:finish)
             }
             return IconFace(asset:name,finish:finish,mark:set.mark(source))
         }
         if let letters,overrides[role]==nil,IconRole.apps.contains(role) {
-            if let art=letters.asset(role),[finish.light,finish.dark].compactMap({$0}).allSatisfy({$0.tint=="none" && $0.background=="none"}) {
+            if let art=letters.asset(role),[finish.light,finish.dark].compactMap({$0}).allSatisfy({$0.tint=="none" && $0.background=="none" && $0.shape == .original}) {
                 return IconFace(asset:art,finish:finish)
             }
             return IconFace(asset:name,finish:finish,mark:letters.mark(role))

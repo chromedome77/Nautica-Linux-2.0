@@ -3,6 +3,13 @@ import PacificNativeKit
 let tagColors=FolderTags.colors
 var itemTags=[String:FolderTags]()
 var folderSymbols=[String:String]()
+/// The icon of a tag, by its color. Every item with the tag shows it.
+var tagIcons=[String:String]()
+func tagDisc(_ name:String,_ x:Int,_ y:Int,_ size:Int) {
+    guard let color=tagColors.first(where:{$0.0==name})?.1 else {return}
+    gpu.rect(Box(x-size/2,y-size/2,size,size),color,size/2)
+    if let icon=tagIcons[name] {symbol("tag-"+icon,x,y,size*7/10,name=="Yellow" ? 0x5b4400:0xffffff)}
+}
 
 func isFolderItem(_ key:String)->Bool {
     !key.isEmpty && !key.hasPrefix("app:") && !key.hasPrefix("snapshot:") &&
@@ -44,7 +51,7 @@ func itemIcon(_ key:String,_ fallback:String,_ x:Int,_ y:Int,_ size:Int) {
     }
     if let index=localPhotos[key],!isOtherFile(key),size>=20,!on("noPreview"),gpu.localThumbnail(index,photoPath(key),x,y,size) {return}
     let name=on("noTagTint") ? nil:itemTags[key]?.tint
-    let mark=folderSymbols[key]
+    let mark=folderSymbols[key] ?? (isFolderItem(key) ? name.flatMap{tagIcons[$0]}.map{"tag-"+$0}:nil)
     guard isFolderItem(key),name != nil || mark != nil else {
         gpu.icon(fallback,x,y,size)
         return
@@ -57,14 +64,14 @@ func itemIcon(_ key:String,_ fallback:String,_ x:Int,_ y:Int,_ size:Int) {
         gpu.icon("pk-"+glyph,x,cy,d,0x111828,0.34)
     }
 }
-func tagDots(_ key:String,right:Int,y:Int) {
+func tagDots(_ key:String,right:Int,y:Int,inList:Bool=false) {
     guard let names=itemTags[key]?.names else {return}
-    if names.count==1 && isFolderItem(key) && !on("noTagTint") {return}
+    // A large folder icon shows its one tag by itself.
+    if names.count==1 && isFolderItem(key) && !on("noTagTint") && !(inList && tagIcons[names[0]] != nil) {return}
     for (i,name) in names.suffix(3).reversed().enumerated() {
-        guard let color=tagColors.first(where:{$0.0==name})?.1 else {continue}
-        let disc=Box(right-10-i*7,y-5,10,10)
-        gpu.rect(disc.inset(-1),panel,6)
-        gpu.rect(disc,color,5)
+        let size=tagIcons[name]==nil ? 10:16,x=right-5-i*(size==10 ? 7:11)
+        gpu.rect(Box(x-size/2-1,y-size/2-1,size+2,size+2),panel,size/2+1)
+        tagDisc(name,x,y,size)
     }
 }
 func tagPalette(_ key:String,_ b:Box,quick:Bool) {
@@ -80,14 +87,15 @@ func tagPalette(_ key:String,_ b:Box,quick:Bool) {
             if quick {overlay=""}
         }
         if over || active {gpu.outline(circle.inset(-3),size/2+3,color.1,active ? 1:0.65)}
-        gpu.rect(circle,color.1,size/2)
-        if active {symbol("check",hit.cx,hit.cy,size-2,i==2 ? 0x5b4400:0xffffff)}
+        tagDisc(color.0,hit.cx,hit.cy,size)
+        if active && tagIcons[color.0]==nil {symbol("check",hit.cx,hit.cy,size-2,i==2 ? 0x5b4400:0xffffff)}
     }
 }
 func tagPanel() {
     let key=selectedItem
     let folder=isFolderItem(key)
-    let h=folder ? 376:146
+    let tag=itemTags[key]?.tint,more=tag==nil ? 0:82
+    let h=(folder ? 376:146)+more
     let b=Box(max(8,min(width-336,menuX-48)),max(36,min(height-h-10,menuY)),328,h)
     let look=menuMaterial(b,15),ink=look.text,muted=look.secondary
     let tint=MenuColors.ratio(tint,look.background.rgb)<3 ? look.text:tint
@@ -107,12 +115,24 @@ func tagPanel() {
         gpu.text("Clear Tags",b.right-79,b.y+top+53,12,tint)
         button(b.child(b.w-89,top+37,80,32)){itemTags[key]=nil}
     }
+    if let tag {
+        let y=b.y+top+69
+        gpu.rect(Box(b.x+15,y,b.w-30,1),stroke)
+        gpu.text("Icon for \(tag)",b.x+19,y+14,12,muted)
+        for (i,icon) in ([""]+FolderTags.icons).enumerated() {
+            let r=Box(b.x+15+i%11*27,y+25+i/11*27,27,27),on=(tagIcons[tag] ?? "")==icon
+            let over=button(r){tagIcons[tag]=icon.isEmpty ? nil:icon}
+            if on || over {gpu.rect(r.inset(1),on ? tint:hover,7)}
+            if icon.isEmpty {gpu.outline(Box(r.cx-6,r.cy-6,12,12),6,on ? 0xffffff:muted,1)}
+            else {symbol("tag-"+icon,r.cx,r.cy,16,on ? 0xffffff:ink)}
+        }
+    }
     let bottom=b.bottom-22
     gpu.rect(Box(b.x+15,bottom-20,b.w-30,1),stroke)
     if folder {
-        gpu.rect(b.child(15,239,b.w-30,1),stroke)
+        gpu.rect(b.child(15,239+more,b.w-30,1),stroke)
         for (i,name) in FolderTags.symbols.enumerated() {
-            let r=b.child(20+36*(i%8),249+38*(i/8),35,35)
+            let r=b.child(20+36*(i%8),249+more+38*(i/8),35,35)
             let active=folderSymbols[key]==name
             let over=button(r){folderSymbols[key]=active ? nil:name}
             if active || over {gpu.rect(r,active ? tint:hover,9)}

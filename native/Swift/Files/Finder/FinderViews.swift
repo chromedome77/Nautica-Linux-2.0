@@ -143,7 +143,7 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
         itemIcon(item.0,item.1,cell.x+10+indent,cell.cy,18)
         let reserve=itemTags[item.0]==nil ? 0:28
         if !renameField(item.0,Box(cell.x+20+indent,cell.cy-11,cell.w-28-indent-reserve,22),13) {gpu.text(gpu.fittedMiddle(itemTitle(item.0),cell.w-32-indent-reserve,13),cell.x+24+indent,cell.cy,13,fg)}
-        tagDots(item.0,right:cell.right-6,y:cell.cy)
+        tagDots(item.0,right:cell.right-6,y:cell.cy,inList:true)
         if !columns {
             let info=itemInfo[item.0]
             if positions.count>2 {gpu.text(info?.date ?? "--",positions[1]+8,cell.cy,13,fg,limit:180)}

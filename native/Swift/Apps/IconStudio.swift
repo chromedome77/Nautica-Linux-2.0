@@ -9,7 +9,10 @@ var desktopIconsStyle=[String:IconFace]()
 private struct Step:Equatable {var icons=IconSelection(),looks=[IconLook]()}
 private var draft=IconSelection(),sample=false,showFiles=false,selectedRole=IconRole.finder
 private var steps=[Step](),position=0
-private var forAll=false,editingDark=false
+/// What a style is for: the chosen icon, those that are ticked, or all in this list.
+private enum Scope:Int {case one,some,all}
+private var scope=Scope.one,ticked=Set<IconRole>(),editingDark=false
+private var allApps:Bool {scope == .all && !showFiles}
 private var gridOffset=0,listOffset=0,pageOffset=0,shelfOffset=0,gridLimit=0,listLimit=0,pageLimit=0,shelfLimit=0
 private var sliding=false
 private var roleQuery="",finding=false
@@ -30,7 +33,7 @@ private func updateRoles() {
 }
 private func filterRoles(_ text:String) {
     roleQuery=String(text.filter{!$0.isNewline && $0 != "\t"}.prefix(48))
-    finding=true;gridOffset=0;pageOffset=0;forAll=false
+    finding=true;gridOffset=0;pageOffset=0;if scope == .all {scope = .one}
     updateRoles()
     if !roleQuery.isEmpty,let first=roles.first {selectedRole=first}
     reveal();dirty()
@@ -38,7 +41,7 @@ private func filterRoles(_ text:String) {
 private func findRole() {filterRoles("")}
 /// The appearance that is being edited, which is also the one that is shown.
 private var night:Bool {finish.dark == nil ? dark:editingDark}
-private var finish:IconFinish {forAll ? draft.base:draft.finish(selectedRole)}
+private var finish:IconFinish {allApps ? draft.base:draft.finish(selectedRole)}
 private var style:IconStyle {finish.style(dark:night)}
 
 var activeIcons:IconSelection {sample ? draft:savedIcons}
@@ -47,7 +50,7 @@ func refreshIconStyle() {
 }
 func beginIconPreview() {
     if !stack.contains("iconpreview") && !stashed.contains("iconpreview") {
-        draft=savedIcons;sample=false;forAll=false;editingDark=dark;roleQuery="";finding=false
+        draft=savedIcons;sample=false;scope = .one;ticked=[];editingDark=dark;roleQuery="";finding=false
         refreshInstalledIcons()
         steps=[Step(icons:draft,looks:iconLooks)];position=0
         gridOffset=0;pageOffset=0
@@ -91,23 +94,28 @@ func iconLift() {
     guard sliding else {return}
     sliding=false;record()
 }
-private func setFinish(_ new:IconFinish) {
-    if forAll {draft.base=new}
-    else if new==(IconRole.files.contains(selectedRole) ? IconFinish():draft.base) {draft.finishes[selectedRole]=nil}
-    else {draft.finishes[selectedRole]=new}
+private func restyle(_ change:(inout IconFinish)->Void) {
+    edit{draft.restyle(scope == .one ? [selectedRole]:scope == .some ? Array(ticked):IconRole.files,everyApp:allApps,change)}
+}
+private func tick(_ role:IconRole) {
+    if ticked.contains(role) {ticked.remove(role)} else {ticked.insert(role);selectedRole=role}
+    if !ticked.contains(selectedRole),let next=roles.first(where:ticked.contains) {selectedRole=next}
+    dirty()
 }
 private func setStyle(_ change:(inout IconStyle)->Void) {
-    var now=finish,s=style
-    change(&s)
-    if now.dark != nil && night {now.dark=s} else {now.light=s}
-    edit{setFinish(now)}
+    let night=night
+    restyle{now in
+        var s=now.style(dark:night)
+        change(&s)
+        if now.dark != nil && night {now.dark=s} else {now.light=s}
+    }
 }
 private func resetIcon() {edit{draft.reset(selectedRole)}}
 private func resetAll() {edit{draft=IconSelection.desktop()}}
 private func pick(_ role:IconRole) {
     if !roles.contains(role) {roleQuery="";updateRoles()}
     if selectedRole != role {pageOffset=0}
-    selectedRole=roles.first(where:{$0==role}) ?? role;finding=false;forAll=false
+    selectedRole=roles.first(where:{$0==role}) ?? role;finding=false;if scope == .all {scope = .one}
     reveal();dirty()
 }
 /// From a page that shows this kind of icon.
@@ -124,7 +132,7 @@ private func reveal() {
 }
 private func switchTab(_ files:Bool) {
     guard files != showFiles else {return}
-    showFiles=files;gridOffset=0;pageOffset=0;forAll=false;roleQuery="";finding=false
+    showFiles=files;gridOffset=0;pageOffset=0;scope = .one;ticked=[];roleQuery="";finding=false
     updateRoles();selectedRole=roles[0]
     dirty()
 }
@@ -150,7 +158,7 @@ private func removeLook(_ name:String) {
 // MARK: Keys and menus
 
 func iconPreviewKey(_ key:Int32,_ code:Int32)->Bool {
-    if key==0xff0d && !finding && !forAll {openIconLibrary();return true}
+    if key==0xff0d && !finding && scope == .one {openIconLibrary();return true}
     if key==0xff1b && (finding || !roleQuery.isEmpty) {
         filterRoles("");finding=false;return true
     }
@@ -169,6 +177,7 @@ func iconPreviewKey(_ key:Int32,_ code:Int32)->Bool {
         let next=i+(key==0xff51 ? -1:key==0xff52 ? -columns:key==0xff53 ? 1:columns)
         if roles.indices.contains(next) {pick(roles[next])}
     case 0xff0d:if draft != savedIcons {commitIcons()}
+    case 32 where scope == .some:tick(selectedRole)
     case 32:if draft != savedIcons {sample.toggle();refreshIconStyle()}
     case 0xff08,0xffff:if draft.isChanged(selectedRole) {resetIcon()}
     default:return false
@@ -224,7 +233,7 @@ func iconOverlay(_ name:String)->Bool {
     case "View":
         rows=[MenuItem("Apps","⌘1",checked:!showFiles){switchTab(false)},MenuItem("Folders & Files","⌘2",checked:showFiles){switchTab(true)},.divider,
               MenuItem("Find in Grid…","⌘F",action:findRole),
-              MenuItem("Icon Library…","⌘L",enabled:!forAll && !roles.isEmpty,action:openIconLibrary),
+              MenuItem("Icon Library…","⌘L",enabled:scope == .one && !roles.isEmpty,action:openIconLibrary),
               MenuItem("Preview on Desktop",enabled:changed,checked:sample){sample.toggle();refreshIconStyle();dirty()}]
     default:return false
     }
@@ -327,7 +336,7 @@ private func iconSlot(_ cell:Box,_ role:IconRole)->Bool {
 }
 private func destination()->(Box,IconRole)? {
     if let slot=iconSlots.last(where:{$0.0.has(pointerX,pointerY)}) {return slot}
-    return !forAll && iconBin.has(pointerX,pointerY) ? (iconBin,selectedRole):nil
+    return scope == .one && iconBin.has(pointerX,pointerY) ? (iconBin,selectedRole):nil
 }
 func drawIconDrag() {
     guard let held=heldIcon,held.moved else {return}
@@ -342,6 +351,7 @@ private func finishIconDrag() {
     guard let held=heldIcon else {return}
     heldIcon=nil
     guard page=="iconpreview",overlay.isEmpty,let (_,target)=destination() else {dirty();return}
+    if scope == .some && !held.moved && IconRole.files.contains(target)==showFiles {tick(target);return}
     if IconRole.files.contains(target) != showFiles {switchTab(!showFiles)}
     pick(target)
     if held.moved && target != held.source {
@@ -364,10 +374,14 @@ private func grid(_ l:IconStudioLayout) {
             let cell=l.cell(i,scroll:gridOffset)
             if cell.bottom<l.grid.y {continue}
             if cell.y>l.grid.bottom {break}
-            let on=role==selectedRole && !forAll,over=iconSlot(cell,role)
+            let on=scope == .one ? role==selectedRole:scope == .all || ticked.contains(role),over=iconSlot(cell,role)
             if on || over {gpu.rect(cell,on ? tint:ink,9,on ? 0.13:0.05)}
             if on {gpu.outline(cell,9,tint,0.8)}
             face(role,cell.cx,cell.y+46,64,draft)
+            if scope == .some {
+                let dot=cell.child(8,8,14,14)
+                if on {gpu.rect(dot,tint,7)} else {gpu.outline(dot,7,ink,0.45)}
+            }
             let name=gpu.fitted(role.title,cell.w-14,12,face:on ? .semibold:.regular)
             gpu.text(name,cell.cx,cell.y+93,12,ink,center:true,face:on ? .semibold:.regular)
             if draft.isChanged(role) {gpu.rect(cell.child(cell.w-14,8,6,6),tint,3)}
@@ -403,8 +417,10 @@ private func inspector(_ l:IconStudioLayout) {
     var y=l.page.y-pageOffset
     let role=selectedRole
     gpu.clipped(l.page) {
-        if forAll {
-            for (i,r) in [IconRole.finder,.pictures,.settings].enumerated() {face(r,p.cx+(i-1)*62,y+54,56,draft)}
+        if scope != .one {
+            iconBin=Box(0,0,0,0)
+            let shown=scope == .some ? Array(roles.filter(ticked.contains).prefix(3)):showFiles ? Array(roles.prefix(3)):[.finder,.pictures,.settings]
+            for (i,r) in shown.enumerated() {face(r,p.cx+(2*i-shown.count+1)*31,y+54,56,draft)}
         } else {
             let bin=Box(x,y+4,w,96)
             iconBin=bin.intersection(l.page)
@@ -412,12 +428,22 @@ private func inspector(_ l:IconStudioLayout) {
             gpu.outline(bin,10,tint,0.44)
             face(role,p.cx,y+52,84,draft)
         }
-        gpu.text(forAll ? "All Apps":gpu.fitted(role.title,w,15,face:.bold),p.cx,y+112,15,ink,center:true,face:.bold)
-        gpu.text(forAll ? "Icons with a style of their own keep it":"Choose an icon or drop a PNG here",p.cx,y+131,11,muted,center:true)
+        gpu.text(scope == .all ? (showFiles ? "All Folders & Files":"All Apps"):scope == .some ? (ticked.count==1 ? "1 Icon":"\(ticked.count) Icons"):gpu.fitted(role.title,w,15,face:.bold),p.cx,y+112,15,ink,center:true,face:.bold)
+        gpu.text(scope == .all ? "A change reaches every icon":scope == .some ? "Click icons to add or remove them":"Choose an icon or drop a PNG here",p.cx,y+131,11,muted,center:true)
         y+=146
-        segmentedControl(Box(x,y,w,26),["This Icon","All Apps"],forAll ? 1:0,enabled:!showFiles){forAll=$0==1;dirty()}
+        segmentedControl(Box(x,y,w,26),["This Icon","Selected","All"],scope.rawValue){
+            scope=Scope(rawValue:$0) ?? .one
+            if scope == .some && ticked.isEmpty {ticked=[selectedRole]}
+            dirty()
+        }
         y+=40
-        if !forAll {
+        if scope == .some {
+            smallButton(Box(x,y-6,w/2-4,26),"Select All",enabled:!roles.allSatisfy(ticked.contains)){ticked.formUnion(roles);dirty()}
+            smallButton(Box(x+w/2+4,y-6,w/2-4,26),"Select None",enabled:!ticked.isEmpty){ticked=[];dirty()}
+            y+=34
+            if ticked.isEmpty {gpu.text("No icons selected",p.cx,y+18,12,muted,center:true);y+=40;pageLimit=0;pageOffset=0;return}
+        }
+        if scope == .one {
             let now=draft.asset(role,system:systemIcons)
             if role == .finder {
                 heading("Letter or Symbol",x,y+6);y+=18
@@ -452,12 +478,12 @@ private func inspector(_ l:IconStudioLayout) {
         }
         let split=finish.dark != nil,toggle=Box(x,y,w,20)
         button(toggle) {
-            var f=finish
-            if split {f=IconFinish(style)} else {f.dark=f.light;editingDark=dark}
-            edit{setFinish(f)}
+            let night=night
+            if !split {editingDark=dark}
+            restyle{f in if split {f=IconFinish(f.style(dark:night))} else if f.dark==nil {f.dark=f.light}}
         }
         let box=Box(x,y+3,14,14)
-        if split {gpu.rect(box,tint,4);symbol("fine-tick",box.cx,box.cy,12,0xffffff)} else {card(box,4,colors.field.rgb,colors.keyline.rgb)}
+        if split {gpu.rect(box,tint,7)} else {gpu.outline(box,7,ink,0.45)}
         gpu.text("Different in dark mode",x+22,y+10,12,ink)
         y+=28
         if split {segmentedControl(Box(x,y,w,26),["Light","Dark"],night ? 1:0){editingDark=$0==1;dirty()};y+=34}
@@ -486,12 +512,17 @@ private func inspector(_ l:IconStudioLayout) {
         }
         y+=50
         heading("Background",x,y+6);swatches(x-2,y+17,s.background){name in setStyle{$0.background=name}};y+=80
-        heading(!forAll && gpu.iconFace(role,draft).mark != nil ? "Symbol Color":"Tint",x,y+6);swatches(x-2,y+17,s.tint){name in setStyle{$0.tint=name}};y+=80
+        heading(scope == .one && gpu.iconFace(role,draft).mark != nil ? "Symbol Color":"Tint",x,y+6);swatches(x-2,y+17,s.tint){name in setStyle{$0.tint=name}};y+=80
         heading("Shadow",x,y+6)
         let shadows=IconShadow.allCases
         segmentedControl(Box(x,y+18,w,26),shadows.map(\.title),shadows.firstIndex(of:s.shadow) ?? 0){i in setStyle{$0.shadow=shadows[i]}}
         y+=58
-        smallButton(Box(x,y,w,26),forAll ? "Reset All Icons":"Reset Icon",enabled:forAll ? draft != IconSelection.desktop():draft.isChanged(role)){forAll ? resetAll():resetIcon()}
+        switch scope {
+        case .one:smallButton(Box(x,y,w,26),"Reset Icon",enabled:draft.isChanged(role),resetIcon)
+        case .some:smallButton(Box(x,y,w,26),"Reset Selected Icons",enabled:ticked.contains(where:draft.isChanged)){edit{for r in ticked {draft.reset(r)}}}
+        case .all where showFiles:smallButton(Box(x,y,w,26),"Reset Folders & Files",enabled:IconRole.files.contains(where:draft.isChanged)){edit{for r in IconRole.files {draft.reset(r)}}}
+        case .all:smallButton(Box(x,y,w,26),"Reset All Icons",enabled:draft != IconSelection.desktop(),resetAll)
+        }
         y+=42
     }
     pageLimit=max(0,y+pageOffset-l.page.bottom);pageOffset=min(pageLimit,max(0,pageOffset))
@@ -518,7 +549,7 @@ func iconPreview(_ b:Box) {
     button(l.search){finding=true;dirty()}
     studioSearch(l.search,roleQuery,showFiles ? "Find a folder or file":"Find an app",active,findRole)
     segmentedControl(l.tabs,["Apps","Folders & Files"],showFiles ? 1:0){switchTab($0==1)}
-    smallButton(l.inspector.child(16,13,132,26),"All Icons…",enabled:!forAll && !roles.isEmpty,openIconLibrary)
+    smallButton(l.inspector.child(16,13,132,26),"Icon Library…",enabled:scope == .one && !roles.isEmpty,openIconLibrary)
     for (i,name) in ["fine-undo","fine-redo"].enumerated() {
         let spot=Box(l.inspector.right-76+i*32,b.y+12,28,28),live=i==0 ? position>0:position+1<steps.count
         if live,button(spot,{go(i==0 ? -1:1)}) {gpu.paint(spot,colors.fill,6)}
@@ -562,7 +593,7 @@ private func choosePicture(_ name:String) {
     edit{draft.overrides[selectedRole]=(selectedRole.installed || draft.letters==nil) && name==draft.usual(selectedRole,system:systemIcons) ? nil:name}
 }
 func openIconLibrary() {
-    guard !forAll,!roles.isEmpty else {return}
+    guard scope == .one,!roles.isEmpty else {return}
     finding=false
     collection = selectedRole == .downloads ? .files:.all
     filterPictures(selectedRole == .downloads ? "Downloads":"")
@@ -679,7 +710,7 @@ func iconArtworkDrop(_ drag:FileDrag)->DropArea? {
         bin=layout.cell(i,scroll:gridOffset).intersection(layout.grid);role=roles[i]
     } else if layout.dock.has(pointerX,pointerY),let hit=destination() {
         (bin,role)=hit
-    } else if forAll || roles.isEmpty {return nil}
+    } else if scope != .one || roles.isEmpty {return nil}
     return artworkDrop(drag,bin,"iconpreview",.icon){id,_ in
         openPage("iconpreview");pick(role);choosePicture(id)
     }

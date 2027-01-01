@@ -4,6 +4,10 @@ This is an opt-in Arch Linux session. [Icon Studio](IconThemes.md) is available 
 
 For a clean Arch Linux installation use the [preparation and login guide](../docs/Native-install.md). The session starts its own Labwc compositor. There is no need to edit a personal Labwc configuration or uninstall another desktop.
 
+## Apps and the network
+
+An app's lasting network choice in Applications → App Permissions stays when that app is updated, as long as its launcher starts the same program. Graphics, folder, page sandbox and account access end when the program changes. Choices are property lists: `app-permissions.plist` and `direct-gpu.plist` in `~/.local/state/pacific-native` and `~/.config/pacific-spaces.plist`. Older JSON files are read once and then kept as `.json.old`.
+
 ## Copy a browser download
 
 Open Downloads in Chromium or Firefox and drag the completed file by its icon. Drop on empty desktop space for a copy, or on a folder to put the copy there. Drop on **Finder** in the Dock to choose a folder. Select a folder or open it, then click **Copy Here** or press Return. Escape cancels. The original stays in Downloads.
@@ -364,6 +368,7 @@ Editor stores drafts in the account’s private `Unsaved` folder. It batches edi
 
 Use Ctrl+Space to find **Network**, **Wi-Fi**, **VPN & Filters** or **Firewall**. Settings reads the host state on entry. Refresh reloads it. Each service uses a private session pipe and an atomic status file. The Native compositor and the isolated shell receive no host bus or network socket. Only the trusted shell receives the two request pipes. Closing a sheet before the final action discards the draft.
 
+* **Firewall** sets what happens to incoming and outgoing connections that no rule mentions, and keeps a list of rules. **Add Rule…** allows, blocks, rejects or limits connections from or to anyone, this network, or up to eight IPv4 and IPv6 addresses and ranges such as `203.0.113.0/24`, on every port or on single TCP and UDP ports and port ranges. The first rule that fits decides, so **Before Other Rules** is for blocks. Open connections stay until they close. Changing rules needs ufw and an administrator. The address is checked in the window, in the host service and again in `pacific-firewall`.
 * **Network → Overview** reads the active interface’s byte counters on a separate worker every 200 ms. Choose **15 s** for the live view or **2 min** for a longer trace. The curves follow measured rates without overshooting peaks. Click the plot or **Expand** to open a resizable **Network Analysis** window. **Open connections** opens its Connections view. The graph clears on interface changes or when neither view is active. Socket and journal updates run separately.
 * **Network Analysis** counts device-wide connected TCP and UDP sockets with non-loopback peers. It excludes listeners and unconnected UDP. The totals cover the socket snapshot, including sockets without visible owners. Search the first 4,096 rows by app, PID, address or port, narrow by protocol or group by application or remote IP. Select a row for the full endpoint. The TCP columns show bytes since the previous scan. Details stay in memory. **Traffic Monitor** opens the separate event history.
 * **Network → Details** shows the active values and the saved profile. The TCP/IP panel supports DHCP, manual addresses and disabling a family. Renew DHCP Lease requests a reconnect and can interrupt the link. DNS takes comma-separated addresses and IPv4 search domains. Hardware includes auto-connect, MTU for wired and wireless profiles and the IPv4 route metric. WINS and 802.1X are informational. Profiles with multiple addresses, advanced address attributes or unsupported methods stay read only.

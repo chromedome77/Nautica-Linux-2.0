@@ -209,6 +209,7 @@ final class Preferences {
                 if !tags.names.isEmpty {itemTags[String(key.dropFirst(4))]=tags}
             }
             if key.hasPrefix("mark:"),FolderTags.symbols.contains(value) {folderSymbols[String(key.dropFirst(5))]=value}
+            if key.hasPrefix("tagicon:"),FolderTags.icons.contains(value),tagColors.contains(where:{"tagicon:"+$0.0==key}) {tagIcons[String(key.dropFirst(8))]=value}
             if key.hasPrefix("opener:"),value=="builtin" || (value.hasSuffix(".desktop") && value.utf8.count<=255 && !value.contains("\t") && !value.contains("/")) {
                 documentOpeners[String(key.dropFirst(7))]=value
             }
@@ -258,6 +259,7 @@ final class Preferences {
         result["groupBy"]=fileGroup
         for (k,v) in itemTags {result["tag:"+k]=v.saved}
         for (k,v) in folderSymbols {result["mark:"+k]=v}
+        for (k,v) in tagIcons {result["tagicon:"+k]=v}
         for (k,v) in documentOpeners {result["opener:"+k]=v}
         for (k,v) in comments {result["comment:"+k]=v}
         for (k,v) in trashOrigins {result["origin:"+k]=v}

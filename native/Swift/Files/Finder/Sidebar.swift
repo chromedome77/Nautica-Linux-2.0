@@ -142,7 +142,7 @@ func finderSide(_ r:Box,_ active:String) {
             if folder==target {gpu.paint(row.child(10,0,row.w-20,28),colors.f_on,5)}
             button(row){if i==0 {holdFavorite(target)} else {openSide(target)}}
             if i<2 {dropPlace(row.child(10,0,row.w-20,28),target)}
-            if i==2 {gpu.rect(Box(r.x+20,cy-6,12,12),tagColors[j].1,6)}
+            if i==2 {tagDisc(tagColors[j].0,r.x+26,cy,tagIcons[tagColors[j].0]==nil ? 12:16)}
             else if let name=itemTags[folderKey(target)]?.tint,!on("noTagTint"),let color=tagColors.first(where:{$0.0==name}) {symbol(entry.1,r.x+26,cy,18,color.1)}
             else {symbol(entry.1,r.x+26,cy,18,i==0 || j==0 ? (dark && tint==0x0a7aff ? 0x0091ff:tint):(detail ?? muted))}
             gpu.text(gpu.fitted(NativeVolume.name(entry.0),finderWidth-49,13),r.x+42,cy,13,label)
