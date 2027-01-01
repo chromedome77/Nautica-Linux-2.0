@@ -79,6 +79,23 @@ class Firewall(unittest.TestCase):
             with self.assertRaises(ValueError):
                 f.arguments(replace(self.state,**vals),["allow","any","Test","tcp:22"])
 
+    def test_rules_for_addresses_ranges_and_ports(self):
+        ask=lambda *r,state=self.state:f.arguments(state,["rule",*r])
+        for good in (("deny","in","203.0.113.0/24","first","Bad","any"),("allow","in","198.51.100.7,2001:db8::/32","last","Lab","tcp:22,8000-8010".replace("-",":"),"udp:53"),
+                     ("reject","out","any","first","Mail","tcp:25"),("limit","in","any","last","Login","tcp:22")):
+            self.assertEqual(ask(*good),["rule",*good])
+        self.assertEqual(ask("allow","in","local","last","Near","any")[3],"192.0.2.0/24,fe80::/10")
+        for bad in (("deny","in","203.0.113.7/24","first","Bad","any"),("deny","in","0.0.0.0/0","first","Bad","any"),("deny","in","1.2.3.4;id","first","Bad","any"),
+                    ("limit","out","any","last","X","tcp:22"),("limit","in","any","last","X","any"),("drop","in","any","last","X","any"),("deny","in","any","middle","X","any"),
+                    ("deny","in","any","last","X","tcp:0"),("deny","in","any","last","X","tcp:1","tcp:2"),("deny","in","any","last","--x;","any")):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):ask(*bad)
+        with self.assertRaises(ValueError):ask("deny","in","2001:db8::/32","first","Six","any",state=replace(self.state,ipv6="no"))
+
+    def test_policies(self):
+        self.assertEqual(f.arguments(self.state,["policy","in","reject"]),["policy","in","reject"])
+        for bad in (["policy","in","deny"],["policy","in","x"],["policy","both","deny"]):
+            with self.assertRaises(ValueError):f.arguments(self.state,bad)
+
     def test_network_is_chosen_on_host(self):
         for name,ports in f.ufw.SERVICES:
             self.assertEqual(f.arguments(self.state,["allow","local",name,*ports]),

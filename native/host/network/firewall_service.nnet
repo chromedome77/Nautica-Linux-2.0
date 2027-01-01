@@ -19,6 +19,8 @@ PKEXEC = "/usr/bin/pkexec"
 POLICY = "/usr/share/polkit-1/actions/local.pacific.native.firewall.policy"
 ENV = {"PATH": "/usr/bin", "LANG": "C.UTF-8"}
 MAX_RULES = 256
+NAME = r"[A-Za-z0-9][A-Za-z0-9 .,&()+/-]{0,59}"
+POLICIES = {"deny": "DROP", "reject": "REJECT", "allow": "ACCEPT"}
 
 
 def output(*args):
@@ -89,12 +91,12 @@ def port_list(value):
 
 def removable(rule):
     # Only plain inbound rules whose complete meaning fits the review sheet.
-    if rule.special or not rule.incoming or rule.action not in ("allow", "deny", "reject", "limit"):
+    if rule.special or rule.action not in ("allow", "deny", "reject", "limit"):
         return False
     fields = rule.raw.partition(" comment=")[0].split()
-    if len(fields) != 7 or fields[0] != rule.action or rule.protocol not in ("tcp", "udp"):
+    if len(fields) != 7 or fields[0] != rule.action or rule.protocol not in ("tcp", "udp", "any"):
         return False
-    if not port_list(rule.ports) or len(rule.ports) > 40:
+    if rule.ports != "any" and (not port_list(rule.ports) or len(rule.ports) > 40):
         return False
     try:
         return rule.source == "any" or ipaddress.ip_network(rule.source).prefixlen > 0
@@ -103,9 +105,9 @@ def removable(rule):
 
 
 def removable_group(group):
-    destinations = {item.raw.split()[3] for item in group}
+    destinations = {tuple(item.raw.split()[3:6:2]) for item in group}
     return (len(destinations) == len(group) and all(map(removable, group))
-            and len(ufw.detail(group)) <= 64 and len(group[0].name) <= 60)
+            and len(ufw.detail(group)) <= 120 and len(group[0].name) <= 60)
 
 
 @dataclass(frozen=True)
@@ -118,6 +120,7 @@ class Snapshot:
     complete: bool
     networks: tuple
     helper: bool
+    outgoing: str = "ACCEPT"
 
     @property
     def state(self):
@@ -146,6 +149,12 @@ class Snapshot:
 def snapshot(zone="",mode="runtime"):
     if os.getenv("PACIFIC_TEST")=="1" and os.getenv("PACIFIC_FIREWALL_SAMPLE")=="firewalld":
         return zones.Zone(zone or "public",mode,("public","home"),("mdns",),("8080/tcp",),("https","ssh"),True)
+    if os.getenv("PACIFIC_TEST")=="1" and os.getenv("PACIFIC_FIREWALL_SAMPLE")=="ufw":
+        lines=("deny any any 0.0.0.0/0 any 203.0.113.0/24 in comment="+b"Unwanted network".hex(),
+               "allow tcp 22 0.0.0.0/0 any 192.0.2.0/24 in comment="+b"Remote Login (SSH)".hex(),
+               "limit tcp 8443 0.0.0.0/0 any 0.0.0.0/0 in","limit tcp 8443 ::/0 any ::/0 in",
+               "reject udp 53 198.51.100.7 any 0.0.0.0/0 out comment="+b"Old name server".hex())
+        return Snapshot("active","yes","DROP","yes",tuple(map(ufw.read,lines)),True,("192.0.2.0/24","fe80::/10"),True)
     active = (output("/usr/bin/systemctl", "is-active", "ufw.service",
                      "firewalld.service", "nftables.service") or "").splitlines()
     service = active[0] if len(active) == 3 else "unknown"
@@ -164,7 +173,7 @@ def snapshot(zone="",mode="runtime"):
     if ipv6 == "no":
         networks = tuple(n for n in networks if ":" not in n)
     return Snapshot(service, enabled, defaults.get("DEFAULT_INPUT_POLICY", ""), ipv6,
-                    rules, complete and ipv6 in ("yes", "no"), networks, installed_helper())
+                    rules, complete and ipv6 in ("yes", "no"), networks, installed_helper(), defaults.get("DEFAULT_OUTPUT_POLICY", ""))
 
 
 clean = partial(printable, most=160)
@@ -175,16 +184,16 @@ def rows(state, token, note, listening):
         yield from state.rows(token,note)
         return
     yield ("status", token, state.state, state.enabled, state.incoming, state.ipv6,
-           int(state.complete), int(state.editable), ", ".join(state.networks), note, state.service)
+           int(state.complete), int(state.editable), ", ".join(state.networks), note, state.service, state.outgoing)
     for i, group in enumerate(state.groups()):
         r = group[0]
-        families = {"IPv6" if "::" in item.raw.split()[3] else "IPv4" for item in group}
+        families = {"IPv6" if ":" in item.raw.split()[3] else "IPv4" for item in group}
         family = " / ".join(sorted(families))
         detail = ufw.detail(group) + " · " + family
         if r.special:
             detail = "Advanced rule · Review in UFW"
         can_remove = removable_group(group)
-        yield ("rule", str(i) if can_remove else "", ufw.title(group), detail, r.action)
+        yield ("rule", str(i) if can_remove else "", ufw.title(group), detail, r.action, "in" if r.incoming else "out")
     for title, ports in ufw.SERVICES:
         yield ("preset", title, *ports)
     if listening is None:
@@ -212,13 +221,31 @@ def arguments(state, request):
         groups = state.groups()
         if index < len(groups) and removable_group(groups[index]):
             return ["remove", *[r.raw for r in groups[index]]]
+    if len(request) == 3 and request[0] == "policy" and request[1] in ("in", "out") and request[2] in POLICIES:
+        if POLICIES[request[2]] == (state.incoming if request[1] == "in" else state.outgoing):
+            raise ValueError
+        return request
+    if len(request) in (7, 8) and request[0] == "rule":
+        _, action, way, who, order, name, *lists = request
+        if who == "local" and state.networks:
+            who = ",".join(state.networks)
+        elif who != "any" and not ufw.addresses(who):
+            raise ValueError
+        if (action not in ("allow", "deny", "reject", "limit") or way not in ("in", "out") or order not in ("first", "last")
+                or action == "limit" and (way == "out" or lists == ["any"])
+                or state.ipv6 == "no" and ":" in who or not re.fullmatch(NAME, name)):
+            raise ValueError
+        kinds = [spec.partition(":") for spec in lists]
+        if lists != ["any"] and (len({k for k, _, _ in kinds}) != len(kinds) or not all(k in ("tcp", "udp") and port_list(v) for k, _, v in kinds)):
+            raise ValueError
+        return ["rule", action, way, who, order, name, *lists]
     if len(request) in (4, 5) and request[0] == "allow":
         _, who, name, *lists = request
         if who == "local" and state.networks:
             who = ",".join(state.networks)
         elif who != "any":
             raise ValueError
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .,&()+/-]{0,59}", name):
+        if not re.fullmatch(NAME, name):
             raise ValueError
         seen = set()
         for spec in lists:

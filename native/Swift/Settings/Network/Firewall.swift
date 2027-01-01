@@ -65,7 +65,7 @@ func firewallPane(_ b:Box) {
     let rows=info?.rules ?? [],programs=info?.listeners ?? []
     let other=["firewalld","nftables","missing"].contains(info?.state ?? "")
     let zoned=info?.zone.isEmpty==false
-    let detailHeight=zoned ? 35+max(1,rows.count)*44:other || info==nil ? 0:158+max(1,rows.count)*52+max(1,programs.count)*50
+    let detailHeight=zoned ? 35+max(1,rows.count)*44:other || info==nil ? 0:158+46+max(1,rows.count)*52+max(1,programs.count)*50
     let extra=max(0,226+detailHeight-b.h)
     maxScroll=(extra+23)/24
     let offset=min(extra,scroll*24)
@@ -74,7 +74,7 @@ func firewallPane(_ b:Box) {
         let monitor=pane.child(0,-44,b.w,36)
         card(monitor,9,tile,stroke)
         gpu.text("Traffic Monitor",monitor.x+14,monitor.cy,13,ink,face:.medium)
-        smallButton(monitor.child(monitor.w-139,5,129,26),"Live & History…",primary:true){settingsPage("traffic")}
+        smallButton(monitor.child(monitor.w-139,5,129,26),"Live & History…"){settingsPage("traffic")}
         if let info=info,zoned {
             zonePane(info,pane,busy,status,editable,request:requestFirewall,port:{startException(nil)},confirm:confirmFirewall)
             return
@@ -104,19 +104,28 @@ func firewallPane(_ b:Box) {
             "Changes affect the host computer and require administrator approval."
         gpu.text(gpu.fitted(notice,b.w-16,12),pane.x+7,pane.y+95,12,muted)
         guard let info=info,!other else {return}
-        let defaults=pane.child(0,116,pane.w,46)
+        let defaults=pane.child(0,116,pane.w,92)
         card(defaults,8,tile,stroke)
-        gpu.text("Default incoming policy",defaults.x+15,defaults.cy,13,ink)
-        let open=info.policy=="ACCEPT"
-        let policy=["DROP":"Block","REJECT":"Reject","ACCEPT":"Allow"][info.policy] ?? "Unknown"
-        let families=info.ipv6=="yes" ? "IPv4 & IPv6":info.ipv6=="no" ? "IPv4 only":"IP versions unknown"
-        let value=policy+"  ·  "+families
-        gpu.text(value,defaults.right-gpu.measure(value,13)-(open && editable ? 109:15),defaults.cy,13,muted)
-        if open && editable {smallButton(defaults.child(b.w-92,10,78,26),"Block…"){reviewPolicy()}}
+        gpu.rect(defaults.child(14,46,pane.w-28,1),stroke)
+        let families=info.ipv6=="yes" ? "IPv4 and IPv6":info.ipv6=="no" ? "IPv4 only":"IP versions unknown"
+        for (i,(title,now)) in [("Incoming connections",info.policy),("Outgoing connections",info.outgoing)].enumerated() {
+            let row=defaults.child(0,46*i,pane.w,46)
+            gpu.text(title,row.x+15,row.cy-8,13,ink)
+            gpu.text("When no rule fits  ·  "+families,row.x+15,row.cy+9,12,muted)
+            let choices=[("Block","DROP","deny"),("Reject","REJECT","reject"),("Allow","ACCEPT","allow")]
+            let word=choices.first{$0.1==now}?.0 ?? "Unknown",pop=row.child(row.w-114,10,100,26)
+            if !editable {gpu.text(word,row.right-15-gpu.measure(word,13),row.cy,13,muted);continue}
+            smallButton(pop,""){titlePopup(pop,choices.map{c in MenuItem(c.0,checked:c.1==now){if c.1 != now {reviewPolicy(i,c.0,c.2)}}})}
+            gpu.text(word,pop.x+12,pop.cy,13,ink,face:.medium)
+            symbol("down",pop.right-15,pop.cy,12)
+        }
         var y=defaults.bottom+32
         gpu.text("Firewall Rules",b.x+3,y,14,ink,true)
-        let add=Box(b.right-77,y-13,77,26)
-        smallButton(add,"Add…",enabled:editable){popup("firewallPresets",add.right,add.bottom+3)}
+        let add=Box(b.right-98,y-13,98,26),ready=Box(add.x-106,y-13,98,26)
+        smallButton(add,"Add Rule…",enabled:editable,primary:true){startException(nil)}
+        smallButton(ready,"",enabled:editable){popup("firewallPresets",ready.right,ready.bottom+3)}
+        gpu.text("Services",ready.x+13,ready.cy,13,editable ? ink:muted,face:.medium)
+        symbol("down",ready.right-15,ready.cy,12)
         y+=22
         let rules=Box(b.x,y,b.w,max(1,rows.count)*52)
         card(rules,9,tile,stroke)
@@ -125,10 +134,12 @@ func firewallPane(_ b:Box) {
             let row=rules.child(0,52*i,b.w,52)
             if row.bottom<=b.y || row.y>=b.bottom {continue}
             if i>0 {gpu.rect(row.child(14,0,b.w-28,1),stroke)}
-            let word=["deny":"Deny","reject":"Reject","limit":"Limit","allow":"Allow"][r.action] ?? "Custom"
-            gpu.text(gpu.fitted(r.title,b.w-195,13,face:.medium),b.x+15,row.cy-10,13,ink,face:.medium)
-            gpu.text(gpu.fitted(r.detail,b.w-124,12),b.x+15,row.cy+10,12,muted)
-            gpu.text(word,row.right-106-gpu.measure(word,12),row.cy-10,12,muted)
+            let word=["deny":"Block","reject":"Reject","limit":"Limit","allow":"Allow"][r.action] ?? "Custom"
+            ruleMark(r.action,row.x+27,row.cy)
+            gpu.text(gpu.fitted(r.title,b.w-232,13,face:.medium),b.x+51,row.cy-10,13,ink,face:.medium)
+            gpu.text(gpu.fitted(r.detail,b.w-160,12),b.x+51,row.cy+10,12,muted)
+            let side=word+(r.incoming ? " incoming":" outgoing")
+            gpu.text(side,row.right-106-gpu.measure(side,12),row.cy-10,12,muted)
             if !r.id.isEmpty {smallButton(row.child(b.w-95,13,81,26),"Remove…",enabled:editable){reviewRemoval(r)}}
         }
         y=rules.bottom+31
@@ -160,37 +171,27 @@ func firewallPane(_ b:Box) {
     }
 }
 
-private struct Draft {
-    var preset:FirewallService?
-    var name="",ports="",kind=0,field=0,scope=""
-    var service:FirewallService? {
-        if let preset=preset {return preset}
-        guard let list=FirewallForm.ports(ports) else {return nil}
-        let title=name.isEmpty ? "Custom ports":name
-        let protocols=kind==2 ? ["tcp","udp"]:[kind==0 ? "tcp":"udp"]
-        return FirewallService(title,protocols.map{$0+":"+list})
-    }
-}
-
 private struct Review {
     let title:String
     let lines,fields:[String]
     let token:String
 }
-private var draft=Draft(),review:Review?
+private var draft=FirewallDraft(),review:Review?
+private var zonePortDraft:String? {
+    guard draft.kind<2,let s=FirewallForm.ports(draft.ports),!s.contains(",") else {return nil}
+    return s.split(separator:":").joined(separator:"-")+(draft.kind==0 ? "/tcp":"/udp")
+}
 
 func firewallPresets() {
     guard let report=report,editable else {return}
-    let w=290,h=(report.presets.count+1)*28+21
+    let w=290,h=report.presets.count*28+10
     let b=Box(menuX-w,max(34,min(height-h-12,menuY)),w,h)
     shadow(b);gpu.frost(b,10);gpu.paint(b,colors.menu,10);rim(b,10);button(b){}
-    for i in 0...report.presets.count {
-        let preset=i==report.presets.count ? nil:report.presets[i]
-        let r=b.child(5,5+i*28+(preset==nil ? 10:0),w-10,28)
-        if preset==nil {gpu.rect(r.child(10,-5,r.w-20,1),stroke)}
+    for (i,preset) in report.presets.enumerated() {
+        let r=b.child(5,5+i*28,w-10,28)
         let over=button(r){startException(preset)}
         if over {gpu.rect(r,tint,5)}
-        gpu.text(preset?.name ?? "Other Ports…",r.x+10,r.cy,13,over ? 0xffffff:ink)
+        gpu.text(preset.name,r.x+10,r.cy,13,over ? 0xffffff:ink)
     }
 }
 
@@ -198,8 +199,9 @@ private func startException(_ service:FirewallService?) {
     guard editable else {return}
     var value=service
     if let s=service,!FirewallForm.validName(s.name) {value=FirewallService("Local service",s.ports)}
-    draft=Draft(preset:value,scope:report?.networks.isEmpty==false ? "local":"")
-    if report?.zone.isEmpty==false {draft.field=1;draft.scope="zone"}
+    // A service usually serves this network. A blank rule is about a certain address.
+    draft=FirewallDraft(preset:value,who:service==nil ? 2:report?.networks.isEmpty==false ? 1:0)
+    firewallField = report?.zone.isEmpty==false ? 1:2
     review=nil;overlay="firewallSheet";dirty()
 }
 private func confirmFirewall(_ title:String,_ lines:[String],_ fields:[String]) {
@@ -212,22 +214,24 @@ private func reviewToggle(_ current:Bool) {
         current ? ["This disables UFW now and at startup.","Other devices may reach programs on this computer."]:
         ["UFW will apply its saved rules now and at startup.","Existing remote connections may be interrupted."],[current ? "off":"on"])
 }
-private func reviewPolicy() {
-    confirmFirewall("Block unmatched incoming connections?",["The default incoming policy will change to deny.","Existing user rules will stay in place."],["close"])
+private func reviewPolicy(_ way:Int,_ word:String,_ action:String) {
+    let side=way==0 ? "incoming":"outgoing"
+    confirmFirewall(word+" "+side+" connections that fit no rule?",[way==0 ? (action=="allow" ? "Other devices may reach every program that waits for connections.":"Only what a rule allows gets in. Existing remote connections may end."):
+        (action=="allow" ? "Programs here may connect anywhere.":"Programs here lose the internet and name lookups unless rules allow them."),"Your rules stay in place."],["policy",way==0 ? "in":"out",action])
 }
 private func reviewRemoval(_ r:FirewallRule) {
     confirmFirewall("Remove this firewall rule?",[r.title,r.detail,"Removing a "+r.action+" rule can change who may connect."],["remove",r.id])
 }
 private func reviewException() {
-    guard let s=draft.service,FirewallForm.validName(s.name),!draft.scope.isEmpty,let info=report else {return}
+    guard let info=report else {return}
     if !info.zone.isEmpty {
-        guard let spec=zonePort else {return}
+        guard let spec=zonePortDraft else {return}
         let effect=info.permanent ? "Saved for the next reload or restart.":"Active now until the next reload or restart."
         confirmFirewall("Allow this port?",["Zone "+info.zone,spec,effect,"Devices in this zone may be able to connect."],["port",spec])
         return
     }
-    let scope=draft.scope=="local" ? info.networks:"Anyone on any network"
-    confirmFirewall("Allow incoming connections?",[s.name,s.detail,scope],["allow",draft.scope,s.name]+s.ports)
+    guard draft.problem(networks:info.networks,ipv6:info.ipv6=="yes")==nil else {return}
+    confirmFirewall("Add this firewall rule?",[draft.sentence]+(draft.who==1 ? ["This network: "+info.networks]:[])+[draft.note,draft.before ? "Checked before your other rules.":"Checked after your other rules."],draft.fields)
 }
 private func submitReview(_ choice:Review) {
     guard editable,report?.token==choice.token else {return}
@@ -235,29 +239,33 @@ private func submitReview(_ choice:Review) {
     requestFirewall(([choice.token]+choice.fields).joined(separator:"\t"))
 }
 
-private var zonePort:String? {
-    guard draft.kind<2,let s=FirewallForm.ports(draft.ports),!s.contains(",") else {return nil}
-    return s.split(separator:":").joined(separator:"-")+(draft.kind==0 ? "/tcp":"/udp")
-}
 func firewallKey(_ key:Int32,_ code:Int32,_ commandKey:Bool) {
     defer {dirty()}
     if key==0xff1b {review=nil;overlay="";return}
     // A second Return from key repeat must never submit a host change.
     if review != nil {return}
     if key==0xff0d {reviewException();return}
-    guard draft.preset==nil else {return}
-    if key==0xff09 {if report?.zone.isEmpty != false {draft.field=1-draft.field};return}
-    var value=draft.field==0 ? draft.name:draft.ports
+    let zoned=report?.zone.isEmpty==false
+    let open=zoned ? [1]:(draft.who==2 ? [2]:[])+(draft.preset==nil ? [1,0]:[])
+    if key==0xff09 || key==0xfe20 {
+        let at=open.firstIndex(of:firewallField) ?? -1
+        if !open.isEmpty {firewallField=open[(at+(key==0xff09 ? 1:open.count-1)+open.count)%open.count]}
+        return
+    }
+    guard open.contains(firewallField) else {return}
+    var value=[draft.name,draft.ports,draft.address][firewallField]
     if key==0xff08 {if !value.isEmpty {value.removeLast()}}
     else {
-        let addition=commandKey && key==118 ? pasteboard:!commandKey && code>=32 && code<127 ? Unicode.Scalar(Int(code)).map(String.init) ?? "":""
-        guard !addition.isEmpty,addition.count+value.count<=60 else {return}
-        if draft.field==0 {
-            guard FirewallForm.validName(value+addition) else {return}
-        } else if !addition.allSatisfy({$0.isASCII && ($0.isNumber || ", :-".contains($0))}) {return}
+        let addition=commandKey && key==118 ? pasteboard.filter{$0 != "\n"}:!commandKey && code>=32 && code<127 ? Unicode.Scalar(Int(code)).map(String.init) ?? "":""
+        guard !addition.isEmpty,addition.count+value.count<=(firewallField==2 ? 200:60) else {return}
+        switch firewallField {
+        case 0:guard FirewallForm.validName(value+addition) else {return}
+        case 1:guard addition.allSatisfy({$0.isASCII && ($0.isNumber || ", :-".contains($0))}) else {return}
+        default:guard addition.allSatisfy({$0.isASCII && ($0.isHexDigit || ", :./".contains($0))}) else {return}
+        }
         value+=addition
     }
-    if draft.field==0 {draft.name=value} else {draft.ports=value}
+    switch firewallField {case 0:draft.name=value;case 1:draft.ports=value;default:draft.address=value}
 }
 
 func firewallSheet() {
@@ -279,72 +287,28 @@ func firewallSheet() {
         gpu.text(choice.title,b.x+65,b.y+35,16,ink,true)
         for (i,text) in lines.enumerated() {gpu.text(text,b.x+24,b.y+77+i*26,13,ink)}
         gpu.text("Your host will ask for administrator approval.",b.x+24,b.bottom-76,12,muted)
-        let cancel=choice.fields.first=="allow" || choice.fields.first=="port"
+        let cancel=choice.fields.first=="rule" || choice.fields.first=="port"
         smallButton(b.child(300,b.h-50,92,28),cancel ? "Back":"Cancel"){review=nil;if !cancel {overlay=""}}
         smallButton(b.child(400,b.h-50,118,28),"Apply",primary:true){submitReview(choice)}
         return
     }
-    let zoned = !info.zone.isEmpty
-    let custom=draft.preset==nil
-    let b=FirewallForm.bounds(in:full,custom:custom)
+    guard !info.zone.isEmpty else {
+        firewallEditor(info,draft,change:{$0(&draft)},cancel:{overlay=""},review:reviewException)
+        return
+    }
+    let b=FirewallForm.bounds(in:full)
     sheet(b);button(b){}
     badge(b.x+37,b.y+35,32)
     gpu.text("Let Other Devices Connect",b.x+65,b.y+25,15,ink,true)
-    gpu.text("Allow a service through this computer’s firewall.",b.x+65,b.y+46,13,muted)
-    let form=b.child(20,74,500,custom ? 147:97)
+    gpu.text("Open a port in "+info.zone+"  ·  "+(info.permanent ? "Saved":"Runtime"),b.x+65,b.y+46,13,muted)
+    let form=b.child(20,74,500,96)
     card(form,9,tile,stroke)
-    for i in 0...1 {
-        let r=form.child(14,i*49,form.w-28,48)
-        if i==1 {gpu.rect(r.child(0,0,r.w,1),stroke)}
-        gpu.text(i==0 ? (zoned ? "Zone":"Name"):"Ports",r.x,r.cy,13,ink)
-        if i==0 && zoned {
-            let text=info.zone+"  ·  "+(info.permanent ? "Saved":"Runtime")
-            gpu.text(text,r.right-gpu.measure(text,13),r.cy,13,muted)
-            continue
-        }
-        if let service=draft.preset {
-            let value=i==0 ? service.name:service.detail
-            gpu.text(value,r.right-gpu.measure(value,13),r.cy,13,muted)
-        } else {
-            let field=r.child(123,10,r.w-123,28)
-            let active=draft.field==i
-            let text=i==0 ? draft.name:draft.ports
-            if active {gpu.rect(field.inset(-2),tint,8,0.38)}
-            card(field,6,colors.field.rgb,active ? tint:stroke)
-            gpu.clipped(field.inset(5)) {
-                let length=gpu.measure(text,13)
-                let x=field.x+8-max(0,length+18-field.w)
-                gpu.text(text.isEmpty ? (i==0 ? "Service name (optional)":"22 or 8000-8010"):text,x,field.cy,13,text.isEmpty ? muted:ink)
-                if active {gpu.rect(Box(x+length,field.y+6,1,16),tint)}
-            }
-            button(field){draft.field=i}
-        }
-    }
-    if custom {
-        gpu.rect(form.child(14,98,472,1),stroke)
-        gpu.text("Protocol",form.x+14,form.y+123,13,ink)
-        for (i,name) in (zoned ? ["TCP","UDP"]:["TCP","UDP","TCP and UDP"]).enumerated() {
-            let r=form.child(137+i*118,109,113,27)
-            smallButton(r,name,primary:i==draft.kind){draft.kind=i}
-        }
-    }
-    let who=Box(form.x,form.bottom+15,form.w,51)
-    card(who,9,tile,stroke)
-    gpu.text("Who may connect",who.x+14,who.cy,13,ink)
-    if zoned {
-        gpu.text("Devices in "+info.zone,who.x+178,who.cy,13,muted,limit:300)
-        gpu.text("Enter one port or an ascending range from 1 to 65535.",who.x+9,who.bottom+18,12,muted)
-        smallButton(b.child(310,b.h-47,91,28),"Cancel"){overlay=""}
-        smallButton(b.child(409,b.h-47,111,28),"Review…",enabled:zonePort != nil,primary:true){reviewException()}
-        return
-    }
-    let local=who.child(171,12,196,27)
-    smallButton(local,"Devices on this network",enabled:!info.networks.isEmpty,primary:draft.scope=="local"){draft.scope="local"}
-    smallButton(who.child(374,12,112,27),"Anyone",primary:draft.scope=="any"){draft.scope="any"}
-    let note=draft.scope=="local" ? info.networks:draft.scope.isEmpty ? "No local network detected. Select Anyone only for public access.":"All networks, including public networks."
-    gpu.text(gpu.fitted(note,482,12),who.x+9,who.bottom+18,12,muted)
-    let valid=draft.service.map{FirewallForm.validName($0.name)} ?? false
-    if !draft.ports.isEmpty && !valid {gpu.text("Use ports 1–65535 or ascending ranges.",b.x+21,b.bottom-33,12,muted)}
+    gpu.rect(form.child(14,48,form.w-28,1),stroke)
+    gpu.text("Port",form.x+14,form.y+24,13,ink)
+    firewallEntry(form.child(137,10,form.w-151,28),1,draft.ports,"22 or 8000-8010")
+    gpu.text("Protocol",form.x+14,form.y+72,13,ink)
+    segmentedControl(form.child(137,59,form.w-151,26),["TCP","UDP"],draft.kind){draft.kind=$0}
+    gpu.text("Enter one port or an ascending range from 1 to 65535.",form.x+9,form.bottom+18,12,muted)
     smallButton(b.child(310,b.h-47,91,28),"Cancel"){overlay=""}
-    smallButton(b.child(409,b.h-47,111,28),"Review…",enabled:valid && !draft.scope.isEmpty,primary:true){reviewException()}
+    smallButton(b.child(409,b.h-47,111,28),"Review…",enabled:zonePortDraft != nil,primary:true){reviewException()}
 }

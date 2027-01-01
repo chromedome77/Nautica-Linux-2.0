@@ -12,26 +12,27 @@ public struct FirewallService {
 }
 public struct FirewallRule {
     public let id,title,detail,action:String
+    public let incoming:Bool
     public init(_ fields:[String]) {
-        id=fields[1];title=fields[2];detail=fields[3];action=fields[4]
+        id=fields[1];title=fields[2];detail=fields[3];action=fields[4];incoming=fields.count<6 || fields[5]=="in"
     }
 }
 public struct FirewallReport {
-    public let token,state,enabled,policy,ipv6,networks,note,service:String
+    public let token,state,enabled,policy,ipv6,networks,note,service,outgoing:String
     public let complete,editable:Bool
     public private(set) var rules=[FirewallRule](),presets=[FirewallService](),listeners=[FirewallService]()
     public private(set) var zone="",zones=[String](),services=[String](),permanent=false
     public private(set) var listenersAvailable=true
     public init?(_ rows:[[String]]) {
-        guard let first=rows.first,first.count==11,first[0]=="status",first[1].count==24 else {return nil}
+        guard let first=rows.first,(11...12).contains(first.count),first[0]=="status",first[1].count==24 else {return nil}
         token=first[1];state=first[2];enabled=first[3];policy=first[4];ipv6=first[5]
-        complete=first[6]=="1";networks=first[8];note=first[9];service=first[10]
+        complete=first[6]=="1";networks=first[8];note=first[9];service=first[10];outgoing=first.count>11 ? first[11]:""
         for fields in rows.dropFirst() {
             switch fields.first {
             case "zone" where fields.count>=4 && state=="firewalld":
                 zone=fields[1];permanent=fields[2]=="permanent";zones=Array(fields.dropFirst(3))
             case "service" where fields.count==2 && state=="firewalld":services.append(fields[1])
-            case "rule" where fields.count==5:rules.append(FirewallRule(fields))
+            case "rule" where (5...6).contains(fields.count):rules.append(FirewallRule(fields))
             case "preset" where (3...4).contains(fields.count):presets.append(FirewallService(fields[1],Array(fields.dropFirst(2))))
             case "listener" where fields.count==3:listeners.append(FirewallService(fields[1],[fields[2]]))
             case "unavailable":listenersAvailable=false
@@ -74,8 +75,8 @@ public enum FirewallForm {
         guard let first=name.first,first.isLetter || first.isNumber,name.count<=60 else {return false}
         return name.allSatisfy{$0.isASCII && ($0.isLetter || $0.isNumber || " .,&()+/-".contains($0))}
     }
-    public static func bounds(in screen:Box,custom:Bool)->Box {
-        let h=custom ? 385:335
+    public static func bounds(in screen:Box,rule:Bool=false)->Box {
+        let h=rule ? 438:250
         return screen.child((screen.w-540)/2,(screen.h-h)/2,540,h)
     }
 }

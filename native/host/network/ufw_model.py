@@ -56,7 +56,7 @@ class Rule:
     action: str          # allow, deny, reject or limit
     protocol: str        # tcp, udp or any
     ports: str           # 22, 80,443, 27031:27036 or any
-    source: str          # any, or a network
+    source: str          # the other side: any, an address or a network. Where it comes from, or where an outgoing one goes
     incoming: bool
     name: str = ""       # its comment, or the app profile it was made from
     special: bool = False    # more than this page can say or change
@@ -64,6 +64,8 @@ class Rule:
     def covers(self, protocol, port):
         if self.special or not self.incoming or self.protocol not in ("any",protocol):
             return False
+        if self.source != "any" and self.action in ("deny","reject"):
+            return False    # it keeps some out, not everyone
         return self.ports == "any" or any(int(a) <= port <= int(b or a) for a, _, b in (p.partition(":") for p in self.ports.split(",")))
 
 
@@ -81,8 +83,10 @@ def read(line):
     action, protocol, ports, to, from_port, source = words[:6]
     everywhere = ("0.0.0.0/0","::/0")
     app = words[6].replace("%20"," ") if len(words) == 9 else "-"
-    return Rule(raw,action.partition("_")[0],protocol,ports,"any" if source in everywhere else source,words[-1].startswith("in"),name or (app if app != "-" else ""),
-                ":" in action or words[-1] not in ("in","out") or to not in everywhere or from_port != "any")
+    incoming = words[-1].startswith("in")
+    peer, here = (source,to) if incoming else (to,source)
+    return Rule(raw,action.partition("_")[0],protocol,ports,"any" if peer in everywhere else peer,incoming,name or (app if app != "-" else ""),
+                ":" in action or words[-1] not in ("in","out") or here not in everywhere or from_port != "any")
 
 
 def rules():
@@ -116,10 +120,25 @@ def title(group):
 
 def detail(group):
     """Which ports, and for whom."""
-    ports = dict.fromkeys("every port" if r.ports == "any" else said(f"{r.protocol}:{r.ports}") if r.protocol != "any" else "TCP and UDP "+r.ports.replace(":","–").replace(",",", ") for r in group)
+    ports = dict.fromkeys("Every port" if r.ports == "any" else said(f"{r.protocol}:{r.ports}") if r.protocol != "any" else "TCP and UDP "+r.ports.replace(":","–").replace(",",", ") for r in group)
     sources = list(dict.fromkeys(r.source for r in group))
+    if not group[0].incoming:
+        return f"{', '.join(ports)} · To {'any address' if 'any' in sources else ', '.join(sources)}"
+    if all("/" not in s for s in sources) and "any" not in sources:
+        return f"{', '.join(ports)} · {', '.join(sources)}"
     who = "Anyone" if "any" in sources else "Devices on "+", ".join(s for s in sources if s != "fe80::/10") if any(s != "fe80::/10" for s in sources) else "Devices nearby"
-    return f"{', '.join(ports)} · {who if group[0].incoming else 'Outgoing'}"
+    return f"{', '.join(ports)} · {who}"
+
+
+def addresses(text):
+    """Addresses and networks separated by commas, each exactly as ufw keeps it, or () when one of them is not."""
+    parts = text.split(",")
+    try:
+        nets = [ipaddress.ip_network(part) for part in parts]
+    except ValueError:
+        return ()
+    exact = all(net.prefixlen and part == (str(net.network_address) if net.num_addresses == 1 else str(net)) for part, net in zip(parts,nets))
+    return tuple(parts) if exact and len(parts) <= 8 and len(set(parts)) == len(parts) else ()
 
 
 def networks():

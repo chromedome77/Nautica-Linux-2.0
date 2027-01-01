@@ -4,6 +4,10 @@
     pacific-firewall on | off                   turn it on or off, now and at each start
     pacific-firewall close                      block every incoming connection that no rule allows
     pacific-firewall allow WHO NAME PORTS...    WHO is any, or networks such as 192.168.1.0/24,fe80::/10. PORTS are tcp:22 or udp:137,138
+    pacific-firewall policy in|out deny|reject|allow
+                                                what happens when no rule fits
+    pacific-firewall rule ACTION in|out WHO first|last NAME any|PORTS...
+                                                ACTION is allow, deny, reject or limit. WHO is the other side: any, or addresses and networks
     pacific-firewall remove RULE...             RULE is a rule as it stands in ufw's own files
 
 It runs as root through pkexec, which asks for an administrator's password each time. So it trusts nothing that it is given.
@@ -39,13 +43,45 @@ def ports(text):
     return made[1], made[2]
 
 
-def allow(who, name, *lists):
+def addresses(who):
+    """As ufw writes them: a single address without its /32 or /128."""
     try:
-        sources = ["any"] if who == "any" else [str(ipaddress.ip_network(one)) for one in who.split(",")]
+        nets = [ipaddress.ip_network(one) for one in who.split(",")]
     except ValueError as problem:
         sys.exit(str(problem))
+    if len(nets) > 8 or any(net.prefixlen == 0 for net in nets):
+        sys.exit("Give up to 8 addresses or networks, or any.")
+    return [str(net.network_address) if net.num_addresses == 1 else str(net) for net in nets]
+
+
+def named(name):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .,&()+/-]{0,59}",name):
         sys.exit("A name has letters, digits and spaces, and at most 60 of them.")
+
+
+def rule(action, way, who, order, name, *lists):
+    """One rule for each address and protocol. ufw takes the first rule that fits, so the order counts."""
+    if action not in ("allow","deny","reject","limit") or way not in ("in","out") or order not in ("first","last") or not lists:
+        sys.exit(__doc__)
+    peers = ["any"] if who == "any" else addresses(who)
+    named(name)
+    wanted = [("any","any")] if lists == ("any",) else [ports(one) for one in lists]
+    if action == "limit" and (way == "out" or lists == ("any",)):
+        sys.exit("A limit needs ports and counts incoming connections.")
+    for peer in peers:
+        for protocol, numbers in wanted:
+            run("ufw",*(["prepend"] if order == "first" else []),action,way,*(["proto",protocol] if protocol != "any" else []),
+                "from",peer if way == "in" else "any","to","any" if way == "in" else peer,*(["port",numbers] if numbers != "any" else []),"comment",name)
+    there = {(w[0],w[1],w[2],w[5] if w[6] == "in" else w[3],w[6]) for w in (one.partition(" comment=")[0].split() for one in saved()) if len(w) == 7}
+    for peer in peers:
+        for protocol, numbers in wanted:
+            if not any((action,protocol,numbers,kept,way) in there for kept in (("0.0.0.0/0","::/0") if peer == "any" else (peer,))):
+                sys.exit("ufw did not keep the new rule.")
+
+
+def allow(who, name, *lists):
+    sources = ["any"] if who == "any" else addresses(who)
+    named(name)
     wanted = [ports(one) for one in lists]    # all of them are checked before the first is made
     if not wanted:
         sys.exit("No ports were given.")
@@ -89,6 +125,10 @@ def main(words):
         run("systemctl","disable","ufw.service")
     elif verb == "close" and not given:
         run("ufw","default","deny","incoming")
+    elif verb == "policy" and len(given) == 2 and given[0] in ("in","out") and given[1] in ("deny","reject","allow"):
+        run("ufw","default",given[1],{"in":"incoming","out":"outgoing"}[given[0]])
+    elif verb == "rule" and len(given) >= 6:
+        rule(*given)
     elif verb == "allow" and len(given) >= 3:
         allow(*given)
     elif verb == "remove" and given:
