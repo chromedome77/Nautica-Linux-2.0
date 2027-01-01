@@ -279,8 +279,7 @@ func firewallSheet() {
             lines.append(part)
         }
         let h=156+lines.count*26
-        let b=Box(width/2-270,(height-h)/2,540,h)
-        sheet(b);button(b){}
+        let b=movableSheet(Box(width/2-270,(height-h)/2,540,h),62)
         badge(b.x+36,b.y+36,34)
         gpu.text(choice.title,b.x+65,b.y+35,16,ink,true)
         for (i,text) in lines.enumerated() {gpu.text(text,b.x+24,b.y+77+i*26,13,ink)}
@@ -294,8 +293,7 @@ func firewallSheet() {
         firewallEditor(info,draft,change:{$0(&draft)},cancel:{overlay=""},review:reviewException)
         return
     }
-    let b=FirewallForm.bounds(in:full)
-    sheet(b);button(b){}
+    let b=movableSheet(FirewallForm.bounds(in:full),74)
     badge(b.x+37,b.y+35,32)
     gpu.text("Let Other Devices Connect",b.x+65,b.y+25,15,ink,true)
     gpu.text("Open a port in "+info.zone+"  ·  "+(info.permanent ? "Saved":"Runtime"),b.x+65,b.y+46,13,muted)

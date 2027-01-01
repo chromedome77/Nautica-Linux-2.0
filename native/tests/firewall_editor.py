@@ -9,8 +9,9 @@ with NativeSandbox(Path(sys.argv[2]),width=1120,height=800,dark=True,extra={"PAC
     def state(name,field="overlay"):
         until=time.monotonic()+4
         while True:
-            nav=json.loads((d.run/"pacific-pilot/navigation").read_text())
-            if nav[field]==name:return
+            path=d.run/"pacific-pilot/navigation"
+            nav=json.loads(path.read_text()) if path.exists() else {}
+            if nav.get(field)==name:return
             assert time.monotonic()<until,nav
             time.sleep(.08)
     def shot(name):
@@ -19,6 +20,7 @@ with NativeSandbox(Path(sys.argv[2]),width=1120,height=800,dark=True,extra={"PAC
     def key(k):d("key",keys=k)
     def click(x,y):d("click",x=x,y=y)
     try:
+        state("general","pane")
         key("super+space");d("type",text=":s traffic");key("Return")
         state("traffic","pane")
         click(787,140);shot("firewall");state("firewall","pane")

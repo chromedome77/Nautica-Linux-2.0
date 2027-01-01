@@ -309,3 +309,21 @@ do {
     _=update(Box(0,30,620,390))
 }
 print("Player grows above for video and below for playlists, with independent choices and no drift.")
+
+// Reposition the entire sheet before laying out its controls, even beside a side Dock.
+do {
+    let screen=Box(0,0,1120,800),work=Box(72,30,1048,770)
+    let rule=FirewallForm.bounds(in:screen,rule:true)
+    precondition(DesktopLayout.sheet(rule.offset(-700,-450),screen:screen,work:work)==Box(72,30,540,438))
+    precondition(DesktopLayout.sheet(rule.offset(650,600),screen:screen,work:work)==Box(580,362,540,438))
+    precondition(DesktopLayout.sheet(Box(40,100,540,760),screen:screen,work:Box(0,30,1120,700))==Box(40,40,540,760))
+    let offset:(Box)->Box={$0.offset(95,-41)}
+    let picker=FilePanelLayout(in:screen,over:nil,save:true)
+    let moved=FilePanelLayout(in:screen,over:nil,save:true,position:offset)
+    precondition(moved.filename==offset(picker.filename) && moved.cancel==offset(picker.cancel) && moved.list==offset(picker.list))
+    let network=NetworkLayout(screen,position:offset)
+    precondition(network.row(2)==offset(NetworkLayout(screen).row(2)))
+    let form=QuestionLayout(form:"Name",detail:"",action:"OK",over:nil,in:screen,top:30,position:offset){_,_,_ in 20}
+    let base=QuestionLayout(form:"Name",detail:"",action:"OK",over:nil,in:screen,top:30){_,_,_ in 20}
+    precondition(form.field==offset(base.field) && form.buttons==base.buttons.map(offset))
+}

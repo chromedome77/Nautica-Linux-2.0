@@ -10,6 +10,7 @@ private var questionGeneration:UInt64=0
 struct Question {
     private let generation:UInt64 = {questionGeneration+=1;return questionGeneration}()
     func scope(_ window:String)->ControlScope {ControlScope(window,"question",generation:generation)}
+    let position=SheetPosition()
     let title:String,icon:String,buttons:[String]
     var detail:String
     /// The first button is the one that Return presses, and the last one is for Escape.
@@ -121,9 +122,10 @@ func alertView() {
 private func questionBox(_ asked:Question,_ window:String) {
     let home=window.isEmpty ? nil:windowBox(window)
     let scope=asked.scope(window)
-    if let form=asked.form {formBox(form,scope,home);return}
-    let l=QuestionLayout(title:asked.title,detail:asked.detail,tick:asked.tick,buttons:asked.buttons,over:home,in:full,top:Metric.barHeight,measure:measured)
+    if let form=asked.form {formBox(form,scope,home,asked.position);return}
+    let l=QuestionLayout(title:asked.title,detail:asked.detail,tick:asked.tick,buttons:asked.buttons,over:home,in:full,top:Metric.barHeight,position:{asked.position.frame($0,over:home)},measure:measured)
     alertPanel(l.panel);button(l.panel){}
+    asked.position.handle(l.panel,l.badge.bottom+9-l.panel.y,over:home)
     let badge=l.badge
     if let draw=asked.drawBadge {draw(badge)}
     else if asked.icon=="logo" {gpu.icon("logo-frame-large",badge.cx,badge.cy,64,ink);gpu.icon("logo-letter-large",badge.cx,badge.cy,64,ink)}
@@ -151,9 +153,10 @@ private func alertButton(_ r:Box,_ id:ControlID,_ name:String,main:Bool=false,re
     controlButton(r,id,.button,name,action)
     gpu.controlLabel(name,r,13,main ? 0xffffff:red ? (dark ? 0xfc6e67:0xc72b26):ink)
 }
-private func formBox(_ form:NameSheet,_ scope:ControlScope,_ home:Box?) {
-    let l=QuestionLayout(form:form.title,detail:form.detail,label:form.label,action:form.action,extra:form.extra?.name,over:home,in:full,top:Metric.barHeight,measure:measured)
+private func formBox(_ form:NameSheet,_ scope:ControlScope,_ home:Box?,_ position:SheetPosition) {
+    let l=QuestionLayout(form:form.title,detail:form.detail,label:form.label,action:form.action,extra:form.extra?.name,over:home,in:full,top:Metric.barHeight,position:{position.frame($0,over:home)},measure:measured)
     alertPanel(l.panel);button(l.panel){}
+    position.handle(l.panel,l.field.y-l.panel.y-3,over:home)
     for t in l.title {gpu.text(t.text,t.x,t.y,13,ink,face:.bold)}
     for t in l.detail {gpu.text(t.text,t.x,t.y,11,muted)}
     gpu.text(form.label,l.label.x,l.label.y,13,ink)

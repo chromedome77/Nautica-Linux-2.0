@@ -161,7 +161,6 @@ private func accessRows(_ key:String,_ path:String,_ directory:Bool,_ b:Box) {
         gpu.text(NativeVolume.privilege(level),choice.x+22,choice.cy,12,over ? 0xffffff:ink)
     }
 }
-private var infoFrame:Box?
 func fileInfo() {
     let key=fileInfoKey
     let name=itemTitle(key)
@@ -169,23 +168,16 @@ func fileInfo() {
     let work=desktopWork
     let hasOpeners=(key.hasPrefix("local:") || isOtherFile(key)) && !key.hasPrefix("local:Trash/") && !isExtension(key)
     let h=hasOpeners ? 494:468
-    let b=DesktopLayout.constrained(Box(infoFrame?.x ?? (width-340)/2,infoFrame?.y ?? (height-h)/2,340,h),to:work)
+    let position=SheetPosition.named("info")
+    let b=position.frame(DesktopLayout.constrained(Box((width-340)/2,(height-h)/2,340,h),to:work))
 
-    if compactFrames {floatingPanel(b,name+" Info")} else {
-        shadow(b,15);card(b,15,colors.pane.rgb,stroke);button(b){}
+    if compactFrames {floatingPanel(b,position,name+" Info")} else {
+        shadow(b,15);card(b,15,colors.pane.rgb,stroke);button(b){};position.handle(b,35)
         for i in 0...2 {gpu.light(i,"on",b.x+18+i*26,b.y+18,16)}
         button(b.child(6,6,24,24),dismissOverlay)
         fileIcon(key,b.x+103,b.y+17,17)
         gpu.text(gpu.fitted(name+" Info",164,14,face:.semibold),b.x+117,b.y+18,14,ink,true)
         gpu.rect(b.child(0,35,b.w,1),stroke)
-    }
-    let start=compactFrames ? frameAppearance.titleBar(b).zoom!.right-b.x:84
-    button(b.child(start,0,b.w-start,compactFrames ? DiminutiveTitleBar.height:35)){
-        let dx=pointerX-b.x,dy=pointerY-b.y
-        slide={x in
-            guard overlay=="info" else {return}
-            infoFrame=DesktopLayout.constrained(Box(x-dx,pointerY-dy,b.w,b.h),to:desktopWork)
-        }
     }
     let directory=isFolderItem(key)
     let path=key.hasPrefix("group:") || key.hasPrefix("local:") || isOtherFile(key) ? String(key.dropFirst(6)):key
@@ -294,10 +286,12 @@ func cycleFavorite() {
     serverSelected=true;serverNote=""
 }
 func serverPanel() {
-    let layout=ServerLayout(in:full,feedback:!serverNote.isEmpty)
+    let position=SheetPosition.named("server")
+    let layout=ServerLayout(in:full,feedback:!serverNote.isEmpty,position:{position.frame($0)})
     let b=layout.bounds
-    if compactFrames {floatingPanel(b,"Connect to Server")} else {
+    if compactFrames {floatingPanel(b,position,"Connect to Server")} else {
         shadow(b,11);card(b,11,panel,stroke);button(b){}
+        position.handle(b,27)
         for i in 0...2 {gpu.light(i,i==2 ? (dark ? "dark":"light"):"on",b.x+13+i*19,b.y+14,12)}
         button(b.child(3,4,20,20)){overlay=""}
         gpu.text("Connect to Server",b.cx,b.y+13,13,ink,true,center:true)

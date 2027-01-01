@@ -114,9 +114,9 @@ private func edit(_ r:Box,_ kind:Field,_ value:String,_ hint:String) {
 
 func drawTerminalProfiles() {
     let parent=windowBox(page) ?? full
-    let b=DesktopLayout.constrained(Box(parent.cx-316,parent.cy-227,632,454),to:full)
+    gpu.rect(full,0,0,0.22)
+    let b=movableSheet(DesktopLayout.constrained(Box(parent.cx-316,parent.cy-227,632,454),to:full),46){focus(nil)}
     let left=174,x=left+20,w=b.w-x-20
-    gpu.rect(full,0,0,0.22);sheet(b);button(b){focus(nil)}
     gpu.text("Terminal Profiles",b.x+18,b.y+24,16,ink,face:.bold)
     gpu.rect(b.child(0,46,b.w,1),ink,0,0.12)
     gpu.rect(b.child(left,47,1,349),ink,0,0.12)

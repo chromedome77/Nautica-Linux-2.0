@@ -72,8 +72,8 @@ public struct FilePanel {
 
 public struct FilePanelLayout {
     public let panel,side,list,search,filename,accept,cancel,formats:Box
-    public init(in screen:Box,over owner:Box?,save:Bool,choices:Bool=false,standalone:Bool=false) {
-        let b=standalone ? screen:QuestionLayout.place(min(760,screen.w-16),min(508,screen.h-50),over:owner,in:screen,top:30)
+    public init(in screen:Box,over owner:Box?,save:Bool,choices:Bool=false,standalone:Bool=false,position:(Box)->Box={$0}) {
+        let b=standalone ? screen:position(QuestionLayout.place(min(760,screen.w-16),min(508,screen.h-50),over:owner,in:screen,top:30))
         panel=b
         let left=min(178,b.w/4),top=save ? 122:82,bottom=choices ? 95:65
         side=b.child(0,40,left,b.h-40-bottom)

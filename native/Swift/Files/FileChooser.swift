@@ -39,9 +39,10 @@ final class FinderSheet {
     private var looking=false,preview=[String](),image="",line=0,previewLimit=0
     private var menu:Int?,menuIndex=0
     private let done:((String,String?)->String?)?
+    private let position=SheetPosition(),replacement=SheetPosition()
     private var box:FilePanelLayout {
         let parent=expanded.contains(owner) ? full:frames[owner]
-        return FilePanelLayout(in:full,over:parent,save:model.mode == .save,choices:!choices.isEmpty,standalone:panelProcess)
+        return FilePanelLayout(in:full,over:parent,save:model.mode == .save,choices:!choices.isEmpty,standalone:panelProcess,position:{position.frame($0)})
     }
     private init(_ s:Settings,ending:String="",accepts:@escaping (String)->Bool={_ in true},done:((String,String?)->String?)?=nil) {
         self.defaultEnding=ending;self.accepts=accepts
@@ -400,6 +401,7 @@ final class FinderSheet {
         hits.removeAll(keepingCapacity:true)
         if panelProcess {gpu.rect(full,panel)} else {sheet(b)}
         if panelProcess {button(b.child(0,0,b.w,39)){move_panel()}}
+        else {position.handle(b,39)}
         gpu.text(gpu.fitted(title,b.w-60,14),b.cx,b.y+20,14,ink,true,center:true)
         gpu.rect(b.child(0,39,b.w,1),stroke)
         sidebar(layout.side)
@@ -481,8 +483,9 @@ final class FinderSheet {
             } else {gpu.text(waiting ? "Loading…":note,p.cx,p.cy,13,muted,center:true)}
         }
         if !confirm.isEmpty {
-            let p=Box(b.cx-184,b.cy-70,368,140)
-            gpu.rect(b,0,10,0.2);button(b){};sheet(p)
+            let p=replacement.frame(Box(b.cx-184,b.cy-70,368,140))
+            gpu.rect(b,0,10,0.2);button(full){};sheet(p)
+            replacement.handle(p,74)
             gpu.text("Replace “"+gpu.fitted(confirm,232,14)+"”?",p.cx,p.y+33,14,ink,true,center:true)
             gpu.text("The existing file will be replaced.",p.cx,p.y+59,13,ink,center:true)
             control(p.child(138,92,98,28),"Cancel"){self.keepOriginal()}

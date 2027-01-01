@@ -325,10 +325,9 @@ func extensionQuestion() {
     let view=min(content,max(60,height-Metric.barHeight-24-head-foot))
     questionLimit=max(0,content-view)
     questionScroll=min(questionScroll,questionLimit)
-    let b=Box((width-w)/2,max(Metric.barHeight+8,(height-head-view-foot)/2),w,head+view+foot)
     // It stays until it is answered. A click beside it, such as the second one of a double-click, changes nothing.
     button(full){}
-    sheet(b);button(b){}
+    let b=movableSheet(Box((width-w)/2,max(Metric.barHeight+8,(height-head-view-foot)/2),w,head+view+foot),head)
     emblem(asked.face,b.x+44,b.y+42,56)
     for (i,text) in title.enumerated() {gpu.text(text,b.x+78,b.y+33+i*21,16,ink,face:.semibold)}
     gpu.text(gpu.fitted("Version "+asked.version+(asked.author.isEmpty ? "":"  ·  Author: "+asked.author),w-100,12),b.x+78,b.y+34+title.count*21,12,muted)

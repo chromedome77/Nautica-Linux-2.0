@@ -517,9 +517,10 @@ private func datesPanel() {
 }
 private func folderSheet() {
     guard let frame=windowBox("imagecapture") else {overlay="";return}
-    let b=Box(frame.cx-210,frame.y+max(20,(frame.h-380)/2),420,min(380,frame.h-40))
+    let position=SheetPosition.named("cameraFolder")
+    let b=position.frame(Box(frame.cx-210,frame.y+max(20,(frame.h-380)/2),420,min(380,frame.h-40)))
     gpu.rect(frame,0,Metric.windowRadius,0.28)
-    panelBox(b,12)
+    panelBox(b,12);position.handle(b,52)
     let place=folders.first{$0.count==2 && $0[0]=="at"}?[1] ?? "",names=folders.filter{$0.count==2 && $0[0]=="folder"}.map{$0[1]}
     gpu.text(place.isEmpty ? "Choose Camera Folder":gpu.fitted(place,300,15,face:.bold),b.x+(place.isEmpty ? 20:52),b.y+28,15,ink,face:.bold)
     if !place.isEmpty {

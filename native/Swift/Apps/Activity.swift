@@ -619,11 +619,12 @@ func activityOverlay(_ name:String)->Bool {
 private func floating(_ w:Int,_ h:Int,_ title:String)->Box {
     let area=Box(8,Metric.barHeight+6,width-16,height-Metric.barHeight-14),home=windowBox("activity") ?? area
     let ww=min(w,area.w),hh=min(h,area.h)
-    let b=Box(min(area.right-ww,max(area.x,home.cx-ww/2)),min(area.bottom-hh,max(area.y,home.cy-hh/2)),ww,hh)
+    let position=SheetPosition.named(overlay)
+    let b=position.frame(Box(min(area.right-ww,max(area.x,home.cx-ww/2)),min(area.bottom-hh,max(area.y,home.cy-hh/2)),ww,hh))
     if compactFrames {alertPanel(b)} else {
         shadow(b,11);gpu.paint(b,colors.window,11);gpu.outline(b,11,dark ? 0xffffff:0,dark ? 0.16:0.14)
     }
-    button(b){}
+    button(b){};position.handle(b,40)
     gpu.text(gpu.fitted(title,b.w-90,14,face:.bold),b.cx,b.y+21,14,ink,center:true,face:.bold)
     let close=Box(b.x+12,b.y+10,22,22)
     if button(close,{overlay=""}) {gpu.rect(close,ink,11,0.1)}

@@ -61,8 +61,9 @@ extension DiminutiveTitleBar {
     }
 }
 
-func floatingPanel(_ b:Box,_ title:String) {
+func floatingPanel(_ b:Box,_ position:SheetPosition,_ title:String) {
     titleShadow(b,DiminutiveTitleBar.corner)
     button(b){}
+    position.handle(b,DiminutiveTitleBar.height)
     DiminutiveTitleBar.draw(b,title,close:dismissOverlay,background:colors.pane)
 }

@@ -19,8 +19,7 @@ func ruleMark(_ action:String,_ x:Int,_ y:Int) {
     symbol(glyph,x,y,14,0xffffff)
 }
 func firewallEditor(_ info:FirewallReport,_ d:FirewallDraft,change:@escaping ((inout FirewallDraft)->Void)->Void,cancel:@escaping ()->Void,review:@escaping ()->Void) {
-    let b=FirewallForm.bounds(in:full,rule:true)
-    sheet(b);button(b){}
+    let b=movableSheet(FirewallForm.bounds(in:full,rule:true),64)
     ruleMark(FirewallDraft.verbs[d.action],b.x+34,b.y+33)
     gpu.text("New Firewall Rule",b.x+58,b.y+23,15,ink,true)
     gpu.text(gpu.fitted(d.sentence,b.w-78,12),b.x+58,b.y+43,12,muted)

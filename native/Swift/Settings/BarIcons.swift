@@ -51,8 +51,8 @@ func cancelBarIcon() {overlay=choice.back}
 func barIconPicker() {
     let (key,label,back)=choice
     let w=min(428,width-30),pitch=min((w-36)/8,(height-166)/6,48),h=132+pitch*6
-    let box=Box((width-w)/2,(height-h+24)/2,w,h)
-    gpu.rect(full,0,0,0.24);sheet(box);button(box){}
+    gpu.rect(full,0,0,0.24)
+    let box=movableSheet(Box((width-w)/2,(height-h+24)/2,w,h),65)
     gpu.text(gpu.fitted("Icon for "+label,w-46,16,face:.bold),box.x+22,box.y+26,16,ink,face:.bold)
     gpu.text("Pick a symbol or use a PNG from Pictures.",box.x+22,box.y+51,13,muted,limit:w-42)
     let grid=Box(box.cx-4*pitch,box.y+68,8*pitch,6*pitch)

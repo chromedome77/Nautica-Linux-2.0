@@ -143,8 +143,9 @@ func editBar() {
 }
 func scrollBarEditor(_ by:Int) {itemOffset=max(0,itemOffset+by);dirty()}
 func barEditor() {
-    let w=min(558,width-26),h=min(580,height-62),b=Box((width-w)/2,(height-h+26)/2,w,h)
-    gpu.rect(full,0,0,0.22);sheet(b);button(b){}
+    let w=min(558,width-26),h=min(580,height-62)
+    gpu.rect(full,0,0,0.22)
+    let b=movableSheet(Box((width-w)/2,(height-h+26)/2,w,h),70)
     gpu.text("Customize Menu Bar",b.x+21,b.y+26,16,ink,face:.bold)
     segmented("",["Status Items","App Menus"],editingMenus ? 1:0){editingMenus=$0==1;itemOffset=0}(b.child(0,5,w-5,42))
     gpu.text("Choose symbols or PNGs, reorder items, or turn them off.",b.x+21,b.y+57,13,muted)

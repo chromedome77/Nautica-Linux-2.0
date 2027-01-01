@@ -36,9 +36,11 @@ func clipboardKey(_ key:Int32) {
     dirty()
 }
 func clipboardPanel() {
-    let rows=min(shown,max(1,copies.count)),b=Box((width-440)/2,max(40,(height-(250+rows*rowHeight))/2),440,250+rows*rowHeight)
-    if compactFrames {floatingPanel(b,"Clipboard")} else {
+    let rows=min(shown,max(1,copies.count)),position=SheetPosition.named(overlay)
+    let b=position.frame(Box((width-440)/2,max(40,(height-(250+rows*rowHeight))/2),440,250+rows*rowHeight))
+    if compactFrames {floatingPanel(b,position,"Clipboard")} else {
         shadow(b,15);card(b,15,colors.pane.rgb,stroke);button(b){}
+        position.handle(b,35)
         for i in 0...2 {gpu.light(i,"on",b.x+18+i*26,b.y+18,16)}
         button(b.child(6,6,24,24)){overlay=""}
         gpu.text("Clipboard",b.cx,b.y+18,14,ink,center:true,face:.semibold)

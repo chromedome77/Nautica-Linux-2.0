@@ -219,6 +219,7 @@ private func serviceAnswered(_ type:Int32) {
 }
 @_cdecl("input")
 func onInput(_ type:Int32,_ a:Int32,_ b:Int32) {
+    if SheetPosition.input(type,a,b) {return}
     if tintedWindow != nil {
         // Handle the release even if a sheet opened while the button was down.
         if type==7 {pointerReleased(Int(a),Int(b)); nativePrefs.changed(); return}

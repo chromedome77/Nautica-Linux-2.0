@@ -3,9 +3,9 @@ import Glibc
 /// The reference is 1038 × 658 at 150%. Keep the sidebar, rows and footer aligned.
 public struct NetworkLayout {
     public let bounds,sidebar,body,footer:Box
-    public init(_ screen:Box) {
+    public init(_ screen:Box,position:(Box)->Box={$0}) {
         let w=min(692,screen.w-16),h=min(439,screen.h-12)
-        bounds=screen.child((screen.w-w)/2,(screen.h-h)/2,w,h)
+        bounds=position(screen.child((screen.w-w)/2,(screen.h-h)/2,w,h))
         let split=min(208,w-454)
         sidebar=bounds.child(0,0,split,h)
         body=bounds.child(split+20,20,w-split-40,h-94)

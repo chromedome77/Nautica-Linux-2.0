@@ -204,9 +204,9 @@ func documentViewer() {
         scrollIndicator(area,offset,overflow,inside:true){offset=$0}
     }
     if closing {
-        let b=Box(width/2-178,height/2-60,356,120)
         button(full){closing=false}
-        gpu.rect(full,0,0,0.24);sheet(b);button(b){}
+        gpu.rect(full,0,0,0.24)
+        let b=movableSheet(Box(width/2-178,height/2-60,356,120),65,key:"discardDocument")
         gpu.text("Discard unsaved edits?",b.x+18,b.y+25,15,ink,face:.bold)
         gpu.text("The original document will stay unchanged.",b.x+18,b.y+50,13,muted)
         let discard=b.child(17,77,99,27)

@@ -158,9 +158,8 @@ private func showDisplayWidget(){
 }
 func displayOverlay(_ name:String){
     if name=="displayPreview" {
-        let b=Box(width/2-217,height/2-84,434,168)
         button(full){}
-        sheet(b)
+        let b=movableSheet(Box(width/2-217,height/2-84,434,168),56)
         if let end=machine?.vrrDeadline {
             let now=frame_time(),left=Int(min(15,max(0,end-now)).rounded(.up))
             if left>0 {pulse_at(end-Double(left)+1.01)}
@@ -193,8 +192,7 @@ func displayOverlay(_ name:String){
         }
     } else {
         guard let screens=machine?.outputs,order.count==screens.count else {return}
-        let b=Box(width/2-295,height/2-138,590,276)
-        sheet(b);button(b){}
+        let b=movableSheet(Box(width/2-295,height/2-138,590,276),76)
         gpu.text("Arrange Displays",b.x+22,b.y+29,16,ink,true)
         gpu.text("Use the arrows to place displays side by side, aligned at the top.",b.x+22,b.y+59,13,muted)
         let w=min(174,(b.w-20)/order.count)
@@ -216,8 +214,7 @@ func displayOverlay(_ name:String){
 func scrollDisplayMenu(_ by:Int){menuOffset=max(0,min(options.count-10,menuOffset+by));dirty()}
 
 func nightShiftSheet() {
-    let b=Box(width/2-205,height/2-108,410,216)
-    sheet(b);button(b){}
+    let b=movableSheet(Box(width/2-205,height/2-108,410,216),46)
     gpu.text("Night Shift",b.x+20,b.y+24,16,ink,true)
     let group=SettingsGroup(b.child(16,47,b.w-32,112),2,pitch:51);group.draw()
     let enable=resetSpace(group.row(0),on("night"),inOverlay:"nightShift"){prefs["night"]="0"}

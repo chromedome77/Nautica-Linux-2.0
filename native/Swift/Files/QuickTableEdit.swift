@@ -54,10 +54,10 @@ final class TableEdit {
         } else {field.key(a,b)}
     }
     func draw(_ area:Box,_ view:QuickTable) {
-        let w=min(490,area.w-32),h=min(228,area.h-22),b=Box(area.cx-w/2,area.cy-h/2,w,h)
+        let w=min(490,area.w-32),h=min(228,area.h-22)
         hits.removeAll(keepingCapacity:true);button(full){}
         gpu.rect(area.inset(-10),0,11,dark ? 0.36:0.16)
-        sheet(b,13)
+        let b=movableSheet(Box(area.cx-w/2,area.cy-h/2,w,h),41,key:"editCell",radius:13)
         let title="Edit Cell   ·   Row \(cell.row+(view.table.header ? 0:1))   ·   "+String(view.table.title(cell.column).prefix(80))
         gpu.text(gpu.fitted(title,w-36,14,face:.semibold),b.x+18,b.y+23,14,ink,face:.semibold)
         let box=b.child(18,43,w-36,h-126)

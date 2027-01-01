@@ -127,8 +127,8 @@ private func revise(_ name:String,remove:Bool) {
 
 func barThemes() {
     let w=min(690,width-28),h=min(452,height-54)
-    let b=Box((width-w)/2,(height-h+24)/2,w,h)
-    gpu.rect(full,0,0,0.24);sheet(b);button(b){}
+    gpu.rect(full,0,0,0.24)
+    let b=movableSheet(Box((width-w)/2,(height-h+24)/2,w,h),54)
     if showDesktopThemes {drawDesktopThemes(b);return}
     gpu.text("Bar Themes",b.x+20,b.y+28,18,ink,face:.bold)
     smallButton(b.child(213,15,146,27),"Desktop Themes",openDesktopThemes)

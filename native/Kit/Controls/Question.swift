@@ -31,10 +31,10 @@ public struct QuestionLayout {
         return out
     }
     /// The first button is the default. Two short ones stand side by side with the default on the right, others below each other.
-    public init(title t:String,detail d:String,tick name:String?=nil,buttons names:[String],over window:Box?,in screen:Box,top:Int,measure:Measure) {
+    public init(title t:String,detail d:String,tick name:String?=nil,buttons names:[String],over window:Box?,in screen:Box,top:Int,position:(Box)->Box={$0},measure:Measure) {
         let head=Self.wrap(t,228,13,.bold,measure),body=Self.wrap(d,228,11,.regular,measure)
         let beside=names.count==2 && names.allSatisfy{measure($0,13,.medium)+24<=110},rows=beside ? 1:names.count
-        let b=Self.place(Self.width,16+64+9+head.count*17+9+body.count*15+(name==nil ? 0:29)+15+rows*34-6+16,over:window,in:screen,top:top)
+        let b=position(Self.place(Self.width,16+64+9+head.count*17+9+body.count*15+(name==nil ? 0:29)+15+rows*34-6+16,over:window,in:screen,top:top))
         panel=b;badge=Box(b.cx-32,b.y+16,64,64)
         var y=badge.bottom+9
         for l in head {title.append(Line(text:l,x:b.cx,y:y+8));y+=17}
@@ -48,9 +48,9 @@ public struct QuestionLayout {
         buttons=names.indices.map{beside ? Box($0==0 ? b.cx+4:b.x+16,y,110,28):Box(b.x+16,y+$0*34,228,28)}
     }
     /// A name to type. The buttons are the action, Cancel and, on the left, one more if there is one.
-    public init(form t:String,detail d:String,label name:String="",action:String,extra:String?=nil,over window:Box?,in screen:Box,top:Int,measure:Measure) {
+    public init(form t:String,detail d:String,label name:String="",action:String,extra:String?=nil,over window:Box?,in screen:Box,top:Int,position:(Box)->Box={$0},measure:Measure) {
         let head=Self.wrap(t,386,13,.bold,measure),body=Self.wrap(d,386,11,.regular,measure)
-        let b=Self.place(Self.formWidth,20+head.count*17+4+body.count*15+10+28+22+28+16,over:window,in:screen,top:top)
+        let b=position(Self.place(Self.formWidth,20+head.count*17+4+body.count*15+10+28+22+28+16,over:window,in:screen,top:top))
         panel=b
         var y=b.y+20
         for l in head {title.append(Line(text:l,x:b.x+20,y:y+8));y+=17}

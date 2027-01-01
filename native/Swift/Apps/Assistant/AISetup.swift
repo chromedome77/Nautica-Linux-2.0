@@ -60,8 +60,9 @@ func connectAI(){
 func cancelAISetup(){overlay=setupAI?.back ?? "";setupAI=nil;dirty()}
 func drawAISetup(){
     guard let setup=setupAI else {overlay="";return}
-    let w=min(562,width-32),h=min(454,height-40),b=Box((width-w)/2,(height-h)/2,w,h)
-    button(full){};gpu.rect(full,0,0,0.18);sheet(b)
+    let w=min(562,width-32),h=min(454,height-40)
+    button(full){};gpu.rect(full,0,0,0.18)
+    let b=movableSheet(Box((width-w)/2,(height-h)/2,w,h),60)
     let x=b.x+26
     let step=setup.stage,option=setup.option
     gpu.icon("assistant",x+14,b.y+33,29)

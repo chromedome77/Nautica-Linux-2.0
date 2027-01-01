@@ -86,10 +86,9 @@ func frameColorKey(_ key:Int32,_ code:Int32,_ command:Bool) {
 
 func frameColorPicker() {
     let parent=windowBox(target == .terminal ? page:target == .player ? "player":"settings") ?? full
-    let b=DesktopLayout.constrained(Box(parent.cx-191,parent.cy-178,382,356),to:full)
     button(full){overlay=target == .terminal ? "terminalProfiles":""}
     gpu.rect(full,0,0,0.20)
-    sheet(b);button(b){}
+    let b=movableSheet(DesktopLayout.constrained(Box(parent.cx-191,parent.cy-178,382,356),to:full),48)
     gpu.text(target.rawValue,b.x+20,b.y+24,16,ink,face:.bold)
     let sample=b.child(20,48,b.w-40,44)
     let fill=target == .stroke ? frameAppearance.material.fallback:rgb

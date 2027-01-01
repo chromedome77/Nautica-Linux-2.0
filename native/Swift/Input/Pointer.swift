@@ -13,6 +13,7 @@ struct Hit {
     var edges=WindowEdges()
     /// The shape the pointer takes over this area.
     var pointer=""
+    var sheet:SheetPosition?
     func contains(_ x:Int,_ y:Int)->Bool {
         if control?.enabled==false || control?.role == .label {return false}
         if let plane {return windowStack.planes.indices.contains(plane) && windowStack.planes[plane].contains(x,y)}
@@ -43,7 +44,7 @@ func settlePointer() {
     if let style=prefs["pointerStyle"],style != shownStyle {shownStyle=style;pointer_style(style)}
     var name=pointerWish
     if !capturePointer.isEmpty {name=capturePointer}
-    else if drag != nil {name="grabbing"}
+    else if drag != nil || SheetPosition.dragging {name="grabbing"}
     else if showingOverview && !alerting && pending==nil {
         name=windowStack.held || gridHeld ? "grabbing":hitIndex().map{hits[$0].pointer} ?? ""
     }

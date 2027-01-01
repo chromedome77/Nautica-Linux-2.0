@@ -73,8 +73,7 @@ private func start() {
 /// Before a file from the internet runs for the first time.
 func windowsDialog() {
     guard let offer=chosen else {pending=nil;return}
-    let b=Box(width/2-245,height/2-157,490,314)
-    sheet(b)
+    let b=movableSheet(Box(width/2-245,height/2-157,490,314),82,key:"windowsSetup")
     gpu.icon("windowsapp",b.x+48,b.y+48,52)
     gpu.text(gpu.fitted("Set up “\(offer.name)”?",b.w-120,17,face:.semibold),b.x+90,b.y+39,17,ink,true)
     gpu.text("Windows app  ·  \(offer.size) MB",b.x+90,b.y+62,13,muted)

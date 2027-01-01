@@ -360,8 +360,11 @@ func drawWifiSheet() {
 }
 private func joinSheet(_ area:Box,_ point:AccessPoint?) {
     let other=point==nil,open=security=="Open"
-    let h=other ? 246:190,b=DesktopLayout.constrained(Box(area.cx-215,area.cy-h/2,430,h),to:full)
+    let h=other ? 246:190
+    let position=SheetPosition.named("wifiJoin")
+    let b=position.frame(DesktopLayout.constrained(Box(area.cx-215,area.cy-h/2,430,h),to:full))
     shadow(b,12);card(b,12,panel,stroke);button(b){choosing=false}
+    position.handle(b,76)
     gpu.rect(b.child(20,20,48,48),0x1678f8,11);symbol("wifi",b.x+44,b.y+44,34,0xffffff)
     let title=other ? "Find and join a Wi-Fi network.":"The Wi-Fi network “"+gpu.fitted(name,150,13)+"” requires a "+security+" password."
     let lines=wrapped(title,b.w-108,13)
@@ -419,8 +422,10 @@ private func joinSheet(_ area:Box,_ point:AccessPoint?) {
 private let kinds=[("Open","None"),("WPA2/WPA3","WPA2/WPA3 Personal"),("WPA3","WPA3 Personal")]
 private func advancedSheet(_ area:Box) {
     let saved=network?.saved ?? [],rows=min(7,max(1,saved.count)),h=176+rows*36
-    let b=DesktopLayout.constrained(Box(area.cx-245,area.cy-h/2,490,h),to:full)
+    let position=SheetPosition.named("wifiAdvanced")
+    let b=position.frame(DesktopLayout.constrained(Box(area.cx-245,area.cy-h/2,490,h),to:full))
     shadow(b,12);card(b,12,panel,stroke);button(b){rowMenu=""}
+    position.handle(b,60)
     let top=b.child(20,20,b.w-40,38)
     card(top,7,tile,stroke)
     gpu.text("Wi-Fi MAC address",top.x+10,top.cy,13,ink)

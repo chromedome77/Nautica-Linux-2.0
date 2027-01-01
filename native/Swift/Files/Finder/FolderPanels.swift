@@ -78,8 +78,10 @@ func customTools(_ b:Box,_ title:String) {
 }
 func customizeToolbar() {
     let finder=windowBox(finderID)
-    let layout=ToolbarLayout(in:full,parent:finder),box=layout.bounds
+    let position=SheetPosition.named("finderToolbar")
+    let layout=ToolbarLayout(in:full,parent:finder,position:{position.frame($0)}),box=layout.bounds
     shadow(box,11);card(box,11,panel,stroke);button(box){}
+    position.handle(box,45)
     gpu.text("Drag your favorite items into the toolbar…",box.x+30,box.y+27,13,ink)
     for (i,item) in FolderToolbar.available.enumerated() {
         let r=layout.choice(i)
@@ -119,9 +121,11 @@ func customizeToolbar() {
 }
 
 func folderOptions() {
-    let b=Box((width-378)/2,(height-486)/2,378,486)
-    if compactFrames {floatingPanel(b,folder=="home" ? user:NativeVolume.name(folder))} else {
+    let position=SheetPosition.named(overlay)
+    let b=position.frame(Box((width-378)/2,(height-486)/2,378,486))
+    if compactFrames {floatingPanel(b,position,folder=="home" ? user:NativeVolume.name(folder))} else {
         shadow(b,12);card(b,12,panel,stroke);button(b){}
+        position.handle(b,32)
         gpu.light(0,"on",b.x+15,b.y+16,14)
         button(b.child(3,4,24,24)){overlay=""}
         gpu.text(gpu.fitted(folder=="home" ? user:NativeVolume.name(folder),265,16),b.cx,b.y+16,16,ink,true,center:true)

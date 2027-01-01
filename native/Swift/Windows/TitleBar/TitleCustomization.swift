@@ -14,8 +14,7 @@ func customizeTitles(_ id:String="files") {
     held=nil;popup("titleEditor")
 }
 func titleEditor() {
-    let box=Box((width-624)/2,(height-454)/2,624,454)
-    sheet(box);button(box){}
+    let box=movableSheet(Box((width-624)/2,(height-454)/2,624,454),64)
     gpu.text("Customize Title Bars",box.x+20,box.y+24,16,ink,face:.bold)
     gpu.text("Click an icon to change it. Drag an action to reorder it, or uncheck it to hide it.",box.x+20,box.y+49,13,muted)
     let row=box.child(14,66,596,47)

@@ -18,6 +18,7 @@ func draw() {
     drawBeneath(noteProcess ? drawDocumentScene:drawDesktop)
     drawLayer()
     activeFileSheet?.draw()
+    SheetPosition.validate()
     finishControls()
     settlePointer()
     if !noteProcess {sendPanes(since:windowsDrawn)}

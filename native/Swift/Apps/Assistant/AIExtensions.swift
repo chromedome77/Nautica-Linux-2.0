@@ -129,9 +129,10 @@ func routerKey(_ k:Int32,_ code:Int32,_ cmd:Bool){
     if router.secret {router.password=s} else {router.address(s)}
 }
 func drawRouter(){
-    let w=min(508,width-28),b=Box((width-w)/2,(height-398)/2,w,398)
+    let w=min(508,width-28)
     button(full){router=RouterForm();overlay=""}
-    gpu.rect(full,0,0,0.17);sheet(b);button(b){}
+    gpu.rect(full,0,0,0.17)
+    let b=movableSheet(Box((width-w)/2,(height-398)/2,w,398),64)
     let x=b.x+24,room=w-48,enabled = !insightBusy
     gpu.rect(Box(x,b.y+17,38,38),0x147cee,10);gpu.icon("pref-network",x+19,b.y+36,32)
     gpu.text(router.cloud ? "UniFi Site Manager":"UniFi Network  ·  UDR7",x+52,b.y+26,17,ink,true)

@@ -54,6 +54,12 @@ extension DesktopLayout {
         let w=min(box.w,work.w),h=min(box.h,work.h)
         return Box(max(work.x,min(work.right-w,box.x)),max(work.y,min(work.bottom-h,box.y)),w,h)
     }
+    /// A large dialog can use the Dock's space. Keep its controls at their drawn size.
+    public static func sheet(_ b:Box,screen:Box,work:Box)->Box {
+        let left=b.w<=work.w ? work.x:screen.x,right=b.w<=work.w ? work.right:screen.right
+        let top=b.h<=screen.bottom-work.y ? work.y:screen.y,bottom=b.h<=work.h ? work.bottom:screen.bottom
+        return Box(max(left,min(b.x,right-b.w)),max(top,min(b.y,bottom-b.h)),b.w,b.h)
+    }
     /// The smallest size of an app's window.
     public static func least(_ id:String)->(Int,Int) {
         switch id {
@@ -134,9 +140,9 @@ public struct WindowEdges:OptionSet,Hashable {
 /// The message is an extra line below the list only when feedback is needed.
 public struct ServerLayout {
     public let bounds:Box
-    public init(in screen:Box,feedback:Bool=false) {
+    public init(in screen:Box,feedback:Bool=false,position:(Box)->Box={$0}) {
         let h=219+(feedback ? 18:0)
-        bounds=screen.child((screen.w-460)/2,(screen.h-h)/2,460,h)
+        bounds=position(screen.child((screen.w-460)/2,(screen.h-h)/2,460,h))
     }
     public var field:Box {bounds.child(19,46,422,18)}
     public var list:Box {bounds.child(19,97,422,76)}
@@ -152,11 +158,11 @@ public struct ServerLayout {
 /// Use one cell for the pointer target and the icon/label alignment.
 public struct ToolbarLayout {
     public let bounds:Box
-    public init(in screen:Box,parent:Box?=nil) {
+    public init(in screen:Box,parent:Box?=nil,position:(Box)->Box={$0}) {
         let w=min(750,screen.w-24),h=min(542,screen.h-24)
         let center=parent?.cx ?? screen.cx
         let y=parent.map{$0.y+54} ?? screen.cy-h/2
-        bounds=DesktopLayout.constrained(Box(center-w/2,y,w,h),to:screen.inset(12))
+        bounds=position(DesktopLayout.constrained(Box(center-w/2,y,w,h),to:screen.inset(12)))
     }
     public var tray:Box {bounds.child(29,bounds.h-145,bounds.w-59,70)}
     public var done:Box {bounds.child(bounds.w-104,bounds.h-42,75,22)}

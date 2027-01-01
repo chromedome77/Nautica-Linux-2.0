@@ -266,8 +266,7 @@ func networkKey(_ key:Int32,_ code:Int32,_ command:Bool) {
 }
 private func networkConfirm() {
     let h=180
-    let r=Box(width/2-245,(height-h)/2,490,h)
-    sheet(r);button(r){}
+    let r=movableSheet(Box(width/2-245,(height-h)/2,490,h),62,key:"networkReview")
     networkBadge(draft?.source.icon ?? "wired",r.x+33,r.y+34)
     gpu.text(gpu.fitted(reviewTitle,408,15,face:.bold),r.x+58,r.y+34,15,ink,true)
     gpu.text(gpu.fitted(reviewText,446,12),r.x+22,r.y+77,12,muted)
@@ -421,9 +420,11 @@ func networkSheet() {
     if !review.isEmpty {networkConfirm();return}
     guard let model=draft else {return}
     let parent=(windowBox("settings") ?? full)
-    let layout=NetworkLayout(parent.h>=451 && parent.w>=708 ? parent:full),s=model.source
+    let position=SheetPosition.named("networkDetails")
+    let layout=NetworkLayout(parent.h>=451 && parent.w>=708 ? parent:full,position:{position.frame($0)}),s=model.source
     let b=layout.bounds,left=layout.sidebar,foot=layout.footer
     shadow(b,12);card(b,12,dark ? panel:0xffffff,stroke);button(b){field="";replaceField=false}
+    position.handle(b,58,width:left.w)
     gpu.clipped(left) {gpu.rect(b,dark ? 0x303034:0xdddddf,12)}
     gpu.rect(Box(left.right,left.y,1,left.h),stroke)
     networkBadge(s.icon,left.x+31,left.y+35)
@@ -538,8 +539,7 @@ private func creationSheet() {
     guard let form=creation else {return}
     let vpn=form.index==4
     let h=min(height-14,vpn ? 426:360)
-    let b=Box(width/2-276,(height-h)/2,552,h)
-    sheet(b);button(b){}
+    let b=movableSheet(Box(width/2-276,(height-h)/2,552,h),62,key:"networkCreation")
     networkBadge(vpn ? "lock":"wired",b.x+34,b.y+33)
     gpu.text(vpn ? "Add WireGuard VPN":"Add Network Service",b.x+60,b.y+33,16,ink,true)
     if !vpn {
