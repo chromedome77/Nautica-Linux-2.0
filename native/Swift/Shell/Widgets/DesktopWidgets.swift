@@ -11,12 +11,12 @@ import Glibc
         return field.h/2
     }
     if widget == .monitor && !(surface.usesInk && size == .medium) {
-        let corner=small ? 25:surface.radius
+        let view=MonitorView(size),corner=surface.monitorCorner(view)
         surface.widgetShadow(box,corner)
         if !drag {
             button(box){widgetPress(widget,from:box,desktop:true){openWidget(widget,box.x)}}
         }
-        surface.spectrumMonitor(box,view:MonitorView(size))
+        surface.spectrumMonitor(box,view:view)
         return corner
     }
     guard small || world || (widget == .weather && size == .medium) else {

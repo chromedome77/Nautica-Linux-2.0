@@ -1,6 +1,7 @@
 """python3 -IB native/tests/monitor_views.py Desktop /path/to/built/native /private/evidence"""
 import json,plistlib,sys,time
 from pathlib import Path
+from PIL import Image
 sys.path.insert(0,sys.argv[1])
 from pacificpilot.native import NativeSandbox
 
@@ -31,6 +32,16 @@ def run(scale,theme):
             d("wait")
             area=[216,116 if hover else 136,w+48,h+68 if hover else h+48]
             d("look",area=area,path=str(out/f"{theme}-{name}.png"),cursor=False)
+        def check_style():
+            with Image.open(out/f"{theme}-compact.png") as compact:
+                # Five points in on the diagonal is inside the 8 pt corner but outside the old 25 pt arc.
+                def pixel(d):return compact.getpixel(((24+d)*scale,)*2)[:3]
+                assert max(abs(a-b) for a,b in zip(pixel(5),pixel(11)))<8
+            with Image.open(out/f"{theme}-stacked.png") as stacked:
+                # The regular title spans about 82 points. The previous bold title was 139.
+                xs=[x for y in range(34*scale,68*scale) for x in range(34*scale,210*scale)
+                    if min(stacked.getpixel((x,y))[:3])>160]
+                assert xs and 70*scale<=max(xs)-min(xs)<=100*scale
         def choose(current,new):
             x=240+frames[current][0]//2+16*("SML".index(new)-1)
             d("move",x=x,y=170)
@@ -51,6 +62,7 @@ def run(scale,theme):
         details(340,417)
         choose("L","S")
         capture("S","compact")
+        check_style()
         details(296,253)
         choose("S","M")
         capture("M","restored")

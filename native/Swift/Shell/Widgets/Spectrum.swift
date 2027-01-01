@@ -5,9 +5,11 @@ private let inkTones=[WidgetInk.sage,WidgetInk.olive,WidgetInk.orchid,WidgetInk.
 private let white=0xf7f9ff
 
 extension WidgetSurface {
+    func monitorCorner(_ view:MonitorView)->Int {view == .compact ? 8:radius}
+
     func spectrumMonitor(_ frame:Box,view:MonitorView = .quad) {
         let readings=sample ? MonitorReadings.example:MonitorReadings(recentActivity)
-        let corner=view == .compact ? 25:radius
+        let corner=monitorCorner(view)
         if usesInk {gpu.rect(frame,0,corner)}
         else {
             gpu.gradient(frame,corner,Color(0x0b1424),Color(0x0d192b),Color(0x101e32))
@@ -18,7 +20,7 @@ extension WidgetSurface {
             return
         }
         let hovered=mode == .desktop && frame.child(0,0,frame.w,size(78)).has(pointerX,pointerY) && overlay.isEmpty && !placingWidget
-        type("System Monitor",30,43,29,.bold,white)
+        gpu.text("System Monitor",layout.x(30),layout.y(43),view == .stacked ? 11:size(29),white,face:view == .stacked ? .regular:.bold)
         if let heat=readings.temperature,!hovered {
             let label="CPU "+heat
             type(label,570,43,23,.medium,white,2)
