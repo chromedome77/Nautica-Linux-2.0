@@ -12,7 +12,7 @@ func quickLook(_ key:String,stepping:Bool=false) {
     if isOtherFile(key),otherText(key)==nil,otherPicture(key)==nil {fetchOther(key,open:false,from:stepping ? quickKey:nil);return}
     if htmlName(key) {editDocument(key);return}
     quickMarkdown=nil;quickTable=nil
-    if overlay != "quick" {quickWhole=true}
+    if overlay != "quick" || stepping {quickWhole=true}
     if localPhotos[key] != nil || imageID(key) != nil {
         quickPictures=QuickPictures(key);picturesChanged=false
         if stepping {
@@ -55,14 +55,16 @@ private struct QuickPictures {
         guard keys.count>1,let i=keys.firstIndex(of:key) else {return nil}
         index=i
     }
-    func draw(_ body:Box) {
+    func draw(_ body:Box,in frame:Box) {
+        // A separate hit makes entering or leaving the strip redraw even when the whole photo is draggable.
+        let reveal=body.child(0,body.h-62,body.w,62)
+        guard button(reveal,{if !compactFrames {beginQuickDrag(frame)}}) else {return}
         let count=keys.count,w=count<100 ? 144:count<1000 ? 164:188
-        let bar=Box(body.cx-w/2,body.bottom-39,w,34)
-        if borderless && !body.child(0,body.h-62,body.w,62).has(pointerX,pointerY) {return}
+        let bar=Box(body.cx-w/2,body.bottom-47,w,34)
         button(bar){}
         gpu.rect(bar,0x202125,17,0.91)
         gpu.outline(bar,17,0xffffff,0.16)
-        gpu.text("\(index+1) of \(count)",bar.cx,bar.cy,13,0xffffff,center:true,face:.medium)
+        gpu.controlLabel("\(index+1) of \(count)",bar,13,0xffffff)
         for step in [-1,1] {
             let b=bar.child(step<0 ? 0:w-42,0,42,bar.h)
             let enabled=keys.indices.contains(index+step)
@@ -108,13 +110,14 @@ func quickFrame(_ w:Int,_ h:Int)->Box {
 }
 /// Keep the whole panel as the reference even when only the title can drag.
 func quickGrab(_ b:Box) {
-    button(compactFrames ? b.child(0,0,b.w,DiminutiveTitleBar.height):b){
-        let x0=pointerX-b.x,y0=pointerY-b.y
-        slide={_ in
-            quickShift=(pointerX-x0-(width-b.w)/2,pointerY-y0-(height-b.h)/2)
-            let held=quickFrame(b.w,b.h)
-            quickShift=(held.x-(width-b.w)/2,held.y-(height-b.h)/2)
-        }
+    button(compactFrames ? b.child(0,0,b.w,DiminutiveTitleBar.height):b){beginQuickDrag(b)}
+}
+private func beginQuickDrag(_ b:Box) {
+    let x0=pointerX-b.x,y0=pointerY-b.y
+    slide={_ in
+        quickShift=(pointerX-x0-(width-b.w)/2,pointerY-y0-(height-b.h)/2)
+        let held=quickFrame(b.w,b.h)
+        quickShift=(held.x-(width-b.w)/2,held.y-(height-b.h)/2)
     }
 }
 private var quickImage:Int? {imageID(quickKey) ?? localPhotos[quickKey]}
@@ -137,9 +140,11 @@ func quickContext(_ x:Int,_ y:Int) {
 }
 private func pictureFrame(_ image:Int)->Box {
     let bounds=Box(0,0,min(width-62,920),min(height-78,656))
-    guard borderless,let aspect=gpu.previewAspect(image) else {return quickFrame(bounds.w,bounds.h)}
-    let fitted=PreviewLayout.shaped(bounds,aspect,1,borderless:true)
-    return quickFrame(fitted.w,fitted.h)
+    let canvas=borderless ? bounds:DiminutiveTitleBar.content(bounds)
+    // Gallery thumbnails are widescreen until the full image reports its dimensions.
+    guard let aspect=gpu.previewAspect(image) ?? (imageID(quickKey) != nil ? 16.0/9:nil) else {return quickFrame(bounds.w,bounds.h)}
+    let photo=PreviewLayout.shaped(canvas,aspect,1,borderless:true)
+    return quickFrame(photo.w+bounds.w-canvas.w,photo.h+bounds.h-canvas.h)
 }
 func quickView() {
     let image=quickImage
@@ -152,9 +157,9 @@ func quickView() {
     let label=quickTable?.selected != nil ? "Edit Cell":image==nil ? (NativeVolume.previewOnly(quickKey) ? "Edit a Copy":"Open in Editor"):opensInPreview ? "Edit Image":localPhotos[quickKey] != nil ? "Edit a Copy":"Open in Pictures"
     titleShadow(b,DiminutiveTitleBar.corner)
     if let image,borderless {
-        gpu.paint(b,colors.pane,DiminutiveTitleBar.corner)
+        gpu.paint(b,colors.line,DiminutiveTitleBar.corner)
         gpu.fullPreview(image,b,path:photoPath(quickKey),corner:DiminutiveTitleBar.corner,sized:true)
-        quickPictures?.draw(b)
+        quickPictures?.draw(b,in:b)
         if !showViewerControls(b) {return}
     }
     defer {if overlay=="quick",outsideFront==nil {activeWindowStroke(b,DiminutiveTitleBar.corner)}}
@@ -173,12 +178,11 @@ func quickView() {
         tools.append(TitleTool("pk-ring-info","Get Info"){_ in inspect(quickKey)})
     }
     let floating=borderless && image != nil
-    let body=DiminutiveTitleBar.draw(b,itemTitle(quickKey),close:{overlay=""},tools:tools,action:(label,openPreviewItem),background:colors.pane,overlayContent:floating)
+    let body=DiminutiveTitleBar.draw(b,itemTitle(quickKey),close:{overlay=""},tools:tools,action:(label,openPreviewItem),background:image==nil ? colors.pane:colors.line,overlayContent:floating)
     if floating {return}
     if let image {
-        let area=body.child(0,0,body.w,body.h-(quickPictures==nil ? 0:44))
-        gpu.fullPreview(image,area,path:photoPath(quickKey),corner:DiminutiveTitleBar.inner)
-        quickPictures?.draw(body)
+        gpu.fullPreview(image,body,path:photoPath(quickKey),corner:DiminutiveTitleBar.inner,sized:true)
+        quickPictures?.draw(body,in:b)
         return
     }
     if let quickTable {quickTable.draw(body.inset(10));return}
