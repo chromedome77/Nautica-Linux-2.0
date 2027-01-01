@@ -2645,3 +2645,17 @@ do {
     precondition(narrow.allSatisfy{$0.text.count<=10})
     precondition(narrow.filter{$0.kind == .added}.map(\.text).joined()=="+    "+String(repeating:"é",count:100))
 }
+do {
+    let tray=Box(10,20,400,28),words=[20,46,45,36,44],cells=Segments.cells(tray,words)
+    // The same space on the left, right, top and bottom, and around every label.
+    precondition(cells.first!.x-tray.x==Segments.pad && tray.right-cells.last!.right==Segments.pad)
+    precondition(cells.allSatisfy{$0.y-tray.y==Segments.pad && tray.bottom-$0.bottom==Segments.pad})
+    precondition(zip(cells,cells.dropFirst()).allSatisfy{$1.x-$0.right==Segments.gap})
+    let air=zip(cells,words).map{$0.w-$1}
+    precondition(air.max()!-air.min()!<=1)
+    precondition(Segments.cells(Box(0,0,Segments.width(words),28),words).map{$0.w}==words.map{$0+24})
+    let tight=Segments.cells(Box(0,0,120,28),words)
+    precondition(tight.allSatisfy{$0.w>0} && tight.last!.right==120-Segments.pad && Segments.cells(tray,[]).isEmpty)
+    precondition(Segments.radius-Segments.pad==Segments.inner)
+    print("Segmented control spacing passed.")
+}

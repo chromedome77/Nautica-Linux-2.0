@@ -143,6 +143,7 @@ private func launcherMenu()->[MenuItem] {
             if pinned {pins.removeAll{$0==id};hear(.poof)} else {pins.append(id)}
         }]
     }
+    if let item=removalItem(id) {items += [.divider,item]}
     return items
 }
 func revealSearchResult() {

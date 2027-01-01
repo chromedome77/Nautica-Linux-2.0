@@ -481,18 +481,6 @@ private func trace(_ b:Box,_ list:[(Plot,Int)]) {
 private func hitIsCanvas()->Bool {!Box(canvas.right-210,canvas.y,210,46).has(pointerX,pointerY)}
 
 // MARK: The window
-private func segments(_ b:Box,_ names:[String],_ chosen:Int,_ pick:@escaping (Int)->Void) {
-    gpu.paint(b,colors.fill,7)
-    let widths=names.map{gpu.measure($0,12)},extra=b.w-widths.reduce(0,+)
-    var x=b.x
-    for (i,n) in names.enumerated() {
-        let width=widths[i]+extra*(i+1)/names.count-extra*i/names.count
-        let r=Box(x,b.y,width,b.h),over=button(r){pick(i)}
-        x+=width
-        if i==chosen {card(r.inset(2),5,colors.key.rgb,colors.keyline.rgb)} else if over {gpu.rect(r.inset(2),ink,5,0.06)}
-        gpu.text(n,r.cx,r.cy,12,ink,center:true,face:i==chosen ? .medium:.regular)
-    }
-}
 func mathLines(_ t:TextBuffer,_ w:Int)->[Range<Int>] {
     var out=[Range<Int>](),from=0,used=0,gap = -1
     for (i,c) in t.chars.enumerated() {
@@ -551,7 +539,7 @@ func calculatorHeader()->WindowHeader {
 }
 func calculatorWindow(_ b:Box) {
     let width=min(365,b.w-(compactFrames ? 24:93))
-    segments(Box(b.right-width-12,b.y+(compactFrames ? 5:9),width,25),modes,mode,setMode)
+    segmentedControl(Box(b.right-width-12,b.y+(compactFrames ? 5:9),width,25),modes,mode,setMode)
     if mode==3 {tapeWindow(b);return}
     if mode==4 {studyWindow(b);return}
     let b=compactFrames && mode<2 ? b.child(0,-36,b.w,b.h+36):b
@@ -589,7 +577,7 @@ private func graphWindow(_ b:Box) {
     gpu.rect(b.child(0,top,b.w,1),stroke);gpu.rect(b.child(side,top,1,b.h-top),stroke)
     graph(b.child(side+1,top+1,b.w-side-1,b.h-top-1))
     let tools=Box(canvas.right-200,canvas.y+10,190,26)
-    segments(Box(tools.x,tools.y,88,26),["2D","3D"],spatial ? 1:0){spatial=$0==1;keep()}
+    segmentedControl(Box(tools.x,tools.y,88,26),["2D","3D"],spatial ? 1:0){spatial=$0==1;keep()}
     for (i,(s,run)) in [("+",{zoomGraph(0.8)}),("−",{zoomGraph(1.25)}),("⌂",resetGraph)].enumerated() {smallButton(Box(tools.x+98+i*31,tools.y,28,26),s,run)}
     // Words
     var y=b.y+top+12
@@ -638,7 +626,7 @@ private func graphWindow(_ b:Box) {
     }
     y+=4
     let chat=mathHistory.status.isEmpty ? "AI Chat":"AI Chat •"
-    segments(Box(x,y,w,27),["Formula Tape",chat,"PDF Note"],graphTab){
+    segmentedControl(Box(x,y,w,27),["Formula Tape",chat,"PDF Note"],graphTab){
         graphTab=$0
         if graphTab != 2 && focus=="note" {focus="ask"}
         dirty()

@@ -216,6 +216,8 @@ func disabledAction(_ menu:String,_ row:String)->Bool {
     if row=="Open" {return chosenKeys.isEmpty}
     if row=="Rename" {return filePaths(chosenKeys).count != 1}
     if row=="Move to Trash",chosenKeys.contains(where:isOther) {return !canTrashShared(chosenKeys)}
+    if row=="Move to Trash",chosenKeys.count==1,let i=imageID(chosenItem) {return artPlaces[i]==nil}
+    if row=="Move to Trash",chosenKeys.count==1,chosenItem.hasPrefix("app:") {return !canRemoveApp(String(chosenItem.dropFirst(4)))}
     if row=="Duplicate" || row=="Move to Trash" {return !filePaths(chosenKeys).contains{!$0.hasPrefix("Trash/")}}
     if row=="Quick Look" {return !canPreview(chosenItem)}
     return false

@@ -45,6 +45,16 @@ func smallButton(_ b:Box,_ label:String,enabled:Bool=true,primary:Bool=false,id:
     else if enabled {button(b,action)}
     gpu.text(gpu.fitted(label,b.w-6,13,face:.medium),b.cx,b.cy,13,enabled ? (primary ? 0xffffff:ink):muted,center:true,face:.medium)
 }
+/// Back and forward through the pages of a list: solid circles, one look everywhere.
+func pageButtons(_ r:Box,back:Bool,forward:Bool,_ turn:@escaping (Int)->Void) {
+    for (i,enabled) in [back,forward].enumerated() {
+        let d=r.h,b=r.child(i==0 ? 0:r.w-d,0,d,d)
+        controlButton(b,ControlID(windowScope(drawing),"page"+String(i)),.button,i==0 ? "Previous Page":"Next Page",enabled:enabled){turn(i==0 ? -1:1)}
+        gpu.rect(b,enabled ? tint:muted,d/2,enabled ? 1:0.25)
+        if enabled && b.intersection(gpu.clip).has(pointerX,pointerY) {gpu.rect(b,0,d/2,0.12)}
+        symbol(i==0 ? "back":"forward",b.cx,b.cy,d*5/8,enabled ? 0xffffff:muted)
+    }
+}
 func action(_ r:Box,_ title:String,_ invoke:@escaping ()->Void) {
     let over=button(r,invoke)
     card(r,Metric.buttonRadius,colors.key.rgb,colors.keyline.rgb)
@@ -80,15 +90,4 @@ func capacity(_ bytes:Int)->String {
     let (unit,name)=bytes>=1000000000000 ? (1000000000000,"TB"):bytes>=1000000000 ? (1000000000,"GB"):bytes>=1000000 ? (1000000,"MB"):(1000,"KB")
     let n=Int64((Double(bytes)*100/Double(unit)).rounded())
     return "\(n/100)."+(n%100<10 ? "0":"")+String(n%100)+" "+name
-}
-
-func segmentedControl(_ b:Box,_ names:[String],_ active:Int,_ change:@escaping (Int)->Void) {
-    gpu.paint(b,colors.fill,7)
-    for (i,label) in names.enumerated() {
-        let x=i*b.w/names.count
-        let cell=b.child(x+1,1,(i+1)*b.w/names.count-x-2,b.h-2)
-        if active==i {card(cell,6,colors.key.rgb,colors.keyline.rgb)}
-        else if button(cell,{change(i)}) {gpu.rect(cell,ink,6,0.08)}
-        gpu.text(label,cell.cx,cell.cy,12,active==i ? ink:muted,center:true,face:.medium)
-    }
 }

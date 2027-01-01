@@ -75,7 +75,7 @@ class History:
                 db.execute(f"""UPDATE events SET reason=? WHERE minute>=? AND reason='' AND kind in ('Failed','Blocked','Rejected')
                     AND ip IN (SELECT ip FROM events WHERE minute>=? AND {rule})""",(reason,recent,recent))
 
-    def report(self,now,period,category,needle,page,size,mode="view",owners=None):
+    def report(self,now,period,category,needle,page,size,mode="view",order=0,owners=None):
         length=RANGES[period]
         # A process name comes from the latest socket sample only. Never save it with history.
         owner="''"
@@ -104,12 +104,25 @@ class History:
         local="iif(kind='Connected',0,local)" if grouped else "local"
         remote="iif(kind='Failed' AND proto='SSH',0,remote)" if grouped else "remote"
         extra="" if mode=="view" else f",{owner}"
+        # The columns of the table, as the desktop shows them. Only these expressions ever reach the query.
+        first="min(proto)" if not extra or period else f"CASE WHEN kind='Connected' THEN coalesce(nullif(lower({owner}),''),'~') WHEN proto='SSH' THEN 'ssh server' ELSE 'firewall log' END"
+        columns=(first,"ipkey(ip)","iif(kind='Connected',remote,local)","iif(max(reason)='',kind,'~'||max(reason))","sum(n)","sum(rx+tx)")
+        if abs(order)==2:self.db.create_function("ipkey",1,ipkey)
+        by=f"{columns[abs(order)-1]} {'DESC' if order<0 else 'ASC'}," if order else ""
         sql=f"""SELECT max(minute) as last,ip,proto,{local},{remote},kind,sum(n),sum(rx),sum(tx),max(reason){extra},count(*) over()
                 FROM events WHERE {clause} GROUP BY 2,3,4,5,6{',11' if extra else ''}
-                ORDER BY max(reason) DESC,last DESC,7 DESC,2,3,4,5,6{',11' if extra else ''} LIMIT ? OFFSET ?"""
+                ORDER BY {by}max(reason) DESC,last DESC,7 DESC,2,3,4,5,6{',11' if extra else ''} LIMIT ? OFFSET ?"""
         rows=list(self.db.execute(sql,(*args,size,page*size)))
-        if not rows and page:return self.report(now,period,category,needle,0,size,mode,owners)
+        if not rows and page:return self.report(now,period,category,needle,0,size,mode,order,owners)
         return chart,rows,page
+
+def ipkey(ip):
+    """Addresses in their own order, IPv4 first: 9.0.0.1 comes before 10.0.0.1."""
+    import ipaddress
+    try:
+        value=ipaddress.ip_address(ip)
+        return bytes([value.version])+value.packed
+    except ValueError:return b""
 
 class Controller:
     realtime=True
@@ -160,12 +173,12 @@ class Controller:
             self.peers.clear()
         elif op in ("view","summary","ports"):
             self.dashboard=None
-            interval,group,needle,page,size=args
-            interval,group,page,size=map(int,(interval,group,page,size))
-            if not (0<=interval<len(RANGES) and 0<=group<len(FILTERS) and 0<=page<=1000000 and 1<=size<=50
+            interval,group,needle,page,size,order=args if len(args)==6 else (*args,0)
+            interval,group,page,size,order=map(int,(interval,group,page,size,order))
+            if not (0<=interval<len(RANGES) and 0<=group<len(FILTERS) and 0<=page<=1000000 and 1<=size<=50 and -6<=order<=6
                 and re.fullmatch(r"[A-Za-z0-9:. _+-]{0,64}",needle) and (not needle.isdecimal() or len(needle)<=5)):raise ValueError
             if (interval,group,needle)!=self.query[:3]:page=0
-            self.query=(interval,group,needle,page,size,op)
+            self.query=(interval,group,needle,page,size,op,order)
             self.name=""
             if not self.visible:self.next=0
             self.visible=True

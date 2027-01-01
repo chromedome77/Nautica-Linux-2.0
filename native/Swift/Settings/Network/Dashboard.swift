@@ -1,6 +1,18 @@
 import PacificNativeKit
 
 var networkOverview=true
+/// What an address is on the networks this computer is on now. Every list of addresses uses it.
+func networkRole(_ ip:String)->String? {
+    let links=network?.services ?? []
+    if links.contains(where:{$0["gateway4"]==ip || $0["gateway6"]==ip}) {return "Gateway"}
+    return links.contains{link in ["given4","given6"].contains{link[$0].split(separator:",").contains{$0.drop{$0==" "}==ip}}} ? "DNS server":nil
+}
+func namedAddress(_ ip:String)->String {networkRole(ip).map{$0+"  "+ip} ?? ip}
+/// Typing “gateway” finds its address.
+func addressSearch(_ text:String)->String {
+    guard ["gateway","router"].contains(text.lowercased()),let link=primaryLink else {return text}
+    return link[link["gateway4"].isEmpty ? "gateway6":"gateway4"]
+}
 var primaryLink:NetworkService? {
     let links=network?.services.filter{$0.connected && !$0.tunnel} ?? []
     return links.first{$0["defaultRoute"]=="1"} ?? links.first{!$0["gateway4"].isEmpty || !$0["gateway6"].isEmpty} ?? links.first

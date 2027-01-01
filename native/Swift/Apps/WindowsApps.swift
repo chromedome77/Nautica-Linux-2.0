@@ -100,6 +100,16 @@ private func programRow(_ app:App,_ bottle:Bottle)->PrefRow {
         if bottle.state=="open" {gpu.text("Open",r.right-128,r.cy,12,muted)}
     }
 }
+/// A Windows app and its folder are one thing: programs that were set up together go together.
+func removeWindowsApp(_ id:String) {
+    guard let b=bottles.first(where:{$0.programs.contains{$0.id==id}}) else {return}
+    guard b.state=="ready",waiting.isEmpty else {complain("Quit “"+b.name+"” first.");return}
+    let others=b.programs.filter{$0.id != id}.map{$0.name}
+    ask("Move “"+gpu.fitted(b.name,220,13,face:.bold)+"” to the Trash?",(others.isEmpty ? "":"This also removes "+others.joined(separator:", ")+". ")+"The app goes with its own Windows folder and settings. Your files in “Windows Files” stay.",
+        icon:app(id).icon,["Move to Trash","Cancel"],destroys:true){answer,_ in
+        if answer==0 {windowsRequest("remove "+b.id)}
+    }
+}
 private func bottleRows(_ b:Bottle)->[PrefRow] {
     if b.state=="setup" {return [readout("The setup is running","Close its window when it is done")]}
     let ready=armed==b.id && frame_time()-armedAt<5

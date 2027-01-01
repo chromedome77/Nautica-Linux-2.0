@@ -73,5 +73,12 @@ func pictureTools()->[TitleTool] {
         TitleTool(edit.symbol,edit.label,enabled:pickedPhoto != nil){_ in
             if let i=pickedPhoto {editPictureCopy(i,edit.tool)}
         }
-    }
+    }+[TitleTool("pk-trash","Move to Trash",enabled:canTrashPicture){_ in if let i=pickedPhoto {trashPicture(i)}}]
+}
+/// Pictures that come with the system stay.
+var canTrashPicture:Bool {pickedPhoto.map{artPlaces[$0] != nil} ?? false}
+func pictureFileMenu()->[MenuItem] {
+    [MenuItem("Quick Look",enabled:pickedPhoto != nil){if let i=pickedPhoto {quickLook("photo:"+String(i))}},.divider,
+     MenuItem("Move to Trash","⌘⌫",enabled:canTrashPicture){if let i=pickedPhoto {trashPicture(i)}},.divider,
+     MenuItem("Close","⌘W"){closePage("pictures")}]
 }

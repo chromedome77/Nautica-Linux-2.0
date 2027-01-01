@@ -104,6 +104,8 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
         if terminal.enabled {rows.append(terminal)}
     }
     if local && !path.hasPrefix("Trash/") {rows += [.divider,operation("Move to Trash","⌘⌫")]}
+    if let i=imageID(key),artPlaces[i] != nil {rows += [.divider,operation("Move to Trash","⌘⌫")]}
+    if key.hasPrefix("app:"),let item=removalItem(String(key.dropFirst(4))) {rows += [.divider,item]}
     rows += [.divider,operation("Get Info","⌘I")]
     if local {
         rows.append(operation("Rename","F2"))

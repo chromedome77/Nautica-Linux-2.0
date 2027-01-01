@@ -338,6 +338,11 @@ func fileAction(_ label:String,_ key:String) {
         guard canTrashShared(keys) else {complain("Choose writable shared items separately from Native items.");return}
         trashShared(otherPaths(keys));return
     }
+    if label=="Move to Trash",keys.count==1,let i=imageID(keys[0]) {trashPicture(i);return}
+    if label=="Move to Trash",keys.contains(where:{$0.hasPrefix("app:")}) {
+        if keys.count==1 {removeApp(String(keys[0].dropFirst(4)))} else {complain("Remove apps one at a time.")}
+        return
+    }
     let paths=filePaths(keys)
     guard !paths.isEmpty else {
         if !targets(key).isEmpty {complain("This item belongs to the system or to Hybrid. It can’t be changed here.")}

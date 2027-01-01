@@ -21,6 +21,21 @@ class Capture(unittest.TestCase):
             source.sockets(NOW+1)
             self.assertFalse(source.owners)
 
+    def test_system_services_and_closed_connections_keep_their_names(self):
+        source=Sources()
+        line="udp ESTAB 0 0 192.0.2.2:68 192.0.2.1:67 uid:%d ino:7 sk:c cgroup:%s <->\n"
+        def owners(text,at=NOW):
+            with patch("host.core.safety.output",return_value=text.encode()):source.sockets(at)
+            return source.owners
+        dhcp=("192.0.2.1","UDP",68,67)
+        self.assertEqual(owners(line%(0,"/system.slice/NetworkManager.service")),{dhcp:{"NetworkManager"}})
+        self.assertEqual(owners("",NOW+100),{dhcp:{"NetworkManager"}})
+        self.assertFalse(owners("",NOW+301))
+        # Another person's program isn't a system service and stays unnamed.
+        self.assertFalse(owners(line%(1001,"/user.slice/user-1001.slice/app.service")))
+        owners(line%(0,"/system.slice/a.service"))
+        self.assertFalse(owners(line%(1001,"/user.slice/other.scope"),NOW+1))
+
     def test_socket_deltas(self):
         sample="tcp ESTAB 0 0 192.0.2.2:5000 "+PEER+":443 ino:12 sk:a bytes_sent:7 bytes_received:90\n"
         v6="udp ESTAB 0 0 [::]:5001 [2001:db8::2]:53 sk:b\n"
@@ -66,12 +81,27 @@ class Retention(unittest.TestCase):
         self.addCleanup(h.close)
         h.record(NOW,[event(port=i) for i in range(8)]+[event(port=20),event(port=21)])
         owners={(PEER,"TCP",i,53100):{"Browser" if i<8 else "Mail"} for i in range(8+13)}
-        chart,rows,_=h.report(NOW,0,0,"",0,1,"summary",owners)
+        chart,rows,_=h.report(NOW,0,0,"",0,1,"summary",owners=owners)
         self.assertEqual(rows[0][6:],(8,96,72,"","Browser",3))
         self.assertEqual(sum(b[0] for b in chart),10)
-        self.assertEqual(len(h.report(NOW,0,0,"browser",0,10,"ports",owners)[1]),8)
-        self.assertEqual(h.report(NOW,4,0,"",0,10,"summary",owners)[1][0][6:],(10,120,90,"","",1))
+        self.assertEqual(len(h.report(NOW,0,0,"browser",0,10,"ports",owners=owners)[1]),8)
+        self.assertEqual(h.report(NOW,4,0,"",0,10,"summary",owners=owners)[1][0][6:],(10,120,90,"","",1))
         self.assertNotIn(b"Browser",(self.folder/"history.sqlite").read_bytes())
+
+    def test_sort_by_every_column_before_paging(self):
+        h=History()
+        self.addCleanup(h.close)
+        seen=[("10.0.0.1",443,3,10),("9.0.0.1",853,1,900),("2001:db8::1",53,2,50)]
+        h.record(NOW,[Observation(NOW,ip,"TCP",5000+i,port,"Connected",n,volume,0) for i,(ip,port,n,volume) in enumerate(seen)])
+        owners={(ip,"TCP",5000+i,port):{name} for i,((ip,port,_,_),name) in enumerate(zip(seen,("zed","Alpha")))}
+        def order(by,size=9,page=0):return [r[1] for r in h.report(NOW,0,0,"",page,size,"summary",by,owners)[1]]
+        a,b,c=(s[0] for s in seen)
+        for by,want in ((1,[b,a,c]),(2,[b,a,c]),(-2,[c,a,b]),(3,[c,a,b]),(5,[b,c,a]),(-5,[a,c,b]),(-6,[b,c,a])):
+            self.assertEqual(order(by),want,by)
+        self.assertEqual(order(2,1,1),[a])
+        self.assertEqual(len(order(4)),3)
+        for mode,period in (("view",0),("ports",2),("summary",4)):
+            for by in range(-6,7):self.assertEqual(len(h.report(NOW,period,0,"",0,9,mode,by)[1]),3)
 
     def test_history_size_prunes_oldest_first(self):
         with patch("host.network.traffic_service.TRAFFIC_LIMIT",2<<20):

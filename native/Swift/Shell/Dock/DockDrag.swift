@@ -17,13 +17,21 @@ func dockPins(_ kept:[String],folders:Bool=false)->[String] {
     guard let h=hold,h.moving,(dockFolderPath(h.id) != nil)==folders else {return kept}
     return DockIcons.placed(kept,h.id,at:h.slot)
 }
+/// The Trash in the Dock removes an app that comes from Finder or Applications. A Dock icon only leaves the Dock there.
+private var overTrash:Bool {showDock && dockItems.last{$0.0.has(pointerX,pointerY)}?.1=="trash"}
+/// Folders and the Trash lie behind the apps. Over them no gap opens for an app, or the Trash would move away from the pointer.
+private var pastApps:Bool {
+    let first=dockItems.filter{$0.1=="trash" || dockFolderPath($0.1) != nil}.map{dockEdge.axis($0.0.x,$0.0.y)}.min()
+    return first.map{dockEdge.axis(pointerX,pointerY)>=$0} ?? false
+}
+private func trashes(_ h:DockHold)->Bool {h.moving && h.fromApps && dockFolderPath(h.id)==nil && canRemoveApp(h.id) && overTrash}
 private func dockMotion(_ x:Int,_ y:Int) {
     guard var h=hold else {return}
     if !h.moving && h.fromApps && overlay=="launcher" {overlay="";clearInput()}
     h.moving=true
     let folder=dockFolderPath(h.id) != nil
     let others=dockItems.filter{(folder ? dockFolderPath($0.1) != nil:pins.contains($0.1)) && $0.1 != h.id}
-    h.slot=dockBox.inset(-22).has(x,y) && dockEdge.distance(x,y,in:full)<Metric.dockFloor+dockHeight+24 ? DockIcons.slot(x:dockEdge.axis(x,y),centers:others.map{dockEdge.axis($0.0.cx,$0.0.cy)}):nil
+    h.slot = !overTrash && (folder || !pastApps) && dockBox.inset(-22).has(x,y) && dockEdge.distance(x,y,in:full)<Metric.dockFloor+dockHeight+24 ? DockIcons.slot(x:dockEdge.axis(x,y),centers:others.map{dockEdge.axis($0.0.cx,$0.0.cy)}):nil
     hold=h
 }
 private func leavesDock(_ h:DockHold)->Bool {h.moving && !h.fromApps && h.slot==nil && h.id != "files" && h.id != "launcher" && (pins.contains(h.id) || dockFolderPath(h.id) != nil)}
@@ -39,6 +47,7 @@ func dockLift() {
     hold=nil;dirty()
     if !h.moving {h.open();return}
     if let take=terminalTarget(h)?.take {take();return}
+    if h.fromApps && overTrash {removeApp(h.id);return}
     if let path=dockFolderPath(h.id) {
         if let slot=h.slot {pinFolders([path],at:slot)} else {unpinFolder(path)}
         return
@@ -58,9 +67,9 @@ func drawMovedIcon(_ size:Int) {
     if let path=dockFolderPath(h.id) {drawDockFolder(path,Box(pointerX-size/2,pointerY-size/2,size,size))}
     else {gpu.icon(icon,pointerX,pointerY,size)}
     let target=terminalTarget(h)
-    guard target != nil || leavesDock(h) else {return}
+    guard target != nil || leavesDock(h) || trashes(h) else {return}
     if let target {gpu.outline(target.box,target.radius,tint,0.9)}
-    let label=target==nil ? "Remove":"Insert Path",w=gpu.measure(label,13)+24
+    let label=target != nil ? "Insert Path":trashes(h) ? (isOwnApp(h.id) || isWindowsApp(h.id) ? "Move to Trash":"Uninstall"):"Remove",w=gpu.measure(label,13)+24
     let hint=Box(pointerX-w/2,pointerY-size/2-35,w,27)
     card(hint,7,tile,stroke);gpu.text(label,hint.cx,hint.cy,13,ink,center:true)
 }

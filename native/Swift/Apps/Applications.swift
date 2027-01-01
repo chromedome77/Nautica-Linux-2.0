@@ -130,13 +130,14 @@ func applicationRequest(_ verb:String,_ id:String="") {
 }
 /// The person's own standalone apps in Pacific-Hybrid, for its Applications folder in Finder.
 var hybridApps:[(String,String)] {profiles.filter{["original","both"].contains($0.own)}.map{("app:"+$0.app.id,$0.app.icon)}}
+func isOwnApp(_ id:String)->Bool {profiles.contains{$0.app.id==id && !$0.own.isEmpty}}
 /// What can be done with one of them. Empty for every other app.
 func ownAppItems(_ id:String)->[MenuItem] {
     guard let profile=profiles.first(where:{$0.app.id==id}),!profile.own.isEmpty else {return []}
     let free = !profile.running && !applicationBusy
     var rows=[MenuItem]()
     if profile.own != "copy" {rows.append(MenuItem(profile.own=="both" ? "Copy Again to Nautica OS Native":"Copy to Nautica OS Native",enabled:free){applicationRequest("copy",id)})}
-    if profile.own != "original" {rows.append(MenuItem("Move Nautica OS Native’s Copy to Trash",enabled:free){applicationRequest("drop",id)})}
+    if profile.own=="both" {rows.append(MenuItem("Move Nautica OS Native’s Copy to Trash",enabled:free){applicationRequest("drop",id)})}
     return rows
 }
 private var mailTool=false,mailing=false
@@ -160,7 +161,7 @@ func mailItems(_ paths:[String])->[MenuItem] {
 func applicationTick() {
     defaultAppTick();appPermissionTick();changeTick()
     if applicationBusy && frame_time()-requestTime>(requestVerb=="applyPackage" ? 250:12) {
-        applicationBusy=false;bundleReply=nil
+        applicationBusy=false;bundleReply=nil;forgetRemoval()
         if requestVerb=="defaults" || requestVerb=="default" {defaultAppFailure()}
         if !onlyLooking {complain("Application request timed out.")}
         if let next=later {later=nil;applicationRequest(next.verb,next.id)}
@@ -233,7 +234,7 @@ func receiveApplications() {
     applicationBusy=false
     if status=="openers" {openers=(wanted.key,data.compactMap{$0.count==4 && $0[0]=="opener" ? ($0[1],$0[2],$0[3]=="1"):nil})}
     if let next=later {later=nil;applicationRequest(next.verb,next.id)}
-    if changeAnswered(status,data) {return}
+    if changeAnswered(status,data) || removalAnswered(status,data) {return}
     switch status {
     case "review":receivePackage(data)
     case "trashed":leaveReview();message="Moved to Trash. Personal files were kept."

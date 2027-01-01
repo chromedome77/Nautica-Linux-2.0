@@ -47,7 +47,7 @@ func analysisWindow(_ b:Box) {
         grouping=$0;scroll=0;selected="";dirty()
     }
     let text=page=="networkanalysis" && focusField==page ? query:""
-    networkSockets.show(text,filter,grouping)
+    networkSockets.show(addressSearch(text),filter,grouping)
     let table=body.child(0,y+38,w,body.h-y-89)
     card(table,10,tile,stroke)
     let size=max(1,(table.h-32)/26),grouped=grouping != 0
@@ -74,12 +74,12 @@ func analysisWindow(_ b:Box) {
                 grouping=0;focusField="networkanalysis";resultFocus=false;query=item.name;selected="";scroll=0
             }
             if over {gpu.rect(line,tint,5,0.15)}
-            row([item.name,String(item.count),String(item.tcp),String(item.count-item.tcp),String(item.peers.count)],line.cy)
+            row([grouping==2 ? namedAddress(item.name):item.name,String(item.count),String(item.tcp),String(item.count-item.tcp),String(item.peers.count)],line.cy)
         } else {
             let item=networkSockets.matches[i]
             let over=button(line){selected=selected==item.key ? "":item.key}
             if selected==item.key || over {gpu.rect(line,tint,5,selected==item.key ? 0.23:0.1)}
-            row([item.process,item.pid.isEmpty ? "–":item.pid,item.transport,item.local,item.host,item.remote,
+            row([item.process,item.pid.isEmpty ? "–":item.pid,item.transport,item.local,namedAddress(item.host),item.remote,
                  item.delay.isEmpty ? "–":item.delay+" ms",item.tcp ? capacity(item.received):"–",item.tcp ? capacity(item.sent):"–"],line.cy)
         }
     }
@@ -97,6 +97,5 @@ func analysisWindow(_ b:Box) {
     gpu.text(gpu.fitted(hint,w-196,12),body.x+2,body.bottom-31,12,ink)
     gpu.text(scope,body.x+2,body.bottom-11,11,muted,limit:w-196)
     rightText(count==0 ? "0 rows":"\(start+1)–\(end) of \(count)",body.right-88,body.bottom-20,104)
-    smallButton(body.child(w-78,body.h-33,36,26),"‹",enabled:start>0){scroll=max(0,start-size)}
-    smallButton(body.child(w-38,body.h-33,36,26),"›",enabled:end<count){scroll=min(limit,end)}
+    pageButtons(body.child(w-60,body.h-33,58,26),back:start>0,forward:end<count){scroll=$0<0 ? max(0,start-size):min(limit,end)}
 }

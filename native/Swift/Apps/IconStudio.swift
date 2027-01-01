@@ -238,16 +238,6 @@ private func heading(_ words:String,_ x:Int,_ y:Int) {gpu.text(words,x,y,11,mute
 private func face(_ role:IconRole,_ x:Int,_ y:Int,_ size:Int,_ icons:IconSelection) {
     gpu.face(gpu.iconFace(role,icons),x,y,size,dark:night)
 }
-/// Segments in the shape of the ones in Preview and Image Capture.
-private func segments(_ b:Box,_ names:[String],_ on:Int,enabled:Bool=true,_ change:@escaping (Int)->Void) {
-    gpu.paint(b,colors.fill,7)
-    for (i,name) in names.enumerated() {
-        let x0=(b.w-2)*i/names.count,x1=(b.w-2)*(i+1)/names.count,cell=b.child(1+x0,1,x1-x0,b.h-2)
-        if i==on {card(cell,6,colors.key.rgb,colors.keyline.rgb)}
-        else if enabled,button(cell,{change(i)}) {gpu.rect(cell,ink,6,0.05)}
-        gpu.text(name,cell.cx,cell.cy,12,ink,center:true,alpha:enabled ? 1:0.5,face:.medium)
-    }
-}
 private func swatches(_ x:Int,_ y:Int,_ chosen:String,_ change:@escaping (String)->Void) {
     for (i,color) in IconStyle.colors.enumerated() {
         let b=IconStudioLayout.swatch(i,x,y),disc=b.inset(3)
@@ -425,7 +415,7 @@ private func inspector(_ l:IconStudioLayout) {
         gpu.text(forAll ? "All Apps":gpu.fitted(role.title,w,15,face:.bold),p.cx,y+112,15,ink,center:true,face:.bold)
         gpu.text(forAll ? "Icons with a style of their own keep it":"Choose an icon or drop a PNG here",p.cx,y+131,11,muted,center:true)
         y+=146
-        segments(Box(x,y,w,26),["This Icon","All Apps"],forAll ? 1:0,enabled:!showFiles){forAll=$0==1;dirty()}
+        segmentedControl(Box(x,y,w,26),["This Icon","All Apps"],forAll ? 1:0,enabled:!showFiles){forAll=$0==1;dirty()}
         y+=40
         if !forAll {
             let now=draft.asset(role,system:systemIcons)
@@ -470,7 +460,7 @@ private func inspector(_ l:IconStudioLayout) {
         if split {gpu.rect(box,tint,4);symbol("fine-tick",box.cx,box.cy,12,0xffffff)} else {card(box,4,colors.field.rgb,colors.keyline.rgb)}
         gpu.text("Different in dark mode",x+22,y+10,12,ink)
         y+=28
-        if split {segments(Box(x,y,w,26),["Light","Dark"],night ? 1:0){editingDark=$0==1;dirty()};y+=34}
+        if split {segmentedControl(Box(x,y,w,26),["Light","Dark"],night ? 1:0){editingDark=$0==1;dirty()};y+=34}
         y+=6
         let s=style
         heading("Shape",x,y+6);y+=18
@@ -499,7 +489,7 @@ private func inspector(_ l:IconStudioLayout) {
         heading(!forAll && gpu.iconFace(role,draft).mark != nil ? "Symbol Color":"Tint",x,y+6);swatches(x-2,y+17,s.tint){name in setStyle{$0.tint=name}};y+=80
         heading("Shadow",x,y+6)
         let shadows=IconShadow.allCases
-        segments(Box(x,y+18,w,26),shadows.map(\.title),shadows.firstIndex(of:s.shadow) ?? 0){i in setStyle{$0.shadow=shadows[i]}}
+        segmentedControl(Box(x,y+18,w,26),shadows.map(\.title),shadows.firstIndex(of:s.shadow) ?? 0){i in setStyle{$0.shadow=shadows[i]}}
         y+=58
         smallButton(Box(x,y,w,26),forAll ? "Reset All Icons":"Reset Icon",enabled:forAll ? draft != IconSelection.desktop():draft.isChanged(role)){forAll ? resetAll():resetIcon()}
         y+=42
@@ -527,7 +517,7 @@ func iconPreview(_ b:Box) {
     let active=finding && drawing==page && overlay.isEmpty
     button(l.search){finding=true;dirty()}
     studioSearch(l.search,roleQuery,showFiles ? "Find a folder or file":"Find an app",active,findRole)
-    segments(l.tabs,["Apps","Folders & Files"],showFiles ? 1:0){switchTab($0==1)}
+    segmentedControl(l.tabs,["Apps","Folders & Files"],showFiles ? 1:0){switchTab($0==1)}
     smallButton(l.inspector.child(16,13,132,26),"All Icons…",enabled:!forAll && !roles.isEmpty,openIconLibrary)
     for (i,name) in ["fine-undo","fine-redo"].enumerated() {
         let spot=Box(l.inspector.right-76+i*32,b.y+12,28,28),live=i==0 ? position>0:position+1<steps.count
@@ -635,7 +625,7 @@ private func library() {
     gpu.text("Choose an icon for \(selectedRole.title)",b.x+138,b.y+28,13,muted)
     studioSearch(b.child(b.w-258,14,238,28),libraryQuery,"Search icons",true){filterPictures("")}
     let groups=IconCollection.allCases
-    segments(b.child(20,54,b.w-40,28),groups.map{$0.rawValue},groups.firstIndex(of:collection) ?? 0) {i in
+    segmentedControl(b.child(20,54,b.w-40,28),groups.map{$0.rawValue},groups.firstIndex(of:collection) ?? 0) {i in
         collection=groups[i];filterPictures(libraryQuery)
     }
     card(a,8,colors.pane.rgb,colors.line.rgb)

@@ -77,17 +77,9 @@ func scalar(_ title:String,_ key:String,_ def:Int,_ low:Int,_ high:Int,_ unit:St
 }
 func segmented(_ title:String,_ choices:[String],_ index:Int,default value:Int?=nil,_ change:@escaping (Int)->Void)->PrefRow {
     let draw:PrefRow={r in
-        let w=min(91,(r.w-gpu.measure(title,13)-47)/choices.count)
-        let b=Box(r.right-14-w*choices.count,r.cy-13,w*choices.count,26)
+        let room=r.w-gpu.measure(title,13)-40,w=min(room,segmentsWidth(choices))
         gpu.text(title,r.x+13,r.cy,13,ink)
-        gpu.paint(b,colors.fill,6)
-        for (i,label) in choices.enumerated(){
-            let cell=b.child(i*w,0,w,26)
-            if i==index {card(cell,6,colors.key.rgb,colors.keyline.rgb)}
-            let over=windowTool(cell,"segment."+title+"."+label,title+" "+label,checked:i==index){change(i)}
-            if over && i != index {gpu.rect(cell.inset(1),ink,5,0.055)}
-            gpu.text(gpu.fitted(label,w-4,12),cell.cx,cell.cy,12,ink,center:true)
-        }
+        segmentedControl(Box(r.right-13-w,r.cy-Segments.height/2,w,Segments.height),choices,index,key:title,label:title,change)
     }
     guard let value,choices.indices.contains(value) else {return draw}
     return resettable(draw,index != value){change(value)}

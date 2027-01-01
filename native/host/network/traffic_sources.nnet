@@ -27,7 +27,8 @@ def socket_rows(text, owners=None, delays=None):
             host,r=peer.rsplit(":",1)
             key=(address(host),proto.upper(),port(local.rsplit(":",1)[1]),port(r))
             processes=set(re.findall(r'\("([A-Za-z0-9._+ -]{1,32})",pid=(\d{1,10}),fd=\d+\)',info))
-            names={name for name,_ in processes}
+            # Processes of other accounts are hidden, but ss names the system service that holds the socket.
+            names={name for name,_ in processes} or set(re.findall(r"\bcgroup:/system\.slice/(?:\S+/)?([A-Za-z0-9._-]{1,32})\.service(?=\s|$)",info))
             if names and owners is not None:owners.setdefault(key,set()).update(names)
             delay=""
             if proto=="tcp" and (match:=re.search(r"\brtt:([0-9]{1,6}(?:\.[0-9]+)?)/",info)):
@@ -73,6 +74,7 @@ def lookup(ip):
 class Sources:
     def __init__(self):
         self.owners={}
+        self.named={}
         self.previous=None
         self.last=None
         self.seen=set()
@@ -84,6 +86,11 @@ class Sources:
         self.live=[]
         raw=safety.output(["/usr/bin/ss","-HntuiOep"],timeout=2,limit=8<<20)
         current=dict(socket_rows(raw.decode(errors="replace"),self.owners,self.delays))
+        # Live shows five minutes, so a connection keeps its name that long after it closed. A reused port starts anew.
+        for key in {row[0] for row in current.values()}:self.named.pop(key,None)
+        self.named={k:v for k,v in self.named.items() if 0<=now-v[0]<300}
+        self.named.update((k,(now,v)) for k,v in self.owners.items())
+        self.owners={k:v for k,(_,v) in self.named.items()}
         rows=[]
         for ident,(key,rx,tx,owner,pid,delay) in current.items():
             old=(self.previous or {}).get(ident)

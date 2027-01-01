@@ -185,8 +185,7 @@ func barEditor() {
         }
     }
     smallButton(b.child(17,h-47,115,27),"Reset Order"){layout.names=(editingMenus ? TitleToolOrder(appLabels,saved:nil):statusOrder()).names;prefs[key]=layout.saved;itemOffset=0}
-    smallButton(b.child(153,h-47,31,27),"‹",enabled:itemOffset>0){scrollBarEditor(-rows)}
     gpu.text("\(itemOffset+1)–\(min(itemOffset+rows,names.count)) of \(names.count)",b.x+239,b.bottom-33,12,muted,center:true)
-    smallButton(b.child(292,h-47,31,27),"›",enabled:itemOffset+rows<names.count){scrollBarEditor(rows)}
+    pageButtons(b.child(155,h-46,166,25),back:itemOffset>0,forward:itemOffset+rows<names.count){scrollBarEditor($0*rows)}
     smallButton(b.child(w-104,h-47,87,27),"Done",primary:true){overlay=""}
 }

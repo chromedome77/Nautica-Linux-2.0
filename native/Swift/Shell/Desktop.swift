@@ -294,6 +294,7 @@ private func drawOverlay(_ current:String) {
     case "File" where page=="assistant":drawMenu(current,assistantFileMenu());return
     case "Edit" where page=="recorder":drawMenu(current,recorderEditMenu());return
     case "File" where page=="recorder":drawMenu(current,recorderFileMenu());return
+    case "File" where page=="pictures":drawMenu(current,pictureFileMenu());return
     case "File" where !isEditor(page) && frontID != "files":rows=["Close"]
     case "File": rows=isEditor(page) ? ["New","Open…","-","Close","Save","Save As…"]:["New Finder Window","New Folder","New Tab","New Document","-","Open","Get Info","Rename","Duplicate","Quick Look","-","Add to Sidebar","-","Move to Trash","Empty Trash…","-","Close Tab","Close Window"]
     case "item":drawMenu(current,fileMenu(chosenItem,contextFolder),minimum:chosenItem.isEmpty ? 201:204);return
