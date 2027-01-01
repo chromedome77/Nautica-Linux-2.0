@@ -83,19 +83,20 @@ func drawDesktopWidgets() {
         let grab=strip.map{Box(b.x,$0.y-34,b.w,34)} ?? b.child(0,0,b.w,small ? 33:Int((39*entry.size.scale).rounded()))
         let over=button(grab){widgetPress(w,from:b,desktop:true){openWidgetDetail(w,b.x,compact:small)}}
         if (over || strip?.has(pointerX,pointerY)==true) && overlay.isEmpty && !placingWidget {
-            let pitch=small ? 21:28
-            let sizes=grab.child(b.w-41-pitch*3,grab.h/2-13,pitch*3+2,26)
-            gpu.rect(sizes,tile,13)
+            // Three dots at the top edge, above the title: S, M and L. Each takes clicks in a larger area than it shows.
+            // Ink has a black frame around a pale face, and a Spotlight strip has the wallpaper. White with a dark edge shows on all of them.
+            let surface=WidgetSurface(w,b.x,b.y,scale:entry.size.scale,mode:.desktop),edged=strip != nil || surface.usesInk
             for (i,size) in DesktopWidgetSize.allCases.enumerated() {
-                let box=sizes.child(1+pitch*i,1,pitch,24),selected=entry.size==size
+                let box=Box(grab.cx-24+16*i,grab.y,16,20),selected=entry.size==size
                 let hover=button(box){
                     guard !selected else {return}
                     if let dest=placement(w).resized(w,from:b,size:size) {
                         desktopWidgets.place(w,dest.x,dest.y,size:size);nativePrefs.changed()
                     } else {complain("Move the widget to make room for that size.")}
                 }
-                if selected || hover {gpu.rect(box,tint,12,selected ? 1:0.16)}
-                gpu.text(size.rawValue,box.cx,box.cy,12,selected ? 0xffffff:ink,true,center:true)
+                let dot=Box(box.cx-3,box.y+7,6,6),strength:Float=selected ? 1:hover ? 0.75:0.4
+                if edged {gpu.rect(dot.inset(-1),0,4,strength*0.7)}
+                gpu.rect(dot,edged ? 0xffffff:surface.fg,3,strength)
             }
             let r=grab.child(b.w-34,grab.h/2-13,26,26)
             gpu.rect(r,tile,13)
