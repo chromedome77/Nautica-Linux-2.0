@@ -542,4 +542,4 @@ Run `python3 -IB tests/collection.py` to check the source layout, app metadata a
 
 ## Related projects
 
-The [Native desktop](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) contains Finder and its built-in tools. [DRAW](https://github.com/chromedome77/DRAW) is a browser-based vector editor. [Kestrel Mail](https://github.com/chromedome77/kestrel-mail) targets Windows and macOS. Each has its own source and build process.
+The [Native desktop](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4) contains Finder and its built-in tools. [Kestrel Mail](https://github.com/chromedome77/kestrel-mail) targets Windows and macOS. Each has its own source and build process.
