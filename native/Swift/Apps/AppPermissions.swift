@@ -242,14 +242,25 @@ private func accessDetails(_ b:Box,_ row:AccessRow) {
     gpu.text(gpu.fitted(row.program,b.w-240,12),top.x+147,top.cy+10,12,muted)
     trailing(row.running ? "Running":"Closed",top.right-5,top.cy,83,12,row.running ? tint:muted)
     let life=["once","quit","always"][duration]
+    let available = !applicationBusy || requestingAppActivity
+    func accessSwitch(_ title:String,_ field:String,_ on:Bool,_ period:String?=nil,automatic:Bool?=nil)->PrefRow {
+        let grant=period==nil ? "always":life
+        return {r in
+            let note=period.flatMap{$0=="always" ? nil:lifetime[$0]} ?? ""
+            onOff(r,title,on,key:"permissions."+field,automatic:automatic,detail:note,
+                  enabled:available,renew:period != nil && period != grant){
+                change(row,field,$0.rawValue,grant)
+            }
+        }
+    }
     func picker(_ title:String,_ value:String,_ current:String,_ choices:[(String,String)],_ field:String,_ period:String)->PrefRow {
         {r in
             let w=177,box=Box(r.right-w-12,r.cy-13,w,26)
             gpu.text(title,r.x+13,r.cy,13,ink,face:.medium)
             if period != "always" {trailing(lifetime[period] ?? "",box.x-12,r.cy,90,12,tint)}
-            smallButton(box,value+"  ↓",enabled:!applicationBusy || requestingAppActivity,id:ControlID(ControlScope(drawing,pane),"permissions."+field)){
+            smallButton(box,value+"  ↓",enabled:available,id:ControlID(ControlScope(drawing,pane),"permissions."+field)){
                 titlePopup(box,choices.map{key,label in
-                    MenuItem(label,checked:key==current){change(row,field,key,["pages","camera","microphone"].contains(field) ? "always":life)}
+                    MenuItem(label,checked:key==current){change(row,field,key,life)}
                 })
             }
         }
@@ -257,24 +268,16 @@ private func accessDetails(_ b:Box,_ row:AccessRow) {
     var controls=[PrefRow]()
     if !row.broad {
         controls.append(segmented("Grant access",["Once","Until Quit","Always"],duration){duration=$0;dirty()})
-        let gpuValue=row.choice=="auto" ? (row.enabled ? "Automatic · On":"Automatic · Off"):row.enabled ? "On":"Off"
-        var gpuChoices=[("off","Off"),("on","On")]
-        if row.trusted {gpuChoices.append(("auto","Automatic"))}
-        controls.append(picker("Direct GPU",row.choice=="auto" && !row.trusted ? "Off":gpuValue,row.choice,gpuChoices,"gpu",row.gpuLife))
+        controls.append(accessSwitch("Direct GPU","gpu",row.enabled,row.gpuLife,automatic:row.trusted ? row.choice=="auto":nil))
         let networks=["isolated","local","internet","network"].map{($0,netNames[$0]!)}
         controls.append(picker("Network",netNames[row.mode] ?? "Offline",row.mode,networks,"network",row.networkLife))
         let folders=folderChoices.map{($0,$0=="selected" ? "Selected files":$0+" · Read only")}
         controls.append(picker("Files",row.folder=="selected" ? "Selected files":row.folder+" · Read only",row.folder,folders,"folder",row.folderLife))
-        let clip=row.clipboard ? "on":"off"
-        controls.append(picker("Clipboard",row.clipboard ? "On":"Off",clip,[("off","Off"),("on","On")],"clipboard",row.clipboardLife))
-    }
-    if !row.broad,let pages=row.pages {
-        let draw=picker("Page sandbox",pages ? "On":"Off",pages ? "on":"off",[("off","Off"),("on","On")],"pages","always")
-        controls.append(draw)
+        controls.append(accessSwitch("Clipboard","clipboard",row.clipboard,row.clipboardLife))
+        if let pages=row.pages {controls.append(accessSwitch("Page sandbox","pages",pages))}
     }
     for (key,title) in [("camera","Camera"),("microphone","Microphone")] {
-        guard let on=row.devices?[key] else {continue}
-        controls.append(picker(title,on ? "On":"Off",on ? "on":"off",[("off","Off"),("on","On")],key,"always"))
+        if let on=row.devices?[key] {controls.append(accessSwitch(title,key,on))}
     }
     controls.append {r in
         gpu.text("Access level",r.x+13,r.cy,13,ink,face:.medium)
@@ -312,7 +315,7 @@ private func accessDetails(_ b:Box,_ row:AccessRow) {
         let footer=stats.box.bottom
         gpu.text("Tracked app processes · TCP transfer rates · — means unavailable",p.x+3,footer+16,11,muted,limit:p.w-6)
         let revoke=Box(p.right-160,footer+39,160,30)
-        let hover=controlButton(revoke,ControlID(ControlScope(drawing,pane),"permissions.revoke"),.button,"Revoke All Access",enabled:!applicationBusy || requestingAppActivity){
+        let hover=controlButton(revoke,ControlID(ControlScope(drawing,pane),"permissions.revoke"),.button,"Revoke All Access",enabled:available){
             ask("Revoke all access for "+app.name+"?","Future launches will be offline with private storage, selected files only, no GPU and no shared clipboard. Quit running copies to end current access. Your private app data will be kept.",icon:app.icon,["Revoke Access","Cancel"],destroys:true){i,_ in
                 if i==0 {applicationRequest("revoke",row.target)}
             }

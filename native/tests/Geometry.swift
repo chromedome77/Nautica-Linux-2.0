@@ -18,6 +18,16 @@ for height in [390,420,458,459,480,481,482,900] {
         for r in [l.connections,l.focus,l.stage,l.capture,l.display,l.sound,l.media,l.activity,l.more,l.preferences] {precondition(r.intersection(l.panel)==r)}
     }
 }
+for automatic:Bool? in [nil,false,true] {
+    for on in [false,true] {
+        let toggle=OnOffControl(on:on,automatic:automatic)
+        precondition(toggle.labels==(automatic==nil ? ["ON","OFF"]:["ON","OFF","Auto"]))
+        precondition(toggle.choices[toggle.active]==(automatic==true ? .auto:on ? .on:.off))
+        precondition(toggle.choices.prefix(2)==[.on,.off])
+    }
+}
+precondition(OnOffControl.onIndex(["Off","On"])==1 && OnOffControl.onIndex(["ON","OFF"])==0)
+precondition(OnOffControl.onIndex(["Off","On","Auto"])==nil && OnOffControl.onIndex(["No","Yes"])==nil)
 func recordWindow(_ id:String) -> Box {
     let screen=Box(0,0,1440,900)
     let work=DesktopLayout.workArea(screen,dock:52,hidden:false)

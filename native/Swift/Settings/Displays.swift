@@ -127,7 +127,11 @@ func displayPane(_ b:Box){
                 let virtual=["HEADLESS-","WL-","X11-"].contains{ s.name.hasPrefix($0) }
                 if virtual {settingValue(properties.row(4),"Variable refresh","Managed by host")}
                 else if safeMode != nil && !adaptive {settingValue(properties.row(4),"Variable refresh","Off in Safe Mode")}
-                else {picker(properties.row(4),"Variable refresh",adaptive ? "On":"Off","adaptive",adaptive ? "1":"0",[("Off","0"),("On","1")])}
+                else {
+                    onOff(properties.row(4),"Variable refresh",adaptive,key:"display.adaptive",enabled:!systemBusy){
+                        preview("adaptive",$0 == .on ? "1":"0")
+                    }
+                }
             }
             picker(properties.row(3),"Scale","\(Int((s.scale*100).rounded()))%","scale",String(s.scale),scales)
         } else {

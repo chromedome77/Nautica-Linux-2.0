@@ -216,6 +216,7 @@ final class FinderSheet {
         while rows.indices.contains(i) && !rows[i].enabled {i+=delta}
         if rows.indices.contains(i) {select(rows[i],keyboard:true);offset=max(0,min(i,max(offset,i-lines+1)))}
     }
+    private var onIndex:Int? {choices.isEmpty ? nil:OnOffControl.onIndex(choices[option].values)}
     private var options:[String] {menu == -1 ? formats:menu.map{choices[$0].values} ?? []}
     private func pickOption(_ index:Int) {
         guard let n=menu else {return}
@@ -237,7 +238,19 @@ final class FinderSheet {
         if cmd && k==91 {step(-1);return}
         if cmd && k==93 {step(1);return}
         if cmd && k==0xff52 {up();return}
-        if k==0xff09 {field=field=="search" ? (model.mode == .save ? "name":""):field=="name" ? "":"search";return}
+        if k==0xff09 || k==0xfe20 {
+            var fields=["","search"]
+            if model.mode == .save {fields.append("name")}
+            if onIndex != nil {fields.append("choice")}
+            let step=k==0xfe20 || shift_pressed() != 0 ? fields.count-1:1
+            field=fields[((fields.firstIndex(of:field) ?? 0)+step)%fields.count];return
+        }
+        if field=="choice",let onIndex {
+            if k==0xff51 {choices[option].selected=onIndex}
+            if k==0xff53 {choices[option].selected=1-onIndex}
+            if k==32 {choices[option].selected=1-choices[option].selected}
+            if k != 0xff0d {return}
+        }
         if k==0xff0d {
             if field=="search" {field="";move(1)} else {accept()}
             return
@@ -407,9 +420,15 @@ final class FinderSheet {
         let choiceBox=r.offset(0,-35).child(0,0,b.w-108,26)
         if !choices.isEmpty {
             let current=choices[option]
-            popupControl(choiceBox,current.label+"   ·   "+current.values[current.selected],option,current.selected,true)
+            if let onIndex {
+                onOff(choiceBox,current.label,current.selected==onIndex,key:"file.choice",enabled:!waiting,focused:field=="choice"){
+                    self.field="choice";self.choices[self.option].selected=$0 == .on ? onIndex:1-onIndex
+                }
+            } else {
+                popupControl(choiceBox,current.label+"   ·   "+current.values[current.selected],option,current.selected,true)
+            }
             if choices.count>1 {
-                control(Box(choiceBox.right+8,choiceBox.y,68,26),"Next ›"){self.option=(self.option+1)%self.choices.count}
+                control(Box(choiceBox.right+8,choiceBox.y,68,26),"Next ›"){self.option=(self.option+1)%self.choices.count;if self.field=="choice" {self.field=""}}
             }
         }
         if !note.isEmpty && !looking {
