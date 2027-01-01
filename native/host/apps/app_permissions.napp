@@ -183,9 +183,13 @@ class Permissions:
         def modify(data):
             row=data["apps"].get(key,{})
             if row.get("stamp")!=stamp:
+                # Keep the pin, never the verdict. pages() checks the bundle again even after
+                # an unrelated edit updates the stamp, including when an engine was replaced.
+                pin=row.get("pages") if identity and row.get("program",identity)==identity else None
                 row={**{k:"off" for k in ("gpu","clipboard") if row.get(k)=="off"},
                      **({"network":network(row,stamp,identity)} if "network" in row else {}),
                      **({"folder":"saves"} if row.get("folder")=="saves" and identity and row.get("program")==identity else {}),"stamp":stamp}
+                if pin:row["pages"]=pin
             if identity:row["program"]=identity
             row.pop("build",None)
             if field=="pages":

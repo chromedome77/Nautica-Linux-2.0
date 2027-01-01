@@ -87,6 +87,7 @@ class Launch:
     clipboard_life: str = "always"
     pages: bool = False
     pinned: bool = False
+    review_network: str = ""
 
 
 # Desktop controls inside a private guest can only control that guest. A user
@@ -407,10 +408,11 @@ class Controller:
         if session=="network" and nl=="always" and mode=="network":nl="session"
         # An engine that was swapped keeps neither its page sandbox nor the network.
         pages=self.permissions.pages(key,stamp,app_sandbox.bundle_of(argv),state,access.program(argv))
-        if pages is None:mode="isolated"
+        review=mode if pages is None else ""
         args,title=browser or (argv,None)
         storage=key+"-chromium" if title and args[0] in app_sandbox.CHROMIUM else key
-        return Launch(mode,args,storage,title,bool(browser),gpu,folder,choice,gl,nl,fl,clipboard,cl,bool(pages))
+        return Launch("isolated" if review else mode,args,storage,title,bool(browser),gpu,folder,choice,gl,nl,fl,clipboard,cl,
+                      bool(pages),review_network=review)
 
     def mode(self,key,stamp):
         argv,_=self.spec(key,self.shared.get(key))
@@ -855,6 +857,7 @@ class Controller:
             plan=self.policy(key,stamp,argv,self.launcher(key),saved=saved)
             rows.append("\t".join(("permission",key,plan.gpu_choice,plan.gpu_life,plan.network_life,plan.folder or "selected",plan.folder_life,str(int(plan.clipboard)),plan.clipboard_life)))
             if app_sandbox.bundle_of(argv):rows.append("pages\t"+key+"\t"+str(int(plan.pages)))
+            if plan.review_network and app_sandbox.bundle_of(argv):rows.append("pageReview\t"+key+"\t"+plan.review_network)
             if self.busy(key):rows.append("busyApp\t"+key)
             if self.automatic(key):rows.append("trustedGPU\t"+key)
             if plan.gpu:rows.append("directGPU\t"+key)

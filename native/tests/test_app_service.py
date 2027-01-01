@@ -402,6 +402,44 @@ class Exceptions(unittest.TestCase):
             plan=link()
             self.assertEqual((plan["network"],plan.get("pages")),(False,None))
 
+    def test_page_approval_survives_identical_reinstall_and_another_edit(self):
+        c=self.controller
+        bundle=self.root/"Applications/Web.app"
+        program=bundle/"Contents/Linux/Web"
+        program.parent.mkdir(parents=True)
+        program.write_bytes(b"browser")
+        app=service.shared_apps.Shared("local.app.Web","Web",("/usr/bin/pacific","open",str(bundle)),str(self.root))
+        c.shared={app.key:app}
+        def stamp():return c.spec(app.key,app)[1]
+        def permit(field,value):
+            self.assertEqual(self.ask(f"permit {app.key}\t{stamp()}\t{field}\t{value}\talways"),["changed"])
+        def check(mode,pages):
+            c.close()
+            rows=c.status("refresh").splitlines()
+            self.assertIn(f"access\t{app.key}\t{mode}\t{stamp()}",rows)
+            self.assertIn(f"pages\t{app.key}\t{pages}",rows)
+        with patch.object(c,"look"),patch.object(c,"publish"):
+            permit("network","internet")
+            permit("pages","on")
+            old=stamp()
+            program.unlink()
+            program.write_bytes(b"browser")
+            self.assertNotEqual(stamp(),old)
+            check("internet","1")
+            permit("clipboard","off")
+            check("internet","1")
+            program.write_bytes(b"new browser")
+            permit("gpu","off")
+            check("isolated","0")
+            self.assertIn(f"pageReview\t{app.key}\tinternet",c.status("refresh").splitlines())
+            permit("network","network")
+            check("isolated","0")
+            permit("pages","on")
+            check("network","1")
+            permit("pages","off")
+            check("network","0")
+            self.assertNotIn("pageReview",c.status("refresh"))
+
     def test_file_uses_actual_handler_and_one_readonly_selection(self):
         import json
         c=self.controller

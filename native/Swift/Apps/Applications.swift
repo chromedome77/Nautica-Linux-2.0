@@ -56,11 +56,14 @@ func accessPlan(_ id:String,_ mode:String)->ChangePlan? {
     if plan.secure && state.mode=="isolated" {plan.undo=ChangeRequest(kind:"app",id:id,field:"access",value:"isolated",life:nil)}
     return plan
 }
-func manageAccess(_ item:App,_ r:Box){
+func manageAccess(_ item:App,_ r:Box,network:(()->Void)?=nil){
     guard let state=permissions[item.id] else {return}
     let choices=["isolated","network"]+(spaced.contains(item.id) ? ["closed","files"]:[])+["account"]+(buildAccess.contains(item.id) ? ["build"]:[])
     smallButton(r,accessTitle(state.mode)+"…",enabled:!applicationBusy){
-        titlePopup(r,choices.map{key in MenuItem(key=="account" ? "Account Until Logout":accessTitle(key),checked:state.mode==key){changeAccess(item,key)}})
+        titlePopup(r,choices.map{key in MenuItem(key=="account" ? "Account Until Logout":accessTitle(key),checked:state.mode==key){
+            if key=="network",let network,!webBrowsers.contains(item.id) {network()}
+            else {changeAccess(item,key)}
+        }})
     }
 }
 private var requestTime=0.0
@@ -261,7 +264,9 @@ func receiveApplications() {
         }
     case "localLauncher":complain("This shortcut links to a program in your home folder. Review its source before choosing Account access in Applications.")
     case "isolation":postNotice("App couldn’t open","Review access in Applications.","settings:apps",historyOnly:true)
-    case "denied":complain("This app couldn’t be opened. It may have been removed.")
+    case "denied":
+        if ["permit","access","revoke"].contains(requestVerb) {complain("Access couldn’t be saved. Check the current app and try again.")}
+        else {complain("This app couldn’t be opened. It may have been removed.")}
     case "linked":
         if let row=data.first,row.count==2 {
             refreshNativeFiles()
