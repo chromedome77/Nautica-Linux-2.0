@@ -342,6 +342,38 @@ class Variants(TestCase):
         self.home.chmod(0o700)
         self.assertEqual(self.names("Documents")[1][-1], "0")
 
+    def test_sony_raw_quick_look_uses_a_private_jpeg(self):
+        from datetime import datetime
+        from io import BytesIO
+        from PIL import Image
+        from test_camera_service import raw
+        preview = BytesIO()
+        Image.new("RGB", (900, 600), (200, 40, 40)).save(preview, "JPEG", comment=b"private")
+        data = raw(datetime(2026, 12, 20), preview.getvalue(), turn=6)
+        for command, base, name in (("look", self.home, "Pictures/Pair.ARW"), ("raw", self.own, "Pictures/Pair.arw")):
+            path = base/name
+            with path.open("wb") as file:
+                file.write(data)
+                file.truncate(55 << 20)
+            before = path.stat()
+            row = self.ask(command, name)["look"][0]
+            self.assertEqual(row[-1], "")
+            self.assertTrue(row[2].endswith(".jpg"))
+            with Image.open(self.run/"look"/row[2]) as image:
+                self.assertEqual((image.format, image.size), ("JPEG", (600, 900)))
+                self.assertNotIn("comment", image.info)
+            self.assertEqual(path.stat().st_mtime_ns, before.st_mtime_ns)
+            with path.open("rb") as file:
+                self.assertEqual(file.read(len(data)), data)
+            self.ask("mode", "off")
+            self.assertFalse(list((self.run/"look").iterdir()))
+            self.assertTrue(self.ask("look", "Pictures/Pair.ARW")["look"][0][-1])
+        self.assertTrue(self.ask("raw", "Documents/Letter.txt")["look"][0][-1])
+        (self.own/"Pictures/Link.arw").symlink_to(self.home/"Pictures/Pair.ARW")
+        self.assertTrue(self.ask("raw", "Pictures/Link.arw")["look"][0][-1])
+        (self.own/"Pictures/Bad.arw").write_bytes(b"damaged")
+        self.assertIn("Sony RAW", self.ask("raw", "Pictures/Bad.arw")["look"][0][-1])
+
     def test_a_look_is_a_private_copy(self):
         row = self.ask("look", "Documents/Letter.txt")["look"][0]
         self.assertEqual(row, ["1", "Documents/Letter.txt", "1.txt", ""])

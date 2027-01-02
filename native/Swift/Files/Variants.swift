@@ -51,6 +51,7 @@ func variantsTick() {
 }
 func shareOther(_ mode:String) {
     prefs["otherFiles"]=mode
+    localPhotos[arrived.key]=nil;arrived=("",nil,nil,"")
     lists=[:];asked=[];opening=[:];imports=[:];thumbnails=[]
     ask("mode\t"+mode+"\thome")
     refreshNativeFiles();refreshPlayer();askHome()
@@ -74,7 +75,9 @@ func receiveVariants() {
         let part=sent.split(separator:"\t",omittingEmptySubsequences:false).map(String.init)
         if part[0]=="trash" {finishTrash(next.trash?.number != before.trash?.number ? next.trash:nil)}
         if part[0]=="list",part.count==2 {receiveList(part[1],next.folder)}
-        if part[0]=="look",part.count==2,let look=next.look,look.number != before.look?.number {receiveLook(part[1],look)}
+        if ["look","raw"].contains(part[0]),part.count==2,let look=next.look,look.number != before.look?.number {
+            receiveLook(part[0]=="raw" ? "local:"+part[1]:"other:"+OtherPlace.path(part[1]),look)
+        }
         if ["save","create"].contains(part[0]),let saved=next.saved,saved.number != before.saved?.number {finishSaving(saved.problem)}
         if part.count>=2,["mkdir","rename"].contains(part[0]),let edit=next.edited,edit.number != before.edited?.number {
             if !edit.problem.isEmpty {complain(edit.problem)}
@@ -356,6 +359,7 @@ func textKind(_ key:String)->String {
     }
 }
 func otherKind(_ key:String)->String {
+    if sonyRaw(key) {return "Sony RAW"}
     if NativeVolume.image(key) {return "Image"}
     if NativeVolume.document(key) || NativeVolume.previewOnly(key) {return textKind(key)}
     if NativeVolume.paper(key) {return "PDF document"}
@@ -390,9 +394,10 @@ func otherText(_ key:String)->String? {arrived.key==key ? arrived.text:nil}
 func otherPicture(_ key:String)->String? {arrived.key==key && arrived.picture != nil ? lookFolder+arrived.file:nil}
 /// Brings a file here to show it in Quick Look, or to open it.
 func fetchOther(_ key:String,open:Bool,from:String?=nil) {
-    guard canPreview(key) else {complain("No preview available for this kind of file.");return}
+    guard canPreview(key),isOtherFile(key) || sonyRaw(key) else {complain("No preview available for this kind of file.");return}
     guard opening.updateValue((open,from),forKey:key)==nil else {return}
-    ask("look\t"+OtherPlace.inner(String(key.dropFirst(6))))
+    let path=String(key.dropFirst(6))
+    ask(isOtherFile(key) ? "look\t"+OtherPlace.inner(path):"raw\t"+path)
 }
 private var imports=[String:(String)->Void]()
 func importSharedPNG(_ path:String,_ take:@escaping (String)->Void) {
@@ -400,8 +405,7 @@ func importSharedPNG(_ path:String,_ take:@escaping (String)->Void) {
     guard otherShown,opening[key]==nil,canPreview(key) else {complain("This picture isn’t available.");return}
     imports[key]=take;fetchOther(key,open:false)
 }
-private func receiveLook(_ path:String,_ look:VariantReport.Look) {
-    let key="other:"+OtherPlace.path(path)
+private func receiveLook(_ key:String,_ look:VariantReport.Look) {
     guard let (open,from)=opening.removeValue(forKey:key) else {return}
     if let from,overlay != "quick" || quickKey != from {return}
     if let take=imports.removeValue(forKey:key) {

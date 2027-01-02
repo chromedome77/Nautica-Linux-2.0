@@ -28,6 +28,9 @@ func ending(_ key:String)->String {
 }
 func isPictureFile(_ path:String)->Bool {NativeVolume.image(path) || ["webp","avif"].contains(ending(path))}
 private func isFile(_ key:String)->Bool {(key.hasPrefix("local:") || isOtherFile(key)) && !isExtension(key)}
+func sonyRaw(_ key:String)->Bool {
+    isFile(key) && ending(key)=="arw" && foreignKind(key) != "Alias" && !key.hasPrefix("local:Trash/")
+}
 func playsHere(_ key:String)->Bool {isFile(key) && foreignKind(key) != "Alias" && playerAccepts(String(key.dropFirst(6)))}
 func previewPhoto(_ key:String)->Bool {
     key.hasPrefix("local:") && !key.hasPrefix("local:Trash/") && foreignKind(key) != "Alias" &&
@@ -44,12 +47,12 @@ private func nativeViewer(_ key:String)->String {
     if playsHere(key) {return "Player"}
     if NativeVolume.paper(key) {return "Document Viewer"}
     if previewPhoto(key) {return "Preview"}
-    return NativeVolume.image(key) || NativeVolume.previewOnly(key) || on("quickText") ? "Quick Look":"TextEdit"
+    return NativeVolume.image(key) || sonyRaw(key) || NativeVolume.previewOnly(key) || on("quickText") ? "Quick Look":"TextEdit"
 }
 private func openHere(_ key:String) {
     if playsHere(key) {playInPlayer(String(key.dropFirst(6)));return}
     if NativeVolume.paper(key) {openPaper(key);return}
-    if previewPhoto(key) {previewFile(photoPath(key));return}
+    if previewPhoto(key) {previewFile(String(key.dropFirst(6)));return}
     if NativeVolume.previewOnly(key) {quickLook(key)}
     else if isOtherFile(key) {fetchOther(key,open:!on("quickText"))}
     else if NativeVolume.image(key) || on("quickText") {quickLook(key)}
@@ -157,7 +160,7 @@ func itemTitle(_ key:String)->String {
 }
 func canPreview(_ key:String)->Bool {
     if packageMember(key) {return packagePreview(key) != nil}
-    if previewPhoto(key) {return true}
+    if previewPhoto(key) || sonyRaw(key) {return true}
     if isFile(key) && NativeVolume.paper(key) {return foreignKind(key) != "Alias" && (itemInfo[key]?.bytes ?? 0)<=48<<20}
     if isOtherFile(key) {
         // As much as the host brings here: TEXT and PICTURE in variants_service.py.

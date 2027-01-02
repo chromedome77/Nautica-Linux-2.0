@@ -109,9 +109,10 @@ func editPictureCopy(_ index:Int,_ tool:PhotoTool) {
 }
 func editImage(_ key:String,_ tool:PhotoTool) {
     if isOtherFile(key) {
-        guard let file=otherPicture(key),let copy=copyFile(file,itemTitle(key),pdf:false) else {complain("Couldn’t copy this picture to Pictures.");return}
+        let name=sonyRaw(key) ? String(itemTitle(key).dropLast(4))+".jpg":itemTitle(key)
+        guard let file=otherPicture(key),let copy=copyFile(file,name,pdf:false) else {complain("Couldn’t copy this picture to Pictures.");return}
         previewFile(copy,tool:tool)
-    } else {previewFile(photoPath(key),tool:tool)}
+    } else {previewFile(String(key.dropFirst(6)),tool:tool)}
 }
 func receiveDocument() {
     guard waiting,let row=readRows("/run/documents/status").first,row.first==String(serial) else {return}

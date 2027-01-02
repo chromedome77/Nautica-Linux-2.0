@@ -7,6 +7,7 @@ var quickMarkdown:MarkdownReader?
 var quickKey="",quickRows=[String](),quickScroll=0,quickMax=0
 var quickTable:QuickTable?
 func quickLook(_ key:String,stepping:Bool=false) {
+    if sonyRaw(key),otherPicture(key)==nil {fetchOther(key,open:false,from:stepping ? quickKey:nil);return}
     if previewPhoto(key) && localPhotos[key]==nil {previewFile(photoPath(key));return}
     if NativeVolume.paper(key) && canPreview(key) {openPaper(key);return}
     if isOtherFile(key),otherText(key)==nil,otherPicture(key)==nil {fetchOther(key,open:false,from:stepping ? quickKey:nil);return}
@@ -51,7 +52,7 @@ private struct QuickPictures {
             let folder=OtherPlace.has(path) && OtherPlace.folders.contains(OtherPlace.inner(path)) ? OtherPlace.inner(path):path
             rows=dockFolderOrder(folder) ?? contents(folder).map{$0.0}
         }
-        keys=rows.filter{localPhotos[$0] != nil || imageID($0) != nil || (isOtherFile($0) && NativeVolume.image($0) && canPreview($0))}
+        keys=rows.filter{localPhotos[$0] != nil || imageID($0) != nil || sonyRaw($0) || (isOtherFile($0) && NativeVolume.image($0) && canPreview($0))}
         guard keys.count>1,let i=keys.firstIndex(of:key) else {return nil}
         index=i
     }
@@ -175,7 +176,7 @@ func quickView() {
         tools.append(TitleTool("pk-fine-look-share","Share"){r in titlePopup(r,[
             MenuItem("Email…"){shareFile(quickKey,itemTitle(quickKey))},.divider,
             image != nil ? copyPictureItem:MenuItem("Copy Name"){pasteboard=itemTitle(quickKey)},
-            MenuItem("Copy Path",enabled:quickKey.hasPrefix("local:")){pasteboard=photoPath(quickKey)}])})
+            MenuItem("Copy Path",enabled:quickKey.hasPrefix("local:")){pasteboard=String(quickKey.dropFirst(6))}])})
         tools.append(TitleTool("pk-ring-info","Get Info"){_ in inspect(quickKey)})
     }
     let floating=borderless && image != nil

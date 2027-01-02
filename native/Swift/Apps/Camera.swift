@@ -321,6 +321,9 @@ private func emptyPane(_ l:CameraLayout) {
     } else if hasSource {
         title=kind=="new" ? "No new items":"No items"
         detail=["Choose another folder or change the filter."];offer=true
+    } else if !state.fault.isEmpty {
+        title="Couldn’t read the camera"
+        detail=["Check the connection, then click Refresh."];offer=true
     } else {
         title="No camera connected"
         detail=["Connect a camera by USB or insert a memory card.","On a Sony camera, choose Mass Storage (MSC)."];offer=true

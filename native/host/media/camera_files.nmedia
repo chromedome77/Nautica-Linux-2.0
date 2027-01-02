@@ -58,7 +58,10 @@ def directory(head, base, at):
 def glance(path):
     """Read a Sony RAW's or JPEG's header in one go. On a card this is one small request, not the whole file."""
     with Path(path).open("rb", buffering=0) as stream:
-        head = stream.read(HEAD)
+        return header(stream.read(HEAD))
+
+
+def header(head):
     base = 0
     if head[:2] == b"\xff\xd8":
         base = head.find(b"Exif\0\0", 0, 4096)+6

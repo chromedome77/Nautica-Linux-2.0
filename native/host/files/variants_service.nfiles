@@ -12,6 +12,7 @@ Requests, with tabs between the words:
     portrait ID own|shared FILE                     a temporary profile picture for Settings
     discard ID                                     release the matching temporary preview
     look FILE                                       a text or a picture for Quick Look and TextEdit
+    raw FILE                                        a JPEG preview of a Native Sony RAW file
     take more|last TARGET SOURCE NAME…              copies from Hybrid's folder SOURCE to Native's folder TARGET
     give more|last TARGET SOURCE NAME…              the other way. The copy begins with “last”.
     save FILE                                       a text, from HANDOVER in Native's own folder: the length of the old text in
@@ -589,6 +590,7 @@ class Controller:
         try:
             command, *words = packet.decode("utf-8").split("\t")
             action = {"mode": self.allow, "list": self.show, "look": self.look, "thumb": self.thumb,
+                      "raw": lambda path: self.look(path, own=True),
                       "background": lambda n,v,p: self.portrait(n,v,p,background=True),
                       "portrait": self.portrait, "discard": self.discard, "save": self.save, "permit": self.permit, "take": self.take, "give": self.give,
                       "trash": self.trash, "mkdir": self.mkdir, "rename": self.rename, "copy": self.copy_shared,
@@ -712,21 +714,34 @@ class Controller:
             if len(self.thumbs)>64:self.thumbs.pop(0).unlink(missing_ok=True)
         except (Problem,OSError):pass
 
-    def look(self, path):
+    def look(self, path, *, own=False):
         name = problem = ""
         self.clear()
         self.looks += 1
         try:
-            self.shared()
             ending = os.path.splitext(path)[1].lower()
+            if own:
+                if ending != ".arw":
+                    raise Problem(REFUSED)
+            else:
+                self.shared()
+            raw = ending == ".arw"
             most = TEXT if ending in TEXTS+PREVIEW_TEXT else PICTURE if ending in PICTURES else 0
-            if not most:
+            if not most and not raw:
                 raise Problem("Native can’t show this kind of file yet.")
-            fd, info = self.finder.file(path)
+            fd, info = (self.own if own else self.finder).file(path)
             with os.fdopen(fd, "rb") as source:
-                data = source.read(most+1) if info.st_size <= most else b""
-            if not data and info.st_size or len(data) > most:
-                raise Problem("This file is too large to show.")
+                if raw:
+                    if self.decoder is None and self.decoder_factory:
+                        self.decoder = self.decoder_factory()
+                    data = self.decoder.raw_preview(source, 2048) if self.decoder else None
+                    if not data:
+                        raise Problem("Couldn’t read the Sony RAW preview.")
+                    ending = ".jpg"
+                else:
+                    data = source.read(most+1) if info.st_size <= most else b""
+                    if not data and info.st_size or len(data) > most:
+                        raise Problem("This file is too large to show.")
             name = f"{self.looks}{ending}"
             (self.place/"look"/name).write_bytes(data)
         except (Problem, OSError) as error:

@@ -100,6 +100,57 @@ class Camera(unittest.TestCase):
     def generation(self):
         return self.camera.generation
 
+    def test_card_becomes_ready_after_open_and_eject_stays_ejected(self):
+        block, udev = self.home/"block", self.home/"udev"
+        (block/"sdx1").mkdir(parents=True)
+        (block/"sdx1/dev").write_text("999:1")
+        udev.mkdir()
+        facts = udev/"b999:1"
+        facts.write_text("E:ID_VENDOR=Sony\n")
+        mounts = []
+        scan = service.cards
+        def mount(args, **kwargs):
+            self.assertEqual(args, ["/usr/bin/udisksctl", "mount", "--no-user-interaction",
+                                    "--options", "ro", "-b", "/dev/disk/by-diskseq/7-part1"])
+            mounts.append((self.card, "999:1", "11"))
+        def poll():
+            self.camera.checked = 0
+            self.camera.handle(b"timeout", None)
+        with (patch.object(service, "testing", return_value=False),
+              patch.object(service, "cards", lambda: scan(block, udev)),
+              patch.object(service, "usb", return_value=("Sony ILCE-7C", 480)),
+              patch.object(service, "mounted", lambda: iter(mounts)),
+              patch.object(subprocess, "run", side_effect=mount) as call):
+            self.ask("open")
+            self.until(lambda s: self.camera.revision)
+            self.assertFalse(self.camera.source)
+            facts.write_text("E:ID_FS_TYPE=vfat\nE:ID_FS_LABEL=PMHOME\n")
+            poll()
+            call.assert_not_called()
+            facts.write_text("S:disk/by-diskseq/7-part1\nE:ID_FS_TYPE=exfat\n")
+            poll()
+            self.until(lambda s: len(self.camera.items) == 4 and not self.camera.scanning)
+            self.assertEqual(self.camera.source.name, "Sony ILCE-7C")
+            poll()  # the mount appears in the next snapshot
+            mounts.clear()
+            poll()
+            self.until(lambda s: self.camera.source is None)
+            poll()
+            call.assert_called_once()
+            self.ask("refresh")
+            self.until(lambda s: len(self.camera.items) == 4)
+            self.assertEqual(call.call_count, 2)
+
+    def test_denied_mount_and_manual_retry(self):
+        with (patch.object(service, "disks", return_value=(frozenset({("999:1", "/dev/sdx1")}), ())),
+              patch.object(service, "connect", side_effect=[False, True]),
+              patch.object(service, "cameras", side_effect=[[], [service.Source(self.card, "Card", (self.dcim,))]])):
+            self.ask("open")
+            self.until(lambda s: "Refresh" in s["fault"][0][0])
+            self.ask("refresh")
+            state = self.until(lambda s: len(self.camera.items) == 4)
+            self.assertFalse(state["fault"][0][0])
+
     def test_close_during_scan(self):
         paused, resume = threading.Event(), threading.Event()
         scan = media.scan
@@ -267,7 +318,7 @@ class Camera(unittest.TestCase):
         table = self.home/"mountinfo"
         name = service.pwd.getpwuid(os.getuid()).pw_name
         table.write_text(f"1 1 8:1 / /run/media/{name}/My\\040Card rw - exfat /dev/sda1 rw\n2 1 0:1 / /home rw - btrfs x rw\n")
-        self.assertIn((Path(f"/run/media/{name}/My Card"), "8:1"), list(service.mounted(table)))
+        self.assertIn((Path(f"/run/media/{name}/My Card"), "8:1", "1"), list(service.mounted(table)))
 
     def test_pictures_folder(self):
         (self.home/".config").mkdir()

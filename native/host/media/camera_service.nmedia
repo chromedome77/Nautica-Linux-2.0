@@ -37,6 +37,7 @@ class Source:
     remote: bool = False
     manual: bool = False
     speed: int = field(default=0, compare=False)  # of the USB link, in Mbit/s
+    mount: str = ""
 
 
 # ------------------------------------------------------------ words
@@ -88,19 +89,19 @@ def pictures_folder(home):
 
 
 def mounted(table="/proc/self/mountinfo"):
-    """Removable disks and phones that are open for this account, as (folder, device number)."""
+    """The mount ID distinguishes two cards that used the same folder between polls."""
     user = Path("/run/media")/pwd.getpwuid(os.getuid()).pw_name
     places = (user, Path("/media"), Path("/mnt"))
     for line in Path(table).read_text(errors="replace").splitlines():
         parts = line.split()
         path = Path(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), parts[4]))
         if any(place in path.parents for place in places):
-            yield path, parts[2]
+            yield path, parts[2], parts[0]
     shared = Path("/run/user")/str(os.getuid())/"gvfs"
     try:
         for path in sorted(shared.iterdir()):
             if path.name.startswith(("mtp:", "gphoto2:")):
-                yield path, ""
+                yield path, "", ""
     except OSError:
         pass
 
@@ -136,47 +137,58 @@ def cameras():
         folders = media.camera_folders(root) if root and root.is_dir() else ()
         return [Source(root, "Sony ILCE-7C", folders)] if folders else []
     found = []
-    for path, number in mounted():
+    for path, number, mount in mounted():
         remote = not number
         folders = media.camera_folders(path, remote)
         if folders:
             name, speed = ("", 0) if remote else usb(number)
-            found.append(Source(path, name or path.name, folders, remote, speed=speed))
+            found.append(Source(path, name or path.name, folders, remote, speed=speed, mount=mount))
     return found
 
 
 def disks():
-    """What changes when something is plugged in or taken out."""
+    """Track readiness separately from mounts. A block name can appear before udev knows its format."""
     if testing():
-        return ()
+        root = sample()
+        return frozenset(), media.camera_folders(root) if root and root.is_dir() else ()
     try:
-        return tuple(sorted(os.listdir("/sys/class/block"))), tuple(mounted())
+        return frozenset(cards()), tuple(mounted())
     except OSError:
-        return ()
+        return frozenset(), ()
 
 
-def connect():
-    """Open cards of cameras and card readers as Finder does. No unlocking and no password."""
-    if testing():
-        return
-    open_already = {line.split()[2] for line in Path("/proc/self/mountinfo").read_text().splitlines()}
-    for device in sorted(Path("/sys/class/block").iterdir()):
+def cards(block=Path("/sys/class/block"), udev=Path("/run/udev/data")):
+    for device in block.iterdir():
         try:
             number = (device/"dev").read_text().strip()
-            facts = dict(line[2:].split("=", 1) for line in (Path("/run/udev/data")/("b"+number)).read_text().splitlines()
-                         if line.startswith("E:") and "=" in line)
+            lines = (udev/("b"+number)).read_text(errors="replace").splitlines()
         except OSError:
             continue
-        if (number in open_already or facts.get("ID_FS_TYPE") not in ("vfat", "exfat") or
+        facts = dict(line[2:].split("=", 1) for line in lines if line.startswith("E:") and "=" in line)
+        if (facts.get("ID_FS_TYPE") not in ("vfat", "exfat") or facts.get("UDISKS_IGNORE") == "1" or
                 facts.get("ID_FS_LABEL", "").upper() == "PMHOME" or not re.fullmatch("[a-z0-9]+", device.name)):
             continue
         card = any(key.startswith(("ID_DRIVE_FLASH", "ID_DRIVE_MEDIA_FLASH")) for key in facts)
-        if usb(number)[0] or card:
-            try:
-                subprocess.run(["/usr/bin/udisksctl", "mount", "--no-user-interaction", "-b", "/dev/"+device.name],
-                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
-            except (OSError, subprocess.TimeoutExpired):
-                pass
+        if card or usb(number)[0]:
+            node = next((line[2:] for line in lines if re.fullmatch(r"S:disk/by-diskseq/[0-9]+(-part[0-9]+)?", line)), device.name)
+            yield number, "/dev/"+node
+
+
+def connect(added):
+    """Try each new camera card once. Never reopen an ejected card on a mount-only change."""
+    if not added or testing():
+        return True
+    open_already = {line.split()[2] for line in Path("/proc/self/mountinfo").read_text().splitlines()}
+    success = True
+    for number, node in sorted(added):
+        if number in open_already:
+            continue
+        try:
+            subprocess.run(["/usr/bin/udisksctl", "mount", "--no-user-interaction", "--options", "ro", "-b", node],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=True)
+        except (OSError, subprocess.SubprocessError):
+            success = False
+    return success
 
 
 # ------------------------------------------------------------ previews
@@ -192,6 +204,24 @@ def sealed(decoder=Path(__file__).with_name("camera_decoder.nmedia")):
 class Decoder:
     def __init__(self):
         self.process = None
+
+    def raw_preview(self, source, edge):
+        """Keep the checked descriptor for the header, embedded JPEG and LibRaw fallback."""
+        info = os.fstat(source.fileno())
+        if not stat.S_ISREG(info.st_mode) or not info.st_size:
+            return b""
+        look = media.header(source.read(media.HEAD))
+        if look.preview:
+            start, size = look.preview
+            if start+size <= info.st_size:
+                source.seek(start)
+                picture = self.picture(source.read(size), edge, look.turn, look.adobe)
+                if picture:
+                    return picture
+        if info.st_size > LIMIT:
+            return b""
+        source.seek(0)
+        return self.picture(source.read(info.st_size), edge, raw=True)
 
     def picture(self, data, edge, turn=1, adobe=False, raw=False):
         if not 0 < len(data) <= LIMIT:
@@ -250,15 +280,17 @@ def preview(decoder, item, place, edge):
         return decoder.picture(contents(still), edge) if still.is_file() else b""
     if item.remote and place == item.path:
         return b""  # Opening it would transfer the whole photo.
+    if suffix in media.RAW:
+        with os.fdopen(os.open(place, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as source:
+            return decoder.raw_preview(source, edge)
     look = media.Glance()
-    if suffix in media.RAW | {".jpg", ".jpeg"}:
+    if suffix in (".jpg", ".jpeg"):
         look = media.glance(place)
-        if look.preview and (suffix in media.RAW or edge <= 1080):
+        if look.preview and edge <= 1080:
             picture = decoder.picture(contents(place, *look.preview), edge, look.turn, look.adobe)
             if picture:
                 return picture
-    raw = suffix in media.RAW
-    return decoder.picture(contents(place), edge, 1, look.adobe and not raw, raw)
+    return decoder.picture(contents(place), edge, 1, look.adobe)
 
 
 # ------------------------------------------------------------ the service
@@ -301,12 +333,13 @@ class Controller:
 
     def handle(self, packet, stopped):
         if packet == b"timeout":
-            if time.monotonic()-self.checked > 1.4 and not self.busy:
+            if self.active and time.monotonic()-self.checked > 1.4 and not self.busy:
                 self.checked = time.monotonic()
                 now = disks()
                 if now != self.seen:
+                    added = now[0] - self.seen[0]
                     self.seen = now
-                    self.background(self.discover)
+                    self.background(self.discover, added)
             return self.status() if self.changed else None
         try:
             command, *values = packet.decode("ascii").split("\t")
@@ -351,12 +384,13 @@ class Controller:
             worker = threading.Thread(target=self.work, daemon=True)
             self.workers.append(worker)
             worker.start()
-        self.background(self.discover, True)
+        self.background(self.discover, self.seen[0])
 
     def refresh(self):
         if self.active and not self.busy:
             self.fault = ""
-            self.background(self.discover, True, True)
+            self.seen = disks()
+            self.background(self.discover, self.seen[0], True)
 
     def leave(self):
         if self.busy:
@@ -395,9 +429,8 @@ class Controller:
 
     # -------------------------------------------------------- cameras
 
-    def discover(self, history, reconnect=False, force=False):
-        if reconnect:
-            connect()
+    def discover(self, history, added, force=False):
+        opened = connect(added)
         found = cameras()
         with self.lock:
             if not self.active or history is not self.history or self.busy:
@@ -407,9 +440,11 @@ class Controller:
             self.sources = found
             self.changed = True
             same = next((s for s in found if self.source and s.root == self.source.root), None)
-            if same and not force:
+            if same and same == self.source and not force:
                 return
             self.read(same or (found[0] if found else None))
+            if not found and not opened:
+                self.fault = "Couldn’t mount the memory card. Check the connection and click Refresh."
 
     def read(self, source):
         """Start a new list. Everything that belongs to the last one ends here."""
@@ -597,7 +632,9 @@ class Controller:
         self.publish("folders", rows+["folder\t"+plain(path.name) for path in self.choices])
 
     def volumes(self):
-        return [(sample(), "")] if testing() and sample() else [] if testing() else list(mounted())
+        if testing():
+            return [(sample(), "")] if sample() else []
+        return [(path, number) for path, number, _ in mounted()]
 
     def choose(self):
         if self.busy or not self.place:
