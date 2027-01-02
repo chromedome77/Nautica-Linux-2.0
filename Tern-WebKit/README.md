@@ -1,6 +1,6 @@
 <p align="center"><img src="App/Resources/AppIcon.png" width="84" alt="Tern app icon"></p>
 
-# Tern 2.1.0 · build 5
+# Tern 2.1.0 · build 6
 
 Open a private tab with **⇧⌘N**, try a Windows layout in that tab, and keep your usual browsing separate. Tern is a Swift browser for Nautica OS with a Rust core and WebKitGTK.
 

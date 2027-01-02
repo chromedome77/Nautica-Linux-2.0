@@ -5,8 +5,13 @@
 <key>CFBundleIdentifier</key><string>local.app.TernWebKit</string>
 <key>CFBundleShortVersionString</key><string>2.1.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
-  <key>CFBundleVersion</key><string>5</string>
+  <key>CFBundleVersion</key><string>6</string>
 <key>CFBundleDeveloperName</key><string>User 0101 + Codex / Claude</string>
+<key>CFBundleURLTypes</key><array><dict>
+  <key>CFBundleURLName</key><string>Web site</string>
+  <key>CFBundleTypeRole</key><string>Viewer</string>
+  <key>CFBundleURLSchemes</key><array><string>http</string><string>https</string></array>
+</dict></array>
 <key>CFBundleIconFile</key><string>AppIcon.png</string>
 <key>NSHumanReadableCopyright</key><string>User 0101 + Codex / Claude</string>
 </dict></plist>
