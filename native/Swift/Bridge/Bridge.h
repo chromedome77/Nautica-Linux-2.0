@@ -64,6 +64,14 @@ enum { TERMINALS=16 };
 int terminal_open(int rows,int cols,const char *folder,const char *shell);
 int terminal_select(int window);
 int terminal_gnome(void);
+// A window for one job at a time. Its end arrives as 100 and its exit status.
+int terminal_blank(int rows,int cols);
+int terminal_node(const char *request);
+void terminal_node_stop(void);
+// Hear of terminals that programs ask for. Each arrives as number -2, its text in terminal_news.
+int terminal_hydra(void);
+// What came with the end of a job or with such a request. Valid during that event.
+const char *terminal_news(void);
 void terminal_theme(int light,int paper,int ink,int accent);
 int terminal_busy(void);
 int terminal_click_label(int row,int col);
@@ -86,7 +94,7 @@ int terminal_cursor(void);
 TerminalCell terminal_cell(int row, int col);
 int terminal_paper(void);
 struct pollfd;
-// Both take 1+2*TERMINALS entries.
+// Both take 2+2*TERMINALS entries.
 int terminal_watch(struct pollfd *fds,int timeout);
 void terminal_dispatch(struct pollfd *fds);
 

@@ -73,6 +73,7 @@ public struct NameEntry {
     /// The cursor, and where a selection began, counted in characters.
     public private(set) var caret:Int,anchor:Int
     public static let limit=215
+    public var room=limit
     /// All is chosen, or only as many characters at the start.
     public init(_ value:String,chosen:Int?=nil) {self.value=value;anchor=0;caret=min(value.count,max(0,chosen ?? value.count))}
     public var range:Range<Int> {min(caret,anchor)..<max(caret,anchor)}
@@ -89,7 +90,7 @@ public struct NameEntry {
     }
     public mutating func insert(_ text:String) {
         remove(range);error=""
-        guard value.utf8.count+text.utf8.count<=Self.limit && !text.contains(where:{$0.isNewline || $0=="\t"}) else {return}
+        guard value.utf8.count+text.utf8.count<=room && !text.contains(where:{$0.isNewline || $0=="\t"}) else {return}
         // An accent joins the character before it, so the end is counted again.
         let rest=value.count-caret
         value.insert(contentsOf:text,at:value.index(value.startIndex,offsetBy:caret));move(value.count-rest)

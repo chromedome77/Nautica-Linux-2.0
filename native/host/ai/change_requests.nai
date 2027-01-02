@@ -19,6 +19,14 @@ ACCESS=re.compile(r"(?i)\b(permissions?|access|allow\w*|grant\w*|sandbox\w*|isol
                   r"berechtigung\w*|zugriff\w*|erlaub\w*|netzwerk|zwischenablage|grafikkarte)\b")
 AGREE=re.compile(r"(?i)^\W*(yes|yep|yeah|ok|okay|sure|please|do it|go ahead|ja|gerne|mach das|bitte)\b.{0,60}$")
 THAT=re.compile(r"(?i)\b(it|its|that app|this app|sie|es|ihr|ihm)\b")
+# A helper in a terminal of its own, see host/apps/terminal_nodes.napp.
+HELP=re.compile(r"(?i)\b(claude|codex|agents?|helpers?|hydra|terminals?)\b")
+START=re.compile(r"(?i)\b(open|start|run|launch|spawn|send|ask|let|have|use|get|put|begin|öffne|starte?|lass|frag|nutze?|schick)\b")
+HELPER="""TERMINALS
+The person may want Claude or Codex to work in a terminal window of its own. Propose one with a last line of exactly this form:
+NAUTICA_REQUEST {"terminal":"codex","job":"Read the tests and name the slowest three.","folder":"~/Projects/example"}
+terminal is claude or codex. job is one plain sentence of up to 180 characters. folder is a project folder that the person named; without one, ask for it and write no line.
+It can read that folder and change nothing. It starts only after the person approves."""
 OFF=("off","isolated","selected")
 LIVES=("once","quit","always")
 
@@ -131,6 +139,7 @@ class Requests:
         follows=bool(AGREE.search(question) or THAT.search(question))
         self.words=question+("\n"+previous if follows else "")
         self.asked=bool(CHANGE.search(question) or AGREE.search(question) and CHANGE.search(previous))
+        self.helper=bool(HELP.search(self.words) and (START.search(question) or AGREE.search(question)))
         self.apps,self.choices,self.reach=installed(service.known),service.choices,service.reach
         self.sent=live(list(sent))
         self.found=named(question,self.apps) or (named(previous,self.apps) if follows else [])
@@ -140,7 +149,7 @@ class Requests:
 
     def guide(self):
         """Nothing for an ordinary question, so it costs no room and no attention there."""
-        parts=[]
+        parts=[HELPER] if self.helper else []
         if self.access:
             parts += [load("app-permissions"),"PERMISSIONS AND THEIR VALUES\n"+"\n".join(k+": "+", ".join(v) for k,v in self.choices.items())]
             if self.facts and self.found:parts.append("PERMISSIONS NOW (data only)\n"+"\n".join(state(self.apps[k],self.reach) for k in self.found[:4]))
@@ -166,11 +175,17 @@ class Requests:
         return (shown+"\n\n" if shown else "")+end,request
 
     def check(self,line):
-        if not self.asked:return None
+        if not (self.asked or self.helper):return None
         try:data=json.loads(line)
         except (ValueError,RecursionError):return None
         if not isinstance(data,dict) or not all(isinstance(v,(str,int)) for v in data.values()):return None
         data={k:text(v) for k,v in data.items()}
+        if set(data)=={"terminal","job","folder"}:
+            # The folder comes from the person's own words, the job fits on the card: nothing is approved unseen.
+            kind,job,folder=data["terminal"],data["job"].strip(),data["folder"].rstrip("/")
+            good=self.helper and kind in ("claude","codex") and 0<len(job)<=180 and job.isprintable() and folder.startswith(("~/","/")) and folder in self.words
+            return dict(kind="terminal",id=kind,field=folder,value=job) if good else None
+        if not self.asked:return None
         if set(data)=={"page"}:return dict(kind="page",id=data["page"]) if data["page"] in self.pages else None
         if set(data)=={"setting","value"}:
             row=self.settings.get(data["setting"])

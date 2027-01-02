@@ -31,6 +31,7 @@ func reviewDraft(_ text:String) {
     if model==0 {connectAI()}
 }
 func closeAssistant() {
+    dropNode("assistant")
     if busy && !writingRequest && taker==nil {stopAnswer()}
     clearChat()
 }
@@ -148,10 +149,12 @@ private func failRequest(_ error:String) {
     if !writingRequest && !showingFacts && chat.messages.last?.role=="You" && draft.isEmpty {
         draft=chat.messages.removeLast().text
     }
+    if !writingRequest && !showingFacts {chatAnswered(nil)}
     showingFacts=false
     if writingRequest {suggestion?.error=error} else {chatError=error}
 }
 func assistantTick() {
+    chatTick()
     appTest?.tick()
     if busy && frame_time()-sentAt>(isOnline(model) && !writingRequest ? 210:125) {failRequest("The answer took too long. Try a shorter question or another model.")}
 }
@@ -198,7 +201,9 @@ func receiveAssistant() {
         // The facts are read from their beginning, an answer from its end.
         chat.fromStart=showingFacts || reply.review != nil;chat.offset=0
         if !showingFacts && reply.illustration==nil {resuming=false}
+        let answered = !showingFacts
         showingFacts=false
+        if answered {chatAnswered(reply.text)}
     }
 }
 private func clearChat() {
@@ -447,6 +452,14 @@ private func commitChat() {
     if draft.lowercased().hasPrefix("/chart ") {forceChart=true;draft=String(draft.dropFirst(7))}
     chatError=send(draft,task:resuming ? "resume":"chat")
     if chatError.isEmpty {chat.messages.append(ChatMessage("You",draft));draft="";chat.focus();chat.offset=0}
+}
+/// A message that a wire brings. Returns why it could not be sent.
+func chatTake(_ text:String)->String {
+    guard !busy else {return "The chat is busy"}
+    if browsingChats || workPanel.open {stopBrowsing()}
+    let problem=send(text,task:"chat")
+    if problem.isEmpty {chat.messages.append(ChatMessage("You",text));chat.offset=0;dirty()}
+    return problem
 }
 func assistantTake(_ text:String) {
     if browsingChats || workPanel.open {

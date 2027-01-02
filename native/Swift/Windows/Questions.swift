@@ -46,11 +46,12 @@ func ask(_ title:String,_ detail:String,over:String?=nil,icon:String?=nil,_ butt
     questions[window]=Question(title:title,icon:icon ?? (window.isEmpty ? "files":appID(window)),buttons:buttons,detail:detail,tick:tick,destroys:destroys,cautious:cautious,originalIcon:originalIcon,drawBadge:drawBadge,answer:answer)
     dirty()
 }
-func showPrompt(_ title:String,_ detail:String,_ action:String,_ initial:String,over:String?=nil,label:String="",secure:Bool=false,
+func showPrompt(_ title:String,_ detail:String,_ action:String,_ initial:String,over:String?=nil,label:String="",secure:Bool=false,room:Int=NameEntry.limit,
                 extra:(name:String,run:()->Void)?=nil,_ commit:@escaping (String)->String?) {
     overlay="";leaveControls()
+    var entry=NameEntry(initial);entry.room=room
     questions[over ?? page]=Question(title:title,icon:"",buttons:[],detail:detail,tick:nil,destroys:false,
-        form:NameSheet(title:title,detail:detail,action:action,entry:NameEntry(initial),label:label,secure:secure,extra:extra,commit:commit),answer:{_,_ in})
+        form:NameSheet(title:title,detail:detail,action:action,entry:entry,label:label,secure:secure,extra:extra,commit:commit),answer:{_,_ in})
     dirty()
 }
 private func take()->Question? {

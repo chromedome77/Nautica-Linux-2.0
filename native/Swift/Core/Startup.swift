@@ -54,6 +54,7 @@ func setup() {
     scheduleAudit()
     setupAudio()
     if getenv("PACIFIC_OPEN_RECORDER") != nil {openPage("recorder");return}
+    _=terminal_hydra()
     if getenv("PACIFIC_OPEN_TERMINAL") != nil {openPage("terminal");return}
     if prefs["openAssistant"]=="1" {openPage("assistant");return}
     if prefs["openIcons"]=="1" {openPage("iconpreview");return}

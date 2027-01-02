@@ -35,6 +35,9 @@ def main():
     if sys.argv[1:2]==["work"]:
         from host.ai.pending_work import main as pending
         return pending(sys.argv[2:])
+    if sys.argv[1:2]==["hydra"]:
+        from host.apps.terminal_nodes import main as hydra
+        return hydra(sys.argv[2:])
     if sys.argv[1:2]==["extension"]:
         from host.extensions.pax_tool import main as extension
         return extension(sys.argv[2:])

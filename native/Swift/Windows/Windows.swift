@@ -100,6 +100,7 @@ func managedFrame(_ id:String,_ b:Box,_ radius:Int,title:Int,tiled:Bool=false,ed
     content(active)
     if active && stroke && !overlayLayers.contains("quick") {activeWindowStroke(b,radius)}
     if !tiled && !edges.isEmpty {grips(id,b,edges)}
+    drawSockets(id)
 }
 private func drawClient(_ id:String,_ b:Box,_ radius:Int) {
     let side=isFinder(id) ? finderWidth:DesktopLayout.sidebar(id)

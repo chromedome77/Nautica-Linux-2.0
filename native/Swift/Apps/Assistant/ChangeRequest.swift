@@ -79,6 +79,9 @@ private func planned(_ r:ChangeRequest)->ChangePlan? {
     case "page":
         guard let row=panes.first(where:{$0.count>1 && $0[0]==r.id}) else {return nil}
         return ChangePlan(title:row[1]+" settings",icon:"settings",note:"You make this change there yourself.",button:"Open",apply:{settingsPage(r.id);return true})
+    case "terminal":
+        guard let folder=r.field,let job=r.value else {return nil}
+        return ChangePlan(title:(r.id=="claude" ? "Claude":"Codex")+" in a terminal, reading "+folder,icon:"terminal",note:job,button:"Open",apply:{openHelper(r.id,job,folder)})
     case "app":
         guard let field=r.field,let value=r.value else {return nil}
         return field=="access" ? accessPlan(r.id,value):permissionPlan(r.id,field,value,r.life ?? "once")
@@ -95,7 +98,7 @@ final class ChangeCard {
     static let rows=8
     init(_ request:ChangeRequest) {
         Self.latest+=1
-        number=Self.latest;self.request=request;opened=request.kind=="page"
+        number=Self.latest;self.request=request;opened=request.kind=="page" || request.kind=="terminal"
     }
     private var working:Bool {if case .applying=state {return true};if case .password=state {return true};return false}
     private func approve() {

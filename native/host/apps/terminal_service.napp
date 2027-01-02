@@ -26,6 +26,7 @@ if __name__=="__main__":
 
 from host.core.registry import trusted
 from host.files import variants_service
+from host.apps.terminal_nodes import Nodes
 from host.apps.toolchain import environment, prefix, build
 
 
@@ -113,13 +114,14 @@ __nautica_prompt
 BEFORE = ("$(c=$(HISTTIMEFORMAT= builtin history 1); c=${c#*[0-9]  }; c=${c%%[[:space:]]*}; c=${c##*/}; "
           r"""printf '\033]133;C;%s\007' "${c//[^[:alnum:]._+-]/}")""")
 SHELLS = 16
+HYDRA = {}              # where programs in these terminals ask for more of them
 
 
 def account_env(home):
     user = pwd.getpwuid(os.getuid()).pw_name
     return dict(HOME=str(home), USER=user, LOGNAME=user, LANG="C.UTF-8", TERM="xterm-256color",
                 COLORTERM="truecolor", TERM_PROGRAM="Pacific-Native",
-                PS1=PROMPT, PS0=BEFORE, PROMPT_COMMAND=START, **environment(home))
+                PS1=PROMPT, PS0=BEFORE, PROMPT_COMMAND=START, **environment(home), **HYDRA)
 
 
 def folder_of(home, words):
@@ -177,7 +179,7 @@ def spawn_pty(home, folder=None, shell="bash"):
 
 class Sessions:
     def __init__(self, sharing=None):
-        self.shells, self.desktop, self.sharing = [], None, sharing
+        self.shells, self.desktop, self.sharing, self.nodes = [], None, sharing, Nodes()
 
     def shell(self, home, words):
         if not words:
@@ -197,14 +199,17 @@ class Sessions:
 
     def handle(self, client):
         client.settimeout(1)
-        op, folder, words = client.recv(4096).partition(b"\n")
-        if folder and (op not in (b"shell", b"profile") or not words):
+        op, folder, words = client.recv(131072).partition(b"\n")
+        if folder and (op not in (b"shell", b"profile", b"node") or not words):
             raise PermissionError
         if os.geteuid()==0:
             raise PermissionError
         if os.getenv("PACIFIC_TEST")=="1" and Path.home()==Path(pwd.getpwuid(os.getuid()).pw_dir):
             raise PermissionError
-        if op == b"gnome":
+        if op == b"hydra":
+            # The desktop stays on this line to hear of terminals that programs ask for.
+            self.nodes.desk = client.dup()
+        elif op == b"gnome":
             if self.desktop and self.desktop.poll() is None:
                 client.send(b"running")
                 return
@@ -216,6 +221,10 @@ class Sessions:
                                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                             stderr=subprocess.DEVNULL, start_new_session=True)
             client.send(b"started")
+        elif op == b"node":
+            if not prefix(Path.home()).exists():
+                build(Path.home())
+            self.nodes.start(client, words, lambda: account_env(Path.home()), lambda text: profile_folder(Path.home(), text))
         elif op in (b"shell", b"profile"):
             self.shells = [shell for shell in self.shells if shell.poll() is None]
             if len(self.shells) >= SHELLS:
@@ -257,6 +266,7 @@ class Sessions:
                     self.handle(client)
                 except (OSError, ValueError, subprocess.SubprocessError, KeyError, variants_service.Problem):
                     pass
+        self.nodes.close()
         # The last master closes with Swift. GNOME is a separate desktop
         # window and may outlive the terminal that opened it.
         left = [shell for shell in self.shells if shell.poll() is None]
@@ -281,10 +291,19 @@ def channel(command, sharing=None):
         index = command.index("--")
         command[index:index] = ["--ro-bind", name, "/run/console"]
         stopped = threading.Event()
-        worker = threading.Thread(target=Sessions(sharing).serve, args=(listener, stopped), daemon=True)
+        sessions = Sessions(sharing)
+        worker = threading.Thread(target=sessions.serve, args=(listener, stopped), daemon=True)
         worker.start()
         try:
-            yield
+            with tempfile.TemporaryDirectory(prefix="pacific-hydra-", dir=os.environ.get("XDG_RUNTIME_DIR")) as place:
+                HYDRA["PACIFIC_HYDRA"] = place+"/control"
+                threading.Thread(target=sessions.nodes.listen, args=(place+"/control",), daemon=True).start()
+                if os.getenv("PACIFIC_NATIVE_SEAT")=="1" and os.getenv("PACIFIC_TEST")!="1":
+                    fixed = Path(place).with_name("pacific-hydra")      # for programs outside these terminals
+                    fixed.unlink(missing_ok=True)
+                    fixed.symlink_to(place)
+                yield
         finally:
+            HYDRA.clear()
             stopped.set()
             worker.join(1.5)

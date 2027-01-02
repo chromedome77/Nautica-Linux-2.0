@@ -29,6 +29,7 @@ typedef struct {
 // One window: its shell, its screen and what has scrolled away. The window number is the place in the list.
 typedef struct {
     int request, master, rows, cols;
+    int node;                    // 1 a job's terminal, 2 while it runs: the request then stays open for its end
     int light,custom,paper,ink,accent,alternate_shell;
     VTerm *term;
     VTermScreen *screen;
@@ -44,7 +45,9 @@ typedef struct {
 } Session;
 static Session *sessions[TERMINALS];
 static Session *cur;            // the one that the calls below are about
-static int desktop=-1;
+static int desktop=-1,hydra=-1;
+static char news[32768];
+const char *terminal_news(void) {return news;}
 
 static int ink(Session *t) {return t->custom ? t->ink:t->light ? 0x1d1d22:0xe1e6ef;}
 static int paper(Session *t) {return t->custom ? t->paper:t->light ? 0xffffff:0x14171d;}
@@ -207,6 +210,7 @@ int terminal_click_label(int row,int col) {
     return 1;
 }
 int terminal_busy(void) {
+    if (cur && cur->node) return cur->node==2 || cur->request>=0;
     if (!terminal_running()) return 0;
     if (cur->alternate_shell) {
         pid_t fg=tcgetpgrp(cur->master);
@@ -245,6 +249,10 @@ int terminal_gnome(void) {
     if (desktop>=0) return 0;
     desktop=ask("gnome");
     return desktop>=0;
+}
+int terminal_hydra(void) {
+    if (hydra<0) hydra=ask("hydra");
+    return hydra>=0;
 }
 static void screen_for(Session *t) {
     t->visible=1;
@@ -341,6 +349,33 @@ void terminal_size(int r,int c) {
     vterm_set_size(cur->term,r,c);
     if (cur->master>=0) ioctl(cur->master,TIOCSWINSZ,&(struct winsize){.ws_row=r,.ws_col=c});
 }
+// A window for a job: nothing runs in it until terminal_node. Returns its number, or -1.
+int terminal_blank(int r,int c) {
+    for (int i=0;i<TERMINALS;i++) {
+        if (sessions[i]) continue;
+        Session *t=calloc(1,sizeof *t);
+        if (!t) return -1;
+        t->master=t->request=-1;t->rows=r;t->cols=c;t->node=1;
+        screen_for(t);
+        sessions[i]=cur=t;
+        return i;
+    }
+    return -1;
+}
+// Hanging up is what tells the service to end the job.
+void terminal_node_stop(void) {
+    if (!cur || !cur->node) return;
+    if (cur->request>=0) close(cur->request);
+    if (cur->master>=0) close(cur->master);
+    cur->request=cur->master=-1;cur->node=1;cur->pending=0;
+}
+int terminal_node(const char *what) {
+    if (!cur || !cur->node) return 0;
+    terminal_node_stop();
+    vterm_screen_reset(cur->screen,1);
+    cur->request=ask(what);
+    return cur->request>=0;
+}
 static int answer(int *from,char *data,size_t capacity) {
     struct iovec vec={data,capacity-1};
     union { struct cmsghdr header; char bytes[CMSG_SPACE(sizeof(int))]; } control;
@@ -357,15 +392,18 @@ static int answer(int *from,char *data,size_t capacity) {
 static void reply(int id) {
     Session *t=sessions[id];
     char data[4+sizeof t->files]={0};
+    int kept=t->node ? fcntl(t->request,F_DUPFD_CLOEXEC,3):-1;
     int fd=answer(&t->request,data,sizeof data);
     if (fd>=0 && !strcmp(data,"pty") && isatty(fd) && fcntl(fd,F_SETFL,O_NONBLOCK)==0) {
         memcpy(t->files,data+4,sizeof t->files);
         t->master=fd;
+        if (t->node) {t->request=kept;t->node=2;}
         ioctl(fd,TIOCSWINSZ,&(struct winsize){.ws_row=t->rows,.ws_col=t->cols});
         input(20,id,1);
         return;
     }
     if (fd>=0) close(fd);
+    if (kept>=0) close(kept);
     input(20,id,!strcmp(data,"folder") ? 4:0);
 }
 static void say(Session *t,const char *text) {
@@ -375,6 +413,7 @@ static void say(Session *t,const char *text) {
 void terminal_say(const char *text) {if (cur) say(cur,text);}
 int terminal_watch(struct pollfd *fds,int timeout) {
     fds[0]=(struct pollfd){.fd=desktop,.events=POLLIN};
+    fds[1+2*TERMINALS]=(struct pollfd){.fd=hydra,.events=POLLIN};
     for (int i=0;i<TERMINALS;i++) {
         Session *t=sessions[i];
         if (t && t->deadline) {
@@ -387,8 +426,30 @@ int terminal_watch(struct pollfd *fds,int timeout) {
     }
     return timeout;
 }
+// The service says how the job ended, after its last output. Read that before the terminal closes.
+static void node_ended(int id) {
+    Session *t=sessions[id];
+    char bytes[16384];
+    int status=255;
+    ssize_t size=recv(t->request,news,sizeof news-1,0);
+    news[size>0 ? size:0]=0;
+    sscanf(news,"ended %d",&status);
+    char *rest=strchr(news,'\n');
+    if (rest) memmove(news,rest+1,strlen(rest)); else *news=0;
+    for (int i=0;t->master>=0 && i<64;i++) {
+        ssize_t n=read(t->master,bytes,sizeof bytes);
+        if (n<=0) break;
+        receive(t,bytes,n);
+    }
+    finish_frame(t);
+    vterm_screen_flush_damage(t->screen);
+    Session *before=cur;
+    cur=t;terminal_node_stop();cur=before;
+    input(20,id,100+status);
+}
 static void serve(int id,struct pollfd *fds) {
     Session *t=sessions[id];
+    if (t && t->node==2 && t->request>=0 && fds[0].fd==t->request && fds[0].revents) {node_ended(id);return;}
     if (t && t->request>=0 && fds[0].fd==t->request && fds[0].revents) {reply(id);return;}
     if (!t || t->master<0 || fds[1].fd!=t->master || !fds[1].revents) return;
     if (t->pending && (fds[1].revents&POLLOUT)) {
@@ -404,6 +465,7 @@ static void serve(int id,struct pollfd *fds) {
             if (n<0 && (errno==EAGAIN || errno==EINTR)) break;
             finish_frame(t);
             close(t->master);t->master=-1;t->busy=0;t->pending=0;
+            if (t->node) return;
             say(t,"\r\n[Process completed]\r\n");
             input(20,id,3);
             return;
@@ -419,6 +481,15 @@ void terminal_dispatch(struct pollfd *fds) {
         input(20,-1,!strcmp(data,"started") ? 1:!strcmp(data,"running") ? 2:0);
     }
     for (int i=0;i<TERMINALS;i++) serve(i,fds+1+2*i);
+    if (hydra>=0 && fds[1+2*TERMINALS].fd==hydra && fds[1+2*TERMINALS].revents) {
+        ssize_t n=recv(hydra,news,sizeof news-1,0);
+        if (n<=0) {
+            if (n<0 && errno==EAGAIN) return;
+            close(hydra);hydra=-1;return;
+        }
+        news[n]=0;
+        input(20,-2,0);
+    }
 }
 int terminal_history(void) {return !cur || cur->alternate ? 0:cur->count;}
 int terminal_scroll(int change) {

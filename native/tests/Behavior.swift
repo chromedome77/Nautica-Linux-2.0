@@ -2637,3 +2637,45 @@ do {
     precondition(Segments.radius-Segments.pad==Segments.inner)
     print("Segmented control spacing passed.")
 }
+do {
+    func run(_ wires:[Wire],_ start:[String],rounds:Int=3,fails:Set<String>=[])->(order:[String],spent:String?) {
+        var plan=WirePlan(wires,rounds:rounds),order=[String]()
+        plan.begin(start){_ in false}
+        while true {
+            let next=plan.ready()
+            order+=next.go
+            if let n=next.spent {return (order,n)}
+            if plan.done {return (order,nil)}
+            for n in plan.running.sorted() {plan.ended(n,passed:!fails.contains(n))}
+        }
+    }
+    let talk=[Wire("claude",.text,"codex"),Wire("codex",.text,"claude")]
+    precondition(run(talk,["claude"],rounds:2) == (["claude","codex","claude","codex"],"claude"))
+    let build=[Wire("a",.text,"c"),Wire("b",.text,"c"),Wire("c",.passed,"ship"),Wire("c",.failed,"fix")]
+    precondition(run(build,["a","b"]).order==["a","b","c","ship"])
+    precondition(run(build,["a","b"],fails:["c"]).order==["a","b","c","fix"])
+    precondition(run(build,["a","b"],fails:["b"]).order==["a","b"] && run(build,["a"]).order==["a"])
+    var again=WirePlan(build,rounds:1)
+    again.begin(["a"]){$0=="b"};_=again.ready();again.ended("a",passed:true)
+    precondition(again.ready().go==["c"])
+    precondition(WirePlan.together("fix",build+talk)==["a","b","c","ship","fix"] && WirePlan.first(["a","b","c"],build)==["a","b"])
+    precondition(WirePlan.first(["claude","codex"],talk).isEmpty)
+    var lead=WirePlan([],rounds:3)
+    lead.begin(["a"]){_ in false};_=lead.ready();lead.ended("a",passed:true);lead.help("a",["b","c"])
+    precondition(lead.ready().go==["b","c"]);lead.ended("b",passed:true)
+    precondition(lead.ready().go.isEmpty && !lead.done);lead.ended("c",passed:false)
+    precondition(lead.ready().go==["a"]);lead.ended("a",passed:true)
+    precondition(lead.done)
+    var mixed=WirePlan(talk,rounds:3)
+    mixed.begin(["claude"]){_ in false};_=mixed.ready();mixed.ended("claude",passed:true);mixed.help("claude",["h"])
+    precondition(mixed.ready().go==["codex","h"]);mixed.ended("codex",passed:true);mixed.ended("h",passed:true)
+    precondition(mixed.ready().go==["claude"]);mixed.ended("claude",passed:true);precondition(mixed.ready().go==["codex"])
+    mixed.ended("codex",passed:true);precondition(mixed.ready().go==["claude"])
+    for curve in [WireCurve((100,50),(400,200)),WireCurve((400,50),(100,60),below:300)] {
+        let first=curve.points.first!,last=curve.points.last!
+        precondition(curve.near(Int(first.x),Int(first.y)) && curve.near(Int(last.x),Int(last.y)) && !curve.near(250,500))
+        precondition(curve.points[1].x>first.x && curve.points[curve.points.count-2].x<last.x)
+    }
+    precondition(WireCurve((400,50),(100,60),below:300).near(250,300))
+    print("Wires between terminals passed.")
+}

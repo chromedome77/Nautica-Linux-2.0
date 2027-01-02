@@ -73,7 +73,7 @@ private func drawDesktop() {
         systemNavigation();hardwareNavigation();mailNavigation();dnsNavigation((stack.contains("settings") || stashed.contains("settings")) && (pane=="vpn" || (pane=="network" && networkOverview && analysisVisible)))
         if !showingOverview && (fullPage==nil || placingWidget) {desktopIcons();drawDesktopWidgets();widgetPlacementBar()}
         maxScroll=0
-        if showingOverview {gpu.drawOverview()} else {gpu.drawWindows()}
+        if showingOverview {gpu.drawOverview()} else {if fullPage==nil {drawWires()};gpu.drawWindows()}
         windowsDrawn=gpu.drawn
         dock()
         gpu.rememberDock()
@@ -93,7 +93,7 @@ private func drawDesktop() {
     }
     if let item=pending { dialog(item) }
     filePanel()
-    drawTerminalTabDrag();drawFileDrag();drawSidebarDrag();drawIconDrag();drawCarriedWidget()
+    drawLooseWire();drawTerminalTabDrag();drawFileDrag();drawSidebarDrag();drawIconDrag();drawCarriedWidget()
     appTest?.draw()
     alertView()
     leaveView()

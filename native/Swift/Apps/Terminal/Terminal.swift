@@ -75,17 +75,40 @@ func newTerminal(_ command:String="",at folder:String?=nil,tab:Bool=false,profil
     guard slot>=0 else {complain(sessions.count>=Int(TERMINALS) ? "Close a Terminal tab before opening another.":"Terminal service unavailable.");return}
     sessions[slot]=Shell(command:command,profile:chosen)
     setPalette(chosen.theme)
-    if tab && isTerminal(page) {
+    if tab && isTerminal(page) && nodeTitle(page)==nil {
         groups[page]?.add(slot)
         tabChanged()
     } else {showTerminal(slot)}
 }
+/// A window for a job, without a shell. What runs in it is up to Nodes.swift.
+/// `behind`: an agent asked for it, so it must not take the keys of what the person is typing in.
+func newNodeWindow(_ box:Box?=nil,behind:Bool=false)->(id:String,slot:Int32)? {
+    let slot=terminal_blank(16,58)
+    guard slot>=0 else {complain("Close a Terminal tab before opening another.");return nil}
+    let shell=Shell(command:"",profile:terminalProfiles.standard)
+    shell.phase = .finished;shell.columns=58;shell.rows=16
+    sessions[slot]=shell
+    setPalette(shell.profile.theme)
+    if behind,!stack.isEmpty,let box {
+        nextWindowID+=1
+        let id="terminal-"+String(nextWindowID),b=DesktopLayout.constrained(box,to:desktopWork)
+        groups[id]=TerminalTabs(slot);frames[id]=b;customSize[id]=b;placed.insert(id)
+        stack.insert(id,at:stack.count-1);use(page);dirty()
+        return (id,slot)
+    }
+    showTerminal(slot)
+    if let box {let b=DesktopLayout.constrained(box,to:desktopWork);frames[page]=b;customSize[page]=b;placed.insert(page)}
+    return (page,slot)
+}
+func terminalSize(_ slot:Int32)->(rows:Int,columns:Int) {sessions[slot].map{($0.rows,$0.columns)} ?? (24,80)}
+func terminalRuns(_ slot:Int32,_ on:Bool) {sessions[slot]?.phase=on ? .running:.finished}
 private func tabChanged() {
     terminalSelecting=false;pressedLink=nil;contextLink=nil;tabDrag=nil
     clearInput();dirty()
 }
 /// What the title bar and the Window menu say: the folder or what a program calls itself, the program, and the size.
 func terminalTitle(_ id:String)->String {
+    if let title=nodeTitle(id) {return title}
     guard let shell=activeShell(id),use(id) else {return "Terminal"}
     let title=String(cString:terminal_title()),program=String(cString:terminal_program())
     let folder=title.isEmpty || title=="~" ? user:title
@@ -128,6 +151,7 @@ func closeTerminal(_ id:String,_ then:@escaping ()->Void)->Bool {
     return true
 }
 private func dropTerminal(_ id:String) {
+    dropNode(id)
     groups.removeValue(forKey:id)?.slots.forEach(dropShell)
     if contextLink?.id==id {contextLink=nil}
     if tabDrag?.id==id {tabDrag=nil}
@@ -188,6 +212,7 @@ func terminalLinkHovered()->Bool {
 }
 
 func liftTerminal(_ x:Int,_ y:Int) {
+    if liftWire(x,y) {return}
     if let drag=tabDrag {finishTab(drag,x,y);return}
     defer {pressedLink=nil;terminalSelecting=false}
     guard terminalSelecting,let link=pressedLink,link.id==page,let shell=activeShell(page),
@@ -346,7 +371,7 @@ func shellMenu()->[MenuItem] {
         MenuItem("New Tab · "+profile.name){newTerminal(tab:true,profile:profile)}
     }
     return [MenuItem("New Tab","⌘T"){newTerminal(tab:true)},MenuItem("New Window","⌘N"){newTerminal()}]+choices+[MenuItem("New Window with Claude"){newTerminal("claude")},MenuItem("New Window with Codex"){newTerminal("codex")},.divider,
-     MenuItem("Isolated Bash"){select(App("shell","Isolated Bash","terminal"))},MenuItem("Linux Desktop"){openGnome()},.divider,
+     MenuItem("Isolated Bash"){select(App("shell","Isolated Bash","terminal"))},MenuItem("Linux Desktop"){openGnome()},.divider]+nodesMenu()+[.divider,
      MenuItem("Previous Tab","⌘[",enabled:several){cycleTab(-1)},MenuItem("Next Tab","⌘]",enabled:several){cycleTab(1)},
      MenuItem("Move Tab to New Window",enabled:several){detachTab(page)},.divider,
      MenuItem("Close Tab","⌘W"){if let slot=groups[page]?.active {closeTab(page,slot)}},
@@ -366,11 +391,13 @@ func openGnome() {
     dirty()
 }
 func terminalReply(_ number:Int,_ status:Int) {
+    if number == -2 {hydraRequest(String(cString:terminal_news()));return}
     if number<0 {
         message=status==1 ? "":status==2 ? "GNOME is open in a separate window.":"Check GNOME Shell, Terminal, Files and Firefox."
         return
     }
     let slot=Int32(number)
+    if nodeReply(slot,status) {return}
     guard let shell=sessions[slot],terminal_select(slot) != 0 else {return}
     switch status {
     case 1:
@@ -519,7 +546,7 @@ func terminalWindow(_ id:String,_ b:Box) {
     gpu.clipped(bar){gpu.paint(b,colors.bar,radius)}
     gpu.bottomHairline(bar,stroke)
     let strip=b.child(0,Metric.titleHeight,b.w,TerminalTabs.height)
-    terminalTabs(id,strip)
+    if !nodeStrip(id,strip) {terminalTabs(id,strip)}
     guard use(id) else {return}
     let body=Box(b.x,strip.bottom,b.w,b.bottom-strip.bottom)
     gpu.clipped(body){drawGrid(id,body)}
