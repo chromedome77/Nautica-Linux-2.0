@@ -45,7 +45,10 @@ class Hydra(unittest.TestCase):
 
     def run_job(self, **job):
         line, pty = self.start(**job)
-        status, _, news = line.recv(32768).partition(b"\n")
+        self.live = []
+        while (words := line.recv(32768)).startswith(b"live "):
+            self.live.append(json.loads(words[5:]))
+        status, _, news = words.partition(b"\n")
         os.set_blocking(pty, False)
         try:
             shown = os.read(pty, 65536)
@@ -104,7 +107,7 @@ class Hydra(unittest.TestCase):
 
     def test_helpers_only_when_allowed(self):
         self.program("claude", 'echo "Plan"; echo "OPEN CODEX: read a"; echo "- OPEN CLAUDE: read b"; echo "OPEN COMMAND: rm -rf x"; for i in 1 2 3 4; do echo "OPEN CODEX: n$i"; done')
-        self.assertEqual(self.run_job(kind="claude", task="x")[1], {})
+        self.assertNotIn("open", self.run_job(kind="claude", task="x")[1])
         news = self.run_job(kind="claude", task="x", opens=True)[1]
         self.assertEqual([row[:2] for row in news["open"]], [["codex", "read a"], ["claude", "read b"], ["codex", "n1"], ["codex", "n2"]])
         self.assertNotIn("open", self.run_job(task="echo OPEN CODEX: x", opens=True)[1])
@@ -117,11 +120,49 @@ class Hydra(unittest.TestCase):
         self.assertIn("--permission-mode auto", said)
         self.assertIn("up to 15 more", said)
         self.assertEqual(len(self.run_job(kind="claude", task="x", opens=True, alone=True, left=99)[1]["open"]), t.CAP-1)
-        self.assertEqual(self.run_job(kind="claude", task="x", opens=True, alone=True, left=0)[1], {})
+        self.assertEqual(self.run_job(kind="claude", task="x", opens=True, alone=True, left=0)[1].get("open"), None)
         self.assertNotIn("more helpers", (self.home/"args").read_text())
         for kind in t.AI:
             self.assertNotRegex(" ".join(t.arguments(kind, "x", True, 15, True)), "bypass|danger|skip-permissions")
         self.assertIn("workspace-write", t.arguments("codex", "x", False, 0, True))
+
+    def test_live_progress_answer_and_saved_result(self):
+
+        edit = dict(type="assistant", session_id="s1", message=dict(content=[dict(type="tool_use", name="Edit", input=dict(file_path=str(self.home/"a.py")))]))
+        sub = edit | dict(parent_tool_use_id="x", session_id="other")
+        text = dict(type="assistant", session_id="s1", message=dict(content=[dict(type="text", text="All \033]0;evil\007 good")]))
+        end = dict(type="result", subtype="success", is_error=False, session_id="s1", result="All good\nOPEN CODEX: look")
+        (self.home/"lines").write_text("\n".join(json.dumps(e) for e in (dict(type="system"), edit, sub, text, end)))
+        self.program("claude", "cat lines")
+        status, news, shown = self.run_job(id="a", kind="claude", task="Edit a", opens=True, run="r", title="Two edit a.py")
+        self.assertEqual((status, news["files"], news["clash"]), (0, ["a.py"], []))
+        self.assertEqual(news["open"][0][:2], ["codex", "look"])
+        self.assertIn(b"Edit ", shown)
+        self.assertEqual(self.live[-1]["files"], 1)
+        self.assertNotIn(b"\033]0", shown)
+        self.assertTrue(self.text("a").decode().startswith("All good\nOPEN CODEX: look"))
+        (self.home/"more").write_text("\n".join(json.dumps(e) for e in (dict(type="thread.started", thread_id="t"), dict(type="item.completed", item=dict(type="file_change", changes=[dict(path="a.py")])),
+            dict(type="item.completed", item=dict(type="agent_message", text="Hm", phase="commentary")), dict(type="item.completed", item=dict(type="agent_message", text="Done", phase="final_answer")))))
+        self.program("codex", "cat more")
+        status, news, _ = self.run_job(id="b", kind="codex", task="Edit a too", run="r", title="Two edit a.py")
+        self.assertEqual((status, news["clash"]), (0, ["a.py"]))
+        self.assertIn("another agent edited them too: a.py (Claude)", self.text("b").decode())
+        saved = sorted((self.home/"Library/Application Support/local.pacific.Galley/Runs").glob("* Two edit a.py/*.md"))
+        self.assertEqual([p.name for p in saved], ["01 Claude.md", "02 Codex.md"])
+        self.assertTrue(saved[1].read_text().endswith("Done"))
+        self.assertEqual(saved[0].stat().st_mode & 0o777, 0o600)
+
+    def test_a_silent_agent_is_given_up(self):
+        self.program("codex", "echo start; sleep 30")
+        quiet, t.QUIET = t.QUIET, .6
+        try:
+            begin = time.monotonic()
+            status = self.run_job(kind="codex", task="x", alone=True)[0]
+        finally:
+            t.QUIET = quiet
+        self.assertEqual(status, 124)
+        self.assertLess(time.monotonic()-begin, 5)
+        self.assertIn(b"without a sign of life", self.text())
 
     def test_a_long_job_reaches_the_helper_whole(self):
         long = "Look " + "at every part "*300 + "END"

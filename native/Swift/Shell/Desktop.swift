@@ -143,6 +143,7 @@ func topBar() {
             right=b.x-3
         }
     }
+    right=galleyBar(right,x)
     let items=statusItems().reversed().map{title -> (String,String?,Int) in
         if hasBarIcon(prefs[iconKey(title)]) {return (title,nil,0)}
         if title=="Clock" {return (title,timeLabel(),menuClockWidth(prefs))}

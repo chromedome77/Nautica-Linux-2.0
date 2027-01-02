@@ -444,6 +444,7 @@ static void node_ended(int id) {
     int status=255;
     ssize_t size=recv(t->request,news,sizeof news-1,0);
     news[size>0 ? size:0]=0;
+    if (!strncmp(news,"live ",5)) {memmove(news,news+5,strlen(news+5)+1);input(20,id,2);return;}
     sscanf(news,"ended %d",&status);
     char *rest=strchr(news,'\n');
     if (rest) memmove(news,rest+1,strlen(rest)); else *news=0;

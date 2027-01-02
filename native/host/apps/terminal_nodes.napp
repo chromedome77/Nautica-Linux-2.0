@@ -22,6 +22,10 @@ import termios
 import threading
 import time
 
+if __name__ != "__main__":
+    from host.apps.agent_runs import Runs
+    from host.apps.agent_stream import Stream
+
 if __name__ == "__main__":
     if sys.argv[1] != "--child":
         sys.exit(2)
@@ -40,6 +44,7 @@ TOLD = 2600             # of it, for the desktop's chat, whose messages are shor
 HELPERS = 4
 JOB = 20_000            # characters of a helper's job. Agents write long ones: 1,500 lost both helpers of a real run
 SHORT = 200             # of it, for the desktop, whose messages hold 32 KiB for all helpers together
+QUIET = 20*60           # seconds without a sign of life, then one that works on its own counts as hung
 CAP = 16                # agents at work, as in Nodes.swift
 AI = {"claude": "Claude", "codex": "Codex"}
 OPEN = re.compile(rb"(?m)^[ \t`*>-]*OPEN (CLAUDE|CODEX): *(\S[^\r\n]*?)[ \t`*]*\r?$")
@@ -67,9 +72,9 @@ def arguments(kind, task, edits, left=0, alone=False):
     else:
         task = (LEAD % left if left else "")+"Your job: "+task
     if kind == "claude":
-        return ["claude", "-p", "--permission-mode", "auto" if alone else "acceptEdits" if edits else "default", "--", RULES+task]
+        return ["claude", "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto" if alone else "acceptEdits" if edits else "default", "--", RULES+task]
     if kind == "codex":
-        return ["codex", "exec", "--sandbox", "workspace-write" if edits else "read-only", "--skip-git-repo-check", "--", RULES+task]
+        return ["codex", "exec", "--json", "--sandbox", "workspace-write" if edits else "read-only", "--skip-git-repo-check", "--", RULES+task]
     raise ValueError(kind)
 
 
@@ -119,7 +124,7 @@ def hand(waiter, status, text):
 class Nodes:
     def __init__(self):
         self.texts, self.talks, self.threads, self.closing = {}, {}, [], threading.Event()
-        self.desk, self.waiting, self.jobs = None, {}, {}
+        self.desk, self.waiting, self.jobs, self.runs = None, {}, {}, Runs()
 
     def input(self, job):
         """What the wires bring. A command gets the plain text, an AI the whole exchange so far."""
@@ -156,8 +161,9 @@ class Nodes:
             self.texts[source] = number, text.encode()
         left = max(0, min(CAP-1, int(job.get("left", HELPERS)))) if job["opens"] is True else 0
         waiter = self.waiting.pop(job.get("token"), None)
-        if waiter:
+        if waiter or kind in AI:
             job["keep"] = True
+        job["home"], job["whole task"] = env_of().get("HOME"), task
         if job["first"]:
             self.talks.pop(who, None)
         text = self.input(job)
@@ -182,7 +188,7 @@ class Nodes:
                     waiter.send(b"open")
                 except OSError:
                     pass
-            thread = threading.Thread(target=self.follow, args=(client.dup(), child, pipe, slave, job, waiter, left), daemon=True)
+            thread = threading.Thread(target=self.follow, args=(client.dup(), child, pipe, slave, job, waiter, left, Stream(kind, folder) if kind in AI else None), daemon=True)
             slave = pipe = None
             self.threads.append(thread)
             thread.start()
@@ -198,9 +204,34 @@ class Nodes:
         self.jobs[key] = task if len(task) <= JOB else task[:JOB-60]+" [The rest of this job was too long and is missing.]"
         return [kind, task[:SHORT], key]
 
-    def follow(self, client, child, pipe, slave, job, waiter, left):
+    def tell(self, client, **news):
+        """While it works. The next one says the same, so a full line may lose it."""
+        try:
+            client.send(b"live "+json.dumps(news, ensure_ascii=False).encode(), socket.MSG_DONTWAIT)
+        except OSError:
+            pass
+
+    def record(self, job, stream, status, seconds, answer, news):
+        """Keeps the answer as a file, and returns what the next agent should know about edited files."""
+        name = str(job.get("name") or AI[job["kind"]])[:40]
+        run = str(job.get("run") or job["id"])
+        both = self.runs.touch(run, job["id"], name, stream.files)
+        news |= dict(files=stream.files[:20], count=len(stream.files), seconds=seconds, clash=list(both)[:20])
+        if job["home"]:
+            outcome = "Passed" if not status else "No sign of life" if status == 124 else f"Failed ({status})"
+            news["saved"] = self.runs.save(job["home"], run, str(job.get("title") or job["whole task"])[:60], name, job["whole task"], outcome, stream.files, answer)
+        said = ""
+        if stream.files:
+            said = "\n\n[Edited files: "+", ".join(stream.files[:50])+"]"
+        if both:
+            said += "\n[Check these, another agent edited them too: "+", ".join(f"{file} ({', '.join(sorted(set(who)))})" for file, who in both.items())+"]"
+        return said.encode()
+
+    def follow(self, client, child, pipe, slave, job, waiter, left, stream):
         """Until the job ends, or the desktop hangs up because the person pressed Stop or closed the window."""
         pid, text, until = os.pidfd_open(child.pid), bytearray(), None
+        began = heard = time.monotonic()
+        told, hung = 0, False
         try:
             while not self.closing.is_set():
                 watched = [pid] if until is None else []
@@ -210,8 +241,12 @@ class Nodes:
                 if pipe in ready:
                     chunk = os.read(pipe, 65536)
                     if chunk:
-                        text += chunk
-                        del text[:-KEPT]
+                        heard = time.monotonic()
+                        if stream:
+                            chunk = stream.feed(chunk)
+                        else:
+                            text += chunk
+                            del text[:-KEPT]
                         try:
                             os.write(slave, chunk)
                         except OSError:
@@ -221,6 +256,12 @@ class Nodes:
                         pipe = None
                 if pid in ready:
                     until = time.monotonic()+.3
+                if stream and heard > told and time.monotonic()-told > 1:
+                    told = time.monotonic()
+                    self.tell(client, doing=stream.doing, files=len(stream.files))
+                if job.get("alone") is True and until is None and time.monotonic()-heard > QUIET:
+                    hung = True
+                    break
                 # A helper left in the background may keep the pipe open for ever.
                 if until is not None and (pipe is None or not ready or time.monotonic() > until):
                     break
@@ -228,20 +269,32 @@ class Nodes:
                 return
             end_session(child.pid)
             status = child.wait()
+            status = 124 if hung else status if status >= 0 else 128-status
+            news = {}
+            if stream:
+                try:
+                    os.write(slave, stream.close())
+                except OSError:
+                    pass
+                text = bytearray(stream.answer[-KEPT:])
+                status = status or int(stream.failed)
+                if hung:
+                    text += b"\n\n[Stopped after %d minutes without a sign of life.]" % (QUIET//60)
+            answer = bytes(text)
+            if stream:
+                text += self.record(job, stream, status, int(time.monotonic()-began), answer, news)
             if job["keep"]:
                 number = self.texts.get(job["id"], (0,))[0]+1
                 self.texts[job["id"]] = number, bytes(text)
                 if job["kind"] in AI:
                     self.talks.setdefault(job["id"], []).append((None, "You, earlier", bytes(text[-READ:])))
-            status = status if status >= 0 else 128-status
-            news = {}
             if left and job["kind"] in AI and not status:
-                news["open"] = [self.helper(kind.decode().lower(), task.decode(errors="replace")) for kind, task in OPEN.findall(bytes(text))[:left]]
+                news["open"] = [self.helper(kind.decode().lower(), task.decode(errors="replace")) for kind, task in OPEN.findall(answer)[:left]]
             if job["tell"]:
-                news["text"] = bytes(text[-TOLD:]).decode(errors="ignore")
+                news["text"] = answer[-TOLD:].decode(errors="ignore")
             client.send(b"ended %d\n" % status+json.dumps(news, ensure_ascii=False).encode())
             if waiter:
-                hand(waiter, status, bytes(text))
+                hand(waiter, status, answer)
         except OSError:
             pass
         finally:

@@ -1,0 +1,51 @@
+"""Every answer of an agent as a file of its own, so that a sign-out or a crash loses none of it."""
+import os
+import re
+import time
+
+PLACE = "Library/Application Support/local.pacific.Galley/Runs"
+
+
+class Runs:
+    def __init__(self):
+        self.places, self.counts, self.touched = {}, {}, {}
+
+    def touch(self, run, who, name, files):
+        """Files that another agent of this run has edited too, with its name."""
+        seen = self.touched.setdefault(run, {})
+        both = {}
+        for file in files:
+            others = seen.setdefault(file, {})
+            if clash := [n for w, n in others.items() if w != who]:
+                both[file] = clash
+            others[who] = name
+        return both
+
+    def save(self, home, run, title, name, task, outcome, files, text):
+        """The path, or None when it can't be kept. That never ends the work."""
+        try:
+            if run not in self.places:
+                words = re.sub(r"[^\w .,()+-]", " ", title).split()
+                day = time.strftime("%Y-%m-%d %H.%M.%S")
+                place = os.path.join(home, PLACE, (day+" "+" ".join(words))[:80].strip(" ."))
+                os.makedirs(os.path.dirname(place), mode=0o700, exist_ok=True)
+                made, n = place, 1
+                while True:
+                    try:
+                        os.mkdir(made, 0o700)
+                        break
+                    except FileExistsError:
+                        n += 1
+                        made = f"{place} {n}"
+                self.places[run] = made
+            number = self.counts[run] = self.counts.get(run, 0)+1
+            path = os.path.join(self.places[run], f"{number:02} {name}.md")
+            head = f"# {name}\n\n**{outcome}** · {time.strftime('%H:%M')}\n\n## Job\n\n{task}\n\n"
+            if files:
+                head += "## Edited files\n\n"+"".join(f"- `{file}`\n" for file in files)+"\n"
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "wb") as file:
+                file.write((head+"## Answer\n\n").encode()+text)
+            return path
+        except OSError:
+            return None

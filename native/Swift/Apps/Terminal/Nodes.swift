@@ -19,11 +19,21 @@ private final class Node {
     var quiet=false
     /// The service keeps the whole job that an agent wrote for it. `job.task` is its beginning.
     var whole:String?
+    /// What it reports while it works, and what it left behind.
+    var doing="",files=[String](),count=0,clash=[String](),saved:String?,began=0.0,heard=0.0,seconds=0
+    /// Long without a sign of life. The service ends one that works on its own after 20 minutes.
+    var silent:Int {runs && job.kind.ai ? Int(frame_time()-heard)/60:0}
     let slot:Int32
     init(_ job:Job,_ slot:Int32) {self.job=job;self.slot=slot}
     var runs:Bool {if case .running=stage {return true};return false}
 }
-private var nodes=[String:Node](),wires=[Wire](),runs=[(members:Set<String>,plan:WirePlan,agents:Int)]()
+private var nodes=[String:Node](),wires=[Wire](),runs=[(members:Set<String>,plan:WirePlan,agents:Int,id:String,title:String)]()
+private var runNumber=0
+/// Names the folder in which the service keeps the answers.
+private func addRun(_ members:Set<String>,_ plan:WirePlan,_ agents:Int,_ first:String) {
+    runNumber+=1
+    runs.append((members,plan,agents,"\(Int(frame_time()*1000))-\(runNumber)",String((nodes[first]?.job.task ?? "").prefix(60))))
+}
 /// Claude and Codex at work at the same time, those of all runs together.
 private let agentCap=16
 private var agentsLeft:Int {max(0,agentCap-runs.reduce(0){$0+$1.agents})}
@@ -45,21 +55,23 @@ private func label(_ id:String)->String {
     return node.job.kind == .chat ? name:name+" · "+node.job.task.prefix(60)
 }
 private func launch(_ id:String,_ plan:WirePlan)->Bool {
-    struct Request:Encodable {let id,kind,task,folder:String,edits,opens,alone,first,keep,tell:Bool,left:Int,from:[[String]],given:[Given],rows,columns:Int,token,whole:String?}
+    struct Request:Encodable {let id,kind,task,folder:String,edits,opens,alone,first,keep,tell:Bool,left:Int,from:[[String]],given:[Given],rows,columns:Int,token,whole:String?,run,title,name:String}
     guard let node=nodes[id] else {return false}
     let sources=wires.filter{$0.to==id && $0.on == .text && nodes[$0.from]?.spoke==true}.map(\.from)
     if node.job.kind == .chat {return launchChat(node,sources)}
     if sources.contains(chatID) && node.job.kind.ai && on("aiPrivate") {node.stage = .refused("Private mode is on");return false}
     guard terminal_select(node.slot) != 0 else {return false}
     let size=terminalSize(node.slot),job=node.job,left=helpersLeft(node)
+    let run=runs.first{$0.members.contains(id)}.map{($0.id,$0.title)}.map{(id:$0.0,title:$0.1)} ?? (id:id,title:job.task)
     let given=sources.contains(chatID) ? nodes[chatID].map{[Given(id:chatID,number:$0.times,text:String($0.said.prefix(20000)))]} ?? []:[]
     let request=Request(id:id,kind:job.kind.rawValue,task:job.task,folder:job.folder,edits:job.edits,opens:left>0,alone:job.alone==true,first:plan.starts[id]==1,
-                        keep:wires.contains{$0.from==id && $0.on == .text} || job.opens==true || job.alone==true,tell:wires.contains(Wire(id,.text,chatID)),left:left,from:sources.map{[$0,label($0)]},given:given,rows:size.rows,columns:size.columns,token:node.token,whole:node.whole)
+                        keep:wires.contains{$0.from==id && $0.on == .text} || job.opens==true || job.alone==true,tell:wires.contains(Wire(id,.text,chatID)),left:left,from:sources.map{[$0,label($0)]},given:given,rows:size.rows,columns:size.columns,token:node.token,whole:node.whole,run:run.id,title:run.title,name:job.kind.name)
     node.token=nil
     guard let data=try? JSONEncoder().encode(request),terminal_node("node\n"+String(decoding:data,as:UTF8.self)) != 0 else {
         node.stage = .refused("Service unavailable");return false
     }
     node.stage = .running;terminalRuns(node.slot,true)
+    node.began=frame_time();node.heard=node.began;node.doing="";node.files=[];node.count=0;node.clash=[];node.saved=nil
     return true
 }
 private struct Given:Encodable {
@@ -97,7 +109,7 @@ func chatAnswered(_ text:String?) {
     if let text {node.said=text;node.spoke=true;node.times+=1}
     if !ran {
         guard text != nil,wires.contains(where:{$0.from==chatID}),let (members,plan,agents)=prepared([chatID]) else {return}
-        runs.append((members,plan,agents));_=runs[runs.count-1].plan.ready()
+        addRun(members,plan,agents,chatID);_=runs[runs.count-1].plan.ready()
     }
     if let i=runs.firstIndex(where:{$0.members.contains(chatID)}) {runs[i].plan.ended(chatID,passed:text != nil);proceed(i)}
 }
@@ -118,7 +130,7 @@ private func start(_ ids:[String]) {
     guard let (members,plan,agents)=prepared(ids) else {return}
     for id in members {nodes[id]?.stage = .idle}
     if members.contains(where:{nodes[$0]?.job.alone==true}) {retreat(members)}
-    runs.append((members,plan,agents));proceed(runs.count-1)
+    addRun(members,plan,agents,ids[0]);proceed(runs.count-1)
 }
 /// To the desktop that Hydra has for itself. The person stays where they are.
 private func retreat(_ ids:Set<String>) {
@@ -201,6 +213,13 @@ private func halt(_ id:String) {
 func nodeReply(_ slot:Int32,_ status:Int)->Bool {
     guard let (id,node)=nodes.first(where:{$0.value.slot==slot}) else {return false}
     if status==1 || !node.runs {return true}
+    if status==2 {
+        struct Live:Decodable {let doing:String,files:Int}
+        if let live=try? JSONDecoder().decode(Live.self,from:Data(String(cString:terminal_news()).utf8)) {
+            node.doing=live.doing;node.count=live.files;node.heard=frame_time();dirty()
+        }
+        return true
+    }
     terminalRuns(slot,false)
     guard status>=100 else {
         node.stage = .refused(status==4 ? "Folder unavailable":"Could not start")
@@ -208,8 +227,9 @@ func nodeReply(_ slot:Int32,_ status:Int)->Bool {
         let all=runs.first{$0.members.contains(id)}?.members ?? []
         halt(id);report(all,stopped:true);return true
     }
-    struct News:Decodable {let open:[[String]]?,text:String?}
+    struct News:Decodable {let open:[[String]]?,text:String?,files,clash:[String]?,count,seconds:Int?,saved:String?}
     let news=try? JSONDecoder().decode(News.self,from:Data(String(cString:terminal_news()).utf8))
+    node.files=news?.files ?? [];node.count=news?.count ?? 0;node.clash=news?.clash ?? [];node.saved=news?.saved;node.seconds=news?.seconds ?? 0
     let passed=status==100
     node.stage=passed ? .passed:.failed(status-100)
     if wires.contains(where:{$0.from==id && $0.on == .text}) {node.spoke=true;node.said=news?.text ?? "";node.times+=1}
@@ -393,6 +413,7 @@ private func nodeMenu(_ id:String)->[MenuItem] {
         MenuItem("Works on Its Own Until Done",enabled:still && node.lead==nil,checked:node.job.alone==true){nodes[id]?.job.alone=node.job.alone==true ? nil:true;saveNodes()},
         MenuItem("May Change Files in Its Folder",enabled:still && node.job.alone != true,checked:node.job.edits || node.job.alone==true){nodes[id]?.job.edits.toggle();saveNodes()},
         MenuItem("May Open Helpers",enabled:still && node.lead==nil && node.job.alone != true,checked:node.job.opens==true || node.job.alone==true){nodes[id]?.job.opens=node.job.opens != true;saveNodes()}]:[])+[
+        MenuItem("Edited Files",String(node.count),enabled:!node.files.isEmpty,children:node.files.map{MenuItem($0+(node.clash.contains($0) ? "  (also edited by another)":""),enabled:false)}),
         .divider,MenuItem("Rounds at Most",children:[1,2,3,5,10,20].map{n in MenuItem(String(n),checked:n==rounds){prefs["wireRounds"]=String(n)}}),
         MenuItem("Remove Its Wires",enabled:wires.contains{$0.from==id || $0.to==id}){wires.removeAll{$0.from==id || $0.to==id};saveNodes()}]
 }
@@ -403,7 +424,7 @@ private func describe(_ stage:Stage)->(String,Int) {
     case .idle:return ("Ready",0x8a8a92)
     case .running:return ("Running",tint)
     case .passed:return ("Passed",0x34a853)
-    case .failed(let n):return (n==127 ? "Not found":"Failed (\(n))",0xe5484d)
+    case .failed(let n):return (n==127 ? "Not found":n==124 ? "No sign of life":"Failed (\(n))",0xe5484d)
     case .stopped:return ("Stopped",0x8a8a92)
     case .spent:return ("Done after \(rounds) round\(rounds==1 ? "":"s")",0xe6a128)
     case .refused(let why):return (why,0xe5484d)
@@ -412,16 +433,60 @@ private func describe(_ stage:Stage)->(String,Int) {
 func nodeTitle(_ id:String)->String? {
     id==chatID ? nil:nodes[id].map{$0.job.kind.name+($0.job.folder.isEmpty ? "":" — "+($0.job.folder.split(separator:"/").last.map(String.init) ?? "/"))}
 }
+/// How many agents work, failed and passed, on every desktop while there are any. A click lists them.
+func galleyBar(_ right:Int,_ left:Int)->Int {
+    let all=nodes.filter{$0.value.slot>=0 && ($0.value.quiet || $0.value.runs)}
+    guard !all.isEmpty else {return right}
+    var tally=[(0,tint),(0,0xe6a128),(0,0xe5484d),(0,0x34a853)]
+    for node in all.values {
+        switch node.stage {
+        case .running:tally[node.silent>=5 ? 1:0].0+=1
+        case .passed:tally[3].0+=1
+        case .failed,.refused,.spent:tally[2].0+=1
+        default:break
+        }
+    }
+    let shown=tally.filter{$0.0>0}
+    let w=shown.reduce(12){$0+17+gpu.measure(String($1.0),13,face:.medium)}
+    guard !shown.isEmpty,right-w>=left else {return right}
+    let b=Box(right-w,0,w,30)
+    if button(b,{titlePopup(b,galleyList(),trailing:true)}) {gpu.rect(b.inset(2),barInk,5,0.1)}
+    var x=b.x+8
+    for (n,color) in shown {
+        gpu.dot(Double(x+4),Double(b.cy),4,color)
+        gpu.text(String(n),x+11,b.cy,13,barInk,face:.medium)
+        x+=17+gpu.measure(String(n),13,face:.medium)
+    }
+    return b.x
+}
+private func galleyList()->[MenuItem] {
+    let ids=nodes.filter{$0.value.slot>=0 && ($0.value.quiet || $0.value.runs)}.keys.sorted{(Int($0.dropFirst(9)) ?? 0)<(Int($1.dropFirst(9)) ?? 0)}
+    return ids.map {id in
+        let node=nodes[id]!,text=node.runs && !node.doing.isEmpty ? node.doing:node.job.task
+        return MenuItem(node.job.kind.name+" · "+String(text.prefix(46)),node.silent>=5 ? "Quiet":describe(node.stage).0){openPage(id)}
+    }+[.divider,MenuItem("Stop All",enabled:!runs.isEmpty){while let id=runs.first?.members.first {halt(id)}}]
+}
 func nodeStrip(_ id:String,_ bar:Box)->Bool {
     guard let node=nodes[id] else {return false}
     gpu.paint(bar,colors.pane);gpu.bottomHairline(bar,stroke)
     let run=Box(bar.right-94,bar.y+4,56,22),more=Box(bar.right-32,bar.y+4,24,22)
-    let (word,color)=describe(node.stage),active=runs.contains{$0.members.contains(id)}
+    var (word,color)=describe(node.stage)
+    let active=runs.contains{$0.members.contains(id)},silent=node.silent
+    if silent>=5 {word="Quiet for \(silent) min";color=0xe6a128}
+    else if node.runs,node.job.kind.ai {let m=Int(frame_time()-node.began)/60;if m>0 {word+=" \(m) min"}}
+    else if node.count>0 {word+=" · \(node.count) file\(node.count==1 ? "":"s")"}
+    if node.runs {pulse_at(frame_time()+20)}
     gpu.dot(Double(bar.x+18),Double(bar.cy),4.5,color)
     gpu.text(word,bar.x+30,bar.cy,12,ink,face:.semibold)
     let x=bar.x+40+gpu.measure(word,12,face:.semibold),label=Box(x,bar.y+3,max(0,run.x-x-8),24)
     if button(label,{if !active {editTask(id)}}) && !active {gpu.rect(label,ink,5,0.06)}
-    gpu.text(gpu.fitted(node.job.task.isEmpty ? "Choose a job…":node.job.task,max(0,label.w-12),12),label.x+6,bar.cy,12,muted)
+    let clash=node.clash.isEmpty ? nil:"Another agent edited \(node.clash[0]) too"
+    let detail=clash ?? (node.runs && !node.doing.isEmpty ? node.doing:node.job.task.isEmpty ? "Choose a job…":node.job.task)
+    // The same mark wherever an agent may change files.
+    let edits=node.job.kind.ai && (node.job.edits || node.job.alone==true) && label.w>120
+    if edits {let tag=Box(label.x+6,bar.cy-8,38,16);gpu.rect(tag,0xe6a128,5,0.22);gpu.text("Edits",tag.cx,tag.cy,10,ink,center:true,face:.medium)}
+    let inset=edits ? 50:6
+    gpu.text(gpu.fitted(detail,max(0,label.w-inset-6),12),label.x+inset,bar.cy,12,clash==nil ? muted:0xe6a128)
     let over=button(run){if active {halt(id)} else {start([id])}}
     if active {gpu.rect(run,ink,6,over ? 0.2:0.12)} else {gpu.rect(run,over ? blend(tint,0xffffff,0.14):tint,6)}
     gpu.controlLabel(active ? "Stop":"Run",run,12,active ? ink:0xffffff)

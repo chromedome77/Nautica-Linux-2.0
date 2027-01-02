@@ -1,0 +1,115 @@
+"""What Claude and Codex report while they work, read from their JSON lines.
+
+Without it a terminal stays empty until the answer, and a hung agent looks like a busy one. `feed` returns what the terminal
+shows. Anything that isn't such a line is shown and counts as the answer, so plain programs keep working.
+"""
+import json
+import os
+import re
+
+CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+EDITS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+LINE = 4 << 20
+
+
+def clean(text, room=None):
+    """Words of a model are never terminal commands."""
+    text = CONTROL.sub("", str(text).replace("\r", ""))
+    return text if room is None else " ".join(text.split())[:room]
+
+
+class Stream:
+    def __init__(self, kind, folder):
+        self.kind, self.folder = kind, os.path.realpath(folder)
+        self.rest, self.plain, self.last, self.final = b"", bytearray(), "", None
+        self.session, self.doing, self.files, self.failed = None, "", [], False
+
+    @property
+    def answer(self):
+        """The final answer, else the last thing it said, else plain output."""
+        said = self.final if self.final is not None else self.last
+        return said.encode() if said else bytes(self.plain)
+
+    def feed(self, chunk):
+        *lines, self.rest = (self.rest+chunk).split(b"\n")
+        if len(self.rest) > LINE:
+            self.rest = b""
+        return b"".join(self.line(line+b"\n") for line in lines)
+
+    def close(self):
+        rest, self.rest = self.rest, b""
+        return self.line(rest) if rest else b""
+
+    def line(self, raw):
+        try:
+            event = json.loads(raw) if raw[:1] == b"{" else None
+        except ValueError:
+            event = None
+        if not isinstance(event, dict) or not isinstance(event.get("type"), str):
+            self.plain += raw
+            return raw
+        try:
+            shown = self.claude(event) if self.kind == "claude" else self.codex(event)
+        except (AttributeError, KeyError, TypeError):
+            return b""      # a form of event that came later
+        return "".join(line+"\n" for line in shown).encode()
+
+    def act(self, what, detail=""):
+        self.doing = clean(f"{what} {detail}", 120).strip()
+        return ["\033[2m· "+self.doing+"\033[0m"]
+
+    def touch(self, path):
+        path = os.path.realpath(os.path.join(self.folder, path))
+        name = os.path.relpath(path, self.folder) if path.startswith(self.folder+"/") else path
+        if name not in self.files:
+            self.files.append(name)
+
+    def say(self, text):
+        self.last, self.doing = text, "Writing"
+        return [clean(text)]
+
+    def claude(self, event):
+        kind = event["type"]
+        if event.get("parent_tool_use_id") is None and isinstance(event.get("session_id"), str):
+            self.session = event["session_id"]
+        if kind == "result":
+            self.failed = event.get("is_error") is True
+            if isinstance(event.get("result"), str):
+                self.final = event["result"]
+                return [] if self.final == self.last else [clean(self.final)]
+        if kind != "assistant" or event.get("parent_tool_use_id") is not None:
+            return []
+        shown = []
+        for part in event["message"]["content"]:
+            if part["type"] == "text":
+                shown += self.say(part["text"])
+            elif part["type"] == "tool_use":
+                given = part["input"]
+                path = given.get("file_path") or given.get("notebook_path")
+                if part["name"] in EDITS and path:
+                    self.touch(path)
+                shown += self.act(part["name"], given.get("command") or path or given.get("pattern") or given.get("description") or "")
+        return shown
+
+    def codex(self, event):
+        if event["type"] == "thread.started":
+            self.session = event["thread_id"]
+        if event["type"] in ("turn.failed", "error"):
+            self.failed = event["type"] == "turn.failed"
+            error = event.get("error") or event
+            return [clean(error.get("message", "Codex reported an error."))]
+        item = event.get("item") or {}
+        if event["type"] == "item.started" and item.get("type") == "command_execution":
+            return self.act("Runs", item["command"])
+        if event["type"] != "item.completed":
+            return []
+        if item["type"] == "agent_message":
+            if item.get("phase") == "final_answer":
+                self.final = item["text"]
+            return self.say(item["text"])
+        if item["type"] == "file_change":
+            paths = [change["path"] for change in item["changes"]]
+            for path in paths:
+                self.touch(path)
+            return self.act("Edits", ", ".join(os.path.basename(path) for path in paths))
+        return []
