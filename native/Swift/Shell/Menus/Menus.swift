@@ -6,11 +6,12 @@ struct MenuItem {
         self.title=title;self.hint=hint;self.enabled=enabled;self.checked=checked
         self.children=children;self.action=action
     }
+    var detailRow:(text:String,color:Int)?
     var swatch:Int?
     var icon:String?
     static let divider=MenuItem("-",enabled:false)
     static let tags=MenuItem("",enabled:false)
-    var height:Int {swatch != nil ? 38:title=="-" ? MenuLayout.separator:title.isEmpty ? MenuLayout.tags:MenuLayout.row}
+    var height:Int {detailRow != nil ? 46:swatch != nil ? 38:title=="-" ? MenuLayout.separator:title.isEmpty ? MenuLayout.tags:MenuLayout.row}
 }
 var currentMenuName:String {currentMenu}
 private var currentMenu="", rootItems=[MenuItem](), activeRow = -1, childRow = -1
@@ -27,7 +28,7 @@ func scrollMenu(_ step:Int)->Bool {
     activeRow = -1;childRow = -1;usingKeys=false;dirty();return true
 }
 private func invoke(_ item:MenuItem) {
-    guard item.enabled && item.children.isEmpty else {return}
+    guard item.enabled && (item.children.isEmpty || item.detailRow != nil) else {return}
     dismissOverlay();resetMenu();item.action()
 }
 func menuKey(_ key:Int32)->Bool {
@@ -47,6 +48,8 @@ func menuKey(_ key:Int32)->Bool {
     case 0xff0d,0xff53:
         if nested {
             if key==0xff0d && children.indices.contains(childRow) {invoke(children[childRow]);return true}
+        } else if key==0xff0d && rootItems.indices.contains(activeRow) && rootItems[activeRow].detailRow != nil {
+            invoke(rootItems[activeRow]);return true
         } else if !children.isEmpty {childRow=MenuLayout.next(-1,by:1,enabled:children.map{$0.enabled})}
         else if key==0xff0d && rootItems.indices.contains(activeRow) {invoke(rootItems[activeRow]);return true}
     default:return false
@@ -110,6 +113,7 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175,paper:Int?=nil,
             let suffix=item.children.isEmpty ? item.hint.isEmpty ? 0:gpu.measure(item.hint,13)+22:22
             w=max(w,MenuLayout.label+(item.icon==nil ? 0:24)+gpu.measure(item.title,13)+suffix+MenuLayout.trailing)
         }
+        let detailed=items.contains{$0.detailRow != nil}
         let heights=items.map{$0.height}
         // A menu of the Dock stands above its icon, in the middle of it, and stays there while the icons get smaller again.
         var x=menuX,y=y
@@ -124,7 +128,7 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175,paper:Int?=nil,
             }
         }
         func layout()->MenuLayout {
-            MenuLayout(screen:screen,x:x,y:y,width:min(362,w),heights:heights,parent:parent,scroll:nested ? 0:menuScroll,swatches:swatches,trailing:menuTrailing)
+            MenuLayout(screen:screen,x:x,y:y,width:detailed ? min(432,max(280,screen.w-214)):min(362,w),heights:heights,parent:parent,scroll:nested ? 0:menuScroll,swatches:swatches,trailing:menuTrailing)
         }
         var plan=layout()
         if !nested {
@@ -165,7 +169,7 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175,paper:Int?=nil,
                 if entry.title.isEmpty {tagPalette(selectedItem,box,quick:true);continue}
                 let over=button(box) {
                     guard entry.enabled else {return}
-                    if entry.children.isEmpty {invoke(entry)}
+                    if entry.children.isEmpty || (entry.detailRow != nil && pointerX<box.right-30) {invoke(entry)}
                     else {activeRow=i;childRow = -1}
                 }
                 if nested && over && !usingKeys {childRow=i}
@@ -173,6 +177,17 @@ func drawMenu(_ name:String,_ entries:[MenuItem],minimum:Int=175,paper:Int?=nil,
                 let fg=active ? palette.selected:entry.enabled ? palette.text:palette.disabled
                 let detail=active || !entry.enabled ? fg:palette.secondary
                 if active {gpu.rect(box,palette.highlight,4)}
+                if let row=entry.detailRow {
+                    let x=b.x+MenuLayout.label,end=b.right-36,span=max(0,end-x)
+                    let hint=gpu.fitted(entry.hint,span*2/3,12)
+                    let hintWidth=gpu.measure(hint,12)
+                    gpu.dot(Double(b.x+16),Double(box.cy-9),4,active ? fg:row.color)
+                    gpu.text(gpu.fitted(entry.title,max(0,span-hintWidth-10),13,face:.semibold),x,box.cy-9,13,fg,face:.semibold)
+                    gpu.text(hint,end-hintWidth,box.cy-9,12,detail)
+                    gpu.text(gpu.fittedMiddle(row.text,span,12),x,box.cy+9,12,detail)
+                    gpu.text("▶",b.right-24,box.cy,10,fg)
+                    continue
+                }
                 if entry.checked {symbol("check",b.x+17,box.cy,13,fg)}
                 let right=b.right-MenuLayout.trailing
                 let suffix=entry.children.isEmpty ? entry.hint:"▶"
