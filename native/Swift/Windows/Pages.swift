@@ -80,6 +80,7 @@ func closePage(_ id:String,_ minimize:Bool=false) {
     if !minimize && id=="recorder" {closeRecorder()}
     if !minimize && id=="player" {closeMusicSearch();stopPlayer()}
     if !minimize && id=="github" {closeGitHub()}
+    if !minimize && id=="uifix" {uiFix.stop()}
     if !minimize && id=="assistant" {closeAssistant()}
     if !minimize && id=="iconpreview" {endIconPreview()}
     if !minimize && isEditor(id) {

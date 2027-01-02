@@ -237,6 +237,7 @@ func localItems(_ folder:String)->[(String,String)] {
     }
 }
 func applicationFolder(_ id:String)->String {
+    if id=="uifix" {return developerFolder}
     if isTool(id) {return utilityFolder}
     return opensOutside(id) && id != "citrix" ? outsideFolder:"Applications"
 }
@@ -249,10 +250,10 @@ func contents(_ folder:String)->[(String,String)] {
     case "Documents" where !otherShown:items+=copies.map{($0,"file")}
     case "Pictures":items+=homeItems(folder)+[("Wallpapers","pictures-folder")]
     case _ where OtherPlace.folders.contains(folder):items+=homeItems(folder)
-    case "Applications",utilityFolder,outsideFolder:
+    case "Applications",developerFolder,utilityFolder,outsideFolder:
         items=apps.filter{applicationFolder($0.id)==folder}.map{("app:"+$0.id,$0.icon)}
         if folder=="Applications" {
-            items=[("group:"+outsideFolder,"folder"),("group:"+utilityFolder,"folder")]+items
+            items=[("group:"+developerFolder,"folder"),("group:"+outsideFolder,"folder"),("group:"+utilityFolder,"folder")]+items
             if indexByFolder[NativeVolume.opt] != nil {items.append(("group:"+NativeVolume.opt,"folder"))}
         }
         if folder==utilityFolder,itemInfo["local:"+crashReportFile] != nil {items.append(("local:"+crashReportFile,"file"))}

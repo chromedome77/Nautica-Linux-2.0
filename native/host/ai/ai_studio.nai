@@ -85,6 +85,12 @@ class Studio:
             for i in range(len(images)):(self.folder/f"{ref}-{i}.jpg").unlink(missing_ok=True)
         return images
 
+    def ui_images(self,refs):
+        # Hold the exact reviewed bytes across follow-ups, even if the original file changes.
+        with self.lock:
+            if any(len(self.pictures.get(ref,()))!=1 for ref in refs):return ()
+            return tuple(self.pictures[ref][0] for ref in refs)
+
     def take_images(self,ref):
         with self.lock:return self._remove_images(ref)
 

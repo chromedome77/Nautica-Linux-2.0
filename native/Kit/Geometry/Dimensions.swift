@@ -78,6 +78,7 @@ extension DesktopLayout {
         case "weather":return (640,388)
         case "math.graph":return (800,520)
         case "assistant":return (505,360)
+        case "uifix":return (752,476)
         case "iconpreview":return IconStudioLayout.least
         case "widgets":return (656,380)
         default:return (600,320)

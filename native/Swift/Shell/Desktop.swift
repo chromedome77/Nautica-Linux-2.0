@@ -291,6 +291,8 @@ private func drawOverlay(_ current:String) {
     var rows:[String]
     switch current {
     case "system": rows=["About This Computer","-","System Settings…","App Store…","-","Recent Items","-","Ask Nautica AI…","Force Quit…","-","Sleep","Restart…","Shut Down…","-","Lock Screen","Log Out "+user+"…"]
+    case "File" where page=="uifix":drawMenu(current,uiFix.fileMenu);return
+    case "Edit" where page=="uifix":drawMenu(current,uiFix.editMenu);return
     case "Edit" where page=="assistant":drawMenu(current,assistantMenu());return
     case "File" where page=="assistant":drawMenu(current,assistantFileMenu());return
     case "Edit" where page=="recorder":drawMenu(current,recorderEditMenu());return

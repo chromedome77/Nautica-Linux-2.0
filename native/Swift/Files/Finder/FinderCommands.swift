@@ -30,6 +30,7 @@ var finderGo:[FinderCommand] {
         .init("AirDrop","r",shift:true){openSide("AirDrop")},
         .init("Applications","a",shift:true){navigate("Applications")},
         .init("Utilities","u",shift:true){navigate(utilityFolder)},
+        .init(MenuItem("Dev Utils"){navigate(developerFolder)}),
         .init(MenuItem("Non-Native Apps"){navigate(outsideFolder)}),
         .init(.divider),
         .init("Go to Folder…","g",shift:true,folderPrompt),

@@ -111,7 +111,21 @@ private var mode:CaptureMode {
 }
 private var showThumb:Bool {!on("captureNoThumb")}
 private var remember:Bool {!on("captureForget")}
-private var place:String {toClipboard ? clipFolder:captureFolder}
+private var place:String {reviewShot != nil ? "Screenshots":toClipboard ? clipFolder:captureFolder}
+private var reviewShot:((String,Box)->Void)?
+private var reviewArea=Box(0,0,0,0)
+func selectForReview(_ done:@escaping (String,Box)->Void) {
+    guard !capturing,!saving,!alerting,pending==nil else {complain("Finish the current capture first.");return}
+    closePage("uifix")
+    reviewShot=done
+    choose(.portion,settle:true)
+}
+private func finishReviewShot(_ path:String="") {
+    guard let done=reviewShot else {return}
+    reviewShot=nil
+    openPage("uifix")
+    if !path.isEmpty {done(path,reviewArea)}
+}
 
 private func wake(after seconds:Double) {encoder.asyncAfter(deadline:.now()+seconds){pixels_ready()}}
 
@@ -119,6 +133,7 @@ private func wake(after seconds:Double) {encoder.asyncAfter(deadline:.now()+seco
 
 /// The old entry: the whole desktop, or the front window.
 func scheduleCapture(_ front:Bool) {
+    guard reviewShot==nil else {return}
     if front {
         guard !page.isEmpty,let b=windowBox(page) else {complain("Open a window to capture.");dirty();return}
         take(b,window:page)
@@ -127,7 +142,7 @@ func scheduleCapture(_ front:Bool) {
 /// ⇧⌘3, ⇧⌘4 and ⇧⌘5. `clipboard` is ⌃ held as well.
 func captureKey(_ number:Int,clipboard:Bool) {
     // A new shortcut starts over: the bar and its menu go, so that they aren't in the picture.
-    if pending != nil || alerting {return}
+    if pending != nil || alerting || reviewShot != nil {return}
     if waitingShot != nil || target != nil {return}
     let bar=captureBar || overlay.hasPrefix("capture")
     captureBar=false
@@ -140,6 +155,7 @@ func captureKey(_ number:Int,clipboard:Bool) {
     }
 }
 func openCaptureBar(settle:Bool=false) {
+    guard reviewShot==nil else {return}
     endChoosing();toClipboard=false
     if overlay != "" && !overlay.hasPrefix("capture") {overlay=""}
     guard waitingShot == nil else {return}
@@ -167,7 +183,7 @@ private func endChoosing() {
 func cancelCapture()->Bool {
     guard choosing != nil || captureBar || (waitingShot != nil && target == nil) else {return false}
     waitingShot=nil
-    endChoosing();captureBar=false
+    endChoosing();captureBar=false;finishReviewShot()
     if overlay.hasPrefix("capture") {overlay=""}
     dirty();return true
 }
@@ -186,7 +202,7 @@ private func take(_ box:Box,window:String="",delay:Int=0,settle:Double=0) {
         screenShot(after:Double(delay)+max(settle,shown ? settling:0)) {shot in
             guard let t=target else {return}
             guard mayCapture(t.window) else {refuse();return}
-            guard let s=shot else {target=nil;complain("Couldn’t take a picture of the screen.");dirty();return}
+            guard let s=shot else {target=nil;finishReviewShot();complain("Couldn’t take a picture of the screen.");dirty();return}
             save(s,t.box,window:t.window,folder:t.folder)
         }
     }
@@ -198,7 +214,7 @@ private func isOutside(_ id:String)->Bool {id.hasPrefix("outside-")}
 private func mayCapture(_ window:String)->Bool {
     (window.isEmpty || isOutside(window) || page==window) && overlay != "networkSheet" && overlay != "firewallSheet" && pending==nil && !alerting
 }
-private func refuse() {target=nil;message="Capture cancelled.";dirty()}
+private func refuse() {target=nil;finishReviewShot();message="Capture cancelled.";dirty()}
 /// Cuts the area out and writes it, away from the drawing.
 private func save(_ s:Shot,_ box:Box,window:String,folder:String) {
     store(window,folder,box.w<width,s.area(box)) {capturePart(s.pixels,s.w,s.h,s.area(box))}
@@ -212,9 +228,10 @@ func checkCapture(){
     captureLock.wait();let done=taken;taken=nil;captureLock.signal()
     guard let done=done else {return}
     target=nil;saving=false
-    guard done.ok else {complain("Couldn’t save this screenshot.");return}
+    guard done.ok else {finishReviewShot();complain("Couldn’t save this screenshot.");return}
     refreshNativeFiles()
-    if done.folder==clipFolder {
+    if reviewShot != nil {finishReviewShot(done.folder+"/"+done.name)}
+    else if done.folder==clipFolder {
         let path=done.folder+"/"+done.name
         copyFiles([path]);message="The screenshot is on the clipboard. Paste it in Finder, on the desktop or in another app."
     } else if showThumb {
@@ -229,17 +246,17 @@ func readCapture(){
     guard mayCapture(window) else {refuse();return}
     let scale=gpu.scale,w=box.w*scale,h=box.h*scale
     guard (1...8192).contains(w),(1...8192).contains(h),w*h<=11_000_000 else {
-        target=nil;complain("This capture size isn’t supported.");dirty();return
+        target=nil;finishReviewShot();complain("This capture size isn’t supported.");dirty();return
     }
     var bytes=[UInt8](repeating:0,count:w*h*4)
     glReadPixels(Int32(box.x*scale),Int32((height-box.bottom)*scale),Int32(w),Int32(h),GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),&bytes)
-    guard glGetError()==GL_NO_ERROR else {target=nil;complain("Capture failed.");dirty();return}
+    guard glGetError()==GL_NO_ERROR else {target=nil;finishReviewShot();complain("Capture failed.");dirty();return}
     store(window,folder,!isTiled(window),Box(0,0,w,h)) {[bytes] in bytes}
 }
 /// `size` is that of the picture, and `pixels` makes it, bottom row first. A window that fills the screen has square corners.
 private func store(_ window:String,_ folder:String,_ rounded:Bool,_ size:Box,_ pixels:@escaping ()->[UInt8]) {
     let scale=gpu.scale,w=size.w,h=size.h
-    let stamp=String(cString:clock_text("Screenshot %Y-%m-%d at %-I.%M.%S %p"))
+    let stamp=String(cString:clock_text(reviewShot==nil ? "Screenshot %Y-%m-%d at %-I.%M.%S %p":"UI Fix %Y-%m-%d at %-I.%M.%S %p"))
     let corner=window.isEmpty || !rounded ? 0:(isSticky(window) ? 0:window=="math" ? Metric.calcRadius:Metric.windowRadius)*scale
     let most=CaptureThumbLayout.most,fit=min(Double(most.0*scale)/Double(w),Double(most.1*scale)/Double(h),1)
     let tw=max(1,Int(Double(w)*fit)),th=max(1,Int(Double(h)*fit))
@@ -274,6 +291,7 @@ func captureKeyPress(_ key:Int32)->Bool {
     case 0xff1b:return cancelCapture()
     case 32 where choosing != nil:
         // Space changes between an area and a window, as long as no area is being dragged.
+        if reviewShot != nil {return true}
         if dragFrom == nil {choosing = choosing == .window ? .portion:.window;hovered=nil;settlePointer();dirty()}
         return true
     case 0xff0d:
@@ -310,12 +328,12 @@ func captureRelease(_ x:Int,_ y:Int) {
     let area=captureArea(from:from,to:(x,y),in:full),shot=frozen
     endChoosing()
     if area.w>2 && area.h>2 {
-        if remember {portion=area}
+        if reviewShot != nil {reviewArea=area} else if remember {portion=area}
         // What the person saw while choosing is what they get.
         if let s=shot {
             if mayCapture("") && !saving && target == nil {target=(area,"",place,.infinity);save(s,area,window:"",folder:place)} else {refuse()}
         } else {take(area)}
-    }
+    } else {finishReviewShot()}
     dirty()
 }
 /// The front window under the pointer, as the camera picks it.
@@ -374,6 +392,11 @@ private func drawChoosing(_ c:CaptureMode) {
             symbol("camera",x,y,22,0x1c1c1e)
         }
         return
+    }
+    if reviewShot != nil && dragFrom == nil {
+        let prompt=Box(width/2-158,pointerY<100 ? height-64:32,316,32)
+        gpu.rect(prompt,0x191c22,10,0.93)
+        gpu.controlLabel("Drag to select an area    ·    Esc to cancel",prompt,13,0xffffff)
     }
     let now=(pointerX,pointerY)
     var numbers=(now.0,now.1)

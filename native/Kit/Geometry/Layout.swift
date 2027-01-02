@@ -65,6 +65,7 @@ public enum DesktopLayout {
         case "networkanalysis": size=(960,700)
         case "settings": size=(850,660)
         case "files": size=(960,580)
+        case "uifix": size=(1000,670)
         case "care": size=(646,493)
         case "terminal": size=(650,428)
         case "recorder": size=(632,414)
@@ -100,7 +101,7 @@ public enum DesktopLayout {
         case "textedit","terminal","player":return Metric.titleHeight
         case "files":return 56
         case "weather","math":return 40
-        case "about","assistant","aibrief","aifigure","github","networkanalysis":return 44
+        case "uifix","about","assistant","aibrief","aifigure","github","networkanalysis":return 44
         case "care","recorder":return 50
         default:return Metric.titleUnified
         }

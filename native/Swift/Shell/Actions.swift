@@ -129,6 +129,7 @@ func shortcut(_ key:Int32)->Bool {
         if let note=stickies[page] {note.key(key,0);return true}
     }
     if page=="pictures" && pending==nil && pictureShortcut(key,shift) {return true}
+    if page=="uifix" && uiFix.shortcut(key) {return true}
     if page=="assistant" && assistantShortcut(key) {return true}
     if page=="recorder",recorderShortcut(key) {return true}
     if isSticky(page) {return stickyShortcut(key,shift)}

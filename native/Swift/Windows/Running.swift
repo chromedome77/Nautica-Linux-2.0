@@ -257,7 +257,7 @@ let builtInDetails=NativeRelease.running?.details ?? "Nautica OS Native\nVersion
 func appMenu()->[MenuItem] {
     let id=frontID,name=id=="files" ? "Finder":app(id).name
     let others=runningApps.contains{$0 != id && !opensOutside($0) && stack.contains{w in appID(w) != id}} || outsideWindows.contains{!$0.minimized}
-    var rows=[MenuItem("About "+name){ask(name,builtInDetails,icon:id,["OK"],originalIcon:true){_,_ in}},.divider,
+    var rows=[MenuItem("About "+name){ask(name,id=="uifix" ? uiFix.details:builtInDetails,icon:id,["OK"],originalIcon:true){_,_ in}},.divider,
               MenuItem("Settings…","⌘,"){activateMenu("front","Settings…")},.divider]
     if id=="files" {rows += [MenuItem("Empty Trash…","⇧⌘⌫",enabled:trashFull,action:emptyTrash),.divider]}
     rows += [MenuItem("Hide "+name,"⌘H",enabled:id != "files" || stack.contains(where:isFinder)){hideApp(id)},MenuItem("Hide Others","⌥⌘H",enabled:others,action:hideOthers),

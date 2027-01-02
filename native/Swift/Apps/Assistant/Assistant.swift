@@ -53,7 +53,7 @@ private struct AIOptions:Encodable {
 private var makeReport=false,research=false,forceChart=false,partial=false
 var chatWorking:Bool {busy}
 func prepareChat(){if !busy {research=false;chatError="";stopBrowsing()}}
-private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var options:AIOptions?;var instruction,style,language:String?;var explain,whole:Bool?;var window:Int?;var live:[LiveValue]?}
+private struct Request:Encodable {let model,task,text:String;let id,session:Int;let facts,keep:Bool;var uiRefs:[String]?;var options:AIOptions?;var instruction,style,language:String?;var explain,whole:Bool?;var window:Int?;var live:[LiveValue]?}
 private struct Response:Decodable {
     let id,rate:Int;let text,error,by:String
     let destination:ReportDestination?
@@ -87,7 +87,7 @@ func closeWriting() {
     if busy && writingRequest {stopAnswer()}
     suggestion=nil;overlay="";dirty()
 }
-private func send(_ input:String,task:String,testing:Int?=nil,instruction:String?=nil,style:FigureStyle?=nil,explain:Bool?=nil,language:String?=nil,whole:Bool?=nil,refresh:Bool=false)->String {
+private func send(_ input:String,task:String,testing:Int?=nil,uiRefs:[String]?=nil,instruction:String?=nil,style:FigureStyle?=nil,explain:Bool?=nil,language:String?=nil,whole:Bool?=nil,refresh:Bool=false)->String {
     guard !busy else {return "Wait for the current reply."}
     guard (instruction ?? input).contains(where:{!$0.isWhitespace}) else {return "Enter some text first."}
     generation+=1
@@ -96,6 +96,7 @@ private func send(_ input:String,task:String,testing:Int?=nil,instruction:String
     let isChat=task=="chat" || task=="resume"
     if on("aiPrivate") && isOnline(choice) && task != "facts" {return "Private mode requires a local model."}
     var request=Request(model:models[choice].0,task:task,text:input,id:generation,session:conversation,facts:aiFacts && isChat,keep:task != "appTest" && task != "image" && aiRemembers && !on("aiPrivate") && (isChat || testing==nil))
+    request.uiRefs=uiRefs
     request.window=appTest?.id
     request.language=language;request.whole=whole
     request.instruction=instruction;request.style=style?.rawValue;request.explain=explain
@@ -124,6 +125,13 @@ func askModel(_ text:String,task:String,_ done:@escaping (String,String)->Void)-
     if problem.isEmpty {writingRequest=false;taker=done}
     return problem
 }
+func discussUI(_ prompt:String,images:[String],done:@escaping (String,String)->Void)->String {
+    guard let provider=models.firstIndex(where:{$0.0=="codex"}) else {return "Codex is unavailable."}
+    let problem=send(prompt,task:"uiFix",testing:provider,uiRefs:images)
+    if problem.isEmpty {writingRequest=false;taker=done}
+    return problem
+}
+func stopUIDiscussion() {if busy && taker != nil {stopAnswer()}}
 var answererName:String {modelName(answererID)}
 var answererOnline:Bool {isOnline(model)}
 private func failRequest(_ error:String) {

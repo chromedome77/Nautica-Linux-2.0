@@ -34,7 +34,7 @@ func folderPrompt() {
     showPrompt("Go to Folder","Nautica OS Native","Go",folder){raw in
         if let dir=accountDestination(raw) {navigate(dir);return nil}
         let value=raw.hasPrefix("~/") ? String(raw.dropFirst(2)):raw
-        let all=Array(indexByFolder.keys)+["Applications",utilityFolder,outsideFolder,"Computer","Recents","Wallpapers","home"]+otherFolders
+        let all=Array(indexByFolder.keys)+["Applications",developerFolder,utilityFolder,outsideFolder,"Computer","Recents","Wallpapers","home"]+otherFolders
         let found=all.filter{$0.lowercased().hasPrefix(value.lowercased())}
         guard let dir=found.first(where:{$0.lowercased()==value.lowercased()}) ?? (found.count==1 ? found[0]:nil) else {return "Enter a folder name or a unique prefix."}
         navigate(dir);return nil
@@ -211,6 +211,11 @@ func fileInfo() {
             gpu.text(gpu.fittedMiddle(text,b.w-126,12),b.x+106,cy,12,ink)
         }
         switch i {
+        case 0 where key=="app:uifix":
+            detail(0,"Kind","Built-in application")
+            detail(1,"Version",uiFix.version)
+            detail(2,"Developer",uiFix.developer)
+            detail(3,"Where",developerFolder)
         case 0:
             detail(0,"Kind",kind)
             detail(1,directory ? "Contents":"Size",size ?? "Unavailable")

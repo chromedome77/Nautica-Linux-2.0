@@ -77,7 +77,7 @@ func clientWindow(_ id:String,_ b:Box)->Box {
     let header:Int
     switch appID(id) {
     case "files","settings","pictures","about","assistant","aibrief","aifigure","github","networkanalysis",
-         "textedit","terminal","care","recorder","weather":header=DesktopLayout.headerHeight(appID(id))
+         "textedit","terminal","uifix","care","recorder","weather":header=DesktopLayout.headerHeight(appID(id))
     default:header=0
     }
     let side=sideHidden(id) ? (isFinder(id) ? finderWidth:DesktopLayout.sidebar(id)):0

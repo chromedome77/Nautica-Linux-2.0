@@ -64,6 +64,17 @@
 			<string>Viewer</string>
 		</dict>
 	</array>
+	<key>UIFix</key>
+	<dict>
+		<key>CFBundleIdentifier</key>
+		<string>org.pacific.UIFix</string>
+		<key>CFBundleDeveloperName</key>
+		<string>User 0101 + Codex</string>
+		<key>CFBundleShortVersionString</key>
+		<string>1.0.0</string>
+		<key>CFBundleVersion</key>
+		<string>1</string>
+	</dict>
 	<key>PacificViews</key>
 	<array>
 		<dict>
@@ -209,6 +220,14 @@
 			<string>System Report</string>
 			<key>Icon</key>
 			<string>details</string>
+		</dict>
+		<dict>
+			<key>Identifier</key>
+			<string>uifix</string>
+			<key>DisplayName</key>
+			<string>UI Fix</string>
+			<key>Icon</key>
+			<string>uifix</string>
 		</dict>
 		<dict>
 			<key>Identifier</key>

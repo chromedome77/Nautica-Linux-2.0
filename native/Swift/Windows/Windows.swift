@@ -130,6 +130,7 @@ private func drawClient(_ id:String,_ b:Box,_ radius:Int) {
         if id=="player" {playerWindow(b)}
         if id=="recorder" {recorderWindow(b)}
         if id=="care" {careWindow(b)}
+        if id=="uifix" {uiFix.draw(b)}
         if isTerminal(id) {terminalWindow(id,b)}
         if id=="activity" {activityWindow(b)}
         if id=="networkanalysis" {analysisWindow(b)}

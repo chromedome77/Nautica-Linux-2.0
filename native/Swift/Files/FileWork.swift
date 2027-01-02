@@ -124,7 +124,7 @@ private func showFiles(_ paths:[String]) {
 }
 /// The folder that Finder shows can be gone after a move.
 func leaveMissingFolder() {
-    guard folder.contains("/"),folder != utilityFolder,folder != outsideFolder,isLibrary,indexByFolder[folder]==nil,!volume.isFolder(folder) else {return}
+    guard folder.contains("/"),folder != developerFolder,folder != utilityFolder,folder != outsideFolder,isLibrary,indexByFolder[folder]==nil,!volume.isFolder(folder) else {return}
     var up=NativeVolume.parent(folder)
     while up.contains("/") && !volume.isFolder(up) {up=NativeVolume.parent(up)}
     tabs.visit(up);scroll=0

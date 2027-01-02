@@ -601,3 +601,7 @@ With the optional `pacific-native-safe-session` package installed, choose **Naut
 The first safe start uses the standard window server with GPU acceleration where available. The desktop requests fixed refresh and uses a 60 Hz mode at the current resolution if offered. It reduces motion and transparency, uses built-in backgrounds and skips login apps, automatic window and draft reopening, and extension startup. The network controls, saved connections and application access rules stay in place. Safe Mode does not install an older build or reset preferences.
 
 An immediate failure retries simpler settings within the same sign-in. If accelerated Safe Mode fails, the desktop next uses software rendering, then requests Pixman for the outer window server too. An interrupted recovery continues at the next level. This sequence indicates what was tried, not what caused a failure.
+
+### UI Fix
+
+Open **Applications → Dev Utils → [UI Fix](Swift/Apps/UIFix/)** to select a region, discuss a change with Codex and compare the finished result. The app asks before sharing any images. A sketch illustrates a proposal. **Compare** uses two actual captures.

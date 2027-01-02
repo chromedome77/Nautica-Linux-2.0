@@ -603,6 +603,21 @@ final class Renderer {
     // Window layers and overview can replay several pages in the same frame.
     // Never reuse a layer's identifier for another window or for Quick Look.
     private var webPages=[Float:GLuint](),nextPage:Float=20
+    func loadReviewPhoto(_ item:PhotoLoader.Item)->Float {
+        guard let bytes=item.bytes,item.width>0,item.height>0 else {return 0}
+        var texture:GLuint=0
+        glGenTextures(1,&texture)
+        glActiveTexture(GLenum(GL_TEXTURE8));glBindTexture(target,texture)
+        glTexParameteri(target,GLenum(GL_TEXTURE_MIN_FILTER),GL_LINEAR_MIPMAP_LINEAR)
+        glTexParameteri(target,GLenum(GL_TEXTURE_MAG_FILTER),GL_LINEAR)
+        for edge in [GL_TEXTURE_WRAP_S,GL_TEXTURE_WRAP_T] {glTexParameteri(target,GLenum(edge),GL_CLAMP_TO_EDGE)}
+        glTexImage2D(target,0,GL_RGBA,item.width,item.height,0,GLenum(GL_RGBA),GLenum(GL_UNSIGNED_BYTE),bytes)
+        glGenerateMipmap(target)
+        glBindTexture(target,quickTexture);glActiveTexture(GLenum(GL_TEXTURE0))
+        let id=nextPage;nextPage+=1
+        webPages[id]=texture
+        return id
+    }
     func loadWebPage(_ id:inout Float)->(Int,Int) {
         if id==0 {
             id=nextPage;nextPage+=1

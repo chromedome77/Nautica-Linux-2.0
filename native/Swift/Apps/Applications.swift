@@ -90,6 +90,7 @@ var runningOutside:[String] {
 private(set) var outsideOwners=WindowOwners()
 /// The Utilities folder in Applications: Native's own tools, and those that Hybrid's Finder keeps there too.
 let utilityFolder="Applications/Utilities"
+let developerFolder="Applications/Dev Utils"
 /// Remaining Linux, Hybrid and Windows apps. Folder placement never grants launch access.
 let outsideFolder="Applications/Non-Native Apps"
 private let nativeTools:Set<String>=["terminal","shell","activity","care","screenshot"]

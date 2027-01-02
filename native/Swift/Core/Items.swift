@@ -11,7 +11,7 @@ struct App {
         self.id=id; self.name=name; self.icon=icon; self.words=words
     }
 }
-private let launcherFolders = [utilityFolder,outsideFolder].map {
+private let launcherFolders = [developerFolder,utilityFolder,outsideFolder].map {
     App("match:group:"+$0,NativeVolume.name($0),"folder")
 }
 var matches:[App] {
