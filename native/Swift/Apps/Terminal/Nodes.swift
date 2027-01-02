@@ -128,7 +128,10 @@ private func proceed(_ i:Int) {
 }
 private func start(_ ids:[String]) {
     guard let (members,plan,agents)=prepared(ids) else {return}
-    for id in members {nodes[id]?.stage = .idle}
+    // Results of jobs that don't run again stay.
+    var after=Set(ids),todo=ids
+    while let id=todo.popLast() {for w in wires where w.from==id && after.insert(w.to).inserted {todo.append(w.to)}}
+    for id in after {nodes[id]?.stage = .idle}
     if members.contains(where:{nodes[$0]?.job.alone==true}) {retreat(members)}
     addRun(members,plan,agents,ids[0]);proceed(runs.count-1)
 }
@@ -198,6 +201,14 @@ private func prepared(_ ids:[String])->(Set<String>,WirePlan,Int)? {
     plan.begin(ids){nodes[$0]?.spoke==true}
     return (members,plan,agents)
 }
+/// Ends one helper. The others and the agent that asked for it go on without it.
+private func stopHelper(_ id:String) {
+    guard let node=nodes[id],node.runs,node.lead != nil,let i=runs.firstIndex(where:{$0.members.contains(id)}) else {halt(id);return}
+    if terminal_select(node.slot) != 0 {terminal_node_stop()}
+    terminalRuns(node.slot,false)
+    node.stage = .stopped
+    runs[i].plan.ended(id,passed:false);proceed(i)
+}
 /// Ends everything that hangs together with this one.
 private func halt(_ id:String) {
     guard let i=runs.firstIndex(where:{$0.members.contains(id)}) else {return}
@@ -230,6 +241,9 @@ func nodeReply(_ slot:Int32,_ status:Int)->Bool {
     struct News:Decodable {let open:[[String]]?,text:String?,files,clash:[String]?,count,seconds:Int?,saved:String?}
     let news=try? JSONDecoder().decode(News.self,from:Data(String(cString:terminal_news()).utf8))
     node.files=news?.files ?? [];node.count=news?.count ?? 0;node.clash=news?.clash ?? [];node.saved=news?.saved;node.seconds=news?.seconds ?? 0
+    for other in nodes.values where other !== node && !node.clash.isEmpty && other.job.folder==node.job.folder {
+        for file in node.clash where other.files.contains(file) && !other.clash.contains(file) {other.clash.append(file)}
+    }
     let passed=status==100
     node.stage=passed ? .passed:.failed(status-100)
     if wires.contains(where:{$0.from==id && $0.on == .text}) {node.spoke=true;node.said=news?.text ?? "";node.times+=1}
@@ -251,8 +265,8 @@ func nodeReply(_ slot:Int32,_ status:Int)->Bool {
 }
 func dropNode(_ id:String) {
     guard nodes[id] != nil else {return}
-    // A helper that has ended can go while the others work on.
-    if nodes[id]!.runs || nodes[id]!.lead==nil {halt(id)}
+    // The others work on when a helper's window closes.
+    if nodes[id]!.lead != nil {if nodes[id]!.runs {stopHelper(id)}} else {halt(id)}
     nodes[id]=nil;wires.removeAll{$0.from==id || $0.to==id}
     if cable?.from==id {cable=nil}
 }
@@ -375,15 +389,14 @@ private func newLoop() {
     let at=places(3)
     guard let a=newNode(.claude,"Repair what the test output on standard input shows. Change the code, not the tests.",at:at[1],asking:false),
           let c=newNode(.codex,"Review the uncommitted changes in this folder for faults. Name file and line.",at:at[2],asking:false),
-          let t=newNode(.command,at:at[0],asking:false) else {return}
+          let t=newNode(.command,"pacific-native galley checks",at:at[0],asking:false) else {return}
     nodes[a]!.job.edits=true
     wires+=[Wire(t,.text,a),Wire(t,.failed,a),Wire(a,.passed,t),Wire(t,.passed,c)]
-    editTask(t)
+    editFolder(t)
 }
-private func newTeam() {
-    guard let id=newNode(.claude,at:places(3)[0],asking:false) else {return}
-    nodes[id]!.job.opens=true
-    editTask(id)
+private func newChecks() {
+    guard let id=newNode(.command,"pacific-native galley checks",asking:false) else {return}
+    editFolder(id)
 }
 private func newAlone(_ kind:Kind) {
     guard let id=newNode(kind,at:places(3)[0],asking:false) else {return}
@@ -392,19 +405,19 @@ private func newAlone(_ kind:Kind) {
 }
 func nodesMenu()->[MenuItem] {
     let active=nodes.filter{$0.value.slot>=0}.map(\.key)
-    return [MenuItem("Galley",children:[MenuItem("Command…"){newNode(.command)},MenuItem("Claude…"){newNode(.claude)},MenuItem("Codex…"){newNode(.codex)},.divider,
-        MenuItem("Claude and Codex Talk…",action:newTalk),MenuItem("Test, Repair, Review…",action:newLoop),MenuItem("Claude with Helpers…",action:newTeam),
+    return [MenuItem("Galley",children:[MenuItem("Command…"){newNode(.command)},MenuItem("Checks…",action:newChecks),MenuItem("Claude…"){newNode(.claude)},MenuItem("Codex…"){newNode(.codex)},.divider,
+        MenuItem("Claude and Codex Talk…",action:newTalk),MenuItem("Test, Repair, Review…",action:newLoop),
         MenuItem("Start Hydra with Claude…"){newAlone(.claude)},MenuItem("Start Hydra with Codex…"){newAlone(.codex)},.divider,
         MenuItem("View",children:GalleyView.allCases.map{v in MenuItem(v.rawValue,checked:v==galleyView){prefs["galleyView"]=v.rawValue;if hydraFront != nil,v != .windows {showOverview("overview")};dirty()}}),
-        MenuItem("Reopen Last Nodes",enabled:active.isEmpty && saved != nil,action:openSaved)]),
-     MenuItem("Run All Nodes",enabled:runs.isEmpty && !WirePlan.first(active,wires).isEmpty){
+        MenuItem("Reopen Last Board",enabled:active.isEmpty && saved != nil,action:openSaved)]),
+     MenuItem("Run Whole Board",enabled:runs.isEmpty && !WirePlan.first(active,wires).isEmpty){
         var left=Set(active)
         while let id=left.first {
             let group=WirePlan.together(id,wires);left.subtract(group)
             start(WirePlan.first(group.sorted(),wires))
         }
      },
-     MenuItem("Stop All Nodes",enabled:!runs.isEmpty){while let id=runs.first?.members.first {halt(id)}}]
+     MenuItem("Stop Everything",enabled:!runs.isEmpty){while let id=runs.first?.members.first {halt(id)}}]
 }
 private func nodeMenu(_ id:String)->[MenuItem] {
     guard let node=nodes[id] else {return []}
@@ -431,7 +444,8 @@ private func describe(_ stage:Stage)->(String,Int) {
     }
 }
 func nodeTitle(_ id:String)->String? {
-    id==chatID ? nil:nodes[id].map{$0.job.kind.name+($0.job.folder.isEmpty ? "":" — "+($0.job.folder.split(separator:"/").last.map(String.init) ?? "/"))}
+    // Sixteen windows called “Codex — demo” help nobody. The job tells them apart.
+    id==chatID ? nil:nodes[id].map{$0.job.kind.name+($0.job.task.isEmpty ? "":" · "+String($0.job.task.prefix(44)))}
 }
 /// How many agents work, failed and passed, on every desktop while there are any. A click lists them.
 func galleyBar(_ right:Int,_ left:Int)->Int {
@@ -487,9 +501,12 @@ func nodeStrip(_ id:String,_ bar:Box)->Bool {
     if edits {let tag=Box(label.x+6,bar.cy-8,38,16);gpu.rect(tag,0xe6a128,5,0.22);gpu.text("Edits",tag.cx,tag.cy,10,ink,center:true,face:.medium)}
     let inset=edits ? 50:6
     gpu.text(gpu.fitted(detail,max(0,label.w-inset-6),12),label.x+inset,bar.cy,12,clash==nil ? muted:0xe6a128)
-    let over=button(run){if active {halt(id)} else {start([id])}}
-    if active {gpu.rect(run,ink,6,over ? 0.2:0.12)} else {gpu.rect(run,over ? blend(tint,0xffffff,0.14):tint,6)}
-    gpu.controlLabel(active ? "Stop":"Run",run,12,active ? ink:0xffffff)
+    // While others still work, one that has ended offers nothing to stop.
+    if !active || node.runs || node.lead==nil {
+        let over=button(run){if active {stopHelper(id)} else {start([id])}}
+        if active {gpu.rect(run,ink,6,over ? 0.2:0.12)} else {gpu.rect(run,over ? blend(tint,0xffffff,0.14):tint,6)}
+        gpu.controlLabel(active ? "Stop":"Run",run,12,active ? ink:0xffffff)
+    }
     if button(more,{titlePopup(more,nodeMenu(id),trailing:true)}) {gpu.rect(more,ink,5,0.08)}
     symbol("more-circle",more.cx,more.cy,16,ink)
     return true
@@ -548,7 +565,8 @@ private func paint(_ curve:WireCurve,_ rgb:Int,_ width:Double) {
 /// Over the wallpaper and its icons, below every window.
 func drawWires() {
     guard !wires.isEmpty else {return}
-    for wire in wires {
+    // A helper's answer comes back by its own wire, so one line for each is enough.
+    for wire in wires where wire.on != .opened {
         guard let line=curve(wire) else {continue}
         let over=line.near(pointerX,pointerY) && cable==nil
         paint(line,over ? blend(color(wire.on),0xffffff,0.35):color(wire.on),nodes[wire.from]?.runs==true || over ? 4:2.5)

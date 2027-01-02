@@ -143,7 +143,6 @@ func topBar() {
             right=b.x-3
         }
     }
-    right=galleyBar(right,x)
     let items=statusItems().reversed().map{title -> (String,String?,Int) in
         if hasBarIcon(prefs[iconKey(title)]) {return (title,nil,0)}
         if title=="Clock" {return (title,timeLabel(),menuClockWidth(prefs))}
@@ -192,6 +191,7 @@ func topBar() {
         if desktops {gpu.rect(Box(b.x,b.cy-12,b.w,25),colors.accent("blue"),5)}
         statusIcon(title,b,desktops ? 0xffffff:barInk)
     }
+    right=galleyBar(right,x)
     barGap=x..<max(x,right)
 }
 func launchpad() {

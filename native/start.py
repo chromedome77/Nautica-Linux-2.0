@@ -36,6 +36,9 @@ def main():
         from host.ai.pending_work import main as pending
         return pending(sys.argv[2:])
     if sys.argv[1:2] in (["galley"],["hydra"]):      # its first name still works
+        if sys.argv[2:3]==["checks"]:
+            from host.apps.checks import main as checks
+            return checks(sys.argv[3:])
         if sys.argv[2:]==["mcp"]:
             from host.apps.galley_mcp import serve
             return serve()

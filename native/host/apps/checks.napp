@@ -1,0 +1,85 @@
+"""`pacific-native galley checks FOLDER`: finds a project's tests, runs them side by side and shows what failed.
+
+One terminal for all of them. Its exit status drives the wires, and a failure's output is what the next agent needs to repair it.
+"""
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+SHOWN = 6000
+
+
+def find(folder):
+    """[(name, command)]. Python test files run one by one, other tools split the work themselves."""
+    found = []
+    for place in sorted({p.parent for pattern in ("tests/test_*.py", "test_*.py", "*/tests/test_*.py") for p in folder.glob(pattern)}):
+        top = place.parent if place.name == "tests" else place
+        for test in sorted(place.glob("test_*.py")):
+            found.append((str(test.relative_to(folder)), ["python3", "-B", "-m", "unittest", "discover", "-s", str(place), "-p", test.name], top))
+    if (folder/"Cargo.toml").is_file():
+        found.append(("cargo test", ["cargo", "test", "--offline"], folder))
+    if (folder/"Package.swift").is_file():
+        found.append(("swift test", ["swift", "test"], folder))
+    try:
+        if "test" in json.loads((folder/"package.json").read_text()).get("scripts", {}):
+            found.append(("npm test", ["npm", "test", "--silent"], folder))
+    except (OSError, ValueError, AttributeError):
+        pass
+    return found
+
+
+def run(command, folder, limit):
+    """(status, seconds, output). A check that hangs ends with everything it started."""
+    began = time.monotonic()
+    with tempfile.TemporaryFile() as out:
+        try:
+            child = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+        except OSError as problem:
+            return 127, 0, str(problem).encode()
+        try:
+            status = child.wait(limit)
+        except subprocess.TimeoutExpired:
+            status = 124
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        child.wait()
+        out.seek(0)
+        return status, time.monotonic()-began, out.read()
+
+
+def main(words):
+    parser = argparse.ArgumentParser(prog="pacific-native galley checks", description="Run a project's tests side by side and show only what failed.")
+    parser.add_argument("folder", nargs="?", default=".")
+    parser.add_argument("--jobs", type=int, default=min(16, os.cpu_count() or 4), help="how many at the same time; 1 when they disturb each other")
+    parser.add_argument("--limit", type=int, default=600, help="seconds for each one")
+    parser.add_argument("--list", action="store_true", help="only name them")
+    options = parser.parse_args(words)
+    checks = find(Path(options.folder).expanduser().resolve())
+    if not checks:
+        print("No tests found. Looked for tests/test_*.py, Cargo.toml, Package.swift and a test script in package.json.")
+        return 2
+    if options.list:
+        print("\n".join(name for name, _, _ in checks))
+        return 0
+    live, began, failed = sys.stdout.isatty(), time.monotonic(), []
+    with ThreadPoolExecutor(max(1, options.jobs)) as pool:
+        running = {pool.submit(run, command, folder, options.limit):name for name, command, folder in checks}
+        for done, future in enumerate(as_completed(running), 1):
+            status, seconds, out = future.result()
+            if status:
+                failed.append(running[future])
+                print(("\r\033[K" if live else "")+f"✗ {running[future]} · "+(f"no end after {options.limit} s" if status == 124 else f"failed ({status}), {seconds:.1f} s"))
+                print(out.decode(errors="replace")[-SHOWN:].rstrip()+"\n", flush=True)
+            if live:
+                print(f"\r\033[K{done} of {len(checks)}"+(f" · {len(failed)} failed" if failed else ""), end="", flush=True)
+    print(("\r\033[K" if live else "")+f"{len(checks)-len(failed)} passed, {len(failed)} failed, {time.monotonic()-began:.0f} s"+("".join(f"\n✗ {name}" for name in sorted(failed))))
+    return 1 if failed else 0
