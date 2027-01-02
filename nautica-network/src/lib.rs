@@ -20,12 +20,16 @@ nmcli --socket PATH [-t] [-f FIELD,...] COMMAND
   device show [IFACE]         Address, gateway, MTU and counters
   diagnose                    Route and link checks, no packets sent
   native                      Swift Settings snapshot
-  connection show             List lab profiles
+  connection show [NAME]      List profiles or inspect saved settings
 Lab only
+  device connect|disconnect lab0  Reconnect or cancel automatic recovery
+  device wifi rescan|list|status|connect NAME|disconnect   Simulated radio guest only
+  vpn up|status|down          WireGuard and DNS over TLS guest only
   ready                       Check active addresses, configured route and local DNS
   dns status|statistics|query NAME [A|AAAA]|explain NAME|flush-caches
   connection add type ethernet ifname lab0 con-name NAME ipv4.method manual ipv4.addresses CIDR [ipv4.gateway IP] [ipv6.addresses CIDR] [ipv4.dns IP]
-  connection up|down|delete NAME
+  connection add type ethernet ifname lab0 con-name NAME ipv4.method auto
+  connection up|down|renew|delete NAME
 Live network changes are disabled.");
 
 pub fn local_peer(s: &UnixStream) -> io::Result<()> {
@@ -89,6 +93,7 @@ pub fn serve(mut s: UnixStream, manager: &mut Manager) -> io::Result<()> {
         return s.write_all(b"ERROR\nInvalid request");
     }
     let args: Vec<_> = data.split('\t').collect();
+    manager.timer().map_err(io::Error::other)?;
     match manager.run(&args) {
         Ok(text) => write!(s, "OK\n{text}"),
         Err(error) => write!(s, "ERROR\n{error}"),

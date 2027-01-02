@@ -32,7 +32,7 @@ Manage a guest in [VM Manager from Nautica Terminal](../vm-manager/README.md#fro
 
 [Package Monitor](../package-monitor/README.md#signing-a-reviewed-repack) can sign a reviewed local build and verify it with `nautica-repack`.
 
-**Highly Experimental** · [Nautica Network](../nautica-network/README.md) connects the existing Swift Settings window to a Rust lab with local DNS. An offline VM tests automatic recovery using NetworkManager and systemd-resolved.
+**Highly Experimental** · [Nautica Network](../nautica-network/README.md) reopens a saved Ethernet profile in a Rust lab. Try DHCP, simulated Wi-Fi, WireGuard, encrypted DNS and recovery to NetworkManager in an offline VM.
 
 ## Games and experiments
 

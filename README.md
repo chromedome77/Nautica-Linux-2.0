@@ -52,7 +52,7 @@ I wanted to see how much I could change behind the Network panel without moving 
 
 | What I’ve tested | What remains |
 | --- | --- |
-| **[Rust networking](nautica-network/)**<br>The lab resolves IPv4 and IPv6 names. A VM returns to NetworkManager and systemd-resolved after a crash, a freeze or a reboot. | Wi-Fi, automatic addressing, VPNs, full DNS support and recovery on hardware. |
+| **[Rust networking](nautica-network/)**<br>Save a lab profile and reconnect. An offline VM tests DHCP, simulated Wi-Fi, WireGuard, encrypted DNS and automatic fallback to the original services. | Desktop authorization, automatic IPv6, full DNS support and recovery on hardware. |
 | **Compositor**<br>A [custom build of Labwc](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/native/windowserver) places Linux windows among Nautica’s own. | Handle drawing and input directly, with a display that can survive a shell crash. |
 | **Workstation kernel**<br>A [custom Linux kernel](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/boot/hardware) and an independent LTS kernel both booted in virtual machines. | Verify a cold boot, graphics, audio and sleep on physical hardware. |
 

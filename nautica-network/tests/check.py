@@ -64,6 +64,8 @@ def check():
                 p=sp.run([BIN/'nm-online','--socket',lab,'-q','-x','-t','1'],timeout=2,capture_output=True)
                 assert p.returncode==(0 if ok else 1) and not p.stdout and not p.stderr
             online(False)
+            assert 'private WireGuard guest' in run('vpn','up',fail=True)
+            assert 'simulated radio guest' in run('device','wifi','list',fail=True)
             add(run);add(run,fail=True)
             run('con','up','Lagoon')
             online(True)

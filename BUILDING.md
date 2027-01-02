@@ -8,7 +8,7 @@ Letterpress Lane, Pawprint, Tidefetch, Open Native and Pacific Film use PacificK
 
 ## Network experiment
 
-**Highly Experimental** · [Nautica Network](nautica-network/README.md#try-it) builds a Rust daemon with a DNS stub, nmcli, nm-online and resolvectl. The optional recovery test runs inside QEMU with KVM. The demo needs iproute2 and unprivileged user and network namespaces. Keep the binaries inside the build directory.
+**Highly Experimental** · [Nautica Network](nautica-network/README.md#try-it) builds a Rust daemon with a DNS stub, nmcli, nm-online and resolvectl. The demo needs iproute2 and unprivileged user and network namespaces. The [offline VM checks](nautica-network/README.md#rehearse-recovery) use KVM, QEMU and guest helpers compiled with the system headers. Keep the binaries inside the build directory.
 
 ## Swift apps
 

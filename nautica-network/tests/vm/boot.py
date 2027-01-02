@@ -1,4 +1,4 @@
-"""Boot an entirely local, single-NIC (dummy) lab with a disposable recovery disk."""
+"""Boot an entirely local, virtual networking lab with a disposable recovery disk."""
 import os, platform, re, shutil, subprocess as sp, sys, tempfile
 from pathlib import Path
 
@@ -21,17 +21,52 @@ def image(root, initrd):
         (root / name).mkdir(parents=True, exist_ok=True)
     for name, target in [('bin','usr/bin'),('lib','usr/lib'),('lib64','usr/lib'),('usr/lib64','lib'),('usr/bin/sh','bash')]:
         (root / name).symlink_to(target)
-    for file in [HERE/'init', HERE.parents[1]/'recovery/watch', HERE.parents[1]/'recovery/legacy']:
+    for file in [HERE/'init', HERE/'handoff', HERE/'lease', HERE/'wifi', HERE/'vpn', HERE.parents[1]/'recovery/watch', HERE.parents[1]/'recovery/legacy']:
         shutil.copyfile(file, root / file.name)
         (root / file.name).chmod(0o755)
     # Only clean program files and synthetic guest settings go into the image.
     files = ['usr/bin/'+app for app in ('bash udevadm mount umount nsenter setpriv ip insmod getent '
             'dbus-daemon dbus-uuidgen NetworkManager nmcli resolvectl timeout').split()]
     files += ['usr/lib/systemd/systemd-resolved','usr/lib/libnss_dns.so.2','usr/lib/systemd/systemd-udevd']
+    if 'handoff' in cases:
+        files += ['usr/lib/systemd/systemd','usr/lib/systemd/systemd-executor']
+        write('etc/os-release','ID=nautica-guest\n')
+        for stage in ['trial', 'legacy']:
+            failure = 'OnFailure=nautica-legacy.service' if stage == 'trial' else 'After=nautica-trial.service'
+            write(f'etc/systemd/system/nautica-{stage}.service', f"""[Unit]
+DefaultDependencies=no
+{failure}
+
+[Service]
+Type=oneshot
+ExecStart=/handoff {stage}
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+TimeoutStartSec=18s
+""")
+    if 'wifi' in cases:
+        files.append('usr/bin/wpa_supplicant')
+        for driver in ['lib/crypto/libarc4','net/rfkill/rfkill','net/wireless/cfg80211','net/mac80211/mac80211',
+                       'crypto/ccm','crypto/cmac','drivers/net/wireless/virtual/mac80211_hwsim']:
+            run('zstd','-dq',MODULES/f'kernel/{driver}.ko.zst','-o',root/(Path(driver).name+'.ko'))
     programs = {p:Path('/')/p for p in files}
     programs['usr/bin/busybox']=Path('/usr/lib/initcpio/busybox')
     for app in ('nmcli','nautica-networkd','resolvectl','nm-online'):
         programs['opt/'+app]=BIN/app
+    if 'handoff' in cases:
+        programs['opt/dns_time']=root.parent/'dns_time'
+        run('cc','-O2','-Wall','-Wextra','-Werror',HERE/'dns_time.c','-o',programs['opt/dns_time'],'-lresolv')
+    if 'vpn' in cases:
+        programs['usr/bin/openssl']=Path('/usr/bin/openssl')
+        for driver in ['net/ipv4/udp_tunnel','net/ipv6/ip6_udp_tunnel','lib/crypto/libcurve25519','drivers/net/wireguard/wireguard']:
+            run('zstd','-dq',MODULES/f'kernel/{driver}.ko.zst','-o',root/(Path(driver).name+'.ko'))
+        flags=run('pkg-config','--cflags','--libs','libnl-genl-3.0','openssl',stdout=sp.PIPE,text=True).stdout.split()
+        for name in ['tunnel','dot','responder']:
+            source=HERE if name=='responder' else HERE.parents[1]/'src/guest'
+            program=root.parent/name
+            run('cc','-O2','-Wall','-Wextra','-Werror',source/(name+'.c'),'-o',program,*flags)
+            programs['opt/'+name]=program
     libraries = set()
     for dest, src in programs.items():
         ldd = sp.run(['ldd',src],env=ENV,stdout=sp.PIPE,stderr=sp.STDOUT,text=True)
@@ -51,6 +86,9 @@ def image(root, initrd):
         dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy(path,dest)
     run('zstd','-dq',MODULES/'kernel/drivers/net/dummy.ko.zst','-o',root/'dummy.ko')
+    if 'dhcp' in cases or 'handoff' in cases:
+        for driver in ['net/core/failover','drivers/net/net_failover','drivers/net/virtio_net']:
+            run('zstd','-dq',MODULES/f'kernel/{driver}.ko.zst','-o',root/(Path(driver).name+'.ko'))
     write('etc/passwd','root:x:0:0::/:/bin/sh\nsystemd-resolve:x:192:192::/:/bin/sh\nlab:x:1000:1000::/:/bin/sh\n')
     write('etc/group','root:x:0:\nsystemd-resolve:x:192:\nlab:x:1000:\n')
     write("etc/udev/rules.d/80-lab.rules",'SUBSYSTEM=="net", ENV{ID_NET_MANAGED_BY}="org.freedesktop.NetworkManager"\n')
@@ -91,7 +129,14 @@ def boot(work, mode, expected):
         env['QEMU_MODULE_DIR']=str(r/'modules')
         command=[r/'bin/ld-linux-x86-64.so.2','--inhibit-cache','--library-path',r/'lib',
                  r/'bin/qemu-system-x86_64','-L',r/'firmware']
-    command += ['-nodefaults','-no-user-config','-no-reboot','-nic','none','-display','none',
+    if mode in ('dhcp','handoff'):
+        # Keep the emulator itself offline. Slirp still serves its virtual gateway and DHCP.
+        command=['unshare','-Urn','--',*command]
+        command+=['-netdev','user,id=lease,ipv6=off,net=192.0.2.0/24,host=192.0.2.1,dhcpstart=192.0.2.31,dns=192.0.2.2',
+                  '-device','virtio-net-pci,netdev=lease,romfile=']
+    else:
+        command+=['-nic','none']
+    command += ['-nodefaults','-no-user-config','-no-reboot','-display','none',
                 '-serial','stdio','-monitor','none','-m','512','-accel','kvm','-cpu','host',
                 '-kernel',MODULES/'vmlinuz','-initrd','root.cpio','-append',
                 f'console=ttyS0 quiet panic=-1 nautica_case={mode}',
@@ -107,6 +152,10 @@ def boot(work, mode, expected):
         raise RuntimeError(log[-4000:])
     print(mode, ' '.join(line for line in log.splitlines() if line.startswith('PASS:')),flush=True)
 
+cases=['crash','handoff','freeze','startup','missing','dhcp','wifi','vpn']
+if sys.argv[2:]:
+    if not set(sys.argv[2:]).issubset(cases):sys.exit('Unknown guest test')
+    cases=sys.argv[2:]
 if os.geteuid()==0:
     sys.exit('Run as an unprivileged account.')
 with tempfile.TemporaryDirectory() as folder:
@@ -115,15 +164,25 @@ with tempfile.TemporaryDirectory() as folder:
     seed=work/'seed'
     seed.mkdir()
     (seed/'trial').touch()
-    for case in ['crash','freeze','startup','missing']:
+    for case in cases:
         disk=work/'state.img'
         with disk.open('wb') as f:
             f.truncate(24*1024*1024)
         run('mke2fs','-q','-F','-t','ext4','-d',seed,disk)
-        events={'crash':['PREVIEW READY','PASS: owner exited'],
+        if case=='vpn':
+            boot(work,case,['PASS: WireGuard','DNS over TLS rejected a hostname mismatch'])
+            continue
+        if case=='wifi':
+            boot(work,case,['PASS: Wi-Fi'])
+            continue
+        if case=='dhcp':
+            boot(work,case,['PASS: DHCP'])
+            continue
+        events={'handoff':['PASS: DHCP trial', 'PASS: owner exited', 'PASS: systemd handoff','PASS: Nautica local UDP','PASS: systemd-resolved local UDP'],
+                'crash':['PREVIEW READY','PASS: owner exited'],
                 'freeze':['PREVIEW READY','PASS: 3 failed health checks'],
                 'missing':['PREVIEW READY','PASS: 3 failed health checks','PASS: adapter missing'],
                 'startup':['PASS: startup failed']}
         boot(work,case,events[case]+['PASS: LEGACY'])
         if case=='crash':
-            boot(work,'reboot',['REBOOT','PASS: LEGACY'])
+            boot(work,'reboot',['REBOOT','PASS: LEGACY','PASS: saved preview profile'])

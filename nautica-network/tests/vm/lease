@@ -1,0 +1,35 @@
+# Only run from the private test image.
+[[ $$ == 1 && -f /dummy.ko && -f /etc/guest-bus.conf ]] || exit 1
+for module in failover net_failover virtio_net; do insmod "/$module.ko"; done
+start_lab
+nsenter -t "$owner" -n ip link del lab0
+ip link set eth0 name lab0
+ip link set lab0 netns "$owner"
+cli con add type ethernet ifname lab0 con-name Automatic ipv4.method auto
+cli con up Automatic
+cli con show Automatic
+cli dev show lab0
+cli con show Automatic | grep -F '192.0.2.31/24'
+cli ready
+cli dns query gateway.nautica.test | grep -F '192.0.2.1'
+cli con renew Automatic
+cli ready
+nsenter -t "$owner" -n ip link set lab0 down
+for i in {1..30}; do cli diagnose |grep -q 'Waiting for carrier' && break; sleep .05; done
+cli diagnose | grep 'Waiting for carrier'
+cli dns status | grep 'disconnected'
+nsenter -t "$owner" -n ip link set lab0 up
+for i in {1..60}; do cli ready 2>/dev/null && break; sleep .05; done
+cli ready
+cli device disconnect lab0
+nsenter -t "$owner" -n ip link set lab0 up
+sleep .2
+if cli ready 2>/dev/null; then exit 1; fi
+cli device connect lab0
+cli ready
+echo 'PASS: link loss, automatic reconnect and deliberate disconnect'
+cli con down Automatic
+if cli dev show lab0 | grep -q '192.0.2.31'; then exit 1; fi
+if grep -q '192.0.2' /guard/lab/profiles; then exit 1; fi
+stop_lab
+echo 'PASS: DHCP acquisition, renewal, disconnect and no saved lease'

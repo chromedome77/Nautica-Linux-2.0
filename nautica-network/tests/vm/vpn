@@ -1,0 +1,36 @@
+[[ $$ == 1 && -f /dummy.ko && -f /etc/guest-bus.conf ]] || exit 1
+for module in udp_tunnel ip6_udp_tunnel libcurve25519 wireguard; do insmod "/$module.ko"; done
+start_lab
+cli con add type ethernet ifname lab0 con-name Lagoon ipv4.method manual ipv4.addresses 192.0.2.31/24 ipv4.gateway 192.0.2.1 ipv4.dns 127.0.0.1
+cli con up Lagoon
+cli dns explain dock.vpn.test | grep Refused
+cli vpn up
+nsenter -t "$owner" -n ip link set wg-peer netns 1
+ip address add 198.51.100.2/30 dev wg-peer
+ip link set wg-peer up
+umask 077
+cert(){
+    OPENSSL_CONF=/dev/null openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc -days 1 -subj "/CN=$1" -addext "subjectAltName=DNS:$1" -keyout /run/resolver.key -out /run/resolver.crt
+    chmod 644 /run/resolver.crt
+}
+cert resolver.vpn.test
+/opt/responder &
+server=$!
+sleep .1
+cli dns explain dock.vpn.test | grep 'TLS'
+cli dns query dock.vpn.test | grep '192.0.2.45'
+kill "$server"
+wait "$server" || :
+cert other.vpn.test
+/opt/responder &
+server=$!
+sleep .1
+if cli dns query wrong.vpn.test; then exit 1; fi
+cli dns statistics | grep 'Plaintext requests: 0'
+cli vpn down
+if cli dns query dock.vpn.test; then exit 1; fi
+cli dns explain dock.vpn.test |grep Refused
+cli ready
+kill "$server"
+stop_lab
+echo 'PASS: WireGuard, DNS over TLS, name mismatch refusal and private DNS isolation'

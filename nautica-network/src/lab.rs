@@ -1,3 +1,7 @@
+mod dhcp;
+mod store;
+mod vpn;
+mod wifi;
 use crate::{
     Result,
     dns::{Resolver, Zone},
@@ -8,13 +12,48 @@ use std::{
     fs, io,
     net::{Ipv4Addr, Ipv6Addr},
     process::Command,
+    time::{Duration, Instant},
 };
 
 #[derive(Clone, Debug)]
-struct Profile {
+enum Profile {
+    Manual(Config),
+    Auto,
+}
+#[derive(Clone, Debug)]
+struct Config {
     address: String,
     zone: Zone,
     v6: Option<String>,
+}
+
+impl Profile {
+    fn fields(&self, name: &str) -> String {
+        match self {
+            Self::Manual(p) => p.fields(name),
+            Self::Auto => {
+                format!("type\tethernet\tifname\tlab0\tcon-name\t{name}\tipv4.method\tauto")
+            }
+        }
+    }
+}
+impl Config {
+    fn fields(&self, name: &str) -> String {
+        let mut fields = format!(
+            "type\tethernet\tifname\tlab0\tcon-name\t{name}\tipv4.method\tmanual\tipv4.addresses\t{}",
+            self.address
+        );
+        if let Some(g) = self.zone.gateway {
+            fields += &format!("\tipv4.gateway\t{g}")
+        }
+        if let Some(v6) = &self.v6 {
+            fields += &format!("\tipv6.addresses\t{v6}")
+        }
+        if let Some(server) = self.zone.server {
+            fields += &format!("\tipv4.dns\t{server}")
+        }
+        fields
+    }
 }
 
 fn name_valid(s: &str) -> bool {
@@ -44,12 +83,14 @@ fn profile<'a>(args: &[&'a str]) -> Result<(&'a str, Profile)> {
     }
     let field = |key| options.get(key).copied().unwrap_or("");
     let name = field("con-name");
-    if field("type") != "ethernet"
-        || field("ifname") != "lab0"
-        || field("ipv4.method") != "manual"
-        || !name_valid(name)
-    {
-        return Err("Use a named manual Ethernet profile for lab0".into());
+    if field("type") != "ethernet" || field("ifname") != "lab0" || !name_valid(name) {
+        return Err("Use a named Ethernet profile for lab0".into());
+    }
+    if field("ipv4.method") == "auto" && options.len() == 4 {
+        return Ok((name, Profile::Auto));
+    }
+    if field("ipv4.method") != "manual" {
+        return Err("Use manual addressing or auto without static options".into());
     }
     let (address, bits) = field("ipv4.addresses")
         .split_once('/')
@@ -117,7 +158,7 @@ fn profile<'a>(args: &[&'a str]) -> Result<(&'a str, Profile)> {
         .transpose()?;
     Ok((
         name,
-        Profile {
+        Profile::Manual(Config {
             address: format!("{ip}/{prefix}"),
             zone: Zone {
                 link: ip,
@@ -126,21 +167,34 @@ fn profile<'a>(args: &[&'a str]) -> Result<(&'a str, Profile)> {
                 server,
             },
             v6: v6.map(|(ip, b)| format!("{ip}/{b}")),
-        },
+        }),
     ))
 }
 
 pub struct Lab {
     pub(crate) dns: Resolver,
     profiles: BTreeMap<String, Profile>,
+    store: Option<store::Store>,
     active: Option<String>,
+    index: u32,
+    waiting: Option<String>,
+    lease: Option<dhcp::Lease>,
+    tunnel: bool,
     net: std::path::PathBuf,
+}
+fn guest(case: &str) -> bool {
+    let key = format!("nautica_case={case}");
+    std::path::Path::new("/etc/guest-bus.conf").is_file()
+        && fs::read_to_string("/proc/cmdline").is_ok_and(|s| s.split_whitespace().any(|x| x == key))
 }
 fn namespace() -> Result<std::path::PathBuf> {
     fs::read_link("/proc/thread-self/ns/net").map_err(|e| e.to_string())
 }
 impl Lab {
     pub fn new() -> Result<Self> {
+        Self::open(None)
+    }
+    pub fn open(directory: Option<&std::path::Path>) -> Result<Self> {
         let host = namespace()?;
         let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
         if uid == 0 || uid != unsafe { libc::geteuid() } {
@@ -161,11 +215,23 @@ impl Lab {
         if net == host || links::snapshot(true)?.iter().any(|d| !d.loopback) {
             return Err("Isolation failed".into());
         }
+        let (store, profiles) = match directory {
+            Some(path) => {
+                let (store, profiles) = store::Store::open(path)?;
+                (Some(store), profiles)
+            }
+            None => (None, BTreeMap::new()),
+        };
         let lab = Self {
             dns: Resolver::default(),
             net,
-            profiles: BTreeMap::new(),
+            profiles,
+            store,
             active: None,
+            index: 0,
+            waiting: None,
+            lease: None,
+            tunnel: false,
         };
         lab.ip(&["link", "add", "lab0", "type", "dummy"])?;
         lab.ip(&["link", "set", "lo", "up"])?;
@@ -192,19 +258,35 @@ impl Lab {
             ))
         }
     }
-    fn configure(&self, p: Option<&Profile>) -> Result<()> {
+    fn link_up(&self) -> Result<()> {
+        self.ip(&["link", "set", "lab0", "up"])?;
+        for _ in 0..150 {
+            if links::snapshot(true)?
+                .iter()
+                .any(|d| d.name == "lab0" && d.running)
+            {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Err("No carrier on lab0".into())
+    }
+    fn configure(&self, p: Option<&Config>) -> Result<()> {
         self.dns.switch(None);
         self.ip(&["link", "set", "lab0", "down"])?;
         self.ip(&["-4", "address", "flush", "dev", "lab0"])?;
         if std::path::Path::new("/proc/net/if_inet6").exists() {
             self.ip(&["-6", "address", "flush", "dev", "lab0", "scope", "global"])?;
         }
+        self.apply(p)
+    }
+    fn apply(&self, p: Option<&Config>) -> Result<()> {
         if let Some(p) = p {
             self.ip(&["address", "add", &p.address, "dev", "lab0"])?;
             if let Some(addr) = &p.v6 {
                 self.ip(&["-6", "address", "add", addr, "dev", "lab0", "nodad"])?;
             }
-            self.ip(&["link", "set", "lab0", "up"])?;
+            self.link_up()?;
             if let Some(g) = p.zone.gateway {
                 self.ip(&[
                     "route",
@@ -226,7 +308,7 @@ impl Lab {
         }
         Ok(())
     }
-    fn verify(&self, p: Option<&Profile>) -> Result<()> {
+    fn verify(&self, p: Option<&Config>) -> Result<()> {
         let dev = links::snapshot(true)?
             .into_iter()
             .find(|d| d.name == "lab0")
@@ -245,29 +327,171 @@ impl Lab {
         }
         Ok(())
     }
+    fn config(&self, name: &str) -> Option<&Config> {
+        match self.profiles.get(name)? {
+            Profile::Manual(p) => Some(p),
+            Profile::Auto if name == self.active() => {
+                self.lease.as_ref().map(|lease| &lease.config)
+            }
+            _ => None,
+        }
+    }
     fn change(&mut self, name: Option<&str>) -> Result<()> {
         let target = name
             .map(|n| self.profiles.get(n).ok_or("Unknown profile"))
             .transpose()?;
-        if let Err(error) = self.configure(target) {
-            let previous = self.active.as_ref().and_then(|n| self.profiles.get(n));
-            if let Err(rollback) = self.configure(previous) {
-                self.dns.switch(None);
-                self.active = None;
-                return Err(format!(
-                    "{error}. Recovery failed: {rollback}. Restart the isolated lab."
-                ));
-            }
-            return Err(format!("{error}. Previous configuration restored."));
+        if name.is_none()
+            && let Some(lease) = &self.lease
+        {
+            lease.release()
         }
-        self.active = name.map(String::from);
-        Ok(())
+        let apply = || -> Result<Option<dhcp::Lease>> {
+            match target {
+                Some(Profile::Auto) => {
+                    self.configure(None)?;
+                    self.link_up()?;
+                    let lease = dhcp::acquire()?;
+                    self.apply(Some(&lease.config))?;
+                    Ok(Some(lease))
+                }
+                _ => {
+                    self.configure(name.and_then(|n| self.config(n)))?;
+                    Ok(None)
+                }
+            }
+        };
+        match apply() {
+            Ok(lease) => {
+                self.lease = lease;
+                self.active = name.map(String::from);
+                self.index = unsafe { libc::if_nametoindex(c"lab0".as_ptr()) };
+                self.waiting = None;
+                Ok(())
+            }
+            Err(error) => {
+                if self.lease.is_some()
+                    && (name.is_none()
+                        || self
+                            .lease
+                            .as_ref()
+                            .is_some_and(|l| l.expires <= Instant::now()))
+                {
+                    self.expire()?;
+                    return Err(error);
+                }
+                let previous = self.config(self.active());
+                if let Err(rollback) = self.configure(previous) {
+                    self.dns.switch(None);
+                    self.lease = None;
+                    self.active = None;
+                    return Err(format!(
+                        "{error}. Recovery failed: {rollback}. Restart the isolated lab."
+                    ));
+                }
+                Err(format!("{error}. Previous configuration restored."))
+            }
+        }
+    }
+    fn expire(&mut self) -> Result<()> {
+        self.lease = None;
+        self.active = None;
+        self.configure(None)
+    }
+    fn renew(&mut self) -> Result<()> {
+        let lease = self.lease.as_ref().ok_or("No active DHCP lease")?;
+        if lease.expires <= Instant::now() {
+            self.expire()?;
+            return Err("DHCP lease expired".into());
+        }
+        match lease.renew() {
+            Ok(Some(next)) => {
+                if next.config.zone.gateway != lease.config.zone.gateway
+                    || next.config.address != lease.config.address
+                {
+                    if let Err(e) = self.configure(Some(&next.config)) {
+                        self.expire()?;
+                        return Err(e);
+                    }
+                } else if next.config.zone.server != lease.config.zone.server {
+                    self.dns.switch(Some(next.config.zone))
+                }
+                self.lease = Some(next);
+                Ok(())
+            }
+            Ok(None) => {
+                self.expire()?;
+                Err("Lease rejected and address removed".into())
+            }
+            Err(e) => {
+                let now = Instant::now();
+                let lease = self.lease.as_mut().unwrap();
+                let limit = if now < lease.rebind {
+                    lease.rebind
+                } else {
+                    lease.expires
+                };
+                let left = limit.saturating_duration_since(now);
+                lease.next = limit.min(now + (left / 2).max(Duration::from_secs(1)));
+                if now >= lease.expires {
+                    self.expire()?
+                }
+                Err(e)
+            }
+        }
+    }
+    pub(crate) fn deadline(&self) -> Option<Instant> {
+        self.lease.as_ref().map(|l| l.next)
+    }
+    pub(crate) fn tick(&mut self) {
+        if self.deadline().is_some_and(|at| at <= Instant::now())
+            && let Err(e) = self.renew()
+        {
+            eprintln!("Lease update: {e}")
+        }
+    }
+    pub fn waiting(&self) -> Option<&str> {
+        self.waiting.as_deref()
+    }
+    pub(crate) fn link_event(&mut self) -> Result<bool> {
+        if self.active.is_none() && self.waiting.is_none() {
+            return Ok(false);
+        }
+        let index = unsafe { libc::if_nametoindex(c"lab0".as_ptr()) };
+        if index == 0 || index != self.index {
+            self.dns.switch(None);
+            self.lease = None;
+            self.active = None;
+            self.waiting = None;
+            return Ok(true);
+        }
+        let Some(link) = links::snapshot(true)?
+            .into_iter()
+            .find(|d| d.name == "lab0")
+        else {
+            return Ok(false);
+        };
+        if !link.up || !link.running {
+            if self.active.is_none() {
+                return Ok(false);
+            }
+            self.waiting = self.active.take();
+            self.lease = None;
+            self.configure(None)?;
+            if link.up {
+                self.ip(&["link", "set", "lab0", "up"])?
+            }
+            return Ok(true);
+        }
+        if let Some(name) = self.waiting.take() {
+            if let Err(e) = self.change(Some(&name)) {
+                eprintln!("Reconnect failed: {e}")
+            }
+            return Ok(true);
+        }
+        Ok(false)
     }
     pub fn ready(&self) -> Result<String> {
-        let p = self
-            .profiles
-            .get(self.active())
-            .ok_or("No active lab profile")?;
+        let p = self.config(self.active()).ok_or("No active lab profile")?;
         self.verify(Some(p))?;
         self.dns.probe(p.zone.link)?;
         Ok(format!(
@@ -276,7 +500,7 @@ impl Lab {
         ))
     }
     pub fn address(&self, name: &str) -> Option<(&str, Ipv4Addr, Option<Ipv4Addr>)> {
-        let p = self.profiles.get(name)?;
+        let p = self.config(name)?;
         let (addr, bits) = p.address.split_once('/')?;
         let mask = u32::MAX << (32 - bits.parse::<u32>().ok()?);
         Some((addr, Ipv4Addr::from(mask), p.zone.gateway))
@@ -287,26 +511,108 @@ impl Lab {
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.profiles.keys().map(String::as_str)
     }
+    fn commit(
+        &mut self,
+        next: BTreeMap<String, Profile>,
+        action: &str,
+        name: &str,
+    ) -> Result<String> {
+        let status = if let Some(store) = &mut self.store {
+            match store
+                .save(&next)
+                .map_err(|e| format!("No profile change saved: {e}"))?
+            {
+                Some(e) => format!("changed on disk, durability uncertain ({e})"),
+                None => "saved on disk".to_owned(),
+            }
+        } else {
+            "this lab session only".to_owned()
+        };
+        self.profiles = next;
+        Ok(format!("{action} {name} · {status}.\n"))
+    }
+    pub fn describe(&self, name: &str) -> Result<String> {
+        let p = self.profiles.get(name).ok_or("Unknown profile")?;
+        let fields = p.fields(name);
+        let mut out = format!(
+            "storage  {}\n",
+            if self.store.is_some() {
+                "persistent"
+            } else {
+                "session"
+            }
+        );
+        for pair in fields.split('\t').collect::<Vec<_>>().chunks_exact(2) {
+            out += &format!("{}  {}\n", pair[0], pair[1]);
+        }
+        if name == self.active()
+            && let Some(lease) = &self.lease
+        {
+            out += &format!(
+                "lease.address  {}\nlease.server  {}\nlease.remaining  {}s\n",
+                lease.config.address,
+                lease.server,
+                lease
+                    .expires
+                    .saturating_duration_since(Instant::now())
+                    .as_secs()
+            );
+        }
+        Ok(out)
+    }
     pub fn run(&mut self, args: &[&str]) -> Result<String> {
         match args {
             ["add", fields @ ..] => {
                 let (name, p) = profile(fields)?;
-                if self.profiles.len() >= 128 || self.profiles.contains_key(name) {
+                if self.profiles.len() >= store::LIMIT || self.profiles.contains_key(name) {
                     return Err("Duplicate profile or profile limit reached".into());
                 }
-                self.profiles.insert(name.into(), p);
-                Ok(format!("Added {name} in this lab session.\n"))
+                let mut next = self.profiles.clone();
+                next.insert(name.into(), p);
+                self.commit(next, "Added", name)
+            }
+            ["vpn", rest @ ..] => self.vpn(rest),
+            ["wifi", rest @ ..] => wifi::run(rest),
+            ["connect", "lab0"] => {
+                if self.active.is_some() {
+                    return self.ready();
+                }
+                let name = self
+                    .waiting
+                    .clone()
+                    .or_else(|| {
+                        (self.profiles.len() == 1).then(|| self.names().next().unwrap().to_owned())
+                    })
+                    .ok_or("Choose a saved profile with connection up NAME")?;
+                self.change(Some(&name))?;
+                Ok(format!("Connected {name}.\n"))
+            }
+            ["disconnect", "lab0"] => {
+                self.change(None)?;
+                Ok("Disconnected lab0. Automatic reconnect cancelled.\n".into())
+            }
+            ["renew", name] if self.active() == *name => {
+                self.renew()?;
+                Ok(format!("Renewed {name}.\n"))
             }
             ["up", name] => {
                 self.change(Some(name))?;
                 Ok(format!("Activated {name} on lab0.\n"))
             }
-            ["down", name] if self.active.as_deref() == Some(name) => {
+            ["down", name]
+                if self.active.as_deref() == Some(name) || self.waiting() == Some(name) =>
+            {
                 self.change(None)?;
                 Ok(format!("Disconnected {name}.\n"))
             }
-            ["delete", name] if self.active() != *name && self.profiles.remove(*name).is_some() => {
-                Ok(format!("Deleted {name}.\n"))
+            ["delete", name] if self.active() != *name && self.profiles.contains_key(*name) => {
+                let mut next = self.profiles.clone();
+                next.remove(*name);
+                let message = self.commit(next, "Deleted", name)?;
+                if self.waiting() == Some(name) {
+                    self.waiting = None
+                }
+                Ok(message)
             }
             _ => Err(
                 "Unsupported command, unknown profile or invalid active state. See --help.".into(),

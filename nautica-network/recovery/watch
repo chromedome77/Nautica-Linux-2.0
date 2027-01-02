@@ -1,10 +1,10 @@
-# Sourced by PID 1 in the offline recovery guest, never installed on the host.
-[[ $$ == 1 && -f /dummy.ko && -f /etc/guest-bus.conf && -x /opt/nautica-networkd ]] || exit 1
+# Sourced by the trial supervisor in the offline recovery guest, never installed on the host.
+[[ ($$ == 1 || ( -f /run/nautica-trial && $(readlink /proc/1/exe) == /usr/lib/systemd/systemd )) && -f /dummy.ko && -f /etc/guest-bus.conf && -x /opt/nautica-networkd ]] || exit 1
 
 as_lab() {
     timeout 4 setpriv --reuid=1000 --regid=1000 --clear-groups "/opt/$1" --socket /run/lab/service "${@:2}"
 }
-inside() { nsenter --net=/proc/1/fd/9 "$@"; }
+inside() { nsenter --net=/proc/$$/fd/9 "$@"; }
 healthy() {
     inside ip route show default | grep -q 'via 192.0.2.1 dev lab0' &&
     inside timeout 2 getent ahostsv4 link.nautica.test | grep -q '^192.0.2.31 ' &&
@@ -19,8 +19,13 @@ activate() {
     [[ -S /run/lab/service ]] || return 1
     # Keep the adapter accessible even after its creator dies.
     exec 9<"/proc/$owner/ns/net" || return 1
+    if declare -F prepare >/dev/null; then prepare || return 1; fi
     inside ip -o link show lab0 | cut -d: -f1 >/run/ifindex || return 1
-    as_lab nmcli con add type ethernet ifname lab0 con-name Lagoon ipv4.method manual ipv4.addresses 192.0.2.31/24 ipv4.gateway 192.0.2.1 &&
+    if [[ -f /run/ethernet ]]; then
+        as_lab nmcli con add type ethernet ifname lab0 con-name Lagoon ipv4.method auto || return 1
+    elif ! as_lab nmcli con show Lagoon >/dev/null 2>&1; then
+        as_lab nmcli con add type ethernet ifname lab0 con-name Lagoon ipv4.method manual ipv4.addresses 192.0.2.31/24 ipv4.gateway 192.0.2.1 || return 1
+    fi
     as_lab nmcli con up Lagoon && healthy
 }
 
@@ -28,7 +33,7 @@ if [[ -f /guard/trial ]]; then
     # Consume the trial durably first. Even a reset during startup boots the originals.
     mv /guard/trial /guard/legacy
     sync
-    setpriv --reuid=1000 --regid=1000 --clear-groups /opt/nautica-networkd --lab /run/lab/service &
+    setpriv --reuid=1000 --regid=1000 --clear-groups /opt/nautica-networkd --lab /run/lab/service --profiles /guard/lab &
     owner=$!
     reason='startup failed'
     if activate; then
@@ -36,7 +41,12 @@ if [[ -f /guard/trial ]]; then
         if declare -F inject >/dev/null; then inject; fi
         misses=0
         while kill -0 "$owner" 2>/dev/null; do
-            if healthy; then misses=0; else misses=$((misses+1)); fi
+            if healthy; then
+                if ((misses>0)); then echo 'Health recovered before threshold'; fi
+                misses=0
+            else
+                misses=$((misses+1))
+            fi
             if ((misses>=3)); then reason='3 failed health checks'; break; fi
             sleep .1
         done
@@ -58,4 +68,6 @@ if [[ -f /guard/trial ]]; then
 else
     echo "PASS: REBOOT chose legacy"
 fi
+# Under systemd, report a failed trial and let OnFailure order the fallback.
+if [[ $$ != 1 ]]; then exit 1; fi
 /legacy

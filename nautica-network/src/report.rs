@@ -63,6 +63,31 @@ impl Manager {
             token: token()?,
         })
     }
+    pub fn link_event(&mut self) -> Result<()> {
+        if let Some(lab) = self.lab.as_mut()
+            && lab.link_event()?
+        {
+            self.token = token()?
+        }
+        Ok(())
+    }
+    pub fn timer(&mut self) -> Result<i32> {
+        if let Some(lab) = self.lab.as_mut()
+            && let Some(deadline) = lab.deadline()
+        {
+            if deadline <= std::time::Instant::now() {
+                self.token = token()?;
+                lab.tick()
+            }
+            if let Some(at) = lab.deadline() {
+                return Ok(at
+                    .saturating_duration_since(std::time::Instant::now())
+                    .as_millis()
+                    .clamp(1, i32::MAX as u128) as i32);
+            }
+        }
+        Ok(-1)
+    }
     fn change(&mut self, args: &[&str]) -> Result<String> {
         let lab = self
             .lab
@@ -86,7 +111,10 @@ impl Manager {
             u8::from(self.lab.is_some()),
             note.replace(['\n', '\t', '\r'], " ")
         );
-        for d in links.iter().filter(|d| !d.loopback) {
+        for d in links
+            .iter()
+            .filter(|d| !d.loopback && (self.lab.is_none() || d.name == "lab0"))
+        {
             let kind = match d.kind() {
                 "wifi" => "Wi-Fi",
                 "ethernet" => "Ethernet",
@@ -194,6 +222,15 @@ impl Manager {
                     .collect();
                 return table(&["NAME", "TYPE", "DEVICE"], rows, &fields, terse);
             }
+            ["connection" | "con", "show", name] => {
+                return self
+                    .lab
+                    .as_ref()
+                    .ok_or("Observer cannot read saved profiles")?
+                    .describe(name);
+            }
+            ["dev" | "device", "wifi", ..] => return self.change(&args[1..]),
+            ["vpn", ..] => return self.change(args),
             ["ready"] => return self.lab.as_ref().ok_or("Readiness is lab-only")?.ready(),
             ["dns", rest @ ..] => {
                 return self
@@ -203,6 +240,11 @@ impl Manager {
                     .dns
                     .command(rest);
             }
+            [
+                "dev" | "device",
+                action @ ("connect" | "disconnect"),
+                "lab0",
+            ] => return self.change(&[action, "lab0"]),
             ["connection" | "con", rest @ ..] => return self.change(rest),
             _ => {}
         }
@@ -311,7 +353,10 @@ impl Manager {
                 } else {
                     out.push_str("No active default route in the main table.\n")
                 }
-                for l in links.iter().filter(|d| !d.loopback) {
+                for l in links
+                    .iter()
+                    .filter(|d| !d.loopback && (self.lab.is_none() || d.name == "lab0"))
+                {
                     let msg = if !l.up {
                         "administratively down"
                     } else if !l.running {
@@ -322,6 +367,9 @@ impl Manager {
                         "link and address present"
                     };
                     writeln!(out, "{} · {msg}", l.name).unwrap()
+                }
+                if let Some(name) = self.lab.as_ref().and_then(Lab::waiting) {
+                    writeln!(out, "Waiting for carrier to reconnect {name}.").unwrap()
                 }
                 out.push_str("No probes sent. DNS and Internet reachability untested.\n");
                 Ok(out)

@@ -1,6 +1,6 @@
 #!/bin/bash
 set -eu -o pipefail
-[[ -f /dummy.ko && -f /etc/guest-bus.conf && $(readlink /proc/1/exe) == /usr/bin/bash ]]
+[[ -f /dummy.ko && -f /etc/guest-bus.conf && ( $(readlink /proc/1/exe) == /usr/bin/bash || ( -f /run/nautica-trial && $(readlink /proc/1/exe) == /usr/lib/systemd/systemd ) ) ]]
 # Use the original programs in the guest only, with one clean sample profile.
 ip link set lo up
 export PAGER=cat SYSTEMD_PAGER=cat
@@ -15,7 +15,10 @@ manager=$!
 for i in {1..100}; do nmcli general status >/dev/null 2>&1 && break; sleep .05; done
 nmcli --wait 5 con up Lagoon
 nmcli -t -f DEVICE,STATE,CONNECTION device status | grep '^lab0:connected:Lagoon$'
-if [[ -f /run/ifindex ]]; then
+if [[ -f /run/ethernet ]]; then
+    [[ $(cat /sys/class/net/lab0/address) == "$(cat /run/ethernet)" ]]
+    nmcli -g DHCP4.OPTION device show lab0 | grep -q dhcp_lease_time
+elif [[ -f /run/ifindex ]]; then
     [[ $(ip -o link show lab0 | cut -d: -f1) == "$(cat /run/ifindex)" ]]
 fi
 ip route show default | grep 'via 192.0.2.1 dev lab0'

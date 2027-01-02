@@ -3,7 +3,7 @@ fn run() -> Result<String, String> {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.as_slice() {
         [s] if s == "--version" => Ok(format!(
-            "Nautica nmcli {} · Highly Experimental\n",
+            "Nautica nmcli {} · Build 3 · User 0101 + Codex · Highly Experimental\n",
             env!("CARGO_PKG_VERSION")
         )),
         [s, path, rest @ ..] if s == "--socket" && !rest.is_empty() => {

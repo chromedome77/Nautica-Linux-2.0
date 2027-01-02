@@ -10,6 +10,10 @@ mount -t devtmpfs devtmpfs /dev
 exec </dev/console >/dev/console 2>&1
 trap 'echo "FAIL: guest line $LINENO"; poweroff -f' ERR
 case "$(cat /proc/cmdline)" in
+    *nautica_case=vpn*) mode=vpn ;;
+    *nautica_case=wifi*) mode=wifi ;;
+    *nautica_case=handoff*) mode=handoff ;;
+    *nautica_case=dhcp*) mode=dhcp ;;
     *nautica_case=missing*) mode=missing ;;
     *nautica_case=startup*) mode=startup ;;
     *nautica_case=crash*) mode=crash ;;
@@ -27,7 +31,18 @@ ip link set lo up
 dbus-uuidgen --ensure=/etc/machine-id
 dbus-daemon --config-file=/etc/guest-bus.conf --fork
 mount -t ext4 /dev/vda /guard
+chmod 711 /guard
+mkdir -p /guard/lab
+chmod 700 /guard/lab
+chown 1000:1000 /guard/lab
+if [[ $mode == handoff ]]; then
+    sed -i 's/dummy/ethernet/g;s/method=manual/method=auto/;/^address1=/d' /etc/NetworkManager/system-connections/Lagoon.nmconnection
+fi
 sha256sum /etc/NetworkManager/system-connections/Lagoon.nmconnection >/run/original.sha256
+
+if [[ $mode == handoff ]]; then
+    exec /usr/lib/systemd/systemd --system --unit=nautica-trial.service --show-status=no
+fi
 
 # Fault injection belongs to the guest harness. The guard never selects a fault.
 if [[ $mode == startup ]]; then touch /run/lab/service; fi
@@ -40,7 +55,26 @@ inject() {
         *) return 1 ;;
     esac
 }
-source /watch
+cli(){ timeout 5 setpriv --reuid=1000 --regid=1000 --clear-groups /opt/nmcli --socket /run/lab/service "$@"; }
+start_lab(){
+    setpriv --reuid=1000 --regid=1000 --clear-groups /opt/nautica-networkd --lab /run/lab/service --profiles /guard/lab &
+    owner=$!
+    for i in {1..100}; do [[ -S /run/lab/service ]] && break; sleep .02; done
+}
+stop_lab(){
+    kill "$owner"
+    wait "$owner" || :
+}
+case "$mode" in
+    dhcp) source /lease ;;
+    wifi) source /wifi ;;
+    vpn) source /vpn ;;
+    *) source /watch ;;
+esac
+if [[ $mode == reboot ]]; then
+    grep -q 'Lagoon' /guard/lab/profiles
+    echo 'PASS: saved preview profile survived rollback and reboot'
+fi
 sync
 umount /guard
 echo 'PASS: FINISHED'
