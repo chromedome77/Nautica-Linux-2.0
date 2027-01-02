@@ -114,7 +114,7 @@ struct WindowHeader {
             bar=layout()
             let from=bar.title.x+gpu.measure(title,12,face:.bold)+12
             if bar.tools.count==tools.count,let box=DiminutiveTitleBar.centered(frame,captionWidth(tool.caption),captionHeight,cy:bar.title.cy,from:from,to:bar.title.right-6) {
-                middle=(tool,box)
+                middle=(tool,id=="settings" && pane=="network" ? box.offset(bar.title.right-6-box.right,0):box)
             } else {(tools,bar)=all}
         }
         let m=frameAppearance.material,contrast=on("contrast")

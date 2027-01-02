@@ -138,7 +138,9 @@ func preferences(_ b:Box) {
         gpu.text(label,layout.headingX,capsule.cy,15,ink,face:.bold)
         if let ask=paneAskTool {
             let from=layout.headingX+gpu.measure(label,15,face:.bold)+14
-            if let box=DiminutiveTitleBar.centered(right,captionWidth(ask.caption),captionHeight,cy:capsule.cy,from:from,to:right.right) {captionButton(box,ask,1)}
+            if let box=DiminutiveTitleBar.centered(right,captionWidth(ask.caption),captionHeight,cy:capsule.cy,from:from,to:right.right) {
+                captionButton(pane=="network" ? box.offset(right.right-box.right,0):box,ask,1)
+            }
             else {
                 let hit=Box(right.right-40,capsule.cy-15,40,30)
                 let hover=button(hit){ask.run(hit)}

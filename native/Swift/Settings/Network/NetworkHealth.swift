@@ -137,3 +137,16 @@ func healthPane(_ b:Box,_ link:NetworkService?,_ metrics:[Int],_ logs:Bool) {
         gpu.text(gpu.fitted(text,events.w-177,12),events.x+163,y,12,ink)
     }
 }
+
+func healthStrip(_ b:Box,_ link:NetworkService?,_ warning:String) {
+    let device=link?["device"] ?? ""
+    if waiting && frame_time()-checkStarted>18 {waiting=false;tested="Timed out"}
+    card(b,12,tile,stroke)
+    gpu.text("Network health",b.x+16,b.cy-11,14,ink,face:.semibold)
+    let state=waiting ? "Checking…":tested
+    let info=[state,warning].filter{!$0.isEmpty}.joined(separator:"  ·  ")
+    gpu.text(gpu.fitted(info,b.w-276,11),b.x+145,b.cy-11,11,muted)
+    let note=checkValues.isEmpty ? "Pings the gateway 4 times and looks up example.org.":zip(["Gateway","Jitter","Loss","DNS"],checkValues).map{$0+" "+$1}.joined(separator:"  ·  ")
+    gpu.text(gpu.fitted(note,b.w-152,12),b.x+16,b.cy+12,12,muted)
+    smallButton(b.child(b.w-120,22,104,28),waiting ? "Checking…":"Run Check",enabled:!waiting && !device.isEmpty,id:ControlID(windowScope(drawing),"network.check")){testLink(device)}
+}

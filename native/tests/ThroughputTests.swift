@@ -25,6 +25,9 @@
             precondition(graph.receive([header]+rows.suffix(16)))
         }
         precondition(graph.visible.count==76 && graph.visible.last?[0]==123)
+        precondition(graph.nearest(-1,width:500)?.time==109000)
+        precondition(graph.nearest(251,width:500)?.time==116600)
+        precondition(graph.nearest(525,width:500)?.time==124000)
         graph.longRange=true
         precondition(graph.visible.count==601 && graph.visible.first?.time==4000)
         precondition(graph.receive([header,["125000","2","5"]]) && graph.visible.count==1)

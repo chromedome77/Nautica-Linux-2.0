@@ -88,9 +88,9 @@ private func changeConnection(_ s:NetworkService,renew:Bool=false) {
         "This changes the host network and may interrupt active connections."
     confirm(verb+" “"+s.name+"”?",note,[renew ? "renew":s.connected ? "down":"up",s.id])
 }
-func networkBadge(_ icon:String,_ x:Int,_ y:Int) {
-    gpu.rect(Box(x-14,y-14,28,28),icon=="wired" ? 0x929397:0x1678f8,6)
-    symbol(icon=="wired" ? "ethernet":icon,x,y,22,0xffffff)
+func networkBadge(_ icon:String,_ x:Int,_ y:Int,size:Int=28) {
+    gpu.rect(Box(x-size/2,y-size/2,size,size),icon=="wired" ? 0x929397:0x1678f8,size*6/28)
+    symbol(icon=="wired" ? "ethernet":icon,x,y,size*22/28,0xffffff)
 }
 func networkStatus(_ text:String,_ x:Int,_ y:Int,online:Bool=false) {
     let color=online || ["Connected","Link up","Enabled"].contains(text) ? 0x54c44e:text=="Connecting" ? 0xff9f0a:0x96969a
@@ -449,6 +449,9 @@ func networkSheet() {
     if s.wireless && s.profile && issue==nil {
         smallButton(foot.child(20,21,158,22),"Forget This Network…"){dismissNetwork();forgetNetwork(s)}
     } else {gpu.text(gpu.fitted(text,foot.w-194,12),foot.x+16,foot.cy,12,muted)}
+    if !changed,s.connected,s.id==primaryLink?.id {
+        smallButton(foot.child(foot.w-298,21,129,22),"UniFi Network…"){dismissNetwork();setupRouter()}
+    }
     smallButton(foot.child(foot.w-161,21,68,22),"Cancel"){dismissNetwork()}
     smallButton(foot.child(foot.w-87,21,67,22),"OK",enabled:issue==nil,primary:true){
         if model.changed==["auto"] {let save=model.request;dismissNetwork();request(save)}

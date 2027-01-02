@@ -11,6 +11,12 @@ struct Throughput {
         let cutoff=(samples.last?.time ?? 0)-(longRange ? 120000:15000)
         return samples.drop(while:{$0.time<cutoff})
     }
+    func nearest(_ x:Int,width:Int)->Sample? {
+        let rates=visible
+        guard width>0,let first=rates.first,let last=rates.last else {return nil}
+        let at=first.time+Int(Double(last.time-first.time)*Double(min(width,max(0,x)))/Double(width))
+        return rates.min{abs($0.time-at)<abs($1.time-at)}
+    }
     mutating func watch(_ name:String)->String? {
         guard device != name else {return nil}
         device=name
