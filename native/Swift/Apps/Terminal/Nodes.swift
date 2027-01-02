@@ -180,7 +180,13 @@ private func report(_ members:Set<String>,stopped:Bool=false) {
     guard let (id,node)=nodes.first(where:{members.contains($0.key) && $0.value.job.alone==true && $0.value.lead==nil}) else {return}
     var done=false
     if case .passed=node.stage {done = !stopped}
-    postNotice(done ? "Hydra is done":"Hydra stopped",String(node.job.task.prefix(120)),id)
+    // A lead can be content although helpers are missing, so the message names them.
+    var failed=0,ended=0
+    for other in members.subtracting([id]).compactMap({nodes[$0]}) {
+        switch other.stage {case .failed:failed+=1;case .stopped:ended+=1;default:break}
+    }
+    let lost=[failed>0 ? "\(failed) failed":"",ended>0 ? "\(ended) stopped":""].filter{!$0.isEmpty}.joined(separator:", ")
+    postNotice(done ? "Hydra is done"+(lost.isEmpty ? "":" · "+lost):"Hydra stopped",String(node.job.task.prefix(120)),id)
 }
 /// The plan that begins with these, or nil after asking for what is missing.
 private func prepared(_ ids:[String])->(Set<String>,WirePlan,Int)? {
