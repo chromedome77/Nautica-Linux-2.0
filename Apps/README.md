@@ -49,5 +49,13 @@ These apps ship with the [Native desktop](https://github.com/chromedome77/Nautic
 - [Player](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/Swift/Apps/Player.swift) plays music and video with stereo or 3D headphone audio.
 - [Finder](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/native/Swift/Files/Finder) browses files and folders.
 - [Calculator](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/native/Swift/Apps/Calculator) plots equations in two and three dimensions.
+- [UI Fix](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/native/Swift/Apps/UIFix) compares before and after captures in **Applications → Dev Utils**. Select a region and ask Codex for a layout sketch, difficulty and time estimate.
+
+<p>
+  <img width="48%" src="../docs/showcase/ui-fix-area.png" alt="UI Fix with Select Area and Open Image beside the design chat"/>
+  <img width="48%" src="../docs/showcase/ui-fix-compare.png" alt="UI Fix comparing the 15-second and two-minute Network graphs with a draggable divider"/>
+</p>
+
+*Choose a region in UI Fix. Capture the result and slide the divider to check the change.*
 
 [Build the desktop](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Native-install.md#source-installation) · [Back to Apps](#apps)
