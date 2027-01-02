@@ -1,0 +1,85 @@
+diff -ur before/include/panes.h source/include/panes.h
+--- before/include/panes.h
++++ source/include/panes.h
+@@ -25,6 +25,8 @@
+  *   pane ID                one of its windows
+  *   window X Y W H<tab>APP<tab>TITLE
+  */
++struct wlr_output;
++void finder_drag_init(struct wlr_output *output);
+ void panes_init(void);
+ void panes_finish(void);
+ 
+diff -ur before/meson.build source/meson.build
+--- before/meson.build
++++ source/meson.build
+@@ -161,6 +161,7 @@
+ labwc_deps = [
+   server_protos,
+   wayland_server,
++  dependency('wayland-client'),
+   wlroots,
+   xkbcommon,
+ 	xcb_ewmh,
+diff -ur before/src/input/keyboard.c source/src/input/keyboard.c
+--- before/src/input/keyboard.c
++++ source/src/input/keyboard.c
+@@ -3,10 +3,13 @@
+ #include "input/keyboard.h"
+ #include <assert.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <wlr/config.h>
+ #include <wlr/interfaces/wlr_keyboard.h>
+ #include <wlr/types/wlr_keyboard_group.h>
+ #include <wlr/types/wlr_seat.h>
++#include <wlr/types/wlr_data_device.h>
++#include <wlr/types/wlr_compositor.h>
+ #include "action.h"
+ #include "common/macros.h"
+ #include "config/keybind.h"
+@@ -521,6 +524,22 @@
+ 		}
+ 	}
+ 
++	/* A Wayland drag grabs the keyboard away from the nested Finder. */
++	struct wlr_drag *drag = server.seat.wlr_seat->drag;
++	if (drag && drag->source && !drag->dropped && !drag->cancelling
++			&& keyinfo.translated.nr_syms && keyinfo.translated.syms[0] == XKB_KEY_Escape) {
++		struct view *view;
++		wl_list_for_each(view, &server.views, link) {
++			if (view->mapped && view->surface
++					&& wl_resource_get_client(view->surface->resource) == drag->seat_client->client
++					&& !strcmp(view->app_id, "labwc") && !strcmp(view->title, "Pacific-Native")) {
++				key_state_store_pressed_key_as_bound(event->keycode);
++				wlr_data_source_destroy(drag->source);
++				return LAB_KEY_HANDLED_TRUE;
++			}
++		}
++	}
++
+ 	/* Catch C-A-F1 to C-A-F12 to change tty */
+ 	if (handle_change_vt_key(keyboard, &keyinfo.translated)) {
+ 		key_state_store_pressed_key_as_bound(event->keycode);
+diff -ur before/src/meson.build source/src/meson.build
+--- before/src/meson.build
++++ source/src/meson.build
+@@ -16,6 +16,7 @@
+   'output-virtual.c',
+   'overlay.c',
+   'panes.c',
++  'file-drag.c',
+   'placement.c',
+   'regions.c',
+   'resistance.c',
+diff -ur before/src/output.c source/src/output.c
+--- before/src/output.c
++++ source/src/output.c
+@@ -660,6 +660,7 @@
+ 		wlr_wl_output_set_title(wlr_output, title->str);
+ 		g_string_free(title, TRUE);
+ 		wlr_wl_output_set_app_id(wlr_output, "labwc");
++		finder_drag_init(wlr_output);
+ 	}
+ 
+ 	/*

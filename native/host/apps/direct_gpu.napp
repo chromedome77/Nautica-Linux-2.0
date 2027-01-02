@@ -1,0 +1,56 @@
+"""Per-installation permission for an outside app to render inside its private home."""
+import fcntl
+import os
+from pathlib import Path
+import re
+
+from host.core.isolation import graphics
+from host.core.safety import load_store, save_store, state_directory
+
+FILE = ".local/state/pacific-native/direct-gpu.plist"
+LIMIT = 512*1024
+
+
+def grants(home):
+    try:
+        saved = load_store(home/FILE, LIMIT)
+        if isinstance(saved, dict):
+            return {k:v for k,v in saved.items() if isinstance(v,str) and re.fullmatch("[0-9a-f]{64}",v)}
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def change(home, key, stamp, enabled):
+    fd = state_directory(home)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        saved = grants(home)
+        if enabled:
+            saved[key] = stamp
+        else:
+            saved.pop(key, None)
+        save_store(home/FILE, saved, LIMIT)
+    finally:
+        os.close(fd)
+
+
+def renders():
+    return sorted(node for node in Path("/dev/dri").glob("renderD[0-9]*")
+                  if node.is_char_device() and os.access(node, os.R_OK | os.W_OK))
+
+
+def mounts():
+    args = []
+    for render in renders():
+        args += graphics(render)
+    # On NVIDIA 620.85.02 OptiX works without modeset but Wayland Vulkan
+    # fails at vkCreateSwapchainKHR. No DRM primary nodes are required.
+    for node in ("nvidia-modeset", "kfd", *(p.name for p in Path("/dev").glob("nvidia[0-9]*") if p.name[6:].isdigit())):
+        path = "/dev/"+node
+        if path not in args:
+            args += ["--dev-bind-try", path, path]
+    for path in ("/sys/module/nvidia_uvm", "/sys/devices/system/cpu", "/sys/devices/system/node",
+                 "/etc/vulkan/icd.d", "/etc/OpenCL/vendors", "/etc/glvnd/egl_vendor.d"):
+        args += ["--ro-bind-try", path, path]
+    return args

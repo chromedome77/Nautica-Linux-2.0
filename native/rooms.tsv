@@ -1,0 +1,8 @@
+# Player virtual rooms, one owner for the menu and the renderer: key, title, width, depth, height (m), decay in s at low, middle and high pitch, reverb level in dB against the direct sound, early reflection level
+direct	No Room	0	0	0	0	0	0	-99	0
+studio	Studio	5.2	6.4	2.9	0.34	0.26	0.2	-13	0.5
+living	Living Room	4.8	6.2	2.5	0.6	0.45	0.32	-10	0.65
+club	Jazz Club	9	13	3.4	1.0	0.8	0.5	-8.5	0.7
+cinema	Cinema	17	24	9	0.95	0.7	0.45	-9.5	0.7
+hall	Concert Hall	24	42	17	2.4	2.0	1.2	-7	0.75
+cathedral	Cathedral	30	70	26	4.6	3.8	1.7	-6	0.7

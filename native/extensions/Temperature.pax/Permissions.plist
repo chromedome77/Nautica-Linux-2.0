@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>MenuBar</key>
+	<string>Shows the temperature in the menu bar.</string>
+	<key>Sensors</key>
+	<string>Reads the temperatures that it shows.</string>
+	<key>Notifications</key>
+	<string>Tells you when a temperature is above your limit.</string>
+</dict>
+</plist>

@@ -1,0 +1,100 @@
+"""Allocated space on the home volume. The guest can start or stop a scan, never supply a path."""
+from host.core.settings_channel import framed
+from host.core.text import printable
+import heapq
+import os
+from pathlib import Path
+import select
+import subprocess
+import time
+
+LIMIT=2048
+
+
+def roots(home):
+    yield "."
+    if os.getenv("PACIFIC_TEST")=="1":return
+    device=home.stat().st_dev
+    for path in map(Path,("/usr","/var","/opt")):
+        if path.is_dir() and not path.is_symlink() and path.stat().st_dev==device and not home.is_relative_to(path):
+            yield str(path)
+
+
+class Scan:
+    def __init__(self):
+        self.largest=[]
+        self.tail=b""
+        self.count=0
+
+    def feed(self,chunk):
+        *complete,self.tail=(self.tail+chunk).split(b"\0")
+        if len(self.tail)>8192:raise ValueError
+        for record in complete:
+            value,path=record.split(b"\t",1)
+            if path==b".":continue
+            self.count+=1
+            # At equal sizes keep ancestors before descendants, even at the cutoff.
+            entry=int(value),-path.count(b"/"),path
+            if len(self.largest)<LIMIT:heapq.heappush(self.largest,entry)
+            else:heapq.heappushpop(self.largest,entry)
+
+    def reply(self,partial):
+        ids={b".":0,b"":0}
+        rows=[f"done\t{int(partial)}\t{self.count}\n"]
+        for size,_,path in sorted(self.largest,reverse=True):
+            parent,_,leaf=path.rpartition(b"/")
+            if parent not in ids:continue
+            name=printable(leaf.decode("utf-8","replace"),100).strip() or "…"
+            if not ids[parent]:name=("~/" if parent else "/")+name
+            ids[path]=len(rows)
+            rows.append(f"{ids[parent]}\t{size}\t{name}\n")
+        return "".join(rows)
+
+
+class Controller:
+    realtime=True
+    process=None
+
+    def timeout(self):
+        return 0 if self.process else None
+
+    def close(self):
+        if self.process:
+            process,self.process=self.process,None
+            process.kill()
+            process.stdout.close()
+            process.wait(timeout=1)
+        self.scan=None
+
+    @framed
+    def handle(self,packet,stopped=lambda:False):
+        if packet==b"cancel" or stopped():
+            self.close()
+            return "cancelled\n"
+        now=time.monotonic()
+        if packet==b"scan" and not self.process:
+            home=Path.home()
+            self.scan=Scan()
+            self.process=subprocess.Popen(["/usr/bin/nice","-n","10","/usr/bin/du","-0","-x","-B1","--",*roots(home)],
+                cwd=home,env={"LC_ALL":"C"},stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+            self.deadline=now+300
+            self.report=now+1
+            return "progress\t0\n"
+        if packet!=b"timeout" or not self.process:return None
+        if now>=self.deadline:
+            self.close()
+            return "timeout\n"
+        # Drain a bounded slice per turn so Cancel and session shutdown stay responsive.
+        pipe=self.process.stdout
+        while time.monotonic()<now+0.12 and not stopped() and select.select([pipe],[],[],0.04)[0]:
+            chunk=os.read(pipe.fileno(),65536)
+            if not chunk:
+                code=self.process.wait(timeout=1)
+                scan=self.scan
+                self.close()
+                if scan.tail or code not in (0,1) or (code and not scan.count):return "error\n"
+                return scan.reply(code!=0)
+            self.scan.feed(chunk)
+        if now>=self.report:
+            self.report=now+1
+            return f"progress\t{self.scan.count}\n"

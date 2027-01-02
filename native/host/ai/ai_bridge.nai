@@ -1,0 +1,28 @@
+"""Command line entry point for AI clients."""
+import json
+import sys
+
+
+def main():
+    from host.ai import assistant_service as service
+    if sys.argv[1:]==["list"]:
+        print(json.dumps(list(service.answerers())))
+        return
+    if sys.argv[1:]:
+        sys.exit("Use ai_bridge.nai list or provide one JSON request on stdin.")
+    try:
+        raw=sys.stdin.buffer.read(16385)
+        if len(raw)>16384:
+            raise ValueError
+        data=json.loads(raw)
+        if not isinstance(data,dict) or set(data)!={"model","task","text"} or data["task"]=="facts":
+            raise ValueError
+        packet=dict(data,id=1,session=1,facts=False,keep=False)
+        print(service.Controller().handle(json.dumps(packet),lambda:False))
+    except (ValueError,TypeError,KeyError,RecursionError):
+        print(json.dumps({"error":"Use model, task and text only. Choose a provider with list."}))
+        sys.exit(2)
+
+
+if __name__=="__main__":
+    main()

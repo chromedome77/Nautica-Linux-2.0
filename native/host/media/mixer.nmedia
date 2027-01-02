@@ -1,0 +1,114 @@
+"""Pulse endpoints and playback streams. Only the host knows device names and stream indices."""
+from dataclasses import dataclass
+import json
+import os
+import subprocess
+import time
+
+from host.core.isolation import stop
+from host.media.audio_devices import HOST
+
+KINDS=("sink","source","sink-input")
+
+
+def environment():
+    # The Wayland seat's XDG_RUNTIME_DIR has no audio socket. Do not change the seat itself.
+    if os.getenv("PACIFIC_TEST")=="1" and os.getenv("PACIFIC_SOUNDS")!="1":
+        raise PermissionError
+    return dict(HOST,LC_ALL="C")
+
+
+@dataclass(frozen=True)
+class Channel:
+    kind: str
+    key: str
+    label: str
+    active: bool
+    volume: int
+    muted: bool
+    serial: str
+
+
+def channel(kind,item,default):
+    props=item.get("properties") or {}
+    if kind=="sink-input":
+        key=str(item["index"])
+        if not key.isascii() or not key.isdecimal() or props.get("media.role")=="event":
+            return
+        label=props.get("application.name") or props.get("application.process.binary") or "Playback"
+    else:
+        key=item["name"]
+        if not key or key.startswith(("-","@")) or key.endswith(".monitor"):
+            return
+        if kind=="source" and item.get("monitor_of_sink") not in (None,"n/a",4294967295,"4294967295"):
+            return
+        label=item.get("description") or key
+        if "[" in label and label.endswith("]") and "HDMI" in label:
+            label=label.rsplit("[",1)[1][:-1]+" (HDMI)"
+    values=[v["value"] for v in (item.get("volume") or {}).values() if isinstance(v.get("value"),int)]
+    level=round(max(values)*100/65536) if values else -1
+    serial=str(props.get("object.serial") or item.get("client") or item.get("index",""))
+    return Channel(kind,key,label,kind=="sink-input" or key==default,level,bool(item.get("mute")),serial)
+
+
+def read(run):
+    info=json.loads(run("pactl","-f","json","info"))
+    result=[]
+    for kind in KINDS:
+        try:
+            items=json.loads(run("pactl","-f","json","list",kind+"s"))
+            if not isinstance(items,list):raise ValueError
+        except (OSError,subprocess.SubprocessError,ValueError):
+            if kind=="sink":raise
+            continue
+        for item in items[:64]:
+            try:
+                device=channel(kind,item,info.get("default_"+kind+"_name"))
+            except (TypeError,KeyError,ValueError,AttributeError,OverflowError):
+                continue
+            if device:result.append(device)
+    return result
+
+
+class Changes:
+    """Listen only with a sound view open. Coalesce bursts and never invalidate a UI token mid-command."""
+    def __init__(self,path):
+        self.path=path
+        self.process=None
+        self.retry=0
+        self.pending=b""
+
+    def close(self):
+        if self.process:
+            stop(self.process)
+            self.process.stdout.close()
+            self.process=None
+
+    def connect(self):
+        if self.process or time.monotonic()<self.retry:return False
+        self.retry=time.monotonic()+3
+        try:
+            self.process=subprocess.Popen(["/usr/bin/pactl","subscribe"],env=environment(),
+                stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+            os.set_blocking(self.process.stdout.fileno(),False)
+            self.pending=b""
+        except OSError:
+            self.close()
+            return False
+        return True
+
+    def tick(self):
+        if not self.process:
+            if not self.connect():return
+        else:
+            data=self.process.stdout.read(65536)
+            if data is None:return
+            if not data:
+                self.close()
+            else:
+                lines=(self.pending+data).split(b"\n")
+                self.pending=lines.pop()[-256:]
+                if not any(line.partition(b" on ")[2].split(b" #")[0] in
+                           (b"sink",b"source",b"server",b"card",b"sink-input") for line in lines):return
+        (self.path/"notice").touch()
+        os.replace(self.path/"notice",self.path/"sound")

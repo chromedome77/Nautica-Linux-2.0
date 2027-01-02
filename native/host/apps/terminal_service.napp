@@ -24,23 +24,11 @@ if __name__=="__main__":
         sys.exit(2)
     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
     name=Path(os.environ["SHELL"]).name
-    # Keep these paths local to interactive shells. Background jobs use account_env.
-    utilities = Path("/nautica/System/Applications/Utilities")
-    commands = Path("/nautica/Users") / pwd.getpwuid(os.getuid()).pw_name / ".local/bin"
-    paths = os.environ["PATH"].split(os.pathsep)
-    if utilities.is_dir() and str(utilities) not in paths:
-        paths.insert(0, str(utilities))
-    native_home = commands.parent.parent
-    if native_home.is_dir() and not native_home.is_symlink() and native_home.stat().st_uid == os.getuid():
-        paths = [item for item in paths if item != str(commands)]
-        paths.append(str(commands))
-    os.environ["PATH"] = os.pathsep.join(paths)
     os.execve(os.environ["SHELL"], [name,*INTERACTIVE[name]], os.environ)
 
 from host.core.registry import trusted
 from host.files import variants_service
 from host.apps.terminal_nodes import Nodes
-from host.apps import terminal_firefox
 from host.apps.toolchain import environment, prefix, build
 
 
@@ -360,7 +348,7 @@ def channel(command, sharing=None):
         worker = threading.Thread(target=sessions.serve, args=(listener, stopped), daemon=True)
         worker.start()
         try:
-            with tempfile.TemporaryDirectory(prefix="pacific-hydra-", dir=os.environ.get("XDG_RUNTIME_DIR")) as place, terminal_firefox.channel(place):
+            with tempfile.TemporaryDirectory(prefix="pacific-hydra-", dir=os.environ.get("XDG_RUNTIME_DIR")) as place:
                 HYDRA["PACIFIC_HYDRA"] = place+"/control"
                 threading.Thread(target=sessions.nodes.listen, args=(place+"/control",), daemon=True).start()
                 if os.getenv("PACIFIC_NATIVE_SEAT")=="1" and os.getenv("PACIFIC_TEST")!="1":

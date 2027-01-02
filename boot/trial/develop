@@ -1,0 +1,29 @@
+#!/usr/bin/python3 -IB
+"""Enter the developer's original working directory with the existing tool caches."""
+import os, pwd, sys
+from pathlib import Path
+record=pwd.getpwuid(os.getuid())
+home=Path(record.pw_dir)
+if not os.getuid() or not home.is_dir() or not (home/'Projects').is_dir():raise SystemExit('Projects unavailable')
+if sys.argv[1:]:
+    if len(sys.argv)!=3 or sys.argv[1]!='--isolated' or sys.argv[2] in ('.','..','') or '/' in sys.argv[2]:
+        raise SystemExit('Usage: develop [--isolated PROJECT_NAME]')
+    flags=os.O_DIRECTORY|os.O_NOFOLLOW|os.O_RDONLY
+    projects=os.open(home/'Projects',flags)
+    project=os.open(sys.argv[2],flags,dir_fd=projects)
+    os.set_inheritable(project,True)
+    print('Isolated shell. The selected project is writable at /work. Home and caches are temporary. Network disabled.',flush=True)
+    os.execv('/usr/bin/bwrap',['bwrap','--unshare-all','--unshare-user','--disable-userns','--new-session','--die-with-parent',
+        '--cap-drop','ALL','--clearenv','--setenv','PATH','/usr/bin','--setenv','LANG','C.UTF-8',
+        '--setenv','HOME','/home/build','--setenv','PS1','Isolated \\w $ ','--setenv','TERM','xterm-256color',
+        '--ro-bind','/usr','/usr','--symlink','usr/bin','/bin','--symlink','usr/bin','/sbin',
+        '--symlink','usr/lib','/lib','--symlink','usr/lib','/lib64','--proc','/proc','--dev','/dev',
+        '--tmpfs','/tmp','--tmpfs','/home','--dir','/home/build','--bind',f'/proc/self/fd/{project}','/work',
+        '--chdir','/work','--remount-ro','/','--','/usr/bin/bash','--noprofile','--norc','-i'])
+os.chdir(home/'Projects')
+os.environ.update(HOME=str(home),PATH=f'{home}/.cargo/bin:{home}/.local/bin:/usr/local/bin:/usr/bin',SHELL='/usr/bin/bash')
+for key in ('XDG_CACHE_HOME','XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_STATE_HOME','PROMPT_COMMAND','BASH_ENV','PS0','PS1'):
+    os.environ.pop(key,None)
+os.environ['PS1']='Developer \\w $ '
+print('Development shell uses the regular home, projects and build caches. Use exit to return to the trial.',flush=True)
+os.execv('/usr/bin/bash',['bash','--noprofile','--norc','-i'])

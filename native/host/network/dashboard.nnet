@@ -1,0 +1,149 @@
+"""Per-interface rates and current sockets. Only an explicit link check sends probes."""
+from collections import Counter,deque
+from pathlib import Path
+from statistics import median
+from host.core.settings_channel import framed
+from host.core import safety
+import ipaddress,json,math,os,re,subprocess,time
+
+def link_check(device):
+    # Only the kernel's gateway for this interface can be a ping target.
+    env={"PATH":"/usr/bin","LC_ALL":"C"}
+    def read(*argv,check=True):
+        return safety.output(list(argv),timeout=4,limit=16384,env=env,check=check).decode("ascii")
+    delay=variation=loss=dns=""
+    errors=(OSError,subprocess.SubprocessError,ValueError,TypeError,KeyError)
+    for family in ("-4","-6"):
+        try:
+            # Filtering by dev makes ip omit dev from the reply.
+            routes=json.loads(read("/usr/bin/ip","-j",family,"route","show","default"))
+            gateway=next((r["gateway"] for r in routes if isinstance(r,dict) and r.get("dev")==device and "gateway" in r),None)
+            if not gateway:continue
+            target=ipaddress.ip_address(gateway)
+            if target.is_multicast or target.is_unspecified or target.is_loopback:continue
+            reply=read("/usr/bin/ping",family,"-n","-I",device,"-c","4","-i","0.25","-w","3",str(target),check=False)
+            if match:=re.search(r"([0-9.]+)% packet loss",reply):loss=match[1]+"%"
+            if match:=re.search(r"= [0-9.]+/([0-9.]+)/[0-9.]+/([0-9.]+) ms",reply):
+                delay,variation=(f"{float(x):.1f} ms" for x in match.groups())
+            break
+        except errors:continue
+    try:
+        start=time.monotonic()
+        if read("/usr/bin/getent","ahosts","example.org").strip():
+            dns=f"{(time.monotonic()-start)*1000:.1f} ms"
+    except errors:pass
+    return delay,variation,loss,dns
+
+def counters(device):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}",device) or device in (".","..","lo"):return
+    try:
+        root=Path("/sys/class/net")/device/"statistics"
+        return tuple(int((root/key).read_text()) for key in ("rx_bytes","tx_bytes"))
+    except (ValueError,OSError):return
+
+class Throughput:
+    """An independent Settings worker. Socket scans, log reads and SQLite stay on the traffic thread."""
+    realtime=True
+    interval=.2
+    def __init__(self):
+        self.test=os.getenv("PACIFIC_TEST")=="1"
+        # A slow frame can coalesce several status notifications.
+        self.points=deque(maxlen=16)
+        self.close()
+
+    def close(self):
+        self.device=""
+        self.previous=None
+        self.points.clear()
+
+    def timeout(self):
+        if self.device:return max(0,self.next-time.monotonic())
+
+    @framed
+    def handle(self,packet,stopped):
+        now=time.monotonic()
+        if packet!=b"timeout":
+            self.close()
+            if packet==b"leave":return "hidden\n"
+            match=re.fullmatch(rb"watch\t([0-9]{1,20})\t([A-Za-z0-9_.-]{1,15})",packet)
+            if not match or match[2] in (b".",b"..",b"lo"):return "error\n"
+            self.generation,self.device=match[1].decode(),match[2].decode()
+            self.start=self.next=now
+        if not self.device or now<self.next:return
+        self.next=now+self.interval
+        state=self.sample(now)
+        return f"rates\t{self.generation}\t{self.device}\t{state}\n"+"".join(self.points)
+
+    def sample(self,now):
+        old=self.previous
+        if self.test:
+            t=now-self.start
+            pair=(0,0)
+        else:
+            pair=counters(self.device)
+        self.previous=(now,pair) if pair else None
+        if not pair or not old or not 0<now-old[0]<2 or any(a<b for a,b in zip(pair,old[1])):
+            self.points.clear()
+            return "warming" if pair else "unavailable"
+        if self.test:
+            rx=int(280000+128000*math.sin(2*t)+910000*math.sin(1.3*t)**6)
+            tx=int(150000+63000*math.cos(2*t)+200000*math.sin(1.7*t)**4)
+        else:
+            rx,tx=(int((a-b)/(now-old[0])) for a,b in zip(pair,old[1]))
+        self.points.append(f"{round(now*1000)}\t{rx}\t{tx}\n")
+        return "live"
+
+class Dashboard:
+    def __init__(self,device):
+        self.holders=Counter()
+        self.destinations=set()
+        self.delay=self.internet=-1
+        self.flows=[]
+        self.tcp=self.unknown=0
+        self.device=device
+        self.stamp=self.interval=0
+        self.events=[]
+        self.check=None
+
+    def update(self,source,observations,sample=False):
+        stamp=round(time.monotonic()*1000)
+        self.interval=stamp-self.stamp if self.stamp else 0
+        self.stamp=stamp
+        self.events.clear()
+        self.holders.clear()
+        self.destinations.clear()
+        self.tcp=self.unknown=0
+        self.flows.clear()
+        internet=[]
+        live=iter(getattr(source,"live",()))
+        for event in observations:
+            if event.kind!="Connected":
+                if len(self.events)<128:
+                    self.events.append(("event",event.at,event.kind,event.proto,event.local,event.ip,event.remote))
+                continue
+            self.destinations.add(event.ip)
+            name,pid,delay=next(live,("Unknown","",""))
+            if delay!="" and event.proto=="TCP" and ipaddress.ip_address(event.ip).is_global:internet.append(delay)
+            self.holders[name]+=1
+            self.tcp+=event.proto=="TCP"
+            self.unknown+=name=="Unknown"
+            # Bound the private status file even on a host with many open sockets.
+            if len(self.flows)<4096:
+                self.flows.append(("flow",name,pid,event.proto,event.local,event.ip,event.remote,delay,event.rx,event.tx))
+        delays=getattr(source,"delays",[])
+        self.internet=24 if sample else round(median(internet)) if internet else -1
+        self.delay=24 if sample else round(median(delays)) if delays else -1
+
+    def report(self,history,now,status,detailed=False):
+        blocked,failed=history.db.execute("""SELECT coalesce(sum(n) FILTER (WHERE kind IN ('Blocked','Rejected')),0),
+            coalesce(sum(n) FILTER (WHERE kind='Failed'),0) FROM events WHERE minute>=?""",(now-300,)).fetchone()
+        count=sum(self.holders.values())
+        rows=[("dashboard",self.device,status,self.delay,count,len(self.destinations),blocked,failed),
+              ("counts",self.tcp,count-self.tcp,len(self.holders.keys()-{"Shared","Unknown"}),self.unknown)]
+        rows.extend(("app",name,count) for name,count in self.holders.most_common(4))
+        if detailed:
+            rows.append(("scan",self.stamp,self.interval,now,self.internet))
+            if self.check:rows.append(self.check)
+            rows.extend(self.events)
+            rows.extend(self.flows)
+        return "".join("\t".join(map(str,r))+"\n" for r in rows)

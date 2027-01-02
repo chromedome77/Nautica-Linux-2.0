@@ -1,0 +1,68 @@
+<policyconfig>
+  <action id="local.pacific.access.high">
+    <description>Change Pacific account protection to High</description>
+    <message>Authenticate to set Pacific account protection to High for this computer.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/pacific-native/pacific-access</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">High</annotate>
+  </action>
+  <action id="local.pacific.access.medium">
+    <description>Change Pacific account protection to Medium</description>
+    <message>Authenticate to set Pacific account protection to Medium for this computer.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/pacific-native/pacific-access</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">Medium</annotate>
+  </action>
+  <action id="local.pacific.access.off">
+    <description>Change Pacific account protection to Off</description>
+    <message>Authenticate to set Pacific account protection to Off for this computer.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/pacific-native/pacific-access</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">Off</annotate>
+  </action>
+  <action id="local.pacific.icons.whitesur">
+    <description>Set the default Pacific icons to WhiteSur</description>
+    <message>Authenticate to use WhiteSur as the default icon theme for all Pacific accounts.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/pacific-native/pacific-access</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">icons-WhiteSur</annotate>
+  </action>
+  <action id="local.pacific.icons.mcmojave-circle">
+    <description>Set the default Pacific icons to McMojave-circle</description>
+    <message>Authenticate to use McMojave-circle as the default icon theme for all Pacific accounts.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/pacific-native/pacific-access</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">icons-McMojave-circle</annotate>
+  </action>
+  <action id="local.pacific.icons.tela-circle">
+    <description>Set the default Pacific icons to Tela-circle</description>
+    <message>Authenticate to use Tela-circle as the default icon theme for all Pacific accounts.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/pacific-native/pacific-access</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">icons-Tela-circle</annotate>
+  </action>
+</policyconfig>

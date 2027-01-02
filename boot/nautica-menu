@@ -139,6 +139,7 @@ def main():
     check(not (os.statvfs(ESP).f_flag & os.ST_RDONLY),'EFI partition is read-only')
     check(not value('LoaderEntryOneShot') and not value('LoaderEntryPreferred'),'Pending boot override')
     if action=='apply':
+        check(os.statvfs('/nautica/System').f_flag & os.ST_RDONLY,'Return to the sealed trial before changing boot defaults')
         check(value('LoaderEntrySelected')==TRIAL and 'nautica.root=trial1' in Path('/proc/cmdline').read_text().split()
               and Path('/run/nautica-root.desktop').is_file(),'Boot the verified trial first')
         check((ESP/'loader/entries'/TRIAL).read_bytes()==Path('/var/lib/nautica-root/entry').read_bytes(),'Trial entry changed')

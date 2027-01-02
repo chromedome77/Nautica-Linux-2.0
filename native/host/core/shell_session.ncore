@@ -1,0 +1,111 @@
+"""The lifetime of a guest workspace belongs to the session, independent of Swift shell restarts."""
+from collections import deque
+import os
+from pathlib import Path
+import selectors
+import subprocess
+import time
+
+from host.core.isolation import HERE, Workspace, stop
+from host.core.registry import native_views
+from host.core.safety import no_dumps, report
+
+
+class Revival:
+    """A crash of the program must not end the session. The window server and the services go on, so it starts again.
+    It ends if the program never came up, because then the login tries safe graphics, or if it keeps crashing."""
+    SETTLED=10
+    def __init__(self):
+        self.crashes=deque()
+        self.came_up=False
+
+    def allow(self,now,ran):
+        self.came_up=self.came_up or ran>=self.SETTLED
+        while self.crashes and now-self.crashes[0]>=60:
+            self.crashes.popleft()
+        self.crashes.append(now)
+        return self.came_up and len(self.crashes)<=3
+
+
+class Guests:
+    active=None
+
+    def close(self):
+        if self.active:
+            self.active.close()
+            self.active=None
+
+    def open(self,entry,program):
+        if not self.active:
+            self.active=Workspace(entry,program)
+            self.deadline=time.monotonic()+8
+            report(b"A")
+
+    def poll(self):
+        if not self.active:
+            return None
+        try:
+            status=self.active.poll()
+            if self.active.client is None and time.monotonic()>self.deadline:
+                status=1
+        except OSError:
+            status=1
+        if status is None:
+            return None
+        self.close()
+        if status:report(b"F")
+        return b"failed\n" if status else b"done\n"
+
+
+def run(authorize):
+    no_dumps()
+    env={k:v for k,v in os.environ.items() if k not in ("DISPLAY","WAYLAND_SOCKET")}
+    apps=["\t".join((a.id,a.name,a.icon)) for a in native_views()]
+    docs=["document:"+p.name for p in sorted((Path.home()/"Documents").glob("*.txt"))]
+    revival,guests=Revival(),Guests()
+    try:
+        while True:
+            began=time.monotonic()
+            status=session([str(HERE/"PacificNative"),*apps,*docs],env,guests,authorize)
+            if status in (0,-15):return 0
+            report(b"C")
+            if not revival.allow(time.monotonic(),time.monotonic()-began):return 1
+            env["PACIFIC_RESTARTED"]="1"
+    finally:
+        guests.close()
+
+
+def session(command,env,guests,authorize):
+    with subprocess.Popen(command,cwd=HERE,stdin=subprocess.PIPE,stdout=subprocess.PIPE,env=env,
+                          bufsize=0) as ui, selectors.DefaultSelector() as events:
+        report(b"S")
+        events.register(ui.stdout,selectors.EVENT_READ)
+        pending=b""
+        try:
+            while ui.poll() is None:
+                if events.select(.1 if guests.active else None):
+                    chunk=os.read(ui.stdout.fileno(),81-len(pending))
+                    if not chunk:
+                        if pending:report(b"D")
+                        break
+                    records=(pending+chunk).split(b"\n")
+                    pending=records.pop()
+                    if len(pending)>80:
+                        report(b"D")
+                        break
+                    for record in records:
+                        try:
+                            if record==b"close" and guests.active:
+                                guests.close()
+                            else:
+                                guests.open(*authorize(record.decode("ascii")))
+                        except (OSError,ValueError):
+                            report(b"D")
+                            ui.stdin.write(b"denied\n")
+                reply=guests.poll()
+                if reply:ui.stdin.write(reply)
+        except BrokenPipeError:
+            pass
+        finally:
+            stop(ui)
+    return ui.returncode

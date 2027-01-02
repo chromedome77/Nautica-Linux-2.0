@@ -1,0 +1,53 @@
+"""Desktop launcher identity, label and command parsing."""
+from dataclasses import dataclass
+from pathlib import Path
+import re
+import shlex
+
+
+def words(line):
+    """The command of a launcher, without the places for files. Raises ValueError for one that can't be read."""
+    found = []
+    for word in shlex.split(line):
+        if re.fullmatch("%[a-zA-Z]",word):
+            continue
+        found.append(re.sub("%(.)",lambda m:"%" if m[1] == "%" else "",word))
+    if not found or not found[0] or any("\0" in w or "\n" in w for w in found):
+        raise ValueError
+    return found
+
+
+def title(text):
+    return " ".join("".join(c if c.isprintable() else " " for c in text).split())[:64]
+
+
+@dataclass(frozen=True)
+class Shared:
+    launcher: str
+    name: str
+    argv: tuple
+    folder: str
+    tool: bool = False              # belongs into the Utilities folder, by the same rule as in Hybrid's Finder
+    native: bool = False            # written in Swift
+    words: str = ""
+    generic: bool = False
+
+    @property
+    def icon_name(self):
+        from host.system.process_apps import is_host, script
+        process = Path(self.argv[0]).name
+        if is_host(process):
+            process = (script(self.argv) or (self.name,))[0]
+        return title(process) or self.name
+    swift = False
+    part = ()
+    x11 = True
+
+    @property
+    def key(self):
+        from host.core.text import app_key
+        return "shared-"+app_key(self.launcher)
+
+    @property
+    def full(self):
+        return any(w.startswith("steam://rungameid/") for w in self.argv)

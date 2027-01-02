@@ -1,0 +1,13 @@
+[Unit]
+Description=Check system and Pacific-Native patches each morning during rollout, then Sundays
+
+[Timer]
+# Also catch up on the first login. The service checks the last completed slot.
+OnActiveSec=3min
+OnCalendar=2026-12-21..26 10:00:00 America/New_York
+OnCalendar=Sun *-*-* 10:00:00 America/New_York
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

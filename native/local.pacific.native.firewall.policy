@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
+<!-- What the password box says when System Settings changes the firewall. It asks every time: nothing is remembered. -->
+<policyconfig>
+  <action id="local.pacific.native.firewall.on">
+    <description>Turn the firewall on</description>
+    <message>An administrator's password is needed to turn the firewall on.</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/pacific-native/pacific-firewall</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">on</annotate>
+  </action>
+  <action id="local.pacific.native.firewall.off">
+    <description>Turn the firewall off</description>
+    <message>An administrator's password is needed to turn the firewall OFF. Other devices can then connect to every program on this computer that waits for them.</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/pacific-native/pacific-firewall</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">off</annotate>
+  </action>
+  <action id="local.pacific.native.firewall.close">
+    <description>Block incoming connections</description>
+    <message>An administrator's password is needed to block every incoming connection that no rule allows.</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/pacific-native/pacific-firewall</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">close</annotate>
+  </action>
+  <action id="local.pacific.native.firewall.allow">
+    <description>Let other devices connect</description>
+    <message>An administrator's password is needed to let other devices connect to this computer: $(command_line)</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/pacific-native/pacific-firewall</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">allow</annotate>
+  </action>
+  <action id="local.pacific.native.firewall.remove">
+    <description>Stop letting other devices connect</description>
+    <message>An administrator's password is needed to take back a connection that the firewall allows.</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/pacific-native/pacific-firewall</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">remove</annotate>
+  </action>
+</policyconfig>

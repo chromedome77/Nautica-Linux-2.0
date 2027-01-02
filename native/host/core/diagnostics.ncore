@@ -1,0 +1,83 @@
+"""Nautica's own diagnostic files. No traversal into application homes or backup folders."""
+from contextlib import contextmanager
+from pathlib import Path
+import os, stat, threading
+
+# Leave space for the journal, one rotation, knowledge (including its non-log data),
+# the short event history and fault records. Their owners enforce their smaller limits.
+BUDGET=1_000_000_000
+TRAFFIC_LIMIT=48*1024**2
+RESERVED=(500+50+192+2)*1024**2+2*TRAFFIC_LIMIT  # history and its rollback journal
+TEXT_LIMIT=BUDGET-RESERVED
+FOLDERS=(
+    (".local/state/pacific-native",None),
+    ("Library/Logs",("Pacific Desktop.log","Pacific Desktop.previous.log","Nautica OS.log","Nautica OS.previous.log")),
+)
+
+def eligible(info):
+    return stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid() and info.st_nlink==1
+
+@contextmanager
+def folders(home):
+    flags=os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_RDONLY
+    opened=[]
+    try:
+        for path,names in FOLDERS:
+            fd=None
+            try:
+                for part in (home,*Path(path).parts):
+                    child=os.open(part,flags,dir_fd=fd)
+                    if fd is not None:os.close(fd)
+                    fd=child
+                    info=os.fstat(fd)
+                    if info.st_uid!=os.getuid() or info.st_mode&0o022:raise PermissionError
+                opened.append((fd,names))
+            except OSError:
+                if fd is not None:os.close(fd)
+        yield opened
+    finally:
+        for fd,_ in opened:os.close(fd)
+
+def prune(home,limit=TEXT_LIMIT):
+    candidates=[]
+    with folders(home) as roots:
+        for folder,names in roots:
+            for name in names or os.listdir(folder):
+                if not name.endswith(".log"):continue
+                try:info=os.stat(name,dir_fd=folder,follow_symlinks=False)
+                except OSError:continue
+                if eligible(info) and info.st_size:
+                    candidates.append((info.st_mtime_ns,folder,name,info))
+        total=sum(info.st_size for *_,info in candidates)
+        if total<limit:return total
+        target=limit*3//4
+        for _,folder,name,info in sorted(candidates):
+            if total<=target:break
+            try:
+                fd=os.open(name,os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC,dir_fd=folder)
+                try:
+                    current=os.fstat(fd)
+                    if not eligible(current) or not os.path.samestat(info,current) or current.st_size!=info.st_size:continue
+                    # Retain only complete recent lines. Keep the inode for append-mode loggers.
+                    keep=min(8*1024**2,max(0,current.st_size-(total-target)))
+                    tail=os.pread(fd,keep+1,current.st_size-keep-1).partition(b"\n")[2] if keep else b""
+                    if os.fstat(fd).st_mtime_ns!=current.st_mtime_ns:continue
+                    if tail and os.pwrite(fd,tail,0)!=len(tail):continue
+                    os.ftruncate(fd,len(tail))
+                    total-=current.st_size-len(tail)
+                finally:os.close(fd)
+            except OSError:continue
+        return total
+
+@contextmanager
+def monitor():
+    done=threading.Event()
+    def maintain():
+        while not done.is_set():
+            try:prune(Path.home())
+            except OSError:pass
+            done.wait(60)
+    worker=threading.Thread(target=maintain,daemon=True)
+    worker.start()
+    try:yield
+    finally:done.set();worker.join(1)

@@ -1,0 +1,193 @@
+#!/usr/lib/pacific-native/naut.py
+"""The installed applications, for Native's Applications. Nothing is copied: the launchers stay where they are.
+
+    shared_apps.napp list [FOLDER]    is a short helper of its own: one line of JSON for each app, and its icon into FOLDER
+    shared_apps.napp stay DIR ARGV    runs one app and waits for all that it started, as many launchers return at once
+
+app_service.napp enforces the launch policy. Only display metadata crosses into Native. Paths and command arguments stay here.
+"""
+import ctypes
+import json
+import mmap
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+
+def stay(folder, argv):
+    ctypes.CDLL(None).prctl(36,1,0,0,0)             # what the app leaves behind becomes ours
+    try:
+        first,result = subprocess.Popen(argv,cwd=folder).pid,0
+        while True:
+            pid,status = os.wait()
+            if pid == first:
+                result = os.waitstatus_to_exitcode(status)
+    except ChildProcessError:
+        return min(abs(result),125)
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["stay"]:
+    sys.exit(stay(sys.argv[2],sys.argv[3:]))
+
+from host.apps.launcher import Shared, words, title
+from host.media.app_icons import originals, themed_name
+
+DESKTOP = "Pacific:wlroots"         # as in Hybrid: launchers are hidden, and browsers find their saved passwords, by this name
+MOST = 400
+# Native has these as views, or app_service.napp knows them by name.
+KNOWN = frozenset("local.pacific."+n for n in ("About","Activity","Assistant","Calculator","Console","Disks","FilePanel","Finder",
+    "IconPreview","ImageCapture","Keychain","Pictures","Player","Preview","QuickLookFiles","Settings","Stickies","Swift",
+    "SystemInformation","Terminal","TextEdit")) | {"local.app.GitHubManager","steam","blender","mpv","org.pacific.WebBrowser","local.swift.CitrixDesk"}
+# Apps that app_service.napp knows by name, and their launchers. Native shows their own pictures as well.
+NAMED = {"steam":"steam","blender":"blender","mpv":"mpv","browser":"org.pacific.WebBrowser","citrix":"local.swift.CitrixDesk"}
+# These act on the desktop around them, which here would be the app's own small one.
+SESSION = frozenset(("labwc","gtklock","swaylock","footclient","gammastep","gammastep-indicator","wdisplays","wslg-screenshot","wslg-launcher"))
+
+
+def search(home):
+    return ":".join(("/usr/local/bin","/usr/bin",f"{home}/.local/bin",f"{home}/.nix-profile/bin","/nix/var/nix/profiles/default/bin"))
+
+
+def offered(name, argv, terminal=False):
+    """Whether Native lists it. Commands for a terminal, session tools and whatever starts Native again are left out."""
+    if terminal or name in KNOWN or name.startswith("local.pacific.Native") or name == "local.app.OpenNative":
+        return False
+    program = Path(argv[0]).name
+    if program in SESSION or (program == "foot" and "--server" in argv):
+        return False
+    return not any(Path(w).name == "pacific-native" or w.endswith("/native/start.py") for w in argv)
+
+
+def keywords(found):
+    """What else Spotlight finds an app by. It has to fit into a line of 2048 bytes in Native, together with the name."""
+    text = " ".join("".join(c if c.isprintable() else " " for c in " ".join(found)).split()).casefold()
+    return text.encode()[:600].decode(errors="ignore").strip()
+
+
+def read(data):
+    """The helper's answer. What doesn't fit is left out."""
+    found = {}
+    for line in data.decode("utf-8").splitlines()[:MOST]:
+        row = json.loads(line)
+        app = Shared(row["launcher"],row["name"],tuple(row["argv"]),row["folder"],row.get("tool") is True,row.get("swift") is True,row.get("words",""),row.get("generic") is True)
+        if (all(isinstance(v,str) for v in (app.launcher,app.name,app.folder,app.words,*app.argv)) and app.words == keywords([app.words]) and app.argv and app.name == title(app.name) != ""
+                and len(app.launcher) <= 200 and os.path.isabs(app.argv[0]) and os.path.isabs(app.folder)):
+            found.setdefault(app.key,app)
+    return found
+
+
+def scan(home, icons=None):
+    """All of them by number."""
+    from host.core.registry import interpreter
+    from host.core.safety import output
+    try:
+        args = [interpreter(),"-I","-B",str(Path(__file__).resolve().parents[2]/"naut.py"),str(Path(__file__).resolve()),"list"]+([str(icons)] if icons else [])
+        env = {k:os.environ[k] for k in ("LANG","XDG_RUNTIME_DIR","WAYLAND_DISPLAY","XDG_DATA_DIRS") if k in os.environ}
+        return read(output(args,timeout=5,env={**env,"HOME":str(home),"PATH":search(home),"XDG_CURRENT_DESKTOP":DESKTOP}))
+    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
+        return {}
+
+
+def copy_sources(home, keys):
+    from host.apps.own_apps import source
+    return {key:found[0] for key,app in scan(home).items() if key in keys and (found:=source(home,app))}
+
+
+def surroundings(home):
+    """What Hybrid's own session gives its apps."""
+    env = {"PATH":search(home),"XDG_CURRENT_DESKTOP":DESKTOP,"MOZ_ENABLE_WAYLAND":"1","ELECTRON_OZONE_PLATFORM_HINT":"auto",
+           "QT_QPA_PLATFORM":"wayland;xcb","QT_QPA_PLATFORMTHEME":"gtk3","XCURSOR_THEME":"Pacific","XCURSOR_SIZE":"24"}
+    if os.getenv("PACIFIC_NATIVE_SEAT")=="1":
+        env.update(GTK_USE_PORTAL="1",GTK_CSD="0",MOZ_GTK_TITLEBAR_DECORATION="none",PACIFIC_FRAMED="1",PACIFIC_NATIVE_PANEL="1",QT_QPA_PLATFORMTHEME="xdgdesktopportal")
+    env.update({k:os.environ[k] for k in ("LANG","XDG_DATA_DIRS") if k in os.environ})
+    return env
+
+
+def is_swift(argv):
+    """Whether the program that opens in the end is compiled Swift. Only looks into the person's own apps and Pacific's."""
+    found = [Path(argv[0])]
+    for word in argv[1:]:
+        if word.endswith(".app"):
+            found = [p for part in ("Linux","MacOS") for p in sorted((Path(word)/"Contents"/part).glob("*"))]
+            break
+    for path in found:
+        try:
+            if not path.is_relative_to(Path.home()) and not str(path).startswith("/usr/lib/pacific-"):
+                continue
+            with path.open("rb") as fp:
+                if fp.read(4) != b"\x7fELF":
+                    continue
+                with mmap.mmap(fp.fileno(),0,access=mmap.ACCESS_READ) as data:
+                    if data.find(b"swift5_") >= 0 or data.find(b"swift_retain") >= 0:
+                        return True
+        except (OSError,ValueError):
+            continue
+    return False
+
+
+def listing(folder):
+    import gi
+    gi.require_version("Gtk","3.0")
+    from gi.repository import Gio, GLib, Gtk
+    from host.apps import catalogue
+    original = originals(Gtk,Gio,GLib)
+
+    def save(picture, key):
+        try:
+            picture.savev(f"{folder}/{key}.part","png",[],[])
+            os.replace(f"{folder}/{key}.part",f"{folder}/{key}.png")
+        except (GLib.Error,AttributeError):
+            pass
+
+    for key, name in NAMED.items() if folder else ():
+        try:
+            save(original(Gio.DesktopAppInfo.new(name+".desktop").get_icon()),key)
+        except TypeError:                           # not installed
+            continue
+    for shown, name, info in catalogue.shown():
+        try:
+            argv = words(info.get_commandline() or "")
+            if not offered(name,argv,info.get_boolean("Terminal")):
+                continue
+            argv[0] = shutil.which(argv[0])
+            home = os.environ["HOME"]
+            place = info.get_string("Path") or home
+            app = Shared(name,title(shown),tuple(argv),place if os.path.isdir(place) else home)
+            if not argv[0]:
+                continue
+        except ValueError:
+            continue
+        picture = None
+        if folder:
+            icon = info.get_icon()
+            if themed_name(icon, Gio)=="application-x-executable":
+                icon = None
+            picture = original(icon) or original(Gio.ThemedIcon.new(name))
+            save(picture or original(Gio.ThemedIcon.new("application-x-executable")),app.key)
+        print(json.dumps({"generic":not picture,"launcher":app.launcher,"name":app.name,"argv":app.argv,"folder":app.folder,
+                          "tool":catalogue.utility(name,info),"swift":is_swift(argv),
+                          "words":keywords(getattr(info,"get_keywords",lambda:())() or ())}))
+
+
+if __name__ == "__main__":
+    if sys.argv[1]=="resolve":
+        from gi.repository import Gio
+        target=sys.argv[2]
+        app=Gio.DesktopAppInfo.new_from_filename(target) if target.startswith("/") else Gio.AppInfo.get_default_for_type(target,False)
+        if not app or not app.get_id() or app.get_boolean("Terminal"):sys.exit(1)
+        key=app.get_id().removesuffix(".desktop")
+        argv=words(app.get_commandline() or "")
+        if app.get_id() in ("wine.desktop","local.pacific.RunScript.desktop") or any(Path(w).name=="pacific-native" for w in argv):sys.exit(1)
+        argv[0]=shutil.which(argv[0])
+        if not argv[0]:sys.exit(1)
+        folder=app.get_string("Path") or os.environ["HOME"]
+        print(json.dumps(dict(id=key,name=title(app.get_name()),argv=argv,folder=folder if os.path.isdir(folder) else os.environ["HOME"])))
+        sys.exit()
+    if sys.argv[1] in ("openers","defaults","folder","associations"):
+        from host.apps import default_apps
+        query = {"openers":default_apps.openers,"defaults":default_apps.defaults,"folder":default_apps.folder,"associations":default_apps.associations}
+        print(json.dumps(query[sys.argv[1]](*sys.argv[2:])))
+        sys.exit()
+    listing(sys.argv[2] if len(sys.argv) > 2 else None)

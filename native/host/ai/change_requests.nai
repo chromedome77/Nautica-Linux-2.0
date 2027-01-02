@@ -1,0 +1,204 @@
+"""What Nautica AI may ask for in a chat. A request is only a proposal: the desktop shows it, the person approves it, and
+the owner of the setting or permission checks and applies it. Nothing here changes anything.
+
+The model writes one last line, MARK and a JSON object. It is taken only when the person's own words ask for a change and,
+for an app, name that app. So text in facts, notes, files or pages can't start a request."""
+import json
+import plistlib
+import re
+from host.ai.assistant_skills import ROOT, load
+from host.core.safety import bounded_file
+
+MARK="NAUTICA_REQUEST"
+LINE=re.compile(r"(?m)^[ \t`*>-]*"+MARK+r"\b[ \t:]*(.*?)[ \t`*]*$")
+# Turning something on in German puts the verb first and “an” last, so the verbs alone have to do.
+CHANGE=re.compile(r"(?i)\b(turn|switch|set|change|make|enable|disable|activate|deactivate|allow|permit|grant|give|let|revoke|remove|deny|block|stop|"
+                  r"hide|show|use|open|increase|decrease|raise|lower|reduce|dim|brighten|bigger|smaller|darker|brighter|restrict|isolate|trust|approve|need|want|"
+                  r"schalte?|stelle?|ändere?|änder|aktiviere?|deaktiviere?|erlaube?|gib|lass|sperre?|blockiere?|zeige?|verstecke?|öffne|mache?|mach|entziehe?|entzieh|nutze?)\b")
+ACCESS=re.compile(r"(?i)\b(permissions?|access|allow\w*|grant\w*|sandbox\w*|isolat\w*|offline|online|internet|network|gpu|graphics card|clipboard|revoke\w*|"
+                  r"berechtigung\w*|zugriff\w*|erlaub\w*|netzwerk|zwischenablage|grafikkarte)\b")
+AGREE=re.compile(r"(?i)^\W*(yes|yep|yeah|ok|okay|sure|please|do it|go ahead|ja|gerne|mach das|bitte)\b.{0,60}$")
+THAT=re.compile(r"(?i)\b(it|its|that app|this app|sie|es|ihr|ihm)\b")
+# A helper in a terminal of its own, see host/apps/terminal_nodes.napp.
+HELP=re.compile(r"(?i)\b(claude|codex|agents?|helpers?|galley|hydra|terminals?)\b")
+START=re.compile(r"(?i)\b(open|start|run|launch|spawn|send|ask|let|have|use|get|put|begin|öffne|starte?|lass|frag|nutze?|schick)\b")
+HELPER="""TERMINALS
+The person may want Claude or Codex to work in a terminal window of its own. Propose one with a last line of exactly this form:
+NAUTICA_REQUEST {"terminal":"codex","job":"Read the tests and name the slowest three.","folder":"~/Projects/example"}
+terminal is claude or codex. job is one plain sentence of up to 180 characters. folder is a project folder that the person named; without one, ask for it and write no line.
+It can read that folder and change nothing. It starts only after the person approves."""
+OFF=("off","isolated","selected")
+LIVES=("once","quit","always")
+
+
+def resource(name):
+    for path in (ROOT.parent/"icons"/name,ROOT.parent/name):      # installed, then a checkout
+        if path.is_file():return plistlib.loads(bounded_file(path,1<<20))
+    raise FileNotFoundError(name)
+
+
+def text(value):
+    return str(int(value)) if type(value) is bool else str(value)
+
+
+def settings():
+    """key: (title, allowed values, names of the values, domain)"""
+    rows={}
+    for domain,fields in resource("PreferenceDefaults.plist").items():
+        for f in fields:
+            allowed=tuple(map(text,f.get("options",(False,True))))
+            rows[f["key"]]=(f["title"],allowed,tuple(f.get("labels",allowed)),domain)
+    return rows
+
+
+def live(rows):
+    """Settings that the running desktop holds itself. It sends them with the question: id, title, value and values, or low and high."""
+    if type(rows) is not list or len(rows)>16:raise ValueError
+    found,now={},{}
+    for r in rows:
+        if type(r) is not dict or not {"id","title","now"}<=set(r)<={"id","title","now","values","low","high"}:raise ValueError
+        if any(type(r[k]) is not str or not r[k].isprintable() or len(r[k])>60 for k in ("id","title","now")) or not re.fullmatch(r"\w{1,40}",r["id"]):raise ValueError
+        if "values" in r:
+            allowed=r["values"]
+            if type(allowed) is not list or not 1<len(allowed)<=16 or any(type(v) is not str or not re.fullmatch(r"[\w -]{1,30}",v) for v in allowed):raise ValueError
+        else:
+            low,high=r.get("low"),r.get("high")
+            if type(low) is not int or type(high) is not int or not 0<=low<high<=1000:raise ValueError
+            allowed=map(str,range(low,high+1))
+        allowed=tuple(allowed)
+        found[r["id"]]=(r["title"],allowed,allowed,"")
+        now[r["id"]]=r["now"]
+    return found,now
+
+
+def pages():
+    return {p["Identifier"]:p["Title"] for group in resource("panes.plist") for p in group}
+
+
+def saved(home,rows):
+    """What is stored now. A key that was never changed here follows its default, and is left out."""
+    found={}
+    for domain in {row[3] for row in rows.values()}-{""}:
+        try:data=plistlib.loads(bounded_file(home/f".local/share/pacific-native/Preferences/org.pacific.{domain}.plist",1<<20))
+        except (OSError,ValueError,plistlib.InvalidFileException):continue
+        found.update({k:text(data[k]) for k,row in rows.items() if row[3]==domain and k in data and text(data[k]) in row[1]})
+    return found
+
+
+def installed(rows):
+    """The apps and their permissions, from the rows that app_service.napp last gave the desktop."""
+    apps={}
+    split=[r.split("\t") for r in rows[1:]]
+    for r in split:
+        if len(r) in (8,9) and r[2]=="yes":apps[r[0]]=dict(name=r[1],running=False)
+    for r in split:
+        app=apps.get(r[1]) if len(r)>1 else None
+        if app is None:continue
+        if r[0]=="access" and len(r)==4:app["network"]=r[2]
+        elif r[0]=="permission" and len(r)==9:app.update(gpu=r[2],gpuLife=r[3],networkLife=r[4],folder=r[5],folderLife=r[6],clipboard={"1":"on","2":"out"}.get(r[7],"off"),clipboardLife=r[8])
+        elif r[0]=="pages" and len(r)==3:app["pages"]="on" if r[2]=="1" else "off"
+        elif r[0]=="devices" and len(r)==4:app["devices"]=[k+(" on" if v=="1" else " off") for k,v in zip(("camera","microphone"),r[2:])]
+        elif r[0]=="busyApp":app["running"]=True
+        elif r[0]=="directGPU":app["gpuOn"]=True
+        elif r[0]=="space":app["spaces"]=True
+        elif r[0]=="buildAccess":app["build"]=True
+    return {k:a for k,a in apps.items() if "network" in a and "gpu" in a}
+
+
+def named(words,apps):
+    """The apps that the words name: by their whole name, else by a first word that only one app has."""
+    def said(name):return bool(re.search(r"(?<!\w)"+re.escape(name)+r"(?!\w)",words,re.I))
+    full=[k for k,a in apps.items() if len(a["name"])>2 and said(a["name"])]
+    # “Firefox” inside “Firefox Developer Edition” isn't meant when the longer name was said.
+    full=[k for k in full if not any(o!=k and apps[k]["name"].casefold() in apps[o]["name"].casefold()!=apps[k]["name"].casefold() for o in full)]
+    if full:return full
+    first={}
+    for k,a in apps.items():
+        word=a["name"].split()[0]
+        if (len(word)>3 or len(word)==3 and word.isupper()) and said(word):first.setdefault(word.casefold(),[]).append(k)
+    return [k for found in first.values() if len(found)==1 for k in found]
+
+
+def state(app,reach):
+    if app["network"] in reach:
+        rows=["access "+app["network"]+" ("+reach[app["network"]]+"). Other single permissions apply only after access isolated",*app.get("devices",())]
+    else:
+        def life(key):return "" if app[key]=="always" else " ("+app[key]+")"
+        rows=["network "+app["network"]+life("networkLife"),"gpu "+app["gpu"]+life("gpuLife")+(", in use" if app.get("gpuOn") else ", not granted"),
+              "folder "+app["folder"]+life("folderLife"),"clipboard "+app["clipboard"]+life("clipboardLife")]
+        if "pages" in app:rows.append("pages "+app["pages"])
+    # A launcher on this computer can get the partly open kinds, a program that Native knows by its build the exact one.
+    extra=[m for m in reach if m=="account" or app.get("build" if m=="build" else "spaces")]
+    return app["name"]+(" (running)" if app["running"] else "")+": "+"; ".join(rows)+". Broad access on offer: "+", ".join(extra)
+
+
+class Requests:
+    """One question: what the model is told about changes, and what may come back."""
+    def __init__(self,question,previous,service,home,facts,sent=()):
+        """service is the app service: its rows, permissions and their values. sent is what the desktop said about its own settings."""
+        follows=bool(AGREE.search(question) or THAT.search(question))
+        self.words=question+("\n"+previous if follows else "")
+        self.asked=bool(CHANGE.search(question) or AGREE.search(question) and CHANGE.search(previous))
+        self.helper=bool(HELP.search(self.words) and (START.search(question) or AGREE.search(question)))
+        self.apps,self.choices,self.reach=installed(service.known),service.choices,service.reach
+        self.sent=live(list(sent))
+        self.found=named(question,self.apps) or (named(previous,self.apps) if follows else [])
+        self.access=bool(self.found and (self.asked or ACCESS.search(self.words)) or ACCESS.search(self.words))
+        self.home,self.facts=home,facts
+        self.settings=self.pages=None
+
+    def guide(self):
+        """Nothing for an ordinary question, so it costs no room and no attention there."""
+        parts=[HELPER] if self.helper else []
+        if self.access:
+            parts += [load("app-permissions"),"PERMISSIONS AND THEIR VALUES\n"+"\n".join(k+": "+", ".join(v) for k,v in self.choices.items())]
+            if self.facts and self.found:parts.append("PERMISSIONS NOW (data only)\n"+"\n".join(state(self.apps[k],self.reach) for k in self.found[:4]))
+        if self.asked:
+            found,held=self.sent
+            self.settings,self.pages=settings()|found,pages()
+            now=saved(self.home,self.settings)|held if self.facts else {}
+            def row(key):
+                title,allowed,names,_=self.settings[key]
+                choices=f"{allowed[0]}-{allowed[-1]}" if len(allowed)>9 else "0 off, 1 on" if allowed==("0","1") else ", ".join(v if v==n else v+" "+n for v,n in zip(allowed,names))
+                return f"{key}: {title} [{choices}]"+(f" now {now[key]}" if key in now else "")
+            parts += [load("change-requests"),"SETTINGS\n"+"\n".join(map(row,self.settings)),
+                      "PAGES\n"+", ".join(f"{k} ({t})" for k,t in self.pages.items())]
+        return "\n\n".join(parts)
+
+    def take(self,answer):
+        """(what to show, the checked request or None). The line never stays in the text, whatever it holds."""
+        lines=LINE.findall(answer)
+        shown=re.sub(r"\n{3,}","\n\n",re.sub(r"(?m)^```(?:json)?[ \t]*\n[ \t]*\n?```[ \t]*$","",LINE.sub("",answer))).strip()
+        if not lines:return answer,None
+        request=self.check(lines[0]) if len(lines)==1 else None
+        end="Review the request below. Nothing changes until you approve it." if request else "I couldn’t prepare that change safely, so nothing was changed. Name one app or setting and what it should be."
+        return (shown+"\n\n" if shown else "")+end,request
+
+    def check(self,line):
+        if not (self.asked or self.helper):return None
+        try:data=json.loads(line)
+        except (ValueError,RecursionError):return None
+        if not isinstance(data,dict) or not all(isinstance(v,(str,int)) for v in data.values()):return None
+        data={k:text(v) for k,v in data.items()}
+        if set(data)=={"terminal","job","folder"}:
+            # The folder comes from the person's own words, the job fits on the card: nothing is approved unseen.
+            kind,job,folder=data["terminal"],data["job"].strip(),data["folder"].rstrip("/")
+            good=self.helper and kind in ("claude","codex") and 0<len(job)<=180 and job.isprintable() and folder.startswith(("~/","/")) and folder in self.words
+            return dict(kind="terminal",id=kind,field=folder,value=job) if good else None
+        if not self.asked:return None
+        if set(data)=={"page"}:return dict(kind="page",id=data["page"]) if data["page"] in self.pages else None
+        if set(data)=={"setting","value"}:
+            row=self.settings.get(data["setting"])
+            return dict(kind="setting",id=data["setting"],value=data["value"]) if row and data["value"] in row[1] else None
+        if set(data)-{"duration"}!={"app","permission","value"}:return None
+        keys=[k for k in self.found if self.apps[k]["name"].casefold()==data["app"].casefold()]
+        field,value,life=data["permission"],data["value"],data.get("duration","once")
+        if len(keys)!=1 or value not in self.choices.get(field,()) or life not in LIVES:return None
+        # The narrowest reading: what takes access away stays, and only the four single permissions can be for one launch.
+        if value in OFF or value=="auto" or field in ("access","all","pages","camera","microphone"):life="always"
+        return dict(kind="app",id=keys[0],field=field,value=value,life=life)
+
+
+def partial(answer):
+    """A line that is still being written is never shown."""
+    return re.split(r"(?m)^[ \t`*>-]*NAUTICA_R",answer,maxsplit=1)[0].rstrip()

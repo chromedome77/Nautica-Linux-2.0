@@ -1,0 +1,568 @@
+"""Bounded playback for Swift Player. The media parsers see a single read-only descriptor."""
+import array
+import ctypes as C
+from functools import cache
+import json
+import math
+import threading
+import time
+import os
+import re
+from pathlib import Path
+import select
+import stat
+import struct
+import subprocess
+
+from host.files.variants_service import Problem
+from host.core.isolation import HERE, stop
+from host.media import audio_devices,video_surface
+from host.core.settings_channel import framed
+from host.core.registry import executable, REGISTRY
+
+MUSIC = {"mp3","wav","flac","ogg","opus","m4a","aac"}
+FORMATS = MUSIC | {"mp4","m4v","mov","mkv","webm","avi","ogv"}
+LIMIT = 8*1024**3
+SHARED = "Pacific-Hybrid/"
+
+
+def track(home, name, sharing=None):
+    shared=name.startswith(SHARED)
+    if shared:
+        name=name[len(SHARED):]
+        if not sharing or not name.startswith(("Music/","Videos/")):raise ValueError
+        sharing.shared()
+    folder_name="Music"
+    if name.startswith(("Music/","Videos/")):folder_name,name=name.split("/",1)
+    if (not name.isprintable() or name.startswith(".") or "/" in name or len(name.encode())>220 or
+            name.rpartition(".")[2].lower() not in FORMATS):
+        raise ValueError
+    if shared:
+        handle,info=sharing.other.file(folder_name+"/"+name)
+    else:
+        flags = os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW
+        folder = os.open(home,flags|os.O_DIRECTORY)
+        try:
+            for component in (".local","share","pacific-native",folder_name):
+                parent = folder
+                folder = os.open(component,flags|os.O_DIRECTORY,dir_fd=parent)
+                os.close(parent)
+            handle = os.open(name,flags|os.O_NONBLOCK,dir_fd=folder)
+        finally:
+            os.close(folder)
+        info = os.fstat(handle)
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or
+            info.st_nlink!=1 or not 0<info.st_size<=LIMIT):
+        os.close(handle)
+        raise ValueError
+    return handle
+
+
+def isolate():
+    return [executable(REGISTRY["bwrap"]), "--unshare-user","--unshare-net","--unshare-pid",
+            "--unshare-ipc","--unshare-uts","--disable-userns","--die-with-parent",
+            "--new-session","--clearenv","--cap-drop","ALL","--ro-bind","/usr","/usr",
+            "--symlink","usr/lib","/lib","--symlink","usr/lib","/lib64","--proc","/proc",
+            "--dev","/dev"]
+
+
+def decoder(probe=False,*,pipe=False):
+    return isolate()+["--","/usr/bin/ffprobe" if probe else "/usr/bin/ffmpeg","-v","error",
+            "-protocol_whitelist"]+(["pipe"] if pipe else ["fd","-fd","0"])
+
+
+AUDIO_FRAMES=480
+BIN=HERE.parent/"Packages/native-build" if (HERE/"build.sh").is_file() else HERE
+MP3=BIN/"pacific-mp3"
+VIDEO=BIN/"pacific-video"
+SIZE=960*540*3
+RATE=24
+
+
+def probe(fd,video=None):
+    data=subprocess.check_output(decoder(True)+["-i","fd:","-show_entries","stream=codec_type,channels,codec_name,width,height,pix_fmt,color_transfer,color_primaries,color_space,color_range,sample_aspect_ratio,field_order:stream_disposition=attached_pic:stream_side_data=rotation:format=duration","-of","json"],
+                                     stdin=fd,stderr=subprocess.DEVNULL,timeout=8,env={"PATH":"/usr/bin"})
+    info=json.loads(data)
+    streams={s["codec_type"] for s in info["streams"] if not s.get("disposition",{}).get("attached_pic")}
+    duration=float(info["format"].get("duration",0))
+    if not math.isfinite(duration) or duration<0 or not streams.intersection({"audio","video"}):raise ValueError
+    channels=next((s.get("channels",2) for s in info["streams"] if s["codec_type"]=="audio"),0)
+    if video is not None:
+        ordinary=[s for s in info["streams"] if s["codec_type"]=="video" and not s.get("disposition",{}).get("attached_pic")]
+        if ordinary:
+            video.update(ordinary[0])
+            if len(ordinary)>1:video["multiple"]=True
+    return streams,duration,channels
+
+
+def blend(old,new):
+    old,new=(array.array("h",x) for x in (old,new))
+    n=len(new)
+    return array.array("h",(int(a+(b-a)*(i//2*2+2)/n) for i,(a,b) in enumerate(zip(old,new)))).tobytes()
+
+
+def headphones(room,channels=2):
+    if room is None:return None
+    try:
+        from host.media.spatial_audio import Headphones
+        return Headphones(room,channels)
+    except (ImportError,AttributeError,OSError,ValueError):
+        return None
+
+
+@cache
+def pcm_kernel(root=BIN):
+    try:
+        fn=C.CDLL(str(root/"libpacific-pcm.so")).player_pcm
+    except (OSError,AttributeError):return None
+    fn.argtypes=[C.c_char_p,C.c_void_p,C.c_size_t,C.c_int,C.c_void_p]
+    fn.restype=None
+    return fn
+
+
+@cache
+def mix_kernel(root=BIN):
+    try:
+        fn=C.CDLL(str(root/"libpacific-pcm.so")).player_mix
+    except (OSError,AttributeError):return None
+    fn.argtypes=[C.c_char_p,C.c_void_p,C.c_size_t,C.c_int,C.c_void_p,C.c_void_p,C.c_void_p]
+    fn.restype=None
+    return fn
+
+
+class Mixer:
+    def __init__(self,controls):
+        self.history=(C.c_double*4)()
+        self.controls=controls
+        self.peaks=(0,0)
+
+    def render(self,data,volume):
+        if len(data)%4:raise ValueError
+        meters=(C.c_ubyte*50)()
+        output=C.create_string_buffer(len(data))
+        mix_kernel()(data,output,len(data)//4,volume,(C.c_int*4)(*self.controls),self.history,meters)
+        self.peaks=tuple(meters[:2])
+        return output.raw,(meters[2:2+len(data)//2] if volume else [0]*48)
+
+
+def samples(data,volume):
+    if not volume:return bytes(len(data)),[0]*48
+    if len(data)%2:raise ValueError
+    if (fn:=pcm_kernel()) is not None:
+        levels=(C.c_ubyte*48)()
+        output=C.create_string_buffer(len(data)) if volume!=100 else None
+        count=len(data)//2
+        fn(data,output,count,volume,levels)
+        return (output.raw if output is not None else data),levels[:count]
+    pcm=array.array("h",data)
+    if volume!=100:
+        pcm=array.array("h",(int(v*volume/100) for v in pcm))
+    steps=max(1,len(pcm)//48)
+    levels=[max(abs(x) for x in pcm[i:i+steps])//327 for i in range(0,len(pcm),steps)][:48]
+    return pcm.tobytes(),levels
+
+
+def mp3(fd,offset):
+    if not MP3.is_file():return None
+    cmd=isolate()+["--ro-bind",str(MP3),"/mp3","--","/mp3",str(round(offset*1000))]
+    with open(f"/proc/self/fd/{fd}","rb") as source:
+        proc=subprocess.Popen(cmd,stdin=source,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env={"PATH":"/usr/bin"})
+    # A single atomic header after the first decode. Limit slow scans and fall back on mismatched formats.
+    try:
+        if select.select([proc.stdout],[],[],.5)[0]:
+            header=os.read(proc.stdout.fileno(),24)
+            if len(header)==24:
+                duration,start,channels=struct.unpack("<qqq",header)
+                if 0<=start<duration<=10**11 and channels in (1,2):
+                    return proc,duration/1000,start/1000,channels
+    except OSError:pass
+    stop(proc)
+    proc.stdout.close()
+    return None
+
+
+def video_filter(info):
+    chain=[f"fps={RATE}"]
+    if info.get("color_transfer") in ("smpte2084","arib-std-b67"):
+        # PQ or HLG. Keep linear values above white until the SDR shoulder.
+        linear="zscale=t=linear:npl=100"
+        if info.get("color_primaries") in (None,"unknown"):linear+=":pin=bt2020"
+        if info.get("color_space") in (None,"unknown"):linear+=":min=bt2020nc"
+        chain.extend((linear,"format=gbrpf32le","zscale=p=bt709","tonemap=tonemap=mobius:desat=2",
+                      "zscale=t=iec61966-2-1:p=bt709:m=gbr:r=full","format=gbrp"))
+    chain.extend(("scale=960:540:force_original_aspect_ratio=decrease","pad=960:540:(ow-iw)/2:(oh-ih)/2"))
+    return ",".join(chain)
+
+
+class Playback:
+    def __init__(self,home,name,volume,offset=0,paused=False,sharing=None,spatial=None,previous=None,display=None,folder=None,mix=None):
+        self.name=name
+        self.cancel=threading.Event()
+        self.clock=threading.Condition()
+        self.ready=None
+        self.children=[]
+        self.workers=[]
+        self.frames=0
+        self.levels=[]
+        self.image=None
+        self.failed=False
+        self.volume=volume
+        self.mixer=Mixer(mix) if mix is not None else None
+        self.art=None
+        self.start=None
+        self.pause=None
+        self.spatial=spatial
+        self.offset=offset
+        self.channels=2
+        self.display=display
+        self.folder=folder
+        self.video_info={}
+        self.hardware=None
+        self.backup=None
+        fd=track(home,name,sharing)
+        try:
+            info=os.fstat(fd)
+            self.identity=(info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
+            kind=name.rsplit(".",1)[-1].lower()
+            fast=mp3(fd,offset) if kind=="mp3" else None
+            self.fast=bool(fast)
+            if fast:
+                source,self.duration,self.offset,self.original_channels=fast
+                self.children.append(source)
+                self.streams={"audio"}
+            else:
+                # Reopen and authorize every seek. Reuse only metadata for the unchanged file.
+                source=None
+                if previous and self.identity==previous.identity and not previous.fast:
+                    self.video_info=previous.video_info
+                    self.streams,self.duration,self.original_channels=previous.streams,previous.duration,previous.original_channels
+                else:
+                    # Independent positions on the checked file, bounded by pipes until authorized.
+                    if not offset:
+                        source=self.audio(fd)
+                    self.streams,self.duration,self.original_channels=probe(fd,self.video_info) if display or kind not in MUSIC else probe(fd)
+                self.offset=min(offset,max(0,self.duration-.05))
+            if name.startswith(SHARED):sharing.shared()
+            self.ready=os.eventfd(0,os.EFD_CLOEXEC|os.EFD_NONBLOCK)
+            if spatial and self.original_channels>2:
+                self.channels=6
+                spatial.start(6)
+            if source and (self.channels!=2 or "audio" not in self.streams):
+                self.discard(source)
+                source=None
+            if "audio" in self.streams:
+                if not source:source=self.audio(fd)
+                sink=None
+                if os.getenv("PACIFIC_TEST")!="1":
+                    sink=audio_devices.stream("sound","Pacific Player")
+                    self.children.append(sink)
+                self.workers.append(threading.Thread(target=self.pump,args=(source,False,sink),daemon=True))
+            if "video" in self.streams:
+                source=self.video(fd)
+                if display and kind in {"mp4","m4v","mov","mkv","webm"} and video_surface.eligible(self.video_info,self.duration-self.offset):
+                    try:
+                        self.backup=os.dup(fd)
+                        self.hardware=video_surface.Decoder(fd,display,isolate(),VIDEO,self.offset)
+                    except OSError:pass
+                self.workers.append(threading.Thread(target=self.pump,args=(source,True,None),daemon=True))
+            if paused:self.pause=time.monotonic()
+            for worker in self.workers:worker.start()
+        except BaseException:
+            self.close()
+            raise
+        finally:os.close(fd)
+
+    def discard(self,proc):
+        stop(proc)
+        proc.stdout.close()
+        self.children.remove(proc)
+
+    def artwork(self,sharing):
+        if self.art is not None or "video" in self.streams or not self.folder:return
+        fd=track(Path.home(),self.name,sharing)
+        try:
+            info=os.fstat(fd)
+            if self.identity!=(info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns):raise ValueError
+            args=["-map","0:v:disp:attached_pic","-frames:v","1","-an","-vf",
+                  "scale=960:540:force_original_aspect_ratio=decrease,pad=960:540:(ow-iw)/2:(oh-ih)/2",
+                  "-pix_fmt","rgb24","-f","rawvideo"]
+            # Cover pictures live at time zero, even after a seek.
+            with open(f"/proc/self/fd/{fd}","rb") as file:
+                proc=subprocess.Popen(decoder()+["-nostdin","-threads","2","-filter_threads","1","-i","fd:","-sn","-dn",*args,"pipe:1"],
+                    stdin=file,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env={"PATH":"/usr/bin"})
+        finally:os.close(fd)
+        self.children.append(proc)
+        self.art="pending"
+        def extract():
+            state="noArt"
+            try:
+                data=proc.communicate(timeout=6)[0]
+                if not proc.returncode and len(data)==SIZE and not self.cancel.is_set():
+                    (self.folder/"cover").write_bytes(data)
+                    state="cover"
+            except (OSError,subprocess.SubprocessError):stop(proc)
+            if not self.cancel.is_set():
+                self.art=state
+                os.eventfd_write(self.ready,1)
+        thread=threading.Thread(target=extract,daemon=True)
+        self.workers.append(thread)
+        thread.start()
+
+    def video(self,fd,skip=0):
+        return self.decode(fd,["-map","0:V:0","-an","-vf",video_filter(self.video_info),"-pix_fmt","rgb24","-f","rawvideo"],skip)
+
+    def audio(self,fd):
+        layout="5.1" if self.channels==6 else "stereo"
+        return self.decode(fd,["-map","0:a:0","-vn","-ar","48000","-ch_layout",layout,"-f","s16le"])
+
+    def decode(self,fd,opts,skip=0):
+        with open(f"/proc/self/fd/{fd}","rb") as source:
+            proc=subprocess.Popen(decoder()+["-nostdin","-threads","2","-filter_threads","1","-ss",str(self.offset+skip),"-i","fd:","-sn","-dn",*opts,"pipe:1"],
+                stdin=source,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env={"PATH":"/usr/bin"})
+        self.children.append(proc)
+        return proc
+
+    def elapsed(self):
+        if self.start is None:return 0.
+        return max(0,(self.pause or time.monotonic())-self.start)
+
+    def set_paused(self,paused):
+        with self.clock:
+            if paused and not self.pause:self.pause=time.monotonic()
+            elif not paused and self.pause:
+                if self.start is not None:self.start+=time.monotonic()-self.pause
+                self.pause=None
+            self.clock.notify_all()
+
+    def wait_for(self,pos,video):
+        with self.clock:
+            if self.start is None:self.start=self.pause or time.monotonic()
+            while not self.cancel.is_set():
+                # A paused seek still needs a poster frame.
+                if self.pause and not (video and pos==0):self.clock.wait()
+                elif (delay:=pos-self.elapsed())>0:self.clock.wait(delay)
+                else:return True
+            return False
+
+    def read_frame(self,pipe):
+        if not self.folder:return pipe.read(SIZE)
+        # Pipe directly into a new tmpfs inode. Never overwrite a frame mapped by Swift.
+        left=SIZE
+        path=self.folder/"frame"
+        with path.open("wb",buffering=0) as out:
+            while left:
+                n=os.splice(pipe.fileno(),out.fileno(),left)
+                if not n:
+                    if left!=SIZE:raise ValueError
+                    return None
+                left-=n
+        return path
+
+    def pump(self,source,video,sink):
+        pos=0.
+        active=None if video else self.spatial
+        try:
+            while not self.cancel.is_set():
+                # Publish the CPU poster immediately. Keep decoding while the device warms up.
+                if video and pos and self.hardware and self.hardware.ready():
+                    gpu=self.hardware
+                    try:
+                        gpu.play(self,pos,source)
+                        return
+                    except (OSError,ValueError,subprocess.SubprocessError):
+                        if self.cancel.is_set():return
+                        if gpu.active:
+                            pos=self.elapsed()
+                            source=self.video(self.backup,pos)
+                    finally:
+                        gpu.close()
+                        self.hardware=None
+                block=self.read_frame(source.stdout) if video else source.stdout.read(AUDIO_FRAMES*2*self.channels)
+                if not block:break
+                if not self.wait_for(pos,video):return
+                if video:
+                    if not self.folder and len(block)!=SIZE:raise ValueError
+                    if self.elapsed()-pos<.12 or self.image is None:
+                        self.frames+=1
+                        if self.folder:block.replace(self.folder/f"video{self.frames%3}")
+                        self.image=(self.frames,True if self.folder else block)
+                        os.eventfd_write(self.ready,1)
+                    pos+=1/RATE
+                else:
+                    renderer=self.spatial
+                    plain=block
+                    if renderer:block=renderer.render(block,self.channels)
+                    if renderer is not active:
+                        # Another room or plain stereo. Cross from one to the other instead of clicking.
+                        block=blend(active.render(plain,self.channels) if active else plain,block)
+                        active=renderer
+                    pcm,self.levels=(self.mixer.render if self.mixer else samples)(block,self.volume)
+                    if sink:
+                        sink.stdin.write(pcm)
+                        sink.stdin.flush()
+                    if not pos:os.eventfd_write(self.ready,1)
+                    pos+=len(pcm)/192000
+            if source.wait(timeout=3) or not pos:self.failed=True
+            if sink:
+                sink.stdin.close()
+                if sink.wait(timeout=3):self.failed=True
+        except (OSError,ValueError,subprocess.SubprocessError):self.failed=True
+
+    def close(self):
+        self.cancel.set()
+        with self.clock:self.clock.notify_all()
+        if (gpu:=self.hardware) is not None:
+            try:gpu.socket.shutdown(2)
+            except OSError:pass
+        for proc in self.children:stop(proc)
+        for worker in self.workers:
+            if worker.ident:worker.join(2)
+        if self.hardware:self.hardware.close()
+        if self.backup is not None:
+            os.close(self.backup)
+            self.backup=None
+        if self.ready is not None:
+            os.close(self.ready)
+            self.ready=None
+        for proc in self.children:
+            for f in (proc.stdout,proc.stdin):
+                if f:
+                    try:f.close()
+                    except OSError:pass
+
+
+class Controller:
+    realtime=True
+    def __init__(self,sharing=None):
+        self.sharing=sharing
+        self.playing=None
+        self.volume=80
+        self.mix=None
+        self.room=None
+        self.notice=None
+        self.folder=None
+        self.surfaces=None
+        self.published=0
+        self.incoming=None
+
+    def open(self,folder):
+        self.folder=folder
+        if VIDEO.is_file() and (render:=video_surface.device()):
+            try:self.surfaces=video_surface.Display(folder,render)
+            except OSError:pass
+
+    def finish(self):
+        if self.surfaces:self.surfaces.close()
+
+    @property
+    def wake_fd(self):
+        return self.playing.ready if self.playing else None
+
+    def timeout(self):
+        if self.playing:
+            video="video" in self.playing.streams
+            if not self.playing.pause or (video and not self.published):return .03 if video else .065
+            if self.playing.name.startswith(SHARED):return .5
+        return .5 if self.incoming else None
+
+    def close(self):
+        if self.playing:
+            self.playing.close()
+            self.playing=None
+        self.published=0
+        if self.folder:
+            for slot in ("video0","video1","video2","frame","cover"):(self.folder/slot).unlink(missing_ok=True)
+        if self.incoming:
+            self.incoming.close()
+            self.incoming=None
+
+    @framed
+    def handle(self,packet,stopped):
+        try:return self.process(packet,stopped)
+        except (OSError,ValueError,KeyError,IndexError,Problem,subprocess.SubprocessError):
+            self.close()
+            return "failed\n"
+
+    def process(self,packet,stopped):
+        cmd,_,arg=packet.decode().partition("\t")
+        p=self.playing
+        if cmd=="stop" or stopped():
+            self.close()
+            return "stopped\n"
+        if cmd=="import":
+            from host.media.media_import import Download,TOOL
+            if not os.access(TOOL,os.X_OK):return "missingDownloader\n"
+            self.close()
+            self.incoming=Download(arg)
+            return "importing\n"
+        if cmd=="timeout" and self.notice:
+            notice,self.notice=self.notice,None
+            return notice
+        if cmd=="timeout" and self.incoming:
+            return self.incoming.poll(self)
+        if p and p.name.startswith(SHARED) and cmd not in ("play","playVideo"):
+            self.sharing.shared()
+            if cmd=="timeout" and p.pause and (self.published or "video" not in p.streams):return None
+        if cmd=="mix":
+            controls=tuple(map(int,arg.split("\t")))
+            if len(controls)!=4 or abs(controls[0])>100 or any(abs(x)>12 for x in controls[1:]):raise ValueError
+            if not mix_kernel():return "noMixer\n"
+            self.mix=controls
+            if not p:return None
+            if p.mixer:p.mixer.controls=controls
+            else:p.mixer=Mixer(controls)
+        elif cmd=="cover" and p:
+            p.artwork(self.sharing)
+        elif cmd=="output":
+            if arg!="stereo" and not re.fullmatch("[a-z]{1,20}",arg):raise ValueError
+            room=None if arg=="stereo" else arg
+            if room==self.room:return self.status(p) if p else None
+            spatial=headphones(room,p.channels if p else 2) if room else None
+            if room and spatial is None:
+                # A play command in the same packet would cover this answer. Repeat it afterwards.
+                if not p:self.notice="stereoOnly\n"
+                return "stereoOnly\n"
+            self.room=room
+            if not p:return None
+            if p.original_channels>2 and bool(p.spatial)!=bool(room):
+                # Only multichannel media needs a different decoder channel layout.
+                return self.restart(p,p.offset+p.elapsed(),spatial)
+            p.spatial=spatial
+        elif cmd=="volume":
+            self.volume=max(0,min(100,int(arg)))
+            if not p:return None
+            p.volume=self.volume
+        elif cmd in ("play","playVideo"):
+            self.close()
+            display=self.surfaces.connect() if cmd=="playVideo" and self.surfaces else None
+            self.playing=p=Playback(Path.home(),arg,self.volume,sharing=self.sharing,display=display,folder=self.folder,mix=self.mix,spatial=headphones(self.room))
+        elif not p:return None
+        elif cmd=="seek" and p.duration>0:
+            offset=max(0,int(arg))/1000
+            return self.restart(p,offset,headphones(self.room))
+        elif cmd in ("pause","resume"):p.set_paused(cmd=="pause")
+        return self.status(p)
+
+    def restart(self,p,offset,spatial):
+        self.close()
+        self.playing=Playback(Path.home(),p.name,self.volume,offset,bool(p.pause),self.sharing,spatial,p,p.display,self.folder,self.mix)
+        return self.status(self.playing)
+
+    def status(self,p):
+        if p.failed or not any(w.is_alive() for w in p.workers):
+            self.close()
+            return "failed\n" if p.failed else "ended\n"
+        kind="video" if "video" in p.streams else "audio"
+        if p.image and self.folder:
+            frame,data=p.image
+            if data is None:
+                kind="surface"
+                self.published=frame
+            else:self.published=frame
+        extra=[]
+        if isinstance(p.mixer,Mixer):
+            left,right=p.mixer.peaks
+            extra.append(f"LR{left},{right}")
+        if p.art in ("cover","noArt"):extra.append(p.art)
+        state="paused" if p.pause else "playing"
+        return "\t".join(map(str,[state,int((p.offset+p.elapsed())*1000),int(p.duration*1000),self.published,*p.levels,*extra,kind]))+"\n"

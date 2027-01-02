@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Nautica OS — Isolated Trial
+TryExec=/nautica/System/Library/CoreServices/seat
+Exec=/nautica/System/Library/CoreServices/seat
+DesktopNames=PacificNative;wlroots;

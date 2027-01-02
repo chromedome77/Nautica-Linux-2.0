@@ -53,7 +53,7 @@ I wanted to see how much I could change behind the Network panel without moving 
 | What I’ve tested | What remains |
 | --- | --- |
 | **[Rust networking](nautica-network/)**<br>Save a lab profile and reconnect. An offline VM tests DHCP, simulated Wi-Fi, WireGuard, encrypted DNS and automatic fallback to the original services. | Desktop authorization, automatic IPv6, full DNS support and recovery on hardware. |
-| **Compositor**<br>A [custom build of Labwc](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/native/windowserver) places Linux windows among Nautica’s own. | Handle drawing and input directly, with a display that can survive a shell crash. |
+| **Compositor**<br>A [custom build of Labwc](native/windowserver) places Linux windows among Nautica’s own. | Handle drawing and input directly, with a display that can survive a shell crash. |
 | **Workstation kernel**<br>A [custom Linux kernel](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/boot/hardware) and an independent LTS kernel both booted in virtual machines. | Verify a cold boot, graphics, audio and sleep on physical hardware. |
 
 I’d start with sound, services and inspection. Then I’d work on file history, independent apps and reversible updates. I want a reliable way back before I change what runs the network, draws the windows or boots the machine.
@@ -98,13 +98,13 @@ All three play the music in `~/Music`. They are 3D models built from the same pa
 | **Windows** | Lay every window out in a grid or a 3D stack, across up to eight desktops. | A flat overview. 3D effects come as add-ons or compositor effects. |
 | **Shell and apps** | Use one Swift renderer for the Dock, menu bar, Finder, Editor, Calculator and Settings. Linux app windows sit between them. | The shell, file manager and settings are separate programs that share a toolkit. |
 | **Network** | See traffic by app and address next to Wi-Fi, VPN, DNS and firewall rules in Settings. | Connection settings in one place, traffic and firewall in separate tools. |
-| **App access** | Allow network or files **Once**, **Until Quit** or **Always**. [Isolation](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md#applications-and-exceptions) is experimental. | Flatpak apps run in a sandbox. Apps from the distribution usually get my whole account. |
+| **App access** | Allow network or files **Once**, **Until Quit** or **Always**. [Isolation](native/README.md#applications-and-exceptions) is experimental. | Flatpak apps run in a sandbox. Apps from the distribution usually get my whole account. |
 | **Files** | Press Space on a CSV, then sort, filter and search it without opening an app. | A preview, or a spreadsheet. |
-| **Sound and video** | Set a level for each app and try 3D headphone sound in [Player](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/Media.md). | Per-app levels are common. Spatial sound usually takes extra setup. |
+| **Sound and video** | Set a level for each app and try 3D headphone sound in [Player](native/Media.md). | Per-app levels are common. Spatial sound usually takes extra setup. |
 | **Looks** | Change title bars, frame colors, button sizes, menu bar and single Dock icons, with a preview first. | Themes and extensions, often from several authors. |
 | **Making apps** | Double-click a trusted `.swift` file and it builds and runs. | Set up a project first, or write a script. |
 | **AI at work** | Let an agent try a change on a private test desktop and see what it does. | The agent works in a terminal or an editor. |
-| **Getting back** | Fall into [Safe Mode](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md#safe-mode-with-networking) after two interrupted sign-ins. | Switch to a console and repair it by hand. |
+| **Getting back** | Fall into [Safe Mode](native/README.md#safe-mode-with-networking) after two interrupted sign-ins. | Switch to a console and repair it by hand. |
 
 **What it still lacks:** testing on other computers and graphics cards, a finished installer for the current version, proper screen reader checks, consistent menus for Linux apps, and years of other people finding my mistakes. A crash in the shared renderer can affect several tools at once. Disc Deck stays on one monitor while it is kept in front.
 
@@ -114,7 +114,7 @@ All three play the music in `~/Music`. They are 3D models built from the same pa
 
 ## Try Nautica
 
-This branch holds the [app collection](Apps/) and [PacificApp examples](sdk/PacificApp/). The experimental Swift desktop, built-in tools and host services live on [native-0.4](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4). [Build Native on Arch](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Native-install.md#source-installation) or, with Native installed on Wayland, try `/usr/bin/pacific-native window` from a host terminal. The desktop still uses Pacific names for packages, commands and file paths.
+This branch includes the [Swift desktop](native/), [app collection](Apps/) and [PacificApp examples](sdk/PacificApp/). Native development continues on [native-0.4](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4). [Build Native on Arch](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Native-install.md#source-installation) or, with Native installed on Wayland, try `/usr/bin/pacific-native window` from a host terminal. The desktop still uses Pacific names for packages, commands and file paths.
 
 [Build an app](#build-plist-explorer) · [Run the checks](#verification) · [Credits](NOTICES.md)
 
@@ -132,7 +132,7 @@ From a local checkout, open the folder containing [Coastal survey.csv](docs/tour
 
 *Gull Rock is the deepest of the three matches at 24 m and the coldest at 10.3 °C. Filtering narrows the rows. Find keeps the others visible for comparison.*
 
-I use [Quick Look](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md#quick-look-tables) because I can answer a question without rewriting the table. Saving an edited cell **does** change the original. In Editor, **Read** and **Edit** show the same Markdown, so I can check the table before saving and pick up an unfinished draft after signing in again.
+I use [Quick Look](native/README.md#quick-look-tables) because I can answer a question without rewriting the table. Saving an edited cell **does** change the original. In Editor, **Read** and **Edit** show the same Markdown, so I can check the table before saving and pick up an unfinished draft after signing in again.
 
 <details>
 <summary><strong>Check the result in Terminal and review the notes in GitHub Manager</strong></summary>
@@ -167,7 +167,7 @@ cut -d, -f5 'Coastal survey.csv' | tail -n +2 | sort | uniq -c
 
 ![Compact Player with a waveform, transport controls and a local audio file playing](docs/tour/player.png)
 
-*Hide the queue in Player and narrow the window. I can still see the waveform and scrub through a local recording while I write. [Media pipeline](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/Media.md)*
+*Hide the queue in Player and narrow the window. I can still see the waveform and scrub through a local recording while I write. [Media pipeline](native/Media.md)*
 
 ![Calculator Graph displaying three interlocking colored rings around a sphere with the equations still visible](docs/tour/calculator.png)
 
@@ -202,7 +202,7 @@ When a page stalls, I want to know whether the link is busy, which app has conne
 
 **VPN & Filters** handles existing profiles and new single-peer IPv4 WireGuard profiles. **DNS Shield** can show network-provided NextDNS, use an automatic Control D filter or test a manually chosen resolver. Availability depends on host services.
 
-The optional [UniFi integration](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/AI.md#router-kit-v1) reads site snapshots and recent WAN samples. I can review the fields locally before choosing whether to use them in chat.
+The optional [UniFi integration](native/AI.md#router-kit-v1) reads site snapshots and recent WAN samples. I can review the fields locally before choosing whether to use them in chat.
 
 </details>
 
@@ -217,13 +217,13 @@ The optional [UniFi integration](https://github.com/chromedome77/Nautica-Linux-2
 
 *The Runtime tab shows what applies now. Saved rules survive a reload. I check the zone and scope first because a port rule can affect several programs.*
 
-Nautica uses the installed **firewalld** or **UFW** backend. [Network and Firewall](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md#network-and-firewall) covers the differences, available logs and sampling limits.
+Nautica uses the installed **firewalld** or **UFW** backend. [Network and Firewall](native/README.md#network-and-firewall) covers the differences, available logs and sampling limits.
 
 ![App Permissions for Blender with Once selected and the network choices Offline, Local only, Internet only and Unrestricted](docs/tour/app-permissions.png)
 
 *I can give one application network access for one launch while keeping file access limited to selected files. Direct GPU is a separate choice.*
 
-Search Settings for **App Permissions**. Choose **Once**, **Until Quit** or **Always**, then review the network, files, graphics and clipboard settings. Quit and reopen the app to use the new grant. [Application isolation](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md#applications-and-exceptions) is experimental. Account shells have broader access.
+Search Settings for **App Permissions**. Choose **Once**, **Until Quit** or **Always**, then review the network, files, graphics and clipboard settings. Quit and reopen the app to use the new grant. [Application isolation](native/README.md#applications-and-exceptions) is experimental. Account shells have broader access.
 
 </details>
 
@@ -259,7 +259,7 @@ Choose **Standard**, **Acrylic**, **Classic**, **Graphite**, **Crystal**, **Soli
 
 *In Settings → Menu Bar → Customize Items, check the icons to show, use the arrows to reorder them and choose artwork for each item. Here VPN and Screenshot are visible.*
 
-Right-click an empty part of the bar for **Customize Menu Bar**. **App Menus** controls menu items. **Colors**, **Icon spacing** and **Menu padding** tune the background and spacing. **Menu Bar Stats** adds processor and memory graphs, network rates and battery information. Hiding an extension’s icon leaves the extension running. [Bar settings](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/TitleBarThemes.md)
+Right-click an empty part of the bar for **Customize Menu Bar**. **App Menus** controls menu items. **Colors**, **Icon spacing** and **Menu padding** tune the background and spacing. **Menu Bar Stats** adds processor and memory graphs, network rates and battery information. Hiding an extension’s icon leaves the extension running. [Bar settings](native/TitleBarThemes.md)
 
 </details>
 
@@ -272,7 +272,7 @@ Right-click an empty part of the bar for **Customize Menu Bar**. **App Menus** c
 
 ![Icon Studio with Dark Pastels selected, a circular Calculator replacement and its proposed position in the Dock](docs/tour/icon-studio.png)
 
-*Click a preview icon to open [Icon Studio](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/IconThemes.md). I changed Calculator alone. The Dock at the bottom of the preview shows the replacement before I apply it.*
+*Click a preview icon to open [Icon Studio](native/IconThemes.md). I changed Calculator alone. The Dock at the bottom of the preview shows the replacement before I apply it.*
 
 Choose **This Icon** or **All Apps** for shape, size, background, tint and shadow. **Icon Library** searches by name, color or set. **Preview on Desktop** is temporary. **Revert** discards it and **Apply** saves it. Individual overrides survive a change of icon set.
 
@@ -330,14 +330,23 @@ I give Codex a specific job in a project folder and keep using the desktop while
 
 - **Finder** can suggest building a Swift viewer for an unfamiliar file type. Its initial draft describes the type. Review or copy the request before sharing anything.
 - **Editor → Code Tools** lets me compare a proposed edit with the original. **Commit Changes** applies it to the open document. **Save** writes it to disk.
-- **AI Tools → Inspect App Build** reads bundle and library information locally. [Test an App](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/AI.md#test-a-visible-window-with-codex) shares successive views of a chosen window area with Codex after approval. Covering windows can appear, too. A marked click needs **Click Once**.
-- **File → [Pending Work](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/AI.md#pending-work)** keeps a local list of unfinished checks and handoffs. Opening it makes no model request.
+- **AI Tools → Inspect App Build** reads bundle and library information locally. [Test an App](native/AI.md#test-a-visible-window-with-codex) shares successive views of a chosen window area with Codex after approval. Covering windows can appear, too. A marked click needs **Click Once**.
+- **File → [Pending Work](native/AI.md#pending-work)** keeps a local list of unfinished checks and handoffs. Opening it makes no model request.
 
 </details>
 
 ## Where the files live
 
-The name `/run/native-data` can be deceptive. Save a movie in Native’s own Videos folder and it is still there after logout. The session and the host see the same file through different paths.
+On the [Nautica trial](boot/README.md), Terminal opens in `/nautica/Users/<login>`. Its Movies and Library/Preferences folders are also available as Videos and Preferences. The session uses `/run/native-data` for the same account data. A standalone host session has its own storage.
+
+| Trial component | Path |
+| --- | --- |
+| Desktop and launcher | `/nautica/System/Library/CoreServices/Native/PacificNative` and `start.py` alongside it |
+| Commands | `/nautica/System/Applications/Utilities` |
+| Personal applications | `/nautica/Users/<login>/Applications` |
+| Shared applications and resources | `/nautica/Applications` and `/nautica/Library` |
+
+### Standalone host session
 
 | What I’m looking for | Where I look |
 | --- | --- |
@@ -360,7 +369,7 @@ readlink -f /usr/bin/pacific-native
 pacman -Qo /usr/lib/pacific-native/pacific-video
 ```
 
-[Trace the decoder](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/System-files.md) from C++ source to the installed binary. [The package recipe](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/PKGBUILD) shows what lands under `/usr`. My build workspace keeps the following directories separate so a local reinstall can use a verified package and a rebuild can start from its matching source.
+[Trace the decoder](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/System-files.md) from C++ source to the installed binary. [The package recipe](native/PKGBUILD) shows what lands under `/usr`. My build workspace keeps the following directories separate so a local reinstall can use a verified package and a rebuild can start from its matching source.
 
 ```text
 ~/Projects/NauticaOS/
@@ -383,7 +392,7 @@ This is a workstation layout. A clone of `main` contains the app projects and SD
 
 *After enabling VRR, move the pointer and click Accept within 15 seconds. Escape, Turn Off or no answer requests Off. This rehearsal uses a simulated display. A disconnected monitor or failed process can prevent restoration.*
 
-**If the desktop won’t stay open**, [Safe Mode with Networking](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md#safe-mode-with-networking) starts automatically after two interrupted sign-ins lasting under 20 seconds each. A clean logout or 20 seconds of continuous operation clears the count. A failure before sign-in does not count.
+**If the desktop won’t stay open**, [Safe Mode with Networking](native/README.md#safe-mode-with-networking) starts automatically after two interrupted sign-ins lasting under 20 seconds each. A clean logout or 20 seconds of continuous operation clears the count. A failure before sign-in does not count.
 
 1. Keep networking and try GPU acceleration first. Request fixed refresh, preferring 60 Hz at the current resolution when available. Skip login apps, extensions and automatic window and draft reopening.
 2. If that fails, try software rendering.
@@ -422,7 +431,7 @@ The [startup rehearsal](https://github.com/chromedome77/Nautica-Linux-2.0/blob/n
 
 [Install Naut](Naut/README.md) to browse the catalog, check dependencies and review per-user installation plans.
 
-The [30 standalone apps](Apps/) are a selection. Many more tools live in [Native](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md), including Activity Monitor for finding a busy process, Nautica Care for checking recent faults, System Report for hardware details, Storage for finding large folders and Voice Recorder for capturing a quick note. The [module map](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Modules.md) follows those features into the source.
+The [30 standalone apps](Apps/) are a selection. Many more tools live in [Native](native/README.md), including Activity Monitor for finding a busy process, Nautica Care for checking recent faults, System Report for hardware details, Storage for finding large folders and Voice Recorder for capturing a quick note. The [module map](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Modules.md) follows those features into the source.
 
 [Files and utilities](#files-and-utilities) · [Internet and communication](#internet-and-communication) · [Development and system tools](#development-and-system-tools) · [Games and experiments](#games-and-experiments) · [System stacks](#system-stacks) · [Build notes](BUILDING.md)
 
@@ -538,17 +547,17 @@ The [30 standalone apps](Apps/) are a selection. Many more tools live in [Native
 
 ## System stacks
 
-I chose a shared Swift renderer so the built-in apps can use the same menus, type and window controls. The tradeoff is that a slow frame or crash can affect several tools. A [patched labwc compositor](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/native/windowserver) places separate Linux app windows among them. [Why I built the window manager](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4#why-build-another-window-manager)
+I chose a shared Swift renderer so the built-in apps can use the same menus, type and window controls. The tradeoff is that a slow frame or crash can affect several tools. A [patched labwc compositor](native/windowserver) places separate Linux app windows among them. [Why I built the window manager](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4#why-build-another-window-manager)
 
 The stack from top to bottom. Each layer builds on the ones below it.
 
 | | Layer | What it does | Made with |
 | --- | --- | --- | --- |
 | **1** | **Standalone apps** | Open in windows of their own, or stand on the desktop like Disc Deck and Cassette. | Swift, with C++ or Rust where an app needs it |
-| **2** | **Desktop and built-in apps** | Draw the Dock, menu bar, Finder, Settings and Player. | [Swift](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/Swift), one shared renderer |
-| **3** | **Shared rules** | Decide layout, text, math and file rules. Draws nothing, so tests run it directly. | [PacificNativeKit](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/Kit) |
+| **2** | **Desktop and built-in apps** | Draw the Dock, menu bar, Finder, Settings and Player. | [Swift](native/Swift), one shared renderer |
+| **3** | **Shared rules** | Decide layout, text, math and file rules. Draws nothing, so tests run it directly. | [PacificNativeKit](native/Kit) |
 | **4** | **Host services** | Check each request from the desktop before they touch files, network, sound or devices. | [Python modules in nine layers](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Modules.md#the-host-services-nativehost) |
-| **5** | **Windows and graphics** | Place Linux apps between the built-in windows and put the result on screen. | [Patched labwc](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/windowserver), Wayland, EGL and OpenGL ES |
+| **5** | **Windows and graphics** | Place Linux apps between the built-in windows and put the result on screen. | [Patched labwc](native/windowserver), Wayland, EGL and OpenGL ES |
 | **6** | **System services** | Run connections, sound, power and disks. | NetworkManager, PipeWire, BlueZ, systemd and UDisks2 |
 | **7** | **Arch Linux** | Runs the hardware. | Linux kernel and drivers |
 

@@ -1,0 +1,51 @@
+"""Opt-in AT-SPI. Only explicit action mode creates a bidirectional channel."""
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+
+from host.core.isolation import HERE, stop
+from host.core.safety import bounded_file
+
+
+def mode():
+    if os.getenv("PACIFIC_TEST")=="1":
+        return {"1":"on","actions":"actions"}.get(os.getenv("PACIFIC_TEST_ATSPI"))
+    try:
+        return {b"on":"on",b"actions":"actions"}.get(bounded_file(Path.home()/".config/pacific-native/atspi",16).strip())
+    except (OSError,ValueError):
+        return None
+
+
+@contextmanager
+def channel(command):
+    access=mode()
+    if not access:
+        yield
+        return
+    binary=HERE/"pacific-native-accessibility"
+    if not binary.is_file():
+        binary=HERE.parent/"Packages/native-build"/binary.name
+    env=os.environ.copy()
+    if env.get("PACIFIC_NATIVE_SEAT")=="1":
+        # Only this child can discover the user accessibility bus. The seat keeps its isolated environment.
+        env["DBUS_SESSION_BUS_ADDRESS"]="unix:path=/run/user/"+str(os.getuid())+"/bus"
+    kind=socket.SOCK_SEQPACKET if access=="actions" else socket.SOCK_DGRAM
+    with tempfile.TemporaryDirectory(prefix="pacific-atspi-") as path, socket.socket(socket.AF_UNIX,kind) as incoming:
+        address=path+"/frame"
+        try:
+            incoming.bind(address)
+            if access=="actions":
+                incoming.listen(1)
+            bridge=subprocess.Popen([binary],stdin=incoming,env=env)
+        except OSError:
+            yield
+            return
+        try:
+            i=command.index("--")
+            command[i:i]=["--ro-bind",address,"/run/controls","--setenv","PACIFIC_ATSPI",access]
+            yield
+        finally:
+            stop(bridge)

@@ -1,0 +1,88 @@
+"""Pinned CPU runtime. Setup has network access, transcription takes a WAV on stdin."""
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+# Arch extra x86_64 package digests and the LFS object ID from ggerganov/whisper.cpp.
+ARCH={
+    "ggml-1.3.0-1-x86_64.pkg.tar.zst":"2451d5d94ea12a020e80e3ca7a7b5ccf0c7024eaa59cfe04e87e46a8b765e6f9",
+    "whisper-cpp-1.9.5-2-x86_64.pkg.tar.zst":"52f0fc761a913d89418eebee0784eaac73569207f31597ae910cab2489b069af",
+}
+MODEL="ggml-base.en.bin"
+DIGESTS={**ARCH,MODEL:"a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002"}
+
+def location(home):
+    return home/"Projects/NauticaOS/Sources/Dictation-1.9.5-2"
+
+def ready(home):
+    return all(verified(location(home)/name) for name in DIGESTS)
+
+def urls(name):
+    if name==MODEL:
+        return ["https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"+name]
+    package=name.rsplit("-",3)[0]
+    return ["https://archive.archlinux.org/packages/"+name[0]+"/"+package+"/"+name,
+            "https://geo.mirror.pkgbuild.com/extra/os/x86_64/"+name]
+
+def verified(path):
+    if path.is_symlink() or not path.is_file():return False
+    with path.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()==DIGESTS[path.name]
+
+def install(root):
+    import urllib.request
+    root.mkdir(mode=0o700,parents=True,exist_ok=True)
+    for name in DIGESTS:
+        if verified(root/name):continue
+        for url in urls(name):
+            try:
+                with tempfile.TemporaryDirectory(dir=root) as d:
+                    tmp=Path(d)/name
+                    with urllib.request.urlopen(url,timeout=25) as r,tmp.open("xb") as f:
+                        if not r.url.startswith("https://"):raise ValueError
+                        while block:=r.read(256*1024):
+                            if f.tell()+len(block)>160_000_000:raise ValueError
+                            f.write(block)
+                    if verified(tmp):
+                        os.replace(tmp,root/name)
+                        break
+            except (OSError,ValueError):
+                continue
+        else:raise RuntimeError("Download or verification failed for "+name)
+    (root/"SHA256SUMS").write_text("".join(f"{v}  {k}\n" for k,v in DIGESTS.items()))
+
+def decode(root,setup=False):
+    if not all(verified(root/n) for n in DIGESTS):raise ValueError
+    with tempfile.TemporaryDirectory(prefix="dictation-") as d:
+        base=Path(d)/"usr"
+        for name in ARCH:
+            subprocess.run(["/usr/bin/bsdtar","-xf",root/name,"-C",d,"usr"],check=True,timeout=8)
+        exe=next((base/"bin"/n for n in ("whisper-cli","whisper-cpp","whisper") if (base/"bin"/n).is_file()),None)
+        if not exe:raise RuntimeError("Missing Whisper CLI")
+        for cpu in (base/"lib/ggml").glob("libggml-cpu-*.so"):(base/"bin"/cpu.name).symlink_to(cpu)
+        env={"LD_LIBRARY_PATH":str(base/"lib"),"PATH":"/usr/bin","LC_ALL":"C.UTF-8"}
+        cmd=[exe,"-m",root/MODEL,"-ng","-nt","-np","-otxt","-of","-","-l","en","-t","4","-f","-"]
+        if setup:
+            # Smoke-test the actual decoder and weights with silence, without opening a device.
+            import wave,io
+            data=io.BytesIO()
+            with wave.open(data,"wb") as w:
+                w.setparams((1,2,16000,0,"NONE",""))
+                w.writeframes(bytes(32000))
+            subprocess.run(cmd,env=env,check=True,timeout=45,input=data.getvalue(),stdout=subprocess.DEVNULL)
+        else:
+            subprocess.run(cmd,env=env,check=True,timeout=60)
+
+if __name__=="__main__":
+    import resource
+    resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+    os.umask(0o077)
+    root=location(Path.home())
+    if sys.argv[1:]==["setup"]:
+        install(root)
+        decode(root,True)
+    elif sys.argv[1:]==["transcribe"]:
+        decode(root)
+    else:raise SystemExit(2)

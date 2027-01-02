@@ -1,0 +1,115 @@
+--- a/host/apps/app_service.napp
++++ b/host/apps/app_service.napp
+@@ -443,5 +443,5 @@
+ 
+     def timeout(self):
+-        return 0.5 if self.approval else 2 if self.children or self.files or self.mailing else 5 if self.seen else None       # 5: new launchers
++        return 0.5 if self.approval else 2 if self.children or self.files or self.mailing else 1       # Terminal requests and new launchers
+ 
+     def reap(self):
+@@ -904,4 +904,8 @@
+         changed = self.reap()
+         if packet==b"timeout":
++            from host.apps import terminal_firefox
++            response = terminal_firefox.poll(self, stopped)
++            if response is not None:
++                return response
+             if self.web_request and time.monotonic()>self.web_request[1]:
+                 self.web_request=None
+--- a/host/apps/terminal_service.napp
++++ b/host/apps/terminal_service.napp
+@@ -25,4 +25,15 @@
+     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+     name=Path(os.environ["SHELL"]).name
++    # Keep these paths local to interactive shells. Background jobs use account_env.
++    utilities = Path("/nautica/System/Applications/Utilities")
++    commands = Path("/nautica/Users") / pwd.getpwuid(os.getuid()).pw_name / ".local/bin"
++    paths = os.environ["PATH"].split(os.pathsep)
++    if utilities.is_dir() and str(utilities) not in paths:
++        paths.insert(0, str(utilities))
++    native_home = commands.parent.parent
++    if native_home.is_dir() and not native_home.is_symlink() and native_home.stat().st_uid == os.getuid():
++        paths = [item for item in paths if item != str(commands)]
++        paths.append(str(commands))
++    os.environ["PATH"] = os.pathsep.join(paths)
+     os.execve(os.environ["SHELL"], [name,*INTERACTIVE[name]], os.environ)
+ 
+@@ -30,4 +41,5 @@
+ from host.files import variants_service
+ from host.apps.terminal_nodes import Nodes
++from host.apps import terminal_firefox
+ from host.apps.toolchain import environment, prefix, build
+ 
+@@ -145,12 +157,13 @@
+ def account_env(home):
+     user = pwd.getpwuid(os.getuid()).pw_name
+-    return dict(HOME=str(home), USER=user, LOGNAME=user, LANG="C.UTF-8", TERM="xterm-256color",
++    root = Path("/nautica/Users") / user
++    return dict(HOME=str(root), USER=user, LOGNAME=user, LANG="C.UTF-8", TERM="xterm-256color",
+                 COLORTERM="truecolor", TERM_PROGRAM="Pacific-Native",
+-                PS1=PROMPT, PS0=BEFORE, PROMPT_COMMAND=START, **environment(home), **HYDRA)
++                PS1=PROMPT, PS0=BEFORE, PROMPT_COMMAND=START, PACIFIC_RUNTIME="/usr", PATH="/nautica/System/Applications/Utilities:/usr/local/bin:/usr/bin", SHELL="/usr/bin/bash", **HYDRA)
+ 
+ 
+ def folder_of(home, words):
+     """Local Finder folders are relative to the Native volume."""
+-    root = (home/".local/share/pacific-native").resolve()
++    root = Path("/nautica/Users") / pwd.getpwuid(os.getuid()).pw_name
+     folder = (root/words.decode()).resolve(strict=True)
+     if not folder.is_relative_to(root) or not folder.is_dir():
+@@ -162,4 +175,5 @@
+     if len(text.encode())>2048 or any(ord(c)<32 or ord(c)==127 for c in text) or ".." in Path(text).parts:
+         raise ValueError
++    home = folder_of(home, b"")
+     if text in ("", "~"):
+         return home
+@@ -178,6 +192,6 @@
+     if shell not in INTERACTIVE:
+         raise PermissionError
+-    if not prefix(home).exists():
+-        build(home)
++    if folder is None:
++        folder = folder_of(home, b"")
+     master, slave = os.openpty()
+     try:
+@@ -349,5 +363,5 @@
+         worker.start()
+         try:
+-            with tempfile.TemporaryDirectory(prefix="pacific-hydra-", dir=os.environ.get("XDG_RUNTIME_DIR")) as place:
++            with tempfile.TemporaryDirectory(prefix="pacific-hydra-", dir=os.environ.get("XDG_RUNTIME_DIR")) as place, terminal_firefox.channel(place):
+                 HYDRA["PACIFIC_HYDRA"] = place+"/control"
+                 threading.Thread(target=sessions.nodes.listen, args=(place+"/control",), daemon=True).start()
+--- a/host/core/isolation.ncore
++++ b/host/core/isolation.ncore
+@@ -113,5 +113,14 @@
+     if folder.resolve()!=home.resolve()/".local"/"share"/"pacific-native":
+         raise PermissionError("The Pacific-Native data directory must not contain symlinks")
+-    return ["--bind",str(folder),"/run/native-data"]
++    import pwd
++    account = "/nautica/Users/"+pwd.getpwuid(os.getuid()).pw_name
++    if not folder.samefile(account):
++        raise PermissionError("Missing guest data volume")
++    return ["--bind", account, "/run/native-data", "--bind", account, account,
++            "--setenv", "HOME", account,
++            "--ro-bind", "/nautica/System", "/nautica/System",
++            "--ro-bind", "/nautica/Applications", "/nautica/Applications",
++            "--ro-bind", "/nautica/Library", "/nautica/Library",
++            "--symlink", "/nautica/Users", "/Users"]
+ 
+ 
+--- a/host/desktop/session.ndesk
++++ b/host/desktop/session.ndesk
+@@ -131,5 +131,5 @@
+     if os.getenv("WAYLAND_DISPLAY") or os.getenv("DISPLAY"):
+         raise PermissionError("Start this session at login, or use window mode")
+-    if HERE != Path("/usr/lib/pacific-native") or HERE.stat().st_uid != 0:
++    if HERE != Path("/nautica/System/Library/CoreServices/Native") or HERE.stat().st_uid != 0:
+         raise PermissionError("Login requires the system package")
+     with tempfile.TemporaryDirectory(prefix="pacific-seat-", dir=os.environ["XDG_RUNTIME_DIR"]) as seat:
+@@ -159,5 +159,5 @@
+             if level==PIXMAN:
+                 extra["WLR_RENDERER"]="pixman"
+-            start = "/bin/sh -c '/usr/bin/pacific-native window"+(" --software" if level>=SOFTWARE else "")+f"; echo $? > {ended}'"
++            start = "/bin/sh -c '/usr/bin/python3 -IB /nautica/System/Library/CoreServices/Native/start.py window"+(" --software" if level>=SOFTWARE else "")+f"; echo $? > {ended}'"
+             guard.arm(level)
+             with subprocess.Popen([server,"-C",str(settings),"-S",start],env=env|extra,cwd=seat,

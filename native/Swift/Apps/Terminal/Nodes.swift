@@ -209,7 +209,7 @@ private func prepared(_ ids:[String])->(Set<String>,WirePlan,Int)? {
 }
 /// Ends one helper. The others and the agent that asked for it go on without it.
 private func stopHelper(_ id:String) {
-    guard let node=nodes[id],node.runs,node.lead != nil,let i=runs.firstIndex(where:{$0.members.contains(id)}) else {halt(id);return}
+    guard let node=nodes[id],node.runs,node.lead != nil,let i=runs.firstIndex(where:{$0.members.contains(id)}) else {return}
     if terminal_select(node.slot) != 0 {terminal_node_stop()}
     terminalRuns(node.slot,false)
     node.stage = .stopped
@@ -423,13 +423,13 @@ func nodesMenu()->[MenuItem] {
             start(WirePlan.first(group.sorted(),wires))
         }
      },
-     MenuItem("Stop Everything",enabled:!runs.isEmpty){while let id=runs.first?.members.first {halt(id)}}]
+     stopAllItem()]
 }
 private func nodeMenu(_ id:String)->[MenuItem] {
     guard let node=nodes[id] else {return []}
     let still = !node.runs,ai=node.job.kind.ai
     return [MenuItem(ai ? "Job…":"Command…",enabled:still){editTask(id)},MenuItem("Folder…",enabled:still){editFolder(id)}]+(ai ? [
-        MenuItem("Works on Its Own Until Done",enabled:still && node.lead==nil,checked:node.job.alone==true){nodes[id]?.job.alone=node.job.alone==true ? nil:true;saveNodes()},
+        MenuItem("Auto · May Edit and Open Helpers",enabled:still && node.lead==nil,checked:node.job.alone==true){nodes[id]?.job.alone=node.job.alone==true ? nil:true;saveNodes()},
         MenuItem("May Change Files in Its Folder",enabled:still && node.job.alone != true,checked:node.job.edits || node.job.alone==true){nodes[id]?.job.edits.toggle();saveNodes()},
         MenuItem("May Open Helpers",enabled:still && node.lead==nil && node.job.alone != true,checked:node.job.opens==true || node.job.alone==true){nodes[id]?.job.opens=node.job.opens != true;saveNodes()}]:[])+[
         MenuItem("Edited Files",String(node.count),enabled:!node.files.isEmpty,children:node.files.map{MenuItem($0+(node.clash.contains($0) ? "  (also edited by another)":""),enabled:false)}),
@@ -453,17 +453,30 @@ func nodeTitle(_ id:String)->String? {
     // Sixteen windows called “Codex — demo” help nobody. The job tells them apart.
     id==chatID ? nil:nodes[id].map{$0.job.kind.name+($0.job.task.isEmpty ? "":" · "+String($0.job.task.prefix(44)))}
 }
-/// How many agents work, failed and passed, on every desktop while there are any. A click lists them.
+private enum JobGroup:Int,CaseIterable {
+    case active,attention,finished
+    var title:String {
+        switch self {case .active:return "Running";case .attention:return "Needs Attention";case .finished:return "Finished"}
+    }
+}
+private func groupOf(_ id:String,_ node:Node)->JobGroup? {
+    guard node.slot>=0 && (node.quiet || node.runs) else {return nil}
+    if node.lead==nil && runs.contains(where:{$0.members.contains(id)}) {return .active}
+    switch node.stage {
+    case .running:return .active
+    case .spent,.refused,.failed:return .attention
+    case .passed,.stopped:return .finished
+    case .idle:return nil
+    }
+}
 func galleyBar(_ right:Int,_ left:Int)->Int {
-    let all=nodes.filter{$0.value.slot>=0 && ($0.value.quiet || $0.value.runs)}
-    guard !all.isEmpty else {return right}
-    var tally=[(0,tint),(0,0xe6a128),(0,0xe5484d),(0,0x34a853)]
-    for node in all.values {
-        switch node.stage {
-        case .running:tally[node.silent>=5 ? 1:0].0+=1
-        case .passed:tally[3].0+=1
-        case .failed,.refused,.spent:tally[2].0+=1
-        default:break
+    var tally=[(0,tint),(0,0xe6a128),(0,0xe5484d),(0,0x34a853),(0,0x8a8a92)]
+    for (id,node) in nodes {
+        switch groupOf(id,node) {
+        case .active:tally[node.silent>=5 ? 1:0].0+=1
+        case .attention:tally[2].0+=1
+        case .finished:if case .passed=node.stage {tally[3].0+=1} else {tally[4].0+=1}
+        case nil:break
         }
     }
     let shown=tally.filter{$0.0>0}
@@ -479,12 +492,84 @@ func galleyBar(_ right:Int,_ left:Int)->Int {
     }
     return b.x
 }
+private func stopAllItem()->MenuItem {
+    let targets=Set(runs.map{$0.id})
+    return MenuItem("Stop All Runs…",enabled:!targets.isEmpty){
+        guard runs.contains(where:{targets.contains($0.id)}) else {return}
+        ask("Stop all selected runs?","This stops the jobs and helpers active when you opened the menu. Files already changed stay changed.",over:"",icon:"terminal",["Stop All","Cancel"],destroys:true){choice,_ in
+            guard choice==0 else {return}
+            for run in runs where targets.contains(run.id) {
+                if let id=run.members.first {halt(id)}
+            }
+        }
+    }
+}
+private func jobRow(_ id:String,_ node:Node)->MenuItem {
+    let job=node.job,helper=node.lead != nil
+    let task=job.task.split(whereSeparator:{$0.isWhitespace}).joined(separator:" ")
+    let folder=job.folder.split(separator:"/").last.map(String.init) ?? "~"
+    let mode=job.alone==true ? "Auto":job.kind.ai ? (job.edits ? "Edits":"Read-only"):"Shell"
+    let seconds=node.runs ? max(0,Int(frame_time()-node.began)):node.seconds
+    let time=seconds<60 ? "\(seconds)s":"\(seconds/60)m \(seconds%60)s"
+    var (state,color)=describe(node.stage)
+    if node.silent>=5 {state="Quiet for \(node.silent) min";color=0xe6a128}
+    else if node.runs || seconds>0 {state+=" · "+time}
+    let open={if nodes[id] === node {openPage(id)}}
+    var actions=[MenuItem("Show Window",action:open),MenuItem("Copy Task"){pasteboard=job.task}]
+    if node.runs && !node.doing.isEmpty {
+        let progress=node.doing.split(whereSeparator:{$0.isWhitespace}).joined(separator:" ")
+        actions.insert(MenuItem("Now · "+String(progress.prefix(80)),enabled:false),at:0)
+    }
+    if !job.folder.isEmpty {actions.append(MenuItem("Copy Folder Path"){pasteboard=job.folder})}
+    if let path=node.saved {actions.append(MenuItem("Copy Answer Path"){pasteboard=path})}
+    if node.count>0 {actions.append(MenuItem("Edited Files",String(node.count),enabled:false))}
+    if let run=runs.first(where:{$0.members.contains(id)}) {
+        if !node.runs && !helper {state="Waiting";color=tint}
+        if node.runs || !helper {
+            let linked=run.members.count>1 || job.alone==true || job.opens==true
+            let name=helper ? "Stop Helper":linked ? "Stop Linked Run":"Stop Job"
+            let reason=helper ? "Other helpers and the lead will continue.":linked ? "This stops every linked job and helper in this run.":"Files already changed stay changed."
+            let runID=run.id,began=node.began
+            actions += [.divider,MenuItem(name+"…"){
+                func current()->Bool {
+                    guard nodes[id] === node, runs.contains(where:{$0.id==runID && $0.members.contains(id)}) else {return false}
+                    return !helper || (node.runs && node.began==began && node.lead != nil)
+                }
+                guard current() else {return}
+                ask(name+"?",String(task.prefix(80))+" — "+reason,over:"",icon:"terminal",[name,"Cancel"],destroys:true){choice,_ in
+                    guard choice==0 && current() else {return}
+                    if helper {stopHelper(id)} else {halt(id)}
+                }
+            }]
+        }
+    } else if !helper {
+        func editable()->Bool {nodes[id] === node && !runs.contains{$0.members.contains(id)}}
+        actions += [.divider,MenuItem("Edit Task…"){if editable(){editTask(id)}},MenuItem("Change Folder…"){if editable(){editFolder(id)}}]
+    }
+    let who=job.kind.name+(helper ? " Helper":"")
+    var row=MenuItem(who+" · "+folder,state,children:actions,action:open)
+    row.detailRow=(mode+" · "+task,color)
+    return row
+}
+private var showFinished=true
 private func galleyList()->[MenuItem] {
-    let ids=nodes.filter{$0.value.slot>=0 && ($0.value.quiet || $0.value.runs)}.keys.sorted{(Int($0.dropFirst(9)) ?? 0)<(Int($1.dropFirst(9)) ?? 0)}
-    return ids.map {id in
-        let node=nodes[id]!,text=node.runs && !node.doing.isEmpty ? node.doing:node.job.task
-        return MenuItem(node.job.kind.name+" · "+String(text.prefix(46)),node.silent>=5 ? "Quiet":describe(node.stage).0){openPage(id)}
-    }+[.divider,MenuItem("Stop All",enabled:!runs.isEmpty){while let id=runs.first?.members.first {halt(id)}}]
+    let count=runs.count
+    var items=[MenuItem("Hydra",count==0 ? "No active runs":count==1 ? "1 active run":"\(count) active runs",enabled:false)]
+    for group in JobGroup.allCases {
+        let jobs=nodes.filter{groupOf($0.key,$0.value)==group}.sorted{
+            $0.value.began==$1.value.began ? $0.key<$1.key:$0.value.began>$1.value.began
+        }
+        guard !jobs.isEmpty else {continue}
+        items.append(.divider)
+        if group == .finished {
+            items.append(MenuItem(showFinished ? "Hide Finished":"Show Finished",String(jobs.count)){showFinished.toggle()})
+            if !showFinished {continue}
+        } else {items.append(MenuItem(group.title,String(jobs.count),enabled:false))}
+        for (id,node) in jobs {items.append(jobRow(id,node))}
+    }
+    items += [.divider,MenuItem("New Auto Job",children:[MenuItem("Claude…"){newAlone(.claude)},MenuItem("Codex…"){newAlone(.codex)}])]
+    if !runs.isEmpty {items.append(stopAllItem())}
+    return items
 }
 func nodeStrip(_ id:String,_ bar:Box)->Bool {
     guard let node=nodes[id] else {return false}
@@ -509,7 +594,11 @@ func nodeStrip(_ id:String,_ bar:Box)->Bool {
     gpu.text(gpu.fitted(detail,max(0,label.w-inset-6),12),label.x+inset,bar.cy,12,clash==nil ? muted:0xe6a128)
     // While others still work, one that has ended offers nothing to stop.
     if !active || node.runs || node.lead==nil {
-        let over=button(run){if active {stopHelper(id)} else {start([id])}}
+        let over=button(run){
+            if !active {start([id])}
+            else if node.lead != nil {stopHelper(id)}
+            else {halt(id)}
+        }
         if active {gpu.rect(run,ink,6,over ? 0.2:0.12)} else {gpu.rect(run,over ? blend(tint,0xffffff,0.14):tint,6)}
         gpu.controlLabel(active ? "Stop":"Run",run,12,active ? ink:0xffffff)
     }

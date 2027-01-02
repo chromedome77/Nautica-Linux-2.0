@@ -1,0 +1,129 @@
+"""One explicit microphone grant, one in-memory utterance, one tagged draft."""
+import os
+from pathlib import Path
+import signal
+import tempfile
+import subprocess
+import time
+import unicodedata
+import wave
+
+from host.media import audio_devices,voice_engine
+from host.core.isolation import stop
+
+LIMIT=30*32000
+
+def clean(text):
+    value=" ".join("".join(" " if unicodedata.category(c).startswith("C") else c for c in text).split())
+    if len(value.encode())>1700:raise ValueError
+    return value
+
+class Voice:
+    def __init__(self,home,simulation):
+        self.home,self.simulation=home,simulation
+        self.mic=self.job=None
+        self.scratch=None
+        self.state,self.serial,self.message="idle","",""
+        self.data=bytearray()
+        self.until=0
+
+    @property
+    def active(self):
+        return self.state in ("listening","preparing","decoding")
+
+    def status(self):
+        return "\t".join(["voice",self.serial,self.state,str(len(self.data)//32000),self.message])
+
+    def release(self):
+        if self.mic:
+            stop(self.mic)
+            self.mic.stdout.close()
+            self.mic=None
+
+    def end(self,state="idle",message=""):
+        self.release()
+        self.data.clear()
+        if self.job:
+            if self.job.poll() is None:
+                try:os.killpg(self.job.pid,signal.SIGKILL)
+                except ProcessLookupError:pass
+                self.job.wait()
+            self.job.stdout.close()
+            self.job=None
+        if self.scratch:
+            self.scratch.cleanup()
+            self.scratch=None
+        self.state,self.message=state,message
+
+    def launch(self,setup):
+        self.release()
+        if len(self.data)%2:self.data.pop()
+        if not setup and (len(self.data)<8000 or max(map(abs,memoryview(self.data).cast("h")),default=0)<100):
+            self.end("error","No speech detected. Check the input in Sound and try again.")
+            return
+        with os.fdopen(os.memfd_create("speech"),"w+b") as f:
+            if not setup:
+                with wave.open(f,"wb") as wav:
+                    wav.setparams((1,2,16000,0,"NONE",""))
+                    wav.writeframes(self.data)
+                f.seek(0)
+            self.data.clear()
+            self.scratch=tempfile.TemporaryDirectory(prefix="voice-")
+            self.job=subprocess.Popen(["/usr/bin/python3","-IB",voice_engine.__file__,"setup" if setup else "transcribe"],
+                stdin=f,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,start_new_session=True,
+                env={"HOME":str(self.home),"TMPDIR":self.scratch.name,"PATH":"/usr/bin","LC_ALL":"C.UTF-8"})
+        self.state="preparing" if setup else "decoding"
+        self.until=time.monotonic()+(200 if setup else 70)
+
+    def request(self,serial,verb,idle):
+        if not serial.isdigit() or len(serial)>19:raise ValueError
+        if verb=="probe" and not self.active:
+            self.serial=serial
+            self.end("ready" if voice_engine.ready(self.home) else "missing")
+        elif serial!=self.serial:return
+        elif verb=="cancel":self.end()
+        elif verb=="setup" and self.state=="missing":self.launch(True)
+        elif verb=="start" and self.state=="ready":
+            if not idle:
+                self.end("error","Stop Voice Recorder first.")
+                return
+            if self.simulation:
+                with wave.open(str(self.home/"DictationTest.wav"),"rb") as w:
+                    if w.getparams()[:3]!=(1,2,16000):raise ValueError
+                    self.data.extend(w.readframes(LIMIT//2))
+            else:
+                self.mic=audio_devices.stream("mic","Nautica Dictation",speech=True)
+                os.set_blocking(self.mic.stdout.fileno(),False)
+            self.state="listening"
+            self.until=time.monotonic()+30
+        elif verb=="finish" and self.state=="listening":
+            self.read()
+            if self.state=="listening":self.launch(False)
+
+    def read(self):
+        if not self.mic:return
+        while len(self.data)<LIMIT:
+            block=self.mic.stdout.read(min(16384,LIMIT-len(self.data)))
+            if not block:break
+            self.data.extend(block)
+        if self.mic.poll() is not None:
+            self.end("error","Microphone disconnected. Check the input in Sound.")
+
+    def tick(self):
+        if self.state=="listening":
+            self.read()
+            if self.state=="listening" and (len(self.data)>=LIMIT or time.monotonic()>=self.until):
+                self.launch(False)
+        elif self.job:
+            if time.monotonic()>self.until:
+                self.end("error","Dictation timed out. Try again.")
+            elif self.job.poll() is not None:
+                setup=self.state=="preparing"
+                if self.job.returncode:
+                    self.end("error","Couldn’t verify the speech engine. Check the network and disk space." if setup else
+                             "Couldn’t transcribe. Check the offline Whisper files and try again.")
+                elif setup:self.end("ready")
+                else:
+                    text=clean(self.job.stdout.read(4096).decode())
+                    if not text or text.startswith(("[","(")):self.end("error","No clear speech detected. Try again.")
+                    else:self.end("draft",text)

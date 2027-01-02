@@ -1,0 +1,324 @@
+"""One mount namespace per external launch, and a private compositor for all but browsers."""
+from pathlib import Path
+from contextlib import contextmanager
+import fcntl,hashlib,json,os,re,shlex,signal,stat,sys
+from xml.etree import ElementTree as ET
+HERE=Path(__file__).resolve().parents[2]
+from host.core.safety import state_directory
+from host.apps import direct_gpu, app_network
+from host.apps.app_permissions import Clipboard, bundle_binary
+from host.network import lan_sharing
+
+PACIFIC_BROWSER=("/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser")
+CHROMIUM=("/usr/bin/chromium","/usr/lib/chromium/chromium")
+FIREFOX=("/usr/bin/firefox","/usr/lib/firefox/firefox")
+BROWSERS=PACIFIC_BROWSER+CHROMIUM+FIREFOX
+
+SEALED="local.pacific.Sealed"   # windowserver/sealed.c knows the connection by this name
+
+def sealed_windows():
+    """Whether this window server keeps the clipboard and the names of other apps from a browser that has windows of its own.
+    The computer's own labwc, an older copy that still runs, and other desktops don't say so."""
+    return bool(os.getenv("PACIFIC_SEALED")) and os.getenv("PACIFIC_SEALED")==Path(os.getenv("WAYLAND_DISPLAY","")).name
+
+def selection_path(program,path):
+    # Pacific Browser admits only visible documents in its Home. Each page
+    # gets its own profile so another browser can't take over the launch.
+    if program in BROWSERS and path.suffix.lower() in (".html",".htm"):
+        return "/home/app/Selected/"+path.name
+    return "/selected/"+path.name
+
+def stamp(key,argv,folder):
+    items=[key,*argv,folder]
+    for word in argv:
+        if not word.startswith("/"):continue
+        try:
+            p=Path(word)
+            if p.suffix==".app":p=bundle_binary(p)
+            s=p.stat()
+            items.append((s.st_dev,s.st_ino,s.st_size,s.st_ctime_ns))
+        except OSError:items.append(None)
+    return hashlib.sha256(json.dumps(items).encode()).hexdigest()
+
+class Grants:
+    def __init__(self):
+        self.allowed={}
+        self.spaces=()      # launchers with a space of their own, for the security review. app_service.napp keeps it
+
+    def audit_counts(self):
+        from host.apps import app_permissions
+        modes=[mode for _,mode in self.allowed.copy().values()]
+        saved=app_permissions.snapshot(Path.home())[0]
+        builds=sum("build" in row for row in saved["apps"].values()) if saved is not None else None
+        return modes.count("account"), modes.count("network"), len(self.spaces), builds
+
+    def mode(self,key,current):
+        if self.allowed.get(key,(None,))[0]!=current:self.allowed.pop(key,None)
+        return self.allowed[key][1] if key in self.allowed else "isolated"
+
+    def change(self,key,current,expected,mode):
+        if not current or current!=expected or mode not in ("account","network","isolated"):raise PermissionError
+        if mode=="isolated":self.allowed.pop(key,None)
+        else:self.allowed[key]=current,mode
+
+def bundle_of(argv):
+    """The app folder that a launcher opens, or None for an installed program."""
+    return next((w for w in argv if w.startswith("/") and w.endswith(".app")),None)
+
+def private(home,key):
+    fd=state_directory(home)
+    parts=("app-homes",hashlib.sha256(key.encode()).hexdigest())
+    try:
+        for part in parts:
+            try:os.mkdir(part,0o700,dir_fd=fd)
+            except FileExistsError:pass
+            child=os.open(part,os.O_DIRECTORY|os.O_NOFOLLOW|os.O_RDONLY,dir_fd=fd)
+            os.close(fd);fd=child
+            info=os.fstat(fd)
+            if info.st_uid!=os.getuid() or info.st_mode&0o077:raise PermissionError
+    finally:os.close(fd)
+    return str(home/".local/state/pacific-native"/parts[0]/parts[1])
+
+def application(home,argv,runtime):
+    # Only this bundle or executable is mounted. Never expose a parent search path.
+    for word in argv:
+        if not word.startswith("/"):continue
+        p=Path(word)
+        if p.suffix==".app" and (p.is_relative_to(home) or p.is_relative_to(runtime)):
+            if ".." in p.parts or p.resolve()!=p or not p.is_dir():raise PermissionError
+            binary=bundle_binary(p)
+            if binary.resolve()!=binary:raise PermissionError
+            return ["/application/"+str(binary.relative_to(p)),*argv[argv.index(word)+1:]],str(p)
+    p=Path(argv[0])
+    if not p.is_absolute() or ".." in p.parts:raise PermissionError
+    if p.is_relative_to("/usr"):return list(argv),""
+    if not p.is_file() or p.resolve()!=p:raise PermissionError
+    copies=home/".local/share/pacific-native-apps"
+    if p.is_relative_to(copies):
+        parts=p.relative_to(copies).parts
+        if len(parts)<4 or parts[1]!="files":raise PermissionError
+        bundle=copies.joinpath(*parts[:3])
+        return ["/application/"+str(p.relative_to(bundle)),*argv[1:]],str(bundle)
+    return ["/application",*argv[1:]],str(p)
+
+def window_title(name):
+    # labwc expands %o to the output name. Keep its title identical to the Dock lookup key.
+    return "Nautica · "+name[:64].replace("%o","% o")
+
+def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False,folder="",clipboard=False,pages=False,window=None):
+    if mode not in ("isolated","network",*app_network.FILTERED):raise PermissionError
+    args,bundle=application(home,argv,runtime)
+    plan=dict(args=args,bundle=bundle,network=mode!="isolated",gpu=gpu)
+    if mode in app_network.FILTERED:plan["scope"]=mode
+    if mode=="network" and args[0] in ("/application/Contents/Linux/Nautica Link","/application/Contents/MacOS/Nautica Link"):
+        plan["sharing"]=str(home)
+    if pages and bundle:plan["pages"]=True
+    if folder:
+        from host.apps.app_permissions import own_folder,shared_folder
+        if folder=="saves":plan["saves"]=own_folder(home,key,name)
+        else:plan["folder"]=shared_folder(home,folder)
+    root=Path(runtime)
+    if target is not None:
+        if isinstance(target,Path):
+            st=target.lstat()
+            if not (stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode) and st.st_nlink==1):raise PermissionError
+            plan["selection"]=(str(target),st.st_dev,st.st_ino)
+            visible=selection_path(args[0],target)
+            if visible.startswith("/home/app/"):plan["store"]=None
+            args.append(visible)
+        else:args.append(target)
+    if "store" not in plan:plan["store"]=private(home,key)
+    for filename,data in {"passwd":f"app:x:{os.getuid()}:{os.getgid()}:Application:/home/app:/usr/bin/nologin\n",
+                          "group":f"app:x:{os.getgid()}:\n","hosts":"127.0.0.1 localhost\n::1 localhost\n"}.items():
+        (root/filename).write_text(data)
+    # GTK apps with a toolbar of their own keep it, without window buttons.
+    (root/"gtk.ini").write_text("[Settings]\ngtk-decoration-layout=:\n")
+    # A window on the desktop has them where all others do. Browsers ask GSettings, which comes before GTK's file.
+    (root/"defaults").write_text("[org/gnome/desktop/wm/preferences]\nbutton-layout='close,minimize,maximize:'\n")
+    if window:
+        prefix={Clipboard.BOTH:"clipboard-",Clipboard.OUT:"copy-out-"}.get(clipboard,"")
+        plan["window"]=window,prefix+root.name
+    (root/"plan.json").write_text(json.dumps(plan))
+    supervisor=["/usr/bin/python3","-IB",str(HERE/"naut.py"),str(HERE/"host/apps/app_sandbox.napp")]
+    env=dict(PATH="/usr/bin",LANG="C.UTF-8",HOME=str(root),XDG_RUNTIME_DIR=str(root),
+             XDG_DATA_DIRS=str(HERE/"share")+":/usr/share",WAYLAND_DISPLAY=display)
+    # A browser has several windows, menus and dialogs. They belong on the desktop, which knows it as sandboxed.
+    if window:return supervisor,env
+    env.update(WLR_BACKENDS="wayland",WLR_WL_OUTPUTS="1")
+    # Let the parent Wayland seat display the client's cursor. A forced software
+    # cursor is part of the nested window pixels and survives pointer leave.
+    if clipboard==Clipboard.BOTH:env["PACIFIC_APP_CLIPBOARD"]="1"
+    elif clipboard==Clipboard.OUT:env["PACIFIC_APP_COPY_OUT"]="1"
+    if not gpu:env["WLR_RENDERER"]="pixman"
+    # Windows uses the same base theme but places each program independently.
+    config=ET.parse(HERE/"labwc-windows/rc.xml")
+    rule=ET.SubElement(config.find("windowRules"),"windowRule",identifier="*",matchOnce="true",type="normal")
+    ET.SubElement(rule,"action",name="Maximize")
+    # The main window fills this display, whose own frame already has the title bar. Later windows float and keep a frame.
+    config.find("theme/maximizedDecoration").text="none"
+    config.write(root/"rc.xml")
+    # No launcher-controlled data is ever a session command.
+    return [str(HERE/"windowserver/labwc"),"-C",str(root),"-s","/usr/bin/swaybg -c '#e5e8ee'","-t",window_title(name),
+            "-S",shlex.join(supervisor)],env
+
+def command(root,plan,wayland,x11,identity=None):
+    given=Path(wayland)
+    if given.is_absolute() or given.name!=wayland or not (root/given).is_socket():raise PermissionError
+    # These installed Chromium and Electron applications sandbox their renderers in nested user namespaces.
+    # Our outer namespaces and grants still apply.
+    program,*rest=plan["args"]
+    chromium=program in CHROMIUM
+    pacific=program in PACIFIC_BROWSER
+    code=program in ("/usr/bin/code-oss","/usr/bin/code")
+    claude=program=="/usr/bin/claude-desktop"
+    # "pages" is the person's own grant for one exact bundle, see Permissions.pages.
+    nested=[] if chromium or pacific or code or claude or plan.get("pages") else ["--disable-userns"]
+    # A browser may still be writing as its compositor exits. Keep temporary
+    # profiles inside the mount namespace so there is nothing to reap on disk.
+    storage=["--bind",plan["store"]] if plan["store"] else ["--size","536870912","--perms","0700","--tmpfs"]
+    args=["/usr/bin/bwrap","--unshare-all","--unshare-user",*nested,"--die-with-parent","--new-session","--cap-drop","ALL","--clearenv",
+          "--ro-bind","/usr","/usr","--symlink","usr/bin","/bin","--symlink","usr/lib","/lib","--symlink","usr/lib","/lib64",
+          "--proc","/proc","--dev","/dev","--size","536870912","--tmpfs","/tmp","--perms","0700","--dir","/run/app",
+          "--ro-bind",str(root/given),"/run/app/wayland-0",*storage,"/home/app","--chdir","/home/app",
+          "--ro-bind",str(HERE/"guest.conf"),"/run/bus.conf","--hostname","isolated"]
+    # WebKit's own sandbox refuses to start without these. They stay empty, so nothing about the hardware is told.
+    if plan.get("pages"):args+=[w for name in ("block","bus","class","dev","devices") for w in ("--dir","/sys/"+name)]
+    env=dict(HOME="/home/app",USER="app",LOGNAME="app",PATH="/usr/bin",LANG="C.UTF-8",XDG_RUNTIME_DIR="/run/app",
+             WAYLAND_DISPLAY="wayland-0",XDG_SESSION_TYPE="wayland",MOZ_ENABLE_WAYLAND="1",
+             GTK_CSD="0",MOZ_GTK_TITLEBAR_DECORATION="none",GTK_USE_PORTAL="0",PACIFIC_FRAMED="1",NO_AT_BRIDGE="1",QT_QPA_PLATFORM="wayland;xcb")
+    if plan.get("gpu"):
+        args+=direct_gpu.mounts()
+    else:
+        env["LIBGL_ALWAYS_SOFTWARE"]="1"
+        if chromium or claude or code:rest.insert(0,"--disable-gpu")
+        if pacific:env["PACIFICWEB_SWITCHES"]="disable-gpu"
+    # The Code launcher normally exits once it has handed off to Electron.
+    if code:rest[:0]=["--wait","--ozone-platform=wayland"]
+    if program=="/usr/bin/blender":
+        # The Arch build links these runtimes even for software rendering. Expose just
+        # the system libraries ld.so looks up, without user data, GPU nodes or a toolkit tree.
+        for folder,patterns in (("rocm/lib",("libhiprt*.so*",)),("cuda/lib64",("libOpenCL.so*",)),
+                                ("intel/oneapi/compiler/latest/lib",("libsycl.so*","libsvml.so*","libirng.so*","libimf.so*","libintlc.so*"))):
+            for pattern in patterns:
+                for lib in Path("/opt",folder).glob(pattern):
+                    real=lib.resolve()
+                    if real.is_relative_to("/opt/"+folder.split("/")[0]) and real.is_file() and real.stat().st_uid==0 and not real.stat().st_mode&0o022:
+                        args+=["--ro-bind",str(real),str(lib)]
+    if plan["bundle"]:args+=["--ro-bind",plan["bundle"],"/application"]
+    if "sharing" in plan:
+        fd=lan_sharing.sharing_fd(Path(plan["sharing"]))
+        os.set_inheritable(fd,True)
+        args+=["--ro-bind-fd",str(fd),"/run/app/lan-sharing"]
+    for kind in ("folder","saves"):
+        if kind not in plan:continue
+        name,dev,ino=plan[kind]
+        fd=os.open(name,os.O_NOFOLLOW|os.O_PATH|os.O_DIRECTORY)
+        info=os.fstat(fd)
+        if (info.st_dev,info.st_ino)!=(dev,ino):
+            os.close(fd)
+            raise PermissionError
+        os.set_inheritable(fd,True)
+        if kind=="folder":args+=["--ro-bind-fd",str(fd),"/shared/"+Path(name).name]
+        else:
+            # The app's home is its own, so it could have put a link there.
+            if plan["store"] and (Path(plan["store"])/"Downloads").is_symlink():
+                os.close(fd)
+                raise PermissionError
+            args+=["--bind-fd",str(fd),"/home/app/Downloads"]
+            env["PACIFIC_SAVES"]="Downloads/"+Path(name).name
+    if "selection" in plan:
+        name,dev,ino=plan["selection"]
+        fd=os.open(name,os.O_NOFOLLOW|os.O_PATH)
+        s=os.fstat(fd)
+        if (s.st_dev,s.st_ino)!=(dev,ino):
+            os.close(fd)
+            raise PermissionError
+        os.set_inheritable(fd,True)
+        args+=["--ro-bind-fd",str(fd),selection_path(program,Path(name))]
+    if re.fullmatch(r":[0-9]{1,5}",x11):
+        socket="/tmp/.X11-unix/X"+x11[1:]
+        if Path(socket).is_socket():
+            args+=["--ro-bind",socket,socket];env["DISPLAY"]="unix:"+socket
+    if plan.get("window"):
+        env["GSETTINGS_BACKEND"]="keyfile"
+        args+=["--ro-bind",str(root/"defaults"),"/etc/glib-2.0/settings/defaults"]
+    for name in ("passwd","group","hosts"):args+=["--ro-bind",str(root/name),"/etc/"+name]
+    for version in ("3.0","4.0"):args+=["--ro-bind",str(root/"gtk.ini"),f"/etc/gtk-{version}/settings.ini"]
+    for name in ("fonts","ld.so.cache","localtime",*(("resolv.conf","ssl","ca-certificates","nsswitch.conf","gai.conf","services") if plan["network"] else ())):
+        if name=="resolv.conf" and plan.get("scope"):
+            args+=["--ro-bind",str(root/"resolv"),"/etc/resolv.conf"]
+            continue
+        p=Path("/etc")/name
+        if p.exists():args+=["--ro-bind",str(p.resolve()),str(p)]
+    launch=["/usr/bin/dbus-run-session","--config-file=/run/bus.conf","--",program,*rest]
+    if plan["network"]:
+        from host.apps.windows_service import listening
+        if plan.get("scope"):
+            if not identity or plan["scope"] not in app_network.FILTERED:raise PermissionError
+            args+=["--uid",str(identity[0]),"--gid",str(identity[1])]
+            ports=(root/"ports").read_text()
+        else:ports=",".join(map(str,sorted(listening())))
+        args+=["--share-net","--ro-bind",str(HERE/"host/apps/windows_inside.napp"),"/run/wall.py"]
+        launch=["/usr/bin/python3","-IB","-c",
+                "import runpy,sys,os;guard=runpy.run_path('/run/wall.py')['wall'];guard(set(map(int,sys.argv[1].split(',')))) or sys.exit(126);os.execv(sys.argv[2],sys.argv[2:])",
+                ports,*launch]
+    for k,v in env.items():args+=["--setenv",k,v]
+    return args+["--",*launch]
+
+@contextmanager
+def browser_profile(plan):
+    # Different private displays cannot forward a URL to one another's browser
+    # singleton. Hold the directory lease in the supervisor until bwrap exits.
+    if not plan["store"] or plan["args"][0] not in BROWSERS:
+        yield plan
+        return
+    fd=os.open(plan["store"],os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
+    try:
+        try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:plan=dict(plan,store=None)
+        yield plan
+    finally:os.close(fd)
+
+def programs(pid):
+    """What dbus-run-session has started inside, below this process."""
+    parents,names={},{}
+    for p in Path("/proc").glob("[0-9]*"):
+        try:name,_,rest=(p/"stat").read_text().partition("(")[2].rpartition(")")
+        except OSError:continue
+        parents.setdefault(int(rest.split()[1]),[]).append(int(p.name))
+        names[int(p.name)]=name
+    below=[pid]
+    for p in below:below.extend(parents.get(p,()))
+    return [c for p in below if names.get(p)=="dbus-run-session"[:15] for c in parents.get(p,()) if names[c]!="dbus-daemon"]
+
+def quit_with(pid):
+    """Nothing asks a window to close when this app has to end. So the browser itself is told, and saves its state."""
+    def end(*_):
+        for p in programs(pid) or [pid]:
+            try:os.kill(p,signal.SIGTERM)
+            except ProcessLookupError:pass
+    signal.signal(signal.SIGTERM,end)
+
+if __name__=="__main__":
+    root=Path(os.environ["XDG_RUNTIME_DIR"])
+    plan=json.loads((root/"plan.json").read_text())
+    identity=None
+    if plan.get("scope"):
+        if len(sys.argv)==1:app_network.start(root,plan["scope"])
+        identity=app_network.install(root)
+    display,x11=os.environ["WAYLAND_DISPLAY"],os.getenv("DISPLAY","")
+    if plan.get("window"):
+        from host.apps.spaces import screen
+        # The server listens until this ends. Never fall back to the ordinary display.
+        listening=screen(root,display,SEALED,*plan["window"])
+        if listening is None:raise PermissionError
+        display,x11="wayland",""
+    with browser_profile(plan) as launch:
+        argv=command(root,launch,display,x11,identity)
+        pid=os.fork()
+        if not pid:os.execve(argv[0],argv,{"PATH":"/usr/bin"})
+        if plan.get("window"):quit_with(pid)
+        _,status=os.waitpid(pid,0)
+    if status==0:
+        try:(root/"success").touch()
+        except FileNotFoundError:pass  # Parent already closed the private display.

@@ -1,0 +1,140 @@
+"""Local comparisons only. Firewall buckets have no ordering within an hour."""
+import ipaddress
+import re
+import time
+from collections import defaultdict,deque
+from host.ai import knowledge
+
+def address(raw):
+    try:
+        ip=ipaddress.ip_address(raw)
+        return str(getattr(ip,"ipv4_mapped",None) or ip)
+    except ValueError:return None
+
+def stamp(at):
+    return time.strftime("%b %d %H:%M %Z",time.localtime(at))
+
+def origin(body):
+    if " at this computer's keyboard" in body:return "local console, no source IP"
+    if body==knowledge.HELPER:return "local helper, caller and IP unknown"
+    service,_,raw=body.removeprefix("Service ").partition(" from ")
+    if ip:=address(raw):
+        addr=ipaddress.ip_address(ip)
+        if addr.is_loopback:return "loopback on this machine"
+        if addr.is_unspecified or addr.is_multicast:return "unverified source"
+        return "remote, public IP" if addr.is_global else "remote, non-public IP"
+    if raw:return "unverified origin, no validated IP"
+    if service in ("greetd","gdm-password","sddm","lightdm"):return "sign-in screen, no IP recorded"
+    if service in knowledge.ADMIN:return "local privilege check, session origin and IP unknown"
+    return "origin unknown, no IP recorded"
+
+def describe(title,body):
+    desc="lockout, no source IP recorded" if title.startswith("Account locked") else origin(body)
+    if title.startswith("Wrong password for "):title="Authentication failure for "+title.removeprefix("Wrong password for ")
+    return desc,title
+
+def authentication(rows):
+    if not rows:return ["No authentication failures or lockouts recorded in 14 days. Coverage may be incomplete."]
+    groups={}
+    for at,title,body in rows:
+        desc,title=describe(title,body)
+        groups.setdefault((desc,title,body),[at,0])[1]+=1
+    lines=["Last 14 days. Authentication records can include duplicates. Only recognized usernames are retained. No password values."]
+    ordered=sorted(groups.items(),key=lambda row:(not row[0][0].startswith("remote"),-row[1][0]))
+    for (desc,title,body),(at,n) in ordered[:12]:
+        lines.append(f"{title} · {body} · {desc} · {n} record(s), latest {stamp(at)}")
+    if len(ordered)>12 or len(rows)>=200:lines.append("Partial list of recent failure groups.")
+    return lines
+
+def overlaps(store,now,hours=168):
+    end=now//3600
+    first=end-hours+1
+    with store.open() as db:
+        entries=db.execute("""SELECT time,kind,title,body,source FROM entries
+            WHERE time BETWEEN ? AND ? AND kind IN ('sign-in-failed','admin-failed','account-locked','port','critical','crash','update','admin')
+            ORDER BY time DESC,id DESC LIMIT 4097""",(first*3600,now)).fetchall()
+        if not entries:return []
+        relevant={at//3600 for at,kind,*_ in entries if kind in ('sign-in-failed','critical','port')}
+        blocked=defaultdict(dict)
+        targets=defaultdict(int)
+        for hour,raw,proto,port,n in db.execute("""SELECT hour,source,protocol,port,count FROM blocked
+                WHERE hour BETWEEN ? AND ? AND port>0 AND reach!='announcement'""",(first,end)):
+            if hour not in relevant or not (ip:=address(raw)):continue
+            ports=blocked[hour].setdefault(ip,set())
+            ports.add((proto,port))
+            targets[hour,proto,port]+=n
+
+    findings={}
+    def add(priority,at,key,message):
+        if key not in findings or (priority,at)>findings[key][:2]:
+            findings[key]=(priority,at,message)
+    failures={}
+    accounts={}
+    trials=defaultdict(deque)
+    successful=set()
+    last_accept=None
+    update=None
+    services={"sshd":22,"ssh":22,"xrdp":3389,"xrdp-sesman":3389}
+    for at,kind,title,body,source in reversed(entries[:4096]):
+        hour=at//3600
+        peers=[]
+        if kind=="port" and source=="network state":
+            m=re.fullmatch(r"A program opened port (\d{1,5}) \((TCP|UDP)\)",title)
+            if m and (n:=targets.get((hour,m[2],int(m[1])))):
+                add(3,at,("listener",m[1],m[2]),f"{stamp(at)} new {m[2]} {m[1]} listener observed. {n} blocked packets to that port in the same hour. Reachability unknown.")
+        elif kind=="update" and source=="package log":update=at
+        elif kind=="crash" and source=="system log" and update and at-update<=1800:
+            add(1,at,("update",),f"Package change at {stamp(update)}, crash at {stamp(at)}. Timing only, affected package unknown.")
+        elif kind=="admin" and source=="system log" and last_accept and 0<at-last_accept<=300:
+            add(4,at,("privilege",),f"Administrator use {stamp(at)} within five minutes of remote acceptance observed {stamp(last_accept)}. Timing only, user and session link unknown.")
+        elif kind=="account-locked" and source=="system log":
+            name=title.removeprefix("Account locked for a while: ")
+            if name in accounts and 0<=at-accounts[name]<=600:
+                add(5,at,("lock",name),f"Failed authentication at {stamp(accounts[name])}, lockout at {stamp(at)} for the same account.")
+        elif kind in ("sign-in-failed","admin-failed") and source=="system log":
+            name=title.partition(" for ")[2]
+            if name and name!="an unknown account":accounts[name]=at
+            m=re.fullmatch(r"Service ([a-z0-9-]+) from (\S+)",body)
+            if not m:
+                if blocked.get(hour) and "at this computer's keyboard" in body:
+                    add(0,at,("local",),f"{stamp(at)} local authentication failure during an hour with blocks. No remote source link.")
+                continue
+            peers=[m.groups()]
+        elif kind=="critical" and source=="Security watch" and title in ("Remote sign-in accepted","Remote sign-in attempt failed"):
+            peers=re.findall(r"(?i)\b(SSH|sshd|xrdp|xrdp-sesman|login) · ([0-9a-f:.]+)(?=\n|$)",body)
+        for service,raw in peers:
+            ip=address(raw)
+            if not ip:continue
+            port=services.get(service.lower())
+            key=(ip,port or service)
+            accepted=kind=="critical" and title=="Remote sign-in accepted"
+            if accepted:
+                last_accept=at
+                seen="also seen earlier" if key in successful else "no earlier acceptance for this source and service in the reviewed samples"
+                successful.add(key)
+                if key in failures and 0<at-failures[key]<=600:
+                    add(8,at,("sequence",key),f"{ip} {service} failure recorded at {stamp(failures[key])}, acceptance observed at {stamp(at)} within 10 min. Verify that sign-in. Account match unknown.")
+                elif hour>=end-23:
+                    add(5,at,("accepted",key),f"{stamp(at)} {service} acceptance observed from {ip}, {seen}. Check authorization.")
+                failures.pop(key,None)
+                trials.pop(key,None)
+            else:
+                failures[key]=at
+                if source=="system log":
+                    recent=trials[key]
+                    while recent and at-recent[0][0]>600:recent.popleft()
+                    recent.append((at,name))
+                    if len(recent)>=5:
+                        known=len({n for _,n in recent if n!="an unknown account"})
+                        add(5,at,("burst",key),f"{len(recent)} {service} failure records from {ip} in 10 min ending {stamp(at)}, {known} distinct known accounts. Logs may duplicate attempts.")
+            ports=blocked.get(hour,{}).get(ip)
+            if not ports:continue
+            match=("TCP",port) in ports
+            detail=f"also TCP {port}, the usual service port" if match else "no confirmed service port match"
+            what="acceptance observed" if accepted else "failure recorded"
+            add((6 if accepted else 3)+int(match),at,("peer",key,accepted),
+                f"{stamp(at)} {service} {what} and firewall blocks from {ip} in the same hour ({detail}).")
+    lines=[item[2] for item in sorted(findings.values(),reverse=True)[:6]]
+    if lines:lines.insert(0,f"Review of {hours} hourly buckets. Block times are hourly. Watch times are samples. Shared addresses or times do not prove the same device, user or cause.")
+    if len(entries)>4096:lines.append("Limited to the newest 4,096 relevant event records.")
+    return lines

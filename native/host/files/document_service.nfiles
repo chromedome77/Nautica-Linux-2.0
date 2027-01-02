@@ -1,0 +1,293 @@
+"""Snapshot the selected PDF, and render it and unsaved HTML in disposable, offline processes."""
+from bisect import bisect_right
+import hashlib,json,math,os,secrets,subprocess,tempfile
+from pathlib import Path
+from host.core import safety,settings_channel
+from host.files import variants_service
+
+LIMIT=48<<20
+
+
+def decode(source,*args,**options):
+    web=args[0]=="web"
+    with tempfile.TemporaryDirectory() as folder:
+        item=Path(folder)/"item"
+        item.write_bytes(source)
+        cmd=["/usr/bin/bwrap","--unshare-all","--unshare-user","--disable-userns","--die-with-parent","--new-session","--cap-drop","ALL",
+             "--clearenv","--ro-bind","/usr","/usr","--symlink","usr/bin","/bin","--symlink","usr/lib","/lib","--symlink","usr/lib","/lib64",
+             "--ro-bind","/etc/fonts","/etc/fonts","--proc","/proc","--dev","/dev","--size","268435456","--tmpfs","/tmp","--chdir","/tmp","--setenv","HOME","/tmp",
+             "--setenv","PATH","/usr/bin","--setenv","LANG","C.UTF-8","--ro-bind",str(item),"/item.html" if web else "/item.pdf",
+             "--ro-bind",str(Path(__file__).with_name("document_decode.nfiles")),"/decode.py",
+             ]
+        if not web:
+            params=Path(folder)/"options"
+            params.write_text(json.dumps(options))
+            cmd+=["--ro-bind",str(params),"/options"]
+            kit=Path.home()/".local/share/pacific-native-ocr/usr"
+            if args[0]=="ocr" and not (Path("/usr/bin/tesseract").exists() and Path("/usr/share/tessdata/eng.traineddata").exists()) and (kit/"bin/tesseract").is_file():
+                cmd+=["--ro-bind",str(kit),"/ocr"]
+        cmd+=["/usr/bin/prlimit","--cpu=12","--fsize="+str(LIMIT),"--nofile=512"]
+        if not web:cmd+=["--as=1073741824"]
+        return safety.output(cmd+["--","/usr/bin/python3","-I","/decode.py",*args],timeout=18,limit=LIMIT)
+
+
+def rotated(box,turn):
+    x,y,w,h=box
+    for _ in range(turn%4):x,y,w,h=1-y-h,x,h,w
+    return [x,y,w,h]
+
+
+def matches(words,query):
+    text="";offsets=[]
+    for word,*_ in words:
+        if text:text+=" "
+        offsets.append(len(text))
+        text+=word.casefold()
+    start=0
+    while (pos:=text.find(query,start))>=0:
+        start=pos+len(query)
+        boxes=[word[1:] for word in words[bisect_right(offsets,pos)-1:bisect_right(offsets,start-1)]]
+        if boxes:
+            x,y,w,h=zip(*boxes)
+            yield [min(x),min(y),max(a+c for a,b,c,d in boxes)-min(x),max(b+d for a,b,c,d in boxes)-min(y)]
+
+
+class Controller:
+    realtime=True
+    def __init__(self,files):
+        self.files=files
+        self.close()
+
+    def open(self,folder):
+        self.folder=folder
+
+    def close(self):
+        self.data=None
+        self.shared=False
+        self.web_size=(0,0)
+        self.pages=[]
+        self.saved=[]
+        self.undo=[]
+        self.at=0
+        self.spread=False
+        self.bookmarks=set()
+        self.scans={}
+        self.hits=[]
+        self.match=-1
+        self.sizes=[]
+        if hasattr(self,"folder"):
+            for name in ("page.png","copy.pdf","view.json"):(self.folder/name).unlink(missing_ok=True)
+
+    @settings_channel.framed
+    def handle(self,packet,stopped):
+        seq,op,*args=packet.decode().split("\t")
+        if not seq.isdecimal():raise ValueError
+        try:
+            if op=="close":
+                self.close()
+                return None
+            result=self.request(op,args)
+            if result:
+                if not result.startswith(b"\x89PNG"):raise ValueError
+                (self.folder/"page.png").write_bytes(result)
+            if op=="web":
+                total,top=self.web_size
+                return f"{seq}\tweb\t{total}\t{top}\t0\t0\n"
+            if self.pages:
+                first=self.first()
+                visible=self.pages[first:first+len(self.sizes)]
+                view=dict(first=first,sizes=self.sizes,spread=self.spread,marks=[i for i,(n,_,_) in enumerate(self.pages) if n in self.bookmarks],
+                          hits=[[i,*rotated(box,t)] for i,(source,t,_) in enumerate(visible) for n,*box in self.hits if source==n],
+                          match=self.match,total=len(self.hits),scanned=len(self.scans),
+                          text=" ".join(row[0] for row in self.scans.get(self.pages[self.at][0],[])))
+                if self.match>=0:
+                    n,*box=self.hits[self.match]
+                    for i,(source,t,_) in enumerate(visible):
+                        if n==source:view["focus"]=[i,*rotated(box,t)]
+                (self.folder/"view.json").write_text(json.dumps(view))
+            return f"{seq}\t{op}\t{len(self.pages)}\t{self.at}\t{int(bool(self.undo))}\t{int(self.pages!=self.saved)}\n"
+        except FileNotFoundError as e:
+            if e.filename=="ocr":return seq+"\tmissing-ocr\n"
+            return seq+"\terror\n"
+        except (OSError,ValueError,IndexError,subprocess.SubprocessError,variants_service.Problem):
+            return seq+"\terror\n"
+
+    def request(self,op,args):
+        if op in ("web","pdf","shared"):
+            self.close()
+        if op=="web":
+            w,h=map(int,args[:2])
+            if args[2:] and (args[2] not in ("map","preview") or len(args)>4):raise ValueError
+            interactive=args[2:3]==["map"]
+            offset=int(args[3]) if len(args)==4 else 0
+            if not (1<=w<=4096 and 1<=h<=4096 and 0<=offset<=1<<25):raise ValueError
+            root=self.files.own.open("")
+            try:
+                fd,_=variants_service.regular(".web-source",root)
+                with os.fdopen(fd,"rb") as source:
+                    os.unlink(".web-source",dir_fd=root)
+                    data=source.read(262145)
+            finally:os.close(root)
+            if len(data)>262144:raise ValueError
+            # The editor works in UTF-8 even when the source has no charset declaration.
+            if not data.startswith(b"\xef\xbb\xbf"):data=b"\xef\xbb\xbf"+data
+            header,layout,image=decode(data,"web",str(w),str(h),str(int(interactive)),str(offset)).split(b"\n",2)
+            total,top=map(int,header.split())
+            if not (h<=total<=1<<25 and 0<=top<=total-h) or len(layout)>8<<20:raise ValueError
+            self.web_size=total,top
+            if interactive:(self.folder/"view.json").write_bytes(layout)
+            return image
+        if op=="shared":self.shared=True
+        if self.shared:self.files.shared()
+        if op in ("shared","pdf"):
+            name,=args
+            if not name.lower().endswith(".pdf"):raise ValueError
+            fd,info=(self.files.other if self.shared else self.files.own).file(name)
+            with os.fdopen(fd,"rb") as stream:
+                if info.st_size>LIMIT:raise ValueError
+                self.data=stream.read(LIMIT+1)
+            if len(self.data)>LIMIT:raise ValueError
+            count,self.sizes,image=self.render([(0,0,())])
+            self.pages=[(i,0,()) for i in range(count)]
+            self.saved=self.pages
+            self.bookfile=".pdf-"+hashlib.sha256(self.data).hexdigest()
+            self.load_bookmarks()
+            return image
+        if not self.pages:raise ValueError
+        pages=self.pages.copy()
+        at=self.at
+        n,t,marks=pages[at]
+        if op=="bookmark" and not args:
+            updated=self.bookmarks^{n}
+            self.write_bookmarks(updated)
+            self.bookmarks=updated
+            return
+        if op=="ocr":
+            index,=map(int,args)
+            if not 0<=index<len(pages):raise ValueError
+            source,turn,_=pages[index]
+            words=json.loads(decode(self.data,"ocr",pages=[(source,turn,())]))
+            if words is None:raise FileNotFoundError(2,"OCR unavailable","ocr")
+            if not isinstance(words,list) or len(words)>5000:raise ValueError
+            scan=[]
+            for word,x,y,w,h in words:
+                if not isinstance(word,str) or len(word)>1024 or not all(0<=v<=1 for v in (x,y,w,h)):raise ValueError
+                scan.append([word,*rotated((x,y,w,h),-turn)])
+            if len(scan)+sum(len(v) for k,v in self.scans.items() if k!=source)>300000:raise ValueError
+            self.scans[source]=scan
+            self.hits=[];self.match=-1
+            return
+        if op in ("export","print"):
+            if op=="print":
+                first,last=map(int,args)
+                if not 0<=first<=last<len(pages):raise ValueError
+                pages=pages[first:last+1]
+            elif args:raise ValueError
+            blob=decode(self.data,"export",pages=pages,bookmarks=sorted(self.bookmarks))
+            if not blob.startswith(b"%PDF-"):raise ValueError
+            (self.folder/"copy.pdf").write_bytes(blob)
+            if op=="export":self.saved=pages
+            return
+        spread=self.spread
+        hits,match=self.hits,self.match
+        if op=="find":
+            query,=args
+            query=query.strip()
+            if not query or len(query)>215:raise ValueError
+            indices=[i for i,_,_ in pages]
+            results=json.loads(decode(self.data,"find",indices=indices,query=query))
+            hits=[]
+            found=set()
+            for source,*box in results:
+                if len(box)!=4 or not all(math.isfinite(v) and abs(v)<=2 for v in box):continue
+                found.add(source)
+                hits.append([source,*box])
+            order={k:i for i,k in enumerate(indices)}
+            for source in indices:
+                if source not in found and len(hits)<5000:
+                    for box in matches(self.scans.get(source,[]),query.casefold()):
+                        hits.append([source,*box])
+                        if len(hits)>=5000:break
+                if len(hits)>=5000:break
+            hits.sort(key=lambda hit:order[hit[0]])
+            match=0 if hits else -1
+            if hits:at=order[hits[0][0]]
+        elif op in ("forward","back") and hits:
+            match=(match+(1 if op=="forward" else -1))%len(hits)
+            at=next(i for i,page in enumerate(pages) if page[0]==hits[match][0])
+        elif op=="goto":
+            at,=map(int,args)
+            if not 0<=at<len(pages):raise ValueError
+        elif op=="mark":
+            pos,kind,*params=args
+            at=int(pos)
+            if not self.first()<=at<self.first()+len(self.sizes):raise ValueError
+            n,t,marks=pages[at]
+            if len(marks)>=256 or sum(len(p[2]) for p in pages)>=4000:raise ValueError
+            if kind not in ("box","highlight","note"):raise ValueError
+            x,y,w,h=map(float,params[:4])
+            if not (0<=x<=x+w<=1.000001 and 0<=y<=y+h<=1.000001):raise ValueError
+            text=""
+            if kind=="note":
+                text,=params[4:]
+                if not text.strip() or not text.isprintable() or len(text)>215:raise ValueError
+            elif len(params)!=4 or min(w,h)<=0:raise ValueError
+            pages[at]=n,t,marks+((kind,t,x,y,w,h,text),)
+        elif args:raise ValueError
+        elif op=="spread":spread=not spread
+        elif op=="undo" and self.undo:pages,at=self.undo[-1]
+        elif op in ("left","right"):
+            pages[at]=n,(t+(1 if op=="right" else -1))%4,marks
+        elif op in ("prev","next","earlier","later"):
+            if spread and op in ("prev","next"):new=self.first()+(2 if op=="next" else -2)
+            else:new=at+(1 if op in ("next","later") else -1)
+            if not 0<=new<len(pages):raise ValueError
+            if op in ("earlier","later"):pages[at],pages[new]=pages[new],pages[at]
+            at=new
+        elif op=="remove" and len(pages)>1:
+            pages.pop(at);at=min(at,len(pages)-1)
+        else:raise ValueError
+        first=at-at%2 if spread else at
+        image=None
+        if first!=self.first() or spread!=self.spread or pages!=self.pages:
+            _,sizes,image=self.render(pages[first:first+(2 if spread else 1)])
+            self.sizes=sizes
+        if pages!=self.pages:
+            hits=[];match=-1
+            if op=="undo":self.undo.pop()
+            else:self.undo=(self.undo+[(self.pages,self.at)])[-64:]
+        self.pages,self.at,self.spread=pages,at,spread
+        self.hits,self.match=hits,match
+        return image
+
+    def first(self):
+        return self.at-self.at%2 if self.spread else self.at
+
+    def render(self,pages):
+        header,image=decode(self.data,"page",pages=pages).split(b"\n",1)
+        count,sizes=json.loads(header)
+        if not 0<count<=2000 or len(sizes)!=len(pages) or not all(type(i)==int and 0<i<=2201 for pair in sizes for i in pair):raise ValueError
+        return count,sizes,image
+
+    def load_bookmarks(self):
+        root=self.files.own.open("")
+        try:
+            try:
+                fd,_=variants_service.regular(self.bookfile,root)
+                with os.fdopen(fd,"rb") as source:items=json.loads(source.read(16000))
+                if isinstance(items,list):self.bookmarks={n for n in items if type(n)==int and 0<=n<len(self.pages)}
+            except (OSError,ValueError,variants_service.Problem):pass
+        finally:os.close(root)
+
+    def write_bookmarks(self,updated):
+        root=self.files.own.open("")
+        try:
+            tmp=".bookmarks-"+secrets.token_hex(12)
+            fd=os.open(tmp,variants_service.NEW,0o600,dir_fd=root)
+            try:
+                with os.fdopen(fd,"w") as f:json.dump(sorted(updated),f)
+                os.replace(tmp,self.bookfile,src_dir_fd=root,dst_dir_fd=root)
+            except OSError:
+                os.unlink(tmp,dir_fd=root)
+                raise
+        finally:os.close(root)

@@ -27,10 +27,17 @@ for f in root.rglob('*'):
     if f.suffix == '.py': ast.parse(data, str(f))
     if f.name == 'Info.plist':
         info = plistlib.loads(data)
+        if f == root/'native/extensions/Temperature.pax/Info.plist':
+            assert info['Identifier']=='org.pacific.temperature' and (f.parent/info['EntryPoint']).is_file()
+            continue
         ident = info['CFBundleIdentifier']
         assert ident not in bundles and 'PKConvertedFrom' not in info, f
-        assert info['CFBundleDeveloperName'] and info['CFBundleShortVersionString'] and int(info['CFBundleVersion']) >= 1, f
-        assert any(f.is_relative_to(root/app) for app in apps), f
+        assert info['CFBundleDeveloperName'] and info['CFBundleShortVersionString'], f
+        if f == root/'native/Info.plist':
+            recipe=(root/'native/PKGBUILD').read_text().splitlines()
+            assert ident=='org.pacific.desktop' and 'pkgrel='+info['CFBundleVersion'] in recipe and 'pkgver='+info['CFBundleShortVersionString'] in recipe
+        else:
+            assert int(info['CFBundleVersion']) >= 1 and any(f.is_relative_to(root/app) for app in apps), f
         bundles[ident] = f
     if f.suffix == '.md':
         for path, image in links.findall(data.decode()):

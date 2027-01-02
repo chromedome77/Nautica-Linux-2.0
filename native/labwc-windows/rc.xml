@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core>
+    <decoration>server</decoration>
+    <xwaylandPersistence>no</xwaylandPersistence>
+    <primarySelection>no</primarySelection>
+    <promptCommand>/usr/bin/false</promptCommand>
+    <errorCommand>/usr/bin/false</errorCommand>
+  </core>
+  <theme>
+    <cornerRadius>10</cornerRadius>
+    <name>PacificNativeDark</name>
+    <dropShadows>yes</dropShadows>
+    <maximizedDecoration>titlebar</maximizedDecoration>
+    <titlebar><layout>close,iconify,max:</layout><showTitle>yes</showTitle></titlebar>
+    <font place="ActiveWindow"><name>Inter</name><size>10</size><weight>semibold</weight></font>
+    <font place="InactiveWindow"><name>Inter</name><size>10</size><weight>semibold</weight></font>
+  </theme>
+  <keyboard>
+    <keybind key="A-F4"><action name="Close"/></keybind>
+    <keybind key="A-Tab"><action name="NextWindow"/></keybind>
+    <keybind key="C-A-BackSpace"><action name="Exit"/></keybind>
+  </keyboard>
+  <mouse>
+    <doubleClickTime>460</doubleClickTime>
+    <context name="Client">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Right" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+    </context>
+    <context name="Border">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Left" action="Drag"><action name="Resize"/></mousebind>
+    </context>
+    <context name="TitleBar">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+    </context>
+    <context name="Title">
+      <mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
+      <mousebind button="Left" action="DoubleClick"><action name="ToggleMaximize"/></mousebind>
+    </context>
+    <context name="Close">
+      <mousebind button="Left" action="Click"><action name="Close"/></mousebind>
+    </context>
+    <context name="Iconify">
+      <mousebind button="Left" action="Click"><action name="Iconify"/></mousebind>
+    </context>
+    <context name="Maximize">
+      <mousebind button="Left" action="Click"><action name="ToggleMaximize"/></mousebind>
+    </context>
+  </mouse>
+  <windowRules>
+    <windowRule identifier="*" type="normal" serverDecoration="yes"/>
+    <!-- Many Windows programs open in the corner of a screen that they think is theirs. -->
+    <windowRule identifier="*"><action name="AutoPlace" policy="center"/></windowRule>
+  </windowRules>
+</labwc_config>

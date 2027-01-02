@@ -1,0 +1,26 @@
+#!/usr/bin/python3 -IB
+"""Only the enrolled account uses this desktop. All other logins retain their normal session."""
+import os, pwd, sys
+from pathlib import Path
+
+base=Path('/nautica')
+broker=base/'private/var/session'
+program=base/'System/Library/CoreServices/Native/start.py'
+def stock():
+    os.execv('/usr/bin/pacific-native',['pacific-native','login'])
+def selected():
+    if os.getuid()==0 or [s for s in Path('/proc/cmdline').read_text().split() if s.startswith('nautica.root=')]!=['nautica.root=trial1']:return False
+    home=base/'Users'/pwd.getpwuid(os.getuid()).pw_name
+    return (bool(os.statvfs(base/'System').f_flag & os.ST_RDONLY) and program.is_file()
+            and broker.stat().st_uid==os.getuid() and home.stat().st_uid==os.getuid()
+            and (broker/'.local/share/pacific-native').samefile(home)
+            and (broker/'.local/state/pacific-native/app-homes').samefile(home/'Library/Containers'))
+def main():
+    try:ready=selected()
+    except (KeyError,OSError):ready=False
+    if not ready:stock()
+    os.environ['HOME']=str(broker)
+    os.chdir(broker)
+    os.execv('/usr/bin/python3',['python3','-IB',str(program),'login'])
+
+if __name__=='__main__':main()

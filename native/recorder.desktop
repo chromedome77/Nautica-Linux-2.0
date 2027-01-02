@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Voice Recorder
+Comment=Record, trim and copy audio in Nautica OS Native
+Exec=/usr/bin/pacific-native recorder
+TryExec=/usr/bin/pacific-native
+Icon=local.pacific.Native.Recorder
+StartupNotify=false
+DBusActivatable=false
+Categories=AudioVideo;Audio;Recorder;
+Keywords=microphone;audio;clip;
+Terminal=false

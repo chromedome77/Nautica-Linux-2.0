@@ -1,0 +1,328 @@
+"""Session-local signals. Only trusted Native processes receive a private heartbeat channel."""
+from collections import deque
+from contextlib import contextmanager
+import math, os, plistlib, sqlite3, subprocess, threading, time
+from pathlib import Path
+
+from host.core import safety
+from host.core.settings_channel import channel, framed
+from host.system import governor
+
+NAMES={'shell':'Desktop','notes':'Stickies','activity':'Activity Monitor'}
+SAVE={b'editor verified':'Editor draft verified',b'editor failed':'Editor draft failed',
+      b'editor restored':'Editor draft restored',b'notes saved':'Stickies saved',
+      b'notes failed':'Stickies save failed',b'notes opened':'Stickies reopened'}
+FAULTS=safety.FAULTS | {'renderer_failed','guest_failed','exception_failed','windowserver_failed','application_crashed'}
+active=None
+
+def forecast(samples):
+    """Require sustained growth over three observations. Forecasts are advisory."""
+    if not samples:return 'none','No VRAM data'
+    t,u,capacity=samples[-1]
+    description=f'{u/2**30:.1f} of {capacity/2**30:.1f} GiB'
+    level=governor.pressure((None,None,u,capacity))
+    if level==2:return 'bad',description+' · Nearly full'
+    if len(samples)>=3:
+        start,b,_=samples[0]
+        if t-start>=4 and all(y[1]>x[1] for x,y in zip(samples,list(samples)[1:])):
+            seconds=(capacity-u)*(t-start)/(u-b)
+            if seconds<=60:return 'warn',description+f' · ~{math.ceil(seconds)} s left'
+    return ('warn' if level else 'ok'),description
+
+class Audio:
+    """Read PipeWire driver cycle duration and ERR deltas. Never retain graph names."""
+    def __init__(self):
+        self.previous={}
+        self.latest=None
+        self.process=None
+        self.thread=None
+        self.errors=0
+
+    def sample(self,nodes):
+        duration=None
+        for n,(q,r,e) in nodes.items():
+            if n in self.previous:self.errors+=max(0,e-self.previous[n][2])
+            if q>0 and r>0:duration=max(duration or 0,q*1000/r)
+        self.previous=nodes
+        self.latest=(time.monotonic(),duration,self.errors)
+
+    def read(self,source):
+        nodes={}
+        for line in source:
+            fields=line.split(maxsplit=9)
+            if fields[:2]==[b'S',b'ID']:
+                self.sample(nodes)
+                nodes={}
+            elif len(fields)>=9 and fields[0]==b'R' and len(nodes)<512:
+                try:
+                    n,q,r,error=(int(fields[i]) for i in (1,2,3,8))
+                    if all(0<=i<2**40 for i in (n,q,r,error)):nodes[n]=(q,r,error)
+                except ValueError:pass
+
+    def start(self):
+        runtime=os.getenv('XDG_RUNTIME_DIR')
+        if not runtime or not (Path(runtime)/'pipewire-0').is_socket():return
+        try:
+            self.process=subprocess.Popen(['/usr/bin/stdbuf','-oL','/usr/bin/pw-top','-b'],
+                env={'PATH':'/usr/bin','XDG_RUNTIME_DIR':runtime,'PIPEWIRE_RUNTIME_DIR':runtime,'LC_ALL':'C'},
+                stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+        except OSError:return
+        self.thread=threading.Thread(target=self.read,args=(self.process.stdout,),daemon=True)
+        self.thread.start()
+
+    def close(self):
+        if self.process:
+            self.process.terminate()
+            try:self.process.wait(.5)
+            except subprocess.TimeoutExpired:self.process.kill();self.process.wait()
+            self.thread.join(.5)
+            self.process.stdout.close()
+            self.process=None
+
+def version():
+    info=plistlib.loads((Path(__file__).resolve().parents[2]/'Info.plist').read_bytes())
+    return str(info['CFBundleShortVersionString'])+'-'+str(info['CFBundleVersion'])
+
+class History:
+    """Small local, versioned windows. Counters are deltas, not repeated snapshots."""
+    def __init__(self,home,build):
+        self.build=build
+        self.db=None
+        self.home=home
+        self.previous=None
+
+    def open(self):
+        directory=safety.state_directory(self.home)
+        try:
+            fd=os.open('health.sqlite3',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK,0o600,dir_fd=directory)
+            try:
+                import stat
+                st=os.fstat(fd)
+                if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_nlink!=1 or st.st_mode&0o077 or st.st_size>4*1024**2:raise PermissionError
+            finally:os.close(fd)
+        finally:os.close(directory)
+        db=self.db=sqlite3.connect(self.home/'.local/state/pacific-native/health.sqlite3',timeout=.05)
+        db.execute('PRAGMA trusted_schema=OFF')
+        db.execute('PRAGMA max_page_count=768')
+        db.execute('CREATE TABLE IF NOT EXISTS samples(t INTEGER,build TEXT,seconds REAL,vram INTEGER,cycle_us INTEGER,gpu_load INTEGER,errors INTEGER,stalls INTEGER,saves INTEGER,failed_saves INTEGER,faults INTEGER)')
+        self.previous=db.execute('SELECT build FROM samples WHERE build!=? ORDER BY rowid DESC LIMIT 1',(self.build,)).fetchone()
+
+    def append(self,seconds,counts,vram,cycle,load=None):
+        with self.db:
+            self.db.execute('INSERT INTO samples VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                (int(time.time()),self.build,seconds,vram,cycle,load,*counts))
+            self.db.execute('DELETE FROM samples WHERE rowid<=(SELECT max(rowid)-8640 FROM samples)')
+
+    def compare(self):
+        if self.previous is None:return 'none','No earlier build recorded'
+        def rate(build):
+            seconds,faults=self.db.execute('SELECT sum(seconds),sum(faults+stalls+failed_saves) FROM samples WHERE build=?',(build,)).fetchone()
+            return faults*3600/seconds if seconds and seconds>=600 else None
+        old,new=rate(self.previous[0]),rate(self.build)
+        if old is None or new is None:return 'none','Need 10 min on each build'
+        return ('warn' if new>old else 'info'),f'{old:.1f} → {new:.1f} incidents/h'
+
+class Health:
+    realtime=True
+    def __init__(self,home):
+        self.home=home
+        self.history=History(home,version())
+        self.lock=threading.RLock()
+        self.audio=Audio()
+        self.gpu=deque(maxlen=4)
+        self.events=deque(maxlen=6)
+        self.totals=[0]*5
+        self.prior=self.totals.copy()
+        self.clients={}
+        self.failed=set()
+        self.last_save='No saves observed'
+        self.faults=self.error_count=0
+        self.stalled=set()
+        self.written=time.monotonic()
+        self.next=self.device=0
+        self.compare=('none','Waiting for history')
+        self.load=None
+        self.disabled=False
+        self.begin('shell')
+
+    def begin(self,role):
+        with self.lock:
+            self.clients[role]=(0,time.monotonic())
+            self.stalled.discard(role)
+
+    def end(self,role):
+        with self.lock:
+            self.clients.pop(role,None)
+            self.stalled.discard(role)
+
+    def record(self,level,text):
+        event=('past',level,time.strftime('%H:%M:%S'),text)
+        if not self.events or self.events[0]!=event:self.events.appendleft(event)
+
+    def receive(self,role,data,now):
+        with self.lock:
+            if role not in self.clients:return
+            if data in SAVE:
+                app,action=data.split()
+                if role!='shell' and not (role=='notes' and app==b'notes'):return
+                fail=action==b'failed'
+                if fail:self.failed.add(app)
+                elif action in (b'verified',b'saved'):self.failed.discard(app)
+                if action in (b'verified',b'saved',b'failed'):self.totals[3 if fail else 2]+=1
+                self.last_save=SAVE[data]
+                self.record('bad' if fail else 'ok',self.last_save)
+                return
+            fields=data.split()
+            if len(fields)!=2 or fields[0]!=b'beat' or len(fields[1])>17 or not fields[1].isdigit():return
+            gen=int(fields[1])
+            if not gen:return
+            previous=self.clients[role][0]
+            self.clients[role]=(gen,now)
+            if gen!=previous:self.record('warn' if previous else 'info',NAMES[role]+(' restarted' if previous else ' connected'))
+            if role in self.stalled:
+                self.stalled.remove(role)
+                self.record('ok',NAMES[role]+' responding again')
+    def check(self,now):
+        for role,(_,last) in self.clients.items():
+            if now-last>4 and role not in self.stalled:
+                self.stalled.add(role)
+                self.totals[1]+=1
+                self.record('bad',NAMES[role]+' missed its heartbeat')
+
+    def devices(self,now):
+        if now<self.device:return
+        self.device=now+3
+        try:
+            sample,_=governor.gpu.sample()
+            if not sample:raise ValueError
+            self.load=sample[1] if 0<=sample[1]<=100 else None
+            u,cap=sample[2:4]
+            if not 0<=u<=cap or cap<=0:raise ValueError
+            if self.gpu and (cap!=self.gpu[-1][2] or now-self.gpu[-1][0]>10):self.gpu.clear()
+            old=forecast(self.gpu)[0]
+            self.gpu.append((now,u,cap))
+            state,text=forecast(self.gpu)
+            if state!=old and state in ('bad','warn'):self.record(state,'VRAM · '+text)
+        except (OSError,ValueError,AttributeError,TypeError,IndexError):
+            self.gpu.clear()
+            self.load=None
+
+    def status(self,now):
+        self.check(now)
+        self.devices(now)
+        failures=sum(n for k,n in safety.diagnostic_counts() if k in FAULTS)
+        if failures>self.faults:
+            self.totals[4]+=failures-self.faults
+            self.record('warn',f'{failures-self.faults} new desktop fault(s)')
+        self.faults=failures
+        sample=self.audio.latest
+        audio=('none','No PipeWire readings')
+        cycle=None
+        if sample and now-sample[0]<5:
+            _,cycle,errors=sample
+            if errors>self.error_count:self.record('warn',f'{errors-self.error_count} new PipeWire error(s)')
+            self.totals[0]=self.error_count=errors
+            desc=f'{cycle:.2f} ms cycle' if cycle is not None else 'Idle'
+            audio=('warn' if errors else 'info',desc+f' · {errors} errors')
+        if not self.disabled and (not self.history.db or now-self.written>=10):
+            try:
+                if not self.history.db:self.history.open()
+                if now-self.written>=10:self.persist(now,cycle)
+                self.compare=self.history.compare()
+            except (OSError,sqlite3.Error,ValueError,TypeError):
+                self.disabled=True
+                self.compare=('warn','History unavailable')
+                self.record('warn','Cannot store local history')
+        incidents=('warn' if failures or self.totals[1] else 'ok',f'{failures} faults · {self.totals[1]} stalled loops')
+        beats=('bad',NAMES[sorted(self.stalled)[0]]+' unresponsive') if self.stalled else ('ok',f'{sum(bool(t) for t,_ in self.clients.values())} of {len(self.clients)} loops reporting')
+        if not self.stalled and any(not g for g,t in self.clients.values()):beats=('none','Waiting for a heartbeat')
+        saves=('bad','Write failed · Keep document open') if self.failed else ('ok' if self.totals[2] else 'none',self.last_save)
+        level,usage=forecast(self.gpu)
+        if self.load is not None:usage+=f' · {self.load:.0f}% busy'
+        states=[('Responsiveness',beats),('This session',incidents),('GPU memory',(level,usage)),('Audio graph',audio),('Autosave',saves),('Build comparison',self.compare)]
+        issues=sum(value[0] in ('bad','warn') for _,value in states)
+        top='Check '+str(issues)+(' signal' if issues==1 else ' signals') if issues else 'Monitoring the desktop'
+        rows=[('state',str(int(time.time())),top,'Updated '+time.strftime('%H:%M:%S')+'  ·  Local monitoring')]
+        rows.extend(('now',level,name,value) for name,(level,value) in states)
+        rows.extend(self.events)
+        rows.extend(review_rows(self.home))
+        return ''.join('\t'.join(r)+'\n' for r in rows)
+
+    def persist(self,now,cycle):
+        counts=[a-b for a,b in zip(self.totals,self.prior)]
+        self.history.append(now-self.written,counts,self.gpu[-1][1] if self.gpu else None,
+                            int(1000*cycle) if cycle is not None else None,self.load)
+        self.prior=self.totals.copy()
+        self.written=now
+
+    def timeout(self):return max(.05,self.next-time.monotonic())
+
+    @framed
+    def handle(self,packet,stopped):
+        now=time.monotonic()
+        self.receive('shell',packet,now)
+        if now>=self.next or packet==b'refresh':
+            self.next=now+1
+            with self.lock:return self.status(now)
+
+    def close(self):
+        if self.history.db:
+            try:
+                if not self.disabled:self.persist(time.monotonic(),None)
+            except (OSError,sqlite3.Error):pass
+            self.history.db.close()
+            self.history.db=None
+
+class Client:
+    realtime=True
+    def __init__(self,parent,role):self.parent,self.role=parent,role
+    @framed
+    def handle(self,data,stopped):self.parent.receive(self.role,data,time.monotonic())
+
+@contextmanager
+def child(command,role):
+    parent=active
+    if parent is None:
+        yield
+        return
+    parent.begin(role)
+    try:
+        with channel(command,'health',Client(parent,role)):yield
+    finally:parent.end(role)
+
+@contextmanager
+def monitor(command):
+    global active
+    current=Health(Path.home())
+    current.audio.start()
+    active=current
+    try:
+        with channel(command,'health',current):yield
+    finally:
+        active=None
+        current.audio.close()
+
+
+def review_rows(home):
+    import hashlib
+    folder=home/'.local/state/pacific-native'
+    step=-1
+    blocked=False
+    try:
+        record=plistlib.loads(safety.bounded_file(folder/'Stage.plist',4096))
+        n,stop=record['step'],record['blocked']
+        if type(n)!=int or not 0<=n<=4 or type(stop)!=bool or stop and n==4:raise ValueError
+        if n==4 and hashlib.sha256(safety.bounded_file(folder/'Candidate.patch',65536)).hexdigest()!=record['digest']:raise ValueError
+        step,blocked=n,stop
+    except FileNotFoundError:
+        if (folder/'Stage.plist').exists():blocked=True
+    except (OSError,TypeError,ValueError,KeyError,AttributeError,plistlib.InvalidFileException):blocked=True
+    phases=('Claude · Diagnosis','Codex · Repair','Verification','Claude · Review')
+    done=('Criteria recorded','Patch prepared','Tests and launch passed','Reviewed patch on file')
+    for i,name in enumerate(phases):
+        status,level='Waiting','none'
+        if i<step:status,level=done[i],'ok'
+        if i==step:status,level=('Blocked','bad') if blocked else ('Pending','info')
+        if blocked and step<0:status,level='Unverified','warn'
+        yield ('review',level,name,status)
+    yield ('review','none','Deployment','Disabled in preview')

@@ -2,15 +2,13 @@
 
 ## Image installer
 
-Build the [Terminal sources](../native/README.md) against the matching host. In the root image assembler run the following after assembling the Native payload, before normalizing permissions, hashing or sealing the system slot. Use a fresh writable build tree. The tool never edits a mounted system.
+Use a verified [Native package](../docs/Native-install.md) matching this checkout. As a regular user, choose an absent staging directory. Run from the repository root.
 
 ```sh
-python3 -IB boot/stage.py /path/to/unsealed/system-1
+python3 -IB boot/stage.py ./System.new --native /usr/lib/pacific-native
 ```
 
-For the 226.1 root trial assembler, apply [the assembler patch](assembler.patch) in a disposable root image source checkout with the Naut, native and boot tools in the corresponding directories. The patch calls the staging step automatically. Run this step only once. The base trial installer refuses to overwrite an existing deployment. Its archive limit is 256 MiB, so ship offline archives separately.
-
-For larger standalone staging trees, pass `--packages /path/to/archives` to include verified offline packages. The step installs the Naut executable, catalog and configuration, the Terminal Firefox request helper, the Applications service hook, and the boot menu tool. Keep the original verified image available while testing a new build.
+This creates a staging directory only. Keep the installed System read-only. The trial uses a separate home for everyday files. Terminal still runs with the account’s permissions and can reach the host home. For a development shell limited to a selected host project with temporary caches and no network, use `develop --isolated PROJECT_NAME`. Plain `develop` opens the regular host environment.
 
 ## Promoting the running trial
 

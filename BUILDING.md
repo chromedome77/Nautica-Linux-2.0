@@ -2,6 +2,10 @@
 
 Start on a Nautica OS development system. Use the installed Pacific SDK and the compiler appropriate to the project. Keep output in a disposable build directory. Source checkouts contain app code and selected shared components. Toolchains, package caches, optional service accounts and installers remain separate.
 
+## Native desktop
+
+[Build the Native package](docs/Native-install.md#source-installation) from `native/`. Check the installed package with `pacman -Qkk pacific-native` and `pacific-native-check`. Follow the [trial staging and rollback instructions](boot/README.md) for the separate `/nautica/System` tree.
+
 ## Naut package manager
 
 Run `python3 -IB Naut/build.py /path/to/empty-stage` to stage the system tree. See [installation and compatibility links](Naut/README.md).

@@ -1,0 +1,52 @@
+Pacific-Native offline installation for Arch Linux x86_64
+
+This ZIP contains a precompiled Swift desktop, PacificNativeKit, the Labwc
+session and input bindings, native apps, a verifier and the signed Arch package
+closure. Host tools require GTK 3. The Swift renderer runs independently.
+No compiler or network connection is required to install.
+
+Start with bootable Arch Linux x86_64, a working kernel, firmware, graphics
+driver, logind, an initialized Arch signing keyring and an ordinary user.
+Use the matching Arch package snapshot listed in packages.tsv. Do not mix
+incompatible rolling release snapshots. Keep a working TTY and your previous
+desktop. Allow at least 4 GB of free space for extraction and package staging.
+The archive is an application installer, not an operating system disk image.
+
+1. Verify the ZIP's SHA-256 against the release value from a trusted source.
+   On Linux, extract it using bsdtar -xf followed by the ZIP filename.
+   Open a terminal in the extracted Pacific-Native directory.
+2. Run bash Install.sh verify to check all hashes and test both transactions
+   against an empty database without connecting to a package repository.
+3. Run bash Install.sh check to see what would be installed on this machine.
+4. Run bash Install.sh install in a foreground terminal with administrative
+   access. Review the plan. Type INSTALL only if it is correct, then review
+   pacman's transaction. Cancel on conflicts or removal requests. The script
+   uses sudo for staging and installation, or can run from an administrator
+   console on minimal Arch. Run desktop programs only as a regular user.
+
+The default install includes FFmpeg, the PipeWire audio stack, NetworkManager,
+BlueZ, UFW and patch review tools. Keep the services already managing your network and devices. The
+installer does not change the login manager or start services. For a smaller
+desktop without these optional packages use bash Install.sh install-minimal.
+Existing Arch packages are retained. If an installed version cannot satisfy a
+dependency, resolve the snapshot mismatch before retrying. Never disable package
+signature verification. The root-owned staging cache remains in /var/cache.
+
+5. As the regular user, run /usr/bin/pacific-native-check and then
+   /usr/bin/pacific-native-pilot for a private graphical smoke test. From an existing
+   Wayland session run /usr/bin/pacific-native window. A successful preview
+   does not prove a physical display or login will work.
+6. After saving work, select Nautica OS Native in a Wayland-capable login manager.
+   Without a login manager, sign in on a text console and run
+   /usr/bin/pacific-native login
+   Try /usr/bin/pacific-native login --software for nested graphics fallback.
+   Labwc starts with its own settings. No external window manager is required.
+   Ctrl+Space opens search. Use the Pacific menu to exit. If the desktop fails,
+   return to a TTY or a previous session. No automatic login is configured.
+
+To remove Native, return to another session and review pacman -R pacific-native.
+Do not remove Linux libraries or services. Private data stays in the account.
+Your own apps, proprietary GPU drivers, browser profiles, account secrets,
+personal documents and optional AI models are never included. Features that
+require the internet or those optional apps still require them after setup.
+See /usr/share/doc/pacific-native/README.md for supported features and limits.

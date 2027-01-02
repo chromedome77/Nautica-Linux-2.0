@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+	<dict>
+		<key>Key</key>
+		<string>Show</string>
+		<key>Title</key>
+		<string>Show in the menu bar</string>
+		<key>Type</key>
+		<string>Choice</string>
+		<key>Choices</key>
+		<array>
+			<string>Processor</string>
+			<string>Graphics</string>
+			<string>Highest</string>
+		</array>
+		<key>Default</key>
+		<string>Processor</string>
+	</dict>
+	<dict>
+		<key>Key</key>
+		<string>Unit</string>
+		<key>Title</key>
+		<string>Unit</string>
+		<key>Type</key>
+		<string>Choice</string>
+		<key>Choices</key>
+		<array>
+			<string>°C</string>
+			<string>°F</string>
+		</array>
+		<key>Default</key>
+		<string>°C</string>
+	</dict>
+	<dict>
+		<key>Key</key>
+		<string>Warn</string>
+		<key>Title</key>
+		<string>Tell me when it gets too hot</string>
+		<key>Type</key>
+		<string>Switch</string>
+		<key>Default</key>
+		<true/>
+	</dict>
+	<dict>
+		<key>Key</key>
+		<string>Limit</string>
+		<key>Title</key>
+		<string>Too hot is above</string>
+		<key>Type</key>
+		<string>Number</string>
+		<key>Minimum</key>
+		<integer>50</integer>
+		<key>Maximum</key>
+		<integer>105</integer>
+		<key>Unit</key>
+		<string>°C</string>
+		<key>Default</key>
+		<integer>90</integer>
+	</dict>
+	<dict>
+		<key>Key</key>
+		<string>Seconds</string>
+		<key>Title</key>
+		<string>Measure every</string>
+		<key>Type</key>
+		<string>Number</string>
+		<key>Minimum</key>
+		<integer>2</integer>
+		<key>Maximum</key>
+		<integer>60</integer>
+		<key>Unit</key>
+		<string>s</string>
+		<key>Default</key>
+		<integer>5</integer>
+	</dict>
+</array>
+</plist>

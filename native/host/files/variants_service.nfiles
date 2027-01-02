@@ -1,0 +1,967 @@
+"""The personal folders of the other Pacific variant, for Finder's Locations.
+
+Finder can request visible account folders in addition to the six personal folders.
+The narrower Place is retained for apps, clipboard imports, AI and other clients.
+No hidden names, links or special files. Open each directory via its parent's fd.
+
+Requests, with tabs between the words:
+    mode off|read|write [home]                      what is allowed. Off until Native says otherwise.
+    list FOLDER                                     “Documents/Letters”, or nothing for the available folders
+    thumb NUMBER FILE                                a small image for a visible file in the Dock
+    background ID own|shared FILE                   temporary lock image for Settings
+    portrait ID own|shared FILE                     a temporary profile picture for Settings
+    discard ID                                     release the matching temporary preview
+    look FILE                                       a text or a picture for Quick Look and TextEdit
+    take more|last TARGET SOURCE NAME…              copies from Hybrid's folder SOURCE to Native's folder TARGET
+    give more|last TARGET SOURCE NAME…              the other way. The copy begins with “last”.
+    save FILE                                       a text, from HANDOVER in Native's own folder: the length of the old text in
+                                                    bytes, a new line, the old text and the new one. Requests are too short for it.
+    create FILE                                     new document from the same handover, never replaces
+    mkdir FOLDER                                    new folder
+    trash out|back PATH SLOT…                      move shared items into Native Trash or put them back
+    rename PATH NAME                                change a name in place, never replaces
+    copy more|last TARGET SOURCE NAME…              copy between two shared folders
+    permit FILE BITS                                who may read and change an item of the person, as a decimal number like the
+                                                    one in a list. Never through a link.
+    stop
+
+    /run/variants/status    to Native: how things are, one row for each subject. “changed” names the folders it has listed
+                            in which another program has added, removed or renamed something since.
+    /run/variants/list      the folder that was asked for last
+    /run/variants/look/     the file that was asked for last"""
+import ctypes
+import errno
+import os
+from pathlib import Path
+import secrets
+import stat
+import subprocess
+import threading
+import unicodedata
+
+NAMES = ("Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos")
+OWN = NAMES+("Screenshots",)
+FOLDER = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+FILE = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+NEW = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+ROWS = 2000             # items of a folder in one list
+SCANNED = 20000         # entries that are looked at for it
+ITEMS = 50000           # files and folders in one copy
+CHOSEN = 5000           # names in one request to copy
+LEVELS = 12             # folders inside each other, as in Native's own Finder
+TABLES = (".tsv", ".csv", ".tab", ".psv", ".dsv")
+PREVIEW_TEXT = (".sh", ".bash", ".zsh") + TABLES
+TEXTS = (".txt", ".text", ".log", ".xml", ".html", ".htm", ".swift", ".js", ".py", ".json", ".css", ".md", ".markdown",
+         ".jsx", ".ts", ".tsx", ".rs", ".go", ".java", ".c", ".h", ".cpp", ".hpp",
+         ".ini", ".cfg", ".conf", ".properties", ".cc", ".cxx", ".hh", ".hxx", ".m", ".mm", ".rb", ".sql", ".diff", ".patch", ".lua", ".pl", ".yaml", ".yml", ".toml", ".json5", ".jsonl", ".ndjson", ".xsd", ".xsl", ".xslt")
+PICTURES = (".png", ".jpg", ".jpeg")
+TEXT, PICTURE = 256*1024, 48*1024*1024
+PIECE = 1 << 20
+HANDOVER = ".save"
+WATCHED, EVERY = 12, 2  # folders whose time is looked at, and the seconds between two looks
+
+MISSING = "The item is no longer there."
+REFUSED = "This place isn’t shared."
+DEEP = "There are too many folders inside each other there."
+MANY = "There are too many files in it for one copy."
+SPACE = "There isn’t enough free space."
+FAILED = "The file system reported a problem."
+CHANGED = "Another program has changed the file."
+LOCKED = "The file is locked."
+
+
+class Problem(Exception):
+    pass
+
+
+def reason(error):
+    if isinstance(error, Problem):
+        return str(error)
+    if error.errno == errno.EEXIST:
+        return "That name is already taken. Choose a different name."
+    if error.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return "Your account doesn’t have access here or the disk is read only."
+    if error.errno in (errno.ENOSPC, errno.EDQUOT):
+        return SPACE
+    return MISSING if error.errno in (errno.ENOENT, errno.ELOOP, errno.ENOTDIR) else FAILED
+
+
+def valid(name):
+    """A name that Finder can show, and that a row of the answer can hold. Hidden files have none."""
+    if not name or name[0] in ". " or name[-1] == " " or "/" in name:
+        return False
+    try:
+        if len(name.encode("utf-8")) > 220:
+            return False
+    except UnicodeEncodeError:
+        return False
+    return not any(unicodedata.category(c) == "Cc" for c in name)
+
+
+def plain(info):
+    """A second name for a file could be one of a secret elsewhere, so a file with several is left out."""
+    return stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+
+
+def rename(folder, old, new, target=None):
+    """Gives a finished copy its name. It fails when the name is in use, also when that happened just now."""
+    call = ctypes.CDLL(None, use_errno=True).renameat2
+    if call(folder, os.fsencode(old), folder if target is None else target, os.fsencode(new), 1) != 0:        # RENAME_NOREPLACE
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code))
+
+
+def numbered(name, count, folder):
+    """“Memo 2.txt”. The end of a long name goes, so that there is room for the number."""
+    stem, ext = (name, "") if folder else os.path.splitext(name)
+    if len(ext.encode()) > 40:
+        stem, ext = name, ""
+    tail = f" {count}{ext}"
+    while len((stem+tail).encode()) > 220:
+        stem = stem[:-1]
+    return stem.rstrip(" ")+tail
+
+
+class Place:
+    """Folders of one variant. Everything is reached through a descriptor of the folder above it."""
+    def __init__(self, root, names, modes, levels=32, *, home_folders=False):
+        self.home_folders = home_folders
+        self.root, self.names, self.levels = root, names, levels
+        self.file_mode, self.folder_mode = modes
+
+    def open(self, path):
+        parts = path.split("/") if path else []
+        opt=self.names==OWN and parts[:2]==["Applications","Opt"]
+        if len(parts) > self.levels or (parts and not self.allowed('', parts[0]) and not opt) or not all(map(valid, parts)):
+            raise Problem(REFUSED)
+        # The home folder itself may be a link. What it holds may not.
+        fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            for part in parts:
+                below = os.open(part, FOLDER, dir_fd=fd)
+                os.close(fd)
+                fd = below
+            return fd
+        except OSError:
+            os.close(fd)
+            raise
+
+    def allowed(self, path, name):
+        # Applications is a virtual list of registered bundles, never a writable launcher directory.
+        return valid(name) and (bool(path) or name in self.names or (self.home_folders and name != "Applications"))
+
+    def list(self, path, *, permissions=False):
+        """The items as (is a folder, name, bytes, time), and how many are left out."""
+        fd = self.open(path)
+        items, left = [], 0
+        try:
+            with os.scandir(fd) as entries:
+                for count, entry in enumerate(entries):
+                    if count >= SCANNED:
+                        left += 1
+                        break
+                    if entry.name.startswith(".") or (not path and not self.allowed(path, entry.name)):
+                        continue
+                    try:
+                        info = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    folder = stat.S_ISDIR(info.st_mode)
+                    if not path and not folder:
+                        continue
+                    if self.allowed(path, entry.name) and (folder or path and plain(info)):
+                        row = (folder, entry.name, info.st_size, int(info.st_mtime))
+                        if permissions:
+                            row += (int(info.st_uid==os.getuid()), info.st_mode & 0o777)
+                        items.append(row)
+                    else:
+                        left += 1
+        finally:
+            os.close(fd)
+        items.sort(key=lambda item: item[1].casefold())
+        return items[:ROWS], left+max(0, len(items)-ROWS)
+
+    def file(self, path):
+        """A descriptor of a file and its size."""
+        folder, _, name = path.rpartition("/")
+        if not folder or not valid(name):
+            raise Problem(REFUSED)
+        above = self.open(folder)
+        try:
+            return regular(name, above)
+        finally:
+            os.close(above)
+
+
+def regular(name, above):
+    fd = os.open(name, FILE, dir_fd=above)
+    info = os.fstat(fd)
+    if not plain(info):
+        os.close(fd)
+        raise Problem(MISSING)
+    return fd, info
+
+
+def holder(base, parts):
+    """The folder that holds an item of a tree."""
+    fd = os.dup(base)
+    try:
+        for part in parts[:-1]:
+            below = os.open(part, FOLDER, dir_fd=fd)
+            os.close(fd)
+            fd = below
+        return fd
+    except OSError:
+        os.close(fd)
+        raise
+
+
+def erase(above, name):
+    """Only for a copy of our own that isn't finished."""
+    try:
+        os.unlink(name, dir_fd=above)
+        return
+    except IsADirectoryError:
+        pass
+    except FileNotFoundError:
+        return
+    fd = os.open(name, FOLDER, dir_fd=above)
+    try:
+        for below in os.listdir(fd):
+            erase(fd, below)
+    finally:
+        os.close(fd)
+    os.rmdir(name, dir_fd=above)
+
+
+def unchanged(expected, current):
+    if (not os.path.samestat(expected, current) or expected.st_size != current.st_size or
+            expected.st_mtime_ns != current.st_mtime_ns or expected.st_ctime_ns != current.st_ctime_ns or
+            expected.st_mode != current.st_mode or expected.st_nlink != current.st_nlink):
+        raise Problem(CHANGED)
+
+
+class Tree:
+    """What belongs to one chosen item. Hidden files, links and special files stay behind and are counted."""
+    def __init__(self, above, name, room):
+        self.rows, self.bytes, self.left, self.depth, self.room = [], 0, 0, 0, room
+        self.add(above, (name,), True)
+
+    def add(self, above, parts, first=False):
+        if len(self.rows) >= self.room:
+            raise Problem(MANY)
+        if not valid(parts[-1]):
+            self.left += 1
+            return
+        info = os.stat(parts[-1], dir_fd=above, follow_symlinks=False)
+        if stat.S_ISDIR(info.st_mode):
+            if len(parts) > 32:
+                raise Problem(DEEP)
+            self.rows.append((parts, info))
+            self.depth = max(self.depth, len(parts))
+            fd = os.open(parts[-1], FOLDER, dir_fd=above)
+            try:
+                for name in sorted(os.listdir(fd)):
+                    self.add(fd, (*parts, name))
+            finally:
+                os.close(fd)
+        elif plain(info):
+            self.rows.append((parts, info))
+            self.bytes += info.st_size
+        elif first:
+            raise Problem("It is a link or a special file, which Native doesn’t copy.")
+        else:
+            self.left += 1
+
+
+class Bundle:
+    """Only a discovered personal application can act as a copy source. Never a write destination."""
+    def __init__(self,home,source):
+        if not source:raise Problem(REFUSED)
+        self.home=home
+        path=source.relative_to(home)
+        self.name=path.name
+        self.parents=path.parts[:-1]
+        if not valid(self.name) or not (self.parents==(".local","lib") or
+                self.parents[:1]==("Applications",) and all(map(valid,self.parents))):
+            raise Problem(REFUSED)
+
+    def open(self,place):
+        fd=os.open(self.home,FOLDER)
+        try:
+            for part in self.parents:
+                child=os.open(part,FOLDER,dir_fd=fd)
+                os.close(fd)
+                fd=child
+            return fd
+        except OSError:
+            os.close(fd)
+            raise
+
+
+class Copy:
+    """One batch, in a thread of its own, so that Finder goes on."""
+    def __init__(self, source, target, folder, wanted, changed, app_sources=None):
+        self.app_sources=app_sources
+        self.source, self.target, self.folder, self.wanted, self.changed = source, target, folder, wanted, changed
+        self.stopped = threading.Event()
+        self.done = self.total = self.left = 0
+        self.made, self.note, self.running = [], "", True
+        self.thread = threading.Thread(target=self.run, daemon=True)
+
+    def run(self):
+        name = ""
+        try:
+            target = self.target.open(self.folder)
+            try:
+                trees, count = [], 0
+                apps=None
+                for place, name in self.wanted:
+                    source=self.source
+                    path = place+"/"+name if place else name
+                    if source is self.target and (self.folder == path or self.folder.startswith(path+"/")):
+                        raise Problem("A folder can’t be copied into itself.")
+                    if place=="Applications" and source.names==NAMES:
+                        if apps is None:
+                            if not self.app_sources:raise Problem(REFUSED)
+                            apps=self.app_sources(source.root,{key for folder,key in self.wanted if folder=="Applications"})
+                        source=Bundle(source.root,apps.get(name))
+                        name=source.name
+                    elif not source.allowed(place,name):
+                        raise Problem(REFUSED)
+                    above = source.open(place)
+                    try:
+                        if not place and source is self.source and source.home_folders and not stat.S_ISDIR(os.stat(name, dir_fd=above, follow_symlinks=False).st_mode):
+                            raise Problem(REFUSED)
+                        tree = Tree(above, name, ITEMS-count)
+                    finally:
+                        os.close(above)
+                    if tree.depth and self.folder.count("/")+1+tree.depth > min(LEVELS, self.target.levels):
+                        raise Problem(DEEP)
+                    trees.append((source, place, name, tree))
+                    count += len(tree.rows)
+                    self.total += tree.bytes
+                    self.left += tree.left
+                room = os.fstatvfs(target)
+                if self.total >= room.f_bavail*room.f_frsize:
+                    name = ""
+                    raise Problem(SPACE)
+                for source, place, name, tree in trees:
+                    if self.stopped.is_set():
+                        break
+                    self.item(place, name, tree, target, source)
+                if self.left:
+                    self.note = ("1 hidden file or link was left out." if self.left == 1 else
+                                 f"{self.left} hidden files and links were left out.")
+            finally:
+                os.close(target)
+        except (Problem, OSError) as error:
+            self.note = (f"“{name}”: " if valid(name) else "")+reason(error)
+        finally:
+            self.running = False
+            self.changed()
+
+    def item(self, place, name, tree, target, source):
+        above = source.open(place)
+        # The copy has a hidden name until it is complete, so that nothing half done is ever seen.
+        hidden = ".copy-"+secrets.token_hex(8)
+        staged = None
+        def owns_stage():
+            if staged is None:
+                return False
+            try:
+                return os.path.samestat(staged, os.stat(hidden, dir_fd=target, follow_symlinks=False))
+            except FileNotFoundError:
+                return False
+        try:
+            for parts, expected in tree.rows:
+                if self.stopped.is_set():
+                    return
+                into = holder(target, (hidden, *parts[1:]))
+                try:
+                    last = parts[-1] if parts[1:] else hidden
+                    if stat.S_ISDIR(expected.st_mode):
+                        os.mkdir(last, self.target.folder_mode, dir_fd=into)
+                        if len(parts) == 1:
+                            staged = os.stat(last, dir_fd=into, follow_symlinks=False)
+                    else:
+                        mode=self.target.file_mode
+                        if isinstance(source,Bundle):mode|=expected.st_mode & stat.S_IXUSR
+                        out = os.open(last, NEW, mode, dir_fd=into)
+                        try:
+                            if len(parts) == 1:
+                                staged = os.fstat(out)
+                            self.contents(above, parts, expected, out)
+                        finally:
+                            os.close(out)
+                finally:
+                    os.close(into)
+            # Check previously read siblings too. Flush children before their parents.
+            for parts, expected in reversed(tree.rows):
+                if self.stopped.is_set():
+                    return
+                fd = holder(above, parts)
+                try:
+                    unchanged(expected, os.stat(parts[-1], dir_fd=fd, follow_symlinks=False))
+                finally:
+                    os.close(fd)
+                if stat.S_ISDIR(expected.st_mode):
+                    fd = holder(target, (hidden, *parts[1:], ""))
+                    try:
+                        os.fsync(fd)
+                    finally:
+                        os.close(fd)
+            for location, path, opened in ((source, place, above), (self.target, self.folder, target)):
+                fd = location.open(path)
+                try:
+                    if not os.path.samestat(os.fstat(fd), os.fstat(opened)):
+                        raise Problem(CHANGED)
+                finally:
+                    os.close(fd)
+            count, new = 1, name
+            while not self.stopped.is_set():
+                if not owns_stage():
+                    raise Problem(CHANGED)
+                try:
+                    rename(target, hidden, new)
+                except FileExistsError:
+                    count += 1
+                    new = numbered(name, count, stat.S_ISDIR(tree.rows[0][1].st_mode))
+                    continue
+                staged = None
+                self.made.append(new)
+                try:
+                    os.fsync(target)
+                except OSError as error:
+                    raise Problem("The copy is visible, but the disk could not confirm the final rename. Keep the original.") from error
+                self.changed()
+                break
+        finally:
+            os.close(above)
+            if owns_stage():
+                erase(target, hidden)
+
+    def contents(self, above, parts, expected, out):
+        fd = holder(above, parts)
+        try:
+            source, info = regular(parts[-1], fd)
+        finally:
+            os.close(fd)
+        try:
+            unchanged(expected, info)
+            remaining = info.st_size
+            while remaining and not self.stopped.is_set():
+                data = os.read(source, min(PIECE, remaining))
+                if not data:
+                    raise Problem(CHANGED)
+                remaining -= len(data)
+                while data:
+                    sent = os.write(out, data)
+                    if not sent:
+                        raise Problem(FAILED)
+                    self.done += sent
+                    data = data[sent:]
+                self.changed()
+            if self.stopped.is_set():
+                return
+            unchanged(expected, os.fstat(source))
+            os.utime(out, ns=(info.st_atime_ns, info.st_mtime_ns))
+            os.fsync(out)
+            if os.fstat(out).st_size != info.st_size:
+                raise Problem(FAILED)
+        finally:
+            os.close(source)
+
+
+def replace(above, name, old, new):
+    """Puts a new text in the place of the old one, whole or not at all."""
+    def current():
+        fd, info = regular(name, above)
+        with os.fdopen(fd, "rb") as file:
+            if info.st_size != len(old) or file.read(TEXT+1) != old:
+                raise Problem(CHANGED)
+        return info
+    info = current()
+    if not info.st_mode & 0o200 or info.st_uid != os.getuid() or (os.path.splitext(name)[1].lower() in TABLES and info.st_mode & 0o111):
+        raise Problem(LOCKED)
+    hidden = ".save-"+secrets.token_hex(8)
+    fd = os.open(hidden, NEW, 0o600, dir_fd=above)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(new)
+            out.flush()
+            os.fchmod(fd, stat.S_IMODE(info.st_mode) & 0o777)
+            os.fsync(fd)
+        if (now := current()).st_ino != info.st_ino or now.st_mtime_ns != info.st_mtime_ns:
+            raise Problem(CHANGED)
+        os.replace(hidden, name, src_dir_fd=above, dst_dir_fd=above)
+        hidden = None
+        os.fsync(above)
+    finally:
+        if hidden:
+            os.unlink(hidden, dir_fd=above)
+
+
+def grant(above, name, bits):
+    """Changes the permission bits of the person's own file or folder, and looks whether the disk took them."""
+    fd = os.open(name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=above)
+    try:
+        info = os.fstat(fd)
+        if not (stat.S_ISDIR(info.st_mode) or plain(info)):
+            raise Problem(REFUSED)
+        if info.st_uid != os.getuid():
+            raise Problem("Another account owns this item.")
+        place = f"/proc/self/fd/{fd}"           # the very item that was checked, also when its name leads elsewhere by now
+        if "system.posix_acl_access" in os.listxattr(place):
+            raise Problem("This item has an access list. Change it in Terminal with setfacl.")
+        os.chmod(place, stat.S_IMODE(info.st_mode) & 0o7000 | bits)
+        if os.fstat(fd).st_mode & 0o777 != bits:
+            raise Problem("This disk doesn’t keep permissions.")
+    finally:
+        os.close(fd)
+
+
+def installed(home):
+    return Path("/usr/lib/pacific-shell").is_dir() or (home/".config/pacific-shell").is_dir()
+
+
+class Controller:
+    # Finder waits for each reply before asking for the next shared folder.
+    realtime=True
+
+    def __init__(self, home=None, there=None, *, app_sources=None, portrait_preview=None, decoder_factory=None):
+        self.app_sources, self.portrait_preview, self.decoder_factory = app_sources, portrait_preview, decoder_factory
+        home = home or Path.home()
+        self.there = installed(home) if there is None else there
+        self.other = Place(home, NAMES, (0o666, 0o777))
+        self.finder = self.other
+        self.edited = None
+        self.edits = 0
+        self.trash_result = None
+        self.own = Place(home/".local/share/pacific-native", OWN, (0o600, 0o700), LEVELS)
+        self.mode, self.answered = "off", 0
+        self.folder = self.looked = self.saved = self.permitted = None
+        self.looks = self.jobs = self.saves = self.permits = 0
+        self.watched, self.changed = {}, []
+        self.job, self.waiting = None, []
+        self.fresh = threading.Event()
+        self.portrait_reply = None
+        self.thumbs=[]
+        self.decoder=None
+
+    def open(self, place):
+        self.place = place
+        (place/"look").mkdir(mode=0o700)
+
+    def close(self):
+        """Also called after a request that makes no sense, so nothing ends here."""
+
+    def finish(self):
+        self.clear_thumbs()
+        if self.job and self.job.running:
+            self.job.stopped.set()
+            self.job.thread.join(8)
+
+    def timeout(self):
+        return .1 if self.job and (self.job.running or self.fresh.is_set()) else EVERY if self.watched else None
+
+    def time(self, path):
+        try:
+            fd = self.finder.open(path)
+        except (Problem, OSError):
+            return 0
+        try:
+            return os.fstat(fd).st_mtime_ns
+        finally:
+            os.close(fd)
+
+    def moved(self):
+        """The time of a folder says that its names have changed. Each change is told once."""
+        now = {path: self.time(path) for path in self.watched}
+        self.changed = [path for path in now if now[path] != self.watched[path]]
+        self.watched = now
+        return bool(self.changed)
+
+    # ---- requests
+    def handle(self, packet, stopped):
+        if packet == b"timeout":
+            return self.status() if self.fresh.is_set() or self.moved() else None
+        try:
+            command, *words = packet.decode("utf-8").split("\t")
+            action = {"mode": self.allow, "list": self.show, "look": self.look, "thumb": self.thumb,
+                      "background": lambda n,v,p: self.portrait(n,v,p,background=True),
+                      "portrait": self.portrait, "discard": self.discard, "save": self.save, "permit": self.permit, "take": self.take, "give": self.give,
+                      "trash": self.trash, "mkdir": self.mkdir, "rename": self.rename, "copy": self.copy_shared,
+                      "create": lambda path: self.save(path, create=True), "stop": self.stop}[command]
+            action(*words)
+        except (KeyError, TypeError, ValueError):
+            pass        # A damaged request changes nothing. The answer tells Native how things are.
+        self.answered += 1
+        return self.status()
+
+    def allow(self, mode, scope=""):
+        if mode not in ("off", "read", "write") or scope not in ("", "home"):
+            raise ValueError
+        expanded = scope == "home" and mode != "off"
+        if expanded != self.finder.home_folders:
+            self.stop()
+            self.watched.clear()
+            self.folder = self.looked = self.saved = self.permitted = self.edited = None
+            if hasattr(self, "place"):
+                self.clear()
+            self.clear_thumbs()
+            self.finder = Place(self.other.root, NAMES, (0o600, 0o700), home_folders=True) if expanded else self.other
+        self.mode = mode
+        if mode != "write":
+            self.stop()
+        if mode == "off":
+            self.folder = self.looked = self.saved = self.permitted = None
+            self.watched = {}
+            self.clear()
+            self.clear_thumbs()
+            self.discard()
+
+    def shared(self):
+        if self.mode == "off" or not self.there:
+            raise Problem(REFUSED)
+
+    def reach(self, path):
+        """The bits of group (8) and everyone (1) that every folder on the way lets through, the home folder included."""
+        parts, bits = path.split("/") if path else [], 0o11
+        for count in range(len(parts)+1):
+            fd = self.finder.open("/".join(parts[:count]))
+            try:
+                bits &= os.fstat(fd).st_mode
+            finally:
+                os.close(fd)
+        return bits
+
+    def show(self, path):
+        items, left, problem, reach = [], 0, "", 0
+        try:
+            self.shared()
+            before = self.time(path)        # what changes during the list is told as a change
+            items, left = self.finder.list(path, permissions=True)
+            reach = self.reach(path)
+            self.watched.pop(path, None)
+            self.watched[path] = before
+            if len(self.watched) > WATCHED:
+                # The six folders stand in Finder all the time. Of the others, the one asked for longest ago goes.
+                self.watched.pop(next((p for p in self.watched if p not in NAMES), path))
+        except (Problem, OSError) as error:
+            problem = reason(error)
+        rows = [("folder" if folder else "file", *fields) for folder, *fields in items]
+        (self.place/"next-list").write_text(table(rows), encoding="utf-8")
+        os.replace(self.place/"next-list", self.place/"list")
+        # A path that was refused can hold anything, so it isn't repeated.
+        self.folder = (path if problem != REFUSED else "", problem, left, reach)
+
+    def clear(self):
+        for old in (self.place/"look").iterdir():
+            old.unlink()
+
+    def clear_thumbs(self):
+        for file in self.thumbs:file.unlink(missing_ok=True)
+        self.thumbs.clear()
+        if self.decoder:
+            self.decoder.close()
+            self.decoder=None
+
+    def discard(self, number=None):
+        if self.portrait_reply and (number is None or number == self.portrait_reply[0]):
+            (self.place/"portrait").unlink(missing_ok=True)
+            self.portrait_reply = None
+
+    def portrait(self, number, volume, path, *, background=False):
+        if not number.isascii() or not number.isdigit() or len(number)>20:
+            return
+        self.discard()
+        problem = ""
+        try:
+            if volume == "shared":
+                self.shared()
+            suffix = Path(path).suffix.lower()
+            if not self.portrait_preview or volume not in ("own", "shared") or suffix not in PICTURES:
+                raise Problem(REFUSED)
+            fd, info = (self.own if volume == "own" else self.other).file(path)
+            with os.fdopen(fd, "rb") as source:
+                pixels = self.portrait_preview(source, info, suffix, background=True) if background else self.portrait_preview(source, info, suffix)
+            with (self.place/"portrait").open("xb") as output:
+                output.write(pixels)
+        except (Problem, OSError, ValueError, subprocess.SubprocessError):
+            problem = "Choose a still PNG or JPEG up to 16 MiB and 24 megapixels. Use a readable, non-executable file no wider or taller than 8192 pixels."
+        self.portrait_reply = (number, problem)
+
+    def thumb(self, number, path):
+        if not number.isascii() or not number.isdigit() or len(number)>16 or Path(path).suffix.lower() not in PICTURES+(".avif",".webp"):return
+        try:
+            self.shared()
+            fd,info=self.finder.file(path)
+            with os.fdopen(fd,"rb") as source:
+                if not 0<info.st_size<=16*1024*1024:return
+                data=source.read(info.st_size)
+            if self.decoder is None:
+                if not self.decoder_factory:return
+                self.decoder=self.decoder_factory()
+            jpeg=self.decoder.picture(data,180)
+            if not jpeg or len(jpeg)>128*1024:return
+            file=self.place/f"thumb-{number}.jpg"
+            if file in self.thumbs:return
+            file.write_bytes(jpeg)
+            self.thumbs.append(file)
+            if len(self.thumbs)>64:self.thumbs.pop(0).unlink(missing_ok=True)
+        except (Problem,OSError):pass
+
+    def look(self, path):
+        name = problem = ""
+        self.clear()
+        self.looks += 1
+        try:
+            self.shared()
+            ending = os.path.splitext(path)[1].lower()
+            most = TEXT if ending in TEXTS+PREVIEW_TEXT else PICTURE if ending in PICTURES else 0
+            if not most:
+                raise Problem("Native can’t show this kind of file yet.")
+            fd, info = self.finder.file(path)
+            with os.fdopen(fd, "rb") as source:
+                data = source.read(most+1) if info.st_size <= most else b""
+            if not data and info.st_size or len(data) > most:
+                raise Problem("This file is too large to show.")
+            name = f"{self.looks}{ending}"
+            (self.place/"look"/name).write_bytes(data)
+        except (Problem, OSError) as error:
+            name, problem = "", reason(error)
+        self.looked = (self.looks, path if problem != REFUSED else "", name, problem)
+
+    def save(self, path, *, create=False):
+        problem = ""
+        self.saves += 1
+        try:
+            self.shared()
+            folder, _, name = path.rpartition("/")
+            if self.mode != "write" or not folder or not valid(name) or os.path.splitext(name)[1].lower() not in TEXTS+TABLES:
+                raise Problem(REFUSED)
+            # Native's own folder is the only place that it can write to.
+            own = self.own.open("")
+            try:
+                fd, _ = regular(HANDOVER, own)
+                with os.fdopen(fd, "rb") as file:
+                    length, _, texts = file.read(2*TEXT+64).partition(b"\n")
+                os.unlink(HANDOVER, dir_fd=own)
+            finally:
+                os.close(own)
+            old, new = texts[:int(length)], texts[int(length):]
+            if not 0 <= int(length) <= len(texts) or len(old) > TEXT or len(new) > TEXT:
+                raise Problem(FAILED)
+            above = self.finder.open(folder)
+            try:
+                if not create:
+                    replace(above, name, old, new)
+                else:
+                    if old or not self.finder.home_folders:
+                        raise Problem(REFUSED)
+                    stage = ".save-"+secrets.token_hex(8)
+                    fd = os.open(stage, NEW, 0o600, dir_fd=above)
+                    try:
+                        with os.fdopen(fd, "wb") as out:
+                            out.write(new)
+                            out.flush()
+                            os.fsync(fd)
+                        rename(above, stage, name)
+                    except Exception:
+                        os.unlink(stage, dir_fd=above)
+                        raise
+                    os.fsync(above)
+            finally:
+                os.close(above)
+        except (Problem, OSError, ValueError) as error:
+            problem = FAILED if isinstance(error, ValueError) else reason(error)
+        self.saved = (self.saves, problem)
+
+    def mkdir(self, path):
+        self.edit(path, None)
+
+    def rename(self, path, name):
+        self.edit(path, name)
+
+    def trash(self, direction, *pairs):
+        """One bounded selection, using only same-filesystem, non-replacing renames."""
+        self.edits += 1
+        problem, moved, opened = "", [], {}
+        try:
+            self.shared()
+            if (self.mode!="write" or not self.finder.home_folders or direction not in ("out","back")
+                    or not pairs or len(pairs)%2 or len(pairs)>256):
+                raise Problem(REFUSED)
+            trash=os.open(self.own.root,FOLDER)
+            try:
+                opened[""]=os.open("Trash",FOLDER,dir_fd=trash)
+            finally:
+                os.close(trash)
+            volume=os.fstat(opened[""]).st_dev
+            remaining=ITEMS
+            def inspect(fd,name,level):
+                nonlocal remaining
+                remaining-=1
+                if remaining<0 or level>LEVELS:raise Problem("Choose a smaller folder.")
+                info=os.stat(name,dir_fd=fd,follow_symlinks=False)
+                if not valid(name) or info.st_uid!=os.getuid() or info.st_dev!=volume:
+                    raise Problem(REFUSED)
+                if stat.S_ISDIR(info.st_mode):
+                    child=os.open(name,FOLDER,dir_fd=fd)
+                    try:
+                        with os.scandir(child) as rows:
+                            for row in rows:inspect(child,row.name,level+1)
+                    finally:
+                        os.close(child)
+                elif not plain(info):raise Problem(REFUSED)
+                return info
+            staged=[]
+            paths=set(pairs[::2])
+            if len(paths)!=len(pairs)//2 or len(set(pairs[1::2]))!=len(paths):raise Problem(REFUSED)
+            for path,slot in zip(pairs[::2],pairs[1::2]):
+                parent,_,name=path.rpartition("/")
+                if (not parent or not valid(name) or not valid(slot) or path.startswith("/")
+                        or any(path.startswith(p+"/") for p in paths)):
+                    raise Problem(REFUSED)
+                if parent not in opened:opened[parent]=self.finder.open(parent)
+                a,b=(opened[parent],name),(opened[""],slot)
+                if direction=="back":a,b=b,a
+                info=inspect(*a,1)
+                try:os.stat(b[1],dir_fd=b[0],follow_symlinks=False)
+                except FileNotFoundError:pass
+                else:raise Problem("Another item already has that name. Nothing was replaced.")
+                staged.append((a,b,info))
+            for a,b,info in staged:
+                if not os.path.samestat(info,os.stat(a[1],dir_fd=a[0],follow_symlinks=False)):
+                    raise Problem(CHANGED)
+                rename(a[0],a[1],b[1],b[0])
+                moved.append((a,b))
+                if not os.path.samestat(info,os.stat(b[1],dir_fd=b[0],follow_symlinks=False)):
+                    raise Problem(CHANGED)
+            for fd in opened.values():os.fsync(fd)
+        except (Problem,OSError) as error:
+            problem=reason(error)
+            # Preserve a concurrent replacement and tell Finder exactly which moves remain.
+            while moved:
+                a,b=moved[-1]
+                try:rename(b[0],b[1],a[1],a[0])
+                except OSError:
+                    problem="Some items moved. Review the Trash and the original folder."
+                    break
+                moved.pop()
+        finally:
+            for fd in opened.values():os.close(fd)
+        self.trash_result=(self.edits,len(moved),problem)
+
+    def edit(self, path, new):
+        self.edits += 1
+        problem = ""
+        try:
+            self.shared()
+            parent, _, name = path.rpartition("/")
+            if (self.mode != "write" or not self.finder.home_folders or not self.finder.allowed(parent, name)
+                    or path.startswith("/") or (new is not None and (not parent or not valid(new)))):
+                raise Problem(REFUSED)
+            fd = self.finder.open(parent)
+            try:
+                if new is None:
+                    os.mkdir(name, 0o700, dir_fd=fd)
+                else:
+                    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                    if info.st_uid != os.getuid() or not (stat.S_ISDIR(info.st_mode) or plain(info)):
+                        raise Problem(REFUSED)
+                    rename(fd, name, new)
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        except (Problem, OSError) as error:
+            problem = reason(error)
+        self.edited = (self.edits, problem)
+
+    def permit(self, path, bits):
+        problem = ""
+        self.permits += 1
+        try:
+            self.shared()
+            folder, _, name = path.rpartition("/")
+            bits = int(bits)
+            # The owner always keeps the right to read: without it neither Finder nor a backup could open the item.
+            if self.mode != "write" or not self.finder.allowed(folder, name) or path.startswith("/") or not 0o400 <= bits <= 0o777:
+                raise Problem(REFUSED)
+            above = self.finder.open(folder)
+            try:
+                if not folder and not stat.S_ISDIR(os.stat(name, dir_fd=above, follow_symlinks=False).st_mode):
+                    raise Problem(REFUSED)
+                grant(above, name, bits)
+            finally:
+                os.close(above)
+        except (Problem, OSError, ValueError) as error:
+            problem = FAILED if isinstance(error, ValueError) else reason(error)
+        self.permitted = (self.permits, problem)
+
+    def take(self, part, target, source, *names):
+        self.copy(self.finder, self.own, self.mode != "off", part, target, source, names)
+
+    def give(self, part, target, source, *names):
+        self.copy(self.own, self.finder, self.mode == "write", part, target, source, names)
+
+    def copy_shared(self, part, target, source, *names):
+        self.copy(self.finder, self.finder, self.mode == "write" and self.finder.home_folders, part, target, source, names)
+
+    def copy(self, source, target, allowed, part, folder, place, names):
+        if part not in ("more", "last") or not folder or not names or self.job and self.job.running:
+            raise ValueError
+        if self.waiting and self.waiting[0][:3] != (source, target, folder):
+            self.waiting = []
+        self.waiting += [(source, target, folder, place, name) for name in names]
+        if len(self.waiting) > CHOSEN:
+            self.waiting = []
+            raise ValueError
+        if part == "more":
+            return
+        wanted, self.waiting = [row[3:] for row in self.waiting], []
+        self.jobs += 1
+        self.job = Copy(source, target, folder, wanted, self.fresh.set, self.app_sources)
+        if not allowed or not self.there:
+            self.job.running, self.job.note = False, REFUSED
+            return
+        self.job.thread.start()
+
+    def stop(self):
+        self.waiting = []
+        if self.job:
+            self.job.stopped.set()
+
+    # ---- the answer
+    def status(self):
+        self.fresh.clear()
+        rows = [("state", self.answered, self.mode, int(self.there))]
+        if self.finder.home_folders and self.there and not any(c in str(self.finder.root) for c in "\t\r\n"):
+            rows.append(("home", self.finder.root))
+        if self.trash_result:rows.append(("trash",*self.trash_result))
+        if self.edited:
+            rows.append(("edited", *self.edited))
+        if self.folder:
+            rows.append(("folder", *self.folder))
+        if self.portrait_reply:
+            rows.append(("portrait", *self.portrait_reply))
+        if self.looked:
+            rows.append(("look", *self.looked))
+        if self.saved:
+            rows.append(("saved", *self.saved))
+        if self.permitted:
+            rows.append(("permitted", *self.permitted))
+        if self.changed:
+            rows += [("changed", path) for path in self.changed]
+            self.changed = []
+        if self.job:
+            job, running = self.job, self.job.running
+            rows.append(("job", self.jobs, "running" if running else "done", job.done, job.total, job.note))
+            if not running:
+                rows += [("made", name) for name in job.made]
+        return table(rows)
+
+
+def table(rows):
+    return "".join("\t".join(map(str, row))+"\n" for row in rows)

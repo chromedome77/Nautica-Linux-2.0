@@ -1,0 +1,19 @@
+[Unit]
+Description=Review system and Pacific-Native patches with Codex and request approval
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B %h/.local/lib/pacific-patch-review/review.py --scheduled
+Environment=PATH=/usr/bin LANG=C.UTF-8
+UMask=0077
+NoNewPrivileges=yes
+LimitCORE=0
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=7min
+MemoryMax=768M
+TasksMax=128
+StandardOutput=null
+StandardError=journal
+LogRateLimitIntervalSec=1h
+LogRateLimitBurst=4

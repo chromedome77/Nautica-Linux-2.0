@@ -1,0 +1,98 @@
+"""Read-only build evidence. Only fixed facts, never files or raw tool output, enter chat."""
+import os,plistlib,re,subprocess,tempfile
+from pathlib import Path
+from xml.parsers.expat import ExpatError
+from host.core.safety import bounded_file,output
+from host.ai.assistant_skills import BUILD,DIAGNOSE
+
+NAME=re.compile(r"[\w][\w .+-]{0,63}")
+LIMIT=64<<20
+LIBRARIES=("libSwiftUI.so","libAppKit.so","libpacific.so","libPacificWeb.so","libcef.so","libWebKit.so",
+           "libgtk-3.so.0","libgtk-4.so.1","libQt6Widgets.so.6","libQt6WebEngineCore.so.6","libwebkitgtk-6.0.so.4")
+
+def read(root,relative,limit):
+    file=root/relative
+    if file.resolve(strict=True)!=file:raise ValueError
+    return bounded_file(file,limit)
+
+def imports(data):
+    if not data.startswith(b"\x7fELF"):raise ValueError
+    # Never execute a launcher or invoke the bundle's own dynamic loader.
+    with tempfile.TemporaryDirectory() as tmp:
+        binary=Path(tmp)/"program"
+        binary.write_bytes(data)
+        report=output(["/usr/bin/readelf","--wide","--dynamic","--dyn-syms",str(binary)],timeout=2,
+                      env={"LC_ALL":"C"},limit=6<<20).decode(errors="replace")
+    libs=set(re.findall(r"\(NEEDED\).*?\[([^\]]+)\]",report))
+    symbols="\n".join(row for row in report.splitlines() if " UND " in row)
+    return libs,symbols
+
+def source(home,name,exe,data):
+    # A matching name or a user-supplied PKConvertedFrom path is insufficient.
+    project=home/"Projects"/name
+    if read(project,f"Stage/{name}.app/Contents/Linux/{exe}",LIMIT)!=data:return []
+    rows=["The staged executable is byte-for-byte identical to the installed build."]
+    reader=name.lower()+"-reader"
+    for path in (f"App/{exe}.swift","App/BrowserView.swift","App/Reader.swift","stage.py","Package.swift","build.sh"):
+        try:lines=read(project,path,300000).decode().splitlines()
+        except (OSError,ValueError,RuntimeError):continue
+        found=[]
+        for marker in ("NSWindow(","NSHostingView(","import SwiftUI","PacificWebView(","WKWebView(","Reader mode",reader,"unshare","cargo","pacificweb"):
+            line=next((i for i,s in enumerate(lines,1) if marker in s and not s.strip().startswith(("//","#"))),0)
+            if line:found.append(marker.rstrip("(")+" L"+str(line))
+        if found:rows.append(path+" — "+", ".join(found))
+    return rows
+
+def inspect(name,home=None):
+    home=home or Path.home()
+    if not isinstance(name,str) or not NAME.fullmatch(name) or ".." in name:raise ValueError
+    base=home/"Applications"/(name+".app")/"Contents"
+    meta=plistlib.loads(read(base,"Info.plist",262144))
+    if not isinstance(meta,dict):raise ValueError
+    exe=meta.get("CFBundleExecutable")
+    if not isinstance(exe,str) or not NAME.fullmatch(exe):raise ValueError
+    version,build=(str(meta.get(k,"")) for k in ("CFBundleShortVersionString","CFBundleVersion"))
+    title=name
+    if all(re.fullmatch(r"[0-9.]{1,20}",s) for s in (version,build)):title+=f" {version} (build {build})"
+    try:data=read(base,"Linux/"+exe,LIMIT)
+    except FileNotFoundError:data=read(base,"MacOS/"+exe,LIMIT)
+    libs,symbols=imports(data)
+    facts=[f"**{title}** · Installed executable"]
+    if "6AppKit8NSWindow" in symbols:facts.append("AppKit window — NSWindow is imported.")
+    if "7SwiftUI13NSHostingView" in symbols:facts.append("SwiftUI interface — NSHostingView is imported.")
+    if "10PacificWeb" in symbols and "libcef.so" in libs:
+        facts.append("Full web engine — PacificWeb symbols and libcef.so (Chromium Embedded Framework).")
+    if "WKWebView" in symbols:facts.append("Web view — WKWebView is imported.")
+    present=[lib for lib in LIBRARIES if lib in libs]
+    if present:facts.append("Linked libraries include "+", ".join(present)+". Linking alone does not establish use.")
+    elif len(facts)==1:facts.append("No recognized UI or web engine imports found.")
+    try:matched=source(home,name,exe,data)
+    except (OSError,ValueError,RuntimeError):matched=[]
+    if matched:
+        if any("Reader mode" in row for row in matched) and any(name.lower()+"-reader" in row for row in matched):
+            facts.append("A separate Reader mode uses a text helper. The active mode requires a window check.")
+        facts.extend(matched)
+    facts.append("This checks the build. It cannot show which mode is running.")
+    return "\n\n".join(facts)
+
+def lookup(query,*,explicit=False,home=None,previous=""):
+    home=home or Path.home()
+    if not explicit and not (BUILD.search(query) or DIAGNOSE.search(query)):return ""
+    try:
+        matches=[]
+        with os.scandir(home/"Applications") as entries:
+            for i,item in enumerate(entries):
+                if i>=1024:return ""
+                if not item.name.endswith(".app") or not item.is_dir(follow_symlinks=False):continue
+                name=item.name[:-4]
+                if not NAME.fullmatch(name):continue
+                if explicit:
+                    if name.casefold()!=query.strip().removesuffix(".app").casefold():continue
+                elif len(name)<3 or not re.search(r"(?<!\w)"+re.escape(name)+r"(?!\w)",query,re.I):continue
+                matches.append(name)
+        if len(matches)==1:return inspect(matches[0],home)
+        if not matches and previous and not explicit and BUILD.search(query) and re.search(r"(?i)\b(it|its|this app|that app|this browser)\b",query):
+            return lookup(query+" "+previous,home=home)
+    except (OSError,ValueError,TypeError,RuntimeError,OverflowError,ExpatError,plistlib.InvalidFileException,subprocess.SubprocessError):
+        pass
+    return ""

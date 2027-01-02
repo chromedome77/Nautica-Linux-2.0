@@ -1,0 +1,318 @@
+"""Private per-user traffic history. The desktop receives only the selected page."""
+from pathlib import Path
+import fcntl,os,re,sqlite3,time
+from host.network.traffic_sources import Sources,Samples,lookup
+from host.core.settings_channel import framed
+from host.core.diagnostics import TRAFFIC_LIMIT
+from host.network.dashboard import Dashboard,link_check
+
+DAY=86400
+RANGES=(300,3600,DAY,7*DAY,30*DAY)
+FILTERS=("1","reason<>''","kind in ('Blocked','Rejected')","kind='Failed'","kind in ('Connected','Allowed') and reason=''")
+BINS=48
+SCHEMA="""
+CREATE TABLE IF NOT EXISTS events (
+    minute INTEGER,ip TEXT,proto TEXT,local INTEGER,remote INTEGER,kind TEXT,n INTEGER,rx INTEGER,tx INTEGER,
+    reason TEXT NOT NULL DEFAULT '',PRIMARY KEY(minute,ip,proto,local,remote,kind)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS source ON events(ip,minute);
+"""
+def private(folder):
+    folder.mkdir(parents=True,mode=0o700,exist_ok=True)
+    st=folder.lstat()
+    if folder.is_symlink() or st.st_uid!=os.getuid() or st.st_mode & 0o077:raise PermissionError
+
+class History:
+    def __init__(self,folder=None):
+        self.lock=None
+        if folder:
+            private(folder)
+            path=folder/"history.sqlite"
+            self.lock=os.open(path,os.O_RDWR|os.O_CREAT|os.O_CLOEXEC|os.O_NOFOLLOW,0o600)
+            try:
+                st=os.fstat(self.lock)
+                if st.st_uid!=os.getuid() or st.st_mode & 0o077 or st.st_nlink!=1:raise PermissionError
+                fcntl.flock(self.lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                self.db=sqlite3.connect(path)
+            except BaseException:
+                os.close(self.lock)
+                raise
+        else:self.db=sqlite3.connect(":memory:")
+        self.db.execute("pragma secure_delete=on")
+        self.db.executescript(SCHEMA)
+        if self.lock is not None:
+            self.pages=TRAFFIC_LIMIT//self.db.execute("pragma page_size").fetchone()[0]
+            if self.db.execute("pragma page_count").fetchone()[0]>self.pages:
+                self.trim()
+                self.db.execute("vacuum")
+            self.db.execute(f"pragma max_page_count={self.pages}")
+
+    def trim(self):
+        with self.db as db:
+            while db.execute("pragma page_count").fetchone()[0]-db.execute("pragma freelist_count").fetchone()[0] > self.pages*4//5:
+                cutoff=db.execute("SELECT minute FROM events ORDER BY minute LIMIT 1 OFFSET 8191").fetchone()
+                if not cutoff:
+                    db.execute("DELETE FROM events")
+                    break
+                db.execute("DELETE FROM events WHERE minute<=?",cutoff)
+    def close(self):
+        self.db.close()
+        if self.lock is not None:os.close(self.lock)
+
+    def record(self,now,observations):
+        # Retain no partial minute older than the horizon. Include idle sockets without counting them twice.
+        cutoff=now-(30*DAY if self.lock is not None else 600)
+        recent=now-600
+        if self.lock is not None:self.trim()
+        with self.db as db:
+            db.execute("DELETE FROM events WHERE minute<? OR minute>?",(cutoff,now))
+            db.executemany("""INSERT INTO events(minute,ip,proto,local,remote,kind,n,rx,tx) VALUES (?,?,?,?,?,?,?,?,?)
+                ON CONFLICT DO UPDATE SET n=n+excluded.n,rx=rx+excluded.rx,tx=tx+excluded.tx""",
+                ((r.at//60*60,*r[1:]) for r in observations if cutoff<=r.at//60*60<=now))
+            if not any(r.kind in ("Failed","Blocked","Rejected") for r in observations):return
+            for rule,reason in (("kind='Failed' GROUP BY ip HAVING sum(n)>=3","Repeated login failures"),
+                                ("kind in ('Blocked','Rejected') AND local>0 GROUP BY ip HAVING count(distinct local)>=8","Multiple blocked ports")):
+                db.execute(f"""UPDATE events SET reason=? WHERE minute>=? AND reason='' AND kind in ('Failed','Blocked','Rejected')
+                    AND ip IN (SELECT ip FROM events WHERE minute>=? AND {rule})""",(reason,recent,recent))
+
+    def report(self,now,period,category,needle,page,size,mode="view",order=0,owners=None):
+        length=RANGES[period]
+        # A process name comes from the latest socket sample only. Never save it with history.
+        owner="''"
+        if mode!="view" and period==0 and owners:
+            def process(ip,proto,local,remote):
+                names=owners.get((ip,proto,local,remote))
+                return ("Multiple" if len(names)>1 else next(iter(names))) if names else ""
+            self.db.create_function("process",4,process)
+            owner="iif(kind='Connected',process(ip,proto,local,remote),'')"
+        start=now-length
+        clause="minute>=? AND "+FILTERS[category]
+        args=[start]
+        if needle:
+            if needle.isdecimal():
+                clause+=" AND (local=? OR remote=?)"
+                args.extend([int(needle)]*2)
+            else:
+                clause+=f" AND (instr(ip,?) OR instr(lower(proto),?) OR instr(lower({owner}),?))"
+                args.extend([needle.lower()]*3)
+        bins=5 if period==0 else BINS
+        chart=[[0,0,0] for _ in range(bins)]
+        for i,total,flagged,volume in self.db.execute(f"""SELECT min({bins-1},(minute-?)*{bins}/?),sum(n),sum(iif(reason='',0,n)),sum(rx+tx)
+                FROM events WHERE {clause} GROUP BY 1""",(start,length,*args)):
+            chart[i]=[total,flagged,volume]
+        grouped=mode=="summary"
+        local="iif(kind='Connected',0,local)" if grouped else "local"
+        remote="iif(kind='Failed' AND proto='SSH',0,remote)" if grouped else "remote"
+        extra="" if mode=="view" else f",{owner}"
+        # The columns of the table, as the desktop shows them. Only these expressions ever reach the query.
+        first="min(proto)" if not extra or period else f"CASE WHEN kind='Connected' THEN coalesce(nullif(lower({owner}),''),'~') WHEN proto='SSH' THEN 'ssh server' ELSE 'firewall log' END"
+        columns=(first,"ipkey(ip)","iif(kind='Connected',remote,local)","iif(max(reason)='',kind,'~'||max(reason))","sum(n)","sum(rx+tx)")
+        if abs(order)==2:self.db.create_function("ipkey",1,ipkey)
+        by=f"{columns[abs(order)-1]} {'DESC' if order<0 else 'ASC'}," if order else ""
+        sql=f"""SELECT max(minute) as last,ip,proto,{local},{remote},kind,sum(n),sum(rx),sum(tx),max(reason){extra},count(*) over()
+                FROM events WHERE {clause} GROUP BY 2,3,4,5,6{',11' if extra else ''}
+                ORDER BY {by}max(reason) DESC,last DESC,7 DESC,2,3,4,5,6{',11' if extra else ''} LIMIT ? OFFSET ?"""
+        rows=list(self.db.execute(sql,(*args,size,page*size)))
+        if not rows and page:return self.report(now,period,category,needle,0,size,mode,order,owners)
+        return chart,rows,page
+
+def ipkey(ip):
+    """Addresses in their own order, IPv4 first: 9.0.0.1 comes before 10.0.0.1."""
+    import ipaddress
+    try:
+        value=ipaddress.ip_address(ip)
+        return bytes([value.version])+value.packed
+    except ValueError:return b""
+
+class PeerNames:
+    """Only the controller schedules work. Workers never see the database or publish replies."""
+    def __init__(self):
+        self.pool=None
+        self.jobs={}
+        self.cache={}
+
+    def clear(self):
+        for job in self.jobs.values():job.cancel()
+        self.jobs.clear()
+        self.cache.clear()
+
+    def close(self):
+        self.clear()
+        if self.pool:
+            self.pool.shutdown(wait=False,cancel_futures=True)
+            self.pool=None
+
+    def page(self,peers,clock,sample):
+        for ip,job in list(self.jobs.items()):
+            if job.done():
+                del self.jobs[ip]
+                if ip in peers:
+                    value=job.result()
+                    self.cache[ip]=(clock+(60 if value=="No name available" else 300),value)
+            elif ip not in peers and job.cancel():
+                del self.jobs[ip]
+        self.cache={ip:item for ip,item in self.cache.items() if item[0]>clock}
+        for ip in peers:
+            if ip in self.cache or ip in self.jobs:continue
+            if sample:
+                value={"192.0.2.3":"sample.example","2001:db8::42":"dns.example",
+                       "198.51.100.7":"login.example"}.get(ip,"No name available")
+                self.cache[ip]=(clock+300,value)
+            elif len(self.jobs)<3:
+                if not self.pool:
+                    from concurrent.futures import ThreadPoolExecutor
+                    self.pool=ThreadPoolExecutor(max_workers=3,thread_name_prefix="traffic-dns")
+                self.jobs[ip]=self.pool.submit(lookup,ip)
+        if len(self.cache)>256:
+            self.cache={ip:item for ip,item in self.cache.items() if ip in peers}
+        return {ip:self.cache[ip][1] for ip in peers if ip in self.cache}
+
+class Controller:
+    realtime=True
+    def __init__(self,folder=None,source=None):
+        self.folder=folder or Path.home()/".local/state/pacific-native/traffic"
+        self.test=os.getenv("PACIFIC_TEST")=="1"
+        self.source=source or (Samples() if self.test else Sources())
+        self.history=None
+        self.visible=False
+        self.dashboard=None
+        self.combined=False
+        self.query=(0,0,"",0,6)
+        self.next=self.reported=0
+        self.status=""
+        self.peers={}
+        self.names=PeerNames()
+        self.auto=False
+        self.single=""
+        self.report=""
+        self.resolved={}
+    def forget(self):
+        self.names.clear()
+        self.auto=False
+        self.single=self.report=""
+        self.peers.clear()
+        self.resolved.clear()
+    def named_report(self,clock,changed_only=False):
+        if self.auto and self.peers:
+            result=self.names.page(self.peers,clock,self.test)
+        elif self.single in self.peers:
+            # A manual lookup is a single request, even if this row stays open for hours.
+            result=self.resolved if self.single in self.resolved else self.names.page([self.single],clock,self.test)
+        else:
+            self.names.clear()
+            result={}
+        if changed_only and result==self.resolved:return None
+        self.resolved=result
+        return self.report+"".join(f"name\t{ip}\t{host}\n" for ip,host in result.items())
+    def timeout(self):
+        if self.history is None:return 0.1 if (self.folder/"history.sqlite").exists() and not self.next else None
+        if self.names.jobs:return min(0.2,max(0.05,self.next-time.monotonic()))
+        if self.visible or self.history.lock is not None:return max(0.05,self.next-time.monotonic())
+        return None
+    def close(self):
+        self.forget()
+        self.names.close()
+        if self.history:self.history.close()
+        if isinstance(self.source,Sources):self.source=Sources()
+        self.history=None
+        self.next=0
+    @framed
+    def handle(self,packet,stopped):
+        try:return self.run(packet)
+        except (OSError,sqlite3.Error):
+            self.close()
+            self.next=time.monotonic()+30
+            return "error\tHistory unavailable or open in another session\n"
+        except (ValueError,UnicodeError):return "error\tInvalid traffic request\n"
+    def run(self,packet):
+        op,*args=packet.decode("ascii").split("\t")
+        path=self.folder/"history.sqlite"
+        if self.history is None:
+            self.history=History(self.folder if path.exists() else None)
+        now=int(time.time())
+        clock=time.monotonic()
+        combined=op=="both"
+        if combined:
+            device,op,*args=args
+            if op not in ("summary","ports"):raise ValueError
+        if combined or op in ("dashboard","analysis"):
+            if not combined:device,=args
+            if not re.fullmatch(r"[a-zA-Z0-9_.-]{0,15}",device) or device in (".",".."):raise ValueError
+        if op in ("view","summary","ports"):
+            auto=len(args)==7 and args[-1]=="names" and op!="view"
+            if auto:args.pop()
+            interval,group,needle,page,size,order=args if len(args)==6 else (*args,0)
+            interval,group,page,size,order=map(int,(interval,group,page,size,order))
+            if not (0<=interval<len(RANGES) and 0<=group<len(FILTERS) and 0<=page<=1000000 and 1<=size<=50 and -6<=order<=6
+                and re.fullmatch(r"[A-Za-z0-9:. _+-]{0,64}",needle) and (not needle.isdecimal() or len(needle)<=5)):raise ValueError
+            if (interval,group,needle)!=self.query[:3]:page=0
+            self.query=(interval,group,needle,page,size,op,order)
+            if not auto and self.auto:self.names.clear()
+            self.auto=auto
+            self.single=""
+            if not self.visible:self.next=0
+            self.visible=True
+            if not combined:self.dashboard=None
+        if combined or op in ("dashboard","analysis"):
+            self.combined=combined
+            self.detailed=combined or op=="analysis"
+            if self.dashboard is None or self.dashboard.device!=device:
+                self.dashboard=Dashboard(device)
+                self.next=0
+            self.visible=True
+            if not combined:self.forget()
+        elif op=="check":
+            device,token=args
+            if not (self.dashboard and self.detailed and device and self.dashboard.device==device and re.fullmatch(r"[0-9]{1,18}",token)):
+                raise ValueError
+            results=("2.1 ms","0.3 ms","0%","15.0 ms") if self.test else link_check(device)
+            self.dashboard.check=("check",token,*results)
+            now=int(time.time())
+            clock=time.monotonic()
+        elif op=="leave":
+            self.dashboard=None
+            self.visible=False
+            self.forget()
+            if self.history.lock is None:self.close()
+            return "hidden\n"
+        elif op=="record" and self.visible and self.history.lock is None:
+            disk=History(self.folder)
+            self.history.close()
+            self.history=disk
+            self.next=0
+        elif op=="erase" and self.visible and self.history.lock is not None:
+            with self.history.db as db:db.execute("DELETE FROM events")
+            path.unlink()
+            self.history.close()
+            self.history=History()
+            self.next=0
+            self.names.clear()
+            self.single=""
+        elif op=="resolve" and self.visible and len(args)==1 and args[0] in self.peers:
+            if not self.auto:self.names.clear()
+            self.single=args[0]
+            self.resolved={}
+            return self.named_report(clock)
+        elif op not in ("timeout","view","summary","ports"):raise ValueError
+        if op=="timeout" and clock<self.next and self.names.jobs:
+            return self.named_report(clock,changed_only=True)
+        if clock>=self.next:
+            observations,self.status=self.source.sample(now)
+            self.history.record(now,observations)
+            if self.dashboard:self.dashboard.update(self.source,observations,self.test)
+            self.next=time.monotonic()+(2 if self.visible else 15)
+        if not self.visible:return None
+        live=self.dashboard.report(self.history,now,self.status,self.detailed) if self.dashboard else ""
+        if live and not self.combined:return live
+        # A long historical aggregate can span millions of socket-minutes. Keep the live capture cadence independent.
+        if op=="timeout" and self.query[0]>=3 and clock-self.reported<30:
+            return live+(self.named_report(clock,changed_only=True) or "") or None
+        self.reported=clock
+        chart,rows,page=self.history.report(now,*self.query,owners=getattr(self.source,"owners",None))
+        self.peers=dict.fromkeys(r[1] for r in rows)
+        if self.single not in self.peers:self.single=""
+        lines=[("state",int(self.history.lock is not None),self.status,rows[0][-1] if rows else 0,page,"names" if self.auto else "",time.strftime("%H:%M:%S")),
+               ("chart",*(",".join(map(str,b)) for b in chart))]
+        lines.extend(("peer",time.strftime("%b %d %H:%M",time.localtime(r[0])),*r[1:-1]) for r in rows)
+        self.report="".join("\t".join(map(str,line))+"\n" for line in lines)
+        return live+self.named_report(clock)
