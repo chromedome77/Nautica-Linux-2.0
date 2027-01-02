@@ -31,6 +31,7 @@ struct State {
     forwarded: u64,
     failures: u64,
     tunnel: bool,
+    provider_tls: bool,
     encrypted: u64,
 }
 
@@ -68,12 +69,13 @@ fn ask(q: &Question, server: Ipv4Addr) -> io::Result<Answer> {
     wire::read_answer(&packet, &response).ok_or(io::ErrorKind::InvalidData.into())
 }
 
-fn encrypted(q: &Question) -> io::Result<Answer> {
+fn encrypted(q: &Question, target: &str) -> io::Result<Answer> {
     use std::process::{Command, Stdio};
     let mut id = [0; 2];
     File::open("/dev/urandom")?.read_exact(&mut id)?;
     let packet = q.packet(id);
     let mut child = Command::new("/opt/dot")
+        .arg(target)
         .env_clear()
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -87,6 +89,7 @@ fn encrypted(q: &Question) -> io::Result<Answer> {
     wire::read_answer(&packet, &output.stdout).ok_or(io::ErrorKind::InvalidData.into())
 }
 enum Route {
+    Provider,
     Tunnel,
     Local(Answer),
     Upstream(Ipv4Addr),
@@ -119,16 +122,17 @@ impl State {
             _ if name == "nautica.test" || name.ends_with(".nautica.test") => {
                 return Route::Local(NXDOMAIN);
             }
+            _ if self.provider_tls => return Route::Provider,
             _ => return z.server.map_or(Route::Blocked, Route::Upstream),
         };
         Route::Local(ip.map_or(EMPTY, |ip| Answer::Addresses(vec![ip], 0)))
     }
     fn answer(&mut self, q: Question) -> Answer {
-        let server = match self.route(&q) {
+        let route = self.route(&q);
+        match route {
             Route::Local(a) => return a,
             Route::Blocked => return REFUSED,
-            Route::Upstream(s) => Some(s),
-            Route::Tunnel => None,
+            _ => {}
         };
         let now = Instant::now();
         if let Some((ips, until)) = self.cache.get(&q)
@@ -138,12 +142,20 @@ impl State {
             return Answer::Addresses(ips.clone(), (*until - now).as_secs() as u32);
         }
         self.forwarded += 1;
-        let result = match server {
-            Some(server) => ask(&q, server),
-            None => {
+        let result = match route {
+            Route::Upstream(server) => ask(&q, server),
+            Route::Tunnel | Route::Provider => {
                 self.encrypted += 1;
-                encrypted(&q)
+                encrypted(
+                    &q,
+                    if matches!(route, Route::Provider) {
+                        "provider"
+                    } else {
+                        "tunnel"
+                    },
+                )
             }
+            _ => unreachable!(),
         }
         .unwrap_or(FAILURE);
         if let Answer::Addresses(ref ips, ttl @ 1..) = result {
@@ -177,6 +189,7 @@ pub(crate) struct Resolver(Arc<Mutex<State>>);
 impl Resolver {
     // Both sockets are created only after Lab verified a fresh network namespace.
     pub fn start(&self) -> io::Result<()> {
+        self.0.lock().unwrap().provider_tls = crate::lab::guest("prelogin");
         let udp = UdpSocket::bind((STUB_IP, 53))?;
         let tcp = TcpListener::bind((STUB_IP, 53))?;
         let state = Arc::clone(&self.0);
@@ -250,10 +263,13 @@ impl Resolver {
                 } else {
                     "disconnected"
                 };
-                let server = s
-                    .zone
-                    .and_then(|z| z.server)
-                    .map_or("none".to_string(), |s| s.to_string());
+                let server = if s.provider_tls {
+                    String::from("guest provider · TLS only")
+                } else {
+                    s.zone
+                        .and_then(|z| z.server)
+                        .map_or("none".to_string(), |s| s.to_string())
+                };
                 Ok(format!(
                     "Lab DNS {mode} · {STUB_IP}:53 UDP/TCP\nLocal zone: nautica.test\n.test upstream: {server}\nCache entries: {}\nCache hits: {}\nUpstream requests: {}\nPlaintext requests: {}\nEncrypted requests: {}\nFailures: {}\n",
                     s.cache.len(),
@@ -271,6 +287,7 @@ impl Resolver {
             ["explain", name] => Ok(match self.0.lock().unwrap().route(&question(name, 1)?) {
                 Route::Local(_) => "Local · active profile · no upstream request\n".into(),
                 Route::Blocked => "Refused · no matching lab route · no upstream request\n".into(),
+                Route::Provider => "Guest provider · authenticated TLS only\n".into(),
                 Route::Tunnel => "WireGuard · vpn.test over authenticated TLS only\n".into(),
                 Route::Upstream(s) => format!("Lab route · .test via {s} · no probe sent\n"),
             }),

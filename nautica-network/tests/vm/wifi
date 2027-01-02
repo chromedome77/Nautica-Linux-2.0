@@ -6,20 +6,48 @@ umask 077
 secret=$(head -c 32 /dev/urandom | hexdump -v -e '1/1 "%02x"')
 for role in ap station; do
     {
-        if [[ $role == station ]]; then echo 'ctrl_interface=DIR=/run/nautica-guest GROUP=1000'; fi
+        echo 'sae_pwe=1'
+        if [[ $role == station ]]; then
+            echo 'ctrl_interface=DIR=/run/nautica-guest GROUP=1000'
+            echo 'preassoc_mac_addr=1'
+        fi
         echo "freq_list=2412"
         echo 'network={'
         echo '    ssid="Lagoon"'
         echo '    proto=RSN'
-        echo '    key_mgmt=WPA-PSK'
-        echo "    psk=$secret"
-        if [[ $role == ap ]]; then echo '    mode=2'; echo '    frequency=2412'; else echo '    disabled=1'; fi
+        echo '    key_mgmt=SAE'
+        echo '    ieee80211w=2'
+        echo "    sae_password=\"$secret\""
+        if [[ $role == ap ]]; then
+            echo '    mode=2'
+            echo '    frequency=2412'
+        else
+            echo '    mac_addr=1'
+            echo '    disabled=1'
+        fi
         echo '}'
     } > "/run/$role.conf"
 done
+for spec in 'Legacy 2 WPA-PSK' 'Transition 2 WPA-PSK SAE' 'Optional 1 SAE'; do
+    read -r name pmf algorithm <<< "$spec"
+    {
+        echo 'network={'
+        echo "    ssid=\"$name\""
+        echo '    proto=RSN'
+        echo "    key_mgmt=$algorithm"
+        echo "    ieee80211w=$pmf"
+        echo "    psk=$secret"
+        echo '    disabled=1'
+        echo '}'
+    } >> /run/station.conf
+done
 unset secret
+permanent=$(cat /sys/class/net/wlan1/address)
 wpa_supplicant -B -Dnl80211 -i wlan0 -c /run/ap.conf
 wpa_supplicant -B -Dnl80211 -i wlan1 -c /run/station.conf
+capability(){ wpa_cli -p /run/nautica-guest -i wlan1 "$@"; }
+capability get_capability eap | grep -qw TLS && echo 'PASS: supplicant advertises EAP-TLS'
+if capability get_capability sae | grep -qw PK; then echo 'PASS: supplicant advertises SAE-PK'; fi
 start_lab
 wifi(){ cli device wifi "$@"; }
 for i in {1..60}; do ip link show wlan0 | grep -q LOWER_UP && break; sleep .06; done
@@ -27,14 +55,27 @@ wifi rescan
 for i in {1..45}; do wifi list | grep -q 'Lagoon' && break; sleep .06; done
 wifi list | grep 'Lagoon'
 if wifi connect Unknown; then exit 1; fi
+for weak in Legacy Transition Optional; do
+    if wifi connect "$weak" 2>/run/refusal; then exit 1; fi
+    grep -q 'WPA3-Personal only' /run/refusal
+done
+echo 'PASS: refused WPA2, transition and optional PMF profiles'
+wifi security Lagoon | grep 'PMF required'
+wifi security Lagoon | grep 'randomized per network connection'
+if wifi security Legacy 2>/run/refusal; then exit 1; fi
+grep -q 'require SAE' /run/refusal
+if wifi status | grep -q 'wpa_state=COMPLETED'; then exit 1; fi
 wifi connect Lagoon
 for i in {1..45}; do wifi status |grep -q 'wpa_state=COMPLETED' && break; sleep .06; done
 wifi status
 wifi status |grep 'wpa_state=COMPLETED'
-wifi status |grep 'key_mgmt=WPA2-PSK'
+wifi status |grep 'key_mgmt=SAE'
+wifi status |grep -E '^pmf=[12]$'
 ip link show wlan1 |grep LOWER_UP
+[[ $(cat /sys/class/net/wlan1/address) != "$permanent" ]]
+echo 'PASS: private station address, no association on policy inspection'
 wifi disconnect
 for i in {1..40}; do wifi status | grep -q 'wpa_state=DISCONNECTED' && break; sleep .05; done
 wifi status | grep 'wpa_state=DISCONNECTED'
 stop_lab
-echo 'PASS: Wi-Fi scan, unknown network refusal, WPA2 association and disconnect'
+echo 'PASS: Wi-Fi scan, unknown network refusal, WPA3-SAE association with PMF and disconnect'

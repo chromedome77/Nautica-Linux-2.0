@@ -23,7 +23,7 @@ nmcli --socket PATH [-t] [-f FIELD,...] COMMAND
   connection show [NAME]      List profiles or inspect saved settings
 Lab only
   device connect|disconnect lab0  Reconnect or cancel automatic recovery
-  device wifi rescan|list|status|connect NAME|disconnect   Simulated radio guest only
+  device wifi rescan|list|status|security NAME|connect NAME|disconnect   Simulated radio guest only
   vpn up|status|down          WireGuard and DNS over TLS guest only
   ready                       Check active addresses, configured route and local DNS
   dns status|statistics|query NAME [A|AAAA]|explain NAME|flush-caches

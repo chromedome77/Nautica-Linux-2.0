@@ -6,7 +6,6 @@ export PATH=/usr/bin LC_ALL=C
 trap 'echo "FAIL: handoff $1 line $LINENO"; /usr/bin/busybox poweroff -f' ERR
 
 prepare() {
-    echo "$owner" >/run/owner || return 1
     for module in failover net_failover virtio_net; do insmod "/$module.ko" || return 1; done
     cat /sys/class/net/eth0/address >/run/ethernet &&
     inside ip link del lab0 &&

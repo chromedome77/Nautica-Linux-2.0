@@ -35,6 +35,7 @@ if [[ -f /guard/trial ]]; then
     sync
     setpriv --reuid=1000 --regid=1000 --clear-groups /opt/nautica-networkd --lab /run/lab/service --profiles /guard/lab &
     owner=$!
+    echo "$owner" >/run/owner
     reason='startup failed'
     if activate; then
         reason='owner exited'

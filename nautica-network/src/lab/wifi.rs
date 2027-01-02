@@ -55,7 +55,7 @@ pub(super) fn run(args: &[&str]) -> Result<String> {
             for row in request("STATUS")?.lines() {
                 if matches!(
                     row.split_once('='),
-                    Some(("ssid" | "wpa_state" | "key_mgmt" | "freq", _))
+                    Some(("ssid" | "wpa_state" | "key_mgmt" | "freq" | "pmf", _))
                 ) {
                     out += row;
                     out.push('\n')
@@ -63,7 +63,7 @@ pub(super) fn run(args: &[&str]) -> Result<String> {
             }
             Ok(out)
         }
-        ["connect", ssid] => {
+        [action @ ("security" | "connect"), ssid] => {
             let saved = request("LIST_NETWORKS")?;
             let ids: Vec<u32> = saved
                 .lines()
@@ -77,10 +77,41 @@ pub(super) fn run(args: &[&str]) -> Result<String> {
             let [id] = ids.as_slice() else {
                 return Err("Choose a unique saved guest network".into());
             };
+            let field = |key: &str| {
+                request(&format!("GET_NETWORK {id} {key}")).map(|v| v.trim().to_owned())
+            };
+            for (key, required, why) in [
+                ("key_mgmt", "SAE", "require SAE without WPA2 fallback"),
+                ("ieee80211w", "2", "require protected management frames"),
+                ("proto", "RSN", "require RSN without legacy WPA"),
+            ] {
+                if field(key)? != required {
+                    return Err(format!("WPA3-Personal only · {why}"));
+                }
+            }
+            if *action == "security" {
+                let keys = match field("sae_pk").as_deref() {
+                    Ok("1") => "required",
+                    Ok("0") => "optional",
+                    Ok("2") => "disabled",
+                    _ => "unknown",
+                };
+                let privacy = match field("mac_addr").as_deref() {
+                    Ok("1") => "randomized per network connection",
+                    Ok("0") => "permanent",
+                    _ => "other or inherited",
+                };
+                return Ok(format!(
+                    "Saved policy · WPA3-Personal only · PMF required\nSAE-PK: {keys}\nStation address: {privacy}\nAccess point identity unverified. No connection attempted.\n"
+                ));
+            }
             request(&format!("SELECT_NETWORK {id}"))?;
             Ok("Association requested. Check device wifi status.\n".into())
         }
         ["disconnect"] => request("DISCONNECT"),
-        _ => Err("Use device wifi rescan, list, status, connect NAME or disconnect".into()),
+        _ => Err(
+            "Use device wifi rescan, list, status, security NAME, connect NAME or disconnect"
+                .into(),
+        ),
     }
 }

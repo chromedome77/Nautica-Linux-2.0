@@ -1,6 +1,6 @@
 # Nautica Network
 
-> **Highly Experimental** · Rust preview 0.3.0 · Build 3
+> **Highly Experimental** · Rust preview 0.4.0 · Build 4
 >
 > Keep NetworkManager and systemd-resolved enabled on the desktop. Keep the preview outside your PATH. Automatic recovery runs only in the [offline virtual machine](#rehearse-recovery).
 
@@ -38,7 +38,7 @@ The observer reads the desktop’s link state, addresses, counters and basic rou
 | 2. DHCP | Obtain and renew a lease on virtual Ethernet. Restore the previous profile when acquisition fails. | Direct DHCPv4 server and short lab timeouts. No relays or DHCPv6. |
 | 3. DNS | Follow aliases, return multiple addresses, retry truncated replies over TCP and explain a route without sending a query. | A and AAAA under `.test` only. |
 | 4. Ethernet | Recover on link return and respect a deliberate disconnect. | One virtual adapter. IPv6 addresses are manual. |
-| 5. Wi-Fi | Scan, join a saved WPA2 network and disconnect through wpa_supplicant. | Two simulated radios in the guest. Association only. |
+| 5. Wi-Fi | Check a saved profile before connecting. Require WPA3-Personal and protected management frames. | Two simulated radios and the installed wpa_supplicant. Association only. |
 | 6. VPN and encrypted DNS | Connect kernel WireGuard peers and verify a TLS resolver. Reject the wrong hostname and block plaintext fallback for `vpn.test`. | One fixed guest tunnel with disposable keys and certificate. |
 | 7. Recovery | Hand the same virtual DHCP adapter to the original services using systemd’s `OnFailure`. | Test units inside the VM only. |
 
@@ -64,7 +64,7 @@ The [wire format](src/dns/wire.rs) accepts one address question per UDP datagram
 
 ## Rehearse recovery
 
-Run from this folder after the release build. The optional [test](tests/vm/boot.py) needs Nautica’s Arch x86-64 host tools, Python 3, KVM, QEMU, the matching kernel and its dummy, virtio-net, mac80211_hwsim and WireGuard modules, mkinitcpio BusyBox, cpio, zstd, e2fsprogs, udev, dbus-daemon, NetworkManager, systemd-resolved, wpa_supplicant, a C compiler, pkg-config, libnl and OpenSSL with `SSL_set1_dnsname`. Run as a normal user. A retained QEMU runtime can be selected with `QEMU_RUNTIME`. With `NAUTICA_LEGACY` set to the offline archive directory, the harness requires its five service and client samples to match the installed executables byte for byte.
+Run from this folder after the release build. The optional [test](tests/vm/boot.py) needs Nautica’s Arch x86-64 host tools, Python 3, KVM, QEMU, the matching kernel and its dummy, virtio-net, mac80211_hwsim and WireGuard modules, mkinitcpio BusyBox, cpio, zstd, e2fsprogs, udev, dbus-daemon, NetworkManager, systemd-resolved, wpa_supplicant, wpa_cli, a C compiler, pkg-config, libnl and OpenSSL with `SSL_set1_dnsname`. Run as a normal user. A retained QEMU runtime can be selected with `QEMU_RUNTIME`. With `NAUTICA_LEGACY` set to the offline archive directory, the harness requires its five service and client samples to match the installed executables byte for byte.
 
 ~~~sh
 python3 -IB tests/vm/boot.py target/release
@@ -84,6 +84,27 @@ The harness builds a temporary initramfs and a 24 MiB scratch disk. The DHCP and
 [Recovery](recovery/legacy) runs the original programs from the guest image. It checks the active connection, adapter index when transferred, route, libc DNS answer, original `resolvectl` answer and saved profile checksum. The process runs once and powers off. It never downgrades packages. No desktop boot units or service files are installed.
 
 **Keep the originals on the desktop.** Before a live trial we still need authorization, desktop APIs, automatic IPv6, broader DNS support, real Wi-Fi and VPN provisioning, policy routing, suspend and resume, and recovery on representative hardware. The VM checks local service recovery. It cannot establish Internet reachability or protect a physical session.
+
+## Start before login
+
+Run these focused cases on a development machine with Pacific Login installed. The [guest image](tests/vm/prelogin.py) also needs labwc, Xwayland, Mesa software rendering, Inter, XKB, curl, OpenSSL, nftables and matching kernel modules. It uses a headless display and 1,800 MiB of guest RAM.
+
+~~~sh
+python3 -IB tests/vm/boot.py target/release prelogin
+python3 -IB tests/vm/boot.py target/release wifi
+~~~
+
+The [boot test](tests/vm/prelogin) starts the daemon from a systemd unit before Pacific Login. The supervisor reports readiness when the isolated service answers a local request. DHCP and DNS can finish later. Login can proceed after a failed start or a one-second readiness timeout.
+
+Four boots exercise a working link followed by a crash, no adapter, an occupied socket and a stalled start. Each must render a frame with Pacific Login’s built-in display check. The three failure cases with Ethernet must restore the original services and the same adapter. The test never enters a password, exercises PAM or starts a user session.
+
+The guest uses a synthetic, hostname-verified DNS-over-TLS server. It checks that an outage fails closed and a separate HTTPS request validates its certificate. Guest firewall counters must show blocked outbound TCP port 80 and zero off-loopback DNS attempts on port 53, including after recovery. This does not contact a public provider, import a personal DNS profile or change the host firewall.
+
+### Inspect a Wi-Fi profile
+
+In the [radio guest](tests/vm/wifi), `nmcli --socket /run/lab/service device wifi security Lagoon` checks the saved policy without associating. The same checks apply at connect time. The guest requires SAE with hash-to-element, rejects WPA2 and mixed profiles, requires protected management frames and verifies a randomized station address. The supplicant handles authentication and the temporary password stays in the guest.
+
+A shared password alone does not identify a particular access point. The test reports advertised SAE-PK and EAP-TLS capabilities separately from the WPA3 association. Public-key authentication and enterprise server-certificate checks still need compatible endpoints and independent tests.
 
 ## Verify the preview
 

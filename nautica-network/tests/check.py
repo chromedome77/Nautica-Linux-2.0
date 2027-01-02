@@ -66,6 +66,7 @@ def check():
             online(False)
             assert 'private WireGuard guest' in run('vpn','up',fail=True)
             assert 'simulated radio guest' in run('device','wifi','list',fail=True)
+            assert 'simulated radio guest' in run('device','wifi','security','Lagoon',fail=True)
             add(run);add(run,fail=True)
             run('con','up','Lagoon')
             online(True)

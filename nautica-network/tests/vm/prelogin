@@ -1,0 +1,139 @@
+#!/bin/bash
+set -Eeu -o pipefail
+[[ -f /dummy.ko && -f /etc/guest-bus.conf && $(readlink /proc/1/exe) == /usr/lib/systemd/systemd ]]
+grep -qw nautica_case=prelogin /proc/cmdline
+export PATH=/usr/bin LC_ALL=C
+mode=$(cat /run/test-mode)
+action=$1
+trap 'echo "FAIL: prelogin $action line $LINENO"; /usr/bin/busybox poweroff -f' ERR
+stamp() { read -r now _ </proc/uptime; echo "PASS: $1 at ${now}s"; }
+screen(){
+    stamp 'greeter starting'
+    chmod 1777 /tmp
+    mkdir -m 700 /run/greeter
+    chown 999:999 /run/greeter
+    setpriv --reuid=999 --regid=999 --clear-groups --no-new-privs env -i PATH=/usr/bin LANG=C.UTF-8 \
+        HOME=/run/greeter XDG_RUNTIME_DIR=/run/greeter WLR_BACKENDS=headless WLR_RENDERER=pixman \
+        WLR_LIBINPUT_NO_DEVICES=1 LIBGL_ALWAYS_SOFTWARE=1 labwc -C /usr/lib/pacifickit-login/labwc \
+        -S '/usr/lib/pacifickit-login/check inside'
+    test -f /run/greeter/good
+    stamp 'Pacific Login rendered'
+    touch /run/displayed
+}
+wait_screen(){
+    for i in {1..130}; do
+        [[ ! -f /run/displayed ]] || return 0
+        sleep .05
+    done
+    echo 'FAIL: login did not render'
+    return 1
+}
+finish(){
+    wait_screen
+    sync
+    echo 'PASS: FINISHED'
+    /usr/bin/busybox poweroff -f
+}
+prepare(){
+    inside nft -f /run/guard.nft || return 1
+    as_lab nmcli general status >/dev/null || return 1
+    if [[ $mode == boot-stall ]]; then
+        stamp 'stall before readiness'
+        sleep 12
+        return 1
+    fi
+    stamp 'network daemon responsive'
+    systemd-notify --ready || return 1
+    if [[ $mode == boot-offline ]]; then
+        wait_screen || return 1
+        as_lab nmcli dns status | grep disconnected || return 1
+        kill -0 "$owner" || return 1
+        echo 'PASS: login available without Ethernet'
+        finish
+    fi
+    inside ip link del lab0 && ip link set lab0 netns "$owner"
+}
+provider(){
+    local name=profile.dns.nextdns.test
+    rm -f /run/tls-ready
+    "$@" ip addr add 198.51.100.2/32 dev lo
+    "$@" ip addr add 192.0.2.45/32 dev lo
+    "$@" /opt/responder "$name" &
+    server=$!
+    for i in {1..80}; do
+        [[ ! -e /run/tls-ready ]] || return 0
+        sleep .02
+    done
+    return 1
+}
+certificate(){
+    umask 077
+    OPENSSL_CONF=/dev/null openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc \
+        -days 1 -subj "/CN=$1" -addext "subjectAltName=DNS:$1,DNS:portal.test,DNS:portal.example.com" -keyout /run/resolver.key -out /run/resolver.crt
+    chmod 644 /run/resolver.crt
+    umask 022
+}
+web_check(){
+    local phase=$1 host=portal.test
+    if [[ $phase == legacy ]]; then host=portal.example.com; fi
+    shift
+    "$@" openssl s_server -accept 192.0.2.45:443 -www -quiet -cert /run/resolver.crt -key /run/resolver.key </dev/null &
+    local https=$!
+    local client=(setpriv --reuid=999 --regid=999 --clear-groups --no-new-privs curl -q -4 --noproxy '*' -s -o /dev/null --max-time 2)
+    local result=
+    for i in {1..30}; do
+        if result=$("$@" "${client[@]}" --proto '=https' --cacert /run/resolver.crt \
+             -w '%{response_code}:%{ssl_verify_result}' "https://$host/"); then break; fi
+        sleep .05
+    done
+    [[ $result == 200:0 ]]
+    kill "$https"
+    wait "$https" || :
+    if "$@" "${client[@]}" http://198.51.100.2/; then return 1; fi
+    "$@" nft list chain inet prelogin outgoing | grep -E 'tcp dport 80 counter packets [1-9][0-9]* .*reject'
+    "$@" nft list chain inet prelogin outgoing | grep -E 'dport 53 counter packets 0 bytes 0 drop'
+    stamp "$phase HTTPS verified, TCP 80 blocked and no external port 53 attempts"
+}
+inject(){
+    stamp 'guest DHCP connected'
+    provider nsenter -t "$owner" -n
+    as_lab nmcli dns explain Dock.VPN.Test. | grep 'Refused'
+    as_lab nmcli dns query check.test | grep '192.0.2.45'
+    as_lab nmcli dns explain check.test | grep 'TLS only'
+    as_lab nmcli dns statistics | grep 'Encrypted requests: 1'
+    stamp 'strict guest DNS'
+    web_check preview nsenter -t "$owner" -n
+    kill "$server"
+    wait "$server" || :
+    if as_lab nmcli dns query lost.test; then exit 1; fi
+    as_lab nmcli dns statistics | grep 'Plaintext requests: 0'
+    inside nft list chain inet prelogin outgoing | grep -E 'dport 53 counter packets 0 bytes 0 drop'
+    stamp 'TLS outage blocked'
+    wait_screen
+    kill -KILL "$owner"
+}
+case "$1" in
+    screen) screen ;;
+    trial)
+        touch /run/nautica-trial
+        certificate profile.dns.nextdns.test
+        mkdir -p /etc/ssl/certs
+        cp /run/resolver.crt /etc/ssl/cert.pem
+        cp /run/resolver.crt /etc/ssl/certs/ca-certificates.crt
+        printf 'DNS=198.51.100.2#profile.dns.nextdns.test\nDNSOverTLS=yes\n' >> /etc/systemd/resolved.conf
+        if [[ $mode == boot-fail ]]; then touch /run/lab/service; fi
+        source /watch
+        ;;
+    rescue)
+        if [[ -s /run/owner ]]; then [[ ! -d /proc/$(cat /run/owner) ]]; fi
+        provider
+        /legacy
+        kill -0 "$server"
+        resolvectl dnsovertls | grep 'Global: yes'
+        timeout 6 resolvectl -4 query restored.example.com | grep '192.0.2.45'
+        stamp 'encrypted legacy DNS'
+        web_check legacy
+        stamp 'original services recovered'
+        finish
+        ;;
+esac

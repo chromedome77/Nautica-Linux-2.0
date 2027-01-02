@@ -182,7 +182,7 @@ pub struct Lab {
     tunnel: bool,
     net: std::path::PathBuf,
 }
-fn guest(case: &str) -> bool {
+pub(crate) fn guest(case: &str) -> bool {
     let key = format!("nautica_case={case}");
     std::path::Path::new("/etc/guest-bus.conf").is_file()
         && fs::read_to_string("/proc/cmdline").is_ok_and(|s| s.split_whitespace().any(|x| x == key))
