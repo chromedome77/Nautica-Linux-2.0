@@ -1,23 +1,8 @@
 settings	0	0	850	660
-settings.light0	20	20	12	12
-settings.light1	40	20	12	12
-settings.light2	60	20	12	12
 math	0	0	378	388
-math.light0	12	15	11	11
-math.light1	31	15	11	11
-math.light2	50	15	11	11
 files	0	0	960	580
-files.light0	20	20	12	12
-files.light1	40	20	12	12
-files.light2	60	20	12	12
 about	0	0	456	582
-about.light0	16	15	12	12
-about.light1	36	15	12	12
-about.light2	56	15	12	12
 pictures	0	0	1080	700
-pictures.light0	20	20	12	12
-pictures.light1	40	20	12	12
-pictures.light2	60	20	12	12
 settings.search	27	52	168	28
 settings.account	18	88	187	46
 settings.back	236	6	32	38
@@ -96,9 +81,6 @@ about.Display	78	309	153	32
 about.System details	27	522	402	38
 about.Nautica OS	27	67	402	57
 textedit	0	0	640	480
-textedit.light0	11	10	12	12
-textedit.light1	31	10	12	12
-textedit.light2	51	10	12	12
 textedit.body	0	34	640	446
 files.strip0	186	406	94	94
 files.list0	178	91	384	21
@@ -125,9 +107,6 @@ files.galleryImage	186	64	764	280
 files.galleryTitle	176	350	784	17
 files.galleryKind	176	373	784	15
 imagecapture	0	0	1064	650
-imagecapture.light0	20	20	12	12
-imagecapture.light1	40	20	12	12
-imagecapture.light2	60	20	12	12
 imagecapture.device	10	83	173	30
 imagecapture.choose	13	611	130	26
 imagecapture.pane	194	52	870	516

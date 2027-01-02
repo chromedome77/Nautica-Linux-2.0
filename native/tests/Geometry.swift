@@ -34,7 +34,6 @@ func recordWindow(_ id:String) -> Box {
     let f=DesktopLayout.window(id,in:work)
     let r=Box(0,0,f.w,f.h)
     actual[id]=r
-    for i in 0..<3 {actual[id+".light\(i)"]=DesktopLayout.light(r,id,i)}
     return r
 }
 actual["textedit.body"]=DesktopLayout.editorBody(recordWindow("textedit"))
@@ -249,6 +248,13 @@ do {
         for i in 0..<3 {
             let light=DesktopLayout.light(frame,"player",i)
             precondition(light.cy==bar.cy && DesktopLayout.lightTarget(light).intersection(bar)==DesktopLayout.lightTarget(light))
+        }
+    }
+    for app in ["assistant","uifix","settings","files","terminal","textedit","player","math","about","unknown"] {
+        for i in 0..<3 {
+            let mark=DesktopLayout.light(audio,app,i)
+            precondition(mark==audio.child(11+20*i,11,12,12))
+            precondition(DesktopLayout.lightTarget(mark)==audio.child(7+20*i,7,20,20))
         }
     }
     for (app,height) in [("files",56),("settings",52),("player",34),("terminal",34),("assistant",44),("recorder",50)] {

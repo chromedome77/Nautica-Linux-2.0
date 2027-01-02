@@ -29,6 +29,7 @@ func lights(_ id:String,_ b:Box) {
         let mode = !enabled || ((id != page || outsideFront != nil) && !hovered) ? (dark ? "dark":"light")
                      : hovered ? (isTiled(id) ? "restore":"hover"):"on"
         gpu.light(i,mode,r.cx,r.cy,r.w)
+        if i==0 && !hovered && editors[id]?.modified==true {gpu.rect(Box(r.cx-2,r.cy-2,4,4),0x6c1617,2)}
     }
 }
 private func regularFrame(_ id:String)->Box {
@@ -77,7 +78,6 @@ func drawWindow(_ id:String) {
                 drawClient(id,b,radius)
                 if id != "preview" && !isFull(id) {gpu.standardMaterial(b,radius,height:title)}
                 if id != "preview" && (!isFull(id) || barDrop>0) {lights(id,b)}
-                if editors[id]?.modified==true {gpu.rect(b.child(15,14,4,4),0x6c1617,2)}
             }
             if !tiled && id != "preview" && (dark || on("contrast")) {
                 gpu.outline(b,radius,0xffffff,dark ? 0.13:0.5)
