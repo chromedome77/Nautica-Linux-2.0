@@ -75,7 +75,7 @@ behavior() {
     mkdir "$work/storage" && "$work/behavior" "$work/storage"
 }
 improvement() {
-    "$compiler" -O -static-stdlib -I "$out/Kit" Swift/Apps/Terminal/HydraImprovement.swift tests/HydraImprovementTests.swift "$out/Kit/libPacificNativeKit.a" -o "$work/improvement" &&
+    "$compiler" -O -static-stdlib -I "$out/Kit" Swift/Apps/Terminal/HydraImprovement.swift Swift/Apps/Terminal/HydraActivity.swift tests/HydraImprovementTests.swift "$out/Kit/libPacificNativeKit.a" -o "$work/improvement" &&
     "$work/improvement"
 }
 desktop() {

@@ -43,6 +43,14 @@ extension Editor {
             if let tag=Self.marks.first(where:{$0.mask==mask})?.tag {wrap(tag)}
             return
         }
+        if mode == .text,markdown != nil {
+            guard mask==1 || mask==2 else {return}
+            let mark=mask==1 ? "**":"*",start=buffer.selection.lowerBound+mark.count
+            let value=buffer.selected
+            if buffer.insert(mark+value+mark) {buffer.select(start..<(start+value.count))}
+            else {complain("Markdown exceeds 256 KiB.")}
+            reveal=true;dirty();return
+        }
         if mode == .text {changeMode(.rich)}
         buffer.format(mask);reveal=true;dirty()
     }
@@ -113,13 +121,21 @@ extension Editor {
             let title=mode == .html ? mark.name+"  <"+mark.tag+">":mark.name
             return MenuItem(title,mark.key,checked:active & mark.mask != 0){self.format(mark.mask)}
         }
-        if mode == .text {entries=[MenuItem("Apply Rich Style",children:entries)]}
+        if mode == .text {
+            if markdown != nil {
+                entries=Array(entries.prefix(2))
+                if source.isEmpty {
+                    entries += [.divider,MenuItem("Plain Text"){self.title=String(self.title.prefix(upTo:self.title.lastIndex(of:".") ?? self.title.endIndex))+".txt"},
+                                MenuItem("Rich Text"){self.changeMode(.rich)}]
+                }
+            } else {entries=[MenuItem("Apply Rich Style",children:entries)]}
+        }
         if mode == .rich {entries.append(MenuItem("Clear Formatting"){self.format(0)})}
         else {
             entries += [.divider,MenuItem("Monospaced",checked:monoModes.contains(mode)){self.mono()},
                         MenuItem("Syntax Highlighting",checked:highlighting){self.syntax()}]
         }
-        if mode == .text && markdown==nil {entries.append(MenuItem("Code Mode"){self.codeMode(true)})}
+        if mode == .text {entries.append(MenuItem("Code Mode"){self.codeMode(true)})}
         return (markdown != nil && mode == .text ? readerItems()+[.divider]:[])+entries+[.divider]+modeItems()
     }
     /// Document tools leave Find first. The keyboard and Edit menu still follow field focus.
@@ -149,15 +165,18 @@ extension Editor {
         if let webView {webView.toolbar(b);webToggle(b);return}
         if let language {codeBar(b,language);return}
         let md=markdown != nil && mode == .text
-        let labels=md ? ["Read","Edit"]:EditorMode.allCases.map(\.rawValue)
-        let step=md ? 62:(b.w<481 ? 44:53)
+        let plain=mode == .text && !md
+        let labels=md ? ["Read","Edit"]:plain ? ["Text","Rich","Markdown"]:EditorMode.allCases.map(\.rawValue)
+        let step=md ? 62:plain ? 74:(b.w<481 ? 44:53)
         let segment=b.child(12,5,labels.count*step+3,26)
         gpu.rect(segment,ink,7,0.075)
         for (i,label) in labels.enumerated() {
             let selected=md ? reading==(i==0):mode.rawValue==label
             let cell=segment.child(2+i*step,2,step-1,22)
             let over=windowTool(cell,"mode."+label,label,checked:selected){
-                if md {self.showReader(i==0)} else {self.changeMode(EditorMode.allCases[i])}
+                if md {self.showReader(i==0)}
+                else if plain && i==2 {self.markdownCopy()}
+                else {self.changeMode(EditorMode.allCases[i])}
             }
             if selected {card(cell,5,colors.key.rgb,colors.keyline.rgb)}
             else if over {gpu.rect(cell,ink,5,0.055)}
@@ -190,11 +209,15 @@ extension Editor {
         }
         if mode == .text {
             menu("Aa  ",46)
-            if b.w>=510 {
+            if md && b.w>=430 {
+                tool("B",26,false,.bold){self.format(1)}
+                tool("I",26,false,.italic){self.format(2)}
+            } else if b.w>=540 {
                 tool("⇤",28){self.lines(.outdent)}
                 tool("⇥",28){self.lines(.indent)}
             }
-            tool("Mono",51,monoModes.contains(mode)){self.mono()}
+            if md && b.w>=390 {gpu.text("Markdown",x+5,b.cy,12,muted,limit:max(0,b.right-x-55));x+=80}
+            else if b.w>=420 {tool("Mono",51,monoModes.contains(mode)){self.mono()}}
         } else {
             let active:UInt8=mode == .rich ? buffer.activeMarks:0
             if mode != .html || b.w>=585 {

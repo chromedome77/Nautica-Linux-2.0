@@ -299,6 +299,10 @@ class Nodes:
             answer = bytes(text)
             if stream:
                 text += self.record(job, stream, status, int(time.monotonic()-began), answer, news)
+                if stream.actions:
+                    news["actions"] = " · ".join(f"{name} {count}" for name,count in stream.actions.items())
+                if stream.final:
+                    news["excerpt"] = " ".join(OPEN.sub(b"", stream.final[:1024].encode()).decode().split())[:321]
             if job["keep"]:
                 number = self.texts.get(job["id"], (0,))[0]+1
                 self.texts[job["id"]] = number, bytes(text)
@@ -308,7 +312,13 @@ class Nodes:
                 news["open"] = [self.helper(kind.decode().lower(), task.decode(errors="replace")) for kind, task in OPEN.findall(answer)[:left]]
             if job["tell"]:
                 news["text"] = answer[-TOLD:].decode(errors="ignore")
-            client.send(b"ended %d\n" % status+json.dumps(news, ensure_ascii=False).encode())
+            def packet():
+                return b"ended %d\n" % status+json.dumps(news, ensure_ascii=False).encode()
+            data=packet()
+            for extra in ("excerpt","actions"):
+                if len(data)>32767 and news.pop(extra,None) is not None:
+                    data=packet()
+            client.send(data)
             if waiter:
                 hand(waiter, status, answer)
         except OSError:

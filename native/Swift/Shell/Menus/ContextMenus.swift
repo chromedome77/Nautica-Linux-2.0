@@ -23,7 +23,7 @@ func writableFolder(_ place:String)->Bool {
 private func creationItems(_ place:String)->[MenuItem] {
     let writable=writableFolder(place)
     return [MenuItem("New Folder","⇧⌘N",enabled:writable || (place=="home" && otherShown && otherMode=="write")){newFolder(place)},
-            MenuItem("New Document",enabled:writable,children:[MenuItem("Plain Text","⌘N"){editDocument(in:place)}])]
+            MenuItem("New Document",enabled:writable,children:[MenuItem("Markdown","⌥⌘N"){editDocument(in:place)},MenuItem("Plain Text"){editDocument(in:place,plain:true)}])]
 }
 func pasteDocument(_ place:String) {
     guard writableFolder(place),!pasteboard.isEmpty else {return}

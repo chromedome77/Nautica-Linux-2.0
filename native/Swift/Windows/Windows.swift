@@ -138,6 +138,7 @@ private func drawClient(_ id:String,_ b:Box,_ radius:Int) {
         if id=="github" {gitWindow(b)}
         if id=="aifigure" {currentFigure?.draw(b)}
         if id=="aibrief" {reportWindow(b)}
+        if id==HydraReader.id {HydraReader.draw(b)}
         if id=="assistant" {assistantWindow(b)}
         if id=="iconpreview" {iconPreview(b)}
         if id=="widgets" {widgetGallery(b)}

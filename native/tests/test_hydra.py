@@ -156,6 +156,8 @@ class Hydra(unittest.TestCase):
         status, news, shown = self.run_job(id="a", kind="claude", task="Edit a", opens=True, run="r", title="Two edit a.py")
         self.assertEqual((status, news["files"], news["clash"]), (0, ["a.py"], []))
         self.assertEqual(news["open"][0][:2], ["codex", "look"])
+        self.assertEqual(news["excerpt"],"All good")
+        self.assertEqual(news["actions"],"Edits 1")
         self.assertIn(b"Edit ", shown)
         self.assertEqual(self.live[-1]["files"], 1)
         self.assertNotIn(b"\033]0", shown)
@@ -165,11 +167,17 @@ class Hydra(unittest.TestCase):
         self.program("codex", "cat more")
         status, news, _ = self.run_job(id="b", kind="codex", task="Edit a too", run="r", title="Two edit a.py")
         self.assertEqual((status, news["clash"]), (0, ["a.py"]))
+        self.assertEqual(news["excerpt"],"Done")
         self.assertIn("another agent edited them too: a.py (Claude)", self.text("b").decode())
         saved = sorted((self.home/"Library/Application Support/local.pacific.Galley/Runs").glob("* Two edit a.py/*.md"))
         self.assertEqual([p.name for p in saved], ["01 Claude.md", "02 Codex.md"])
         self.assertTrue(saved[1].read_text().endswith("Done"))
         self.assertEqual(saved[0].stat().st_mode & 0o777, 0o600)
+
+    def test_activity_excludes_raw_output(self):
+        self.program("codex", "echo raw")
+        self.assertNotIn("excerpt", self.run_job(kind="codex",task="Check")[1])
+        self.assertNotIn("excerpt", self.run_job(task="echo raw")[1])
 
     def test_progress_skips_repeated_updates(self):
         self.program("claude", """echo '{"type":"system"}'

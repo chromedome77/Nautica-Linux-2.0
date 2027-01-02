@@ -6,6 +6,11 @@ import PacificNativeKit
             precondition(HydraImprovement.project(path)==nil)
         }
         precondition(HydraImprovement.project("~/App Cook/")=="~/App Cook")
+        let log=HydraActivity(3)
+        log.append("Codex","Finished","Check\n\n# Fake [link](target) <tag>")
+        precondition(!log.markdown.contains("# Fake [") && !log.markdown.contains("<tag>") && !log.markdown.contains("\n# Fake"))
+        for i in 1...64 {log.append("Claude","Step "+String(i))}
+        precondition(log.revision==65 && !log.markdown.contains("Codex") && log.markdown.contains("Step 64"))
         let wires=HydraImprovement.handoff("writer","reviewer")
         for passed in [true,false] {
             var plan=WirePlan(wires,rounds:1)

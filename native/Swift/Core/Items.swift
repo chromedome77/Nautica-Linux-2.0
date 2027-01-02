@@ -34,5 +34,5 @@ func results()->[App] {
         return rank<3 ? (rank,name,a):nil
     }.sorted{($0.0,$0.1)<($1.0,$1.1)}.map{$0.2}
 }
-func app(_ id:String)->App { id=="networkanalysis" ? App(id,"Network Analysis","settings"):(id=="aibrief" || id=="aifigure") ? App(id,"Nautica AI","assistant"):isOutsideWindow(id) ? outsideApp(id):apps.first(where:{$0.id==appID(id)}) ?? App(id,id,"folder") }
+func app(_ id:String)->App { id==HydraReader.id ? App(id,"Hydra Activity","terminal"):id=="networkanalysis" ? App(id,"Network Analysis","settings"):(id=="aibrief" || id=="aifigure") ? App(id,"Nautica AI","assistant"):isOutsideWindow(id) ? outsideApp(id):apps.first(where:{$0.id==appID(id)}) ?? App(id,id,"folder") }
 func appID(_ id:String)->String {isEditor(id) ? "textedit":isSticky(id) ? "stickies":isTerminal(id) ? "terminal":isFinder(id) ? "files":id}

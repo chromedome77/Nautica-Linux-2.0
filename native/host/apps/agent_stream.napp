@@ -22,6 +22,7 @@ class Stream:
     def __init__(self, kind, folder):
         self.kind, self.folder = kind, os.path.realpath(folder)
         self.rest, self.plain, self.last, self.final = b"", bytearray(), "", None
+        self.actions = {}
         self.session, self.doing, self.files, self.failed = None, "", [], False
 
     @property
@@ -55,6 +56,9 @@ class Stream:
         return "".join(line+"\n" for line in shown).encode()
 
     def act(self, what, detail=""):
+        label = {"Bash":"Commands", "Runs":"Commands", "Read":"Reads", "Glob":"Searches", "Grep":"Searches",
+                 "Edit":"Edits", "Edits":"Edits", "Write":"Writes", "MultiEdit":"Edits"}.get(what,"Other tools")
+        self.actions[label] = self.actions.get(label, 0) + 1
         self.doing = clean(f"{what} {detail}", 120).strip()
         return ["\033[2m· "+self.doing+"\033[0m"]
 

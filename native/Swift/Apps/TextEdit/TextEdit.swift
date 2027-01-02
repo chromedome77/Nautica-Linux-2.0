@@ -45,12 +45,13 @@ func saveEditor(as copy:Bool=false) {
         complain(locked ? "This file is read only. Save a copy, or change it in Get Info.":"Save failed or the original changed. Save a copy.")
     }
     let folder=editor.location
-    let ext=html ? ".html":".txt"
+    let md = !html && editor.markdown != nil && !editor.code
+    let ext=html ? ".html":md ? ".md":".txt"
     var name=editor.title
     if NativeVolume.document(name),htmlName(name) != html,let split=name.lastIndex(of:".") {name=String(name[..<split])}
     if !NativeVolume.document(name) {name+=ext}
     let document=editor
-    FinderSheet.present(in:folder,name:name,format:html ? "HTML Document":"Text Document",ending:ext,accountSave:true,accepts:NativeVolume.document){target,previous in
+    FinderSheet.present(in:folder,name:name,format:html ? "HTML Document":md ? "Markdown":"Text Document",ending:ext,accountSave:true,accepts:NativeVolume.document){target,previous in
         let file=NativeVolume.name(target)
         guard htmlName(file)==html else {return html ? "Choose an HTML filename.":"Choose a text filename."}
         if OtherPlace.has(target) {
@@ -73,7 +74,7 @@ func saveEditor(as copy:Bool=false) {
     }
 }
 
-func editDocument(_ key:String="",in location:String="Documents") {
+func editDocument(_ key:String="",in location:String="Documents",plain:Bool=false) {
     if key.isEmpty,OtherPlace.has(location),!otherWritable(location) {complain("This folder is read only.");return}
     if !key.isEmpty,let existing=editors.first(where:{$0.value.source==key})?.key {
         openPage(existing);return
@@ -102,7 +103,7 @@ func editDocument(_ key:String="",in location:String="Documents") {
             document.location=NativeVolume.parent(document.path)
         }
     } else {
-        document.title=unusedDraftTitle()
+        if plain {document.title=unusedDraftTitle()} else {document.newMarkdown()}
         document.drawer.visible=editors.isEmpty && !draftRows.isEmpty
     }
     if rich {document.changeMode(.rich)}
@@ -141,6 +142,18 @@ final class Editor {
     var sourceLanguage:String?,starts=[0],lineRevision = -1
     var source="",path="",location="Documents",saved:String
     var markdown:MarkdownReader?
+    var previewArea:Box?
+    func newMarkdown() {
+        title=unusedDraftTitle()+".md"
+        markdown?.reading=false
+    }
+    func markdownCopy() {
+        guard editors.count<16 else {complain("Close an Editor window before opening another.");return}
+        let copy=Editor()
+        copy.newMarkdown()
+        guard copy.buffer.insert(buffer.text) else {complain("Markdown exceeds 256 KiB.");return}
+        _=showEditor(copy)
+    }
     private var plainFile=false
     var title="Untitled" {
         didSet {
@@ -342,11 +355,21 @@ final class Editor {
         let main=drawer.prepare(contents)
         defer {if drawer.visible {drawer.draw(contents,self)}}
         drawFormatBar(main.child(0,0,main.w,37))
-        let body=main.child(0,37,main.w,main.h-37)
+        var body=main.child(0,37,main.w,main.h-37)
+        previewArea=nil
         if let webView {webView.draw(body);return}
         if reading,let markdown {
             markdown.draw(body,buffer.revision){buffer.text}
             return
+        }
+        if let markdown,mode == .text,!code,!buffer.chars.isEmpty {
+            let side=body.w>=580
+            let split=side ? body.w/2:body.h/2
+            let preview=side ? body.child(split,0,body.w-split,body.h):body.child(0,split,body.w,body.h-split)
+            body=side ? body.child(0,0,split-1,body.h):body.child(0,0,body.w,split-1)
+            previewArea=preview
+            gpu.rect(side ? Box(body.right,body.y,1,body.h):Box(body.x,body.bottom,body.w,1),stroke)
+            markdown.draw(preview,buffer.revision,followEnd:reveal && buffer.caret==buffer.chars.count){buffer.text}
         }
         let top=(findBar?.draw(body) ?? 0)+12
         if code {sourceMargin(body,top)} else {area=body.child(16,top,body.w-32,body.h-top-12)}
@@ -355,7 +378,7 @@ final class Editor {
         if rows.count>visible {
             let h=max(28,area.h*visible/rows.count)
             let y=area.y+offset*(area.h-h)/(rows.count-visible)
-            gpu.rect(Box(main.right-10,y,6,h),muted,3,0.5)
+            gpu.rect(Box(body.right-10,y,6,h),muted,3,0.5)
         }
     }
     /// The visible lines, selection and cursor in the area. Editor and Stickies share it.

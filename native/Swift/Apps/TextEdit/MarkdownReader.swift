@@ -142,14 +142,14 @@ final class MarkdownReader {
         }
         height=y+14
     }
-    func draw(_ box:Box,_ version:Int,_ source:()->String) {
+    func draw(_ box:Box,_ version:Int,followEnd:Bool=false,_ source:()->String) {
         let w=min(max(120,box.w-(box.w<520 ? 40:64)),max(780,size*48))
         if revision != version || width != w || points != size || typography != gpu.typography {
             typography=gpu.typography
             if revision != version {blocks=Markdown.parse(source());revision=version}
             width=w;points=size;layout()
         }
-        viewport=box.h;offset=max(0,min(offset,maximum))
+        viewport=box.h;offset=followEnd ? maximum:max(0,min(offset,maximum))
         let left=box.cx-width/2
         gpu.clipped(box) {
             var lo=0,hi=bands.count

@@ -71,6 +71,7 @@ private func wheelTurned(_ a:Int32) {
     if overlay.isEmpty && page=="github" {gitScroll(lines);return}
     if overlay.isEmpty && page=="aifigure" {currentFigure?.scroll(lines);return}
     if overlay.isEmpty && page=="aibrief" {insightScroll(lines);return}
+    if overlay.isEmpty && page==HydraReader.id {HydraReader.scroll(lines);return}
     if overlay.isEmpty && page=="uifix" {uiFix.scroll(lines);return}
     if overlay=="writing" || (overlay.isEmpty && page=="assistant") {scrollAssistant(lines);return}
     if inWindowStack && !alerting && pending==nil {windowStack.step(a>0 ? 1:-1);return}
@@ -83,6 +84,7 @@ private func wheelTurned(_ a:Int32) {
     if overlay=="quick" {quickScroll=max(0,min(quickMax,quickScroll+(lines)));dirty();return}
     if isTerminal(page) && overlay.isEmpty && pending==nil {scrollTerminal(-lines);return}
     if isEditor(page) && overlay.isEmpty && editor.drawer.wheel(lines) {return}
+    if overlay.isEmpty,isEditor(page),editor.previewArea?.has(pointerX,pointerY)==true {editor.markdown?.move(lines*18);return}
     if isText(page) && overlay.isEmpty && editor.reading {editor.markdown?.move(a>0 ? 60:-60);return}
     if isEditor(page),overlay.isEmpty,let web=editor.webView {web.scroll(a>0 ? 64:-64);return}
     if isText(page) && overlay.isEmpty {editor.offset=max(0,editor.offset+(lines));dirty();return}

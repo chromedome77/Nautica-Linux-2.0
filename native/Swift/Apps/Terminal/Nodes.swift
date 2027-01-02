@@ -3,7 +3,7 @@ import FoundationEssentials
 import Glibc
 
 // Galley. Terminal windows that hold a job and are joined by wires: a command, Claude or Codex. Kit/Apps/Wires.swift decides
-// what runs next, terminal_nodes.napp runs it and keeps its text. Text never passes through here.
+// what runs next, terminal_nodes.napp runs it and keeps its text. Only excerpts of public replies appear in Activity.
 private enum Kind:String,Codable {
     case command,claude,codex,chat
     var name:String {self == .chat ? "Nautica AI":rawValue.capitalized}
@@ -16,7 +16,7 @@ private final class Node {
     /// Its last text, kept only where a wire leads into or out of the chat.
     var said="",times=0,token:String?,lead:String?,stale=false
     /// Its window belongs on the desktop that Hydra has for itself.
-    var quiet=false
+    var quiet=false,activity:HydraActivity?
     /// The service keeps the whole job that an agent wrote for it. `job.task` is its beginning.
     var whole:String?
     /// What it reports while it works, and what it left behind.
@@ -32,6 +32,8 @@ private var runNumber=0
 /// Names the folder in which the service keeps the answers.
 private func addRun(_ members:Set<String>,_ plan:WirePlan,_ agents:Int,_ first:String) {
     runNumber+=1
+    let log=HydraReader.begin(runNumber)
+    for id in members {nodes[id]?.activity=log}
     runs.append((members,plan,agents,"\(Int(frame_time()*1000))-\(runNumber)",String((nodes[first]?.job.task ?? "").prefix(60))))
 }
 /// Claude and Codex at work at the same time, those of all runs together.
@@ -59,7 +61,7 @@ private func launch(_ id:String,_ plan:WirePlan)->Bool {
     guard let node=nodes[id] else {return false}
     let sources=wires.filter{$0.to==id && $0.on == .text && nodes[$0.from]?.spoke==true}.map(\.from)
     if node.job.kind == .chat {return launchChat(node,sources)}
-    if sources.contains(chatID) && node.job.kind.ai && on("aiPrivate") {node.stage = .refused("Private mode is on");return false}
+    if sources.contains(chatID) && node.job.kind.ai && on("aiPrivate") {node.stage = .refused("Private mode is on");node.activity?.append(node.job.kind.name,"Private mode is on");return false}
     guard terminal_select(node.slot) != 0 else {return false}
     let size=terminalSize(node.slot),job=node.job,left=helpersLeft(node)
     let run=runs.first{$0.members.contains(id)}.map{($0.id,$0.title)}.map{(id:$0.0,title:$0.1)} ?? (id:id,title:job.task)
@@ -68,10 +70,12 @@ private func launch(_ id:String,_ plan:WirePlan)->Bool {
                         keep:wires.contains{$0.from==id && $0.on == .text} || job.opens==true || job.alone==true,tell:wires.contains(Wire(id,.text,chatID)),left:left,from:sources.map{[$0,label($0)]},given:given,rows:size.rows,columns:size.columns,token:node.token,whole:node.whole,run:run.id,title:run.title,name:job.kind.name)
     node.token=nil
     guard let data=try? JSONEncoder().encode(request),terminal_node("node\n"+String(decoding:data,as:UTF8.self)) != 0 else {
-        node.stage = .refused("Service unavailable");return false
+        node.stage = .refused("Service unavailable");node.activity?.append(job.kind.name,"Service unavailable");return false
     }
+    let senders=sources.compactMap{nodes[$0]?.job.kind.name}
+    node.activity?.append(job.kind.name,senders.isEmpty ? "Started":"Received from "+senders.joined(separator:", "))
     node.stage = .running;terminalRuns(node.slot,true)
-    node.began=frame_time();node.heard=node.began;node.doing="";node.files=[];node.count=0;node.clash=[];node.saved=nil
+    node.seconds=0;node.began=frame_time();node.heard=node.began;node.doing="";node.files=[];node.count=0;node.clash=[];node.saved=nil
     return true
 }
 private struct Given:Encodable {
@@ -122,7 +126,7 @@ private func proceed(_ i:Int) {
         runs[i].plan.ended(id,passed:false);lost=true
     }
     if lost {proceed(i);return}
-    if let id=next.spent {let all=runs[i].members;halt(id);nodes[id]?.stage = .spent;report(all,stopped:true)}
+    if let id=next.spent {let all=runs[i].members;halt(id);nodes[id]?.stage = .spent;nodes[id]?.activity?.append("Hydra","Round limit reached");report(all,stopped:true)}
     else if runs[i].plan.done {report(runs.remove(at:i).members)}
     dirty()
 }
@@ -132,8 +136,10 @@ private func start(_ ids:[String]) {
     var after=Set(ids),todo=ids
     while let id=todo.popLast() {for w in wires where w.from==id && after.insert(w.to).inserted {todo.append(w.to)}}
     for id in after {nodes[id]?.stage = .idle}
-    if members.contains(where:{nodes[$0]?.job.alone==true}) {retreat(members)}
+    let interactive=members.contains{nodes[$0]?.job.kind.ai==true && nodes[$0]?.token==nil} && !members.contains(chatID)
+    if interactive || members.contains(where:{nodes[$0]?.job.alone==true}) {retreat(members)}
     addRun(members,plan,agents,ids[0]);proceed(runs.count-1)
+    if interactive {HydraReader.show(nodes[ids[0]]?.activity)}
 }
 /// To the desktop that Hydra has for itself. The person stays where they are.
 private func retreat(_ ids:Set<String>) {
@@ -156,6 +162,7 @@ private enum GalleyView:String,CaseIterable {case stack="Stack",grid="Grid",wind
 private var galleyView:GalleyView {GalleyView(rawValue:prefs["galleyView"] ?? "") ?? .stack}
 var hydraStacks:Bool {galleyView == .stack}
 func openFromNotice(_ id:String) {
+    if id != chatID,let log=nodes[id]?.activity {HydraReader.show(log);return}
     openPage(id)
     if id==hydraFront,galleyView != .windows {showOverview("overview")}
 }
@@ -177,6 +184,10 @@ private func tidy() {
 }
 /// For a run that worked on its own, wherever the person is by now.
 private func report(_ members:Set<String>,stopped:Bool=false) {
+    if let log=members.compactMap({nodes[$0]?.activity}).first {
+        let ok=members.allSatisfy { key in if case .passed?=nodes[key]?.stage {return true};return false }
+        log.append("Hydra",stopped ? "Run stopped":ok ? "Run complete":"Run needs attention")
+    }
     if let (id,review)=nodes.first(where:{members.contains($0.key) && $0.value.job.projectOnly==true && $0.value.job.kind == .codex}) {
         let complete=members.allSatisfy { key in if case .passed?=nodes[key]?.stage {return true};return false }
         postNotice(stopped ? "Hydra stopped":complete ? "Hydra review complete":"Hydra needs attention",String(review.job.task.prefix(120)),id)
@@ -217,7 +228,7 @@ private func stopHelper(_ id:String) {
     guard let node=nodes[id],node.runs,node.lead != nil,let i=runs.firstIndex(where:{$0.members.contains(id)}) else {return}
     if terminal_select(node.slot) != 0 {terminal_node_stop()}
     terminalRuns(node.slot,false)
-    node.stage = .stopped
+    node.stage = .stopped;node.activity?.progress(id,nil);node.activity?.append(node.job.kind.name,"Stopped")
     runs[i].plan.ended(id,passed:false);proceed(i)
 }
 /// Ends everything that hangs together with this one.
@@ -225,7 +236,7 @@ private func halt(_ id:String) {
     guard let i=runs.firstIndex(where:{$0.members.contains(id)}) else {return}
     for id in runs.remove(at:i).members {
         guard let node=nodes[id],node.runs else {continue}
-        node.stage = .stopped
+        node.stage = .stopped;node.activity?.progress(id,nil);node.activity?.append(node.job.kind.name,"Stopped")
         if node.job.kind == .chat {node.stale=chatPost==nil;chatPost=nil;continue}
         if terminal_select(node.slot) != 0 {terminal_node_stop()}
         terminalRuns(node.slot,false)
@@ -238,18 +249,24 @@ func nodeReply(_ slot:Int32,_ status:Int)->Bool {
     if status==2 {
         struct Live:Decodable {let doing:String,files:Int}
         if let live=try? JSONDecoder().decode(Live.self,from:Data(String(cString:terminal_news()).utf8)) {
+            if live.doing != node.doing || live.files != node.count {
+                let action=live.doing.split(separator:" ").first.map(String.init) ?? ""
+                let what=["Writing","Runs","Bash","Edit","Edits","Write","Read","Grep","Glob","Search"].contains(action) ? action:"Working"
+                node.activity?.progress(id,"**"+node.job.kind.name+"** · "+what+(live.files>0 ? " · Files edited "+String(live.files):""))
+            }
             node.doing=live.doing;node.count=live.files;node.heard=frame_time();dirty()
         }
         return true
     }
-    terminalRuns(slot,false)
+    terminalRuns(slot,false);node.activity?.progress(id,nil)
     guard status>=100 else {
         node.stage = .refused(status==4 ? "Folder unavailable":"Could not start")
+        node.activity?.append(node.job.kind.name,describe(node.stage).0)
         if node.lead != nil,let i=runs.firstIndex(where:{$0.members.contains(id)}) {runs[i].plan.ended(id,passed:false);proceed(i);return true}
         let all=runs.first{$0.members.contains(id)}?.members ?? []
         halt(id);report(all,stopped:true);return true
     }
-    struct News:Decodable {let open:[[String]]?,text:String?,files,clash:[String]?,count,seconds:Int?,saved:String?}
+    struct News:Decodable {let excerpt,actions:String?,open:[[String]]?,text:String?,files,clash:[String]?,count,seconds:Int?,saved:String?}
     let news=try? JSONDecoder().decode(News.self,from:Data(String(cString:terminal_news()).utf8))
     node.files=news?.files ?? [];node.count=news?.count ?? 0;node.clash=news?.clash ?? [];node.saved=news?.saved;node.seconds=news?.seconds ?? 0
     for other in nodes.values where other !== node && !node.clash.isEmpty && other.job.folder==node.job.folder {
@@ -257,6 +274,9 @@ func nodeReply(_ slot:Int32,_ status:Int)->Bool {
     }
     let passed=status==100
     node.stage=passed ? .passed:.failed(status-100)
+    var outcome=passed ? "Finished":describe(node.stage).0
+    if node.count>0 {outcome+=" · Files edited "+String(node.count)}
+    if !node.clash.isEmpty {outcome+=" · Check overlapping edits"}
     if wires.contains(where:{$0.from==id && $0.on == .text}) {node.spoke=true;node.said=news?.text ?? "";node.times+=1}
     if let i=runs.firstIndex(where:{$0.members.contains(id)}) {
         runs[i].plan.ended(id,passed:passed)
@@ -265,11 +285,14 @@ func nodeReply(_ slot:Int32,_ status:Int)->Bool {
             let heads=(news?.open ?? []).prefix(left).compactMap {row in
                 Kind(rawValue:row[0]).flatMap{$0.ai ? head($0,row[1],node.job.folder,edits:node.job.edits,alone:node.job.alone,quiet:node.quiet,beside:id).map{($0,row.count>2 ? row[2]:nil)}:nil}
             }
-            for (n,whole) in heads {nodes[n]!.lead=id;nodes[n]!.whole=whole;wires+=[Wire(id,.opened,n),Wire(n,.text,id)];runs[i].members.insert(n)}
+            if !heads.isEmpty {outcome="Opened "+String(heads.count)+(heads.count==1 ? " helper":" helpers")}
+            for (n,whole) in heads {nodes[n]!.activity=node.activity;nodes[n]!.lead=id;nodes[n]!.whole=whole;wires+=[Wire(id,.opened,n),Wire(n,.text,id)];runs[i].members.insert(n)}
             runs[i].agents+=heads.count
             if node.quiet {tidy()}
             runs[i].plan.help(id,heads.map(\.0))
         }
+        if let summary=news?.actions {node.activity?.append(node.job.kind.name,summary)}
+        node.activity?.append(node.job.kind.name,outcome,news?.excerpt)
         proceed(i)
     }
     return true
@@ -445,7 +468,7 @@ func nodesMenu()->[MenuItem] {
         MenuItem("Start Hydra with Claude…"){newAlone(.claude)},MenuItem("Start Hydra with Codex…"){newAlone(.codex)},.divider,
         MenuItem("View",children:GalleyView.allCases.map{v in MenuItem(v.rawValue,checked:v==galleyView){prefs["galleyView"]=v.rawValue;if hydraFront != nil,v != .windows {showOverview("overview")};dirty()}}),
         MenuItem("Reopen Last Board",enabled:active.isEmpty && saved != nil,action:openSaved)]),
-     improveMenu(),MenuItem("Run Whole Board",enabled:runs.isEmpty && !WirePlan.first(active,wires).isEmpty){
+     improveMenu(),MenuItem("Hydra Activity"){HydraReader.show()},MenuItem("Run Whole Board",enabled:runs.isEmpty && !WirePlan.first(active,wires).isEmpty){
         var left=Set(active)
         while let id=left.first {
             let group=WirePlan.together(id,wires);left.subtract(group)
@@ -544,7 +567,7 @@ private func jobRow(_ id:String,_ node:Node)->MenuItem {
     if node.silent>=5 {state="Quiet for \(node.silent) min";color=0xe6a128}
     else if node.runs || seconds>0 {state+=" · "+time}
     let open={if nodes[id] === node {openPage(id)}}
-    var actions=[MenuItem("Show Window",action:open),MenuItem("Copy Task"){pasteboard=job.task}]
+    var actions=[MenuItem("Show Activity",enabled:node.activity != nil){HydraReader.show(node.activity)},MenuItem("Show Window",action:open),MenuItem("Copy Task"){pasteboard=job.task}]
     if node.runs && !node.doing.isEmpty {
         let progress=node.doing.split(whereSeparator:{$0.isWhitespace}).joined(separator:" ")
         actions.insert(MenuItem("Now · "+String(progress.prefix(80)),enabled:false),at:0)
@@ -597,6 +620,7 @@ private func galleyList()->[MenuItem] {
         for (id,node) in jobs {items.append(jobRow(id,node))}
     }
     items += [.divider,MenuItem("New Auto Job",children:[MenuItem("Claude…"){newAlone(.claude)},MenuItem("Codex…"){newAlone(.codex)}]),improveMenu()]
+    items.append(MenuItem("Show Activity"){HydraReader.show()})
     if !runs.isEmpty {items.append(stopAllItem())}
     return items
 }
@@ -717,4 +741,10 @@ func liftWire(_ x:Int,_ y:Int)->Bool {
     func add(_ kind:Kind) {if let id=newNode(kind,at:Box(x,y-85,520,340)) {connect(Wire(c.from,c.on,id))}}
     titlePopup(Box(x,y,1,1),[MenuItem("New Command…"){add(.command)},MenuItem("New Claude…"){add(.claude)},MenuItem("New Codex…"){add(.codex)}])
     return true
+}
+
+func hydraWindows(_ log:HydraActivity,_ anchor:Box) {
+    let ids=nodes.keys.filter{$0 != chatID && nodes[$0]?.activity===log}.sorted()
+    let items=ids.map { id in MenuItem(label(id)){if nodes[id]?.activity===log {openPage(id)}} }
+    titlePopup(anchor,items.isEmpty ? [MenuItem("No open windows",enabled:false)]:items)
 }

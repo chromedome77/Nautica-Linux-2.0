@@ -184,7 +184,7 @@ func openDraft(_ n:Int?,in window:String?) {
     if let n {
         guard let item=drafts?.read(n)?.draft else {complain("Couldn’t read this draft.");return}
         document=restoredEditor(item,n)
-    } else {document=Editor();document.title=unusedDraftTitle()}
+    } else {document=Editor();document.newMarkdown()}
     if let window,let old=editors[window] {
         guard old.draft.save(old,closing:true) else {return}
         document.drawer.visible = !old.drawer.overlay
@@ -200,7 +200,7 @@ func openDraft(_ n:Int?,in window:String?) {
 func unusedDraftTitle()->String {
     let taken=Set(draftRows.values.map(\.title)+editors.values.map(\.title))
     var name="Untitled",i=1
-    while taken.contains(name) {i+=1;name="Untitled "+String(i)}
+    while taken.contains(name) || taken.contains(name+".md") {i+=1;name="Untitled "+String(i)}
     return name
 }
 
@@ -242,7 +242,7 @@ func deleteDraft(_ n:Int) {
         guard let id=window,let e=original else {_=erase(n);return}
         e.draft.discard()
         guard e.draft.number==nil else {return}
-        let blank=Editor();blank.title=unusedDraftTitle()
+        let blank=Editor();blank.newMarkdown()
         blank.drawer.visible=true
         editors[id]=blank
         if page==id {editor=blank}

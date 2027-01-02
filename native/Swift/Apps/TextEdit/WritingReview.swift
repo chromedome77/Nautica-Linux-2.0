@@ -16,7 +16,7 @@ func writingItems()->[MenuItem] {
     }
     var items=[MenuItem]()
     if !html {items.append(item("edit",hasText ? "Edit with AI…":"Write with AI…"))}
-    items.append(item("html","Design HTML…"))
+    if editor.markdown==nil {items.append(item("html","Design HTML…"))}
     if hasText && editor.buffer.selection.isEmpty {
         items.append(html ? item("fragment","Insert HTML at Cursor…",insert:true):item("edit","Write at Cursor…",insert:true))
     }
@@ -108,7 +108,7 @@ final class WritingReview {
             error="Backup failed. Nothing changed. Check available storage and try again.";return
         }
         if newPage {
-            editDocument(in:owner.location)
+            editDocument(in:owner.location,plain:true)
             guard editor !== owner else {return}
         }
         if design {

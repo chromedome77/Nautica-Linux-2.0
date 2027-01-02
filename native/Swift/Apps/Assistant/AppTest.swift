@@ -16,7 +16,7 @@ final class AppTest {
     }
     static func choices(_ choose:@escaping (AppTest)->Void)->[MenuItem] {
         var list=[MenuItem("Choose an open window",enabled:false),.divider]
-        for w in stack.reversed() where !["assistant","terminal","aifigure","aibrief"].contains(appID(w)) && !isFull(w) && questions[w]==nil {
+        for w in stack.reversed() where ![HydraReader.id,"assistant","terminal","aifigure","aibrief"].contains(appID(w)) && !isFull(w) && questions[w]==nil {
             let appName=app(appID(w)).name,title=windowTitle(w)
             let name=gpu.fitted(appName+(title==appName ? "":" · "+title),260,13)
             let test=AppTest(paneIDs.number(w),name,window:w)
