@@ -60,7 +60,7 @@ typedef struct {
     int foreground, background, bold, underline, width, font;
 } TerminalCell;
 // Every call is about the window chosen with terminal_select, or the one that was opened last.
-enum { TERMINALS=16 };
+enum { TERMINALS=16, TERMINAL_FDS=3+2*TERMINALS };
 int terminal_open(int rows,int cols,const char *folder,const char *shell);
 int terminal_select(int window);
 int terminal_gnome(void);
@@ -72,6 +72,8 @@ void terminal_node_stop(void);
 int terminal_hydra(void);
 // What came with the end of a job or with such a request. Valid during that event.
 const char *terminal_news(void);
+int terminal_list_models(void);
+const char *terminal_models(void);
 void terminal_theme(int light,int paper,int ink,int accent);
 int terminal_busy(void);
 int terminal_click_label(int row,int col);
@@ -94,7 +96,7 @@ int terminal_cursor(void);
 TerminalCell terminal_cell(int row, int col);
 int terminal_paper(void);
 struct pollfd;
-// Both take 2+2*TERMINALS entries.
+// Both take TERMINAL_FDS entries.
 int terminal_watch(struct pollfd *fds,int timeout);
 void terminal_dispatch(struct pollfd *fds);
 

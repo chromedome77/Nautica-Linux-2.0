@@ -805,7 +805,7 @@ int wait_for_events(void) {
         }
         if (closing || frame_due()) { wl_display_cancel_read(display); continue; }
         int write_pending=wl_display_flush(display)<0 && errno==EAGAIN;
-        struct pollfd fds[7+2*TERMINALS]={{wl_display_get_fd(display),POLLIN|(write_pending?POLLOUT:0),0},{0,POLLIN,0},{ready_fd,POLLIN,0},{forecast,POLLIN,0}};
+        struct pollfd fds[5+TERMINAL_FDS]={{wl_display_get_fd(display),POLLIN|(write_pending?POLLOUT:0),0},{0,POLLIN,0},{ready_fd,POLLIN,0},{forecast,POLLIN,0}};
         int timeout=seconds?1000:1000*(60-time(NULL)%60);
         if (monitoring) {
             int delay=(int)(next_beat-milliseconds()+.999);
@@ -828,9 +828,9 @@ int wait_for_events(void) {
             if (delay<timeout) timeout=delay>0 ? delay:0;
         }
         timeout=terminal_watch(fds+4,timeout);
-        struct pollfd *requests=fds+6+2*TERMINALS;
+        struct pollfd *requests=fds+4+TERMINAL_FDS;
         *requests=(struct pollfd){.fd=action_fd,.events=POLLIN};
-        int result=poll(fds,7+2*TERMINALS,timeout);
+        int result=poll(fds,5+TERMINAL_FDS,timeout);
         if (requests->revents & (POLLHUP|POLLERR|POLLNVAL)) {
             close(action_fd);action_fd=-1;controls=-1;
         } else if (requests->revents & POLLIN) dirty();

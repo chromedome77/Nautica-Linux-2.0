@@ -46,7 +46,7 @@ static void check_frames(void) {
     Session *t=cur=sessions[0]=calloc(1,sizeof(Session));
     cur->master=cur->request=-1;cur->rows=3;cur->cols=20;
     screen_for(t);
-    struct pollfd fds[2+2*TERMINALS];
+    struct pollfd fds[TERMINAL_FDS];
     const char *start="\033[?2026h\033[3;1H\033[2K";
     const char *end="B\033[?2026l";
     // A background redraw may happen at every possible byte boundary.
@@ -181,7 +181,7 @@ int main(void) {
     receive(cur,last,strlen(last));
     assert(cur->held);
     close(slave);
-    struct pollfd fds[2+2*TERMINALS];
+    struct pollfd fds[TERMINAL_FDS];
     terminal_watch(fds,1000);
     fds[2].revents=POLLHUP;
     terminal_dispatch(fds);

@@ -48,6 +48,43 @@ class Terminal(unittest.TestCase):
         self.assertEqual(gnome_desktop.FAVORITES, ["firefox.desktop", "org.gnome.Terminal.desktop",
                                                  "org.gnome.Nautilus.desktop"])
 
+    def test_model_menu_is_local_bounded_and_fresh(self):
+        session=Sessions()
+        def read(reply):
+            left,right=socket.socketpair(type=socket.SOCK_SEQPACKET)
+            with left,patch("host.ai.assistant_service.api",side_effect=[reply]),patch.dict(os.environ,HOME=str(self.home)):
+                left.settimeout(2)
+                with right:
+                    left.send(b"models")
+                    session.handle(right)
+                session.catalog.join(2)
+                return left.recv(32768)
+        entries=[{"name":s} for s in ("demo:1","demo:1","org/model:1.2-beta","+x","a b","a'b","a\nb","--help","a;id","x"*193)]
+        entries+=[{"name":"hosted","remote_host":"elsewhere"},{"name":"cloud","remote_model":"test"}]
+        self.assertEqual(read({"models":entries}),b"models\ndemo:1\norg/model:1.2-beta")
+        self.assertEqual(read({"models":[]}),b"models")
+        self.assertEqual(read(ConnectionRefusedError()),b"")
+        self.assertEqual(len(read({"models":[{"name":f"local:{i}"} for i in range(200)]}).splitlines()),129)
+
+    def test_ollama_service_and_stale_model(self):
+        for name,body in {
+            "systemctl":'case $1 in is-active) test -f active;; start) test ! -f denied && touch active;; esac',
+            "ollama":'case $1 in list) echo demo:1;; show) test "$2" = demo:1;; esac'
+        }.items():
+            path=self.root/"bin"/name
+            path.write_text('#!/bin/bash\necho "${0##*/} $*" >> calls\n'+body+'\n')
+            path.chmod(0o700)
+        child,fd=spawn_pty(self.home)
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        self.addCleanup(os.close,fd)
+        os.write(fd,b"touch denied; nautica-ollama || echo refused; rm denied; nautica-ollama; nautica-ollama; nautica-ollama gone; nautica-ollama demo:1; exit\n")
+        child.wait(timeout=4)
+        self.assertEqual((self.home/"calls").read_text().splitlines(),
+            ["systemctl is-active --quiet ollama.service","systemctl start ollama.service"]*2+
+            ["ollama list","systemctl is-active --quiet ollama.service","ollama list",
+             "ollama show gone","ollama show demo:1","ollama run demo:1"])
+
     def test_no_command_strings(self):
         session = Sessions()
         with patch.dict(os.environ, HOME=str(self.home)), patch("host.apps.terminal_service.subprocess.Popen") as launch:

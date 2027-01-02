@@ -3,6 +3,8 @@ from contextlib import contextmanager
 import os
 from pathlib import Path
 import pwd
+import re
+from http.client import HTTPException
 import socket
 import subprocess
 import tempfile
@@ -73,6 +75,29 @@ __nautica_complete() {
     return 0
 }
 complete -o default -F __nautica_complete git pacman systemctl pacific-native
+
+nautica-ollama() {
+    command -v ollama >/dev/null || { echo 'Ollama is not installed.' >&2; return 1; }
+    if (( $# )); then
+        # The model may have disappeared since the menu opened. Don't ask run to pull it.
+        ollama show "$1" >/dev/null && ollama run "$1"
+        return
+    fi
+    if ! systemctl is-active --quiet ollama.service; then
+        echo 'Starting the Ollama service…'
+        systemctl start ollama.service || return
+    fi
+    local list i
+    for ((i=0; i<20; i++)); do
+        if list=$(ollama list 2>/dev/null); then
+            printf 'Ollama is running. Choose Select Model in the tab bar.\n%s\n' "$list"
+            return
+        fi
+        sleep .2
+    done
+    echo 'Ollama did not respond. Check systemctl status ollama.service and try again.' >&2
+    return 1
+}
 
 nautica-help() {
     printf '\n\033[1;18;36mNautica Terminal\033[0m   Type a command and press Enter to run it.\n'
@@ -177,9 +202,32 @@ def spawn_pty(home, folder=None, shell="bash"):
         os.close(slave)
 
 
+def model_names(tags):
+    names = []
+    for item in tags["models"]:
+        name = item.get("name")
+        if (isinstance(name, str) and not item.get("remote_model") and not item.get("remote_host")
+                and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_./:+-]{0,191}", name) and name not in names):
+            names.append(name)
+            if len(names)==128:
+                break
+    return names
+
+
+def send_models(client):
+    from host.ai.assistant_service import api
+    with client:
+        try:
+            names = model_names(api())
+            client.sendall("\n".join(["models", *names]).encode("ascii"))
+        except (HTTPException, OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            pass  # EOF is distinct from an empty inventory.
+
+
 class Sessions:
     def __init__(self, sharing=None):
         self.shells, self.desktop, self.sharing, self.nodes = [], None, sharing, Nodes()
+        self.catalog = None
 
     def shell(self, home, words):
         if not words:
@@ -209,6 +257,11 @@ class Sessions:
         if op == b"hydra":
             # The desktop stays on this line to hear of terminals that programs ask for.
             self.nodes.desk = client.dup()
+        elif op == b"models":
+            # A stalled local API must not delay handing out PTYs.
+            if not self.catalog or not self.catalog.is_alive():
+                self.catalog = threading.Thread(target=send_models, args=(client.dup(),), daemon=True)
+                self.catalog.start()
         elif op == b"gnome":
             if self.desktop and self.desktop.poll() is None:
                 client.send(b"running")

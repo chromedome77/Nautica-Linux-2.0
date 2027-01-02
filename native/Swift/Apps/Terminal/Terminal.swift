@@ -371,7 +371,7 @@ func shellMenu()->[MenuItem] {
         MenuItem("New Tab · "+profile.name){newTerminal(tab:true,profile:profile)}
     }
     return [MenuItem("New Tab","⌘T"){newTerminal(tab:true)},MenuItem("New Window","⌘N"){newTerminal()}]+choices+[MenuItem("New Window with Claude"){newTerminal("claude")},MenuItem("New Window with Codex"){newTerminal("codex")},.divider,
-     MenuItem("Isolated Bash"){select(App("shell","Isolated Bash","terminal"))},MenuItem("Linux Desktop"){openGnome()},.divider]+nodesMenu()+[.divider,
+     MenuItem("Isolated Bash"){select(App("shell","Isolated Bash","terminal"))},MenuItem("Linux Desktop"){openGnome()},.divider]+nodesMenu()+[.divider]+TerminalLaunch.items+[.divider,
      MenuItem("Previous Tab","⌘[",enabled:several){cycleTab(-1)},MenuItem("Next Tab","⌘]",enabled:several){cycleTab(1)},
      MenuItem("Move Tab to New Window",enabled:several){detachTab(page)},.divider,
      MenuItem("Close Tab","⌘W"){if let slot=groups[page]?.active {closeTab(page,slot)}},
@@ -392,6 +392,7 @@ func openGnome() {
 }
 func terminalReply(_ number:Int,_ status:Int) {
     if number == -2 {hydraRequest(String(cString:terminal_news()));return}
+    if number == -3 {TerminalLaunch.receiveModels();return}
     if number<0 {
         message=status==1 ? "":status==2 ? "GNOME is open in a separate window.":"Check GNOME Shell, Terminal, Files and Firefox."
         return
@@ -437,6 +438,7 @@ func terminalKey(_ key:Int32,_ scalar:Int32) {
 func terminalShortcut(_ key:Int32,_ scalar:Int32)->Bool {
     let modifiers=terminal_modifiers()
     let command=modifiers&8 != 0
+    if modifiers==8,let launch=TerminalLaunch(rawValue:Int(key)-48) {launch.open();return true}
     if modifiers==4 && key==99,let range=activeShell(page)?.selection,range.count>1 {
         copySelection();clearSelection();dirty();return true
     }
@@ -555,7 +557,7 @@ func terminalWindow(_ id:String,_ b:Box) {
 }
 
 private struct TabDrag {
-    let id:String,slot:Int32,bar:Box,x:Int,y:Int
+    let id:String,slot:Int32,bar:Box,strip:Box,x:Int,y:Int
     func moved(_ px:Int,_ py:Int)->Bool {max(abs(px-x),abs(py-y))>6}
 }
 private var tabDrag:TabDrag?
@@ -576,7 +578,7 @@ private func finishTab(_ drag:TabDrag,_ x:Int,_ y:Int) {
     tabDrag=nil;dirty()
     guard drag.id==page,drag.moved(x,y),let tabs=groups[page],tabs.active==drag.slot,
           overlay.isEmpty,!asking,pending==nil else {return}
-    if !drag.bar.inset(-12).has(x,y) {
+    if !drag.strip.inset(-12).has(x,y) {
         detachTab(page,at:(x,y))
     } else if let target=tabs.layout(drag.bar).first(where:{$0.box.has(x,y)}) {
         groups[page]?.move(drag.slot,to:target.slot)
@@ -584,32 +586,44 @@ private func finishTab(_ drag:TabDrag,_ x:Int,_ y:Int) {
 }
 func drawTerminalTabDrag() {
     guard let drag=tabDrag,drag.moved(pointerX,pointerY) else {return}
-    let detach = !drag.bar.inset(-12).has(pointerX,pointerY)
+    let detach = !drag.strip.inset(-12).has(pointerX,pointerY)
     let box=DesktopLayout.constrained(Box(pointerX-79,pointerY+14,158,29),to:desktopWork)
     gpu.rect(box,tint,8,0.94)
     gpu.text(detach ? "Move to New Window":"Reorder Tab",box.cx,box.cy,12,0xffffff,true,center:true)
 }
-private func terminalTabs(_ id:String,_ bar:Box) {
+private func terminalTabs(_ id:String,_ strip:Box) {
     guard let group=groups[id] else {return}
-    gpu.paint(bar,colors.pane)
+    gpu.paint(strip,colors.pane)
+    let bar=TerminalLaunch.draw(strip)
     let items=group.layout(bar)
     for (slot,r) in items {
         let selected=slot==group.active
         let over=button(r){
             groups[id]?.select(slot);tabChanged()
-            if group.slots.count>1 {tabDrag=TabDrag(id:id,slot:slot,bar:bar,x:pointerX,y:pointerY)}
+            if group.slots.count>1 {tabDrag=TabDrag(id:id,slot:slot,bar:bar,strip:strip,x:pointerX,y:pointerY)}
         }
         if selected {gpu.rect(r,dark ? 0x1b1b1f:0xffffff)}
         else if over {gpu.rect(r,ink,0,0.06)}
         guard terminal_select(slot) != 0 else {continue}
         let title=String(cString:terminal_title()),program=String(cString:terminal_program())
-        let name=title.isEmpty || title=="~" ? (program.isEmpty ? "Terminal":program):title
+        let runningName:String
+        switch program {
+        case "codex":runningName="ChatGPT"
+        case "claude":runningName="Claude"
+        case "nautica-ollama":runningName="Ollama"
+        case "":runningName="Terminal"
+        default:runningName=program
+        }
+        let name=title.isEmpty || title=="~" ? runningName:title
         let index=(group.slots.firstIndex(of:slot) ?? 0)+1
         let profile=sessions[slot]?.profile.name ?? "Default"
         let caption=profile=="Default" ? name:name=="Terminal" ? profile:profile+" · "+name
-        let label="\(index)  "+caption+(sessions[slot]?.phase == .finished ? " · Done":"")
+        let slim=group.slots.count>1 && r.w<124
+        let label=String(index)+(slim ? " ":"  ")+caption+(sessions[slot]?.phase == .finished ? " · Done":"")
         let face:Typeface=selected ? .semibold:.regular
-        gpu.text(gpu.fittedMiddle(label,r.w-52,12,face:face),r.cx,r.cy,12,selected ? ink:muted,center:true,face:face)
+        let box=slim ? r.child(25,0,r.w-29,r.h):r.child(26,0,r.w-52,r.h)
+        let size=slim ? 11:12
+        gpu.controlLabel(gpu.fittedMiddle(label,box.w,size,face:face),box,size,selected ? ink:muted,face:face)
         if group.slots.count>1 {
             let close=r.child(4,5,20,20)
             let hover=button(close){closeTab(id,slot)}
@@ -630,11 +644,11 @@ private func terminalTabs(_ id:String,_ bar:Box) {
             titlePopup(menu,tabs,trailing:true)
         }
     }
-    let plus=Box(bar.right-33,bar.y+1,31,bar.h-2)
+    let plus=Box(strip.right-33,bar.y+1,31,bar.h-2)
     let hover=button(plus){newTerminal(tab:true)}
     if hover {gpu.rect(plus.inset(2),ink,6,0.08)}
     gpu.text("+",plus.cx,plus.cy-1,19,tint,center:true)
-    gpu.bottomHairline(bar,stroke)
+    gpu.bottomHairline(strip,stroke)
     if page==id,let active=items.first(where:{$0.slot==group.active}) {
         gpu.bottomHairline(active.box,tint)
     }

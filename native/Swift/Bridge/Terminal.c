@@ -48,6 +48,8 @@ static Session *cur;            // the one that the calls below are about
 static int desktop=-1,hydra=-1;
 static char news[32768];
 const char *terminal_news(void) {return news;}
+static int catalog=-1;
+static char models[32768];
 
 static int ink(Session *t) {return t->custom ? t->ink:t->light ? 0x1d1d22:0xe1e6ef;}
 static int paper(Session *t) {return t->custom ? t->paper:t->light ? 0xffffff:0x14171d;}
@@ -254,6 +256,14 @@ int terminal_hydra(void) {
     if (hydra<0) hydra=ask("hydra");
     return hydra>=0;
 }
+int terminal_list_models(void) {
+    if (catalog<0) {
+        models[0]=0;
+        catalog=ask("models");
+    }
+    return catalog>=0;
+}
+const char *terminal_models(void) {return models;}
 static void screen_for(Session *t) {
     t->visible=1;
     t->term=vterm_new(t->rows,t->cols);
@@ -414,6 +424,7 @@ void terminal_say(const char *text) {if (cur) say(cur,text);}
 int terminal_watch(struct pollfd *fds,int timeout) {
     fds[0]=(struct pollfd){.fd=desktop,.events=POLLIN};
     fds[1+2*TERMINALS]=(struct pollfd){.fd=hydra,.events=POLLIN};
+    fds[TERMINAL_FDS-1]=(struct pollfd){.fd=catalog,.events=POLLIN};
     for (int i=0;i<TERMINALS;i++) {
         Session *t=sessions[i];
         if (t && t->deadline) {
@@ -479,6 +490,13 @@ void terminal_dispatch(struct pollfd *fds) {
         int fd=answer(&desktop,data,sizeof data);
         if (fd>=0) close(fd);
         input(20,-1,!strcmp(data,"started") ? 1:!strcmp(data,"running") ? 2:0);
+    }
+    struct pollfd *list=fds+TERMINAL_FDS-1;
+    if (catalog>=0 && list->fd==catalog && list->revents) {
+        ssize_t n=recv(catalog,models,sizeof models,MSG_TRUNC);
+        models[n>0 && n<(ssize_t)sizeof models ? n:0]=0;
+        close(catalog);catalog=-1;
+        input(20,-3,0);
     }
     for (int i=0;i<TERMINALS;i++) serve(i,fds+1+2*i);
     if (hydra>=0 && fds[1+2*TERMINALS].fd==hydra && fds[1+2*TERMINALS].revents) {
