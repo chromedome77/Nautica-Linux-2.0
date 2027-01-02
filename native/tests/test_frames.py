@@ -20,6 +20,8 @@ class Frames(TestCase):
             self.assertEqual(config.findtext("core/decoration"),"server")
             self.assertEqual(config.findtext("theme/titlebar/layout"),"close,iconify,max:")
             self.assertEqual(config.findtext("theme/name"),"PacificNativeDark")
+            rule=config.find("windowRules/windowRule")
+            self.assertEqual((rule.get("identifier"),rule.get("type"),rule.get("serverDecoration")),("*","normal","yes"))
             bindings={(c.get("name"),b.get("action")):b.find("action").get("name")
                       for c in config.findall("mouse/context") for b in c.findall("mousebind")}
             for context, gesture, action in (("Title","Drag","Move"), ("Border","Drag","Resize"),

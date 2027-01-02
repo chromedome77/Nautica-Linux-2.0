@@ -185,7 +185,7 @@ def command(root,plan,wayland,x11,identity=None):
     if plan.get("pages"):args+=[w for name in ("block","bus","class","dev","devices") for w in ("--dir","/sys/"+name)]
     env=dict(HOME="/home/app",USER="app",LOGNAME="app",PATH="/usr/bin",LANG="C.UTF-8",XDG_RUNTIME_DIR="/run/app",
              WAYLAND_DISPLAY="wayland-0",XDG_SESSION_TYPE="wayland",MOZ_ENABLE_WAYLAND="1",
-             GTK_USE_PORTAL="0",PACIFIC_FRAMED="1",NO_AT_BRIDGE="1",QT_QPA_PLATFORM="wayland;xcb")
+             GTK_CSD="0",MOZ_GTK_TITLEBAR_DECORATION="none",GTK_USE_PORTAL="0",PACIFIC_FRAMED="1",NO_AT_BRIDGE="1",QT_QPA_PLATFORM="wayland;xcb")
     if plan.get("gpu"):
         args+=direct_gpu.mounts()
     else:

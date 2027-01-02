@@ -52,6 +52,7 @@
     </context>
   </mouse>
   <windowRules>
+    <windowRule identifier="*" type="normal" serverDecoration="yes"/>
     <windowRule title="Pacific-Native" identifier="labwc" serverDecoration="no"><action name="ToggleFullscreen"/></windowRule>
     <windowRule identifier="local.pacific.Native" serverDecoration="no">
       <action name="Maximize"/><action name="ToggleAlwaysOnBottom"/>

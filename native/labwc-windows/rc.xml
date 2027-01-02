@@ -49,6 +49,7 @@
     </context>
   </mouse>
   <windowRules>
+    <windowRule identifier="*" type="normal" serverDecoration="yes"/>
     <!-- Many Windows programs open in the corner of a screen that they think is theirs. -->
     <windowRule identifier="*"><action name="AutoPlace" policy="center"/></windowRule>
   </windowRules>

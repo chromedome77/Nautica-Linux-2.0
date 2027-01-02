@@ -197,3 +197,52 @@
 -		scaled_font_buffer_update(subtree->title, view->title,
 +		font->window_title = true;
 +		scaled_font_buffer_update(subtree->title, view->title,
+--- a/src/decorations/xdg-deco.c
++++ b/src/decorations/xdg-deco.c
+@@ -5,6 +5,7 @@
+ #include "decorations.h"
+ #include "labwc.h"
+ #include "view.h"
++#include "window-rules.h"
+ 
+ struct xdg_deco {
+ 	struct wlr_xdg_toplevel_decoration_v1 *wlr_xdg_decoration;
+@@ -28,6 +29,21 @@
+ 	free(xdg_deco);
+ }
+ 
++/* Keep the negotiated mode and the frame drawn at map time in sync.
++ * The client can set its app ID after requesting a decoration. */
++static enum wlr_xdg_toplevel_decoration_v1_mode
++frame_mode(struct xdg_deco *deco)
++{
++	switch (window_rules_get_property(deco->view, "serverDecoration")) {
++	case LAB_PROP_TRUE:
++		return WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE;
++	case LAB_PROP_FALSE:
++		return WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;
++	default:
++		return deco->client_mode;
++	}
++}
++
+ static void
+ handle_surface_commit(struct wl_listener *listener, void *data)
+ {
+@@ -35,7 +51,7 @@
+ 	struct wlr_xdg_toplevel_decoration_v1 *deco = xdg_deco->wlr_xdg_decoration;
+ 
+ 	if (deco->toplevel->base->initial_commit) {
+-		wlr_xdg_toplevel_decoration_v1_set_mode(deco, xdg_deco->client_mode);
++		wlr_xdg_toplevel_decoration_v1_set_mode(deco, frame_mode(xdg_deco));
+ 		wl_list_remove(&xdg_deco->surface_commit.link);
+ 		xdg_deco->surface_commit.notify = NULL;
+ 	}
+@@ -72,6 +88,7 @@
+ 	 * handler on the first uninitialized state call.
+ 	 */
+ 	xdg_deco->client_mode = client_mode;
++	client_mode = frame_mode(xdg_deco);
+ 
+ 	if (xdg_deco->wlr_xdg_decoration->toplevel->base->initialized) {
+ 		wlr_xdg_toplevel_decoration_v1_set_mode(xdg_deco->wlr_xdg_decoration,

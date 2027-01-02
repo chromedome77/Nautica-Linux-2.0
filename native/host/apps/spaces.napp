@@ -68,7 +68,7 @@ VAGUE = frozenset("app apps desktop client browser main linux gui bin studio edi
 LOOKS = (".config/gtk-3.0", ".config/gtk-4.0", ".config/fontconfig", ".config/qt5ct", ".config/qt6ct", ".config/Kvantum", ".config/user-dirs.dirs",
          ".config/user-dirs.locale", ".local/share/fonts", ".local/share/icons", ".local/share/themes", ".fonts", ".icons", ".themes")
 SHARED = (".local", ".local/bin", ".local/share", ".local/lib", ".local/opt", ".config", ".cache", "Applications", "Projects", "opt", "apps", *PERSONAL)
-VARIABLES = re.compile("LANG|LC_[A-Z]+|PATH|XDG_CURRENT_DESKTOP|XDG_SESSION_TYPE|XDG_DATA_DIRS|XCURSOR_(THEME|SIZE)|MOZ_ENABLE_WAYLAND|"
+VARIABLES = re.compile("LANG|LC_[A-Z]+|PATH|XDG_CURRENT_DESKTOP|XDG_SESSION_TYPE|XDG_DATA_DIRS|XCURSOR_(THEME|SIZE)|MOZ_ENABLE_WAYLAND|MOZ_GTK_TITLEBAR_DECORATION|"
                        "ELECTRON_OZONE_PLATFORM_HINT|QT_[A-Z_]+|GTK_(USE_PORTAL|CSD)|PACIFIC_FRAMED|DISPLAY")
 REFUSED = """acct add_key bpf clock_adjtime clock_settime delete_module fanotify_init finit_module init_module ioperm iopl kcmp kexec_file_load
  kexec_load keyctl lookup_dcookie move_pages name_to_handle_at open_by_handle_at perf_event_open pidfd_getfd quotactl quotactl_fd

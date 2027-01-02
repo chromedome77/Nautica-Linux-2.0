@@ -316,6 +316,8 @@ class Exceptions(unittest.TestCase):
                 self.assertEqual(cmd[-1],url)
                 self.assertIn("--unshare-all",cmd)
                 self.assertEqual(cmd[cmd.index("PACIFIC_FRAMED")+1],"1")
+                self.assertEqual(cmd[cmd.index("MOZ_GTK_TITLEBAR_DECORATION")+1],"none")
+                self.assertEqual(cmd[cmd.index("GTK_CSD")+1],"0")
                 self.assertIn("gtk-decoration-layout=:",Path(cmd[cmd.index("/etc/gtk-4.0/settings.ini")-1]).read_text())
                 self.assertIn("--unshare-user",cmd)
                 self.assertEqual("--share-net" in cmd,program in service.app_sandbox.BROWSERS)

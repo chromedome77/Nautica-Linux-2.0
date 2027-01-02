@@ -41,7 +41,7 @@ Run `python3 -IB native/tests/frames.py /path/to/extracted-package /path/to/evid
 
 ## Shared title bars
 
-`labwc/rc.xml` requests server decorations when the client leaves the choice open. Keep the Native surface undecorated. Respect client preferences so custom tabs and toolbars remain usable. Preserve explicit rules for the compatibility containers.
+Both seat configurations request Nautica frames for normal windows. The window server negotiates that choice with Wayland clients even when they prefer a custom frame. Firefox receives MOZ_GTK_TITLEBAR_DECORATION=none at launch to keep its tabs and toolbar without duplicate controls. Later rules preserve Native surfaces and compatibility containers.
 
 `FrameThemes.swift` reads the compact title bar layout, palette and hit targets from PacificNativeKit. At build time `window_lights.py` draws the same controls for Native’s texture atlas and the window server’s SVGs. The installed themes live under `/usr/lib/pacific-native/share/themes/PacificNative*/labwc`. In a login, `Swift/Windows/Front.swift` sends changes to appearance, contrast and double-click timing. `front_service.py` validates the values, updates only the seat’s private configuration and reloads its own compositor. No timer or per-window capture is needed.
 
