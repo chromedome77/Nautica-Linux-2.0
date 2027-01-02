@@ -225,3 +225,48 @@ def uninstall(apps,key,plan,copy_only,stopped):
     apps.grants.allowed.pop(key,None)
     apps.look(icons=True)
     if key in apps.copied or (bundle and not copy_only and key in apps.originals):raise OSError("still installed")
+
+
+def package_items(home, path, sub):
+    """One Finder level only. Reopen from the account on each request, never follow links."""
+    parts = sub.split("/") if sub else []
+    if len(parts)>32 or any(not p or p.startswith(".") or not p.isprintable() for p in parts):
+        raise ValueError
+    flags=os.O_DIRECTORY|os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC
+    fd=os.open(home,flags)
+    try:
+        for name in (*Path(path).parts,*parts):
+            child=os.open(name,flags,dir_fd=fd)
+            os.close(fd)
+            fd=child
+        rows=[]
+        with os.scandir(fd) as entries:
+            for i,entry in enumerate(entries):
+                if i>=4096 or len(rows)>=1000:
+                    rows.append("packageLimit\t1000\n")
+                    break
+                name=entry.name
+                if name.startswith(".") or not name.isprintable():continue
+                meta=entry.stat(follow_symlinks=False)
+                kind="folder" if stat.S_ISDIR(meta.st_mode) else "link" if stat.S_ISLNK(meta.st_mode) else "file"
+                rows.append(f"member\t{kind}\t{meta.st_size}\t{int(meta.st_mtime)}\t{name}\n")
+        if sub=="Contents":
+            import plistlib
+            try:
+                entry=os.stat("Info.plist",dir_fd=fd,follow_symlinks=False)
+                if not stat.S_ISREG(entry.st_mode):return "".join(rows)
+                with os.fdopen(os.open("Info.plist",os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW,dir_fd=fd),"rb") as f:
+                    meta=os.fstat(f.fileno())
+                    if stat.S_ISREG(meta.st_mode) and meta.st_nlink==1 and meta.st_size<=262144:
+                        raw=f.read(262145)
+                        # plistlib also raises incidental exceptions such as AttributeError for a bad date.
+                        try:info=plistlib.loads(raw)
+                        except Exception:info={}
+                        for key in ("CFBundleIdentifier","CFBundleShortVersionString","CFBundleVersion","CFBundleDeveloperName","CFBundleExecutable"):
+                            value=info.get(key) if isinstance(info,dict) else None
+                            if isinstance(value,str) and value.isprintable():
+                                rows.append(f"bundleField\t{key}\t{value[:256]}\n")
+            except OSError:
+                pass
+        return "".join(rows)
+    finally:os.close(fd)

@@ -44,6 +44,7 @@ TOLD = 2600             # of it, for the desktop's chat, whose messages are shor
 HELPERS = 4
 JOB = 20_000            # characters of a helper's job. Agents write long ones: 1,500 lost both helpers of a real run
 SHORT = 200             # of it, for the desktop, whose messages hold 32 KiB for all helpers together
+HEARTBEAT = 30
 QUIET = 20*60           # seconds without a sign of life, then one that works on its own counts as hung
 CAP = 16                # agents at work, as in Nodes.swift
 AI = {"claude": "Claude", "codex": "Codex"}
@@ -136,8 +137,16 @@ class Nodes:
             number, text = self.texts[source]
             if not any(seen == (source, number) for seen, _, _ in talk):
                 talk.append(((source, number), name, text[-READ:]))
-        whole = b"\n\n".join(b"### "+name.encode()+b"\n\n"+text.strip() for _, name, text in talk)
-        return whole if len(whole) <= READ else b"[Earlier text left out]\n"+whole[-READ:]
+        # Only the tail crosses the wire. Keep earlier sequence numbers for deduplication.
+        chunks=[]
+        size=0
+        for _,name,text in reversed(talk):
+            part=b"### "+name.encode()+b"\n\n"+text.strip()
+            size+=len(part)+(2 if chunks else 0)
+            chunks.append(part)
+            if size>READ:
+                return b"[Earlier text left out]\n"+b"\n\n".join(reversed(chunks))[-READ:]
+        return b"\n\n".join(reversed(chunks))
 
     def start(self, client, words, env_of, folder_of):
         job = json.loads(words)
@@ -153,6 +162,10 @@ class Nodes:
             return
         try:
             folder = folder_of(job["folder"])
+            if job.get("projectOnly"):
+                home=Path(env_of()["HOME"]).resolve(strict=True)
+                if folder==home or not folder.is_relative_to(home):
+                    raise ValueError
         except (ValueError, OSError, RuntimeError):
             client.send(b"folder")
             return
@@ -231,7 +244,7 @@ class Nodes:
         """Until the job ends, or the desktop hangs up because the person pressed Stop or closed the window."""
         pid, text, until = os.pidfd_open(child.pid), bytearray(), None
         began = heard = time.monotonic()
-        told, hung = 0, False
+        told, hung, last_progress = 0, False, None
         try:
             while not self.closing.is_set():
                 watched = [pid] if until is None else []
@@ -256,9 +269,12 @@ class Nodes:
                         pipe = None
                 if pid in ready:
                     until = time.monotonic()+.3
-                if stream and heard > told and time.monotonic()-told > 1:
-                    told = time.monotonic()
-                    self.tell(client, doing=stream.doing, files=len(stream.files))
+                if stream and heard > told:
+                    now=time.monotonic()
+                    progress=(stream.doing,len(stream.files))
+                    if now-told >= (HEARTBEAT if progress==last_progress else 1):
+                        told,last_progress=now,progress
+                        self.tell(client, doing=stream.doing, files=len(stream.files))
                 if job.get("alone") is True and until is None and time.monotonic()-heard > QUIET:
                     hung = True
                     break

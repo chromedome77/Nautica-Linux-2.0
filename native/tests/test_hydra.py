@@ -59,6 +59,14 @@ class Hydra(unittest.TestCase):
     def text(self, name="a"):
         return self.nodes.texts[name][1]
 
+    def test_project_alias_cannot_select_home(self):
+        job=dict(id="a",kind="claude",task="test",folder="~/link",projectOnly=True)
+        job["from"]=[]
+        ours,theirs=socket.socketpair(socket.AF_UNIX,socket.SOCK_SEQPACKET)
+        with ours,theirs:
+            self.nodes.start(theirs,json.dumps(job).encode(),lambda:dict(HOME=str(self.home)),lambda _:self.home)
+            self.assertEqual(ours.recv(32),b"folder")
+
     def test_text_is_input_and_never_a_command(self):
         status, _, shown = self.run_job(task="printf 'one\\n$(touch oops)\\n'; echo aside >&2")
         self.assertEqual((status, self.text()), (0, b"one\n$(touch oops)\n"))
@@ -104,6 +112,17 @@ class Hydra(unittest.TestCase):
         self.assertNotIn("OPEN CLAUDE", args)
         self.run_job(id="a", kind="claude", task="Discuss", **{"from": [["b", "Codex"]]})
         self.assertNotIn("You, earlier", (self.home/"in").read_text())
+
+    def test_review_tail_preserves_wire_bytes(self):
+        job={"kind":"codex","id":"review","from":[]}
+        history=self.nodes.talks["review"]=[]
+        for n in (0,5,7,8,9,11,12,20,21,22,23,35,100,4096):
+            history.append((None,"Peer · test",b"  "+b"x"*n+b"\n"))
+            raw=b"\n\n".join(b"### "+name.encode()+b"\n\n"+body.strip() for _,name,body in history)
+            for limit in (1,17,19,20,21,len(raw)-1,len(raw),len(raw)+1):
+                with patch.object(t,"READ",limit):
+                    expected=raw if len(raw)<=limit else b"[Earlier text left out]\n"+raw[-limit:]
+                    self.assertEqual(self.nodes.input(job),expected)
 
     def test_helpers_only_when_allowed(self):
         self.program("claude", 'echo "Plan"; echo "OPEN CODEX: read a"; echo "- OPEN CLAUDE: read b"; echo "OPEN COMMAND: rm -rf x"; for i in 1 2 3 4; do echo "OPEN CODEX: n$i"; done')
@@ -151,6 +170,17 @@ class Hydra(unittest.TestCase):
         self.assertEqual([p.name for p in saved], ["01 Claude.md", "02 Codex.md"])
         self.assertTrue(saved[1].read_text().endswith("Done"))
         self.assertEqual(saved[0].stat().st_mode & 0o777, 0o600)
+
+    def test_progress_skips_repeated_updates(self):
+        self.program("claude", """echo '{"type":"system"}'
+sleep 1.2
+echo '{"type":"system"}'
+sleep .3""")
+        self.run_job(kind="claude",task="Review")
+        self.assertEqual(len(self.live),1)
+        with patch.object(t,"HEARTBEAT",1):
+            self.run_job(kind="claude",task="Review")
+            self.assertEqual(len(self.live),2)
 
     def test_a_silent_agent_is_given_up(self):
         self.program("codex", "echo start; sleep 30")

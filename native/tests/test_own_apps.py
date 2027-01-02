@@ -90,6 +90,25 @@ class Copies(unittest.TestCase):
             note.write_text(text)
             self.assertEqual(own_apps.copies(self.home),{},text)
 
+    def test_package_listing(self):
+        import plistlib
+        path=str(self.bundle.relative_to(self.home))
+        info=self.bundle/"Contents/Info.plist"
+        info.write_bytes(plistlib.dumps(dict(CFBundleIdentifier="test.Game",Secret="hidden")))
+        listing=own_apps.package_items(self.home,path,"Contents")
+        self.assertIn("bundleField\tCFBundleIdentifier\ttest.Game",listing)
+        self.assertNotIn("hidden",listing)
+        info.write_bytes(b'<?xml version="1.0"?><plist><dict>')
+        self.assertNotIn("bundleField",own_apps.package_items(self.home,path,"Contents"))
+        info.write_bytes(b'<?xml version="1.0"?><plist><date>bad</date></plist>')
+        self.assertNotIn("bundleField",own_apps.package_items(self.home,path,"Contents"))
+        info.unlink()
+        info.symlink_to(self.home)
+        self.assertNotIn("bundleField",own_apps.package_items(self.home,path,"Contents"))
+        with self.assertRaises(ValueError):own_apps.package_items(self.home,path,"a/"*33+"b")
+        for n in range(1001):(self.bundle/str(n)).touch()
+        self.assertIn("packageLimit",own_apps.package_items(self.home,path,""))
+
     def test_terminal_bundle_requires_a_current_launcher_and_never_runs_it(self):
         with patch.object(Path,"home",return_value=self.home),patch.object(service,"audit"), \
                 patch.object(service.shared_apps,"scan",return_value={self.app.key:self.app}):
@@ -101,6 +120,15 @@ class Copies(unittest.TestCase):
                 return c.handle(f"bundle {key}\t{stamp}\t38".encode(),lambda:False).splitlines()[0]
             stamp=c.spec(key,self.app)[1]
             self.assertEqual(drop(stamp),"bundle\t38\tApplications/Games/My Game.app")
+            def browse(level,identity=stamp):
+                return c.handle(f"bundle {key}\t{identity}\t39\t{level}".encode(),lambda:False)
+            self.assertIn("member\tfolder\t",browse(""))
+            self.assertIn("\tmain.py\n",browse("Contents/Resources"))
+            self.assertTrue(browse("Contents","stale").startswith("bundleMissing"))
+            (self.bundle/"jump").symlink_to(self.home)
+            for level in ("..","/","Contents/..","jump","Contents/MacOS/My Game"):
+                self.assertTrue(browse(level).startswith("bundleMissing"),level)
+            (self.bundle/"jump").unlink()
             self.assertEqual(drop("old"),"bundleMissing")
             own_apps.copy(self.home,self.app)
             self.assertEqual(drop(stamp),"bundleMissing")

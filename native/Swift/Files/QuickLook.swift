@@ -89,6 +89,7 @@ func stepQuickLook(_ step:Int) {
 }
 private var opensInPreview:Bool { !isOtherFile(quickKey) && quickKey.hasPrefix("local:") && localPhotos[quickKey] != nil}
 func openPreviewItem() {
+    if packageMember(quickKey) {overlay="";return}
     if let quickTable,quickTable.selected != nil {quickTable.beginEdit();return}
     overlay=""
     if localPhotos[quickKey] != nil {editImage(quickKey,.edit);return}
@@ -154,7 +155,7 @@ func quickView() {
         quickPictures=image==nil ? nil:QuickPictures(quickKey)
     }
     let b=image.map(pictureFrame) ?? quickFrame(min(width-40,quickTable==nil ? 680:1040),min(height-68,quickTable?.height ?? 510))
-    let label=quickTable?.selected != nil ? "Edit Cell":image==nil ? (NativeVolume.previewOnly(quickKey) ? "Edit a Copy":"Open in Editor"):opensInPreview ? "Edit Image":localPhotos[quickKey] != nil ? "Edit a Copy":"Open in Pictures"
+    let label=packageMember(quickKey) ? "Done":quickTable?.selected != nil ? "Edit Cell":image==nil ? (NativeVolume.previewOnly(quickKey) ? "Edit a Copy":"Open in Editor"):opensInPreview ? "Edit Image":localPhotos[quickKey] != nil ? "Edit a Copy":"Open in Pictures"
     titleShadow(b,DiminutiveTitleBar.corner)
     if let image,borderless {
         gpu.paint(b,colors.line,DiminutiveTitleBar.corner)
@@ -169,7 +170,7 @@ func quickView() {
         tools.append(TitleTool("pk-fine-look-turn","Rotate Left"){_ in editImage(quickKey,.rotate)})
         tools.append(TitleTool("pk-fine-look-edit","Adjust Image"){_ in editImage(quickKey,.edit)})
     }
-    if compactFrames {
+    if compactFrames && !packageMember(quickKey) {
         if image != nil {tools.append(TitleTool("pk-screen","Borderless",selected:borderless){_ in toggleBorderless()})}
         tools.append(TitleTool("pk-fine-look-share","Share"){r in titlePopup(r,[
             MenuItem("Email…"){shareFile(quickKey,itemTitle(quickKey))},.divider,

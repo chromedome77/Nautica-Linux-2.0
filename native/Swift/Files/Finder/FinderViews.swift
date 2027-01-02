@@ -111,7 +111,7 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
         gpu.rect(Box(layout.detail.x,body.y,1,body.h),stroke)
         let selection=items.first{$0.0==selectedItem}
         let right=layout.detail
-        if let entry=selection,fileKind(entry)=="Folder" {
+        if let entry=selection,fileKind(entry)=="Folder",!packageMember(entry.0) {
             let destination=entry.0.hasPrefix("group:") ? String(entry.0.dropFirst(6)):entry.0
             columnItems(right,finderContents(destination),place:destination)
         } else {
@@ -136,7 +136,7 @@ func tableView(_ layout:FinderLayout,_ items:[(String,String)]) {
         let fg=selected ? 0xffffff:ink
         if selected {gpu.rect(row,tint)}
         handleFile(item.0,row,grip:columns ? nil:cell.x+30+min(max(0,cell.w-76),120,(listDepth[item.0] ?? 0)*16)+gpu.measure(itemTitle(item.0),13)+14)
-        let expand = !columns && fileKind(item)=="Folder" && !desktopFolders.contains(item.0)
+        let expand = !columns && !packageMember(item.0) && fileKind(item)=="Folder" && !desktopFolders.contains(item.0)
         let indent=min(max(0,cell.w-76),120,(listDepth[item.0] ?? 0)*16)+(expand ? 14:0)
         if expand {
             let arrow=Box(cell.x+indent-14,cell.cy-10,14,20)

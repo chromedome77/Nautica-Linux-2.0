@@ -12,12 +12,13 @@ func tagDisc(_ name:String,_ x:Int,_ y:Int,_ size:Int) {
 }
 
 func isFolderItem(_ key:String)->Bool {
-    !key.isEmpty && !key.hasPrefix("app:") && !key.hasPrefix("snapshot:") &&
+    !key.isEmpty && !key.hasPrefix("member:") && !key.hasPrefix("app:") && !key.hasPrefix("snapshot:") &&
     !key.hasPrefix("local:") && !key.hasPrefix("photo:") && !isOtherFile(key)
 }
 func folderKey(_ path:String)->String {path.contains("/") && !OtherPlace.has(path) ? "group:"+path:path}
 
 func canTag(_ key:String)->Bool {
+    if packageMember(key) {return false}
     if !isOther(key) {return !key.isEmpty}
     // Finder owns the color even when the shared folder is read-only.
     return otherShown && OtherPlace.has(key) && OtherPlace.accountPath(OtherPlace.inner(key))

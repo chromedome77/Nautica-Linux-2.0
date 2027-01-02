@@ -211,6 +211,16 @@ func fileInfo() {
             gpu.text(gpu.fittedMiddle(text,b.w-126,12),b.x+106,cy,12,ink)
         }
         switch i {
+        case 0 where packageMember(key):
+            detail(0,"Kind",directory ? "Folder":"Package file")
+            detail(1,"Size",size ?? "—")
+            detail(2,"Where",NativeVolume.parent(String(key.dropFirst(7))))
+            detail(3,"Access","Read only")
+        case 0 where key.hasPrefix("app:") && bundleStamp(String(key.dropFirst(4))) != nil:
+            detail(0,"Kind","Application")
+            detail(1,"Name",name)
+            detail(2,"Where",applicationFolder(String(key.dropFirst(4))))
+            detail(3,"Access","Managed by App Permissions")
         case 0 where key=="app:uifix":
             detail(0,"Kind","Built-in application")
             detail(1,"Version",uiFix.version)
@@ -256,7 +266,7 @@ func fileInfo() {
 var comments=[String:String]()
 func fileIcon(_ key:String,_ x:Int,_ y:Int,_ size:Int) {
     if let index=imageID(key) {gpu.thumbnail(index,Box(x-size/2,y-size*5/16,size,size*5/8),4)}
-    else {itemIcon(key,key.hasPrefix("app:") ? app(String(key.dropFirst(4))).icon:key==OtherPlace.name ? "about":canPreview(key) || isOtherFile(key) || isForeign(key) ? "file":"folder",x,y,size)}
+    else {itemIcon(key,key.hasPrefix("app:") ? app(String(key.dropFirst(4))).icon:key==OtherPlace.name ? "about":key.hasPrefix("member:") || canPreview(key) || isOtherFile(key) || isForeign(key) ? "file":"folder",x,y,size)}
 }
 func imageID(_ key:String)->Int? {
     guard key.hasPrefix("photo:"),let index=Int(key.dropFirst(6)),artwork.indices.contains(index) else {return nil}

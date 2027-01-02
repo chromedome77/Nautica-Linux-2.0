@@ -9,7 +9,7 @@ private enum Kind:String,Codable {
     var name:String {self == .chat ? "Nautica AI":rawValue.capitalized}
     var ai:Bool {self == .claude || self == .codex}
 }
-private struct Job:Codable {var kind:Kind,task:String,folder="",edits=false;var opens:Bool?,alone:Bool?}
+private struct Job:Codable {var kind:Kind,task:String,folder="",edits=false;var opens:Bool?,alone:Bool?,projectOnly:Bool?}
 private enum Stage {case idle,running,passed,failed(Int),stopped,spent,refused(String)}
 private final class Node {
     var job:Job,stage=Stage.idle,spoke=false
@@ -55,7 +55,7 @@ private func label(_ id:String)->String {
     return node.job.kind == .chat ? name:name+" · "+node.job.task.prefix(60)
 }
 private func launch(_ id:String,_ plan:WirePlan)->Bool {
-    struct Request:Encodable {let id,kind,task,folder:String,edits,opens,alone,first,keep,tell:Bool,left:Int,from:[[String]],given:[Given],rows,columns:Int,token,whole:String?,run,title,name:String}
+    struct Request:Encodable {let id,kind,task,folder:String,edits,opens,alone,projectOnly,first,keep,tell:Bool,left:Int,from:[[String]],given:[Given],rows,columns:Int,token,whole:String?,run,title,name:String}
     guard let node=nodes[id] else {return false}
     let sources=wires.filter{$0.to==id && $0.on == .text && nodes[$0.from]?.spoke==true}.map(\.from)
     if node.job.kind == .chat {return launchChat(node,sources)}
@@ -64,7 +64,7 @@ private func launch(_ id:String,_ plan:WirePlan)->Bool {
     let size=terminalSize(node.slot),job=node.job,left=helpersLeft(node)
     let run=runs.first{$0.members.contains(id)}.map{($0.id,$0.title)}.map{(id:$0.0,title:$0.1)} ?? (id:id,title:job.task)
     let given=sources.contains(chatID) ? nodes[chatID].map{[Given(id:chatID,number:$0.times,text:String($0.said.prefix(20000)))]} ?? []:[]
-    let request=Request(id:id,kind:job.kind.rawValue,task:job.task,folder:job.folder,edits:job.edits,opens:left>0,alone:job.alone==true,first:plan.starts[id]==1,
+    let request=Request(id:id,kind:job.kind.rawValue,task:job.task,folder:job.folder,edits:job.edits,opens:left>0,alone:job.alone==true,projectOnly:job.projectOnly==true,first:plan.starts[id]==1,
                         keep:wires.contains{$0.from==id && $0.on == .text} || job.opens==true || job.alone==true,tell:wires.contains(Wire(id,.text,chatID)),left:left,from:sources.map{[$0,label($0)]},given:given,rows:size.rows,columns:size.columns,token:node.token,whole:node.whole,run:run.id,title:run.title,name:job.kind.name)
     node.token=nil
     guard let data=try? JSONEncoder().encode(request),terminal_node("node\n"+String(decoding:data,as:UTF8.self)) != 0 else {
@@ -177,6 +177,11 @@ private func tidy() {
 }
 /// For a run that worked on its own, wherever the person is by now.
 private func report(_ members:Set<String>,stopped:Bool=false) {
+    if let (id,review)=nodes.first(where:{members.contains($0.key) && $0.value.job.projectOnly==true && $0.value.job.kind == .codex}) {
+        let complete=members.allSatisfy { key in if case .passed?=nodes[key]?.stage {return true};return false }
+        postNotice(stopped ? "Hydra stopped":complete ? "Hydra review complete":"Hydra needs attention",String(review.job.task.prefix(120)),id)
+        return
+    }
     guard let (id,node)=nodes.first(where:{members.contains($0.key) && $0.value.job.alone==true && $0.value.lead==nil}) else {return}
     var done=false
     if case .passed=node.stage {done = !stopped}
@@ -409,6 +414,30 @@ private func newAlone(_ kind:Kind) {
     nodes[id]!.job.alone=true
     editTask(id)
 }
+private func improveMenu()->MenuItem {
+    MenuItem("Improve Project",children:HydraImprovement.allCases.map { goal in
+        MenuItem(goal.rawValue+"…") {
+            showPrompt(goal.rawValue,"Claude may edit this project and run focused checks. Codex then reviews it read-only. Both agents can read this folder.",
+                       "Start","~/",label:"Project",room:1000) { input in
+                guard let path=HydraImprovement.project(input) else {return "Enter a project folder starting with ~/."}
+                guard freeTerminals>=2,agentsLeft>=2 else {return "Two terminal and agent slots must be free."}
+                let at=places(2)
+                guard let editor=newNode(.claude,goal.task,at:at[0],asking:false) else {return nil}
+                guard let reviewer=newNode(.codex,goal.review,at:at[1],asking:false) else {closePage(editor);return nil}
+                nodes[editor]!.job.folder=path
+                nodes[editor]!.job.projectOnly=true
+                nodes[reviewer]!.job.projectOnly=true
+                nodes[editor]!.job.edits=true
+                nodes[reviewer]!.job.folder=path
+                wires+=HydraImprovement.handoff(editor,reviewer)
+                retreat([editor,reviewer])
+                postNotice("Hydra started on Desktop \(hydraDesktop)",goal.rawValue+" · Codex will review the result.",editor,quiet:true)
+                start([editor])
+                return nil
+            }
+        }
+    })
+}
 func nodesMenu()->[MenuItem] {
     let active=nodes.filter{$0.value.slot>=0}.map(\.key)
     return [MenuItem("Galley",children:[MenuItem("Command…"){newNode(.command)},MenuItem("Checks…",action:newChecks),MenuItem("Claude…"){newNode(.claude)},MenuItem("Codex…"){newNode(.codex)},.divider,
@@ -416,7 +445,7 @@ func nodesMenu()->[MenuItem] {
         MenuItem("Start Hydra with Claude…"){newAlone(.claude)},MenuItem("Start Hydra with Codex…"){newAlone(.codex)},.divider,
         MenuItem("View",children:GalleyView.allCases.map{v in MenuItem(v.rawValue,checked:v==galleyView){prefs["galleyView"]=v.rawValue;if hydraFront != nil,v != .windows {showOverview("overview")};dirty()}}),
         MenuItem("Reopen Last Board",enabled:active.isEmpty && saved != nil,action:openSaved)]),
-     MenuItem("Run Whole Board",enabled:runs.isEmpty && !WirePlan.first(active,wires).isEmpty){
+     improveMenu(),MenuItem("Run Whole Board",enabled:runs.isEmpty && !WirePlan.first(active,wires).isEmpty){
         var left=Set(active)
         while let id=left.first {
             let group=WirePlan.together(id,wires);left.subtract(group)
@@ -427,7 +456,7 @@ func nodesMenu()->[MenuItem] {
 }
 private func nodeMenu(_ id:String)->[MenuItem] {
     guard let node=nodes[id] else {return []}
-    let still = !node.runs,ai=node.job.kind.ai
+    let still = !runs.contains{$0.members.contains(id)},ai=node.job.kind.ai
     return [MenuItem(ai ? "Job…":"Command…",enabled:still){editTask(id)},MenuItem("Folder…",enabled:still){editFolder(id)}]+(ai ? [
         MenuItem("Auto · May Edit and Open Helpers",enabled:still && node.lead==nil,checked:node.job.alone==true){nodes[id]?.job.alone=node.job.alone==true ? nil:true;saveNodes()},
         MenuItem("May Change Files in Its Folder",enabled:still && node.job.alone != true,checked:node.job.edits || node.job.alone==true){nodes[id]?.job.edits.toggle();saveNodes()},
@@ -567,7 +596,7 @@ private func galleyList()->[MenuItem] {
         } else {items.append(MenuItem(group.title,String(jobs.count),enabled:false))}
         for (id,node) in jobs {items.append(jobRow(id,node))}
     }
-    items += [.divider,MenuItem("New Auto Job",children:[MenuItem("Claude…"){newAlone(.claude)},MenuItem("Codex…"){newAlone(.codex)}])]
+    items += [.divider,MenuItem("New Auto Job",children:[MenuItem("Claude…"){newAlone(.claude)},MenuItem("Codex…"){newAlone(.codex)}]),improveMenu()]
     if !runs.isEmpty {items.append(stopAllItem())}
     return items
 }

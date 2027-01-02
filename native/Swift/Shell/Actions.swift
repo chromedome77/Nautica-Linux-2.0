@@ -172,7 +172,7 @@ func shortcut(_ key:Int32)->Bool {
         case 111:if chosenKeys.isEmpty {navigate("Documents")} else {openFiles(chosenKeys)}
         case 49...52:setView(Int(key)-49)
         case 121:if canPreview(chosenItem) {quickLook(chosenItem)}
-        case 114:refreshNativeFiles()
+        case 114:if !isFinder(page) || !refreshPackage() {refreshNativeFiles()}
         default:return false
         }
     } else {return false}

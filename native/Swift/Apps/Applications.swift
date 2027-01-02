@@ -9,12 +9,19 @@ private var profiles=[Profile]()
 private var permissions=[String:(mode:String,stamp:String)]()
 private var bundleOffers=Set<String>()
 private var bundleTicket:UInt64=0
-private var bundleReply:((String)->Void)?
+private var bundleReply:((String,[[String]])->Void)?
+private var developerApps=Set<String>()
+func isDeveloperApp(_ id:String)->Bool {id=="uifix" || developerApps.contains(id)}
 func bundleStamp(_ id:String)->String? {bundleOffers.contains(id) ? permissions[id]?.stamp:nil}
 func requestBundle(_ id:String,_ stamp:String,_ take:@escaping (String)->Void) {
-    guard !applicationBusy,bundleStamp(id)==stamp else {complain("Try dragging the app again.");return}
+    requestBundleLevel(id,stamp,nil) {path,_ in
+        if let text=terminalBundlePath(path) {take(text)}
+    }
+}
+func requestBundleLevel(_ id:String,_ stamp:String,_ level:String?,_ take:@escaping (String,[[String]])->Void) {
+    guard !applicationBusy,bundleStamp(id)==stamp else {complain("Reopen the app’s menu and try again.");return}
     bundleTicket &+= 1
-    applicationRequest("bundle",id+"\t"+stamp+"\t"+String(bundleTicket))
+    applicationRequest("bundle",id+"\t"+stamp+"\t"+String(bundleTicket)+(level.map{"\t"+$0} ?? ""))
     if applicationBusy {bundleReply=take}
 }
 private var webBrowsers=Set<String>(),buildAccess=Set<String>()
@@ -204,16 +211,17 @@ func receiveApplications() {
     }
     permissions.removeAll()
     for row in data where row.count==4 && row[0]=="access" {permissions[row[1]]=(row[2],row[3])}
+    developerApps=Set(data.filter{$0.count==3 && $0[0]=="program" && $0[2]=="local.nautica.AppCook"}.map{$0[1]})
     bundleOffers=Set(data.filter{$0.count==2 && $0[0]=="bundleOffer"}.map{$0[1]})
     if applicationBusy && requestVerb=="bundle" {
         guard ["bundle","bundleMissing","error","denied"].contains(status) else {return}
         let take=bundleReply
         bundleReply=nil;applicationBusy=false
         guard let row=data.first,row.count==3,status=="bundle",row[1]==String(bundleTicket),
-              let text=terminalBundlePath(row[2]),frame_time()-requestTime<3 else {
-            complain("This app is no longer available for Terminal.");return
+              terminalBundlePath(row[2]) != nil,frame_time()-requestTime<3 else {
+            complain("The application package is unavailable or has changed.");return
         }
-        take?(text);return
+        take?(row[2],data);return
     }
     refreshAppPermissions(data,profiles.filter{$0.state=="yes"}.map{$0.app},permissions)
     buildAccess=Set(data.filter{$0.count==2 && $0[0]=="buildAccess"}.map{$0[1]})

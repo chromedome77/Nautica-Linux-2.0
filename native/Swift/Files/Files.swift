@@ -148,6 +148,7 @@ var targetFolder:String {
     return isLibrary && !folder.hasPrefix("Trash") ? folder:"Documents"
 }
 func itemTitle(_ key:String)->String {
+    if packageMember(key) {return NativeVolume.name(key)}
     if let i=imageID(key) {return artwork[i].title}
     if key.hasPrefix("app:") {return app(String(key.dropFirst(4))).name}
     if key.hasPrefix("snapshot:") {return String(key.dropFirst(9))}
@@ -155,6 +156,7 @@ func itemTitle(_ key:String)->String {
     return key
 }
 func canPreview(_ key:String)->Bool {
+    if packageMember(key) {return packagePreview(key) != nil}
     if previewPhoto(key) {return true}
     if isFile(key) && NativeVolume.paper(key) {return foreignKind(key) != "Alias" && (itemInfo[key]?.bytes ?? 0)<=48<<20}
     if isOtherFile(key) {
@@ -165,6 +167,7 @@ func canPreview(_ key:String)->Bool {
     return imageID(key) != nil || (key.hasPrefix("local:") && !isForeign(key)) || key.hasPrefix("snapshot:")
 }
 func documentText(_ key:String)->String? {
+    if packageMember(key) {return packagePreview(key)}
     if isOtherFile(key) {return otherText(key)}
     if key.hasPrefix("local:") {return volume.load(String(key.dropFirst(6)))}
     if key.hasPrefix("snapshot:"),docs.contains(itemTitle(key)),let bytes=read_document(itemTitle(key)) {
@@ -175,18 +178,21 @@ func documentText(_ key:String)->String? {
 }
 /// The words for the size and the time of an item.
 func fileFacts(_ item:NativeItem)->(size:String,date:String,bytes:Int,time:Int) {
-    var seconds=item.modified
+    return fileFacts(item.directory,item.bytes,item.modified)
+}
+func fileFacts(_ folder:Bool,_ bytes:Int,_ modified:Int)->(size:String,date:String,bytes:Int,time:Int) {
+    var seconds=modified
     var local=tm(),stamp=[CChar](repeating:0,count:64)
     localtime_r(&seconds,&local)
     strftime(&stamp,stamp.count,"%b %-d, %Y at %-I:%M %p",&local)
-    let size=item.directory ? "—":FileSize.text(item.bytes)
-    return (size,String(cString:stamp),item.bytes,item.modified)
+    let size=folder ? "—":FileSize.text(bytes)
+    return (size,String(cString:stamp),bytes,modified)
 }
 func refreshNativeFiles() {
     let oldPhotos=localPhotos,oldInfo=itemInfo
     localPhotos=[:]
     var queue=NativeVolume.roots
-    indexByFolder=[:];itemInfo=[:];unshown=[:];foreign=[:]
+    indexByFolder=[:];itemInfo=itemInfo.filter{packageMember($0.key)};unshown=[:];foreign=[:]
     var recent=[(String,Int)](),packages=[(path:String,mark:String)]()
     var index=0
     while index<queue.count && index<240 {
@@ -237,11 +243,12 @@ func localItems(_ folder:String)->[(String,String)] {
     }
 }
 func applicationFolder(_ id:String)->String {
-    if id=="uifix" {return developerFolder}
+    if isDeveloperApp(id) {return developerFolder}
     if isTool(id) {return utilityFolder}
     return opensOutside(id) && id != "citrix" ? outsideFolder:"Applications"
 }
 func contents(_ folder:String)->[(String,String)] {
+    if let items=packageContents(folder) {return items}
     if OtherPlace.has(folder) {return otherItems(folder)}
     var items=localItems(folder)
     switch folder {
@@ -295,6 +302,7 @@ func finderItems()->[(String,String)] {
     return items
 }
 func enterFolder(_ key:String) {
+    if packageMember(key) {openPackageMember(key);return}
     guard !key.isEmpty else {return}
     if folder==utilityFolder && key=="local:"+crashReportFile {showCrashReports();return}
     if let manager=prefs["folderManager"],!OtherPlace.has(key) || otherMode=="write" {

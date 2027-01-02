@@ -559,7 +559,8 @@ func otherMenu(_ key:String,_ place:String)->[MenuItem] {
     let keys=targets(key),paths=copyPaths(keys),one=keys.count==1
     var rows=[MenuItem(one ? "Open":"Open \(keys.count) Items","⌘O"){openFiles(keys)}]
     if one {rows+=openWithItems(key);if !isOtherFile(key),canDock(key) {rows.append(dockFolderItem(key))}}
-    if one && !isOtherFile(key) {
+    if one,let show=packageMenuItem(key) {rows.append(show)}
+    if one && !isOtherFile(key) && !key.hasPrefix("app:") {
         rows.append(MenuItem("Open in New Tab"){newTab(key)})
         if OtherPlace.terminalFolder(key) {rows.append(terminalItem(key))}
     }

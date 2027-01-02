@@ -74,6 +74,10 @@ behavior() {
     "$compiler" -O -static-stdlib -I "$out/Kit" tests/Behavior.swift "$out/Kit/libPacificNativeKit.a" -o "$work/behavior" &&
     mkdir "$work/storage" && "$work/behavior" "$work/storage"
 }
+improvement() {
+    "$compiler" -O -static-stdlib -I "$out/Kit" Swift/Apps/Terminal/HydraImprovement.swift tests/HydraImprovementTests.swift "$out/Kit/libPacificNativeKit.a" -o "$work/improvement" &&
+    "$work/improvement"
+}
 desktop() {
     "$compiler" -O -whole-module-optimization -static-stdlib -I "$out/Kit" "$work/Kit.o" -import-objc-header Swift/Bridge/Bridge.h \
         "${sources[@]}" "$work/terminal.o" "$work/bridge.o" "$work/names.o" "$work/xdg.o" "${objects[@]}" $(pkg-config --libs $deps) \
@@ -105,6 +109,7 @@ together desktop
 together "$compiler" -O -static-stdlib -I "$out/Kit" PreferencesCLI.swift "$out/Kit/libPacificNativeKit.a" -o "$out/pacific-preferences"
 together geometry
 together behavior
+together improvement
 together "$compiler" -O -static-stdlib -I "$out/Kit" Verify.swift "$out/Kit/libPacificNativeKit.a" -o "$out/pacific-native-check"
 together "$compiler" -O -static-stdlib Pilot.swift -o "$out/pacific-native-pilot"
 together pictures

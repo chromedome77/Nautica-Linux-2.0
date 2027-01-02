@@ -85,6 +85,12 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
         return rows
     }
     func operation(_ label:String,_ hint:String="")->MenuItem {MenuItem(label,hint){fileAction(label,key)}}
+    if packageMember(key) {
+        var items=[operation("Get Info","⌘I"),.divider,MenuItem("Copy Name"){pasteboard=itemTitle(key)}]
+        if canPreview(key) {items.insert(operation("Quick Look","⌘Y"),at:0)}
+        if isFolderItem(key) {items.insert(operation("Open","⌘O"),at:0)}
+        return items
+    }
     let local=key.hasPrefix("local:") || key.hasPrefix("group:")
     let path=local ? String(key.dropFirst(6)):key
     let directory=isFolderItem(key)
@@ -98,6 +104,7 @@ func fileMenu(_ key:String,_ place:String)->[MenuItem] {
         return rows+[operation("Get Info","⌘I"),operation("Copy","⌘C"),.divider,MenuItem("Empty Trash…","⇧⌘⌫"){emptyTrash()}]
     }
     var rows=[operation("Open","⌘O")]+openWithItems(key)
+    if let show=packageMenuItem(key) {rows.append(show)}
     if navigable {
         rows.append(MenuItem("Open in New Tab"){newTab(path)})
         let terminal=terminalItem(path)
