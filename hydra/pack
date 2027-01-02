@@ -1,0 +1,56 @@
+#!/usr/bin/python3 -I
+"""Build the offline Hydra CLI package into a writable per-user Naut library."""
+import configparser, fcntl, hashlib, io, json, sys, tarfile, tempfile
+from pathlib import Path
+
+if len(sys.argv)!=2:sys.exit("Usage: pack NAUT_LIBRARY")
+library=Path(sys.argv[1]).resolve(strict=True)
+config=configparser.ConfigParser()
+config.read(library/"repo.conf")
+if config.getboolean("nautica","enabled"):sys.exit("Use an offline library")
+source=Path(__file__).resolve().with_name("hydra-headless")
+target=".local/lib/nautica-hydra/hydra-headless"
+archive=library/"Packages/hydra.tar.zst"
+archive.parent.mkdir(exist_ok=True)
+catalog=library/"catalog.json"
+repository=library/"repository.py"
+if any(p.is_symlink() for p in (archive.parent,archive,catalog,repository)):sys.exit("Use regular Naut files")
+sha=lambda data:hashlib.sha256(data).hexdigest()
+with tempfile.TemporaryDirectory(dir=library) as folder:
+    tmp=Path(folder)
+    data=source.read_bytes()
+    with tarfile.open(tmp/archive.name,"w:zst",level=15) as tar:
+        entry=tarfile.TarInfo(target)
+        entry.size=len(data)
+        entry.mode=0o755
+        tar.addfile(entry,io.BytesIO(data))
+    payload=(tmp/archive.name).read_bytes()
+    meta=dict(category="cli",compressed=len(payload),links={"hydra-headless":target},origin="local build",
+              requires=[],sha256=sha(payload),size=len(data),source="hydra",
+              system=["bubblewrap","labwc","libraw","pacific-native>=0.5.0-234.1","pacific-shell","python","python-pillow","wlr-randr"],
+              targets=[target],version="1.0.0-1")
+    with open(library/".hydra-pack.lock","a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        raw=catalog.read_bytes()
+        pin=repository.read_text()
+        old="LOCAL='"+sha(raw)+"'"
+        if pin.count(old)!=1:sys.exit("Catalog and pin differ")
+        db=json.loads(raw)
+        packages=db["packages"]
+        for key,existing in packages.items():
+            if key=="hydra":
+                if existing!=meta:sys.exit("A different Hydra is registered")
+            elif "hydra-headless" in existing.get("links",{}) or target in existing["targets"]:
+                sys.exit("Conflicting command")
+        if archive.exists() and archive.read_bytes()!=payload:sys.exit("A different archive exists")
+        packages["hydra"]=meta
+        updated=(json.dumps(db,indent=2)+"\n").encode()
+        (tmp/catalog.name).write_bytes(updated)
+        (tmp/repository.name).write_text(pin.replace(old,"LOCAL='"+sha(updated)+"'"))
+        if raw!=catalog.read_bytes() or pin!=repository.read_text():sys.exit("Naut changed during packaging")
+        if not archive.exists():(tmp/archive.name).replace(archive)
+        # Between replacements Naut rejects a partial update.
+        if raw!=updated:
+            (tmp/catalog.name).replace(catalog)
+            (tmp/repository.name).replace(repository)
+print(sha(payload),archive.name)

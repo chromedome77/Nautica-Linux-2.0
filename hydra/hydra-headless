@@ -1,0 +1,147 @@
+#!/usr/bin/python3 -I
+"""Run Nautica's Hydra on a disposable, off-screen Native desktop."""
+import argparse, hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile, time
+from pathlib import Path
+
+sys.dont_write_bytecode=True
+sys.path.insert(0,"/usr/lib/pacific-shell")
+from pacificpilot.native import NativeSandbox, INSTALLED
+
+
+def wait(label, read, seconds=20):
+    end=time.monotonic()+seconds
+    while time.monotonic()<end:
+        value=read()
+        if value:return value
+        time.sleep(.1)
+    raise RuntimeError("Timed out waiting for "+label)
+
+
+def run(desk,cmd,timeout,**kw):
+    # Never fall back to the signed-in user's control socket.
+    control=wait("private Hydra",lambda:next(desk.run.glob("pacific-hydra-*/control"),None))
+    if not control.is_socket() or not control.resolve().is_relative_to(desk.run.resolve()):
+        raise RuntimeError("Expected a private Hydra socket")
+    return subprocess.run(["/usr/bin/pacific-native","hydra","command",cmd,"--folder",desk.home/"Pictures"],
+                          env={**desk.env,"PACIFIC_HYDRA":str(control)},timeout=timeout,**kw)
+
+
+def digest(path):
+    with path.open("rb") as f:return hashlib.file_digest(f,"sha256").digest()
+
+
+def check_raw(desk,tmp,path):
+    from PIL import Image
+    pictures=desk.home/"Pictures"
+    sample=pictures/"Test.ARW"
+    shutil.copyfile(path,sample)
+    before=digest(sample)
+    # Let Hydra ask LibRaw for output dimensions independently of Preview's metadata.
+    result=run(desk,'set -o pipefail; /usr/bin/bwrap --unshare-all --die-with-parent --ro-bind /usr /usr '
+               '--symlink usr/lib /lib --symlink usr/lib /lib64 --dev /dev --ro-bind "$PWD/Test.ARW" /Test.ARW '
+               '-- /usr/bin/raw-identify -v /Test.ARW | grep "^Output size:"',30,stdout=subprocess.PIPE)
+    dims=re.search(rb"Output size:\s+(\d+) x (\d+)",result.stdout)
+    if result.returncode or not dims:raise RuntimeError("LibRaw could not read the ARW")
+    size=tuple(map(int,dims.groups()))
+    desk.app("preview")
+    def front():
+        return json.loads((desk.run/"pacific-pilot/navigation").read_bytes())
+    def key(keys):
+        desk("key",keys=keys)
+        desk("wait",seconds=2,quiet=.2)
+    def menu(x,item):
+        desk("click",x=x,y=15)
+        desk("wait",seconds=2,quiet=.2)
+        for _ in range(item):desk("key",keys="Down")
+        key("Return")
+    wait("Preview",lambda:front()["app"]=="preview")
+    key("super+o")
+    wait("photo chooser",lambda:front()["overlay"]=="previewOpen")
+    thumb=wait("ARW thumbnail",lambda:next(tmp.glob("pacific-preview-*/thumbs/*-0-420.jpg"),None))
+    state=thumb.parents[1]
+    with Image.open(thumb) as im:
+        im.load()
+        if not 0<max(im.size)<=420:raise RuntimeError("Invalid thumbnail size")
+        print("ARW thumbnail",*im.size,flush=True)
+    def status():
+        rows={}
+        for line in (state/"status").read_text().splitlines():
+            name,*parts=line.split("\t")
+            rows[name]=parts
+        if rows["trouble"][0]:raise RuntimeError("Preview failed. "+" ".join(rows["trouble"]))
+        return rows
+    def frame(after=0):
+        row=status().get("frame")
+        if row and row[2]=="1" and int(row[1])>after:
+            p=state/"frames"/row[0]
+            with p.open("rb") as f:magic,w,h,_=struct.unpack("<4sIII",f.read(16))
+            if magic!=b"PXF1" or (w,h)!=size or p.stat().st_size!=16+4*w*h:
+                raise RuntimeError(f"Actual Size frame {w} × {h} differs from RAW {size}")
+            return int(row[1])
+    key("Right")
+    key("Return")
+    wait("RAW development",lambda:status().get("frame"),90)
+    if status()["photo"][3:5]!=["1","0"]:raise RuntimeError("Expected a read-only RAW source")
+    key("super+e")
+    key("super+1")
+    initial=wait("full-resolution frame",frame,90)
+    print("Actual Size",*size,flush=True)
+    original=status()["saved"]
+    menu(291,4) # Photo → Improve Automatically
+    changed=wait("adjusted frame",lambda:frame(initial),90)
+    def export(n):
+        menu(142,5) # File → Save as New 16-bit TIFF
+        def saved():
+            s=status()
+            files=list(pictures.glob("*.tif"))
+            if s["state"][4]=="0" and len(files)==n:return max(files,key=lambda p:p.stat().st_mtime_ns)
+        photo=wait("TIFF export",saved,120)
+        with Image.open(photo) as im:
+            if im.size!=size or im.tag_v2[258]!=(16,16,16):raise RuntimeError("Incorrect TIFF dimensions or depth")
+            im.load()
+            return hashlib.sha256(im.tobytes()).digest()
+    adjusted=export(1)
+    if status()["saved"]==original:raise RuntimeError("Adjustment did not reach the export")
+    key("super+z")
+    wait("undone frame",lambda:frame(changed),90)
+    if export(2)==adjusted or status()["saved"]!=original:raise RuntimeError("Undo did not restore the original settings")
+    if digest(sample)!=before:raise RuntimeError("RAW test copy changed")
+    key("super+w")
+    print("Two full-size 16-bit RGB TIFFs, distinct edits, Undo and unchanged RAW passed")
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version",action="version",version="Hydra Headless 1.0.0 (1)")
+    modes=parser.add_subparsers(dest="mode",required=True)
+    command=modes.add_parser("command",help="Run one trusted shell command in temporary Pictures")
+    command.add_argument("job")
+    command.add_argument("--timeout",type=int,default=120)
+    raw=modes.add_parser("check-raw",help="Exercise Preview on a private copy of a Sony ARW")
+    raw.add_argument("file",type=Path)
+    args=parser.parse_args()
+    if args.mode=="check-raw" and (args.file.suffix.lower()!=".arw" or not args.file.is_file()):
+        parser.error("Choose an existing .ARW file")
+    if args.mode=="command" and (args.timeout<1 or not args.job.strip()):parser.error("Supply a command and positive timeout")
+    os.environ["PACIFIC_PILOT_VIEW"]="0"
+    with tempfile.TemporaryDirectory(prefix="hydra-",dir="/tmp") as folder:
+        with NativeSandbox(INSTALLED,1440,900,dark=False,samples=False,
+                           settings=dict(reduceMotion=1,aiNoWeekly=1,logoStill=1,dock_hide=1),
+                           extra={"TMP":folder,"TEMP":folder,"TMPDIR":folder,"PACIFIC_PHOTO_CPU":"1"}) as desk:
+            naut=Path.home()/".local/bin/naut"
+            if naut.is_file():
+                target=desk.home/".local/bin/naut"
+                target.parent.mkdir(parents=True,exist_ok=True)
+                target.symlink_to(naut.resolve(strict=True))
+            result=0
+            if args.mode=="command":result=run(desk,args.job,args.timeout).returncode
+            else:check_raw(desk,Path(folder),args.file)
+            logs=desk.logs()
+            if "Traceback" in logs or "Pacific-Native is running." not in logs:raise RuntimeError("Private desktop failed")
+            return result
+
+
+if __name__=="__main__":
+    try:sys.exit(main())
+    except subprocess.TimeoutExpired:sys.exit(124)
+    except (RuntimeError,OSError,ValueError) as e:sys.exit(str(e))

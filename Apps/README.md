@@ -24,6 +24,8 @@ Choose an app to open its source. For a quick start, [play Letterpress Lane](../
 
 ## Development and system tools
 
+[Hydra Headless](../hydra/) runs Terminal jobs on a private test desktop and checks Sony RAW thumbnails, full-resolution edits and 16-bit TIFF exports in Preview.
+
 [Adaptive Engine](../adaptive/) · [GitHub Manager](../github-manager/) · [Nautica VM Manager](../vm-manager/) · [Open Native](../Open%20Native/) · [Package Monitor](../package-monitor/) · [Pacific Codex](../Pacific%20Codex/) · [Pacific Film](../Pacific%20Film/) · [PacificBench](../benchmark/) · [Tidefetch](../Tidefetch/)
 
 Manage a guest in [VM Manager from Nautica Terminal](../vm-manager/README.md#from-nautica-terminal) or its Swift window. Both show the same power state.
