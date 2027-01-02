@@ -1,0 +1,37 @@
+#!/usr/bin/python3 -I
+"""Prepare an offline owner-signed release directory. Never uploads or commits."""
+import argparse,json,shutil,subprocess,sys,time
+from pathlib import Path as P
+sys.path.insert(0,str(P(__file__).resolve().parent))
+from repository import ROOT,config,verify,keys,digest,require
+a=argparse.ArgumentParser(description=__doc__)
+a.add_argument('action',choices=['prepare','release','review','verify'])
+a.add_argument('directory',type=P)
+a.add_argument('--sequence',type=int)
+a.add_argument('--key',type=P)
+args=a.parse_args()
+c=config()
+keys(c)
+folder=args.directory.resolve()
+doc=folder/'catalog.json'
+if args.action=='prepare':
+    require(args.sequence and args.sequence>0,'Provide a new sequence number')
+    folder.mkdir(mode=0o700)
+    now=int(time.time())
+    data=json.loads((ROOT/'catalog.json').read_text())
+    data.update(sequence=args.sequence,issued=now,expires=now+14*86400,repository=c['repository'],channel=c['channel'])
+    for k,m in data['packages'].items():
+        shutil.copyfile(ROOT/'Packages'/(k+'.tar.zst'),folder/(k+'.tar.zst'))
+    doc.write_text(json.dumps(data,sort_keys=True,indent=2)+'\n')
+data=json.loads(doc.read_text())
+for k,m in data['packages'].items():
+    path=folder/(k+'.tar.zst')
+    require(path.parent==folder and not path.is_symlink() and path.is_file() and path.stat().st_size==m['compressed'] and digest(path)==m['sha256'],'Invalid archive: '+k)
+if args.action in ('release','review'):
+    require(args.key and not args.key.resolve().is_relative_to(folder),'Use a private signing key stored outside the release')
+    result=subprocess.check_output(['ssh-keygen','-Y','sign','-n','naut-'+args.action,'-f',args.key],input=doc.read_bytes())
+    with (folder/(args.action+'.sig')).open('xb') as f:f.write(result)
+if args.action=='verify':
+    verify(folder,c)
+    require({x.name for x in folder.iterdir()}=={'release.sig','review.sig','catalog.json'}|{k+'.tar.zst' for k in data['packages']},'Unexpected release assets')
+print('Checked',len(data['packages']),'packages. Catalog SHA256',digest(doc))

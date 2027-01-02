@@ -44,6 +44,8 @@ Manage a guest in [VM Manager from Nautica Terminal](../vm-manager/README.md#fro
 
 ## Built-in apps
 
+[Terminal source and tests](../native/README.md) are maintained here against the Native 226.1 host.
+
 These apps ship with the [Native desktop](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4). Open their Swift source on the `native-0.4` branch.
 
 - [Player](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/Swift/Apps/Player.swift) plays music and video with stereo or 3D headphone audio.

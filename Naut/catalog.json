@@ -1,0 +1,1547 @@
+{
+  "packages": {
+    "adaptive-engine": {
+      "category": "apps",
+      "compressed": 84366647,
+      "identifier": "local.pacific.Adaptive",
+      "links": {
+        "pacific-adaptive": "Applications/Adaptive Engine.app/Contents/Helpers/pacific-adaptive"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "d9212ab6262a14029692cd4ba4a341f1c3fef991778449d4589fa55281a7602c",
+      "size": 238520808,
+      "source": "adaptive",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Adaptive Engine.app"
+      ],
+      "tree": "261cb9391c7b71c9beb114d8ce18f0b2d7c31660",
+      "version": "0.2-2"
+    },
+    "app-cook": {
+      "category": "apps",
+      "compressed": 38099443,
+      "identifier": "local.nautica.AppCook",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "4226316a3f12ed073b9625a9191ab1876d762a7cf8f2325367fbd5e8802808f9",
+      "size": 120138669,
+      "source": null,
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/App Cook.app"
+      ],
+      "version": "1.0.0-1"
+    },
+    "archive": {
+      "category": "apps",
+      "compressed": 37914046,
+      "identifier": "local.nautica.Archive",
+      "links": {
+        "archive-tool": "Applications/Archive.app/Contents/Helpers/archive-tool"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "4bb80318cf76ff01285eb0790e75bce7a9b2a6dc6f16df747e6353e39d79a8f5",
+      "size": 119881783,
+      "source": "utilities/Archive",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libarchive",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Archive.app"
+      ],
+      "tree": "a9f52f5f82c45d61dc97bb718af73217d16000f4",
+      "version": "1.0.0-1"
+    },
+    "cassette": {
+      "category": "apps",
+      "compressed": 413041,
+      "identifier": "local.app.Cassette",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "a07a2c4a3caea762fba6740732398aefd57cfcf6e1f6cef3946b0514de8e778d",
+      "size": 1247083,
+      "source": "disc-deck/Cassette",
+      "system": [
+        "cairo",
+        "desktop-file-utils",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "libepoxy",
+        "libgcc",
+        "libpulse",
+        "libstdc++",
+        "pacific-shell",
+        "pacific-swift",
+        "python"
+      ],
+      "targets": [
+        "Applications/Cassette.app"
+      ],
+      "tree": "652530892d9bdbaf42ea76e11cfbddc6c90f5b7a",
+      "version": "1.2.0-3"
+    },
+    "chatgpt-swift": {
+      "category": "apps",
+      "compressed": 37060264,
+      "identifier": "local.nautica.ChatGPT",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "49dfce5e1b1040d8829a619199431c5b3bffff1dd7fd29b1d966dbd6826651c5",
+      "size": 116711881,
+      "source": "chatgpt-swift",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "webkit2gtk-4.1",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/ChatGPT Swift.app"
+      ],
+      "tree": "56651229cd24adbb2b3f568f061bb40746957530",
+      "version": "1.1.0-3"
+    },
+    "citrix-black-guard": {
+      "category": "extras",
+      "compressed": 13447,
+      "origin": "local build",
+      "requires": [],
+      "sha256": "f7844a335db4726ff922eee780e1b63e086a3b64f4ff50a4f8838be561fce344",
+      "size": 32904,
+      "source": null,
+      "system": [
+        "bash",
+        "glibc",
+        "libxcb",
+        "python"
+      ],
+      "targets": [
+        ".local/bin/citrix-black-guard"
+      ],
+      "version": "local"
+    },
+    "citrix-desk": {
+      "category": "apps",
+      "compressed": 38721299,
+      "identifier": "local.swift.CitrixDesk",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "ae49fee0211064ba55a7f7e4d2e56fac6da5549df5dc5c4feeba42baf9fcfd41",
+      "size": 121679452,
+      "source": "Citrix Desk",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Citrix Desk.app"
+      ],
+      "tree": "827e383b2cdd30164d01b7ea43fe1174c3e5450c",
+      "version": "1.2.0-2"
+    },
+    "citrix-ica-handoff": {
+      "category": "extras",
+      "compressed": 2165,
+      "origin": "local build",
+      "requires": [
+        "citrix-desk"
+      ],
+      "sha256": "37d742277cea7c3d65b9be4b093f4630e3e03801a4636561168ea6f5deebe9be",
+      "size": 3656,
+      "source": null,
+      "system": [
+        "bash",
+        "python"
+      ],
+      "targets": [
+        ".local/bin/citrix-ica-handoff"
+      ],
+      "version": "local"
+    },
+    "citrix-window-log": {
+      "category": "extras",
+      "compressed": 1083,
+      "origin": "local build",
+      "requires": [],
+      "sha256": "8584ae699e955b8f6737d737f2e4015d3a65559c8c168f3c638e794d6da29c12",
+      "size": 1557,
+      "source": null,
+      "system": [
+        "bash",
+        "python"
+      ],
+      "targets": [
+        ".local/bin/citrix-window-log"
+      ],
+      "version": "local"
+    },
+    "claude-swift": {
+      "category": "apps",
+      "compressed": 37911689,
+      "identifier": "local.nautica.Claude",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "1faa6cee9e805e2945985d1538d359a5f4a99a413044704f442464cea61e3464",
+      "size": 120034980,
+      "source": "utilities/Claude",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Claude Swift.app"
+      ],
+      "tree": "1ccc705614a57c22d010abc4f4438acc402f2e29",
+      "version": "1.0.0-2"
+    },
+    "contour": {
+      "category": "apps",
+      "compressed": 23127683,
+      "identifier": "local.app.Contour",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "62d26b82c1302040986e3138af15edd33bc128c145eb1657d285225e92f7b3ee",
+      "size": 48134402,
+      "source": null,
+      "system": [
+        "cairo",
+        "desktop-file-utils",
+        "glib2",
+        "glibc",
+        "gtk3",
+        "libepoxy",
+        "libgcc",
+        "libstdc++",
+        "pacific-shell",
+        "pacific-swift",
+        "python"
+      ],
+      "targets": [
+        "Applications/Contour.app"
+      ],
+      "version": "1.9.0-10"
+    },
+    "disc-deck": {
+      "category": "apps",
+      "compressed": 403338,
+      "identifier": "local.app.DiscDeck",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "63c75e97567f31f5727010bf4ef94faf383d7e4c0a97994b6303ddab0b424788",
+      "size": 1117069,
+      "source": "disc-deck",
+      "system": [
+        "cairo",
+        "desktop-file-utils",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "libepoxy",
+        "libgcc",
+        "libpulse",
+        "libstdc++",
+        "pacific-shell",
+        "pacific-swift",
+        "python"
+      ],
+      "targets": [
+        "Applications/Disc Deck.app"
+      ],
+      "tree": "e733f3793bed29ccfacdd7ca98fd84dad56bb2d3",
+      "version": "1.3.0-5"
+    },
+    "disk-map": {
+      "category": "apps",
+      "compressed": 38246795,
+      "identifier": "local.nautica.DiskMap",
+      "links": {
+        "diskmap": "Applications/Disk Map.app/Contents/Helpers/diskmap"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "734fecc1a10c1aa4830da52396d3b428929697a55d6ae1f928f48223ba95dcb5",
+      "size": 120509475,
+      "source": "disk-map",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "util-linux",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Disk Map.app"
+      ],
+      "tree": "22b1c92041cc7dd0a473bb753421326d08fe4ab7",
+      "version": "1.0.0-1"
+    },
+    "diskwatch": {
+      "category": "cli",
+      "compressed": 10053,
+      "links": {
+        "diskwatch": ".local/lib/nautica-disk-watch/diskwatch.py"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "1f7e2af457860a0fe13fffc095556d30d8686fd7dc610634bbed11c822f61d3c",
+      "size": 23687,
+      "source": null,
+      "system": [
+        "python",
+        "python-gobject"
+      ],
+      "targets": [
+        ".local/lib/nautica-disk-watch"
+      ],
+      "version": "local"
+    },
+    "draw": {
+      "category": "apps",
+      "compressed": 84861,
+      "entry": "DRAW",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "feff0d9280a7bdad3f4f97bfc852ef12b6e75604f4a0bc0a2fb7943bef7bb8b8",
+      "size": 264300,
+      "source": null,
+      "system": [
+        "xdg-utils"
+      ],
+      "targets": [
+        ".local/share/naut/draw/DRAW.html"
+      ],
+      "version": "1.0.0-1"
+    },
+    "github-manager": {
+      "category": "apps",
+      "compressed": 57008919,
+      "identifier": "local.app.GitHubManager",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "a5dd00ba6e80466059039bf9243c105db1c3589f137b6d189d3375f844cfaabe",
+      "size": 176421560,
+      "source": "github-manager",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "git",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/GitHub Manager.app"
+      ],
+      "tree": "5db64f79fa60af24aa0a916bc90bbf879c6e0b7b",
+      "version": "1.2.0-4"
+    },
+    "legacy-app-removal": {
+      "category": "apps",
+      "compressed": 37977033,
+      "identifier": "local.nautica.Review",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "5a6813487ab63215555eb1944c0c2299cb6c80800ce6948a9517fb225d0b6587",
+      "size": 120266590,
+      "source": "utilities/Review",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Legacy App Removal.app"
+      ],
+      "tree": "04a8220640c2d669f94f960aa757250c2d2e20bf",
+      "version": "1.0.0-1"
+    },
+    "letterpress-lane": {
+      "category": "apps",
+      "compressed": 4028604,
+      "identifier": "games.pawprint.LetterpressLane",
+      "origin": "Git snapshot or build",
+      "requires": [],
+      "sha256": "eb4631a99dc37db6aa535fa0027252f83b0cf1204629bf5e94867c7b4a9f0ce7",
+      "size": 5548222,
+      "source": "Letterpress Lane",
+      "system": [
+        "desktop-file-utils",
+        "pacific-shell",
+        "python"
+      ],
+      "targets": [
+        "Applications/Letterpress Lane.app"
+      ],
+      "tree": "6b7f6bd6cdd7461a823545d657f7960f3b9c8b3b",
+      "version": "1.0.1-2"
+    },
+    "mara": {
+      "category": "apps",
+      "compressed": 38011086,
+      "identifier": "local.app.Mara",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "c48a46e2b77c4f0f7fbf2ac9ab53f4b5480473387350260bdacfcda4c1ce9f68",
+      "size": 120224081,
+      "source": "Mara",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Mara.app"
+      ],
+      "tree": "ec02605a56880f3127082f0e3c9641641932062a",
+      "version": "1.1.0-3"
+    },
+    "nautica-arc": {
+      "category": "cli",
+      "compressed": 4635,
+      "origin": "local build",
+      "requires": [],
+      "sha256": "333565d3994c573b6eeedb05e058b06f04c74700ba9f1a5fd08cd71f0048fe65",
+      "size": 10780,
+      "source": null,
+      "system": [
+        "python"
+      ],
+      "targets": [
+        ".local/bin/nautica-arc"
+      ],
+      "version": "local"
+    },
+    "nautica-cuda-runtime": {
+      "category": "cli",
+      "compressed": 3493,
+      "origin": "local build",
+      "requires": [],
+      "sha256": "1fb6ff43126b15b4462872833abc8313d79248d213b63401cfd1a1480b0e0159",
+      "size": 8035,
+      "source": null,
+      "system": [
+        "python"
+      ],
+      "targets": [
+        ".local/bin/nautica-cuda-runtime"
+      ],
+      "version": "local"
+    },
+    "nautica-link": {
+      "category": "apps",
+      "compressed": 37948101,
+      "identifier": "local.nautica.Link",
+      "links": {
+        "nautica-link": "Applications/Nautica Link.app/Contents/Helpers/link"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "21f3ff8b018d0ed6d3461031e470165ef6dd2651314dd5725ea4e8b99a4c28ed",
+      "size": 119927894,
+      "source": null,
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libseccomp",
+        "libssh",
+        "libstdc++",
+        "libxml2-legacy",
+        "openssl",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Nautica Link.app"
+      ],
+      "version": "1.0.0-1"
+    },
+    "nautica-login-setup": {
+      "category": "extras",
+      "compressed": 1040,
+      "origin": "local build",
+      "requires": [],
+      "sha256": "8235ef0a462d15d1efa738eab029145b11157ba98462594d0b01f98bf5eda95f",
+      "size": 2005,
+      "source": null,
+      "system": [
+        "bash",
+        "python"
+      ],
+      "targets": [
+        ".local/bin/nautica-login-setup"
+      ],
+      "version": "local"
+    },
+    "nautica-network": {
+      "category": "lab",
+      "compressed": 733879,
+      "origin": "Git snapshot or build",
+      "requires": [],
+      "sha256": "fffe34bd822f119241ef1325b6e05806c7b7f545440e5e9dce2e73ee83b4dda7",
+      "size": 2532048,
+      "source": "nautica-network",
+      "system": [
+        "glibc",
+        "libgcc"
+      ],
+      "targets": [
+        ".local/lib/nautica-network-lab/nmcli",
+        ".local/lib/nautica-network-lab/nm-online",
+        ".local/lib/nautica-network-lab/resolvectl",
+        ".local/lib/nautica-network-lab/nautica-networkd"
+      ],
+      "tree": "dd4951328dd3ef37f576a20c75d43119aa9ea9ee",
+      "version": "0.4.0-4"
+    },
+    "nautica-vm-manager": {
+      "category": "apps",
+      "compressed": 100004417,
+      "identifier": "local.app.NauticaVMManager",
+      "links": {
+        "nautica-vm": "Applications/Nautica VM Manager.app/Contents/Helpers/machines"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "0bb9d7028aa8249a1b4797d2ee9e48bf6d92286038344ee8015880ee5b3dfb94",
+      "size": 288461274,
+      "source": "vm-manager",
+      "system": [
+        "acl",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "device-mapper",
+        "gtk-layer-shell",
+        "json-c",
+        "libglvnd",
+        "libpcap",
+        "libpciaccess",
+        "libssh",
+        "libssh2",
+        "libtirpc",
+        "libxml2-legacy",
+        "pacific-shell",
+        "parted",
+        "python",
+        "readline"
+      ],
+      "targets": [
+        "Applications/Nautica VM Manager.app"
+      ],
+      "tree": "33dce6eb89938f6328fd27efd5d5f56f47904493",
+      "version": "1.3.0-4"
+    },
+    "nctl": {
+      "category": "cli",
+      "compressed": 363607,
+      "origin": "local build",
+      "requires": [],
+      "sha256": "565bec34922e72b285585bab93e6d4276609b38905402036f823278af4a4d60e",
+      "size": 700792,
+      "source": null,
+      "system": [
+        "glibc",
+        "libgcc",
+        "pam",
+        "python",
+        "readline"
+      ],
+      "targets": [
+        ".local/bin/nctl"
+      ],
+      "version": "local"
+    },
+    "open-native": {
+      "category": "apps",
+      "compressed": 3376,
+      "identifier": "local.app.OpenNative",
+      "origin": "Git snapshot or build",
+      "requires": [],
+      "sha256": "40da476768f80feda02ab20e74e827436bd554d902aa7c88c8631d6dc124844e",
+      "size": 6347,
+      "source": "Open Native",
+      "system": [
+        "desktop-file-utils",
+        "pacific-shell",
+        "python"
+      ],
+      "targets": [
+        "Applications/Open Native.app"
+      ],
+      "tree": "9d37f155f3f4b8b297ca9d7e6945d769f9e2004c",
+      "version": "1.0-1"
+    },
+    "pacific-autoupdate": {
+      "category": "extras",
+      "compressed": 12863,
+      "links": {
+        "pacific-autoupdate": ".local/lib/pacific-autoupdate/pacific-autoupdate"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "c0a0ac70e00610ef7a66e1d4d4fb9b04fd192a979531f350b6b6b81af0101695",
+      "size": 32571,
+      "source": null,
+      "system": [
+        "pacman",
+        "python"
+      ],
+      "targets": [
+        ".local/lib/pacific-autoupdate/software-update",
+        ".local/lib/pacific-autoupdate/pacific-autoupdate"
+      ],
+      "version": "local"
+    },
+    "pacific-browser": {
+      "category": "apps",
+      "compressed": 25234991,
+      "entry": "Pacific Browser",
+      "links": {
+        "naut-browser": ".local/opt/pacific-browser-3.0-6.10/PacificBrowser"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "d804df82dbdbc2b2762f189c493c50abe95477b5b011c1c2784d0ff130da9d25",
+      "size": 66061638,
+      "source": "browser",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libsecret",
+        "libstdc++",
+        "pacific-browser",
+        "pango",
+        "sqlite",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        ".local/opt/pacific-browser-3.0-6.10"
+      ],
+      "tree": "e801d88b7f69b89b09966f3ffc9a1e34c7ff12e8",
+      "version": "3.0-6.10"
+    },
+    "pacific-check-browser": {
+      "category": "cli",
+      "compressed": 2471,
+      "origin": "local build",
+      "requires": [
+        "pacific-browser"
+      ],
+      "sha256": "64f7f2f091853c10089e808e4ad11405b4f21274021ba6302ae8951ce949c585",
+      "size": 5076,
+      "source": null,
+      "system": [
+        "python"
+      ],
+      "targets": [
+        ".local/bin/pacific-check-browser"
+      ],
+      "version": "local"
+    },
+    "pacific-codex": {
+      "category": "apps",
+      "compressed": 229007,
+      "entry": "Pacific Codex",
+      "links": {
+        "pacific-codex": ".local/lib/pacific-codex/PacificCodex"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "02e7b7687244804a574751828bfba37df3e015f9911366922f7bd5654fb000c8",
+      "size": 882109,
+      "source": "Pacific Codex",
+      "system": [
+        "git",
+        "glibc",
+        "pacific-swift"
+      ],
+      "targets": [
+        ".local/lib/pacific-codex"
+      ],
+      "tree": "3c048c24074ac36a3ffb0374bb5d627cd526dbdc",
+      "version": "local"
+    },
+    "pacific-film": {
+      "category": "apps",
+      "compressed": 17225,
+      "identifier": "local.app.PacificFilm",
+      "origin": "Git snapshot or build",
+      "requires": [],
+      "sha256": "0c1484e279f6b434da628e2e0cf356e26d677822d85bfa0de7cc68eeca84441f",
+      "size": 35924,
+      "source": "Pacific Film",
+      "system": [
+        "desktop-file-utils",
+        "pacific-shell",
+        "python"
+      ],
+      "targets": [
+        "Applications/Pacific Film.app"
+      ],
+      "tree": "8880e0ccb2d11a8850cb2ba7fce2c344ad758d0c",
+      "version": "1.0-1"
+    },
+    "pacific-installer": {
+      "category": "apps",
+      "compressed": 38275173,
+      "identifier": "local.nautica.Installer",
+      "links": {
+        "ppm": "Applications/Pacific Installer.app/Contents/Helpers/worker"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "28e3db06aa743f21af78c1862f45e87f5fca72292629fc94d92f723b3ff107b4",
+      "size": 120621661,
+      "source": "desktop-apps/Installer",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libarchive",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Pacific Installer.app"
+      ],
+      "tree": "3fd70dda84da265fecc77c061efa1d474999a67c",
+      "version": "1.3.0-5"
+    },
+    "pacific-net": {
+      "category": "cli",
+      "compressed": 193158,
+      "origin": "local build",
+      "requires": [],
+      "sha256": "3dc682e971c263380055b362aff947b7bf37aff1d563b1fedda1298e6664457b",
+      "size": 363648,
+      "source": null,
+      "system": [
+        "glibc",
+        "libgcc",
+        "libseccomp",
+        "libstdc++",
+        "python",
+        "systemd-libs"
+      ],
+      "targets": [
+        ".local/bin/pacific-net"
+      ],
+      "version": "local"
+    },
+    "pacific-patches": {
+      "category": "extras",
+      "compressed": 113133,
+      "links": {
+        "pacific-patches": ".local/lib/pacific-patch-review/review.py"
+      },
+      "origin": "local build",
+      "requires": [
+        "pacific-autoupdate"
+      ],
+      "sha256": "5378b1d75ee768acdb22bf83d750089e5379ff54b3e4364cec7059ee84ca162e",
+      "size": 331467,
+      "source": null,
+      "system": [
+        "pacman",
+        "python"
+      ],
+      "targets": [
+        ".local/lib/pacific-patch-review/assistant_service.py",
+        ".local/lib/pacific-patch-review/review.py",
+        ".local/lib/pacific-patch-review/safety.py",
+        ".local/lib/pacific-patch-review/naut.py",
+        ".local/lib/pacific-patch-review/host"
+      ],
+      "version": "local"
+    },
+    "pacificbench": {
+      "category": "apps",
+      "compressed": 38678310,
+      "identifier": "local.pacific.Bench",
+      "links": {
+        "pacific-bench": "Applications/PacificBench.app/Contents/Helpers/bench"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "acf18e2f989e3f5d549330dd95c052729a77421ad8d6bb6b464082ab8f0f55ce",
+      "size": 121560591,
+      "source": "benchmark",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libxml2-legacy",
+        "ocl-icd",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/PacificBench.app"
+      ],
+      "tree": "c62e795f7c61aea92437f38c1cf43e66727455c9",
+      "version": "0.2.0-2"
+    },
+    "package-monitor": {
+      "category": "apps",
+      "compressed": 39060418,
+      "identifier": "local.nautica.PackageMonitor",
+      "links": {
+        "nautica-repack": "Applications/Package Monitor.app/Contents/Helpers/repack",
+        "package-maintain": "Applications/Package Monitor.app/Contents/Helpers/package-maintain",
+        "package-review": "Applications/Package Monitor.app/Contents/Helpers/package-review"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "0e4b38ef8ecd69a4179d7e11d2df22d00f928570fe2e9dc31f913ad3dfe710ff",
+      "size": 123053524,
+      "source": "package-monitor",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libarchive",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libxml2",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pacman",
+        "pango",
+        "python",
+        "sqlite",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Package Monitor.app"
+      ],
+      "tree": "89c94d17a2c5474389699235328f03f862bc5b53",
+      "version": "1.4.0-5"
+    },
+    "passwords-and-keys-swift": {
+      "category": "apps",
+      "compressed": 37938826,
+      "identifier": "local.nautica.Passwords",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "e1e5e62cd9ade2b935fb62bac13ce3ecf5f4c291f0aea2cb1fa09378b9840d7c",
+      "size": 119971342,
+      "source": "utilities/Passwords",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libsecret",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Passwords and Keys Swift.app"
+      ],
+      "tree": "7481720df88838ef544753f9decc52c57e49b294",
+      "version": "1.0.0-1"
+    },
+    "patchbay": {
+      "category": "apps",
+      "compressed": 38391306,
+      "identifier": "local.nautica.Patchbay",
+      "links": {
+        "patchbay-engine": "Applications/Patchbay.app/Contents/Helpers/patchbay-engine"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "da5c549a7deb922699f51706613b1699fa19de0872693a9e1761867d6e4a0b1b",
+      "size": 120970646,
+      "source": null,
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libvterm",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Patchbay.app"
+      ],
+      "version": "1.0.0-1"
+    },
+    "pawprint": {
+      "category": "apps",
+      "compressed": 6967454,
+      "identifier": "games.pawprint.Pawprint",
+      "origin": "Git snapshot or build",
+      "requires": [],
+      "sha256": "6f4f9728c47458bc4ff65ad0753babed0acccb24ff38737d2b681a1c5387e55e",
+      "size": 7167100,
+      "source": "Pawprint",
+      "system": [
+        "desktop-file-utils",
+        "pacific-shell",
+        "python"
+      ],
+      "targets": [
+        "Applications/Pawprint.app"
+      ],
+      "tree": "26b8cf3c67d0ff65b7a368a393109bb37aa88d93",
+      "version": "1.1-2"
+    },
+    "plist-explorer": {
+      "category": "apps",
+      "compressed": 38076714,
+      "identifier": "local.nautica.PlistExplorer",
+      "links": {
+        "plist-worker": "Applications/Plist Explorer.app/Contents/Helpers/worker"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "1fc071d90f04c8599678397b2be5197d66e20b2cb058ed0fd5a03548077eec24",
+      "size": 120339237,
+      "source": "desktop-apps/PlistExplorer",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libplist",
+        "libstdc++",
+        "libxml2",
+        "libxml2-legacy",
+        "openssl",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Plist Explorer.app"
+      ],
+      "tree": "ebf523749e367ac816be18bdbd2d3bfe79bf1176",
+      "version": "1.0.1-2"
+    },
+    "receivemail": {
+      "category": "extras",
+      "compressed": 2667,
+      "origin": "local build",
+      "requires": [],
+      "sha256": "e7513ca8e83a4ef8795ce3cbd6a9e1c59b166224c046b158706d88bdc237d33e",
+      "size": 5687,
+      "source": null,
+      "system": [
+        "bash",
+        "python"
+      ],
+      "targets": [
+        ".local/bin/receivemail"
+      ],
+      "version": "local"
+    },
+    "roller": {
+      "category": "apps",
+      "compressed": 38190775,
+      "identifier": "local.nautica.Roller",
+      "links": {
+        "roller": "Applications/Roller.app/Contents/Helpers/worker"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "e6472936577a16d376ef1ce0362e05fb1725076eb52e6217e2bef2b526952fd5",
+      "size": 120445367,
+      "source": "desktop-apps/Roller",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libarchive",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Roller.app"
+      ],
+      "tree": "245a4bdd50031bb9a4dfa60d5bea9233379aa132",
+      "version": "1.3.0-5"
+    },
+    "run-script": {
+      "category": "cli",
+      "compressed": 5816,
+      "origin": "local build",
+      "requires": [],
+      "sha256": "981a1abedb71fee8a175ac6ac949434370bd2aa717bd5088b16f688ab470ef49",
+      "size": 14099,
+      "source": null,
+      "system": [
+        "python"
+      ],
+      "targets": [
+        ".local/bin/run-script"
+      ],
+      "version": "local"
+    },
+    "shoal": {
+      "category": "apps",
+      "compressed": 42241344,
+      "identifier": "org.nautica.Shoal",
+      "links": {
+        "shoal": "Applications/Shoal.app/Contents/Helpers/shoal",
+        "shoal-store": "Applications/Shoal.app/Contents/Helpers/shoal-store"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "bd98d27d819aecb8ded2482661a0ee80595fe411a6a18e3002fa219a41b7658b",
+      "size": 134495577,
+      "source": "shoal",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libsecret",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "pcre2",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Shoal.app"
+      ],
+      "tree": "064103d26c45b8a0f33f01ed517b71c255511e70",
+      "version": "1.1.0-2"
+    },
+    "stereo-stack": {
+      "category": "apps",
+      "compressed": 445866,
+      "identifier": "local.app.StereoStack",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "4b7ad375ded3dd6b80f7406fa67321c97cdcd9748845aa1cbdd3dc206ee8ed50",
+      "size": 1860246,
+      "source": "disc-deck/StereoStack",
+      "system": [
+        "cairo",
+        "desktop-file-utils",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "libepoxy",
+        "libgcc",
+        "libpulse",
+        "libstdc++",
+        "pacific-shell",
+        "pacific-swift",
+        "python"
+      ],
+      "targets": [
+        "Applications/Stereo Stack.app"
+      ],
+      "tree": "1d1c111f80b23432b893d6da97e8a53ed43df036",
+      "version": "1.1.1-3"
+    },
+    "tern": {
+      "category": "apps",
+      "compressed": 40494542,
+      "identifier": "local.app.TernWebKit",
+      "links": {
+        "tern-reader": "Applications/Tern.app/Contents/Linux/tern-reader"
+      },
+      "origin": "Git snapshot or build",
+      "requires": [],
+      "sha256": "870e90e2513e6dc274fc2c4fd4fc7ee8a2709b074b188f3e931211671542b450",
+      "size": 128237354,
+      "source": "Tern-WebKit",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "webkit2gtk-4.1",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Tern.app"
+      ],
+      "tree": "6225c7e3574148863ffe8f1f170056d191b96203",
+      "version": "2.1.0-6"
+    },
+    "tern-chromium": {
+      "category": "apps",
+      "compressed": 40498183,
+      "identifier": "local.app.Tern",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "c8b9a23a32ee0624de164ee4c736ef4d15aaf40a79bb8293841e50bf2445eeaa",
+      "size": 127991255,
+      "source": "Tern",
+      "system": [
+        "at-spi2-core",
+        "cairo",
+        "cef",
+        "curl",
+        "desktop-file-utils",
+        "gdk-pixbuf2",
+        "glib2",
+        "glibc",
+        "gtk-layer-shell",
+        "gtk3",
+        "harfbuzz",
+        "libgcc",
+        "libglvnd",
+        "libstdc++",
+        "libxml2-legacy",
+        "pacific-shell",
+        "pango",
+        "python",
+        "wayland",
+        "zlib"
+      ],
+      "targets": [
+        "Applications/Tern Chromium.app"
+      ],
+      "tree": "33fb8076f8d6c652e6e0d186f121eb58c76aba3e",
+      "version": "1.1.0-2"
+    },
+    "tidefetch": {
+      "category": "apps",
+      "compressed": 10945,
+      "identifier": "local.pacific.Tidefetch",
+      "links": {
+        "tidefetch": "Applications/Tidefetch.app/Contents/Resources/tidefetch"
+      },
+      "origin": "Git snapshot or build",
+      "requires": [],
+      "sha256": "498bd0ba6f74ca539bfdb632da96f54a8f98ee9c3b9b660cbed2c49a438e097f",
+      "size": 26059,
+      "source": "Tidefetch",
+      "system": [
+        "desktop-file-utils",
+        "pacific-shell",
+        "python"
+      ],
+      "targets": [
+        "Applications/Tidefetch.app"
+      ],
+      "tree": "ac90edcc90d296efa0e2b246932c197fc783a3f4",
+      "version": "1.0-1"
+    },
+    "tidepool": {
+      "category": "apps",
+      "compressed": 33548141,
+      "identifier": "local.app.Tidepool",
+      "origin": "local build",
+      "requires": [],
+      "sha256": "c6ccfc37b2cc430ba5cf04bf823978be3164f03ad05fac030906e0b66a5340d1",
+      "size": 44397885,
+      "source": "tidepool",
+      "system": [
+        "cairo",
+        "desktop-file-utils",
+        "glibc",
+        "libepoxy",
+        "libgcc",
+        "libjpeg-turbo",
+        "libstdc++",
+        "pacific-shell",
+        "pacific-swift",
+        "python"
+      ],
+      "targets": [
+        "Applications/Tidepool.app"
+      ],
+      "tree": "3c03ebb693c5606fc5b4851859188567a858a054",
+      "version": "1.1.0-2"
+    },
+    "trashwatch": {
+      "category": "cli",
+      "compressed": 3736,
+      "origin": "local build",
+      "requires": [],
+      "sha256": "c96abed7d8e2d75b468c5d622b6898a084450cf256e70e132152287a7098d337",
+      "size": 9010,
+      "source": null,
+      "system": [
+        "python"
+      ],
+      "targets": [
+        ".local/bin/trashwatch"
+      ],
+      "version": "local"
+    },
+    "wslg-tools": {
+      "category": "extras",
+      "compressed": 19694696,
+      "links": {
+        "wslg-benchmark": ".local/share/wslg-nvidia/linux/benchmark.py",
+        "wslg-desktop": ".local/share/wslg-nvidia/linux/desktopctl.py",
+        "wslg-dm": ".local/share/wslg-nvidia/desktop/dm/dm.py",
+        "wslg-doctor": ".local/share/wslg-nvidia/linux/doctor.py",
+        "wslg-files": ".local/share/wslg-nvidia/desktop/bin/wslg-app",
+        "wslg-launcher": ".local/share/wslg-nvidia/desktop/bin/wslg-launcher",
+        "wslg-music": ".local/share/wslg-nvidia/desktop/bin/wslg-app",
+        "wslg-pictures": ".local/share/wslg-nvidia/desktop/bin/wslg-app",
+        "wslg-screenshot": ".local/share/wslg-nvidia/desktop/bin/wslg-screenshot",
+        "wslg-session": ".local/share/wslg-nvidia/desktop/session.sh",
+        "wslg-settings": ".local/share/wslg-nvidia/desktop/bin/wslg-app",
+        "wslg-taskman": ".local/share/wslg-nvidia/desktop/bin/wslg-app",
+        "wslg-themes": ".local/share/wslg-nvidia/desktop/bin/wslg-app",
+        "wslg-updates": ".local/share/wslg-nvidia/desktop/bin/wslg-app",
+        "wslg-wallpapers": ".local/share/wslg-nvidia/desktop/bin/wslg-wallpapers",
+        "wslg-web": ".local/share/wslg-nvidia/desktop/bin/wslg-app"
+      },
+      "origin": "local build",
+      "requires": [],
+      "sha256": "bee08a1b0dcb7d04960ae1ffa09e4320f211c7bdb72d69fcb722cb70c8593bd6",
+      "size": 45518058,
+      "source": null,
+      "system": [
+        "bash",
+        "glibc",
+        "libgcc",
+        "python",
+        "python-cairo",
+        "python-gobject",
+        "python-pillow"
+      ],
+      "targets": [
+        ".local/share/wslg-nvidia/desktop",
+        ".local/share/wslg-nvidia/linux",
+        ".local/share/wslg-nvidia/config",
+        ".local/bin/wslg-documents",
+        ".local/bin/wslg-photon",
+        ".local/bin/wslg-photon-native",
+        ".local/bin/wslg-sheets"
+      ],
+      "version": "local"
+    }
+  },
+  "revision": "a383e60262bc532902591838d273e41a6e9bda6c"
+}

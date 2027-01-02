@@ -2,9 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ./build.sh
-prefix="$HOME/.local"
+account="/nautica/Users/$(id -un)"
+if [[ ! -d "$account" || ! -O "$account" || -L "$account" ]]; then account="$HOME"; fi
+prefix="$account/.local"
 dest="$prefix/lib/pacific-codex"
-mkdir -p "$dest" "$prefix/bin" "$prefix/share/applications"
+mkdir -p "$account/Desktop" "$dest" "$prefix/bin" "$prefix/share/applications"
 install -m755 Build/PacificCodex "$dest/PacificCodex.new"
 mv -T "$dest/PacificCodex.new" "$dest/PacificCodex"
 rsvg-convert -w 256 -h 256 Icon.svg > "$dest/icon.png"
@@ -23,5 +25,5 @@ Categories=Development;
 Keywords=OpenAI;Swift;Chat;
 LAUNCHER
 desktop-file-validate "$prefix/share/applications/local.swift.PacificCodex.desktop"
-install -m755 "$prefix/share/applications/local.swift.PacificCodex.desktop" "$HOME/Desktop/Pacific Codex.desktop"
+install -m755 "$prefix/share/applications/local.swift.PacificCodex.desktop" "$account/Desktop/Pacific Codex.desktop"
 update-desktop-database "$prefix/share/applications"

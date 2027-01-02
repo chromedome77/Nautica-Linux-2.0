@@ -146,7 +146,7 @@ cut -d, -f5 'Coastal survey.csv' | tail -n +2 | sort | uniq -c
 
 ![Guest Terminal showing three kelp stations ordered by depth and counts of completed and planned surveys](docs/tour/terminal.png)
 
-*The shell finds 11 complete and 7 planned surveys. Drag a file onto [Terminal](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md#terminal-and-the-gnome-desktop) to insert its escaped path before running a command.*
+*The shell finds 11 complete and 7 planned surveys. Drag a file onto [Terminal](native/README.md) to insert its escaped path before running a command.*
 
 ![GitHub Manager displaying a local patch that adds a return visit to Field notes.md](docs/tour/review.png)
 
@@ -419,6 +419,8 @@ The [startup rehearsal](https://github.com/chromedome77/Nautica-Linux-2.0/blob/n
 <a name="app-directory"></a>
 
 ## Apps
+
+[Install Naut](Naut/README.md) to browse the catalog, check dependencies and review per-user installation plans.
 
 The [30 standalone apps](Apps/) are a selection. Many more tools live in [Native](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/native/README.md), including Activity Monitor for finding a busy process, Nautica Care for checking recent faults, System Report for hardware details, Storage for finding large folders and Voice Recorder for capturing a quick note. The [module map](https://github.com/chromedome77/Nautica-Linux-2.0/blob/native-0.4/docs/Modules.md) follows those features into the source.
 

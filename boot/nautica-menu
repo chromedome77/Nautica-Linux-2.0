@@ -1,0 +1,156 @@
+#!/usr/bin/python3 -I
+"""Promote the running Nautica trial and archive superseded systemd-boot entries."""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ESP=Path('/boot')
+TRIAL='nautica-root-trial.conf'
+KEEP={TRIAL,'nautica-142-menu.conf','nautica-142-desk.conf'}
+OLD={f'nautica-{v}{k}.conf' for v in ('','12-','121-','13-','14-','142-')
+     for k in ('menu','startup','desk','console')}-KEEP
+BACKUP='nautica-menu-archive-142'
+EFI=Path('/sys/firmware/efi/efivars')
+GUID='-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f'
+
+def check(ok,message):
+    if not ok:raise ValueError(message)
+
+def value(key):
+    f=EFI/(key+GUID)
+    return f.read_bytes()[4:].decode('utf-16-le').rstrip('\0') if f.exists() else ''
+
+def plan(names):
+    managed={n for n in names if n.lower().startswith('nautica-')}
+    check(KEEP<=managed,'Missing Trial, 1.4.2 menu or Recovery Desk')
+    check(managed<=KEEP|OLD,'Unrecognized Nautica entries. Review manually.')
+    return sorted(managed-KEEP)
+
+def fingerprint(path):
+    check(path.is_file() and not path.is_symlink() and 0<path.stat().st_size<=16384,'Invalid entry '+path.name)
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def validate(root):
+    folder=root/'loader/entries'
+    check(folder.is_dir() and folder.resolve()==folder,'Unexpected boot directory')
+    for name in [*KEEP,'arch.conf']:
+        f=folder/name
+        fingerprint(f)
+        text=f.read_text()
+        if name==TRIAL:
+            check('nautica.root=trial1' in text.split(),'Missing trial argument')
+        expected={'nautica-142-menu.conf':['/nautica-startup-1.4.2/Nautica.efi'],
+                  'nautica-142-desk.conf':['/nautica-startup-1.4.2/linux-lts','/nautica-startup-1.4.2/recovery-initrd'],
+                  TRIAL:['/vmlinuz-linux','/initramfs-linux.img']}
+        paths=re.findall(r'^(?:linux|efi|initrd)\s+(\S+)',text,re.M)
+        check(paths and (name not in expected or paths==expected[name]),'Unexpected payload '+name)
+        for path in paths:
+            p=root/path.lstrip('/')
+            check(p.resolve().is_relative_to(root) and p.is_file() and p.stat().st_size>0,'Missing payload '+path)
+
+def report(move,prior):
+    print('Saved default:',prior,'  New default:',TRIAL)
+    print('Keep:',*sorted(KEEP))
+    print('Archive:',len(move),*move)
+    print('All non-Nautica entries and boot payloads stay in place.')
+
+def change(root,prior,select,default,restore=False):
+    folder=root/'loader/entries'
+    backup=root/BACKUP
+    names={f.name for f in folder.glob('*.conf')}
+    validate(root)
+    if restore:
+        data=json.loads((backup/'manifest.json').read_text())
+        old=data['previous']
+        check(old in ('arch.conf',TRIAL),'Unexpected previous default')
+        files=data['files']
+        check(set(files)<=OLD,'Unexpected archive members')
+        src,dst=backup,folder
+        desired=old
+    else:
+        check(prior in ('arch.conf',TRIAL),'Review current default first')
+        move=plan(names)
+        if not move and prior==TRIAL:return
+        files={n:fingerprint(folder/n) for n in move}
+        src,dst=folder,backup
+        desired=TRIAL
+    for name,sha in files.items():
+        check(fingerprint(src/name)==sha and not os.path.lexists(dst/name),'Archive conflict '+name)
+    if not restore:
+        backup.mkdir(mode=0o700)
+        with (backup/'manifest.json').open('x') as f:
+            json.dump(dict(previous=prior,files=files),f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.sync()
+    moved=[]
+    try:
+        check(default()==prior,'Default changed')
+        for name,sha in files.items():
+            check(fingerprint(src/name)==sha and not os.path.lexists(dst/name),'Entry changed '+name)
+            (src/name).rename(dst/name)
+            moved.append(name)
+        os.sync()
+        check({p.name for p in folder.glob('*.conf')}==(names|set(files) if restore else names-set(files)),'Unexpected menu change')
+        validate(root)
+        if prior!=desired:select(desired)
+        check(default()==desired,'Default verification failed')
+    except BaseException:
+        try:
+            if default()!=prior:select(prior)
+        finally:
+            for name in reversed(moved):(dst/name).rename(src/name)
+            os.sync()
+            if not restore:
+                (backup/'manifest.json').unlink()
+                backup.rmdir()
+        raise
+    if restore:
+        (backup/'manifest.json').unlink()
+        backup.rmdir()
+    os.sync()
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action',choices=['plan','apply','restore'],default='plan',nargs='?')
+    action=parser.parse_args().action
+    check(value('LoaderInfo').startswith('systemd-boot '),'Expected systemd-boot')
+    prior=value('LoaderEntryDefault')
+    print('Running:',value('LoaderEntrySelected'))
+    if action=='plan' and os.geteuid()!=0:
+        print('Firmware snapshot from this boot')
+        report(plan(value('LoaderEntries').split('\0')),prior)
+        return
+    check(os.geteuid()==0,'Run with sudo to inspect the EFI partition')
+    check(ESP.is_mount() and value('LoaderDevicePartUUID').lower()==subprocess.check_output(
+        ['/usr/bin/findmnt','-nro','PARTUUID','-M',str(ESP)],text=True).strip().lower()!='','Wrong ESP')
+    fd=os.open(ESP,os.O_DIRECTORY)
+    fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    validate(ESP)
+    if action!='restore':
+        report(plan(p.name for p in (ESP/'loader/entries').glob('*.conf')),prior)
+    if action=='plan':return
+    check(not (os.statvfs(ESP).f_flag & os.ST_RDONLY),'EFI partition is read-only')
+    check(not value('LoaderEntryOneShot') and not value('LoaderEntryPreferred'),'Pending boot override')
+    if action=='apply':
+        check(value('LoaderEntrySelected')==TRIAL and 'nautica.root=trial1' in Path('/proc/cmdline').read_text().split()
+              and Path('/run/nautica-root.desktop').is_file(),'Boot the verified trial first')
+        check((ESP/'loader/entries'/TRIAL).read_bytes()==Path('/var/lib/nautica-root/entry').read_bytes(),'Trial entry changed')
+        check(not re.search(r'(?im)^\s*default\s+@saved', (ESP/'loader/loader.conf').read_text()),'Saved selection mode active')
+    else:
+        data=json.loads((ESP/BACKUP/'manifest.json').read_text())
+        print('Restore default',data['previous'],'and entries',*data['files'])
+    check(sys.stdin.isatty() and input('Type '+action.upper()+' to confirm: ')==action.upper(),'Cancelled')
+    change(ESP,prior,lambda name:subprocess.run(['/usr/bin/bootctl','--esp-path=/boot','set-default',name],check=True),
+           lambda:value('LoaderEntryDefault'),action=='restore')
+    print('Verified saved default:',value('LoaderEntryDefault'))
+
+if __name__=='__main__':
+    try:main()
+    except (ValueError,OSError,subprocess.CalledProcessError,EOFError) as error:sys.exit(str(error))

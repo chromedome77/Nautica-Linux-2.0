@@ -2,6 +2,10 @@
 
 Start on a Nautica OS development system. Use the installed Pacific SDK and the compiler appropriate to the project. Keep output in a disposable build directory. Source checkouts contain app code and selected shared components. Toolchains, package caches, optional service accounts and installers remain separate.
 
+## Naut package manager
+
+Run `python3 -IB Naut/build.py /path/to/empty-stage` to stage the system tree. See [installation and compatibility links](Naut/README.md).
+
 ## Ready to open
 
 Letterpress Lane, Pawprint, Tidefetch, Open Native and Pacific Film use PacificKit. From the repository root, `pacific build "Letterpress Lane/Letterpress Lane.app" --json` validates one of these source bundles. Run it with `pacific open "$PWD/Letterpress Lane/Letterpress Lane.app"`. Open Native requires the system Native launcher. Pacific Film uses Pacific Pilot, Wayland protocols and FFmpeg development files. Build its recorder with `bash "Pacific Film/build.sh"` before opening it. Use a private test session for recordings.

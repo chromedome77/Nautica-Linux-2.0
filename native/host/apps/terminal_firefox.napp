@@ -1,0 +1,53 @@
+"""One fixed launcher request. Only the applications service calls Controller.handle."""
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import socket
+import struct
+
+listener = None
+
+@contextmanager
+def channel(folder):
+    global listener
+    with socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET) as server:
+        server.bind(str(Path(folder)/'firefox'))
+        server.listen(4)
+        server.setblocking(False)
+        listener = server
+        try:
+            yield
+        finally:
+            listener = None
+
+def launch(controller, stopped):
+    if stopped() or os.geteuid()==0 or os.getenv('PACIFIC_TEST')=='1':
+        return None
+    if not controller.shared:
+        controller.look()
+    for key, app in tuple(controller.shared.items()):
+        if (controller.launcher(key)=='firefox' and app.argv and
+                app.argv[0] in ('/usr/bin/firefox','/usr/lib/firefox/firefox')):
+            return controller.handle(b'open '+key.encode('ascii'),stopped)
+    return None
+
+def poll(controller, stopped):
+    server = listener
+    if server is None:
+        return None
+    try:
+        client,_ = server.accept()
+    except OSError:
+        return None
+    with client:
+        result=None
+        try:
+            client.settimeout(.1)
+            _,uid,_=struct.unpack('3i',client.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))
+            if uid==os.getuid() and client.recv(64)==b'firefox':
+                result=launch(controller,stopped)
+            passed=result and result.splitlines()[0] in ('started','running')
+            client.sendall(b'accepted' if passed else b'denied')
+        except (OSError,ValueError,KeyError):
+            pass
+        return result

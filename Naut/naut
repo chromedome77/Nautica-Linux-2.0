@@ -1,0 +1,223 @@
+#!/usr/bin/python3 -I
+"""Nautica user package installer. A dry run never installs anything."""
+import argparse, fcntl, json, os, plistlib, re, shutil, subprocess, sys, tarfile, tempfile
+from pathlib import Path as P
+sys.dont_write_bytecode=True
+import pwd
+here=P(__file__).resolve().parent
+system=here.parts[-3:]==('System','Applications','Utilities')
+library=here.parents[1]/'Library/Naut' if system else here
+if system:
+    home=here.parents[2]/'Users'/pwd.getpwuid(os.getuid()).pw_name
+    if not home.is_dir() or home.is_symlink() or home.stat().st_uid!=os.getuid():
+        sys.exit('A Nautica user home is required')
+    os.environ['HOME']=str(home)
+    for key in ('XDG_CONFIG_HOME','XDG_CACHE_HOME','XDG_DATA_HOME','XDG_STATE_HOME'):
+        os.environ.pop(key,None)
+sys.path.insert(0,str(library))
+from repository import catalog,archive,sync,require,digest
+home=P.home().resolve()
+os.environ['PATH']='/usr/bin:/bin'
+os.umask(0o077)
+groups={'desktop-full':{'apps','cli'},'all':{'apps','cli','lab','extras'},'apps':{'apps'},'cli':{'cli'},'extras':{'extras'},'lab':{'lab'}}
+def run(*args,**kw):
+    return subprocess.run(args,check=True,**kw)
+def safe(s):
+    p=P(s)
+    require(str(p)==s and not p.is_absolute() and '..' not in p.parts and len(p.parts)>1 and p.parts[0] in ('.local','Applications'),'Invalid path '+s)
+    require(not any((home/x).is_symlink() for x in p.parents),'Symlinked parent '+s)
+    return p
+def resolve(db,names):
+    aliases={'tern-webkit':'tern','all-apps':'apps','desktop':'desktop-full'}
+    for k,m in db.items():
+        for a in m.get('links',{}):aliases.setdefault(a,k)
+    result=[]
+    def add(k,stack):
+        k=aliases.get(k,k)
+        if k in result:return
+        require(k not in stack,'Dependency cycle at '+k)
+        if k in groups:
+            children=[n for n,m in db.items() if m['category'] in groups[k]]
+            if k in ('cli','desktop-full','all'):children.extend(n for n,m in db.items() if m['category']=='apps' and m.get('links'))
+        else:
+            require(k in db,'Unknown package '+k)
+            children=db[k]['requires']
+        for child in children:add(child,stack+[k])
+        if k in db:result.append(k)
+    for name in names:add(name,[])
+    return result
+def launcher(k,m):
+    if 'identifier' in m:return '.local/share/applications/'+m['identifier']+'.desktop'
+    if 'entry' in m:return '.local/share/applications/naut-'+k+'.desktop'
+def outputs(k,m):
+    return m['targets']+['.local/bin/'+x for x in m.get('links',{})]+([launcher(k,m)] if launcher(k,m) else [])
+def existing(path):return path.exists() or path.is_symlink()
+def receipt(k):return '.local/share/naut/installed/'+k+'.json'
+def installed(k,m):
+    f=home/receipt(k)
+    return f.is_file() and f.read_text()==m['sha256'] and all(existing(home/s) for s in outputs(k,m))
+def match(path,m):
+    try:
+        info=plistlib.loads((path/'Contents/Info.plist').read_bytes())
+        return info['CFBundleIdentifier']==m['identifier'] and str(info.get('CFBundleShortVersionString','?'))+'-'+str(info.get('CFBundleVersion','?'))==m['version']
+    except (OSError,KeyError,plistlib.InvalidFileException):return False
+def plan(db,keys,remote,full):
+    system={'python>=3.14','pacman','desktop-file-utils'}
+    if full:system.add('pacific-native')
+    todo={}
+    paths=set()
+    errors=[]
+    for k in keys:
+        m=db[k]
+        system.update(m['system'])
+        targets=outputs(k,m)+[receipt(k)]
+        for s in targets:
+            p=safe(s)
+            require(not any(p==other or p in other.parents or other in p.parents for other in paths),'Overlapping destinations '+s)
+            paths.add(p)
+        if installed(k,m):
+            print('KEEP',k,m['version'])
+            continue
+        print('INSTALL',k,m['version'],'·',m['origin'])
+        if m['requires']:print('   requires',*m['requires'])
+        if k=='nautica-network':print('   Experimental binaries only. Keep them outside PATH and use an isolated VM.')
+        if k=='citrix-ica-handoff':print('   If manually started, the handoff removes consumed .ica files.')
+        if k=='nautica-login-setup':print('   Machine-specific login utility. Running it separately may modify login settings.')
+        if k in ('pacific-autoupdate','pacific-patches'):print('   Update tooling only. No automatic updates will be enabled.')
+        keep=set()
+        for s in targets:
+            dest=home/s
+            if existing(dest):
+                if 'identifier' in m and not dest.is_symlink() and s==m['targets'][0] and match(dest,m):
+                    keep.add(s)
+                elif s==launcher(k,m) and m['targets'][0] in keep and not dest.is_symlink() and 'X-Pacific-Bundle='+str(home/m['targets'][0]) in dest.read_text().splitlines():
+                    keep.add(s)
+                else:errors.append('Existing destination '+s)
+            if s!=receipt(k):print('  ',('keep' if s in keep else 'add'),dest)
+        todo[k]=keep
+    if remote:system.add('openssh')
+    print('Required system packages:',*sorted(system))
+    check=subprocess.run(['pacman','-T',*sorted(system)],text=True,capture_output=True)
+    if check.returncode:errors.append('Missing prerequisites. Resolve separately with the system package manager: '+(check.stdout or check.stderr).strip())
+    size=sum(db[k]['size'] for k in todo)
+    download=sum(db[k]['compressed'] for k in todo) if remote else 0
+    print(f'{len(todo)} packages · up to {download/1048576:.1f} MiB download · {size/1048576:.1f} MiB unpacked')
+    print('Receipts in ~/.local/share/naut/installed. No sudo, package scripts, service activation or system changes.')
+    if any(db[k]['category'] in ('lab','extras') for k in todo):print('Includes experimental or administrative utilities. No tools will be launched.')
+    if shutil.disk_usage(home).free < 2*size+download:errors.append('Insufficient staging space')
+    require(not errors,'\n'.join(errors))
+    return todo
+def prepare(k,m,path,stage):
+    targets=[safe(s) for s in m['targets']]
+    count=0
+    with tarfile.open(path,'r:zst') as tf:
+        for obj in tf:
+            p=safe(obj.name)
+            count+=obj.size
+            require(obj.isfile() and count<=m['size'] and any(t==p or t in p.parents for t in targets),'Unexpected archive content')
+            out=stage/p
+            out.parent.mkdir(parents=True,exist_ok=True)
+            with out.open('xb') as f:shutil.copyfileobj(tf.extractfile(obj),f)
+            out.chmod(0o700 if obj.mode&0o111 else 0o600)
+    require(count==m['size'],'Unpacked size mismatch')
+    for name,s in m.get('links',{}).items():
+        require('/' not in name and (stage/safe(s)).is_file() and os.access(stage/s,os.X_OK),'Missing executable '+s)
+        dest=stage/'.local/bin'/name
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        dest.symlink_to(os.path.relpath(stage/s,dest.parent))
+    if launcher(k,m):
+        dest=stage/launcher(k,m)
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        if 'identifier' in m:
+            app=stage/targets[0]
+            require(match(app,m),'App metadata mismatch '+k)
+            with tempfile.TemporaryDirectory(dir=stage) as tmp:
+                env=dict(os.environ,HOME=tmp,XDG_DATA_HOME=tmp+'/.local/share',XDG_CONFIG_HOME=tmp+'/.config',XDG_CACHE_HOME=tmp+'/.cache')
+                run('pacific','install',app,env=env,stdout=subprocess.DEVNULL)
+                text=(P(tmp)/launcher(k,m)).read_text().replace(tmp,str(home))
+                if k=='tern-chromium':text=text.replace('Name=Tern\n','Name=Tern Chromium\n')
+        else:
+            cmd='xdg-open "'+str(home/targets[0])+'"' if k=='draw' else '"'+str(home/'.local/bin'/next(iter(m['links'])))+'"'
+            text='[Desktop Entry]\nType=Application\nName='+m['entry']+'\nExec='+cmd+'\nTerminal=false\n'
+        dest.write_text(text)
+        run('desktop-file-validate',dest)
+    f=stage/receipt(k)
+    f.parent.mkdir(parents=True,exist_ok=True)
+    f.write_text(m['sha256'])
+def install(db,todo,remote):
+    with tempfile.TemporaryDirectory(prefix='.naut-',dir=home) as temp:
+        stage=P(temp)
+        for k in todo:
+            print('Verifying and staging',k,flush=True)
+            prepare(k,db[k],archive(k,db[k],remote),stage)
+        moved=[]
+        try:
+            for k,keep in todo.items():
+                for s in outputs(k,db[k])+[receipt(k)]:
+                    if s in keep:continue
+                    dest=home/safe(s)
+                    dest.parent.mkdir(parents=True,exist_ok=True)
+                    require(not existing(dest),'Destination appeared '+s)
+                    (stage/s).rename(dest)
+                    moved.append(s)
+        except BaseException:
+            for s in reversed(moved):(home/s).rename(stage/s)
+            raise
+    print('Installed',len(todo),'packages. Commands are in ~/.local/bin.')
+def main():
+    require(not any(x in str(home) for x in ['"','\n','\r','%','`','$','\\']),'Unsupported characters in home directory')
+    parser=argparse.ArgumentParser(description=__doc__,epilog='Groups: '+', '.join(groups)+' | -Sy sync, -Ss search, -Si info, -S install, -Q list')
+    parser.add_argument('action',choices=['sync','search','info','install','list','check','links'])
+    parser.add_argument('names',nargs='*')
+    parser.add_argument('--dry-run',action='store_true')
+    args=parser.parse_args([{'-Sy':'sync','-Ss':'search','-Si':'info','-Q':'list','-S':'install'}.get(s,s) if not i else s for i,s in enumerate(sys.argv[1:])])
+    require(os.getuid()!=0,'Run naut as your regular account')
+    if args.action=='links':
+        if not system:sys.exit('Use the installed Naut executable for compatibility links')
+        from compatibility import migrate
+        migrate(home,here/'naut',args.dry_run)
+        return
+    if args.action=='sync':sync();return
+    data,remote=catalog()
+    db=data['packages']
+    print('Signed GitHub release' if remote else 'Local snapshot',data['revision'][:12])
+    if args.action=='search':
+        term=' '.join(args.names).lower()
+        for k in groups:
+            if term in k:print(k,'(group)')
+        for k,m in db.items():
+            label=' '.join([k,m['category'],m['version'],*m.get('links',{})])
+            if term in label.lower():print(label)
+        return
+    if args.action=='list':
+        for k,m in db.items():
+            if 'identifier' not in m and installed(k,m):print(k,m['version'])
+        if shutil.which('pacific'):run('pacific','list')
+        return
+    require(args.names,'Specify a package or group')
+    keys=resolve(db,args.names)
+    if args.action=='info':
+        for k in keys:
+            m=db[k]
+            print(k,m['version'],m['origin'],m.get('source') or '',m['sha256'])
+            print('Requires:',*m['requires'],*m['system'])
+        return
+    if args.action=='check':
+        for k in keys:archive(k,db[k],remote)
+        print('Verified',len(keys),'archives')
+        return
+    if not remote:
+        missing=[k for k in keys if not installed(k,db[k]) and not (library/'Packages'/(k+'.tar.zst')).is_file()]
+        if missing and not args.dry_run:
+            sys.exit('Missing offline archives: '+', '.join(missing)+'. Supply verified archives or configure a signed release.')
+    todo=plan(db,keys,remote,any(x in args.names for x in ('desktop','desktop-full','all')))
+    if not todo or args.dry_run:return
+    require(sys.stdin.isatty(),'Interactive approval required')
+    if input('Type INSTALL to approve this plan [cancel]: ')!='INSTALL':print('Cancelled');return
+    with os.fdopen(os.open(home/'.naut-install.lock',os.O_CREAT|os.O_WRONLY|os.O_NOFOLLOW,0o600),'w') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        require(catalog()==(data,remote),'Catalog changed. Check the plan again.')
+        install(db,todo,remote)
+if __name__=='__main__':
+    try:main()
+    except (OSError,ValueError,KeyError,EOFError,subprocess.CalledProcessError,tarfile.TarError) as e:sys.exit(str(e))

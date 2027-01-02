@@ -1,0 +1,374 @@
+"""Pass a PTY, never a network socket or the account home, into the trusted UI."""
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import pwd
+import re
+from http.client import HTTPException
+import socket
+import subprocess
+import tempfile
+import termios
+import threading
+import time
+import sys
+
+HERE = Path(__file__).resolve().parents[2]
+# Only fixed interactive entry points. No shell arguments, scripts or environment from profiles.
+INTERACTIVE = {"bash":["--noprofile","--norc","-i"], "sh":["-i"], "zsh":["-f","-i"],
+               "fish":["--no-config","-i"], "dash":["-i"]}
+
+if __name__=="__main__":
+    import fcntl
+    if sys.argv[1:] != ["--child"]:
+        sys.exit(2)
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+    name=Path(os.environ["SHELL"]).name
+    # Keep these paths local to interactive shells. Background jobs use account_env.
+    utilities = Path("/nautica/System/Applications/Utilities")
+    commands = Path("/nautica/Users") / pwd.getpwuid(os.getuid()).pw_name / ".local/bin"
+    paths = os.environ["PATH"].split(os.pathsep)
+    if utilities.is_dir() and str(utilities) not in paths:
+        paths.insert(0, str(utilities))
+    native_home = commands.parent.parent
+    if native_home.is_dir() and not native_home.is_symlink() and native_home.stat().st_uid == os.getuid():
+        paths = [item for item in paths if item != str(commands)]
+        paths.append(str(commands))
+    os.environ["PATH"] = os.pathsep.join(paths)
+    os.execve(os.environ["SHELL"], [name,*INTERACTIVE[name]], os.environ)
+
+from host.core.registry import trusted
+from host.files import variants_service
+from host.apps.terminal_nodes import Nodes
+from host.apps import terminal_firefox
+from host.apps.toolchain import environment, prefix, build
+
+
+# Marks around every command, as shells tell terminals (OSC 133): the prompt begins (A), a command begins (C) with its
+# program's name. The window's title and the question before closing go by them. OSC 2 is the title, the folder's name.
+# SGR 19 selects the prompt symbols. Readline and libvterm still agree on the
+# width of each character. Branch names are output, never prompt source.
+PROMPT = (r"\[\e]133;A\a\e]2;\W\a\]\[\e[0;19;34m\]📁\[\e[0;1;34m\] \w"
+          r"\[\e[0;19;35m\]${__nautica_branch:+  🌿 }\[\e[10m\]${__nautica_branch}"
+          r" \[\e[0;19;${__nautica_color}m\]>\[\e[0m\] ")
+# Only this interactive shell gets the hook. Keep the exit status from before
+# the branch lookup, including when Git has no symbolic HEAD.
+START = r'''
+export -n PROMPT_COMMAND
+alias ls='ls --color=auto'
+PROMPT_DIRTRIM=3
+# Only configure the initial interactive Bash. Leave raw input in editors and
+# nested shells alone. Do not load completion scripts from writable directories.
+bind 'set show-all-if-ambiguous on'
+bind 'set completion-query-items 40'
+bind 'set skip-completed-text on'
+bind 'set enable-bracketed-paste on'
+bind '"\C-i": complete'
+bind '"\e[Z": menu-complete-backward'
+bind '"\e[A": history-search-backward'
+bind '"\e[B": history-search-forward'
+bind '"\e[1;5D": backward-word'
+bind '"\e[1;5C": forward-word'
+bind '"\e[3;5~": kill-word'
+
+__nautica_complete() {
+    COMPREPLY=()
+    (( COMP_CWORD == 1 )) || return 0
+    local words word
+    case "$1" in
+        git) words='add bisect branch checkout cherry-pick clone commit config diff fetch grep init log merge pull push rebase remote restore revert show stash status switch tag worktree' ;;
+        pacman) words='-Q -Qe -Qi -Ql -Qkk -Qm -Qo -Qs -Qu -Si -Ss --help --version' ;;
+        systemctl) words='cat daemon-reload disable enable is-active is-enabled list-unit-files list-units reload restart show start status stop --failed --user' ;;
+        pacific-native) words='window terminal gnome tools recorder icons assistant extension work --help' ;;
+    esac
+    for word in $words; do
+        [[ $word == "$2"* ]] && COMPREPLY+=("$word")
+    done
+    return 0
+}
+complete -o default -F __nautica_complete git pacman systemctl pacific-native
+
+nautica-ollama() {
+    command -v ollama >/dev/null || { echo 'Ollama is not installed.' >&2; return 1; }
+    if (( $# )); then
+        # The model may have disappeared since the menu opened. Don't ask run to pull it.
+        ollama show "$1" >/dev/null && ollama run "$1"
+        return
+    fi
+    if ! systemctl is-active --quiet ollama.service; then
+        echo 'Starting the Ollama service…'
+        systemctl start ollama.service || return
+    fi
+    local list i
+    for ((i=0; i<20; i++)); do
+        if list=$(ollama list 2>/dev/null); then
+            printf 'Ollama is running. Choose Select Model in the tab bar.\n%s\n' "$list"
+            return
+        fi
+        sleep .2
+    done
+    echo 'Ollama did not respond. Check systemctl status ollama.service and try again.' >&2
+    return 1
+}
+
+nautica-help() {
+    printf '\n\033[1;18;36mNautica Terminal\033[0m   Type a command and press Enter to run it.\n'
+    printf '  \033[18;36m%-17s\033[0m %s\n' \
+        'pwd'             'Show the current folder' \
+        'ls'              'List files and folders' \
+        'cd ..'           'Go up one folder' \
+        'cd'              'Return home' \
+        'clear'           'Clear the screen'
+    printf '\n'
+    printf '  \033[18;36m%-17s\033[0m %s\n' \
+        'Tab'             'Complete a name or show choices. Try git sta then Tab.' \
+        'Shift+Tab'       'Cycle back through choices' \
+        'Up / Down'       'Recall commands starting with what you typed' \
+        'Ctrl+R'          'Search command history' \
+        'Ctrl+Left / Right' 'Move one word' \
+        'Ctrl+C'          'Cancel the line or interrupt a running command' \
+        'Ctrl+Shift+V'    'Paste for review. Read the whole command before Enter.' \
+        'F1'              'Show this guide at the Bash prompt'
+}
+bind -x '"\eOP":nautica-help'
+bind -x '"\e[11~":nautica-help'
+printf '\033[18;36mTab\033[0m completes names   \033[18;36mF1\033[0m shows help   \033[18;36mCtrl+C\033[0m cancels\n'
+__nautica_prompt() {
+    __nautica_color=$(( $? ? 31 : 36 ))
+    __nautica_branch=
+    if (( COLUMNS >= 60 )) && [[ $PWD != "$HOME" || -e .git ]]; then
+        local ref
+        if ref=$("$PACIFIC_RUNTIME/bin/git" --no-optional-locks symbolic-ref -q HEAD 2>/dev/null); then
+            ref=${ref#refs/heads/}
+            (( ${#ref} <= 22 )) || ref="…${ref: -21}"
+            __nautica_branch=$ref
+        fi
+    fi
+}
+PROMPT_COMMAND=__nautica_prompt
+__nautica_prompt
+'''
+BEFORE = ("$(c=$(HISTTIMEFORMAT= builtin history 1); c=${c#*[0-9]  }; c=${c%%[[:space:]]*}; c=${c##*/}; "
+          r"""printf '\033]133;C;%s\007' "${c//[^[:alnum:]._+-]/}")""")
+SHELLS = 32
+HYDRA = {}              # where programs in these terminals ask for more of them
+
+
+def account_env(home):
+    user = pwd.getpwuid(os.getuid()).pw_name
+    return dict(HOME=str(home), USER=user, LOGNAME=user, LANG="C.UTF-8", TERM="xterm-256color",
+                COLORTERM="truecolor", TERM_PROGRAM="Pacific-Native",
+                PS1=PROMPT, PS0=BEFORE, PROMPT_COMMAND=START, **environment(home), **HYDRA)
+
+
+def folder_of(home, words):
+    """Local Finder folders are relative to the Native volume."""
+    root = (home/".local/share/pacific-native").resolve()
+    folder = (root/words.decode()).resolve(strict=True)
+    if not folder.is_relative_to(root) or not folder.is_dir():
+        raise ValueError
+    return folder
+
+
+def profile_folder(home, text):
+    if len(text.encode())>2048 or any(ord(c)<32 or ord(c)==127 for c in text) or ".." in Path(text).parts:
+        raise ValueError
+    if text in ("", "~"):
+        return home
+    if text=="/run/native-data" or text.startswith("/run/native-data/"):
+        return folder_of(home, text[len("/run/native-data/"):].encode())
+    path=home/text[2:] if text.startswith("~/") else Path(text)
+    if not path.is_absolute():
+        raise ValueError
+    folder=path.resolve(strict=True)
+    if not folder.is_relative_to(home.resolve()) or not folder.is_dir() or not os.access(folder,os.X_OK):
+        raise ValueError
+    return folder
+
+
+def spawn_pty(home, folder=None, shell="bash"):
+    if shell not in INTERACTIVE:
+        raise PermissionError
+    if not prefix(home).exists():
+        build(home)
+    master, slave = os.openpty()
+    try:
+        termios.tcsetwinsize(slave, (24, 80))
+        env = account_env(home)
+        if shell!="bash":
+            for key in ("PS0","PS1","PROMPT_COMMAND"):
+                del env[key]
+            env["SHELL"]="/usr/bin/"+shell
+            if shell=="sh":
+                env.update(PS1=r"\[\e]133;A\a\e]2;\W\a\]\w $ ",PS0="\033]133;C;sh\007")
+        # Claim the slave after setsid so job control and ^C work. Avoid
+        # preexec_fn in the multithreaded desktop supervisor.
+        child = subprocess.Popen(["/usr/bin/python3", "-I", str(HERE/"host/apps/terminal_service.napp"), "--child"],
+                                 stdin=slave, stdout=slave, stderr=slave, env=env,
+                                 cwd=folder or home, start_new_session=True)
+        return child, master
+    except BaseException:
+        os.close(master)
+        raise
+    finally:
+        os.close(slave)
+
+
+def model_names(tags):
+    names = []
+    for item in tags["models"]:
+        name = item.get("name")
+        if (isinstance(name, str) and not item.get("remote_model") and not item.get("remote_host")
+                and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_./:+-]{0,191}", name) and name not in names):
+            names.append(name)
+            if len(names)==128:
+                break
+    return names
+
+
+def send_models(client):
+    from host.ai.assistant_service import api
+    with client:
+        try:
+            names = model_names(api())
+            client.sendall("\n".join(["models", *names]).encode("ascii"))
+        except (HTTPException, OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            pass  # EOF is distinct from an empty inventory.
+
+
+class Sessions:
+    def __init__(self, sharing=None):
+        self.shells, self.desktop, self.sharing, self.nodes = [], None, sharing, Nodes()
+        self.catalog = None
+
+    def shell(self, home, words):
+        if not words:
+            return spawn_pty(home)
+        if not words.startswith(b"Pacific-Hybrid/"):
+            return spawn_pty(home, folder_of(home, words))
+        path = words.split(b"/",1)[1].decode()
+        if not path or not self.sharing or self.sharing.mode != "write":
+            raise PermissionError
+        self.sharing.shared()
+        # Keep the checked directory open until the child has changed into it.
+        fd = self.sharing.finder.open(path)
+        try:
+            return spawn_pty(home, f"/proc/self/fd/{fd}")
+        finally:
+            os.close(fd)
+
+    def handle(self, client):
+        client.settimeout(1)
+        op, folder, words = client.recv(131072).partition(b"\n")
+        if folder and (op not in (b"shell", b"profile", b"node") or not words):
+            raise PermissionError
+        if os.geteuid()==0:
+            raise PermissionError
+        if os.getenv("PACIFIC_TEST")=="1" and Path.home()==Path(pwd.getpwuid(os.getuid()).pw_dir):
+            raise PermissionError
+        if op == b"hydra":
+            # The desktop stays on this line to hear of terminals that programs ask for.
+            self.nodes.desk = client.dup()
+        elif op == b"models":
+            # A stalled local API must not delay handing out PTYs.
+            if not self.catalog or not self.catalog.is_alive():
+                self.catalog = threading.Thread(target=send_models, args=(client.dup(),), daemon=True)
+                self.catalog.start()
+        elif op == b"gnome":
+            if self.desktop and self.desktop.poll() is None:
+                client.send(b"running")
+                return
+            from host.apps import gnome_desktop
+            for binary in gnome_desktop.PROGRAMS:
+                trusted(binary)
+            self.desktop = subprocess.Popen(["/usr/bin/python3", "-I", str(HERE/"naut.py"), str(HERE/"host/apps/gnome_desktop.napp")],
+                                            env={k:os.environ[k] for k in ("HOME","WAYLAND_DISPLAY","XDG_RUNTIME_DIR")},
+                                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                            stderr=subprocess.DEVNULL, start_new_session=True)
+            client.send(b"started")
+        elif op == b"node":
+            if not prefix(Path.home()).exists():
+                build(Path.home())
+            self.nodes.start(client, words, lambda: account_env(Path.home()), lambda text: profile_folder(Path.home(), text))
+        elif op in (b"shell", b"profile"):
+            self.shells = [shell for shell in self.shells if shell.poll() is None]
+            if len(self.shells) >= SHELLS:
+                client.send(b"full")
+                return
+            if op==b"profile":
+                name,separator,path=words.partition(b"\n")
+                if not separator or name.decode() not in INTERACTIVE:
+                    raise PermissionError
+                try:
+                    start=profile_folder(Path.home(),path.decode())
+                except (ValueError,OSError,RuntimeError):
+                    client.send(b"folder")
+                    return
+                shell,master=spawn_pty(Path.home(),start,name.decode())
+            else:
+                shell, master = self.shell(Path.home(),words)
+            self.shells.append(shell)
+            try:
+                # A pasted image needs a literal path in the PTY's namespace.
+                root = Path.home()/".local/share/pacific-native"
+                socket.send_fds(client, [b"pty\0", os.fsencode(root)], [master])
+            finally:
+                os.close(master)
+        else:
+            raise PermissionError
+
+    def serve(self, listener, stopped):
+        while not stopped.is_set():
+            for proc in (*self.shells, self.desktop):
+                if proc:
+                    proc.poll()
+            try:
+                client, _ = listener.accept()
+            except socket.timeout:
+                continue
+            with client:
+                try:
+                    self.handle(client)
+                except (OSError, ValueError, subprocess.SubprocessError, KeyError, variants_service.Problem):
+                    pass
+        self.nodes.close()
+        # The last master closes with Swift. GNOME is a separate desktop
+        # window and may outlive the terminal that opened it.
+        left = [shell for shell in self.shells if shell.poll() is None]
+        for shell in left:
+            shell.terminate()
+        until = time.monotonic()+.5
+        for shell in left:
+            try:
+                shell.wait(timeout=max(0, until-time.monotonic()))
+            except subprocess.TimeoutExpired:
+                shell.kill()
+                shell.wait()
+
+
+@contextmanager
+def channel(command, sharing=None):
+    with tempfile.TemporaryDirectory(prefix="pacific-console-") as name, \
+            socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as listener:
+        listener.bind(name+"/control")
+        listener.listen(SHELLS)      # sixteen agents can start in the same frame
+        listener.settimeout(.25)
+        index = command.index("--")
+        command[index:index] = ["--ro-bind", name, "/run/console"]
+        stopped = threading.Event()
+        sessions = Sessions(sharing)
+        worker = threading.Thread(target=sessions.serve, args=(listener, stopped), daemon=True)
+        worker.start()
+        try:
+            with tempfile.TemporaryDirectory(prefix="pacific-hydra-", dir=os.environ.get("XDG_RUNTIME_DIR")) as place, terminal_firefox.channel(place):
+                HYDRA["PACIFIC_HYDRA"] = place+"/control"
+                threading.Thread(target=sessions.nodes.listen, args=(place+"/control",), daemon=True).start()
+                if os.getenv("PACIFIC_NATIVE_SEAT")=="1" and os.getenv("PACIFIC_TEST")!="1":
+                    fixed = Path(place).with_name("pacific-hydra")      # for programs outside these terminals
+                    fixed.unlink(missing_ok=True)
+                    fixed.symlink_to(place)
+                yield
+        finally:
+            HYDRA.clear()
+            stopped.set()
+            worker.join(1.5)

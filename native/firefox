@@ -1,0 +1,24 @@
+#!/usr/bin/python3 -I
+"""Launch Firefox through the Native applications service for this Terminal."""
+import os
+from pathlib import Path
+import socket
+import sys
+
+if sys.argv[1:] in (['--version'], ['--help']) or os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY'):
+    os.execv('/usr/bin/firefox',['firefox',*sys.argv[1:]])
+if len(sys.argv)>1:
+    sys.exit('Use firefox without arguments in Native Terminal, then enter the address in Firefox.')
+address=os.getenv('PACIFIC_HYDRA')
+if not address:
+    sys.exit('No Nautica session. Open Firefox from Applications.')
+try:
+    with socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET) as client:
+        client.settimeout(12)
+        client.connect(str(Path(address).with_name('firefox')))
+        client.sendall(b'firefox')
+        reply=client.recv(128)
+except OSError as error:
+    sys.exit('Nautica Firefox launcher unavailable: '+str(error))
+if reply!=b'accepted':
+    sys.exit('Firefox could not open. Check Applications and app permissions.')
