@@ -1,10 +1,20 @@
-use crate::{Result, links};
-use std::{collections::BTreeMap, fs, io, net::Ipv4Addr, process::Command};
+use crate::{
+    Result,
+    dns::{Resolver, Zone},
+    links,
+};
+use std::{
+    collections::BTreeMap,
+    fs, io,
+    net::{Ipv4Addr, Ipv6Addr},
+    process::Command,
+};
 
 #[derive(Clone, Debug)]
 struct Profile {
     address: String,
-    gateway: Option<Ipv4Addr>,
+    zone: Zone,
+    v6: Option<String>,
 }
 
 fn name_valid(s: &str) -> bool {
@@ -18,7 +28,14 @@ fn profile<'a>(args: &[&'a str]) -> Result<(&'a str, Profile)> {
         if pair.len() != 2
             || !matches!(
                 pair[0],
-                "type" | "ifname" | "con-name" | "ipv4.method" | "ipv4.addresses" | "ipv4.gateway"
+                "type"
+                    | "ifname"
+                    | "con-name"
+                    | "ipv4.method"
+                    | "ipv4.addresses"
+                    | "ipv4.gateway"
+                    | "ipv6.addresses"
+                    | "ipv4.dns"
             )
             || options.insert(pair[0], pair[1]).is_some()
         {
@@ -67,16 +84,54 @@ fn profile<'a>(args: &[&'a str]) -> Result<(&'a str, Profile)> {
     if gateway.is_some_and(|g| g == ip || !valid(g)) {
         return Err("Gateway must be a different host on the same subnet".into());
     }
+    let server = options
+        .get("ipv4.dns")
+        .map(|s| s.parse::<Ipv4Addr>())
+        .transpose()
+        .map_err(|_| "Invalid DNS server")?;
+    if server.is_some_and(|s| s != Ipv4Addr::LOCALHOST && (!valid(s) || s == ip)) {
+        return Err(
+            "Use the lab loopback fixture or another host on the lab subnet for DNS".into(),
+        );
+    }
+    let v6 = options
+        .get("ipv6.addresses")
+        .map(|s| -> Result<_> {
+            let (a, n) = s.split_once('/').ok_or("Missing IPv6 prefix")?;
+            let addr = a.parse::<Ipv6Addr>().map_err(|_| "Invalid IPv6 address")?;
+            let prefix = n
+                .parse::<u8>()
+                .ok()
+                .filter(|n| (1..=128).contains(n))
+                .ok_or("Invalid IPv6 prefix")?;
+            if addr.is_unspecified()
+                || addr.is_loopback()
+                || addr.is_multicast()
+                || addr.is_unicast_link_local()
+                || addr.to_ipv4().is_some()
+            {
+                return Err("Use a unicast IPv6 address for lab0".into());
+            }
+            Ok((addr, prefix))
+        })
+        .transpose()?;
     Ok((
         name,
         Profile {
             address: format!("{ip}/{prefix}"),
-            gateway,
+            zone: Zone {
+                link: ip,
+                gateway,
+                v6: v6.map(|(ip, _)| ip),
+                server,
+            },
+            v6: v6.map(|(ip, b)| format!("{ip}/{b}")),
         },
     ))
 }
 
 pub struct Lab {
+    pub(crate) dns: Resolver,
     profiles: BTreeMap<String, Profile>,
     active: Option<String>,
     net: std::path::PathBuf,
@@ -107,11 +162,16 @@ impl Lab {
             return Err("Isolation failed".into());
         }
         let lab = Self {
+            dns: Resolver::default(),
             net,
             profiles: BTreeMap::new(),
             active: None,
         };
         lab.ip(&["link", "add", "lab0", "type", "dummy"])?;
+        lab.ip(&["link", "set", "lo", "up"])?;
+        lab.dns
+            .start()
+            .map_err(|e| format!("Lab DNS failed to start: {e}"))?;
         Ok(lab)
     }
     fn ip(&self, args: &[&str]) -> Result<()> {
@@ -133,12 +193,19 @@ impl Lab {
         }
     }
     fn configure(&self, p: Option<&Profile>) -> Result<()> {
+        self.dns.switch(None);
         self.ip(&["link", "set", "lab0", "down"])?;
         self.ip(&["-4", "address", "flush", "dev", "lab0"])?;
+        if std::path::Path::new("/proc/net/if_inet6").exists() {
+            self.ip(&["-6", "address", "flush", "dev", "lab0", "scope", "global"])?;
+        }
         if let Some(p) = p {
             self.ip(&["address", "add", &p.address, "dev", "lab0"])?;
+            if let Some(addr) = &p.v6 {
+                self.ip(&["-6", "address", "add", addr, "dev", "lab0", "nodad"])?;
+            }
             self.ip(&["link", "set", "lab0", "up"])?;
-            if let Some(g) = p.gateway {
+            if let Some(g) = p.zone.gateway {
                 self.ip(&[
                     "route",
                     "add",
@@ -152,6 +219,14 @@ impl Lab {
                 ])?;
             }
         }
+        self.verify(p)?;
+        self.dns.switch(p.map(|p| p.zone));
+        if let Some(p) = p {
+            self.dns.probe(p.zone.link)?
+        }
+        Ok(())
+    }
+    fn verify(&self, p: Option<&Profile>) -> Result<()> {
         let dev = links::snapshot(true)?
             .into_iter()
             .find(|d| d.name == "lab0")
@@ -160,7 +235,8 @@ impl Lab {
             Some(p) => {
                 dev.connected()
                     && dev.addrs[0].contains(&p.address)
-                    && dev.gateway(0) == p.gateway.map(|g| g.to_string()).unwrap_or_default()
+                    && p.v6.as_ref().is_none_or(|addr| dev.addrs[1].contains(addr))
+                    && dev.routes[0] == p.zone.gateway.map(|g| (100, g.to_string()))
             }
             None => !dev.up && dev.addrs[0].is_empty() && dev.routes[0].is_none(),
         };
@@ -176,6 +252,7 @@ impl Lab {
         if let Err(error) = self.configure(target) {
             let previous = self.active.as_ref().and_then(|n| self.profiles.get(n));
             if let Err(rollback) = self.configure(previous) {
+                self.dns.switch(None);
                 self.active = None;
                 return Err(format!(
                     "{error}. Recovery failed: {rollback}. Restart the isolated lab."
@@ -186,11 +263,23 @@ impl Lab {
         self.active = name.map(String::from);
         Ok(())
     }
+    pub fn ready(&self) -> Result<String> {
+        let p = self
+            .profiles
+            .get(self.active())
+            .ok_or("No active lab profile")?;
+        self.verify(Some(p))?;
+        self.dns.probe(p.zone.link)?;
+        Ok(format!(
+            "{} ready · lab0 and local DNS verified · Internet untested\n",
+            self.active()
+        ))
+    }
     pub fn address(&self, name: &str) -> Option<(&str, Ipv4Addr, Option<Ipv4Addr>)> {
         let p = self.profiles.get(name)?;
         let (addr, bits) = p.address.split_once('/')?;
         let mask = u32::MAX << (32 - bits.parse::<u32>().ok()?);
-        Some((addr, Ipv4Addr::from(mask), p.gateway))
+        Some((addr, Ipv4Addr::from(mask), p.zone.gateway))
     }
     pub fn active(&self) -> &str {
         self.active.as_deref().unwrap_or("")
@@ -260,6 +349,14 @@ mod tests {
             assert!(profile(&a).is_err());
             a[i] = old;
         }
-        assert!(profile(&[&a[..], &a[..2]].concat()).is_err())
+        assert!(profile(&[&a[..], &a[..2]].concat()).is_err());
+        for pair in [
+            ["ipv4.dns", "127.0.0.53"],
+            ["ipv4.dns", "203.0.113.1"],
+            ["ipv6.addresses", "::1/128"],
+            ["ipv6.addresses", "2001:db8::5/129"],
+        ] {
+            assert!(profile(&[&a[..], &pair].concat()).is_err());
+        }
     }
 }

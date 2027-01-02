@@ -56,12 +56,18 @@ def check():
         assert 'read only' in observer('general','status')
         assert 'No probes' in observer('diagnose')
         assert observer('native').splitlines()[0].split('\t')[3]=='0'
-        for cmd in ['connection up Lagoon','connection delete Lagoon','networking off','radio wifi off','device disconnect lab0','-t -f BAD dev status']:
+        for cmd in ['connection up Lagoon','connection delete Lagoon','networking off','radio wifi off','ready','dns query link.nautica.test','dns flush-caches','device disconnect lab0','-t -f BAD dev status']:
             observer(*cmd.split(),fail=True)
         with service('--lab') as (run,lab):
             assert set(run('-t','-f','DEVICE','dev').splitlines())=={'lo','lab0'}
+            def online(ok):
+                p=sp.run([BIN/'nm-online','--socket',lab,'-q','-x','-t','1'],timeout=2,capture_output=True)
+                assert p.returncode==(0 if ok else 1) and not p.stdout and not p.stderr
+            online(False)
             add(run);add(run,fail=True)
             run('con','up','Lagoon')
+            online(True)
+            assert '192.0.2.1' in sp.check_output([BIN/'resolvectl','--socket',lab,'query','gateway.nautica.test'],timeout=2,text=True)
             check=run('device','show','lab0')
             assert '192.0.2.31/24' in check and '192.0.2.1' in check
             run('con','delete','Lagoon',fail=True)
@@ -73,6 +79,7 @@ def check():
             assert 'value\tstate\tConnected\n' in snapshot
             token=snapshot.split('\t')[1]
             assert 'value\tstate\tDisconnected' in run('native',token,'down','Lagoon')
+            online(False)
             run('native',token,'up','Lagoon',fail=True)
             assert 'No active default route' in run('diagnose')
             run('con','delete','Lagoon')

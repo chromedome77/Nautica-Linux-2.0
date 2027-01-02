@@ -1,0 +1,26 @@
+#!/bin/bash
+set -eu -o pipefail
+[[ -f /dummy.ko && -f /etc/guest-bus.conf && $(readlink /proc/1/exe) == /usr/bin/bash ]]
+# Use the original programs in the guest only, with one clean sample profile.
+ip link set lo up
+export PAGER=cat SYSTEMD_PAGER=cat
+/usr/lib/systemd/systemd-udevd --daemon
+udevadm trigger --subsystem-match=net --action=add
+udevadm settle --timeout=3
+sleep 1
+SYSTEMD_LOG_LEVEL=warning /usr/lib/systemd/systemd-resolved &
+resolver=$!
+NetworkManager --no-daemon --log-level=WARN &
+manager=$!
+for i in {1..100}; do nmcli general status >/dev/null 2>&1 && break; sleep .05; done
+nmcli --wait 5 con up Lagoon
+nmcli -t -f DEVICE,STATE,CONNECTION device status | grep '^lab0:connected:Lagoon$'
+if [[ -f /run/ifindex ]]; then
+    [[ $(ip -o link show lab0 | cut -d: -f1) == "$(cat /run/ifindex)" ]]
+fi
+ip route show default | grep 'via 192.0.2.1 dev lab0'
+getent ahostsv4 link.nautica.test | grep '^192.0.2.31 '
+resolvectl -4 query link.nautica.test | grep '192.0.2.31'
+sha256sum -c /run/original.sha256
+kill -0 "$resolver" "$manager"
+echo 'PASS: LEGACY NetworkManager, nmcli, systemd-resolved and libc DNS'

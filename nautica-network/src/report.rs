@@ -194,6 +194,15 @@ impl Manager {
                     .collect();
                 return table(&["NAME", "TYPE", "DEVICE"], rows, &fields, terse);
             }
+            ["ready"] => return self.lab.as_ref().ok_or("Readiness is lab-only")?.ready(),
+            ["dns", rest @ ..] => {
+                return self
+                    .lab
+                    .as_ref()
+                    .ok_or("DNS available only in a private lab")?
+                    .dns
+                    .command(rest);
+            }
             ["connection" | "con", rest @ ..] => return self.change(rest),
             _ => {}
         }

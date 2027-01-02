@@ -52,7 +52,7 @@ I wanted to see how much I could change behind the Network panel without moving 
 
 | What I’ve tested | What remains |
 | --- | --- |
-| **[Rust networking](nautica-network/)**<br>The prototype connects a virtual adapter and restores its address if a change fails. | Wi-Fi, automatic addressing, DNS, VPNs and recovery after a reboot. |
+| **[Rust networking](nautica-network/)**<br>The lab resolves IPv4 and IPv6 names. A VM returns to NetworkManager and systemd-resolved after a crash, a freeze or a reboot. | Wi-Fi, automatic addressing, VPNs, full DNS support and recovery on hardware. |
 | **Compositor**<br>A [custom build of Labwc](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/native/windowserver) places Linux windows among Nautica’s own. | Handle drawing and input directly, with a display that can survive a shell crash. |
 | **Workstation kernel**<br>A [custom Linux kernel](https://github.com/chromedome77/Nautica-Linux-2.0/tree/native-0.4/boot/hardware) and an independent LTS kernel both booted in virtual machines. | Verify a cold boot, graphics, audio and sleep on physical hardware. |
 
@@ -183,7 +183,7 @@ When a page stalls, I want to know whether the link is busy, which app has conne
 
 *The blue peaks show downloads, the green line shows uploads and Browser has two open connections. These graphs, network names, addresses and events come from offline test data.*
 
-**Highly Experimental · [Nautica Network](nautica-network/README.md#try-it)** — The Rust preview has its own `nmcli`. Try the terminal demo to connect and disconnect a virtual Ethernet adapter. NetworkManager stays in charge of the host, even when the lab tests recovery from a route conflict.
+**Highly Experimental · [Nautica Network](nautica-network/README.md#try-it)** — Use the Rust preview’s `nmcli`, `nm-online` and `resolvectl` to connect a virtual Ethernet adapter and check local DNS. [Rehearse automatic recovery](nautica-network/README.md#rehearse-recovery) in an offline VM. The host keeps its original services.
 
 <details>
 <summary><strong>Wi-Fi, Ethernet, VPN, DNS Shield and router information</strong></summary>

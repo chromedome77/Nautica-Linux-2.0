@@ -1,6 +1,6 @@
 [package]
 name = "nautica-network"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 publish = false
 
@@ -9,4 +9,8 @@ libc = "=0.2.192"
 
 [[test]]
 name = "recovery"
+harness = false
+
+[[test]]
+name = "dns"
 harness = false

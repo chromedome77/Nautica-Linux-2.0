@@ -1,3 +1,4 @@
+mod dns;
 mod lab;
 mod links;
 mod report;
@@ -12,8 +13,7 @@ use std::{
 };
 
 pub type Result<T> = std::result::Result<T, String>;
-pub const HELP: &str = "\
-Nautica Network 0.1.0  •  Highly Experimental
+pub const HELP: &str = concat!("Nautica Network ", env!("CARGO_PKG_VERSION"), "  •  Highly Experimental
 nmcli --socket PATH [-t] [-f FIELD,...] COMMAND
   general status              Link and route summary
   device status               Interface, type, state, profile
@@ -22,9 +22,11 @@ nmcli --socket PATH [-t] [-f FIELD,...] COMMAND
   native                      Swift Settings snapshot
   connection show             List lab profiles
 Lab only
-  connection add type ethernet ifname lab0 con-name NAME ipv4.method manual ipv4.addresses CIDR [ipv4.gateway IP]
+  ready                       Check active addresses, configured route and local DNS
+  dns status|statistics|query NAME [A|AAAA]|explain NAME|flush-caches
+  connection add type ethernet ifname lab0 con-name NAME ipv4.method manual ipv4.addresses CIDR [ipv4.gateway IP] [ipv6.addresses CIDR] [ipv4.dns IP]
   connection up|down|delete NAME
-Live network changes are disabled.";
+Live network changes are disabled.");
 
 pub fn local_peer(s: &UnixStream) -> io::Result<()> {
     let mut cred = std::mem::MaybeUninit::<libc::ucred>::uninit();
