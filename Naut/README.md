@@ -22,6 +22,20 @@ naut links
 
 The full desktop group adds apps and standard utilities to an existing Native desktop. The all group includes optional administrative and experimental tools. Missing system dependencies and conflicting destinations stop installation. Approval is interactive. The links command proposes individual compatibility symlinks and retains unrelated executables. Run it again after adding commands. The project checkout stays separate from installed binaries.
 
+## Use Naut from an ordinary folder
+
+Without the `/nautica` layout, copy `naut`, `repository.py`, `compatibility.py`, `catalog.json` and `repo.conf` to `~/.local/lib/naut` and link `~/.local/bin/naut` to the copied `naut`. It then uses your normal home directory. The `links` command needs the `/nautica` layout.
+
+Pack finished app builds into that copy. The identifier, version and build must match the catalog. The tool writes `Packages/` and updates the catalog and its checksum there.
+
+```sh
+Naut/pack ~/.local/lib/naut "tern-chromium=Tern/Stage/Tern.app"
+naut check tern-chromium
+naut -S tern-chromium
+```
+
+Packing covers app bundles, not the command packages. Naut keeps existing apps and does not upgrade them in place.
+
 ## Release configuration
 
 Remote sync defaults to disabled. Set release_key and review_key to different, independently verified Ed25519 public keys without comments. Keep the private keys off the repository. The owner uses the release helper to prepare, sign, review and verify assets from a trusted package directory. Publish the reviewed archives, catalog and two signatures as GitHub release assets tagged naut-stable. Set enabled to yes only after provisioning the keys. Run `naut -Sy` and `naut check all`. The client uses read-only downloads and checks the signed sequence, expiration and package hashes. Local state cannot prevent replay after cache deletion. Review the source and trust the initial installer separately.
