@@ -13,7 +13,7 @@ final class UIFix {
         var image:String {"/run/insights/"+ref+"-0.jpg"}
     }
     let loader=PhotoLoader()
-    var split=500
+    var split=500,zoom=false,panX=0,panY=0
     let version="1.0.0 (Build 1)",developer="User 0101 + Codex"
     var details:String {"Version "+version+"\n"+developer+"\nReview UI changes with Codex and compare captures."}
     let scopes=["Micro","Macro"]
@@ -67,7 +67,7 @@ final class UIFix {
             guard result.images==1,let ref=result.ref else {complain("Choose a single PNG or JPEG image.");return}
             let shot=Snapshot(ref:ref,path:path,context:context)
             self.loader.request(shot.image,1152)
-            self.split=500
+            self.split=500;self.zoom=false;self.panX=0;self.panY=0
             if second {self.after=shot;self.current=3}
             else {
                 if !self.turns.isEmpty || self.after != nil {self.draft=Editor()}

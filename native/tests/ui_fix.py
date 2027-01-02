@@ -54,7 +54,10 @@ print(json.dumps(dict(difficulty="Moderate",low=30,high=60,answer="Even edges wo
     shot("draft");click("Ask Codex…");shot("confirm");key("Escape")
     assert not (d.home/"sent").exists()
     click("Ask Codex…");click("Send");find("AI sketch");shot("sketch")
-    click("Capture After…");area();shot("comparison");find("Compare");d("drag",x=430,y=442,to_x=584,to_y=442);shot("split");click("Before");shot("before")
+    click("Capture After…");area();shot("comparison");find("Compare");d("drag",x=430,y=442,to_x=584,to_y=442);shot("split")
+    click("Zoom");find("Fit")
+    d("drag",x=345,y=407,to_x=392,to_y=455);shot("zoom")
+    click("Fit");click("Before");shot("before")
     typein("follow up on this pair")
     click("Ask Codex…");click("Send");time.sleep(.6)
     assert (d.home/"sent").read_text().splitlines()==["1","2"]

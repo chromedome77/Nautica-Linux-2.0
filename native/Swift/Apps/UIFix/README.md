@@ -4,7 +4,7 @@ Open **Applications → Dev Utils → UI Fix** or search for UI Fix. Choose **Se
 
 Use **Micro** for an individual detail and **Macro** for a wider change. Describe the result you want. The initial range is a rough guide for that scope. **Ask Codex** asks for confirmation before sending the selection, request and recent conversation. A reply estimates implementation and focused testing for one developer, with assumptions. Ask a follow-up to refine it.
 
-An **AI sketch** is an approximate drawing made of native shapes and text. No code runs from the answer. Use **Capture After** once the UI changes, or open a saved result in the Add menu. Match the framing of the first selection. Drag the divider in **Compare**, or press the arrow keys with an empty draft. Before and After show each capture on its own. Use **Copy Brief** for the review text and local paths.
+An **AI sketch** is an approximate drawing made of native shapes and text. No code runs from the answer. Use **Capture After** once the UI changes, or open a saved result in the Add menu. Match the framing of the first selection. Drag the divider in **Compare**, or press the arrow keys with an empty draft. Choose **Zoom** for twice the detail, drag the image to pan and choose **Fit** to reset. Before and After show each capture on its own. Use **Copy Brief** for the review text and local paths.
 
 ## Privacy and limits
 

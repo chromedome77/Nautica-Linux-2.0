@@ -19,6 +19,9 @@ extension UIFix {
         let bar=b.child(0,0,b.w,28)
         gpu.text(before==nil ? "Selection":"Review",b.x,bar.cy,15,ink,true)
         if before != nil {
+            smallButton(Box(b.x+64,b.y,64,28),zoom ? "Fit":"Zoom",id:id("zoom")){
+                self.zoom.toggle();self.panX=0;self.panY=0;dirty()
+            }
             smallButton(Box(b.right-218,b.y,110,28),"Select Area…",enabled:!busy,id:id("before")){self.select()}
             let more=Box(b.right-100,b.y,100,28)
             smallButton(more,"Add…",menu:.down,enabled:!busy,id:id("add")){
@@ -40,8 +43,8 @@ extension UIFix {
             }
             let view=area.child(10,46,area.w-20,area.h-84)
             let item=current==2 ? (after ?? before):before
-            preview(view,before,item)
-            let text=current==3 ? "Before    ·    Drag the divider    ·    After":current==1 ? "Proposed layout  ·  No changes applied":item.context
+            gpu.clipped(view){preview(view,before,item)}
+            let text=zoom ? "2×  ·  Drag the image to pan":current==3 ? "Before    ·    Drag the divider    ·    After":current==1 ? "Proposed layout  ·  No changes applied":item.context
             gpu.text(gpu.fitted(text,area.w-18,12),area.cx,area.bottom-17,12,muted,center:true)
         } else {
             let cy=area.cy
@@ -87,12 +90,27 @@ extension UIFix {
             gpu.text(loading ? "Preparing preview…":"Reopen the image to preview it.",view.cx,view.cy,13,muted,center:true)
             return
         }
-        func frame(_ snap:Snapshot)->Box {CameraLayout.fit(view,snap.w,snap.h)}
+        func frame(_ snap:Snapshot)->Box {
+            let fit=CameraLayout.fit(view,snap.w,snap.h)
+            guard zoom else {return fit}
+            func clamp(_ n:Int,_ range:Int)->Int {max(-max(0,range),min(max(0,range),n))}
+            let x=clamp(panX,fit.w-view.w/2),y=clamp(panY,fit.h-view.h/2)
+            return Box(view.cx-fit.w+x,view.cy-fit.h+y,fit.w*2,fit.h*2)
+        }
+        if zoom {
+            button(view){
+                let origin=frame(item),x=pointerX,y=pointerY
+                slide={p in
+                    self.panX=origin.cx-view.cx+p-x
+                    self.panY=origin.cy-view.cy+pointerY-y
+                }
+            }
+        }
         func show(_ snap:Snapshot){gpu.rect(frame(snap),0xffffff,4,1,snap.texture,V(0,0,1,1))}
         if current==1,let proposal {sketch(proposal,frame(before));return}
         guard current==3,let after else {show(item);return}
         let a=frame(before),b=frame(after)
-        let box=Box(min(a.x,b.x),min(a.y,b.y),max(a.w,b.w),max(a.h,b.h))
+        let box=Box(min(a.x,b.x),min(a.y,b.y),max(a.right,b.right)-min(a.x,b.x),max(a.bottom,b.bottom)-min(a.y,b.y)).intersection(view)
         let x=box.x+box.w*split/1000
         gpu.clipped(Box(box.x,box.y,x-box.x,box.h)){show(before)}
         gpu.clipped(Box(x,box.y,box.right-x,box.h)){show(after)}
@@ -100,7 +118,7 @@ extension UIFix {
         gpu.rect(Box(x-1,box.y,2,box.h),tint,1)
         gpu.rect(Box(x-14,box.cy-14,28,28),tint,14)
         for d in [-1,1] {symbol(d<0 ? "back":"forward",x+d*5,box.cy,13,0xffffff)}
-        button(box.inset(-5)){
+        button(zoom ? Box(x-14,box.y,28,box.h):box.inset(-5)){
             let move:(Int)->Void={p in self.split=max(0,min(1000,(p-box.x)*1000/max(1,box.w)));dirty()}
             move(pointerX);slide=move
         }
