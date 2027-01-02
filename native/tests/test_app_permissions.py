@@ -23,27 +23,80 @@ class Scoped(unittest.TestCase):
     def decide(self,stamp=None):
         return self.store.resolve("art",stamp or self.stamp,"network",True,False,app_permissions.snapshot(self.home))
 
-    def test_clipboard_requires_a_grant_for_this_build(self):
+    def test_linux_clipboard_reads_require_a_grant_for_this_build(self):
+        clip=app_permissions.Clipboard
         def change(value="on",life="always"):
             self.store.change(self.home,"art",self.stamp,"clipboard",value,life,False)
-        self.assertFalse(self.decide()[7])
+        self.assertEqual(self.decide()[7],clip.OUT)
         self.store.change(self.home,"art",self.stamp,"network","network","always",False)
-        self.assertFalse(self.decide()[7])
+        self.assertEqual(self.decide()[7],clip.OUT)
         for life in ("once","quit"):
             change(life=life)
-            self.assertEqual(self.decide()[7:],(True,life))
+            self.assertEqual(self.decide()[7:],(clip.BOTH,life))
             self.store.launched("art",self.stamp)
-            self.assertEqual(self.store.resolve("art",self.stamp,"network",True,True,app_permissions.snapshot(self.home))[7],life=="quit")
-            self.assertFalse(self.decide()[7])
+            running=self.store.resolve("art",self.stamp,"network",True,True,app_permissions.snapshot(self.home))
+            self.assertEqual(running[7],clip.BOTH if life=="quit" else clip.OUT)
+            self.assertEqual(self.decide()[7],clip.OUT)
         change()
         self.store=app_permissions.Permissions()
-        self.assertEqual(self.decide()[7:],(True,"always"))
-        self.assertFalse(self.decide("b"*64)[7])
+        self.assertEqual(self.decide()[7:],(clip.BOTH,"always"))
+        self.assertEqual(self.decide("b"*64)[7],clip.OUT)
         change("off")
-        self.assertFalse(self.decide()[7])
+        self.assertEqual(self.decide()[7],clip.OFF)
         change()
         self.store.revoke(self.home,"art",self.stamp)
-        self.assertFalse(self.decide()[7])
+        self.assertEqual(self.decide()[7],clip.OFF)
+
+    def test_sharing_switch_masks_choices_and_preserves_restrictions(self):
+        clip=app_permissions.Clipboard
+        def set_mode(mode):self.store.change(self.home,"art",self.stamp,"clipboard",mode,"always",False)
+        def swift(stamp=self.stamp):
+            return self.store.resolve("art",stamp,"isolated",False,False,app_permissions.snapshot(self.home),standalone=True)[7]
+        def switch(value):app_permissions.edit(self.home,lambda data:data.update(shareClipboard=value))
+        self.assertEqual(swift(),clip.BOTH)
+        set_mode("out")
+        self.assertEqual(swift("new"),clip.OUT)
+        switch(False)
+        self.assertEqual(swift(),clip.OFF)
+        self.assertRaises(PermissionError,set_mode,"on")
+        switch(True)
+        self.assertEqual(swift(),clip.OUT)
+        set_mode("off")
+        self.assertEqual(swift("new"),clip.OFF)
+        self.store.change(self.home,"art",self.stamp,"clipboard","on","once",False)
+        switch(False)
+        self.assertEqual(swift(),clip.OFF)
+        self.store.launched("art",self.stamp)
+        switch(True)
+        self.assertEqual(swift(),clip.OFF)
+        set_mode("on")
+        switch("yes")
+        self.assertEqual(swift(),clip.OFF)
+        (self.home/app_permissions.FILE).write_bytes(b"invalid")
+        self.assertEqual(swift(),clip.OFF)
+
+    def test_standalone_uses_actual_installed_program(self):
+        root=self.home/"Applications/Sample.app"
+        program=root/"Contents/Linux/Sample"
+        program.parent.mkdir(parents=True)
+        args=("/usr/bin/pacific","open",str(root))
+        def check():return app_permissions.standalone(self.home,args)
+        for marker in (b"swift5_types",b"rust_eh_personality"):
+            program.write_bytes(b"\x7fELF"+marker)
+            program.chmod(0o755)
+            self.assertTrue(check())
+            self.assertFalse(app_permissions.standalone(self.home,args+("unexpected",)))
+            program.chmod(0o777)
+            self.assertFalse(check())
+        program.chmod(0o755)
+        program.write_bytes(b"\x7fELFother")
+        self.assertFalse(check())
+        other=self.home/"other"
+        other.write_bytes(b"\x7fELFswift_retain")
+        other.chmod(0o755)
+        program.unlink()
+        program.symlink_to(other)
+        self.assertFalse(check())
 
     def test_off_overrides_automatic_and_survives_reinstall(self):
         app_permissions.edit(self.home,lambda data:data.update(auto=True))

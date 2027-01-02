@@ -19,6 +19,7 @@
 /* spaces.screen makes the connection for host/apps/app_sandbox.napp, and names it. The app can't: such a client has no way to make another one. */
 #define SEALED "local.pacific.Sealed"
 #define CLIPBOARD "clipboard-"
+#define COPY_OUT "copy-out-"
 #define PASSWORD "x-kde-passwordManagerHint"
 
 /* What passes between such an app and the others, and the names of files. app-clipboard.c has the same lists. */
@@ -56,7 +57,7 @@ sealed(struct wl_client *client)
 }
 
 static bool
-may_copy(const struct wlr_security_context_v1_state *context)
+may_read(const struct wlr_security_context_v1_state *context)
 {
 	return context->instance_id && !strncmp(context->instance_id, CLIPBOARD, strlen(CLIPBOARD));
 }
@@ -213,7 +214,7 @@ hold(struct wl_client *client)
 	if (!seat->selection_source || !context || own) {
 		return;
 	}
-	bool open = may_copy(context) && !sensitive(seat->selection_source);
+	bool open = may_read(context) && !sensitive(seat->selection_source);
 	if (!open || !all_plain(seat->selection_source)) {
 		held.source = seat->selection_source;
 		held.destroy.notify = handle_held_destroy;
@@ -275,7 +276,9 @@ sealed_set_selection(struct wlr_data_source *source, uint32_t serial)
 	struct wlr_seat *seat = server.seat.wlr_seat;
 	struct wlr_seat_client *front = seat->keyboard_state.focused_client;
 	struct wlr_seat_client *copier = sealed_copier(seat, serial);
-	if (copier && (copier != front || !may_copy(sealed(copier->client)))) {
+	const struct wlr_security_context_v1_state *origin = copier ? sealed(copier->client) : NULL;
+	bool out = origin && origin->instance_id && !strncmp(origin->instance_id, COPY_OUT, strlen(COPY_OUT));
+	if (copier && (copier != front || (out ? (!source || sensitive(source)) : !may_read(origin)))) {
 		wlr_data_source_destroy(source);	/* tells the app that its copy has ended */
 		return;
 	}
@@ -294,7 +297,7 @@ sealed_set_selection(struct wlr_data_source *source, uint32_t serial)
 		wl_signal_add(&source->events.destroy, &theirs.destroy);
 	}
 	const struct wlr_security_context_v1_state *context = front ? sealed(front->client) : NULL;
-	if (!source || copier || !context || (may_copy(context) && all_plain(source))) {
+	if (!source || copier || !context || (may_read(context) && all_plain(source))) {
 		wlr_seat_set_selection(seat, source, serial);
 		return;
 	}

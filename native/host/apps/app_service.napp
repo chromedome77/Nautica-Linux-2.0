@@ -83,7 +83,7 @@ class Launch:
     gpu_life: str = "always"
     network_life: str = "always"
     folder_life: str = "always"
-    clipboard: bool = False
+    clipboard: access.Clipboard = access.Clipboard.OFF
     clipboard_life: str = "always"
     pages: bool = False
     pinned: bool = False
@@ -404,7 +404,9 @@ class Controller:
         if mode in access.BROAD:
             return Launch(mode,argv,key,browser=bool(browser),gpu=True)
         mode=mode or ("network" if browser and web else "isolated")
-        gpu,mode,folder,choice,gl,nl,fl,clipboard,cl=self.permissions.resolve(key,stamp,mode,self.automatic(key),self.busy(key),state,access.program(argv))
+        standalone=access.standalone(self.home,argv) or (key in PROFILES and PROFILES[key].swift and not browser)
+        gpu,mode,folder,choice,gl,nl,fl,clipboard,cl=self.permissions.resolve(
+            key,stamp,mode,self.automatic(key),self.busy(key),state,access.program(argv),standalone=standalone)
         if session=="network" and nl=="always" and mode=="network":nl="session"
         # An engine that was swapped keeps neither its page sandbox nor the network.
         pages=self.permissions.pages(key,stamp,app_sandbox.bundle_of(argv),state,access.program(argv))
@@ -849,6 +851,7 @@ class Controller:
     def status(self, result):
         rows = [result]
         saved=access.snapshot(self.home)
+        rows.append("shareClipboard\t"+str(int(access.Clipboard.sharing(saved[0]))))
         rows.append("automaticGPU\t"+("1" if saved[0] and saved[0]["auto"] else "0"))
         for owner,window in dict.fromkeys(self.boxes.values()):
             rows.append("\t".join(("window",app_key(window),owner)))
@@ -965,8 +968,9 @@ class Controller:
                 roots=[p.pid for k,(p,_) in self.children.items() if k==key]
                 roots += [p.pid for p,(k,_) in self.files.items() if k==key]
                 return "activity\nmetrics\t"+key+"\t"+self.activity.sample(key,roots)+"\n"
-            if verb=="automaticGPU" and key in ("0","1") and not stopped():
-                access.edit(self.home,lambda data:data.update(auto=key=="1"))
+            if verb in ("automaticGPU","shareClipboard") and key in ("0","1") and not stopped():
+                field="auto" if verb=="automaticGPU" else "shareClipboard"
+                access.edit(self.home,lambda data:data.update({field:key=="1"}))
                 return self.status("changed")
             if verb=="approve" and not stopped():
                 return self.status(self.ask_admin(key))

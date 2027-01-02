@@ -65,15 +65,15 @@ When the patched compositor is unavailable, the system compositor still supports
 
 ## Isolated application clipboard
 
-Only the per-app compositor started by app_sandbox opts in. The parent sends its ordinary data device offers to the surface holding keyboard focus. The nested compositor recognizes its own output surface, withdraws parent offers on leave and uses the parent input serial for copies in the other direction. This avoids trusting a window title or an app-supplied focus claim. Data moves on demand through bounded private pipes. The compositor does not pass client descriptors between displays. This path leaves the Finder drag compositor, the login compositor and isolated terminal sessions unchanged.
+The per-app compositor accepts two launch modes from app_sandbox. Copy out only discards incoming offers before they can become a selection. Copy and paste enables both directions. With neither mode the app keeps its private clipboard. The parent sends its ordinary data device offers to the surface holding keyboard focus. The nested compositor recognizes its own output surface, withdraws parent offers on leave and uses the parent input serial for copies in the other direction. This avoids trusting a window title or an app-supplied focus claim. Data moves on demand through bounded private pipes. The compositor does not pass client descriptors between displays. This path leaves the Finder drag compositor, the login compositor and isolated terminal sessions unchanged.
 
 ## Sealed windows
 
 A browser in Isolated or Network mode has its windows on the desktop, not in a compositor of its own. `app_sandbox.napp` asks for a connection through the [security context protocol](https://wayland.app/protocols/security-context-v1) with the engine `local.pacific.Sealed`. The app inside sees that connection only, and labwc already keeps the privileged protocols from it: no pictures of the screen, no virtual keyboard, no list of windows, no clipboard manager. `src/sealed.c` adds what the private compositor did:
 
 - The window is always called what the launch service called it, whatever the app says. So the Dock and the permission list show the right app. No other app in walls can call itself Native or labwc.
-- While such an app has the keyboard, it gets the text, HTML and PNG pictures of what others copied, and nothing of a copy with a password or names of files. With **Clipboard** off it gets nothing. The whole clipboard comes back for the next app.
-- It can copy only while it has the keyboard, and only with **Clipboard** on. Others get the same few types from it. Chromium and Firefox paste their own copies with everything in them.
+- Only with **Copy and paste** and keyboard focus does it get the text, HTML and PNG pictures of what others copied, and nothing of a copy with a password or names of files. With **Clipboard** off it gets nothing. The whole clipboard comes back for the next app.
+- It can copy only while it has the keyboard, and only with **Copy out only** or **Copy and paste**. Others get the same few types from it. Chromium and Firefox paste their own copies with everything in them.
 - Nothing of other apps can be dragged into it, as every window on the way could read it. Names of files are taken out of what is dragged from it.
 - Text that is only selected stays in its app.
 

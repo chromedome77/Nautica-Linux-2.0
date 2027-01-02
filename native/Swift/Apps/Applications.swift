@@ -249,7 +249,7 @@ func receiveApplications() {
     case "defaultError":defaultAppFailure();complain("Couldn’t read or save the default app. Try again.")
     case "folderError":complain("Can’t open this folder. Check Default Apps and sharing.")
     case "revoked":message="Access revoked for future launches. Private app data kept."
-    case "changed":message="Access updated for future launches. Quit and reopen the app."
+    case "changed":message=requestVerb=="shareClipboard" ? "Clipboard setting saved. Quit and reopen apps to apply it.":"Access updated for future launches. Quit and reopen the app."
     case "nativePlayer":openPage("player")
     case "nativeSettings":openPage("settings")
     case "nativeActivity":openPage("activity")
@@ -266,7 +266,7 @@ func receiveApplications() {
     case "localLauncher":complain("This shortcut links to a program in your home folder. Review its source before choosing Account access in Applications.")
     case "isolation":postNotice("App couldn’t open","Review access in Applications.","settings:apps",historyOnly:true)
     case "denied":
-        if ["permit","access","revoke"].contains(requestVerb) {complain("Access couldn’t be saved. Check the current app and try again.")}
+        if ["permit","access","revoke","shareClipboard"].contains(requestVerb) {complain("Access couldn’t be saved. Check the current app and try again.")}
         else {complain("This app couldn’t be opened. It may have been removed.")}
     case "linked":
         if let row=data.first,row.count==2 {

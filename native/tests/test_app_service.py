@@ -37,6 +37,33 @@ class Exceptions(unittest.TestCase):
         _,stamp=self.controller.spec(key)
         self.assertEqual(self.ask(f"access {key}\t{stamp}\taccount")[0],"changed")
 
+    def test_shared_clipboard_switch_applies_to_launch_and_open_with(self):
+        c=self.controller
+        root=self.root/"Applications/Sheet.app"
+        program=root/"Contents/Linux/Sheet"
+        program.parent.mkdir(parents=True)
+        program.write_bytes(b"\x7fELFswift5_types")
+        program.chmod(0o755)
+        app=service.shared_apps.Shared("sheet","Sheet",("/usr/bin/pacific","open",str(root)),str(self.root))
+        c.shared[app.key]=app
+        handler=dict(id=app.launcher,name=app.name,argv=app.argv,folder=app.folder)
+        def allowed(service_):
+            return service_.policy(app.key,service_.spec(app.key,app)[1],app.argv,app.launcher).clipboard
+        self.assertEqual(allowed(c),service.access.Clipboard.BOTH)
+        with patch.object(c,"spawn",side_effect=lambda *a:Mock()),patch.object(c,"catalogue",return_value=handler),patch.object(service,"stop"):
+            c.target("text/plain","test")
+            self.assertEqual(c.spawn.call_args.args[1]["PACIFIC_APP_CLIPBOARD"],"1")
+            self.assertEqual(self.ask("shareClipboard 0"),["changed"])
+            other=service.Controller()
+            other.home=self.root
+            self.assertEqual(allowed(other),service.access.Clipboard.OFF)
+            c.target("text/plain","test")
+            self.assertNotIn("PACIFIC_APP_CLIPBOARD",c.spawn.call_args.args[1])
+            self.assertNotIn("PACIFIC_APP_COPY_OUT",c.spawn.call_args.args[1])
+            self.assertEqual(self.ask("shareClipboard 1"),["changed"])
+            self.assertEqual(allowed(other),service.access.Clipboard.BOTH)
+            c.close()
+
     def test_offline_default_and_no_account_retry(self):
         import json
         _,stamp=self.controller.spec("mpv")
@@ -314,10 +341,11 @@ class Exceptions(unittest.TestCase):
             command,outer,_,plan,called=launch(**env)
             self.assertEqual(command[0],str(service.HERE/"windowserver/labwc"))
             self.assertNotIn("window",plan)
+            self.assertEqual(outer["PACIFIC_APP_COPY_OUT"],"1")
             self.assertTrue(called.startswith("Nautica · "))
         command,outer,folder,plan,called=launch(PACIFIC_SEALED="wayland-1")
         self.assertEqual(command[-1],str(service.HERE/"host/apps/app_sandbox.napp"))
-        self.assertEqual((called,plan["window"]),("chromium",["chromium",folder.name]))
+        self.assertEqual((called,plan["window"]),("chromium",["chromium","copy-out-"+folder.name]))
         self.assertNotIn("PACIFIC_APP_CLIPBOARD",outer)
         with socket.socket(socket.AF_UNIX) as sock:
             sock.bind(str(folder/"wayland"))

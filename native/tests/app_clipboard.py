@@ -86,9 +86,9 @@ service.finish()
         with (place/"text").open("wb") as pipe:
             pipe.write(b"\ntext %d\n"%len(text)+text)
         wait(lambda:read(host)==text)
-    def launch(name,argv,target=None):
+    def launch(name,argv,target=None,clipboard=True):
         folder=t/name;folder.mkdir(mode=0o700)
-        args,env=app_sandbox.prepare(home,name,name,argv,"isolated",folder,str(outer/"wayland-0"),target,clipboard=True)
+        args,env=app_sandbox.prepare(home,name,name,argv,"isolated",folder,str(outer/"wayland-0"),target,clipboard=clipboard)
         seat=run.enter_context(window(args,env,folder))
         time.sleep(3)
         return seat
@@ -146,6 +146,18 @@ service.finish()
     publish(b"restored")
     wait(lambda:read(a)==b"restored")
     print("Large text, HTML, PNG, mixed sensitive and file exclusions, recovery passed.")
+    sender=launch("Sender",["/usr/bin/gnome-text-editor","--standalone"],clipboard=app_sandbox.Clipboard.OUT)
+    assert read(sender) is None
+    key("ctrl+v")
+    hand.do_type("One way")
+    key("ctrl+a");key("ctrl+c")
+    wait(lambda:read(host)==b"One way")
+    hand.do_window("Editor")
+    wait(lambda:read(b)==b"One way")
+    publish(b"another copy")
+    hand.do_window("Sender")
+    assert read(sender)!=b"another copy"
+    print("A copy-only app sends text but cannot paste the desktop clipboard.")
 
 
 if __name__=="__main__":

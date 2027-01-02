@@ -467,7 +467,9 @@ System Settings → General → Sharing controls manual text transfers in Nautic
 
 ### The clipboard
 
-**Isolated and Network apps** start with a private clipboard. In App Permissions, enable **Clipboard** for one launch, until quit or for the current build. Quit running copies to apply a change. With permission, these apps can read and replace the general clipboard while their window has keyboard focus. This includes plain text, HTML and PNG images. A focused app can read a copy without waiting for Paste and can retain what it reads. Marked passwords, file lists, file grants, custom data and primary selection of other apps stay separate, and nothing can be dragged into its window. Ordinary text may still contain secrets. Account access remains a separate full-trust choice.
+**System Settings → App Permissions → Share clipboard between apps** starts on. Copy text in a Linux browser and paste it in Editor or a standalone Swift or Rust app such as Tern. Quit and reopen affected apps after changing the switch. Turning it off keeps isolated apps’ clipboards private on their next launch and preserves individual choices. Built-in views still share the desktop clipboard. Broader access levels such as Account keep their own access.
+
+Select an app and open **Clipboard** to choose **Off**, **Copy out only** or **Copy and paste**. Installed standalone Swift and Rust apps default to both directions. Other Linux apps in Isolated or Network mode default to copying out only. An app with both directions can read and replace text, HTML and PNG images while focused, even before you paste. It may keep a copy. Marked passwords, file grants, custom data and primary selections from other apps stay separate. Ordinary text can still contain secrets.
 
 The [Pacific pasteboard](Pasteboard.md) shares one copy across Native views and Wayland apps. The receiving app chooses the representation. Editor in Rich mode and Stickies preserve bold, italic, underline and strikeout. **Paste and Match Style** (⇧⌘V) uses the destination style. Finder can paste a PNG or a file list, while text fields take the plain text or file names.
 

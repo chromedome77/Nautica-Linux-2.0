@@ -2,7 +2,7 @@ App Permissions in Nautica OS. Outside apps start isolated: private storage, no 
 network: isolated (offline), local (home network addresses only), internet (public addresses only), network (both).
 gpu: on or off, direct access to the graphics driver for drawing and computing. auto follows the switch for trusted graphics apps.
 folder: selected (only opened files), or one of Pictures, Documents, Downloads, Videos, Music, read only at /shared/Name.
-clipboard: on or off, sharing while the app has focus.
+clipboard: on lets a focused app copy and paste, out lets it send copies only, off keeps its clipboard private. Share clipboard between apps in App Permissions controls sharing for isolated apps at launch. It starts on. Standalone Swift and Rust apps default to on, other Linux apps to out.
 pages: on or off, lets a browser engine build sandboxes for its web pages.
 camera, microphone: on or off, only for apps with closed or files access. Off at first. Isolated apps have neither, and account access includes both.
 access: isolated, or broad access that includes network and GPU. closed adds the Downloads folder, files adds the personal folders, account is the whole Linux account until logout, build is the whole account for this exact build.

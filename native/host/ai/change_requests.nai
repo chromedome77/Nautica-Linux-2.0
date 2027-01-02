@@ -95,7 +95,7 @@ def installed(rows):
         app=apps.get(r[1]) if len(r)>1 else None
         if app is None:continue
         if r[0]=="access" and len(r)==4:app["network"]=r[2]
-        elif r[0]=="permission" and len(r)==9:app.update(gpu=r[2],gpuLife=r[3],networkLife=r[4],folder=r[5],folderLife=r[6],clipboard="on" if r[7]=="1" else "off",clipboardLife=r[8])
+        elif r[0]=="permission" and len(r)==9:app.update(gpu=r[2],gpuLife=r[3],networkLife=r[4],folder=r[5],folderLife=r[6],clipboard={"1":"on","2":"out"}.get(r[7],"off"),clipboardLife=r[8])
         elif r[0]=="pages" and len(r)==3:app["pages"]="on" if r[2]=="1" else "off"
         elif r[0]=="devices" and len(r)==4:app["devices"]=[k+(" on" if v=="1" else " off") for k,v in zip(("camera","microphone"),r[2:])]
         elif r[0]=="busyApp":app["running"]=True

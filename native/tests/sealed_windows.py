@@ -390,6 +390,27 @@ def check(stack, run, labwc):
     front("private")
     print("Apps can end at any moment")
 
+    connection(stack,run,"out","local.pacific.Sealed","sender","copy-out-4")
+    sender=App(stack,dict(env,WAYLAND_DISPLAY="out"),"sender")
+    front("sender")
+    sender("device")
+    assert sender.offer is None
+    for kind in (PASSWORD,FILE):
+        sender("copy",[TEXT,kind])
+        front("editor")
+        assert editor("paste",TEXT)=="editor"
+        front("sender")
+    sender("copy",[TEXT,HTML,OWN])
+    front("editor")
+    assert editor.offer==[TEXT,HTML] and editor("paste",TEXT)=="sender"
+    editor("copy",[TEXT])
+    front("sender")
+    assert sender.offer is None
+    front("editor")
+    sender("copy",[TEXT])
+    assert editor("paste",TEXT)=="editor"
+    print("Copy out sends focused text without granting read access or exporting marked copies.")
+
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["client"]:

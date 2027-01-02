@@ -1,4 +1,6 @@
 """Saved restrictions and launch-scoped grants, keyed by Native's executable identity."""
+from enum import IntEnum
+from functools import lru_cache
 import fcntl
 import hashlib
 import json
@@ -11,7 +13,23 @@ from host.apps.app_network import FILTERED
 from host.core.safety import load_store, save_store, state_directory
 
 FOLDERS=("Pictures","Documents","Downloads","Videos","Music")
-VALUES={"clipboard":("on","off"),"pages":("on","off"),"gpu":("on","off","auto"),"network":("isolated","network",*FILTERED),"folder":("selected","saves",*FOLDERS)}
+
+
+class Clipboard(IntEnum):
+    OFF=0
+    BOTH=1
+    OUT=2
+
+    @classmethod
+    def sharing(cls,data):
+        return data is not None and data.get("shareClipboard",True) is True
+
+    @classmethod
+    def choice(cls,value):
+        return cls.BOTH if value=="on" else cls.OUT if value=="out" else cls.OFF
+
+
+VALUES={"clipboard":("on","out","off"),"pages":("on","off"),"gpu":("on","off","auto"),"network":("isolated","network",*FILTERED),"folder":("selected","saves",*FOLDERS)}
 BROAD=("account",*spaces.LEVELS)
 TRUSTED=("blender","mpv","hybrid-photos","hybrid-imagecapture","hybrid-player")
 FILE=".local/state/pacific-native/app-permissions.plist"
@@ -104,6 +122,52 @@ def installed_app(home,argv):
     return path.parent==home/"Applications" and path.suffix==".app"
 
 
+def standalone(home,argv):
+    """Installed Pacific executables, including Swift/Rust bundles. Never infer access from a launcher label."""
+    if installed_app(home,argv):
+        app=Path(argv[2])
+        binary=app/"Contents/Linux"/app.stem
+        root=home/"Applications"
+        if not binary.is_file():
+            try:
+                from host.apps.app_sandbox import bundle_binary
+                binary=bundle_binary(app)
+            except OSError:return False
+    elif len(argv)==1:
+        binary=Path(argv[0])
+        root=home/".local/lib"
+        if binary.parent.parent!=root:
+            root=home/".local/share/pacific-native-apps"
+            if not binary.is_relative_to(root) or binary.relative_to(root).parts[1:2]!=("files",):return False
+            # A Native copy may launch the MacOS wrapper of a Pacific Linux executable.
+            if binary.parent.parts[-2:]==("Contents","MacOS"):
+                linux=binary.parent.parent/"Linux"/binary.name
+                if linux.is_file():binary=linux
+    else:return False
+    try:
+        if ".." in binary.parts or binary.resolve(strict=True)!=binary:return False
+        for p in binary.relative_to(root).parents:
+            s=(root/p).stat()
+            if s.st_uid!=os.getuid() or s.st_mode&0o022:return False
+        s=binary.stat()
+        if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or s.st_mode&0o022 or not s.st_mode&0o100:return False
+        return _standalone_binary(binary,s.st_dev,s.st_ino,s.st_ctime_ns,s.st_size)
+    except (OSError,RuntimeError,ValueError):return False
+
+
+@lru_cache(maxsize=512)
+def _standalone_binary(path,dev,ino,changed,size):
+    with path.open("rb") as f:
+        if f.read(4)!=b"\x7fELF":return False
+        marks=(b"swift5_",b"swift_retain",b"/rustc/",b"rust_eh_personality",b"__rust_alloc")
+        tail=b""
+        while block:=f.read(262144):
+            data=tail+block
+            if any(mark in data for mark in marks):return True
+            tail=data[-24:]
+        return False
+
+
 def build_digest(home,argv):
     if not installed_app(home,argv):raise PermissionError
     app=Path(argv[2])
@@ -136,9 +200,9 @@ class Permissions:
     def __init__(self):
         self.temporary={}
 
-    def resolve(self,key,stamp,defaults,automatic,busy,saved,identity=None):
+    def resolve(self,key,stamp,defaults,automatic,busy,saved,identity=None,*,standalone=False):
         data,enabled=saved
-        if data is None:return (False,"isolated","","off","always","always","always",False,"always")
+        if data is None:return (False,"isolated","","off","always","always","always",Clipboard.OFF,"always")
         row=data["apps"].get(key,{})
         if not isinstance(row,dict):row={}
         same=row.get("stamp")==stamp
@@ -149,15 +213,20 @@ class Permissions:
         folder=row.get("folder") if same and row.get("folder") in FOLDERS else "selected"
         # Its own folder holds only what it saved itself, so the choice stays for a new version as the network's does.
         if row.get("folder")=="saves" and (same or identity and row.get("program")==identity):folder="saves"
-        values=dict(gpu=gpu,network=mode,folder=folder,clipboard="on" if same and row.get("clipboard")=="on" else "off")
+        clip=row.get("clipboard")
+        if "clipboard" not in row or (clip=="on" and not same):
+            clip="on" if standalone else "out"
+        values=dict(gpu=gpu,network=mode,folder=folder,clipboard=clip)
         life=dict.fromkeys(values,"always")
         for field,(identity,value,duration,active) in self.temporary.get(key,{}).items():
             if identity==stamp and (not active or busy):
                 values[field],life[field]=value,duration
+        if not Clipboard.sharing(data):
+            values["clipboard"],life["clipboard"]="off","always"
         gpu=values["gpu"]
         on=gpu=="on" or gpu=="auto" and automatic and data["auto"]
         return (on,values["network"],"" if values["folder"]=="selected" else values["folder"],gpu,
-                life["gpu"],life["network"],life["folder"],values["clipboard"]=="on",life["clipboard"])
+                life["gpu"],life["network"],life["folder"],Clipboard.choice(values["clipboard"]),life["clipboard"])
 
     def pages(self,key,stamp,bundle,saved,identity=None):
         """May this browser engine sandbox its own pages? True, False, or None for a bundle that changed since it was allowed.
@@ -177,16 +246,19 @@ class Permissions:
             if duration!="always" or value=="on" and not bundle:raise PermissionError
             content=digest(bundle) if value=="on" else None
         if duration!="always":
+            if field=="clipboard" and not Clipboard.sharing(read(home)):raise PermissionError
             if busy or value in ("off","auto","isolated","selected"):raise PermissionError
             self.temporary.setdefault(key,{})[field]=(stamp,value,duration,False)
             return
         def modify(data):
+            if field=="clipboard" and value!="off" and not Clipboard.sharing(data):raise PermissionError
             row=data["apps"].get(key,{})
             if row.get("stamp")!=stamp:
                 # Keep the pin, never the verdict. pages() checks the bundle again even after
                 # an unrelated edit updates the stamp, including when an engine was replaced.
                 pin=row.get("pages") if identity and row.get("program",identity)==identity else None
-                row={**{k:"off" for k in ("gpu","clipboard") if row.get(k)=="off"},
+                row={**({"gpu":"off"} if row.get("gpu")=="off" else {}),
+                     **({"clipboard":row["clipboard"]} if row.get("clipboard") in ("off","out") else {}),
                      **({"network":network(row,stamp,identity)} if "network" in row else {}),
                      **({"folder":"saves"} if row.get("folder")=="saves" and identity and row.get("program")==identity else {}),"stamp":stamp}
                 if pin:row["pages"]=pin

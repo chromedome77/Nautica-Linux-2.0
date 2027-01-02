@@ -75,7 +75,7 @@ struct SettingsSearch {
         "update":"Packages|Pacman repositories|Paused updates|Uninstall package|Version|Updates|Patch review|Desktop check|AI assistant|Claude|Codex|Allow desktop control|Access",
         "storage":"Auto clear caches|Automatically clear old app caches|Cleanup|Disk space|Capacity|Available|Trash|Documents|Largest Folders|Folder Sizes|Scan Folders",
         "login":"Open at Login|Autostart|Startup apps|Background items",
-        "appaccess":"Direct GPU|Direct GPU and Network|Local network only|Internet only|Revoke access|App activity|Network access|Internet access|Graphics apps|GPU permissions|Hardware acceleration|CUDA|OptiX|Cycles|Graphics card|App permissions",
+        "appaccess":"Clipboard|Share clipboard between apps|Copy and paste|Direct GPU|Direct GPU and Network|Local network only|Internet only|Revoke access|App activity|Network access|Internet access|Graphics apps|GPU permissions|Hardware acceleration|CUDA|OptiX|Cycles|Graphics card|App permissions",
         "apps":"App exceptions|Uninstall|Package repositories|Compatibility|Swift|Linux|Steam|mpv|Blender|Citrix|Browser|Photos|RAW editor|Camera|Image Capture|Disk Utility|Keychain|Passwords|Console logs|Downloads access|My Files access|Account access",
         "extensions":"Modules|Widgets|Control Center|PAX|Add-ons|Helpers|Permissions|Temperature",
         "datetime":"Clock|Time zone|Time format",

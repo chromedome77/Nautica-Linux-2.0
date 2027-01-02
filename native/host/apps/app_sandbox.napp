@@ -6,6 +6,7 @@ from xml.etree import ElementTree as ET
 HERE=Path(__file__).resolve().parents[2]
 from host.core.safety import state_directory
 from host.apps import direct_gpu, app_network
+from host.apps.app_permissions import Clipboard
 from host.network import lan_sharing
 
 PACIFIC_BROWSER=("/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser")
@@ -141,7 +142,9 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False,fold
     (root/"gtk.ini").write_text("[Settings]\ngtk-decoration-layout=:\n")
     # A window on the desktop has them where all others do. Browsers ask GSettings, which comes before GTK's file.
     (root/"defaults").write_text("[org/gnome/desktop/wm/preferences]\nbutton-layout='close,minimize,maximize:'\n")
-    if window:plan["window"]=window,("clipboard-" if clipboard else "")+root.name
+    if window:
+        prefix={Clipboard.BOTH:"clipboard-",Clipboard.OUT:"copy-out-"}.get(clipboard,"")
+        plan["window"]=window,prefix+root.name
     (root/"plan.json").write_text(json.dumps(plan))
     supervisor=["/usr/bin/python3","-IB",str(HERE/"naut.py"),str(HERE/"host/apps/app_sandbox.napp")]
     env=dict(PATH="/usr/bin",LANG="C.UTF-8",HOME=str(root),XDG_RUNTIME_DIR=str(root),
@@ -151,7 +154,8 @@ def prepare(home,key,name,argv,mode,runtime,display,target=None,*,gpu=False,fold
     env.update(WLR_BACKENDS="wayland",WLR_WL_OUTPUTS="1")
     # Let the parent Wayland seat display the client's cursor. A forced software
     # cursor is part of the nested window pixels and survives pointer leave.
-    if clipboard:env["PACIFIC_APP_CLIPBOARD"]="1"
+    if clipboard==Clipboard.BOTH:env["PACIFIC_APP_CLIPBOARD"]="1"
+    elif clipboard==Clipboard.OUT:env["PACIFIC_APP_COPY_OUT"]="1"
     if not gpu:env["WLR_RENDERER"]="pixman"
     # Windows uses the same base theme but places each program independently.
     config=ET.parse(HERE/"labwc-windows/rc.xml")

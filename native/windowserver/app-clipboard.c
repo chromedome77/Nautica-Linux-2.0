@@ -38,7 +38,7 @@ static struct {
 	struct wl_keyboard *keyboard;
 	struct wl_pointer *pointer;
 	uint32_t serial;
-	bool focused, importing;
+	bool focused, importing, export_only;
 	char *marker;
 } clip;
 
@@ -223,7 +223,8 @@ selection(void *d, struct wl_data_device *dev, struct wl_data_offer *offer)
 {
 	discard(clip.pending);
 	clip.pending = NULL;
-	if (clip.focused) apply(offer);
+	if (clip.export_only) discard(offer);
+	else if (clip.focused) apply(offer);
 	else clip.pending = offer;
 }
 static void
@@ -418,7 +419,9 @@ static const struct wl_registry_listener globals = { found, removed };
 void
 app_clipboard_init(struct wlr_output *output)
 {
-	if (clip.display || !getenv("PACIFIC_APP_CLIPBOARD")) return;
+	if (clip.display) return;
+	clip.export_only = getenv("PACIFIC_APP_COPY_OUT") != NULL;
+	if (!clip.export_only && !getenv("PACIFIC_APP_CLIPBOARD")) return;
 	clip.destroy.notify = finish;
 	wl_signal_add(&output->events.destroy, &clip.destroy);
 	clip.display = wlr_wl_backend_get_remote_display(output->backend);
