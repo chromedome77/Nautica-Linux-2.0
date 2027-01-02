@@ -41,7 +41,7 @@ final class Preferences {
         case "clock_day","clock_date","clock_24h","clock_ampm","clock_seconds","bar_background","hidden","modules","dayFirst":name="menubar"
         case "pins","dock_size","dock_hide","dock_magnify","stack","dockEdge","dockFolders","dockDesign","dockPreviews","noIndicators":name="dock"
         case "night","tone","warmth","brightness":name="display"
-        case "terminalProfiles","terminalFont","terminalNodes","wireFolder","wireRounds","keyDelay","keyRate","clickDelay","leftHanded","naturalScroll":name="input"
+        case "terminalProfiles","terminalFont","terminalNodes","wireFolder","wireRounds","galleyView","keyDelay","keyRate","clickDelay","leftHanded","naturalScroll":name="input"
         case "lowPower","lockAfter","lockLook":name="power"
         case "notification_size","notification_seconds","notification_corner","notification_text","notification_buttons","date_notifications","do_not_disturb","focusUntil":name="notifications"
         case "quickText":name="launcher"

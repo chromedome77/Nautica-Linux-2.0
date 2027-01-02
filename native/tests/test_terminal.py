@@ -16,7 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import naut
 from host.core.isolation import guest_command
-from host.apps.terminal_service import Sessions, account_env, folder_of, profile_folder, spawn_pty
+from host.apps.terminal_service import SHELLS, Sessions, account_env, folder_of, profile_folder, spawn_pty
 from host.apps import toolchain
 from host.apps import gnome_desktop
 
@@ -228,11 +228,11 @@ class Terminal(unittest.TestCase):
                 return data
         with patch.dict(os.environ,HOME=str(self.home)),patch("host.apps.terminal_service.spawn_pty",shell):
             pty=b"pty\0"+os.fsencode(self.home/".local/share/pacific-native")
-            self.assertEqual({ask() for _ in range(16)},{pty})
+            self.assertEqual({ask() for _ in range(SHELLS)},{pty})
             self.assertEqual(ask(),b"full")
             made[4].poll=lambda:0
             self.assertEqual(ask(),pty)
-        self.assertEqual((len(made),len(session.shells)),(17,16))
+        self.assertEqual((len(made),len(session.shells)),(SHELLS+1,SHELLS))
 
     def test_profile_starts_sh_in_a_literal_folder(self):
         path=self.home/"Work with spaces; literal"

@@ -82,18 +82,21 @@ func newTerminal(_ command:String="",at folder:String?=nil,tab:Bool=false,profil
 }
 /// A window for a job, without a shell. What runs in it is up to Nodes.swift.
 /// `behind`: an agent asked for it, so it must not take the keys of what the person is typing in.
-func newNodeWindow(_ box:Box?=nil,behind:Bool=false)->(id:String,slot:Int32)? {
+/// With a `desktop` it opens there and is not shown before the person goes there.
+func newNodeWindow(_ box:Box?=nil,behind:Bool=false,desktop:Int?=nil)->(id:String,slot:Int32)? {
     let slot=terminal_blank(16,58)
     guard slot>=0 else {complain("Close a Terminal tab before opening another.");return nil}
     let shell=Shell(command:"",profile:terminalProfiles.standard)
     shell.phase = .finished;shell.columns=58;shell.rows=16
     sessions[slot]=shell
     setPalette(shell.profile.theme)
-    if behind,!stack.isEmpty,let box {
+    let away=desktop != nil && desktop != activeDesktop
+    if behind,away || !stack.isEmpty,let box {
         nextWindowID+=1
         let id="terminal-"+String(nextWindowID),b=DesktopLayout.constrained(box,to:desktopWork)
         groups[id]=TerminalTabs(slot);frames[id]=b;customSize[id]=b;placed.insert(id)
-        stack.insert(id,at:stack.count-1);use(page);dirty()
+        if away {parkWindow(id,desktop!)} else {stack.insert(id,at:stack.count-1)}
+        use(page);dirty()
         return (id,slot)
     }
     showTerminal(slot)
@@ -101,6 +104,7 @@ func newNodeWindow(_ box:Box?=nil,behind:Bool=false)->(id:String,slot:Int32)? {
     return (page,slot)
 }
 func terminalSize(_ slot:Int32)->(rows:Int,columns:Int) {sessions[slot].map{($0.rows,$0.columns)} ?? (24,80)}
+var freeTerminals:Int {Int(TERMINALS)-sessions.count}
 func terminalRuns(_ slot:Int32,_ on:Bool) {sessions[slot]?.phase=on ? .running:.finished}
 private func tabChanged() {
     terminalSelecting=false;pressedLink=nil;contextLink=nil;tabDrag=nil

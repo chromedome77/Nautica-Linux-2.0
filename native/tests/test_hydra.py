@@ -106,8 +106,31 @@ class Hydra(unittest.TestCase):
         self.program("claude", 'echo "Plan"; echo "OPEN CODEX: read a"; echo "- OPEN CLAUDE: read b"; echo "OPEN COMMAND: rm -rf x"; for i in 1 2 3 4; do echo "OPEN CODEX: n$i"; done')
         self.assertEqual(self.run_job(kind="claude", task="x")[1], {})
         news = self.run_job(kind="claude", task="x", opens=True)[1]
-        self.assertEqual(news["open"], [["codex", "read a"], ["claude", "read b"], ["codex", "n1"], ["codex", "n2"]])
+        self.assertEqual([row[:2] for row in news["open"]], [["codex", "read a"], ["claude", "read b"], ["codex", "n1"], ["codex", "n2"]])
         self.assertNotIn("open", self.run_job(task="echo OPEN CODEX: x", opens=True)[1])
+
+    def test_alone_has_wider_but_bounded_rights(self):
+        self.program("claude", 'printf "%s\\n" "$*" > args; for i in $(seq 20); do echo "OPEN CODEX: n$i"; done')
+        news = self.run_job(kind="claude", task="x", opens=True, alone=True, left=15)[1]
+        self.assertEqual(len(news["open"]), 15)
+        said = (self.home/"args").read_text()
+        self.assertIn("--permission-mode auto", said)
+        self.assertIn("up to 15 more", said)
+        self.assertEqual(len(self.run_job(kind="claude", task="x", opens=True, alone=True, left=99)[1]["open"]), t.CAP-1)
+        self.assertEqual(self.run_job(kind="claude", task="x", opens=True, alone=True, left=0)[1], {})
+        self.assertNotIn("more helpers", (self.home/"args").read_text())
+        for kind in t.AI:
+            self.assertNotRegex(" ".join(t.arguments(kind, "x", True, 15, True)), "bypass|danger|skip-permissions")
+        self.assertIn("workspace-write", t.arguments("codex", "x", False, 0, True))
+
+    def test_a_long_job_reaches_the_helper_whole(self):
+        long = "Look " + "at every part "*300 + "END"
+        self.program("claude", f'printf "OPEN CODEX: %s\\n" "{long}"')
+        self.program("codex", 'printf "%s" "$*" > cargs')
+        row = self.run_job(kind="claude", task="x", opens=True, alone=True, left=15)[1]["open"][0]
+        self.assertEqual(len(row[1]), t.SHORT)
+        self.run_job(id="h", kind="codex", task=row[1], whole=row[2])
+        self.assertTrue((self.home/"cargs").read_text().endswith(long))
 
     def test_chat(self):
         self.run_job(id="b", task="cat", given=[["assistant", 1, "Grüße"]], tell=True, **{"from": [["assistant", "Nautica AI"]]})
@@ -130,6 +153,30 @@ class Hydra(unittest.TestCase):
         self.assertEqual(main.communicate(timeout=8)[0], b"done\n")
         self.assertEqual(main.returncode, 4)
         desk.close()
+
+    def test_mcp(self):
+        from host.apps import galley_mcp
+        gate = threading.Event()
+        class Ask:
+            def __init__(self, *given):
+                self.given = given
+            def answer(self):
+                gate.wait(3)
+                return 0, repr(self.given).encode()
+        galley = galley_mcp.Galley(Ask)
+        def call(name, **given):
+            answer = galley.reply(dict(method="tools/call", params=dict(name=name, arguments=given)))
+            return answer["isError"], answer["content"][0]["text"]
+        self.assertEqual([tool["name"] for tool in galley.reply(dict(method="tools/list"))["tools"]], ["open", "result", "list"])
+        self.assertFalse(call("open", kind="codex", job="Look", folder="/x")[0])
+        self.assertEqual(call("result", id="1", wait=0), (False, "working"))
+        gate.set()
+        self.assertEqual(call("result", id="1", wait=3), (False, "passed\n\n('codex', 'Look', '/x', False)"))
+        self.assertIn("1 · passed", call("list")[1])
+        for bad in (dict(kind="chat", job="x", folder="/x"), dict(kind="codex", job=" ", folder="/x"), dict(kind="codex", job="x", folder="x"), dict(kind="codex")):
+            self.assertTrue(call("open", **bad)[0])
+        self.assertTrue(call("result", id="9")[0])
+        self.assertIsNone(galley.reply(dict(method="nothing")))
 
     def test_bad_jobs(self):
         for bad in (dict(kind="chat"), dict(task=" "), dict(task="a\0b"), dict(task="x"*4001)):

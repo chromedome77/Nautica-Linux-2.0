@@ -6,7 +6,7 @@ from xml.etree import ElementTree as ET
 HERE=Path(__file__).resolve().parents[2]
 from host.core.safety import state_directory
 from host.apps import direct_gpu, app_network
-from host.apps.app_permissions import Clipboard
+from host.apps.app_permissions import Clipboard, bundle_binary
 from host.network import lan_sharing
 
 PACIFIC_BROWSER=("/usr/bin/pacific-browser","/usr/lib/pacific-browser/PacificBrowser")
@@ -27,13 +27,6 @@ def selection_path(program,path):
     if program in BROWSERS and path.suffix.lower() in (".html",".htm"):
         return "/home/app/Selected/"+path.name
     return "/selected/"+path.name
-
-def bundle_binary(p):
-    linux=p/"Contents/Linux"/p.stem
-    if linux.is_file():return linux
-    found=[x for x in (p/"Contents/MacOS").glob("*") if x.is_file() and os.access(x,os.X_OK)]
-    if len(found)!=1:raise PermissionError
-    return found[0]
 
 def stamp(key,argv,folder):
     items=[key,*argv,folder]

@@ -1,7 +1,8 @@
 """python3 -IB native/tests/hydra.py Desktop Native/native pictures
 
 Nodes on a private desktop with stand-ins for Claude and Codex: reopening, a talk over three rounds, helpers, a wire
-drawn by hand and a program that asks for a terminal. With a fourth word, “chat”: the chat of Nautica AI instead."""
+drawn by hand and a program that asks for a terminal. With a fourth word, “chat”: the chat of Nautica AI instead,
+or “alone”: one that works on its own with fifteen helpers in two waves, on another desktop."""
 import json,os,sys,time
 from pathlib import Path
 sys.path.insert(0,sys.argv[1])
@@ -14,7 +15,8 @@ saved=dict(nodes=[job("claude","Discuss how to speed up the tests.",80,60,opens=
            wires=[{"from":"0","on":"text","to":"1"},{"from":"1","on":"text","to":"0"}])
 CLAUDE='''#!/bin/bash
 cat > claude-$(date +%s%N)
-if [[ $* == *"four helpers"* && ! -e led ]]; then touch led; printf 'I split this.\\nOPEN CODEX: Measure the slow tests.\\nOPEN CLAUDE: Read the setup code.\\n'
+if [[ $* == *"more helpers"* ]]; then echo "Next part."; for i in 1 2 3 4 5 6 7 8 9; do echo "OPEN CODEX: Part $i $(printf %03000d 0)"; done
+elif [[ $* == *"to 4 helpers"* && ! -e led ]]; then touch led; printf 'I split this.\\nOPEN CODEX: Measure the slow tests.\\nOPEN CLAUDE: Read the setup code.\\n'
 else sleep .5; echo "The slow tests can run in parallel."; fi
 '''
 CODEX='''#!/bin/bash
@@ -32,6 +34,8 @@ Path(sys.argv[sys.argv.index("--output-last-message")+1]).write_text(answer)
 '''
 chat=sys.argv[4:]==["chat"]
 if chat:saved=dict(nodes=[job("command","tee got; echo three slow tests",60,60,folder="~")],wires=[])
+alone=sys.argv[4:]==["alone"]
+if alone:saved=dict(nodes=[job("claude","Make the tests fast.",80,60,alone=True)],wires=[])
 settings=dict(reduceMotion=1,aiNoWeekly=1,logoStill=1,dock_hide=1,aiModel="codex",aiPrivate=0,aiNoFacts=1,terminalNodes=json.dumps(saved,separators=(",",":")))
 with NativeSandbox(project,width=1500,height=900,dark=os.environ.get("LIGHT")!="1",settings=settings,samples=False) as desk:
     demo,runtime=desk.home/"demo",desk.home/".local/lib/pacific-native/runtime"
@@ -51,7 +55,7 @@ with NativeSandbox(project,width=1500,height=900,dark=os.environ.get("LIGHT")!="
     def count(name):return len(list(demo.glob(name+"-*")))
     time.sleep(3)
     desk.app("terminal");time.sleep(1)
-    click(150,12);click(180,199);click(430,353);time.sleep(.5)
+    click(150,12);click(180,199);click(430,425);time.sleep(.5)
     if chat:
         # A card for a helper: nothing opens before the click.
         desk.app("assistant");time.sleep(1)
@@ -71,13 +75,20 @@ with NativeSandbox(project,width=1500,height=900,dark=os.environ.get("LIGHT")!="
         until(lambda:asked()==2,"the node's text goes to the chat");time.sleep(4);shot("10-talk")
         assert asked()==2,"stopped after three rounds"
         print("The chat's card, its helper and wires both ways passed.")
+    elif alone:
+        shot("11-alone");click(494,109);time.sleep(1);shot("12-away")
+        until(lambda:count("codex")==15 and count("claude")==3,"two waves",40);time.sleep(1.5);shot("13-done")
+        assert (count("claude"),count("codex"))==(3,15),"sixteen agents at most"
+        click(1300,70);time.sleep(1.5);shot("14-stack")
+        desk("key",keys="Right");time.sleep(.8);shot("15-next");desk("key",keys="Escape");time.sleep(.8);shot("16-desktop")
+        print("Worked on its own with sixteen agents, out of the way.")
     else:
         shot("1-reopened")
         click(494,109)
         until(lambda:count("claude")>=2,"helpers");shot("2-helpers")
-        # Claude three times and one helper, Codex three times and one helper.
-        until(lambda:(count("claude"),count("codex"))==(4,4),"three rounds");time.sleep(1.5)
-        assert (count("claude"),count("codex"))==(4,4),"stopped after three rounds"
+        # Three rounds for each and one helper each. Claude going on after its helpers is not a round of its own.
+        until(lambda:(count("claude"),count("codex"))==(5,4),"three rounds");time.sleep(3)
+        assert (count("claude"),count("codex"))==(5,4),"stopped after three rounds"
         texts=[p.read_text() for p in sorted(demo.glob("claude-*"))]
         assert any("### Codex · Measure the slow tests." in t and "### Claude · Read the setup code." in t and "### You, earlier" in t for t in texts),texts
         shot("3-done")
@@ -89,7 +100,7 @@ with NativeSandbox(project,width=1500,height=900,dark=os.environ.get("LIGHT")!="
         desk("type",text="echo ready > shipped");desk("key",keys="Return");time.sleep(.5);shot("5-wired")
         # A program in an ordinary terminal asks for one.
         desk("key",keys="super+n");time.sleep(1.2)
-        desk("type",text=f"cd demo; python3 -I {project}/start.py hydra command 'echo hello; echo made > made' > answer");desk("key",keys="Return")
+        desk("type",text=f"cd demo; python3 -I {project}/start.py galley command 'echo hello; echo made > made' > answer");desk("key",keys="Return")
         until(lambda:(demo/"answer").exists() and (demo/"answer").read_text()=="hello\n","pacific-native hydra");shot("6-asked")
         print("Reopened nodes, three rounds, helpers, a dropped wire and a program's own terminal passed.")
     assert "Traceback" not in desk.logs(),desk.logs(40)

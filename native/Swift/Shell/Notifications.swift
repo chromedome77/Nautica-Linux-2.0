@@ -117,7 +117,8 @@ private func openNotice(_ n:Notice) {
     else if n.route.hasPrefix("build:") {draftViewer(String(n.route.dropFirst(6)))}
     else if n.route.hasPrefix("ask:") {askAI(String(n.route.dropFirst(4)))}
     else if n.route.hasPrefix("settings:") {settingsPage(String(n.route.dropFirst(9)))}
-    else {openPage(n.route)}
+    else if isTerminal(n.route),!stack.contains(n.route),!stashed.contains(n.route) {beep()}      // closed since
+    else {openFromNotice(n.route)}
 }
 private func noticeRow(_ b:Box,_ n:Notice,compact:Bool){
     let show=on("notification_text")

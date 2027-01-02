@@ -138,7 +138,7 @@ __nautica_prompt
 '''
 BEFORE = ("$(c=$(HISTTIMEFORMAT= builtin history 1); c=${c#*[0-9]  }; c=${c%%[[:space:]]*}; c=${c##*/}; "
           r"""printf '\033]133;C;%s\007' "${c//[^[:alnum:]._+-]/}")""")
-SHELLS = 16
+SHELLS = 32
 HYDRA = {}              # where programs in these terminals ask for more of them
 
 
@@ -339,7 +339,7 @@ def channel(command, sharing=None):
     with tempfile.TemporaryDirectory(prefix="pacific-console-") as name, \
             socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as listener:
         listener.bind(name+"/control")
-        listener.listen(2)
+        listener.listen(SHELLS)      # sixteen agents can start in the same frame
         listener.settimeout(.25)
         index = command.index("--")
         command[index:index] = ["--ro-bind", name, "/run/console"]

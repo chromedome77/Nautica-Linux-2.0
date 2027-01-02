@@ -2,24 +2,36 @@ import PacificNativeKit
 import FoundationEssentials
 import Glibc
 
-// Hydra. Terminal windows that hold a job and are joined by wires: a command, Claude or Codex. Kit/Apps/Wires.swift decides
+// Galley. Terminal windows that hold a job and are joined by wires: a command, Claude or Codex. Kit/Apps/Wires.swift decides
 // what runs next, terminal_nodes.napp runs it and keeps its text. Text never passes through here.
 private enum Kind:String,Codable {
     case command,claude,codex,chat
     var name:String {self == .chat ? "Nautica AI":rawValue.capitalized}
     var ai:Bool {self == .claude || self == .codex}
 }
-private struct Job:Codable {var kind:Kind,task:String,folder="",edits=false;var opens:Bool?}
+private struct Job:Codable {var kind:Kind,task:String,folder="",edits=false;var opens:Bool?,alone:Bool?}
 private enum Stage {case idle,running,passed,failed(Int),stopped,spent,refused(String)}
 private final class Node {
     var job:Job,stage=Stage.idle,spoke=false
     /// Its last text, kept only where a wire leads into or out of the chat.
     var said="",times=0,token:String?,lead:String?,stale=false
+    /// Its window belongs on the desktop that Hydra has for itself.
+    var quiet=false
+    /// The service keeps the whole job that an agent wrote for it. `job.task` is its beginning.
+    var whole:String?
     let slot:Int32
     init(_ job:Job,_ slot:Int32) {self.job=job;self.slot=slot}
     var runs:Bool {if case .running=stage {return true};return false}
 }
-private var nodes=[String:Node](),wires=[Wire](),runs=[(members:Set<String>,plan:WirePlan)]()
+private var nodes=[String:Node](),wires=[Wire](),runs=[(members:Set<String>,plan:WirePlan,agents:Int)]()
+/// Claude and Codex at work at the same time, those of all runs together.
+private let agentCap=16
+private var agentsLeft:Int {max(0,agentCap-runs.reduce(0){$0+$1.agents})}
+/// Two terminals stay free for the person.
+private func helpersLeft(_ node:Node)->Int {
+    guard node.lead==nil,node.job.opens==true || node.job.alone==true else {return 0}
+    return max(0,min(node.job.alone==true ? agentCap:4,agentsLeft,freeTerminals-2))
+}
 private var rounds:Int {max(1,min(20,Int(prefs["wireRounds"] ?? "") ?? 3))}
 
 // What runs
@@ -33,16 +45,16 @@ private func label(_ id:String)->String {
     return node.job.kind == .chat ? name:name+" · "+node.job.task.prefix(60)
 }
 private func launch(_ id:String,_ plan:WirePlan)->Bool {
-    struct Request:Encodable {let id,kind,task,folder:String,edits,opens,first,keep,tell:Bool,from:[[String]],given:[Given],rows,columns:Int,token:String?}
+    struct Request:Encodable {let id,kind,task,folder:String,edits,opens,alone,first,keep,tell:Bool,left:Int,from:[[String]],given:[Given],rows,columns:Int,token,whole:String?}
     guard let node=nodes[id] else {return false}
     let sources=wires.filter{$0.to==id && $0.on == .text && nodes[$0.from]?.spoke==true}.map(\.from)
     if node.job.kind == .chat {return launchChat(node,sources)}
     if sources.contains(chatID) && node.job.kind.ai && on("aiPrivate") {node.stage = .refused("Private mode is on");return false}
     guard terminal_select(node.slot) != 0 else {return false}
-    let size=terminalSize(node.slot),job=node.job
+    let size=terminalSize(node.slot),job=node.job,left=helpersLeft(node)
     let given=sources.contains(chatID) ? nodes[chatID].map{[Given(id:chatID,number:$0.times,text:String($0.said.prefix(20000)))]} ?? []:[]
-    let request=Request(id:id,kind:job.kind.rawValue,task:job.task,folder:job.folder,edits:job.edits,opens:job.opens==true && node.lead==nil,first:plan.starts[id]==1,
-                        keep:wires.contains{$0.from==id && $0.on == .text} || job.opens==true,tell:wires.contains(Wire(id,.text,chatID)),from:sources.map{[$0,label($0)]},given:given,rows:size.rows,columns:size.columns,token:node.token)
+    let request=Request(id:id,kind:job.kind.rawValue,task:job.task,folder:job.folder,edits:job.edits,opens:left>0,alone:job.alone==true,first:plan.starts[id]==1,
+                        keep:wires.contains{$0.from==id && $0.on == .text} || job.opens==true || job.alone==true,tell:wires.contains(Wire(id,.text,chatID)),left:left,from:sources.map{[$0,label($0)]},given:given,rows:size.rows,columns:size.columns,token:node.token,whole:node.whole)
     node.token=nil
     guard let data=try? JSONEncoder().encode(request),terminal_node("node\n"+String(decoding:data,as:UTF8.self)) != 0 else {
         node.stage = .refused("Service unavailable");return false
@@ -74,7 +86,7 @@ func chatTick() {
     chatPost=nil
     guard let node=nodes[chatID],node.runs else {return}
     let problem=chatTake(post.text)
-    if !problem.isEmpty {halt(chatID,keeping:true);node.stale=false;node.stage = .refused(problem)}
+    if !problem.isEmpty {halt(chatID);node.stale=false;node.stage = .refused(problem)}
 }
 /// Every answer of the chat, or nil when there was none. With a wire leading away it starts what follows.
 func chatAnswered(_ text:String?) {
@@ -84,41 +96,98 @@ func chatAnswered(_ text:String?) {
     node.stage=text == nil ? .failed(1):.passed
     if let text {node.said=text;node.spoke=true;node.times+=1}
     if !ran {
-        guard text != nil,wires.contains(where:{$0.from==chatID}),let (members,plan)=prepared([chatID]) else {return}
-        runs.append((members,plan));_=runs[runs.count-1].plan.ready()
+        guard text != nil,wires.contains(where:{$0.from==chatID}),let (members,plan,agents)=prepared([chatID]) else {return}
+        runs.append((members,plan,agents));_=runs[runs.count-1].plan.ready()
     }
     if let i=runs.firstIndex(where:{$0.members.contains(chatID)}) {runs[i].plan.ended(chatID,passed:text != nil);proceed(i)}
 }
 private func proceed(_ i:Int) {
     let next=runs[i].plan.ready()
-    for id in next.go where !launch(id,runs[i].plan) {halt(id,keeping:true);return}
-    if let id=next.spent {halt(id,keeping:true);nodes[id]?.stage = .spent}
-    else if runs[i].plan.done {runs.remove(at:i)}
+    var lost=false
+    for id in next.go where !launch(id,runs[i].plan) {
+        // The others go on without a helper that can't start.
+        guard nodes[id]?.lead != nil else {let all=runs[i].members;halt(id);report(all,stopped:true);return}
+        runs[i].plan.ended(id,passed:false);lost=true
+    }
+    if lost {proceed(i);return}
+    if let id=next.spent {let all=runs[i].members;halt(id);nodes[id]?.stage = .spent;report(all,stopped:true)}
+    else if runs[i].plan.done {report(runs.remove(at:i).members)}
     dirty()
 }
 private func start(_ ids:[String]) {
-    guard let (members,plan)=prepared(ids) else {return}
+    guard let (members,plan,agents)=prepared(ids) else {return}
     for id in members {nodes[id]?.stage = .idle}
-    runs.append((members,plan));proceed(runs.count-1)
+    if members.contains(where:{nodes[$0]?.job.alone==true}) {retreat(members)}
+    runs.append((members,plan,agents));proceed(runs.count-1)
+}
+/// To the desktop that Hydra has for itself. The person stays where they are.
+private func retreat(_ ids:Set<String>) {
+    let desktop=hydraDesktop
+    for id in ids.sorted() where id != chatID && nodes[id]?.quiet==false {
+        nodes[id]!.quiet=true
+        if desktop != activeDesktop,parkedDesktop(id)==nil {parkWindow(id,desktop)}
+    }
+    tidy()
+    if let id=ids.first(where:{nodes[$0]?.job.alone==true}) {
+        postNotice("Hydra works on Desktop \(desktop)","Click to watch. You get a message when it is done.",id,quiet:true)
+    }
+}
+private var hydraDesktop:Int {
+    guard let id=nodes.first(where:{$0.value.quiet})?.key else {return quietDesktop()}
+    return parkedDesktop(id) ?? activeDesktop
+}
+/// How Hydra's desktop opens. All show the same windows, so changing it never touches the work.
+private enum GalleyView:String,CaseIterable {case stack="Stack",grid="Grid",windows="Windows"}
+private var galleyView:GalleyView {GalleyView(rawValue:prefs["galleyView"] ?? "") ?? .stack}
+var hydraStacks:Bool {galleyView == .stack}
+func openFromNotice(_ id:String) {
+    openPage(id)
+    if id==hydraFront,galleyView != .windows {showOverview("overview")}
+}
+/// The front window where several of Hydra's own are open on this desktop.
+var hydraFront:String? {
+    let here=stack.filter{nodes[$0]?.quiet==true}
+    return here.count>1 ? here.last:nil
+}
+/// All of Hydra's own windows in a grid, in the order in which they came.
+private func tidy() {
+    let ids=nodes.filter{$0.value.quiet}.keys.sorted{(Int($0.dropFirst(9)) ?? 0)<(Int($1.dropFirst(9)) ?? 0)}
+    guard !ids.isEmpty else {return}
+    let work=desktopWork,gap=ids.count>9 ? 36:56,across=Int(Double(ids.count).squareRoot().rounded(.up)),down=(ids.count+across-1)/across
+    let w=min(620,(work.w-(across+1)*gap)/across),h=min(400,(work.h-(down+1)*24)/down)
+    for (i,id) in ids.enumerated() {
+        let b=Box(work.x+gap+i%across*(w+gap),work.y+24+i/across*(h+24),w,h)
+        frames[id]=b;customSize[id]=b
+    }
+}
+/// For a run that worked on its own, wherever the person is by now.
+private func report(_ members:Set<String>,stopped:Bool=false) {
+    guard let (id,node)=nodes.first(where:{members.contains($0.key) && $0.value.job.alone==true && $0.value.lead==nil}) else {return}
+    var done=false
+    if case .passed=node.stage {done = !stopped}
+    postNotice(done ? "Hydra is done":"Hydra stopped",String(node.job.task.prefix(120)),id)
 }
 /// The plan that begins with these, or nil after asking for what is missing.
-private func prepared(_ ids:[String])->(Set<String>,WirePlan)? {
+private func prepared(_ ids:[String])->(Set<String>,WirePlan,Int)? {
     guard let id=ids.first else {return nil}
     // An agent that starts again finds helpers of its own anew. The windows of the last ones stay.
     for (n,node) in nodes where node.lead.map(ids.contains)==true {
         wires.removeAll{$0.from==n && $0.to==node.lead! || $0.to==n && $0.from==node.lead!};node.lead=nil
+        if node.quiet {closePage(n)}
     }
     let members=WirePlan.together(id,wires)
     guard !members.contains(where:{id in runs.contains{$0.members.contains(id)}}) else {return nil}
     if let id=members.first(where:{nodes[$0].map{$0.job.kind != .chat && $0.job.task.isEmpty}==true}) {editTask(id);return nil}
     if let id=members.first(where:{nodes[$0].map{$0.job.kind.ai && $0.job.folder.isEmpty}==true}) {editFolder(id);return nil}
+    let agents=members.filter{nodes[$0]?.job.kind.ai==true}.count
+    guard agents<=agentsLeft else {complain("At most \(agentCap) agents can work at the same time.");return nil}
     saveNodes()
     var plan=WirePlan(wires.filter{members.contains($0.from)},rounds:rounds)
     plan.begin(ids){nodes[$0]?.spoke==true}
-    return (members,plan)
+    return (members,plan,agents)
 }
 /// Ends everything that hangs together with this one.
-private func halt(_ id:String,keeping:Bool=false) {
+private func halt(_ id:String) {
     guard let i=runs.firstIndex(where:{$0.members.contains(id)}) else {return}
     for id in runs.remove(at:i).members {
         guard let node=nodes[id],node.runs else {continue}
@@ -135,7 +204,9 @@ func nodeReply(_ slot:Int32,_ status:Int)->Bool {
     terminalRuns(slot,false)
     guard status>=100 else {
         node.stage = .refused(status==4 ? "Folder unavailable":"Could not start")
-        halt(id);return true
+        if node.lead != nil,let i=runs.firstIndex(where:{$0.members.contains(id)}) {runs[i].plan.ended(id,passed:false);proceed(i);return true}
+        let all=runs.first{$0.members.contains(id)}?.members ?? []
+        halt(id);report(all,stopped:true);return true
     }
     struct News:Decodable {let open:[[String]]?,text:String?}
     let news=try? JSONDecoder().decode(News.self,from:Data(String(cString:terminal_news()).utf8))
@@ -144,12 +215,15 @@ func nodeReply(_ slot:Int32,_ status:Int)->Bool {
     if wires.contains(where:{$0.from==id && $0.on == .text}) {node.spoke=true;node.said=news?.text ?? "";node.times+=1}
     if let i=runs.firstIndex(where:{$0.members.contains(id)}) {
         runs[i].plan.ended(id,passed:passed)
-        if passed,node.job.opens==true,node.lead==nil {
-            let heads=(news?.open ?? []).prefix(4).compactMap {row in
-                Kind(rawValue:row[0]).flatMap{$0.ai ? head($0,row[1],node.job.folder,edits:node.job.edits,beside:id):nil}
+        let left=helpersLeft(node)
+        if passed,left>0 {
+            let heads=(news?.open ?? []).prefix(left).compactMap {row in
+                Kind(rawValue:row[0]).flatMap{$0.ai ? head($0,row[1],node.job.folder,edits:node.job.edits,alone:node.job.alone,quiet:node.quiet,beside:id).map{($0,row.count>2 ? row[2]:nil)}:nil}
             }
-            for n in heads {nodes[n]!.lead=id;wires+=[Wire(id,.opened,n),Wire(n,.text,id)];runs[i].members.insert(n)}
-            runs[i].plan.help(id,heads)
+            for (n,whole) in heads {nodes[n]!.lead=id;nodes[n]!.whole=whole;wires+=[Wire(id,.opened,n),Wire(n,.text,id)];runs[i].members.insert(n)}
+            runs[i].agents+=heads.count
+            if node.quiet {tidy()}
+            runs[i].plan.help(id,heads.map(\.0))
         }
         proceed(i)
     }
@@ -157,7 +231,8 @@ func nodeReply(_ slot:Int32,_ status:Int)->Bool {
 }
 func dropNode(_ id:String) {
     guard nodes[id] != nil else {return}
-    halt(id)
+    // A helper that has ended can go while the others work on.
+    if nodes[id]!.runs || nodes[id]!.lead==nil {halt(id)}
     nodes[id]=nil;wires.removeAll{$0.from==id || $0.to==id}
     if cable?.from==id {cable=nil}
 }
@@ -170,19 +245,21 @@ func dropNode(_ id:String) {
     return id
 }
 /// A terminal for a helper: stacked beside the one that asked, without taking the keys.
-private func head(_ kind:Kind,_ task:String,_ folder:String,edits:Bool,beside id:String?)->String? {
+private func head(_ kind:Kind,_ task:String,_ folder:String,edits:Bool,alone:Bool?=nil,quiet:Bool=false,beside id:String?)->String? {
     // The first free step of a stack, so that every title bar stays in sight.
     let b=id.flatMap(windowBox),taken=stack.compactMap(windowBox)
     let steps=(0..<12).map{n in DesktopLayout.constrained(Box((b?.right ?? desktopWork.x)+70+n*34,(b?.y ?? desktopWork.y+30)+n*40,520,300),to:desktopWork)}
     let box=steps.first{s in !taken.contains{abs($0.x-s.x)<30 && abs($0.y-s.y)<36}} ?? steps[0]
-    guard let (new,slot)=newNodeWindow(box,behind:true) else {return nil}
-    nodes[new]=Node(Job(kind:kind,task:task,folder:folder,edits:edits),slot)
+    guard let (new,slot)=newNodeWindow(box,behind:true,desktop:quiet ? hydraDesktop:nil) else {return nil}
+    nodes[new]=Node(Job(kind:kind,task:task,folder:folder,edits:edits,alone:alone),slot)
+    nodes[new]!.quiet=quiet
     return new
 }
-/// From `pacific-native hydra`, and from a card that the person approved in the chat.
+/// From `pacific-native galley`, and from a card that the person approved in the chat.
 @discardableResult func openHelper(_ kind:String,_ task:String,_ folder:String,edits:Bool=false,token:String?=nil)->Bool {
-    guard let kind=Kind(rawValue:kind),kind != .chat,let id=head(kind,task,folder,edits:edits,beside:nil) else {return false}
+    guard let kind=Kind(rawValue:kind),kind != .chat,let id=head(kind,task,folder,edits:edits,quiet:token != nil,beside:nil) else {return false}
     nodes[id]!.token=token
+    if token != nil {tidy();postNotice("\(kind.name) works on Desktop \(hydraDesktop)",String(task.prefix(120)),id,quiet:true)}
     start([id]);return true
 }
 func hydraRequest(_ text:String) {
@@ -194,10 +271,10 @@ private func editTask(_ id:String) {
     openPage(id)
     let ai=node.job.kind.ai
     showPrompt(ai ? "What should \(node.job.kind.name) do?":"Which command should run?",
-               ai ? "Text from wires is added to this job. You can name a file with a longer description.":"Text from wires arrives as its input, as after a | in the shell.",
+               node.job.alone==true ? "It works until the job is done, without asking you. It may change files in its folder and open helpers, up to \(agentCap) agents in all. That can use much of your allowance.":ai ? "Text from wires is added to this job. You can name a file with a longer description.":"Text from wires arrives as its input, as after a | in the shell.",
                "Save",node.job.task,over:id,label:ai ? "Job":"Command",room:3000) {text in
         guard !text.allSatisfy(\.isWhitespace) else {return "Enter a job first."}
-        nodes[id]?.job.task=text
+        nodes[id]?.job.task=text;nodes[id]?.whole=nil
         if ai && nodes[id]?.job.folder.isEmpty==true {editFolder(id)}
         saveNodes();return nil
     }
@@ -235,13 +312,14 @@ private func disconnect(_ wire:Wire) {
     saveNodes();dirty()
 }
 
-let nodeSettings=["terminalNodes","wireFolder","wireRounds"]
+let nodeSettings=["terminalNodes","wireFolder","wireRounds","galleyView"]
 private struct Saved:Codable {
     struct Place:Codable {let job:Job,x,y,w,h:Int}
     var nodes:[Place],wires:[Wire]
 }
 private func saveNodes() {
-    let ids=nodes.filter{$0.value.slot>=0}.keys.sorted{(Int($0.dropFirst(9)) ?? 0)<(Int($1.dropFirst(9)) ?? 0)}
+    // Helpers are opened anew by the one that needs them.
+    let ids=nodes.filter{$0.value.slot>=0 && $0.value.lead==nil}.keys.sorted{(Int($0.dropFirst(9)) ?? 0)<(Int($1.dropFirst(9)) ?? 0)}
     guard !ids.isEmpty else {return}
     func place(_ id:String)->String {String(ids.firstIndex(of:id)!)}
     let saved=Saved(nodes:ids.map{let b=frames[$0] ?? customSize[$0]!;return .init(job:nodes[$0]!.job,x:b.x,y:b.y,w:b.w,h:b.h)},
@@ -287,10 +365,17 @@ private func newTeam() {
     nodes[id]!.job.opens=true
     editTask(id)
 }
+private func newAlone(_ kind:Kind) {
+    guard let id=newNode(kind,at:places(3)[0],asking:false) else {return}
+    nodes[id]!.job.alone=true
+    editTask(id)
+}
 func nodesMenu()->[MenuItem] {
     let active=nodes.filter{$0.value.slot>=0}.map(\.key)
-    return [MenuItem("Hydra",children:[MenuItem("Command…"){newNode(.command)},MenuItem("Claude…"){newNode(.claude)},MenuItem("Codex…"){newNode(.codex)},.divider,
-        MenuItem("Claude and Codex Talk…",action:newTalk),MenuItem("Test, Repair, Review…",action:newLoop),MenuItem("Claude with Helpers…",action:newTeam),.divider,
+    return [MenuItem("Galley",children:[MenuItem("Command…"){newNode(.command)},MenuItem("Claude…"){newNode(.claude)},MenuItem("Codex…"){newNode(.codex)},.divider,
+        MenuItem("Claude and Codex Talk…",action:newTalk),MenuItem("Test, Repair, Review…",action:newLoop),MenuItem("Claude with Helpers…",action:newTeam),
+        MenuItem("Start Hydra with Claude…"){newAlone(.claude)},MenuItem("Start Hydra with Codex…"){newAlone(.codex)},.divider,
+        MenuItem("View",children:GalleyView.allCases.map{v in MenuItem(v.rawValue,checked:v==galleyView){prefs["galleyView"]=v.rawValue;if hydraFront != nil,v != .windows {showOverview("overview")};dirty()}}),
         MenuItem("Reopen Last Nodes",enabled:active.isEmpty && saved != nil,action:openSaved)]),
      MenuItem("Run All Nodes",enabled:runs.isEmpty && !WirePlan.first(active,wires).isEmpty){
         var left=Set(active)
@@ -305,8 +390,9 @@ private func nodeMenu(_ id:String)->[MenuItem] {
     guard let node=nodes[id] else {return []}
     let still = !node.runs,ai=node.job.kind.ai
     return [MenuItem(ai ? "Job…":"Command…",enabled:still){editTask(id)},MenuItem("Folder…",enabled:still){editFolder(id)}]+(ai ? [
-        MenuItem("May Change Files in Its Folder",enabled:still,checked:node.job.edits){nodes[id]?.job.edits.toggle();saveNodes()},
-        MenuItem("May Open Helpers",enabled:still && node.lead==nil,checked:node.job.opens==true){nodes[id]?.job.opens=node.job.opens != true;saveNodes()}]:[])+[
+        MenuItem("Works on Its Own Until Done",enabled:still && node.lead==nil,checked:node.job.alone==true){nodes[id]?.job.alone=node.job.alone==true ? nil:true;saveNodes()},
+        MenuItem("May Change Files in Its Folder",enabled:still && node.job.alone != true,checked:node.job.edits || node.job.alone==true){nodes[id]?.job.edits.toggle();saveNodes()},
+        MenuItem("May Open Helpers",enabled:still && node.lead==nil && node.job.alone != true,checked:node.job.opens==true || node.job.alone==true){nodes[id]?.job.opens=node.job.opens != true;saveNodes()}]:[])+[
         .divider,MenuItem("Rounds at Most",children:[1,2,3,5,10,20].map{n in MenuItem(String(n),checked:n==rounds){prefs["wireRounds"]=String(n)}}),
         MenuItem("Remove Its Wires",enabled:wires.contains{$0.from==id || $0.to==id}){wires.removeAll{$0.from==id || $0.to==id};saveNodes()}]
 }

@@ -2666,6 +2666,11 @@ do {
     precondition(lead.ready().go.isEmpty && !lead.done);lead.ended("c",passed:false)
     precondition(lead.ready().go==["a"]);lead.ended("a",passed:true)
     precondition(lead.done)
+    // Helpers in waves don't use up the rounds.
+    var waves=WirePlan([],rounds:1)
+    waves.begin(["a"]){_ in false}
+    for n in 0..<5 {precondition(waves.ready().go==["a"]);waves.ended("a",passed:true);waves.help("a",["h\(n)"]);precondition(waves.ready().go==["h\(n)"]);waves.ended("h\(n)",passed:n%2==0)}
+    precondition(waves.ready().go==["a"]);waves.ended("a",passed:true);precondition(waves.done)
     var mixed=WirePlan(talk,rounds:3)
     mixed.begin(["claude"]){_ in false};_=mixed.ready();mixed.ended("claude",passed:true);mixed.help("claude",["h"])
     precondition(mixed.ready().go==["codex","h"]);mixed.ended("codex",passed:true);mixed.ended("h",passed:true)

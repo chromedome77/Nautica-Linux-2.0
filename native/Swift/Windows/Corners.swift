@@ -60,6 +60,8 @@ func showOverview(_ kind:String,fromClient:Bool=false) {
     if overlay==kind {overlay="";dirty();return}
     if !overlay.isEmpty && !showingOverview {clearInput()}
     overviewIndex = -1;overlay=kind;fromOtherClient=fromClient;dirty()
+    // So many terminals are easier to flip through than to pick from a grid. S changes to the grid.
+    if kind=="overview",hydraStacks,let id=hydraFront {windowStack=WindowStack();windowStack.focus(id)}
 }
 /// Minimized windows stay in the Dock, but those of one app are shown with it.
 func overviewWindows()->[String] {

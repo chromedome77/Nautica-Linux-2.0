@@ -60,7 +60,7 @@ typedef struct {
     int foreground, background, bold, underline, width, font;
 } TerminalCell;
 // Every call is about the window chosen with terminal_select, or the one that was opened last.
-enum { TERMINALS=16, TERMINAL_FDS=3+2*TERMINALS };
+enum { TERMINALS=32, TERMINAL_FDS=3+2*TERMINALS };
 int terminal_open(int rows,int cols,const char *folder,const char *shell);
 int terminal_select(int window);
 int terminal_gnome(void);

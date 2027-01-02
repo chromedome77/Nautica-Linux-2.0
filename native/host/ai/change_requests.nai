@@ -20,7 +20,7 @@ ACCESS=re.compile(r"(?i)\b(permissions?|access|allow\w*|grant\w*|sandbox\w*|isol
 AGREE=re.compile(r"(?i)^\W*(yes|yep|yeah|ok|okay|sure|please|do it|go ahead|ja|gerne|mach das|bitte)\b.{0,60}$")
 THAT=re.compile(r"(?i)\b(it|its|that app|this app|sie|es|ihr|ihm)\b")
 # A helper in a terminal of its own, see host/apps/terminal_nodes.napp.
-HELP=re.compile(r"(?i)\b(claude|codex|agents?|helpers?|hydra|terminals?)\b")
+HELP=re.compile(r"(?i)\b(claude|codex|agents?|helpers?|galley|hydra|terminals?)\b")
 START=re.compile(r"(?i)\b(open|start|run|launch|spawn|send|ask|let|have|use|get|put|begin|öffne|starte?|lass|frag|nutze?|schick)\b")
 HELPER="""TERMINALS
 The person may want Claude or Codex to work in a terminal window of its own. Propose one with a last line of exactly this form:

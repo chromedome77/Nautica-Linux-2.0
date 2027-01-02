@@ -122,6 +122,14 @@ def installed_app(home,argv):
     return path.parent==home/"Applications" and path.suffix==".app"
 
 
+def bundle_binary(p):
+    linux=p/"Contents/Linux"/p.stem
+    if linux.is_file():return linux
+    found=[x for x in (p/"Contents/MacOS").glob("*") if x.is_file() and os.access(x,os.X_OK)]
+    if len(found)!=1:raise PermissionError
+    return found[0]
+
+
 def standalone(home,argv):
     """Installed Pacific executables, including Swift/Rust bundles. Never infer access from a launcher label."""
     if installed_app(home,argv):
@@ -130,7 +138,6 @@ def standalone(home,argv):
         root=home/"Applications"
         if not binary.is_file():
             try:
-                from host.apps.app_sandbox import bundle_binary
                 binary=bundle_binary(app)
             except OSError:return False
     elif len(argv)==1:

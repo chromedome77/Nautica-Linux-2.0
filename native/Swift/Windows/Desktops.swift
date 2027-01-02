@@ -189,6 +189,20 @@ func stepDesktop(_ by:Int,moving:Bool) {
 
 func parkedOutside(_ number:Int)->Int? {outsideDesks[number]}
 
+/// Puts it on another desktop and leaves the person where they are.
+func parkWindow(_ id:String,_ desktop:Int) {
+    stack.removeAll{$0==id};staged.remove(id)
+    stashed.removeAll{$0==id};stashed.append(id);parked[id]=desktop
+    if page==id {endRename();clearInput();barApp="";useWindow(stack.last ?? "")}
+}
+/// Where windows can work without being in the way: an empty desktop, or a new one. With all eight in use, this one.
+func quietDesktop()->Int {
+    let used=Set(parked.values).union(outsideDesks.values)
+    if let free=(1...desktopCount).first(where:{$0 != activeDesktop && !used.contains($0)}) {return free}
+    guard canAdd else {return activeDesktop}
+    desktopPapers.add();return desktopCount
+}
+
 // A drop moves just the chosen window. Keep the overview and its source desktop open.
 func moveOverviewWindow(_ id:String,to destination:Int) {
     guard overlay=="overview",canChange,destination != activeDesktop,
@@ -200,9 +214,7 @@ func moveOverviewWindow(_ id:String,to destination:Int) {
         tellOutside("hide",[w.number])
     } else {
         guard stack.contains(id) || staged.contains(id),parked[id]==nil,questions[id]==nil else {return}
-        stack.removeAll{$0==id};staged.remove(id)
-        stashed.removeAll{$0==id};stashed.append(id);parked[id]=destination
-        if page==id {endRename();clearInput();barApp="";useWindow(stack.last ?? "")}
+        parkWindow(id,destination)
     }
     if destination>desktopCount {desktopPapers.add()}
     if parked[id] != nil {rememberPlacement(id,appID(id))}

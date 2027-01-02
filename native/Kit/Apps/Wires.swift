@@ -15,6 +15,8 @@ public struct WirePlan {
     private var queue=[String](),fresh=Set<Int>(),helpers=[String:Set<String>]()
     /// Wires of helpers. They report once, so a later round must not wait for them again.
     private var once=Set<Int>()
+    /// Starts after helpers go on with the same round. The number of agents limits them.
+    private var resumed=[String:Int]()
     public init(_ wires:[Wire],rounds:Int) {self.wires=wires;self.rounds=max(1,rounds)}
     private func incoming(_ n:String)->[Int] {wires.indices.filter{wires[$0].to==n}}
     private func triggered(_ n:String)->Bool {wires.contains{$0.to==n && ($0.on == .passed || $0.on == .failed)}}
@@ -47,7 +49,7 @@ public struct WirePlan {
         // An agent goes on when its last helper has ended, well or badly.
         for (lead,left) in helpers where left.contains(n) {
             helpers[lead]=left.count==1 ? nil:left.subtracting([n])
-            if left.count==1 {add(lead)}
+            if left.count==1 {add(lead);resumed[lead,default:0]+=1}
         }
     }
     /// Takes what may start now. A job waits while it, or one that brings it text, still runs. `spent` has had all its rounds.
@@ -57,7 +59,7 @@ public struct WirePlan {
         queue.removeAll(where:go.contains)
         var taken=[String]()
         for n in go {
-            if starts[n,default:0]>=rounds {return (taken,n)}
+            if starts[n,default:0]-resumed[n,default:0]>=rounds {return (taken,n)}
             starts[n,default:0]+=1;running.insert(n);taken.append(n)
             fresh.subtract(incoming(n))
         }
